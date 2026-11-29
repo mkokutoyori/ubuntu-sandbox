@@ -1,3 +1,4 @@
+import { ipv4ToBytes, u16, u32 } from '@/network/core/WireBytes';
 import type { VtpFrame, VtpVlanEntry } from './types';
 import { VTP_DOMAIN_FIELD_BYTES } from './types';
 
@@ -19,20 +20,6 @@ export const VTP_SNAP_HEADER: readonly number[] = [0xaa, 0xaa, 0x03, 0x00, 0x00,
 
 export function vtpIsEncodable(frame: VtpFrame): boolean {
   return frame.version < 3 && frame.primaryClaim === undefined && frame.database === undefined;
-}
-
-function u16(value: number): number[] {
-  return [(value >>> 8) & 0xff, value & 0xff];
-}
-
-function u32(value: number): number[] {
-  return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-}
-
-function ipv4(text: string): number[] {
-  const parts = text.split('.').map((part) => parseInt(part, 10) & 0xff);
-  while (parts.length < 4) parts.push(0);
-  return parts.slice(0, 4);
 }
 
 function domainBytes(domain: string): number[] {
@@ -76,7 +63,7 @@ export function vtpPayloadBytes(frame: VtpFrame): number[] {
   const domain = domainBytes(frame.domain);
   const header = [frame.version, CODE[frame.messageType], third, Math.min(new TextEncoder().encode(frame.domain).length, VTP_DOMAIN_FIELD_BYTES), ...domain];
   if (frame.messageType === 'summary') {
-    return [...header, ...u32(frame.revision), ...ipv4(frame.updater), ...Array.from(vtpTimestampDigits(frame.updateTimestamp), (digit) => digit.charCodeAt(0)), ...digestBytes(frame.passwordHash)];
+    return [...header, ...u32(frame.revision), ...ipv4ToBytes(frame.updater), ...Array.from(vtpTimestampDigits(frame.updateTimestamp), (digit) => digit.charCodeAt(0)), ...digestBytes(frame.passwordHash)];
   }
   if (frame.messageType === 'subset') return [...header, ...u32(frame.revision), ...frame.vlans.flatMap(vlanInfo)];
   if (frame.messageType === 'request') return [...header, ...u16(0)];

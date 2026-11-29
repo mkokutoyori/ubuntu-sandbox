@@ -1,3 +1,4 @@
+import { ipv4ToBytes, u16, u32 } from '@/network/core/WireBytes';
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { lsaBodyBytes } from './checksum';
 import type {
@@ -17,20 +18,6 @@ const AUTH_OFFSET = 16;
 const LSA_CHECKSUM_OFFSET = 14;
 const FLETCHER_MODULUS = 255;
 
-function u16(value: number): number[] {
-  return [(value >>> 8) & 0xff, value & 0xff];
-}
-
-function u32(value: number): number[] {
-  return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-}
-
-function ipv4(text: string): number[] {
-  const parts = text.split('.').map((part) => parseInt(part, 10) & 0xff);
-  while (parts.length < 4) parts.push(0);
-  return parts.slice(0, 4);
-}
-
 function fletcherChecksum(afterAge: readonly number[]): number {
   let c0 = 0;
   let c1 = 0;
@@ -49,8 +36,8 @@ function fletcherChecksum(afterAge: readonly number[]): number {
 
 function lsaHeaderBytes(header: LSAHeader, length: number, checksum: number): number[] {
   return [
-    ...u16(header.lsAge), header.options & 0xff, header.lsType & 0xff, ...ipv4(header.linkStateId),
-    ...ipv4(header.advertisingRouter), ...u32(header.lsSequenceNumber >>> 0), ...u16(checksum), ...u16(length),
+    ...u16(header.lsAge), header.options & 0xff, header.lsType & 0xff, ...ipv4ToBytes(header.linkStateId),
+    ...ipv4ToBytes(header.advertisingRouter), ...u32(header.lsSequenceNumber >>> 0), ...u16(checksum), ...u16(length),
   ];
 }
 
@@ -69,9 +56,9 @@ function lsaHeaderOnlyBytes(header: LSAHeader): number[] {
 
 function helloBody(hello: OSPFHelloPacket): number[] {
   return [
-    ...ipv4(hello.networkMask), ...u16(hello.helloInterval), hello.options & 0xff, hello.priority & 0xff,
-    ...u32(hello.deadInterval >>> 0), ...ipv4(hello.designatedRouter), ...ipv4(hello.backupDesignatedRouter),
-    ...hello.neighbors.flatMap(ipv4),
+    ...ipv4ToBytes(hello.networkMask), ...u16(hello.helloInterval), hello.options & 0xff, hello.priority & 0xff,
+    ...u32(hello.deadInterval >>> 0), ...ipv4ToBytes(hello.designatedRouter), ...ipv4ToBytes(hello.backupDesignatedRouter),
+    ...hello.neighbors.flatMap(ipv4ToBytes),
   ];
 }
 
@@ -83,7 +70,7 @@ function databaseDescriptionBody(dd: OSPFDDPacket): number[] {
 }
 
 function requestBody(request: OSPFLSRequestPacket): number[] {
-  return request.requests.flatMap((entry) => [...u32(entry.lsType), ...ipv4(entry.linkStateId), ...ipv4(entry.advertisingRouter)]);
+  return request.requests.flatMap((entry) => [...u32(entry.lsType), ...ipv4ToBytes(entry.linkStateId), ...ipv4ToBytes(entry.advertisingRouter)]);
 }
 
 function updateBody(update: OSPFLSUpdatePacket): number[] {
@@ -130,7 +117,7 @@ export function ospfPacketBytes(packet: OSPFPacket): number[] | undefined {
   const length = HEADER_BYTES + body.length;
   const authType = packet.authType ?? AUTH_NONE;
   const bytes = [
-    OSPF_VERSION_2, packet.packetType, ...u16(length), ...ipv4(packet.routerId), ...ipv4(packet.areaId),
+    OSPF_VERSION_2, packet.packetType, ...u16(length), ...ipv4ToBytes(packet.routerId), ...ipv4ToBytes(packet.areaId),
     0, 0, ...u16(authType), ...authenticationBytes(packet), ...body,
   ];
   if (authType !== AUTH_MD5) {
