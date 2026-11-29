@@ -30,6 +30,7 @@ import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { PGM_PROTOCOL, pgmText, type PgmContext } from './TcpdumpPgm';
 import { isPtpPort, ptpText } from './TcpdumpPtp';
 import { isRipngPort, ripngText } from './TcpdumpRipng';
+import { IsakmpCookies, isIsakmpNattPort, isIsakmpPort, isakmpNattText, isakmpText, type IsakmpContext } from './TcpdumpIsakmp';
 import { isSflowPort, sflowText } from './TcpdumpSflow';
 import { nshText } from './TcpdumpNsh';
 import { isOlsrPort, olsrText } from './TcpdumpOlsr';
@@ -87,10 +88,11 @@ export class TcpdumpRenderState {
     readonly bsd: BsdLinkType | null = null,
     readonly conversations: Map<string, { seq: number; ack: number }> = new Map(),
     readonly nfsXids: NfsXidMap = new NfsXidMap(),
+    readonly isakmpCookies: IsakmpCookies = new IsakmpCookies(),
   ) {}
 
   nested(): TcpdumpRenderState {
-    return new TcpdumpRenderState(this.names, null, null, this.conversations, this.nfsXids);
+    return new TcpdumpRenderState(this.names, null, null, this.conversations, this.nfsXids, this.isakmpCookies);
   }
 
   host(ip: string): string {
@@ -370,6 +372,20 @@ function pgmContext(frame: CaptureFrame, native: boolean, state: TcpdumpRenderSt
   };
 }
 
+function datagramDataLength(frame: CaptureFrame): number {
+  const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
+  const available = (frame.ipTotalLength ?? 0) - headerLength - UDP_HEADER_BYTES;
+  return Math.max(0, Math.min(frame.payloadLength ?? 0, available));
+}
+
+function isakmpContext(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): IsakmpContext {
+  return {
+    verbose: opt.verbose, numeric: opt.numeric, cookies: state.isakmpCookies, ipVersion: frame.l3 === 'ipv6' ? 6 : 4,
+    source: frame.srcIp ?? '', destination: frame.dstIp ?? '',
+    host: (address) => state.host(address), protocolName: (number) => state.names?.protocol?.(number) ?? null,
+  };
+}
+
 function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, fragmentedV6 = false): string {
   if (frame.ipProtocol === PGM_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
@@ -537,9 +553,17 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${sflowText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
+    if (!opt.quiet && frame.appPayload && eitherPort(isIsakmpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${isakmpText(frame.appPayload, datagramDataLength(frame), isakmpContext(frame, opt, state))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isIsakmpNattPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${isakmpNattText(frame.appPayload, datagramDataLength(frame), isakmpContext(frame, opt, state), (bytes, length) => espText(bytes, length))}`;
+    }
     if (!opt.quiet && frame.appPayload && eitherPort(isRipngPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${ripngText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+      return `${cksum}${ripngText(frame.appPayload, datagramDataLength(frame), opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isPtpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
@@ -682,11 +706,9 @@ function arpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
 
 function ipFlagsToken(frame: CaptureFrame): string {
   const flags = frame.ipFlags ?? 0;
-  const df = (flags & 0x2) !== 0;
-  const mf = (flags & 0x1) !== 0;
-  if (mf) return '+';
-  if (df) return 'DF';
-  return 'none';
+  const names = [[0x1, '+'], [0x2, 'DF'], [0x4, 'rsvd']] as const;
+  const set = names.filter(([bit]) => (flags & bit) !== 0).map(([, name]) => name);
+  return set.length === 0 ? 'none' : set.join(', ');
 }
 
 function ipChecksumSuffix(frame: CaptureFrame, opt: TcpdumpOptions): string {
