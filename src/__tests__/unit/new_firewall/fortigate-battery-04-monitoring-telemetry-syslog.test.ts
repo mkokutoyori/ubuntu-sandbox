@@ -300,15 +300,15 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
   // 26. SNMP POLLING TRAVERSANT (GET, WALK, BULK) (Tests 167 à 174)
   // =========================================================================
   describe('Interrogation SNMP (UDP 161) à Travers les Équipements', () => {
-    it('167. Requête SNMP v2c GET traversant le pare-feu pour interroger le statut d\'une interface switch', async () => {
-      const { pc, sw1 } = await creerLaboSupervision();
-      await taper(sw1 as unknown as Cli, [
-        'enable', 'configure terminal',
-        'snmp-server community PublicReadOnly RO',
-        'end',
+    it('167. Requête SNMP v2c GET traversant le commutateur pour interroger le statut d\'une interface du pare-feu', async () => {
+      const { pc, fw } = await creerLaboSupervision();
+      await taper(fw, [
+        'config system snmp sysinfo', 'set status enable', 'end',
+        'config system snmp community', 'edit 1', 'set name "PublicReadOnly"',
+        'config hosts', 'edit 1', 'set ip 192.168.1.10 255.255.255.255', 'next', 'end', 'next', 'end',
       ]);
       const res = await pc.executeCommand('snmpget -v2c -c PublicReadOnly 192.168.1.1 1.3.6.1.2.1.2.2.1.8.1');
-      expect(res).not.toMatch(/Timeout/i);
+      expect(res).toMatch(/^iso\.3\.6\.1\.2\.1\.2\.2\.1\.8\.1 = INTEGER: /);
     });
 
     it('168. Parcours d\'arbre MIB (SNMPWALK) sur le sous-système IP à travers le switch', async () => {

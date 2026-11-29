@@ -484,10 +484,12 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
       const { pc, fw } = await creerLaboEntreprise();
       await taper(fw, [
         'config system snmp community',
-        'edit 1', 'set name "public"', 'next', 'end',
+        'edit 1', 'set name "public"', 'config hosts', 'edit 1', 'set ip 192.168.1.10 255.255.255.255', 'next', 'end', 'next', 'end',
+        'config system snmp sysinfo', 'set status enable', 'set description "edge firewall"', 'end',
+        'config system interface', 'edit port1', 'append allowaccess snmp', 'next', 'end',
       ]);
       const snmp = await pc.executeCommand('snmpget -v2c -c public 192.168.1.1 1.3.6.1.2.1.1.1.0');
-      expect(snmp).not.toMatch(/Timeout: No Response/i);
+      expect(snmp).toBe('iso.3.6.1.2.1.1.1.0 = STRING: "edge firewall"');
     });
 
     it('132. Traitement et capture de paquets en temps réel (Packet Sniffer) sur interface WAN', async () => {

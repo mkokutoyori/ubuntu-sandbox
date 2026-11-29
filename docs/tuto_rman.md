@@ -788,7 +788,6 @@ CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;
 RMAN> SHOW CHANNEL;
 
 CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';
-CONFIGURE CHANNEL ORA_DISK DEVICE TYPE DISK PARALLELISM 1 MAXOPENFILES 64;
 ```
 
 Les autres : `SHOW DEFAULT DEVICE TYPE;`, `SHOW CONTROLFILE AUTOBACKUP;`, `SHOW BACKUP OPTIMIZATION;`… chacun imprime exactement la ligne que `SHOW ALL` donne pour lui.
@@ -1282,7 +1281,6 @@ Tu peux allouer **jusqu'à 254 canaux** simultanément. Pour vraiment paralléli
 RMAN> SHOW CHANNEL;
 
 CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';
-CONFIGURE CHANNEL ORA_DISK DEVICE TYPE DISK PARALLELISM 1 MAXOPENFILES 64;
 ```
 
 Liste les canaux configurés *et* les canaux explicites alloués.
