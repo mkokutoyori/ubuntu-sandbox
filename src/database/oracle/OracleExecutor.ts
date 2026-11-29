@@ -44,7 +44,8 @@ import { followSynonyms, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer } from './security/PrivilegeEnforcer';
-import { collectSelectColumnUsage, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
+import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
+import type { FgaPolicy } from './OracleCatalog';
 import { resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { attachTimeZone } from './functions/dateArithmetic';
@@ -219,6 +220,10 @@ interface InsertQueryJob {
 function rowsCreated(count: number): ResultSet {
   return emptyResult(`${count} row${count !== 1 ? 's' : ''} created.`, count);
 }
+
+const FGA_ACTIONS: Readonly<Record<string, 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE'>> = {
+  SelectStatement: 'SELECT', InsertStatement: 'INSERT', UpdateStatement: 'UPDATE', DeleteStatement: 'DELETE',
+};
 
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
@@ -511,6 +516,7 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
     this.executionDepth += 1;
+    const fgaHits = this.prepareFga(statement);
     let activeMs = 0;
     return through<ResultSet>(
       (run) => {
@@ -520,7 +526,7 @@ export class OracleExecutor extends BaseExecutor {
         } catch (e: unknown) {
           const code = e instanceof OracleError ? parseInt(e.code.replace('ORA-', ''), 10) : 600;
           const message = e instanceof Error ? e.message : String(e);
-          this.recordAuditForStatement(statement, code);
+          this.recordAuditForStatement(statement, code, fgaHits);
           this.executionDepth -= 1;
           this.emitError(code, message);
           throw e;
@@ -531,7 +537,7 @@ export class OracleExecutor extends BaseExecutor {
       () => this.executeStatement(statement),
       (result) => {
         this.emitSqlExecuted(statement, result, activeMs);
-        this.recordAuditForStatement(statement, 0);
+        this.recordAuditForStatement(statement, 0, fgaHits);
         this.executionDepth -= 1;
         this.emitForStatement(statement, result);
         return result;
@@ -718,7 +724,7 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
-  private recordAuditForStatement(statement: Statement, returncode: number): void {
+  private recordAuditForStatement(statement: Statement, returncode: number, fgaHits: readonly FgaPolicy[]): void {
     const catalog = this.catalog as OracleCatalog;
     const actionName = this.getActionName(statement);
 
@@ -755,7 +761,7 @@ export class OracleExecutor extends BaseExecutor {
       actionName ?? dmlAction, objInfo, returncode, privilegesUsed);
 
     if (effectiveAction === null || (!audited && dmlAction !== undefined)) {
-      if (dmlAction) this.recordFgaForDml(statement, dmlAction as 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE');
+      this.recordFgaHits(statement, fgaHits);
       return;
     }
 
@@ -809,33 +815,117 @@ export class OracleExecutor extends BaseExecutor {
         sysOperation,
       },
     });
-    if (dmlAction) {
-      this.recordFgaForDml(statement, dmlAction as 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE');
-    }
+    this.recordFgaHits(statement, fgaHits);
   }
 
-  /** Apply matching FGA policies against a DML/SELECT statement. */
-  private recordFgaForDml(statement: Statement, action: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE'): void {
+  private prepareFga(statement: Statement): FgaPolicy[] {
+    const action = FGA_ACTIONS[statement.type];
     const catalog = this.catalog as OracleCatalog;
-    const policies = catalog.getFgaPolicies();
-    if (policies.length === 0) return;
+    if (action === undefined || catalog.getFgaPolicies().length === 0) return [];
     const obj = this.getObjInfo(statement);
-    if (!obj.name) return;
-    const matched = catalog.matchFgaPolicies(obj.owner ?? this.context.currentSchema, obj.name, action);
-    for (const p of matched) {
+    if (!obj.name) return [];
+    const owner = obj.owner ?? this.context.currentSchema;
+    const matched = catalog.matchFgaPolicies(owner, obj.name, action);
+    if (matched.length === 0) return [];
+    const used = this.fgaColumnsOf(statement, owner, obj.name);
+    return matched.filter(policy => this.fgaColumnsApply(policy, used, action) && this.fgaConditionHolds(policy, statement, owner, obj.name!));
+  }
+
+  private fgaColumnsOf(statement: Statement, schema: string, table: string): { columns: Set<string>; all: boolean } {
+    const s = statement as unknown as Record<string, unknown>;
+    if (statement.type === 'SelectStatement') {
+      const usage = collectSelectColumnUsage(statement as SelectStatement);
+      const columns = new Set(usage.unqualified);
+      for (const names of usage.qualified.values()) for (const name of names) columns.add(name);
+      return { columns, all: usage.stars.size > 0 };
+    }
+    if (statement.type === 'InsertStatement') {
+      const named = s['columns'] as string[] | undefined;
+      return named && named.length > 0 ? { columns: new Set(named.map(c => c.toUpperCase())), all: false } : { columns: new Set(), all: true };
+    }
+    const columns = collectExpressionColumns(s['where'] as Expression | undefined);
+    for (const assignment of (s['assignments'] as { column: string; value: Expression }[] | undefined) ?? []) {
+      columns.add(assignment.column.toUpperCase());
+      for (const name of collectExpressionColumns(assignment.value)) columns.add(name);
+    }
+    void schema; void table;
+    return { columns, all: false };
+  }
+
+  private fgaColumnsApply(policy: FgaPolicy, used: { columns: Set<string>; all: boolean }, action: string): boolean {
+    const wanted = policy.columns ?? [];
+    if (wanted.length === 0 || action === 'DELETE' || used.all) return true;
+    const present = (name: string): boolean => used.columns.has(name.toUpperCase());
+    return policy.columnOptions === 'ALL_COLUMNS' ? wanted.every(present) : wanted.some(present);
+  }
+
+  private fgaConditionHolds(policy: FgaPolicy, statement: Statement, schema: string, table: string): boolean {
+    const condition = policy.policyText.trim();
+    if (condition === '') return true;
+    const meta = this.storage.getTableMeta(schema, table);
+    if (!meta) return true;
+    const columns = meta.columns.map((c, i) => ({ ...c, name: c.name, ordinalPosition: i, _qualifiedNames: [c.name, `${table}.${c.name}`] } as unknown as StorageColMeta));
+    let predicate: Expression;
+    try {
+      const tokens = new OracleLexer().tokenize(`SELECT 1 FROM DUAL WHERE ${condition}`);
+      predicate = (new OracleParser().parse(tokens) as SelectStatement).where!;
+    } catch {
+      throw new OracleError(28138, 'error in evaluating the fine grained audit policy predicate');
+    }
+    const holds = (row: StorageRow): boolean => {
+      try { return this.evaluateCondition3VL(predicate, row, columns) === true; }
+      catch { throw new OracleError(28138, 'error in evaluating the fine grained audit policy predicate'); }
+    };
+    if (statement.type === 'InsertStatement') {
+      const insert = statement as InsertStatement;
+      const named = insert.columns?.map(c => c.toUpperCase()) ?? meta.columns.map(c => c.name.toUpperCase());
+      return (insert.values ?? []).some(valueRow => {
+        const row: StorageRow = meta.columns.map(c => {
+          const at = named.indexOf(c.name.toUpperCase());
+          return at >= 0 && valueRow[at] !== undefined ? this.evaluateExpression(valueRow[at], [], []) : null;
+        });
+        return holds(row);
+      });
+    }
+    const where = (statement as unknown as { where?: Expression }).where
+      ?? (statement.type === 'SelectStatement' ? (statement as SelectStatement).where : undefined);
+    const rows = this.storage.getRows(schema, table);
+    return rows.some(row => {
+      if (where) {
+        try { if (this.evaluateCondition3VL(where, row, columns) !== true) return false; } catch { /* a WHERE this table cannot decide alone */ }
+      }
+      return holds(row);
+    });
+  }
+
+  private recordFgaHits(statement: Statement, hits: readonly FgaPolicy[]): void {
+    if (hits.length === 0) return;
+    const catalog = this.catalog as OracleCatalog;
+    const action = FGA_ACTIONS[statement.type];
+    if (action === undefined) return;
+    for (const policy of hits) {
+      const trail = policy.auditTrail ?? 'DB';
+      const extended = trail.endsWith('EXTENDED');
       catalog.recordFgaAudit({
         sessionId: parseInt(this._sessionId, 10) || 0,
         timestamp: hostNowDate(),
         dbUser: this.context.currentSchema,
         osUser: 'oracle',
-        objectSchema: p.objectSchema,
-        objectName: p.objectName,
-        policyName: p.policyName,
-        sqlText: this._lastSqlText || this.statementText(statement),
+        objectSchema: policy.objectSchema,
+        objectName: policy.objectName,
+        policyName: policy.policyName,
+        sqlText: extended ? (this._lastSqlText || this.statementText(statement)) : null,
         statementType: action,
+        trail: trail.startsWith('XML') ? 'XML' : 'DB',
+        scn: this.instance.getCurrentScn(),
+        statementId: this.statementCounter,
       });
+      if (policy.handlerModule && this.commandHost) {
+        this.runRecursive(() => this.commandHost!.runFgaHandler(this, policy.handlerSchema ?? '', policy.handlerModule!, policy.objectSchema, policy.objectName, policy.policyName));
+      }
     }
   }
+
 
   private statementCounter = 0;
 

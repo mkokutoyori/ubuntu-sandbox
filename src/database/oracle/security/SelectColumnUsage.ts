@@ -112,3 +112,11 @@ function walkUnknown(value: unknown, usage: SelectColumnUsage): void {
   }
   walk(value as Expression, usage);
 }
+
+export function collectExpressionColumns(expr: Expression | undefined): Set<string> {
+  const usage: SelectColumnUsage = { qualified: new Map(), unqualified: new Set(), stars: new Set() };
+  walk(expr, usage);
+  const columns = new Set(usage.unqualified);
+  for (const names of usage.qualified.values()) for (const name of names) columns.add(name);
+  return columns;
+}

@@ -29,6 +29,7 @@ export interface SqlCommandHost {
   execCreateType(stmt: CreateTypeStatement, ctx: ExecutionContext): ResultSet;
   execAlterTableStorage(schema: string, table: string, action: AlterTableStorageAction): ResultSet;
   execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext): ResultSet;
+  runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void;
   /** SQL→PL/SQL bridge: evaluate a stored FUNCTION used in a SQL expression. */
   execScalarFunctionCall(executor: BaseExecutor, qualifiedName: string, args: CellValue[]): { handled: boolean; value: CellValue };
   /**

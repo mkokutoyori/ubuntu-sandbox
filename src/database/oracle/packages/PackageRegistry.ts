@@ -42,6 +42,9 @@ export interface PackageServices {
   readonly storage?: OracleStorage;
   /** Materialized-view maintenance (DBMS_MVIEW) — owner-resolved refresh. */
   readonly materializedViews?: { refresh(owner: string, name: string): void };
+  readonly audit?: import('../security/audit/management/AuditManagement').AuditManagement;
+  readonly fga?: import('../security/audit/fga/FgaManager').FgaManager;
+  readonly evaluateTimestamp?: (expression: string) => Date | null;
 }
 
 /** Runtime context passed to every routine call. */

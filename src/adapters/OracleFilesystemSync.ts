@@ -356,10 +356,9 @@ export class OracleFilesystemSync {
         const seq = (this.auditCounters.get(e.payload.deviceId) ?? 0) + 1;
         this.auditCounters.set(e.payload.deviceId, seq);
         const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.aud`;
-        writeAsOracle(dev,
-          `${ORACLE_CONFIG.AUDIT_DIR}/${fname}`,
-          renderAuditEntry(e.payload),
-        );
+        const path = `${ORACLE_CONFIG.AUDIT_DIR}/${fname}`;
+        writeAsOracle(dev, path, renderAuditEntry(e.payload));
+        this.trackAuditFile(e.payload.deviceId, path, e.payload.timestamp);
       }),
 
       this.bus.subscribe('oracle.standby.redo-received', (e) => {
@@ -439,10 +438,9 @@ export class OracleFilesystemSync {
         this.auditCounters.set(e.payload.deviceId, seq);
         const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.aud`;
         const dbid = this.ctx.resolveDatabase(e.payload.deviceId)?.instance.getDbId() ?? 0;
-        writeAsOracle(dev,
-          `${ORACLE_CONFIG.BASE}/admin/${e.payload.sid}/adump/${fname}`,
-          renderConnectionAud(e.payload, dbid),
-        );
+        const path = `${ORACLE_CONFIG.BASE}/admin/${e.payload.sid}/adump/${fname}`;
+        writeAsOracle(dev, path, renderConnectionAud(e.payload, dbid));
+        this.trackAuditFile(e.payload.deviceId, path, e.payload.timestamp);
       }),
 
       this.bus.subscribe('oracle.security.sod-violation', (e) => {
@@ -543,6 +541,29 @@ export class OracleFilesystemSync {
    * audit records to OS files. DB / DB,EXTENDED / NONE keep them in the
    * database trail; OS and XML write `.aud` / `.xml` under adump/.
    */
+  private readonly auditFiles = new Map<string, { path: string; writtenAt: Date }[]>();
+
+  private trackAuditFile(deviceId: string, path: string, writtenAt: Date): void {
+    const files = this.auditFiles.get(deviceId) ?? [];
+    files.push({ path, writtenAt });
+    this.auditFiles.set(deviceId, files);
+    this.ctx.resolveDatabase(deviceId)?.setAuditFilePurger((extension, before) => this.purgeAuditFiles(deviceId, extension, before));
+  }
+
+  private purgeAuditFiles(deviceId: string, extension: 'aud' | 'xml', before: Date | null): number {
+    const dev = this.dev(deviceId);
+    const files = this.auditFiles.get(deviceId) ?? [];
+    const kept: { path: string; writtenAt: Date }[] = [];
+    let removed = 0;
+    for (const file of files) {
+      const due = file.path.endsWith(`.${extension}`) && before !== null && file.writtenAt.getTime() < before.getTime();
+      if (due && dev?.deleteFileFromEditor?.(file.path)) removed += 1;
+      else kept.push(file);
+    }
+    this.auditFiles.set(deviceId, kept);
+    return removed;
+  }
+
   private auditsToOs(deviceId: string): boolean {
     const mode = (this.ctx.resolveDatabase(deviceId)?.instance.getParameter('audit_trail') ?? 'DB')
       .toUpperCase();
