@@ -27,6 +27,7 @@ import { isGenevePort, geneveText } from './TcpdumpGeneve';
 import { isKerberosPort, krbText } from './TcpdumpKrb';
 import { isLispControlPort, lispText } from './TcpdumpLisp';
 import { isPtpPort, ptpText } from './TcpdumpPtp';
+import { isSflowPort, sflowText } from './TcpdumpSflow';
 import { nshText } from './TcpdumpNsh';
 import { isOlsrPort, olsrText } from './TcpdumpOlsr';
 import { isBabelPort, babelText } from './TcpdumpBabel';
@@ -515,6 +516,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isVxlanGpePort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${vxlanGpeText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (next, inner, innerLength) => (next === 4 ? innerNshText(inner, innerLength, opt, state) : innerEncapsulatedText(NSH_ENCAPSULATED_ETHERTYPES[next], inner, innerLength, opt, state, '')))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isSflowPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${sflowText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isPtpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
