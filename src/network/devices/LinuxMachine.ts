@@ -63,6 +63,10 @@ import { LinuxRsyslogHost, type RsyslogUdpEndpoint } from './linux/syslog/LinuxR
 import { ClockTimers } from './linux/syslog/ClockTimers';
 import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
+import { LinuxSnmpdService, SNMPD_PROCESS_NAME } from './linux/snmp/LinuxSnmpdService';
+import type { ListenDatagram } from '../snmp/ListenAddress';
+import { cmdUname } from './linux/system/SystemInfo';
+import { kernelHostname } from './linux/KernelHostname';
 import { readResolverIP } from './linux/commands/dns/resolverIP';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
@@ -883,6 +887,7 @@ export abstract class LinuxMachine extends EndHost
     this.initChrony();
     this.initRadvd();
     this.initSnmptrapd();
+    this.initSnmpd();
     this.initApache();
     this.executor.netConfig.seedDefaults(this.getPortNames().filter(n => n !== 'lo'));
     this.wireNetworkConfigLifecycle();
@@ -2319,7 +2324,76 @@ export abstract class LinuxMachine extends EndHost
     bus.subscribeWhere('host.address.changed', (p) => p.deviceId === this.id, (event) => service.linkChanged(event.payload.iface));
   }
 
+  snmpdService: LinuxSnmpdService | null = null;
+
+  private initSnmpd(): void {
+    const executor = this.executor;
+    const pid = (): number => executor.serviceMgr.status('snmpd')?.mainPid ?? 1;
+    const priorityNames: Record<number, string> = { 3: 'err', 4: 'warning', 6: 'info' };
+    const service = new LinuxSnmpdService({
+      readFile: (path) => executor.readFile(path),
+      writeFile: (path, text) => { executor.vfs.writeFile(path, text, 0, 0, 0o022); },
+      appendFile: (path, text) => executor.vfs.writeFile(path, text, 0, 0, 0o022, true),
+      udpBind: (address, port, listener) => this.bindDaemonUdp(address, port, listener, SNMPD_PROCESS_NAME, pid()),
+      udpClose: (address, port) => {
+        if (address === '0.0.0.0') this.udpClose(port, undefined, pid());
+        else this.udpCloseAddress(address, port);
+      },
+      isLocalAddress: (address) => this.isLocalAddress(address),
+      resolveHost: (name) => {
+        const found = forwardAddressOf(executor.nss, name);
+        return found === null ? null : IPAddress.tryParse(found);
+      },
+      logSyslog: (priority, facility, text) => {
+        executor.logMgr.logAt(`${facility}.${priorityNames[priority] ?? 'info'}`, SNMPD_PROCESS_NAME, text.replace(/\n$/, ''), pid());
+      },
+      terminal: () => undefined,
+      host: () => ({
+        id: this.id,
+        name: this.name,
+        getHostname: () => this.getHostname(),
+        getPort: (name) => this.getPort(name),
+        getPorts: () => Array.from(this.getPorts().values()),
+        sendFrame: (portName, frame) => { this.sendFrame(portName, frame); },
+        getSysDescr: () => cmdUname(['-snrvm'], kernelHostname(executor.vfs), executor.identity.kernel),
+        getSysObjectId: () => '1.3.6.1.4.1.8072.3.2.10',
+        sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+      }),
+      bus: () => this.getBus(),
+      scheduler: () => this.getScheduler(),
+      home: () => executor.userMgr.getUser(executor.userMgr.currentUser)?.home ?? '/root',
+      pid,
+      trapReload: (handler) => executor.processMgr.trapSignal(pid(), 'SIGHUP', handler),
+    });
+    this.snmpdService = service;
+    executor.snmpdService = service;
+    executor.serviceMgr.registerConfigCheck('snmpd', () => ({ ok: true }), { checksOnReload: false });
+    executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'snmpd') return;
+      if (event === 'start' || event === 'restart') {
+        service.stop();
+        const started = service.startPending();
+        if (!started.ok) executor.serviceMgr.markFailed('snmpd', started.error ?? 'snmpd failed to start');
+      } else if (event === 'stop') service.stop();
+      else if (event === 'reload') service.reload();
+    });
+  }
+
   snmptrapdService: LinuxSnmptrapdService | null = null;
+
+  private bindDaemonUdp(address: string, port: number, listener: (datagram: ListenDatagram) => void, processName: string, pid: number): boolean {
+    const deliver = ({ inPort, sourceIP, destinationIP, udp }: UdpDelivery): void => {
+      if (!(sourceIP instanceof IPAddress) || !(destinationIP instanceof IPAddress)) return;
+      listener({ inPort, udp, sourceIP, sourcePort: udp.sourcePort, destinationIP, payload: udp.payload });
+    };
+    if (address === '0.0.0.0') return this.udpBind(port, deliver, processName, { pid, uid: 0 }) !== false;
+    try {
+      this.udpBindAddress(address, port, deliver, processName, undefined, { pid, uid: 0 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   private snmpClientHost(): SnmpClientHost {
     return {
@@ -2339,19 +2413,7 @@ export abstract class LinuxMachine extends EndHost
       readFile: (path) => executor.readFile(path),
       writeFile: (path, text) => { executor.vfs.writeFile(path, text, 0, 0, 0o022); },
       appendFile: (path, text) => executor.vfs.writeFile(path, text, 0, 0, 0o022, true),
-      udpBind: (address, port, listener) => {
-        const deliver = ({ sourceIP, destinationIP, udp }: UdpDelivery): void => {
-          if (!(sourceIP instanceof IPAddress) || !(destinationIP instanceof IPAddress)) return;
-          listener({ sourceIP, sourcePort: udp.sourcePort, destinationIP, payload: udp.payload });
-        };
-        if (address === '0.0.0.0') return this.udpBind(port, deliver, SNMPTRAPD_PROCESS_NAME, { pid: pid(), uid: 0 }) !== false;
-        try {
-          this.udpBindAddress(address, port, deliver, SNMPTRAPD_PROCESS_NAME, undefined, { pid: pid(), uid: 0 });
-          return true;
-        } catch {
-          return false;
-        }
-      },
+      udpBind: (address, port, listener) => this.bindDaemonUdp(address, port, listener, SNMPTRAPD_PROCESS_NAME, pid()),
       udpClose: (address, port) => {
         if (address === '0.0.0.0') this.udpClose(port, undefined, pid());
         else this.udpCloseAddress(address, port);
@@ -2382,6 +2444,7 @@ export abstract class LinuxMachine extends EndHost
       zone: () => executor.identity.getTimeZone(),
       home: () => executor.userMgr.getUser(executor.userMgr.currentUser)?.home ?? '/root',
       pid,
+      trapReload: (handler) => executor.processMgr.trapSignal(pid(), 'SIGHUP', handler),
       terminal: () => undefined,
     });
     this.snmptrapdService = service;

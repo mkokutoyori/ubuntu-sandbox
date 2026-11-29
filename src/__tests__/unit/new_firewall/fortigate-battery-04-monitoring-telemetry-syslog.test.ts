@@ -34,6 +34,14 @@ async function demarrerSnmptrapd(siem: LinuxServer): Promise<void> {
   ]);
 }
 
+async function demarrerSnmpd(serveur: LinuxServer): Promise<void> {
+  await taper(serveur as unknown as Cli, [
+    'mkdir -p /etc/snmp',
+    "printf 'agentAddress udp:161\\nrocommunity public\\n' > /etc/snmp/snmpd.conf",
+    'systemctl start snmpd',
+  ]);
+}
+
 async function creerLaboSupervision(): Promise<LaboSupervision> {
   const pc = new LinuxPC('linux-pc', 'PC-Admin', 100, 0);
   const sw1 = new CiscoSwitch('switch-cisco', 'SW-Core', 16, 300, 0);
@@ -377,7 +385,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
 
     it('174. Collecte métrique distante (Charge CPU / RAM Linux) sur le serveur DMZ via SNMP', async () => {
       const { pc, fw, srvProd } = await creerLaboSupervision();
-      await taper(srvProd as unknown as Cli, ['systemctl start snmpd']);
+      await demarrerSnmpd(srvProd);
       await taper(fw, [
         'config firewall policy', 'edit 174',
         'set srcintf "port1"', 'set dstintf "dmz"', 'set srcaddr "all"', 'set dstaddr "all"',
@@ -700,14 +708,10 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
     it('200. Grand Test de Charge Supervision : Collecte concurrente SNMP Walk + Traps 162 + Syslog UDP/TCP + NetFlow', async () => {
       const { pc, fw, srvProd, siem } = await creerLaboSupervision();
       // 1. Démarrage des daemons et services
-      await taper(srvProd as unknown as Cli, [
-        'systemctl start nginx',
-        'systemctl start snmpd',
-      ]);
-      await taper(siem as unknown as Cli, [
-        'systemctl start rsyslog',
-        'systemctl start snmptrapd',
-      ]);
+      await taper(srvProd as unknown as Cli, ['systemctl start nginx']);
+      await demarrerSnmpd(srvProd);
+      await ecouteSyslogUdp(siem);
+      await demarrerSnmptrapd(siem);
 
       // 2. Politiques FW ouvertes pour les flux de management et applicatifs
       await taper(fw, [

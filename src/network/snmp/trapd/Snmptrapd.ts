@@ -1,6 +1,8 @@
 import { IPAddress } from '../../core/types';
 import { oidStartsWith, UDP_PORT_SNMP_TRAP, v, vb, type SnmpMessage, type SnmpPacket } from '../types';
 import { OID_SNMP_TRAP_OID } from '../SnmpNotification';
+import { oidInMibView } from '../mibView';
+import { routeLog } from '../LogRouter';
 import {
   asVersion2, dispatchTrapOid, receivedNotification,
   type NotificationEndpoints, type ReceivedNotification,
@@ -9,7 +11,7 @@ import {
   formatPlainTrap, formatTrap, type CalendarFields, type TrapFormatContext,
 } from './TrapFormat';
 import {
-  viewPermits, type AuthType, type LogDestination, type TrapdConfig, type TrapHandle, type ViewReference,
+  type AuthType, type TrapdConfig, type TrapHandle, type ViewReference,
 } from './TrapdConfig';
 
 export const LOG_PRIORITY = { err: 3, warning: 4, info: 6 } as const;
@@ -18,7 +20,6 @@ const SYSLOG_V1_FORMAT = '%a: %W Trap (%q) Uptime: %#T%#v\n';
 const SYSLOG_V23_FORMAT = '%B [%b]: Trap %#v\n';
 const PRINT_V23_FORMAT = '%.4y-%.2m-%.2l %.2h:%.2j:%.2k %B [%b]:\n%v\n';
 const EXECUTE_FORMAT = '%B\n%b\n%V\n%v\n';
-const DEFAULT_FACILITY = 'daemon';
 const OID_SNMP_TRAP_ADDRESS_ROOT = '1.3.6.1.6.3.18.1.3';
 
 export interface TrapdHost {
@@ -73,19 +74,7 @@ export class SnmptrapdEngine {
   }
 
   emit(priority: number, text: string): void {
-    const destinations: readonly LogDestination[] = this.config.logDestinations.length > 0
-      ? this.config.logDestinations
-      : [{ kind: 'syslog', target: DEFAULT_FACILITY, lowest: 7, highest: 0, keepExisting: true }];
-    for (const destination of destinations) {
-      if (priority > destination.lowest || priority < destination.highest) continue;
-      switch (destination.kind) {
-        case 'syslog': this.host.logSyslog(priority, destination.target, text); break;
-        case 'file': this.host.appendFile(destination.target, text); break;
-        case 'stdout': this.host.terminal('stdout', text); break;
-        case 'stderr': this.host.terminal('stderr', text); break;
-        case 'none': break;
-      }
-    }
+    routeLog(this.config.logDestinations, this.host, priority, text);
   }
 
   private authorize(notification: ReceivedNotification): Rights | null {
@@ -117,7 +106,7 @@ export class SnmptrapdEngine {
       const prefix = arcsOf(view.oid);
       return prefix.length <= trapOid.length && prefix.every((arc, index) => arc === trapOid[index]);
     }
-    return viewPermits(this.config.views.get(view.name) ?? [], trapOid);
+    return oidInMibView(trapOid.join('.'), this.config.views.get(view.name) ?? []);
   }
 
   private formatContext(output = this.config.output): TrapFormatContext {

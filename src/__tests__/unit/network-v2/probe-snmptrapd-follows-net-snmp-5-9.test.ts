@@ -354,6 +354,17 @@ describe('configuration file', () => {
     expect(await run(receiver, 'sed 1d /var/log/traps.log')).toBe('TWO 0');
   });
 
+  it('SIGHUP re-reads the configuration and logs the restart line', async () => {
+    const { sender, receiver } = await lab();
+    await configure(receiver, 'authCommunity log secret\\n');
+    await run(receiver, 'snmptrapd');
+    await configure(receiver, ACCEPT_ALL);
+    await run(receiver, 'kill -HUP $(pidof snmptrapd)');
+    await run(sender, `snmptrap -v 2c -c public 10.0.9.2 12345 ${COLD_START}`);
+    expect(await run(receiver, SYSLOG)).toContain('NET-SNMP version 5.9.1 restarted');
+    expect(await run(receiver, SYSLOG)).toContain('Trap ,');
+  });
+
   it('pidFile writes the process id', async () => {
     const { receiver } = await lab();
     await configure(receiver, 'pidFile /run/snmptrapd.pid\\n');

@@ -41,6 +41,7 @@ import { snmpwalkCommand } from './net/Snmpwalk';
 import { snmpgetCommand, snmpgetnextCommand } from './net/Snmpget';
 import { snmptrapCommand, snmpinformCommand } from './net/Snmptrap';
 import { snmptrapdCommand } from './net/Snmptrapd';
+import { snmpdCommand } from './net/Snmpd';
 import { ldapsearchCommand } from './net/Ldapsearch';
 import { kdestroyCommand, kinitCommand, klistCommand } from './net/Kinit';
 import { curlCommand } from './net/Curl';
@@ -209,6 +210,7 @@ export {
   snmpgetnextCommand,
   snmptrapCommand,
   snmptrapdCommand,
+  snmpdCommand,
   snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,
@@ -401,6 +403,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   snmpgetnextCommand,
   snmptrapCommand,
   snmptrapdCommand,
+  snmpdCommand,
   snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,

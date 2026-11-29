@@ -7,6 +7,7 @@ import type { SnmpMessage } from '../../../snmp/types';
 import { UDP_PORT_SNMP_TRAP } from '../../../snmp/types';
 import { SnmptrapdEngine, LOG_PRIORITY, type TrapdHost } from '../../../snmp/trapd/Snmptrapd';
 import { applyFormat, parseTrapdConfig, type ConfigDiagnostic, type TrapdConfig } from '../../../snmp/trapd/TrapdConfig';
+import { openListeners, type Endpoint, type ListenDatagram, type ListenPlatform } from '../../../snmp/ListenAddress';
 import { unitCommandLine, type SnmptrapdCommandLine } from '../../../snmp/trapd/SnmptrapdArguments';
 
 export const SNMPTRAPD_CONFIG_PATH = '/etc/snmp/snmptrapd.conf';
@@ -14,36 +15,21 @@ export const SNMPTRAPD_LOCAL_CONFIG_PATH = '/etc/snmp/snmptrapd.local.conf';
 export const SNMPTRAPD_PROCESS_NAME = 'snmptrapd';
 
 const DEFAULT_LISTEN_ADDRESS = 'udp:162';
-const PRIVILEGED_PORT_LIMIT = 1024;
-const EACCES = 'couldn\'t open %s -- errno 13 ("Permission denied")';
-const EADDRINUSE = 'couldn\'t open %s -- errno 98 ("Address already in use")';
-const EADDRNOTAVAIL = 'couldn\'t open %s -- errno 99 ("Cannot assign requested address")';
-const EPROTONOSUPPORT = 'couldn\'t open %s -- errno 93 ("Protocol not supported")';
 
-export interface SnmptrapdDatagram {
-  readonly sourceIP: IPAddress;
-  readonly sourcePort: number;
-  readonly destinationIP: IPAddress;
-  readonly payload: unknown;
-}
-
-export interface SnmptrapdPlatform {
+export interface SnmptrapdPlatform extends ListenPlatform {
   readFile(path: string): string | null;
   writeFile(path: string, text: string): void;
   appendFile(path: string, text: string): boolean;
-  udpBind(address: string, port: number, listener: (datagram: SnmptrapdDatagram) => void): boolean;
-  udpClose(address: string, port: number): void;
-  isLocalAddress(address: IPAddress): boolean;
   send(destination: IPAddress, destinationPort: number, source: IPAddress, sourcePort: number, payload: SnmpMessage): boolean;
   forward(destination: IPAddress, destinationPort: number, payload: SnmpMessage): boolean;
   logSyslog(priority: number, facility: string, text: string): void;
   runCommand(command: string, input: string): void;
   reverseName(address: IPAddress): string | null;
-  resolveHost(name: string): IPAddress | null;
   nowMs(): number;
   zone(): TimeZone;
   home(): string;
   pid(): number;
+  trapReload(handler: () => void): () => void;
   terminal(stream: 'stdout' | 'stderr', text: string): void;
 }
 
@@ -52,37 +38,13 @@ export interface SnmptrapdStartResult {
   readonly error?: string;
 }
 
-interface Endpoint {
-  readonly address: string;
-  readonly port: number;
-}
-
-interface ListenSpec {
-  readonly text: string;
-  readonly address: string;
-  readonly port: number;
-}
-
-const UNSUPPORTED_TRANSPORT = /^(udp6|tcp|tcp6|unix|udpipv6|tcpipv6|ipx|aal5pvc|dtlsudp|tlstcp|ssh):|^\//i;
-
-function parseListenSpec(text: string, platform: SnmptrapdPlatform): ListenSpec | { error: string } {
-  if (UNSUPPORTED_TRANSPORT.test(text)) return { error: EPROTONOSUPPORT.replace('%s', text) };
-  const endpoint = text.replace(/^(udp|udpipv4):/i, '');
-  if (/^\d+$/.test(endpoint)) return { text, address: '0.0.0.0', port: Number(endpoint) };
-  const colon = endpoint.lastIndexOf(':');
-  const hostText = colon < 0 ? endpoint : endpoint.slice(0, colon);
-  const port = colon < 0 ? UDP_PORT_SNMP_TRAP : Number(endpoint.slice(colon + 1));
-  const address = IPAddress.tryParse(hostText) ?? platform.resolveHost(hostText);
-  if (address === null || !Number.isInteger(port)) return { error: EPROTONOSUPPORT.replace('%s', text) };
-  return { text, address: address.toString(), port };
-}
-
 export class LinuxSnmptrapdService {
   private engine: SnmptrapdEngine | null = null;
   private readonly endpoints: Endpoint[] = [];
   private pendingCommandLine: SnmptrapdCommandLine | null = null;
   private pendingUid = 0;
   private failure: string | null = null;
+  private untrap: (() => void) | null = null;
 
   constructor(private readonly platform: SnmptrapdPlatform) {}
 
@@ -112,27 +74,17 @@ export class LinuxSnmptrapdService {
     this.report(engine, diagnostics);
     const specs = (commandLine.listen.length > 0 ? commandLine.listen : config.listenAddresses.length > 0 ? config.listenAddresses : [DEFAULT_LISTEN_ADDRESS])
       .flatMap((entry) => entry.split(','));
-    const bound: Endpoint[] = [];
-    const fail = (error: string): SnmptrapdStartResult => {
-      engine.emit(LOG_PRIORITY.err, `${error}\n`);
-      for (const endpoint of bound) this.platform.udpClose(endpoint.address, endpoint.port);
-      return { ok: false, error };
-    };
-    for (const text of specs) {
-      const spec = parseListenSpec(text, this.platform);
-      if ('error' in spec) return fail(spec.error);
-      if (callerUid !== 0 && spec.port < PRIVILEGED_PORT_LIMIT) return fail(EACCES.replace('%s', spec.text));
-      if (spec.address !== '0.0.0.0' && !this.platform.isLocalAddress(new IPAddress(spec.address))) {
-        return fail(EADDRNOTAVAIL.replace('%s', spec.text));
-      }
-      const opened = this.platform.udpBind(spec.address, spec.port, (datagram) => this.receive(engine, spec.port, datagram));
-      if (!opened) return fail(EADDRINUSE.replace('%s', spec.text));
-      bound.push({ address: spec.address, port: spec.port });
+    const opened = openListeners(specs, UDP_PORT_SNMP_TRAP, callerUid, this.platform, (port, datagram) => this.receive(engine, port, datagram));
+    if ('error' in opened) {
+      engine.emit(LOG_PRIORITY.err, `${opened.error}\n`);
+      return { ok: false, error: opened.error };
     }
+    const bound = opened.endpoints;
     this.truncateLogFiles(config);
     if (config.pidFile !== null) this.platform.writeFile(config.pidFile, `${this.platform.pid()}\n`);
     this.endpoints.push(...bound);
     this.engine = engine;
+    this.untrap = this.platform.trapReload(() => { this.reload(); });
     engine.emit(LOG_PRIORITY.info, `NET-SNMP version ${NET_SNMP_VERSION}\n`);
     return { ok: true };
   }
@@ -142,6 +94,8 @@ export class LinuxSnmptrapdService {
     this.engine.emit(LOG_PRIORITY.info, 'Stopping snmptrapd\n');
     for (const endpoint of this.endpoints.splice(0)) this.platform.udpClose(endpoint.address, endpoint.port);
     this.engine = null;
+    this.untrap?.();
+    this.untrap = null;
   }
 
   reload(): SnmptrapdStartResult {
@@ -210,7 +164,7 @@ export class LinuxSnmptrapdService {
     };
   }
 
-  private receive(engine: SnmptrapdEngine, localPort: number, datagram: SnmptrapdDatagram): void {
+  private receive(engine: SnmptrapdEngine, localPort: number, datagram: ListenDatagram): void {
     if (this.engine !== engine) return;
     const message = datagram.payload as SnmpMessage;
     if (message === null || typeof message !== 'object' || (message as { type?: string }).type !== 'snmp') return;

@@ -366,8 +366,16 @@ const BASE_UNITS: DefaultUnit[] = [
     enabledByDefault: false,
   },
   {
+    name: 'snmpd',
+    description: 'Simple Network Management Protocol (SNMP) daemon.',
+    type: 'simple',
+    execStart: '/usr/sbin/snmpd -f',
+    after: ['syslog.target', 'network.target'],
+    enabledByDefault: false,
+  },
+  {
     name: 'snmptrapd',
-    description: 'Simple Network Management Protocol (SNMP) Trap Daemon.',
+    description: 'Simple Network Management Protocol (SNMP) Trap daemon.',
     type: 'simple',
     execStart: '/usr/sbin/snmptrapd -f',
     execReload: '/bin/kill -HUP $MAINPID',
@@ -598,6 +606,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
   lldpd: { processName: 'lldpd', sockets: [] },
   radvd: { processName: 'radvd', sockets: [] },
   snmptrapd: { processName: 'snmptrapd', sockets: [] },
+  snmpd: { processName: 'snmpd', sockets: [] },
   postfix: {
     processName: 'master',
     sockets: [{ port: 25, protocol: 'tcp' }, { port: 587, protocol: 'tcp' }, { port: 465, protocol: 'tcp' }],
