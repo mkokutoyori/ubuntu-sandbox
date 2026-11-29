@@ -30,6 +30,7 @@ import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { PGM_PROTOCOL, pgmText, type PgmContext } from './TcpdumpPgm';
 import { isPtpPort, ptpText } from './TcpdumpPtp';
 import { isRipngPort, ripngText } from './TcpdumpRipng';
+import { isHncpPort, hncpText } from './TcpdumpHncp';
 import { IGRP_PROTOCOL, igrpText } from './TcpdumpIgrp';
 import { isOtvPort, otvText } from './TcpdumpOtv';
 import { isVqpPort, vqpText } from './TcpdumpVqp';
@@ -501,6 +502,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     return forcedUdpText(opt.packetType, Array.from(frame.raw.slice(start, start + length)), length, opt, state, frame);
   }
   if (frame.l4 === 'udp') {
+    const eitherPort = (accepts: (port: number) => boolean): boolean => [frame.srcPort, frame.dstPort].some((port) => port !== undefined && accepts(port));
     if (!opt.quiet && (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT || frame.srcPort === MDNS_PORT || frame.dstPort === MDNS_PORT)) {
       const multicast = !(frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT);
       const length = frame.payloadLength ?? 0;
@@ -508,58 +510,14 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${domainText(frame.raw.slice(start, start + length), length, { verbose: opt.verbose, overTcp: false, multicast })}`;
     }
-    if (frame.bootp && !opt.quiet) return bootpText(frame.bootp, opt.verbose, frame.payloadLength ?? 0);
-    if (!opt.quiet && frame.appPayload && (frame.srcPort === 123 || frame.dstPort === 123)) {
-      return ntpText(frame.appPayload, opt.verbose, opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose));
+    if (!opt.quiet && frame.appPayload && eitherPort(isTftpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${tftpText(frame.appPayload, frame.payloadLength ?? 0)}`;
     }
+    if (frame.bootp && !opt.quiet) return bootpText(frame.bootp, opt.verbose, frame.payloadLength ?? 0);
     if (!opt.quiet && frame.appPayload && (frame.srcPort === RIP_PORT || frame.dstPort === RIP_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${ripText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
-    }
-    if (!opt.quiet && frame.appPayload && (frame.srcPort === HSRP_PORT || frame.dstPort === HSRP_PORT) && frame.appPayload.length > 0) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${hsrpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
-    }
-    if (!opt.quiet && frame.appPayload && [frame.srcPort, frame.dstPort].some((port) => port !== undefined && RADIUS_PORTS.includes(port))) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${radiusText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
-    }
-    const eitherPort = (accepts: (port: number) => boolean): boolean => [frame.srcPort, frame.dstPort].some((port) => port !== undefined && accepts(port));
-    if (!opt.quiet && frame.appPayload && eitherPort(isLsppingPort)) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${lsppingText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
-    }
-    if (!opt.quiet && frame.appPayload && eitherPort(isVxlanPort)) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${vxlanText(frame.appPayload, frame.payloadLength ?? 0, (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state))}`;
-    }
-    if (!opt.quiet && frame.appPayload && eitherPort(isBabelPort)) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${babelText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose > 0, (address) => state.host(address))}`;
-    }
-    if (!opt.quiet && frame.appPayload && eitherPort(isGenevePort)) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${geneveText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, opt.linkLevel, (protocol, inner, innerLength) => innerEncapsulatedText(protocol, inner, innerLength, opt, state, `geneve-proto-0x${protocol.toString(16)}`))}`;
-    }
-    if (!opt.quiet && frame.appPayload && eitherPort(isKerberosPort)) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${krbText(frame.appPayload)}`;
-    }
-    if (!opt.quiet && frame.appPayload && eitherPort(isOlsrPort)) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${olsrText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address), frame.l3 === 'ipv6')}`;
-    }
-    if (!opt.quiet && frame.appPayload && eitherPort(isAhcpPort)) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${ahcpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
-    }
-    if (!opt.quiet && frame.appPayload && eitherPort(isVxlanGpePort)) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${vxlanGpeText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (next, inner, innerLength) => (next === 4 ? innerNshText(inner, innerLength, opt, state) : innerEncapsulatedText(NSH_ENCAPSULATED_ETHERTYPES[next], inner, innerLength, opt, state, '')))}`;
-    }
-    if (!opt.quiet && frame.appPayload && eitherPort(isSflowPort)) {
-      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${sflowText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isIsakmpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
@@ -569,49 +527,96 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${isakmpNattText(frame.appPayload, datagramDataLength(frame), isakmpContext(frame, opt, state), (bytes, length) => espText(bytes, length))}`;
     }
-    if (!opt.quiet && frame.appPayload && eitherPort(isVqpPort)) {
+    if (!opt.quiet && frame.appPayload && eitherPort(isSnmpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${vqpText(frame.appPayload, datagramDataLength(frame), opt.verbose, { host: (address) => state.host(address), ether: (mac) => state.ether(mac) })}`;
+      return `${cksum}${snmpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, opt.numeric)}`;
     }
-    if (!opt.quiet && frame.appPayload && eitherPort(isOtvPort)) {
+    if (!opt.quiet && frame.appPayload && (frame.srcPort === 123 || frame.dstPort === 123)) {
+      return ntpText(frame.appPayload, opt.verbose, opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose));
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isKerberosPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${otvText(frame.appPayload, datagramDataLength(frame), (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state))}`;
+      return `${cksum}${krbText(frame.appPayload)}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isRipngPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${ripngText(frame.appPayload, datagramDataLength(frame), opt.verbose, (address) => state.host(address))}`;
     }
-    if (!opt.quiet && frame.appPayload && eitherPort(isPtpPort)) {
+    if (!opt.quiet && frame.appPayload && eitherPort(isDhcp6Port)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${ptpText(frame.appPayload, frame.payloadLength ?? 0)}`;
+      return `${cksum}${dhcp6Text(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
     }
-    if (!opt.quiet && frame.appPayload && eitherPort(isLispControlPort)) {
+    if (!opt.quiet && frame.appPayload && eitherPort(isAhcpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${lispText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose > 0, (address) => state.host(address))}`;
+      return `${cksum}${ahcpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
-    if (!opt.quiet && frame.appPayload && eitherPort(isTftpPort)) {
+    if (!opt.quiet && frame.appPayload && eitherPort(isBabelPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${tftpText(frame.appPayload, frame.payloadLength ?? 0)}`;
+      return `${cksum}${babelText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose > 0, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isHncpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${hncpText(frame.appPayload, datagramDataLength(frame), opt.verbose, { host: (address) => state.host(address) })}`;
+    }
+    if (!opt.quiet && frame.appPayload && [frame.srcPort, frame.dstPort].some((port) => port !== undefined && RADIUS_PORTS.includes(port))) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${radiusText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && (frame.srcPort === HSRP_PORT || frame.dstPort === HSRP_PORT) && frame.appPayload.length > 0) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${hsrpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isLdpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${ldpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
-    if (!opt.quiet && frame.appPayload && eitherPort(isDhcp6Port)) {
+    if (!opt.quiet && frame.appPayload && eitherPort(isOlsrPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${dhcp6Text(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
+      return `${cksum}${olsrText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address), frame.l3 === 'ipv6')}`;
     }
-    if (!opt.quiet && frame.appPayload && eitherPort(isSnmpPort)) {
+    if (!opt.quiet && frame.appPayload && eitherPort(isLsppingPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${snmpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, opt.numeric)}`;
+      return `${cksum}${lsppingText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && frame.dstPort !== undefined && isBfdPort(frame.dstPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${bfdText(frame.appPayload, frame.payloadLength ?? 0, frame.dstPort, opt.verbose)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isVqpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${vqpText(frame.appPayload, datagramDataLength(frame), opt.verbose, { host: (address) => state.host(address), ether: (mac) => state.ether(mac) })}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isSflowPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${sflowText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isSyslogPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${syslogText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
     }
-    if (!opt.quiet && frame.appPayload && frame.dstPort !== undefined && isBfdPort(frame.dstPort)) {
+    if (!opt.quiet && frame.appPayload && eitherPort(isOtvPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-      return `${cksum}${bfdText(frame.appPayload, frame.payloadLength ?? 0, frame.dstPort, opt.verbose)}`;
+      return `${cksum}${otvText(frame.appPayload, datagramDataLength(frame), (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isVxlanPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${vxlanText(frame.appPayload, frame.payloadLength ?? 0, (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isGenevePort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${geneveText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, opt.linkLevel, (protocol, inner, innerLength) => innerEncapsulatedText(protocol, inner, innerLength, opt, state, `geneve-proto-0x${protocol.toString(16)}`))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isLispControlPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${lispText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose > 0, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isVxlanGpePort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${vxlanGpeText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (next, inner, innerLength) => (next === 4 ? innerNshText(inner, innerLength, opt, state) : innerEncapsulatedText(NSH_ENCAPSULATED_ETHERTYPES[next], inner, innerLength, opt, state, '')))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isPtpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${ptpText(frame.appPayload, frame.payloadLength ?? 0)}`;
     }
     const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
     return `${cksum}UDP, length ${frame.payloadLength ?? 0}`;
