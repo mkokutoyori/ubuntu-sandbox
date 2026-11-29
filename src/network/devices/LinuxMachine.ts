@@ -267,10 +267,9 @@ import { SshSessionTable } from './linux/network/SshSessionTable';
 import type { SshSession } from './linux/network/SshSession';
 import { renderWho } from './linux/network/whoFormatter';
 import { renderW } from './linux/network/wFormatter';
-import {
-  renderLoginctl, loginctlSessionId,
-  type LoginctlSessionAction, type LoginctlSignal,
-} from './linux/network/loginctlFormatter';
+import { loginctlSessionId } from './linux/logind/LogindModel';
+import type { LoginctlSessionAction } from './linux/logind/LinuxLogindPlatform';
+import type { Signal as ProcessSignal } from './linux/LinuxProcessManager';
 import { UtmpSync } from './linux/network/UtmpSync';
 import { TcpSocketStateProjection } from '@/network/tcp/TcpSocketStateProjection';
 import { TcpdumpCaptureProjection } from './linux/network/TcpdumpCaptureProjection';
@@ -3124,7 +3123,7 @@ export abstract class LinuxMachine extends EndHost
 
   private readonly sshSessionsByPid = new Map<number, SshSession>();
 
-  private endSshSession(session: SshSession, reason: string, signal?: LoginctlSignal): boolean {
+  private endSshSession(session: SshSession, reason: string, signal?: ProcessSignal): boolean {
     if (session.closed) return false;
     const sid = loginctlSessionId(session, this.sessionTable.list().indexOf(session));
     for (const pid of [session.shellPid, session.sshdPid]) {
@@ -3361,7 +3360,7 @@ export abstract class LinuxMachine extends EndHost
   private renderSessionView(command: string): string | null {
     const argv = command.split(/\s+/);
     const cmd = argv[0];
-    if (cmd === 'w' || cmd === 'who' || cmd === 'last' || cmd === 'loginctl') {
+    if (cmd === 'w' || cmd === 'who' || cmd === 'last') {
       this.ensureLocalConsoleSession();
     }
     if (cmd === 'w') {
@@ -3387,18 +3386,6 @@ export abstract class LinuxMachine extends EndHost
     if (cmd === 'last') {
       return this.executor.handleLast(argv.slice(1), 'last').interleaved;
     }
-    if (cmd === 'loginctl') {
-      const optionRefusal = refuseUnknownGnuOption(cmd, argv.slice(1));
-      if (optionRefusal) return optionRefusal.output;
-      return renderLoginctl({
-        table: this.sessionTable,
-        utmp: this.utmpSync,
-        bootDate: this.executor.lifecycle.bootedAt(),
-        now: this.executor.simulatedDate(),
-        zone: this.executor.localZone(),
-        action: this.buildLoginctlAction(),
-      }, argv.slice(1));
-    }
     return null;
   }
 
@@ -3420,18 +3407,24 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private buildLoginctlAction(): LoginctlSessionAction {
-    const terminate = (sessionId: string, signal: LoginctlSignal) => {
-      const session = this.sessionTable.list()
-        .find((candidate, index) => loginctlSessionId(candidate, index) === sessionId);
-      if (session === undefined) {
-        return { ok: false, error: `Failed to terminate session: No session '${sessionId}' known` };
-      }
-      this.endSshSession(session, 'admin', signal);
-      return { ok: true };
-    };
+    const sessionNamed = (sessionId: string) => this.sessionTable.list()
+      .find((candidate, index) => loginctlSessionId(candidate, index) === sessionId);
+    const harmless: readonly ProcessSignal[] = ['SIGCONT', 'SIGCHLD'];
     return {
-      terminate: (sessionId) => terminate(sessionId, 'SIGTERM'),
-      kill: (sessionId, signal) => terminate(sessionId, signal),
+      terminate: (sessionId) => {
+        const session = sessionNamed(sessionId);
+        if (session !== undefined) this.endSshSession(session, 'admin', 'SIGTERM');
+      },
+      kill: (sessionId, who, signal) => {
+        const session = sessionNamed(sessionId);
+        if (session === undefined || signal === null) return;
+        if (harmless.includes(signal)) {
+          const pids = who === 'leader' ? [session.shellPid] : [session.shellPid, session.sshdPid];
+          for (const pid of pids) if (pid !== undefined && pid > 0) this.executor.processMgr.kill(pid, signal);
+          return;
+        }
+        this.endSshSession(session, 'admin', signal);
+      },
     };
   }
 

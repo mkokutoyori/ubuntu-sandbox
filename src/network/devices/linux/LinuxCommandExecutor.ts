@@ -324,7 +324,8 @@ import { rscryutilHost } from './syslog/LinuxRscryutilHost';
 import { runRscryutil } from './syslog/RscryutilTool';
 import { journalctlHost } from './journal/LinuxJournalctlHost';
 import { runJournalctl } from './journal/JournalctlTool';
-import { renderLoginctl, type LoginctlSessionAction } from './network/loginctlFormatter';
+import { runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
+import { commandResultOf } from './commands/ToolOutputShape';
 import { cmdTty, cmdRunlevel, formatLocalTime } from './system/SystemInfo';
 import type { IEventBus } from '@/events/EventBus';
 import { LinuxServiceSupervisor } from './supervisor/LinuxServiceSupervisor';
@@ -6729,15 +6730,8 @@ export class LinuxCommandExecutor {
       case 'loginctl': {
         if (this.sessionTable) {
           this.sessionTable.ensureConsoleSession(this.userMgr.currentUser, this.userMgr.currentUid);
-          const out = renderLoginctl({
-            table: this.sessionTable,
-            utmp: this.utmpSync,
-            bootDate: this.lifecycle.bootedAt(),
-            now: this.simulatedDate(),
-            action: this.loginctlAction,
-          }, args);
-          const exit = out.startsWith('Failed to') || out.startsWith('Unknown command') ? 1 : 0;
-          return { output: out, exitCode: exit };
+          const result = commandResultOf(runLoginctlOn(this, { table: this.sessionTable, utmp: this.utmpSync, action: this.loginctlAction }, args));
+          return { output: result.output, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
         }
         return { output: 'loginctl: command not found', exitCode: 127 };
       }
