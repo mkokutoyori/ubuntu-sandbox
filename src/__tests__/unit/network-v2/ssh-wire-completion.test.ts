@@ -63,6 +63,7 @@ async function ciscoTarget(): Promise<CiscoRouter> {
   await r.executeCommand('configure terminal');
   await r.executeCommand('hostname R1');
   await r.executeCommand('username admin privilege 1 secret adminpw');
+  await r.executeCommand('enable secret enablepw');
   // IOS runs no SSH server without RSA host keys, and refuses to
   // generate them without a domain name — this is the real setup that
   // makes the router reachable over ssh, not decoration.
@@ -104,6 +105,7 @@ describe('the wire can answer a completion request (docs/PRD-SSH-Unification.md 
     const ch = await shellTo(await ciscoTarget() as never, '10.0.9.3', 'admin', 'adminpw');
     const userMode = await ch.complete('conf');
     await ch.runLine('enable');
+    await ch.runLine('enablepw');
     const privMode = await ch.complete('conf');
     expect(privMode.some((c) => c.startsWith('configure'))).toBe(true);
     expect(privMode).not.toEqual(userMode);

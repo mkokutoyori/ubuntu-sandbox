@@ -1,0 +1,102 @@
+import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
+import type { SshSessionTable } from '../network/SshSessionTable';
+import type { UtmpSync } from '../network/UtmpSync';
+import type { Signal } from '../LinuxProcessManager';
+import type { ToolOutput } from '../kerberos/Krb5ToolOutput';
+import { LINGER_DIRECTORY, logindSessions, type LogindAccount, type LogindSession } from './LogindModel';
+import { runLoginctl, type LoginctlHost, type ScopeProcess } from './LoginctlTool';
+
+export interface LoginctlSessionAction {
+  terminate(sessionId: string): void;
+  kill(sessionId: string, who: 'leader' | 'all', signal: Signal | null): void;
+}
+
+export interface LoginctlSources {
+  readonly table: SshSessionTable;
+  readonly utmp: UtmpSync | null;
+  readonly action: LoginctlSessionAction | undefined;
+}
+
+const lockedSessions = new WeakMap<LinuxCommandExecutor, Set<string>>();
+
+const FALLBACK_MEMORY_BYTES = 4 * 1024 * 1024 * 1024;
+
+function physicalMemoryBytes(executor: LinuxCommandExecutor): number {
+  const meminfo = executor.vfs.readFile('/proc/meminfo') ?? '';
+  const match = /^MemTotal:\s+(\d+)\s+kB/m.exec(meminfo);
+  return match === null ? FALLBACK_MEMORY_BYTES : Number(match[1]) * 1024;
+}
+
+function accountOf(entry: { username: string; uid: number; gid: number } | undefined): LogindAccount | null {
+  return entry === undefined ? null : { uid: entry.uid, gid: entry.gid, name: entry.username };
+}
+
+function quotedWhenRetitled(command: string): string {
+  return command.startsWith('sshd:') ? `"${command}"` : command;
+}
+
+function scopeProcesses(executor: LinuxCommandExecutor, session: LogindSession): ScopeProcess[] {
+  const processes = executor.processMgr.list();
+  const members = new Set<number>([session.sshdPid, session.leader].filter((pid) => pid > 0));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const process of processes) {
+      if (!members.has(process.pid) && members.has(process.ppid)) {
+        members.add(process.pid);
+        grew = true;
+      }
+    }
+  }
+  return processes
+    .filter((process) => members.has(process.pid))
+    .map((process) => ({ pid: process.pid, text: quotedWhenRetitled(process.command) }));
+}
+
+export function loginctlHostOf(executor: LinuxCommandExecutor, sources: LoginctlSources): LoginctlHost {
+  const sessions = (): LogindSession[] => logindSessions(sources);
+  const bootMs = (): number => (executor.lifecycle.bootedAt() ?? executor.simulatedDate()).getTime();
+  return {
+    zone: executor.localZone() ?? 'UTC',
+    sessions,
+    lingering: () => new Set((executor.vfs.listDirectory(LINGER_DIRECTORY) ?? []).map((entry) => entry.name)),
+    lingerSinceMs: (name) => executor.vfs.listDirectory(LINGER_DIRECTORY)?.find((entry) => entry.name === name)?.inode.mtime ?? bootMs(),
+    accountByName: (name) => accountOf(executor.userMgr.getUser(name)),
+    accountByUid: (uid) => accountOf(executor.userMgr.getUserByUid(uid)),
+    callerUid: () => executor.userMgr.currentUid,
+    callerSessionId: () => {
+      const own = sessions().filter((session) => session.uid === executor.userMgr.currentUid);
+      return (own.find((session) => session.tty === 'tty1') ?? own[0])?.id ?? null;
+    },
+    nowMs: () => executor.simulatedDate().getTime(),
+    bootMs,
+    physicalMemoryBytes: () => physicalMemoryBytes(executor),
+    setLinger: (name, enabled) => {
+      executor.vfs.mkdirp('/var/lib/systemd', 0o755, 0, 0);
+      executor.vfs.mkdirp(LINGER_DIRECTORY, 0o755, 0, 0);
+      const path = `${LINGER_DIRECTORY}/${name}`;
+      if (enabled) executor.vfs.createFileAt(path, '', 0o644, 0, 0);
+      else executor.vfs.deleteFile(path);
+    },
+    endSession: (sessionId) => {
+      sources.action?.terminate(sessionId);
+      lockedSessions.get(executor)?.delete(sessionId);
+    },
+    isLocked: (sessionId) => lockedSessions.get(executor)?.has(sessionId) ?? false,
+    setLocked: (sessionIds, locked) => {
+      const held = lockedSessions.get(executor) ?? new Set<string>();
+      lockedSessions.set(executor, held);
+      for (const id of sessionIds) {
+        if (locked) held.add(id);
+        else held.delete(id);
+      }
+    },
+    killSession: (sessionId, who, signal) => sources.action?.kill(sessionId, who, signal),
+    commOf: (pid) => executor.processMgr.get(pid)?.comm ?? null,
+    scopeProcesses: (session) => scopeProcesses(executor, session),
+  };
+}
+
+export function runLoginctlOn(executor: LinuxCommandExecutor, sources: LoginctlSources, args: readonly string[]): ToolOutput {
+  return runLoginctl(args, loginctlHostOf(executor, sources));
+}
