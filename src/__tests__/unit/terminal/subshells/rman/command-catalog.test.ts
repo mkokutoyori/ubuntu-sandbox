@@ -60,15 +60,12 @@ describe('BACKUP NOT BACKED UP n TIMES', () => {
 });
 
 describe('SHOW CHANNEL', () => {
-  it('reports the default DISK channels when none are explicitly configured', () => {
+  it('prints no CONFIGURE CHANNEL line when none is configured', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
     const r = s.processLine('SHOW CHANNEL');
     expect(r.ok).toBe(true);
-    if (r.ok) {
-      const txt = r.value.join('\n');
-      expect(txt).toMatch(/CHANNEL.*DEVICE TYPE.*DISK/i);
-    }
+    if (r.ok) expect(r.value.join('\n')).not.toMatch(/CONFIGURE CHANNEL/);
   });
 
   it('reports each explicit channel allocated in a RUN block', () => {
