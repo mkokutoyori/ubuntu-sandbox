@@ -9,7 +9,7 @@ import {
   withAccountingRequestAuthenticator, verifyResponseAuthenticator,
 } from './authenticators';
 import { type ErrorCause, readErrorCause } from './coa';
-import { encodeRadiusPacket } from './codec';
+import { encodeRadiusPacket, radiusDatagramBytes } from './codec';
 import {
   MACAddress, IPAddress,
   type EthernetFrame, type UDPPacket,
@@ -229,7 +229,7 @@ export class CoaClient {
     const datagram = {
       destination: new IPAddress(pending.nas.ip),
       destinationPort: pending.nas.port, sourcePort,
-      payload: pending.request, payloadBytes: 12,
+      payload: pending.request, payloadBytes: radiusDatagramBytes(pending.request),
       source: srcIp,
     };
     this.host.sendUdpDatagram(datagram);

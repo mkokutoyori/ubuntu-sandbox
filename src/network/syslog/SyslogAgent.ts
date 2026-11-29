@@ -8,7 +8,7 @@ import {
   type SyslogSeverityName, type SyslogFacilityName,
   createDefaultSyslogConfig, defaultServer,
   shouldForward, bsdTimestamp, syslogSeverityFromNum,
-  SYSLOG_SEVERITY, SYSLOG_FACILITY, syslogTagOf,
+  SYSLOG_SEVERITY, SYSLOG_FACILITY, syslogTagOf, formatBsdSyslog,
 } from './types';
 import {
   IPAddress,
@@ -293,7 +293,7 @@ export class SyslogAgent {
       destinationPort: s.port,
       sourcePort: 49152 + ((s.count + 1) & 0x3fff),
       payload,
-      payloadBytes: payload.message.length + payload.tag.length + 32,
+      payloadBytes: formatBsdSyslog(payload).length,
       ...(srcIp ? { source: srcIp } : {}),
     };
     if (this.host.sendUdpDatagram) {
