@@ -12,7 +12,7 @@ import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 import { Http1ClientSession } from '@/network/http/http1/Http1ClientSession';
 import { createRequest } from '@/network/http/semantics/types';
 import {
-  parseNginxConfig, extractServers, extractUpstreams, validateNginxConfig,
+  parseNginxConfig, extractServers, extractUpstreams, extractLimitZones, validateNginxConfig,
   type NginxFileSource, type NginxServerBlock, type NginxLocation,
   type NginxUpstream, type NginxProxyPass, type NginxUpstreamServer,
 } from './NginxConfig';
@@ -29,6 +29,8 @@ import { evaluateConditional, fileValidators, httpDate } from './NginxConditiona
 import { applyRangeFilter } from './NginxRange';
 import { rewriteSetCookie } from './NginxCookie';
 import { decideBasicAuth } from './NginxAuthBasic';
+import { decideLimitReq, type LimitReqLogLevel, type LimitReqState, type LimitReqZone } from './NginxLimitReq';
+import { PathClock } from '@/network/core/time/PathClock';
 import {
   runRewriteOps, type IfOverrides, type NginxRewriteOp, type RewriteEnv, type RewriteState,
 } from './NginxRewrite';
@@ -228,6 +230,10 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
   private readonly tlsInUse = new Map<number, string>();
   private readonly portTls = new Map<number, PortTls>();
 
+  private limitZones: ReadonlyMap<string, LimitReqZone> = new Map();
+  private readonly limitState: LimitReqState = new Map();
+  private readonly limited = new WeakSet<HttpMessage>();
+
   constructor(private readonly host: NginxHost) {}
 
   /** Relit la configuration. Rend l'erreur de nginx, ou null. */
@@ -238,6 +244,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     if (invalid) return invalid.message;
     this.servers = extractServers(parsed.tree);
     this.upstreams = extractUpstreams(parsed.tree);
+    this.limitZones = extractLimitZones(parsed.tree);
     this.balance.clear();
     return null;
   }
@@ -638,6 +645,8 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       args = state.args;
       if (state.overrides.length > 0) location = withIfOverrides(location, state.overrides);
     }
+    const limited = this.limitPhase(server, location, req, peer, port);
+    if (limited !== null) return limited;
     const denied = this.accessPhase(server, location, req, peer, port);
     if (denied !== null) return denied;
     if (location?.proxyPass) {
@@ -655,6 +664,34 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       uri = tried.uri;
     }
     return { response: this.content(server, location, uri, args, req, peer, port, hops), location };
+  }
+
+  private limitPhase(
+    server: NginxServerBlock, location: NginxLocation | null, req: HttpMessage,
+    peer: Http1Peer | undefined, port: number,
+  ): Handled | null {
+    const scope = (location ?? server).limit;
+    if (scope.limits === null || this.limited.has(req)) return null;
+    this.limited.add(req);
+    const variables = this.variablesFor(server, req, port, peer, null, location);
+    const verdict = decideLimitReq(
+      scope.limits, this.limitZones, this.limitState, (template) => expandNginxVariables(template, variables),
+      this.host.now().getTime(),
+    );
+    if (verdict.kind === 'pass') return null;
+    const dry = scope.dryRun ?? false;
+    const level: LimitReqLogLevel = scope.logLevel ?? 'error';
+    const excess = `${Math.floor(verdict.excess / 1000)}.${String(verdict.excess % 1000).padStart(3, '0')}`;
+    if (verdict.kind === 'rejected') {
+      if (level === 'error') {
+        this.logRequestError(server, `limiting requests${dry ? ', dry run' : ''}, excess: ${excess} by zone "${verdict.zone}"`, req, peer);
+      }
+      if (dry) return null;
+      const status = scope.status ?? 503;
+      return { response: this.errorResponse(status, errorPage(status, NGINX_VERSION) ?? '', server, location), location };
+    }
+    if (!dry) PathClock.wait(verdict.delayMs);
+    return null;
   }
 
   private accessPhase(

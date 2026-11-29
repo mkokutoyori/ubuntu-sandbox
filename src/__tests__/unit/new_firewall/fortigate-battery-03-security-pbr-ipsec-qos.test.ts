@@ -554,7 +554,9 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
     it('136. Nginx HTTP 429 Too Many Requests : rejet côté serveur d\'un assaut de requêtes rapides', async () => {
       const { pc, fw, srvProd } = await creerLaboEntreprise();
       await taper(srvProd as unknown as Cli, [
-        'systemctl start nginx-ratelimited', // Configuration Nginx avec limit_req_zone rate=1r/s
+        "printf 'limit_req_zone $binary_remote_addr zone=one:10m rate=1r/s;\\n' > /etc/nginx/conf.d/limit.conf",
+        "printf 'server {\\n  listen 80 default_server;\\n  location /login {\\n    limit_req zone=one;\\n    limit_req_status 429;\\n  }\\n}\\n' > /etc/nginx/sites-enabled/default",
+        'systemctl start nginx',
       ]);
       await taper(fw, [
         'config firewall policy', 'edit 93',
