@@ -25,9 +25,10 @@ import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
 import { isGenevePort, geneveText } from './TcpdumpGeneve';
 import { isKerberosPort, krbText } from './TcpdumpKrb';
+import { nshText } from './TcpdumpNsh';
 import { isOlsrPort, olsrText } from './TcpdumpOlsr';
 import { isBabelPort, babelText } from './TcpdumpBabel';
-import { isVxlanPort, vxlanText } from './TcpdumpVxlan';
+import { isVxlanGpePort, isVxlanPort, vxlanGpeText, vxlanText } from './TcpdumpVxlan';
 import { greText } from './TcpdumpGre';
 import { cnfpText } from './TcpdumpCnfp';
 import { icmpExtensionText } from './TcpdumpIcmpExt';
@@ -508,6 +509,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${ahcpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
+    if (!opt.quiet && frame.appPayload && eitherPort(isVxlanGpePort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${vxlanGpeText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (next, inner, innerLength) => (next === 4 ? innerNshText(inner, innerLength, opt, state) : innerEncapsulatedText(NSH_ENCAPSULATED_ETHERTYPES[next], inner, innerLength, opt, state, '')))}`;
+    }
     if (!opt.quiet && frame.appPayload && eitherPort(isTftpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${tftpText(frame.appPayload, frame.payloadLength ?? 0)}`;
@@ -908,6 +913,12 @@ function innerGreText(protocol: number, bytes: readonly number[], length: number
   return innerEncapsulatedText(protocol, bytes, length, opt, state, `gre-proto-0x${protocol.toString(16)}`);
 }
 
+const NSH_ENCAPSULATED_ETHERTYPES: Readonly<Record<number, number>> = { 1: 0x0800, 2: 0x86dd, 3: 0x6558 };
+
+function innerNshText(bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  return nshText(bytes, length, opt.verbose, (next, inner, innerLength) => innerEncapsulatedText(NSH_ENCAPSULATED_ETHERTYPES[next], inner, innerLength, opt, state, ''));
+}
+
 function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
   const cooked = state.cooked;
   const link = !withLink ? '' : state.bsd !== null ? bsdLinkPrefix(frame, opt)
@@ -939,6 +950,9 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = udldLine(frame, opt, state);
   } else if (frame.l3 === 'lldp') {
     body = `${link}${lldpText(Array.from(frame.raw.slice(frame.rawLinkOffset)), opt.verbose, (address) => state.host(address), (mac) => state.ether(mac))}`;
+  } else if (frame.l3 === 'nsh') {
+    const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
+    body = `${link}${innerNshText(payload, payload.length, opt, state)}`;
   } else if (frame.l3 === 'slow') {
     const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
     body = `${link}${slowText(payload, payload.length, opt.verbose, (mac) => state.ether(mac))}`;

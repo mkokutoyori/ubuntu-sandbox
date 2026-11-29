@@ -7,9 +7,9 @@ export const ETHERTYPE_NAMES: Readonly<Record<number, string>> = {
 
 export type BitToken = readonly [number, string];
 
-export function bitTokens(tokens: readonly BitToken[], value: number, none = 'none'): string {
+export function bitTokens(tokens: readonly BitToken[], value: number, none = 'none', separator = ', '): string {
   const found = tokens.filter(([bit]) => bit !== 0 && (value & bit) === bit).map(([, name]) => name);
-  return found.length === 0 ? none : found.join(', ');
+  return found.length === 0 ? none : found.join(separator);
 }
 
 function leadingZeroRun(hextets: readonly number[]): number {

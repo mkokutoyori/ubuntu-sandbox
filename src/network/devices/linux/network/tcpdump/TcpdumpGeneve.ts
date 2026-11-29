@@ -1,4 +1,4 @@
-import { ETHERTYPE_NAMES } from './TcpdumpTokens';
+import { bitTokens, ETHERTYPE_NAMES } from './TcpdumpTokens';
 
 const GENEVE_PORT = 6081;
 const HEADER_BYTES = 8;
@@ -93,8 +93,7 @@ export function geneveText(bytes: readonly number[], length: number, verbose: nu
     const protocol = r.u16(2);
     const vni = (r.u8(4) << 16) | (r.u8(5) << 8) | r.u8(6);
     const reserved = r.u8(7);
-    const flagText = FLAG_NAMES.filter(([bit]) => (flags & bit) === bit).map(([, name]) => name).join('');
-    out += `, Flags [${flagText === '' ? 'none' : flagText}]`;
+    out += `, Flags [${bitTokens(FLAG_NAMES, flags, 'none', '')}]`;
     out += `, vni 0x${hex(vni)}`;
     if (reserved) out += `, rsvd 0x${hex(reserved)}`;
     if (linkLevel) out += `, proto ${ETHERTYPE_NAMES[protocol] ?? 'unknown'} (0x${hex(protocol, 4)})`;
