@@ -39,6 +39,7 @@ import {
 } from './view/pathResolution';
 import { FortiValidator } from './runtime/FortiValidator';
 import { renderPath, renderWholeConfig } from './render/showRenderer';
+import { seedPredefinedConfig } from './schema/seedPredefined';
 import { renderRevisionList } from './render/revisionRenderer';
 import { renderIpv6RoutingTable } from './diag/ipv6Renderers';
 import { renderGet } from './render/getRenderer';
@@ -1304,8 +1305,17 @@ export class FortiShell {
   }
 
   factoryReset(): void {
+    const store = this.fw.getCertificateStore();
+    const factoryCertificates = store.localNames()
+      .map((name) => store.local(name))
+      .filter((entry) => entry !== undefined && entry.source === 'factory');
+    const factoryAuthorities = store.authorityNames()
+      .map((name) => store.authority(name))
+      .filter((entry) => entry !== undefined && factoryCertificates.some((certificate) => certificate?.name === entry.name));
     this.nav.abort();
     this.nav.deleteEveryObject();
+    for (const entry of factoryCertificates) if (entry && !store.hasLocal(entry.name)) store.setLocal(entry);
+    for (const entry of factoryAuthorities) if (entry && store.authority(entry.name) === undefined) store.setAuthority(entry);
     this.tree.clear();
     this.vdom = 'root';
     this.globalScope = false;
@@ -1314,6 +1324,7 @@ export class FortiShell {
       if (spec) this.nav.commitDefaults(spec);
     }
     this.tree.clear();
+    seedPredefinedConfig(this.tree);
     this.fw.applyFactoryIdentity();
     this.seedFactoryCertificates();
     this.seedFactoryAdmin();

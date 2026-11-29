@@ -7,6 +7,8 @@
  *     incomplete, the phase 2 that follows it. The user tables now render before the tunnels (after the certificates they use).
  *   - `set vdom-mode` is a hidden attribute (fortios-revisions keeps it out of `show` and `?`), so the exported text carried `config system global` EMPTY and a
  *     multi-VDOM unit reopened as a single-VDOM one. The exported text (running config, backups, revisions) now carries the hidden attributes; `show` still hides them.
+ * An SNMP manager pinned to an interface (`set interface-select-method specify`, `set interface`) rendered `interface` BEFORE the method that makes it available, so
+ * the replay refused it and the reopened manager lost its interface; the schema now declares the method first.
  * A syslog collector named by host name (`set server "syslog.lab"`) was accepted, then every configuration-change log record threw "Invalid IP address" from the
  * agent; the collector now resolves the name with the firewall's own DNS client and sends nothing until the name resolves.
  *
@@ -128,5 +130,29 @@ describe('a syslog collector named by host name', () => {
 
   it('keeps the name in the configuration', async () => {
     expect(await (await build()).executeCommand('show log syslogd setting')).toContain('set server "syslog.lab"');
+  });
+});
+
+describe('an SNMP manager pinned to an interface', () => {
+  const build = async () => {
+    const fgt = fortigate();
+    await run(fgt,
+      'config system snmp community', 'edit 1', 'set name "pinned"',
+      'config hosts', 'edit 1', 'set ip 10.1.1.9 255.255.255.255', 'set interface-select-method specify', 'set interface "port3"', 'next', 'end',
+      'next', 'end');
+    return fgt;
+  };
+
+  it('WITNESS the manager is pinned before the export', async () => {
+    expect(await (await build()).executeCommand('show system snmp community')).toContain('set interface "port3"');
+  });
+
+  it('the interface is rendered after its method', async () => {
+    const shown = await (await build()).executeCommand('show system snmp community');
+    expect(shown.indexOf('set interface-select-method specify')).toBeLessThan(shown.indexOf('set interface "port3"'));
+  });
+
+  it('the interface survives a save and reopen', async () => {
+    expect(await (await reopened(await build())).executeCommand('show system snmp community')).toContain('set interface "port3"');
   });
 });
