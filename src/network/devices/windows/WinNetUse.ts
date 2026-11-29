@@ -333,8 +333,7 @@ export async function cmdNetUse(ctx: WinCommandContext, args: string[]): Promise
     // Named nobody, the connection carries the identity that is signed in,
     // as a real client does.
     const username = userArg ?? ctx.signedInIdentity?.() ?? 'Administrator';
-    const passwordArg = args[isUnc ? 1 : 2];
-    const typedPassword = passwordArg && !passwordArg.startsWith('/') ? passwordArg : '';
+    const typedPassword = args.slice(isUnc ? 1 : 2).find(arg => !arg.startsWith('/')) ?? '';
     const password = typedPassword || (ctx.secretFor?.(username) ?? '');
 
     const result = establishMapping(ctx, store, {

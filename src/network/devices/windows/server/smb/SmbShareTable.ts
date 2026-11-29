@@ -11,6 +11,10 @@
 
 import type { SharePermission, SmbShare, SmbShareView } from './SmbTypes';
 
+function accountName(account: string): string {
+  return account.replace(/^[^\\]*\\/, '').toLowerCase();
+}
+
 export class SmbShareTable {
   private readonly shares = new Map<string, SmbShare>();
 
@@ -43,13 +47,39 @@ export class SmbShareTable {
 
   /** Effective share permission for `principal` — exact match, else `Everyone`, else none. */
   permissionFor(share: SmbShare, principal: string, groups: readonly string[]): SharePermission | null {
-    const byUser = share.permissions.get(principal);
+    const granted = (account: string): SharePermission | null => {
+      const wanted = accountName(account);
+      for (const [holder, access] of share.permissions) {
+        if (accountName(holder) === wanted) return access;
+      }
+      return null;
+    };
+    const byUser = granted(principal);
     if (byUser) return byUser;
     for (const g of groups) {
-      const byGroup = share.permissions.get(g);
+      const byGroup = granted(g);
       if (byGroup) return byGroup;
     }
-    return share.permissions.get('Everyone') ?? null;
+    return granted('Everyone');
+  }
+
+  grant(name: string, account: string, access: SharePermission): { ok: boolean; message: string } {
+    const share = this.shares.get(name.toLowerCase());
+    if (!share) return { ok: false, message: `No SMB share exists with the name "${name}".` };
+    for (const holder of [...share.permissions.keys()]) {
+      if (accountName(holder) === accountName(account)) share.permissions.delete(holder);
+    }
+    share.permissions.set(account, access);
+    return { ok: true, message: '' };
+  }
+
+  revoke(name: string, account: string): { ok: boolean; message: string } {
+    const share = this.shares.get(name.toLowerCase());
+    if (!share) return { ok: false, message: `No SMB share exists with the name "${name}".` };
+    for (const holder of [...share.permissions.keys()]) {
+      if (accountName(holder) === accountName(account)) share.permissions.delete(holder);
+    }
+    return { ok: true, message: '' };
   }
 
   add(
