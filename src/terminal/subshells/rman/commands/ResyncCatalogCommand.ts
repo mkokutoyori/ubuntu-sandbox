@@ -8,6 +8,7 @@
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export class ResyncCatalogCommand implements IRmanCommand<string[]> {
   readonly name = 'RESYNC CATALOG';
@@ -16,7 +17,7 @@ export class ResyncCatalogCommand implements IRmanCommand<string[]> {
     _args: string[], { catalog, recoveryCatalog }: RmanCommandContext,
   ): Result<string[], RmanError> {
     if (!recoveryCatalog) {
-      return err({ code: 'RMAN_06171', message: 'not connected to recovery catalog' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06171));
     }
     const snapshot = catalog.listAll();
     if (snapshot.ok === false) return snapshot;

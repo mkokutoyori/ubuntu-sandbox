@@ -32,6 +32,7 @@ import type { RmanObservable } from '../reactive/RmanSubject';
 import type { RmanEvent } from '../core/types';
 import { RmanSessionOptionsBuilder } from './RmanSessionOptionsBuilder';
 import { RmanConfig } from './RmanConfig';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 const NO_IDENTIFIER = 'ORA-12154: TNS:could not resolve the connect identifier specified';
 
@@ -184,7 +185,7 @@ export class RmanSession implements IRmanSession {
     const inline = trimmed.match(/^RUN\s*\{(.*)\}\s*;?\s*$/i);
     if (inline) {
       if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
-        return err({ code: 'RMAN_03002', message: 'target database is not connected' });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_TARGET));
       }
       const body = inline[1].split(';').map(s => s.trim()).filter(Boolean);
       return this._runBlock(body);
@@ -198,7 +199,7 @@ export class RmanSession implements IRmanSession {
     }
     if (trimmed === '}') {
       if (!this._inBlock) {
-        return err({ code: 'RMAN_00558', message: 'syntax error: unexpected "}" outside RUN block' });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_00558_UNEXPECTED_BRACE));
       }
       const lines = [...this._block];
       this._block.length = 0;
@@ -228,10 +229,7 @@ export class RmanSession implements IRmanSession {
         ? this._ctx.connectTarget(identifier, credentialsOf(cleaned))
         : null;
       if (outcome && outcome.ok === false) {
-        return err({
-          code: 'RMAN_04006',
-          message: `error from target database: ${outcome.error}`,
-        });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_04006, outcome.error));
       }
       const r = this.connect(cleaned);
       if (!r.ok) return r as Result<string[], RmanError>;
@@ -249,7 +247,7 @@ export class RmanSession implements IRmanSession {
     }
 
     if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
-      return err({ code: 'RMAN_03002', message: 'target database is not connected' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_TARGET));
     }
 
     this._selfShutdown = /^SHUTDOWN\b/i.test(cleanedUpper);
@@ -279,18 +277,11 @@ export class RmanSession implements IRmanSession {
   private _connectCatalog(line: string): Result<string[], RmanError> {
     const identifier = /@(\S+)/.exec(line)?.[1]?.replace(/;$/, '');
     if (!identifier) {
-      return err({
-        code: 'RMAN_01009',
-        message: 'CONNECT CATALOG requires a connect identifier',
-      });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CONNECT_CATALOG));
     }
     const outcome = this._ctx.connectPeer?.(identifier, credentialsOf(line, false));
     if (!outcome || outcome.ok === false) {
-      return err({
-        code: 'RMAN_04004',
-        message: 'error from recovery catalog database: '
-          + (outcome && outcome.ok === false ? outcome.error : NO_IDENTIFIER),
-      });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_04004, outcome && outcome.ok === false ? outcome.error : NO_IDENTIFIER));
     }
     this._recoveryCatalog = new RemoteRecoveryCatalog(
       { run: (statement) => outcome.runSql(statement) },
@@ -309,11 +300,7 @@ export class RmanSession implements IRmanSession {
     }
     const outcome = this._ctx.connectPeer?.(identifier, credentialsOf(line));
     if (!outcome || outcome.ok === false) {
-      return err({
-        code: 'RMAN_04006',
-        message: 'error from auxiliary database: '
-          + (outcome && outcome.ok === false ? outcome.error : NO_IDENTIFIER),
-      });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_04006_AUXILIARY, outcome && outcome.ok === false ? outcome.error : NO_IDENTIFIER));
     }
     this._auxiliary = outcome.context;
     return ok([`connected to auxiliary database: ${outcome.dbName}`]);
@@ -344,7 +331,7 @@ export class RmanSession implements IRmanSession {
   /** Execute every accumulated line of a RUN { ... } block in order. */
   private _runBlock(lines: string[]): Result<string[], RmanError> {
     if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
-      return err({ code: 'RMAN_03002', message: 'target database is not connected' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_TARGET));
     }
     const output: string[] = [];
     try {

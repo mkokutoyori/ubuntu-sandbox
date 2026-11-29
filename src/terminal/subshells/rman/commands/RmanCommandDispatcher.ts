@@ -45,6 +45,7 @@ import {
   CreateScriptCommand, ReplaceScriptCommand, DeleteScriptCommand,
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 interface DispatchEntry {
   pattern: RegExp;
@@ -77,7 +78,7 @@ export class RmanCommandDispatcher {
         return ok(Array.isArray(value) ? (value as string[]) : []);
       }
     }
-    return err({ code: 'RMAN_01009', message: `syntax error: found: unknown command: ${trimmed}` });
+    return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed));
   }
 
   private _registerDefaults(): void {

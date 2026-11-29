@@ -17,6 +17,7 @@
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export type SetMode = 'NEWNAME' | 'UNTIL_TIME' | 'UNTIL_SCN' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT';
 
@@ -27,14 +28,14 @@ export class SetCommand implements IRmanCommand<string[]> {
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     if (this.mode === 'UNTIL_TIME') {
       const raw = (args[0] ?? '').replace(/^'|'$/g, '').trim();
-      if (!raw) return err({ code: 'RMAN_01009', message: 'SET UNTIL TIME requires a quoted date' });
+      if (!raw) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_UNTIL_TIME));
       const u = cmdCtx.setUntil;
       if (u) { u.untilTime = raw; u.untilScn = undefined; }
       return ok([`executing command: SET until clause`]);
     }
     if (this.mode === 'UNTIL_SCN') {
       const n = Number(args[0]);
-      if (!Number.isFinite(n)) return err({ code: 'RMAN_01009', message: 'SET UNTIL SCN requires a number' });
+      if (!Number.isFinite(n)) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_UNTIL_SCN));
       const u = cmdCtx.setUntil;
       if (u) { u.untilScn = n; u.untilTime = undefined; }
       return ok([`executing command: SET until clause`]);
@@ -42,7 +43,7 @@ export class SetCommand implements IRmanCommand<string[]> {
     if (this.mode === 'DBID') {
       const value = Number(args[0]);
       if (!Number.isInteger(value) || value <= 0) {
-        return err({ code: 'RMAN_01009', message: 'SET DBID requires a positive integer' });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_DBID));
       }
       if (cmdCtx.setDbid) cmdCtx.setDbid.value = value;
       return ok(['executing command: SET DBID']);
@@ -50,7 +51,7 @@ export class SetCommand implements IRmanCommand<string[]> {
     if (this.mode === 'AUTOBACKUP_FORMAT') {
       const format = (args[0] ?? '').replace(/^'|'$/g, '');
       if (!format.includes('%F')) {
-        return err({ code: 'RMAN_01009', message: 'SET CONTROLFILE AUTOBACKUP FORMAT requires a format that contains %F' });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_AUTOBACKUP_FORMAT));
       }
       if (cmdCtx.setAutobackupFormat) cmdCtx.setAutobackupFormat.value = format;
       return ok(['executing command: SET CONTROLFILE AUTOBACKUP FORMAT']);
@@ -59,10 +60,7 @@ export class SetCommand implements IRmanCommand<string[]> {
       const fichier = Number(args[0]);
       const limite  = Number(args[1]);
       if (!Number.isFinite(fichier) || !Number.isFinite(limite)) {
-        return err({
-          code: 'RMAN_01009',
-          message: 'SET MAXCORRUPT requires a datafile number and a limit',
-        });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_MAXCORRUPT));
       }
       cmdCtx.setMaxCorrupt?.set(fichier, limite);
       return ok(['executing command: SET MAXCORRUPT']);
@@ -71,7 +69,7 @@ export class SetCommand implements IRmanCommand<string[]> {
     const n = Number(args[0]);
     const target = args[1] ?? '';
     if (!Number.isFinite(n) || !target) {
-      return err({ code: 'RMAN_01009', message: `SET NEWNAME requires datafile number + path` });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_NEWNAME));
     }
     cmdCtx.setNewname?.set(n, target.replace(/^'|'$/g, ''));
     return ok([`new name for datafile ${n}: ${target}`]);

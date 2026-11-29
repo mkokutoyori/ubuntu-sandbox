@@ -18,6 +18,7 @@ import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { Scn } from '../values/Scn';
 import { classifyCatalogable, type CatalogableKind } from '../core/pieceValidation';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 
 export type CatalogKind = 'DATAFILECOPY' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'START_WITH' | 'RECOVERY_AREA';
 
@@ -39,23 +40,17 @@ export class CatalogCommand implements IRmanCommand<string[]> {
     const raw = (args[0] ?? '').trim();
     const m = raw.match(/^'([^']+)'$/);
     if (!m) {
-      return err({
-        code: 'RMAN_01009',
-        message: `syntax error: CATALOG ${this._kind} expects a quoted path`,
-      });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CATALOG_PATH, this._kind));
     }
     const path = m[1];
     if (!cmdCtx.ctx.vfs.fileExists(path)) {
-      return err({ code: 'RMAN_06004', message: `RMAN-06004: backup piece not found: ${path}` });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06004_PIECE, path));
     }
     // Ce que le fichier EST decide : un journal archive catalogue comme
     // piece de sauvegarde est un enregistrement qui ment au catalogue.
     const nature = classifyCatalogable(cmdCtx.ctx.vfs, path);
     if (nature !== null && nature !== this._kind) {
-      return err({
-        code: 'ERROR_STACK',
-        message: `RMAN-07517: Reason: The file ${path} is not a ${ETIQUETTE[this._kind]}`,
-      });
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_07517, path, ETIQUETTE[this._kind])));
     }
     const ligne = this._enregistrer(path, this._kind, cmdCtx);
     if (ligne.ok === false) return ligne;
@@ -94,10 +89,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
       ? (cmdCtx.ctx.getSpfileParam('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA)
       : ((args[0] ?? '').trim().match(/^'([^']+)'$/)?.[1] ?? '');
     if (!prefixe) {
-      return err({
-        code: 'RMAN_01009',
-        message: 'syntax error: CATALOG START WITH expects a quoted path prefix',
-      });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CATALOG_START_WITH));
     }
     const lignes = [`searching for all files that match the pattern ${prefixe}`, ''];
     const trouves = cmdCtx.ctx.vfs.listFilesRecursively?.(prefixe) ?? [];

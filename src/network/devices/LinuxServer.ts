@@ -40,6 +40,8 @@ import { reverseNameOf } from './linux/network/ReverseName';
 import { SmtpServer, SMTP_PORT, SMTP_SUBMISSION_PORT, SMTP_SUBMISSION_TLS_PORT } from '../smtp/SmtpServer';
 import { selfSignedSmtpCert, type TlsServerConfig } from '../smtp/starttls';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
+import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from '@/terminal/subshells/rman/core/RmanMessages';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
 /** Dedicated UDP port for the `radtest` probe client's replies — see `radtestClient`'s doc comment. */
 const RADTEST_SOURCE_PORT = 49999;
@@ -266,12 +268,10 @@ export class LinuxServer extends LinuxMachine {
     return {
       output: [
         'Recovery Manager: Release 19.0.0.0.0 - Production', '',
-        'RMAN-00571: ===========================================================',
-        'RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============',
-        'RMAN-00571: ===========================================================',
-        'RMAN-00554: initialization of internal recovery manager package failed',
-        'RMAN-04005: error from target database: ',
-        'ORA-01031: insufficient privileges',
+        ...RMAN_ERROR_STACK_HEADER,
+        RMAN_ERRORS.RMAN_00554,
+        rmanMessage(RMAN_ERRORS.RMAN_04005, ''),
+        ORACLE_ERRORS.ORA_01031,
       ].join('\n'),
       exitCode: 1,
     };

@@ -31,6 +31,7 @@ import { DeviceConfigRegistry } from './session/DeviceConfigRegistry';
 import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
+import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from './core/RmanMessages';
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -108,10 +109,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     const banner  = session.getBanner();
     if (targetIdx !== -1) {
       if (resolved?.ok === false) {
-        banner.push(`RMAN-00571: ===========================================================`);
-        banner.push(`RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============`);
-        banner.push(`RMAN-00571: ===========================================================`);
-        banner.push(`RMAN-04006: error from target database: ${resolved.error}`);
+        banner.push(...RMAN_ERROR_STACK_HEADER);
+        banner.push(rmanMessage(RMAN_ERRORS.RMAN_04006, resolved.error));
         banner.push('');
       } else {
         session.connect(args[targetIdx + 1] ?? '/');
@@ -297,11 +296,8 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'JOB_FAILED':
         this._push('');
-        this._push('RMAN-00571: ===========================================================');
-        this._push('RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============');
-        this._push('RMAN-00571: ===========================================================');
-        this._push(
-          `RMAN-03002: failure of ${this._opLabel(e.operation)} command at ${formatOracleDate(this._session.wallNow?.())}`);
+        for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
+        this._push(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatOracleDate(this._session.wallNow?.())));
         for (const ligne of rmanErrorMessage(e.error).split('\n')) this._push(ligne);
         break;
       // CONNECTED, SESSION_STATE_CHANGED, CATALOG_UPDATED, etc.
@@ -331,18 +327,14 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _push(line: string): void { this._outputBuffer.push(line); }
 
   private _formatRmanError(e: RmanError): string[] {
-    const banner = [
-      'RMAN-00571: ===========================================================',
-      'RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============',
-      'RMAN-00571: ===========================================================',
-    ];
+    const banner = [...RMAN_ERROR_STACK_HEADER];
     // Match the canonical "RMAN-NNNNN: <message>" rendering for every
     // typed error. Parse errors get the classic 03002/01007 trailer the
     // real RMAN client emits for syntax failures.
     if (e.code === 'RMAN_01009' || e.code === 'RMAN_00558') {
-      banner.push('RMAN-00558: error encountered while parsing input command');
-      banner.push(`RMAN-01009: ${e.message}`);
-      banner.push('RMAN-01007: at line 1 column 1 file: standard input');
+      banner.push(RMAN_ERRORS.RMAN_00558);
+      banner.push(rmanMessage(RMAN_ERRORS.RMAN_01009, e.message));
+      banner.push(RMAN_ERRORS.RMAN_01007);
       return banner;
     }
     banner.push(rmanErrorMessage(e));

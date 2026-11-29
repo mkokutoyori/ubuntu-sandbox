@@ -223,6 +223,8 @@ export const ORACLE_ERRORS = {
   ORA_01114: 'ORA-01114: IO error writing block to file %s (block # %s)',
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
   ORA_19504: 'ORA-19504: failed to create file "%s"',
+  ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
+  ORA_19870: 'ORA-19870: error while restoring backup piece',
   ORA_16524: 'ORA-16524: unsupported command, option, or argument',
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',

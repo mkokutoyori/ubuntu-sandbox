@@ -15,6 +15,7 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export class RestoreCommand implements IRmanCommand<void> {
   readonly name = 'RESTORE';
@@ -37,16 +38,16 @@ export class RestoreCommand implements IRmanCommand<void> {
     }
     if (scope === 'TABLESPACE') {
       const ts = (args[1] ?? '').toUpperCase();
-      if (!ts) return err({ code: 'RMAN_01009', message: 'syntax error: RESTORE TABLESPACE requires a name' });
+      if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_TABLESPACE));
       return engine.run(JobBuilder.restoreTablespace(ts, opts));
     }
     if (scope === 'DATAFILE') {
       const n = Number(args[1]);
       if (!Number.isFinite(n)) {
-        return err({ code: 'RMAN_01009', message: 'syntax error: RESTORE DATAFILE requires a file number' });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_DATAFILE));
       }
       return engine.run(JobBuilder.restoreDatafile(n, opts));
     }
-    return err({ code: 'RMAN_01009', message: `syntax error: unsupported RESTORE scope ${scope}` });
+    return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_SCOPE, scope));
   }
 }

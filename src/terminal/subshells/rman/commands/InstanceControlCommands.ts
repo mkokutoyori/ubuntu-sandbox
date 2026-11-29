@@ -1,6 +1,7 @@
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
+import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from '../core/RmanMessages';
 
 function delegate(
   ctx: RmanCommandContext,
@@ -9,19 +10,15 @@ function delegate(
   const outcome = ctx.ctx.runSqlStatement?.(statement);
   if (!outcome) {
     return ok([
-      'RMAN-00571: ===========================================================',
-      'RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============',
-      'RMAN-00571: ===========================================================',
-      'RMAN-03002: failure during compilation of command',
-      `RMAN-06403: ${statement} is not available against this target`,
+      ...RMAN_ERROR_STACK_HEADER,
+      RMAN_ERRORS.RMAN_03002_COMPILATION,
+      rmanMessage(RMAN_ERRORS.RMAN_06403_SQL_UNAVAILABLE, statement),
     ]);
   }
   if (outcome.ok === false) {
     return ok([
-      'RMAN-00571: ===========================================================',
-      'RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============',
-      'RMAN-00571: ===========================================================',
-      `RMAN-03002: failure during compilation of command`,
+      ...RMAN_ERROR_STACK_HEADER,
+      RMAN_ERRORS.RMAN_03002_COMPILATION,
       outcome.error,
     ]);
   }
