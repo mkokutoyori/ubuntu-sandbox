@@ -30,6 +30,9 @@ import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { PGM_PROTOCOL, pgmText, type PgmContext } from './TcpdumpPgm';
 import { isPtpPort, ptpText } from './TcpdumpPtp';
 import { isRipngPort, ripngText } from './TcpdumpRipng';
+import { IGRP_PROTOCOL, igrpText } from './TcpdumpIgrp';
+import { isOtvPort, otvText } from './TcpdumpOtv';
+import { isVqpPort, vqpText } from './TcpdumpVqp';
 import { IsakmpCookies, isIsakmpNattPort, isIsakmpPort, isakmpNattText, isakmpText, type IsakmpContext } from './TcpdumpIsakmp';
 import { isSflowPort, sflowText } from './TcpdumpSflow';
 import { nshText } from './TcpdumpNsh';
@@ -392,6 +395,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     return pgmText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose > 0, pgmContext(frame, true, state));
   }
+  if (frame.l3 === 'ipv4' && frame.ipProtocol === IGRP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+    return igrpText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose);
+  }
   if (frame.l3 === 'ipv4' && frame.ipProtocol === OSPF_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
@@ -560,6 +568,14 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isIsakmpNattPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${isakmpNattText(frame.appPayload, datagramDataLength(frame), isakmpContext(frame, opt, state), (bytes, length) => espText(bytes, length))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isVqpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${vqpText(frame.appPayload, datagramDataLength(frame), opt.verbose, { host: (address) => state.host(address), ether: (mac) => state.ether(mac) })}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isOtvPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${otvText(frame.appPayload, datagramDataLength(frame), (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isRipngPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
