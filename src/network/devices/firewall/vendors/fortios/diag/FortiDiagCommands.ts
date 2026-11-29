@@ -596,7 +596,9 @@ function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
       : `${cleared} sessions cleared`;
   }
 
-  return renderSessionList(deps.fw.getSessionTable().view().find(inFamily), {
+  const forwarded = deps.fw.getSessionTable().view().find(inFamily);
+  const local = family === 'ipv4' ? deps.fw.localOriginatedSessions().filter(inFamily) : [];
+  return renderSessionList([...forwarded, ...local], {
     now: () => deps.fw.now(),
     interfaces: deps.fw.getInterfaceTable(),
     routes: deps.fw.getRouteTable(),

@@ -164,6 +164,9 @@ export class SyslogCollectorTable {
     agent.setSourceInterface(source?.entry.sourceInterface ?? null);
     agent.setEnabled(true);
     agent.start();
+    for (const { entry, address } of wanted) {
+      if (entry.transport === 'tcp') agent.openConnection(address);
+    }
   }
 }
 

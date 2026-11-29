@@ -235,6 +235,7 @@ import type { DosPolicyStore } from './dos/DosPolicyStore';
 import { DOS_DETECTION_WINDOW_MS, type AnomalyAction, type DosFinding } from './dos/DosSensor';
 import { dosFinding, dosTrafficOfIpv4, type DosTraffic } from './dos/DosGate';
 import { LoggingConfig } from '../inspection/config/LoggingConfig';
+import { localOriginatedSessions } from './session/LocalOriginatedSessions';
 import { SyslogAgent } from '../../syslog/SyslogAgent';
 import { SyslogCollectorTable } from './logging/SyslogCollectors';
 import { projectLoggingOntoSyslogAgent } from '../../syslog/loggingProjection';
@@ -2078,6 +2079,15 @@ export class Firewall extends Equipment {
   protected managementSshHostKeyAlgorithm(): SshKeyAlgorithm { return 'ssh-ed25519'; }
 
   getLoggingConfig(): LoggingConfig { return this.logging; }
+
+  localOriginatedSessions(): FirewallSession[] {
+    return localOriginatedSessions({
+      sockets: () => this.tcp.listSockets(),
+      now: () => this.now(),
+      egressInterface: (destination) => this.getRouteTable().resolveNextHop(destination)?.iface ?? '',
+      tcpTimeoutSec: 3600,
+    });
+  }
   getSyslogAgent(): SyslogAgent { return this.syslog; }
   getSyslogCollectors(): SyslogCollectorTable { return this.syslogCollectors; }
 

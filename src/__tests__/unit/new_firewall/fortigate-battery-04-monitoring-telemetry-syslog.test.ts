@@ -109,14 +109,20 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
 
     it('152. Syslog fiable en mode TCP 514 avec établissement de 3-way handshake traversant', async () => {
       const { fw, siem } = await creerLaboSupervision();
-      await ecouteSyslogUdp(siem);
+      await taper(siem as unknown as Cli, [
+        'sed -i \'s/^#module(load="imtcp")/module(load="imtcp")/;s/^#input(type="imtcp" port="514")/input(type="imtcp" port="514")/\' /etc/rsyslog.conf',
+        'systemctl restart rsyslog',
+      ]);
       await taper(fw, [
         'config log syslogd setting',
         'set status enable', 'set server "203.0.113.50"', 'set mode reliable', 'set port 514',
         'end',
       ]);
       const session = await fw.executeCommand('diagnose sys session list');
-      expect(session).toMatch(/proto=6.*dport=514/);
+      expect(session).toMatch(/proto=6[\s\S]*->203\.0\.113\.50:514/);
+      await fw.executeCommand('diagnose log test');
+      const logs = await siem.executeCommand('tail -n 1 /var/log/syslog');
+      expect(logs).toMatch(/devname="FW1"/);
     });
 
     it('153. Syslog sécurisé chiffré TLS (port 6514) traversant sans altération de payload', async () => {
