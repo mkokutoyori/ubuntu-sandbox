@@ -47,7 +47,7 @@ import { isTftpPort, tftpText } from './TcpdumpTftp';
 import { NfsXidMap, isNfsPort, nfsTcpText } from './TcpdumpNfs';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
-import { icmp6Text } from './TcpdumpIcmp6';
+import { LENGTH_AFTER_TYPE, icmp6Text } from './TcpdumpIcmp6';
 import { domainText } from './TcpdumpDomain';
 import { resetDataText, tcpApplicationText } from './TcpdumpTextProtocols';
 import { tcpOptionsText, type RelativeSequenceBase, type TcpOptionsText } from './TcpdumpTcpOptions';
@@ -692,11 +692,79 @@ function ipHeaderCut(frame: CaptureFrame, options: IpOptionsText | null, verbose
   return ` [remaining caplen(${available}) < header length(${headerBytes})] [|ip]`;
 }
 
+const ARP_PAYLOAD_BYTES = 28;
+const IPV4_HEADER_BYTES = 20;
+const IPV6_HEADER_BYTES = 40;
+const ICMP6_MINIMUM_BYTES: Readonly<Record<number, number>> = { 128: 8, 129: 8, 130: 24, 131: 24, 133: 8, 134: 16, 135: 24, 136: 24, 137: 40 };
+const ICMP6_CUT_NAMES: Readonly<Record<number, string>> = {
+  128: 'echo request', 129: 'echo reply', 130: 'multicast listener query', 131: 'multicast listener report', 133: 'router solicitation',
+  134: 'router advertisement', 135: 'neighbor solicitation', 136: 'neighbor advertisement', 137: 'redirect',
+};
+
+function linkPayloadCut(frame: CaptureFrame, opt: TcpdumpOptions): string | null {
+  if (frame.raw === undefined || frame.mplsStack !== undefined) return null;
+  const available = frame.raw.length - frame.rawLinkOffset;
+  if (frame.etherType === 0x0806 && available < ARP_PAYLOAD_BYTES) return ' [|arp]';
+  if (frame.etherType === 0x0800 && available < IPV4_HEADER_BYTES) return available > 0 && !opt.linkLevel ? 'IP  [|ip]' : ' [|ip]';
+  if (frame.etherType === 0x86dd && available < IPV6_HEADER_BYTES) return ' [|ip6]';
+  return null;
+}
+
+interface TransportCut {
+  readonly ports: readonly [number, number] | null;
+  readonly protocol: 'tcp' | 'udp' | 'other';
+  readonly text: string;
+}
+
+const ICMP_QUOTING_TYPES = [3, 4, 5, 11, 12];
+const ICMP_HEADER_BYTES = 8;
+const ICMP_PORT_UNREACHABLE = 3;
+const QUOTED_PORTS_BYTES = 4;
+
+function transportCut(frame: CaptureFrame, opt: TcpdumpOptions, extraBytes = 0): TransportCut | null {
+  if (frame.quotedUdpCut === true) return { ports: [frame.srcPort ?? 0, frame.dstPort ?? 0], protocol: 'udp', text: ' [|udp]' };
+  if (frame.raw === undefined) return null;
+  if ((frame.ipFragmentOffset ?? 0) > 0) return null;
+  const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? IPV6_HEADER_BYTES : IPV4_HEADER_BYTES)) + extraBytes;
+  if (frame.l4 === 'icmp' && frame.l3 === 'ipv4' && frame.icmpOrig === undefined) {
+    const available = Math.max(0, frame.raw.length - start);
+    const type = frame.raw[start];
+    const quoted = IPV4_HEADER_BYTES + ICMP_HEADER_BYTES;
+    const needsPorts = type === 3 && frame.raw[start + 1] === ICMP_PORT_UNREACHABLE && available >= quoted && [6, 17].includes(frame.raw[start + ICMP_HEADER_BYTES + 9]);
+    if (ICMP_QUOTING_TYPES.includes(type) && (available < quoted || (needsPorts && available < quoted + QUOTED_PORTS_BYTES))) return { ports: null, protocol: 'other', text: ' [|icmp]' };
+  }
+  if (frame.l4 !== 'other' && frame.l4 !== 'none') return null;
+  if (frame.l3 === 'ipv6' && frame.ipProtocol === IP_PROTO_IPV6_FRAGMENT && frame.fragment6 === undefined) {
+    const available = Math.max(0, frame.raw.length - start);
+    if (available < 4 || opt.verbose > 0) return { ports: null, protocol: 'other', text: ' [|frag6]' };
+    const offset = ((frame.raw[start + 2] << 8) | frame.raw[start + 3]) & 0xfff8;
+    return { ports: null, protocol: 'other', text: `frag (${offset}|${(frame.ipTotalLength ?? IPV6_HEADER_BYTES) - IPV6_HEADER_BYTES - 8})${offset === 0 ? ' ' : ''}` };
+  }
+  if (frame.fragment6 !== undefined) return null;
+  const available = Math.max(0, frame.raw.length - start);
+  const ports = available >= 4 ? ([(frame.raw[start] << 8) | frame.raw[start + 1], (frame.raw[start + 2] << 8) | frame.raw[start + 3]] as const) : null;
+  const protocol = frame.ipProtocol;
+  if (protocol === IP_PROTO_TCP && available < 20) return { ports, protocol: 'tcp', text: ports === null ? '[|tcp]' : ' [|tcp]' };
+  if (protocol === IP_PROTO_UDP && available < 8) return { ports, protocol: 'udp', text: ' [|udp]' };
+  if (protocol === IP_PROTO_ICMP && frame.l3 === 'ipv4' && available < 8) return { ports: null, protocol: 'other', text: ' [|icmp]' };
+  if (protocol === IP_PROTO_ICMPV6 && frame.l3 === 'ipv6') {
+    if (available === 0) return { ports: null, protocol: 'other', text: ' [|icmp6]' };
+    const type = frame.raw[start];
+    const needed = ICMP6_MINIMUM_BYTES[type];
+    if (needed !== undefined && available < needed) {
+      const length = opt.verbose > 0 && LENGTH_AFTER_TYPE.has(type) ? `, length ${(frame.ipTotalLength ?? IPV6_HEADER_BYTES) - IPV6_HEADER_BYTES - extraBytes}` : '';
+      return { ports: null, protocol: 'other', text: `ICMP6, ${ICMP6_CUT_NAMES[type]}${length} [|icmp6]` };
+    }
+  }
+  return null;
+}
+
 function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
-  const trunc = truncationMarker(frame, opt);
+  const cutTransport = transportCut(frame, opt);
+  const trunc = cutTransport?.text ?? truncationMarker(frame, opt);
   const withPort = !trunc && (frame.l4 === 'tcp' || frame.l4 === 'udp');
-  const src = endpoint(state, frame.srcIp, withPort ? frame.srcPort : undefined, transportOf(frame.l4));
-  const dst = endpoint(state, frame.dstIp, withPort ? frame.dstPort : undefined, transportOf(frame.l4));
+  const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
+  const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const suppressed = opt.ultraQuiet && (frame.ipFragmentOffset ?? 0) > 0;
   const options = ipOptionsOf(frame, state);
   const cut = ipHeaderCut(frame, options, opt.verbose);
@@ -720,6 +788,8 @@ function ip6FragmentLine(
     + `frag (${identification}${fragment.offsetBytes}|${fragment.length})`;
   if (fragment.inner === undefined) return head;
   const inner: CaptureFrame = { ...fragment.inner, raw: frame.raw, rawLinkOffset: frame.rawLinkOffset };
+  const cutInner = transportCut(inner, opt, IPV6_FRAGMENT_HEADER_BYTES);
+  if (cutInner !== null) return `${head} ${cutInner.text}`;
   const protocol = transportOf(inner.l4);
   const ports = inner.l4 === 'tcp' || inner.l4 === 'udp'
     ? `${state.port(inner.srcPort ?? 0, protocol)} > ${state.port(inner.dstPort ?? 0, protocol)}: `
@@ -729,10 +799,11 @@ function ip6FragmentLine(
 
 function ip6Line(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   if (frame.fragment6 !== undefined) return ip6FragmentLine(frame, frame.fragment6, opt, state);
-  const trunc = truncationMarker(frame, opt);
+  const cutTransport = transportCut(frame, opt);
+  const trunc = cutTransport?.text ?? truncationMarker(frame, opt);
   const withPort = !trunc && (frame.l4 === 'tcp' || frame.l4 === 'udp');
-  const src = endpoint(state, frame.srcIp, withPort ? frame.srcPort : undefined, transportOf(frame.l4));
-  const dst = endpoint(state, frame.dstIp, withPort ? frame.dstPort : undefined, transportOf(frame.l4));
+  const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
+  const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const header = opt.verbose > 0 ? `${ip6VerboseHeader(frame)} ` : '';
   return `${opt.linkLevel ? '' : 'IP6 '}${header}${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`;
 }
@@ -943,6 +1014,8 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = ' [|null]';
   } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6') {
     body = bsdUnknownLine(frame, opt);
+  } else if (linkPayloadCut(frame, opt) !== null) {
+    body = `${link}${linkPayloadCut(frame, opt)}`;
   } else if (frame.l3 === 'arp') {
     body = `${link}${arpLine(frame, opt, state)}`;
   } else if (frame.l3 === 'ipv4' && frame.mplsStack) {

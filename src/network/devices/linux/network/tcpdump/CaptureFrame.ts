@@ -143,6 +143,7 @@ export interface CaptureFrame {
   ipFlags?: number;
   ipFragmentOffset?: number;
   fragment6?: Fragment6Info;
+  quotedUdpCut?: boolean;
   icmpPointer?: number;
   srcPort?: number;
   dstPort?: number;
@@ -861,6 +862,7 @@ function decodeIcmpOrig(orig: IPv4Packet, outer: CaptureFrame): IcmpOrigInfo {
     info.srcPort = udp.sourcePort;
     info.dstPort = udp.destinationPort;
     info.payloadLength = Math.max(0, (udp.length ?? 8) - 8);
+    if (udp.length === 0) info.quoted.quotedUdpCut = true;
   } else if (orig.protocol === IP_PROTO_TCP) {
     const seg = normalizeTcpSegment(orig.payload);
     info.l4 = 'tcp';

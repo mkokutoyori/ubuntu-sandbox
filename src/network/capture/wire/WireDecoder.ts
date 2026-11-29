@@ -376,18 +376,22 @@ function decodeTcp(upper: Uint8Array, endpoints: Endpoints): TcpSegment | Return
   return segment;
 }
 
+const QUOTED_PORTS_BYTES = 4;
+
 function partialQuotedUpper(protocol: number, head: Uint8Array): unknown | null {
-  if (head.length < QUOTED_L4_BYTES) return null;
+  const whole = head.length >= QUOTED_L4_BYTES;
+  if (head.length < QUOTED_PORTS_BYTES) return null;
   if (protocol === IP_PROTO_UDP) {
-    return { type: 'udp', sourcePort: u16(head, 0), destinationPort: u16(head, 2), length: u16(head, 4), checksum: u16(head, 6), payload: new Uint8Array(0) } satisfies UDPPacket;
+    return { type: 'udp', sourcePort: u16(head, 0), destinationPort: u16(head, 2), length: whole ? u16(head, 4) : 0, checksum: whole ? u16(head, 6) : 0, payload: new Uint8Array(0) } satisfies UDPPacket;
   }
   if (protocol === IP_PROTO_TCP) {
     return {
-      type: 'tcp', sourcePort: u16(head, 0), destinationPort: u16(head, 2), sequence: u32(head, 4), acknowledgement: 0, dataOffset: 5,
+      type: 'tcp', sourcePort: u16(head, 0), destinationPort: u16(head, 2), sequence: whole ? u32(head, 4) : 0, acknowledgement: 0, dataOffset: 5,
       flags: { fin: false, syn: false, rst: false, psh: false, ack: false, urg: false, ece: false, cwr: false },
       window: 0, checksum: 0, urgentPointer: 0, options: [], payload: new Uint8Array(0),
     } satisfies TcpSegment;
   }
+  if (!whole) return null;
   const echoType = icmpTypeOfNumber(head[0]);
   if (protocol === IP_PROTO_ICMP && ICMP_ECHO_TYPES.has(head[0]) && echoType !== null) {
     return { type: 'icmp', icmpType: echoType, code: head[1], id: u16(head, 4), sequence: u16(head, 6), dataSize: 0 } satisfies ICMPPacket;

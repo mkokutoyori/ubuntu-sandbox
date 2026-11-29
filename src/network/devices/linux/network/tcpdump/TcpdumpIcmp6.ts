@@ -22,7 +22,7 @@ const DST_UNREACH_NAMES: Readonly<Record<number, string>> = {
   0: 'unreachable route', 1: ' unreachable prohibited', 2: 'beyond scope', 3: 'unreachable address', 4: 'unreachable port',
 };
 
-const LENGTH_AFTER_TYPE = new Set([133, 134, 136, 135, 137, 145, 147]);
+export const LENGTH_AFTER_TYPE = new Set([133, 134, 136, 135, 137, 145, 147]);
 const ROUTER_PREFERENCE = ['medium', 'high', 'rsv', 'low'];
 const ICMP6_HEADER_BYTES = 8;
 const NEIGHBOR_SOLICIT_BYTES = 24;
