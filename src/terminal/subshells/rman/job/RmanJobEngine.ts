@@ -655,7 +655,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (online !== undefined) {
         return err(rmanStack(
           RMAN_ERRORS.RMAN_03002_RESTORE_FAILURE,
-          ORACLE_ERRORS.ORA_19870,
+          oracleError(ORACLE_ERRORS.ORA_19870, 'while restoring backup piece'),
           rmanMessage(ORACLE_ERRORS.ORA_19573, online.fileNo)));
       }
     } else if (!lectureSeule && (inst === 'OPEN' || inst === 'SHUTDOWN')) {

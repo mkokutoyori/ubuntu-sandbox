@@ -34,7 +34,7 @@ export function pieceFaultMessage(verdict: PieceVerdict): string {
       return [oracleError(ORACLE_ERRORS.ORA_19505, verdict.path), ORACLE_ERRORS.ORA_27037].join('\n');
     case 'unreadable':
     case 'checksum':
-      return [oracleError(ORACLE_ERRORS.ORA_19870_READING, verdict.path), oracleError(ORACLE_ERRORS.ORA_19501, verdict.path)].join('\n');
+      return [oracleError(ORACLE_ERRORS.ORA_19870, `reading backup piece ${verdict.path}`), oracleError(ORACLE_ERRORS.ORA_19501, verdict.path)].join('\n');
     default:
       return '';
   }
