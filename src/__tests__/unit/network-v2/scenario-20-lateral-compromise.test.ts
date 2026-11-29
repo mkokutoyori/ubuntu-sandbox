@@ -167,6 +167,8 @@ async function buildLab(): Promise<Lab> {
   if (oracle.instance.state !== 'OPEN') oracle.instance.startup();
   oracle.instance.startListener();
   const { executor: sys } = oracle.connectAsSysdba();
+  oracle.executeSql(sys, 'AUDIT SESSION');
+  oracle.executeSql(sys, 'AUDIT UPDATE TABLE');
   oracle.executeSql(sys, `CREATE USER ${ORA_USER} IDENTIFIED BY "${ORA_PW}"`);
   oracle.executeSql(sys, `GRANT CONNECT, RESOURCE, DBA TO ${ORA_USER}`);
   oracle.executeSql(sys, `CREATE TABLE ${ORA_USER}.COMPTES (

@@ -481,7 +481,7 @@ export class OracleDatabase implements SqlCommandHost {
       stopAuditWatch = bus.subscribe('oracle.audit.recorded', (e) => {
         if (e.payload.deviceId !== this.instance.getDeviceId()) return;
         const a = e.payload.actionName.toUpperCase();
-        if (a === 'GRANT' || a === 'REVOKE' || a === 'CREATE USER' || a === 'ALTER USER') {
+        if (a === 'SYSTEM GRANT' || a === 'SYSTEM REVOKE' || a === 'GRANT OBJECT' || a === 'REVOKE OBJECT' || a === 'CREATE USER' || a === 'ALTER USER') {
           this.sodEvaluator.scanAll();
         }
       });

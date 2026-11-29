@@ -7,6 +7,8 @@
 
 
 
+import { decideClassicAudit } from './security/audit/classic/ClassicAuditPolicy';
+import { objectActionsFor } from './security/audit/classic/AuditOptionCatalog';
 import { TableHistory } from './flashback/TableHistory';
 import { BaseCatalog, type CatalogUser, type CatalogPrivilege } from '../engine/catalog/BaseCatalog';
 import { type ResultSet, queryResult, emptyResult } from '../engine/executor/ResultSet';
@@ -624,8 +626,16 @@ export class OracleCatalog extends BaseCatalog {
     }
   }
 
+  private sessionAudited(username: string, returncode: number): boolean {
+    return decideClassicAudit(
+      { user: username.toUpperCase(), action: 'LOGON', returncode, objectOwner: null, objectName: null, objectType: null, privilegesUsed: ['CREATE SESSION'] },
+      { statementOptions: () => this.stmtAuditOpts, sessionOptions: () => [], objectMode: () => undefined },
+    ).audited;
+  }
+
   /** Record a successful or failed LOGON */
   recordLogon(username: string, sessionId: number, returncode: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0'): void {
+    if (!this.sessionAudited(username, returncode)) return;
     this.recordAudit({
       sessionId, username: username.toUpperCase(), actionName: 'LOGON',
       returncode, osUsername, userhost, terminal,
@@ -635,6 +645,7 @@ export class OracleCatalog extends BaseCatalog {
 
   /** Record a LOGOFF */
   recordLogoff(username: string, sessionId: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0'): void {
+    if (!this.sessionAudited(username, 0)) return;
     this.recordAudit({
       sessionId, username: username.toUpperCase(), actionName: 'LOGOFF',
       returncode: 0, osUsername, userhost, terminal,
@@ -851,6 +862,25 @@ export class OracleCatalog extends BaseCatalog {
     if (!actions) return;
     actions.delete(action.toUpperCase());
     if (actions.size === 0) this.objAuditOpts.delete(key);
+  }
+
+  private defaultObjectAudit: Map<string, ObjectAuditMode> = new Map();
+
+  setDefaultObjectAuditOption(action: string, mode: ObjectAuditMode): void {
+    this.defaultObjectAudit.set(action.toUpperCase(), mode);
+  }
+
+  clearDefaultObjectAuditOption(action: string): void {
+    this.defaultObjectAudit.delete(action.toUpperCase());
+  }
+
+  getDefaultObjectAuditOptions(): ReadonlyMap<string, ObjectAuditMode> { return this.defaultObjectAudit; }
+
+  applyDefaultObjectAuditOptions(schema: string, object: string, objectType: string): void {
+    const allowed = objectActionsFor(objectType) ?? [];
+    for (const [action, mode] of this.defaultObjectAudit) {
+      if (allowed.includes(action)) this.setObjectAuditOption(schema, object, action, mode);
+    }
   }
 
   /** Audit mode configured for one object/action pair, if any. */

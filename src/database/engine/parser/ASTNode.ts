@@ -944,8 +944,18 @@ export interface AuditStatement extends ASTNode {
   /** Present for object-level auditing: AUDIT ... ON [schema.]object. */
   onObject?: AuditObjectTarget;
   byUser?: string;
+  byUsers?: string[];
   byMode?: 'ACCESS' | 'SESSION';
   whenever?: 'SUCCESSFUL' | 'NOT SUCCESSFUL';
+  onSpecial?: AuditSpecialTarget;
+  inSessionCurrent?: boolean;
+  container?: 'CURRENT' | 'ALL';
+}
+
+export interface AuditSpecialTarget {
+  kind: 'DEFAULT' | 'DIRECTORY' | 'MINING MODEL' | 'SQL TRANSLATION PROFILE';
+  schema?: string;
+  name?: string;
 }
 
 export interface NoauditStatement extends ASTNode {
@@ -953,7 +963,11 @@ export interface NoauditStatement extends ASTNode {
   auditOption: string;
   auditOptions?: string[];
   onObject?: AuditObjectTarget;
+  onSpecial?: AuditSpecialTarget;
   byUser?: string;
+  byUsers?: string[];
+  whenever?: 'SUCCESSFUL' | 'NOT SUCCESSFUL';
+  container?: 'CURRENT' | 'ALL';
 }
 
 /**

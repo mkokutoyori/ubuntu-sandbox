@@ -1469,18 +1469,13 @@ export class OracleParser extends BaseParser {
 
   // ── AUDIT / NOAUDIT ────────────────────────────────────────────
 
-  /**
-   * Parse one or more comma-separated audit options. Each option is a
-   * multi-word phrase (CREATE TABLE, SELECT, CREATE ANY TABLE, …). The
-   * list terminates at ON, BY, WHENEVER, ';' or EOF.
-   */
   private parseAuditOptionList(): string[] {
     const options: string[] = [];
     do {
       let opt = this.expectIdentifierOrKeyword();
       while (this.check(TokenType.KEYWORD) || this.check(TokenType.IDENTIFIER)) {
         const next = this.current().value.toUpperCase();
-        if (['BY', 'WHENEVER', 'ON'].includes(next)) break;
+        if (['BY', 'WHENEVER', 'ON', 'IN', 'CONTAINER'].includes(next)) break;
         opt += ' ' + this.advance().value;
       }
       options.push(opt.toUpperCase());
@@ -1488,12 +1483,52 @@ export class OracleParser extends BaseParser {
     return options;
   }
 
-  /** Parse `ON [schema.]object` after the audit option list, if present. */
-  private parseAuditOnObject(): { schema?: string; name: string } | undefined {
-    if (!this.matchKeyword('ON')) return undefined;
+  private parseAuditOnTarget(): { onObject?: { schema?: string; name: string }; onSpecial?: import('../engine/parser/ASTNode').AuditSpecialTarget } {
+    if (!this.matchKeyword('ON')) return {};
+    const word = this.current().value.toUpperCase();
+    if (word === 'DEFAULT') {
+      this.advance();
+      return { onSpecial: { kind: 'DEFAULT' } };
+    }
+    const special = this.matchAuditSpecialKind();
+    if (special !== null) {
+      const schema = this.parseSchemaPrefix();
+      const name = this.expectIdentifier();
+      return { onSpecial: { kind: special, schema: schema?.toUpperCase(), name: name.toUpperCase() } };
+    }
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
-    return { schema: schema?.toUpperCase(), name: name.toUpperCase() };
+    return { onObject: { schema: schema?.toUpperCase(), name: name.toUpperCase() } };
+  }
+
+  private matchAuditSpecialKind(): import('../engine/parser/ASTNode').AuditSpecialTarget['kind'] | null {
+    const word = this.current().value.toUpperCase();
+    if (word === 'DIRECTORY') { this.advance(); return 'DIRECTORY'; }
+    if (word === 'MINING') {
+      this.advance();
+      this.expectIdentifierOrKeyword();
+      return 'MINING MODEL';
+    }
+    if (word === 'SQL') {
+      this.advance();
+      this.expectIdentifierOrKeyword();
+      this.expectIdentifierOrKeyword();
+      return 'SQL TRANSLATION PROFILE';
+    }
+    return null;
+  }
+
+  private parseAuditUserList(): string[] {
+    const users: string[] = [];
+    do { users.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+    return users;
+  }
+
+  private parseAuditContainer(): 'CURRENT' | 'ALL' | undefined {
+    if (!this.matchKeyword('CONTAINER')) return undefined;
+    this.match(TokenType.COMPARISON_OP);
+    const value = this.advance().value.toUpperCase();
+    return value === 'ALL' ? 'ALL' : 'CURRENT';
   }
 
   private parseAudit(): AuditStatement | import('../engine/parser/ASTNode').AuditPolicyStatement {
@@ -1503,16 +1538,15 @@ export class OracleParser extends BaseParser {
       return this.parseEnableAuditPolicy(pos, false);
     }
     const auditOptions = this.parseAuditOptionList();
-    const onObject = this.parseAuditOnObject();
+    const { onObject, onSpecial } = this.parseAuditOnTarget();
 
-    let byUser: string | undefined;
+    let byUsers: string[] | undefined;
     let byMode: 'ACCESS' | 'SESSION' | undefined;
-    // `BY user` and `BY ACCESS|SESSION` can both appear, in either order.
     for (let i = 0; i < 2 && this.matchKeyword('BY'); i++) {
       const next = this.current().value.toUpperCase();
       if (next === 'ACCESS') { this.advance(); byMode = 'ACCESS'; }
       else if (next === 'SESSION') { this.advance(); byMode = 'SESSION'; }
-      else byUser = this.expectIdentifier();
+      else byUsers = this.parseAuditUserList();
     }
 
     let whenever: 'SUCCESSFUL' | 'NOT SUCCESSFUL' | undefined;
@@ -1521,10 +1555,19 @@ export class OracleParser extends BaseParser {
       this.expectKeyword('SUCCESSFUL');
     }
 
+    let inSessionCurrent = false;
+    if (this.matchKeyword('IN')) {
+      this.expectKeyword('SESSION');
+      this.expectKeyword('CURRENT');
+      inSessionCurrent = true;
+    }
+    const container = this.parseAuditContainer();
+
     return {
       type: 'AuditStatement', position: pos,
-      auditOption: auditOptions[0], auditOptions, onObject,
-      byUser: byUser?.toUpperCase(), byMode, whenever,
+      auditOption: auditOptions[0], auditOptions, onObject, onSpecial,
+      byUser: byUsers?.[0], byUsers, byMode, whenever,
+      inSessionCurrent: inSessionCurrent || undefined, container,
     };
   }
 
@@ -1535,24 +1578,25 @@ export class OracleParser extends BaseParser {
       return this.parseEnableAuditPolicy(pos, true);
     }
     const auditOptions = this.parseAuditOptionList();
-    const onObject = this.parseAuditOnObject();
+    const { onObject, onSpecial } = this.parseAuditOnTarget();
 
-    let byUser: string | undefined;
+    let byUsers: string[] | undefined;
     if (this.matchKeyword('BY')) {
       const next = this.current().value.toUpperCase();
       if (next === 'ACCESS' || next === 'SESSION') this.advance();
-      else byUser = this.expectIdentifier();
+      else byUsers = this.parseAuditUserList();
     }
-    // Tolerate a trailing WHENEVER [NOT] SUCCESSFUL on NOAUDIT.
+    let whenever: 'SUCCESSFUL' | 'NOT SUCCESSFUL' | undefined;
     if (this.matchKeyword('WHENEVER')) {
-      this.matchKeyword('NOT');
+      whenever = this.matchKeyword('NOT') ? 'NOT SUCCESSFUL' : 'SUCCESSFUL';
       this.expectKeyword('SUCCESSFUL');
     }
+    const container = this.parseAuditContainer();
 
     return {
       type: 'NoauditStatement', position: pos,
-      auditOption: auditOptions[0], auditOptions, onObject,
-      byUser: byUser?.toUpperCase(),
+      auditOption: auditOptions[0], auditOptions, onObject, onSpecial,
+      byUser: byUsers?.[0], byUsers, whenever, container,
     };
   }
 }

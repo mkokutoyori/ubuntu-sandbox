@@ -131,6 +131,21 @@ export const ORACLE_ERRORS = {
   ORA_00955: 'ORA-00955: name is already used by an existing object',
   /** Object does not exist */
   ORA_04043: 'ORA-04043: object %s does not exist',
+  ORA_00905: 'ORA-00905: missing keyword',
+  ORA_00956: 'ORA-00956: invalid auditing option',
+  ORA_46350: 'ORA-46350: The unified audit policy %s is already applied with the BY clause.',
+  ORA_46351: 'ORA-46351: Unified Audit policy %s already applied with the EXCEPT clause.',
+  ORA_46352: 'ORA-46352: NOAUDIT statement with the EXCEPT clause is not allowed.',
+  ORA_46353: 'ORA-46353: The unified audit policy name is either missing or invalid.',
+  ORA_46354: 'ORA-46354: The audit context or attribute name is either missing or invalid.',
+  ORA_46355: 'ORA-46355: The system privilege audit option mentioned is invalid.',
+  ORA_46356: 'ORA-46356: missing or invalid action audit option',
+  ORA_46357: 'ORA-46357: Unified Audit policy %s was not found.',
+  ORA_46358: 'ORA-46358: Audit policy %s already exists.',
+  ORA_46359: 'ORA-46359: invalid auditing option for %s type.',
+  ORA_46360: 'ORA-46360: The same auditing option cannot be both added and dropped while altering the unified audit policy.',
+  ORA_46368: 'ORA-46368: The unified audit policy does not have a simple rule condition.',
+  ORA_46369: 'ORA-46369: An error occurred while evaluating unified audit policy condition.',
   /** Sequence does not exist */
   ORA_02289: 'ORA-02289: sequence does not exist',
   /** Column already exists in table */

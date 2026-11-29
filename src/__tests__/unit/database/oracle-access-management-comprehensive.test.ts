@@ -99,6 +99,7 @@ beforeAll(() => {
   resetAllOracleInstances();
   Logger.reset();
   sys = makeSysShell('lifecycle');
+  for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT']) run(sys, `AUDIT ${option};`);
 });
 
 afterAll(() => {
@@ -926,7 +927,7 @@ describe('15. Audit configuration', () => {
     { sql: 'AUDIT CREATE SESSION;',                                              want: /Audit succeeded\./i },
     { sql: 'AUDIT CREATE TABLE BY ACCESS;',                                      want: /Audit succeeded\./i },
     { sql: 'AUDIT ALTER USER BY SESSION;',                                       want: /Audit succeeded\./i },
-    { sql: 'AUDIT GRANT WHENEVER NOT SUCCESSFUL;',                               want: /Audit succeeded\./i },
+    { sql: 'AUDIT SYSTEM GRANT WHENEVER NOT SUCCESSFUL;',                               want: /Audit succeeded\./i },
     { sql: 'AUDIT DROP USER BY ops_user BY ACCESS;',                             want: /Audit succeeded\./i },
     { sql: 'AUDIT CREATE USER, ALTER USER, DROP USER;',                          want: /Audit succeeded\./i },
     // Object-level AUDIT.

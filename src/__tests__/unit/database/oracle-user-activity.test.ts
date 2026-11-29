@@ -83,6 +83,7 @@ describe('DBA_CONTEXT', () => {
 describe('DBA_AUDIT_EXISTS', () => {
   it('captures failed logons (ORA-01017) recorded with a non-zero returncode', () => {
     const sh = newSession('dae-1');
+    sh.processLine('AUDIT SESSION;');
     sh.processLine('CONNECT SCOTT/wrong-password;');
     sh.processLine('CONNECT / AS SYSDBA;');
     const out = run(sh, "SELECT USERNAME, ACTION_NAME, RETURNCODE FROM DBA_AUDIT_EXISTS;");
@@ -96,6 +97,7 @@ describe('DBA_AUDIT_EXISTS', () => {
 describe('DBA_AUDIT_SESSION pairing', () => {
   it('records both LOGON and LOGOFF events with sessionId pairing', () => {
     const sh = newSession('das-1');
+    sh.processLine('AUDIT SESSION;');
     sh.processLine('CONNECT HR/hr;');
     sh.processLine('DISCONNECT;');
     sh.processLine('CONNECT / AS SYSDBA;');

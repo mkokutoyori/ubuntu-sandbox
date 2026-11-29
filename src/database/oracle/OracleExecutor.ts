@@ -5,6 +5,7 @@
  */
 
 
+import { decideClassicAudit, type ClassicAuditSource } from './security/audit/classic/ClassicAuditPolicy';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
 import { hostOffsetSpec, hostZoneOf, type OracleClockReading, hostNowDate, hostNowMs } from './time/OracleHostClock';
@@ -503,6 +504,7 @@ export class OracleExecutor extends BaseExecutor {
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
     this.emitSqlParsed(statement);
+    this.privileges.takeUsedPrivileges();
     let activeMs = 0;
     return through<ResultSet>(
       (run) => {
@@ -683,29 +685,31 @@ export class OracleExecutor extends BaseExecutor {
     };
     const dmlAction = dmlMap[stmtType];
     const objInfo = this.getObjInfo(statement);
-    // AUDIT SELECT ON schema.table BY ACCESS — object-level audit options,
-    // consulted per DML action against the accessed object.
-    const objectAuditMode = dmlAction && objInfo.owner && objInfo.name
-      ? catalog.getObjectAuditOption(objInfo.owner, objInfo.name, dmlAction)
-      : undefined;
-    const audited = dmlAction
-      ? (objectAuditMode !== undefined && objectAuditMode.success !== '-')
-        || catalog.getStmtAuditOpts().some(o => o.auditOption === dmlAction && (o.userName === null || o.userName === this.context.currentSchema))
-      : !!actionName;
+    const effectiveAction = this.auditActionOf(statement, actionName ?? dmlAction ?? null);
+    if (returncode === 0 && effectiveAction?.startsWith('CREATE ') && objInfo.owner && objInfo.name) {
+      catalog.applyDefaultObjectAuditOptions(objInfo.owner, objInfo.name, catalog.resolveObjectType(objInfo.owner, objInfo.name));
+    }
+    const privilegesUsed = this.privileges.takeUsedPrivileges();
+    const decision = effectiveAction === null ? { audited: false, privilegeUsed: null }
+      : decideClassicAudit({
+        user: this.context.currentSchema,
+        action: effectiveAction,
+        returncode,
+        objectOwner: objInfo.owner,
+        objectName: objInfo.name,
+        objectType: objInfo.owner && objInfo.name ? catalog.resolveObjectType(objInfo.owner, objInfo.name) : null,
+        privilegesUsed,
+      }, this.classicAuditSource());
+    const audited = decision.audited;
 
-    // Unified auditing has its own enablement and does not go through the
-    // classic options above, so it is decided before their early return.
     this.recordUnifiedAuditForStatement(
       actionName ?? dmlAction, objInfo, returncode);
 
-    if (!audited) {
-      // Even when not audited at the statement level, fine-grained
-      // audit may still apply to this object.
+    if (effectiveAction === null || (!audited && dmlAction !== undefined)) {
       if (dmlAction) this.recordFgaForDml(statement, dmlAction as 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE');
       return;
     }
 
-    const effectiveAction = actionName ?? dmlAction!;
     const fullSqlText = this._lastSqlText || this.statementText(statement);
     const sqlText = fullSqlText.length > 2000 ? fullSqlText.slice(0, 2000) : fullSqlText;
     const sessionIdNum = parseInt(this._sessionId, 10) || 0;
@@ -714,21 +718,25 @@ export class OracleExecutor extends BaseExecutor {
     const userhost = session?.machine ?? 'localhost';
     const terminal = session?.terminal ?? 'pts/0';
     const timestamp = hostNowDate();
-    catalog.recordAudit({
-      sessionId: sessionIdNum,
-      username: this.context.currentSchema,
-      actionName: effectiveAction,
-      objName: objInfo.name,
-      objOwner: objInfo.owner,
-      returncode,
-      privUsed: null,
-      sqlText,
-      statementType: effectiveAction,
-      osUsername,
-      userhost,
-      terminal,
-      timestamp,
-    });
+    if (audited) {
+      catalog.recordAudit({
+        sessionId: sessionIdNum,
+        username: this.context.currentSchema,
+        actionName: effectiveAction,
+        objName: objInfo.name,
+        objOwner: objInfo.owner,
+        returncode,
+        privUsed: decision.privilegeUsed,
+        sqlText,
+        statementType: effectiveAction,
+        osUsername,
+        userhost,
+        terminal,
+        timestamp,
+      });
+    }
+    const sysOperation = this.context.currentSchema.toUpperCase() === 'SYS'
+      && String(this.instance.getParameter('audit_sys_operations') ?? 'TRUE').toUpperCase() !== 'FALSE';
     this.bus.publish({
       topic: 'oracle.audit.recorded',
       payload: {
@@ -745,6 +753,8 @@ export class OracleExecutor extends BaseExecutor {
         osUsername,
         userhost,
         terminal,
+        audited,
+        sysOperation,
       },
     });
     if (dmlAction) {
@@ -773,6 +783,24 @@ export class OracleExecutor extends BaseExecutor {
         statementType: action,
       });
     }
+  }
+
+  private classicAuditSource(): ClassicAuditSource {
+    const catalog = this.catalog as OracleCatalog;
+    return {
+      statementOptions: () => catalog.getStmtAuditOpts(),
+      sessionOptions: () => this.securityDcl.sessionScopedAuditOptions(),
+      objectMode: (owner, name, action) => catalog.getObjectAuditOption(owner, name, action),
+    };
+  }
+
+  private auditActionOf(statement: Statement, named: string | null): string | null {
+    if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') {
+      const verb = statement.type === 'GrantStatement' ? 'GRANT' : 'REVOKE';
+      const onObject = (statement as unknown as { objectName?: string }).objectName !== undefined;
+      return onObject ? `${verb} OBJECT` : `SYSTEM ${verb}`;
+    }
+    return named;
   }
 
   private getActionName(stmt: Statement): string | null {
@@ -811,6 +839,20 @@ export class OracleExecutor extends BaseExecutor {
       AlterProfileStatement: 'ALTER PROFILE',
       AlterResourceCostStatement: 'ALTER RESOURCE COST',
       DropProfileStatement: 'DROP PROFILE',
+      AlterSequenceStatement: 'ALTER SEQUENCE',
+      AlterIndexStatement: 'ALTER INDEX',
+      SetRoleStatement: 'SET ROLE',
+      CommentStatement: 'COMMENT',
+      LockTableStatement: 'LOCK',
+      CreateTypeStatement: 'CREATE TYPE',
+      CreateDbLinkStatement: 'CREATE DATABASE LINK',
+      DropDbLinkStatement: 'DROP DATABASE LINK',
+      CreateDirectoryStatement: 'CREATE DIRECTORY',
+      DropDirectoryStatement: 'DROP DIRECTORY',
+      CreateMaterializedViewStatement: 'CREATE MATERIALIZED VIEW',
+      DropMaterializedViewStatement: 'DROP MATERIALIZED VIEW',
+      AuditStatement: 'AUDIT',
+      NoauditStatement: 'NOAUDIT',
     };
     return map[stmt.type] ?? null;
   }
@@ -825,7 +867,7 @@ export class OracleExecutor extends BaseExecutor {
     // UPDATE/DELETE wrap their target in `table: TableRef`. SELECT uses
     // a `from` array. Reach into those shapes so audit/FGA records the
     // actual object instead of falling back to a synthetic name.
-    if (!name && (stmt.type === 'UpdateStatement' || stmt.type === 'DeleteStatement')) {
+    if (!name && (stmt.type === 'UpdateStatement' || stmt.type === 'DeleteStatement' || stmt.type === 'InsertStatement')) {
       const table = s['table'] as { schema?: string; name?: string } | undefined;
       if (table?.name) {
         name = table.name;
