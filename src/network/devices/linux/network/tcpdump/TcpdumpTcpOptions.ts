@@ -1,3 +1,5 @@
+import { mptcpText, type AddressName } from './TcpdumpMptcp';
+
 const TCP_FIXED_HEADER_BYTES = 20;
 const SIGNATURE_BYTES = 16;
 
@@ -37,7 +39,7 @@ export interface TcpOptionsText {
   readonly bad: boolean;
 }
 
-export function tcpOptionsText(header: readonly number[], relative: RelativeSequenceBase): TcpOptionsText {
+export function tcpOptionsText(header: readonly number[], relative: RelativeSequenceBase, name: AddressName = (address) => address): TcpOptionsText {
   const headerBytes = (header[12] >> 4) * 4;
   if (headerBytes <= TCP_FIXED_HEADER_BYTES) return { text: '', bad: false };
   const available = Math.min(headerBytes, header.length);
@@ -109,6 +111,14 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
           need(dataLength);
           const raw = be16(header, cursor);
           text += ` 0x${raw.toString(16)} ${(raw & 1) !== 0 ? (raw >> 1) * 60 : raw >> 1}`;
+          break;
+        }
+        case 30: {
+          dataLength = length - 2;
+          need(dataLength);
+          const printed = mptcpText(header.slice(cursor - 2, cursor - 2 + length), length, header[13], name);
+          text += printed.text;
+          if (!printed.ok) throw new BadOption();
           break;
         }
         case 34: {

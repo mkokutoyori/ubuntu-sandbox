@@ -24,6 +24,7 @@ import { ospf6Text } from './TcpdumpOspf6';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
 import { isGenevePort, geneveText } from './TcpdumpGeneve';
+import { isKerberosPort, krbText } from './TcpdumpKrb';
 import { isOlsrPort, olsrText } from './TcpdumpOlsr';
 import { isBabelPort, babelText } from './TcpdumpBabel';
 import { isVxlanPort, vxlanText } from './TcpdumpVxlan';
@@ -322,9 +323,9 @@ function udpSumToken(frame: CaptureFrame, verbose: number): string {
   return `[bad udp cksum ${hex(frame.udpChecksum)} -> ${hex(frame.udpChecksumComputed ?? 0)}!] `;
 }
 
-function tcpOptionsToken(frame: CaptureFrame, relative: RelativeSequenceBase): TcpOptionsText {
+function tcpOptionsToken(frame: CaptureFrame, relative: RelativeSequenceBase, name: (address: string) => string): TcpOptionsText {
   const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
-  return tcpOptionsText(frame.raw.slice(start), relative);
+  return tcpOptionsText(frame.raw.slice(start), relative, name);
 }
 
 function clockOfDay(milliseconds: number): string {
@@ -427,7 +428,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       seqText = `, seq ${seq}${length > 0 ? `:${(seq + length) >>> 0}` : ''}`;
     }
     const ackText = flags?.ack ? `, ack ${ack}` : '';
-    const options = tcpOptionsToken(frame, relative);
+    const options = tcpOptionsToken(frame, relative, (address) => state.host(address));
     const urgent = flags?.urg ? `, urg ${frame.tcpUrgentPointer ?? 0}` : '';
     const head = `Flags [${tcpFlagToken(frame)}]${cksum}${seqText}${ackText}, win ${frame.tcpWindow ?? 0}${urgent}${options.text}`;
     if (options.bad) return head;
@@ -494,6 +495,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isGenevePort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${geneveText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, opt.linkLevel, (protocol, inner, innerLength) => innerEncapsulatedText(protocol, inner, innerLength, opt, state, `geneve-proto-0x${protocol.toString(16)}`))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isKerberosPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${krbText(frame.appPayload)}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isOlsrPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);

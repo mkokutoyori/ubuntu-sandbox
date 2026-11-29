@@ -8,11 +8,15 @@ def packets(path):
     data = open(path, 'rb').read()
     end = '<' if data[:4] == b'\xd4\xc3\xb2\xa1' else '>'
     snaplen = struct.unpack(end + 'I', data[16:20])[0]
+    link = struct.unpack(end + 'I', data[20:24])[0]
     at = 24
     while at < len(data):
         _, _, captured, _ = struct.unpack(end + 'IIII', data[at:at + 16])
         at += 16
-        yield data[at:at + min(captured, snaplen)]
+        packet = data[at:at + min(captured, snaplen)]
+        if link == 113:
+            packet = bytes(6) + packet[6:12] + packet[14:16] + packet[16:]
+        yield packet
         at += captured
 
 

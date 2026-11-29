@@ -790,7 +790,16 @@ function reconcileTransportChecksums(base: CaptureFrame, networkHeaderBytes: num
   if (base.l3 === 'ipv4' && (base.ipFragmentOffset ?? 0) > 0) return;
   const start = base.rawLinkOffset + networkHeaderBytes;
   const length = (base.ipTotalLength ?? 0) - networkHeaderBytes;
-  if (length <= 0 || base.raw.length < start + length) return;
+  if (length <= 0) return;
+  if (base.raw.length < start + length) {
+    base.tcpChecksum = undefined;
+    base.tcpChecksumComputed = undefined;
+    base.tcpChecksumOk = undefined;
+    base.udpChecksum = undefined;
+    base.udpChecksumComputed = undefined;
+    base.udpChecksumOk = undefined;
+    return;
+  }
   const segment = base.raw.slice(start, start + length);
   const field = base.l4 === 'tcp' ? 16 : 6;
   const stored = (segment[field] << 8) | segment[field + 1];

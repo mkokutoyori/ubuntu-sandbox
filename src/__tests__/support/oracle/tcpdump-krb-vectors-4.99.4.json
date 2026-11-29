@@ -1,0 +1,738 @@
+[
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f0f0f0f0f04b2a1b1b1b1b1b1b1b1b1ac00b0166e",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^O^O^O^O^DM-2M-!M-1M-1M-1M-1M-1M-1M-1M-1M-,.M-0^Vn [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24191,
+  "length": 32792,
+  "hex": "04020f0f0f0f0f04b220002a03003efa7df5f4abdffb5310bd4f99",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^DM-2 .*^C@>M-z}M-uM-tM-+M-_M-{S^PM-=OM-^Y [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f0f0f0f0f04d7d7d7d7d7d7d7000000ff00001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^O^O^O^O^DM-WM-WM-WM-WM-WM-WM-W.@ 680min  [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 32792,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 32792,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f270f0f40400040116a700a00000100ea9ad600585e0a02",
+  "text": " v4 be KDC_REQUEST: ^O^O'^O^O@@.@^Qjp^J@ 1070min .X^^J^B [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f1500000f040f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^U.@^O^D^O^O^O^O^O^O^O^O^O^O^O^O [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f04b22000e703003ef97df5f4abe0000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^DM-2 .M-g^C@>M-y}M-uM-tM-+M-` 680min  [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 120,
+  "hex": "04020f0f0f0f0f1500002004120f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^U.@ ^D^R^O^O^O^O^O^O^O^O^O^O^O [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f04b22000e703003efa7df5f49ce016ff7fbd4f99",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^DM-2 .M-g^C@>M-z}M-uM-tM-^\\M-`^VM-^?^?M-=OM-^Y [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f00020f0f0f0f04b2a1b1b1b1b1b1b1b1b1b180b01688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O.^B^O^O^O^O^DM-2M-!M-1M-1M-1M-1M-1M-1M-1M-1M-1M-^@M-0^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff80040f0f0f0f0f1000ffff0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?M-^@^D^O^O^O^O^O^P.M-^?M-^?^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f0004a3ffff640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-#M-^?M-^?d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f3780ff80040f0f0f0f0f1000ffff0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?M-^@^D^O^O^O^O^O^P.M-^?M-^?^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f000480ffffff03a10200040000d303000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-^@M-^?M-^?M-^?^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f0f0f0f0f04d7d7d7d7d7d7d7000000ff00001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^O^O^O^O^DM-WM-WM-WM-WM-WM-WM-W.@ 680min  [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f270f0f40400040116a700a00000100ea9ad600585e0a02",
+  "text": " v4 be KDC_REQUEST: ^O^O'^O^O@@.@^Qjp^J@ 1070min .X^^J^B [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04090f0f0f0f0f1500000f040f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 le APPL_REQUEST_MUTUAL: (unknown)"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "040200efffff00ff80d620d7d7d7d7d7d7d7d7000000ff00001688",
+  "text": " v4 be KDC_REQUEST: .M-oM-^?M-^?@M-^?M-^@M-V M-WM-WM-WM-WM-WM-WM-WM-W 0min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 32792,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d7ffa1020f0f1000ffff0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-WM-^?M-!^B^O^O^P@M-^?M-^?^O^O^O [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f0004a3ffff640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-#M-^?M-^?d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "1d020f0f0f0f0f3780ff80040f0f0f0f0f1000ffff0f0f0f001688",
+  "text": ""
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f000480ffffff03a10200040000d303000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-^@M-^?M-^?M-^?^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "f7020f0f0f0f0f0f0f0f0f04d7d7d7d7d7d7d7000000ff00001688",
+  "text": ""
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 32792,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f270f0f40400040116a700a00000100ea9ad600585e0a02",
+  "text": " v4 be KDC_REQUEST: ^O^O'^O^O@@.@^Qjp^J@ 1070min .X^^J^B [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04090f0f0f0f1f1500000f040f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 le APPL_REQUEST_MUTUAL: (unknown)"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "0402ffffff7f80ff80d600c3088034d940400040114a700a001688",
+  "text": " v4 be KDC_REQUEST: M-^?M-^?M-^?^?M-^@M-^?M-^@M-V.M-C^HM-^@4M-Y@@@@^QJp^J [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "040200efffff00ff80d600000f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: .M-oM-^?M-^?@M-^?M-^@M-V 75min ^O^O^O^O^O^O^O^O.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f3780ff80040f0f0f0f0f1000ffff0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?M-^@^D^O^O^O^O^O^P.M-^?M-^?^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f000480ffffff03a10200040000d303000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-^@M-^?M-^?M-^?^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 752,
+  "hex": "0402e801f0005051e111f803d01502b80a01eb6305e80b02000400",
+  "text": " v4 be KDC_REQUEST: M-h^AM-p.PQM-a^QM-x^CM-P^U^BM-8^J^AM-kc^EM-h^K^B@^D [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 752,
+  "hex": "04020f0f0f000f0f0f0f0f04b2a1b100000064b199b1ac00b0166e",
+  "text": " v4 be KDC_REQUEST: ^O^O^O.^O^O^O^O^O^DM-2M-!M-1@ 885min M-,.M-0^Vn [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f0f0f0f0f04d7d7d7d7d7d7d7000000ff00001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^O^O^O^O^DM-WM-WM-WM-WM-WM-WM-W.@ 680min  [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 32792,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 32792,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f270f0f40400040116a700a00000100ea9ad600585e0a02",
+  "text": " v4 be KDC_REQUEST: ^O^O'^O^O@@.@^Qjp^J@ 1070min .X^^J^B [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f1500000f040f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^U.@^O^D^O^O^O^O^O^O^O^O^O^O^O^O [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f04b22000e703003ef97df5f4abe0000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^DM-2 .M-g^C@>M-y}M-uM-tM-+M-` 680min  [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 120,
+  "hex": "04020f0f0f0f0f1500002004120f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^U.@ ^D^R^O^O^O^O^O^O^O^O^O^O^O [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f04b22000e703003efa7df5f49ce016ff7fbd4f99",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^DM-2 .M-g^C@>M-z}M-uM-tM-^\\M-`^VM-^?^?M-=OM-^Y [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f00020f0f0f0f04b2a1b1b1b1b1b1b1b1b1b180b01688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O.^B^O^O^O^O^DM-2M-!M-1M-1M-1M-1M-1M-1M-1M-1M-1M-^@M-0^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff80040f0f0f0f0f1000ffff0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?M-^@^D^O^O^O^O^O^P.M-^?M-^?^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f0004a3ffff640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-#M-^?M-^?d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f3780ff80040f0f0f0f0f1000ffff0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?M-^@^D^O^O^O^O^O^P.M-^?M-^?^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f000480ffffff03a10200040000d303000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-^@M-^?M-^?M-^?^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f0f0f0f0f04d7d7d7d7d7d7d7000000ff00001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O^O^O^O^O^DM-WM-WM-WM-WM-WM-WM-W.@ 680min  [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 32792,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f270f0f40400040116a700a00000100ea9ad600585e0a02",
+  "text": " v4 be KDC_REQUEST: ^O^O'^O^O@@.@^Qjp^J@ 1070min .X^^J^B [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04090f0f0f0f0f1500000f040f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 le APPL_REQUEST_MUTUAL: (unknown)"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "0402ffffff7f80ff80d600c3088034d940400040114a700a001688",
+  "text": " v4 be KDC_REQUEST: M-^?M-^?M-^?^?M-^@M-^?M-^@M-V.M-C^HM-^@4M-Y@@@@^QJp^J [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "040200efffff00ff80d620d7d7d7d7d7d7d7d7000000ff00001688",
+  "text": " v4 be KDC_REQUEST: .M-oM-^?M-^?@M-^?M-^@M-V M-WM-WM-WM-WM-WM-WM-WM-W 0min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 32792,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d7ffa1020f0f1000ffff0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-WM-^?M-!^B^O^O^P@M-^?M-^?^O^O^O [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f0004a3ffff640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-#M-^?M-^?d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "1d020f0f0f0f0f3780ff80040f0f0f0f0f1000ffff0f0f0f001688",
+  "text": ""
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f000480ffffff03a10200040000d303000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-^@M-^?M-^?M-^?^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "f7020f0f0f0f0f0f0f0f0f04d7d7d7d7d7d7d7000000ff00001688",
+  "text": ""
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 32792,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f270f0f40400040116a700a00000100ea9ad600585e0a02",
+  "text": " v4 be KDC_REQUEST: ^O^O'^O^O@@.@^Qjp^J@ 1070min .X^^J^B [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04090f0f0f0f1f1500000f040f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 le APPL_REQUEST_MUTUAL: (unknown)"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "0402ffffff7f80ff80d600c3088034d940400040114a700a001688",
+  "text": " v4 be KDC_REQUEST: M-^?M-^?M-^?^?M-^@M-^?M-^@M-V.M-C^HM-^@4M-Y@@@@^QJp^J [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "040200efffff00ff80d600000f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: .M-oM-^?M-^?@M-^?M-^@M-V 75min ^O^O^O^O^O^O^O^O.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0f3780ff80040f0f0f0f0f1000ffff0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?M-^@^D^O^O^O^O^O^P.M-^?M-^?^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 1260,
+  "hex": "04020f0f0f0f000480ffffff03a10200040000d303000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-^@M-^?M-^?M-^?^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24073,
+  "length": 28696,
+  "hex": "040200ffff0180ff80d600d7d7f3d7d7d7d7d7000000ff80b01688",
+  "text": " v4 be KDC_REQUEST: .M-^?M-^?^AM-^@M-^?M-^@M-V@M-WM-WM-sM-WM-WM-WM-WM-W 880min ^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04020f0f0f0f0f3780ff00640f0f0f0f0f0f0f0f0f0f0f0f001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O^O7M-^@M-^?.d^O^O^O^O^O^O^O^O^O^O^O^O@^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f0f0f0004b2a102d703a10200040000e803000010001688",
+  "text": " v4 be KDC_REQUEST: ^O^O^O^O.^DM-2M-!^BM-W^CM-!^B@^D 0min ^P.^VM-^H [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 748,
+  "hex": "04020f0f270f0f40400040116a700a00000100ea9ad600585e0a02",
+  "text": " v4 be KDC_REQUEST: ^O^O'^O^O@@.@^Qjp^J@ 1070min .X^^J^B [|krb]"
+ },
+ {
+  "capture": "oobr",
+  "sourcePort": 88,
+  "destinationPort": 24074,
+  "length": 632,
+  "hex": "04090f0f0f0f0f1500000f040f0f0f0f0f00010000008034d94040",
+  "text": " v4 le APPL_REQUEST_MUTUAL: (unknown)"
+ }
+]

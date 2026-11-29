@@ -50,6 +50,8 @@ def udp_payload(link, packet):
             return None
         udp = offset + 40
     elif version == 4 and packet[offset + 9] == 17:
+        if struct.unpack('>H', packet[offset + 6:offset + 8])[0] & 0x1fff:
+            return None
         udp = offset + (packet[offset] & 15) * 4
     else:
         return None
