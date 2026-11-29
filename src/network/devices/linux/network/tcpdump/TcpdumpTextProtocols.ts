@@ -133,6 +133,7 @@ export function tcpApplicationText(
   if (on(21)) return `: ${textProtocol('FTP', bytes, length, null, verbose)}`;
   if (on(80) || on(8080)) return `: ${textProtocol('HTTP', bytes, length, HTTP_COMMANDS, verbose)}`;
   if (on(23)) return telnetText(bytes, length);
+  if (on(43)) return `: ${textProtocol('WHOIS', bytes, length, null, verbose)}`;
   if (on(179)) return bgpText(bytes, verbose, name);
   if (on(646)) return `: ${ldpText(bytes, length, verbose, name)}`;
   if (on(554) || on(8554)) return `: ${textProtocol('RTSP', bytes, length, RTSP_COMMANDS, verbose)}`;
