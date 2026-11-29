@@ -1,3 +1,4 @@
+import { ipv4ToBytes } from '@/network/core/WireBytes';
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import type { VrrpPacket } from './types';
 
@@ -6,12 +7,6 @@ const VERSION_SHIFT = 4;
 const HEADER_BYTES = 8;
 const AUTH_DATA_BYTES = 8;
 const CHECKSUM_OFFSET = 6;
-
-function ipv4(text: string): number[] {
-  const parts = text.split('.').map((part) => parseInt(part, 10) & 0xff);
-  while (parts.length < 4) parts.push(0);
-  return parts.slice(0, 4);
-}
 
 function authenticationData(text: string | undefined): number[] {
   const bytes = Array.from(new TextEncoder().encode(text ?? '')).slice(0, AUTH_DATA_BYTES);
@@ -27,7 +22,7 @@ export function vrrpPayloadBytes(packet: VrrpPacket): number[] {
   const bytes = [
     (packet.version << VERSION_SHIFT) | ADVERTISEMENT, packet.vrid, packet.priority, packet.vips.length,
     packet.authType ?? 0, packet.advertiseSec, 0, 0,
-    ...packet.vips.flatMap(ipv4),
+    ...packet.vips.flatMap(ipv4ToBytes),
     ...authenticationData(packet.authData),
   ];
   const checksum = internetChecksum(bytes);

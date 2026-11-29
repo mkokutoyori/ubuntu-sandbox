@@ -40,6 +40,7 @@ import { ETHERTYPE_VTP, type VtpFrame } from '@/network/vtp/types';
 import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types';
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
 import { eigrpPacketBytes } from '@/network/eigrp/EigrpPacketBytes';
+import { ipv4ToBytes } from '@/network/core/WireBytes';
 import { pimPayloadBytes } from '@/network/pim/PimWire';
 import type { PimPacket } from '@/network/pim/types';
 import { hsrpIsEncodable, hsrpPayloadBytes } from '@/network/hsrp/HsrpWire';
@@ -277,9 +278,9 @@ function ripWireBytes(rip: RIPPacket): number[] {
   }
   for (const entry of rip.entries) {
     const versionTwo = rip.version >= 2;
-    bytes.push(...u16(entry.afi), ...u16(versionTwo ? entry.routeTag : 0), ...ipBytes(entry.ipAddress.toString()),
-      ...(versionTwo ? ipBytes(entry.subnetMask.toString()) : [0, 0, 0, 0]),
-      ...(versionTwo ? ipBytes(entry.nextHop.toString()) : [0, 0, 0, 0]), ...u32(entry.metric >>> 0));
+    bytes.push(...u16(entry.afi), ...u16(versionTwo ? entry.routeTag : 0), ...ipv4ToBytes(entry.ipAddress.toString()),
+      ...(versionTwo ? ipv4ToBytes(entry.subnetMask.toString()) : [0, 0, 0, 0]),
+      ...(versionTwo ? ipv4ToBytes(entry.nextHop.toString()) : [0, 0, 0, 0]), ...u32(entry.metric >>> 0));
   }
   return bytes;
 }
@@ -303,12 +304,6 @@ function macBytes(mac: string): number[] {
   return parts.slice(0, 6);
 }
 
-function ipBytes(ip: string): number[] {
-  const parts = ip.split('.').map((d) => parseInt(d, 10) & 0xff);
-  while (parts.length < 4) parts.push(0);
-  return parts.slice(0, 4);
-}
-
 function ipv6Bytes(hextets: readonly number[]): number[] {
   const bytes: number[] = [];
   for (const h of hextets) bytes.push(...u16(h));
@@ -328,13 +323,13 @@ function synthIcmpBytes(icmp: ICMPPacket, expectedLength: number): number[] {
   const quoted = icmp.originalPacket === undefined ? undefined : synthIpv4Bytes(icmp.originalPacket);
   const message = icmpWireBytes({
     type: icmpTypeNumber(icmp.icmpType), code: icmp.code, id: icmp.id, sequence: icmp.sequence,
-    mtu: icmp.mtu, pointer: icmp.pointer, gateway: icmp.gateway === undefined ? undefined : ipBytes(icmp.gateway.toString()),
+    mtu: icmp.mtu, pointer: icmp.pointer, gateway: icmp.gateway === undefined ? undefined : ipv4ToBytes(icmp.gateway.toString()),
     timestamps: icmp.timestamps, quoted, data: icmp.data, dataSize: icmp.dataSize ?? 0,
   });
   if (message.length >= expectedLength) return message;
   return icmpWireBytes({
     type: icmpTypeNumber(icmp.icmpType), code: icmp.code, id: icmp.id, sequence: icmp.sequence,
-    mtu: icmp.mtu, pointer: icmp.pointer, gateway: icmp.gateway === undefined ? undefined : ipBytes(icmp.gateway.toString()),
+    mtu: icmp.mtu, pointer: icmp.pointer, gateway: icmp.gateway === undefined ? undefined : ipv4ToBytes(icmp.gateway.toString()),
     timestamps: icmp.timestamps, quoted: padTo(quoted ?? [], expectedLength - 8), dataSize: Math.max(icmp.dataSize ?? 0, expectedLength - 8),
   });
 }
@@ -426,8 +421,8 @@ function synthIpv4Bytes(pkt: IPv4Packet): number[] {
     pkt.ttl & 0xff,
     pkt.protocol & 0xff,
     ...u16(pkt.headerChecksum & 0xffff),
-    ...ipBytes(pkt.sourceIP.toString()),
-    ...ipBytes(pkt.destinationIP.toString()),
+    ...ipv4ToBytes(pkt.sourceIP.toString()),
+    ...ipv4ToBytes(pkt.destinationIP.toString()),
     ...optionBytes,
   ];
   const fragmentOfDatagram = pkt.fragmentOffset > 0 || (pkt.flags & 0x1) !== 0;
@@ -540,9 +535,9 @@ function synthArpBytes(arp: ARPPacket): number[] {
     4,
     ...u16(arp.operation === 'reply' ? 2 : 1),
     ...macBytes(arp.senderMAC.toString()),
-    ...ipBytes(arp.senderIP.toString()),
+    ...ipv4ToBytes(arp.senderIP.toString()),
     ...(arp.operation === 'reply' ? macBytes(arp.targetMAC.toString()) : [0, 0, 0, 0, 0, 0]),
-    ...ipBytes(arp.targetIP.toString()),
+    ...ipv4ToBytes(arp.targetIP.toString()),
   ];
 }
 
@@ -1044,7 +1039,7 @@ export function makeTcpFrame(
   const total = 40 + pkt.length;
   const header = [
     0x45, 0, ...u16(total), ...u16(0), ...u16(0x4000), 64, IP_PROTO_TCP, ...u16(0),
-    ...ipBytes(pkt.srcIp), ...ipBytes(pkt.dstIp),
+    ...ipv4ToBytes(pkt.srcIp), ...ipv4ToBytes(pkt.dstIp),
   ];
   const tcp = [
     ...u16(pkt.srcPort), ...u16(pkt.dstPort),
@@ -1105,8 +1100,8 @@ export function makeLoopbackIcmpFrame(
     ttl & 0xff,
     IP_PROTO_ICMP,
     ...u16(0),
-    ...ipBytes(fromIp),
-    ...ipBytes(toIp),
+    ...ipv4ToBytes(fromIp),
+    ...ipv4ToBytes(toIp),
   ];
   const icmp = [icmpTypeNumber(icmpType), 0, ...u16(0), ...u16(id & 0xffff), ...u16(seq & 0xffff)];
   for (let i = 0; i < dataSize; i++) icmp.push(i & 0xff);
