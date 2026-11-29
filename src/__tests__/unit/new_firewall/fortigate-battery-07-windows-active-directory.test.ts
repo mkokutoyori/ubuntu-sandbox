@@ -386,6 +386,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('331. Exécution d\'une requête SQL*Plus depuis Windows Server vers la DB Oracle Linux distante', async () => {
       const { winDc, linuxSrv } = await creerLaboHybride();
       await taper(linuxSrv as unknown as Cli, ['systemctl start oracle-ohasd']);
+      winDc.installOracleInstantClient();
       const query = 'cmd.exe /c "echo SELECT 777 FROM DUAL; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"';
       const sql = await pwsh(winDc)(query);
       expect(sql).toContain('777');
@@ -394,6 +395,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('332. Maintien du Pool de Connexions applicatif entre le Web IIS et la Base Oracle Linux', async () => {
       const { winDc, linuxSrv } = await creerLaboHybride();
       await taper(linuxSrv as unknown as Cli, ['systemctl start oracle-ohasd']);
+      winDc.installOracleInstantClient();
       const poolCheck = await pwsh(winDc)('tnsping 10.10.10.20:1521/ORCL');
       expect(poolCheck).toMatch(/OK/);
     });
@@ -415,6 +417,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('334. Transaction Commit Windows -> Oracle Linux : persistance de données vérifiée côté Linux', async () => {
       const { winDc, linuxSrv } = await creerLaboHybride();
       await taper(linuxSrv as unknown as Cli, ['systemctl start oracle-ohasd']);
+      winDc.installOracleInstantClient();
       const insert = 'cmd.exe /c "echo INSERT INTO aud (val) VALUES (42); COMMIT; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"';
       await pwsh(winDc)(insert);
       const verify = await linuxSrv.executeCommand('echo "SELECT val FROM aud;" | sqlplus -S system/oracle@localhost:1521/ORCL');
@@ -424,6 +427,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('335. Détection de coupure Oracle Listener et remontée d\'erreur ORA dans l\'Event Viewer Windows', async () => {
       const { winDc, linuxSrv } = await creerLaboHybride();
       await taper(linuxSrv as unknown as Cli, ['systemctl stop oracle-ohasd']);
+      winDc.installOracleInstantClient();
       const res = await pwsh(winDc)('cmd.exe /c "echo EXIT; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"');
       expect(res).toMatch(/ORA-12541|TNS:no listener/i);
     });
@@ -590,6 +594,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
       expect(apiRes).toMatch(/Welcome to nginx|nginx/i);
 
       // 6. Requête transactionnelle Oracle DB émise depuis Windows Server
+      winDc.installOracleInstantClient();
       const dbQuery = 'cmd.exe /c "echo SELECT \'HYBRID_CHAIN_2026_OK\' FROM DUAL; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"';
       const dbRes = await pwsh(winDc)(dbQuery);
       expect(dbRes).toContain('HYBRID_CHAIN_2026_OK');

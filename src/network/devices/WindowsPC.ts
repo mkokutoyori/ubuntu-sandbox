@@ -337,6 +337,8 @@ import {
   cmdSort, enterDirectory,
 } from './windows/WinFileCommands';
 import { directoryOfDrive, driveLetterOf, uncRootOf } from './windows/windowsPath';
+import { installOracleClientHooks } from './linux/oracleClientHooks';
+import type { HostCapableDevice } from '@/network';
 import { ERROR_BAD_NETPATH, ERROR_PATH_NOT_FOUND } from './windows/win32ErrorText';
 import { DEFAULT_PROMPT, PROMPT_HELP, renderPrompt } from './windows/WinPrompt';
 import { runNetstat, type NetstatMachine } from './windows/WinNetstat';
@@ -632,6 +634,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   constructor(type: DeviceType = 'windows-pc', name: string = 'WindowsPC', x: number = 0, y: number = 0) {
     super(type, name, x, y);
+    installOracleClientHooks(this as unknown as HostCapableDevice, this.id, this);
     // Windows (Vista+) uses the strong host model on IPv4: packets are only
     // accepted when addressed to the ingress interface (RFC 1122 §3.3.4.2).
     this.hostModel = 'strong';
@@ -4215,6 +4218,27 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }, token);
   }
 
+  _oracleBootstrap: ((args: string[], stdin?: string) => string | null) | null = null;
+  _oracleTnsping: ((args: string[]) => string) | null = null;
+
+  installOracleInstantClient(directory = 'C:\\oracle\\instantclient_19_23'): void {
+    this.fs.mkdirp(directory);
+    for (const program of ['sqlplus.exe', 'tnsping.exe']) this.fs.createFile(`${directory}\\${program}`, 'MZ');
+    const path = this.getEnvVars().get('PATH') ?? '';
+    if (!path.split(';').some((entry) => entry.trim().toLowerCase() === directory.toLowerCase())) this.setEnvVar('PATH', `${path};${directory}`);
+  }
+
+  private oracleClientProgramPresent(name: string): boolean {
+    const directories = (this.getEnvVars().get('PATH') ?? '').split(';').map((entry) => entry.trim()).filter((entry) => entry !== '');
+    return directories.some((directory) => this.fs.resolve(`${directory.replace(/\\$/, '')}\\${name}.exe`)?.type === 'file');
+  }
+
+  private runOracleClient(program: 'sqlplus' | 'tnsping', args: string[], stdin?: string): string {
+    if (!this.oracleClientProgramPresent(program)) return `'${program}' is not recognized as an internal or external command,\noperable program or batch file.`;
+    if (program === 'tnsping') return this._oracleTnsping?.(args) ?? '';
+    return this._oracleBootstrap?.(args, stdin) ?? 'SQL*Plus: Release 19.0.0.0.0 - Production\n\nERROR:\nORA-12162: TNS:net service name is incorrectly specified\n\nSP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus';
+  }
+
   private async executeSimpleCommand(trimmed: string, stdin?: string): Promise<string> {
     const expanded = this.doskey.expand(trimmed);
     if (expanded !== trimmed) return this.executeCmdCommand(expanded);
@@ -4567,6 +4591,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'sftp':     return this.cmdSftp(args);
       case 'scp':      return this.cmdScp(args);
       case 'telnet':   return this.cmdTelnet(args);
+      case 'sqlplus':
+      case 'tnsping':  return this.runOracleClient(cmd, args, stdin ?? this._scenarioStdin);
       default:
         return `'${cmd}' is not recognized as an internal or external command,\noperable program or batch file.`;
     }
