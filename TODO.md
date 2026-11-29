@@ -486,15 +486,9 @@ commutateur une commande que son materiel n'a pas.
 ## Postes Linux
 
 ### [tcpdump] un instantane coupe dans les en-tetes est imprime autrement
-**Mesure** : `tcpdump-savefile-oracle` rejoue 24 cas ou le fichier (ou `-s`) coupe le paquet au milieu
-d'un en-tete (`lab-snapshot-14` a `-128`, `snapshot-shorter-than-the-ip-header`) ; le simulateur imprime
-`[|tcp]`, `[|icmp6]`, `[|arp]` ou la longueur d'un echo ICMPv6 coupe autrement que tcpdump 4.99.4, sur un
-fichier comme sur une capture vivante avec `-s`. Les cas sont ignores (`PRINTS_TRUNCATED_PACKETS_DIFFERENTLY`). Meme defaut pour NULL, LOOP et RAW
-(mesure sur `cut4`, `cut6` et `cutraw4` : `IP  [|ip]` sous 20 octets d'en-tete IPv4, `IP truncated-ip - N bytes missing! ... [|tcp]` au-dela, `IP6 truncated-ip6 - N bytes missing!`).
-**Pourquoi ce n'est pas ferme** : chaque imprimeur de protocole doit connaitre la limite de ce qui est
-capture, ce que la trame decodee ne porte pas aujourd'hui (`CaptureFrame.truncatedLink` ne sert que la liaison).
-`tcpreplay -v` sur un fichier a instantane coupe (`verbose-loop` de `tcpreplay-oracle`, attendu en echec) imprime
-`[|icmp]` / `[|udp]` chez l'outil reel et la longueur chez nous : meme defaut, meme fermeture.
+**Mesure** : `tcpdump-savefile-oracle` rejoue des cas ou le fichier (ou `-s`) coupe le paquet. Les instantanes qui ne coupent que les charges utiles (`lab-snapshot-96`, `-128`) sont fermes : longueur declaree d'un echo ICMPv6, `[|ssh]`, `[|http]`, `[|tcp]>` d'une option TCP coupee. Restent 19 cas, ignores (`CUT_INSIDE_THE_HEADERS`) : `lab-snapshot-14` a `-68` et `snapshot-shorter-than-the-ip-header`, ou l'instantane coupe un en-tete. Ecarts mesures (nombre de lignes differentes sur 166, `-nn`) : 14 : 165, 20 : 328, 34/38/40 : 216, 54 : 134, 58/60 : 30, 68 : 22.
+Ce que fait le reel et pas nous : sous 14 octets d'Ethernet, ` [|arp]` ou ` [|ip]` ou ` [|ip6]` selon l'EtherType au lieu d'une ligne `ethertype Unknown` ; ARP coupe avant 28 octets : ` [|arp]` ; IPv4 coupe avant 20 octets : `IP  [|ip]` ; apres l'en-tete IP, ` [|tcp]` / ` [|udp]` / ` [|icmp6]` (`ICMP6, neighbor solicitation [|icmp6]` quand le type est lu, `IP6 a > b:  [|udp]` sans ports quand l'en-tete UDP est coupe) ; le decodeur (`WireDecoder`) rend un contenu non decode quand l'en-tete de transport est plus court que son minimum, donc `CaptureFrame.l4` vaut `other` et la ligne s'arrete a `length N`. Meme defaut pour NULL, LOOP et RAW (`IP  [|ip]` sous 20 octets d'en-tete IPv4, `IP truncated-ip - N bytes missing! ... [|tcp]` au-dela, `IP6 truncated-ip6 - N bytes missing!`, mesure sur `cut4`, `cut6` et `cutraw4`).
+**Pourquoi ce n'est pas ferme** : chaque couche (liaison, IP, transport) doit connaitre la limite de ce qui est capture et imprimer son propre texte de coupure, comme print-ip.c, print-tcp.c et print-udp.c ; ce que la trame decodee ne porte pas aujourd'hui (`CaptureFrame.truncatedLink` ne sert que la liaison). `tcpreplay -v` sur un fichier a instantane coupe (`verbose-loop` de `tcpreplay-oracle`, attendu en echec) imprime `[|icmp]` / `[|udp]` chez l'outil reel et la longueur chez nous : meme fermeture.
 
 ### [pcap] pcapng, et les types de liaison que le simulateur n'imprime pas
 `decodePcap` ne lit que les savefiles classiques (magics 0xa1b2c3d4, 0xa1b23c4d, 0xa1b2cd34) : un fichier

@@ -18,9 +18,12 @@
  * that pass either way are the empty file and `not-a-capture` (plain text). `three-bytes` is not run: libmagic calls it `ISO-8859 text, with no
  * line terminators`, a text-encoding heuristic that is not ported.
  *
- * Not run, 24 cases: a snapshot cut inside the headers (`lab-snapshot-14` ... `-128`, `snapshot-shorter-than-the-ip-header`) is printed
- * differently by the simulator in every protocol (`[|tcp]`, `[|icmp6]`, `[|arp]`, the length of a cut ICMPv6 echo), on a live capture with
- * `-s` as well as on a file; the gap is measured in TODO.md.
+ * Not run, 19 cases: a snapshot cut inside the headers (`lab-snapshot-14` to `-68`, `snapshot-shorter-than-the-ip-header`) is printed
+ * differently by the simulator in every protocol (`[|tcp]`, `[|icmp6]`, `[|arp]`, `[|udp]`), on a live capture with `-s` as well as on a file;
+ * the gap is measured in TODO.md. `lab-snapshot-96` and `-128`, which cut only the payloads, run: measured before the change they fell on the length of a
+ * cut ICMPv6 echo (declared length, not captured), the `[|ssh]` of a banner cut by the snapshot, the `[|http]` that follows the last complete line, and
+ * the `[|tcp]>` of a TCP option cut inside its data (3 of the 4 cases that now run fall with src/network stashed;
+ * the fourth, `lab-snapshot-128 -nn`, is the witness: it prints the same either way).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -53,7 +56,8 @@ async function read(hex: string, options: string): Promise<string> {
 
 const CLASSIFIED_BY_LIBMAGIC_TEXT_HEURISTICS = new Set(['three-bytes']);
 
-const PRINTS_TRUNCATED_PACKETS_DIFFERENTLY = (name: string): boolean => name.startsWith('lab-snapshot-') || name === 'snapshot-shorter-than-the-ip-header';
+const CUT_INSIDE_THE_HEADERS = new Set([14, 20, 34, 38, 40, 54, 58, 60, 68]);
+const PRINTS_TRUNCATED_PACKETS_DIFFERENTLY = (name: string): boolean => CUT_INSIDE_THE_HEADERS.has(Number(name.replace('lab-snapshot-', ''))) || name === 'snapshot-shorter-than-the-ip-header';
 
 for (const entry of fixture.cases) {
   describe(`tcpdump -r on ${entry.name}`, () => {

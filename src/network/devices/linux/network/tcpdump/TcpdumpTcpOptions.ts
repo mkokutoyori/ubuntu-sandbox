@@ -15,6 +15,11 @@ export interface RelativeSequenceBase {
 }
 
 class BadOption extends Error {}
+class CutOption extends Error {
+  constructor(readonly closing: boolean) {
+    super();
+  }
+}
 
 function be16(bytes: readonly number[], at: number): number {
   return (bytes[at] << 8) | bytes[at + 1];
@@ -50,11 +55,11 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
   try {
     while (remaining > 0) {
       text += separator;
-      if (cursor >= available) throw new BadOption();
+      if (cursor >= available) throw new CutOption(false);
       const kind = header[cursor++];
       let length = 1;
       if (!zeroLength(kind)) {
-        if (cursor >= available) throw new BadOption();
+        if (cursor >= available) throw new CutOption(false);
         length = header[cursor++];
         if (length < 2 || length > remaining) throw new BadOption();
         remaining--;
@@ -62,7 +67,8 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
       remaining--;
       let dataLength = 0;
       const need = (count: number): void => {
-        if (count > remaining || cursor + count > available) throw new BadOption();
+        if (count > remaining) throw new BadOption();
+        if (cursor + count > available) throw new CutOption(separator !== '');
       };
       text += OPTION_NAMES[kind] ?? `unknown-${kind}`;
       switch (kind) {
@@ -156,6 +162,7 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
       if (kind === 0) break;
     }
   } catch (error) {
+    if (error instanceof CutOption) return { text: `${text} [|tcp]${error.closing ? '>' : ''}`, bad: true };
     if (!(error instanceof BadOption)) throw error;
     return { text: `${text}[bad opt]${separator === '' ? '' : ']'}`, bad: true };
   }

@@ -44,10 +44,12 @@ function fetchToken(bytes: readonly number[], start: number, length: number): { 
 function textLine(name: string, bytes: readonly number[], prefix: string, start: number, length: number): { text: string; next: number } {
   let at = start;
   while (at < length) {
+    if (at >= bytes.length) return { text: ` [|${name.toLowerCase()}]`, next: 0 };
     const c = bytes[at];
     if (c === 0x0a) return { text: prefix + latin(bytes, start, at), next: at + 1 };
     if (c === 0x0d) {
       if (at + 1 >= length) return { text: '', next: 0 };
+      if (at + 1 >= bytes.length) return { text: ` [|${name.toLowerCase()}]`, next: 0 };
       if (bytes[at + 1] === 0x0a) return { text: prefix + latin(bytes, start, at), next: at + 2 };
       return { text: '', next: 0 };
     }
@@ -92,11 +94,23 @@ function textProtocol(
 }
 
 function sshVersion(bytes: readonly number[], length: number): string {
-  if (!(bytes[0] === 0x53 && bytes[1] === 0x53 && bytes[2] === 0x48 && bytes[3] === 0x2d)) return '';
+  const byteAt = (index: number): number | null => (index < bytes.length ? bytes[index] : null);
+  for (let index = 0; index < 4; index++) {
+    const c = byteAt(index);
+    if (c === null) return ' [|ssh]';
+    if (c !== 'SSH-'.charCodeAt(index)) return '';
+  }
   for (let at = 4; at < length; at++) {
-    const c = bytes[at];
-    if (c === 0x0a || (c === 0x0d && at + 1 < length && bytes[at + 1] === 0x0a)) return `: SSH: ${latin(bytes, 0, at)}`;
-    if (c === 0x0d || !printable(c)) return '';
+    const c = byteAt(at);
+    if (c === null) return ' [|ssh]';
+    if (c === 0x0a) return `: SSH: ${latin(bytes, 0, at)}`;
+    if (c === 0x0d) {
+      if (at + 1 >= length) return '';
+      const next = byteAt(at + 1);
+      if (next === null) return ' [|ssh]';
+      return next === 0x0a ? `: SSH: ${latin(bytes, 0, at)}` : '';
+    }
+    if (!printable(c)) return '';
   }
   return '';
 }
