@@ -1,0 +1,149 @@
+[
+ {
+  "capture": "RADIUS-RFC3162",
+  "sourcePort": 39646,
+  "destinationPort": 1812,
+  "hex": "01f0008d2afdb090418ac6365298fbbb15e0fd2e0105626f62021245e8d5daead87e4015e0fcc0ec0f08a15f1220010db80a0b12f000000000000000016114004020010db80a0b12f00000000000000000610c004020010db80a0b12f0610400006103006115004020010db80a0b12f00000000000000000006114008120010db80a0b12f00000000000000001",
+  "text": "RADIUS, length: 141\n\tAccess-Request (1), id: 0xf0, Authenticator: 2afdb090418ac6365298fbbb15e0fd2e\n\t  User-Name Attribute (1), length: 5, Value: bob\n\t  User-Password Attribute (2), length: 18, Value: \n\t  NAS-IPv6-Address Attribute (95), length: 18, Value: 2001:db8:a0b:12f0::1\n\t  Framed-IPv6-Prefix Attribute (97), length: 20, Value: 2001:db8:a0b:12f0::/64\n\t  Framed-IPv6-Prefix Attribute (97), length: 12, Value: 2001:db8:a0b:12f0::/64\n\t  Framed-IPv6-Prefix Attribute (97), length: 4, Value: ::/0\n\t  Framed-IPv6-Prefix Attribute (97), length: 3, Value: ERROR: length 1 not in range (2..18)\n\t  Framed-IPv6-Prefix Attribute (97), length: 21, Value: ERROR: length 19 not in range (2..18)\n\t  Framed-IPv6-Prefix Attribute (97), length: 20, Value: ERROR: netmask 129 not in range (0..128)"
+ },
+ {
+  "capture": "RADIUS-RFC4675",
+  "sourcePort": 53334,
+  "destinationPort": 1812,
+  "hex": "01460050f44757bc498c3393763a27d0b2393702010c626f622d7461676765640212a30e22b0369e89f89eb6e0612c2c3c2304067f0000010506000000015012ffb19e8ea9620aec372d7fa3b2c76287",
+  "text": "RADIUS, length: 80\n\tAccess-Request (1), id: 0x46, Authenticator: f44757bc498c3393763a27d0b2393702\n\t  User-Name Attribute (1), length: 12, Value: bob-tagged\n\t  User-Password Attribute (2), length: 18, Value: \n\t  NAS-IP-Address Attribute (4), length: 6, Value: 127.0.0.1\n\t  NAS-Port Attribute (5), length: 6, Value: 1\n\t  Message-Authenticator Attribute (80), length: 18, Value: .....b..7-....b."
+ },
+ {
+  "capture": "RADIUS-RFC4675",
+  "sourcePort": 1812,
+  "destinationPort": 53334,
+  "hex": "02460035766a0314eaf4b95f1ec271ae19cb3bdc38063100007b3906000000013a0b31766c616e6e616d653b0a6162636461626364",
+  "text": "RADIUS, length: 53\n\tAccess-Accept (2), id: 0x46, Authenticator: 766a0314eaf4b95f1ec271ae19cb3bdc\n\t  Egress-VLANID Attribute (56), length: 6, Value: Tagged (0x31) 123\n\t  Ingress-Filters Attribute (57), length: 6, Value: Enabled\n\t  Egress-VLAN-Name Attribute (58), length: 11, Value: Tagged (0x31) vlanname\n\t  User-Priority-Table Attribute (59), length: 10, Value: "
+ },
+ {
+  "capture": "RADIUS-RFC4675",
+  "sourcePort": 46281,
+  "destinationPort": 1812,
+  "hex": "01b5005211851d8b1b483f54a864b703ea21f4dc010e626f622d756e7461676765640212f969a007453d0f91bb586e8ed679bf4604067f0000010506000000015012af8f6f9bd87d66d1c364ad3bfe9e525b",
+  "text": "RADIUS, length: 82\n\tAccess-Request (1), id: 0xb5, Authenticator: 11851d8b1b483f54a864b703ea21f4dc\n\t  User-Name Attribute (1), length: 14, Value: bob-untagged\n\t  User-Password Attribute (2), length: 18, Value: \n\t  NAS-IP-Address Attribute (4), length: 6, Value: 127.0.0.1\n\t  NAS-Port Attribute (5), length: 6, Value: 1\n\t  Message-Authenticator Attribute (80), length: 18, Value: ..o..}f..d.;..R["
+ },
+ {
+  "capture": "RADIUS-RFC4675",
+  "sourcePort": 1812,
+  "destinationPort": 46281,
+  "hex": "02b5002be223a663823b20ccc18bcf90c3ecbe2738063200007b3906000000023a0b32766c616e6e616d65",
+  "text": "RADIUS, length: 43\n\tAccess-Accept (2), id: 0xb5, Authenticator: e223a663823b20ccc18bcf90c3ecbe27\n\t  Egress-VLANID Attribute (56), length: 6, Value: Untagged (0x32) 123\n\t  Ingress-Filters Attribute (57), length: 6, Value: Disabled\n\t  Egress-VLAN-Name Attribute (58), length: 11, Value: Untagged (0x32) vlanname"
+ },
+ {
+  "capture": "RADIUS-RFC4675",
+  "sourcePort": 39300,
+  "destinationPort": 1812,
+  "hex": "015a00518dd685f50f837e8ad29e9cc095261172010d626f622d696e76616c696402125a72c916f6f49bbe89ce236e0a5969fe04067f0000010506000000015012c39fb2d328b7a55e41cc66bf89f1acd5",
+  "text": "RADIUS, length: 81\n\tAccess-Request (1), id: 0x5a, Authenticator: 8dd685f50f837e8ad29e9cc095261172\n\t  User-Name Attribute (1), length: 13, Value: bob-invalid\n\t  User-Password Attribute (2), length: 18, Value: \n\t  NAS-IP-Address Attribute (4), length: 6, Value: 127.0.0.1\n\t  NAS-Port Attribute (5), length: 6, Value: 1\n\t  Message-Authenticator Attribute (80), length: 18, Value: ....(..^A.f....."
+ },
+ {
+  "capture": "RADIUS-RFC4675",
+  "sourcePort": 1812,
+  "destinationPort": 39300,
+  "hex": "025a002bfbaa7d05d009953514d00697da4d1dfc38063300007b3906000000033a0b33766c616e6e616d65",
+  "text": "RADIUS, length: 43\n\tAccess-Accept (2), id: 0x5a, Authenticator: fbaa7d05d009953514d00697da4d1dfc\n\t  Egress-VLANID Attribute (56), length: 6, Value: Unknown tag (0x33) 123\n\t  Ingress-Filters Attribute (57), length: 6, Value: #3\n\t  Egress-VLAN-Name Attribute (58), length: 11, Value: Unknown tag (0x33) vlanname"
+ },
+ {
+  "capture": "RADIUS-RFC5176-2",
+  "sourcePort": 43124,
+  "destinationPort": 1812,
+  "hex": "01c80037bc6e7022445e359835692c8c121c19850105626f62021212f41bff810dbe2294a8eedc62c57d036506000000c96506000000d1",
+  "text": "RADIUS, length: 55\n\tAccess-Request (1), id: 0xc8, Authenticator: bc6e7022445e359835692c8c121c1985\n\t  User-Name Attribute (1), length: 5, Value: bob\n\t  User-Password Attribute (2), length: 18, Value: \n\t  Error-Cause Attribute (101), length: 6, Value: Error cause 201: Residual Session Context Removed\n\t  Error-Cause Attribute (101), length: 6, Value: Error cause 209: Error-Cause 209 not known"
+ },
+ {
+  "capture": "RADIUS-RFC5176",
+  "sourcePort": 12345,
+  "destinationPort": 3799,
+  "hex": "28010026e1792d2b4ab349f1a4c0fcc733d091c1501258513d662847e5f8734a30dbdac8e4af",
+  "text": "RADIUS, length: 38\n\tDisconnect-Request (40), id: 0x01, Authenticator: e1792d2b4ab349f1a4c0fcc733d091c1\n\t  Message-Authenticator Attribute (80), length: 18, Value: XQ=f(G..sJ0....."
+ },
+ {
+  "capture": "RADIUS-RFC5176",
+  "sourcePort": 3799,
+  "destinationPort": 12345,
+  "hex": "290200263bc9c343f689990756b96c583a56890a5012a74fa4bea5e08c870edb69432c277d17",
+  "text": "RADIUS, length: 38\n\tDisconnect-ACK (41), id: 0x02, Authenticator: 3bc9c343f689990756b96c583a56890a\n\t  Message-Authenticator Attribute (80), length: 18, Value: .O........iC,'}."
+ },
+ {
+  "capture": "RADIUS-RFC5176",
+  "sourcePort": 3799,
+  "destinationPort": 12345,
+  "hex": "2a030026d867c308c9c43112b3a669a0e8c0ab8c50121bdbc1709249ede4da288122a087b8ae",
+  "text": "RADIUS, length: 38\n\tDisconnect-NAK (42), id: 0x03, Authenticator: d867c308c9c43112b3a669a0e8c0ab8c\n\t  Message-Authenticator Attribute (80), length: 18, Value: ...p.I...(.\"...."
+ },
+ {
+  "capture": "RADIUS-RFC5176",
+  "sourcePort": 12345,
+  "destinationPort": 3799,
+  "hex": "2b0400265f18309be67cd6150fe4c3a0b93536c950122703ee367cd046d1dfbc5fe5b3cf5bbf",
+  "text": "RADIUS, length: 38\n\tCoA-Request (43), id: 0x04, Authenticator: 5f18309be67cd6150fe4c3a0b93536c9\n\t  Message-Authenticator Attribute (80), length: 18, Value: '..6|.F..._...[."
+ },
+ {
+  "capture": "RADIUS-RFC5176",
+  "sourcePort": 3799,
+  "destinationPort": 12345,
+  "hex": "2c05002655ab6cb78aa161d692753fa9130c50195012e4dfa9eeddf9d216de2be1780adcbb73",
+  "text": "RADIUS, length: 38\n\tCoA-ACK (44), id: 0x05, Authenticator: 55ab6cb78aa161d692753fa9130c5019\n\t  Message-Authenticator Attribute (80), length: 18, Value: .........+.x...s"
+ },
+ {
+  "capture": "RADIUS-RFC5176",
+  "sourcePort": 3799,
+  "destinationPort": 12345,
+  "hex": "2d06002640f21bdee27a87a5d757a30bfed62f285012852579e8e2e5dcbd781a9007266a06a7",
+  "text": "RADIUS, length: 38\n\tCoA-NAK (45), id: 0x06, Authenticator: 40f21bdee27a87a5d757a30bfed62f28\n\t  Message-Authenticator Attribute (80), length: 18, Value: .%y.....x...&j.."
+ },
+ {
+  "capture": "RADIUS-RFC5447",
+  "sourcePort": 55520,
+  "destinationPort": 1812,
+  "hex": "014f00395bec15a7f3ac1590f65629a9f979c34001076c757365727c0a00000600000000017d132020010db8000000000000000000000000",
+  "text": "RADIUS, length: 56\n\tAccess-Request (1), id: 0x4f, Authenticator: 5bec15a7f3ac1590f65629a9f979c340\n\t  User-Name Attribute (1), length: 7, Value: luser\n\t  MIP6-Feature-Vector Attribute (124), length: 10, Value: [MIP6_INTEGRATED, IP4_HOA_SUPPORTED, LOCAL_MAG_ROUTING_SUPPORTED]\n\t  MIP6-Home-Link-Prefix Attribute (125), length: 19, Value: 2001:db8::/32"
+ },
+ {
+  "capture": "RADIUS-RFC5580",
+  "sourcePort": 38167,
+  "destinationPort": 1812,
+  "hex": "010200b7c670215681da366d666794ca6abdb54b7e12306e616d6573706163652054414449477e12316e616d657370616365205245414c4d7e11326e616d65737061636520453231327e10336e616d657370616365204943437e14346e616d65737061636520494e56414c49447f1900010000e2b3696789abcdefe2b4122789abcdef475053800f00016d79206c6f636174696f6e81110000e2b60c6789abcdef746573743181118000e2b60c6789abcdef7465737432",
+  "text": "RADIUS, length: 183\n\tAccess-Request (1), id: 0x02, Authenticator: c670215681da366d666794ca6abdb54b\n\t  Operator-Name Attribute (126), length: 18, Value: [TADIG] namespace TADIG\n\t  Operator-Name Attribute (126), length: 18, Value: [REALM] namespace REALM\n\t  Operator-Name Attribute (126), length: 17, Value: [E212] namespace E212\n\t  Operator-Name Attribute (126), length: 16, Value: [ICC] namespace ICC\n\t  Operator-Name Attribute (126), length: 20, Value: [unknown namespace 52] namespace INVALID\n\t  Location-Information Attribute (127), length: 25, Value: index 1, code Civic, entity User, sighting time 3803408743.537777777 (2020-07-10T22:25:43Z), time to live 3803451943.537777777 (2020-07-11T10:25:43Z), method \"GPS\"\n\t  Location-Data Attribute (128), length: 15, Value: index 1, location\n\t    0x0000:  6d79 206c 6f63 6174 696f 6e              my.location\n\t  Basic-Location-Policy-Rules Attribute (129), length: 17, Value: flags [none], retention expires 3803581543.537777777 (2020-07-12T22:25:43Z), note well \"test1\"\n\t  Basic-Location-Policy-Rules Attribute (129), length: 17, Value: flags [Retransmission Allowed], retention expires 3803581543.537777777 (2020-07-12T22:25:43Z), note well \"test2\""
+ },
+ {
+  "capture": "RADIUS-port1700",
+  "sourcePort": 42172,
+  "destinationPort": 1700,
+  "hex": "2ba600197fbf02c6662b5990838a5e6e331b3ff00105626f62",
+  "text": "RADIUS, length: 25\n\tCoA-Request (43), id: 0xa6, Authenticator: 7fbf02c6662b5990838a5e6e331b3ff0\n\t  User-Name Attribute (1), length: 5, Value: bob"
+ },
+ {
+  "capture": "RADIUS",
+  "sourcePort": 1645,
+  "destinationPort": 1812,
+  "hex": "0105008becfe3d2fe4473ec6299095ee46aedf7704060a00000105060000c35c3d060000000f010e4a6f686e2e4d63477569726b1e1330302d31392d30362d45412d42382d38431f1330302d31342d32322d45392d35342d35450606000000020c06000005dc4f1302000011014a6f686e2e4d63477569726b501228c5beb8842486da70db51316f9d7889",
+  "text": "RADIUS, length: 139\n\tAccess-Request (1), id: 0x05, Authenticator: ecfe3d2fe4473ec6299095ee46aedf77\n\t  NAS-IP-Address Attribute (4), length: 6, Value: 10.0.0.1\n\t  NAS-Port Attribute (5), length: 6, Value: 50012\n\t  NAS-Port-Type Attribute (61), length: 6, Value: Ethernet\n\t  User-Name Attribute (1), length: 14, Value: John.McGuirk\n\t  Called-Station-Id Attribute (30), length: 19, Value: 00-19-06-EA-B8-8C\n\t  Calling-Station-Id Attribute (31), length: 19, Value: 00-14-22-E9-54-5E\n\t  Service-Type Attribute (6), length: 6, Value: Framed\n\t  Framed-MTU Attribute (12), length: 6, Value: 1500\n\t  EAP-Message Attribute (79), length: 19, Value: Response (2), id 0, len 17\n\t\t Type Identity (1), Identity: John.McGuirk\n\t  Message-Authenticator Attribute (80), length: 18, Value: (....$..p.Q1o.x."
+ },
+ {
+  "capture": "RADIUS",
+  "sourcePort": 1812,
+  "destinationPort": 1645,
+  "hex": "0b05006df050649184625d36f14c9075b7a48b830806fffffffe0c0600000240060600000002120b48656c6c6f2c2025754f18010100160410266b0e9a58322f4d01ab25b35f879464501211b5043c8a288758173133a5e07434cf1812c6d195032fdc30240f7313b231ef1d77",
+  "text": "RADIUS, length: 109\n\tAccess-Challenge (11), id: 0x05, Authenticator: f050649184625d36f14c9075b7a48b83\n\t  Framed-IP-Address Attribute (8), length: 6, Value: NAS Select\n\t  Framed-MTU Attribute (12), length: 6, Value: 576\n\t  Service-Type Attribute (6), length: 6, Value: Framed\n\t  Reply-Message Attribute (18), length: 11, Value: Hello, %u\n\t  EAP-Message Attribute (79), length: 24, Value: Request (1), id 1, len 22\n\t\t Type MD5-challenge (4)\n\t  Message-Authenticator Attribute (80), length: 18, Value: ...<.(.X.13..t4.\n\t  State Attribute (24), length: 18, Value: ..../.0$.s..1..w"
+ },
+ {
+  "capture": "RADIUS",
+  "sourcePort": 1645,
+  "destinationPort": 1812,
+  "hex": "010600ae6a6f38e6dae830304d2333e5d536464304060a00000105060000c35c3d060000000f010e4a6f686e2e4d63477569726b1e1330302d31392d30362d45412d42382d38431f1330302d31342d32322d45392d35342d35450606000000020c06000005dc1812c6d195032fdc30240f7313b231ef1d774f24020100220410c9f9769597e320843f5f2af7b8f1c9bd4a6f686e2e4d63477569726b50122726e2713194ebf2bc894f6a6202af38",
+  "text": "RADIUS, length: 174\n\tAccess-Request (1), id: 0x06, Authenticator: 6a6f38e6dae830304d2333e5d5364643\n\t  NAS-IP-Address Attribute (4), length: 6, Value: 10.0.0.1\n\t  NAS-Port Attribute (5), length: 6, Value: 50012\n\t  NAS-Port-Type Attribute (61), length: 6, Value: Ethernet\n\t  User-Name Attribute (1), length: 14, Value: John.McGuirk\n\t  Called-Station-Id Attribute (30), length: 19, Value: 00-19-06-EA-B8-8C\n\t  Calling-Station-Id Attribute (31), length: 19, Value: 00-14-22-E9-54-5E\n\t  Service-Type Attribute (6), length: 6, Value: Framed\n\t  Framed-MTU Attribute (12), length: 6, Value: 1500\n\t  State Attribute (24), length: 18, Value: ..../.0$.s..1..w\n\t  EAP-Message Attribute (79), length: 36, Value: Response (2), id 1, len 34\n\t\t Type MD5-challenge (4)\n\t  Message-Authenticator Attribute (80), length: 18, Value: '&.q1.....Ojb..8"
+ },
+ {
+  "capture": "RADIUS",
+  "sourcePort": 1812,
+  "destinationPort": 1645,
+  "hex": "02060061fbba6a784c7decb314caf0f27944a37b0806fffffffe0c0600000240060600000002121548656c6c6f2c204a6f686e2e4d63477569726b4f06030100045012b9c4ae6213a71d32125ef7ca4e4c6360010e4a6f686e2e4d63477569726b",
+  "text": "RADIUS, length: 97\n\tAccess-Accept (2), id: 0x06, Authenticator: fbba6a784c7decb314caf0f27944a37b\n\t  Framed-IP-Address Attribute (8), length: 6, Value: NAS Select\n\t  Framed-MTU Attribute (12), length: 6, Value: 576\n\t  Service-Type Attribute (6), length: 6, Value: Framed\n\t  Reply-Message Attribute (18), length: 21, Value: Hello, John.McGuirk\n\t  EAP-Message Attribute (79), length: 6, Value: Success (3), id 1, len 4\n\t  Message-Authenticator Attribute (80), length: 18, Value: ...b...2.^..NLc`\n\t  User-Name Attribute (1), length: 14, Value: John.McGuirk"
+ }
+]

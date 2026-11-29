@@ -129,3 +129,7 @@ export function ntpText(bytes: readonly number[], verbose: number, checksumToken
     ...trailerLines(bytes),
   ].join('\n');
 }
+
+export function ntpTimestampText(bytes: readonly number[], at: number): string {
+  return timeText(timestampOf(bytes, at));
+}

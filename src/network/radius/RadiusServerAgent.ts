@@ -3,7 +3,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
 import type { RadiusAuthDecidedPayload } from './events';
-import { encodeRadiusPacket } from './codec';
+import { encodeRadiusPacket, radiusDatagramBytes } from './codec';
 import type { UdpSendRequest } from '../layers/transport/UdpEgress';
 import { hexToBytes, bytesToHex, utf8ToBytes } from '@/crypto/encoding';
 import { md4 } from '@/crypto/hash';
@@ -1834,13 +1834,13 @@ export class RadiusServerAgent {
 
   private sendToHome(route: RealmRoute, accounting: boolean, homeSrcIp: IPAddress | null, payload: RadiusPacket): void {
     if (homeSrcIp === null) {
-      this.host.sendUdpDatagramTo?.(peerOf(route.homeServerIp), route.homePort, this.proxyPort6 ?? this.config.port, payload, 20 + 16 - 8);
+      this.host.sendUdpDatagramTo?.(peerOf(route.homeServerIp), route.homePort, this.proxyPort6 ?? this.config.port, payload, radiusDatagramBytes(payload));
       return;
     }
     this.host.sendUdpDatagram({
       destination: new IPAddress(route.homeServerIp), source: homeSrcIp,
       destinationPort: route.homePort, sourcePort: accounting ? this.acctSource() : this.config.port,
-      payload, payloadBytes: 20 + 16 - 8,
+      payload, payloadBytes: radiusDatagramBytes(payload),
     });
   }
 
@@ -2005,23 +2005,23 @@ export class RadiusServerAgent {
       return;
     }
     if (local !== null && dstIp instanceof IPv6Address && this.host.sendUdpDatagramFrom !== undefined) {
-      this.host.sendUdpDatagramFrom(local, dstIp, clientPort, sourcePort, response, 20 + 16 - 8);
+      this.host.sendUdpDatagramFrom(local, dstIp, clientPort, sourcePort, response, radiusDatagramBytes(response));
       return;
     }
     if (dstIp instanceof IPv6Address || srcIp instanceof IPv6Address) {
-      this.host.sendUdpDatagramTo?.(dstIp, clientPort, sourcePort, response, 20 + 16 - 8);
+      this.host.sendUdpDatagramTo?.(dstIp, clientPort, sourcePort, response, radiusDatagramBytes(response));
       return;
     }
     if (dstIp.isLoopback() || dstIp.toString() === srcIp.toString()) {
       this.host.sendUdpDatagram({
-        destination: dstIp, destinationPort: clientPort, sourcePort, payload: response, payloadBytes: 20 + 16 - 8, source: srcIp,
+        destination: dstIp, destinationPort: clientPort, sourcePort, payload: response, payloadBytes: radiusDatagramBytes(response), source: srcIp,
       });
       return;
     }
     const ipPkt = buildUdpOverIpv4(srcIp, {
       destination: dstIp,
       destinationPort: clientPort, sourcePort,
-      payload: response, payloadBytes: 20 + 16 - 8,
+      payload: response, payloadBytes: radiusDatagramBytes(response),
     });
     this.host.sendIpv4FrameArpAware(inPort, ipPkt, dstIp);
   }

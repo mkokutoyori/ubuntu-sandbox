@@ -54,8 +54,8 @@ async function sniff(args: string, extra = '') {
 describe('radsniff reading a capture file', () => {
   it('witness: the capture holds the request and the reply', async () => {
     const { text } = await sniff('');
-    expect(text).toContain('10.0.0.1.49999 > 10.0.0.2.1812: UDP');
-    expect(text).toContain('10.0.0.2.1812 > 10.0.0.1.49999: UDP');
+    expect(text).toContain('10.0.0.1.49999 > 10.0.0.2.1812: ');
+    expect(text).toContain('10.0.0.2.1812 > 10.0.0.1.49999: ');
   });
 
   it('prints the request line: time, count, code, identifier, file, endpoints and elapsed', async () => {

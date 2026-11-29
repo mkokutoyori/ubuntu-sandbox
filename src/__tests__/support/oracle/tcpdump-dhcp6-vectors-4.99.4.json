@@ -1,0 +1,177 @@
+[
+ {
+  "capture": "dhcp6_reconf_asan",
+  "sourcePort": 514,
+  "destinationPort": 546,
+  "hex": "0d1d030010ed00ff0f01000f0000007f007fffb63a640000000000c12300581c0d000013000000130000",
+  "text": "dhcp6 relay-reply (linkaddr=300:10ed:ff:f01:f:0:7f:7f peeraddr=ffb6:3a64::c1:2300:581c:d00 (reconfigure-message ?) (reconfigure-message ?))"
+ },
+ {
+  "capture": "dhcpv6-AFTR-Name-RFC6334",
+  "sourcePort": 546,
+  "destinationPort": 547,
+  "hex": "01d81eb80001000a0003000100010203040500060004001700400008000200000019000c0203040500000e1000001518",
+  "text": "dhcp6 solicit (xid=d81eb8 (client-ID hwaddr type 1 000102030405) (option-request DNS-server AFTR-Name) (elapsed-time 0) (IA_PD IAID:33752069 T1:3600 T2:5400))"
+ },
+ {
+  "capture": "dhcpv6-AFTR-Name-RFC6334",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "02d81eb8001900290203040500000096000000fa001a0019000000fa0000012c382a0000010001010000000000000000000001000a000300010001020304050002000e00010001183f4ef0001122334455000700010a001700102a0100000000000000000000000000010040001809616674722d6e616d65086d79646f6d61696e036e657400",
+  "text": "dhcp6 advertise (xid=d81eb8 (IA_PD IAID:33752069 T1:150 T2:250 (IA_PD-prefix 2a00:1:1:100::/56 pltime:250 vltime:300)) (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 406802160 001122334455) (preference 10) (DNS-server 2a01::1) (AFTR-Name aftr-name.mydomain.net))"
+ },
+ {
+  "capture": "dhcpv6-AFTR-Name-RFC6334",
+  "sourcePort": 546,
+  "destinationPort": 547,
+  "hex": "031e291d0001000a000300010001020304050002000e00010001183f4ef00011223344550006000400170040000800020000001900290203040500000e1000001518001a001900001c2000001d4c382a000001000101000000000000000000",
+  "text": "dhcp6 request (xid=1e291d (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 406802160 001122334455) (option-request DNS-server AFTR-Name) (elapsed-time 0) (IA_PD IAID:33752069 T1:3600 T2:5400 (IA_PD-prefix 2a00:1:1:100::/56 pltime:7200 vltime:7500)))"
+ },
+ {
+  "capture": "dhcpv6-AFTR-Name-RFC6334",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "071e291d001900290203040500000096000000fa001a0019000000fa0000012c382a0000010001010000000000000000000001000a000300010001020304050002000e00010001183f4ef0001122334455000700010a001700102a0100000000000000000000000000010040001809616674722d6e616d65086d79646f6d61696e036e657400",
+  "text": "dhcp6 reply (xid=1e291d (IA_PD IAID:33752069 T1:150 T2:250 (IA_PD-prefix 2a00:1:1:100::/56 pltime:250 vltime:300)) (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 406802160 001122334455) (preference 10) (DNS-server 2a01::1) (AFTR-Name aftr-name.mydomain.net))"
+ },
+ {
+  "capture": "dhcpv6-domain-list",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "07aa56ce0001000e0001000118f00b3f000c2938f3680002000e0001000118ef951b000c299ba15300180031076578616d706c6503636f6d000573616c6573076578616d706c6503636f6d0003656e67076578616d706c6503636f6d00",
+  "text": "dhcp6 reply (xid=aa56ce (client-ID hwaddr/time type 1 time 418384703 000c2938f368) (server-ID hwaddr/time type 1 time 418354459 000c299ba153) (DNS-search-list example.com. sales.example.com. eng.example.com.))"
+ },
+ {
+  "capture": "dhcpv6-ia-na",
+  "sourcePort": 546,
+  "destinationPort": 547,
+  "hex": "0190b45c0001000a0003000100010203040500060004001700180008000200000003000c0203040500000e1000001518",
+  "text": "dhcp6 solicit (xid=90b45c (client-ID hwaddr type 1 000102030405) (option-request DNS-server DNS-search-list) (elapsed-time 0) (IA_NA IAID:33752069 T1:3600 T2:5400))"
+ },
+ {
+  "capture": "dhcpv6-ia-na",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "0290b45c000300280203040500000e1000001518000500182a0000010001020038e6b22ec440acdf0000119400001c200001000a000300010001020304050002000e000100011846488c001122334455",
+  "text": "dhcp6 advertise (xid=90b45c (IA_NA IAID:33752069 T1:3600 T2:5400 (IA_ADDR 2a00:1:1:200:38e6:b22e:c440:acdf pltime:4500 vltime:7200)) (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 407259276 001122334455))"
+ },
+ {
+  "capture": "dhcpv6-ia-na",
+  "sourcePort": 546,
+  "destinationPort": 547,
+  "hex": "032ffdd10001000a000300010001020304050002000e000100011846488c0011223344550006000400170018000800020000000300280203040500000e1000001518000500182a0000010001020038e6b22ec440acdf00001c2000001d4c",
+  "text": "dhcp6 request (xid=2ffdd1 (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 407259276 001122334455) (option-request DNS-server DNS-search-list) (elapsed-time 0) (IA_NA IAID:33752069 T1:3600 T2:5400 (IA_ADDR 2a00:1:1:200:38e6:b22e:c440:acdf pltime:7200 vltime:7500)))"
+ },
+ {
+  "capture": "dhcpv6-ia-na",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "072ffdd1000300280203040500000e1000001518000500182a0000010001020038e6b22ec440acdf0000119400001c200001000a000300010001020304050002000e000100011846488c001122334455",
+  "text": "dhcp6 reply (xid=2ffdd1 (IA_NA IAID:33752069 T1:3600 T2:5400 (IA_ADDR 2a00:1:1:200:38e6:b22e:c440:acdf pltime:4500 vltime:7200)) (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 407259276 001122334455))"
+ },
+ {
+  "capture": "dhcpv6-ia-pd",
+  "sourcePort": 546,
+  "destinationPort": 547,
+  "hex": "01e1e0930001000a0003000100010203040500060004001700180008000200000019000c0203040500000e1000001518",
+  "text": "dhcp6 solicit (xid=e1e093 (client-ID hwaddr type 1 000102030405) (option-request DNS-server DNS-search-list) (elapsed-time 0) (IA_PD IAID:33752069 T1:3600 T2:5400))"
+ },
+ {
+  "capture": "dhcpv6-ia-pd",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "02e1e093001900290203040500000e1000001518001a00190000119400001c20382a0000010001010000000000000000000001000a000300010001020304050002000e0001000118464999001122334455",
+  "text": "dhcp6 advertise (xid=e1e093 (IA_PD IAID:33752069 T1:3600 T2:5400 (IA_PD-prefix 2a00:1:1:100::/56 pltime:4500 vltime:7200)) (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 407259545 001122334455))"
+ },
+ {
+  "capture": "dhcpv6-ia-pd",
+  "sourcePort": 546,
+  "destinationPort": 547,
+  "hex": "0312b08a0001000a000300010001020304050002000e00010001184649990011223344550006000400170018000800020000001900290203040500000e1000001518001a001900001c2000001d4c382a000001000101000000000000000000",
+  "text": "dhcp6 request (xid=12b08a (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 407259545 001122334455) (option-request DNS-server DNS-search-list) (elapsed-time 0) (IA_PD IAID:33752069 T1:3600 T2:5400 (IA_PD-prefix 2a00:1:1:100::/56 pltime:7200 vltime:7500)))"
+ },
+ {
+  "capture": "dhcpv6-ia-pd",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "0712b08a001900290203040500000e1000001518001a00190000119400001c20382a0000010001010000000000000000000001000a000300010001020304050002000e0001000118464999001122334455",
+  "text": "dhcp6 reply (xid=12b08a (IA_PD IAID:33752069 T1:3600 T2:5400 (IA_PD-prefix 2a00:1:1:100::/56 pltime:4500 vltime:7200)) (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 407259545 001122334455))"
+ },
+ {
+  "capture": "dhcpv6-ia-ta",
+  "sourcePort": 546,
+  "destinationPort": 547,
+  "hex": "0128b0400001000a0003000100010203040500060004001700180008000200000004000402030405",
+  "text": "dhcp6 solicit (xid=28b040 (client-ID hwaddr type 1 000102030405) (option-request DNS-server DNS-search-list) (elapsed-time 0) (IA_TA IAID:33752069))"
+ },
+ {
+  "capture": "dhcpv6-ia-ta",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "0228b0400004002002030405000500182a000001000102005da2f92084c488cc0000119400001c200001000a000300010001020304050002000e00010001184647f0001122334455",
+  "text": "dhcp6 advertise (xid=28b040 (IA_TA IAID:33752069 (IA_ADDR 2a00:1:1:200:5da2:f920:84c4:88cc pltime:4500 vltime:7200)) (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 407259120 001122334455))"
+ },
+ {
+  "capture": "dhcpv6-ia-ta",
+  "sourcePort": 546,
+  "destinationPort": 547,
+  "hex": "032b0e450001000a000300010001020304050002000e00010001184647f000112233445500060004001700180008000200000004002002030405000500182a000001000102005da2f92084c488cc00001c2000001d4c",
+  "text": "dhcp6 request (xid=2b0e45 (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 407259120 001122334455) (option-request DNS-server DNS-search-list) (elapsed-time 0) (IA_TA IAID:33752069 (IA_ADDR 2a00:1:1:200:5da2:f920:84c4:88cc pltime:7200 vltime:7500)))"
+ },
+ {
+  "capture": "dhcpv6-ia-ta",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "072b0e450004002002030405000500182a000001000102005da2f92084c488cc0000119400001c200001000a000300010001020304050002000e00010001184647f0001122334455",
+  "text": "dhcp6 reply (xid=2b0e45 (IA_TA IAID:33752069 (IA_ADDR 2a00:1:1:200:5da2:f920:84c4:88cc pltime:4500 vltime:7200)) (client-ID hwaddr type 1 000102030405) (server-ID hwaddr/time type 1 time 407259120 001122334455))"
+ },
+ {
+  "capture": "dhcpv6-mud",
+  "sourcePort": 547,
+  "destinationPort": 547,
+  "hex": "0c00200108a810060003022584fffedb2380fe80000000000000ba27ebfffeb853c8000900c60178244b0001000e000100011e62770bb827ebb853c80008000200000010003300009f08002d6468637063642d362e31312e353a4c696e75782d342e312e31382d76372b3a61726d76376c3a42434d32373039000e00000003000cebb853c800000000000000000027000d010b72617370626572727970690070003668747470733a2f2f6d756463746c2e6578616d706c652e636f6d2f2e77656c6c2d6b6e6f776e2f6d75642f76312f7261736270313031001400000006000c00170018001f0027005200530012000400000008",
+  "text": "dhcp6 relay-fwd (linkaddr=2001:8a8:1006:3:225:84ff:fedb:2380 peeraddr=fe80::ba27:ebff:feb8:53c8 (relay-message (dhcp6 solicit (xid=78244b (client-ID hwaddr/time type 1 time 509769483 b827ebb853c8) (elapsed-time 0) (vendor-class) (rapid-commit) (IA_NA IAID:3954725832 T1:0 T2:0) (Client-FQDN) (MUD-URL https://mudctl.example.com/.well-known/mud/v1/rasbp101) (reconfigure-accept) (option-request DNS-server DNS-search-list SNTP-servers Client-FQDN opt_82 opt_83))) (interface-ID 00000008...))"
+ },
+ {
+  "capture": "dhcpv6-mud",
+  "sourcePort": 547,
+  "destinationPort": 547,
+  "hex": "0c00200108a810060003022584fffedb2380fe80000000000000ba27ebfffeb853c8000900c60178244b0001000e000100011e62770bb827ebb853c80008000200600010003300009f08002d6468637063642d362e31312e353a4c696e75782d342e312e31382d76372b3a61726d76376c3a42434d32373039000e00000003000cebb853c800000000000000000027000d010b72617370626572727970690070003668747470733a2f2f6d756463746c2e6578616d706c652e636f6d2f2e77656c6c2d6b6e6f776e2f6d75642f76312f7261736270313031001400000006000c00170018001f0027005200530012000400000008",
+  "text": "dhcp6 relay-fwd (linkaddr=2001:8a8:1006:3:225:84ff:fedb:2380 peeraddr=fe80::ba27:ebff:feb8:53c8 (relay-message (dhcp6 solicit (xid=78244b (client-ID hwaddr/time type 1 time 509769483 b827ebb853c8) (elapsed-time 96) (vendor-class) (rapid-commit) (IA_NA IAID:3954725832 T1:0 T2:0) (Client-FQDN) (MUD-URL https://mudctl.example.com/.well-known/mud/v1/rasbp101) (reconfigure-accept) (option-request DNS-server DNS-search-list SNTP-servers Client-FQDN opt_82 opt_83))) (interface-ID 00000008...))"
+ },
+ {
+  "capture": "dhcpv6-mud",
+  "sourcePort": 547,
+  "destinationPort": 547,
+  "hex": "0c00200108a810060003022584fffedb2380fe80000000000000ba27ebfffeb853c8000900c60178244b0001000e000100011e62770bb827ebb853c800080002011f0010003300009f08002d6468637063642d362e31312e353a4c696e75782d342e312e31382d76372b3a61726d76376c3a42434d32373039000e00000003000cebb853c800000000000000000027000d010b72617370626572727970690070003668747470733a2f2f6d756463746c2e6578616d706c652e636f6d2f2e77656c6c2d6b6e6f776e2f6d75642f76312f7261736270313031001400000006000c00170018001f0027005200530012000400000008",
+  "text": "dhcp6 relay-fwd (linkaddr=2001:8a8:1006:3:225:84ff:fedb:2380 peeraddr=fe80::ba27:ebff:feb8:53c8 (relay-message (dhcp6 solicit (xid=78244b (client-ID hwaddr/time type 1 time 509769483 b827ebb853c8) (elapsed-time 287) (vendor-class) (rapid-commit) (IA_NA IAID:3954725832 T1:0 T2:0) (Client-FQDN) (MUD-URL https://mudctl.example.com/.well-known/mud/v1/rasbp101) (reconfigure-accept) (option-request DNS-server DNS-search-list SNTP-servers Client-FQDN opt_82 opt_83))) (interface-ID 00000008...))"
+ },
+ {
+  "capture": "dhcpv6-mud",
+  "sourcePort": 547,
+  "destinationPort": 547,
+  "hex": "0c00200108a810060003022584fffedb2380fe80000000000000ba27ebfffeb853c8000900c60178244b0001000e000100011e62770bb827ebb853c80008000202a50010003300009f08002d6468637063642d362e31312e353a4c696e75782d342e312e31382d76372b3a61726d76376c3a42434d32373039000e00000003000cebb853c800000000000000000027000d010b72617370626572727970690070003668747470733a2f2f6d756463746c2e6578616d706c652e636f6d2f2e77656c6c2d6b6e6f776e2f6d75642f76312f7261736270313031001400000006000c00170018001f0027005200530012000400000008",
+  "text": "dhcp6 relay-fwd (linkaddr=2001:8a8:1006:3:225:84ff:fedb:2380 peeraddr=fe80::ba27:ebff:feb8:53c8 (relay-message (dhcp6 solicit (xid=78244b (client-ID hwaddr/time type 1 time 509769483 b827ebb853c8) (elapsed-time 677) (vendor-class) (rapid-commit) (IA_NA IAID:3954725832 T1:0 T2:0) (Client-FQDN) (MUD-URL https://mudctl.example.com/.well-known/mud/v1/rasbp101) (reconfigure-accept) (option-request DNS-server DNS-search-list SNTP-servers Client-FQDN opt_82 opt_83))) (interface-ID 00000008...))"
+ },
+ {
+  "capture": "dhcpv6-mud",
+  "sourcePort": 547,
+  "destinationPort": 547,
+  "hex": "0c00200108a810060003022584fffedb2380fe80000000000000ba27ebfffeb853c8000900c60178244b0001000e000100011e62770bb827ebb853c800080002058d0010003300009f08002d6468637063642d362e31312e353a4c696e75782d342e312e31382d76372b3a61726d76376c3a42434d32373039000e00000003000cebb853c800000000000000000027000d010b72617370626572727970690070003668747470733a2f2f6d756463746c2e6578616d706c652e636f6d2f2e77656c6c2d6b6e6f776e2f6d75642f76312f7261736270313031001400000006000c00170018001f0027005200530012000400000008",
+  "text": "dhcp6 relay-fwd (linkaddr=2001:8a8:1006:3:225:84ff:fedb:2380 peeraddr=fe80::ba27:ebff:feb8:53c8 (relay-message (dhcp6 solicit (xid=78244b (client-ID hwaddr/time type 1 time 509769483 b827ebb853c8) (elapsed-time 1421) (vendor-class) (rapid-commit) (IA_NA IAID:3954725832 T1:0 T2:0) (Client-FQDN) (MUD-URL https://mudctl.example.com/.well-known/mud/v1/rasbp101) (reconfigure-accept) (option-request DNS-server DNS-search-list SNTP-servers Client-FQDN opt_82 opt_83))) (interface-ID 00000008...))"
+ },
+ {
+  "capture": "dhcpv6-ntp-server",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "07f69b570001000e0001000118f00b3f000c2938f3680002000e0001000118ef951b000c299ba1530038003d000100102a01000000000000000000000000000100020010ff05000000000000000000000000010100030011036e7470076578616d706c6503636f6d00",
+  "text": "dhcp6 reply (xid=f69b57 (client-ID hwaddr/time type 1 time 418384703 000c2938f368) (server-ID hwaddr/time type 1 time 418354459 000c299ba153) (NTP-server subopt:1 2a01::1 subopt:2 ff05::101 subopt:3 ntp.example.com.))"
+ },
+ {
+  "capture": "dhcpv6-sip-server-d",
+  "sourcePort": 547,
+  "destinationPort": 546,
+  "hex": "076890d80001000e0001000118f00b3f000c2938f3680002000e0001000118ef951b000c299ba1530015003e0473697031096d792d646f6d61696e036e6574000473697032076578616d706c6503636f6d00047369703303737562096d792d646f6d61696e036f726700",
+  "text": "dhcp6 reply (xid=6890d8 (client-ID hwaddr/time type 1 time 418384703 000c2938f368) (server-ID hwaddr/time type 1 time 418354459 000c299ba153) (SIP-servers-domain sip1.my-domain.net. sip2.example.com. sip3.sub.my-domain.org.))"
+ }
+]
