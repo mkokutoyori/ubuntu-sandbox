@@ -1,3 +1,4 @@
+import { ouiName } from './TcpdumpOui';
 import type { CaptureFrame } from './CaptureFrame';
 
 const STP_LLC_BYTES = 3;
@@ -5,7 +6,6 @@ const SNAP_LLC_BYTES = 8;
 const STP_SAP = 0x42;
 const SNAP_SAP = 0xaa;
 const CISCO_PID_NAMES: Readonly<Record<number, string>> = { 0x2000: 'CDP', 0x2003: 'VTP', 0x2004: 'DTP', 0x0111: 'UDLD', 0x010b: 'PVST' };
-const OUI_CISCO = 0x00000c;
 
 export interface Ieee8023Payload {
   readonly lengthField: number;
@@ -35,7 +35,7 @@ export function llcDescription(frame: CaptureFrame, payloadLength: number): stri
   const pid = (frame.raw[frame.rawLinkOffset - 2] << 8) | frame.raw[frame.rawLinkOffset - 1];
   const oui = (frame.raw[frame.rawLinkOffset - 5] << 16) | (frame.raw[frame.rawLinkOffset - 4] << 8) | frame.raw[frame.rawLinkOffset - 3];
   const protocol = CISCO_PID_NAMES[pid] ?? 'Unknown';
-  const owner = oui === OUI_CISCO ? 'Cisco' : 'Unknown';
+  const owner = ouiName(oui) ?? 'Unknown';
   return `LLC, dsap SNAP (0x${SNAP_SAP.toString(16)}) Individual, ssap SNAP (0x${SNAP_SAP.toString(16)}) Command, ctrl 0x03: `
     + `oui ${owner} (0x${oui.toString(16).padStart(6, '0')}), pid ${protocol} (0x${pid.toString(16).padStart(4, '0')}), length ${payloadLength}: `;
 }

@@ -30,6 +30,9 @@ import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { PGM_PROTOCOL, pgmText, type PgmContext } from './TcpdumpPgm';
 import { isPtpPort, ptpText } from './TcpdumpPtp';
 import { isRipngPort, ripngText } from './TcpdumpRipng';
+import { ETHERTYPE_NAMES } from './TcpdumpTokens';
+import { pppText, type PppContext } from './TcpdumpPpp';
+import { pppoeText } from './TcpdumpPppoe';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
 import { IGRP_PROTOCOL, igrpText } from './TcpdumpIgrp';
 import { isOtvPort, otvText } from './TcpdumpOtv';
@@ -373,6 +376,14 @@ function pgmContext(frame: CaptureFrame, native: boolean, state: TcpdumpRenderSt
   return {
     native, sourceIp: frame.srcIp ?? '', destinationIp: frame.dstIp ?? '',
     host: (address) => state.host(address), port: (port) => state.port(port, 'tcp'),
+  };
+}
+
+function pppContext(opt: TcpdumpOptions, state: TcpdumpRenderState): PppContext {
+  return {
+    verbose: opt.verbose, linkLevel: opt.linkLevel, numeric: opt.numeric,
+    host: (address) => state.host(address), ether: (mac) => state.ether(mac),
+    inner: (ethertype, bytes, length) => innerEncapsulatedText(ethertype, bytes, length, opt, state, ''),
   };
 }
 
@@ -898,6 +909,9 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
   if (frame.l3 === 'nsh') return { name: 'NSH', hex: '0x894f', value: 0x894f };
   if (frame.l3 === 'ptp') return { name: 'PTP', hex: '0x88f7', value: 0x88f7 };
+  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe') {
+    return { name: ETHERTYPE_NAMES[frame.etherType] ?? 'Unknown', hex: `0x${frame.etherType.toString(16).padStart(4, '0')}`, value: frame.etherType };
+  }
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
 }
 
@@ -1106,6 +1120,12 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = udldLine(frame, opt, state);
   } else if (frame.l3 === 'lldp') {
     body = `${link}${lldpText(Array.from(frame.raw.slice(frame.rawLinkOffset)), opt.verbose, (address) => state.host(address), (mac) => state.ether(mac))}`;
+  } else if (frame.l3 === 'ppp') {
+    const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
+    body = payload.length === 0 ? link : `${link}: ${pppText(payload, frame.length - frame.rawLinkOffset, pppContext(opt, state))}`;
+  } else if (frame.l3 === 'pppoe') {
+    const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
+    body = `${link}${pppoeText(payload, frame.length - frame.rawLinkOffset, pppContext(opt, state))}`;
   } else if (frame.l3 === 'ptp') {
     const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
     body = `${link}${ptpText(payload, payload.length)}`;
