@@ -343,7 +343,7 @@ export class FortiShell {
         this.interfaceSetting(iface, 'drop-overlapped-fragment') === 'enable',
     }));
     this.fw.bindConfigSnapshot(
-      () => renderWholeConfig(this.tree, { full: false }).join('\n'));
+      () => this.exportedConfiguration());
     this.fw.bindHaConfiguration(
       () => this.clusterConfigurationText(),
       (text) => { this.absorbClusterConfiguration(text); });
@@ -416,6 +416,10 @@ export class FortiShell {
       source: identity.source,
       server: identity.server,
     };
+  }
+
+  exportedConfiguration(): string {
+    return renderWholeConfig(this.tree, { full: false, exported: true }).join('\n');
   }
 
   private clusterConfigurationText(): string {
