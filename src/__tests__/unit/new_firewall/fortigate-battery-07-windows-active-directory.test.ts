@@ -193,14 +193,16 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('309. Création d\'un partage SMB sur Windows Server et inventaire depuis Linux via smbclient', async () => {
       const { linuxPc, winDc } = await creerLaboHybride();
       await pwsh(winDc)('New-Item -Path C:\\Partage -ItemType Directory -Force; New-SmbShare -Name "Donnees" -Path "C:\\Partage" -FullAccess "Everyone"');
-      const shares = await linuxPc.executeCommand('smbclient -L //10.10.10.10 -N');
+      await pwsh(winDc)('net user Administrator P@ssw0rd!');
+      const shares = await linuxPc.executeCommand('smbclient -L //10.10.10.10 -U "Administrator%P@ssw0rd!"');
       expect(shares).toContain('Donnees');
     });
 
     it('310. Dépôt de fichier depuis Linux PC vers Windows Server : intégrité vérifiée sous PowerShell', async () => {
       const { linuxPc, winDc } = await creerLaboHybride();
       await pwsh(winDc)('New-Item -Path C:\\Partage -ItemType Directory -Force; New-SmbShare -Name "Donnees" -Path "C:\\Partage" -FullAccess "Everyone"');
-      await linuxPc.executeCommand('echo "PAYLOAD_DEPUIS_LINUX" > test.txt && smbclient //10.10.10.10/Donnees -N -c "put test.txt"');
+      await pwsh(winDc)('net user Administrator P@ssw0rd!');
+      await linuxPc.executeCommand('echo "PAYLOAD_DEPUIS_LINUX" > test.txt && smbclient //10.10.10.10/Donnees -U "Administrator%P@ssw0rd!" -c "put test.txt"');
       const contenu = await pwsh(winDc)('Get-Content C:\\Partage\\test.txt');
       expect(contenu).toBe('PAYLOAD_DEPUIS_LINUX');
     });
@@ -234,7 +236,8 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('314. Débit soutenu : transfert d\'un fichier de 50 Mo à travers les switches Cisco sans perte de trames', async () => {
       const { linuxPc, winDc } = await creerLaboHybride();
       await pwsh(winDc)('New-Item -Path C:\\Partage -ItemType Directory -Force; New-SmbShare -Name "Donnees" -Path "C:\\Partage" -FullAccess "Everyone"');
-      await linuxPc.executeCommand('dd if=/dev/zero of=50mb.bin bs=1M count=50 && smbclient //10.10.10.10/Donnees -N -c "put 50mb.bin"');
+      await pwsh(winDc)('net user Administrator P@ssw0rd!');
+      await linuxPc.executeCommand('dd if=/dev/zero of=50mb.bin bs=1M count=50 && smbclient //10.10.10.10/Donnees -U "Administrator%P@ssw0rd!" -c "put 50mb.bin"');
       const size = await pwsh(winDc)('(Get-Item C:\\Partage\\50mb.bin).Length');
       expect(size).toBe('52428800');
     });

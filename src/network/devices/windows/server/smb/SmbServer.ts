@@ -289,7 +289,11 @@ export class SmbServerHandler {
             if (!parentDirectory(located)) return;
             if (!mayWrite(tree, located.parent)) { denyAccess(); return; }
           }
-          const result = this.ctx.fs.createFile(located.abs, String(parsed.content ?? ''));
+          const written = String(parsed.content ?? '');
+          const declared = Number(parsed.declaredSize ?? 0);
+          const result = declared > written.length
+            ? this.ctx.fs.createDeferredFile(located.abs, () => written + '\0'.repeat(declared - written.length), declared)
+            : this.ctx.fs.createFile(located.abs, written);
           if (!result.ok) { refuse('STATUS_INVALID_PARAMETER', result.error); return; }
           reply({ ok: true });
           break;

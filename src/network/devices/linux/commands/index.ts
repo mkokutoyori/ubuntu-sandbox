@@ -37,6 +37,7 @@ import { namedCheckzoneCommand } from './dns/NamedCheckzone';
 import { rndcCommand } from './dns/Rndc';
 import { nmapCommand } from './net/Nmap';
 import { npingCommand } from './net/Nping';
+import { smbclientCommand } from './net/Smbclient';
 import { hping3Command } from './net/Hping3';
 import { snmpwalkCommand } from './net/Snmpwalk';
 import { snmpgetCommand, snmpgetnextCommand } from './net/Snmpget';
@@ -208,6 +209,7 @@ export {
   isDhcpLeasePath,
   nmapCommand,
   npingCommand,
+  smbclientCommand,
   hping3Command,
   snmpwalkCommand,
   snmpgetCommand,
@@ -409,6 +411,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   dhclientCommand,
   nmapCommand,
   npingCommand,
+  smbclientCommand,
   hping3Command,
   snmpwalkCommand,
   snmpgetCommand,

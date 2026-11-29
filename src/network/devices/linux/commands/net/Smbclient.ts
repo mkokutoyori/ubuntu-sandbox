@@ -1,0 +1,56 @@
+import type { LinuxCommand } from '../LinuxCommand';
+import type { LinuxCommandContext } from '../LinuxCommandContext';
+import { dialSmbShare, requestShareEnum } from '@/network/devices/windows/server/smb/SmbClient';
+import { runSmbclient, type SmbclientHost } from '@/network/smb/SmbclientRun';
+import { makeArgCompleter } from '../completionHelpers';
+
+function smbclientHost(ctx: LinuxCommandContext): SmbclientHost {
+  const { vfs } = ctx.executor;
+  const absolute = (path: string): string => vfs.normalizePath(path, ctx.executor.getCwd());
+  const tcpStack = ctx.net.getTcpStack();
+  const failureOf = (error: string | undefined) => ({
+    refused: /1225/.test(error ?? ''),
+    logonFailed: /1326/.test(error ?? ''),
+    badShare: /\b67\b/.test(error ?? ''),
+    denied: /\b5 has occurred/.test(error ?? ''),
+    unreachable: /\b53\b/.test(error ?? ''),
+  });
+  return {
+    resolveHost: async (name) => (await ctx.net.resolveHostname(name))?.toString() ?? null,
+    list: (ip, username, password) => {
+      const answer = requestShareEnum({ tcpStack, targetIp: ip, username, password });
+      return answer.ok ? { ok: true, shares: answer.shares } : { ok: false, ...failureOf(answer.error) };
+    },
+    connect: (ip, share, username, password) => {
+      const dialed = dialSmbShare({ tcpStack, targetIp: ip, shareName: share, username, password });
+      return dialed.ok ? { ok: true, connection: dialed.connection } : { ok: false, ...failureOf(dialed.error) };
+    },
+    readLocal: (path) => {
+      const content = vfs.readFile(absolute(path));
+      return content === null ? null : { content, size: vfs.resolveInode(absolute(path))?.size ?? content.length };
+    },
+    writeLocal: (path, content) => vfs.writeFile(absolute(path), content, ctx.executor.userMgr.currentUid, ctx.executor.userMgr.currentGid, 0o022),
+    nowMs: () => ctx.executor.simulatedDate().getTime(),
+  };
+}
+
+async function run(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
+  return runSmbclient(smbclientHost(ctx), args);
+}
+
+export const smbclientCommand: LinuxCommand = {
+  name: 'smbclient',
+  package: 'smbclient',
+  needsNetworkContext: true,
+  manSection: 1,
+  complete: makeArgCompleter({
+    flags: ['-L', '--list', '-N', '--no-pass', '-U', '--user', '-c', '--command', '-I', '--ip-address', '-g', '--grepable', '-q', '--quiet', '-p', '--port'],
+    hostsAtBarePosition: true,
+  }),
+  usage: 'smbclient [OPTIONS] service <password>',
+  help: 'ftp-like client to access SMB/CIFS resources on servers.',
+  async run(ctx: LinuxCommandContext, args: string[]): Promise<string> {
+    return (await run(ctx, args)).output;
+  },
+  runWithStatus: (ctx, args) => run(ctx, args),
+};

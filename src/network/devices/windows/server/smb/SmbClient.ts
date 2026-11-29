@@ -20,7 +20,7 @@ export interface SmbConnection {
   /** Whether the session is still live — false once the peer closed it or the link that carried it went down. */
   isConnected(): boolean;
   read(path: string): { ok: boolean; content?: string; error?: string };
-  write(path: string, content: string): { ok: boolean; error?: string };
+  write(path: string, content: string, declaredSize?: number): { ok: boolean; error?: string };
   list(path: string): { ok: boolean; entries?: SmbListEntry[]; error?: string };
   stat(path: string): { ok: boolean; node?: SmbListEntry; canonical?: string; error?: string };
   mkdir(path: string): { ok: boolean; error?: string };
@@ -194,7 +194,7 @@ export function dialSmbShare(opts: {
       const r = call({ op: 'read', path });
       return r.ok ? { ok: true, content: r.reply.content as string } : { ok: false, error: r.error };
     },
-    write: (path: string, content: string) => outcome({ op: 'write', path, content }),
+    write: (path: string, content: string, declaredSize?: number) => outcome({ op: 'write', path, content, ...(declaredSize === undefined ? {} : { declaredSize }) }),
     list(path: string) {
       const r = call({ op: 'list', path });
       return r.ok ? { ok: true, entries: r.reply.entries as SmbListEntry[] } : { ok: false, error: r.error };
