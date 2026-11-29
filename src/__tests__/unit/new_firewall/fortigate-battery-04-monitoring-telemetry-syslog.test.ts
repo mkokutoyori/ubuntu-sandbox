@@ -638,7 +638,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
       const synProbe = await siem.executeCommand('nping --tcp -p 80 --flags syn -c 1 10.10.10.5');
-      expect(synProbe).toMatch(/RCVD.*flags=SA/); // Syn-Ack reçu
+      expect(synProbe).toMatch(/RCVD \(\d+\.\d{4}s\) TCP \[10\.10\.10\.5:80 > .* SA seq=\d+ ack=\d+\]/);
     });
   });
 
