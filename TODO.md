@@ -4433,7 +4433,7 @@ Refuses en RMAN-01009 faute de source : `docs.oracle.com` n'est pas dans les dom
 Ce qu'il manque, commande par commande : `UPGRADE CATALOG` et `TRANSPORT TABLESPACE`
 (sorties longues, plusieurs etapes) ; Non sources non plus : le texte d'un fichier de commandes introuvable (`cmdfile=f: No such file or
 directory` ici), l'erreur d'un fichier de `SPOOL LOG` non inscriptible (le message du systeme de fichiers), `msglog=`,
-`debug`, `trace=` et `using`. A rouvrir quand `docs.oracle.com` est autorise.
+`debug`, `trace=` et `using`. A rouvrir quand `docs.oracle.com` est autorise : l'environnement cloud personnel `ubuntu-sandbox` (docs.oracle.com dans les hotes autorises, depot mkokutoyori/ubuntu-sandbox) a ete cree pour cela, mais une session deja demarree ne peut pas y migrer ; il faut ouvrir une NOUVELLE session dessus (le proxy refusait toujours l'hote, HTTP 403, sur la session qui l'a cree).
 
 ### [traceroute] `tracert -R` lu et ignore, et le code d'echec du routeur qui reste un nom
 
