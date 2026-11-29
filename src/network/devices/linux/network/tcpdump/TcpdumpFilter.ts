@@ -534,9 +534,17 @@ function guardedAgainstRejection(predicate: CapturePredicate): CapturePredicate 
   };
 }
 
+function linkLayerView(frame: CaptureFrame): CaptureFrame {
+  return {
+    ...frame, l3: 'other', l4: 'none', srcIp: undefined, dstIp: undefined, ipProtocol: undefined,
+    srcPort: undefined, dstPort: undefined, icmpType: undefined, tcpFlags: undefined,
+  };
+}
+
 export function compileFilter(tokens: string[], names?: FilterNames, link?: FilterLink): FilterResult {
   const result = new Parser(relexFilter(tokens.join(' ')), names, link).parse();
   if (!result.ok) return result;
   if (result.constant === false) return failure('expression rejects all packets');
-  return { ok: true, predicate: guardedAgainstRejection(result.predicate) };
+  const predicate = result.predicate;
+  return { ok: true, predicate: guardedAgainstRejection((f) => predicate(f.mplsStack === undefined ? f : linkLayerView(f))) };
 }

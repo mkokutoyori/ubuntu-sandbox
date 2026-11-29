@@ -30,6 +30,9 @@ import { lldpPayloadBytes } from '@/network/lldp/LldpWire';
 import { ETHERTYPE_LLDP, type LldpFrame } from '@/network/lldp/types';
 import { slowProtocolBytes } from '@/network/lacp/LacpWire';
 import { ETHERTYPE_LACP, type LacpFrame, type MarkerFrame } from '@/network/lacp/types';
+import { ETHERTYPE_MPLS_UNICAST } from '@/network/mpls/MplsLabel';
+import { carriesIp, isMplsPacket, type MplsPacket } from '@/network/mpls/MplsPacket';
+import { encodeLabelStack, type LabelStackEntry } from '@/network/mpls/LabelStack';
 import { cdpPayloadBytes, CDP_SNAP_HEADER } from '@/network/cdp/CdpWire';
 import { ETHERTYPE_CDP, type CdpFrame } from '@/network/cdp/types';
 import { PVST_SNAP_HEADER, STP_LLC_HEADER, pvstTrailerBytes, stpPayloadBytes } from '@/network/stp/StpWire';
@@ -114,6 +117,7 @@ export interface CaptureFrame {
   dstMac: string;
   etherType: number;
   l3: CaptureL3;
+  mplsStack?: readonly LabelStackEntry[];
   l4: CaptureL4;
   length: number;
   srcIp?: string;
@@ -617,9 +621,12 @@ function decodeEthernetFrameBytes(
     return base;
   }
 
-  if (frame.etherType === ETHERTYPE_IPV4 && !undecoded) {
-    const ip = frame.payload as IPv4Packet;
+  const labeled: (MplsPacket & { payload: IPv4Packet }) | null =
+    frame.etherType === ETHERTYPE_MPLS_UNICAST && isMplsPacket(frame.payload) && carriesIp(frame.payload) ? frame.payload : null;
+  if ((frame.etherType === ETHERTYPE_IPV4 || labeled !== null) && !undecoded) {
+    const ip = (labeled ? labeled.payload : frame.payload) as IPv4Packet;
     base.l3 = 'ipv4';
+    if (labeled) base.mplsStack = labeled.stack;
     base.srcIp = ip.sourceIP.toString();
     base.dstIp = ip.destinationIP.toString();
     base.ttl = ip.ttl;
@@ -633,9 +640,10 @@ function decodeEthernetFrameBytes(
     base.ipChecksum = ip.headerChecksum;
     base.ipChecksumOk = verifyIPv4Checksum(ip);
     decodeIpv4Payload(base, ip);
-    const built = withEthernet(frame, synthIpv4Bytes(ip));
+    const labels = labeled ? Array.from(encodeLabelStack(labeled.stack)) : [];
+    const built = withEthernet(frame, [...labels, ...synthIpv4Bytes(ip)]);
     base.raw = built.raw;
-    base.rawLinkOffset = built.offset;
+    base.rawLinkOffset = built.offset + labels.length;
     reconcileTransportChecksums(base, (ip.ihl ?? 5) * 4);
     return base;
   }

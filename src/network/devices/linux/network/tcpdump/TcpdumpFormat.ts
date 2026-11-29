@@ -18,6 +18,7 @@ import { ipOptionsText, type IpOptionsText } from './TcpdumpIpOptions';
 import { ieee8023, llcDescription } from './TcpdumpLlc';
 import { lldpText } from './TcpdumpLldp';
 import { slowText } from './TcpdumpSlow';
+import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
@@ -655,6 +656,7 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'arp') return { name: 'ARP', hex: '0x0806', value: 0x0806 };
   if (frame.l3 === 'ipv6') return { name: 'IPv6', hex: '0x86dd', value: 0x86dd };
   if (frame.l3 === 'lldp') return { name: 'LLDP', hex: '0x88cc', value: 0x88cc };
+  if (frame.mplsStack) return { name: 'MPLS unicast', hex: '0x8847', value: 0x8847 };
   if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
 }
@@ -832,6 +834,8 @@ export function formatFrame(
     body = bsdUnknownLine(frame, opt);
   } else if (frame.l3 === 'arp') {
     body = `${link}${arpLine(frame, opt, state)}`;
+  } else if (frame.l3 === 'ipv4' && frame.mplsStack) {
+    body = `${link}${mplsLabelsText(frame.mplsStack, opt.verbose)}${mplsPayloadSeparator(opt.verbose)}${ipLine(frame, opt, state)}`;
   } else if (frame.l3 === 'ipv4') {
     body = `${link}${ipLine(frame, opt, state)}`;
   } else if (frame.l3 === 'ipv6') {
