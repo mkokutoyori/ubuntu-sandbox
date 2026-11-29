@@ -17,6 +17,7 @@ import { ETHERTYPE_UDLD } from '@/network/udld/types';
 import { VTP_SNAP_HEADER } from '@/network/vtp/VtpWire';
 import { ETHERTYPE_VTP } from '@/network/vtp/types';
 import { ETHERTYPE_LLDP } from '@/network/lldp/types';
+import { ETHERTYPE_LACP } from '@/network/lacp/types';
 import { PVST_SNAP_HEADER, STP_LLC_HEADER } from '@/network/stp/StpWire';
 import { ETHERTYPE_STP } from '@/network/stp/types';
 import { ETHERTYPE_MPLS_UNICAST } from '@/network/mpls/MplsLabel';
@@ -108,7 +109,7 @@ export function decodeEthernetBytes(bytes: Uint8Array): EthernetFrame | null {
   return frame;
 }
 
-export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld';
+export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow';
 
 export interface LinkControlFrame {
   readonly protocol: LinkControlProtocol;
@@ -139,6 +140,7 @@ export function decodeLinkControl(bytes: Uint8Array): LinkControlFrame | null {
   if (start === null) return null;
   const { etherType, at } = start;
   if (etherType === ETHERTYPE_LLDP) return { protocol: 'lldp', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_LACP) return { protocol: 'slow', etherType, payloadAt: at };
   if (etherType >= ETHERNET_II_MINIMUM_TYPE) return null;
   if (startsWith(bytes, at, STP_LLC_HEADER)) return { protocol: 'stp', etherType: ETHERTYPE_STP, payloadAt: at + STP_LLC_HEADER.length };
   const snap = SNAP_PROTOCOLS.find((candidate) => startsWith(bytes, at, candidate.header));

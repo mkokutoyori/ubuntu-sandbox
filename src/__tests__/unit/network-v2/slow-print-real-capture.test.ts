@@ -13,8 +13,11 @@ import vectors from '../../support/oracle/tcpdump-slow-vectors-4.99.4.json';
 import { lacpduBytes, markerPduBytes } from '@/network/lacp/LacpWire';
 import { LACP_FLAG_ACTIVITY, type LacpFrame, type MarkerFrame } from '@/network/lacp/types';
 import { slowText } from '@/network/devices/linux/network/tcpdump/TcpdumpSlow';
+import { decodeCapturedBytes } from '@/network/devices/linux/network/tcpdump/CaptureFrame';
+import { TcpdumpRenderState, formatFrame } from '@/network/devices/linux/network/tcpdump/TcpdumpFormat';
+import { parseInvocation } from '@/network/devices/linux/network/tcpdump/TcpdumpCli';
 
-interface Vector { hex: string; text: string }
+interface Vector { hex: string; text: string; destination: string; source: string }
 
 function bytesOf(hex: string): number[] {
   return (hex.match(/../g) ?? []).map((pair) => parseInt(pair, 16));
@@ -33,6 +36,18 @@ describe('slow protocols against a real capture', () => {
     real.forEach((vector, index) => {
       const bytes = bytesOf(vector.hex);
       expect(slowText(bytes, bytes.length, 1, name), `frame ${index + 1}`).toBe(vector.text);
+    });
+  });
+
+  it('reads the 20 frames of the capture back from their bytes and prints them with their link-level header', () => {
+    const invocation = parseInvocation(['-n', '-e', '-v']);
+    if (invocation.kind !== 'capture') throw new Error('options refused');
+    real.forEach((vector, index) => {
+      const frame = Uint8Array.from(bytesOf(`${vector.destination}${vector.source}8809${vector.hex}`));
+      const captured = decodeCapturedBytes(frame, frame.length, 'eth0', 'in', new Date(0))!;
+      const text = formatFrame(captured, invocation.options, new TcpdumpRenderState());
+      expect(text.replace(/^\d\d:\d\d:\d\d\.\d+ /, '').replace(/^.*?length 124: /, ''), `frame ${index + 1}`).toBe(vector.text);
+      expect(text).toContain('ethertype Slow Protocols (0x8809), length 124: LACPv1, length 110');
     });
   });
 
