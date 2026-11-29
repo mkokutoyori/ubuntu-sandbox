@@ -755,7 +755,7 @@ export class OracleExecutor extends BaseExecutor {
         objectType: objInfo.owner && objInfo.name ? catalog.resolveObjectType(objInfo.owner, objInfo.name) : null,
         privilegesUsed,
       }, this.classicAuditSource());
-    const audited = decision.audited;
+    const audited = decision.audited && !catalog.auditTrailMode().none;
 
     this.recordUnifiedAuditForStatement(
       actionName ?? dmlAction, objInfo, returncode, privilegesUsed);

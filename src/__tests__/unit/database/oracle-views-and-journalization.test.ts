@@ -43,6 +43,7 @@ beforeEach(() => {
   const conn = db.connectAsSysdba();
   executor = conn.executor;
   sysSid = conn.sid;
+  db.instance.setParameter('audit_trail', 'DB,EXTENDED');
   for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT', 'SELECT TABLE']) exec(`AUDIT ${option}`);
 });
 

@@ -19,6 +19,9 @@
  * passes either way (witness: the first wave already evaluates the option). The numbers of AUDIT_ACTIONS are not on any
  * page of the 19c Reference (the page lists the columns only): they come from the long-published list and are pinned here.
  *
+ * Third wave (AUDIT_TRAIL): the parameter was ignored (every mode wrote the database trail with the SQL text, NONE included).
+ * 2 of its 3 cases fall before the change; audit_sys_operations passes either way (witness: the SYS operations were already written).
+ *
  * Source: docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf AUDIT-Traditional-Auditing
  * (Tables 1-3, BY SESSION / BY ACCESS, WHENEVER, IN SESSION CURRENT, ON DEFAULT).
  */
@@ -31,6 +34,8 @@ import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
+import { getRegisteredOracleDatabase } from '@/terminal/commands/database';
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 
 beforeEach(() => {
   resetCounters();
@@ -301,6 +306,57 @@ describe('ALL_DEF_AUDIT_OPTS and AUDIT_ACTIONS', () => {
     const { run } = lab();
     expect(run("SELECT action, name FROM audit_actions WHERE name IN ('LOGON', 'LOGOFF', 'SYSTEM GRANT', 'CREATE TABLE') ORDER BY action;"))
       .toMatch(/1\s+CREATE TABLE[\s\S]*100\s+LOGON[\s\S]*101\s+LOGOFF[\s\S]*108\s+SYSTEM GRANT/);
+  });
+});
+
+describe('AUDIT_TRAIL decides where the records go (19c Reference: DBA_AUDIT_TRAIL, AUDIT_TRAIL parameter)', () => {
+  function modeLab(mode: string) {
+    const srv = new LinuxServer('linux-server', `tm${++counter}`, 100, 100);
+    const sh = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
+    getRegisteredOracleDatabase(srv.getId())!.instance.setParameter('audit_trail', mode);
+    const run = (sql: string): string => sh.processLine(sql).output.join('\n');
+    const files = (): string => srv.executeShellCommandSync(`ls ${ORACLE_CONFIG.AUDIT_DIR}`);
+    return { srv, run, files };
+  }
+
+  it('DB keeps the record without its SQL text, DB,EXTENDED keeps the text', () => {
+    const plain = modeLab('DB');
+    plain.run('AUDIT TABLE;');
+    plain.run('CREATE TABLE tm1 (id NUMBER);');
+    expect(plain.run("SELECT action_name, sql_text FROM dba_audit_trail WHERE obj_name = 'TM1';")).toMatch(/CREATE TABLE\s*$/m);
+    const extended = modeLab('DB,EXTENDED');
+    extended.run('AUDIT TABLE;');
+    extended.run('CREATE TABLE tm2 (id NUMBER);');
+    expect(extended.run("SELECT sql_text FROM dba_audit_trail WHERE obj_name = 'TM2';")).toMatch(/CREATE TABLE tm2/);
+  });
+
+  it('NONE records nothing, OS and XML leave the database trail and write files', () => {
+    const none = modeLab('NONE');
+    none.run('AUDIT TABLE;');
+    none.run('CREATE TABLE tm3 (id NUMBER);');
+    expect(none.run("SELECT action_name FROM dba_audit_trail WHERE obj_name = 'TM3';")).toContain('no rows selected');
+
+    const os = modeLab('OS');
+    os.run('AUDIT TABLE;');
+    os.run('CREATE TABLE tm4 (id NUMBER);');
+    expect(os.run("SELECT action_name FROM dba_audit_trail WHERE obj_name = 'TM4';")).toContain('no rows selected');
+    expect(os.files()).toMatch(/\.aud/);
+
+    const xml = modeLab('XML');
+    xml.run('AUDIT TABLE;');
+    xml.run('CREATE TABLE tm5 (id NUMBER);');
+    expect(xml.run("SELECT action_name FROM dba_audit_trail WHERE obj_name = 'TM5';")).toContain('no rows selected');
+    expect(xml.files()).toMatch(/\.xml/);
+  });
+
+  it('audit_sys_operations FALSE keeps SYS statements out of the OS trail, TRUE writes them', () => {
+    const on = modeLab('DB');
+    on.run('CREATE TABLE tm6 (id NUMBER);');
+    expect(on.srv.executeShellCommandSync(`cat ${ORACLE_CONFIG.AUDIT_DIR}/*.aud`)).toMatch(/CREATE TABLE/);
+    const off = modeLab('DB');
+    getRegisteredOracleDatabase(off.srv.getId())!.instance.setParameter('audit_sys_operations', 'FALSE');
+    off.run('CREATE TABLE tm7 (id NUMBER);');
+    expect(off.srv.executeShellCommandSync(`cat ${ORACLE_CONFIG.AUDIT_DIR}/*.aud`)).not.toMatch(/TM7/);
   });
 });
 

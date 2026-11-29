@@ -630,9 +630,23 @@ export class OracleCatalog extends BaseCatalog {
   // ── Audit trail recording ──────────────────────────────────────
 
   /** Record an audit trail entry */
+  auditTrailMode(): { none: boolean; db: boolean; os: boolean; xml: boolean; extended: boolean } {
+    const raw = String(this.instance.getParameter('audit_trail') ?? 'DB').toUpperCase().replace(/\s+/g, '');
+    const none = raw === 'NONE' || raw === 'FALSE';
+    return {
+      none,
+      db: !none && (raw === 'DB' || raw === 'TRUE' || raw.startsWith('DB,')),
+      os: !none && raw === 'OS',
+      xml: !none && raw.startsWith('XML'),
+      extended: raw.endsWith(',EXTENDED'),
+    };
+  }
+
   private auditEntryCounters = new Map<number, number>();
 
   recordAudit(entry: Partial<AuditEntry> & Pick<AuditEntry, 'username' | 'actionName' | 'returncode'>): void {
+    const mode = this.auditTrailMode();
+    if (!mode.db) return;
     const sessionId = entry.sessionId ?? this.sessionId;
     const entryId = (this.auditEntryCounters.get(sessionId) ?? 0) + 1;
     this.auditEntryCounters.set(sessionId, entryId);
@@ -656,7 +670,7 @@ export class OracleCatalog extends BaseCatalog {
       objOwner: entry.objOwner ?? null,
       returncode: entry.returncode,
       privUsed: entry.privUsed ?? null,
-      sqlText: entry.sqlText ?? null,
+      sqlText: mode.extended ? (entry.sqlText ?? null) : null,
       statementType: entry.statementType ?? entry.actionName,
     });
     if (this.auditTrail.length > OracleCatalog.MAX_AUDIT_ENTRIES) {
