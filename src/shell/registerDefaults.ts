@@ -12,6 +12,7 @@
  */
 
 import { isBatchRmanLine } from '@/terminal/subshells/rman/RmanInvocation';
+import { readsStandardInput } from '@/terminal/commands/database';
 import { ShellFactory } from './ShellFactory';
 import { LinuxBashShell } from './adapters/LinuxBashShell';
 import { WindowsCmdShell } from './adapters/WindowsCmdShell';
@@ -69,7 +70,7 @@ export function installDefaultShells(): void {
   // console and over the SSH wire — a future `python3`, `psql` or
   // `mysql` adapter only has to add its own line here.
   ShellFactory.register('sqlplus', (a) => new SqlPlusShell(a), {
-    launcher: /^sqlplus\b/i, launchableFrom: ['bash'],
+    launcher: /^sqlplus\b/i, launchableFrom: ['bash'], launchesWhen: (line) => !readsStandardInput(line),
   });
   ShellFactory.register('rman', (a) => new RmanShell(a), {
     launcher: /^rman\b/i, launchableFrom: ['bash'], launchesWhen: (line) => !isBatchRmanLine(line),

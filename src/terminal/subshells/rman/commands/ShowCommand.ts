@@ -14,7 +14,7 @@ export type ShowScope =
   | 'MAXSETSIZE' | 'ENCRYPTION_FOR_DATABASE' | 'ENCRYPTION_ALGORITHM' | 'COMPRESSION_ALGORITHM'
   | 'EXCLUDE' | 'ARCHIVELOG_DELETION_POLICY' | 'SNAPSHOT_CONTROLFILE';
 
-type ConfiguredScope = Exclude<ShowScope, 'ALL' | 'CHANNEL'>;
+type ConfiguredScope = Exclude<ShowScope, 'ALL'>;
 
 interface ConfigurationLine {
   readonly scope: ConfiguredScope;
@@ -40,6 +40,9 @@ function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLine[] {
   const arDelPol    = arDelPolRaw === 'APPLIED_ON_ALL_STANDBY' ? 'APPLIED ON ALL STANDBY'
                    :  arDelPolRaw === 'BACKED_UP'             ? 'BACKED UP'
                    :                                            'NONE';
+  const channelFormat = c?.channelFormat;
+  const channelFormatLines: ConfigurationLine[] = channelFormat === undefined ? []
+    : [{ scope: 'CHANNEL', text: `CONFIGURE CHANNEL DEVICE TYPE ${defDev} FORMAT '${channelFormat}';` }];
   const excluded = c?.excludedTablespaces;
   const excludedLines = excluded && excluded.size > 0
     ? [...excluded].sort().map(ts => `CONFIGURE EXCLUDE FOR TABLESPACE ${ts};`)
@@ -54,6 +57,7 @@ function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLine[] {
     { scope: 'DEVICE_TYPE', text: `CONFIGURE DEVICE TYPE ${defDev} PARALLELISM ${parallel} BACKUP TYPE TO BACKUPSET;` },
     { scope: 'DATAFILE_BACKUP_COPIES', text: `CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${dfCopies};` },
     { scope: 'ARCHIVELOG_BACKUP_COPIES', text: `CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${arCopies};` },
+    ...channelFormatLines,
     { scope: 'MAXSETSIZE', text: `CONFIGURE MAXSETSIZE TO ${maxSize};` },
     { scope: 'ENCRYPTION_FOR_DATABASE', text: `CONFIGURE ENCRYPTION FOR DATABASE ${encDb};` },
     { scope: 'ENCRYPTION_ALGORITHM', text: `CONFIGURE ENCRYPTION ALGORITHM '${encAlg}';` },
@@ -77,7 +81,7 @@ export class ShowCommand implements IRmanCommand<string[]> {
     const { ctx, pool, userChannels } = cmdCtx;
 
     if (this.scope === 'CHANNEL') {
-      const lines: string[] = [''];
+      const lines: string[] = ['', ...configurationLines(cmdCtx).filter(entry => entry.scope === 'CHANNEL').map(entry => entry.text)];
       const cfgs = pool?.getConfigs() ?? [];
       for (const cfg of cfgs) {
         lines.push(

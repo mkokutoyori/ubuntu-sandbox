@@ -1,3 +1,4 @@
+import { bitTokens } from './TcpdumpTokens';
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
 
 type AddressName = (address: string) => string;
@@ -53,11 +54,6 @@ function dotted(bytes: readonly number[], at: number): string {
 
 function hex8(value: number): string {
   return value.toString(16).padStart(8, '0');
-}
-
-function bitTokens(tokens: ReadonlyArray<readonly [number, string]>, value: number): string {
-  const found = tokens.filter(([bit]) => (value & bit) === bit).map(([, name]) => name);
-  return found.length === 0 ? 'none' : found.join(', ');
 }
 
 function plural(count: number): string {

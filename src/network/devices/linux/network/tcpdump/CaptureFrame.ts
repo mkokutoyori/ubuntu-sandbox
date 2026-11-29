@@ -44,6 +44,8 @@ import { ipv4ToBytes } from '@/network/core/WireBytes';
 import { pimPayloadBytes } from '@/network/pim/PimWire';
 import type { PimPacket } from '@/network/pim/types';
 import { hsrpIsEncodable, hsrpPayloadBytes } from '@/network/hsrp/HsrpWire';
+import { bfdControlBytes } from '@/network/bfd/BfdWire';
+import type { BfdPacket } from '@/network/bfd/types';
 import type { HsrpPacket } from '@/network/hsrp/types';
 import { igmpPayloadBytes } from '@/network/igmp/IgmpWire';
 import type { IgmpPacket } from '@/network/igmp/types';
@@ -288,6 +290,7 @@ function ripWireBytes(rip: RIPPacket): number[] {
 function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'rip') return ripWireBytes(payload as RIPPacket);
   if ((payload as { type?: string } | null)?.type === 'hsrp' && hsrpIsEncodable(payload as HsrpPacket)) return hsrpPayloadBytes(payload as HsrpPacket);
+  if ((payload as { type?: string } | null)?.type === 'bfd') return bfdControlBytes(payload as BfdPacket);
   if ((payload as { type?: string } | null)?.type === 'radius') return Array.from(encodeRadiusPacket(payload as RadiusPacket));
   if (payload instanceof DHCPPacket) return Array.from(payload.serialize());
   if (typeof payload === 'string') return Array.from(new TextEncoder().encode(payload));

@@ -13,7 +13,11 @@ export function syncShellHostOf(device: Equipment): SyncShellHost | null {
   return typeof candidate.executeShellCommandSync === 'function' ? (candidate as SyncShellHost) : null;
 }
 
-export function wireSqlPlusSession(device: Equipment, session: SQLPlusSession): void {
+interface SyncShellHostAs {
+  executeShellCommandSyncAs?(username: string, command: string): string;
+}
+
+export function wireSqlPlusSession(device: Equipment, session: SQLPlusSession, launchingUser?: string): void {
   session.setRecoveryRunner({
     recover(rmanStatement: string): string[] {
       const { subShell } = ReactiveRmanSubShell.create(device, ['target', '/']);
@@ -32,7 +36,10 @@ export function wireSqlPlusSession(device: Equipment, session: SQLPlusSession): 
   if (host) {
     const runner: HostCommandRunner = {
       execute(command: string): string[] {
-        const output = host.executeShellCommandSync(command);
+        const runAs = (device as unknown as SyncShellHostAs).executeShellCommandSyncAs;
+        const output = launchingUser !== undefined && runAs !== undefined
+          ? runAs.call(device, launchingUser, command)
+          : host.executeShellCommandSync(command);
         return output === '' ? [] : output.split('\n');
       },
     };

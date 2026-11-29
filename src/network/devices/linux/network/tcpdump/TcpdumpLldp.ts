@@ -1,3 +1,4 @@
+import { bitTokens } from './TcpdumpTokens';
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
 
 const TLV_NAMES: Readonly<Record<number, string>> = {
@@ -47,11 +48,6 @@ function u32(bytes: readonly number[], at: number): number {
 
 function hex(value: number, width: number): string {
   return value.toString(16).padStart(width, '0');
-}
-
-function bitTokens(tokens: ReadonlyArray<readonly [number, string]>, value: number, none: string): string {
-  const found = tokens.filter(([bit]) => (value & bit) === bit).map(([, name]) => name);
-  return found.length === 0 ? none : found.join(', ');
 }
 
 type EtherName = (mac: string) => string;

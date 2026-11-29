@@ -89,7 +89,7 @@ export class SqlPlusSubShell implements ISubShell {
     const host = syncShellHostOf(device);
     const osCtx = captureOsContext(device, host, launchingUser);
     const { session, banner, loginOutput } = createSQLPlusSession(deviceId, args, osCtx);
-    wireSqlPlusSession(device, session);
+    wireSqlPlusSession(device, session, launchingUser);
 
     return {
       subShell: new SqlPlusSubShell(session, session.getPrompt()),

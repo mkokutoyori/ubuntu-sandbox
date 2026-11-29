@@ -4806,6 +4806,26 @@ export class LinuxCommandExecutor {
     );
   }
 
+  runAsUserSync<T>(username: string, fn: () => T): T {
+    const user = this.userMgr.getUser(username);
+    if (!user) return fn();
+    const prev = {
+      user: this.userMgr.currentUser,
+      uid: this.userMgr.currentUid,
+      gid: this.userMgr.currentGid,
+    };
+    this.userMgr.currentUser = user.username;
+    this.userMgr.currentUid = user.uid;
+    this.userMgr.currentGid = user.gid;
+    try {
+      return fn();
+    } finally {
+      this.userMgr.currentUser = prev.user;
+      this.userMgr.currentUid = prev.uid;
+      this.userMgr.currentGid = prev.gid;
+    }
+  }
+
   async runAsUser<T>(username: string, fn: () => Promise<T>): Promise<T> {
     const user = this.userMgr.getUser(username);
     if (!user) return fn();

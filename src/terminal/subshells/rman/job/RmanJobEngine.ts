@@ -165,6 +165,13 @@ export class RmanJobEngine implements IRmanJobEngine {
     const isControlfile = params.what === 'controlfile';
     const isSpfile      = params.what === 'spfile';
     const isArchivelog  = job.operation === 'BACKUP_ARCHIVELOG';
+    const instanceState = this._ctx.getInstanceState?.();
+    if (!isSpfile && instanceState === 'SHUTDOWN') {
+      return err({ code: 'RMAN_04014', message: 'startup failed: ORA-01034: ORACLE not available' });
+    }
+    if (!isSpfile && instanceState === 'NOMOUNT') {
+      return err({ code: 'RMAN_06403', message: 'database must be mounted or open' });
+    }
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)
       : undefined;
@@ -653,6 +660,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
     } else if (!lectureSeule && (inst === 'OPEN' || inst === 'SHUTDOWN')) {
       return err({ code: 'RMAN_06403', message: 'database must be mounted (not open)' });
+    } else if (!lectureSeule && inst === 'NOMOUNT') {
+      return err({ code: 'RMAN_06403', message: 'database must be mounted' });
     }
     if (lectureSeule && inst === 'SHUTDOWN') {
       return err({ code: 'RMAN_04014', message: 'startup failed: ORA-01034: ORACLE not available' });
