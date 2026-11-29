@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Boreal Industries - Windows Server et Active Directory, siege de Paris et site de Lyon (depart)",
-  "exportedAt": "2026-11-29T17:31:25.355Z",
+  "exportedAt": "2026-11-29T19:47:22.038Z",
   "devices": [
     {
-      "id": "1795973485057-1",
+      "id": "1795981641707-1",
       "type": "router-cisco",
       "name": "R-BOREAL",
       "x": 360,
@@ -29,10 +29,10 @@
           "isUp": false
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 632 bytes\n!\n! Last configuration change at 17:31:25 UTC Sun Nov 29 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-BOREAL\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 10.30.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n ip address 10.30.20.1 255.255.255.0\n ip helper-address 10.30.10.10\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 632 bytes\n!\n! Last configuration change at 19:47:21 UTC Sun Nov 29 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-BOREAL\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 10.30.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n ip address 10.30.20.1 255.255.255.0\n ip helper-address 10.30.10.10\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nend"
     },
     {
-      "id": "1795973485099-2",
+      "id": "1795981641752-2",
       "type": "switch-generic",
       "name": "SW-PARIS",
       "x": 160,
@@ -138,7 +138,7 @@
       ]
     },
     {
-      "id": "1795973485130-3",
+      "id": "1795981641785-3",
       "type": "switch-generic",
       "name": "SW-LYON",
       "x": 560,
@@ -244,7 +244,7 @@
       ]
     },
     {
-      "id": "1795973485153-4",
+      "id": "1795981641815-4",
       "type": "windows-server",
       "name": "DC1",
       "x": 60,
@@ -304,7 +304,7 @@
       }
     },
     {
-      "id": "1795973485158-5",
+      "id": "1795981641820-5",
       "type": "windows-server",
       "name": "FS1",
       "x": 180,
@@ -364,7 +364,7 @@
       }
     },
     {
-      "id": "1795973485162-6",
+      "id": "1795981641825-6",
       "type": "windows-pc",
       "name": "WS1",
       "x": 300,
@@ -413,7 +413,7 @@
       }
     },
     {
-      "id": "1795973485169-7",
+      "id": "1795981641832-7",
       "type": "windows-server",
       "name": "DC2",
       "x": 500,
@@ -473,7 +473,7 @@
       }
     },
     {
-      "id": "1795973485173-8",
+      "id": "1795981641836-8",
       "type": "windows-pc",
       "name": "WS2",
       "x": 620,
@@ -524,51 +524,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1795973485057-1",
+      "sourceDeviceId": "1795981641707-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1795973485099-2",
+      "targetDeviceId": "1795981641752-2",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795973485057-1",
+      "sourceDeviceId": "1795981641707-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1795973485130-3",
+      "targetDeviceId": "1795981641785-3",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795973485153-4",
+      "sourceDeviceId": "1795981641815-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795973485099-2",
+      "targetDeviceId": "1795981641752-2",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795973485158-5",
+      "sourceDeviceId": "1795981641820-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795973485099-2",
+      "targetDeviceId": "1795981641752-2",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795973485162-6",
+      "sourceDeviceId": "1795981641825-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795973485099-2",
+      "targetDeviceId": "1795981641752-2",
       "targetInterfaceId": "eth3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795973485169-7",
+      "sourceDeviceId": "1795981641832-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795973485130-3",
+      "targetDeviceId": "1795981641785-3",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795973485173-8",
+      "sourceDeviceId": "1795981641836-8",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795973485130-3",
+      "targetDeviceId": "1795981641785-3",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     }
