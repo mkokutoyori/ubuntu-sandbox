@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Boreal Industries - Windows Server et Active Directory, siege de Paris et site de Lyon",
-  "exportedAt": "2026-11-29T20:00:23.948Z",
+  "exportedAt": "2026-11-29T20:27:58.970Z",
   "devices": [
     {
-      "id": "1795982423029-1",
+      "id": "1795984077816-1",
       "type": "router-cisco",
       "name": "R-BOREAL",
       "x": 360,
@@ -29,10 +29,10 @@
           "isUp": false
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 632 bytes\n!\n! Last configuration change at 20:00:23 UTC Sun Nov 29 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-BOREAL\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 10.30.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n ip address 10.30.20.1 255.255.255.0\n ip helper-address 10.30.10.10\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 632 bytes\n!\n! Last configuration change at 20:27:57 UTC Sun Nov 29 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-BOREAL\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 10.30.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n ip address 10.30.20.1 255.255.255.0\n ip helper-address 10.30.10.10\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nend"
     },
     {
-      "id": "1795982423107-2",
+      "id": "1795984077870-2",
       "type": "switch-generic",
       "name": "SW-PARIS",
       "x": 160,
@@ -138,7 +138,7 @@
       ]
     },
     {
-      "id": "1795982423142-3",
+      "id": "1795984077899-3",
       "type": "switch-generic",
       "name": "SW-LYON",
       "x": 560,
@@ -244,7 +244,7 @@
       ]
     },
     {
-      "id": "1795982423181-4",
+      "id": "1795984077923-4",
       "type": "windows-server",
       "name": "DC1",
       "x": 60,
@@ -288,13 +288,13 @@
           "forestMode": "WinThreshold",
           "domainMode": "WinThreshold",
           "installDns": true,
-          "invocationId": "invocation-1795982423250-g",
-          "promotedAt": 1795982423251
+          "invocationId": "invocation-1795984077992-g",
+          "promotedAt": 1795984077993
         },
         "replication": {
           "log": [
             {
-              "timestamp": 1795982423,
+              "timestamp": 1795984078,
               "partnerAddress": "10.30.20.10",
               "applied": 49,
               "ok": true,
@@ -302,16 +302,16 @@
               "direction": "outbound"
             },
             {
-              "timestamp": 1795982423,
+              "timestamp": 1795984078,
               "partnerAddress": "10.30.20.10",
               "applied": 1,
               "ok": true,
               "siteRelation": "inter-site",
               "direction": "inbound",
-              "remoteInvocationId": "invocation-1795982423372-h"
+              "remoteInvocationId": "invocation-1795984078380-h"
             },
             {
-              "timestamp": 1795982423,
+              "timestamp": 1795984078,
               "partnerAddress": "10.30.20.10",
               "applied": 13,
               "ok": true,
@@ -346,13 +346,13 @@
                 ],
                 "description": [],
                 "objectguid": [
-                  "97a84e31-7fe5-4564-ae87-8a57be9c0ac2"
+                  "4ab802c7-3417-4962-8155-11392fa50f54"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 54,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -371,13 +371,13 @@
                 ],
                 "description": [],
                 "objectguid": [
-                  "96a84c9e-80e5-46f7-ad87-88c4bf9c0c55"
+                  "49b80134-3517-4af5-8055-0fa630a510e7"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 55,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -406,13 +406,13 @@
                 ],
                 "description": [],
                 "objectguid": [
-                  "9aa852ea-7ce5-40ab-a987-8278bb9c0609"
+                  "45b7fae8-3117-44a9-8455-15f22ca50a9b"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 53,
-                "timestamp": 1795982423,
+                "timestamp": 1795984077,
                 "version": 2
               }
             },
@@ -441,13 +441,13 @@
                 ],
                 "description": [],
                 "objectguid": [
-                  "91a844bf-75e5-45a6-a487-7a99c09c0de8"
+                  "40b7f309-3617-4c88-8b55-20f725a4ff96"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 56,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -463,13 +463,13 @@
                 ],
                 "description": [],
                 "objectguid": [
-                  "94a84978-82e5-4a1d-af87-8beabd9c092f"
+                  "4bb8045a-3317-47cf-be55-0c8032a5140d"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 52,
-                "timestamp": 1795982423,
+                "timestamp": 1795984077,
                 "version": 1
               }
             },
@@ -496,7 +496,7 @@
                   "S-1-5-21-3161917295-3139274308-2740240993-1001"
                 ],
                 "objectguid": [
-                  "9196fb9e-fdd9-4fcb-a893-8358c4ad5d55"
+                  "c4c3fbc8-3a28-4bf5-bb43-bea6ad9909bb"
                 ],
                 "member": [
                   "CN=Administrator,CN=Users,DC=boreal,DC=local",
@@ -506,9 +506,9 @@
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 70,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 5
               }
             },
@@ -545,7 +545,7 @@
                   "RestrictedKrbHost/DC2.boreal.local"
                 ],
                 "objectguid": [
-                  "0078c3a0-ee6d-4767-8ef0-2d22951f08e9"
+                  "e77ddb6f-b251-4958-a6b5-c0b99aabe962"
                 ],
                 "site": [
                   "LYON"
@@ -555,9 +555,9 @@
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423372-h",
+                "originatingInvocationId": "invocation-1795984078380-h",
                 "originatingUsn": 3,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 2
               }
             },
@@ -576,16 +576,16 @@
                   "Default Domain Policy"
                 ],
                 "objectguid": [
-                  "95a84b0b-81e5-488a-b087-8d7dbc9c079c"
+                  "4cb805ed-3217-463c-bf55-0e1331a5127a"
                 ],
                 "gpoaccountpolicy": [
                   "{\"minPasswordLength\":12,\"passwordHistoryLength\":24,\"maxPasswordAge\":42,\"minPasswordAge\":1,\"lockoutThreshold\":5,\"lockoutDurationMinutes\":30,\"lockoutWindowMinutes\":30,\"complexityEnabled\":true,\"reversibleEncryptionEnabled\":false}"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 74,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 3
               }
             },
@@ -603,13 +603,13 @@
                   "Boreal"
                 ],
                 "objectguid": [
-                  "90a8432c-76e5-4739-a387-7906c19c0f7b"
+                  "3fb7f176-3717-4e1b-8a55-1f6426a50129"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 57,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -627,13 +627,13 @@
                   "Utilisateurs"
                 ],
                 "objectguid": [
-                  "93a6094e-03e8-43c7-a685-3f28be9e4959"
+                  "c2b4ee18-3419-47f9-bd52-cc5633a75437"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 58,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -671,7 +671,7 @@
                   "Awa Compta"
                 ],
                 "pwdlastset": [
-                  "2026-11-29T20:00:23.413Z"
+                  "2026-11-29T20:27:58.428Z"
                 ],
                 "accountexpires": [
                   "9223372036854775807"
@@ -686,7 +686,7 @@
                   "Compta"
                 ],
                 "objectguid": [
-                  "96a60e07-00e8-4f0e-ad85-4a2dbf9e4aec"
+                  "c9b4f91d-3519-498c-8052-d10f30a74f7e"
                 ],
                 "memberof": [
                   "CN=Domain Users,CN=Users,DC=boreal,DC=local",
@@ -694,9 +694,9 @@
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 65,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -734,7 +734,7 @@
                   "Rene Ressources"
                 ],
                 "pwdlastset": [
-                  "2026-11-29T20:00:23.419Z"
+                  "2026-11-29T20:27:58.430Z"
                 ],
                 "accountexpires": [
                   "9223372036854775807"
@@ -749,7 +749,7 @@
                   "Ressources"
                 ],
                 "objectguid": [
-                  "8ba5fcb6-fbe8-472f-9e85-3290c69e55f1"
+                  "bab4e180-3c19-4491-8552-d8ee2ba7479f"
                 ],
                 "memberof": [
                   "CN=Domain Users,CN=Users,DC=boreal,DC=local",
@@ -757,9 +757,9 @@
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 67,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -797,7 +797,7 @@
                   "Tidiane Admin"
                 ],
                 "pwdlastset": [
-                  "2026-11-29T20:00:23.421Z"
+                  "2026-11-29T20:27:58.431Z"
                 ],
                 "accountexpires": [
                   "9223372036854775807"
@@ -812,7 +812,7 @@
                   "Admin"
                 ],
                 "objectguid": [
-                  "8ca5fe49-fae8-459c-9f85-3423c59e545e"
+                  "bbb4e313-3b19-42fe-8652-da812aa7460c"
                 ],
                 "memberof": [
                   "CN=Domain Users,CN=Users,DC=boreal,DC=local",
@@ -820,9 +820,9 @@
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 69,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -840,13 +840,13 @@
                   "Postes"
                 ],
                 "objectguid": [
-                  "94a60ae1-02e8-4234-a785-40bbbd9e47c6"
+                  "c3b4efab-3319-4666-be52-cde932a752a4"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 59,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -870,20 +870,20 @@
                   "4096"
                 ],
                 "userpassword": [
-                  "a270bb22e6cd2234"
+                  "6444ff7b99db504c"
                 ],
                 "serviceprincipalname": [
                   "HOST/WS1",
                   "HOST/WS1.boreal.local"
                 ],
                 "objectguid": [
-                  "0ca2f632-72e0-43bf-978c-acd0c5a092f5"
+                  "33bc5bc0-bb1c-4b15-9650-b51a22a07daf"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 82,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 2
               }
             },
@@ -907,20 +907,20 @@
                   "4096"
                 ],
                 "userpassword": [
-                  "f56e5adfa628c493"
+                  "814b0507f42cb551"
                 ],
                 "serviceprincipalname": [
                   "HOST/WS2",
                   "HOST/WS2.boreal.local"
                 ],
                 "objectguid": [
-                  "0ba2f49f-73e0-4552-9a8c-b189c2a08e3c"
+                  "36bc6079-b81c-465c-9550-b38723a07f42"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 83,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 2
               }
             },
@@ -938,13 +938,13 @@
                   "Serveurs"
                 ],
                 "objectguid": [
-                  "91a60628-05e8-46ed-a885-424ebc9e4633"
+                  "c4b4f13e-3219-44d3-bb52-c93035a7575d"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 60,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -968,23 +968,23 @@
                   "4096"
                 ],
                 "userpassword": [
-                  "ce4365d8086aceba"
+                  "32f8c03ff032c37e"
                 ],
                 "serviceprincipalname": [
                   "HOST/FS1",
                   "HOST/FS1.boreal.local"
                 ],
                 "objectguid": [
-                  "0da2f7c5-71e0-422c-988c-ae63c4a09162"
+                  "34bc5d53-ba1c-4982-9750-b6ad21a07c1c"
                 ],
                 "ipaddress": [
                   "10.30.10.20"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 84,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 3
               }
             },
@@ -1002,13 +1002,13 @@
                   "Groupes"
                 ],
                 "objectguid": [
-                  "92a607bb-04e8-455a-a985-43e1bb9e44a0"
+                  "c5b4f2d1-3119-4340-bc52-cac334a755ca"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 61,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 1
               }
             },
@@ -1035,16 +1035,16 @@
                   "S-1-5-21-3161917295-3139274308-2740240993-1004"
                 ],
                 "objectguid": [
-                  "97a60f9a-ffe8-4d7b-aa85-4574c29e4fa5"
+                  "c6b4f464-3819-4e45-8152-d2a22fa74deb"
                 ],
                 "member": [
                   "CN=Awa Compta,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 71,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 2
               }
             },
@@ -1071,16 +1071,16 @@
                   "S-1-5-21-3161917295-3139274308-2740240993-1005"
                 ],
                 "objectguid": [
-                  "98a6112d-fee8-4be8-ab85-4707c19e4e12"
+                  "c7b4f5f7-3719-4cb2-8252-d4352ea74c58"
                 ],
                 "member": [
                   "CN=Rene Ressources,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 72,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 2
               }
             },
@@ -1107,16 +1107,16 @@
                   "S-1-5-21-3161917295-3139274308-2740240993-1006"
                 ],
                 "objectguid": [
-                  "95a60c74-01e8-40a1-ac85-489ac09e4c7f"
+                  "c8b4f78a-3619-4b1f-bf52-cf7c31a75111"
                 ],
                 "member": [
                   "CN=Tidiane Admin,OU=Utilisateurs,OU=Boreal,DC=boreal,DC=local"
                 ]
               },
               "replMeta": {
-                "originatingInvocationId": "invocation-1795982423250-g",
+                "originatingInvocationId": "invocation-1795984077992-g",
                 "originatingUsn": 73,
-                "timestamp": 1795982423,
+                "timestamp": 1795984078,
                 "version": 2
               }
             }
@@ -1246,7 +1246,7 @@
           },
           "highWatermark": [
             [
-              "invocation-1795982423372-h",
+              "invocation-1795984078380-h",
               3
             ]
           ]
@@ -1460,8 +1460,8 @@
       ],
       "windowsCertificates": {
         "ldapIdentity": {
-          "certificate": "-----BEGIN CERTIFICATE-----\nMIIC0DCCAbigAwIBAgIBATANBgkqhkiG9w0BAQsFADAbMRkwFwYDVQQDDBBkYzEu\nYm9yZWFsLmxvY2FsMB4XDTI2MTEyOTIwMDAyMloXDTI3MTEyOTIwMDAyM1owGzEZ\nMBcGA1UEAwwQZGMxLmJvcmVhbC5sb2NhbDCCASIwDQYJKoZIhvcNAQEBBQADggEP\nADCCAQoCggEBALR/P83PX8NRtJ/vnxRFPXso/R6kXgGuZUnqTN1eyKa1ajy71Tgt\nUmDNkkh9c1lOcGf3F4rFAruFiyvL6PqyL4ASnbnL/f0oHVIaFzyXfk+KbKqbEXW4\nkg3ykwnKRYoazRKUtmpXbmm2aLFvpfRNW3QBfXxSbFRGybxnvsCclKHBn5eshtcp\nUQ7FBnL9uHVVBhUKoCjG5Dh4Y3tZ0J2QqyjvL4ZV1oXdiSFB2IyTGOrqLf4BQyh1\nrb1s+q6P+WBFXY/8Ftru7Jr6mOtyxKagWk9hMasR/59iBYUlYUcuaUseLaPU3oE2\nhgSeBUIoRtA5xRN3sf+U5gRcAcAXcaSZ7Q8CAwEAAaMfMB0wGwYDVR0RBBQwEoIQ\nZGMxLmJvcmVhbC5sb2NhbDANBgkqhkiG9w0BAQsFAAOCAQEACEKG2ZofZeAG+cln\nZV88gBKR0Y6DTq3VgqPqyBK0luYUOGibVoQJ0zG3Ke/ef2FUaD7xx6etUP4Ru9Z0\nx8UM93YWXNjQL03hdZlKBYbRny1TLK4yQDInHKlPeUkrjhoMbAsiCQJvMqmE8+hW\n4kEplB4CbTIvafuEPZzdXMS/4brXMDfSpe7XOgoiy4Tz5liv/UmJVTt60v92mhov\ndOl5yF/oxpFJzU8h/czgI583ejKbFg9TsL5fvIlVDRbcmwahuLauI/L1RF3Z+Xq5\ngpJMmWbYdP2YevMpWKkXyXqtcfvLd6P7z4L2IstXX/FKYmPe4e5xcCvk8rLG0v7t\nmOcYhA==\n-----END CERTIFICATE-----\n",
-          "privateKey": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC0fz/Nz1/DUbSf\n758URT17KP0epF4BrmVJ6kzdXsimtWo8u9U4LVJgzZJIfXNZTnBn9xeKxQK7hYsr\ny+j6si+AEp25y/39KB1SGhc8l35PimyqmxF1uJIN8pMJykWKGs0SlLZqV25ptmix\nb6X0TVt0AX18UmxURsm8Z77AnJShwZ+XrIbXKVEOxQZy/bh1VQYVCqAoxuQ4eGN7\nWdCdkKso7y+GVdaF3YkhQdiMkxjq6i3+AUModa29bPquj/lgRV2P/Bba7uya+pjr\ncsSmoFpPYTGrEf+fYgWFJWFHLmlLHi2j1N6BNoYEngVCKEbQOcUTd7H/lOYEXAHA\nF3Gkme0PAgMBAAECggEAFP07KS61PxxQOcz+nbfTh2/jx11rxRxHkQna+F8eTCyK\ndxeMmuTCUJl3KlDUSg1SCvTz2uJACBhmb6hdplF0Lpt7lfB/z6GLj1GTZCtlt9As\nBMbVh+/3pAGSUbAg2Ad303JRqBoUr9xTXlbSYI9iVCIcOonHKSG2Md+KkhFjQ0/z\npj7IYGEQNEoDz3YX9jpuLMEJnXxMngXHRYUKIe7+ydKpFeAl9AUvzQ3E+e45VWlw\nbFesgDR52ZtKa2c3ZhTJ9DOi1HRajFUsXszDySCgCuFRIHhTm2q05Ej/eoqA/Jk2\nCRrNStHof6WA09N0BsHhKJ1Zq0n8pd5bvzw3C7eHSQKBgQDmiqYwCqgjs6inEKX2\ntZRKYYezhSFcRA1MtRPh/QUVkx/KSWDZbqem9/HqjvsMXBe/GBIWM2+LSSJpssA6\naB3rAkduOggtP99sQLMmjQ7shRQp3IKUV3NMhAcQyItAkpVJrz7vX19gMsz29Pno\n/KtCLx63KodU4RgkI5L3FJvl9QKBgQDIbdqu1iFsDydAu5ktvAttSu8tUZXw810a\n5W9/Ei4+QPF10HLtszzgX3nZx1ZNRGQf5ggjqAiEidGRu6FuGtkCqTJ9shgPPyrf\nI5J8E05oiHMfdl4atC/hLhFBXEYgdDQEbXyPLJ3UgoHdctPgUmakIYAasGH79pad\nOvgod6cgcwKBgQCs5mky+JsXg4NGII9H0vCvRCwg8ASQDR2oXNnXkApDHv8lmBjB\nmWK1L5lIYAlaQKsyjxvpeJP8c1IS0ZOnejSN7zyhJ3bAcPngVznE/N+ndTslFhL8\nrAV16kLeTHlbaVP7WioqHm4KWK8tu5a+LNlIHsy7dHLgrpyLZf6vvc4aDQKBgQCc\ne2A0Box7kG0mFhFm6pzFTK7l4/+76lVzrVPakvg1tICQahmAyeKqjwBUblRL6Sx+\n1xrds9BKoktTi3livGVXtX/tMQGlzbyMEHrKkkwyQu4Wz1RzZuDG3y+rpv49UlxW\nZKDOK5hiFS6NFZykU9E9LcaVj8ZAcOpwgVzEQ37hTwKBgGvbV5ONlZfIsUqlvkcy\nDZMXlffKFzg3ghTYD0To0sk00Y3s36i6f3sj3G8/s5N+AJ5i96mv6dbQ9RKepmHz\nB6sXDfDPND2Z4Ao/B6n9kS0TF74uMWLU9tj6yKcW/5nF5a81CpWokZ3g/3JN4+jH\n5gEBpHnDrjWh9IwB5Fn5qLUV\n-----END PRIVATE KEY-----\n"
+          "certificate": "-----BEGIN CERTIFICATE-----\nMIIC0DCCAbigAwIBAgIBATANBgkqhkiG9w0BAQsFADAbMRkwFwYDVQQDDBBkYzEu\nYm9yZWFsLmxvY2FsMB4XDTI2MTEyOTIwMjc1N1oXDTI3MTEyOTIwMjc1OFowGzEZ\nMBcGA1UEAwwQZGMxLmJvcmVhbC5sb2NhbDCCASIwDQYJKoZIhvcNAQEBBQADggEP\nADCCAQoCggEBALfxzGY5TGPs/zIt5BcGPwik94W7/YWniQQmm5pXuSBGZcHLZcpW\nITVyKcF6JVI0dzP4424J85H10yCmYc1TFHIzCO2+ZxJXnBv90qTyYSYDkWKzQOZ2\nKQqfxDkU2qnCBvQXnTllSiTvAmDthhl1ld/7uHJnhHiJLWb5Ac3uPEXpb2avcqWK\n/Ce3RQriyAOTzArBg1F+p9uJ8azR1nA17L7lAUgq0HYl9TRZ51V9wzSeAazxSRPD\nGm8Rb8jUokdlqFIDb+qkGTkhxI9tO0CAiFqYuZ06bV2tXfOAx7QA9p/DNhDA/Mp7\nZDW/jNl5ppekWPmE1cd9fd21VCRjlMXxrlMCAwEAAaMfMB0wGwYDVR0RBBQwEoIQ\nZGMxLmJvcmVhbC5sb2NhbDANBgkqhkiG9w0BAQsFAAOCAQEAeMfAbhK2juTyZmPD\nPj5EdaxS9jLtdpKXMllYbbUx5QIJrT778odemVo0l+EZByv1Y1iv8kdN8aDQtq5T\nKUqFwMKBR472EWlzdZUk9J6zJF4LXn2+8SdeR1rU833oTNKWL6biCuBNMQSAj5Qy\nvA4W7antptUlvRAFMVla5wuDCsL+T5E7HpxhlQHSWQpk2VFIGHWGN9/fFW3keGAk\nKGGjaepjyCcnbCO5w7oOZ0dAHRP7xoGrcIFIKCI1dds4Nsl0Nk96DRr8KJ/IppvO\nIdykoLzjlPGC1gaKlQAnav9QqT1KCBfoRe46JFGQtbGYoxMO7M5MoPGV5jIFQ+wV\npV5e9A==\n-----END CERTIFICATE-----\n",
+          "privateKey": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC38cxmOUxj7P8y\nLeQXBj8IpPeFu/2Fp4kEJpuaV7kgRmXBy2XKViE1cinBeiVSNHcz+ONuCfOR9dMg\npmHNUxRyMwjtvmcSV5wb/dKk8mEmA5Fis0DmdikKn8Q5FNqpwgb0F505ZUok7wJg\n7YYZdZXf+7hyZ4R4iS1m+QHN7jxF6W9mr3Klivwnt0UK4sgDk8wKwYNRfqfbifGs\n0dZwNey+5QFIKtB2JfU0WedVfcM0ngGs8UkTwxpvEW/I1KJHZahSA2/qpBk5IcSP\nbTtAgIhamLmdOm1drV3zgMe0APafwzYQwPzKe2Q1v4zZeaaXpFj5hNXHfX3dtVQk\nY5TF8a5TAgMBAAECggEAVHF2ij8nqH/2L40NttwxN8CzuPsySZc9uWAX8uTuobhv\nomXDlv2vRR/ht2Zhl7lqN7u8fJmo7YrSn5yCLYZETqDLKolMPAloKxl9CCgVHSRq\nK8tqseHwuWXa6PF/6IqgMpJcpSqwvP/UMbcY5rsqUKb4Z9zJ3aPr6efKQkVp+hWG\ne2SOQ1Rvhaen3px+eupjWa5A856vcXH6mX6bt8GYiLAKCJpLJaiJNIlW5j2J+vP3\ntd18vyBJUpUSh7p9c3qkh0AhFRPrnXQzlXXrNUGmR8gDiraYst2SXX+8YNnuw5yV\nwERi1IQnpFXk3X4fb6Nvx0pkfTcQGrp8SOcWLemNcQKBgQDlJxH9rlPlqydEE0Eq\ncrZFnPwtClOgslIhEzNdeQPJfcr4rGFo1MC+ADK3zW7XTHp8egeVkMuQZehlKRDp\n4iEDqoboSFzKL6pQDe3/LPxnPfSt6kR3SqsCjM3gohUCF5irfVtr/R4ha3oZuGsG\n0DDXKY1i5TiWwVEFPzZL3s6jTQKBgQDNfs+GxHHk9rlPat+RfPsmps0XgAclLe/Y\niO5lK7Os5HxJ6u8itVwr+tULjysEItV4fOnZY197CR93zdLBCnoYpidIz4VD09hH\nLE9KI9iTdboW8RMrPiFWDGauOaw+V6L/0lya2iLnvYMG9/wMushP6OV2dgFUn2ys\nH9fHGVeIHwKBgAtNAfYgwsJwzl7tFCmjvplwRH90Iuup36MB72aMsUMekQPyfFtP\nIrI8EERAPVcgzmmVGwqlOWTFodBbVhoyrK4hmsWZy/msoBmSlkofTdNJmud4xieb\n5xMZHo4VcDPKNh0+8WNB+FptknfyQFT1r3Ls+awG4eONZRF9LJBRTJ+BAoGABnTE\nelxzo5joy4j1CzIdBeLZsLJSByYBUhFDRCRyWa04Bm5+It4Fzk/sH5fY5yFdCZML\nGcxYdJodxfrOc0gr+9hEhbIXYsEmG15WA2NK658YQJ5EVuh1zalIFJM1SSQht93Z\nEPhnflZi5nYmEhRQNMqBYw5kDk+P73x0oAm4yUsCgYEAnCQhcNdzV64cmkCflA2+\n9TMC+LAaxPOIL9bLu6xfKJq/DQYS6ZgC/v1S5ty3K/pLys50BNJ5oQPq8h5IRMAU\nvB6kw2v1DVFyyVEw3loI+me7zRaYL7H74fluum/swE6EF1uU/60R5t3S//6a3oK+\nGTZZAx1FdobSTH7uFiv5zU0=\n-----END PRIVATE KEY-----\n"
         }
       },
       "windowsDnsServers": [
@@ -1479,7 +1479,7 @@
       }
     },
     {
-      "id": "1795982423188-5",
+      "id": "1795984077930-5",
       "type": "windows-server",
       "name": "FS1",
       "x": 180,
@@ -1560,7 +1560,7 @@
           "dnsName": "boreal.local",
           "netbiosName": "BOREAL",
           "dcAddress": "10.30.10.10",
-          "machineSecret": "ce4365d8086aceba"
+          "machineSecret": "32f8c03ff032c37e"
         }
       },
       "windowsDnsServers": [
@@ -1578,7 +1578,7 @@
       }
     },
     {
-      "id": "1795982423193-6",
+      "id": "1795984077935-6",
       "type": "windows-pc",
       "name": "WS1",
       "x": 300,
@@ -1616,12 +1616,12 @@
             "domainName": "boreal.local",
             "serverIdentifier": "10.30.10.10",
             "serverMac": "02:00:00:00:00:34",
-            "leaseStart": 1795982423440,
+            "leaseStart": 1795984078452,
             "leaseDuration": 691200,
             "renewalTime": 345600,
             "rebindingTime": 604800,
-            "expiration": 1796673623440,
-            "xid": 1241860351,
+            "expiration": 1796675278452,
+            "xid": 3180658658,
             "nextServer": null,
             "bootfileName": null,
             "netbiosServers": [],
@@ -1654,7 +1654,7 @@
           "dnsName": "boreal.local",
           "netbiosName": "BOREAL",
           "dcAddress": "10.30.10.10",
-          "machineSecret": "a270bb22e6cd2234"
+          "machineSecret": "6444ff7b99db504c"
         }
       },
       "registry": {
@@ -1672,7 +1672,7 @@
       }
     },
     {
-      "id": "1795982423203-7",
+      "id": "1795984077945-7",
       "type": "windows-server",
       "name": "DC2",
       "x": 500,
@@ -1714,22 +1714,22 @@
           "sourceDcAddress": "10.30.10.10",
           "safeModeAdminPassword": "DSRM@Bor3al!",
           "installDns": true,
-          "invocationId": "invocation-1795982423372-h",
-          "promotedAt": 1795982423387
+          "invocationId": "invocation-1795984078380-h",
+          "promotedAt": 1795984078395
         },
         "replication": {
           "log": [
             {
-              "timestamp": 1795982423,
+              "timestamp": 1795984078,
               "partnerAddress": "10.30.10.10",
               "applied": 49,
               "ok": true,
               "siteRelation": "inter-site",
               "direction": "inbound",
-              "remoteInvocationId": "invocation-1795982423250-g"
+              "remoteInvocationId": "invocation-1795984077992-g"
             },
             {
-              "timestamp": 1795982423,
+              "timestamp": 1795984078,
               "partnerAddress": "10.30.10.10",
               "applied": 1,
               "ok": true,
@@ -1737,13 +1737,13 @@
               "direction": "outbound"
             },
             {
-              "timestamp": 1795982423,
+              "timestamp": 1795984078,
               "partnerAddress": "10.30.10.10",
               "applied": 13,
               "ok": true,
               "siteRelation": "inter-site",
               "direction": "inbound",
-              "remoteInvocationId": "invocation-1795982423250-g"
+              "remoteInvocationId": "invocation-1795984077992-g"
             }
           ],
           "stats": {
@@ -1783,12 +1783,12 @@
           },
           "highWatermark": [
             [
-              "invocation-1795982423250-g",
+              "invocation-1795984077992-g",
               74
             ]
           ]
         },
-        "baselineDeviceId": "1795982423181-4"
+        "baselineDeviceId": "1795984077923-4"
       },
       "files": [
         {
@@ -1823,7 +1823,7 @@
       }
     },
     {
-      "id": "1795982423208-8",
+      "id": "1795984077951-8",
       "type": "windows-pc",
       "name": "WS2",
       "x": 620,
@@ -1861,12 +1861,12 @@
             "domainName": "boreal.local",
             "serverIdentifier": "10.30.10.10",
             "serverMac": "02:00:00:00:00:02",
-            "leaseStart": 1795982423446,
+            "leaseStart": 1795984078464,
             "leaseDuration": 691200,
             "renewalTime": 345600,
             "rebindingTime": 604800,
-            "expiration": 1796673623446,
-            "xid": 4124261375,
+            "expiration": 1796675278464,
+            "xid": 4087153628,
             "nextServer": null,
             "bootfileName": null,
             "netbiosServers": [],
@@ -1899,7 +1899,7 @@
           "dnsName": "boreal.local",
           "netbiosName": "BOREAL",
           "dcAddress": "10.30.10.10",
-          "machineSecret": "f56e5adfa628c493"
+          "machineSecret": "814b0507f42cb551"
         }
       },
       "registry": {
@@ -1919,51 +1919,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1795982423029-1",
+      "sourceDeviceId": "1795984077816-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1795982423107-2",
+      "targetDeviceId": "1795984077870-2",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795982423029-1",
+      "sourceDeviceId": "1795984077816-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1795982423142-3",
+      "targetDeviceId": "1795984077899-3",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795982423181-4",
+      "sourceDeviceId": "1795984077923-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795982423107-2",
+      "targetDeviceId": "1795984077870-2",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795982423188-5",
+      "sourceDeviceId": "1795984077930-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795982423107-2",
+      "targetDeviceId": "1795984077870-2",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795982423193-6",
+      "sourceDeviceId": "1795984077935-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795982423107-2",
+      "targetDeviceId": "1795984077870-2",
       "targetInterfaceId": "eth3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795982423203-7",
+      "sourceDeviceId": "1795984077945-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795982423142-3",
+      "targetDeviceId": "1795984077899-3",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1795982423208-8",
+      "sourceDeviceId": "1795984077951-8",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1795982423142-3",
+      "targetDeviceId": "1795984077899-3",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     }

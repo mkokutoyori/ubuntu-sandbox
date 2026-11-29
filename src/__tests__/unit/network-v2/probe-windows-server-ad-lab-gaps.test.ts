@@ -48,6 +48,7 @@ import { resetForestRegistry } from '@/network/devices/windows/server/ad/forest/
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { exportTopology, importTopology } from '@/store/topologySerializer';
 import { useNetworkStore } from '@/store/networkStore';
+import { replicationPartners } from '@/network/devices/windows/server/ad/replication/ReplicationTopology';
 
 let clock: VirtualTimeScheduler;
 
@@ -367,5 +368,77 @@ describe('what the tutorial of the lab needed', () => {
     expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).toContain('Resolve-DnsName: ws1.lab.local');
     clock.advance(16 * 60_000);
     expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).toContain('192.168.60.50');
+  });
+
+  it('runas /user:DOMAIN\\account from a member finds the account on the domain through the machine account, and refuses an unknown one', async () => {
+    const { ps1, psClient } = await twoSites();
+    await run(ps1, `New-ADUser -Name Awa -SamAccountName awa -AccountPassword ${SAFE} -Enabled $true`);
+    await run(psClient, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10');
+    await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
+    expect(await run(psClient, 'runas /user:LAB\\awa "whoami"')).not.toContain('RUNAS ERROR');
+    expect(await run(psClient, 'runas /user:LAB\\ghost "whoami"')).toContain('is not recognized');
+  });
+
+  it('a host record removed on one DC disappears from the other with the directory', async () => {
+    const { ps1, ps2, psClient } = await twoSites();
+    await run(ps2, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 127.0.0.1');
+    await run(psClient, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10');
+    await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
+    clock.advance(16 * 60_000);
+    expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).toContain('192.168.60.50');
+    await run(ps1, 'Remove-DnsServerResourceRecord -ZoneName lab.local -Name ws1 -RRType A -Force');
+    clock.advance(16 * 60_000);
+    expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).not.toContain('192.168.60.50');
+  });
+});
+
+describe('replication partners are drawn like the KCC does', () => {
+  const dc = (name: string, site: string, last: number) => ({ name, address: `10.0.0.${last}`, site });
+  const links = [{ sites: ['S1', 'S2'], minutes: 30 }];
+
+  it('a site of four controllers is a ring: each one has its two neighbours, not the controller across', () => {
+    const all = [dc('DC1', 'S1', 1), dc('DC2', 'S1', 2), dc('DC3', 'S1', 3), dc('DC4', 'S1', 4)];
+    expect(replicationPartners(all[0], all, []).map((p) => p.dc.name).sort()).toEqual(['DC2', 'DC4']);
+    expect(replicationPartners(all[2], all, []).map((p) => p.dc.name).sort()).toEqual(['DC2', 'DC4']);
+  });
+
+  it('only the bridgehead of a site talks to the other site, at the shortest link interval', () => {
+    const all = [dc('DC1', 'S1', 1), dc('DC2', 'S1', 2), dc('DC3', 'S2', 3), dc('DC4', 'S2', 4)];
+    const first = replicationPartners(all[0], all, links);
+    expect(first.map((p) => `${p.dc.name}:${p.sameSite}:${p.minutes}`).sort()).toEqual(['DC2:true:0', 'DC3:false:30']);
+    expect(replicationPartners(all[1], all, links).map((p) => p.dc.name)).toEqual(['DC1']);
+    expect(replicationPartners(all[3], all, links).map((p) => p.dc.name)).toEqual(['DC3']);
+  });
+
+  it('two sites with no link between them do not replicate, one with only the default link falls back to 180 minutes', () => {
+    const all = [dc('DC1', 'S1', 1), dc('DC2', 'S2', 2)];
+    expect(replicationPartners(all[0], all, [{ sites: ['S1', 'S3'], minutes: 15 }])).toEqual([]);
+    expect(replicationPartners(all[0], all, [])[0].minutes).toBe(180);
+  });
+});
+
+describe('a change travels the ring through relays', () => {
+  it('reaches the controller that is not a neighbour of the one that changed, one notification delay later', async () => {
+    const sw = new GenericSwitch('switch-generic', 'SW9');
+    const servers = [1, 2, 3, 4].map((n) => new WindowsServer(`DC${n}`));
+    servers.forEach((server, index) => {
+      new Cable(`ring${index}`).connect(server.getPorts()[0], sw.getPorts()[index]);
+      server.getPorts()[0].configureIP(new IPAddress(`192.168.90.${10 + index}`), new SubnetMask('255.255.255.0'));
+      server.setCurrentUser('Administrator');
+    });
+    const shells = servers.map(shellOf);
+    await run(shells[0], 'Install-WindowsFeature AD-Domain-Services');
+    await run(shells[0], `Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword ${SAFE}`);
+    for (const index of [1, 2, 3]) {
+      await run(shells[index], 'Install-WindowsFeature AD-Domain-Services');
+      await run(shells[index], `Install-ADDSDomainController -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.90.10 -InstallDns:$true -SafeModeAdministratorPassword ${SAFE}`);
+    }
+    clock.advance(3_600_000);
+    await run(shells[0], `New-ADUser -Name Zed -SamAccountName zed -AccountPassword ${SAFE} -Enabled $true`);
+    const has = async (index: number): Promise<boolean> => (await run(shells[index], 'Get-ADUser -Filter "SamAccountName -eq \'zed\'"')).includes('zed');
+    clock.advance(16_000);
+    expect([await has(1), await has(3), await has(2)]).toEqual([true, true, false]);
+    clock.advance(16_000);
+    expect(await has(2)).toBe(true);
   });
 });
