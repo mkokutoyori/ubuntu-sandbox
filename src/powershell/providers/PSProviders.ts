@@ -218,6 +218,9 @@ export interface ISmbProvider {
   newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[] }):
     { ok: boolean; message: string };
   removeShare(name: string): { ok: boolean; message: string };
+  listShareAccess?(name: string): Array<{ account: string; access: 'Full' | 'Change' | 'Read' }> | null;
+  grantShareAccess?(name: string, account: string, access: 'Full' | 'Change' | 'Read'): { ok: boolean; message: string };
+  revokeShareAccess?(name: string, account: string): { ok: boolean; message: string };
   listSessions(): SmbSessionInfo[];
   /** Mapped network drives — the very table `net use` shows, per `New-PSDrive -Persist`. */
   listMappings?(): Array<{ local: string; remote: string; status: string; user: string }>;

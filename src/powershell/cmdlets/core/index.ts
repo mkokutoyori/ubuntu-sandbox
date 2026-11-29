@@ -141,6 +141,7 @@ import {
 } from './ServerManagerCmdlets';
 import {
   GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
+  GetSmbShareAccessCmdlet, GrantSmbShareAccessCmdlet, RevokeSmbShareAccessCmdlet,
   GetSmbMappingCmdlet, NewSmbMappingCmdlet, RemoveSmbMappingCmdlet,
 } from './SmbCmdlets';
 import {
@@ -601,6 +602,9 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new RemoveSmbMappingCmdlet());
   registry.register(new RemoveSmbShareCmdlet());
   registry.register(new GetSmbSessionCmdlet());
+  registry.register(new GetSmbShareAccessCmdlet());
+  registry.register(new GrantSmbShareAccessCmdlet());
+  registry.register(new RevokeSmbShareAccessCmdlet());
 
   // ── Client-side PKI (Get-Certificate enrollment, self-signed certs) ──────
   registry.register(new GetCertificateCmdlet());

@@ -481,6 +481,16 @@ class WindowsSmbAdapter implements ISmbProvider {
   removeShare(name: string) {
     return this.pc.smbShares.remove(name);
   }
+  listShareAccess(name: string) {
+    const share = this.pc.smbShares.get(name);
+    return share ? [...share.permissions.entries()].map(([account, access]) => ({ account, access })) : null;
+  }
+  grantShareAccess(name: string, account: string, access: 'Full' | 'Change' | 'Read') {
+    return this.pc.smbShares.grant(name, account, access);
+  }
+  revokeShareAccess(name: string, account: string) {
+    return this.pc.smbShares.revoke(name, account);
+  }
   listSessions(): SmbSessionInfo[] {
     return this.pc.smbSessions.list().map(s => this.pc.smbSessions.toView(s));
   }
