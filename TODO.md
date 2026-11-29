@@ -4061,6 +4061,10 @@ portent un condense propre : RIP l'ecrit comme un mot de passe, OSPF place les o
 et les LSA de type 6 ne sont pas encodes. Pour chaque protocole restant : l'encodeur a cote du moteur (comme `ospf/OspfWire.ts`), le port de l'imprimeur (`print-eigrp.c`,
 `print-cdp.c`, `print-lldp.c`, `print-bgp.c`), puis un laboratoire dans l'oracle.
 
+### [bfd] deux stores pour les temporisateurs BFD d'interface
+
+`bfd interval <tx> min_rx <rx> multiplier <n>` est declare sur le socle (`CiscoBfdCommands.ts`, qui range les temporisateurs dans `BfdAgent.setInterfaceTimers` et que les sessions lisent) ET sur le trie herite (`CiscoOspfCommands.ts`, `configIfTrie.registerGreedy('bfd', ...)`, qui range `bfdInterval` / `bfdMinRx` / `bfdMultiplier` dans `pendingIfConfig`). Seul le premier est evalue ; le second ne sert plus qu'a `show running-config` (`CiscoShowCommands.ts`), qui releve donc le store que l'agent n'applique pas, et la ligne `bfd interval` tapee via le socle n'y figure pas. Mesure : deux ecritures du meme fait (regle 2). A fermer : faire lire la vue de configuration par `BfdAgent` et supprimer les trois champs de `OspfInterfaceSettings`.
+
 ### [tcpdump-printers] les imprimeurs de tcpdump 4.99.4 qui manquent (demande : tous les porter)
 
 tcpdump 4.99.4 porte 157 imprimeurs `print-*.c` (liste lue dans son `Makefile.in`). Sont ecrits ici : arp, bfd, bgp, bootp, cdp, domain, dtp, eigrp, ether, ftp, hsrp, http, icmp, icmp6, igmp, ip, ip6, llc, lldp, ntp, ospf, pim, rip, rtsp, smtp, ssh (banniere), stp, tcp, udld, udp, vrrp, vtp (et leurs sous-imprimeurs : options IPv4, options TCP, BPDU, etc.). Les 125 autres, dans l'ordre ou on les prend (les premiers ont deja un moteur dans le simulateur, donc des octets a mettre sur le fil, puis l'imprimeur ; les derniers n'ont aucun sous-systeme et demandent d'abord le protocole) :
