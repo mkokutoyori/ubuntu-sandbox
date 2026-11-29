@@ -2360,6 +2360,7 @@ export abstract class LinuxMachine extends EndHost
         getSysDescr: () => cmdUname(['-snrvm'], kernelHostname(executor.vfs), executor.identity.kernel),
         getSysObjectId: () => '1.3.6.1.4.1.8072.3.2.10',
         sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+        ipCounters: () => ({ inReceives: this.getProtocolCounters().ipInReceives, outRequests: this.getProtocolCounters().ipOutRequests }),
       }),
       bus: () => this.getBus(),
       scheduler: () => this.getScheduler(),

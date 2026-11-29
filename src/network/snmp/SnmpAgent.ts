@@ -12,6 +12,9 @@ import {
   OID_IF_NUMBER, OID_IF_INDEX_PREFIX, OID_IF_DESCR_PREFIX,
   OID_IF_TYPE_PREFIX, OID_IF_MTU_PREFIX, OID_IF_PHYS_ADDR_PREFIX,
   OID_IF_ADMIN_STATUS_PREFIX, OID_IF_OPER_STATUS_PREFIX, OID_IF_NAME_PREFIX,
+  OID_IF_IN_OCTETS_PREFIX, OID_IF_IN_UCAST_PKTS_PREFIX, OID_IF_IN_NUCAST_PKTS_PREFIX, OID_IF_IN_DISCARDS_PREFIX,
+  OID_IF_IN_ERRORS_PREFIX, OID_IF_OUT_OCTETS_PREFIX, OID_IF_OUT_UCAST_PKTS_PREFIX, OID_IF_OUT_NUCAST_PKTS_PREFIX,
+  OID_IF_OUT_DISCARDS_PREFIX, OID_IF_OUT_ERRORS_PREFIX, OID_IP_IN_RECEIVES, OID_IP_OUT_REQUESTS,
   type SnmpVersion,
 } from './types';
 import {
@@ -43,6 +46,7 @@ export interface SnmpHost {
   evaluateAclPermit?(aclName: string, sourceIp: string, inPort: string): boolean;
   describeInterface?(port: Port): SnmpInterfaceRow;
   sourceAddressFor?(destination: IPAddress, iface?: string): IPAddress | null;
+  ipCounters?(): { readonly inReceives: number; readonly outRequests: number };
 }
 
 export interface SnmpInterfaceRow {
@@ -82,7 +86,37 @@ const INTERFACE_COLUMNS: readonly InterfaceColumn[] = [
     prefix: OID_IF_NAME_PREFIX,
     value: (entry) => (entry.row.name === undefined ? null : v('octet-string', entry.row.name)),
   },
+  { prefix: OID_IF_IN_OCTETS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().bytesIn) },
+  { prefix: OID_IF_IN_UCAST_PKTS_PREFIX, value: (entry) => v('counter32', unicastIn(entry.port)) },
+  { prefix: OID_IF_IN_NUCAST_PKTS_PREFIX, value: (entry) => v('counter32', nonUnicastIn(entry.port)) },
+  { prefix: OID_IF_IN_DISCARDS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().dropsIn) },
+  { prefix: OID_IF_IN_ERRORS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().errorsIn) },
+  { prefix: OID_IF_OUT_OCTETS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().bytesOut) },
+  { prefix: OID_IF_OUT_UCAST_PKTS_PREFIX, value: (entry) => v('counter32', unicastOut(entry.port)) },
+  { prefix: OID_IF_OUT_NUCAST_PKTS_PREFIX, value: (entry) => v('counter32', nonUnicastOut(entry.port)) },
+  { prefix: OID_IF_OUT_DISCARDS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().dropsOut) },
+  { prefix: OID_IF_OUT_ERRORS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().errorsOut) },
 ];
+
+function unicastIn(port: Port): number {
+  const counters = port.getCounters();
+  return Math.max(0, counters.framesIn - counters.broadcastIn - counters.multicastIn);
+}
+
+function nonUnicastIn(port: Port): number {
+  const counters = port.getCounters();
+  return counters.broadcastIn + counters.multicastIn;
+}
+
+function unicastOut(port: Port): number {
+  const counters = port.getCounters();
+  return Math.max(0, counters.framesOut - counters.broadcastOut - counters.multicastOut);
+}
+
+function nonUnicastOut(port: Port): number {
+  const counters = port.getCounters();
+  return counters.broadcastOut + counters.multicastOut;
+}
 
 interface SnmpAnswer {
   readonly errorStatus: SnmpErrorStatus;
@@ -527,6 +561,11 @@ export class SnmpAgent {
     m.set(OID_SYS_LOCATION, () => v('octet-string', this.config.location));
     m.set(OID_SYS_SERVICES, () => v('integer', this.config.services));
     m.set(OID_IF_NUMBER, () => v('integer', this.host.getPorts().length));
+    const ip = this.host.ipCounters;
+    if (ip !== undefined) {
+      m.set(OID_IP_IN_RECEIVES, () => v('counter32', ip.call(this.host).inReceives));
+      m.set(OID_IP_OUT_REQUESTS, () => v('counter32', ip.call(this.host).outRequests));
+    }
     return m;
   }
 

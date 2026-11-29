@@ -3,6 +3,8 @@ import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
 import { runSnmpbulkget, runSnmpbulkwalk } from '@/network/snmp/netsnmp/Snmpbulk';
 import { runSnmpset } from '@/network/snmp/netsnmp/Snmpset';
+import { runSnmpstatus } from '@/network/snmp/netsnmp/Snmpstatus';
+import { runSnmptable } from '@/network/snmp/netsnmp/Snmptable';
 import type { NetSnmpHost } from '@/network/snmp/netsnmp/NetSnmpClient';
 import type { NetSnmpOutcome } from '@/network/snmp/netsnmp/NetSnmpArguments';
 import { linuxNetSnmpHost } from './NetSnmpHost';
@@ -46,3 +48,5 @@ function clientCommand(name: string, usage: string, help: string, run: Runner): 
 export const snmpsetCommand = clientCommand('snmpset', '[COMMON OPTIONS] AGENT OID TYPE VALUE [OID TYPE VALUE]...', 'snmpset - communicates with a network entity using SNMP SET requests', runSnmpset);
 export const snmpbulkgetCommand = clientCommand('snmpbulkget', '[COMMON OPTIONS] AGENT OID [OID]...', 'snmpbulkget - communicates with a network entity using SNMP GETBULK requests', runSnmpbulkget);
 export const snmpbulkwalkCommand = clientCommand('snmpbulkwalk', '[COMMON OPTIONS] AGENT [OID]', 'snmpbulkwalk - retrieve a subtree of management values using SNMP GETBULK requests', runSnmpbulkwalk);
+export const snmpstatusCommand = clientCommand('snmpstatus', '[COMMON OPTIONS] AGENT', 'snmpstatus - retrieves a fixed set of management information from a network entity', runSnmpstatus);
+export const snmptableCommand = clientCommand('snmptable', '[COMMON OPTIONS] AGENT TABLE-OID', 'snmptable - retrieve an SNMP table and display it in tabular form', runSnmptable);
