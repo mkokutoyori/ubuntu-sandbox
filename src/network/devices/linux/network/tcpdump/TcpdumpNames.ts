@@ -42,6 +42,10 @@ const OUI_NAMES: ReadonlyMap<number, string> = new Map([
   [0xd0f0db, 'Ericsson'],
 ]);
 
+export function ouiName(oui: number): string {
+  return OUI_NAMES.get(oui) ?? 'Unknown';
+}
+
 const BROADCAST_MAC = 'ff:ff:ff:ff:ff:ff';
 
 function addressesOf(frame: CaptureFrame): string[] {
@@ -94,7 +98,7 @@ export class CaptureNamer implements AddressNames {
     const named = this.names.etherName(lower);
     if (named !== null) return named;
     const oui = parseInt(lower.split(':').slice(0, 3).join(''), 16);
-    return `${lower} (oui ${OUI_NAMES.get(oui) ?? 'Unknown'})`;
+    return `${lower} (oui ${ouiName(oui)})`;
   }
 }
 

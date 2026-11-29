@@ -17,8 +17,11 @@ import { ETHERTYPE_UDLD } from '@/network/udld/types';
 import { VTP_SNAP_HEADER } from '@/network/vtp/VtpWire';
 import { ETHERTYPE_VTP } from '@/network/vtp/types';
 import { ETHERTYPE_LLDP } from '@/network/lldp/types';
+import { ETHERTYPE_LACP } from '@/network/lacp/types';
 import { PVST_SNAP_HEADER, STP_LLC_HEADER } from '@/network/stp/StpWire';
 import { ETHERTYPE_STP } from '@/network/stp/types';
+import { ETHERTYPE_MPLS_UNICAST } from '@/network/mpls/MplsLabel';
+import { decodeLabelStack } from '@/network/mpls/LabelStack';
 import { decodeTci } from '@/network/layers/link/vlan/VlanTag';
 import { bogusChecksum, onesComplement, pushBytesAsWords, pushPseudoHeader } from '@/network/layers/transport/L4Checksum';
 import { computeUdpChecksum } from '@/network/layers/transport/UdpChecksum';
@@ -106,7 +109,7 @@ export function decodeEthernetBytes(bytes: Uint8Array): EthernetFrame | null {
   return frame;
 }
 
-export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld';
+export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow';
 
 export interface LinkControlFrame {
   readonly protocol: LinkControlProtocol;
@@ -137,6 +140,7 @@ export function decodeLinkControl(bytes: Uint8Array): LinkControlFrame | null {
   if (start === null) return null;
   const { etherType, at } = start;
   if (etherType === ETHERTYPE_LLDP) return { protocol: 'lldp', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_LACP) return { protocol: 'slow', etherType, payloadAt: at };
   if (etherType >= ETHERNET_II_MINIMUM_TYPE) return null;
   if (startsWith(bytes, at, STP_LLC_HEADER)) return { protocol: 'stp', etherType: ETHERTYPE_STP, payloadAt: at + STP_LLC_HEADER.length };
   const snap = SNAP_PROTOCOLS.find((candidate) => startsWith(bytes, at, candidate.header));
@@ -148,8 +152,26 @@ function decodeNetworkLayer(etherType: number, body: Uint8Array): unknown {
     if (etherType === ETHERTYPE_ARP) return decodeArp(body);
     if (etherType === ETHERTYPE_IPV4) return decodeIpv4(body);
     if (etherType === ETHERTYPE_IPV6) return decodeIpv6(body);
+    if (etherType === ETHERTYPE_MPLS_UNICAST) return decodeMpls(body);
   }
   return undecodedPayload(body.slice());
+}
+
+const MPLS_IPV4_EXPLICIT_NULL = 0;
+const MPLS_IMPLICIT_NULL = 3;
+const IPV4_FIRST_BYTES_MIN = 0x45;
+const IPV4_FIRST_BYTES_MAX = 0x4f;
+
+function decodeMpls(body: Uint8Array): unknown {
+  const decoded = decodeLabelStack(body);
+  if (decoded === null) return undecodedPayload(body.slice());
+  const inner = body.subarray(decoded.consumed);
+  const top = decoded.stack[decoded.stack.length - 1].label.value;
+  const carriesIpv4 = top === MPLS_IPV4_EXPLICIT_NULL || top === MPLS_IMPLICIT_NULL
+    || (inner.length > 0 && inner[0] >= IPV4_FIRST_BYTES_MIN && inner[0] <= IPV4_FIRST_BYTES_MAX);
+  const payload = carriesIpv4 ? decodeIpv4(inner) : undecodedPayload(body.slice());
+  if (isUndecodedPayload(payload)) return undecodedPayload(body.slice());
+  return { type: 'mpls', stack: decoded.stack, payload };
 }
 
 function decodeArp(body: Uint8Array): ARPPacket | ReturnType<typeof undecodedPayload> {

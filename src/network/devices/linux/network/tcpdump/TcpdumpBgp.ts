@@ -204,7 +204,7 @@ function asText(value: number): string {
   return String(value);
 }
 
-function routeDistinguisher(bytes: readonly number[], at: number): string {
+export function routeDistinguisher(bytes: readonly number[], at: number): string {
   switch (u16(bytes, at)) {
     case 0:
       return `${u16(bytes, at + 2)}:${u32(bytes, at + 4)} (= ${u8(bytes, at + 4)}.${u8(bytes, at + 5)}.${u8(bytes, at + 6)}.${u8(bytes, at + 7)})`;

@@ -2,6 +2,7 @@ import type { NetworkPdu } from '@/network/core/NetworkPdu';
 export const UDP_PORT_VXLAN = 4789;
 export const VXLAN_VNI_MAX = 0xffffff;
 export const VXLAN_FLAG_I = 0x08;
+export const VXLAN_HEADER_BYTES = 8;
 
 export interface VxlanHeader {
   flags: number;

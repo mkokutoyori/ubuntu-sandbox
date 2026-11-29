@@ -15,6 +15,8 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { lookupIpv4SpecialPurpose, lookupIpv6SpecialPurpose, type SpecialPurposeEntry } from '@/network/core/SpecialPurposeRegistry';
 
 import type { NetworkPdu } from './NetworkPdu';
+import { ETHERTYPE_MPLS_UNICAST } from '@/network/mpls/MplsLabel';
+import { LABEL_STACK_ENTRY_BYTES } from '@/network/mpls/LabelStack';
 import type { IcmpExtensionObject } from '@/network/icmp/IcmpExtensions';
 export type { NetworkPdu } from './NetworkPdu';
 
@@ -792,6 +794,12 @@ export const ETHERNET_FRAME_OVERHEAD_BYTES = 18;
 const ETHERNET_FCS_BYTES = 4;
 const ETHERNET_MINIMUM_FRAME_BYTES = 64;
 
+function mplsPayloadBytes(payload: unknown): number {
+  const mpls = payload as { stack?: readonly unknown[]; payload?: { totalLength?: number } } | undefined;
+  if (!mpls?.stack) return 46;
+  return mpls.stack.length * LABEL_STACK_ENTRY_BYTES + (mpls.payload?.totalLength ?? 46);
+}
+
 export function ethernetFrameBytesWithoutFcs(frame: EthernetFrame): number {
   let header = ETHERNET_FRAME_OVERHEAD_BYTES - ETHERNET_FCS_BYTES;
   if ((frame as { dot1q?: unknown }).dot1q) header += 4;
@@ -801,6 +809,7 @@ export function ethernetFrameBytesWithoutFcs(frame: EthernetFrame): number {
   if (frame.etherType === ETHERTYPE_ARP) payloadBytes = 28;
   else if (frame.etherType === ETHERTYPE_IPV4 && typeof p?.totalLength === 'number') payloadBytes = p.totalLength;
   else if (frame.etherType === ETHERTYPE_IPV6 && typeof p?.payloadLength === 'number') payloadBytes = 40 + p.payloadLength;
+  else if (frame.etherType === ETHERTYPE_MPLS_UNICAST) payloadBytes = mplsPayloadBytes(frame.payload);
   else payloadBytes = 46;
   return header + payloadBytes;
 }
