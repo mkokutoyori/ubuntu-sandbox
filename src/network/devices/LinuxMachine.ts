@@ -123,6 +123,14 @@ import { RESOLVED_CONF_DEFAULT_TEXT } from './linux/net/ResolvedDefaults';
 import { Port } from '../hardware/Port';
 import { Cable } from '../hardware/Cable';
 import type { TaggedEthernetFrame } from './Switch';
+import { RadiusClientAgent } from '../radius/RadiusClientAgent';
+import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
+import { CoaClient } from '../radius/CoaClient';
+
+const RADTEST_SOURCE_PORT = 49999;
+const RADCLIENT_ACCT_SOURCE_PORT = 49998;
+const RADCLIENT_COA_SOURCE_PORT = 49997;
+const RADIUS_UTILS_SOCKET = 'freeradius-utils';
 import {
   IPAddress,
   IPv6Address,
@@ -606,6 +614,11 @@ export abstract class LinuxMachine extends EndHost
 
   /** Configured DNS resolver IP (from /etc/resolv.conf). */
   protected dnsResolverIP = '';
+
+  protected readonly radiusHost: ReturnType<LinuxMachine['buildRadiusHost']>;
+  protected readonly radtestClient: RadiusClientAgent;
+  protected readonly radacctClient: RadiusAccountingClient;
+  protected readonly coaClient: CoaClient;
 
   constructor(
     type: DeviceType,
@@ -1118,6 +1131,29 @@ export abstract class LinuxMachine extends EndHost
       if (event === 'start' || event === 'restart') this.openActivationSocket(name);
       else if (event === 'stop') this.closeActivationSocket(name);
     });
+    this.radiusHost = this.buildRadiusHost();
+    this.radtestClient = new RadiusClientAgent(this.radiusHost, () => this.getBus());
+    this.radtestClient.start();
+    this.radacctClient = new RadiusAccountingClient(this.radiusHost, () => this.getBus());
+    this.radacctClient.start();
+    this.coaClient = new CoaClient(this.radiusHost, () => this.getBus());
+    this.coaClient.start();
+    this.coaClient.setFixedSourcePort(RADCLIENT_COA_SOURCE_PORT);
+    this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
+      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+    }, RADIUS_UTILS_SOCKET);
+    this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
+      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+    }, RADIUS_UTILS_SOCKET);
+    // A standalone client agent has no destination port of its own to be
+    // dispatched to on this host's socket-table-based UDP model (unlike a
+    // router, which inline-checks every packet regardless of port) — pin
+    // it to one fixed, udpBind-registered port instead of the varying,
+    // identifier-derived ephemeral port `transmit()` otherwise picks.
+    this.radtestClient.setFixedSourcePort(RADTEST_SOURCE_PORT);
+    this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
+      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+    }, RADIUS_UTILS_SOCKET);
   }
 
   hostWallClock(): { nowMs(): number; zoneName(): string } {
@@ -3955,6 +3991,32 @@ export abstract class LinuxMachine extends EndHost
       ({ payload }) => listener(payload.signal !== undefined && payload.signal in SIGNAL_NUMBERS ? payload.signal as Signal : null));
   }
 
+  protected buildRadiusHost() {
+    return {
+      id: this.id, name: this.name,
+      getHostname: () => this.getHostname(),
+      getPort: (n: string) => this.getPort(n),
+      getPorts: () => this.getPorts(),
+      sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
+      resolveRoute: (ip: string) => {
+        const addr = IPAddress.tryParse(ip);
+        if (!addr) return null;
+        const r = this.resolveRoute(addr);
+        return r ? { iface: r.port.getName(), nextHopIp: r.nextHopIP.toString() } : null;
+      },
+      sendIpv4FrameArpAware: (outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
+        this.sendIpv4FrameArpAware(outPortName, ipPkt, nextHopIP),
+      sendUdpDatagram: (request: import('../layers/transport/UdpEgress').UdpSendRequest) =>
+        this.sendUdpDatagram(request),
+      sendUdpDatagramTo: (destination: IPAddress | IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number) =>
+        this.sendUdpDatagramTo(destination, destinationPort, sourcePort, payload, payloadBytes),
+      sourceAddress6For: (destination: IPv6Address) => this.sourceAddress6For(destination),
+      sendUdpDatagramFrom: (source: IPv6Address, destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number) =>
+        this.sendUdpDatagram6(destination, destinationPort, sourcePort, payload, payloadBytes, { sourceIp: source }),
+      sourceAddressFor: (destination: IPAddress) => this.sourceAddressFor(destination),
+    };
+  }
+
   protected buildCommandContext(outputPiped = false, invokedAs?: string): LinuxCommandContext {
     const pid = this.executor.currentPid();
     return {
@@ -3967,6 +4029,9 @@ export abstract class LinuxMachine extends EndHost
       },
       supervised: this.executor.isSupervised(pid),
       executor: this.executor,
+      radtestClient: this.radtestClient,
+      radacctClient: this.radacctClient,
+      coaClient: this.coaClient,
       net: this.net,
       netConfig: this.executor.netConfig,
       tlsTrustAnchors: this.trustedCAs,

@@ -92,6 +92,7 @@ export interface RadiusServerHost {
   sendFrame(portName: string, frame: EthernetFrame): void;
   /** ARP-resolved next-hop MAC, when known — falls back to broadcast otherwise (mirrors `TcpHost`). */
   sendIpv4FrameArpAware(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void;
+  resolveRoute?(destination: string): { iface: string; nextHopIp: string } | null;
   sendUdpDatagram(request: UdpSendRequest): boolean;
   sendUdpDatagramTo?(destination: PeerAddress, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean;
   sendUdpDatagramFrom?(source: IPv6Address, destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean;
@@ -2023,6 +2024,7 @@ export class RadiusServerAgent {
       destinationPort: clientPort, sourcePort,
       payload: response, payloadBytes: radiusDatagramBytes(response),
     });
-    this.host.sendIpv4FrameArpAware(inPort, ipPkt, dstIp);
+    const route = this.host.resolveRoute?.(dstIp.toString()) ?? null;
+    this.host.sendIpv4FrameArpAware(route?.iface ?? inPort, ipPkt, route === null ? dstIp : new IPAddress(route.nextHopIp));
   }
 }
