@@ -2,13 +2,15 @@ import { IPAddress } from '../../core/types';
 import { PortNumber } from '../../core/ports/PortNumber';
 import type { SnmpClientSession } from '../SnmpClientSession';
 import type { SnmpExchange, SnmpQuery, SnmpQueryPdu } from '../SnmpManager';
-import { SNMP_ERROR_STATUS, UDP_PORT_SNMP, type SnmpErrorStatus } from '../types';
+import { SNMP_ERROR_STATUS, UDP_PORT_SNMP, type SnmpErrorStatus, type SnmpVarBinding } from '../types';
 import type { NetSnmpSessionOptions } from './NetSnmpArguments';
 
 export interface NetSnmpHost {
   resolveHostname(name: string): Promise<IPAddress | null>;
   openSession(processName: string): SnmpClientSession | null;
   homeDirectory(): string;
+  uptimeTicks(): number;
+  localAddress(): IPAddress | null;
 }
 
 const ERROR_STATUS_TEXT: readonly string[] = [
@@ -47,7 +49,7 @@ const OTHER_TRANSPORT_DOMAINS = new Set([
   'aal5pvc', 'pvc', 'tls', 'dtls', 'dtlsudp', 'tlstcp', 'ssh', 'callback', 'alias',
 ]);
 
-export function parsePeer(peername: string): PeerAddress {
+export function parsePeer(peername: string, defaultPort: number = UDP_PORT_SNMP): PeerAddress {
   let address = peername;
   const domain = /^([A-Za-z0-9]+):/.exec(peername)?.[1]?.toLowerCase();
   if (domain === 'udp' || domain === 'udpv4' || domain === 'udpipv4') {
@@ -59,7 +61,7 @@ export function parsePeer(peername: string): PeerAddress {
     return { kind: 'refused', reason: 'SNMP over IPv6 is not simulated (the agents listen on IPv4 only)' };
   }
   const colon = address.lastIndexOf(':');
-  if (colon === -1) return address === '' ? { kind: 'unreadable' } : { kind: 'udp', host: address, port: PortNumber.of(UDP_PORT_SNMP) };
+  if (colon === -1) return address === '' ? { kind: 'unreadable' } : { kind: 'udp', host: address, port: PortNumber.of(defaultPort) };
   const port = PortNumber.tryParse(address.slice(colon + 1));
   const host = address.slice(0, colon);
   if (!port || host === '' || host.includes(':')) return { kind: 'unreadable' };
@@ -76,12 +78,13 @@ export interface PeerConnection {
 export async function connectPeer(
   host: NetSnmpHost, application: string, options: NetSnmpSessionOptions, peername: string,
   say: { readonly error: (line: string) => void; readonly log: (line: string) => void },
+  where: { readonly defaultPort?: number; readonly hostDiagnostic?: string } = {},
 ): Promise<PeerConnection | null> {
   if (options.version === 'v3') {
     say.error(`${application}: SNMPv3 is not simulated (no USM security model, no engine ID discovery); use -v 1 or -v 2c`);
     return null;
   }
-  const peer = parsePeer(peername);
+  const peer = parsePeer(peername, where.defaultPort);
   if (peer.kind === 'refused') {
     say.error(`${application}: ${peer.reason}`);
     return null;
@@ -89,7 +92,7 @@ export async function connectPeer(
   const server = peer.kind === 'udp' ? await host.resolveHostname(peer.host) : null;
   const session = server && peer.kind === 'udp' ? host.openSession(application) : null;
   if (!server || !session || peer.kind !== 'udp') {
-    say.log(`${application}: Unknown host (${peername})`);
+    say.log(`${where.hostDiagnostic ?? application}: Unknown host (${peername})`);
     return null;
   }
   return { session, server, port: peer.port };
@@ -97,10 +100,12 @@ export async function connectPeer(
 
 export function exchangeWith(
   connection: PeerConnection, options: NetSnmpSessionOptions, pduType: SnmpQueryPdu, oids: readonly string[],
+  varBindings?: readonly SnmpVarBinding[],
 ): Promise<SnmpExchange> {
   const query: SnmpQuery = {
     server: connection.server, port: connection.port, community: options.community ?? '',
     version: options.version === 'v1' ? 'v1' : 'v2c', pduType, oids,
+    ...(varBindings === undefined ? {} : { varBindings }),
   };
   return connection.session.exchange(query, { timeoutMs: options.timeoutMs, retries: options.retries });
 }

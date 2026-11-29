@@ -47,6 +47,13 @@ export class SnmpClientSession {
     return this.manager.exchange(query, retransmission);
   }
 
+  notify(destination: IPAddress, port: PortNumber, message: SnmpMessage): boolean {
+    return this.host.sendUdpDatagram({
+      destination, destinationPort: port.value, sourcePort: this.localPort,
+      payload: message, payloadBytes: 48 + message.varBindings.length * 16,
+    });
+  }
+
   now(): number {
     return this.host.getScheduler().now();
   }

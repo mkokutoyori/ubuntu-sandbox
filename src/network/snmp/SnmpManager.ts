@@ -2,9 +2,9 @@ import type { IScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
 import type { IPAddress } from '../core/types';
 import type { PortNumber } from '../core/ports/PortNumber';
-import { v, vb, type SnmpPacket, type SnmpVersion } from './types';
+import { v, vb, type SnmpPacket, type SnmpVarBinding, type SnmpVersion } from './types';
 
-export type SnmpQueryPdu = 'get-request' | 'get-next-request';
+export type SnmpQueryPdu = 'get-request' | 'get-next-request' | 'inform-request';
 
 export interface SnmpQuery {
   readonly server: IPAddress;
@@ -13,6 +13,7 @@ export interface SnmpQuery {
   readonly version: SnmpVersion;
   readonly pduType: SnmpQueryPdu;
   readonly oids: readonly string[];
+  readonly varBindings?: readonly SnmpVarBinding[];
 }
 
 export type SnmpResponseMatching = 'request-id' | 'request-id-and-peer';
@@ -54,7 +55,7 @@ export class SnmpManager {
       type: 'snmp', version: query.version, community: query.community,
       pduType: query.pduType, requestId,
       errorStatus: 'no-error', errorIndex: 0,
-      varBindings: query.oids.map((oid) => vb(oid, v('null', null))),
+      varBindings: query.varBindings?.slice() ?? query.oids.map((oid) => vb(oid, v('null', null))),
     };
     return new Promise<SnmpExchange>((resolve) => {
       const entry: PendingQuery = {
