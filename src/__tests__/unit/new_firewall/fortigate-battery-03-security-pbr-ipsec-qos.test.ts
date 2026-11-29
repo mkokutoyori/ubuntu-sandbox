@@ -592,7 +592,13 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
 
     it('139. Authentification HTTP Basic : transmission intègre des credentials chiffrés en base64', async () => {
       const { pc, fw, srvProd } = await creerLaboEntreprise();
-      await taper(srvProd as unknown as Cli, ['systemctl start nginx-auth']);
+      await taper(srvProd as unknown as Cli, [
+        'mkdir -p /var/www/html/private',
+        'echo secret-page > /var/www/html/private/index.html',
+        'echo "admin:$(openssl passwd -apr1 secret)" > /etc/nginx/.htpasswd',
+        "printf 'server {\\n  listen 80 default_server;\\n  location /private/ {\\n    auth_basic \"Zone privee\";\\n    auth_basic_user_file /etc/nginx/.htpasswd;\\n  }\\n}\\n' > /etc/nginx/sites-enabled/default",
+        'systemctl start nginx',
+      ]);
       await taper(fw, [
         'config firewall policy', 'edit 96',
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
