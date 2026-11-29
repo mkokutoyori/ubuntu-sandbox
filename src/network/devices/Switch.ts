@@ -98,6 +98,8 @@ import { isReservedBridgeAddress } from '../layers/link/vlan/ReservedAddresses';
 import { makeSwitchVrrpHost, makeSwitchNtpHost } from './switch/SwitchVrrpAdapter';
 import { NtpAgent } from '../ntp/NtpAgent';
 import { UDP_PORT_NTP } from '../ntp/types';
+import { SnmpAgent } from '../snmp/SnmpAgent';
+import { UDP_PORT_SNMP, v as snmpValue, vb as snmpBinding } from '../snmp/types';
 import type { CiscoPingRow } from './shells/cisco/ciscoPing';
 import type { TracerouteHop } from './Router';
 import { Logger } from '../core/Logger';
@@ -639,6 +641,16 @@ export abstract class Switch extends Equipment {
           return true;
         }
       }
+      if (destinationPort === UDP_PORT_SNMP && this._snmpAgent) {
+        const svi = this.getSvis().find((s) => s.ip);
+        if (svi && svi.ip) {
+          this._snmpAgent.handleUdp(`Vlanif${svi.vlan}`, sourceIP, {
+            type: 'udp', sourcePort, destinationPort,
+            length: 8, checksum: 0, payload,
+          } as UDPPacket, svi.ip);
+          return true;
+        }
+      }
       return this.udpEndpoint?.deliver(sourceIP, destinationPort, sourcePort, payload) ?? false;
     },
   });
@@ -1035,6 +1047,7 @@ export abstract class Switch extends Equipment {
           this.stpStates.set(portName, 'disabled');
           this.flushDynamicMacsOnPort(portName, 'link-down');
         }
+        this.emitLinkTrap(portName, port, state === 'up');
       });
     }
   }
@@ -4289,6 +4302,41 @@ export abstract class Switch extends Equipment {
       () => this.getBus(), () => this.getScheduler());
     this._ntpAgent.start();
     return this._ntpAgent;
+  }
+
+  private _snmpAgent: SnmpAgent | null = null;
+  private readonly lastNotifiedLinkState = new Map<string, boolean>();
+
+  getSnmpAgent(): SnmpAgent {
+    if (this._snmpAgent) return this._snmpAgent;
+    const agent = new SnmpAgent({
+      id: this.id,
+      name: this.name,
+      getHostname: () => this.getHostname(),
+      getPort: (name) => this.getPort(name),
+      getPorts: () => Array.from(this.getPorts().values()),
+      sendFrame: (portName, frame) => { this.sendFrame(portName, frame); },
+      getSysDescr: () => `Cisco IOS Software, ${this.name}`,
+      getSysObjectId: () => '1.3.6.1.4.1.9.1.716',
+      sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+    }, () => this.getBus(), () => this.getScheduler());
+    agent.start();
+    this._snmpAgent = agent;
+    return agent;
+  }
+
+  private emitLinkTrap(portName: string, port: Port, up: boolean): void {
+    if (this.lastNotifiedLinkState.get(portName) === up) return;
+    this.lastNotifiedLinkState.set(portName, up);
+    const agent = this._snmpAgent;
+    const snmp = this.getSnmpService();
+    if (!agent || !snmp.isEnabled() || !snmp.isTrapEnabled('snmp', up ? 'linkup' : 'linkdown')) return;
+    const index = this.getPortNames().indexOf(portName) + 1;
+    agent.sendTrap(up ? '1.3.6.1.6.3.1.1.5.4' : '1.3.6.1.6.3.1.1.5.3', [
+      snmpBinding(`1.3.6.1.2.1.2.2.1.1.${index}`, snmpValue('integer', index)),
+      snmpBinding(`1.3.6.1.2.1.2.2.1.7.${index}`, snmpValue('integer', port.getIsUp() ? 1 : 2)),
+      snmpBinding(`1.3.6.1.2.1.2.2.1.8.${index}`, snmpValue('integer', up ? 1 : 2)),
+    ]);
   }
 
   private _snmpService: SnmpService | null = null;

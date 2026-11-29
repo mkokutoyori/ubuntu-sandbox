@@ -423,10 +423,10 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'ip default-gateway 192.168.1.1',
         'snmp-server enable traps',
         'snmp-server host 203.0.113.50 traps version 2c public',
-        'interface FastEthernet0/5', 'shutdown', 'end',
+        'interface FastEthernet0/2', 'shutdown', 'end',
       ]);
-      const traps = await siem.executeCommand('tail -n 2 /var/log/snmptraps.log');
-      expect(traps).toMatch(/linkDown|FastEthernet0\/5/i);
+      const traps = await siem.executeCommand('tail -n 6 /var/log/snmptraps.log');
+      expect(traps).toMatch(/3\.6\.1\.6\.3\.1\.1\.5\.3/);
     });
 
     it('176. SNMP Inform Request : Accusé de réception retourné à travers le pare-feu', async () => {
