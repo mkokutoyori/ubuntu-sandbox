@@ -42,6 +42,7 @@ import { randomSecret } from '@/network/kerberos/crypto';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
 import { locateDomainController } from './windows/domain/DcLocator';
 import { pullReplication, notifySyncNow } from './windows/server/ad/replication/ReplicationSession';
+import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
 import { createForest, joinForestAsChildDomain, getForestForDomain, getSchemaValidatorForDomain, type Forest } from './windows/server/ad/forest/Forest';
 import { getExchangeOrganization, getOrCreateExchangeOrganization, type ExchangeServerRecord } from './windows/server/exchange/ExchangeOrganization';
 import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMailItem } from './windows/server/exchange/MailboxStore';
@@ -104,6 +105,8 @@ const AUTODISCOVER_PORT = 80;
 export class WindowsServer extends WindowsPC {
   private readonly roleManager: RoleManager = new RoleManager(this.getServiceManager());
   private directoryStore: DirectoryStore | null = null;
+  private changeNotifier: ChangeNotificationReplicator | null = null;
+  private changeNotificationOff: (() => void) | null = null;
   private directoryPromotion: DirectoryPromotion | null = null;
   private promotionClockMs: number | null = null;
   private dnsServerRoleInstance: WindowsDnsServerRole | null = null;
@@ -518,6 +521,7 @@ export class WindowsServer extends WindowsPC {
     this.directoryStore.initializeDomainFsmoRoles(this.getHostname());
     this.provisionSysvol(domainName);
     this.registerDcServices();
+    this.armChangeNotificationReplication();
     if (opts.installDns !== false) {
       this.roleManager.install('DNS');
       this.pointDnsClientAtLoopback();
@@ -1307,6 +1311,7 @@ export class WindowsServer extends WindowsPC {
     this.directoryStore.assignServerToSite(this.getHostname(), DEFAULT_SITE_NAME, this.getInterfaces().find(p => p.getIPAddress() !== null)?.getIPAddress()?.toString());
     this.provisionSysvol(newDomainDnsName);
     this.registerDcServices();
+    this.armChangeNotificationReplication();
     if (promotion.installDns !== false) this.roleManager.install('DNS');
     this.provisionDomainDnsZone(newDomainDnsName);
     this.provisionDefaultDomainPolicy();
@@ -1590,6 +1595,7 @@ export class WindowsServer extends WindowsPC {
     this.directoryStore = store;
     this.provisionSysvol(domainName);
     this.registerDcServices();
+    this.armChangeNotificationReplication();
     if (promotion.installDns !== false) this.roleManager.install('DNS');
     this.provisionDomainDnsZone(domainName);
     this.logDirectoryServiceStartup();
@@ -1682,6 +1688,38 @@ export class WindowsServer extends WindowsPC {
   }
 
   /** Real DC promotion registers `NTDS`/`Netlogon`/`Kdc`/`ADWS` with the SCM (PRD §5 P6) — `dcdiag`/`nltest` read their state. */
+  private armChangeNotificationReplication(): void {
+    const store = this.directoryStore;
+    if (store === null) return;
+    this.changeNotificationOff?.();
+    this.changeNotifier?.stop();
+    const notifier = new ChangeNotificationReplicator(() => this.getScheduler(), {
+      peers: () => this.replicationPeers(store),
+      notify: (address) => { notifySyncNow(this.getTcpStack(), address); },
+    });
+    this.changeNotifier = notifier;
+    this.changeNotificationOff = store.onLocalWrite(() => notifier.changed());
+  }
+
+  private replicationPeers(store: DirectoryStore): ReplicationPeer[] {
+    const ownName = this.getHostname().toLowerCase();
+    const ownSite = store.siteForDc(this.getHostname());
+    const links = store.listSiteLinks();
+    const peers: ReplicationPeer[] = [];
+    for (const dc of store.listDomainControllers()) {
+      if (dc.name.toLowerCase() === ownName) continue;
+      const address = store.ipForDc(dc.name);
+      if (address === null) continue;
+      const peerSite = store.siteForDc(dc.name);
+      const sameSite = ownSite === peerSite;
+      const shared = links.filter((link) => ownSite !== null && peerSite !== null
+        && link.sitesIncluded.includes(ownSite) && link.sitesIncluded.includes(peerSite));
+      const minutes = shared.length === 0 ? 180 : Math.min(...shared.map((link) => link.replicationFrequencyInMinutes));
+      peers.push({ address, sameSite, intervalMs: minutes * 60_000 });
+    }
+    return peers;
+  }
+
   private registerDcServices(): void {
     const svcMgr = this.getServiceManager();
     svcMgr.addService('NTDS', 'Active Directory Domain Services', 'AD DS Domain Controller service',
