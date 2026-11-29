@@ -241,7 +241,7 @@ export const SYSTEM_SDWAN: FortiTableSpec = {
   kind: 'object',
   scope: 'vdom',
   accessGroup: 'netgrp',
-  renderOrder: 245,
+  renderOrder: 200,
   help: 'Configure redundant Internet connections with multiple outbound links.',
   attributes: [
     enable('status', 'Enable/disable SD-WAN.'),
