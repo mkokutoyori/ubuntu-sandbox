@@ -1,4 +1,6 @@
 import { v, type SnmpValue } from '../types';
+import type { SnmpWritable } from '../SnmpAgent';
+import { octetString } from './SnmpdWritables';
 
 const UCD = '1.3.6.1.4.1.2021';
 const LA_TABLE = `${UCD}.10.1`;
@@ -26,17 +28,21 @@ function meminfo(proc: ProcReader): Map<string, number> {
   return out;
 }
 
-export function ucdRows(proc: ProcReader): ReadonlyMap<string, () => SnmpValue> {
+export type MaxLoad = [number, number, number];
+
+export function ucdRows(proc: ProcReader, maxload: MaxLoad): ReadonlyMap<string, () => SnmpValue> {
   const rows = new Map<string, () => SnmpValue>();
   for (let row = 1; row <= 3; row++) {
     const load = (): number => loads(proc)?.[row - 1] ?? 0;
     rows.set(`${LA_TABLE}.1.${row}`, () => v('integer', row));
     rows.set(`${LA_TABLE}.2.${row}`, () => v('octet-string', LOAD_NAMES[row - 1]));
     rows.set(`${LA_TABLE}.3.${row}`, () => v('octet-string', load().toFixed(2)));
-    rows.set(`${LA_TABLE}.4.${row}`, () => v('octet-string', (0).toFixed(2)));
+    rows.set(`${LA_TABLE}.4.${row}`, () => v('octet-string', maxload[row - 1].toFixed(2)));
     rows.set(`${LA_TABLE}.5.${row}`, () => v('integer', Math.trunc(load() * 100)));
-    rows.set(`${LA_TABLE}.100.${row}`, () => v('integer', 0));
-    rows.set(`${LA_TABLE}.101.${row}`, () => v('octet-string', ''));
+    const tooHigh = (): boolean => maxload[row - 1] !== 0 && load() >= maxload[row - 1];
+    const minutes = row === 1 ? 1 : row === 2 ? 5 : 15;
+    rows.set(`${LA_TABLE}.100.${row}`, () => v('integer', tooHigh() ? 1 : 0));
+    rows.set(`${LA_TABLE}.101.${row}`, () => v('octet-string', tooHigh() ? `${minutes} min Load Average too high (= ${load().toFixed(2)})` : ''));
   }
   const kilobytes = (key: string): number => meminfo(proc).get(key) ?? 0;
   const memory: ReadonlyArray<[number, () => SnmpValue]> = [
@@ -57,4 +63,24 @@ export function ucdRows(proc: ProcReader): ReadonlyMap<string, () => SnmpValue> 
     return v('timeticks', Math.floor(seconds * 100));
   });
   return rows;
+}
+
+const LA_CONFIG_MAX_LENGTH = 8;
+const LA_CONFIG_MAX_VALUE = 65536;
+
+export function ucdWritables(maxload: MaxLoad): ReadonlyMap<string, SnmpWritable> {
+  const writables = new Map<string, SnmpWritable>();
+  for (let row = 1; row <= 3; row++) {
+    writables.set(`${LA_TABLE}.4.${row}`, {
+      check: (value) => {
+        if (value.type !== 'octet-string') return 'wrong-type';
+        const text = octetString(value);
+        if (text.length > LA_CONFIG_MAX_LENGTH || text.length <= 0) return 'wrong-length';
+        const number = Number(text);
+        return text.trim() === '' || !Number.isFinite(number) || number < 0 || number > LA_CONFIG_MAX_VALUE ? 'wrong-value' : 'no-error';
+      },
+      commit: (value) => { maxload[row - 1] = Number(octetString(value)); },
+    });
+  }
+  return writables;
 }
