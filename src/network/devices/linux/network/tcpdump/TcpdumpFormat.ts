@@ -4,7 +4,7 @@ import {
   icmpTimeExceededPhrase, icmpUnreachablePhrase, icmpv6ParameterProblemPhrase, icmpv6TimeExceededPhrase,
   icmpv6UnreachablePhrase,
 } from '@/network/core/IcmpPhrase';
-import { decodeCapturedBytes, type CaptureFrame, type Fragment6Info } from './CaptureFrame';
+import { decodeCapturedBytes, decodeEncapsulated, type CaptureFrame, type Fragment6Info } from './CaptureFrame';
 import type { TcpdumpOptions } from './TcpdumpCli';
 import { cdpText } from './TcpdumpCdp';
 import { stpText } from './TcpdumpStp';
@@ -23,6 +23,7 @@ import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
+import { isGenevePort, geneveText } from './TcpdumpGeneve';
 import { isBabelPort, babelText } from './TcpdumpBabel';
 import { isVxlanPort, vxlanText } from './TcpdumpVxlan';
 import { greText } from './TcpdumpGre';
@@ -70,14 +71,18 @@ export class TcpdumpRenderState {
   prev: CaptureFrame | null = null;
   first: CaptureFrame | null = null;
   count = 0;
-  readonly conversations = new Map<string, { seq: number; ack: number }>();
-  readonly nfsXids = new NfsXidMap();
 
   constructor(
     readonly names: AddressNames | null = null,
     readonly cooked: CookedInterfaces | null = null,
     readonly bsd: BsdLinkType | null = null,
+    readonly conversations: Map<string, { seq: number; ack: number }> = new Map(),
+    readonly nfsXids: NfsXidMap = new NfsXidMap(),
   ) {}
+
+  nested(): TcpdumpRenderState {
+    return new TcpdumpRenderState(this.names, null, null, this.conversations, this.nfsXids);
+  }
 
   host(ip: string): string {
     return this.names?.host(ip) ?? ip;
@@ -485,6 +490,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${babelText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose > 0, (address) => state.host(address))}`;
     }
+    if (!opt.quiet && frame.appPayload && eitherPort(isGenevePort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${geneveText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, opt.linkLevel, (protocol, inner, innerLength) => innerEncapsulatedText(protocol, inner, innerLength, opt, state, `geneve-proto-0x${protocol.toString(16)}`))}`;
+    }
     if (!opt.quiet && frame.appPayload && eitherPort(isAhcpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${ahcpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
@@ -875,21 +884,18 @@ function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: T
 function innerEthernetText(bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const inner = decodeCapturedBytes(Uint8Array.from(bytes), length, 'eth0', 'in', new Date(0));
   if (inner === null) return ' [|ether]';
-  return frameBody(inner, opt, new TcpdumpRenderState(state.names));
+  return frameBody(inner, opt, state.nested());
 }
 
-const GRE_TRANSPARENT_ETHERNET = 0x6558;
-const GRE_CARRIED_ETHERTYPES = new Set([0x0800, 0x86dd, 0x8847]);
+function innerEncapsulatedText(protocol: number, bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState, unknown: string): string {
+  const decoded = decodeEncapsulated(protocol, bytes, length);
+  if (decoded === null) return unknown;
+  if (decoded.frame === null) return decoded.withLink ? ' [|ether]' : ' [|ip]';
+  return frameBody(decoded.frame, opt, state.nested(), decoded.withLink);
+}
 
 function innerGreText(protocol: number, bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
-  const nested = new TcpdumpRenderState(state.names);
-  if (GRE_CARRIED_ETHERTYPES.has(protocol)) {
-    const framed = Uint8Array.from([...new Array<number>(12).fill(0), protocol >> 8, protocol & 0xff, ...bytes]);
-    const inner = decodeCapturedBytes(framed, 14 + length, 'eth0', 'in', new Date(0));
-    return inner === null ? ' [|ip]' : frameBody(inner, opt, nested, false);
-  }
-  if (protocol === GRE_TRANSPARENT_ETHERNET) return innerEthernetText(bytes, length, opt, state);
-  return `gre-proto-0x${protocol.toString(16)}`;
+  return innerEncapsulatedText(protocol, bytes, length, opt, state, `gre-proto-0x${protocol.toString(16)}`);
 }
 
 function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {

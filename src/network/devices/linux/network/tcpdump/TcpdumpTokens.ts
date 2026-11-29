@@ -1,5 +1,10 @@
 import { IPv6Address } from '@/network/core/types';
 
+export const ETHERTYPE_NAMES: Readonly<Record<number, string>> = {
+  0x0800: 'IPv4', 0x0806: 'ARP', 0x86dd: 'IPv6', 0x8847: 'MPLS unicast', 0x6558: 'Transparent Ethernet bridging',
+  0x880b: 'PPP', 0x86dc: 'unknown',
+};
+
 export type BitToken = readonly [number, string];
 
 export function bitTokens(tokens: readonly BitToken[], value: number, none = 'none'): string {

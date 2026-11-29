@@ -1,7 +1,7 @@
 import { VID_WILDCARD } from '../../../../layers/link/vlan/VlanId';
 import { IPAddress, IP_PROTO_AH, IP_PROTO_ESP, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP } from '@/network/core/types';
 import { isMulticastIpv4 } from '@/network/core/ip';
-import { linkLength, type CaptureFrame } from './CaptureFrame';
+import { decodeEncapsulated, linkLength, type CaptureFrame } from './CaptureFrame';
 import { RejectPacket, parseRelation, relexFilter, startsArithmetic } from './TcpdumpExpression';
 
 export type CapturePredicate = (f: CaptureFrame) => boolean;
@@ -102,8 +102,41 @@ function isInt(token: string): boolean {
   return /^\d+$/.test(token);
 }
 
+const GENEVE_PORT = 6081;
+const GENEVE_HEADER_BYTES = 8;
+const MAXIMUM_GENEVE_VNI = 0xffffff;
+
+function geneveHeaderAt(frame: CaptureFrame): number | null {
+  if (frame.l4 !== 'udp' || frame.dstPort !== GENEVE_PORT || frame.raw === undefined) return null;
+  const at = frame.rawLinkOffset + (frame.l3 === 'ipv4' ? frame.ipHeaderLen ?? 20 : 40) + 8;
+  return at + GENEVE_HEADER_BYTES <= frame.raw.length ? at : null;
+}
+
+function geneveVni(frame: CaptureFrame, at: number): number {
+  const raw = frame.raw!;
+  return (raw[at + 4] << 16) | (raw[at + 5] << 8) | raw[at + 6];
+}
+
+function geneveInnerView(frame: CaptureFrame): CaptureFrame | null {
+  const at = geneveHeaderAt(frame);
+  if (at === null) return null;
+  const raw = frame.raw!;
+  const protocol = (raw[at + 2] << 8) | raw[at + 3];
+  const innerAt = at + GENEVE_HEADER_BYTES + (raw[at] & 0x3f) * 4;
+  const inner = raw.slice(innerAt);
+  return decodeEncapsulated(protocol, inner, inner.length)?.frame ?? null;
+}
+
+function numberOf(token: string): number | null {
+  if (/^0x[0-9a-f]+$/i.test(token)) return parseInt(token, 16);
+  if (/^0[0-7]+$/.test(token)) return parseInt(token, 8);
+  if (/^\d+$/.test(token)) return parseInt(token, 10);
+  return null;
+}
+
 class Parser {
   private pos = 0;
+  private insideGeneve = false;
   constructor(private readonly tokens: string[], private readonly names?: FilterNames, private readonly link: FilterLink = ETHERNET_LINK) {}
 
   parse(): FilterResult {
@@ -186,6 +219,30 @@ class Parser {
     return this.parseExpression();
   }
 
+  private parseExpression(): FilterResult {
+    const insideGeneve = this.insideGeneve;
+    const result = this.parseLeaf();
+    if (!result.ok || !insideGeneve) return result;
+    const predicate = result.predicate;
+    return { ok: true, predicate: (f) => {
+      const view = geneveInnerView(f);
+      return view !== null && predicate(view);
+    } };
+  }
+
+  private parseGeneve(): FilterResult {
+    const written = this.peek();
+    const vni = written === undefined ? null : numberOf(written);
+    if (vni !== null) this.next();
+    if (vni !== null && vni > MAXIMUM_GENEVE_VNI) return failure(`Geneve VNI ${vni} greater than maximum ${MAXIMUM_GENEVE_VNI}`);
+    this.insideGeneve = true;
+    return { ok: true, predicate: (f) => {
+      const at = geneveHeaderAt(f);
+      if (at === null || (f.raw![at] & 0xc0) !== 0) return false;
+      return vni === null || geneveVni(f, at) === vni;
+    } };
+  }
+
   private parseRelationHere(): FilterResult | null {
     const relation = parseRelation(this.tokens, this.pos);
     if (!relation.ok) return null;
@@ -193,7 +250,7 @@ class Parser {
     return { ok: true, predicate: relation.predicate, constant: relation.constant };
   }
 
-  private parseExpression(): FilterResult {
+  private parseLeaf(): FilterResult {
     if (startsArithmetic(this.peek())) {
       const relation = parseRelation(this.tokens, this.pos);
       if (!relation.ok) return relation;
@@ -234,6 +291,8 @@ class Parser {
         return this.link.kind === 'ethernet' ? { ok: true, predicate: IS_MULTICAST } : failure(MULTICAST_FILTERS_ONLY);
       case 'broadcast':
         return this.link.kind === 'ethernet' ? { ok: true, predicate: IS_BROADCAST } : failure(NOT_A_BROADCAST_LINK);
+      case 'geneve':
+        return this.parseGeneve();
       case 'less':
         return this.parseSize('less');
       case 'greater':
@@ -270,7 +329,7 @@ class Parser {
     }
     const next = this.peek();
     if (next === 'proto' || next === 'host' || next === 'net' || next === 'src' || next === 'dst') {
-      const qualified = this.parseExpression();
+      const qualified = this.parseLeaf();
       if (!qualified.ok) return qualified;
       const q = qualified.predicate;
       return { ok: true, predicate: (f) => f.l3 === kind && q(f) };
@@ -503,7 +562,7 @@ const PCAP_PROTOCOL_NAMES: Readonly<Record<string, number>> = {
 
 const KEYWORDS = new Set([
   ...Object.keys(PCAP_PROTOCOL_NAMES),
-  'ip', 'ip6', 'arp', 'tcp', 'udp', 'icmp', 'icmp6', 'vlan', 'multicast', 'broadcast',
+  'ip', 'ip6', 'arp', 'tcp', 'udp', 'icmp', 'icmp6', 'vlan', 'multicast', 'broadcast', 'geneve',
   'less', 'greater', 'proto', 'ether', 'host', 'net', 'port', 'portrange', 'mask',
   'and', 'or', 'not', '&&', '||', '!', '(', ')', 'src', 'dst',
 ]);

@@ -1,4 +1,4 @@
-import { bitTokens, type BitToken } from './TcpdumpTokens';
+import { bitTokens, ETHERTYPE_NAMES, type BitToken } from './TcpdumpTokens';
 
 const CP = 0x8000;
 const RP = 0x4000;
@@ -14,10 +14,6 @@ const FLAGS: readonly BitToken[] = [
   [CP, 'checksum present'], [RP, 'routing present'], [KP, 'key present'], [SP, 'sequence# present'],
   [0x0800, 'source routing present'], [AP, 'ack present'],
 ];
-const ETHERTYPE_NAMES: Readonly<Record<number, string>> = {
-  0x0800: 'IPv4', 0x0806: 'ARP', 0x86dd: 'IPv6', 0x8847: 'MPLS unicast', 0x6558: 'Transparent Ethernet bridging',
-  0x880b: 'PPP', 0x86dc: 'unknown',
-};
 
 export type GreInnerPrinter = (protocol: number, inner: readonly number[], innerLength: number) => string;
 

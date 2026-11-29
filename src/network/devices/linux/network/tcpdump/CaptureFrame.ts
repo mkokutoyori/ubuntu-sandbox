@@ -1076,6 +1076,23 @@ export function decodeCapturedBytes(
   return base;
 }
 
+const TRANSPARENT_ETHERNET_BRIDGING = 0x6558;
+const ENCAPSULATED_ETHERTYPES = new Set([0x0800, 0x86dd, 0x8847]);
+
+export interface EncapsulatedFrame {
+  readonly frame: CaptureFrame | null;
+  readonly withLink: boolean;
+}
+
+export function decodeEncapsulated(protocol: number, bytes: readonly number[], length: number): EncapsulatedFrame | null {
+  if (protocol === TRANSPARENT_ETHERNET_BRIDGING) {
+    return { frame: decodeCapturedBytes(Uint8Array.from(bytes), length, 'eth0', 'in', new Date(0)), withLink: true };
+  }
+  if (!ENCAPSULATED_ETHERTYPES.has(protocol)) return null;
+  const framed = Uint8Array.from([...new Array<number>(12).fill(0), protocol >> 8, protocol & 0xff, ...bytes]);
+  return { frame: decodeCapturedBytes(framed, 14 + length, 'eth0', 'in', new Date(0)), withLink: false };
+}
+
 export function makeTcpFrame(
   pkt: {
     at: Date; srcIp: string; srcPort: number; dstIp: string; dstPort: number;
