@@ -46,7 +46,6 @@ import type { NetNeighborPlan, NetNeighborState } from '@/network/devices/window
 import { isValidIPv4 } from '@/network/core/ip';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
 import { discoverDc, rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
-import { locateDomainController } from '@/network/devices/windows/domain/DcLocator';
 import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import type { ReplayAwait } from '@/powershell/nativeAsync';
@@ -3061,7 +3060,7 @@ class WindowsComputerAdapter implements IComputerProvider {
 
   join(domainName: string, credential: { username: string; password: string }, server?: string, opts?: { ouPath?: string; newName?: string }): AdOpResult {
     const dcAddress = server
-      ?? locateDomainController(this.pc, domainName)?.address.toString()
+      ?? this.pc.locateDomainControllerFor(domainName).located?.address.toString()
       ?? this.pc.resolveHostnameSync(domainName)?.toString();
     if (!dcAddress) {
       return { ok: false, message: `Computer '${this.pc.getHostname()}' failed to join domain '${domainName}': The specified domain either does not exist or could not be contacted.` };

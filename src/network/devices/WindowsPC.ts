@@ -262,7 +262,9 @@ import { SmtpClientSession } from '@/network/smtp/SmtpClientSession';
 import type { GpoSettings } from './windows/server/ad/AdTypes';
 import { normalisedPolicyKey } from './windows/server/ad/AdTypes';
 import { cmdNltest, cmdDcdiag, cmdKlist } from './windows/WinDomainDiag';
-import { discoverDc } from './windows/domain/DcHostnameDiscovery';
+import { discoverDc, readClientSiteName } from './windows/domain/DcHostnameDiscovery';
+import { listDomainControllers } from './windows/domain/MemberDirectoryQueries';
+import { locateDomainController, type DnsRecordLookup } from './windows/domain/DcLocator';
 import { cmdRepadmin, type RepadminContext } from './windows/WinRepadmin';
 import { cmdDnscmd } from './windows/WinDnscmd';
 import { cmdCertreq } from './windows/WinCertReq';
@@ -1486,6 +1488,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         if (enabled) this.ntdsOptions.add(option as NtdsOption); else this.ntdsOptions.delete(option as NtdsOption);
         return true;
       },
+      () => [...this.ntdsOptions],
     ).register(socket);
   }
 
@@ -1611,17 +1614,69 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       inboundReplDisabled: this.ntdsOptions.has('DISABLE_INBOUND_REPL'),
     });
 
-    // Explicit site assignment (Move-ADDirectoryServer) takes precedence
-    // over the subnet-derived guess for both ends, same precedence as
-    // `resolveIpToSite`/`Get-ADDomainController` (forest/sites.ts header).
+    this.recordReplicationCycle(partnerIp, result, store, this.siteRelationTo(store, partnerIp));
+    if (result.ok && result.applied > 0) this.onDirectoryReplicated();
+    return result;
+  }
+
+  protected onDirectoryReplicated(): void {}
+
+  private ownIpv4(): string | null {
+    return this.getInterfaces().map((p) => p.getIPAddress()).find((ip): ip is NonNullable<typeof ip> => ip !== null)?.toString() ?? null;
+  }
+
+  locateDomainControllerFor(domainName: string): { located: ReturnType<typeof locateDomainController>; clientSite: string | null } {
+    const dns = this as unknown as DnsRecordLookup;
+    const onLink = (address: IPAddress): boolean => this.getInterfaces().some((port) => {
+      const own = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      return own !== null && mask !== null && own.isInSameSubnet(address, mask);
+    });
+    const anyDc = locateDomainController(dns, domainName, null, onLink);
+    if (!anyDc) return { located: null, clientSite: null };
+    const clientSite = readClientSiteName(this.getTcpStack(), anyDc.address.toString());
+    return { located: clientSite === null ? anyDc : (locateDomainController(dns, domainName, clientSite, onLink) ?? anyDc), clientSite };
+  }
+
+  private locateDomainControllerBySite(): { hostname: string; address: string; site: string | null; clientSite: string | null } | null {
+    const membership = this.domainMembership;
+    if (!membership) return null;
+    const { located, clientSite } = this.locateDomainControllerFor(membership.dnsName);
+    if (!located) return null;
+    const address = located.address.toString();
+    const known = discoverDc(this.getTcpStack(), address, membership.dnsName);
+    return { hostname: known?.hostname ?? located.hostname.split('.')[0], address, site: known?.site ?? null, clientSite };
+  }
+
+  private listDomainControllersForNltest(): { dnsName: string; source: string; controllers: Array<{ hostname: string; site: string | null; pdc: boolean }> } | null {
+    const store = this.getDirectoryStore();
+    if (store) {
+      const pdc = store.getDomainFsmoRoleOwner('PDCEmulator');
+      return {
+        dnsName: store.dnsName, source: `${this.getHostname()}`,
+        controllers: store.listDomainControllers().map((dc) => ({ hostname: dc.name, site: store.siteForDc(dc.name), pdc: dc.name.toLowerCase() === pdc.toLowerCase() })),
+      };
+    }
+    if (!this.domainMembership) return null;
+    const listed = listDomainControllers(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership });
+    if (!listed) return null;
+    const located = discoverDc(this.getTcpStack(), this.domainMembership.dcAddress, this.domainMembership.dnsName);
+    return {
+      dnsName: this.domainMembership.dnsName, source: located?.hostname ?? this.domainMembership.dcAddress,
+      controllers: listed.map((dc) => ({ ...dc, pdc: false })),
+    };
+  }
+
+  /**
+   * Explicit site assignment (Move-ADDirectoryServer) takes precedence over the subnet-derived guess for both ends, same precedence as
+   * `resolveIpToSite`/`Get-ADDomainController` (forest/sites.ts header).
+   */
+  protected siteRelationTo(store: import('./windows/server/ad/DirectoryStore').DirectoryStore, partnerIp: string): 'intra-site' | 'inter-site' {
     const ownIp = this.getInterfaces().map(p => p.getIPAddress()).find((ip): ip is NonNullable<typeof ip> => ip !== null)?.toString();
     const ownSite = store.siteForDc(this.getHostname()) ?? (ownIp ? store.siteForIp(ownIp) : null);
     const partnerDcName = store.dcForIp(partnerIp);
     const partnerSite = (partnerDcName ? store.siteForDc(partnerDcName) : null) ?? store.siteForIp(partnerIp);
-    const siteRelation: 'intra-site' | 'inter-site' =
-      ownSite !== null && partnerSite !== null && ownSite !== partnerSite ? 'inter-site' : 'intra-site';
-    this.recordReplicationCycle(partnerIp, result, store, siteRelation);
-    return result;
+    return ownSite !== null && partnerSite !== null && ownSite !== partnerSite ? 'inter-site' : 'intra-site';
   }
 
   protected recordReplicationCycle(
@@ -2698,7 +2753,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       'Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0',
       'Copyright (C) Microsoft Corp. 1981-2001',
       '',
-      `RSOP data for ${domain.netbiosName}\\${this.userMgr.currentUser} on ${this.getHostname()} : Logging Mode`,
+      `RSOP data for ${this.domainSession?.sam === this.userMgr.currentUser ? domain.netbiosName : this.getHostname()}\\${this.userMgr.currentUser} on ${this.getHostname()} : Logging Mode`,
       '-------------------------------------------------------------',
       '',
       'COMPUTER SETTINGS',
@@ -3977,27 +4032,31 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.dhcpLease(ifName)?.dnsServers ?? [];
   }
 
+  primaryDnsSuffix(): string {
+    return this.dnsSuffix || this.domainMembership?.dnsName || this.getDirectoryStore()?.dnsName || '';
+  }
+
   getConnectionDnsSuffix(ifName: string): string {
     const configured = this.dnsClientSettings.interfaceSettings(this.interfaceGuidOf(ifName)).connectionSuffix;
     if (configured !== '') return configured;
     const cfg = this.dnsConfig.get(ifName);
     const leaseSuffix = cfg?.mode === 'static' ? '' : (this.dhcpLease(ifName)?.domainName ?? '');
-    return leaseSuffix || this.dnsSuffix;
+    return leaseSuffix || this.primaryDnsSuffix();
   }
 
   private dnsSearchCandidates(name: string): string[] {
     if (name.includes('.')) return [name];
-    return [name, ...this.dnsSearchSuffixes().map((s) => `${name}.${s}`)];
+    return [...this.dnsSearchSuffixes().map((s) => `${name}.${s}`), name];
   }
 
   private dnsSearchSuffixes(): string[] {
     const settings = this.dnsClientSettings.globalSettings();
     if (settings.suffixSearchList.length > 0) return [...settings.suffixSearchList];
     const suffixes = new Set<string>();
-    if (this.dnsSuffix) {
-      suffixes.add(this.dnsSuffix);
+    if (this.primaryDnsSuffix()) {
+      suffixes.add(this.primaryDnsSuffix());
       if (settings.useDevolution) {
-        for (const parent of devolvedSuffixes(this.dnsSuffix, settings.devolutionLevel)) suffixes.add(parent);
+        for (const parent of devolvedSuffixes(this.primaryDnsSuffix(), settings.devolutionLevel)) suffixes.add(parent);
       }
     }
     for (const [ifName] of this.ports) {
@@ -4293,6 +4352,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         domainMembership: this.domainMembership,
         probeDc: (address) => this.probeTcpReachable(address, 389),
         discoverDc: (address, dnsName) => discoverDc(this.getTcpStack(), address, dnsName),
+        locateDc: () => this.locateDomainControllerBySite(),
+        listDomainControllers: () => this.listDomainControllersForNltest(),
       }, args);
       case 'dcdiag': {
         const store = this.getDirectoryStore();
@@ -4369,7 +4430,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
             if (!remote) return { ok: false, error: `Unable to contact target: ${name}`, fqdn: '', hostname: '', invocationId: '', log: [], outboundVector: [] };
             return {
               ok: true, fqdn: remote.fqdn, hostname: remote.fqdn.split('.')[0], invocationId: remote.invocationId,
-              log: remote.log, outboundVector: remote.outboundVector, latencyMs, objectMeta: remote.objectMeta,
+              log: remote.log, outboundVector: remote.outboundVector, latencyMs, objectMeta: remote.objectMeta, options: remote.options,
             };
           },
         };
@@ -4683,7 +4744,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private netstatMachine(): NetstatMachine {
     return {
       computerName: this.hostname,
-      primaryDnsSuffix: this.dnsSuffix,
+      primaryDnsSuffix: this.primaryDnsSuffix(),
       elevated: this.userMgr.isCurrentUserAdmin(),
       sockets: () => this.socketTable.getAll(),
       processImage: (pid) => this.procMgr.getProcess(pid)?.name ?? null,
@@ -4855,7 +4916,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       setDhcpTraceEnabled: (enabled: boolean) => { this.dhcpTraceEnabled = enabled; },
 
       // DNS suffix
-      getDnsSuffix: () => this.dnsSuffix,
+      getDnsSuffix: () => this.primaryDnsSuffix(),
       setDnsSuffix: (suffix: string) => { this.dnsSuffix = suffix; },
       getConnectionDnsSuffix: (ifName: string) => this.getConnectionDnsSuffix(ifName),
       getDnsSuffixSearchList: () => this.dnsSearchSuffixes(),
@@ -5778,7 +5839,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       query: this.dnsQueryFn(),
       defaultServer: () => this.firstConfiguredDnsServer(),
-      primarySuffix: () => this.dnsSuffix,
+      primarySuffix: () => this.primaryDnsSuffix(),
       searchList: () => this.dnsSearchSuffixes(),
     };
   }
@@ -6148,6 +6209,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         hostname: this.getHostname(), dnsName: store.dnsName,
         site: store.siteForDc(this.getHostname()),
       }),
+      clientSite: () => store.siteForIp(socket.remoteIp),
     }).register(socket);
   }
 

@@ -714,7 +714,7 @@ export function formatList(objects: PSObject[], args: string): string {
 
   const blocks: string[] = [];
   for (const obj of objects) {
-    const keys = properties || Object.keys(obj);
+    const keys = properties || Object.keys(obj).filter(k => typeof obj[k] !== 'function');
     const maxKeyLen = Math.max(...keys.map(k => k.length));
     const pairs = keys.map(k => {
       const key = Object.keys(obj).find(ok => ok.toLowerCase() === k.toLowerCase()) || k;

@@ -10,10 +10,7 @@
  */
 
 import type { SharePermission, SmbShare, SmbShareView } from './SmbTypes';
-
-function accountName(account: string): string {
-  return account.replace(/^[^\\]*\\/, '').toLowerCase();
-}
+import { accountNameOf } from '../../PrincipalName';
 
 export class SmbShareTable {
   private readonly shares = new Map<string, SmbShare>();
@@ -48,9 +45,9 @@ export class SmbShareTable {
   /** Effective share permission for `principal` — exact match, else `Everyone`, else none. */
   permissionFor(share: SmbShare, principal: string, groups: readonly string[]): SharePermission | null {
     const granted = (account: string): SharePermission | null => {
-      const wanted = accountName(account);
+      const wanted = accountNameOf(account);
       for (const [holder, access] of share.permissions) {
-        if (accountName(holder) === wanted) return access;
+        if (accountNameOf(holder) === wanted) return access;
       }
       return null;
     };
@@ -67,7 +64,7 @@ export class SmbShareTable {
     const share = this.shares.get(name.toLowerCase());
     if (!share) return { ok: false, message: `No SMB share exists with the name "${name}".` };
     for (const holder of [...share.permissions.keys()]) {
-      if (accountName(holder) === accountName(account)) share.permissions.delete(holder);
+      if (accountNameOf(holder) === accountNameOf(account)) share.permissions.delete(holder);
     }
     share.permissions.set(account, access);
     return { ok: true, message: '' };
@@ -77,7 +74,7 @@ export class SmbShareTable {
     const share = this.shares.get(name.toLowerCase());
     if (!share) return { ok: false, message: `No SMB share exists with the name "${name}".` };
     for (const holder of [...share.permissions.keys()]) {
-      if (accountName(holder) === accountName(account)) share.permissions.delete(holder);
+      if (accountNameOf(holder) === accountNameOf(account)) share.permissions.delete(holder);
     }
     return { ok: true, message: '' };
   }
