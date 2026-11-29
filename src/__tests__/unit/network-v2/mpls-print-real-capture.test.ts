@@ -5,8 +5,6 @@
  * label stack and the datagram it carries). Those 18 frames in both verbosities are the authority for print-mpls.c; the reading of a
  * label stack out of captured bytes (WireDecoder) and its writing (CaptureFrame) meet in the same cases.
  *
- * The ICMP Multi-Part extension of the time-exceeded frames (RFC 4884, print-icmp.c) is not ported: the cases compare up to it, and TODO.md records it.
- *
  * Before the change a frame with ethertype 0x8847 was not decoded and printed as an unknown ethertype: the cases that carry a label fall
  * (the witness, the unlabelled frames of the same capture, passes either way and proves the extraction sound).
  */
@@ -43,13 +41,8 @@ describe('MPLS against a real capture', () => {
     real.forEach((vector, index) => expect(render(vector, []), `frame ${index + 1}`).toBe(vector.texts.plain));
   });
 
-  it('prints the 18 frames like tcpdump -n -v, up to the ICMP Multi-Part extension that the ICMP printer does not read yet', () => {
-    const marker = '\n\tICMP Multi-Part extension';
-    real.forEach((vector, index) => {
-      const expected = vector.texts.verbose;
-      const cut = expected.indexOf(marker);
-      expect(render(vector, ['-v']), `frame ${index + 1}`).toBe(cut < 0 ? expected : expected.slice(0, cut));
-    });
-    expect(real.filter((vector) => vector.texts.verbose.includes(marker)).length).toBeGreaterThan(0);
+  it('prints the 18 frames like tcpdump -n -v, the ICMP Multi-Part extension included', () => {
+    real.forEach((vector, index) => expect(render(vector, ['-v']), `frame ${index + 1}`).toBe(vector.texts.verbose));
+    expect(real.filter((vector) => vector.texts.verbose.includes('ICMP Multi-Part extension')).length).toBeGreaterThan(0);
   });
 });

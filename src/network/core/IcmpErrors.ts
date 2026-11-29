@@ -20,7 +20,7 @@ import {
   type ICMPType,
 } from './types';
 import type { Errno } from './Errno';
-import type { IcmpExtensionObject } from '@/network/icmp/IcmpExtensions';
+import { ICMP_EXTENDED_ORIGINAL_BYTES, icmpExtensionLength, type IcmpExtensionObject } from '@/network/icmp/IcmpExtensions';
 
 // ─── ICMP codes (RFC 792 / RFC 1812) ─────────────────────────────────
 
@@ -388,7 +388,7 @@ export function buildICMPError(
     IP_PROTO_ICMP,
     ttl,
     icmpError,
-    quotedPayloadSize(offendingPkt, quote),
+    options.extensions ? 8 + ICMP_EXTENDED_ORIGINAL_BYTES + icmpExtensionLength(options.extensions) : quotedPayloadSize(offendingPkt, quote),
     { tos: quote.tosFor(offendingPkt), flags: quote.dontFragment ? 0b010 : 0 },
   );
 }

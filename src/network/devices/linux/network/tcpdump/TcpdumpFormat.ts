@@ -24,6 +24,7 @@ import { ospf6Text } from './TcpdumpOspf6';
 import { espText } from './TcpdumpEsp';
 import { isVxlanPort, vxlanText } from './TcpdumpVxlan';
 import { greText } from './TcpdumpGre';
+import { icmpExtensionText } from './TcpdumpIcmpExt';
 import { isLsppingPort, lsppingText } from './TcpdumpLspping';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
@@ -254,7 +255,10 @@ const QUOTING_ICMP_TYPES = new Set(['destination-unreachable', 'source-quench', 
 function encapsulatedLines(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   if (opt.verbose <= 0 || frame.l4 !== 'icmp' || frame.icmpOrig?.quoted === undefined) return '';
   if (!QUOTING_ICMP_TYPES.has(frame.icmpType ?? '')) return '';
-  return `\n\t${ipLine(frame.icmpOrig.quoted, opt, state)}`;
+  const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
+  const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+  const extension = frame.l3 === 'ipv4' ? icmpExtensionText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose) : '';
+  return `\n\t${ipLine(frame.icmpOrig.quoted, opt, state)}${extension}`;
 }
 
 /**

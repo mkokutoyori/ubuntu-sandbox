@@ -46,6 +46,7 @@ import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types'
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
 import { ospfv3HelloBytes } from '@/network/ospf/Ospf3Wire';
 import { espPacketBytes } from '@/network/ipsec/EspWire';
+import { ICMP_EXTENDED_ORIGINAL_BYTES, icmpExtensionBytes } from '@/network/icmp/IcmpExtensions';
 import { greBytes } from '@/network/gre/GreWire';
 import type { GrePacket } from '@/network/gre/types';
 import { vxlanHeaderBytes } from '@/network/vxlan/VxlanWire';
@@ -354,7 +355,16 @@ function addressText(address: { toString(): string }): string {
   return address.toString().replace(/%.*$/, '');
 }
 
+function synthExtendedIcmpBytes(icmp: ICMPPacket): number[] {
+  const original = padTo(synthIpv4Bytes(icmp.originalPacket as IPv4Packet).slice(0, ICMP_EXTENDED_ORIGINAL_BYTES), ICMP_EXTENDED_ORIGINAL_BYTES);
+  return icmpWireBytes({
+    type: icmpTypeNumber(icmp.icmpType), code: icmp.code, id: icmp.id, sequence: icmp.sequence, mtu: icmp.mtu, pointer: icmp.pointer,
+    quoted: [...original, ...icmpExtensionBytes(icmp.extensions ?? [])], quotedWords: ICMP_EXTENDED_ORIGINAL_BYTES / 4, dataSize: 0,
+  });
+}
+
 function synthIcmpBytes(icmp: ICMPPacket, expectedLength: number): number[] {
+  if (icmp.extensions !== undefined && icmp.extensions.length > 0 && icmp.originalPacket !== undefined) return synthExtendedIcmpBytes(icmp);
   const quoted = icmp.originalPacket === undefined ? undefined : synthIpv4Bytes(icmp.originalPacket);
   const message = icmpWireBytes({
     type: icmpTypeNumber(icmp.icmpType), code: icmp.code, id: icmp.id, sequence: icmp.sequence,

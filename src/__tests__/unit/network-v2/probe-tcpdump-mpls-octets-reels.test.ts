@@ -7,8 +7,12 @@
  * entries followed by the IPv4 datagram, sized as such, and printed `MPLS (label 100, tc 0, [S], ttl 64) IP ...`; an IP filter no longer
  * matches a labelled frame, as a BPF program without the `mpls` keyword does not.
  *
- * Discriminated with `git stash push -- src/network`: three of the four cases fall before the change, the witness among them (the labelled request was
- * not decoded, so the capture never held an ICMP echo request); the filter case passes either way (a labelled frame was not decoded, so `icmp` never matched it).
+ * The fifth case adds RFC 4950: a transit router whose label TTL expires sends a time-exceeded carrying the label stack as an ICMP extension; the object travelled
+ * as a structured field with no bytes, so the datagram was declared 36 bytes and printed without its extension. It is now the RFC 4884 layout (original datagram padded to 128
+ * octets, the length field, the extension header with its checksum, one MPLS Stack Entry object), 148 bytes as in the reference capture, printed by print-icmp.c.
+ *
+ * Discriminated with `git stash push -- src/network`: the three MPLS printing cases fell before the first change; the witness and the filter case pass either way. With the ICMP
+ * change on top, the extension case falls on its own (measured against the MPLS commit: 2 of 8 fall, this case and the real-capture -v case).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
@@ -22,7 +26,7 @@ async function configure(router: CiscoRouter, lines: string[]): Promise<void> {
   for (const line of ['enable', 'configure terminal', ...lines, 'end']) await router.executeCommand(line);
 }
 
-async function capture(filter: string, verbose: string, count = 3): Promise<string> {
+async function capture(filter: string, verbose: string, count = 3, command = 'ping -c 2 -W 1 10.3.0.10'): Promise<string> {
   const pc1 = new LinuxPC('linux-pc', 'PC1');
   const pc2 = new LinuxPC('linux-pc', 'PC2');
   const sniffer = new LinuxPC('linux-pc', 'SNIFFER');
@@ -68,7 +72,7 @@ async function capture(filter: string, verbose: string, count = 3): Promise<stri
   e2.lfib.setIlm(MplsLabel.of(300), { kind: 'pop', iface: 'GigabitEthernet0/0', nextHop: new IPAddress('10.12.0.1') });
   const pending = sniffer.executeCommand(`sudo tcpdump -c ${count} -n ${verbose} ${filter}`);
   await new Promise((resolve) => setTimeout(resolve, 50));
-  await pc1.executeCommand('ping -c 2 -W 1 10.3.0.10');
+  await pc1.executeCommand(command);
   return pending;
 }
 
@@ -91,5 +95,11 @@ describe('tcpdump reads MPLS in real bytes', () => {
     const output = await capture('icmp', '', 1);
     expect(output).toContain('ICMP echo reply');
     expect(output).not.toContain('MPLS');
+  });
+
+  it('prints the ICMP Multi-Part extension (RFC 4950) of the time-exceeded a transit router sends when the label TTL expires', async () => {
+    const output = await capture('icmp', '-v', 1, 'ping -c 1 -W 1 -t 2 10.3.0.10');
+    expect(output).toContain('ICMP time exceeded in-transit, length 148');
+    expect(output).toMatch(/\n\tICMP Multi-Part extension v2, checksum 0x[0-9a-f]{4} \(correct\), length 12\n\t  MPLS Stack Entry Object \(1\), Class-Type: 1, length 8\n\t    label 100, tc 0, \[S\], ttl 1/);
   });
 });
