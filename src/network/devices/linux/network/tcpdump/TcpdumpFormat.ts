@@ -4,7 +4,7 @@ import {
   icmpTimeExceededPhrase, icmpUnreachablePhrase, icmpv6ParameterProblemPhrase, icmpv6TimeExceededPhrase,
   icmpv6UnreachablePhrase,
 } from '@/network/core/IcmpPhrase';
-import type { CaptureFrame, Fragment6Info } from './CaptureFrame';
+import { decodeCapturedBytes, type CaptureFrame, type Fragment6Info } from './CaptureFrame';
 import type { TcpdumpOptions } from './TcpdumpCli';
 import { cdpText } from './TcpdumpCdp';
 import { stpText } from './TcpdumpStp';
@@ -22,6 +22,7 @@ import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
 import { espText } from './TcpdumpEsp';
+import { isVxlanPort, vxlanText } from './TcpdumpVxlan';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
 import { bfdText, isBfdPort } from './TcpdumpBfd';
@@ -441,6 +442,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       return `${cksum}${radiusText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
     const eitherPort = (accepts: (port: number) => boolean): boolean => [frame.srcPort, frame.dstPort].some((port) => port !== undefined && accepts(port));
+    if (!opt.quiet && frame.appPayload && eitherPort(isVxlanPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${vxlanText(frame.appPayload, frame.payloadLength ?? 0, (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state))}`;
+    }
     if (!opt.quiet && frame.appPayload && eitherPort(isTftpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${tftpText(frame.appPayload, frame.payloadLength ?? 0)}`;
@@ -823,18 +828,13 @@ function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: T
   return `${header}${dump}`;
 }
 
-export function formatFrame(
-  frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState,
-): string {
-  if (frame.invalidHeader !== undefined) {
-    state.count++;
-    return frame.invalidHeader;
-  }
-  const ts = timestamp(frame, opt, state);
-  state.prev = frame;
-  state.first ??= frame;
-  state.count++;
-  const number = opt.packetNumbers ? `${padToWidth(String(state.count), 5, 'right')}  ` : '';
+function innerEthernetText(bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const inner = decodeCapturedBytes(Uint8Array.from(bytes), length, 'eth0', 'in', new Date(0));
+  if (inner === null) return ' [|ether]';
+  return frameBody(inner, opt, new TcpdumpRenderState(state.names));
+}
+
+function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const cooked = state.cooked;
   const link = state.bsd !== null ? bsdLinkPrefix(frame, opt)
     : cooked !== null
@@ -871,6 +871,22 @@ export function formatFrame(
   } else {
     body = unknownEthertypeLine(frame, opt, state);
   }
+  return body;
+}
+
+export function formatFrame(
+  frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState,
+): string {
+  if (frame.invalidHeader !== undefined) {
+    state.count++;
+    return frame.invalidHeader;
+  }
+  const ts = timestamp(frame, opt, state);
+  state.prev = frame;
+  state.first ??= frame;
+  state.count++;
+  const number = opt.packetNumbers ? `${padToWidth(String(state.count), 5, 'right')}  ` : '';
+  const body = frameBody(frame, opt, state);
   const lines = [`${number}${ts}${body}`];
   if (opt.hex !== 'none') lines.push(...hexDump(frame, opt, state, TRUNCATION_MARKER.test(body)));
   return lines.join('\n');

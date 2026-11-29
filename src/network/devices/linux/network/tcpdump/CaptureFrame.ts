@@ -46,6 +46,8 @@ import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types'
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
 import { ospfv3HelloBytes } from '@/network/ospf/Ospf3Wire';
 import { espPacketBytes } from '@/network/ipsec/EspWire';
+import { vxlanHeaderBytes } from '@/network/vxlan/VxlanWire';
+import type { VxlanPacket } from '@/network/vxlan/types';
 import type { OSPFv3HelloPacket } from '@/network/ospf/types';
 import { eigrpPacketBytes } from '@/network/eigrp/EigrpPacketBytes';
 import { ipv4ToBytes } from '@/network/core/WireBytes';
@@ -301,7 +303,13 @@ function ripWireBytes(rip: RIPPacket): number[] {
   return bytes;
 }
 
+function vxlanBytes(packet: VxlanPacket): number[] {
+  const inner = decodeEthernetFrame(packet.innerFrame as EthernetFrame, 'vxlan', 'out', new Date(0));
+  return [...vxlanHeaderBytes(packet.header), ...inner.raw];
+}
+
 function appPayloadBytes(payload: unknown): number[] | undefined {
+  if ((payload as { type?: string } | null)?.type === 'vxlan') return vxlanBytes(payload as VxlanPacket);
   if ((payload as { type?: string } | null)?.type === 'rip') return ripWireBytes(payload as RIPPacket);
   if ((payload as { type?: string } | null)?.type === 'hsrp' && hsrpIsEncodable(payload as HsrpPacket)) return hsrpPayloadBytes(payload as HsrpPacket);
   if ((payload as { type?: string } | null)?.type === 'bfd') return bfdControlBytes(payload as BfdPacket);
