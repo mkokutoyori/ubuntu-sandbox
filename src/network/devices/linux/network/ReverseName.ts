@@ -62,6 +62,15 @@ export async function forwardAddressOfAsync(
   return (await forwardHostOfAsync(nss, name))?.address ?? null;
 }
 
+export function forwardAddressOf(nss: NameServiceSwitch, name: string): string | null {
+  try {
+    const result = nss.lookup<NssHostEntry[]>('hosts', (s) => s.gethostbyname?.(name, 2));
+    return result.status === 'SUCCESS' ? result.entry?.[0]?.address || null : null;
+  } catch {
+    return null;
+  }
+}
+
 export class ReverseNames {
   private readonly known = new Map<string, string | null>();
 

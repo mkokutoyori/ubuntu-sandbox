@@ -883,6 +883,7 @@ export class LinuxCommandExecutor {
   /** Le demon chrony de cette machine (`PRD-NTP-Tutoriel.md` §4). */
   chronyService: import('./time/LinuxChronyService').LinuxChronyService | null = null;
   radvdService: import('./radvd/LinuxRadvdService').LinuxRadvdService | null = null;
+  snmptrapdService: import('./snmp/LinuxSnmptrapdService').LinuxSnmptrapdService | null = null;
   /** The apache2 server, for the `apachectl` command (§M4a). */
   apacheService: ApacheControl | null = null;
   /** Records port bind / release activity into the system log, reactively. */
@@ -6086,11 +6087,19 @@ export class LinuxCommandExecutor {
 
   private runAuditPluginProgram(pid: number, command: string, input: string): void {
     if (this.auditPluginRunning) return;
+    this.auditPluginRunning = true;
+    try {
+      this.runDaemonCommand(pid, command, input);
+    } finally {
+      this.auditPluginRunning = false;
+    }
+  }
+
+  runDaemonCommand(pid: number, command: string, input: string): void {
     const saved = {
       user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid,
       exit: this.lastExitCode, cwd: this.cwd, head: this.currentCommandHead,
     };
-    this.auditPluginRunning = true;
     this.userMgr.currentUser = 'root';
     this.userMgr.currentUid = 0;
     this.userMgr.currentGid = 0;
@@ -6098,7 +6107,6 @@ export class LinuxCommandExecutor {
     try {
       this.withProcessIdentity(pid, () => this.executeChild(command, input));
     } finally {
-      this.auditPluginRunning = false;
       this.userMgr.currentUser = saved.user;
       this.userMgr.currentUid = saved.uid;
       this.userMgr.currentGid = saved.gid;

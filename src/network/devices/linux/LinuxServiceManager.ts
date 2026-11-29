@@ -366,6 +366,15 @@ const BASE_UNITS: DefaultUnit[] = [
     enabledByDefault: false,
   },
   {
+    name: 'snmptrapd',
+    description: 'Simple Network Management Protocol (SNMP) Trap Daemon.',
+    type: 'simple',
+    execStart: '/usr/sbin/snmptrapd -f',
+    execReload: '/bin/kill -HUP $MAINPID',
+    after: ['network.target'],
+    enabledByDefault: false,
+  },
+  {
     name: 'networking',
     description: 'Raise network interfaces',
     type: 'oneshot',
@@ -588,6 +597,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
   chrony: { processName: 'chronyd', sockets: [{ port: 123, protocol: 'udp' }] },
   lldpd: { processName: 'lldpd', sockets: [] },
   radvd: { processName: 'radvd', sockets: [] },
+  snmptrapd: { processName: 'snmptrapd', sockets: [] },
   postfix: {
     processName: 'master',
     sockets: [{ port: 25, protocol: 'tcp' }, { port: 587, protocol: 'tcp' }, { port: 465, protocol: 'tcp' }],
