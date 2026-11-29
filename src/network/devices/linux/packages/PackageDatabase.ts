@@ -136,6 +136,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'utilities that use the proc file system', },
   { name: 'rsyslog', version: '8.2610.0-1ubuntu1', arch: 'amd64',
     summary: 'reliable system and kernel logging daemon', units: ['rsyslog'] },
+  { name: 'macchanger', version: '1.7.0-5.4build1', arch: 'amd64',
+    summary: 'utility for manipulating the MAC address of network interfaces', files: ['/usr/share/macchanger/OUI.list', '/usr/share/macchanger/wireless.list'] },
   { name: 'sed', version: '4.8-1ubuntu2', arch: 'amd64',
     summary: 'GNU stream editor for filtering/transforming text', },
   { name: 'snmp', version: '5.9.1+dfsg-1ubuntu2.8', arch: 'amd64',

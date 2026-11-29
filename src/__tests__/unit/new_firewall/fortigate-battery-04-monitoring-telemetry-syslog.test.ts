@@ -340,9 +340,17 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
     });
 
     it('169. SNMP BULKWALK v2c : rapatriement compact de tables d\'interfaces volumineuses', async () => {
-      const { pc } = await creerLaboSupervision();
+      const { pc, fw } = await creerLaboSupervision();
+      await taper(fw, [
+        'config system snmp sysinfo', 'set status enable', 'end',
+        'config system snmp community', 'edit 1', 'set name "public"',
+        'config hosts', 'edit 1', 'set ip 192.168.1.10 255.255.255.255', 'next', 'end',
+        'next', 'end',
+      ]);
       const res = await pc.executeCommand('snmpbulkwalk -v2c -c public -Cr10 192.168.1.1 1.3.6.1.2.1.2.2');
       expect(res).not.toMatch(/Timeout/i);
+      expect(res).toMatch(/^iso\.3\.6\.1\.2\.1\.2\.2\.1\.1\.1 = INTEGER: 1$/m);
+      expect(res.split('\n').length).toBeGreaterThan(10);
     });
 
     it('170. Rejet immédiat par le pare-feu d\'un SNMP GET avec Community String invalide', async () => {
@@ -630,7 +638,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
       const synProbe = await siem.executeCommand('nping --tcp -p 80 --flags syn -c 1 10.10.10.5');
-      expect(synProbe).toMatch(/RCVD.*flags=SA/); // Syn-Ack reçu
+      expect(synProbe).toMatch(/RCVD \(\d+\.\d{4}s\) TCP \[10\.10\.10\.5:80 > .* SA seq=\d+ ack=\d+\]/);
     });
   });
 

@@ -20,8 +20,8 @@ import { __setOpenNoarchivelogBackupAllowed } from '@/terminal/subshells/rman/jo
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import type { Equipment } from '@/network';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
-import { runTutorial } from '@/labs/ecommerceLumiere/tutorial/engine';
-import { renderTutorial } from '@/labs/ecommerceLumiere/tutorial/render';
+import { runTutorial } from '@/labs/tutorial/engine';
+import { renderTutorial } from '@/labs/tutorial/render';
 import { TUTORIAL_STEPS } from '@/labs/ecommerceLumiere/tutorial/steps';
 
 const LAB_FILE = resolve(process.cwd(), 'labs/ecommerce-lumiere/topology.json');

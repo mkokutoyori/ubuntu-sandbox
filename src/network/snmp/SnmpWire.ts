@@ -103,7 +103,10 @@ function variableBindings(bindings: readonly SnmpVarBinding[]): number[] {
 
 function requestPdu(message: SnmpPacket): number[] {
   return tlv(SNMP_PDU_TYPE[message.pduType], [
-    ...integer(message.requestId), ...integer(SNMP_ERROR_STATUS[message.errorStatus]), ...integer(message.errorIndex), ...variableBindings(message.varBindings),
+    ...integer(message.requestId),
+    ...integer(message.pduType === 'get-bulk-request' ? message.nonRepeaters ?? 0 : SNMP_ERROR_STATUS[message.errorStatus]),
+    ...integer(message.pduType === 'get-bulk-request' ? message.maxRepetitions ?? 0 : message.errorIndex),
+    ...variableBindings(message.varBindings),
   ]);
 }
 

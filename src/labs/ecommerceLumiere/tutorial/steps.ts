@@ -1,4 +1,4 @@
-import type { StepKind, TutorialStep } from './engine';
+import type { StepKind, TutorialStep } from '@/labs/tutorial/engine';
 
 const PRD = 'ORA-PRD';
 const STB = 'ORA-STB';

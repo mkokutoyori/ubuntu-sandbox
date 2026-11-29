@@ -92,6 +92,14 @@ interface SnmpAnswer {
 
 const NMS_QUERY_TIMEOUT_MS = 5000;
 
+export interface SnmpWritable {
+  check(value: SnmpValue): SnmpErrorStatus;
+  commit(value: SnmpValue): void;
+}
+
+const MAX_BULK_RESPONSES = 100;
+const SNMP_V2_ONLY_ERRORS: ReadonlySet<SnmpErrorStatus> = new Set(['no-access', 'not-writable', 'no-creation', 'inconsistent-name', 'authorization-error']);
+
 export class SnmpAgent {
   private config: SnmpAgentConfig = createDefaultAgentConfig();
   private startedAtMs = 0;
@@ -99,6 +107,7 @@ export class SnmpAgent {
   private running = false;
   private customMib = new Map<string, () => SnmpValue>();
   private readonly subtrees: Array<() => ReadonlyMap<string, () => SnmpValue>> = [];
+  private readonly writables = new Map<string, SnmpWritable>();
   private readonly manager: SnmpManager;
 
   constructor(
@@ -219,6 +228,10 @@ export class SnmpAgent {
     this.subtrees.push(rows);
   }
 
+  registerWritable(oid: string, writable: SnmpWritable): void {
+    this.writables.set(oid, writable);
+  }
+
   registerMib(oid: string, fn: () => SnmpValue): void {
     this.customMib.set(oid, fn);
   }
@@ -242,7 +255,8 @@ export class SnmpAgent {
       this.manager.accept(srcIp, PortNumber.of(udp.sourcePort), payload);
       return;
     }
-    if (payload.pduType === 'get-request' || payload.pduType === 'get-next-request') {
+    if (payload.pduType === 'get-request' || payload.pduType === 'get-next-request'
+      || payload.pduType === 'set-request' || (payload.pduType === 'get-bulk-request' && payload.version === 'v2c')) {
       this.serveQuery(inPort, srcIp, udp.sourcePort, destinationIp, PortNumber.of(udp.destinationPort), payload);
     }
   }
@@ -343,9 +357,9 @@ export class SnmpAgent {
       return;
     }
 
-    const answer = request.version === 'v1'
-      ? this.answerV1(request, acl)
-      : this.answerV2c(request, acl);
+    const answer = request.pduType === 'set-request' ? this.answerSet(request, acl)
+      : request.pduType === 'get-bulk-request' ? this.answerBulk(request, acl)
+        : request.version === 'v1' ? this.answerV1(request, acl) : this.answerV2c(request, acl);
     const reply: SnmpPacket = {
       type: 'snmp', version: request.version, community: request.community,
       pduType: 'get-response',
@@ -380,6 +394,48 @@ export class SnmpAgent {
         ?? vb(requested.oid, v(this.absenceOf(requested.oid, visible), null));
     });
     return { errorStatus: 'no-error', errorIndex: 0, varBindings };
+  }
+
+  private answerBulk(request: SnmpPacket, acl: SnmpCommunityAcl): SnmpAnswer {
+    const visible = (oid: string): boolean => this.communitySees(acl, oid);
+    const nextOf = (oid: string): SnmpVarBinding =>
+      this.resolveOidNext(oid, (found) => visible(found.oid)) ?? vb(oid, v('end-of-mib-view', null));
+    const requested = request.varBindings;
+    const nonRepeaters = Math.min(Math.max(request.nonRepeaters ?? 0, 0), requested.length);
+    const repeaters = requested.slice(nonRepeaters);
+    const varBindings = requested.slice(0, nonRepeaters).map((binding) => nextOf(binding.oid));
+    if (repeaters.length > 0) {
+      const repetitions = Math.min(Math.max(request.maxRepetitions ?? 0, 0), Math.floor(MAX_BULK_RESPONSES / repeaters.length));
+      let cursor = repeaters.map((binding) => binding.oid);
+      for (let round = 0; round < repetitions; round++) {
+        const row = cursor.map(nextOf);
+        varBindings.push(...row);
+        if (row.every((binding) => binding.value.type === 'end-of-mib-view')) break;
+        cursor = row.map((binding) => binding.oid);
+      }
+    }
+    return { errorStatus: 'no-error', errorIndex: 0, varBindings };
+  }
+
+  private answerSet(request: SnmpPacket, acl: SnmpCommunityAcl): SnmpAnswer {
+    const failed = (errorStatus: SnmpErrorStatus, index: number): SnmpAnswer => ({
+      errorStatus: request.version === 'v1' && SNMP_V2_ONLY_ERRORS.has(errorStatus) ? 'no-such-name' : errorStatus,
+      errorIndex: index + 1, varBindings: request.varBindings.slice(),
+    });
+    const writes: Array<() => void> = [];
+    for (let i = 0; i < request.varBindings.length; i++) {
+      const binding = request.varBindings[i];
+      if (acl.access !== 'rw' || !this.communitySees(acl, binding.oid)) return failed('no-access', i);
+      const known = this.resolveOid(binding.oid) !== null;
+      if (!known) return failed('no-creation', i);
+      const writable = this.writables.get(binding.oid);
+      if (writable === undefined) return failed('not-writable', i);
+      const verdict = writable.check(binding.value);
+      if (verdict !== 'no-error') return failed(verdict, i);
+      writes.push(() => writable.commit(binding.value));
+    }
+    for (const commit of writes) commit();
+    return { errorStatus: 'no-error', errorIndex: 0, varBindings: request.varBindings.slice() };
   }
 
   private answerV1(request: SnmpPacket, acl: SnmpCommunityAcl): SnmpAnswer {

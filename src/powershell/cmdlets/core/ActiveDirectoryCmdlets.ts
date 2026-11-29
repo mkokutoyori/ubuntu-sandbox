@@ -157,6 +157,48 @@ function parseAdFilterChain(raw: PSValue): AdFilterChain | null {
   return first ? { first, rest } : null;
 }
 
+function likePattern(expected: string): RegExp {
+  const pattern = expected.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  return new RegExp(`^${pattern}$`);
+}
+
+function compareAdValues(actual: string, expected: string): number {
+  const a = Number(actual);
+  const b = Number(expected);
+  if (actual !== '' && expected !== '' && !Number.isNaN(a) && !Number.isNaN(b)) return a - b;
+  return actual < expected ? -1 : actual > expected ? 1 : 0;
+}
+
+const AD_FILTER_OPERATORS = ['eq', 'ne', 'like', 'notlike', 'gt', 'ge', 'lt', 'le'];
+
+function parseAdFilterString(text: string): AdFilterChain | null {
+  const clause = /^\s*([A-Za-z][\w-]*)\s+-(\w+)\s+('(?:[^']|'')*'|"(?:[^"]|"")*"|\$\w+|[^\s'"]+)\s*/;
+  const unquote = (token: string): string => {
+    if (token.startsWith("'")) return token.slice(1, -1).replace(/''/g, "'");
+    if (token.startsWith('"')) return token.slice(1, -1).replace(/""/g, '"');
+    return token.startsWith('$') ? token.slice(1) : token;
+  };
+  let rest = text;
+  let first: AdFilterClause | null = null;
+  const chain: Array<{ connector: 'and' | 'or'; clause: AdFilterClause }> = [];
+  let connector: 'and' | 'or' | null = null;
+  while (rest.trim() !== '') {
+    const m = clause.exec(rest);
+    if (!m || !AD_FILTER_OPERATORS.includes(m[2].toLowerCase())) return null;
+    const parsed: AdFilterClause = { prop: m[1], op: m[2].toLowerCase(), value: unquote(m[3]) };
+    if (first === null) first = parsed;
+    else if (connector !== null) chain.push({ connector, clause: parsed });
+    else return null;
+    rest = rest.slice(m[0].length);
+    if (rest.trim() === '') break;
+    const next = /^-(and|or)\s+/i.exec(rest);
+    if (!next) return null;
+    connector = next[1].toLowerCase() as 'and' | 'or';
+    rest = rest.slice(next[0].length);
+  }
+  return first === null ? null : { first, rest: chain };
+}
+
 function evalAdFilterClause(record: Record<string, PSValue>, clause: AdFilterClause): boolean {
   const key = Object.keys(record).find(k => k.toLowerCase() === clause.prop.toLowerCase());
   if (key === undefined) return true;
@@ -165,10 +207,12 @@ function evalAdFilterClause(record: Record<string, PSValue>, clause: AdFilterCla
   switch (clause.op) {
     case 'eq': return actual === expected;
     case 'ne': return actual !== expected;
-    case 'like': {
-      const pattern = expected.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
-      return new RegExp(`^${pattern}$`).test(actual);
-    }
+    case 'like': return likePattern(expected).test(actual);
+    case 'notlike': return !likePattern(expected).test(actual);
+    case 'gt': return compareAdValues(actual, expected) > 0;
+    case 'ge': return compareAdValues(actual, expected) >= 0;
+    case 'lt': return compareAdValues(actual, expected) < 0;
+    case 'le': return compareAdValues(actual, expected) <= 0;
     default: return true;
   }
 }
@@ -182,8 +226,21 @@ function matchesAdFilterChain(record: Record<string, PSValue>, chain: AdFilterCh
   return result;
 }
 
+function inSearchBase(ctx: CmdletContext, dn: string): boolean {
+  if (ctx.named['searchbase'] === undefined) return true;
+  const base = psValueToString(ctx.named['searchbase']).replace(/\s*,\s*/g, ',').toLowerCase();
+  const own = dn.replace(/\s*,\s*/g, ',').toLowerCase();
+  return own === base || own.endsWith(`,${base}`);
+}
+
 function filterAdObjects<T extends Record<string, PSValue>>(items: T[], filterRaw: PSValue | undefined): T[] {
   if (filterRaw === undefined) return items;
+  if (typeof filterRaw === 'string') {
+    if (filterRaw.trim() === '*') return items;
+    const parsed = parseAdFilterString(filterRaw);
+    if (!parsed) throw new PSRuntimeError(`Error parsing query: '${filterRaw}'. The filter is not valid.`);
+    return items.filter(item => matchesAdFilterChain(item, parsed));
+  }
   if (typeof filterRaw !== 'object' || filterRaw === null) return items;
   const chain = parseAdFilterChain(filterRaw);
   if (!chain) return items;
@@ -536,7 +593,7 @@ export class NewADUserCmdlet implements ICmdlet {
 export class GetADUserCmdlet implements ICmdlet {
   readonly name = 'get-aduser';
   readonly aliases = [] as const;
-  readonly parameters = ['Identity', 'Filter', 'Properties'] as const;
+  readonly parameters = ['Identity', 'Filter', 'Properties', 'SearchBase'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Get-ADUser');
@@ -561,7 +618,8 @@ export class GetADUserCmdlet implements ICmdlet {
       return obj;
     };
     if (ctx.named['filter'] !== undefined) {
-      return (filterAdObjects(ad.listUsers().map(withPasswordFields), ctx.named['filter']) as Record<string, PSValue>[]).map(vue) as PSValue;
+      const scoped = ad.listUsers().filter(u => inSearchBase(ctx, u.dn));
+      return (filterAdObjects(scoped.map(withPasswordFields), ctx.named['filter']) as Record<string, PSValue>[]).map(vue) as PSValue;
     }
     const identity = identityOf(ctx);
     if (!identity) { ctx.emitError("Get-ADUser : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }
@@ -861,7 +919,7 @@ export class GetADGroupCmdlet implements ICmdlet {
   readonly name = 'get-adgroup';
   readonly displayName = 'Get-ADGroup';
   readonly aliases = [] as const;
-  readonly parameters = ['Identity', 'Filter', 'Properties', 'ShowMemberTimeToLive',
+  readonly parameters = ['Identity', 'Filter', 'Properties', 'SearchBase', 'ShowMemberTimeToLive',
     'Partition', 'Server', 'AuthType', 'Credential'] as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -870,7 +928,8 @@ export class GetADGroupCmdlet implements ICmdlet {
     const render = (g: AdGroupInfo): Record<string, PSValue> =>
       groupToPSObject(g, ctx.named['showmembertimetolive'] === true ? ad.groupMemberLinks(g.sam) : undefined);
     if (ctx.named['filter'] !== undefined) {
-      return (filterAdObjects(ad.listGroups().map(render), ctx.named['filter']) as Record<string, PSValue>[]).map(vue) as PSValue;
+      const scoped = ad.listGroups().filter(g => inSearchBase(ctx, g.dn));
+      return (filterAdObjects(scoped.map(render), ctx.named['filter']) as Record<string, PSValue>[]).map(vue) as PSValue;
     }
     const identity = identityOf(ctx);
     if (!identity) { ctx.emitError("Get-ADGroup : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }
@@ -1013,7 +1072,7 @@ export class GetADGroupMemberCmdlet implements ICmdlet {
     if (!identity) { ctx.emitError("Get-ADGroupMember : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }
     if (!ad.getGroup(identity)) { ctx.emitError(`Get-ADGroupMember : Cannot find an object with identity: '${identity}'.`); return null; }
     return ad.getGroupMembers(identity).map(m => ({
-      SamAccountName: m.sam, Name: m.sam, DistinguishedName: m.dn, objectClass: m.objectClass,
+      SamAccountName: m.sam, Name: /^CN=((?:\\,|[^,])+)/i.exec(m.dn)?.[1].replace(/\\,/g, ',') ?? m.sam, DistinguishedName: m.dn, objectClass: m.objectClass,
     } as Record<string, PSValue>)) as PSValue;
   }
 }
@@ -1080,11 +1139,8 @@ export class GetADComputerCmdlet implements ICmdlet {
     const ad = requireAd(ctx, 'Get-ADComputer');
     const vue = adView(ctx, COMPUTER_DEFAULT_PROPERTIES);
     if (ctx.named['filter'] !== undefined) {
-      let items = filterAdObjects(ad.listComputers().map(computerToPSObject), ctx.named['filter']);
-      if (ctx.named['searchbase'] !== undefined) {
-        const base = psValueToString(ctx.named['searchbase']).toLowerCase();
-        items = items.filter(o => (o.DistinguishedName as string).toLowerCase().includes(base));
-      }
+      const items = filterAdObjects(ad.listComputers().map(computerToPSObject), ctx.named['filter'])
+        .filter(o => inSearchBase(ctx, o.DistinguishedName as string));
       return (items as Record<string, PSValue>[]).map(vue) as PSValue;
     }
     const identity = identityOf(ctx);
@@ -1617,7 +1673,8 @@ export class GetADOrganizationalUnitCmdlet implements ICmdlet {
     const ad = requireAd(ctx, 'Get-ADOrganizationalUnit');
     const vue = adView(ctx, OU_DEFAULT_PROPERTIES);
     if (ctx.named['filter'] !== undefined) {
-      return ad.listOrganizationalUnits().map(ou => vue(ouToPSObject(ou))) as PSValue;
+      const scoped = ad.listOrganizationalUnits().filter(ou => inSearchBase(ctx, ou.dn));
+      return (filterAdObjects(scoped.map(ouToPSObject), ctx.named['filter']) as Record<string, PSValue>[]).map(vue) as PSValue;
     }
     const identity = identityOf(ctx);
     if (!identity) { ctx.emitError("Get-ADOrganizationalUnit : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }

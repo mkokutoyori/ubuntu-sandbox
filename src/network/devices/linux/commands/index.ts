@@ -36,12 +36,15 @@ import { namedCheckconfCommand } from './dns/NamedCheckconf';
 import { namedCheckzoneCommand } from './dns/NamedCheckzone';
 import { rndcCommand } from './dns/Rndc';
 import { nmapCommand } from './net/Nmap';
+import { npingCommand } from './net/Nping';
 import { hping3Command } from './net/Hping3';
 import { snmpwalkCommand } from './net/Snmpwalk';
 import { snmpgetCommand, snmpgetnextCommand } from './net/Snmpget';
 import { snmptrapCommand, snmpinformCommand } from './net/Snmptrap';
 import { snmptrapdCommand } from './net/Snmptrapd';
+import { snmpsetCommand, snmpbulkgetCommand, snmpbulkwalkCommand } from './net/SnmpClients';
 import { snmpdCommand } from './net/Snmpd';
+import { macchangerCommand } from './net/Macchanger';
 import { ldapsearchCommand } from './net/Ldapsearch';
 import { kdestroyCommand, kinitCommand, klistCommand } from './net/Kinit';
 import { curlCommand } from './net/Curl';
@@ -204,6 +207,7 @@ export {
   readDhcpLeaseFile,
   isDhcpLeasePath,
   nmapCommand,
+  npingCommand,
   hping3Command,
   snmpwalkCommand,
   snmpgetCommand,
@@ -211,6 +215,10 @@ export {
   snmptrapCommand,
   snmptrapdCommand,
   snmpdCommand,
+  macchangerCommand,
+  snmpsetCommand,
+  snmpbulkgetCommand,
+  snmpbulkwalkCommand,
   snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,
@@ -397,6 +405,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   rndcCommand,
   dhclientCommand,
   nmapCommand,
+  npingCommand,
   hping3Command,
   snmpwalkCommand,
   snmpgetCommand,
@@ -404,6 +413,10 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   snmptrapCommand,
   snmptrapdCommand,
   snmpdCommand,
+  macchangerCommand,
+  snmpsetCommand,
+  snmpbulkgetCommand,
+  snmpbulkwalkCommand,
   snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,

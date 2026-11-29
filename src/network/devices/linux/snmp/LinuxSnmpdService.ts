@@ -7,7 +7,9 @@ import { openListeners, type Endpoint, type ListenDatagram, type ListenPlatform 
 import { routeLog, type LogSinks } from '../../../snmp/LogRouter';
 import { parseSnmpdConfig } from '../../../snmp/snmpd/SnmpdConfig';
 import { unitSnmpdCommandLine, type SnmpdCommandLine } from '../../../snmp/snmpd/SnmpdArguments';
-import { ucdRows } from '../../../snmp/snmpd/UcdMib';
+import { ucdRows, ucdWritables, type MaxLoad } from '../../../snmp/snmpd/UcdMib';
+import { systemString } from '../../../snmp/snmpd/SnmpdWritables';
+import { OID_SYS_CONTACT, OID_SYS_LOCATION, OID_SYS_NAME } from '../../../snmp/types';
 import { UDP_PORT_SNMP, type SnmpMessage } from '../../../snmp/types';
 
 export const SNMPD_CONFIG_PATH = '/etc/snmp/snmpd.conf';
@@ -136,7 +138,13 @@ export class LinuxSnmpdService {
     if (config.contact !== null) agent.setContact(config.contact);
     agent.setSystemName(config.name);
     if (config.services !== null) agent.setServices(config.services);
-    agent.registerSubtree(() => ucdRows({ read: (path) => this.platform.readFile(path) }));
+    const proc = { read: (path: string): string | null => this.platform.readFile(path) };
+    const maxload: MaxLoad = [0, 0, 0];
+    agent.registerSubtree(() => ucdRows(proc, maxload));
+    for (const [oid, writable] of ucdWritables(maxload)) agent.registerWritable(oid, writable);
+    if (config.contact === null) agent.registerWritable(OID_SYS_CONTACT, systemString((text) => agent.setContact(text)));
+    if (config.name === null) agent.registerWritable(OID_SYS_NAME, systemString((text) => agent.setSystemName(text)));
+    if (config.location === null) agent.registerWritable(OID_SYS_LOCATION, systemString((text) => agent.setLocation(text)));
     return { agent, addresses: config.agentAddresses };
   }
 

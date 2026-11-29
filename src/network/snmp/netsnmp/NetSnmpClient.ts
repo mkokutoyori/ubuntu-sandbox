@@ -100,12 +100,13 @@ export async function connectPeer(
 
 export function exchangeWith(
   connection: PeerConnection, options: NetSnmpSessionOptions, pduType: SnmpQueryPdu, oids: readonly string[],
-  varBindings?: readonly SnmpVarBinding[],
+  varBindings?: readonly SnmpVarBinding[], bulk?: { readonly nonRepeaters: number; readonly maxRepetitions: number },
 ): Promise<SnmpExchange> {
   const query: SnmpQuery = {
     server: connection.server, port: connection.port, community: options.community ?? '',
     version: options.version === 'v1' ? 'v1' : 'v2c', pduType, oids,
     ...(varBindings === undefined ? {} : { varBindings }),
+    ...(bulk === undefined ? {} : bulk),
   };
   return connection.session.exchange(query, { timeoutMs: options.timeoutMs, retries: options.retries });
 }

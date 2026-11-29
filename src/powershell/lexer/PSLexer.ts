@@ -910,6 +910,12 @@ export class PSLexer {
         continue;
       }
 
+      if (value !== '' && this.continuesBareword(c)) {
+        value += c;
+        this.advance();
+        continue;
+      }
+
       // Stop at operator starts (but allow inside word chars)
       if (this.isWordStopChar(c)) break;
 
@@ -939,6 +945,11 @@ export class PSLexer {
    * Characters that terminate a word token.
    * In PowerShell, many symbols are not valid in bareword identifiers.
    */
+  private continuesBareword(c: string): boolean {
+    if (c === '@') return /[A-Za-z0-9_.-]/.test(this.peek1() ?? '');
+    return c === '!' || c === '#' || c === '%';
+  }
+
   private isWordStopChar(c: string): boolean {
     return '|;(){}[]$"\'`#&,!@=+*/%><'.includes(c);
   }

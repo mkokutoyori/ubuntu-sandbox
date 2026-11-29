@@ -85,6 +85,8 @@ export interface SnmpPacket extends SnmpMessageHeader {
   requestId: number;
   errorStatus: SnmpErrorStatus;
   errorIndex: number;
+  nonRepeaters?: number;
+  maxRepetitions?: number;
 }
 
 export interface SnmpTrapV1Packet extends SnmpMessageHeader {

@@ -63,6 +63,7 @@ import { LinuxRsyslogHost, type RsyslogUdpEndpoint } from './linux/syslog/LinuxR
 import { ClockTimers } from './linux/syslog/ClockTimers';
 import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
+import { seedMacchangerLists } from './linux/net/MacchangerData';
 import { LinuxSnmpdService, SNMPD_PROCESS_NAME } from './linux/snmp/LinuxSnmpdService';
 import type { ListenDatagram } from '../snmp/ListenAddress';
 import { cmdUname } from './linux/system/SystemInfo';
@@ -888,6 +889,7 @@ export abstract class LinuxMachine extends EndHost
     this.initRadvd();
     this.initSnmptrapd();
     this.initSnmpd();
+    seedMacchangerLists(this.executor.vfs);
     this.initApache();
     this.executor.netConfig.seedDefaults(this.getPortNames().filter(n => n !== 'lo'));
     this.wireNetworkConfigLifecycle();

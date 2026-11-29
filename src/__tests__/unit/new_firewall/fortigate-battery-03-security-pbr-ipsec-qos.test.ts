@@ -95,7 +95,7 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
       ]);
       await pc.executeCommand('ping -c 1 192.168.1.1');
       // Émission avec une fausse MAC secondaire sur le même port physique
-      const res = await pc.executeCommand('macchanger -m 00:11:22:33:44:55 eth0 && ping -c 1 -W 1 192.168.1.1');
+      const res = await pc.executeCommand('sudo macchanger -m 00:11:22:33:44:55 eth0 && ping -c 1 -W 1 192.168.1.1');
       expect(res).toMatch(/100% packet loss/);
     });
 

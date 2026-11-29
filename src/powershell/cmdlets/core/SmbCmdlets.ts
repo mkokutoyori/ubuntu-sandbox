@@ -102,6 +102,91 @@ export class NewSmbShareCmdlet implements ICmdlet {
   }
 }
 
+function accessRightOf(ctx: CmdletContext): 'Full' | 'Change' | 'Read' | null {
+  const raw = psValueToString(ctx.named['accessright'] ?? '').toLowerCase();
+  return raw === 'full' ? 'Full' : raw === 'change' ? 'Change' : raw === 'read' ? 'Read' : null;
+}
+
+export class GetSmbShareAccessCmdlet implements ICmdlet {
+  readonly name = 'get-smbshareaccess';
+  readonly displayName = 'Get-SmbShareAccess';
+  readonly aliases = [] as const;
+  readonly parameters = ['Name'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    const names = namesOf(ctx);
+    if (names.length === 0) {
+      ctx.emitError('Get-SmbShareAccess : Cannot process command because of one or more missing mandatory parameters: Name.');
+      return null;
+    }
+    const out: Record<string, PSValue>[] = [];
+    for (const n of names) {
+      const entries = smb.listShareAccess?.(n) ?? null;
+      if (entries === null) { ctx.emitError(`Get-SmbShareAccess : No SMB share exists with the name "${n}".`); continue; }
+      for (const e of entries) {
+        out.push({ Name: n, ScopeName: '*', AccountName: e.account, AccessControlType: 'Allow', AccessRight: e.access });
+      }
+    }
+    return out as PSValue;
+  }
+}
+
+export class GrantSmbShareAccessCmdlet implements ICmdlet {
+  readonly name = 'grant-smbshareaccess';
+  readonly displayName = 'Grant-SmbShareAccess';
+  readonly aliases = [] as const;
+  readonly parameters = ['Name', 'AccountName', 'AccessRight', 'Force'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    const accounts = principalsOf(ctx, 'accountname');
+    const right = accessRightOf(ctx);
+    if (namesOf(ctx).length === 0 || accounts.length === 0 || right === null) {
+      ctx.emitError('Grant-SmbShareAccess : Cannot process command because of one or more missing mandatory parameters: Name AccountName AccessRight.');
+      return null;
+    }
+    const out: Record<string, PSValue>[] = [];
+    for (const n of namesOf(ctx)) {
+      for (const account of accounts) {
+        const res = smb.grantShareAccess?.(n, account, right) ?? { ok: false, message: 'This computer cannot change share access.' };
+        if (!res.ok) { ctx.emitError(`Grant-SmbShareAccess : ${res.message}`); continue; }
+      }
+      for (const e of smb.listShareAccess?.(n) ?? []) {
+        out.push({ Name: n, ScopeName: '*', AccountName: e.account, AccessControlType: 'Allow', AccessRight: e.access });
+      }
+    }
+    return out as PSValue;
+  }
+}
+
+export class RevokeSmbShareAccessCmdlet implements ICmdlet {
+  readonly name = 'revoke-smbshareaccess';
+  readonly displayName = 'Revoke-SmbShareAccess';
+  readonly aliases = [] as const;
+  readonly parameters = ['Name', 'AccountName', 'Force'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    const accounts = principalsOf(ctx, 'accountname');
+    if (namesOf(ctx).length === 0 || accounts.length === 0) {
+      ctx.emitError('Revoke-SmbShareAccess : Cannot process command because of one or more missing mandatory parameters: Name AccountName.');
+      return null;
+    }
+    const out: Record<string, PSValue>[] = [];
+    for (const n of namesOf(ctx)) {
+      for (const account of accounts) {
+        const res = smb.revokeShareAccess?.(n, account) ?? { ok: false, message: 'This computer cannot change share access.' };
+        if (!res.ok) { ctx.emitError(`Revoke-SmbShareAccess : ${res.message}`); continue; }
+      }
+      for (const e of smb.listShareAccess?.(n) ?? []) {
+        out.push({ Name: n, ScopeName: '*', AccountName: e.account, AccessControlType: 'Allow', AccessRight: e.access });
+      }
+    }
+    return out as PSValue;
+  }
+}
+
 // ── Remove-SmbShare ──────────────────────────────────────────────────────────
 
 export class RemoveSmbShareCmdlet implements ICmdlet {
