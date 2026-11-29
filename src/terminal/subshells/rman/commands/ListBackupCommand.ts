@@ -15,6 +15,7 @@ import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatOracleDate, rmanNowMs, rmanWall, rmanWallDay } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
@@ -125,7 +126,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (args[0] !== undefined) {
       const window = parseCompletedClause(args[0], rmanNowMs(ctx));
       if (window === null) {
-        return err({ code: 'RMAN_01009', message: `LIST BACKUP ${args[0]}: invalid date` });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_01009_LIST_BACKUP_DATE, args[0]));
       }
       sets = sets.filter(set => completedWithin(window, set.completionTime));
       if (sets.length === 0) return ok(['', 'specification does not match any backup in the repository', '']);

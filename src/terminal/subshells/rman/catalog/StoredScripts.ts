@@ -1,5 +1,6 @@
 import { err, ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export type StoreOutcome = 'created' | 'replaced';
 
@@ -8,7 +9,7 @@ export class StoredScripts {
 
   create(name: string, lines: readonly string[]): Result<StoreOutcome, RmanError> {
     if (this._scripts.has(keyOf(name))) {
-      return err({ code: 'RMAN_03002', message: `script ${name} already exists` });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_03002_SCRIPT_EXISTS, name));
     }
     this._scripts.set(keyOf(name), { name, lines: [...lines] });
     return ok('created');
@@ -39,5 +40,5 @@ function keyOf(name: string): string {
 }
 
 function missing(name: string): Result<never, RmanError> {
-  return err({ code: 'RMAN_03002', message: `script ${name.replace(/^'|'$/g, '')} not found` });
+  return err(rmanFailure(RMAN_ERRORS.RMAN_03002_SCRIPT_NOT_FOUND, name.replace(/^'|'$/g, '')));
 }

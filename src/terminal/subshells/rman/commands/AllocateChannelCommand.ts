@@ -10,6 +10,7 @@
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export class AllocateChannelCommand implements IRmanCommand<string[]> {
   readonly name = 'ALLOCATE CHANNEL';
@@ -17,9 +18,9 @@ export class AllocateChannelCommand implements IRmanCommand<string[]> {
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const alias = args[0];
     const deviceType = (args[1] ?? 'DISK').toUpperCase() as 'DISK' | 'SBT';
-    if (!alias) return err({ code: 'RMAN_00558', message: 'ALLOCATE CHANNEL requires an alias' });
+    if (!alias) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_ALLOCATE_ALIAS));
     if (!cmdCtx.pool || !cmdCtx.userChannels) {
-      return err({ code: 'RMAN_00558', message: 'ALLOCATE CHANNEL requires a session pool' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_00558_ALLOCATE_POOL));
     }
     const r = cmdCtx.pool.allocate(alias);
     if (!r.ok) return r as Result<string[], RmanError>;

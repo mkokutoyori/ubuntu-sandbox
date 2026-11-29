@@ -24,6 +24,7 @@ import { bfdText, isBfdPort } from './TcpdumpBfd';
 import { dhcp6Text, isDhcp6Port } from './TcpdumpDhcp6';
 import { isLdpPort, ldpText } from './TcpdumpLdp';
 import { RADIUS_PORTS, radiusText } from './TcpdumpRadius';
+import { isSnmpPort, snmpText } from './TcpdumpSnmp';
 import { isSyslogPort, syslogText } from './TcpdumpSyslog';
 import { isTftpPort, tftpText } from './TcpdumpTftp';
 import { hsrpText } from './TcpdumpHsrp';
@@ -428,6 +429,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isDhcp6Port)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${dhcp6Text(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isSnmpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${snmpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, opt.numeric)}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isSyslogPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);

@@ -15,9 +15,10 @@
 import { err, ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 function unavailable(): Result<string[], RmanError> {
-  return err({ code: 'RMAN_03002', message: 'stored scripts are not available in this session' });
+  return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_STORED_SCRIPTS));
 }
 
 function statementsOf(body: string): string[] {
