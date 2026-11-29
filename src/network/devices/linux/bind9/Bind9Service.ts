@@ -44,7 +44,7 @@ import { Bind9EncryptedListeners } from './Bind9EncryptedListeners';
 import { Bind9PlainListeners } from './Bind9PlainListeners';
 import type { Zone } from '@/network/dns/zone/Zone';
 import type { ResourceRecord, ResourceRecordData, NsRecordData, ARecordData } from '@/network/dns/wire/ResourceRecord';
-import type { ForwardMode, NamedConfig, NamedRemoteServer, NamedZone } from './NamedConfig';
+import type { ForwardMode, NamedConfig, NamedRemoteServer, NamedView, NamedZone } from './NamedConfig';
 import { DOT_PORT } from '@/network/dns/transport/DnsTlsTransport';
 import { DNS_PORT } from '@/network/dns/transport/DnsUdpTransport';
 import { timeoutsFromTenths, type DnsStreamTimeouts } from '@/network/dns/transport/DnsStreamTimeouts';
@@ -81,6 +81,7 @@ export class Bind9Service {
   private config: NamedConfig | null = null;
   private store: ZoneStore | null = null;
   private authoritative: AuthoritativeServer | null = null;
+  private viewServers: ReadonlyArray<{ readonly view: NamedView; readonly authoritative: AuthoritativeServer }> = [];
   private resolvers: RecursiveResolver[] = [];
   private rootHints: { readonly ns: readonly ResourceRecord<NsRecordData>[] } | null = null;
   private forwardZones = new Map<string, { readonly mode: ForwardMode; readonly resolver: RecursiveResolver }>();
@@ -393,14 +394,8 @@ export class Bind9Service {
     }
   }
 
-  private applyConfig(config: NamedConfig): void {
-    const store = new ZoneStore();
-    this.loadedZones.clear();
-    this.loadedFiles.clear();
-    this.failedZones.clear();
-    this.reloadPending.clear();
-
-    for (const zone of config.zones) {
+  private loadPrimaryZones(store: ZoneStore, zones: readonly NamedZone[]): void {
+    for (const zone of zones) {
       if (zone.type === 'secondary') {
         this.failedZones.add(zone.name);
         continue;
@@ -425,6 +420,21 @@ export class Bind9Service {
         throw error;
       }
     }
+  }
+
+  private applyConfig(config: NamedConfig): void {
+    const store = new ZoneStore();
+    this.loadedZones.clear();
+    this.loadedFiles.clear();
+    this.failedZones.clear();
+    this.reloadPending.clear();
+
+    this.loadPrimaryZones(store, config.views.length === 0 ? config.zones : []);
+    const viewStores = config.views.map((view) => {
+      const viewStore = new ZoneStore();
+      this.loadPrimaryZones(viewStore, view.zones);
+      return { view, store: viewStore };
+    });
 
     this.keyring = new TsigKeyring();
     for (const key of config.keys.values()) {
@@ -432,12 +442,14 @@ export class Bind9Service {
       if (tsigKey) this.keyring.add(tsigKey);
     }
     this.config = config;
-    this.store = store;
-    this.authoritative = new AuthoritativeServer(store, {
+    this.store = viewStores[0]?.store ?? store;
+    const serverFor = (zoneStore: ZoneStore): AuthoritativeServer => new AuthoritativeServer(zoneStore, {
       writesApexNs: () => true,
       trimsPositiveAnswers: (recursionDesired) => this.positiveTrim(recursionDesired),
       ednsPayloadSize: () => this.config?.options.ednsUdpSize ?? DEFAULT_EDNS_UDP_SIZE,
     });
+    this.authoritative = serverFor(viewStores[0]?.store ?? store);
+    this.viewServers = viewStores.map((entry) => ({ view: entry.view, authoritative: serverFor(entry.store) }));
     this.resolvers = this.buildResolvers(config);
     this.forwardZones = this.buildForwardZones(config);
     this.queryLogEnabled = config.options.queryLog;
@@ -638,8 +650,8 @@ export class Bind9Service {
     };
   }
 
-  private zoneFor(qname: string): NamedZone | null {
-    const zones = this.config?.zones ?? [];
+  private zoneFor(qname: string, view: string | null = null): NamedZone | null {
+    const zones = (this.config?.zones ?? []).filter((zone) => view === null || zone.view === view);
     let candidate: string | null = normalizeDnsName(qname);
     while (candidate !== null) {
       const zone = zones.find((z) => z.name === candidate);
@@ -770,7 +782,9 @@ export class Bind9Service {
       config.options.recursion && config.options.allowRecursion.matches(source, env);
 
     const asked = query.questions[0];
-    const queryAcl = (asked ? this.zoneFor(asked.qname)?.allowQuery : null) ?? config.options.allowQuery;
+    const serving = config.views.length === 0 ? null : this.viewServers.find((entry) => entry.view.matchClients.matches(source, env)) ?? null;
+    if (config.views.length > 0 && serving === null) return this.refuse(query, recursionAllowed);
+    const queryAcl = (asked ? this.zoneFor(asked.qname, serving?.view.name ?? null)?.allowQuery : null) ?? config.options.allowQuery;
     if (!queryAcl.matches(source, env)) {
       return this.refuse(query, recursionAllowed);
     }
@@ -812,7 +826,7 @@ export class Bind9Service {
       return signTransferResponse(this.serveTransfer(query), auth, now);
     }
 
-    const response = this.authoritative!.answer(query);
+    const response = (serving?.authoritative ?? this.authoritative!).answer(query);
     if (response.flags.rcode === DnsRcode.REFUSED && this.queryHitsFailedZone(query)) {
       return {
         ...response,

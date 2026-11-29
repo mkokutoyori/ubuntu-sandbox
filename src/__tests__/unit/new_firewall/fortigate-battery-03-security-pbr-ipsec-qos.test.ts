@@ -634,7 +634,14 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
 
     it('142. Split-Horizon DNS : l\'IP retournée par BIND9 dépend du réseau source de la requête', async () => {
       const { pc, srvProd, fw } = await creerLaboEntreprise();
-      await taper(srvProd as unknown as Cli, ['systemctl start named-views']); // Vue LAN vs Vue WAN
+      await taper(srvProd as unknown as Cli, [
+        'apt install -y bind9',
+        "printf '$TTL 300\\n@ IN SOA ns1.lab.lan. admin.lab.lan. ( 1 3600 900 604800 300 )\\n@ IN NS ns1.lab.lan.\\nns1 IN A 192.168.1.1\\nportal IN A 192.168.1.50\\n' > /etc/bind/db.lab.lan.lan",
+        "printf '$TTL 300\\n@ IN SOA ns1.lab.lan. admin.lab.lan. ( 1 3600 900 604800 300 )\\n@ IN NS ns1.lab.lan.\\nns1 IN A 203.0.113.10\\nportal IN A 203.0.113.80\\n' > /etc/bind/db.lab.lan.wan",
+        `echo 'view "lan" { match-clients { 192.168.1.0/24; }; zone "lab.lan" { type master; file "/etc/bind/db.lab.lan.lan"; }; };' >> /etc/bind/named.conf.local`,
+        `echo 'view "wan" { match-clients { any; }; zone "lab.lan" { type master; file "/etc/bind/db.lab.lan.wan"; }; };' >> /etc/bind/named.conf.local`,
+        'systemctl restart named',
+      ]);
       await taper(fw, [
         'config firewall policy', 'edit 98',
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
