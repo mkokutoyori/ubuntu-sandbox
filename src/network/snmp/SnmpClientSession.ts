@@ -4,6 +4,7 @@ import { PORT_ANY, PortNumber } from '../core/ports/PortNumber';
 import { IPAddress } from '../core/types';
 import type { UdpSendRequest } from '../layers/transport/UdpEgress';
 import { SnmpManager, type SnmpExchange, type SnmpQuery, type SnmpRetransmission } from './SnmpManager';
+import { snmpDatagramBytes } from './SnmpWire';
 import type { SnmpMessage } from './types';
 
 export interface SnmpClientHost {
@@ -24,7 +25,7 @@ export class SnmpClientSession {
         destinationPort: query.port.value,
         sourcePort: localPort,
         payload: packet,
-        payloadBytes: 48 + packet.varBindings.length * 16,
+        payloadBytes: snmpDatagramBytes(packet),
       }),
       () => host.getScheduler(),
       'request-id',

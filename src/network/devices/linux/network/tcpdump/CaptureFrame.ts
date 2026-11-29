@@ -45,6 +45,8 @@ import { pimPayloadBytes } from '@/network/pim/PimWire';
 import type { PimPacket } from '@/network/pim/types';
 import { hsrpIsEncodable, hsrpPayloadBytes } from '@/network/hsrp/HsrpWire';
 import { bfdControlBytes } from '@/network/bfd/BfdWire';
+import { encodeSnmpMessage } from '@/network/snmp/SnmpWire';
+import type { SnmpMessage } from '@/network/snmp/types';
 import { formatBsdSyslog, type SyslogPacket } from '@/network/syslog/types';
 import { DHCPv6Packet } from '@/network/dhcpv6/DHCPv6Packet';
 import { encodeDhcpv6 } from '@/network/dhcpv6/Dhcpv6Codec';
@@ -294,6 +296,7 @@ function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'rip') return ripWireBytes(payload as RIPPacket);
   if ((payload as { type?: string } | null)?.type === 'hsrp' && hsrpIsEncodable(payload as HsrpPacket)) return hsrpPayloadBytes(payload as HsrpPacket);
   if ((payload as { type?: string } | null)?.type === 'bfd') return bfdControlBytes(payload as BfdPacket);
+  if ((payload as { type?: string } | null)?.type === 'snmp') return Array.from(encodeSnmpMessage(payload as SnmpMessage));
   if ((payload as { type?: string } | null)?.type === 'syslog') return payloadBytes(formatBsdSyslog(payload as SyslogPacket));
   if ((payload as { type?: string } | null)?.type === 'radius') return Array.from(encodeRadiusPacket(payload as RadiusPacket));
   if (payload instanceof DHCPPacket) return Array.from(payload.serialize());
