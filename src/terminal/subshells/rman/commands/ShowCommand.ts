@@ -78,17 +78,10 @@ export class ShowCommand implements IRmanCommand<string[]> {
   constructor(private readonly scope: ShowScope = 'ALL') {}
 
   execute(_args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    const { ctx, pool, userChannels } = cmdCtx;
+    const { ctx, userChannels } = cmdCtx;
 
     if (this.scope === 'CHANNEL') {
       const lines: string[] = ['', ...configurationLines(cmdCtx).filter(entry => entry.scope === 'CHANNEL').map(entry => entry.text)];
-      const cfgs = pool?.getConfigs() ?? [];
-      for (const cfg of cfgs) {
-        lines.push(
-          `CONFIGURE CHANNEL ${cfg.id} DEVICE TYPE ${cfg.deviceType} ` +
-          `PARALLELISM ${cfg.parallelism} MAXOPENFILES ${cfg.maxOpenFiles};`,
-        );
-      }
       if (userChannels && userChannels.size > 0) {
         for (const [alias, h] of userChannels.entries()) {
           lines.push(`allocated channel: ${alias} (SID=${h.sid}, type=${h.deviceType})`);
