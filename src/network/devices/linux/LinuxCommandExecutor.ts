@@ -1764,8 +1764,7 @@ export class LinuxCommandExecutor {
     const sessions = this.sessionTable.list();
     const owner = sessions.find((s) => s.shellPid === pid || s.sshdPid === pid);
     if (!owner) return this.auditAncestor(pid);
-    const sid = owner.shellPid ?? owner.sshdPid ?? 0;
-    return { loginuid: owner.uid, sessionid: sid > 0 ? sid : NONE };
+    return { loginuid: owner.uid, sessionid: owner.auditId > 0 ? owner.auditId : NONE };
   }
 
   private auditAncestor(pid: number): { loginuid: number; sessionid: number } {
@@ -1775,8 +1774,7 @@ export class LinuxCommandExecutor {
     while (cur && hops < 64) {
       const direct = this.sessionTable?.list().find((s) => s.shellPid === cur!.pid || s.sshdPid === cur!.pid);
       if (direct) {
-        const sid = direct.shellPid ?? direct.sshdPid ?? 0;
-        return { loginuid: direct.uid, sessionid: sid > 0 ? sid : NONE };
+        return { loginuid: direct.uid, sessionid: direct.auditId > 0 ? direct.auditId : NONE };
       }
       if (cur.ppid === 0 || cur.ppid === cur.pid) break;
       cur = this.processMgr.get(cur.ppid);

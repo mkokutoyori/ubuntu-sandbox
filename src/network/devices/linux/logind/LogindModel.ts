@@ -68,8 +68,7 @@ export function liveSshSessions(sources: LogindSessionSources): SshSession[] {
 }
 
 export function loginctlSessionId(session: SshSession, index: number): string {
-  const pid = session.shellPid ?? session.sshdPid ?? 0;
-  return pid > 0 ? String(pid) : String(index + 1);
+  return session.auditId > 0 ? String(session.auditId) : String(index + 1);
 }
 
 function virtualConsoleNumber(tty: string): number {

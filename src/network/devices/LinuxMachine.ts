@@ -3049,9 +3049,9 @@ export abstract class LinuxMachine extends EndHost
       this.sshSessionsByPid.set(sshdChild.pid, session);
       this.sshSessionsByPid.set(shell.pid, session);
       this.utmpSync?.updateSessionPids(session.tty, shell.pid, sshdChild.pid);
-      this.persistLogindSession(session.tty, uid, user, shell.pid, fromIp);
+      this.persistLogindSession(session, shell.pid, fromIp);
       events.emit({ kind: 'channel_opened', user, channelType: 'shell' });
-      this.emitSessionOpenedLog(user, uid, sshdChild.pid, String(shell.pid));
+      this.emitSessionOpenedLog(user, uid, sshdChild.pid, String(session.auditId));
       const myIp = this.getPorts()
         .map((p) => p.getIPAddress()?.toString())
         .find((ip): ip is string => !!ip) ?? '0.0.0.0';
@@ -3428,15 +3428,14 @@ export abstract class LinuxMachine extends EndHost
     };
   }
 
-  private persistLogindSession(
-    tty: string, uid: number, user: string, leader: number, fromIp: string,
-  ): void {
+  private persistLogindSession(session: SshSession, leader: number, fromIp: string): void {
     if (!this.logindSync) return;
-    const sid = String(leader);
+    const { tty, uid, user } = session;
+    const sid = String(session.auditId);
     const sessions = this.sessionTable.list();
     const sidsForUser = sessions
       .filter((s) => s.uid === uid)
-      .map((s) => String(s.shellPid ?? s.sshdPid ?? 0))
+      .map((s) => String(s.auditId))
       .filter((s) => s !== '0');
     if (!sidsForUser.includes(sid)) sidsForUser.push(sid);
     this.logindSync.writeSession({
@@ -3457,7 +3456,7 @@ export abstract class LinuxMachine extends EndHost
     if (!this.logindSync) return;
     const remaining = this.sessionTable.list()
       .filter((s) => s.uid === uid)
-      .map((s) => String(s.shellPid ?? s.sshdPid ?? 0))
+      .map((s) => String(s.auditId))
       .filter((s) => s !== '0' && s !== sid);
     this.logindSync.removeSession(sid, uid, remaining);
   }

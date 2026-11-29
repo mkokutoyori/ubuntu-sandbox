@@ -36,9 +36,11 @@ export class SshSessionTable {
     };
   }
 
+  private nextAuditId = 2;
+
   open(init: Omit<SshSessionInit, 'tty'> & { tty?: string }): SshSession {
     const tty = init.tty ?? this.allocateTty();
-    const session = new SshSession({ loginAt: this.now(), ...init, tty });
+    const session = new SshSession({ loginAt: this.now(), ...init, tty, auditId: init.auditId ?? this.nextAuditId++ });
     this.active.set(this.key(session), session);
     this.sync?.openSession(this.toRecord(session));
     return session;
@@ -85,7 +87,7 @@ export class SshSessionTable {
   ensureConsoleSession(user: string, uid: number): void {
     if (this.list().some(s => s.tty === 'tty1')) return;
     this.open({
-      user, uid, sshdPid: 0, tty: 'tty1',
+      user, uid, sshdPid: 0, tty: 'tty1', auditId: 1,
       fromIp: ':0', fromHost: '', transport: 'console',
     });
   }
