@@ -371,6 +371,13 @@ export interface PartitionSpec {
   tablespace?: string;
 }
 
+export interface RenameStatement extends ASTNode {
+  type: 'RenameStatement';
+  schema?: string;
+  name: string;
+  newName: string;
+}
+
 export interface AlterTableStatement extends ASTNode {
   type: 'AlterTableStatement';
   schema?: string;
@@ -1244,7 +1251,7 @@ export type Statement =
   | CreateProfileStatement | AlterProfileStatement | AlterResourceCostStatement | DropProfileStatement
   // Audit
   | AuditStatement | NoauditStatement
-  | CreateAuditPolicyStatement | AlterAuditPolicyStatement | AuditContextStatement | DropAuditPolicyStatement | AuditPolicyStatement
+  | RenameStatement | CreateAuditPolicyStatement | AlterAuditPolicyStatement | AuditContextStatement | DropAuditPolicyStatement | AuditPolicyStatement
   | AdministerKeyManagementStatement
   | LockTableStatement
   | CreateFlashbackArchiveStatement | DropFlashbackArchiveStatement

@@ -91,7 +91,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateTypeStatement', 'AlterCompileStatement',
   'CreateFlashbackArchiveStatement', 'DropFlashbackArchiveStatement',
   'CreateAuditPolicyStatement', 'AlterAuditPolicyStatement', 'AuditContextStatement', 'DropAuditPolicyStatement', 'AuditPolicyStatement',
-  'AuditStatement', 'NoauditStatement',
+  'AuditStatement', 'NoauditStatement', 'RenameStatement',
   'CommentStatement', 'AnalyzeStatement',
   'FlashbackStatement', 'PurgeStatement',
   'AlterDatabaseStatement', 'PluggableDatabaseStatement',
@@ -739,7 +739,7 @@ export class OracleExecutor extends BaseExecutor {
       DeleteStatement: 'DELETE',
     };
     const dmlAction = dmlMap[stmtType];
-    const objInfo = this.getObjInfo(statement);
+    const objInfo = this.auditedObjectOf(statement, this.getObjInfo(statement));
     const effectiveAction = this.auditActionOf(statement, actionName ?? dmlAction ?? null);
     if (returncode === 0 && effectiveAction?.startsWith('CREATE ') && objInfo.owner && objInfo.name) {
       catalog.applyDefaultObjectAuditOptions(objInfo.owner, objInfo.name, catalog.resolveObjectType(objInfo.owner, objInfo.name));
@@ -765,56 +765,8 @@ export class OracleExecutor extends BaseExecutor {
       return;
     }
 
-    const fullSqlText = this._lastSqlText || this.statementText(statement);
-    const sqlText = fullSqlText.length > 2000 ? fullSqlText.slice(0, 2000) : fullSqlText;
-    const sessionIdNum = parseInt(this._sessionId, 10) || 0;
-    const session = this.context.session as { osUser?: string; machine?: string; terminal?: string } | undefined;
-    const osUsername = session?.osUser ?? 'oracle';
-    const userhost = session?.machine ?? 'localhost';
-    const terminal = session?.terminal ?? 'pts/0';
-    const timestamp = hostNowDate();
-    if (audited) {
-      catalog.recordAudit({
-        sessionId: sessionIdNum,
-        username: this.context.currentSchema,
-        actionName: effectiveAction,
-        objName: objInfo.name,
-        objOwner: objInfo.owner,
-        returncode,
-        privUsed: decision.privilegeUsed,
-        sqlText,
-        statementType: effectiveAction,
-        osUsername,
-        userhost,
-        terminal,
-        timestamp,
-        statementId: this.statementCounter,
-        scn: this.instance.getCurrentScn(),
-        ...this.auditDetailsOf(statement),
-      });
-    }
-    const sysOperation = this.context.currentSchema.toUpperCase() === 'SYS'
-      && String(this.instance.getParameter('audit_sys_operations') ?? 'TRUE').toUpperCase() !== 'FALSE';
-    this.bus.publish({
-      topic: 'oracle.audit.recorded',
-      payload: {
-        deviceId: this.deviceId,
-        sid: this.sid,
-        sessionId: sessionIdNum,
-        username: this.context.currentSchema,
-        actionName: effectiveAction,
-        objName: objInfo.name ?? null,
-        objOwner: objInfo.owner ?? null,
-        returncode,
-        sqlText,
-        timestamp,
-        osUsername,
-        userhost,
-        terminal,
-        audited,
-        sysOperation,
-      },
-    });
+    this.writeClassicRecord(effectiveAction, objInfo, returncode, audited, decision.privilegeUsed,
+      this._lastSqlText || this.statementText(statement), this.auditDetailsOf(statement));
     this.recordFgaHits(statement, fgaHits);
   }
 
@@ -958,6 +910,60 @@ export class OracleExecutor extends BaseExecutor {
     };
   }
 
+  private writeClassicRecord(
+    action: string, objInfo: { name: string | null; owner: string | null }, returncode: number, audited: boolean,
+    privilegeUsed: string | null, fullSqlText: string, details: Partial<AuditEntry>,
+  ): void {
+    const catalog = this.catalog as OracleCatalog;
+    const sqlText = fullSqlText.length > 2000 ? fullSqlText.slice(0, 2000) : fullSqlText;
+    const sessionIdNum = parseInt(this._sessionId, 10) || 0;
+    const session = this.context.session as { osUser?: string; machine?: string; terminal?: string } | undefined;
+    const osUsername = session?.osUser ?? 'oracle';
+    const userhost = session?.machine ?? 'localhost';
+    const terminal = session?.terminal ?? 'pts/0';
+    const timestamp = hostNowDate();
+    if (audited) {
+      catalog.recordAudit({
+        sessionId: sessionIdNum, username: this.context.currentSchema, actionName: action, objName: objInfo.name,
+        objOwner: objInfo.owner, returncode, privUsed: privilegeUsed, sqlText, statementType: action, osUsername,
+        userhost, terminal, timestamp, statementId: this.statementCounter, scn: this.instance.getCurrentScn(), ...details,
+      });
+    }
+    const sysOperation = this.context.currentSchema.toUpperCase() === 'SYS'
+      && String(this.instance.getParameter('audit_sys_operations') ?? 'TRUE').toUpperCase() !== 'FALSE';
+    this.bus.publish({
+      topic: 'oracle.audit.recorded',
+      payload: {
+        deviceId: this.deviceId, sid: this.sid, sessionId: sessionIdNum, username: this.context.currentSchema,
+        actionName: action, objName: objInfo.name ?? null, objOwner: objInfo.owner ?? null, returncode, sqlText,
+        timestamp, osUsername, userhost, terminal, audited, sysOperation,
+      },
+    });
+  }
+
+  private readonly objectActionsSeen = new Set<string>();
+
+  auditObjectAction(action: string, owner: string, name: string, returncode = 0): void {
+    const catalog = this.catalog as OracleCatalog;
+    const key = `${this.callCounter}|${action}|${owner}|${name}`;
+    if (this.objectActionsSeen.has(key)) return;
+    this.objectActionsSeen.add(key);
+    const decision = decideClassicAudit({
+      user: this.context.currentSchema, action, returncode, objectOwner: owner.toUpperCase(), objectName: name.toUpperCase(),
+      objectType: catalog.resolveObjectType(owner, name), privilegesUsed: [],
+    }, this.classicAuditSource());
+    const info = { name: name.toUpperCase(), owner: owner.toUpperCase() };
+    this.recordUnifiedAuditForStatement(action, { owner: info.owner, name: info.name }, returncode, []);
+    if (!decision.audited || catalog.auditTrailMode().none) return;
+    this.writeClassicRecord(action, info, returncode, true, null, this._lastSqlText || '', {});
+  }
+
+  private auditedObjectOf(statement: Statement, info: { name: string | null; owner: string | null }): { name: string | null; owner: string | null } {
+    if (statement.type !== 'CreateIndexStatement') return info;
+    const index = statement as unknown as { table: string; tableSchema?: string };
+    return { name: index.table.toUpperCase(), owner: (index.tableSchema ?? this.context.currentSchema).toUpperCase() };
+  }
+
   private auditActionOf(statement: Statement, named: string | null): string | null {
     if (statement.type === 'AuditStatement' || statement.type === 'NoauditStatement') {
       const verb = statement.type === 'AuditStatement' ? 'AUDIT' : 'NOAUDIT';
@@ -1013,6 +1019,7 @@ export class OracleExecutor extends BaseExecutor {
       AlterIndexStatement: 'ALTER INDEX',
       SetRoleStatement: 'SET ROLE',
       CommentStatement: 'COMMENT',
+      RenameStatement: 'RENAME',
       LockTableStatement: 'LOCK',
       CreateTypeStatement: 'CREATE TYPE',
       CreateDbLinkStatement: 'CREATE DATABASE LINK',
@@ -1030,6 +1037,7 @@ export class OracleExecutor extends BaseExecutor {
     let name = (s['tableName'] ?? s['indexName'] ?? s['viewName'] ?? s['sequenceName']
       ?? s['username'] ?? s['roleName'] ?? s['triggerName'] ?? s['synonymName']
       ?? s['objectName'] ?? s['profileName'] ?? s['name'] ?? null) as string | null;
+    if (name === null && typeof s['table'] === 'string') name = s['table'] as string;
     let owner = (s['objectSchema'] ?? s['schema'] ?? this.context.currentSchema) as string | null;
 
     // UPDATE/DELETE wrap their target in `table: TableRef`. SELECT uses
@@ -1127,6 +1135,13 @@ export class OracleExecutor extends BaseExecutor {
       case 'DropTableStatement': return this.executeDropTable(statement);
       case 'TruncateTableStatement': return this.executeTruncate(statement);
       case 'AlterTableStatement': return this.executeAlterTable(statement);
+      case 'RenameStatement': {
+        this.executeAlterTable({
+          type: 'AlterTableStatement', position: statement.position, schema: statement.schema, name: statement.name,
+          actions: [{ action: 'RENAME_TABLE', newName: statement.newName }],
+        });
+        return emptyResult('Table renamed.');
+      }
       case 'CreateIndexStatement': return this.executeCreateIndex(statement);
       case 'DropIndexStatement': return this.executeDropIndex(statement);
       case 'CreateSequenceStatement': return this.executeCreateSequence(statement);
@@ -4170,12 +4185,12 @@ export class OracleExecutor extends BaseExecutor {
           }
         }
       } else if (action.action === 'RENAME_TABLE') {
-        const meta = this.requireTableMeta(schema, tableName);
+        this.requireTableMeta(schema, tableName);
         const newUpper = action.newName.toUpperCase();
         if (this.storage.getTableMeta(schema, newUpper)) {
           throw new OracleError(955, 'name is already used by an existing object');
         }
-        meta.name = newUpper;
+        this.storage.renameTable(schema, tableName, newUpper);
       } else if (action.action === 'MOVE_TABLESPACE') {
         const meta = this.requireTableMeta(schema, tableName);
         const target = action.tablespace.toUpperCase();
@@ -4706,6 +4721,14 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private callCounter = 0;
+
+  beginTopLevelCall(): void {
+    if (this.recursiveDepth > 0) return;
+    this.callCounter += 1;
+    this.objectActionsSeen.clear();
+  }
+
   beginCallScope(): CallScope {
     if (this.callBudget !== null) return PASS_THROUGH_SCOPE;
     const budget = this.openCallBudget();
@@ -4882,6 +4905,8 @@ export class OracleExecutor extends BaseExecutor {
 
       case 'SequenceExpr': {
         const seqSchema = expr.schema || this.context.currentSchema;
+        const target = this.resolveSequenceTarget(seqSchema, expr.sequenceName, expr.schema !== undefined);
+        this.auditObjectAction('SELECT SEQUENCE', target.schema, target.name);
         return expr.operation === 'NEXTVAL'
           ? this.sequenceNextVal(seqSchema, expr.sequenceName, expr.schema !== undefined)
           : this.sequenceCurrVal(seqSchema, expr.sequenceName, expr.schema !== undefined);
