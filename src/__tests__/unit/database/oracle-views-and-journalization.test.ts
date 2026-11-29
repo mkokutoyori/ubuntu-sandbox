@@ -292,6 +292,7 @@ describe('DESC for views', () => {
 
 describe('LOGON / LOGOFF auditing', () => {
   test('SYSDBA logon recorded in DBA_AUDIT_TRAIL', () => {
+    db.connectAsSysdba();
     const result = exec("SELECT ACTION_NAME, USERNAME, PRIV_USED FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'LOGON'");
     expect(result.rows.length).toBeGreaterThan(0);
     const sysLogon = result.rows.find(r => r[1] === 'SYS');
@@ -341,7 +342,8 @@ describe('DBA_AUDIT_SESSION', () => {
   });
 
   test('active sessions have NULL LOGOFF_TIME', () => {
-    const result = exec("SELECT LOGOFF_TIME FROM DBA_AUDIT_SESSION WHERE USERNAME = 'SYS' AND SESSIONID = " + sysSid);
+    const active = db.connectAsSysdba();
+    const result = exec("SELECT LOGOFF_TIME FROM DBA_AUDIT_SESSION WHERE USERNAME = 'SYS' AND SESSIONID = " + active.sid);
     const logon = result.rows[0];
     expect(logon[0]).toBeNull();
   });
@@ -357,6 +359,7 @@ describe('DBA_AUDIT_TRAIL — SQL_TEXT capture', () => {
   });
 
   test('TERMINAL column exposed by DBA_AUDIT_SESSION', () => {
+    db.connectAsSysdba();
     const session = exec("SELECT TERMINAL FROM DBA_AUDIT_SESSION WHERE USERNAME = 'SYS'");
     expect(session.rows[0][0]).toBeDefined();
   });
@@ -401,6 +404,10 @@ describe('DBA_AUDIT_STATEMENT', () => {
 describe('UNIFIED_AUDIT_TRAIL', () => {
   test('contains the full mix of audit events', () => {
     exec('CREATE USER uaud IDENTIFIED BY pwd');
+    db.connectAsSysdba();
+    exec('CREATE AUDIT POLICY mix_pol ACTIONS CREATE USER');
+    exec('AUDIT POLICY mix_pol');
+    exec('CREATE USER uaud2 IDENTIFIED BY pwd');
     const result = exec("SELECT DBUSERNAME, ACTION_NAME FROM UNIFIED_AUDIT_TRAIL");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows.some(r => r[1] === 'LOGON')).toBe(true);

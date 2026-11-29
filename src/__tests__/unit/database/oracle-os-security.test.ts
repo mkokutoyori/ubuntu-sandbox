@@ -235,6 +235,7 @@ describe('DBA_USERS expiry from PasswordManager', () => {
 
 describe('DBA_AUDIT_SESSION OS context', () => {
   beforeEach(setup);
+  beforeEach(() => db.catalog.addStmtAuditOption({ auditOption: 'SESSION', userName: null, success: 'BY ACCESS', failure: 'BY ACCESS' }));
 
   it('DBA_AUDIT_SESSION shows real OS_USERNAME from connect context', () => {
     const ctx: OsSecurityContext = {

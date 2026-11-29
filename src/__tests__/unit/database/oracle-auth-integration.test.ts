@@ -186,7 +186,8 @@ describe('Audit trail recording', () => {
   });
 
   it('DBA_AUDIT_SESSION records active sessions', () => {
-    // sysdba session is already active
+    exec('AUDIT SESSION');
+    db.connectAsSysdba();
     const rs = exec("SELECT USERNAME FROM DBA_AUDIT_SESSION");
     const usernames = (rs.rows ?? []).map(r => r[0]);
     expect(usernames).toContain('SYS');

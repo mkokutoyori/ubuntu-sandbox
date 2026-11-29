@@ -251,7 +251,7 @@ describe('AUDIT_UNIFIED_ENABLED_POLICIES rend l’activation lisible', () => {
     run(sh, HR_POL);
     run(sh, 'AUDIT POLICY hr_pol BY alice;');
     run(sh, 'NOAUDIT POLICY hr_pol;');
-    expect(run(sh, 'SELECT policy_name FROM audit_unified_enabled_policies;'))
+    expect(run(sh, "SELECT policy_name FROM audit_unified_enabled_policies WHERE policy_name = 'HR_POL';"))
       .toMatch(/no rows selected/i);
     sh.dispose();
   });
@@ -259,7 +259,7 @@ describe('AUDIT_UNIFIED_ENABLED_POLICIES rend l’activation lisible', () => {
   it('une politique jamais activée n’y figure pas', () => {
     const sh = lab('ep4');
     run(sh, HR_POL);
-    expect(run(sh, 'SELECT policy_name FROM audit_unified_enabled_policies;'))
+    expect(run(sh, "SELECT policy_name FROM audit_unified_enabled_policies WHERE policy_name = 'HR_POL';"))
       .toMatch(/no rows selected/i);
     sh.dispose();
   });

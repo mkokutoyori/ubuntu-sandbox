@@ -7,6 +7,9 @@
 
 
 
+import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
+import { UnifiedPolicyStore } from './security/audit/unified/UnifiedPolicyStore';
+import { PREDEFINED_POLICIES } from './security/audit/unified/PredefinedPolicies';
 import { decideClassicAudit } from './security/audit/classic/ClassicAuditPolicy';
 import { objectActionsFor } from './security/audit/classic/AuditOptionCatalog';
 import { TableHistory } from './flashback/TableHistory';
@@ -121,7 +124,7 @@ export interface MviewLogMeta {
   created: Date;
 }
 
-export interface AuditEntry {
+export interface AuditEntryCore {
   sessionId: number;
   osUsername: string;
   username: string;
@@ -137,12 +140,23 @@ export interface AuditEntry {
   statementType: string | null;
 }
 
+export interface AuditEntry extends AuditEntryCore {
+  entryId: number;
+  statementId: number;
+  scn: number | null;
+  grantee: string | null;
+  sysPrivilege: string | null;
+  objPrivilege: string | null;
+  adminOption: string | null;
+  auditOption: string | null;
+}
+
 /**
  * A unified-audit trail row. Distinct from `AuditEntry` (SYS.AUD$) on
  * purpose: unified auditing is a separate mechanism with its own
  * enablement, and its rows name the policies that produced them.
  */
-export interface UnifiedAuditEntry extends AuditEntry {
+export interface UnifiedAuditEntry extends AuditEntryCore {
   /** Policies that fired for this statement, comma-separated as Oracle does. */
   policies: string;
 }
@@ -372,6 +386,7 @@ export class OracleCatalog extends BaseCatalog {
     this.storage = storage;
     this.instance = instance;
     this.initDefaultUsersAndRoles();
+    this.seedPredefinedUnifiedPolicies();
   }
 
   private initDefaultUsersAndRoles(): void {
@@ -605,9 +620,22 @@ export class OracleCatalog extends BaseCatalog {
   // ── Audit trail recording ──────────────────────────────────────
 
   /** Record an audit trail entry */
+  private auditEntryCounters = new Map<number, number>();
+
   recordAudit(entry: Partial<AuditEntry> & Pick<AuditEntry, 'username' | 'actionName' | 'returncode'>): void {
+    const sessionId = entry.sessionId ?? this.sessionId;
+    const entryId = (this.auditEntryCounters.get(sessionId) ?? 0) + 1;
+    this.auditEntryCounters.set(sessionId, entryId);
     this.auditTrail.push({
-      sessionId: entry.sessionId ?? this.sessionId,
+      entryId,
+      statementId: entry.statementId ?? entryId,
+      scn: entry.scn ?? null,
+      grantee: entry.grantee ?? null,
+      sysPrivilege: entry.sysPrivilege ?? null,
+      objPrivilege: entry.objPrivilege ?? null,
+      adminOption: entry.adminOption ?? null,
+      auditOption: entry.auditOption ?? null,
+      sessionId,
       osUsername: entry.osUsername ?? 'oracle',
       userhost: entry.userhost ?? 'localhost',
       terminal: entry.terminal ?? 'pts/0',
@@ -626,30 +654,62 @@ export class OracleCatalog extends BaseCatalog {
     }
   }
 
-  private sessionAudited(username: string, returncode: number): boolean {
+  private sessionAudited(username: string, returncode: number, privilege = 'CREATE SESSION'): boolean {
     return decideClassicAudit(
-      { user: username.toUpperCase(), action: 'LOGON', returncode, objectOwner: null, objectName: null, objectType: null, privilegesUsed: ['CREATE SESSION'] },
+      { user: username.toUpperCase(), action: 'LOGON', returncode, objectOwner: null, objectName: null, objectType: null, privilegesUsed: [privilege] },
       { statementOptions: () => this.stmtAuditOpts, sessionOptions: () => [], objectMode: () => undefined },
     ).audited;
   }
 
   /** Record a successful or failed LOGON */
-  recordLogon(username: string, sessionId: number, returncode: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0'): void {
-    if (!this.sessionAudited(username, returncode)) return;
-    this.recordAudit({
-      sessionId, username: username.toUpperCase(), actionName: 'LOGON',
-      returncode, osUsername, userhost, terminal,
-      statementType: 'LOGON',
+  recordLogon(
+    username: string, sessionId: number, returncode: number, osUsername = 'oracle', userhost = 'localhost',
+    terminal = 'pts/0', privilege = 'CREATE SESSION',
+    unified: { conditionHolds: (policy: UnifiedAuditPolicy) => boolean; mandatory: boolean } = { conditionHolds: () => false, mandatory: false },
+  ): void {
+    const user = username.toUpperCase();
+    if (this.sessionAudited(username, returncode, privilege)) {
+      this.recordAudit({
+        sessionId, username: user, actionName: 'LOGON', returncode, osUsername, userhost, terminal,
+        privUsed: privilege, statementType: 'LOGON',
+      });
+    }
+    const hits = this.unifiedPolicies.matching({
+      user, action: 'LOGON', returncode, privilegesUsed: [privilege], objectOwner: null, objectName: null,
+      objectType: null, component: 'Standard', topLevel: true,
+      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+    }, unified.conditionHolds);
+    if (hits.length === 0 && !unified.mandatory) return;
+    this.recordUnifiedAudit({
+      sessionId, username: user, actionName: 'LOGON', returncode, osUsername, userhost, terminal,
+      timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: privilege, sqlText: null,
+      statementType: 'LOGON', policies: hits.join(', '),
     });
   }
 
   /** Record a LOGOFF */
-  recordLogoff(username: string, sessionId: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0'): void {
-    if (!this.sessionAudited(username, 0)) return;
-    this.recordAudit({
-      sessionId, username: username.toUpperCase(), actionName: 'LOGOFF',
-      returncode: 0, osUsername, userhost, terminal,
-      statementType: 'LOGOFF',
+  recordLogoff(
+    username: string, sessionId: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0',
+    privilege = 'CREATE SESSION',
+    unified: { conditionHolds: (policy: UnifiedAuditPolicy) => boolean; mandatory: boolean } = { conditionHolds: () => false, mandatory: false },
+  ): void {
+    const user = username.toUpperCase();
+    if (this.sessionAudited(username, 0)) {
+      this.recordAudit({
+        sessionId, username: user, actionName: 'LOGOFF', returncode: 0, osUsername, userhost, terminal,
+        privUsed: privilege, statementType: 'LOGOFF',
+      });
+    }
+    const hits = this.unifiedPolicies.matching({
+      user, action: 'LOGOFF', returncode: 0, privilegesUsed: [privilege], objectOwner: null, objectName: null,
+      objectType: null, component: 'Standard', topLevel: true,
+      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+    }, unified.conditionHolds);
+    if (hits.length === 0 && !unified.mandatory) return;
+    this.recordUnifiedAudit({
+      sessionId, username: user, actionName: 'LOGOFF', returncode: 0, osUsername, userhost, terminal,
+      timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: privilege, sqlText: null,
+      statementType: 'LOGOFF', policies: hits.join(', '),
     });
   }
 
@@ -660,38 +720,6 @@ export class OracleCatalog extends BaseCatalog {
 
   private unifiedAuditTrail: UnifiedAuditEntry[] = [];
 
-  /**
-   * Policies that would fire for this statement, in creation order.
-   *
-   * A policy carrying an object applies to that object alone; one
-   * without follows its action wherever it happens. `ACTIONS ALL`
-   * matches every action, which is what makes an object policy usable
-   * without listing each verb.
-   */
-  matchingUnifiedAuditPolicies(
-    username: string, action: string, objOwner?: string | null, objName?: string | null,
-  ): string[] {
-    const user = username.toUpperCase();
-    const act = action.toUpperCase();
-    const owner = objOwner?.toUpperCase();
-    const obj = objName?.toUpperCase();
-    const hits: string[] = [];
-    for (const p of this.unifiedAuditPolicies.values()) {
-      if (!p.enabled) continue;
-      if (p.enabledFor === null) {
-        if (p.exceptUsers.includes(user)) continue;
-      } else if (!p.enabledFor.includes(user)) {
-        continue;
-      }
-      if (!p.actions.includes('ALL') && !p.actions.includes(act)) continue;
-      if (p.objectName && (p.objectName !== obj || (p.objectSchema && p.objectSchema !== owner))) {
-        continue;
-      }
-      hits.push(p.name);
-    }
-    return hits;
-  }
-
   recordUnifiedAudit(entry: UnifiedAuditEntry): void {
     this.unifiedAuditTrail.push(entry);
     if (this.unifiedAuditTrail.length > OracleCatalog.MAX_AUDIT_ENTRIES) {
@@ -701,21 +729,6 @@ export class OracleCatalog extends BaseCatalog {
 
   getUnifiedAuditTrail(): readonly UnifiedAuditEntry[] { return this.unifiedAuditTrail; }
 
-  /** One row per (policy, entity) enablement — AUDIT_UNIFIED_ENABLED_POLICIES. */
-  getEnabledUnifiedAuditPolicies(): { policyName: string; entityName: string; entityType: string }[] {
-    const rows: { policyName: string; entityName: string; entityType: string }[] = [];
-    for (const p of this.unifiedAuditPolicies.values()) {
-      if (!p.enabled) continue;
-      if (p.enabledFor === null) {
-        rows.push({ policyName: p.name, entityName: 'ALL USERS', entityType: 'USER' });
-      } else {
-        for (const u of p.enabledFor) {
-          rows.push({ policyName: p.name, entityName: u, entityType: 'USER' });
-        }
-      }
-    }
-    return rows;
-  }
 
   // ── Materialized views ────────────────────────────────────────────
   //
@@ -1088,80 +1101,23 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── Unified audit policies ───────────────────────────────────────
 
-  private unifiedAuditPolicies = new Map<string, {
-    name: string;
-    actions: string[];
-    objectSchema?: string;
-    objectName?: string;
-    roles: string[];
-    /** Enabled users (BY clause). `null` ⇒ enabled for ALL USERS. */
-    enabledFor: string[] | null;
-    /** Users excluded from a BY ALL enablement. */
-    exceptUsers: string[];
-    enabled: boolean;
-  }>();
+  readonly instanceConditionResults = new Map<string, boolean>();
 
-  createUnifiedAuditPolicy(p: { name: string; actions: string[]; objectSchema?: string; objectName?: string; roles?: string[] }): void {
-    const key = p.name.toUpperCase();
-    if (this.unifiedAuditPolicies.has(key)) {
-      throw new Error(`ORA-46361: audit policy ${key} already exists`);
-    }
-    this.unifiedAuditPolicies.set(key, {
-      name: key,
-      actions: p.actions.map(a => a.toUpperCase()),
-      objectSchema: p.objectSchema?.toUpperCase(),
-      objectName: p.objectName?.toUpperCase(),
-      roles: (p.roles ?? []).map(r => r.toUpperCase()),
-      enabledFor: [],
-      exceptUsers: [],
-      enabled: false,
-    });
-  }
+  readonly unifiedPolicies = new UnifiedPolicyStore({
+    userExists: name => this.userExists(name),
+    roleExists: name => this.roleExists(name),
+    findObject: (schema, name) => {
+      const found = this.enumerateObjects().find(o => o.owner.toUpperCase() === schema && o.name.toUpperCase() === name);
+      return found ? { type: found.type } : null;
+    },
+  });
 
-  dropUnifiedAuditPolicy(name: string): boolean {
-    return this.unifiedAuditPolicies.delete(name.toUpperCase());
-  }
-
-  enableUnifiedAuditPolicy(name: string, byUsers?: string[], exceptUsers?: string[]): void {
-    const key = name.toUpperCase();
-    const p = this.unifiedAuditPolicies.get(key);
-    if (!p) throw new Error(`ORA-46365: audit policy ${key} does not exist`);
-    p.enabled = true;
-    if (byUsers && byUsers.length > 0) {
-      const set = new Set(p.enabledFor ?? []);
-      for (const u of byUsers) set.add(u.toUpperCase());
-      p.enabledFor = [...set];
-    } else if (exceptUsers && exceptUsers.length > 0) {
-      // BY EXCEPT — enable for all users except listed.
-      p.enabledFor = null;
-      const set = new Set(p.exceptUsers);
-      for (const u of exceptUsers) set.add(u.toUpperCase());
-      p.exceptUsers = [...set];
-    } else {
-      // Bare AUDIT POLICY name — enable for ALL USERS.
-      p.enabledFor = null;
-    }
-  }
-
-  disableUnifiedAuditPolicy(name: string, byUsers?: string[]): void {
-    const key = name.toUpperCase();
-    const p = this.unifiedAuditPolicies.get(key);
-    if (!p) throw new Error(`ORA-46365: audit policy ${key} does not exist`);
-    if (!byUsers || byUsers.length === 0) {
-      p.enabled = false;
-      p.enabledFor = [];
-      p.exceptUsers = [];
-      return;
-    }
-    if (p.enabledFor !== null) {
-      const set = new Set(p.enabledFor);
-      for (const u of byUsers) set.delete(u.toUpperCase());
-      p.enabledFor = [...set];
-    } else {
-      // Removing specific users from a BY ALL enablement → add them to except.
-      const set = new Set(p.exceptUsers);
-      for (const u of byUsers) set.add(u.toUpperCase());
-      p.exceptUsers = [...set];
+  private seedPredefinedUnifiedPolicies(): void {
+    for (const predefined of PREDEFINED_POLICIES) {
+      this.unifiedPolicies.create(predefined.spec);
+      if (predefined.enabledByDefault) {
+        this.unifiedPolicies.enable(predefined.spec.name, 'ALL USERS', [], predefined.enabledByDefault);
+      }
     }
   }
 
@@ -1393,13 +1349,6 @@ export class OracleCatalog extends BaseCatalog {
   getRlsPolicies(): readonly typeof this.rlsPolicies[number][] { return this.rlsPolicies; }
   getRlsPolicyGroups(): readonly { objectOwner: string; objectName: string; policyGroup: string }[] { return this.rlsPolicyGroups; }
   getRlsPolicyContexts(): readonly { objectOwner: string; objectName: string; namespace: string; attribute: string }[] { return this.rlsPolicyContexts; }
-
-  getUnifiedAuditPolicies(): readonly {
-    name: string; actions: string[]; objectSchema?: string; objectName?: string;
-    roles: string[]; enabledFor: string[] | null; exceptUsers: string[]; enabled: boolean;
-  }[] {
-    return [...this.unifiedAuditPolicies.values()];
-  }
 
   /**
    * Resolve a dictionary view to its column metadata — used by DESC

@@ -61,6 +61,7 @@ describe('engine — OS group gate on privileged connections', () => {
   });
 
   it('accepts SYSDBA for a dba-group member and records the real OS user', () => {
+    db.catalog.addStmtAuditOption({ auditOption: 'SESSION', userName: null, success: 'BY ACCESS', failure: 'BY ACCESS' });
     const { sid } = db.connectAsSysdba(dbaCtx);
     expect(sid).toBeGreaterThan(0);
     const logon = db.catalog.getAuditTrail().find(
@@ -70,6 +71,7 @@ describe('engine — OS group gate on privileged connections', () => {
   });
 
   it('a refused SYSDBA attempt is auditable (returncode 1031, SESSIONID 0)', () => {
+    db.catalog.addStmtAuditOption({ auditOption: 'SESSION', userName: null, success: 'BY ACCESS', failure: 'BY ACCESS' });
     expect(() => db.connectAsSysdba(nonDbaCtx)).toThrow();
     const failed = db.catalog.getAuditTrail().find(
       e => e.actionName === 'LOGON' && e.returncode === 1031);

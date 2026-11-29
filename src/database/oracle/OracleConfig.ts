@@ -144,6 +144,7 @@ export const ORACLE_ERRORS = {
   ORA_46358: 'ORA-46358: Audit policy %s already exists.',
   ORA_46359: 'ORA-46359: invalid auditing option for %s type.',
   ORA_46360: 'ORA-46360: The same auditing option cannot be both added and dropped while altering the unified audit policy.',
+  ORA_46361: 'ORA-46361: The unified audit policy cannot be dropped because it is currently enabled.',
   ORA_46368: 'ORA-46368: The unified audit policy does not have a simple rule condition.',
   ORA_46369: 'ORA-46369: An error occurred while evaluating unified audit policy condition.',
   /** Sequence does not exist */

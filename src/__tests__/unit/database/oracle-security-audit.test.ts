@@ -296,11 +296,17 @@ describe('DBA_AUDIT_TRAIL', () => {
     expect(colNames).toContain('ACTION_NAME');
     expect(colNames).toContain('OBJ_NAME');
     expect(colNames).toContain('RETURNCODE');
-    expect(colNames).toContain('OBJ_OWNER');
+    expect(colNames).toContain('OWNER');
+    expect(colNames).toContain('ACTION');
+    expect(colNames).toContain('ENTRYID');
+    expect(colNames).toContain('STATEMENTID');
+    expect(colNames).toContain('SCN');
+    expect(colNames).toContain('DBID');
+    expect(colNames).not.toContain('OBJ_OWNER');
     expect(colNames).toContain('SESSIONID');
     expect(colNames).toContain('PRIV_USED');
     expect(colNames).toContain('SQL_TEXT');
-    expect(colNames).toContain('STATEMENT_TYPE');
+    expect(colNames).not.toContain('STATEMENT_TYPE');
   });
 
   test('DDL actions are recorded in audit trail', () => {
