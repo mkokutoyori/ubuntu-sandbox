@@ -261,7 +261,7 @@ export class LinuxServer extends LinuxMachine {
     const target = targetIndex === -1 ? undefined : args[targetIndex + 1];
     if (caller.isDbaGroup || (target !== undefined && target !== '/')) return null;
     const probe = createSQLPlusSession(this.id, ['/', 'as', 'sysdba'], caller);
-    if (!probe.loginOutput.some((line) => /ORA-01031/.test(line))) {
+    if (!probe.loginOutput.some((line) => line.includes(ORACLE_ERRORS.ORA_01031))) {
       probe.session.disconnect();
       return null;
     }

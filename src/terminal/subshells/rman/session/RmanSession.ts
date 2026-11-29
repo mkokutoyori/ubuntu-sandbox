@@ -33,8 +33,9 @@ import type { RmanEvent } from '../core/types';
 import { RmanSessionOptionsBuilder } from './RmanSessionOptionsBuilder';
 import { RmanConfig } from './RmanConfig';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
-const NO_IDENTIFIER = 'ORA-12154: TNS:could not resolve the connect identifier specified';
+const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
 /**
  * `CONNECT <role> user/pass@id` porte ses identifiants AVANT le `@`, que

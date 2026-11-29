@@ -1,6 +1,7 @@
 import type { VfsAdapter, BlockCorruptionType } from '../integration/IRmanOracleContext';
 import { readBackupPieceImage } from './BackupPieceImage';
 import { parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
+import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 
 const DATAFILE_BANNER = 'ORACLE DATAFILE';
 const SEGMENT_MARKER  = 'ORACLE-SEGMENT-IMAGE';
@@ -30,12 +31,10 @@ export function validateBackupPiece(vfs: VfsAdapter, path: string): PieceVerdict
 export function pieceFaultMessage(verdict: PieceVerdict): string {
   switch (verdict.fault) {
     case 'missing':
-      return `ORA-19505: failed to identify file "${verdict.path}"\n`
-        + 'ORA-27037: unable to obtain file status';
+      return [oracleError(ORACLE_ERRORS.ORA_19505, verdict.path), ORACLE_ERRORS.ORA_27037].join('\n');
     case 'unreadable':
     case 'checksum':
-      return `ORA-19870: error reading backup piece ${verdict.path}\n`
-        + `ORA-19501: read error on file "${verdict.path}"`;
+      return [oracleError(ORACLE_ERRORS.ORA_19870_READING, verdict.path), oracleError(ORACLE_ERRORS.ORA_19501, verdict.path)].join('\n');
     default:
       return '';
   }

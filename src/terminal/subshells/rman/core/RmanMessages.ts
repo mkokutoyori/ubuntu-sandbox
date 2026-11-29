@@ -1,4 +1,4 @@
-import { oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import type { RmanError } from './RmanError';
 
 export const RMAN_ERRORS = {
@@ -61,7 +61,7 @@ export const RMAN_ERRORS = {
   RMAN_04005: 'RMAN-04005: error from target database: %s',
   RMAN_04006: 'RMAN-04006: error from target database: %s',
   RMAN_04006_AUXILIARY: 'RMAN-04006: error from auxiliary database: %s',
-  RMAN_04014: 'RMAN-04014: startup failed: ORA-01034: ORACLE not available',
+  RMAN_04014: `RMAN-04014: startup failed: ${ORACLE_ERRORS.ORA_01034}`,
   RMAN_05001: 'RMAN-05001: auxiliary file name %s conflicts with a file used by the target database',
   RMAN_05500: 'RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command',
   RMAN_05501: 'RMAN-05501: aborting duplication of target database',
