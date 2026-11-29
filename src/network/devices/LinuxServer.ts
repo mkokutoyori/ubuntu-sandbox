@@ -209,6 +209,9 @@ export class LinuxServer extends LinuxMachine {
       if ((sqlSource || startScript !== null) && connArgs && (db.instance.state === 'OPEN' || startScript !== null)) {
         return runSqlPlusScript(this.id, connArgs, sqlSource, startScript);
       }
+      if (connArgs && !isSysdba && connArgs[0].includes('@')) {
+        return runSqlPlusScript(this.id, connArgs, sqlSource, startScript);
+      }
       if (args.length === 0 || isSysdba) {
         return `${banner}\nSQL> Disconnected from Oracle Database 19c.`;
       }

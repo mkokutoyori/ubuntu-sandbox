@@ -283,7 +283,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
       await srvProd.executeCommand('logger -p authpriv.alert -n 203.0.113.50 "sshd: Failed password for root from 192.168.1.99"');
-      const res = await siem.executeCommand('tail -n 1 /var/log/syslog');
+      const res = await siem.executeCommand('tail -n 1 /var/log/auth.log');
       expect(res).toContain('Failed password for root');
     });
 
@@ -607,7 +607,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
 
     it('192. Test synthétique de résolution DNS traversante mesurant le temps de réponse', async () => {
       const { siem, fw, srvProd } = await creerLaboSupervision();
-      await taper(srvProd as unknown as Cli, ['systemctl start named']);
+      await taper(srvProd as unknown as Cli, ['apt install -y bind9', 'systemctl start named']);
       await taper(fw, [
         'config firewall policy', 'edit 192',
         'set srcintf "wan1"', 'set dstintf "dmz"', 'set srcaddr "all"', 'set dstaddr "all"',
