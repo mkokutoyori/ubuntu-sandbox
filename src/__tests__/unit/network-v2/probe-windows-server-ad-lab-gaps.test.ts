@@ -442,3 +442,29 @@ describe('a change travels the ring through relays', () => {
     expect(await has(2)).toBe(true);
   });
 });
+
+describe('net group on a domain controller', () => {
+  it('lists, creates, fills, reads and deletes a domain group; refuses what the directory refuses', async () => {
+    const { ps1, psClient } = await twoSites();
+    await run(ps1, `New-ADUser -Name Awa -SamAccountName awa -AccountPassword ${SAFE} -Enabled $true`);
+    await run(ps1, `New-ADUser -Name Moussa -SamAccountName moussa -AccountPassword ${SAFE} -Enabled $true`);
+    expect(await run(ps1, 'net group /domain')).toMatch(/Group Accounts for \\\\DC1[\s\S]*\*Domain Admins/);
+    expect(await run(ps1, 'net group Ventes /add /domain /comment:"Equipe ventes"')).toContain('The command completed successfully.');
+    expect(await run(ps1, 'net group Ventes /add /domain')).toContain('NET HELPMSG 2223');
+    expect(await run(ps1, 'net group Ventes awa moussa /add /domain')).toContain('The command completed successfully.');
+    expect(await run(ps1, 'net group Ventes awa /add /domain')).toContain('NET HELPMSG 2236');
+    const detail = await run(ps1, 'net group Ventes /domain');
+    expect(detail).toMatch(/Group name\s+Ventes/);
+    expect(detail).toMatch(/Comment\s+Equipe ventes/);
+    expect(detail).toMatch(/awa\s+moussa/);
+    expect(await run(ps1, 'Get-ADGroupMember Ventes | Select-Object -ExpandProperty SamAccountName')).toContain('moussa');
+    expect(await run(ps1, 'net group Ventes moussa /delete /domain')).toContain('The command completed successfully.');
+    expect(await run(ps1, 'net group Ventes moussa /delete /domain')).toContain('NET HELPMSG 2237');
+    expect(await run(ps1, 'net group Ventes ghost /add /domain')).toContain('NET HELPMSG 2221');
+    expect(await run(ps1, 'net group Inconnu /domain')).toContain('NET HELPMSG 2220');
+    expect(await run(ps1, 'net group Ventes /delete /domain')).toContain('The command completed successfully.');
+    expect(await run(ps1, 'net group Ventes /domain')).toContain('NET HELPMSG 2220');
+    expect(await run(psClient, 'net group /domain')).toContain('System error 1355');
+  });
+});
+

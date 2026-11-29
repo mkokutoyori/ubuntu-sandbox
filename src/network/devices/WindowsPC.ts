@@ -184,7 +184,7 @@ import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracer
 import { cmdRoute } from './windows/WinRoute';
 import { cmdWevtutil } from './windows/WinWevtutil';
 import { cmdWhoami } from './windows/WinWhoami';
-import { cmdNetUser, cmdNetLocalgroup, type NetUserContext } from './windows/WinNetUser';
+import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
 import { renderTaskDefinition } from './windows/ScheduledTaskDefinition';
 import type { DirectoryAuditPort } from './windows/DirectoryAuditPort';
 import { cmdIcacls } from './windows/WinIcacls';
@@ -4503,6 +4503,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const netCtx2 = this.netUserContext();
       if (subCmd === 'user') return cmdNetUser(netCtx2, subArgs);
       if (subCmd === 'localgroup') return cmdNetLocalgroup(netCtx2, subArgs);
+      if (subCmd === 'group') return cmdNetGroup(netCtx2, subArgs);
       const netSvcCtx = { serviceManager: this.svcMgr, isAdmin: this.userMgr.isCurrentUserAdmin() };
       if (subCmd === 'start') return cmdNetStart(netSvcCtx, subArgs);
       if (subCmd === 'stop') return cmdNetStop(netSvcCtx, subArgs);
@@ -5155,6 +5156,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const netUserCtx = this.netUserContext();
       if (subCmd === 'user')        return cmdNetUser(netUserCtx, subArgs);
       if (subCmd === 'localgroup')  return cmdNetLocalgroup(netUserCtx, subArgs);
+      if (subCmd === 'group')       return cmdNetGroup(netUserCtx, subArgs);
       const netSvcCtx = { serviceManager: this.svcMgr, isAdmin: this.userMgr.isCurrentUserAdmin() };
       if (subCmd === 'start')       return cmdNetStart(netSvcCtx, subArgs);
       if (subCmd === 'stop')        return cmdNetStop(netSvcCtx, subArgs);
