@@ -26,6 +26,7 @@ import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
 import { isGenevePort, geneveText } from './TcpdumpGeneve';
 import { isKerberosPort, krbText } from './TcpdumpKrb';
 import { isLispControlPort, lispText } from './TcpdumpLisp';
+import { isPtpPort, ptpText } from './TcpdumpPtp';
 import { nshText } from './TcpdumpNsh';
 import { isOlsrPort, olsrText } from './TcpdumpOlsr';
 import { isBabelPort, babelText } from './TcpdumpBabel';
@@ -514,6 +515,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${vxlanGpeText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (next, inner, innerLength) => (next === 4 ? innerNshText(inner, innerLength, opt, state) : innerEncapsulatedText(NSH_ENCAPSULATED_ETHERTYPES[next], inner, innerLength, opt, state, '')))}`;
     }
+    if (!opt.quiet && frame.appPayload && eitherPort(isPtpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${ptpText(frame.appPayload, frame.payloadLength ?? 0)}`;
+    }
     if (!opt.quiet && frame.appPayload && eitherPort(isLispControlPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${lispText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose > 0, (address) => state.host(address))}`;
@@ -749,6 +754,8 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'lldp') return { name: 'LLDP', hex: '0x88cc', value: 0x88cc };
   if (frame.mplsStack) return { name: 'MPLS unicast', hex: '0x8847', value: 0x8847 };
   if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
+  if (frame.l3 === 'nsh') return { name: 'NSH', hex: '0x894f', value: 0x894f };
+  if (frame.l3 === 'ptp') return { name: 'PTP', hex: '0x88f7', value: 0x88f7 };
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
 }
 
@@ -955,6 +962,9 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = udldLine(frame, opt, state);
   } else if (frame.l3 === 'lldp') {
     body = `${link}${lldpText(Array.from(frame.raw.slice(frame.rawLinkOffset)), opt.verbose, (address) => state.host(address), (mac) => state.ether(mac))}`;
+  } else if (frame.l3 === 'ptp') {
+    const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
+    body = `${link}${ptpText(payload, payload.length)}`;
   } else if (frame.l3 === 'nsh') {
     const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
     body = `${link}${innerNshText(payload, payload.length, opt, state)}`;
