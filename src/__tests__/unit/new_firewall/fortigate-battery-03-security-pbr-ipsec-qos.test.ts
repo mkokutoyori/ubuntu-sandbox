@@ -738,7 +738,10 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
       const { pc, fw, srvProd, syslogSrv } = await creerLaboEntreprise();
       // 1. Démarrage des daemons
       await taper(srvProd as unknown as Cli, [
-        'systemctl start named',
+        'apt install -y bind9',
+        "printf '$TTL 3600\\n@ IN SOA ns1.entreprise.lan. admin.entreprise.lan. ( 1 3600 900 604800 300 )\\n@ IN NS ns1.entreprise.lan.\\nns1 IN A 203.0.113.10\\nprod IN A 203.0.113.10\\n' > /etc/bind/db.entreprise.lan",
+        `echo 'zone "entreprise.lan" { type master; file "/etc/bind/db.entreprise.lan"; };' >> /etc/bind/named.conf.local`,
+        'systemctl restart named',
         'systemctl start nginx',
         'systemctl start oracle-ohasd',
       ]);
@@ -767,7 +770,7 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
 
       // 6. Présence des sessions dans la table de suivi
       const sessions = await fw.executeCommand('diagnose sys session list');
-      expect(sessions).toMatch(/dport=80|dport=1521/);
+      expect(sessions).toMatch(/->203\.0\.113\.10:(80|1521)\(/);
     });
   });
 
