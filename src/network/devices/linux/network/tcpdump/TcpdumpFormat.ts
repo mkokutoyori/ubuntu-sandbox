@@ -17,6 +17,7 @@ import { pimText } from './TcpdumpPim';
 import { ipOptionsText, type IpOptionsText } from './TcpdumpIpOptions';
 import { ieee8023, llcDescription } from './TcpdumpLlc';
 import { lldpText } from './TcpdumpLldp';
+import { slowText } from './TcpdumpSlow';
 import { ospfText } from './TcpdumpOspf';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
@@ -510,7 +511,7 @@ const EIGRP_PROTOCOL = 88;
 const VRRP_PROTOCOL = 112;
 const IGMP_PROTOCOL = 2;
 const PIM_PROTOCOL = 103;
-const TRUNCATION_MARKER = /\[\|(ospf2|stp|vtp|udld)\]|\[remaining caplen\(\d+\) < header length\(\d+\)\] \[\|ip\]/;
+const TRUNCATION_MARKER = /\[\|(ospf2|stp|vtp|udld|slow)\]|\[remaining caplen\(\d+\) < header length\(\d+\)\] \[\|ip\]/;
 
 const IP_PROTO_NAMES: Readonly<Record<number, string>> = {
   0: 'Options', [IP_PROTO_ICMP]: 'ICMP', 2: 'IGMP', 4: 'IPIP', [IP_PROTO_TCP]: 'TCP', 8: 'EGP', 9: 'IGRP', [IP_PROTO_UDP]: 'UDP',
@@ -645,6 +646,7 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'arp') return { name: 'ARP', hex: '0x0806', value: 0x0806 };
   if (frame.l3 === 'ipv6') return { name: 'IPv6', hex: '0x86dd', value: 0x86dd };
   if (frame.l3 === 'lldp') return { name: 'LLDP', hex: '0x88cc', value: 0x88cc };
+  if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
 }
 
@@ -837,6 +839,9 @@ export function formatFrame(
     body = udldLine(frame, opt, state);
   } else if (frame.l3 === 'lldp') {
     body = `${link}${lldpText(Array.from(frame.raw.slice(frame.rawLinkOffset)), opt.verbose, (address) => state.host(address), (mac) => state.ether(mac))}`;
+  } else if (frame.l3 === 'slow') {
+    const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
+    body = `${link}${slowText(payload, payload.length, opt.verbose, (mac) => state.ether(mac))}`;
   } else {
     body = unknownEthertypeLine(frame, opt, state);
   }
