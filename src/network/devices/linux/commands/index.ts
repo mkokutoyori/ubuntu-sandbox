@@ -43,6 +43,7 @@ import { snmptrapCommand, snmpinformCommand } from './net/Snmptrap';
 import { snmptrapdCommand } from './net/Snmptrapd';
 import { snmpsetCommand, snmpbulkgetCommand, snmpbulkwalkCommand } from './net/SnmpClients';
 import { snmpdCommand } from './net/Snmpd';
+import { macchangerCommand } from './net/Macchanger';
 import { ldapsearchCommand } from './net/Ldapsearch';
 import { kdestroyCommand, kinitCommand, klistCommand } from './net/Kinit';
 import { curlCommand } from './net/Curl';
@@ -212,6 +213,7 @@ export {
   snmptrapCommand,
   snmptrapdCommand,
   snmpdCommand,
+  macchangerCommand,
   snmpsetCommand,
   snmpbulkgetCommand,
   snmpbulkwalkCommand,
@@ -408,6 +410,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   snmptrapCommand,
   snmptrapdCommand,
   snmpdCommand,
+  macchangerCommand,
   snmpsetCommand,
   snmpbulkgetCommand,
   snmpbulkwalkCommand,
