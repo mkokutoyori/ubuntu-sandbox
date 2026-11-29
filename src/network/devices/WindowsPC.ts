@@ -1173,6 +1173,28 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * event log, service lifecycle to the System log. The managers only
    * announce — the projections keep the derived views coherent.
    */
+  private bindSignalActors(): void {
+    const bus = this.getBus();
+    this.kerberosSignalActor?.stop();
+    this.kerberosSignalActor = new KerberosSignalRefreshActor(bus, this.getHostname(), this.kerberosSignals);
+    this.kerberosSignalActor.start();
+    this.replicationSignalActor?.stop();
+    this.replicationSignalActor = new ReplicationSignalRefreshActor(bus, this.getHostname(), this.replicationSignals);
+    this.replicationSignalActor.start();
+    this.adcsSignalActor?.stop();
+    this.adcsSignalActor = new AdcsSignalRefreshActor(bus, this.getHostname(), this.adcsSignals);
+    this.adcsSignalActor.start();
+    this.rdpSignalActor?.stop();
+    this.rdpSignalActor = new RdpSignalRefreshActor(bus, this.getHostname(), this.rdpSignals);
+    this.rdpSignalActor.start();
+    this.clusterSignalActor?.stop();
+    this.clusterSignalActor = new ClusterSignalRefreshActor(bus, this.getHostname(), this.clusterSignals);
+    this.clusterSignalActor.start();
+    this.dfsSignalActor?.stop();
+    this.dfsSignalActor = new DfsSignalRefreshActor(bus, this.getHostname(), this.dfsSignals);
+    this.dfsSignalActor.start();
+  }
+
   private wireReactiveProjections(): void {
     const bus = this.getBus();
     this.userMgr.attachBus(bus, this.id);
@@ -1291,24 +1313,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.portProxyTable.attachBus(bus, this.id);
     this.rdp.sessions.attachBus(bus, this.getHostname());
 
-    this.kerberosSignalActor?.stop();
-    this.kerberosSignalActor = new KerberosSignalRefreshActor(bus, this.getHostname(), this.kerberosSignals);
-    this.kerberosSignalActor.start();
-    this.replicationSignalActor?.stop();
-    this.replicationSignalActor = new ReplicationSignalRefreshActor(bus, this.getHostname(), this.replicationSignals);
-    this.replicationSignalActor.start();
-    this.adcsSignalActor?.stop();
-    this.adcsSignalActor = new AdcsSignalRefreshActor(bus, this.getHostname(), this.adcsSignals);
-    this.adcsSignalActor.start();
-    this.rdpSignalActor?.stop();
-    this.rdpSignalActor = new RdpSignalRefreshActor(bus, this.getHostname(), this.rdpSignals);
-    this.rdpSignalActor.start();
-    this.clusterSignalActor?.stop();
-    this.clusterSignalActor = new ClusterSignalRefreshActor(bus, this.getHostname(), this.clusterSignals);
-    this.clusterSignalActor.start();
-    this.dfsSignalActor?.stop();
-    this.dfsSignalActor = new DfsSignalRefreshActor(bus, this.getHostname(), this.dfsSignals);
-    this.dfsSignalActor.start();
+    this.bindSignalActors();
 
     this._recoveryRunOff?.();
     this._recoveryRunOff = bus.subscribe('windows.service.recovery-run', (e) => {
@@ -3678,6 +3683,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   override setHostname(hostname: string): void {
     super.setHostname(hostname);
     this.syncHostsFile(hostname);
+    if (this.replicationSignalActor !== null) this.bindSignalActors();
   }
 
   protected async resolveHostForCommand(targetStr: string): Promise<IPAddress | null> {

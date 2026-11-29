@@ -39,7 +39,7 @@ import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
 import { generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
-import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
@@ -608,8 +608,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (used + sizeBytes <= limit) return null;
     return {
       code: 'VFS_NO_SPACE',
-      message: `ORA-19809: limit exceeded for recovery files\n`
-        + `ORA-19804: cannot reclaim ${sizeBytes} bytes disk space from ${limit} limit`,
+      message: [ORACLE_ERRORS.ORA_19809, oracleError(ORACLE_ERRORS.ORA_19804, sizeBytes, limit)].join('\n'),
       available: Math.max(0, limit - used),
     };
   }
@@ -656,7 +655,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (online !== undefined) {
         return err(rmanStack(
           RMAN_ERRORS.RMAN_03002_RESTORE_FAILURE,
-          ORACLE_ERRORS.ORA_19870,
+          oracleError(ORACLE_ERRORS.ORA_19870, 'while restoring backup piece'),
           rmanMessage(ORACLE_ERRORS.ORA_19573, online.fileNo)));
       }
     } else if (!lectureSeule && (inst === 'OPEN' || inst === 'SHUTDOWN')) {
@@ -867,8 +866,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     for (const df of datafiles) {
       const body = fromActive ? this._localFileBody(df.path) : (images[df.path] ?? null);
       if (body === null) {
-        return err(this._standbyRefusal(
-          `ORA-01110: data file ${df.fileNo}: '${df.path}'`));
+        return err(this._standbyRefusal(oracleError(ORACLE_ERRORS.ORA_01110, df.fileNo, df.path)));
       }
       this._bus.emit({
         type: 'RESTORE_DATAFILE_STARTED', jobId: job.id, channelId,
@@ -1048,10 +1046,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       // V$DATABASE_BLOCK_CORRUPTION les porte, refus ou non.
       this._ctx.recordBlockCorruption?.(df.fileNo, blocs, defaut);
       if (blocs > limite) {
-        return err({
-          code: 'ERROR_STACK',
-          message: `ORA-19566: exceeded limit of ${limite} corrupt blocks for file ${df.path}`,
-        });
+        return err(rmanStack(oracleError(ORACLE_ERRORS.ORA_19566, limite, df.path)));
       }
       // Tolere : ils partent DANS la piece, marques corrompus — et
       // c'est cela seul que V$BACKUP_CORRUPTION enregistre, puisqu'un
@@ -1085,11 +1080,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const highScn = this._ctx.getCurrentScn?.() ?? 0;
     const absent = datafiles.find(df => !this._ctx.vfs.fileExists(df.path));
     if (absent) {
-      return err({
-        code: 'ERROR_STACK',
-        message: `ORA-19505: failed to identify file "${absent.path}"\n`
-          + 'ORA-27037: unable to obtain file status',
-      });
+      return err(rmanStack(oracleError(ORACLE_ERRORS.ORA_19505, absent.path), ORACLE_ERRORS.ORA_27037));
     }
     const checkLogical = params.checkLogical === 'true';
     const defauts = new Map<number, BlockCorruptionType>();

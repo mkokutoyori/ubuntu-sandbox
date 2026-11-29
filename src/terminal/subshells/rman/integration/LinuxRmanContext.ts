@@ -25,7 +25,7 @@ import type { Equipment } from '@/network';
 import type { RmanError } from '../core/RmanError';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getOracleDatabase } from '@/terminal/commands/database';
-import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { archivedLogFromPath } from '../core/archivedLogNaming';
 import { recoveryAreaUsage } from '@/database/oracle/storage/RecoveryArea';
@@ -232,7 +232,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
       if (answer.status === OracleNetCallStatus.Error) {
         return err({
           code: 'VFS_WRITE_ERROR',
-          message: `ORA-17628: Oracle error returned by remote Oracle server\n${answer.error}`,
+          message: `${ORACLE_ERRORS.ORA_17628}\n${answer.error}`,
           path: datafile.path,
         });
       }
@@ -252,7 +252,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
   runSqlStatement(statement: string): SqlStatementOutcome {
     if (this._netSession) return this.runSqlOverOracleNet(statement);
     const oracle = this._oracle;
-    if (!oracle) return { ok: false, error: 'ORA-01034: ORACLE not available' };
+    if (!oracle) return { ok: false, error: ORACLE_ERRORS.ORA_01034 };
     try {
       const executor = this._sysdbaExecutor
         ?? (this._sysdbaExecutor = oracle.connectAsSysdba().executor);
@@ -279,7 +279,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     const result = answer.result;
     if (!result) {
-      return { ok: false, error: 'ORA-03113: end-of-file on communication channel' };
+      return { ok: false, error: ORACLE_ERRORS.ORA_03113 };
     }
     const lines: string[] = [];
     if (result.message) lines.push(...result.message.split('\n'));
@@ -585,8 +585,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
           if (!written) {
             return err({
               code: 'VFS_WRITE_ERROR',
-              message: 'ORA-19504: failed to create file "' + path + '"\n'
-                + 'ORA-27040: file create error, unable to create file',
+              message: [oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040].join('\n'),
               path,
             });
           }
@@ -630,8 +629,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
         if (dev.makeDirectoryAsOracle(path)) return ok(undefined);
         return err({
           code: 'VFS_WRITE_ERROR',
-          message: 'ORA-19504: failed to create file "' + path + '"\n'
-            + 'ORA-27040: file create error, unable to create file',
+          message: [oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040].join('\n'),
           path,
         });
       },

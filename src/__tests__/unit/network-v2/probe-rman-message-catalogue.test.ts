@@ -69,6 +69,22 @@ describe('the RMAN catalogue', () => {
   });
 });
 
+describe('the RMAN subshell spells no Oracle message of its own either', () => {
+  const files = sourceFiles(ROOT).filter((file) => file !== `${ROOT}/core/RmanError.ts`);
+
+  it('no file writes an ORA-nnnnn text, they all come from ORACLE_ERRORS', () => {
+    const offenders = files.flatMap((file) => readFileSync(file, 'utf8').split('\n')
+      .filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line) && /ORA-\d{5}/.test(line))
+      .map((line) => `${file}: ${line.trim()}`));
+    expect(offenders).toEqual([]);
+  });
+
+  it('LinuxServer reads the privilege error through the catalogue', () => {
+    const source = readFileSync('src/network/devices/LinuxServer.ts', 'utf8');
+    expect(source).not.toMatch(/ORA-\d{5}/);
+  });
+});
+
 describe('the RMAN subshell spells no message of its own', () => {
   const allowed = new Set([`${ROOT}/core/RmanMessages.ts`, `${ROOT}/core/RmanError.ts`]);
   const files = sourceFiles(ROOT).filter((file) => !allowed.has(file));
