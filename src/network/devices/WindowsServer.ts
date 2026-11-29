@@ -1692,6 +1692,7 @@ export class WindowsServer extends WindowsPC {
     const ownIp = iface?.getIPAddress() ?? null;
     const dcTarget = `${hostname}.${domainName}`;
     this.registerDcLocatorRecords();
+    dns.onZoneChanged = (zoneName) => this.projectDomainZoneToDirectory(zoneName);
     const mask = iface?.getSubnetMask() ?? null;
     if (ownIp && mask) {
       const octets = ownIp.getOctets();
@@ -1719,6 +1720,11 @@ export class WindowsServer extends WindowsPC {
     if (!dns.getZone(domainName)) return;
     const present = (name: string, type: string, match: (data: Record<string, string | number>) => boolean): boolean =>
       (dns.getRecords(domainName, name, type) ?? []).some((record) => match(record.data));
+    for (const computer of store.listComputerAddresses()) {
+      const host = computer.name.toLowerCase();
+      if (store.listDomainControllers().some((dc) => dc.name.toLowerCase() === host)) continue;
+      if (!present(host, 'A', (data) => Object.values(data).includes(computer.ipAddress))) dns.applyDynamicARecord(domainName, `${host}.${domainName}`, computer.ipAddress);
+    }
     for (const dc of store.listDomainControllers()) {
       const ip = store.ipForDc(dc.name);
       if (ip === null) continue;
@@ -1734,6 +1740,18 @@ export class WindowsServer extends WindowsPC {
         if (present(owner, 'SRV', (data) => String(data.target ?? '').toLowerCase() === target.toLowerCase())) continue;
         dns.addSrvRecord(domainName, owner, { priority: 0, weight: 100, port: owner.startsWith('_ldap') ? 389 : 88, target });
       }
+    }
+  }
+
+  private projectDomainZoneToDirectory(zoneName: string): void {
+    const dns = this.getDnsServerRole();
+    const store = this.getDirectoryStore();
+    if (!dns || !store || zoneName.replace(/\.$/, '').toLowerCase() !== store.dnsName.toLowerCase()) return;
+    for (const record of dns.getRecords(store.dnsName, undefined, 'A') ?? []) {
+      const label = record.name.replace(/\.$/, '').toLowerCase().replace(`.${store.dnsName.toLowerCase()}`, '');
+      const address = Object.values(record.data).find((value) => typeof value === 'string' && /^\d+\.\d+\.\d+\.\d+$/.test(value));
+      if (label === store.dnsName.toLowerCase() || label === '@' || typeof address !== 'string') continue;
+      store.setComputerAddress(label, address);
     }
   }
 

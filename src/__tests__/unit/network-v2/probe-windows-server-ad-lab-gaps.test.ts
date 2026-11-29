@@ -357,4 +357,15 @@ describe('what the tutorial of the lab needed', () => {
     await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
     expect(await run(psClient, 'gpresult /r')).toMatch(/RSOP data for WS1\\Administrator on WS1/);
   });
+
+  it('the record a member registers dynamically on one DC reaches the other DC with the directory', async () => {
+    const { psClient, ps2 } = await twoSites();
+    await run(ps2, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 127.0.0.1');
+    await run(psClient, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10');
+    await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
+    clock.advance(60_000);
+    expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).toContain('Resolve-DnsName: ws1.lab.local');
+    clock.advance(16 * 60_000);
+    expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).toContain('192.168.60.50');
+  });
 });
