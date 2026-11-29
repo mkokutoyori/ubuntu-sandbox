@@ -46,6 +46,8 @@ import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types'
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
 import { ospfv3HelloBytes } from '@/network/ospf/Ospf3Wire';
 import { espPacketBytes } from '@/network/ipsec/EspWire';
+import { greBytes } from '@/network/gre/GreWire';
+import type { GrePacket } from '@/network/gre/types';
 import { vxlanHeaderBytes } from '@/network/vxlan/VxlanWire';
 import type { VxlanPacket } from '@/network/vxlan/types';
 import type { OSPFv3HelloPacket } from '@/network/ospf/types';
@@ -308,6 +310,11 @@ function vxlanBytes(packet: VxlanPacket): number[] {
   return [...vxlanHeaderBytes(packet.header), ...inner.raw];
 }
 
+function greInnerBytes(gre: GrePacket): number[] {
+  const inner = gre.payload as IPv4Packet | undefined;
+  return inner?.type === 'ipv4' ? synthIpv4Bytes(inner) : [];
+}
+
 function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'vxlan') return vxlanBytes(payload as VxlanPacket);
   if ((payload as { type?: string } | null)?.type === 'rip') return ripWireBytes(payload as RIPPacket);
@@ -403,6 +410,7 @@ function synthL4Bytes(pkt: IPv4Packet): number[] {
   if (payload?.type === 'udp') return synthUdpBytes(pkt.payload as UDPPacket, source, destination);
   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
   if (payload?.type === 'ospf') return ospfPacketBytes(pkt.payload as OSPFPacket) ?? [];
+  if (payload?.type === 'gre') return greBytes(pkt.payload as GrePacket, greInnerBytes(pkt.payload as GrePacket));
   if (payload?.type === 'esp') return padTo(espPacketBytes(pkt.payload as ESPPacket, synthIpv4Bytes), l4Length);
   if (payload?.type === 'eigrp') return eigrpPacketBytes(pkt.payload as EigrpPacket);
   if (payload?.type === 'vrrp') return vrrpPayloadBytes(pkt.payload as VrrpPacket);

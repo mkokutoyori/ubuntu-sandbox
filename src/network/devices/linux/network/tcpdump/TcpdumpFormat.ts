@@ -23,6 +23,7 @@ import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
 import { espText } from './TcpdumpEsp';
 import { isVxlanPort, vxlanText } from './TcpdumpVxlan';
+import { greText } from './TcpdumpGre';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
 import { bfdText, isBfdPort } from './TcpdumpBfd';
@@ -332,6 +333,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
     return ospfText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
   }
+  if (frame.l3 === 'ipv4' && frame.ipProtocol === GRE_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+    return greText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, opt.linkLevel, (protocol, inner, innerLength) => innerGreText(protocol, inner, innerLength, opt, state));
+  }
   if (frame.l3 === 'ipv4' && frame.ipProtocol === ESP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
@@ -535,11 +541,12 @@ function truncationMarker(frame: CaptureFrame, opt: TcpdumpOptions): string | nu
  */
 const OSPF_PROTOCOL = 89;
 const ESP_PROTOCOL = 50;
+const GRE_PROTOCOL = 47;
 const EIGRP_PROTOCOL = 88;
 const VRRP_PROTOCOL = 112;
 const IGMP_PROTOCOL = 2;
 const PIM_PROTOCOL = 103;
-const TRUNCATION_MARKER = /\[\|(ospf2|ospf3|stp|vtp|udld|slow)\]|\[remaining caplen\(\d+\) < header length\(\d+\)\] \[\|ip\]/;
+const TRUNCATION_MARKER = /\[\|(ospf2|ospf3|stp|vtp|udld|slow|gre)\]|\[remaining caplen\(\d+\) < header length\(\d+\)\] \[\|ip\]/;
 
 const IP_PROTO_NAMES: Readonly<Record<number, string>> = {
   0: 'Options', [IP_PROTO_ICMP]: 'ICMP', 2: 'IGMP', 4: 'IPIP', [IP_PROTO_TCP]: 'TCP', 8: 'EGP', 9: 'IGRP', [IP_PROTO_UDP]: 'UDP',
@@ -834,9 +841,23 @@ function innerEthernetText(bytes: readonly number[], length: number, opt: Tcpdum
   return frameBody(inner, opt, new TcpdumpRenderState(state.names));
 }
 
-function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+const GRE_TRANSPARENT_ETHERNET = 0x6558;
+const GRE_CARRIED_ETHERTYPES = new Set([0x0800, 0x86dd, 0x8847]);
+
+function innerGreText(protocol: number, bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const nested = new TcpdumpRenderState(state.names);
+  if (GRE_CARRIED_ETHERTYPES.has(protocol)) {
+    const framed = Uint8Array.from([...new Array<number>(12).fill(0), protocol >> 8, protocol & 0xff, ...bytes]);
+    const inner = decodeCapturedBytes(framed, 14 + length, 'eth0', 'in', new Date(0));
+    return inner === null ? ' [|ip]' : frameBody(inner, opt, nested, false);
+  }
+  if (protocol === GRE_TRANSPARENT_ETHERNET) return innerEthernetText(bytes, length, opt, state);
+  return `gre-proto-0x${protocol.toString(16)}`;
+}
+
+function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
   const cooked = state.cooked;
-  const link = state.bsd !== null ? bsdLinkPrefix(frame, opt)
+  const link = !withLink ? '' : state.bsd !== null ? bsdLinkPrefix(frame, opt)
     : cooked !== null
       ? cookedPrefix(frame, opt, state, cooked)
       : opt.linkLevel ? ethPrefix(frame, opt, state) : '';
