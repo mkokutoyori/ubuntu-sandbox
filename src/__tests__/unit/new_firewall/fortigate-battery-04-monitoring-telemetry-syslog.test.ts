@@ -103,7 +103,8 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       ]);
       await fw.executeCommand('diagnose log test');
       const logs = await siem.executeCommand('tail -n 1 /var/log/syslog');
-      expect(logs).toMatch(/fortigate|logver=/i);
+      expect(logs).toMatch(/devname="FW1"/);
+      expect(logs).toMatch(/logid="\d+"/);
     });
 
     it('152. Syslog fiable en mode TCP 514 avec établissement de 3-way handshake traversant', async () => {
@@ -225,7 +226,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'set srcintf "port1"', 'set dstintf "dmz"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'set logtraffic all', 'set service "ALL"', 'next', 'end',
       ]);
-      await pc.executeCommand('curl -s http://10.0.10.5/');
+      await pc.executeCommand('curl -s http://10.10.10.5/');
       const logs = await fw.executeCommand('diagnose log test');
       expect(refuse(logs)).toBe(false);
     });
