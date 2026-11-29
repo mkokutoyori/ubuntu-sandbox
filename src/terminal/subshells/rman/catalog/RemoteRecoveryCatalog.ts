@@ -10,6 +10,7 @@ import { InMemoryRmanCatalog } from './InMemoryRmanCatalog';
 
 import type { SqlStatementOutcome } from '../integration/IRmanOracleContext';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
 export interface CatalogSqlRunner {
   run(statement: string): SqlStatementOutcome;
@@ -45,7 +46,7 @@ export class RemoteRecoveryCatalog implements IRmanCatalogRepository {
   createSchema(): Result<void, RmanError> {
     for (const statement of [CREATE_RC_DATABASE, CREATE_RC_BACKUP_SET]) {
       const outcome = this.sql.run(statement);
-      if (outcome.ok === false && !/ORA-00955/.test(outcome.error)) {
+      if (outcome.ok === false && !outcome.error.includes(ORACLE_ERRORS.ORA_00955)) {
         return err(rmanFailure(RMAN_ERRORS.RMAN_04004_RELAY, outcome.error));
       }
     }

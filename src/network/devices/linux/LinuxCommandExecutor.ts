@@ -884,6 +884,7 @@ export class LinuxCommandExecutor {
   chronyService: import('./time/LinuxChronyService').LinuxChronyService | null = null;
   radvdService: import('./radvd/LinuxRadvdService').LinuxRadvdService | null = null;
   snmptrapdService: import('./snmp/LinuxSnmptrapdService').LinuxSnmptrapdService | null = null;
+  snmpdService: import('./snmp/LinuxSnmpdService').LinuxSnmpdService | null = null;
   /** The apache2 server, for the `apachectl` command (§M4a). */
   apacheService: ApacheControl | null = null;
   /** Records port bind / release activity into the system log, reactively. */

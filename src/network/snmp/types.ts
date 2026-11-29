@@ -105,6 +105,7 @@ export interface SnmpCommunityAcl {
   viewName?: string;
   queryPorts?: Partial<Record<SnmpVersion, PortNumber>>;
   interfaceNames?: readonly string[];
+  source?: { readonly network: number; readonly mask: number };
 }
 
 export interface SnmpTrapHost {
@@ -122,6 +123,8 @@ export interface SnmpAgentConfig {
   /** `snmp-server trap-source <iface>` — the address traps carry. */
   trapSourceInterface: string | null;
   location: string;
+  systemName: string | null;
+  services: number;
   trapHosts: SnmpTrapHost[];
 }
 
@@ -130,7 +133,7 @@ export function createDefaultAgentConfig(): SnmpAgentConfig {
     enabled: true, port: UDP_PORT_SNMP,
     communities: [],
     mibViews: new Map(),
-    contact: '', location: '', trapSourceInterface: null,
+    contact: '', location: '', systemName: null, services: 78, trapSourceInterface: null,
     trapHosts: [],
   };
 }

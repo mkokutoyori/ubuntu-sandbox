@@ -140,6 +140,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'GNU stream editor for filtering/transforming text', },
   { name: 'snmp', version: '5.9.1+dfsg-1ubuntu2.8', arch: 'amd64',
     summary: 'SNMP (Simple Network Management Protocol) applications', },
+  { name: 'snmpd', version: '5.9.1+dfsg-1ubuntu2.8', arch: 'amd64',
+    summary: 'SNMP (Simple Network Management Protocol) agents', units: ['snmpd'] },
   { name: 'snmptrapd', version: '5.9.1+dfsg-1ubuntu2.8', arch: 'amd64',
     summary: 'SNMP trap daemon', units: ['snmptrapd'] },
   { name: 'sshpass', version: '1.09-1', arch: 'amd64',

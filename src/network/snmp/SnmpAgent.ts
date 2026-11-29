@@ -137,6 +137,8 @@ export class SnmpAgent {
 
   setContact(s: string): void { this.config.contact = s; }
   setLocation(s: string): void { this.config.location = s; }
+  setSystemName(name: string | null): void { this.config.systemName = name; }
+  setServices(services: number): void { this.config.services = services; }
   setTrapSourceInterface(iface: string | null): void { this.config.trapSourceInterface = iface; }
 
   /**
@@ -194,6 +196,7 @@ export class SnmpAgent {
   }
 
   private communityAdmits(entry: SnmpCommunityAcl, srcIp: IPAddress, inPort: string): boolean {
+    if (entry.source && ((srcIp.toUint32() & entry.source.mask) >>> 0) !== entry.source.network) return false;
     if (!entry.aclName) return true;
     return this.host.evaluateAclPermit?.(entry.aclName, srcIp.toString(), inPort) ?? false;
   }
@@ -464,9 +467,9 @@ export class SnmpAgent {
     m.set(OID_SYS_OBJECT_ID, () => v('object-id', this.host.getSysObjectId()));
     m.set(OID_SYS_UPTIME, () => v('timeticks', this.uptimeTicks()));
     m.set(OID_SYS_CONTACT, () => v('octet-string', this.config.contact));
-    m.set(OID_SYS_NAME, () => v('octet-string', this.host.getHostname()));
+    m.set(OID_SYS_NAME, () => v('octet-string', this.config.systemName ?? this.host.getHostname()));
     m.set(OID_SYS_LOCATION, () => v('octet-string', this.config.location));
-    m.set(OID_SYS_SERVICES, () => v('integer', 78));
+    m.set(OID_SYS_SERVICES, () => v('integer', this.config.services));
     m.set(OID_IF_NUMBER, () => v('integer', this.host.getPorts().length));
     return m;
   }

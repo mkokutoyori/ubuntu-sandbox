@@ -1,5 +1,6 @@
 import { IPAddress, SubnetMask } from '../../core/types';
 import { oidCompare } from '../types';
+import type { MibViewEntry } from '../mibView';
 import { applyOutputToggles, defaultOutputOptions, type NetSnmpOutputOptions } from '../netsnmp/NetSnmpOutput';
 import { parseObjectIdentifier } from '../netsnmp/NetSnmpOid';
 
@@ -10,11 +11,6 @@ export interface SourceMatcher {
   readonly mask: number;
 }
 
-export interface ViewSubtree {
-  readonly oid: readonly number[];
-  readonly mask: readonly number[];
-  readonly included: boolean;
-}
 
 export type ViewReference =
   | { readonly kind: 'subtree'; readonly oid: string }
@@ -55,7 +51,7 @@ export interface LogDestination {
 
 export interface TrapdConfig {
   authRules: AuthCommunityRule[];
-  views: Map<string, ViewSubtree[]>;
+  views: Map<string, MibViewEntry[]>;
   authorizationDisabled: boolean;
   handlesSpecific: TrapHandle[];
   handlesDefault: TrapHandle[];
@@ -190,7 +186,7 @@ function parseBoolean(word: string): boolean | null {
   return null;
 }
 
-function parseSource(text: string, host: TrapdConfigHost): { source: SourceMatcher } | { error: string } {
+export function parseSource(text: string, host: TrapdConfigHost): { source: SourceMatcher } | { error: string } {
   if (text === 'default') return { source: { network: 0, mask: 0 } };
   const slash = text.indexOf('/');
   const addressText = slash < 0 ? text : text.slice(0, slash);
@@ -268,7 +264,7 @@ function parseAuthCommunity(line: string, host: TrapdConfigHost, report: (messag
   return { types, community, version, source: source.source, view };
 }
 
-function parseView(line: string, host: TrapdConfigHost, report: (message: string) => void): { name: string; subtree: ViewSubtree } | null {
+export function parseView(line: string, host: TrapdConfigHost, report: (message: string) => void): { name: string; subtree: MibViewEntry } | null {
   const name = nextWord(line);
   if (name.word === '') { report('missing NAME parameter'); return null; }
   const type = name.rest === null ? { word: '', rest: null } : nextWord(name.rest);
@@ -285,7 +281,7 @@ function parseView(line: string, host: TrapdConfigHost, report: (message: string
       mask.push(parseInt(part, 16) & 0xff);
     }
   }
-  return { name: name.word, subtree: { oid: parsed.oid.split('.').map(Number), mask, included: type.word === 'included' } };
+  return { name: name.word, subtree: { oid: parsed.oid, mask, type: type.word } };
 }
 
 function parseHandleDirective(
@@ -424,18 +420,4 @@ export function parseTrapdConfig(
     });
   }
   return { config, diagnostics };
-}
-
-export function viewPermits(subtrees: readonly ViewSubtree[], oid: readonly number[]): boolean {
-  let best: ViewSubtree | null = null;
-  for (const subtree of subtrees) {
-    if (subtree.oid.length > oid.length) continue;
-    const matches = subtree.oid.every((arc, index) => {
-      const byte = subtree.mask[Math.floor(index / 8)];
-      const bit = byte === undefined ? 1 : (byte >> (7 - (index % 8))) & 1;
-      return bit === 0 || arc === oid[index];
-    });
-    if (matches && (best === null || subtree.oid.length >= best.oid.length)) best = subtree;
-  }
-  return best !== null && best.included;
 }

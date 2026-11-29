@@ -1,3 +1,4 @@
+import { runGetopt } from '../netsnmp/Getopt';
 import { applyOutputToggles } from '../netsnmp/NetSnmpOutput';
 import { NET_SNMP_VERSION, logOptionsUsage, outputOptionsUsage } from '../netsnmp/NetSnmpArguments';
 import { emptyTrapdConfig, parseLogOption, type TrapdConfig } from './TrapdConfig';
@@ -90,7 +91,6 @@ function stopWithUsage(prefix: string): SnmptrapdArgumentsOutcome {
 export function parseSnmptrapdArguments(argv: readonly string[]): SnmptrapdArgumentsOutcome {
   const base = emptyTrapdConfig();
   const configFiles: string[] = [];
-  const operands: string[] = [];
   let foreground = false;
   let readDefaultConfigs = true;
   let dropAuthFailure = false;
@@ -98,49 +98,7 @@ export function parseSnmptrapdArguments(argv: readonly string[]): SnmptrapdArgum
   let numericAddresses = false;
   let formatOverride: string | null = null;
   let cliLogging = false;
-  let index = 0;
-  while (index < argv.length) {
-    const word = argv[index];
-    index++;
-    if (word === '--') {
-      operands.push(...argv.slice(index));
-      break;
-    }
-    if (!word.startsWith('-') || word === '-') {
-      operands.push(word);
-      continue;
-    }
-    for (let at = 1; at < word.length; at++) {
-      const letter = word[at];
-      const spec = OPTION_LETTERS.indexOf(letter);
-      if (spec < 0 || letter === ':') return stopWithUsage(`snmptrapd: invalid option -- '${letter}'\ninvalid option: -?\n`);
-      const optional = OPTION_LETTERS.startsWith('::', spec + 1);
-      const required = !optional && OPTION_LETTERS[spec + 1] === ':';
-      let value: string | undefined;
-      if (required || optional) {
-        const attached = word.slice(at + 1);
-        if (attached !== '') value = attached;
-        else if (required) {
-          if (index >= argv.length) return stopWithUsage(`snmptrapd: option requires an argument -- '${letter}'\ninvalid option: -?\n`);
-          value = argv[index];
-          index++;
-        }
-      }
-      const outcome = applyOption(letter, value);
-      if (outcome !== null) return outcome;
-      if (required || optional) break;
-    }
-  }
-  return {
-    kind: 'run',
-    stderr: [],
-    commandLine: {
-      base, foreground, configFiles, readDefaultConfigs, dropAuthFailure, syslogDisabled, numericAddresses,
-      formatOverride, cliLogging, listen: operands,
-    },
-  };
-
-  function applyOption(letter: string, value: string | undefined): SnmptrapdArgumentsOutcome | null {
+  const applied = runGetopt<SnmptrapdArgumentsOutcome>('snmptrapd', argv, OPTION_LETTERS, (letter, value, take) => {
     switch (letter) {
       case '-':
         if (value !== undefined && (value.toLowerCase() === 'help' || value.toLowerCase() === 'version')) {
@@ -165,11 +123,7 @@ export function parseSnmptrapdArguments(argv: readonly string[]): SnmptrapdArgum
         return toggled.kind === 'unknown' ? stopWithUsage(`Unknown output option passed to -O: ${toggled.letter}\n`) : null;
       }
       case 'L': {
-        const failure = parseLogOption(value ?? '', () => {
-          const next = argv[index];
-          index++;
-          return next;
-        }, base, base.appendLogFiles);
+        const failure = parseLogOption(value ?? '', take, base, base.appendLogFiles);
         if (failure !== null) return stopWithUsage(`${failure}\n`);
         cliLogging = true;
         return null;
@@ -181,7 +135,16 @@ export function parseSnmptrapdArguments(argv: readonly string[]): SnmptrapdArgum
       case 'd': case 'D': case 'g': case 'I': case 'm': case 'M': case 'u': case 'x': case 'X': return null;
       default: return stopWithUsage(`invalid option: -${letter}\n`);
     }
-  }
+  }, (diagnostic) => stopWithUsage(`${diagnostic}\ninvalid option: -?\n`));
+  if ('stopped' in applied) return applied.stopped;
+  return {
+    kind: 'run',
+    stderr: [],
+    commandLine: {
+      base, foreground, configFiles, readDefaultConfigs, dropAuthFailure, syslogDisabled, numericAddresses,
+      formatOverride, cliLogging, listen: applied.operands,
+    },
+  };
 }
 
 export function unitCommandLine(): SnmptrapdCommandLine {
