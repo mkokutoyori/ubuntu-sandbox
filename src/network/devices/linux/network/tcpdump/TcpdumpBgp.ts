@@ -1,4 +1,5 @@
 import { hexPrintLines } from './TcpdumpHex';
+import { bitTokens } from './TcpdumpTokens';
 
 type AddressName = (address: string) => string;
 
@@ -272,11 +273,6 @@ function addPathLikely(bytes: readonly number[], start: number, length: number, 
   return offset > length;
 }
 
-function bitFlagNames(value: number, names: ReadonlyArray<readonly [number, string]>, fallback: string): string {
-  const found = names.filter(([bit]) => (value & bit) === bit).map(([, label]) => label);
-  return found.length > 0 ? found.join(', ') : fallback;
-}
-
 function extendedCommunityText(bytes: readonly number[], at: number, name: AddressName): string {
   const type = u16(bytes, at);
   switch (type) {
@@ -511,7 +507,7 @@ function attributeText(type: number, bytes: readonly number[], at: number, lengt
       for (let remaining = length, cursor = at; remaining !== 0; remaining -= 8, cursor += 8) {
         if (remaining < 2) throw new Truncated();
         const type16 = u16(bytes, cursor);
-        const flags = bitFlagNames(type16, [[0x8000, 'vendor-specific'], [0x4000, 'non-transitive']], 'none');
+        const flags = bitTokens([[0x8000, 'vendor-specific'], [0x4000, 'non-transitive']], type16);
         text += `\n\t    ${lookup(EXTENDED_COMMUNITY_NAMES, type16, 'unknown extd community typecode')} (0x${type16.toString(16).padStart(4, '0')}), Flags [${flags}]`;
         if (remaining < 8) throw new Truncated();
         ensure(bytes, cursor, 8);
