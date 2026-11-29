@@ -21,6 +21,7 @@ import { slowText } from './TcpdumpSlow';
 import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
+import { espText } from './TcpdumpEsp';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
 import { bfdText, isBfdPort } from './TcpdumpBfd';
@@ -330,6 +331,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
     return ospfText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
   }
+  if (frame.l3 === 'ipv4' && frame.ipProtocol === ESP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+    return espText(Array.from(frame.raw.slice(start, start + length)), length);
+  }
   if (frame.l3 === 'ipv6' && frame.ipProtocol === OSPF_PROTOCOL && !fragmentedV6 && frame.fragment6 === undefined) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 40);
     const length = (frame.ipTotalLength ?? 40) - 40;
@@ -523,6 +529,7 @@ function truncationMarker(frame: CaptureFrame, opt: TcpdumpOptions): string | nu
  * `proto TCP (6)` bien que son en-tete de transport soit ailleurs.
  */
 const OSPF_PROTOCOL = 89;
+const ESP_PROTOCOL = 50;
 const EIGRP_PROTOCOL = 88;
 const VRRP_PROTOCOL = 112;
 const IGMP_PROTOCOL = 2;

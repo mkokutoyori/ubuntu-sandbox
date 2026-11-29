@@ -17,7 +17,7 @@ import {
   type IPv4Packet,
   type IPv6Packet,
   type ARPPacket,
-  type ICMPPacket,
+  type ICMPPacket, type ESPPacket,
   type ICMPv6Packet,
   type NDPMessage,
   type NDPOption,
@@ -45,6 +45,7 @@ import { ETHERTYPE_VTP, type VtpFrame } from '@/network/vtp/types';
 import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types';
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
 import { ospfv3HelloBytes } from '@/network/ospf/Ospf3Wire';
+import { espPacketBytes } from '@/network/ipsec/EspWire';
 import type { OSPFv3HelloPacket } from '@/network/ospf/types';
 import { eigrpPacketBytes } from '@/network/eigrp/EigrpPacketBytes';
 import { ipv4ToBytes } from '@/network/core/WireBytes';
@@ -394,6 +395,7 @@ function synthL4Bytes(pkt: IPv4Packet): number[] {
   if (payload?.type === 'udp') return synthUdpBytes(pkt.payload as UDPPacket, source, destination);
   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
   if (payload?.type === 'ospf') return ospfPacketBytes(pkt.payload as OSPFPacket) ?? [];
+  if (payload?.type === 'esp') return padTo(espPacketBytes(pkt.payload as ESPPacket, synthIpv4Bytes), l4Length);
   if (payload?.type === 'eigrp') return eigrpPacketBytes(pkt.payload as EigrpPacket);
   if (payload?.type === 'vrrp') return vrrpPayloadBytes(pkt.payload as VrrpPacket);
   if (payload?.type === 'igmp') return igmpPayloadBytes(pkt.payload as IgmpPacket);
