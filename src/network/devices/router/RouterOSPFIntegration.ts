@@ -18,12 +18,13 @@ import {
   createIPv4Packet, createIPv6Packet,
 } from '../../core/types';
 import { ospfWireLength } from '../../ospf/OspfWire';
+import { ospfv3HelloWireLength } from '../../ospf/Ospf3Wire';
 import { resolveAcrossTransparentDevices } from '../../equipment/TopologyWalk';
 import { ipv4MulticastToMac } from '../../core/ip';
 import { Logger } from '../../core/Logger';
 import { OSPFEngine, type RedistributedRoute } from '../../ospf/OSPFEngine';
 import { OSPFv3Engine } from '../../ospf/OSPFv3Engine';
-import type { OSPFNeighbor, OSPFPacket, OSPFInterface, OSPFNetworkType } from '../../ospf/types';
+import type { OSPFNeighbor, OSPFPacket, OSPFInterface, OSPFNetworkType, OSPFv3HelloPacket } from '../../ospf/types';
 import { OSPF_ROUTER_ID_ABSENT, areasEqual } from '../../ospf/types';
 import { carriedInstallTime } from '../../routing/RouteInstallTime';
 import type { ACLEngine } from './ACLEngine';
@@ -345,7 +346,7 @@ export class RouterOSPFIntegration {
     if (!src) return;
 
     const dest = new IPv6Address(destIPv6);
-    const ipPkt = createIPv6Packet(src, dest, IP_PROTO_OSPF, 1, ospfPkt, 64);
+    const ipPkt = createIPv6Packet(src, dest, IP_PROTO_OSPF, 1, ospfPkt, ospfv3HelloWireLength(ospfPkt as OSPFv3HelloPacket));
     if (this.extraConfig.pendingV3IfConfig.get(outIface)?.ipsecAuth) {
       ipPkt.ipsecProtected = true;
     }

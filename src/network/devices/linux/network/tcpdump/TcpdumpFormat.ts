@@ -20,6 +20,7 @@ import { lldpText } from './TcpdumpLldp';
 import { slowText } from './TcpdumpSlow';
 import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
+import { ospf6Text } from './TcpdumpOspf6';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
 import { bfdText, isBfdPort } from './TcpdumpBfd';
@@ -329,6 +330,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
     return ospfText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
   }
+  if (frame.l3 === 'ipv6' && frame.ipProtocol === OSPF_PROTOCOL && !fragmentedV6 && frame.fragment6 === undefined) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 40);
+    const length = (frame.ipTotalLength ?? 40) - 40;
+    return ospf6Text(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
+  }
   if (frame.l3 === 'ipv4' && frame.ipProtocol === EIGRP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
@@ -521,7 +527,7 @@ const EIGRP_PROTOCOL = 88;
 const VRRP_PROTOCOL = 112;
 const IGMP_PROTOCOL = 2;
 const PIM_PROTOCOL = 103;
-const TRUNCATION_MARKER = /\[\|(ospf2|stp|vtp|udld|slow)\]|\[remaining caplen\(\d+\) < header length\(\d+\)\] \[\|ip\]/;
+const TRUNCATION_MARKER = /\[\|(ospf2|ospf3|stp|vtp|udld|slow)\]|\[remaining caplen\(\d+\) < header length\(\d+\)\] \[\|ip\]/;
 
 const IP_PROTO_NAMES: Readonly<Record<number, string>> = {
   0: 'Options', [IP_PROTO_ICMP]: 'ICMP', 2: 'IGMP', 4: 'IPIP', [IP_PROTO_TCP]: 'TCP', 8: 'EGP', 9: 'IGRP', [IP_PROTO_UDP]: 'UDP',

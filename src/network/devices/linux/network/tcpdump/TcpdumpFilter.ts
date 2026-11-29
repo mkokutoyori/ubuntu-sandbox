@@ -217,7 +217,7 @@ class Parser {
       case 'ip':
         return this.maybeQualifiedIp('ipv4');
       case 'ip6':
-        return { ok: true, predicate: (f) => f.l3 === 'ipv6' };
+        return this.maybeQualifiedIp('ipv6');
       case 'arp':
         return this.hasArp() ? { ok: true, predicate: (f) => f.l3 === 'arp' } : { ok: true, predicate: () => false, constant: false };
       case 'tcp':
@@ -258,12 +258,13 @@ class Parser {
     }
   }
 
-  private maybeQualifiedIp(_kind: 'ipv4'): FilterResult {
+  private maybeQualifiedIp(kind: 'ipv4' | 'ipv6'): FilterResult {
     if (this.peek() === 'multicast') {
       this.next();
+      if (kind === 'ipv6') return { ok: true, predicate: (f) => f.l3 === 'ipv6' && (f.dstIp ?? '').toLowerCase().startsWith('ff') };
       return { ok: true, predicate: (f) => f.l3 === 'ipv4' && IS_MULTICAST(f) };
     }
-    if (this.peek() === 'broadcast') {
+    if (this.peek() === 'broadcast' && kind === 'ipv4') {
       this.next();
       return { ok: true, predicate: (f) => f.l3 === 'ipv4' && IS_BROADCAST(f) };
     }
@@ -272,9 +273,9 @@ class Parser {
       const qualified = this.parseExpression();
       if (!qualified.ok) return qualified;
       const q = qualified.predicate;
-      return { ok: true, predicate: (f) => f.l3 === 'ipv4' && q(f) };
+      return { ok: true, predicate: (f) => f.l3 === kind && q(f) };
     }
-    return { ok: true, predicate: (f) => f.l3 === 'ipv4' };
+    return { ok: true, predicate: (f) => f.l3 === kind };
   }
 
   private protoOrPort(base: CapturePredicate, dir: 'src' | 'dst' | null, protocol: 'tcp' | 'udp'): FilterResult {

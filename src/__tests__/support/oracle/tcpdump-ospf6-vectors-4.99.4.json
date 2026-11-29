@@ -1,0 +1,122 @@
+[
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "030100240101010100000001fb8600000000000501000013000a00280000000000000000",
+  "length": 36,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "ff02:0:0:0:0:0:0:5",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 36) fe80::1 > ff02::5: OSPFv3, Hello, length 36\n\tRouter-ID 1.1.1.1, Area 0.0.0.1\n\tOptions [V6, External, Router]\n\t  Hello Timer 10s, Dead Timer 40s, Interface-ID 0.0.0.5, Priority 1\n\t  Neighbor List:"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "030100240101010100000001fb8600000000000501000013000a00280000000000000000",
+  "length": 36,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "ff02:0:0:0:0:0:0:5",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 36) fe80::1 > ff02::5: OSPFv3, Hello, length 36\n\tRouter-ID 1.1.1.1, Area 0.0.0.1\n\tOptions [V6, External, Router]\n\t  Hello Timer 10s, Dead Timer 40s, Interface-ID 0.0.0.5, Priority 1\n\t  Neighbor List:"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "030100240101010100000001fb8600000000000501000013000a00280000000000000000",
+  "length": 36,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "ff02:0:0:0:0:0:0:5",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 36) fe80::1 > ff02::5: OSPFv3, Hello, length 36\n\tRouter-ID 1.1.1.1, Area 0.0.0.1\n\tOptions [V6, External, Router]\n\t  Hello Timer 10s, Dead Timer 40s, Interface-ID 0.0.0.5, Priority 1\n\t  Neighbor List:"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "030100240101010100000001fb8600000000000501000013000a00280000000000000000",
+  "length": 36,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "ff02:0:0:0:0:0:0:5",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 36) fe80::1 > ff02::5: OSPFv3, Hello, length 36\n\tRouter-ID 1.1.1.1, Area 0.0.0.1\n\tOptions [V6, External, Router]\n\t  Hello Timer 10s, Dead Timer 40s, Interface-ID 0.0.0.5, Priority 1\n\t  Neighbor List:"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "030100240202020200000001f98300000000000501000013000a00280000000000000000",
+  "length": 36,
+  "source": "fe80:0:0:0:0:0:0:2",
+  "destination": "ff02:0:0:0:0:0:0:5",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 36) fe80::2 > ff02::5: OSPFv3, Hello, length 36\n\tRouter-ID 2.2.2.2, Area 0.0.0.1\n\tOptions [V6, External, Router]\n\t  Hello Timer 10s, Dead Timer 40s, Interface-ID 0.0.0.5, Priority 1\n\t  Neighbor List:"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "030100280101010100000001f57800000000000501000013000a002801010101000000000202",
+  "length": 40,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "ff02:0:0:0:0:0:0:5",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 40) fe80::1 > ff02::5: OSPFv3, Hello, length 40\n\tRouter-ID 1.1.1.1, Area 0.0.0.1\n\tOptions [V6, External, Router]\n\t  Hello Timer 10s, Dead Timer 40s, Interface-ID 0.0.0.5, Priority 1\n\t  Designated Router 1.1.1.1\n\t  Neighbor List: [|ospf3]"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "0302001c0202020200000001d82600000000001305dc000700001d46",
+  "length": 28,
+  "source": "fe80:0:0:0:0:0:0:2",
+  "destination": "fe80:0:0:0:0:0:0:1",
+  "text": "IP6 (class 0xe0, flowlabel 0x00100, hlim 1, next-header OSPF (89) payload length: 28) fe80::2 > fe80::1: OSPFv3, Database Description, length 28\n\tRouter-ID 2.2.2.2, Area 0.0.0.1\n\tOptions [V6, External, Router], DD Flags [Init, More, Master], MTU 1500, DD-Sequence 0x00001d46"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "0302001c0101010100000001d34200000000001305dc00070000242c",
+  "length": 28,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "fe80:0:0:0:0:0:0:2",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 28) fe80::1 > fe80::2: OSPFv3, Database Description, length 28\n\tRouter-ID 1.1.1.1, Area 0.0.0.1\n\tOptions [V6, External, Router], DD Flags [Init, More, Master], MTU 1500, DD-Sequence 0x0000242c"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "030200a8010101010000000179f600000000001305dc000200001d4600272001000000000101",
+  "length": 168,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "fe80:0:0:0:0:0:0:2",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 168) fe80::1 > fe80::2: OSPFv3, Database Description, length 168\n\tRouter-ID 1.1.1.1, Area 0.0.0.1\n\tOptions [V6, External, Router], DD Flags [More], MTU 1500, DD-Sequence 0x00001d46 [|ospf3]"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "030200940202020200000001786700000000001305dc000300001d4700042001000000000202",
+  "length": 148,
+  "source": "fe80:0:0:0:0:0:0:2",
+  "destination": "fe80:0:0:0:0:0:0:1",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 148) fe80::2 > fe80::1: OSPFv3, Database Description, length 148\n\tRouter-ID 2.2.2.2, Area 0.0.0.1\n\tOptions [V6, External, Router], DD Flags [More, Master], MTU 1500, DD-Sequence 0x00001d47 [|ospf3]"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "0302001c0101010100000001da2e00000000001305dc000000001d47",
+  "length": 28,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "fe80:0:0:0:0:0:0:2",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 28) fe80::1 > fe80::2: OSPFv3, Database Description, length 28\n\tRouter-ID 1.1.1.1, Area 0.0.0.1\n\tOptions [V6, External, Router], DD Flags [none], MTU 1500, DD-Sequence 0x00001d47"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "0303006402020202000000012c9a000000002001000000000101010100002003000000030101",
+  "length": 100,
+  "source": "fe80:0:0:0:0:0:0:2",
+  "destination": "fe80:0:0:0:0:0:0:1",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 100) fe80::2 > fe80::1: OSPFv3, LS-Request, length 100\n\tRouter-ID 2.2.2.2, Area 0.0.0.1\n\t  Advertising Router 1.1.1.1\n\t    Router LSA (1), Area Local Scope, LSA-ID 0.0.0.0 [|ospf3]"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "03030058010101010000000144b3000000002001000000000202020200002003000000030202",
+  "length": 88,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "fe80:0:0:0:0:0:0:2",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 88) fe80::1 > fe80::2: OSPFv3, LS-Request, length 88\n\tRouter-ID 1.1.1.1, Area 0.0.0.1\n\t  Advertising Router 2.2.2.2\n\t    Router LSA (1), Area Local Scope, LSA-ID 0.0.0.0 [|ospf3]"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "0302001c0202020200000001d82a00000000001305dc000100001d48",
+  "length": 28,
+  "source": "fe80:0:0:0:0:0:0:2",
+  "destination": "fe80:0:0:0:0:0:0:1",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 28) fe80::2 > fe80::1: OSPFv3, Database Description, length 28\n\tRouter-ID 2.2.2.2, Area 0.0.0.1\n\tOptions [V6, External, Router], DD Flags [Master], MTU 1500, DD-Sequence 0x00001d48"
+ },
+ {
+  "capture": "ospf6_print_lshdr-oobr.pcap",
+  "hex": "030401200101010100000001e55600000000000700282001000000000101010180000002d13a",
+  "length": 288,
+  "source": "fe80:0:0:0:0:0:0:1",
+  "destination": "fe80:0:ff:ffff:f000:0:0:2",
+  "text": "IP6 (class 0xe0, hlim 1, next-header OSPF (89) payload length: 288) fe80::1 > fe80:0:ff:ffff:f000::2: OSPFv3, LS-Update, length 288\n\tRouter-ID 1.1.1.1, Area 0.0.0.1 [|ospf3]"
+ }
+]
