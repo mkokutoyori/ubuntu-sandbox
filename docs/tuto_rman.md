@@ -319,10 +319,10 @@ SHUTDOWN ──startup──► NOMOUNT ──mount──► MOUNT ──open─
 
 | État → | SHUTDOWN | NOMOUNT | MOUNT | OPEN |
 |---|---|---|---|---|
-| `CONNECT TARGET` | ❌ RMAN-04014 | ✅ | ✅ | ✅ |
-| `BACKUP DATABASE` | ❌ | ❌ | ✅ | ✅ |
-| `RESTORE DATABASE` | ❌ | ❌ | ✅ | ❌ **RMAN-06403** |
-| `RECOVER DATABASE` | ❌ | ❌ | ✅ | ✅ |
+| `CONNECT TARGET` | ✅ (`connected to target database (not started)`) | ✅ | ✅ | ✅ |
+| `BACKUP DATABASE` | ❌ **RMAN-04014** | ❌ **RMAN-06403** | ✅ | ✅ (en `ARCHIVELOG`, voir 5.3) |
+| `RESTORE DATABASE` | ❌ **RMAN-06403** | ❌ **RMAN-06403** | ✅ | ❌ **RMAN-06403** |
+| `RECOVER DATABASE` | ❌ **RMAN-06403** | ❌ **RMAN-06403** | ✅ | ✅ |
 | `DUPLICATE` | ❌ | ❌ | ✅ | ✅ |
 
 > ⚠️ **Le piège classique** : tu veux restaurer une base en pleine prod, tu tapes `RESTORE DATABASE` sans réfléchir → `RMAN-06403: database must be mounted (not open)`. Il faut **d'abord** descendre à `MOUNT` :
@@ -908,7 +908,7 @@ LIST COPY;                         -- image copies + datafile copies
 LIST COPY OF DATABASE;
 LIST COPY OF TABLESPACE USERS;
 LIST INCARNATION OF DATABASE;      -- historique des resetlogs
-LIST DB_UNIQUE_NAME OF DATABASE;
+LIST DB_UNIQUE_NAME OF DATABASE;       -- exige un recovery catalog (sinon RMAN-06171)
 LIST SCRIPT NAMES;                 -- scripts stockés
 ```
 
@@ -983,6 +983,14 @@ Avec le temps, le catalog et les fichiers physiques peuvent se désynchroniser. 
 RMAN> CROSSCHECK BACKUP;
 -- Pour chaque backup piece du catalog, vérifie qu'elle existe sur le VFS.
 -- Si elle n'existe plus → marquée EXPIRED.
+
+Starting crosscheck at 29-NOV-2026 09:14:28
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=100 device type=DISK
+crosschecked backup piece: found to be 'AVAILABLE'
+backup piece handle=/backup/ORCL_20261129_01tp9aoz_1_1.bkp RECID=1 STAMP=1227949706
+crosschecked backup piece: found to be 'AVAILABLE'
+backup piece handle=/backup/cf_c-2910334413-20261129-02 RECID=2 STAMP=1227949707
 
 RMAN> CROSSCHECK ARCHIVELOG ALL;
 ```
@@ -1067,6 +1075,8 @@ RESTORE DATABASE FROM TAG 'WEEKLY_BASE';  -- depuis un backup précis
 RESTORE DATABASE PREVIEW;          -- "que vas-tu faire ?" sans rien restaurer
 RESTORE DATABASE VALIDATE;         -- vérifie l'intégrité du backup
 ```
+
+> 💡 Un seul tablespace peut se restaurer base ouverte, **à condition de le mettre hors ligne d'abord** : `RESTORE TABLESPACE USERS` sur un tablespace en ligne répond `ORA-19573: cannot obtain exclusive enqueue for datafile 4` (voir le parcours guidé, chapitre 10, variante « base ouverte »).
 
 > ⚠️ Si tu lances `RESTORE DATABASE` quand la base est `OPEN`, tu obtiens :
 > ```
@@ -1193,10 +1203,12 @@ List of Database Incarnations
 =============================
 DB Key  Inc Key DB Name  DB ID            STATUS  Reset SCN  Reset Time
 ------- ------- -------- ---------------- ------- ---------- ----------
-1       1       ORCL     1234567890       PARENT  1          16-MAY-2026
-1       2       ORCL     1234567890       CURRENT 1892354    17-MAY-2026
+1       1       ORCL     2552497817       PARENT  1          2026-11-29
+1       2       ORCL     2552497817       CURRENT 1000330    2026-11-29
 
 RMAN> RESET DATABASE TO INCARNATION 2;
+
+database reset to incarnation 2
 ```
 
 ### 14.5 Récupération par bloc (BLOCKRECOVER)
@@ -1268,6 +1280,9 @@ Tu peux allouer **jusqu'à 254 canaux** simultanément. Pour vraiment paralléli
 
 ```rman
 RMAN> SHOW CHANNEL;
+
+CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';
+CONFIGURE CHANNEL ORA_DISK DEVICE TYPE DISK PARALLELISM 1 MAXOPENFILES 64;
 ```
 
 Liste les canaux configurés *et* les canaux explicites alloués.
@@ -1285,6 +1300,13 @@ RMAN> CREATE SCRIPT daily_backup {
 RMAN> EXECUTE SCRIPT daily_backup;
 
 RMAN> PRINT SCRIPT daily_backup;       -- affiche le contenu
+
+printing stored script: daily_backup
+{
+  BACKUP DATABASE PLUS ARCHIVELOG DELETE INPUT;
+  DELETE NOPROMPT OBSOLETE;
+}
+
 RMAN> LIST SCRIPT NAMES;
 RMAN> REPLACE SCRIPT daily_backup { ... }
 RMAN> DELETE SCRIPT daily_backup;
@@ -1376,7 +1398,13 @@ Le SAN a rendu l'âme cette nuit. La base ne démarre plus.
 
 ```sql
 SQL> STARTUP MOUNT
-ORA-01157: cannot identify/lock data file 4
+Database mounted.
+SQL> ALTER DATABASE OPEN;
+ALTER DATABASE OPEN
+*
+ERROR at line 1:
+ORA-01157: cannot identify/lock data file 4 - see DBWR trace file
+ORA-01110: data file 4: '/u01/app/oracle/oradata/ORCL/users01.dbf'
 ```
 
 → Le datafile 4 (`users01.dbf`) est perdu. On va le restaurer **sans toucher au reste** :
@@ -1428,7 +1456,7 @@ BACKUP INCREMENTAL LEVEL 0 DATABASE TAG 'POST_PITR_BASE';
 
 ### 17.5 Le failover DR — site primaire mort
 
-Le datacenter primaire est inaccessible (incendie, inondation, coupure). Tu bascules sur le site DR.
+Le datacenter primaire est inaccessible (incendie, inondation, coupure). Tu bascules sur le site DR. Chez Lumière, c'est `ORA-STB` qui reprend : la voie normale est la base de secours déjà alimentée (parcours guidé, chapitre 14) ; ce qui suit est la voie « restaurer depuis les sauvegardes de `BKP-DR` ».
 
 ```rman
 -- Sur le site DR (instance déjà en MOUNT, prête à reprendre)
@@ -1478,14 +1506,15 @@ Une seule commande, un clone complet. 🪄
 
 | Code | Message | Cause | Solution |
 |---|---|---|---|
-| `RMAN-04014` | Oracle instance is not started | Tu fais `CONNECT TARGET` contre une instance SHUTDOWN | `STARTUP NOMOUNT` (ou plus) côté SQL*Plus |
-| `RMAN-06403` | database must be mounted (not open) | `RESTORE DATABASE` quand la base est OPEN | `SHUTDOWN IMMEDIATE; STARTUP MOUNT;` |
+| `RMAN-04014` | startup failed: ORA-01034: ORACLE not available | `BACKUP` (ou `RESTORE … VALIDATE`) contre une instance arrêtée : `CONNECT TARGET` passe (`not started`), pas la commande | `STARTUP MOUNT` côté SQL*Plus |
+| `RMAN-06403` | database must be mounted (not open) | `RESTORE DATABASE` quand la base est OPEN ou arrêtée (en `NOMOUNT` : `database must be mounted`) | `SHUTDOWN IMMEDIATE; STARTUP MOUNT;` |
 | `RMAN-06023` | No backup found to restore | Le catalog est vide (ou tag introuvable) | `LIST BACKUP` pour vérifier ; faire un backup d'abord |
-| `RMAN-06024` | no backup or copy of <…> found | `CHANGE BACKUPSET` sur un bsKey inconnu | `LIST BACKUP SUMMARY` pour trouver le bon Key |
-| `RMAN-06004` | backup piece not found | `CATALOG BACKUPPIECE '/path'` sur un fichier inexistant | Vérifier le chemin avec `ls -la` |
-| `RMAN-03002` | target database is not connected | Session disconnectée (l'instance s'est éteinte ?) | Refaire `rman target /` |
+| `RMAN-06024` | BS 9999 not found | `CHANGE BACKUPSET 9999 …` sur un bsKey inconnu (`no backup set with tag X` pour un tag inconnu) | `LIST BACKUP SUMMARY` pour trouver le bon Key |
+| `RMAN-06004` | backup piece not found: /backup/external_001.bkp | `CATALOG BACKUPPIECE '/path'` sur un fichier inexistant | Vérifier le chemin avec `ls -la` |
+| `RMAN-03002` | failure of backup command at … | Enveloppe de toute commande qui échoue : la vraie cause est dans la ligne qui suit (`RMAN-06149`, `RMAN-06403`…) | Lire la ligne suivante |
 | `RMAN-01009` | syntax error | Faute de frappe ou mot-clé non supporté | Vérifier la syntaxe avec `HELP` |
-| `RMAN-03014` | implicit command did not succeed | Wrapper autour d'une erreur sous-jacente | Lire le code/message qui suit |
+| `RMAN-06149` | cannot BACKUP DATABASE in NOARCHIVELOG mode | `BACKUP DATABASE` sur une base ouverte en `NOARCHIVELOG` | Passer en `ARCHIVELOG` (5.3) |
+| `RMAN-06171` | not connected to recovery catalog | `LIST DB_UNIQUE_NAME OF DATABASE` sans recovery catalog | Se connecter au catalog (`CONNECT CATALOG`) |
 
 > 💡 **Astuce pour lire une erreur RMAN** : ignore la bannière `RMAN-00571 / 00569 / 00571` (c'est juste le décor). Concentre-toi sur la **dernière ligne** numérique — c'est elle qui contient la vraie cause.
 > ```
