@@ -7,8 +7,30 @@ export function bitTokens(tokens: readonly BitToken[], value: number, none = 'no
   return found.length === 0 ? none : found.join(', ');
 }
 
+function leadingZeroRun(hextets: readonly number[]): number {
+  let run = 0;
+  while (run < hextets.length && hextets[run] === 0) run++;
+  return run;
+}
+
 export function ipv6Text(bytes: readonly number[], at: number): string {
   const hextets: number[] = [];
   for (let i = 0; i < 16; i += 2) hextets.push(((bytes[at + i] ?? 0) << 8) | (bytes[at + i + 1] ?? 0));
+  const leading = leadingZeroRun(hextets);
+  const middle = hextets.slice(leading).findIndex((word) => word === 0);
+  const longestElsewhere = middle === -1 ? 0 : (() => {
+    let best = 0;
+    let current = 0;
+    for (const word of hextets.slice(leading)) {
+      current = word === 0 ? current + 1 : 0;
+      best = Math.max(best, current);
+    }
+    return best;
+  })();
+  const embeddedIpv4 = leading >= longestElsewhere && (leading === 6 || (leading === 5 && hextets[5] === 0xffff));
+  if (embeddedIpv4) {
+    const dotted = [12, 13, 14, 15].map((i) => bytes[at + i] ?? 0).join('.');
+    return leading === 6 ? `::${dotted}` : `::ffff:${dotted}`;
+  }
   return new IPv6Address(hextets).toString().replace(/%.*$/, '');
 }

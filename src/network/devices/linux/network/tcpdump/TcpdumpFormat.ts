@@ -22,6 +22,8 @@ import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
 import { espText } from './TcpdumpEsp';
+import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
+import { isBabelPort, babelText } from './TcpdumpBabel';
 import { isVxlanPort, vxlanText } from './TcpdumpVxlan';
 import { greText } from './TcpdumpGre';
 import { cnfpText } from './TcpdumpCnfp';
@@ -478,6 +480,14 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isVxlanPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${vxlanText(frame.appPayload, frame.payloadLength ?? 0, (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isBabelPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${babelText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose > 0, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isAhcpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${ahcpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isTftpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);

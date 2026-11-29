@@ -4,8 +4,7 @@ import struct
 import sys
 
 
-def packets(path):
-    data = open(path, 'rb').read()
+def pcap_packets(data):
     little = data[:4] in (b'\xd4\xc3\xb2\xa1', b'\x4d\x3c\xb2\xa1')
     end = '<' if little else '>'
     snaplen = struct.unpack(end + 'I', data[16:20])[0]
@@ -16,6 +15,27 @@ def packets(path):
         at += 16
         yield link, data[at:at + min(captured, snaplen)]
         at += captured
+
+
+def pcapng_packets(data):
+    at = 0
+    link = 1
+    while at + 12 <= len(data):
+        kind, size = struct.unpack('<II', data[at:at + 8])
+        body = data[at + 8:at + size - 4]
+        if kind == 1:
+            link = struct.unpack('<H', body[:2])[0]
+        elif kind == 6:
+            captured = struct.unpack('<I', body[12:16])[0]
+            yield link, body[20:20 + captured]
+        at += size
+
+
+def packets(path):
+    data = open(path, 'rb').read()
+    if data[:4] == b'\x0a\x0d\x0d\x0a':
+        return pcapng_packets(data)
+    return pcap_packets(data)
 
 
 def udp_payload(link, packet):
