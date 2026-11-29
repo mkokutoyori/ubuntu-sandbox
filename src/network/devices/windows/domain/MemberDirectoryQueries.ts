@@ -36,3 +36,15 @@ export function listDomainControllers(tcpStack: TcpStack, member: MemberIdentity
     return sam ? [{ hostname: sam.endsWith('$') ? sam.slice(0, -1) : sam, site: valueOf(entry, 'site') || null }] : [];
   });
 }
+
+export function readDomainAccount(tcpStack: TcpStack, member: MemberIdentity, sam: string): { enabled: boolean } | null {
+  const ldap = bindAsMachine(tcpStack, member);
+  if (ldap === null) return null;
+  const search = ldap.search(rootDnOf(member.membership.dnsName), 'sub',
+    { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }, ['userAccountControl', 'objectClass']);
+  ldap.unbind();
+  const entry = search.entries.find((candidate) => !candidate.attributes.some((a) => a.type.toLowerCase() === 'objectclass' && a.values.some((v) => v.toLowerCase() === 'computer')));
+  if (!entry) return null;
+  const control = Number(valueOf(entry, 'useraccountcontrol') || '0');
+  return { enabled: (control & 2) === 0 };
+}

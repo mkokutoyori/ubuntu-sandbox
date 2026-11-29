@@ -43,6 +43,7 @@ import { randomSecret } from '@/network/kerberos/crypto';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
 import { pullReplication, notifySyncNow } from './windows/server/ad/replication/ReplicationSession';
 import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
+import { replicationPartners } from './windows/server/ad/replication/ReplicationTopology';
 import { createForest, joinForestAsChildDomain, getForestForDomain, getSchemaValidatorForDomain, type Forest } from './windows/server/ad/forest/Forest';
 import { getExchangeOrganization, getOrCreateExchangeOrganization, type ExchangeServerRecord } from './windows/server/exchange/ExchangeOrganization';
 import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMailItem } from './windows/server/exchange/MailboxStore';
@@ -1720,10 +1721,18 @@ export class WindowsServer extends WindowsPC {
     if (!dns.getZone(domainName)) return;
     const present = (name: string, type: string, match: (data: Record<string, string | number>) => boolean): boolean =>
       (dns.getRecords(domainName, name, type) ?? []).some((record) => match(record.data));
+    const known = new Set<string>();
     for (const computer of store.listComputerAddresses()) {
       const host = computer.name.toLowerCase();
       if (store.listDomainControllers().some((dc) => dc.name.toLowerCase() === host)) continue;
+      known.add(host);
+      this.hostsInDirectory.add(host);
       if (!present(host, 'A', (data) => Object.values(data).includes(computer.ipAddress))) dns.applyDynamicARecord(domainName, `${host}.${domainName}`, computer.ipAddress);
+    }
+    for (const host of [...this.hostsInDirectory]) {
+      if (known.has(host)) continue;
+      this.hostsInDirectory.delete(host);
+      dns.removeDynamicRecord(domainName, `${host}.${domainName}`, 'A');
     }
     for (const dc of store.listDomainControllers()) {
       const ip = store.ipForDc(dc.name);
@@ -1747,16 +1756,26 @@ export class WindowsServer extends WindowsPC {
     const dns = this.getDnsServerRole();
     const store = this.getDirectoryStore();
     if (!dns || !store || zoneName.replace(/\.$/, '').toLowerCase() !== store.dnsName.toLowerCase()) return;
+    const present = new Set<string>();
     for (const record of dns.getRecords(store.dnsName, undefined, 'A') ?? []) {
       const label = record.name.replace(/\.$/, '').toLowerCase().replace(`.${store.dnsName.toLowerCase()}`, '');
       const address = Object.values(record.data).find((value) => typeof value === 'string' && /^\d+\.\d+\.\d+\.\d+$/.test(value));
       if (label === store.dnsName.toLowerCase() || label === '@' || typeof address !== 'string') continue;
-      store.setComputerAddress(label, address);
+      present.add(label);
+      if (store.setComputerAddress(label, address) || store.listComputerAddresses().some((c) => c.name.toLowerCase() === label)) this.hostsInDirectory.add(label);
+    }
+    for (const label of [...this.hostsInDirectory]) {
+      if (present.has(label)) continue;
+      store.clearComputerAddress(label);
+      this.hostsInDirectory.delete(label);
     }
   }
 
-  protected override onDirectoryReplicated(): void {
+  private readonly hostsInDirectory = new Set<string>();
+
+  protected override onDirectoryReplicated(fromPartner: string): void {
     this.registerDcLocatorRecords();
+    this.changeNotifier?.changed(fromPartner);
   }
 
   /** Real DC promotion registers `NTDS`/`Netlogon`/`Kdc`/`ADWS` with the SCM (PRD §5 P6) — `dcdiag`/`nltest` read their state. */
@@ -1774,22 +1793,16 @@ export class WindowsServer extends WindowsPC {
   }
 
   private replicationPeers(store: DirectoryStore): ReplicationPeer[] {
-    const ownName = this.getHostname().toLowerCase();
-    const ownSite = store.siteForDc(this.getHostname());
-    const links = store.listSiteLinks();
-    const peers: ReplicationPeer[] = [];
-    for (const dc of store.listDomainControllers()) {
-      if (dc.name.toLowerCase() === ownName) continue;
+    const controllers = store.listDomainControllers().flatMap((dc) => {
       const address = store.ipForDc(dc.name);
-      if (address === null) continue;
-      const peerSite = store.siteForDc(dc.name);
-      const sameSite = ownSite === peerSite;
-      const shared = links.filter((link) => ownSite !== null && peerSite !== null
-        && link.sitesIncluded.includes(ownSite) && link.sitesIncluded.includes(peerSite));
-      const minutes = shared.length === 0 ? 180 : Math.min(...shared.map((link) => link.replicationFrequencyInMinutes));
-      peers.push({ address, sameSite, intervalMs: minutes * 60_000 });
-    }
-    return peers;
+      return address === null ? [] : [{ name: dc.name, address, site: store.siteForDc(dc.name) }];
+    });
+    const own = controllers.find((dc) => dc.name.toLowerCase() === this.getHostname().toLowerCase());
+    if (!own) return [];
+    const links = store.listSiteLinks().map((link) => ({ sites: link.sitesIncluded, minutes: link.replicationFrequencyInMinutes }));
+    return replicationPartners(own, controllers, links).map((partner) => ({
+      address: partner.dc.address, sameSite: partner.sameSite, intervalMs: partner.minutes * 60_000,
+    }));
   }
 
   private registerDcServices(): void {

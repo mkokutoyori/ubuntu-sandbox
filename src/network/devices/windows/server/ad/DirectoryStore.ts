@@ -373,6 +373,13 @@ export class DirectoryStore {
     return true;
   }
 
+  clearComputerAddress(name: string): boolean {
+    const entry = this.findComputerEntry(name);
+    if (!entry || firstOf(entry.attributes.get('ipaddress')) === '') return false;
+    this.tree.modifyEntry(entry.dn, [{ op: 'delete', type: 'ipAddress', values: [] }]);
+    return true;
+  }
+
   listComputerAddresses(): Array<{ name: string; ipAddress: string }> {
     return this.listComputers().flatMap((computer) => {
       const ipAddress = this.ipForDc(computer.name);

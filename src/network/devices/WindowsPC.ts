@@ -263,7 +263,7 @@ import type { GpoSettings } from './windows/server/ad/AdTypes';
 import { normalisedPolicyKey } from './windows/server/ad/AdTypes';
 import { cmdNltest, cmdDcdiag, cmdKlist } from './windows/WinDomainDiag';
 import { discoverDc, readClientSiteName } from './windows/domain/DcHostnameDiscovery';
-import { listDomainControllers } from './windows/domain/MemberDirectoryQueries';
+import { listDomainControllers, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
 import { locateDomainController, type DnsRecordLookup } from './windows/domain/DcLocator';
 import { cmdRepadmin, type RepadminContext } from './windows/WinRepadmin';
 import { cmdDnscmd } from './windows/WinDnscmd';
@@ -1615,11 +1615,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     });
 
     this.recordReplicationCycle(partnerIp, result, store, this.siteRelationTo(store, partnerIp));
-    if (result.ok && result.applied > 0) this.onDirectoryReplicated();
+    if (result.ok && result.applied > 0) this.onDirectoryReplicated(partnerIp);
     return result;
   }
 
-  protected onDirectoryReplicated(): void {}
+  protected onDirectoryReplicated(_fromPartner: string): void {}
 
   private ownIpv4(): string | null {
     return this.getInterfaces().map((p) => p.getIPAddress()).find((ip): ip is NonNullable<typeof ip> => ip !== null)?.toString() ?? null;
@@ -6484,6 +6484,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const store = this.getDirectoryStore();
     const ownNetbiosName = store?.netbiosName ?? this.domainMembership?.netbiosName;
     if (ownNetbiosName && domainPart.toUpperCase() === ownNetbiosName.toUpperCase()) {
+      if (store === null && this.domainMembership) {
+        const account = readDomainAccount(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership }, sam);
+        return account ? { name: sam, enabled: account.enabled } : undefined;
+      }
       const u = store?.getUser(sam);
       return u ? { name: sam, enabled: u.enabled } : undefined;
     }
