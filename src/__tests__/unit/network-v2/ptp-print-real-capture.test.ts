@@ -77,4 +77,21 @@ describe('PTP against a real capture', () => {
     const body = [0, 0, 0, 0, 0, 7, 0, 0, 0, 8, 1, 2, 3, 4, 5, 6, 7, 8, 0, 3];
     expect(ptpText(header(0x02, 5, body), 64)).toContain(', preciseOriginTimeStamp : 7 seconds, 8 nanoseconds, port identity : 0x102030405060708, port id : 3');
   });
+
+  it('forces the PTP printer on a datagram of another port with -T ptp, as print-udp.c does for PT_PTP', () => {
+    const vector = real.find((candidate) => candidate.capture === 'ptp')!;
+    const bytes = bytesOf(vector.hex);
+    bytes[34] = 0x0f;
+    bytes[35] = 0xa0;
+    bytes[36] = 0x0f;
+    bytes[37] = 0xa1;
+    const frame = decodeCapturedBytes(bytes, bytes.length, 'eth0', 'in', new Date(0))!;
+    const bare = parseInvocation(['-n', '-K']);
+    const forced = parseInvocation(['-n', '-K', '-T', 'ptp']);
+    if (bare.kind !== 'capture' || forced.kind !== 'capture') throw new Error('options refused');
+    const plain = formatFrame(frame, bare.options, new TcpdumpRenderState());
+    const printed = formatFrame(frame, forced.options, new TcpdumpRenderState());
+    expect(plain).toContain('UDP, length 44');
+    expect(printed).toContain('.4001: PTPv2, v1 compat : no, msg type :');
+  });
 });

@@ -352,6 +352,7 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'snmp': return snmpText(payload, length, opt.verbose, opt.numeric);
     case 'tftp': return tftpText(payload, length);
     case 'radius': return radiusText(payload, length, opt.verbose, name);
+    case 'ptp': return ptpText(payload, length);
     case 'cnfp': return cnfpText(payload, (protocol) => (opt.numeric ? null : state.names?.protocol?.(protocol) ?? null));
     default: return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
   }
