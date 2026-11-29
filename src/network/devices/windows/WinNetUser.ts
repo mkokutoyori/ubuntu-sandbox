@@ -151,6 +151,86 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
   return formatUserDetails(ctx, username);
 }
 
+const NET_GROUP_SYNTAX = 'The syntax of this command is:\n\nNET GROUP [groupname [/COMMENT:"text"]] [/DOMAIN]\n          groupname {/ADD [/COMMENT:"text"] | /DELETE}  [/DOMAIN]\n          groupname username [...] {/ADD | /DELETE} [/DOMAIN]';
+const NET_GROUP_NOT_ON_DC = 'This command can be used only on a Windows Domain Controller.\n\nMore help is available by typing NET HELPMSG 3515.';
+const NET_GROUP_NOT_FOUND = 'The specified group does not exist.\n\nMore help is available by typing NET HELPMSG 2220.';
+const NET_GROUP_EXISTS = 'The group already exists.\n\nMore help is available by typing NET HELPMSG 2223.';
+const NET_GROUP_USER_NOT_FOUND = 'The user name could not be found.\n\nMore help is available by typing NET HELPMSG 2221.';
+const NET_GROUP_ALREADY_MEMBER = 'The user already belongs to this group.\n\nMore help is available by typing NET HELPMSG 2236.';
+const NET_GROUP_NOT_MEMBER = 'The user does not belong to this group.\n\nMore help is available by typing NET HELPMSG 2237.';
+const NET_GROUP_DONE = 'The command completed successfully.';
+
+export function cmdNetGroup(ctx: NetUserContext, args: string[]): string {
+  const store = ctx.directoryStore;
+  const flags = new Set<string>();
+  const positional: string[] = [];
+  let comment: string | null = null;
+  for (const arg of args) {
+    const lower = arg.toLowerCase();
+    if (lower === '/add' || lower === '/delete' || lower === '/domain') flags.add(lower.slice(1));
+    else if (lower.startsWith('/comment:')) comment = stripQuotes(arg.slice(9));
+    else if (arg.startsWith('/')) return netError('The command syntax is invalid.');
+    else positional.push(arg);
+  }
+  if (flags.has('add') && flags.has('delete')) return netError('The command syntax is invalid.');
+  if (!store) return flags.has('domain') ? 'System error 1355 has occurred.\n\nThe specified domain either does not exist or could not be contacted.' : NET_GROUP_NOT_ON_DC;
+
+  const [groupName, ...memberNames] = positional;
+  const mutating = flags.has('add') || flags.has('delete') || comment !== null;
+
+  if (!groupName) {
+    if (mutating) return NET_GROUP_SYNTAX;
+    return formatNetList(`Group Accounts for \\\\${ctx.hostname}`, store.listGroups().map(g => `*${g.sam}`));
+  }
+
+  const group = store.getGroup(groupName);
+  if (mutating && !ctx.userManager.isCurrentUserAdmin()) return ACCESS_DENIED;
+
+  if (memberNames.length > 0) {
+    if (!flags.has('add') && !flags.has('delete')) return NET_GROUP_SYNTAX;
+    if (!group) return NET_GROUP_NOT_FOUND;
+    for (const member of memberNames) {
+      if (!store.getUser(member)) return NET_GROUP_USER_NOT_FOUND;
+      const isMember = group.members.some(m => m.toLowerCase() === member.toLowerCase());
+      if (flags.has('add') && isMember) return NET_GROUP_ALREADY_MEMBER;
+      if (flags.has('delete') && !isMember) return NET_GROUP_NOT_MEMBER;
+    }
+    const result = flags.has('add') ? store.addGroupMembers(group.sam, memberNames) : store.removeGroupMembers(group.sam, memberNames);
+    return result.ok ? NET_GROUP_DONE : netError(result.message);
+  }
+
+  if (flags.has('add')) {
+    if (group) return NET_GROUP_EXISTS;
+    const created = store.newGroup(groupName, 'Global');
+    if (!created.ok) return netError(created.message);
+    if (comment !== null && comment !== '') store.setGroupAttributes(groupName, { description: comment });
+    return NET_GROUP_DONE;
+  }
+
+  if (!group) return NET_GROUP_NOT_FOUND;
+
+  if (flags.has('delete')) {
+    const removed = store.removeGroup(group.sam);
+    return removed.ok ? NET_GROUP_DONE : netError(removed.message);
+  }
+
+  if (comment !== null) {
+    const updated = store.setGroupAttributes(group.sam, { description: comment });
+    return updated.ok ? NET_GROUP_DONE : netError(updated.message);
+  }
+
+  ctx.enumerated?.('group-members', group.sam);
+  return [
+    ...renderKeyValue([['Group name', group.sam], ['Comment', group.properties.Description ?? '']], { labelWidth: 14 }),
+    '',
+    'Members',
+    '',
+    NET_RULE,
+    ...renderGrid([...group.members].sort(byName), { columns: LIST_COLUMNS, cellWidth: LIST_CELL_WIDTH }),
+    NET_GROUP_DONE,
+  ].join('\n');
+}
+
 // ─── net localgroup ────────────────────────────────────────────────
 
 export function cmdNetLocalgroup(ctx: NetUserContext, args: string[]): string {
