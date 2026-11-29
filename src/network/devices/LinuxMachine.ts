@@ -22,6 +22,8 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import type { NetSnmpHost } from '../snmp/netsnmp/NetSnmpClient';
+import { linuxNetSnmpHost } from './linux/commands/net/NetSnmpHost';
 import { hostOperandsOf } from './linux/network/HostOperands';
 import { iputilsEchoData } from '../icmp/EchoPayload';
 import { asStderrResult, refuseUnknownGnuOption } from './linux/GnuOptionGuard';
@@ -1323,6 +1325,10 @@ export abstract class LinuxMachine extends EndHost
 
   pingHost(timing?: PingTiming): PingHost {
     return pingHostOf(this.buildCommandContext(), timing);
+  }
+
+  netSnmpToolHost(): NetSnmpHost {
+    return linuxNetSnmpHost(this.buildCommandContext(false, 'snmpdelta'));
   }
 
   pingHostInSession(session: LinuxShellSession, timing: PingTiming): PingHost {
