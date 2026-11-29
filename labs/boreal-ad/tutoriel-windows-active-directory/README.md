@@ -313,15 +313,15 @@ Repadmin: running command /showrepl against server DC2.boreal.local
 DC2.boreal.local
 DSA Options: (none)
 Site Options: (none)
-DSA object GUID: 75ab8ee3-91b7-75ab-91b7-75ab8e91b7fa
-DSA invocationID: invocation-1795981638524-h
+DSA object GUID: 9952e2d4-fcca-9952-fcca-9952e2fccaaf
+DSA invocationID: invocation-1795982421764-h
 
 ==== INBOUND NEIGHBORS ======================================
 
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sun, 29 Nov 2026 19:47:18 GMT was successful (inter-site).
+        Last attempt @ Sun, 29 Nov 2026 20:00:21 GMT was successful (inter-site).
         USNs: 56 / current
 
 ==== OUTBOUND NEIGHBORS ======================================
@@ -329,9 +329,9 @@ DC=boreal,DC=local
 DC=boreal,DC=local
     Default-First-Site-Name\DC1 via RPC
         DC object GUID: 5f843df3-80ef-5f84-80ef-5f843d80ef89
-        Last attempt @ Sun, 29 Nov 2026 19:47:18 GMT was successful (inter-site).
+        Last attempt @ Sun, 29 Nov 2026 20:00:21 GMT was successful (inter-site).
 PS C:\Users\Administrator> repadmin /replsummary
-Replication Summary Start Time: Sun, 29 Nov 2026 19:47:18 GMT
+Replication Summary Start Time: Sun, 29 Nov 2026 20:00:21 GMT
 Beginning data collection for replication summary, this may take awhile:
     .
 
@@ -718,13 +718,13 @@ PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.10.0
 IPAddress       : 10.30.10.100
 ClientId        : 02:00:00:00:00:3C
 ScopeId         : 10.30.10.0
-LeaseExpiryTime : 12/7/2026 8:02:34 PM
+LeaseExpiryTime : 12/7/2026 8:15:37 PM
 AddressState    : Active
 PS C:\Users\Administrator> Get-DhcpServerv4Lease -ScopeId 10.30.20.0
 IPAddress       : 10.30.20.100
 ClientId        : 02:00:00:00:00:44
 ScopeId         : 10.30.20.0
-LeaseExpiryTime : 12/7/2026 8:02:34 PM
+LeaseExpiryTime : 12/7/2026 8:15:37 PM
 AddressState    : Active
 ```
 
@@ -873,7 +873,7 @@ PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\Compta
 
 Mode        LastWriteTime Length Name
 ----        ------------- ------ ----
-d----- 11/29/2026 8:02 PM        Compta
+d----- 11/29/2026 8:15 PM        Compta
 PS C:\Users\Administrator> New-SmbShare -Name Compta -Path C:\Partages\Compta -ChangeAccess BOREAL\GG-Compta
 Name        : Compta
 Path        : C:\Partages\Compta
@@ -886,7 +886,7 @@ PS C:\Users\Administrator> New-Item -ItemType Directory -Path C:\Partages\RH
 
 Mode        LastWriteTime Length Name
 ----        ------------- ------ ----
-d----- 11/29/2026 8:02 PM        RH
+d----- 11/29/2026 8:15 PM        RH
 PS C:\Users\Administrator> New-SmbShare -Name RH -Path C:\Partages\RH -ChangeAccess BOREAL\GG-RH
 Name        : RH
 Path        : C:\Partages\RH
@@ -1012,7 +1012,7 @@ RSOP data for WS1\Administrator on WS1 : Logging Mode
 
 COMPUTER SETTINGS
 ------------------
-    Last time Group Policy was applied: Sun Nov 29 2026 20:02:34 GMT+0000 (Coordinated Universal Time)
+    Last time Group Policy was applied: Sun Nov 29 2026 20:15:37 GMT+0000 (Coordinated Universal Time)
     Group Policy was applied from:      10.30.10.10
     Domain Name:                        BOREAL
     Domain Type:                        Windows Active Directory
@@ -1094,7 +1094,7 @@ PS C:\Users\Administrator> New-ADUser -Name "Test Panne" -SamAccountName panne -
 ```
 PS C:\Users\Administrator> Get-ADUser -Filter "SamAccountName -eq 'panne'"
 PS C:\Users\Administrator> repadmin /failcache
-DC1	First failure: Sun, 29 Nov 2026 20:17:34 GMT	Failures: 1	Last error: Inbound replication is disabled
+DC1	First failure: Sun, 29 Nov 2026 20:30:37 GMT	Failures: 1	Last error: Inbound replication is disabled
 ```
 
 👀 **Lire la sortie** : le compte **n'est pas** là, et `repadmin /failcache` nomme le partenaire fautif (`DC1`), le nombre d'échecs et l'**erreur exacte** : `Inbound replication is disabled`. Le diagnostic est immédiat : ce n'est ni le réseau ni le DNS, c'est une **option** posée sur `DC2`.
@@ -1133,9 +1133,9 @@ Le compte est arrivé. **Leçon** : devant une réplication en panne, on lit d'a
 Pour que tu saches où te fier à lui et où ouvrir une vraie machine :
 
 - **Réplication** : le simulateur réplique **par notification de changement** (15 secondes dans un site, fréquence du lien entre sites). Il ne calcule pas de topologie automatique (pas de KCC) : chaque contrôleur est partenaire de tous les autres. Les fenêtres horaires de réplication d'un lien de site ne sont pas appliquées. Ce qui est mesuré dans ce tutoriel : création et modification d'objets.
-- **DNS** : les enregistrements de **localisation des contrôleurs** (A, SRV par site) sont écrits sur chaque contrôleur pour **tous** les contrôleurs de l'annuaire. Les enregistrements qu'un poste inscrit dynamiquement (`ws1`, `fs1`) ne sont en revanche **pas** copiés d'un contrôleur à l'autre.
+- **DNS** : les enregistrements de **localisation des contrôleurs** (A, SRV par site) et ceux que les postes inscrivent dynamiquement (`ws1`, `fs1`) sont portés par l'annuaire : un contrôleur qui les reçoit les écrit dans sa propre zone, après le même délai de réplication que le reste. Les suppressions de ces enregistrements ne sont pas, elles, propagées d'un contrôleur à l'autre.
 - **Redémarrage** : la promotion et la jonction au domaine prennent effet **immédiatement** ; il n'y a pas de redémarrage à simuler.
-- **Session interactive d'un utilisateur de domaine** : `net user /domain` répond sur un contrôleur de domaine mais pas depuis un poste ou un serveur membre ; `net group /domain` et `runas` avec un compte de domaine ne sont pas pris en charge. Pour tester un compte de domaine depuis un poste, on ouvre un partage avec `net use … /user:BOREAL\compte motdepasse`, ce qui exerce la même authentification Kerberos.
+- **Session interactive d'un utilisateur de domaine** : `net user /domain` répond sur un contrôleur de domaine, mais pas depuis un poste ou un serveur membre ; `net group /domain` n'est pas pris en charge (la référence officielle de Microsoft présente dans le dépôt n'en décrit pas le texte, donc il n'a pas été deviné) : on utilise `Get-ADGroup` et `Get-ADGroupMember`. `runas` avec un compte de domaine demande le mot de passe dans le terminal ; la voie non interactive du banc d'essai n'accepte pas un compte du domaine depuis un membre. Pour tester un compte de domaine depuis un poste, on ouvre un partage avec `net use … /user:BOREAL\compte motdepasse`, ce qui exerce la même authentification Kerberos.
 - **Affichage** : `Get-ADDomain`, `Get-ADForest` et `Get-ADDomainController` affichent un sous-ensemble des propriétés d'une vraie machine.
 
 ## Aide-mémoire
