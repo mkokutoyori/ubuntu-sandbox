@@ -69,13 +69,17 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       delta = cfg.setDeviceParallelism(n);
       if (mPar[3]) cfg.setDefaultBackupType(mPar[3] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY');
     }
-    // CHANNEL DEVICE TYPE … FORMAT '…' ──────────────────────────────
-    const mChFmt = text.match(/^CHANNEL(?:\s+\d+)?\s+DEVICE TYPE (DISK|SBT).*\bFORMAT\s+'([^']+)'/i);
-    if (mChFmt) delta = cfg.setChannelFormat(mChFmt[2]);
-    // CONFIGURE CHANNEL <n> DEVICE TYPE … (no FORMAT) — accepted no-op
-    // so MAXOPENFILES / RATE / MAXPIECESIZE-only forms don't 01009.
-    if (!delta && /^CHANNEL(?:\s+\d+)?\s+DEVICE TYPE (DISK|SBT)\b/i.test(text)) {
-      delta = { key: 'channelOpts', oldValue: '<unset>', newValue: text };
+    const mChannel = text.match(/^CHANNEL(?:\s+(\d+))?\s+DEVICE TYPE\s+(DISK|SBT)\b\s*(.*)$/i);
+    if (mChannel) {
+      const selector = mChannel[1] ?? '';
+      const rest = mChannel[3].trim();
+      const format = rest.match(/\bFORMAT\s+'([^']+)'/i);
+      if (/^CLEAR$/i.test(rest)) delta = cfg.clearChannel(selector);
+      else {
+        if (format) cfg.setChannelFormat(format[1]);
+        const kept = (selector === '' && format ? rest.replace(format[0], '') : rest).replace(/\s+/g, ' ').trim();
+        delta = cfg.setChannelOptions(selector, kept);
+      }
     }
     // BACKUP COPIES ────────────────────────────────────────────────
     const mDfC = upper.match(/^DATAFILE BACKUP COPIES FOR DEVICE TYPE (DISK|SBT) TO (\d+)$/);

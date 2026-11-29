@@ -41,8 +41,14 @@ function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLine[] {
                    :  arDelPolRaw === 'BACKED_UP'             ? 'BACKED UP'
                    :                                            'NONE';
   const channelFormat = c?.channelFormat;
-  const channelFormatLines: ConfigurationLine[] = channelFormat === undefined ? []
-    : [{ scope: 'CHANNEL', text: `CONFIGURE CHANNEL DEVICE TYPE ${defDev} FORMAT '${channelFormat}';` }];
+  const defaultChannelOptions = c?.channelOptions.get('');
+  const defaultChannelLine: ConfigurationLine[] = channelFormat === undefined && defaultChannelOptions === undefined ? []
+    : [{ scope: 'CHANNEL', text: `CONFIGURE CHANNEL DEVICE TYPE ${defDev}${channelFormat === undefined ? '' : ` FORMAT '${channelFormat}'`}${defaultChannelOptions === undefined ? '' : ` ${defaultChannelOptions}`};` }];
+  const numberedChannelLines: ConfigurationLine[] = [...(c?.channelOptions ?? [])]
+    .filter(([selector]) => selector !== '')
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([selector, options]): ConfigurationLine => ({ scope: 'CHANNEL', text: `CONFIGURE CHANNEL ${selector} DEVICE TYPE ${defDev} ${options};` }));
+  const channelFormatLines: ConfigurationLine[] = [...defaultChannelLine, ...numberedChannelLines];
   const excluded = c?.excludedTablespaces;
   const excludedLines = excluded && excluded.size > 0
     ? [...excluded].sort().map(ts => `CONFIGURE EXCLUDE FOR TABLESPACE ${ts};`)
