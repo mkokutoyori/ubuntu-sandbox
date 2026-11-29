@@ -233,8 +233,11 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'set action accept', 'set logtraffic all', 'set service "ALL"', 'next', 'end',
       ]);
       await pc.executeCommand('curl -s http://10.10.10.5/');
-      const logs = await fw.executeCommand('diagnose log test');
-      expect(refuse(logs)).toBe(false);
+      await fw.executeCommand('diagnose sys session clear');
+      await fw.executeCommand('execute log filter category 0');
+      const logs = await fw.executeCommand('execute log display');
+      expect(logs).toMatch(/policyid=160 .*action="clear_session" duration=\d+ sentbyte=[1-9]\d* rcvdbyte=[1-9]\d* sentpkt=[1-9]\d* rcvdpkt=[1-9]\d*/);
+      expect(refuse(await fw.executeCommand('diagnose log test'))).toBe(false);
     });
 
     it('161. Journalisation instantanée des paquets rejetés (DROP/DENY) avec IP source et port cibles', async () => {
@@ -523,15 +526,18 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       expect(conf).toContain('template-tx-timeout');
     });
 
-    it('184. Échantillonnage sFlow (UDP 6343) généré par le switch Cisco vers la sonde', async () => {
+    it('184. Alimentation de la sonde par le switch Cisco : le catalogue IOS XE Catalyst ne porte pas sFlow, la copie de trafic (SPAN) est le chemin documenté', async () => {
       const { sw1 } = await creerLaboSupervision();
       await taper(sw1 as unknown as Cli, [
         'enable', 'configure terminal',
-        'sflow receiver 1 ip 203.0.113.50',
-        'interface FastEthernet0/2', 'sflow sampling-rate 100', 'end',
+        'monitor session 1 source interface FastEthernet0/2 both',
+        'monitor session 1 destination interface FastEthernet0/3',
+        'end',
       ]);
-      const sflow = await sw1.executeCommand('show sflow');
-      expect(sflow).toContain('203.0.113.50');
+      const span = await sw1.executeCommand('show monitor session 1');
+      expect(span).toMatch(/Session 1/);
+      expect(span).toMatch(/Fa0\/2/);
+      expect(span).toMatch(/Fa0\/3/);
     });
 
     it('185. Active Flow Timeout : Export forcé d\'un flux long-terme (ex: gros export Oracle SQL)', async () => {
