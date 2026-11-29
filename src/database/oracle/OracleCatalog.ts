@@ -121,7 +121,7 @@ export interface MviewLogMeta {
   created: Date;
 }
 
-export interface AuditEntry {
+export interface AuditEntryCore {
   sessionId: number;
   osUsername: string;
   username: string;
@@ -137,12 +137,23 @@ export interface AuditEntry {
   statementType: string | null;
 }
 
+export interface AuditEntry extends AuditEntryCore {
+  entryId: number;
+  statementId: number;
+  scn: number | null;
+  grantee: string | null;
+  sysPrivilege: string | null;
+  objPrivilege: string | null;
+  adminOption: string | null;
+  auditOption: string | null;
+}
+
 /**
  * A unified-audit trail row. Distinct from `AuditEntry` (SYS.AUD$) on
  * purpose: unified auditing is a separate mechanism with its own
  * enablement, and its rows name the policies that produced them.
  */
-export interface UnifiedAuditEntry extends AuditEntry {
+export interface UnifiedAuditEntry extends AuditEntryCore {
   /** Policies that fired for this statement, comma-separated as Oracle does. */
   policies: string;
 }
@@ -605,9 +616,22 @@ export class OracleCatalog extends BaseCatalog {
   // ── Audit trail recording ──────────────────────────────────────
 
   /** Record an audit trail entry */
+  private auditEntryCounters = new Map<number, number>();
+
   recordAudit(entry: Partial<AuditEntry> & Pick<AuditEntry, 'username' | 'actionName' | 'returncode'>): void {
+    const sessionId = entry.sessionId ?? this.sessionId;
+    const entryId = (this.auditEntryCounters.get(sessionId) ?? 0) + 1;
+    this.auditEntryCounters.set(sessionId, entryId);
     this.auditTrail.push({
-      sessionId: entry.sessionId ?? this.sessionId,
+      entryId,
+      statementId: entry.statementId ?? entryId,
+      scn: entry.scn ?? null,
+      grantee: entry.grantee ?? null,
+      sysPrivilege: entry.sysPrivilege ?? null,
+      objPrivilege: entry.objPrivilege ?? null,
+      adminOption: entry.adminOption ?? null,
+      auditOption: entry.auditOption ?? null,
+      sessionId,
       osUsername: entry.osUsername ?? 'oracle',
       userhost: entry.userhost ?? 'localhost',
       terminal: entry.terminal ?? 'pts/0',
@@ -626,20 +650,28 @@ export class OracleCatalog extends BaseCatalog {
     }
   }
 
-  private sessionAudited(username: string, returncode: number): boolean {
+  private sessionAudited(username: string, returncode: number, privilege = 'CREATE SESSION'): boolean {
     return decideClassicAudit(
-      { user: username.toUpperCase(), action: 'LOGON', returncode, objectOwner: null, objectName: null, objectType: null, privilegesUsed: ['CREATE SESSION'] },
+      { user: username.toUpperCase(), action: 'LOGON', returncode, objectOwner: null, objectName: null, objectType: null, privilegesUsed: [privilege] },
       { statementOptions: () => this.stmtAuditOpts, sessionOptions: () => [], objectMode: () => undefined },
     ).audited;
   }
 
   /** Record a successful or failed LOGON */
-  recordLogon(username: string, sessionId: number, returncode: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0'): void {
-    if (!this.sessionAudited(username, returncode)) return;
+  recordLogon(username: string, sessionId: number, returncode: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0', privilege = 'CREATE SESSION'): void {
+    if (!this.sessionAudited(username, returncode, privilege)) return;
     this.recordAudit({
       sessionId, username: username.toUpperCase(), actionName: 'LOGON',
       returncode, osUsername, userhost, terminal,
-      statementType: 'LOGON',
+      privUsed: privilege, statementType: 'LOGON',
+    });
+  }
+
+  recordMandatoryLogon(username: string, sessionId: number, returncode: number, osUsername: string, userhost: string, terminal: string, privilege: string): void {
+    this.recordUnifiedAudit({
+      sessionId, username: username.toUpperCase(), actionName: 'LOGON', returncode, osUsername, userhost, terminal,
+      timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: privilege, sqlText: null,
+      statementType: 'LOGON', policies: '',
     });
   }
 

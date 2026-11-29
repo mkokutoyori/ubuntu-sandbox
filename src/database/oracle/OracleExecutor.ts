@@ -5,6 +5,7 @@
  */
 
 
+import type { AuditEntry } from './OracleCatalog';
 import { decideClassicAudit, type ClassicAuditSource } from './security/audit/classic/ClassicAuditPolicy';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
@@ -505,6 +506,7 @@ export class OracleExecutor extends BaseExecutor {
     this.uncorrelatedSubqueries.clear();
     this.emitSqlParsed(statement);
     this.privileges.takeUsedPrivileges();
+    this.statementCounter += 1;
     let activeMs = 0;
     return through<ResultSet>(
       (run) => {
@@ -733,6 +735,9 @@ export class OracleExecutor extends BaseExecutor {
         userhost,
         terminal,
         timestamp,
+        statementId: this.statementCounter,
+        scn: this.instance.getCurrentScn(),
+        ...this.auditDetailsOf(statement),
       });
     }
     const sysOperation = this.context.currentSchema.toUpperCase() === 'SYS'
@@ -785,6 +790,28 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private statementCounter = 0;
+
+  private auditDetailsOf(statement: Statement): Partial<AuditEntry> {
+    const s = statement as unknown as {
+      privileges?: string[]; grantees?: string[]; grantee?: string; objectName?: string;
+      withAdminOption?: boolean; auditOptions?: string[];
+    };
+    if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') {
+      const names = (s.privileges ?? []).map(p => p.toUpperCase());
+      return {
+        grantee: (s.grantees ?? [s.grantee ?? '']).join(',').toUpperCase() || null,
+        ...(s.objectName === undefined
+          ? { sysPrivilege: names.join(',') || null, adminOption: s.withAdminOption ? 'Y' : 'N' }
+          : { objPrivilege: names.join(',') || null }),
+      };
+    }
+    if (statement.type === 'AuditStatement' || statement.type === 'NoauditStatement') {
+      return { auditOption: (s.auditOptions ?? []).join(',') || null };
+    }
+    return {};
+  }
+
   private classicAuditSource(): ClassicAuditSource {
     const catalog = this.catalog as OracleCatalog;
     return {
@@ -795,6 +822,12 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private auditActionOf(statement: Statement, named: string | null): string | null {
+    if (statement.type === 'AuditStatement' || statement.type === 'NoauditStatement') {
+      const verb = statement.type === 'AuditStatement' ? 'AUDIT' : 'NOAUDIT';
+      const target = statement as unknown as { onObject?: unknown; onSpecial?: { kind: string } };
+      if (target.onSpecial?.kind === 'DEFAULT') return `${verb} DEFAULT`;
+      return target.onObject || target.onSpecial ? `${verb} OBJECT` : `SYSTEM ${verb}`;
+    }
     if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') {
       const verb = statement.type === 'GrantStatement' ? 'GRANT' : 'REVOKE';
       const onObject = (statement as unknown as { objectName?: string }).objectName !== undefined;
@@ -809,14 +842,14 @@ export class OracleExecutor extends BaseExecutor {
       DropTableStatement: 'DROP TABLE',
       AlterTableStatement: 'ALTER TABLE',
       TruncateTableStatement: 'TRUNCATE TABLE',
+      GrantStatement: 'GRANT',
+      RevokeStatement: 'REVOKE',
       CreateIndexStatement: 'CREATE INDEX',
       DropIndexStatement: 'DROP INDEX',
       CreateSequenceStatement: 'CREATE SEQUENCE',
       DropSequenceStatement: 'DROP SEQUENCE',
       CreateViewStatement: 'CREATE VIEW',
       DropViewStatement: 'DROP VIEW',
-      GrantStatement: 'GRANT',
-      RevokeStatement: 'REVOKE',
       CreateUserStatement: 'CREATE USER',
       AlterUserStatement: 'ALTER USER',
       DropUserStatement: 'DROP USER',
@@ -851,8 +884,6 @@ export class OracleExecutor extends BaseExecutor {
       DropDirectoryStatement: 'DROP DIRECTORY',
       CreateMaterializedViewStatement: 'CREATE MATERIALIZED VIEW',
       DropMaterializedViewStatement: 'DROP MATERIALIZED VIEW',
-      AuditStatement: 'AUDIT',
-      NoauditStatement: 'NOAUDIT',
     };
     return map[stmt.type] ?? null;
   }

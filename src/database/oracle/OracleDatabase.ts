@@ -649,11 +649,8 @@ export class OracleDatabase implements SqlCommandHost {
    * returning ORA-01031 — failures must be as observable as successes.
    */
   private rejectOsAuthentication(role: 'SYSDBA' | 'SYSOPER', osCtx: OsSecurityContext): never {
-    this.catalog.recordAudit({
-      sessionId: 0, username: 'SYS', actionName: 'LOGON', returncode: 1031,
-      osUsername: osCtx.osUser, userhost: osCtx.hostname, terminal: osCtx.terminal,
-      privUsed: role, statementType: 'LOGON',
-    });
+    this.catalog.recordLogon('SYS', 0, 1031, osCtx.osUser, osCtx.hostname, osCtx.terminal, role);
+    this.catalog.recordMandatoryLogon('SYS', 0, 1031, osCtx.osUser, osCtx.hostname, osCtx.terminal, role);
     this.instance.logAlertEvent(
       `Failed ${role} logon: os_user=${osCtx.osUser} not in dba group (ORA-01031)`);
     this.publishConnectionTrace({
@@ -670,11 +667,8 @@ export class OracleDatabase implements SqlCommandHost {
    * privileged logon (SESSIONID 0).
    */
   private rejectPasswordFileAuth(role: 'SYSDBA' | 'SYSOPER', osCtx: OsSecurityContext, user: string): never {
-    this.catalog.recordAudit({
-      sessionId: 0, username: user, actionName: 'LOGON', returncode: 1017,
-      osUsername: osCtx.osUser, userhost: osCtx.hostname, terminal: osCtx.terminal,
-      privUsed: role, statementType: 'LOGON',
-    });
+    this.catalog.recordLogon(user, 0, 1017, osCtx.osUser, osCtx.hostname, osCtx.terminal, role);
+    this.catalog.recordMandatoryLogon(user, 0, 1017, osCtx.osUser, osCtx.hostname, osCtx.terminal, role);
     this.instance.logAlertEvent(
       `Failed ${role} logon: user=${user} password-file authentication failed (ORA-01017)`);
     this.publishConnectionTrace({
@@ -738,11 +732,8 @@ export class OracleDatabase implements SqlCommandHost {
       const sessionId = String(sid);
       this.securityEngine.openSession(sessionId, 'SYS', 'SYS', { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' }, this.catalog, sid, serial);
       // Record audit + alert log — SYSDBA logons are first-class events.
-      this.catalog.recordAudit({
-        sessionId: sid, username: 'SYS', actionName: 'LOGON', returncode: 0,
-        osUsername: osCtx.osUser, userhost: osCtx.hostname, terminal: osCtx.terminal,
-        privUsed: 'SYSDBA', statementType: 'LOGON',
-      });
+      this.catalog.recordLogon('SYS', sid, 0, osCtx.osUser, osCtx.hostname, osCtx.terminal, 'SYSDBA');
+      this.catalog.recordMandatoryLogon('SYS', sid, 0, osCtx.osUser, osCtx.hostname, osCtx.terminal, 'SYSDBA');
       this.instance.logAlertEvent(`Logon: user=SYS sid=${sid} as SYSDBA`);
       this.publishConnectionTrace({
         username: 'SYS', sessionId: sid, serial, osCtx,

@@ -13,6 +13,12 @@
  * 13 of the 15 cases fall on the pre-fix source. The two that pass either way are witnesses: AUDIT TABLE records
  * CREATE TABLE (the lab and the trail view are sound) and a user needs AUDIT ANY to audit another user's table.
  *
+ * Second wave (the views): the audit views carried invented columns (OBJ_OWNER, STATEMENT_TYPE) and missed ACTION,
+ * ENTRYID, STATEMENTID, SCN, GRANTEE, SYS_PRIVILEGE, OBJ_PRIVILEGE, SES_ACTIONS...; DBA_AUDIT_EXISTS listed failed
+ * logons; ALL_DEF_AUDIT_OPTS and AUDIT_ACTIONS did not exist. 6 of the 7 view cases fall before the rewrite; AUDIT NOT EXISTS
+ * passes either way (witness: the first wave already evaluates the option). The numbers of AUDIT_ACTIONS are not on any
+ * page of the 19c Reference (the page lists the columns only): they come from the long-published list and are pinned here.
+ *
  * Source: docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf AUDIT-Traditional-Auditing
  * (Tables 1-3, BY SESSION / BY ACCESS, WHENEVER, IN SESSION CURRENT, ON DEFAULT).
  */
@@ -24,6 +30,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 
 beforeEach(() => {
   resetCounters();
@@ -214,3 +221,86 @@ describe('IN SESSION CURRENT', () => {
     sh.dispose();
   });
 });
+
+describe('the audit views carry the documented columns (19c Database Reference)', () => {
+  it('DBA_AUDIT_TRAIL, DBA_AUDIT_OBJECT, DBA_AUDIT_SESSION, DBA_AUDIT_STATEMENT, DBA_AUDIT_EXISTS', () => {
+    const db = new OracleDatabase();
+    db.instance.startup();
+    const { executor } = db.connectAsSysdba();
+    const names = (view: string): string[] => db.executeSql(executor, `SELECT * FROM ${view}`).columns.map(c => c.name);
+    expect(names('DBA_AUDIT_TRAIL')).toEqual([
+      'OS_USERNAME', 'USERNAME', 'USERHOST', 'TERMINAL', 'TIMESTAMP', 'OWNER', 'OBJ_NAME', 'ACTION', 'ACTION_NAME',
+      'NEW_OWNER', 'NEW_NAME', 'OBJ_PRIVILEGE', 'SYS_PRIVILEGE', 'ADMIN_OPTION', 'GRANTEE', 'AUDIT_OPTION',
+      'SES_ACTIONS', 'LOGOFF_TIME', 'LOGOFF_LREAD', 'LOGOFF_PREAD', 'LOGOFF_LWRITE', 'LOGOFF_DLOCK', 'COMMENT_TEXT',
+      'SESSIONID', 'ENTRYID', 'STATEMENTID', 'RETURNCODE', 'PRIV_USED', 'CLIENT_ID', 'ECONTEXT_ID', 'SESSION_CPU',
+      'EXTENDED_TIMESTAMP', 'PROXY_SESSIONID', 'GLOBAL_UID', 'INSTANCE_NUMBER', 'OS_PROCESS', 'TRANSACTIONID', 'SCN',
+      'SQL_BIND', 'SQL_TEXT', 'OBJ_EDITION_NAME', 'DBID', 'RLS_INFO', 'CURRENT_USER',
+    ]);
+    expect(names('DBA_AUDIT_SESSION')).toContain('LOGOFF_TIME');
+    expect(names('DBA_AUDIT_OBJECT')).toContain('SES_ACTIONS');
+    expect(names('DBA_AUDIT_STATEMENT')).toContain('GRANTEE');
+    expect(names('DBA_AUDIT_EXISTS')).toContain('OBJ_EDITION_NAME');
+  });
+});
+
+describe('what the trail says about the statement', () => {
+  it('SYSTEM GRANT and GRANT OBJECT name the grantee, the privilege and the admin option', () => {
+    const { run } = lab();
+    run('AUDIT SYSTEM GRANT;');
+    run('AUDIT GRANT TABLE;');
+    run('CREATE TABLE gd (id NUMBER);');
+    run('GRANT CREATE VIEW TO a1 WITH ADMIN OPTION;');
+    run('GRANT SELECT, UPDATE ON gd TO b1;');
+    const system = run("SELECT grantee, sys_privilege, admin_option FROM dba_audit_statement WHERE action_name = 'SYSTEM GRANT';");
+    expect(system).toMatch(/A1\s+CREATE VIEW\s+Y/);
+    const object = run("SELECT grantee, obj_privilege FROM dba_audit_statement WHERE action_name = 'GRANT OBJECT';");
+    expect(object).toMatch(/B1\s+-{9}YY-+/);
+  });
+
+  it('an object action carries its SES_ACTIONS summary, the ACTION number and an increasing ENTRYID', () => {
+    const { run } = lab();
+    run('CREATE TABLE so (id NUMBER);');
+    run('AUDIT SELECT ON so;');
+    run('SELECT * FROM so;');
+    run('SELECT * FROM so;');
+    const out = run("SELECT action, action_name, ses_actions, entryid FROM dba_audit_trail WHERE obj_name = 'SO';");
+    expect(out).toMatch(/3\s+SELECT\s+-{9}S-{6}\s+1\b/);
+    expect(out).toMatch(/3\s+SELECT\s+-{9}S-{6}\s+2\b/);
+  });
+
+  it('AUDIT NOT EXISTS lands a statement on a missing object in DBA_AUDIT_EXISTS, nothing else does', () => {
+    const { run } = lab();
+    run('SELECT * FROM missing_one;');
+    expect(run('SELECT obj_name, returncode FROM dba_audit_exists;')).toContain('no rows selected');
+    run('AUDIT NOT EXISTS;');
+    run('SELECT * FROM missing_two;');
+    expect(run('SELECT returncode FROM dba_audit_exists;')).toMatch(/942/);
+  });
+
+  it('failed logons are DBA_AUDIT_SESSION rows, not DBA_AUDIT_EXISTS rows', () => {
+    const { run } = lab();
+    run('AUDIT SESSION;');
+    run('CONNECT a1/wrong');
+    run('CONNECT / AS SYSDBA');
+    expect(run("SELECT username, returncode FROM dba_audit_session WHERE username = 'A1';")).toMatch(/A1\s+1017/);
+    expect(run("SELECT username FROM dba_audit_exists WHERE username = 'A1';")).toContain('no rows selected');
+  });
+});
+
+describe('ALL_DEF_AUDIT_OPTS and AUDIT_ACTIONS', () => {
+  it('ALL_DEF_AUDIT_OPTS shows -/- until ON DEFAULT is audited, then the mode', () => {
+    const { run } = lab();
+    expect(run('SELECT ins, sel, del FROM all_def_audit_opts;')).toMatch(/-\/-\s+-\/-\s+-\/-/);
+    run('AUDIT INSERT, SELECT ON DEFAULT WHENEVER NOT SUCCESSFUL;');
+    expect(run('SELECT ins, sel, del FROM all_def_audit_opts;')).toMatch(/-\/A\s+-\/A\s+-\/-/);
+    run('NOAUDIT INSERT ON DEFAULT;');
+    expect(run('SELECT ins, sel FROM all_def_audit_opts;')).toMatch(/-\/-\s+-\/A/);
+  });
+
+  it('AUDIT_ACTIONS maps the numbers the trail uses to their names', () => {
+    const { run } = lab();
+    expect(run("SELECT action, name FROM audit_actions WHERE name IN ('LOGON', 'LOGOFF', 'SYSTEM GRANT', 'CREATE TABLE') ORDER BY action;"))
+      .toMatch(/1\s+CREATE TABLE[\s\S]*100\s+LOGON[\s\S]*101\s+LOGOFF[\s\S]*108\s+SYSTEM GRANT/);
+  });
+});
+

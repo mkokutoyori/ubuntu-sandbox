@@ -23,6 +23,7 @@ registerView({
 
     // Catalog AUD$ entries (LOGON / LOGOFF / DDL / configured DML).
     for (const e of catalog.getAuditTrail()) {
+      if (e.actionName === 'LOGON' && (e.privUsed === 'SYSDBA' || e.privUsed === 'SYSOPER')) continue;
       rows.push([
         e.timestamp.toISOString(), 'Standard', e.sessionId, e.username,
         e.userhost, e.terminal, e.osUsername,

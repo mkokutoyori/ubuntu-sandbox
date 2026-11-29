@@ -153,6 +153,9 @@ describe('AUDIT SELECT ON finance.accounts BY ACCESS produces a real, per-access
     const { dbhost } = lan();
     setupSensitiveTable(dbhost);
 
+    const first = admin(dbhost);
+    first.subShell.processLine('AUDIT SESSION;');
+    first.subShell.dispose();
     const a = admin(dbhost);
     const trail = a.subShell.processLine(
       "SELECT username, action_name FROM dba_audit_trail WHERE action_name = 'LOGON';"

@@ -80,13 +80,13 @@ describe('DBA_CONTEXT', () => {
   });
 });
 
-describe('DBA_AUDIT_EXISTS', () => {
-  it('captures failed logons (ORA-01017) recorded with a non-zero returncode', () => {
+describe('failed logons', () => {
+  it('are kept in DBA_AUDIT_SESSION with a non-zero returncode (ORA-01017)', () => {
     const sh = newSession('dae-1');
     sh.processLine('AUDIT SESSION;');
     sh.processLine('CONNECT SCOTT/wrong-password;');
     sh.processLine('CONNECT / AS SYSDBA;');
-    const out = run(sh, "SELECT USERNAME, ACTION_NAME, RETURNCODE FROM DBA_AUDIT_EXISTS;");
+    const out = run(sh, "SELECT USERNAME, ACTION_NAME, RETURNCODE FROM DBA_AUDIT_SESSION;");
     expect(out).toMatch(/SCOTT/);
     expect(out).toMatch(/LOGON/);
     expect(out).toMatch(/1017/);
