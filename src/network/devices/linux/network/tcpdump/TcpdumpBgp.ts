@@ -1,5 +1,5 @@
 import { hexPrintLines } from './TcpdumpHex';
-import { bitTokens } from './TcpdumpTokens';
+import { bitTokens, ipv6Text } from './TcpdumpTokens';
 
 type AddressName = (address: string) => string;
 
@@ -162,13 +162,25 @@ function prefixText(bytes: readonly number[], at: number, prefixLength: number, 
   return name(octets.join('.'));
 }
 
-function decodePrefix4(bytes: readonly number[], at: number, itemLength: number, name: AddressName): { advance: number; text: string } | number {
+export function decodePrefix4(bytes: readonly number[], at: number, itemLength: number, name: AddressName): { advance: number; text: string } | number {
   if (itemLength < 1) return -2;
   const prefixLength = u8(bytes, at);
   if (prefixLength > 32) return -1;
   const size = Math.ceil(prefixLength / 8);
   if (itemLength - 1 < size) return -2;
   return { advance: 1 + size, text: `${prefixText(bytes, at + 1, prefixLength, name)}/${prefixLength}` };
+}
+
+export function decodePrefix6(bytes: readonly number[], at: number, itemLength: number): { advance: number; text: string } | number {
+  if (itemLength < 1) return -2;
+  const prefixLength = u8(bytes, at);
+  if (prefixLength > 128) return -1;
+  const size = Math.ceil(prefixLength / 8);
+  if (itemLength - 1 < size) return -2;
+  const octets = new Array<number>(16).fill(0);
+  for (let i = 0; i < size; i++) octets[i] = u8(bytes, at + 1 + i);
+  if (prefixLength % 8 !== 0) octets[size - 1] &= (0xff00 >> (prefixLength % 8)) & 0xff;
+  return { advance: 1 + size, text: `${ipv6Text(octets, 0)}/${prefixLength}` };
 }
 
 function bottomOfStack(flag: number): string {

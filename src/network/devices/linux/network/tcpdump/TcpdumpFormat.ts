@@ -22,6 +22,7 @@ import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
 import { bfdText, isBfdPort } from './TcpdumpBfd';
 import { dhcp6Text, isDhcp6Port } from './TcpdumpDhcp6';
+import { isLdpPort, ldpText } from './TcpdumpLdp';
 import { RADIUS_PORTS, radiusText } from './TcpdumpRadius';
 import { isSyslogPort, syslogText } from './TcpdumpSyslog';
 import { isTftpPort, tftpText } from './TcpdumpTftp';
@@ -419,6 +420,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isTftpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${tftpText(frame.appPayload, frame.payloadLength ?? 0)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isLdpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${ldpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isDhcp6Port)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);

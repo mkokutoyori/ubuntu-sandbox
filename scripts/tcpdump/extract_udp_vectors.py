@@ -8,12 +8,13 @@ def packets(path):
     data = open(path, 'rb').read()
     little = data[:4] in (b'\xd4\xc3\xb2\xa1', b'\x4d\x3c\xb2\xa1')
     end = '<' if little else '>'
+    snaplen = struct.unpack(end + 'I', data[16:20])[0]
     link = struct.unpack(end + 'I', data[20:24])[0]
     at = 24
     while at < len(data):
         _, _, captured, _ = struct.unpack(end + 'IIII', data[at:at + 16])
         at += 16
-        yield link, data[at:at + captured]
+        yield link, data[at:at + min(captured, snaplen)]
         at += captured
 
 
