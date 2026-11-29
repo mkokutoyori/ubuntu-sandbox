@@ -72,3 +72,13 @@ function identityFromRootDse(
   const site = serverName ? /CN=Servers,CN=([^,]+),CN=Sites,/i.exec(serverName)?.[1] ?? null : null;
   return { hostname, site };
 }
+
+export function readClientSiteName(tcpStack: TcpStack, dcAddress: string): string | null {
+  const conn = dialLdap(tcpStack, dcAddress);
+  if (!conn.ok || !conn.client) return null;
+  const ldap = conn.client;
+  if (!ldap.bind('', '').ok) { ldap.unbind(); return null; }
+  const rootDse = ldap.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['clientSiteName']);
+  ldap.unbind();
+  return rootDse.entries[0]?.attributes.find((a) => a.type.toLowerCase() === 'clientsitename')?.values[0] ?? null;
+}

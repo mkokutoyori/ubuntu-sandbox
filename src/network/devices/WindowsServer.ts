@@ -41,7 +41,6 @@ import { WindowsWsusRole } from './windows/server/wsus/WsusRole';
 import { WindowsPrintServerRole } from './windows/server/print/PrintServerRole';
 import { randomSecret } from '@/network/kerberos/crypto';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
-import { locateDomainController } from './windows/domain/DcLocator';
 import { pullReplication, notifySyncNow } from './windows/server/ad/replication/ReplicationSession';
 import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
 import { createForest, joinForestAsChildDomain, getForestForDomain, getSchemaValidatorForDomain, type Forest } from './windows/server/ad/forest/Forest';
@@ -1553,7 +1552,7 @@ export class WindowsServer extends WindowsPC {
       return { ok: false, message: 'Install-ADDSDomainController : This computer is already configured as a domain controller.' };
     }
 
-    const located = sourceDcAddress || locateDomainController(this, domainName)?.address.toString();
+    const located = sourceDcAddress || this.locateDomainControllerFor(domainName).located?.address.toString();
     if (!located) {
       return { ok: false, message: 'Install-ADDSDomainController : The specified domain either does not exist or could not be contacted.' };
     }
@@ -1575,15 +1574,8 @@ export class WindowsServer extends WindowsPC {
     };
     const store = this.newReplicaStore(promotion);
     const sync = pullReplication(this.getTcpStack(), sourceDcAddress, store);
-    /**
-     * The initial sync (PRD-Windows-Server-Advanced.md §5 P12) has no
-     * site topology yet to classify intra-/inter-site (this DC isn't
-     * promoted until just below) — recorded as `intra-site`, matching
-     * real DCPromo's own initial-sync step, which always targets a
-     * source DC the installer explicitly chose as reachable.
-     */
-    this.recordReplicationCycle(sourceDcAddress, sync, store, 'intra-site');
     if (!sync.ok) {
+      this.recordReplicationCycle(sourceDcAddress, sync, store, 'intra-site');
       return { ok: false, message: `Install-ADDSDomainController : Initial synchronization with ${sourceDcAddress} failed: ${sync.error}` };
     }
     const promote = store.promoteDomainController(this.getHostname(), safeModeAdminPassword);
@@ -1591,6 +1583,7 @@ export class WindowsServer extends WindowsPC {
       return { ok: false, message: `Install-ADDSDomainController : ${promote.message}` };
     }
     const completed = this.completeReplicaPromotion(store, promotion);
+    this.recordReplicationCycle(sourceDcAddress, sync, store, this.siteRelationTo(store, sourceDcAddress));
     /**
      * Real DCPromo urgently replicates the new DC's own computer object
      * back out (a critical-object push, distinct from the initial sync
@@ -1697,18 +1690,8 @@ export class WindowsServer extends WindowsPC {
     const hostname = this.getHostname();
     const iface = this.getInterfaces().find(p => p.getIPAddress() !== null);
     const ownIp = iface?.getIPAddress() ?? null;
-    if (ownIp) {
-      dns.addARecord(domainName, hostname, ownIp.toString());
-      dns.addARecord(domainName, '@', ownIp.toString());
-    }
     const dcTarget = `${hostname}.${domainName}`;
-    dns.addSrvRecord(domainName, '_ldap._tcp.dc._msdcs', { priority: 0, weight: 100, port: 389, target: dcTarget });
-    dns.addSrvRecord(domainName, '_kerberos._tcp.dc._msdcs', { priority: 0, weight: 100, port: 88, target: dcTarget });
-    const ownSite = this.getDirectoryStore()?.siteForDc(hostname);
-    if (ownSite) {
-      dns.addSrvRecord(domainName, `_ldap._tcp.${ownSite}._sites.dc._msdcs`, { priority: 0, weight: 100, port: 389, target: dcTarget });
-      dns.addSrvRecord(domainName, `_kerberos._tcp.${ownSite}._sites.dc._msdcs`, { priority: 0, weight: 100, port: 88, target: dcTarget });
-    }
+    this.registerDcLocatorRecords();
     const mask = iface?.getSubnetMask() ?? null;
     if (ownIp && mask) {
       const octets = ownIp.getOctets();
@@ -1721,6 +1704,41 @@ export class WindowsServer extends WindowsPC {
       }
     }
     dns.sealProvisionedRecords();
+  }
+
+  /**
+   * A DC's locator records (host A, apex A, `_ldap`/`_kerberos` SRV, per site) are written for EVERY domain controller the replicated directory
+   * knows, not only this one: in real AD the DS-integrated zone replicates with the directory, so each DC resolves and locates the others. The
+   * directory is the source of truth (computer object, `ipAddress`, `site`), the zone is its projection, and the call is idempotent.
+   */
+  protected registerDcLocatorRecords(): void {
+    const dns = this.getDnsServerRole();
+    const store = this.getDirectoryStore();
+    if (!dns || !store) return;
+    const domainName = store.dnsName;
+    if (!dns.getZone(domainName)) return;
+    const present = (name: string, type: string, match: (data: Record<string, string | number>) => boolean): boolean =>
+      (dns.getRecords(domainName, name, type) ?? []).some((record) => match(record.data));
+    for (const dc of store.listDomainControllers()) {
+      const ip = store.ipForDc(dc.name);
+      if (ip === null) continue;
+      const host = dc.name.toLowerCase();
+      for (const name of [host, '@']) {
+        if (!present(name, 'A', (data) => Object.values(data).includes(ip))) dns.addARecord(domainName, name, ip);
+      }
+      const target = `${dc.name}.${domainName}`;
+      const site = store.siteForDc(dc.name);
+      const owners = ['_ldap._tcp.dc._msdcs', '_kerberos._tcp.dc._msdcs',
+        ...(site ? [`_ldap._tcp.${site}._sites.dc._msdcs`, `_kerberos._tcp.${site}._sites.dc._msdcs`] : [])];
+      for (const owner of owners) {
+        if (present(owner, 'SRV', (data) => String(data.target ?? '').toLowerCase() === target.toLowerCase())) continue;
+        dns.addSrvRecord(domainName, owner, { priority: 0, weight: 100, port: owner.startsWith('_ldap') ? 389 : 88, target });
+      }
+    }
+  }
+
+  protected override onDirectoryReplicated(): void {
+    this.registerDcLocatorRecords();
   }
 
   /** Real DC promotion registers `NTDS`/`Netlogon`/`Kdc`/`ADWS` with the SCM (PRD §5 P6) — `dcdiag`/`nltest` read their state. */
