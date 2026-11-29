@@ -134,4 +134,24 @@ test.describe('tcpdump : somme de contrôle d\'un segment coupé par la longueur
     expect(cut).toContain('.179: Flags [');
     expect(cut).not.toContain('cksum');
   });
+
+  test('une capture vivante coupée à 40 octets s\'arrête dans l\'en-tête ICMP et le dit comme tcpdump', async ({ page }) => {
+    test.slow();
+    const host = await addDevice(page, 'linux-pc', 120, 260);
+    const hub = await addDevice(page, 'hub', 360, 260);
+    const router = await addDevice(page, 'router-cisco', 600, 260);
+    await cable(page, host, 0, hub, 0);
+    await cable(page, router, 0, hub, 1);
+    await configure(page, host, ['ifconfig eth0 10.9.0.9 netmask 255.255.255.0']);
+    await configure(page, router, ['enable', 'configure terminal', 'no cdp run', 'interface GigabitEthernet0/0', 'ip address 10.9.0.1 255.255.255.0', 'no shutdown', 'end']);
+    await captureTwiceAround(page, host, 'sudo tcpdump -s 40 -w /tmp/short.cap -c 4', 'sudo tcpdump -w /tmp/full.cap -c 4', async () => {
+      await configure(page, router, ['ping 10.9.0.9']);
+    });
+    await openTerminal(page, host);
+    const full = await output(page, 'tcpdump -nn -r /tmp/full.cap', 1500);
+    expect(full).toMatch(/IP 10\.9\.0\.1 > 10\.9\.0\.9: ICMP echo request, id \d+, seq \d+, length \d+/);
+    const short = await output(page, 'tcpdump -nn -r /tmp/short.cap', 1500);
+    expect(short).toMatch(/IP 10\.9\.0\.1 > 10\.9\.0\.9:  \[\|icmp\]/);
+    expect(short).not.toContain('echo request');
+  });
 });
