@@ -148,7 +148,7 @@ import {
   type IcmpErrorQuote,
   RFC792_ICMP_ERROR_QUOTE,
 } from '../core/IcmpErrors';
-import { fragmentIPv4, IPv4Reassembler, IPV4_FLAG_DF, ipv4SendRefusal, isIPv4Fragment } from '../core/Ipv4Fragmentation';
+import { fragmentIPv4, fragmentKey, IPv4Reassembler, IPV4_FLAG_DF, ipv4SendRefusal, isIPv4Fragment } from '../core/Ipv4Fragmentation';
 import { isMulticastIpv4 } from '../core/ip';
 import { DNS_PORT } from '../dns/transport/DnsUdpTransport';
 import { encodeDnsMessage, decodeDnsMessage } from '../dns/wire/DnsMessageCodec';
@@ -3046,6 +3046,11 @@ export abstract class EndHost extends Equipment {
   private reassembleIpv4(portName: string, ipPkt: IPv4Packet): IPv4Packet | null {
     if (!isIPv4Fragment(ipPkt)) return ipPkt;
     this.protocolCounters.ipReasmReqds++;
+    if (this.ipv4Reassembler.overlaps(ipPkt)) {
+      this.ipv4Reassembler.forget(fragmentKey(ipPkt));
+      this.protocolCounters.ipReasmFails++;
+      return null;
+    }
     const whole = this.ipv4Reassembler.add(ipPkt, undefined, portName);
     if (whole !== null) this.protocolCounters.ipReasmOKs++;
     return whole;

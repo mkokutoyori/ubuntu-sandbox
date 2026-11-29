@@ -719,13 +719,25 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
     });
 
     it('148. Destruction des fragments IP anormaux et superposés (Teardrop Attack)', async () => {
-      const { rogue, fw } = await creerLaboEntreprise();
+      const { rogue, fw, srvProd } = await creerLaboEntreprise();
       await taper(fw, [
         'config firewall policy', 'edit 105', 'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"', 'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
-      // Injection de fragments IP chevauchants
-      const res = await rogue.executeCommand('sudo hping3 --frag --mtu 8 -1 203.0.113.10 -c 2');
-      expect(res).toMatch(/100% packet loss|0 packets received/i);
+      const received = async (): Promise<number> => {
+        const lines = (await srvProd.executeCommand('cat /proc/net/snmp')).split('\n').filter((line) => line.startsWith('Ip:'));
+        return Number(lines[1].split(/\s+/)[lines[0].split(/\s+/).indexOf('InReceives')]);
+      };
+      const pair = async (id: number, secondOffset: number, secondSize: number): Promise<void> => {
+        await rogue.executeCommand(`sudo hping3 -c 1 -0 -H 17 -x -g 0 -d 24 --id ${id} 203.0.113.10`);
+        await rogue.executeCommand(`sudo hping3 -c 1 -0 -H 17 -g ${secondOffset} -d ${secondSize} --id ${id} 203.0.113.10`);
+      };
+      await taper(fw, ['config system interface', 'edit port1', 'set drop-overlapped-fragment enable', 'next', 'end']);
+      const before = await received();
+      await pair(701, 3, 16);
+      const afterValid = await received();
+      expect(afterValid - before).toBeGreaterThan(0);
+      await pair(702, 2, 16);
+      expect(await received()).toBe(afterValid);
     });
 
     it('149. Nettoyage de fin de session immédiat lors d\'un timeout d\'inactivité UDP', async () => {

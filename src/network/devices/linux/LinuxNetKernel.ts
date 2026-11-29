@@ -59,6 +59,16 @@ export interface TracerouteHop {
   probes: TracerouteProbe[];
 }
 
+export interface RawIpOptions {
+  sourceIp?: IPAddress;
+  ttl?: number;
+  dataSize?: number;
+  identification?: number;
+  flags?: number;
+  fragmentOffset?: number;
+  icmpEcho?: { id: number; sequence: number };
+}
+
 export interface LinuxNetKernel {
   // ─── Interfaces ──────────────────────────────────────────────────
   /** Ordered map of port name → Port, as seen by `ip`, `ifconfig`, `arp`. */
@@ -218,7 +228,7 @@ export interface LinuxNetKernel {
    */
   sendRawIpPacket(
     target: IPAddress, protocol: number,
-    options?: { sourceIp?: IPAddress; ttl?: number; dataSize?: number },
+    options?: RawIpOptions,
   ): boolean;
 
   /** A single crafted ICMP echo (optionally source-forged), for `hping3 -1`. */

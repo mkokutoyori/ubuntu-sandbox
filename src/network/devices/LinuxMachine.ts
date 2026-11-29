@@ -238,7 +238,7 @@ import { isMulticastIpv4 } from '../core/ip';
 import { rewriteIcmpError, rewriteNatAddress } from '../nat/rewrite';
 
 // Façade + command registry
-import type { LinuxNetKernel, TracerouteHop } from './linux/LinuxNetKernel';
+import type { LinuxNetKernel, RawIpOptions, TracerouteHop } from './linux/LinuxNetKernel';
 import type { LinuxCommandContext } from './linux/commands/LinuxCommandContext';
 import {
   LinuxCommandRegistry,
@@ -5253,14 +5253,20 @@ export abstract class LinuxMachine extends EndHost
       ): boolean => this.sendCraftedIcmpTimestamp(target, options ?? {}),
       sendRawIpPacket: (
         target: IPAddress, protocol: number,
-        options: { sourceIp?: IPAddress; ttl?: number; dataSize?: number } = {},
+        options: RawIpOptions = {},
       ): boolean => {
         const bytes = Math.max(0, options.dataSize ?? 0);
+        const echo = options.icmpEcho;
         return this.sendIpv4Packet({
           destination: target,
           protocol,
-          payload: bytes > 0 ? new Uint8Array(bytes) : null,
-          payloadBytes: bytes,
+          payload: echo === undefined || (options.fragmentOffset ?? 0) !== 0
+            ? (bytes > 0 ? new Uint8Array(bytes) : null)
+            : { type: 'icmp', icmpType: 'echo-request', code: 0, id: echo.id, sequence: echo.sequence, dataSize: bytes },
+          payloadBytes: echo === undefined || (options.fragmentOffset ?? 0) !== 0 ? bytes : 8 + bytes,
+          ...(options.identification === undefined ? {} : { identification: options.identification }),
+          ...(options.flags === undefined ? {} : { flags: options.flags }),
+          ...(options.fragmentOffset === undefined ? {} : { fragmentOffset: options.fragmentOffset }),
           ...(options.sourceIp === undefined ? {} : { source: options.sourceIp }),
           ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
         });
