@@ -26,6 +26,8 @@ import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
 import { isGenevePort, geneveText } from './TcpdumpGeneve';
 import { isKerberosPort, krbText } from './TcpdumpKrb';
 import { isLispControlPort, lispText } from './TcpdumpLisp';
+import { internetChecksum } from '@/network/layers/transport/L4Checksum';
+import { PGM_PROTOCOL, pgmText, type PgmContext } from './TcpdumpPgm';
 import { isPtpPort, ptpText } from './TcpdumpPtp';
 import { isSflowPort, sflowText } from './TcpdumpSflow';
 import { nshText } from './TcpdumpNsh';
@@ -346,7 +348,7 @@ const HSRP_PORT = 1985;
 const MDNS_PORT = 5353;
 const UDP_HEADER_BYTES = 8;
 
-function forcedUdpText(type: string, payload: number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+function forcedUdpText(type: string, payload: number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState, frame: CaptureFrame): string {
   const name = (address: string): string => state.host(address);
   switch (type) {
     case 'vxlan': return vxlanText(payload, length, (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state));
@@ -354,12 +356,25 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'tftp': return tftpText(payload, length);
     case 'radius': return radiusText(payload, length, opt.verbose, name);
     case 'ptp': return ptpText(payload, length);
+    case 'pgm': return pgmText(payload, length, opt.verbose > 0, pgmContext(frame, false, state));
     case 'cnfp': return cnfpText(payload, (protocol) => (opt.numeric ? null : state.names?.protocol?.(protocol) ?? null));
     default: return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
   }
 }
 
+function pgmContext(frame: CaptureFrame, native: boolean, state: TcpdumpRenderState): PgmContext {
+  return {
+    native, sourceIp: frame.srcIp ?? '', destinationIp: frame.dstIp ?? '',
+    host: (address) => state.host(address), port: (port) => state.port(port, 'tcp'),
+  };
+}
+
 function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, fragmentedV6 = false): string {
+  if (frame.ipProtocol === PGM_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    return pgmText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose > 0, pgmContext(frame, true, state));
+  }
   if (frame.l3 === 'ipv4' && frame.ipProtocol === OSPF_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
@@ -458,7 +473,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
   if (frame.l4 === 'udp' && opt.packetType !== null) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES;
     const length = frame.payloadLength ?? 0;
-    return forcedUdpText(opt.packetType, Array.from(frame.raw.slice(start, start + length)), length, opt, state);
+    return forcedUdpText(opt.packetType, Array.from(frame.raw.slice(start, start + length)), length, opt, state, frame);
   }
   if (frame.l4 === 'udp') {
     if (!opt.quiet && (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT || frame.srcPort === MDNS_PORT || frame.dstPort === MDNS_PORT)) {
@@ -672,8 +687,10 @@ function ipFlagsToken(frame: CaptureFrame): string {
 function ipChecksumSuffix(frame: CaptureFrame, opt: TcpdumpOptions): string {
   if (opt.skipChecksumCheck || frame.ipChecksumOk === undefined) return '';
   if (frame.ipChecksumOk) return '';
-  const hex = (frame.ipChecksum ?? 0).toString(16).padStart(4, '0');
-  return `, bad ip cksum 0x${hex}!`;
+  const header = frame.raw.slice(frame.rawLinkOffset, frame.rawLinkOffset + (frame.ipHeaderLen ?? 20));
+  header[10] = 0;
+  header[11] = 0;
+  return `, bad cksum ${(frame.ipChecksum ?? 0).toString(16)} (->${internetChecksum(header).toString(16)})!`;
 }
 
 function tosToken(frame: CaptureFrame): string {
@@ -776,7 +793,7 @@ function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderSt
   const detail = suppressed ? '' : cut ?? trunc ?? l4Detail(frame, opt, state);
   if (opt.verbose > 0) {
     const offset = (frame.ipFragmentOffset ?? 0) * 8;
-    const header = `${opt.linkLevel ? '' : 'IP '}(${tosToken(frame)}, ttl ${frame.ttl ?? 0}, id ${frame.ipId ?? 0}, offset ${offset}, flags [${ipFlagsToken(frame)}], `
+    const header = `${opt.linkLevel ? '' : 'IP '}(${tosToken(frame)}${(frame.ttl ?? 0) >= 1 ? `, ttl ${frame.ttl}` : ''}, id ${frame.ipId ?? 0}, offset ${offset}, flags [${ipFlagsToken(frame)}], `
       + `proto ${ipProtoName(frame)} (${frame.ipProtocol ?? 0}), length ${frame.ipTotalLength ?? frame.length}${options === null ? '' : `, options (${options.text})`}${ipChecksumSuffix(frame, opt)})`;
     return suppressed ? `${header}\n    ` : `${header}\n    ${src} > ${dst}: ${detail}${encapsulatedLines(frame, opt, state)}`;
   }
