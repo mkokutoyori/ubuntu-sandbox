@@ -1,50 +1,15 @@
-import { IPAddress } from '../../core/types';
-import { PortNumber } from '../../core/ports/PortNumber';
-import type { SnmpClientSession } from '../SnmpClientSession';
-import type { SnmpExchange, SnmpQuery, SnmpQueryPdu } from '../SnmpManager';
-import {
-  oidCompare, SNMP_ERROR_STATUS, UDP_PORT_SNMP,
-  type SnmpErrorStatus, type SnmpVarBinding,
-} from '../types';
+import type { SnmpExchange, SnmpQueryPdu } from '../SnmpManager';
+import { oidCompare, type SnmpVarBinding } from '../types';
 import { formatObjectIdentifier, formatVariable, isExceptionValue } from './NetSnmpOutput';
 import { netSnmpMibSearchPath, parseObjectIdentifier } from './NetSnmpOid';
 import {
   parseNetSnmpArguments, type NetSnmpApplication, type NetSnmpOutcome,
 } from './NetSnmpArguments';
+import { connectPeer, errorStatusText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
 
-export interface NetSnmpHost {
-  resolveHostname(name: string): Promise<IPAddress | null>;
-  openSession(processName: string): SnmpClientSession | null;
-  homeDirectory(): string;
-}
+export type { NetSnmpHost } from './NetSnmpClient';
 
 const DEFAULT_WALK_ROOT = '1.3.6.1.2.1';
-
-const ERROR_STATUS_TEXT: readonly string[] = [
-  '(noError) No Error',
-  '(tooBig) Response message would have been too large.',
-  '(noSuchName) There is no such variable name in this MIB.',
-  '(badValue) The value given has the wrong type or length.',
-  '(readOnly) The two parties used do not have access to use the specified SNMP PDU.',
-  '(genError) A general failure occurred',
-  'noAccess',
-  'wrongType (The set datatype does not match the data type the agent expects)',
-  'wrongLength (The set value has an illegal length from what the agent expects)',
-  'wrongEncoding',
-  'wrongValue (The set value is illegal or unsupported in some way)',
-  'noCreation (That table does not support row creation or that object can not ever be created)',
-  'inconsistentValue (The set value is illegal or unsupported in some way)',
-  'resourceUnavailable (This is likely a out-of-memory failure within the agent)',
-  'commitFailed',
-  'undoFailed',
-  'authorizationError (access denied to that object)',
-  'notWritable (That object does not support modification)',
-  'inconsistentName (That object can not currently be created)',
-];
-
-function errorStatusText(status: SnmpErrorStatus): string {
-  return ERROR_STATUS_TEXT[SNMP_ERROR_STATUS[status]] ?? 'Unknown Error';
-}
 
 const SNMPWALK_APPLICATION_USAGE: readonly string[] = [
   '  -C APPOPTS\t\tSet various application specific behaviours:',
@@ -65,35 +30,6 @@ interface WalkBehaviour {
   timeResults: boolean;
   timeResultsSingle: boolean;
   endName: string | null;
-}
-
-type PeerAddress =
-  | { readonly kind: 'udp'; readonly host: string; readonly port: PortNumber }
-  | { readonly kind: 'unreadable' }
-  | { readonly kind: 'refused'; readonly reason: string };
-
-const OTHER_TRANSPORT_DOMAINS = new Set([
-  'tcp', 'udp6', 'tcp6', 'udpv6', 'tcpv6', 'udpipv6', 'tcpipv6', 'unix', 'ipx',
-  'aal5pvc', 'pvc', 'tls', 'dtls', 'dtlsudp', 'tlstcp', 'ssh', 'callback', 'alias',
-]);
-
-function parsePeer(peername: string): PeerAddress {
-  let address = peername;
-  const domain = /^([A-Za-z0-9]+):/.exec(peername)?.[1]?.toLowerCase();
-  if (domain === 'udp' || domain === 'udpv4' || domain === 'udpipv4') {
-    address = peername.slice(domain.length + 1);
-  } else if (domain !== undefined && OTHER_TRANSPORT_DOMAINS.has(domain)) {
-    return { kind: 'refused', reason: `the ${domain} transport domain is not simulated (SNMP travels over UDP/IPv4 here)` };
-  }
-  if (address.startsWith('[')) {
-    return { kind: 'refused', reason: 'SNMP over IPv6 is not simulated (the agents listen on IPv4 only)' };
-  }
-  const colon = address.lastIndexOf(':');
-  if (colon === -1) return address === '' ? { kind: 'unreadable' } : { kind: 'udp', host: address, port: PortNumber.of(UDP_PORT_SNMP) };
-  const port = PortNumber.tryParse(address.slice(colon + 1));
-  const host = address.slice(0, colon);
-  if (!port || host === '' || host.includes(':')) return { kind: 'unreadable' };
-  return { kind: 'udp', host, port };
 }
 
 function successorOf(oid: string): string {
@@ -167,32 +103,15 @@ export async function runSnmpwalk(host: NetSnmpHost, argv: readonly string[]): P
     end = requested.oid;
   }
 
-  if (options.version === 'v3') {
-    stderr.push('snmpwalk: SNMPv3 is not simulated (no USM security model, no engine ID discovery); use -v 1 or -v 2c');
-    return outcome(1);
-  }
-  const peer = parsePeer(peername);
-  if (peer.kind === 'refused') {
-    stderr.push(`snmpwalk: ${peer.reason}`);
-    return outcome(1);
-  }
-  const server = peer.kind === 'udp' ? await host.resolveHostname(peer.host) : null;
-  const session = server && peer.kind === 'udp' ? host.openSession('snmpwalk') : null;
-  if (!server || !session || peer.kind !== 'udp') {
-    log(`snmpwalk: Unknown host (${peername})`);
-    return outcome(1);
-  }
+  const connection = await connectPeer(host, 'snmpwalk', options, peername, { error: (line) => stderr.push(line), log });
+  if (connection === null) return outcome(1);
+  const { session } = connection;
 
   const print = (binding: SnmpVarBinding, prefix = ''): void => {
     stdout.push(prefix + formatVariable(binding, options.output));
   };
-  const request = (pduType: SnmpQueryPdu, oid: string): Promise<SnmpExchange> => {
-    const query: SnmpQuery = {
-      server, port: peer.port, community: options.community ?? '',
-      version: options.version === 'v1' ? 'v1' : 'v2c', pduType, oids: [oid],
-    };
-    return session.exchange(query, { timeoutMs: options.timeoutMs, retries: options.retries });
-  };
+  const request = (pduType: SnmpQueryPdu, oid: string): Promise<SnmpExchange> =>
+    exchangeWith(connection, options, pduType, [oid]);
   let numberPrinted = 0;
   const getAndPrint = async (oid: string): Promise<void> => {
     const answer = await request('get-request', oid);
