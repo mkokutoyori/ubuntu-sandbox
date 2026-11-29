@@ -43,6 +43,7 @@ beforeEach(() => {
   const conn = db.connectAsSysdba();
   executor = conn.executor;
   sysSid = conn.sid;
+  for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT', 'SELECT TABLE']) exec(`AUDIT ${option}`);
 });
 
 function exec(sql: string) {
@@ -365,7 +366,6 @@ describe('AUDIT SELECT propagates to DBA_AUDIT_TRAIL', () => {
   test('after AUDIT SELECT TABLE, SELECT is recorded with SQL_TEXT', () => {
     exec('CREATE TABLE sel_aud (id NUMBER, val VARCHAR2(20))');
     exec("INSERT INTO sel_aud VALUES (1, 'a')");
-    exec('AUDIT SELECT');
     exec('SELECT id FROM sel_aud');
     const result = exec("SELECT ACTION_NAME, OBJ_NAME, SQL_TEXT FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'SELECT'");
     expect(result.rows.length).toBeGreaterThan(0);
@@ -391,10 +391,10 @@ describe('DBA_AUDIT_STATEMENT', () => {
   test('contains user / role / grant events', () => {
     exec('CREATE USER stmt_user IDENTIFIED BY pass');
     exec('GRANT CREATE SESSION TO stmt_user');
-    const result = exec("SELECT ACTION_NAME FROM DBA_AUDIT_STATEMENT WHERE ACTION_NAME IN ('CREATE USER','GRANT')");
+    const result = exec("SELECT ACTION_NAME FROM DBA_AUDIT_STATEMENT WHERE ACTION_NAME IN ('CREATE USER','SYSTEM GRANT')");
     const actions = result.rows.map(r => r[0]);
     expect(actions).toContain('CREATE USER');
-    expect(actions).toContain('GRANT');
+    expect(actions).toContain('SYSTEM GRANT');
   });
 });
 

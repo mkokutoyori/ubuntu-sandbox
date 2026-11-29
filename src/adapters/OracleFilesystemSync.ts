@@ -352,8 +352,7 @@ export class OracleFilesystemSync {
         // (audit_sys_operations is TRUE by default in 19c): a session
         // connected AS SYSDBA is always audited to the OS trail
         // regardless of audit_trail.
-        const isSysOperation = (e.payload.username ?? '').toUpperCase() === 'SYS';
-        if (!isSysOperation && !this.auditsToOs(e.payload.deviceId)) return;
+        if (!e.payload.sysOperation && !(e.payload.audited && this.auditsToOs(e.payload.deviceId))) return;
         const seq = (this.auditCounters.get(e.payload.deviceId) ?? 0) + 1;
         this.auditCounters.set(e.payload.deviceId, seq);
         const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.aud`;

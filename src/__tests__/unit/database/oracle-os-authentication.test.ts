@@ -134,6 +134,7 @@ describe('terminal — bequeath authentication follows the real shell user', () 
   it('password logins also audit the real OS user', () => {
     const srv = makeServer('dbsrv4');
     const boot = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
+    boot.subShell.processLine('AUDIT SESSION;');
     boot.subShell.processLine('CREATE USER appuser IDENTIFIED BY secret;');
     boot.subShell.processLine('GRANT CREATE SESSION TO appuser;');
     boot.subShell.dispose();
