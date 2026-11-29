@@ -3406,6 +3406,18 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     }
 
     const verb = (args[1] ?? '').toLowerCase();
+    if ((verb === 'source' || verb === 'destination') && (args[2] ?? '').toLowerCase() === 'remote') {
+      if ((args[3] ?? '').toLowerCase() !== 'vlan' || args[4] === undefined) return CISCO_ERRORS.INCOMPLETE;
+      const vlan = parseInt(args[4], 10);
+      if (Number.isNaN(vlan) || vlan < 1 || vlan > 4094) return CISCO_ERRORS.INVALID_INPUT;
+      if (negate) {
+        const removed = verb === 'source' ? dev.removeMirrorRemoteSource(id) : dev.removeMirrorRemoteDestination(id);
+        return removed ? '' : `% Session ${id} has no remote ${verb}.`;
+      }
+      if (verb === 'source') dev.configureMirrorRemoteSource(id, vlan);
+      else dev.configureMirrorRemoteDestination(id, vlan);
+      return '';
+    }
     if (verb === 'source') {
       const ifaceArg = args[2] === 'interface' ? args[3] : null;
       if (!ifaceArg) return CISCO_ERRORS.INCOMPLETE;
@@ -3444,10 +3456,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const sessions = this.d().listMirrorSessions();
     if (sessions.length === 0) return '';
     if (only === null) {
-      return sessions.map((s) => this.d().getPortMirror().formatOne(s.id)).join('\n\n');
+      return sessions.map((s) => this.d().getPortMirror().formatOne(s.id, ciscoShortInterfaceName)).join('\n\n');
     }
     if (!sessions.find((s) => s.id === only)) return `% Session ${only} does not exist.`;
-    return this.d().getPortMirror().formatOne(only);
+    return this.d().getPortMirror().formatOne(only, ciscoShortInterfaceName);
   }
 
   // ─── Config-if Commands ───────────────────────────────────────────
@@ -4179,6 +4191,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (id === 1) continue;
       lines.push(`vlan ${id}`);
       lines.push(` name ${vlan.name}`);
+      if (sw.isRemoteSpanVlan(id)) lines.push(' remote-span');
       lines.push('!');
     }
 
@@ -5263,6 +5276,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   private configVlanHost(): ConfigVlanHost {
     return {
+      setRemoteSpan: (enabled) => {
+        if (!this.selectedVlan) return CISCO_ERRORS.INCOMPLETE;
+        return this.d().setVlanRemoteSpan(this.selectedVlan, enabled) ? '' : '% VLAN not found';
+      },
       renameVlan: (nom) => {
         if (!this.selectedVlan) return CISCO_ERRORS.INCOMPLETE;
         const ok = this.d().renameVLAN(this.selectedVlan, nom);

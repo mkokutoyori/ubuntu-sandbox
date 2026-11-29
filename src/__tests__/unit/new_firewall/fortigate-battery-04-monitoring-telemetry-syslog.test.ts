@@ -655,8 +655,8 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'end',
       ]);
       const span = await sw1.executeCommand('show monitor session 1');
-      expect(span).toMatch(/Source Ports :.*Fa0\/2/);
-      expect(span).toMatch(/Destination Ports :.*Fa0\/10/);
+      expect(span).toMatch(/Source Ports\s*:\s*\n\s*RX Only\s*:\s*None\n\s*TX Only\s*:\s*None\n\s*Both\s*:\s*Fa0\/2\n/);
+      expect(span).toMatch(/Destination Ports\s*:\s*Fa0\/10\n/);
     });
 
     it('196. Remote SPAN (RSPAN) : Transport du trafic répliqué à travers un VLAN de capture dédié', async () => {
@@ -669,7 +669,9 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'end',
       ]);
       const rspan = await sw1.executeCommand('show monitor session 2');
-      expect(rspan).toContain('Remote Dest VLAN : 999');
+      expect(rspan).toMatch(/Type\s*:\s*Remote Source Session\n/);
+      expect(rspan).toMatch(/\n\s*RX Only\s*:\s*Fa0\/2\n/);
+      expect(rspan).toMatch(/\nDest RSPAN VLAN\s*:\s*999$/);
     });
 
     it('197. Horodatage NTP : Synchronisation préalable garantissant la concordance à la milliseconde des logs', async () => {

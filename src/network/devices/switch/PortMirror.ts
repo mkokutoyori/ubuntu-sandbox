@@ -9,10 +9,17 @@ export interface MirrorSession {
   id: number;
   sources: Map<string, MirrorSource>;
   destination: string | null;
+  remoteDestinationVlan: number | null;
+  remoteSourceVlan: number | null;
 }
 
 function normalizeDirection(dir: MirrorDirection): { rx: boolean; tx: boolean } {
   return { rx: dir !== 'tx', tx: dir !== 'rx' };
+}
+
+function isEmpty(session: MirrorSession): boolean {
+  return session.sources.size === 0 && session.destination === null
+    && session.remoteDestinationVlan === null && session.remoteSourceVlan === null;
 }
 
 function summarizeDirection(s: MirrorSource): MirrorDirection {
@@ -35,7 +42,7 @@ export class PortMirror {
   private ensure(id: number): MirrorSession {
     let s = this.sessions.get(id);
     if (!s) {
-      s = { id, sources: new Map(), destination: null };
+      s = { id, sources: new Map(), destination: null, remoteDestinationVlan: null, remoteSourceVlan: null };
       this.sessions.set(id, s);
     }
     return s;
@@ -57,9 +64,7 @@ export class PortMirror {
     const session = this.sessions.get(id);
     if (!session) return false;
     const removed = session.sources.delete(portName);
-    if (session.sources.size === 0 && session.destination === null) {
-      this.sessions.delete(id);
-    }
+    if (isEmpty(session)) this.sessions.delete(id);
     return removed;
   }
 
@@ -73,7 +78,31 @@ export class PortMirror {
     if (!session) return false;
     if (session.destination === null) return false;
     session.destination = null;
-    if (session.sources.size === 0) this.sessions.delete(id);
+    if (isEmpty(session)) this.sessions.delete(id);
+    return true;
+  }
+
+  setRemoteDestinationVlan(id: number, vlan: number): void {
+    this.ensure(id).remoteDestinationVlan = vlan;
+  }
+
+  setRemoteSourceVlan(id: number, vlan: number): void {
+    this.ensure(id).remoteSourceVlan = vlan;
+  }
+
+  clearRemoteDestinationVlan(id: number): boolean {
+    const session = this.sessions.get(id);
+    if (!session || session.remoteDestinationVlan === null) return false;
+    session.remoteDestinationVlan = null;
+    if (isEmpty(session)) this.sessions.delete(id);
+    return true;
+  }
+
+  clearRemoteSourceVlan(id: number): boolean {
+    const session = this.sessions.get(id);
+    if (!session || session.remoteSourceVlan === null) return false;
+    session.remoteSourceVlan = null;
+    if (isEmpty(session)) this.sessions.delete(id);
     return true;
   }
 
@@ -101,27 +130,36 @@ export class PortMirror {
     return false;
   }
 
-  format(): string {
+  format(shorten: (name: string) => string = (name) => name): string {
     if (this.sessions.size === 0) return '';
-    return this.list().map((s) => this.formatOne(s.id)).filter(Boolean).join('\n');
+    return this.list().map((s) => this.formatOne(s.id, shorten)).filter(Boolean).join('\n');
   }
 
-  formatOne(id: number): string {
+  formatOne(id: number, shorten: (name: string) => string = (name) => name): string {
     const s = this.sessions.get(id);
     if (!s) return `% Session ${id} does not exist.`;
     const lines: string[] = [];
     lines.push(`Session ${s.id}`);
     lines.push('---------');
-    lines.push('Type                   : Local Session');
+    const type = s.remoteDestinationVlan !== null ? 'Remote Source Session'
+      : s.remoteSourceVlan !== null ? 'Remote Destination Session' : 'Local Session';
+    lines.push(`Type                   : ${type}`);
+    if (s.remoteSourceVlan !== null) lines.push(`Source RSPAN VLAN      : ${s.remoteSourceVlan}`);
     const sources = [...s.sources.entries()];
     const rx = sources.filter(([, v]) => v.rx).map(([p]) => p);
     const tx = sources.filter(([, v]) => v.tx).map(([p]) => p);
-    lines.push(`Source Ports           :`);
-    lines.push(`    RX Only            : ${this.fmtList(sources.filter(([, v]) => v.rx && !v.tx).map(([p]) => p))}`);
-    lines.push(`    TX Only            : ${this.fmtList(sources.filter(([, v]) => v.tx && !v.rx).map(([p]) => p))}`);
-    lines.push(`    Both               : ${this.fmtList(sources.filter(([, v]) => v.rx && v.tx).map(([p]) => p))}`);
-    lines.push(`Destination Ports      : ${s.destination ?? 'None'}`);
-    lines.push(`Ingress                : Disabled`);
+    if (s.remoteSourceVlan === null) {
+      lines.push(`Source Ports           :`);
+      lines.push(`    RX Only            : ${this.fmtList(sources.filter(([, v]) => v.rx && !v.tx).map(([p]) => shorten(p)))}`);
+      lines.push(`    TX Only            : ${this.fmtList(sources.filter(([, v]) => v.tx && !v.rx).map(([p]) => shorten(p)))}`);
+      lines.push(`    Both               : ${this.fmtList(sources.filter(([, v]) => v.rx && v.tx).map(([p]) => shorten(p)))}`);
+    }
+    if (s.remoteDestinationVlan !== null) {
+      lines.push(`Dest RSPAN VLAN        : ${s.remoteDestinationVlan}`);
+    } else {
+      lines.push(`Destination Ports      : ${s.destination === null ? 'None' : shorten(s.destination)}`);
+      lines.push(`Ingress                : Disabled`);
+    }
     if (rx.length + tx.length === 0 && !s.destination) {
       lines.push('Status                 : Empty');
     }
@@ -143,6 +181,8 @@ export class PortMirror {
       if (s.destination) {
         lines.push(`monitor session ${s.id} destination interface ${s.destination}`);
       }
+      if (s.remoteDestinationVlan !== null) lines.push(`monitor session ${s.id} destination remote vlan ${s.remoteDestinationVlan}`);
+      if (s.remoteSourceVlan !== null) lines.push(`monitor session ${s.id} source remote vlan ${s.remoteSourceVlan}`);
     }
     return lines;
   }

@@ -1364,6 +1364,23 @@ export abstract class Switch extends Equipment {
     return { ok: true };
   }
 
+  private readonly remoteSpanVlans = new Set<number>();
+
+  setVlanRemoteSpan(vlanId: number, enabled: boolean): boolean {
+    if (!this.vlans.has(vlanId)) return false;
+    if (enabled) this.remoteSpanVlans.add(vlanId);
+    else this.remoteSpanVlans.delete(vlanId);
+    return true;
+  }
+
+  isRemoteSpanVlan(vlanId: number): boolean {
+    return this.remoteSpanVlans.has(vlanId);
+  }
+
+  getRemoteSpanVlans(): number[] {
+    return [...this.remoteSpanVlans].sort((a, b) => a - b);
+  }
+
   getPrivateVlanRole(vlanId: number): PrivateVlanRole | undefined {
     return this.pvlanRoles.get(vlanId);
   }
@@ -3037,6 +3054,10 @@ export abstract class Switch extends Equipment {
   removeMirrorDestination(id: number): boolean {
     return this.portMirror.clearDestination(id);
   }
+  configureMirrorRemoteDestination(id: number, vlan: number): void { this.portMirror.setRemoteDestinationVlan(id, vlan); }
+  configureMirrorRemoteSource(id: number, vlan: number): void { this.portMirror.setRemoteSourceVlan(id, vlan); }
+  removeMirrorRemoteDestination(id: number): boolean { return this.portMirror.clearRemoteDestinationVlan(id); }
+  removeMirrorRemoteSource(id: number): boolean { return this.portMirror.clearRemoteSourceVlan(id); }
   removeMirrorSession(id: number): boolean {
     return this.portMirror.removeSession(id);
   }

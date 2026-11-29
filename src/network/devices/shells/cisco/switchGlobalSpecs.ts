@@ -33,6 +33,10 @@ const SENS: ArgumentSpec = {
   ],
 };
 
+const VLAN_RSPAN: ArgumentSpec = {
+  name: 'vlan', type: 'INT', range: [1, 4094], description: 'Remote SPAN VLAN',
+};
+
 const INTERVALLE: ArgumentSpec = {
   name: 'secondes', type: 'INT', range: UDLD_MESSAGE_TIME_RANGE,
   description: 'Interval between UDLD probe messages, in seconds',
@@ -73,7 +77,18 @@ export function switchGlobalSpecs(ctx: () => SwitchGlobalHost): CommandSpec[] {
       [args.session, verbe, 'interface', args.interface], true),
   });
 
+  const distant = (verbe: 'source' | 'destination', description: string): CommandSpec => ({
+    id: `monitor-session-${verbe}-remote`,
+    path: ['monitor', 'session', SESSION, verbe, 'remote', 'vlan', VLAN_RSPAN],
+    description,
+    modes: CONFIG, minPrivilege: 15,
+    run: (_s, args) => ctx().monitorSession([args.session, verbe, 'remote', 'vlan', args.vlan], false),
+    undo: (_s, args) => ctx().monitorSession([args.session, verbe, 'remote', 'vlan', args.vlan], true),
+  });
+
   return [
+    distant('source', 'Receive the mirrored traffic from a Remote SPAN VLAN'),
+    distant('destination', 'Send the mirrored traffic into a Remote SPAN VLAN'),
     mirroir('source', 'Mirror the traffic of an interface', [IFACE, SENS]),
     mirroir('destination', 'Send the mirrored traffic to an interface', [IFACE]),
     {
