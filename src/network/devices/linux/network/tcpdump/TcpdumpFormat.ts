@@ -29,6 +29,7 @@ import { isLispControlPort, lispText } from './TcpdumpLisp';
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { PGM_PROTOCOL, pgmText, type PgmContext } from './TcpdumpPgm';
 import { isPtpPort, ptpText } from './TcpdumpPtp';
+import { isRipngPort, ripngText } from './TcpdumpRipng';
 import { isSflowPort, sflowText } from './TcpdumpSflow';
 import { nshText } from './TcpdumpNsh';
 import { isOlsrPort, olsrText } from './TcpdumpOlsr';
@@ -535,6 +536,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isSflowPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${sflowText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isRipngPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${ripngText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isPtpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
