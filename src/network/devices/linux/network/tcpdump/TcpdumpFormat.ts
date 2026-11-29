@@ -384,7 +384,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT) {
       return `${base}${domainText(payload, length, { verbose: opt.verbose, overTcp: true, multicast: false })}`;
     }
-    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose) ?? '');
+    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address)) ?? '');
   }
   if (frame.l4 === 'udp') {
     if (!opt.quiet && (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT || frame.srcPort === MDNS_PORT || frame.dstPort === MDNS_PORT)) {
