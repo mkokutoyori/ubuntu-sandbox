@@ -993,9 +993,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       return false;
     });
     if (absent.length > 0) {
-      return err(rmanFailure([RMAN_ERRORS.RMAN_06053]
-        .concat(absent.map(l => rmanMessage(RMAN_ERRORS.RMAN_06025, l.thread, l.sequence, l.firstScn)))
-        .join('\n')));
+      return err(rmanFailure([
+        RMAN_ERRORS.RMAN_06053,
+        ...absent.map(l => rmanMessage(RMAN_ERRORS.RMAN_06025, l.thread, l.sequence, l.firstScn)),
+      ].join('\n')));
     }
     const arcPaths = logs.map(l => l.path);
     for (const log of logs) {
