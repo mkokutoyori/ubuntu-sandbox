@@ -271,7 +271,7 @@ import {
   NewWebsiteCmdlet, GetWebsiteCmdlet, StartWebsiteCmdlet, StopWebsiteCmdlet, RemoveWebsiteCmdlet,
   NewWebBindingCmdlet,
   NewWebAppPoolCmdlet, GetIISAppPoolCmdlet, RemoveWebAppPoolCmdlet, StartWebAppPoolCmdlet, StopWebAppPoolCmdlet,
-  RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet,
+  RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
 } from './WebAdminCmdlets';
 import { NewSelfSignedCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
 import {
@@ -824,6 +824,8 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new StopWebAppPoolCmdlet());
   registry.register(new RestartWebAppPoolCmdlet());
   registry.register(new GetWebGlobalModuleCmdlet());
+  registry.register(new SetWebConfigurationPropertyCmdlet());
+  registry.register(new GetWebConfigurationPropertyCmdlet());
 
   // ── DFS Namespaces + DFSR (PRD-Windows-Server-Advanced.md §5 P16) ──────────
   registry.register(new NewDfsnRootCmdlet());

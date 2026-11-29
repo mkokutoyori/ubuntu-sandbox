@@ -3248,6 +3248,12 @@ class WindowsIisAdapter implements IIisProvider {
   getAppPool(name: string): AppPoolInfo | null { return this.requireRole('Get-IISAppPool').getAppPool(name); }
   listAppPools(): AppPoolInfo[] { return this.requireRole('Get-IISAppPool').listAppPools(); }
   listGlobalModules(): WebModuleInfo[] { return this.requireRole('Get-WebGlobalModule').listGlobalModules(); }
+  setAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic', enabled: boolean): IisOpResult {
+    return this.requireRole('Set-WebConfigurationProperty').setAuthentication(siteName, path, scheme, enabled);
+  }
+  getAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic'): boolean | null {
+    return this.requireRole('Get-WebConfigurationProperty').getAuthentication(siteName, path, scheme);
+  }
 }
 
 // ── Exchange Server adapter (docs/PRD-Exchange.md §2.1 P1) ─────────────────

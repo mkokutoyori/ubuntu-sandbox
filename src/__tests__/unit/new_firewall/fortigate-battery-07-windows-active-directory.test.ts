@@ -352,7 +352,12 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
 
     it('328. Authentification Basic sur IIS : transmission intègre des identifiants Base64 depuis Linux curl', async () => {
       const { linuxPc, winDc } = await creerLaboHybride();
-      await pwsh(winDc)('Install-WindowsFeature -Name Web-Basic-Auth');
+      await pwsh(winDc)('Install-WindowsFeature -Name Web-Server,Web-Basic-Auth');
+      await pwsh(winDc)('net user Administrator P@ssw0rd!');
+      await pwsh(winDc)('New-Item -ItemType Directory -Path C:\\inetpub\\wwwroot\\secure -Force');
+      await pwsh(winDc)('Set-Content -Path C:\\inetpub\\wwwroot\\secure\\iisstart.htm -Value "secret"');
+      await pwsh(winDc)('Set-WebConfigurationProperty -Filter system.webServer/security/authentication/anonymousAuthentication -PSPath "IIS:\\Sites\\Default Web Site" -Location secure -Name enabled -Value $false');
+      await pwsh(winDc)('Set-WebConfigurationProperty -Filter system.webServer/security/authentication/basicAuthentication -PSPath "IIS:\\Sites\\Default Web Site" -Location secure -Name enabled -Value $true');
       const unauth = await linuxPc.executeCommand('curl -s -o /dev/null -w "%{http_code}" http://10.10.10.10/secure/');
       expect(unauth.trim()).toBe('401');
       const auth = await linuxPc.executeCommand('curl -u "Administrator:P@ssw0rd!" -s -o /dev/null -w "%{http_code}" http://10.10.10.10/secure/');

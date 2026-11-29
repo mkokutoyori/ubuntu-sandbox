@@ -360,6 +360,7 @@ export class WindowsServer extends WindowsPC {
     }
     if (!this.iisRoleInstance) {
       this.iisRoleInstance = new WindowsIisRole(this, this.getFileSystem(), this.getCertStore());
+      this.iisRoleInstance.verifyCredentials = (user, password) => this.resolveLocalOrDomainCredentials(user, password, 3, false).ok;
       this.reconcileListeners();
     }
     return this.iisRoleInstance;

@@ -655,6 +655,8 @@ export interface IIisProvider {
   listAppPools(): AppPoolInfo[];
   /** `Get-WebGlobalModule` — the static module registry already relevant to this role's own pipeline. */
   listGlobalModules(): WebModuleInfo[];
+  setAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic', enabled: boolean): IisOpResult;
+  getAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic'): boolean | null;
 }
 
 // ── Exchange Server (docs/PRD-Exchange.md §2.1 P1) ──────────────────────────
