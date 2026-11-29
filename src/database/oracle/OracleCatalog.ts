@@ -8,6 +8,7 @@
 
 
 import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
+import type { AuditManagement } from './security/audit/management/AuditManagement';
 import { UnifiedPolicyStore } from './security/audit/unified/UnifiedPolicyStore';
 import { PREDEFINED_POLICIES } from './security/audit/unified/PredefinedPolicies';
 import { decideClassicAudit } from './security/audit/classic/ClassicAuditPolicy';
@@ -196,6 +197,11 @@ export interface FgaPolicy {
   insert: boolean;
   update: boolean;
   delete: boolean;
+  columns?: string[];
+  columnOptions?: 'ANY_COLUMNS' | 'ALL_COLUMNS';
+  handlerSchema?: string | null;
+  handlerModule?: string | null;
+  auditTrail?: 'DB' | 'DB+EXTENDED' | 'XML' | 'XML+EXTENDED';
 }
 
 /** Fine-grained audit trail record */
@@ -207,8 +213,12 @@ export interface FgaAuditRecord {
   objectSchema: string;
   objectName: string;
   policyName: string;
-  sqlText: string;
+  sqlText: string | null;
   statementType: string;
+  trail?: 'DB' | 'XML';
+  scn?: number | null;
+  entryId?: number;
+  statementId?: number;
 }
 
 // ── *_VIEWS columns ──────────────────────────────────────────────────
@@ -620,9 +630,23 @@ export class OracleCatalog extends BaseCatalog {
   // ── Audit trail recording ──────────────────────────────────────
 
   /** Record an audit trail entry */
+  auditTrailMode(): { none: boolean; db: boolean; os: boolean; xml: boolean; extended: boolean } {
+    const raw = String(this.instance.getParameter('audit_trail') ?? 'DB').toUpperCase().replace(/\s+/g, '');
+    const none = raw === 'NONE' || raw === 'FALSE';
+    return {
+      none,
+      db: !none && (raw === 'DB' || raw === 'TRUE' || raw.startsWith('DB,')),
+      os: !none && raw === 'OS',
+      xml: !none && raw.startsWith('XML'),
+      extended: raw.endsWith(',EXTENDED'),
+    };
+  }
+
   private auditEntryCounters = new Map<number, number>();
 
   recordAudit(entry: Partial<AuditEntry> & Pick<AuditEntry, 'username' | 'actionName' | 'returncode'>): void {
+    const mode = this.auditTrailMode();
+    if (!mode.db) return;
     const sessionId = entry.sessionId ?? this.sessionId;
     const entryId = (this.auditEntryCounters.get(sessionId) ?? 0) + 1;
     this.auditEntryCounters.set(sessionId, entryId);
@@ -646,7 +670,7 @@ export class OracleCatalog extends BaseCatalog {
       objOwner: entry.objOwner ?? null,
       returncode: entry.returncode,
       privUsed: entry.privUsed ?? null,
-      sqlText: entry.sqlText ?? null,
+      sqlText: mode.extended ? (entry.sqlText ?? null) : null,
       statementType: entry.statementType ?? entry.actionName,
     });
     if (this.auditTrail.length > OracleCatalog.MAX_AUDIT_ENTRIES) {
@@ -711,6 +735,27 @@ export class OracleCatalog extends BaseCatalog {
       timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: privilege, sqlText: null,
       statementType: 'LOGOFF', policies: hits.join(', '),
     });
+  }
+
+  purgeAuditTrail(before: Date | null): number {
+    const kept = this.auditTrail.filter(e => before === null || e.timestamp.getTime() >= before.getTime());
+    const removed = this.auditTrail.length - kept.length;
+    this.auditTrail = kept;
+    return removed;
+  }
+
+  purgeFgaTrail(before: Date | null): number {
+    const kept = this.fgaTrail.filter(e => before === null || e.timestamp.getTime() >= before.getTime());
+    const removed = this.fgaTrail.length - kept.length;
+    this.fgaTrail = kept;
+    return removed;
+  }
+
+  purgeUnifiedTrail(before: Date | null): number {
+    const kept = this.unifiedAuditTrail.filter(e => before === null || e.timestamp.getTime() >= before.getTime());
+    const removed = this.unifiedAuditTrail.length - kept.length;
+    this.unifiedAuditTrail = kept;
+    return removed;
   }
 
   /** Read-only snapshot of the audit trail (most recent last). */
@@ -1100,6 +1145,8 @@ export class OracleCatalog extends BaseCatalog {
   getAllColumnComments(): ReadonlyMap<string, string> { return this.columnComments; }
 
   // ── Unified audit policies ───────────────────────────────────────
+
+  auditManagement: AuditManagement | null = null;
 
   readonly instanceConditionResults = new Map<string, boolean>();
 

@@ -29,6 +29,8 @@ import type {
   LockTableStatement, CreateFlashbackArchiveStatement, DropFlashbackArchiveStatement,
   PluggableDatabaseStatement, CreateTypeStatement, AlterSessionStatement,
 } from '../engine/parser/ASTNode';
+import { FgaManager } from './security/audit/fga/FgaManager';
+import { AuditManagement } from './security/audit/management/AuditManagement';
 import { OracleExecutor } from './OracleExecutor';
 import {
   LocalDbLinkSession, WireDbLinkSession, type DbLinkSession,
@@ -247,8 +249,41 @@ export class OracleDatabase implements SqlCommandHost {
       materializedViews: {
         refresh: (owner, name) => this.refreshMaterializedView(owner, name),
       },
+      audit: this.auditManagement,
+      fga: new FgaManager(this.catalog, this.storage),
+      evaluateTimestamp: expression => this.evaluateTimestamp(expression),
     };
   }
+
+  private evaluateTimestamp(expression: string): Date | null {
+    const result = this.executeSql(this.auditEvaluator('SYS'), `SELECT CAST((${expression}) AS TIMESTAMP) FROM DUAL`);
+    const cell = result.rows[0]?.[0];
+    if (cell instanceof Date) return cell;
+    const parsed = new Date(String(cell));
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  private auditFilePurger: ((extension: 'aud' | 'xml', before: Date | null) => number) | null = null;
+
+  setAuditFilePurger(purger: (extension: 'aud' | 'xml', before: Date | null) => number): void {
+    this.auditFilePurger = purger;
+  }
+
+  private readonly auditManagement = new AuditManagement({
+    now: () => hostNowDate(),
+    purge: (trail, before) => trail === 'AUD_STD' ? this.catalog.purgeAuditTrail(before)
+      : trail === 'FGA_STD' ? this.catalog.purgeFgaTrail(before) : this.catalog.purgeUnifiedTrail(before),
+    purgeFiles: (extension, before) => this.auditFilePurger?.(extension, before) ?? 0,
+    createJob: job => this.scheduler.createJob({
+      owner: 'SYS', jobName: job.name, jobType: 'PLSQL_BLOCK', enabled: job.enabled,
+      jobAction: `BEGIN DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(DBMS_AUDIT_MGMT.${AuditManagement.symbolOf(job.trail)}, ${job.useLastArchiveTimestamp ? 'TRUE' : 'FALSE'}); END;`,
+      repeatInterval: `FREQ=HOURLY;INTERVAL=${job.intervalHours}`,
+      comments: 'Audit trail purge job',
+    }),
+    dropJob: name => { this.scheduler.dropJob('SYS', name); },
+    setJobEnabled: (name, enabled) => { if (enabled) this.scheduler.enableJob('SYS', name); else this.scheduler.disableJob('SYS', name); },
+    setJobInterval: (name, hours) => { this.scheduler.setAttribute('SYS', name, 'repeat_interval', `FREQ=HOURLY;INTERVAL=${hours}`); },
+  });
 
   /**
    * Complete refresh of a materialized view, re-executing its defining
@@ -269,6 +304,12 @@ export class OracleDatabase implements SqlCommandHost {
     executor.setCommandHost(this);
     executor.setDatabaseRef(this);
     executor.refreshMaterializedView(o, name);
+  }
+
+  runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void {
+    const target = handlerModule.includes('.') || handlerSchema === '' ? handlerModule : `${handlerSchema}.${handlerModule}`;
+    const result = this.executeSql(executor as OracleExecutor, `BEGIN ${target}('${objectSchema}', '${objectName}', '${policyName}'); END;`);
+    if (!result.isQuery && result.message && /^\s*(ORA-|PLS-)\d/.test(result.message)) throw new Error(result.message);
   }
 
   private auditEvaluator(user: string): OracleExecutor {
@@ -480,6 +521,7 @@ export class OracleDatabase implements SqlCommandHost {
       }
     };
     this.scheduler = new SchedulerManager(this);
+    this.catalog.auditManagement = this.auditManagement;
     this.instance.attachScheduler(this.scheduler);
     // User-activity ledger lives on the instance (rebinds on setDeviceId);
     // the getter `userActivity` returns the current tracker on demand.
@@ -1627,16 +1669,16 @@ export class OracleDatabase implements SqlCommandHost {
       || upper.startsWith('DBMS_SCHEDULER.')
       || upper.startsWith('DBMS_CRYPTO.')
       || upper.startsWith('DBMS_MVIEW.')
+      || upper.startsWith('DBMS_AUDIT_MGMT.')
+      || upper.startsWith('DBMS_FGA.')
     ) {
       this.invokeBuiltinPackage(executor, call, noVars, output);
       return true;
     }
     if (upper.startsWith('DBMS_RLS.')) { this.executeDbmsRlsCall(executor, call); return true; }
-    if (upper.startsWith('DBMS_FGA.')) { this.executeDbmsFgaCall(executor, call); return true; }
     if (upper.startsWith('DBMS_MACADM.')) { this.executeDbmsMacadmCall(call); return true; }
     if (
-      upper.startsWith('DBMS_AUDIT_MGMT.')
-      || upper.startsWith('DBMS_METADATA.')
+      upper.startsWith('DBMS_METADATA.')
       || upper.startsWith('DBMS_LOB.')
       || upper.startsWith('DBMS_FLASHBACK.')
       || upper.startsWith('DBMS_SPACE.')
@@ -2499,38 +2541,6 @@ export class OracleDatabase implements SqlCommandHost {
       // DROP_GROUPED_POLICY signature: (object_schema, object_name, policy_group, policy_name)
       const policyName = upper.includes('GROUPED') ? positional[3] ?? '' : positional[2] ?? '';
       this.catalog.dropRlsPolicy(positional[0] ?? '', positional[1] ?? '', policyName);
-    }
-  }
-
-  private executeDbmsFgaCall(_executor: OracleExecutor, call: string): void {
-    const upper = call.toUpperCase();
-    const args = this.parseNamedArgs(call);
-    const get = (key: string): string => args[key] ?? '';
-    if (upper.includes('.ADD_POLICY')) {
-      const types = (get('STATEMENT_TYPES') || 'SELECT').toUpperCase();
-      this.catalog.addFgaPolicy({
-        objectSchema: get('OBJECT_SCHEMA').toUpperCase(),
-        objectName: get('OBJECT_NAME').toUpperCase(),
-        policyName: get('POLICY_NAME').toUpperCase(),
-        policyOwner: get('OBJECT_SCHEMA').toUpperCase(),
-        policyText: get('AUDIT_CONDITION') || '',
-        enabled: true,
-        select: types.includes('SELECT'),
-        insert: types.includes('INSERT'),
-        update: types.includes('UPDATE'),
-        delete: types.includes('DELETE'),
-      });
-    } else if (upper.includes('.ENABLE_POLICY') || upper.includes('.DISABLE_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      const enable = upper.includes('.ENABLE_POLICY');
-      const policies = this.catalog.getFgaPolicies();
-      const p = policies.find(x => x.objectSchema === (positional[0] ?? '').toUpperCase()
-                                && x.objectName === (positional[1] ?? '').toUpperCase()
-                                && x.policyName === (positional[2] ?? '').toUpperCase());
-      if (p) (p as { enabled: boolean }).enabled = enable;
-    } else if (upper.includes('.DROP_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      this.catalog.dropFgaPolicy(positional[0] ?? '', positional[1] ?? '', positional[2] ?? '');
     }
   }
 

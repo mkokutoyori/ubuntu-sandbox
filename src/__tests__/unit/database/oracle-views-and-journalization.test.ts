@@ -43,6 +43,7 @@ beforeEach(() => {
   const conn = db.connectAsSysdba();
   executor = conn.executor;
   sysSid = conn.sid;
+  db.instance.setParameter('audit_trail', 'DB,EXTENDED');
   for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT', 'SELECT TABLE']) exec(`AUDIT ${option}`);
 });
 
@@ -499,6 +500,7 @@ describe('Fine-grained auditing', () => {
 
   test('FGA appears in UNIFIED_AUDIT_TRAIL with AUDIT_TYPE=FineGrainedAudit', () => {
     exec('CREATE TABLE fga_uni (id NUMBER)');
+    exec('INSERT INTO fga_uni VALUES (1)');
     db.catalog.addFgaPolicy({
       objectSchema: 'SYS', objectName: 'FGA_UNI',
       policyOwner: 'SYS', policyName: 'FGA_UNI_POL',

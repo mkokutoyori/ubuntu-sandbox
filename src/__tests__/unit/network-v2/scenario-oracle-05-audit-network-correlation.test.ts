@@ -11,6 +11,7 @@ import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances, getOracleDatabase } from '@/terminal/commands/database';
+import { getRegisteredOracleDatabase } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 
 beforeEach(() => {
@@ -44,6 +45,7 @@ function admin(dbhost: LinuxServer) {
 
 function setupSensitiveTable(dbhost: LinuxServer) {
   const a = admin(dbhost);
+  getRegisteredOracleDatabase(dbhost.getId())!.instance.setParameter('audit_trail', 'DB,EXTENDED');
   a.subShell.processLine('CREATE USER finance IDENTIFIED BY finpass;');
   a.subShell.processLine('GRANT CREATE SESSION, CREATE TABLE, UNLIMITED TABLESPACE TO finance;');
   const owner = SqlPlusSubShell.create(dbhost, ['finance/finpass']);
