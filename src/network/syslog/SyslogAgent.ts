@@ -293,7 +293,7 @@ export class SyslogAgent {
       destinationPort: s.port,
       sourcePort: 49152 + ((s.count + 1) & 0x3fff),
       payload,
-      payloadBytes: new TextEncoder().encode(formatBsdSyslog(payload)).length,
+      payloadBytes: formatBsdSyslog(payload).length,
       ...(srcIp ? { source: srcIp } : {}),
     };
     if (this.host.sendUdpDatagram) {

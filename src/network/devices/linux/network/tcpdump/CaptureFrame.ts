@@ -58,7 +58,7 @@ import type { EigrpPacket } from '@/network/eigrp/packets';
 import type { OSPFPacket } from '@/network/ospf/types';
 import { isIPv4FragmentData } from '@/network/core/Ipv4Fragmentation';
 import { isUndecodedPayload } from '@/network/core/UndecodedPayload';
-import { internetChecksum } from '@/network/layers/transport/L4Checksum';
+import { internetChecksum, payloadBytes } from '@/network/layers/transport/L4Checksum';
 import { decodeEthernetBytes, decodeLinkControl } from '@/network/capture/wire/WireDecoder';
 import type { Dot1QTag, TaggedEthernetFrame } from '../../../Switch';
 import type { TcpSegment, TcpOption } from '@/network/tcp/types';
@@ -294,11 +294,11 @@ function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'rip') return ripWireBytes(payload as RIPPacket);
   if ((payload as { type?: string } | null)?.type === 'hsrp' && hsrpIsEncodable(payload as HsrpPacket)) return hsrpPayloadBytes(payload as HsrpPacket);
   if ((payload as { type?: string } | null)?.type === 'bfd') return bfdControlBytes(payload as BfdPacket);
-  if ((payload as { type?: string } | null)?.type === 'syslog') return Array.from(new TextEncoder().encode(formatBsdSyslog(payload as SyslogPacket)));
+  if ((payload as { type?: string } | null)?.type === 'syslog') return payloadBytes(formatBsdSyslog(payload as SyslogPacket));
   if ((payload as { type?: string } | null)?.type === 'radius') return Array.from(encodeRadiusPacket(payload as RadiusPacket));
   if (payload instanceof DHCPPacket) return Array.from(payload.serialize());
   if (payload instanceof DHCPv6Packet) return Array.from(encodeDhcpv6(payload));
-  if (typeof payload === 'string') return Array.from(new TextEncoder().encode(payload));
+  if (typeof payload === 'string') return payloadBytes(payload);
   if (payload instanceof Uint8Array) return Array.from(payload);
   if (Array.isArray(payload) && payload.every((b) => typeof b === 'number')) {
     return payload as number[];
