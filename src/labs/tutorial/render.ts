@@ -8,6 +8,7 @@ function promptOf(record: TutorialRecord): string {
   const host = step.device.toLowerCase();
   if (step.kind === 'sql') return 'SQL> ';
   if (step.kind === 'rman') return 'RMAN> ';
+  if (step.kind === 'powershell') return `PS C:\\Users\\${step.user ?? 'Administrator'}> `;
   return step.user === 'oracle' ? `[oracle@${host} ~]$ ` : `[root@${host} ~]# `;
 }
 
@@ -38,7 +39,7 @@ function shellLines(record: TutorialRecord, part: TutorialPart, prompt: string, 
 
 export function renderStep(record: TutorialRecord, variables: Readonly<Record<string, string>>): string {
   const prompt = promptOf(record);
-  if (record.step.kind === 'shell') {
+  if (record.step.kind === 'shell' || record.step.kind === 'powershell') {
     return ['```', ...record.parts.flatMap((part) => shellLines(record, part, prompt, variables)), '```'].join('\n');
   }
   const shownInput = record.step.input.split('\n').map((line) => `${prompt}${substitute(line, variables)}`);

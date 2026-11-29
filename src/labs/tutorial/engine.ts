@@ -1,12 +1,13 @@
 import type { Equipment } from '@/network';
 import { getDefaultScheduler } from '@/events/Scheduler';
+import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 
-export type StepKind = 'shell' | 'sql' | 'rman';
+export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell';
 
 export interface TutorialStep {
   readonly id: string;
   readonly device: string;
-  readonly user?: 'root' | 'oracle';
+  readonly user?: string;
   readonly kind: StepKind;
   readonly input: string;
   readonly expects: readonly RegExp[];
@@ -66,13 +67,27 @@ function shellCommands(input: string): string[] {
 
 function commandsOf(step: TutorialStep, variables: Readonly<Record<string, string>>): string[] {
   const input = step.input.replace(/\$([A-Z]+)/g, (whole, name: string) => variables[name] ?? whole);
+  if (step.kind === 'powershell') return input.split('\n').filter((line) => line.trim() !== '');
   if (step.kind === 'sql') return [`sqlplus -s / as sysdba <<'${HEREDOC}'\n${input}\n${HEREDOC}`];
   if (step.kind === 'rman') return [`rman target / <<'${HEREDOC}'\n${input}\n${HEREDOC}`];
   return shellCommands(input);
 }
 
+type PowerShellRunner = (line: string) => Promise<string>;
+
+function powershellOf(runners: Map<string, PowerShellRunner>, name: string, device: Equipment): PowerShellRunner {
+  let run = runners.get(name);
+  if (run === undefined) {
+    const shell = PowerShellSubShell.create(device as never).subShell;
+    run = async (line) => (await shell.processLine(line)).output.join('\n');
+    runners.set(name, run);
+  }
+  return run;
+}
+
 export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[]): Promise<TutorialRun> {
   const sessions = new Map<string, unknown>();
+  const powershells = new Map<string, PowerShellRunner>();
   const variables: Record<string, string> = {};
   const records: TutorialRecord[] = [];
   for (const step of steps) {
@@ -80,18 +95,24 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     if (device === undefined) throw new Error(`tutorial step ${step.id}: no device named ${step.device}`);
     const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void };
     if (step.advanceMs !== undefined && scheduler.advance !== undefined) scheduler.advance(step.advanceMs);
-    const user = step.user ?? 'root';
+    const user = step.user ?? (step.kind === 'powershell' ? 'Administrator' : 'root');
     const key = `${step.device}/${user}`;
-    if (device.openShellSession !== undefined && !sessions.has(key)) sessions.set(key, device.openShellSession({ user }));
     const commands = commandsOf(step, variables);
     const parts: TutorialPart[] = [];
-    for (const single of commands) {
-      parts.push({
-        command: single,
-        output: device.executeCommandInSession !== undefined
-          ? await device.executeCommandInSession(single, sessions.get(key))
-          : await device.executeCommand(single),
-      });
+    if (step.kind === 'powershell') {
+      (device as unknown as { setCurrentUser?(name: string): void }).setCurrentUser?.(user);
+      const run = powershellOf(powershells, step.device, devices.get(step.device) as Equipment);
+      for (const single of commands) parts.push({ command: single, output: await run(single) });
+    } else {
+      if (device.openShellSession !== undefined && !sessions.has(key)) sessions.set(key, device.openShellSession({ user }));
+      for (const single of commands) {
+        parts.push({
+          command: single,
+          output: device.executeCommandInSession !== undefined
+            ? await device.executeCommandInSession(single, sessions.get(key))
+            : await device.executeCommand(single),
+        });
+      }
     }
     const command = commands.join('\n');
     const output = parts.map((part) => part.output).filter((text) => text !== '').join('\n');
