@@ -24,6 +24,7 @@ import { ospf6Text } from './TcpdumpOspf6';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
 import { isGenevePort, geneveText } from './TcpdumpGeneve';
+import { isOlsrPort, olsrText } from './TcpdumpOlsr';
 import { isBabelPort, babelText } from './TcpdumpBabel';
 import { isVxlanPort, vxlanText } from './TcpdumpVxlan';
 import { greText } from './TcpdumpGre';
@@ -493,6 +494,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isGenevePort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${geneveText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, opt.linkLevel, (protocol, inner, innerLength) => innerEncapsulatedText(protocol, inner, innerLength, opt, state, `geneve-proto-0x${protocol.toString(16)}`))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isOlsrPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${olsrText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address), frame.l3 === 'ipv6')}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isAhcpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);

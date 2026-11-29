@@ -39,3 +39,24 @@ export function ipv6Text(bytes: readonly number[], at: number): string {
   }
   return new IPv6Address(hextets).toString().replace(/%.*$/, '');
 }
+
+export function fixedText(value: number, decimals: number): string {
+  const scale = 2 ** 24;
+  const scaled = value * scale;
+  if (!Number.isInteger(scaled) || value < 0) return value.toFixed(decimals);
+  const numerator = BigInt(scaled) * BigInt(10) ** BigInt(decimals);
+  const denominator = BigInt(scale);
+  let quotient = numerator / denominator;
+  const twice = (numerator % denominator) * BigInt(2);
+  if (twice > denominator || (twice === denominator && quotient % BigInt(2) === BigInt(1))) quotient += BigInt(1);
+  const digits = quotient.toString().padStart(decimals + 1, '0');
+  return decimals === 0 ? digits : `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
+}
+
+export function maskToPrefixLength(mask: number): number {
+  for (let prefix = 32; prefix >= 0; prefix--) {
+    const candidate = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+    if (candidate === mask) return prefix;
+  }
+  return -1;
+}

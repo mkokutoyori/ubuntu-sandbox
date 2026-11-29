@@ -40,6 +40,10 @@ def packets(path):
 
 def udp_payload(link, packet):
     offset = {1: 14, 9: 4, 101: 0, 113: 16}.get(link, 14)
+    if len(packet) < offset + 20:
+        return None
+    while link == 1 and packet[offset - 2:offset] == b'\x81\x00':
+        offset += 4
     version = packet[offset] >> 4
     if version == 6:
         if packet[offset + 6] != 17:
@@ -51,12 +55,16 @@ def udp_payload(link, packet):
         return None
     length = struct.unpack('>H', packet[udp + 4:udp + 6])[0]
     ports = struct.unpack('>HH', packet[udp:udp + 4])
-    return ports, packet[udp + 8:udp + length], length - 8
+    if version == 6:
+        carried = struct.unpack('>H', packet[offset + 4:offset + 6])[0]
+    else:
+        carried = struct.unpack('>H', packet[offset + 2:offset + 4])[0] - (udp - offset)
+    return ports, packet[udp + 8:udp + length], min(length, carried) - 8
 
 
 def records(path):
     lines = open(path, encoding='utf-8', errors='replace').read().split('\n')
-    starts = [i for i, line in enumerate(lines) if re.match(r'^\s+\d+\s+\d\d:\d\d:\d\d', line)]
+    starts = [i for i, line in enumerate(lines) if re.match(r'^\s+\d+\s+(\d\d:\d\d:\d\d|\[Error converting time\]|\[Invalid header)', line)]
     for index, start in enumerate(starts):
         stop = starts[index + 1] if index + 1 < len(starts) else len(lines)
         body = lines[start:stop]
