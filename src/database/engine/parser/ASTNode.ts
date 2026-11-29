@@ -1017,20 +1017,38 @@ export interface AdministerKeyManagementStatement extends ASTNode {
   withBackup?: boolean;
 }
 
-/**
- * `CREATE AUDIT POLICY <name> [ACTIONS …] [ON [schema.]obj] [ROLES …]`.
- * The unified-audit definition is registered in the catalog; rows
- * surface in `AUDIT_UNIFIED_POLICIES`.
- */
-export interface CreateAuditPolicyStatement extends ASTNode {
+export interface AuditPolicyClauses {
+  privileges: string[];
+  standardActions: string[];
+  objectActions: { action: string; objectSchema?: string; objectName: string }[];
+  componentActions: { component: string; action: string }[];
+  roles: string[];
+}
+
+export interface CreateAuditPolicyStatement extends ASTNode, AuditPolicyClauses {
   type: 'CreateAuditPolicyStatement';
   name: string;
-  /** ACTIONS list — verbs such as LOGON, LOGOFF, UPDATE, DELETE. */
-  actions: string[];
-  /** Optional ON [schema.]object qualifier scoping the actions. */
-  onObject?: AuditObjectTarget;
-  /** Optional ROLES list — roles whose member sessions trigger the policy. */
-  roles?: string[];
+  condition?: string;
+  evaluation?: 'STATEMENT' | 'SESSION' | 'INSTANCE';
+  onlyToplevel?: boolean;
+  container?: 'CURRENT' | 'ALL';
+}
+
+export interface AlterAuditPolicyStatement extends ASTNode {
+  type: 'AlterAuditPolicyStatement';
+  name: string;
+  add?: AuditPolicyClauses;
+  drop?: AuditPolicyClauses;
+  condition?: { text: string; evaluation: 'STATEMENT' | 'SESSION' | 'INSTANCE' | null } | 'DROP';
+  onlyToplevel?: boolean;
+}
+
+export interface AuditContextStatement extends ASTNode {
+  type: 'AuditContextStatement';
+  namespace: string;
+  attributes: string[];
+  byUser?: string;
+  disable?: boolean;
 }
 
 export interface DropAuditPolicyStatement extends ASTNode {
@@ -1038,16 +1056,13 @@ export interface DropAuditPolicyStatement extends ASTNode {
   name: string;
 }
 
-/**
- * `AUDIT POLICY <name> [BY user[, …]] [EXCEPT user[, …]]` — enables
- * a previously-created unified-audit policy for one or more users.
- */
 export interface AuditPolicyStatement extends ASTNode {
   type: 'AuditPolicyStatement';
   policyName: string;
   byUsers?: string[];
   exceptUsers?: string[];
-  /** `NOAUDIT POLICY` rather than `AUDIT POLICY`. */
+  byGrantedRoles?: string[];
+  whenever?: 'SUCCESSFUL' | 'NOT SUCCESSFUL';
   disable?: boolean;
 }
 
@@ -1229,7 +1244,7 @@ export type Statement =
   | CreateProfileStatement | AlterProfileStatement | AlterResourceCostStatement | DropProfileStatement
   // Audit
   | AuditStatement | NoauditStatement
-  | CreateAuditPolicyStatement | DropAuditPolicyStatement | AuditPolicyStatement
+  | CreateAuditPolicyStatement | AlterAuditPolicyStatement | AuditContextStatement | DropAuditPolicyStatement | AuditPolicyStatement
   | AdministerKeyManagementStatement
   | LockTableStatement
   | CreateFlashbackArchiveStatement | DropFlashbackArchiveStatement

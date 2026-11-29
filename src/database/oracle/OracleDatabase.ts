@@ -271,6 +271,23 @@ export class OracleDatabase implements SqlCommandHost {
     executor.refreshMaterializedView(o, name);
   }
 
+  private auditEvaluator(user: string): OracleExecutor {
+    const context: ExecutionContext = {
+      currentUser: user, currentSchema: user, autoCommit: false, serverOutput: false, feedback: false, timing: false,
+    };
+    const evaluator = new OracleExecutor(this.storage, this.catalog, this.instance, context);
+    evaluator.setCommandHost(this);
+    evaluator.setDatabaseRef(this);
+    return evaluator;
+  }
+
+  private logon(user: string, sid: number, returncode: number, osCtx: OsSecurityContext, privilege = 'CREATE SESSION', mandatory = false): void {
+    const evaluator = this.auditEvaluator(user);
+    this.catalog.recordLogon(user, sid, returncode, osCtx.osUser, osCtx.hostname, osCtx.terminal, privilege, {
+      conditionHolds: policy => evaluator.auditConditionHolds(policy), mandatory,
+    });
+  }
+
   killSession(sid: number, serial: number, immediate: boolean): boolean {
     const victim = this.securityEngine.sessions.getSessionBySerial(sid, serial);
     if (!victim) return false;
@@ -521,7 +538,7 @@ export class OracleDatabase implements SqlCommandHost {
         proxyGrant = this.catalog.getProxyUsers().find(
           r => r.client === upperUser && r.proxy === upperProxy);
         if (!proxyGrant) {
-          this.catalog.recordLogon(upperProxy, 0, 28150, osCtx.osUser, osCtx.hostname, osCtx.terminal);
+          this.logon(upperProxy, 0, 28150, osCtx);
           this.instance.logAlertEvent(`Failed proxy logon: ${upperProxy}[${upperUser}] ORA-28150`);
           throw new Error(`ORA-28150: proxy not authorized to connect as client`);
         }
@@ -533,7 +550,7 @@ export class OracleDatabase implements SqlCommandHost {
        * canonical Oracle marker for "no session was ever opened".
        */
       const failLogon = (code: number, message: string): never => {
-        this.catalog.recordLogon(upperUser, 0, code, osCtx.osUser, osCtx.hostname, osCtx.terminal);
+        this.logon(upperUser, 0, code, osCtx);
         this.instance.logAlertEvent(`Failed logon: user=${upperUser} ORA-${String(code).padStart(5, '0')}`);
         this.publishConnectionTrace({
           username: upperUser, sessionId: 0, serial: 0, osCtx,
@@ -598,10 +615,10 @@ export class OracleDatabase implements SqlCommandHost {
       const sessionResult = this.securityEngine.openSession(sessionId, upperUser, upperUser, osCtx, this.catalog, sid, serial);
       if (!sessionResult.ok) {
         this.connections.delete(sid);
-        this.catalog.recordLogon(upperUser, sid, 2391, osCtx.osUser, osCtx.hostname, osCtx.terminal);
+        this.logon(upperUser, sid, 2391, osCtx);
         throw new Error(sessionResult.error ?? 'ORA-02391: exceeded simultaneous SESSIONS_PER_USER limit');
       }
-      this.catalog.recordLogon(upperUser, sid, 0, osCtx.osUser, osCtx.hostname, osCtx.terminal);
+      this.logon(upperUser, sid, 0, osCtx);
       this.instance.logAlertEvent(`Logon: user=${upperUser} sid=${sid}`);
       this.publishConnectionTrace({
         username: upperUser, sessionId: sid, serial, osCtx,
@@ -649,8 +666,7 @@ export class OracleDatabase implements SqlCommandHost {
    * returning ORA-01031 — failures must be as observable as successes.
    */
   private rejectOsAuthentication(role: 'SYSDBA' | 'SYSOPER', osCtx: OsSecurityContext): never {
-    this.catalog.recordLogon('SYS', 0, 1031, osCtx.osUser, osCtx.hostname, osCtx.terminal, role);
-    this.catalog.recordMandatoryLogon('SYS', 0, 1031, osCtx.osUser, osCtx.hostname, osCtx.terminal, role);
+    this.logon('SYS', 0, 1031, osCtx, role, true);
     this.instance.logAlertEvent(
       `Failed ${role} logon: os_user=${osCtx.osUser} not in dba group (ORA-01031)`);
     this.publishConnectionTrace({
@@ -667,8 +683,7 @@ export class OracleDatabase implements SqlCommandHost {
    * privileged logon (SESSIONID 0).
    */
   private rejectPasswordFileAuth(role: 'SYSDBA' | 'SYSOPER', osCtx: OsSecurityContext, user: string): never {
-    this.catalog.recordLogon(user, 0, 1017, osCtx.osUser, osCtx.hostname, osCtx.terminal, role);
-    this.catalog.recordMandatoryLogon(user, 0, 1017, osCtx.osUser, osCtx.hostname, osCtx.terminal, role);
+    this.logon(user, 0, 1017, osCtx, role, true);
     this.instance.logAlertEvent(
       `Failed ${role} logon: user=${user} password-file authentication failed (ORA-01017)`);
     this.publishConnectionTrace({
@@ -732,8 +747,7 @@ export class OracleDatabase implements SqlCommandHost {
       const sessionId = String(sid);
       this.securityEngine.openSession(sessionId, 'SYS', 'SYS', { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' }, this.catalog, sid, serial);
       // Record audit + alert log — SYSDBA logons are first-class events.
-      this.catalog.recordLogon('SYS', sid, 0, osCtx.osUser, osCtx.hostname, osCtx.terminal, 'SYSDBA');
-      this.catalog.recordMandatoryLogon('SYS', sid, 0, osCtx.osUser, osCtx.hostname, osCtx.terminal, 'SYSDBA');
+      this.logon('SYS', sid, 0, osCtx, 'SYSDBA', true);
       this.instance.logAlertEvent(`Logon: user=SYS sid=${sid} as SYSDBA`);
       this.publishConnectionTrace({
         username: 'SYS', sessionId: sid, serial, osCtx,
@@ -830,7 +844,12 @@ export class OracleDatabase implements SqlCommandHost {
       const conn = this.connections.get(sid);
       if (conn) {
         conn.executor?.commitOnLogoff();
-        this.catalog.recordLogoff(conn.username, sid);
+        const privileged = conn.role === 'SYSDBA' || conn.role === 'SYSOPER';
+        const evaluator = this.auditEvaluator(conn.username);
+        this.catalog.recordLogoff(conn.username, sid, conn.osCtx?.osUser, conn.osCtx?.hostname, conn.osCtx?.terminal,
+          privileged ? conn.role : 'CREATE SESSION', {
+            conditionHolds: policy => evaluator.auditConditionHolds(policy), mandatory: privileged,
+          });
         const role = conn.role ?? 'NORMAL';
         this.instance.logAlertEvent(
           `Logoff: user=${conn.username} sid=${sid}${role === 'NORMAL' ? '' : ` as ${role}`}`);
@@ -1329,7 +1348,7 @@ export class OracleDatabase implements SqlCommandHost {
     const buf = { pending: '' };
     const host: PlsqlHost = {
       runSql: (s: string) => {
-        const r = this.executeSql(executor, s);
+        const r = executor.runRecursive(() => this.executeSql(executor, s));
         if (!r.isQuery && r.message && /^\s*(ORA-|PLS-|SP2-)\d/.test(r.message)) {
           throw new Error(r.message);
         }

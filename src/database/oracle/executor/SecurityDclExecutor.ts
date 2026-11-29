@@ -18,7 +18,8 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
   GrantStatement, RevokeStatement, AuditStatement, NoauditStatement,
-  CreateAuditPolicyStatement, DropAuditPolicyStatement, AuditPolicyStatement,
+  CreateAuditPolicyStatement, AlterAuditPolicyStatement, AuditContextStatement, AuditPolicyClauses,
+  DropAuditPolicyStatement, AuditPolicyStatement,
   AdministerKeyManagementStatement, CommentStatement,
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -28,6 +29,8 @@ import type { OracleCatalog } from '../OracleCatalog';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_SYSTEM_PRIVILEGES, isAdministrativePrivilege } from '../security/systemPrivileges';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { UnifiedPolicyStore, type PolicyAlteration } from '../security/audit/unified/UnifiedPolicyStore';
+import type { EnablementKind } from '../security/audit/unified/UnifiedAuditPolicy';
 import { classifyAuditOption, objectActionsFor } from '../security/audit/classic/AuditOptionCatalog';
 import type { ObjectAuditMode, StatementAuditOption } from '../security/audit/classic/ClassicAuditPolicy';
 
@@ -386,34 +389,64 @@ export class SecurityDclExecutor {
 
   // ── Unified audit policies ───────────────────────────────────────
 
+  private get unifiedPolicies(): UnifiedPolicyStore { return this.catalog.unifiedPolicies; }
+
+  private policyClauses(clauses: AuditPolicyClauses | undefined): PolicyAlteration['add'] {
+    return clauses ? { ...clauses } : undefined;
+  }
+
   executeCreateAuditPolicy(stmt: CreateAuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    this.catalog.createUnifiedAuditPolicy({
-      name: stmt.name,
-      actions: stmt.actions,
-      objectSchema: stmt.onObject?.schema,
-      objectName: stmt.onObject?.name,
-      roles: stmt.roles,
+    const hasOption = stmt.privileges.length + stmt.standardActions.length + stmt.objectActions.length
+      + stmt.componentActions.length + stmt.roles.length > 0;
+    if (!hasOption) throw this.auditFailure(ORACLE_ERRORS.ORA_46356);
+    this.unifiedPolicies.create({
+      name: stmt.name, privileges: stmt.privileges, standardActions: stmt.standardActions,
+      objectActions: stmt.objectActions, componentActions: stmt.componentActions, roles: stmt.roles,
+      condition: stmt.condition, evaluation: stmt.evaluation ?? null, onlyToplevel: stmt.onlyToplevel, container: stmt.container,
     });
     return emptyResult('Audit policy created.');
   }
 
+  executeAlterAuditPolicy(stmt: AlterAuditPolicyStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+    this.unifiedPolicies.alter(stmt.name, {
+      add: this.policyClauses(stmt.add), drop: this.policyClauses(stmt.drop),
+      condition: stmt.condition, onlyToplevel: stmt.onlyToplevel,
+    });
+    return emptyResult('Audit policy altered.');
+  }
+
   executeDropAuditPolicy(stmt: DropAuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    if (!this.catalog.dropUnifiedAuditPolicy(stmt.name)) {
-      throw new OracleError(46365, `audit policy ${stmt.name} does not exist`);
-    }
+    this.unifiedPolicies.drop(stmt.name);
     return emptyResult('Audit policy dropped.');
   }
 
   executeAuditPolicy(stmt: AuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+    const outcome = {
+      success: stmt.whenever !== 'NOT SUCCESSFUL',
+      failure: stmt.whenever !== 'SUCCESSFUL',
+    };
+    const roles = stmt.byGrantedRoles;
+    const kind: EnablementKind = stmt.exceptUsers ? 'EXCEPT USER' : roles ? 'BY GRANTED ROLE' : stmt.byUsers ? 'BY USER' : 'ALL USERS';
+    const entities = stmt.exceptUsers ?? roles ?? stmt.byUsers ?? [];
     if (stmt.disable) {
-      this.catalog.disableUnifiedAuditPolicy(stmt.policyName, stmt.byUsers);
+      if (stmt.exceptUsers) this.unifiedPolicies.disableExcept(stmt.policyName);
+      this.unifiedPolicies.disable(stmt.policyName, stmt.byUsers || roles ? kind : null, entities);
       return emptyResult('Noaudit succeeded.');
     }
-    this.catalog.enableUnifiedAuditPolicy(stmt.policyName, stmt.byUsers, stmt.exceptUsers);
+    this.unifiedPolicies.enable(stmt.policyName, kind, entities, outcome);
     return emptyResult('Audit succeeded.');
+  }
+
+  executeAuditContext(stmt: AuditContextStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+    if (stmt.byUser && !this.catalog.userExists(stmt.byUser)) throw this.auditFailure(ORACLE_ERRORS.ORA_01918, stmt.byUser);
+    if (stmt.disable) this.unifiedPolicies.noaudit(stmt.namespace, stmt.attributes, stmt.byUser ?? null);
+    else this.unifiedPolicies.audit(stmt.namespace, stmt.attributes, stmt.byUser ?? null);
+    return emptyResult(stmt.disable ? 'Noaudit succeeded.' : 'Audit succeeded.');
   }
 
   // ── ADMINISTER KEY MANAGEMENT (TDE) ──────────────────────────────

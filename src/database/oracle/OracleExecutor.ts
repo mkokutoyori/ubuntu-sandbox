@@ -6,6 +6,9 @@
 
 
 import type { AuditEntry } from './OracleCatalog';
+import { OracleLexer } from './OracleLexer';
+import { OracleParser } from './OracleParser';
+import type { UnifiedAuditEvent, UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
 import { decideClassicAudit, type ClassicAuditSource } from './security/audit/classic/ClassicAuditPolicy';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
@@ -86,7 +89,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateDirectoryStatement', 'DropDirectoryStatement',
   'CreateTypeStatement', 'AlterCompileStatement',
   'CreateFlashbackArchiveStatement', 'DropFlashbackArchiveStatement',
-  'CreateAuditPolicyStatement', 'DropAuditPolicyStatement', 'AuditPolicyStatement',
+  'CreateAuditPolicyStatement', 'AlterAuditPolicyStatement', 'AuditContextStatement', 'DropAuditPolicyStatement', 'AuditPolicyStatement',
   'AuditStatement', 'NoauditStatement',
   'CommentStatement', 'AnalyzeStatement',
   'FlashbackStatement', 'PurgeStatement',
@@ -507,6 +510,7 @@ export class OracleExecutor extends BaseExecutor {
     this.emitSqlParsed(statement);
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
+    this.executionDepth += 1;
     let activeMs = 0;
     return through<ResultSet>(
       (run) => {
@@ -517,6 +521,7 @@ export class OracleExecutor extends BaseExecutor {
           const code = e instanceof OracleError ? parseInt(e.code.replace('ORA-', ''), 10) : 600;
           const message = e instanceof Error ? e.message : String(e);
           this.recordAuditForStatement(statement, code);
+          this.executionDepth -= 1;
           this.emitError(code, message);
           throw e;
         } finally {
@@ -527,6 +532,7 @@ export class OracleExecutor extends BaseExecutor {
       (result) => {
         this.emitSqlExecuted(statement, result, activeMs);
         this.recordAuditForStatement(statement, 0);
+        this.executionDepth -= 1;
         this.emitForStatement(statement, result);
         return result;
       },
@@ -642,12 +648,19 @@ export class OracleExecutor extends BaseExecutor {
     action: string | undefined,
     objInfo: { owner?: string; name?: string },
     returncode: number,
+    privilegesUsed: readonly string[],
   ): void {
     if (!action) return;
     const catalog = this.catalog as OracleCatalog;
     const username = this.context.currentSchema;
-    const policies = catalog.matchingUnifiedAuditPolicies(
-      username, action, objInfo.owner, objInfo.name);
+    const grantedRoles = catalog.getSecurityEngine()?.privileges.getGrantedRoles(username) ?? [];
+    const event: UnifiedAuditEvent = {
+      user: username, action, returncode, privilegesUsed,
+      objectOwner: objInfo.owner ?? null, objectName: objInfo.name ?? null,
+      objectType: objInfo.owner && objInfo.name ? catalog.resolveObjectType(objInfo.owner, objInfo.name) : null,
+      component: 'Standard', topLevel: this.executionDepth + this.recursiveDepth <= 1, grantedRoles,
+    };
+    const policies = catalog.unifiedPolicies.matching(event, policy => this.auditConditionHolds(policy));
     if (policies.length === 0) return;
 
     const fullSqlText = this._lastSqlText || '';
@@ -660,7 +673,7 @@ export class OracleExecutor extends BaseExecutor {
       objName: objInfo.name ?? null,
       objOwner: objInfo.owner ?? null,
       returncode,
-      privUsed: null,
+      privUsed: privilegesUsed.join(',') || null,
       sqlText: fullSqlText.length > 2000 ? fullSqlText.slice(0, 2000) : fullSqlText,
       statementType: action,
       osUsername: session?.osUser ?? 'oracle',
@@ -669,6 +682,40 @@ export class OracleExecutor extends BaseExecutor {
       timestamp: hostNowDate(),
       policies: policies.join(', '),
     });
+  }
+
+  private executionDepth = 0;
+
+  private recursiveDepth = 0;
+
+  runRecursive<T>(run: () => T): T {
+    this.recursiveDepth += 1;
+    try { return run(); } finally { this.recursiveDepth -= 1; }
+  }
+
+  private readonly sessionConditionResults = new Map<string, boolean>();
+
+  auditConditionHolds(policy: UnifiedAuditPolicy): boolean {
+    if (policy.condition === null) return true;
+    const catalog = this.catalog as OracleCatalog;
+    const scope = policy.evaluation ?? 'STATEMENT';
+    const cache = scope === 'SESSION' ? this.sessionConditionResults : scope === 'INSTANCE' ? catalog.instanceConditionResults : null;
+    const key = `${policy.name}|${policy.condition}`;
+    const known = cache?.get(key);
+    if (known !== undefined) return known;
+    const holds = this.evaluateAuditCondition(policy.condition);
+    cache?.set(key, holds);
+    return holds;
+  }
+
+  private evaluateAuditCondition(condition: string): boolean {
+    try {
+      const tokens = new OracleLexer().tokenize(`SELECT 1 FROM DUAL WHERE ${condition}`);
+      const parsed = new OracleParser().parse(tokens) as SelectStatement;
+      return parsed.where !== undefined && this.evaluateCondition3VL(parsed.where, [], []) === true;
+    } catch {
+      return false;
+    }
   }
 
   private recordAuditForStatement(statement: Statement, returncode: number): void {
@@ -705,7 +752,7 @@ export class OracleExecutor extends BaseExecutor {
     const audited = decision.audited;
 
     this.recordUnifiedAuditForStatement(
-      actionName ?? dmlAction, objInfo, returncode);
+      actionName ?? dmlAction, objInfo, returncode, privilegesUsed);
 
     if (effectiveAction === null || (!audited && dmlAction !== undefined)) {
       if (dmlAction) this.recordFgaForDml(statement, dmlAction as 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE');
@@ -1123,6 +1170,8 @@ export class OracleExecutor extends BaseExecutor {
       case 'CreateAuditPolicyStatement': return this.securityDcl.executeCreateAuditPolicy(statement);
       case 'DropAuditPolicyStatement': return this.securityDcl.executeDropAuditPolicy(statement);
       case 'AuditPolicyStatement': return this.securityDcl.executeAuditPolicy(statement);
+      case 'AlterAuditPolicyStatement': return this.securityDcl.executeAlterAuditPolicy(statement);
+      case 'AuditContextStatement': return this.securityDcl.executeAuditContext(statement);
       case 'AdministerKeyManagementStatement': return this.securityDcl.executeAdministerKeyManagement(statement);
       case 'LockTableStatement': return this.requireCommandHost().execLockTable(statement, this.context);
       case 'CreateFlashbackArchiveStatement': return this.requireCommandHost().execCreateFlashbackArchive(statement, this.context);

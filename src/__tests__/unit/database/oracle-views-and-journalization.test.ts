@@ -404,6 +404,10 @@ describe('DBA_AUDIT_STATEMENT', () => {
 describe('UNIFIED_AUDIT_TRAIL', () => {
   test('contains the full mix of audit events', () => {
     exec('CREATE USER uaud IDENTIFIED BY pwd');
+    db.connectAsSysdba();
+    exec('CREATE AUDIT POLICY mix_pol ACTIONS CREATE USER');
+    exec('AUDIT POLICY mix_pol');
+    exec('CREATE USER uaud2 IDENTIFIED BY pwd');
     const result = exec("SELECT DBUSERNAME, ACTION_NAME FROM UNIFIED_AUDIT_TRAIL");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows.some(r => r[1] === 'LOGON')).toBe(true);

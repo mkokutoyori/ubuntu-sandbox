@@ -950,6 +950,7 @@ describe('15. Audit configuration', () => {
     { sql: 'AUDIT POLICY ddl_audit EXCEPT carol;',                               want: /Audit succeeded\./i },
     { sql: 'AUDIT POLICY all_role_grants;',                                      want: /Audit succeeded\./i },
     { sql: 'NOAUDIT POLICY login_audit;',                                        want: /Noaudit succeeded\./i },
+    { sql: 'NOAUDIT POLICY all_role_grants;',                                    want: /Noaudit succeeded\./i },
     { sql: 'DROP AUDIT POLICY all_role_grants;',                                 want: /Audit policy dropped\./i },
     // Verification — committed rows, not "no error".
     { sql: "SELECT COUNT(*) FROM dba_stmt_audit_opts WHERE audit_option = 'CREATE SESSION';",            want: /^\s*[1-9]\d*\s*$/m },
