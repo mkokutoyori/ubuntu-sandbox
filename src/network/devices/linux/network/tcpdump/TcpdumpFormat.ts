@@ -28,6 +28,7 @@ import { RADIUS_PORTS, radiusText } from './TcpdumpRadius';
 import { isSnmpPort, snmpText } from './TcpdumpSnmp';
 import { isSyslogPort, syslogText } from './TcpdumpSyslog';
 import { isTftpPort, tftpText } from './TcpdumpTftp';
+import { NfsXidMap, isNfsPort, nfsTcpText } from './TcpdumpNfs';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
 import { icmp6Text } from './TcpdumpIcmp6';
@@ -60,6 +61,7 @@ export class TcpdumpRenderState {
   first: CaptureFrame | null = null;
   count = 0;
   readonly conversations = new Map<string, { seq: number; ack: number }>();
+  readonly nfsXids = new NfsXidMap();
 
   constructor(
     readonly names: AddressNames | null = null,
@@ -391,6 +393,13 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (flags?.rst && opt.verbose > 0) return `${base}${resetDataText(payload, length)}`;
     if (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT) {
       return `${base}${domainText(payload, length, { verbose: opt.verbose, overTcp: true, multicast: false })}`;
+    }
+    if (isNfsPort(frame.srcPort ?? 0, frame.dstPort ?? 0)) {
+      const nfs = nfsTcpText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, {
+        verbose: opt.verbose, quiet: opt.quiet, undecodedHandles: opt.undecodedNfs,
+        ipVersion: frame.l3 === 'ipv6' ? 6 : 4, source: frame.srcIp ?? '', destination: frame.dstIp ?? '', xids: state.nfsXids,
+      });
+      if (nfs !== null) return base + nfs;
     }
     return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address)) ?? '');
   }

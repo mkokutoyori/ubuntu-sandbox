@@ -8,6 +8,7 @@ export interface TcpdumpOptions {
   count: number | null;
   snaplen: number;
   numeric: boolean;
+  undecodedNfs: boolean;
   tsMode: TimestampMode;
   linkLevel: boolean;
   verbose: number;
@@ -96,6 +97,7 @@ function defaults(): TcpdumpOptions {
     count: null,
     snaplen: MAXIMUM_SNAPLEN,
     numeric: false,
+    undecodedNfs: false,
     tsMode: 'time',
     linkLevel: false,
     verbose: 0,
@@ -224,7 +226,8 @@ function applyFlag(state: ParseState, ch: string): Invocation | null {
     case 'I': opt.monitorMode = true; return null;
     case 'd': return missingBrick('-d', 'BPF code generator to dump');
     case 'J': return missingBrick('-J', 'time stamp type other than the host clock');
-    case 'a': case 'b': case 'H': case 'l': case 'O': case 'u': case 'U': case 'Y':
+    case 'u': opt.undecodedNfs = true; return null;
+    case 'a': case 'b': case 'H': case 'l': case 'O': case 'U': case 'Y':
       return null;
     default:
       return usageError(`tcpdump: invalid option -- '${ch}'`);
