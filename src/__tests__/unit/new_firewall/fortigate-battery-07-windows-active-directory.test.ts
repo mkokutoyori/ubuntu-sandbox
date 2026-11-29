@@ -329,8 +329,9 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('325. Nginx en Reverse Proxy Linux qui relaie les requêtes entrantes vers l\'IIS Windows en DMZ', async () => {
       const { linuxPc, linuxSrv, winDc } = await creerLaboHybride();
       await pwsh(winDc)('Install-WindowsFeature -Name Web-Server');
-      await taper(linuxSrv as unknown as Cli, ['systemctl start nginx-proxy-to-iis']);
-      const proxyRes = await linuxPc.executeCommand('curl -s http://10.10.10.20/iis');
+      await linuxSrv.executeCommand("printf 'server {\\n  listen 80 default_server;\\n  location /iis/ { proxy_pass http://10.10.10.10/; }\\n}\\n' > /etc/nginx/sites-enabled/default");
+      await taper(linuxSrv as unknown as Cli, ['systemctl start nginx']);
+      const proxyRes = await linuxPc.executeCommand('curl -s http://10.10.10.20/iis/');
       expect(proxyRes).toMatch(/iisstart|IIS/i);
     });
 
@@ -343,6 +344,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
 
     it('327. Recyclage d\'Application Pool IIS : le client gère la reconnexion TCP sans blocage réseau', async () => {
       const { winPc, winDc } = await creerLaboHybride();
+      await pwsh(winDc)('Install-WindowsFeature -Name Web-Server');
       await pwsh(winDc)('Restart-WebAppPool "DefaultAppPool"');
       const res = await pwsh(winPc)('(Invoke-WebRequest -Uri "http://10.10.10.10/").StatusCode');
       expect(res).toBe('200');
@@ -392,7 +394,8 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     });
 
     it('333. Ségrégation de flux : la passerelle coupe Oracle 1521 sans couper le trafic Web IIS', async () => {
-      const { winPc, fw, linuxSrv } = await creerLaboHybride();
+      const { winPc, fw, winDc, linuxSrv } = await creerLaboHybride();
+      await pwsh(winDc)('Install-WindowsFeature -Name Web-Server');
       await taper(linuxSrv as unknown as Cli, ['systemctl start oracle-ohasd']);
       await taper(fw, [
         'config firewall policy', 'edit 1',
@@ -537,6 +540,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('348. SNMP Windows Server : Linux Server interroge l\'OID sysName via snmpget (UDP 161)', async () => {
       const { linuxSrv, winDc } = await creerLaboHybride();
       await pwsh(winDc)('Install-WindowsFeature -Name SNMP-Service');
+      await cmd(winDc, 'reg add "HKLM\\SYSTEM\\CurrentControlSet\\Services\\SNMP\\Parameters\\ValidCommunities" /v public /t REG_DWORD /d 4 /f');
       const snmp = await linuxSrv.executeCommand('snmpget -v2c -c public 10.10.10.10 1.3.6.1.2.1.1.5.0');
       expect(snmp).toMatch(/DC01/i);
     });

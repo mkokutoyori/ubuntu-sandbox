@@ -32,6 +32,7 @@ import { DNS_ANALYTICAL_LOG, DNS_SERVER_EVENT_SOURCE } from './windows/server/dn
 import { WindowsDhcpServerRole } from './windows/server/dhcp/WindowsDhcpServerRole';
 import { WindowsNpsRole } from './windows/server/nps/WindowsNpsRole';
 import { WindowsIisRole } from './windows/server/iis/WindowsIisRole';
+import { WindowsSnmpService, windowsSnmpHost } from './windows/server/snmp/WindowsSnmpService';
 import { WindowsAdcsRole } from './windows/server/adcs/CaRole';
 import { DfsNamespaceRegistry } from './windows/server/dfs/DfsNamespace';
 import { WindowsDfsrRole } from './windows/server/dfs/DfsReplicationGroup';
@@ -113,6 +114,7 @@ export class WindowsServer extends WindowsPC {
   private dhcpServerRoleInstance: WindowsDhcpServerRole | null = null;
   private npsRoleInstance: WindowsNpsRole | null = null;
   private iisRoleInstance: WindowsIisRole | null = null;
+  private snmpServiceInstance: WindowsSnmpService | null = null;
   private adcsRoleInstance: WindowsAdcsRole | null = null;
   private dfsNamespaceRoleInstance: DfsNamespaceRegistry | null = null;
   private dfsrRoleInstance: WindowsDfsrRole | null = null;
@@ -158,6 +160,11 @@ export class WindowsServer extends WindowsPC {
       owner: { image: 'System' },
       active: () => this.roleManager.isInstalled('Web-Server') && services.isStarted('W3SVC'),
       endpoint: { open: (identity) => this.getIisRole()?.start(identity), close: () => this.iisRoleInstance?.stop() },
+    });
+    this.declareEndpoint({
+      owner: { service: 'SNMP' },
+      active: () => this.roleManager.isInstalled('SNMP-Service') && services.isStarted('SNMP'),
+      endpoint: { open: (identity) => this.getSnmpService()?.start(identity), close: () => this.snmpServiceInstance?.stop() },
     });
     this.declareEndpoint({
       owner: { image: 'System' },
@@ -356,6 +363,35 @@ export class WindowsServer extends WindowsPC {
       this.reconcileListeners();
     }
     return this.iisRoleInstance;
+  }
+
+  getSnmpService(): WindowsSnmpService | null {
+    if (!this.roleManager.isInstalled('SNMP-Service')) {
+      if (this.snmpServiceInstance) { this.snmpServiceInstance.stop(); this.snmpServiceInstance = null; }
+      return null;
+    }
+    if (!this.snmpServiceInstance) {
+      this.snmpServiceInstance = new WindowsSnmpService({
+        registry: () => this.registry,
+        host: () => windowsSnmpHost({
+          id: this.id,
+          name: this.name,
+          getHostname: () => this.getHostname(),
+          getPort: (name) => this.getPort(name),
+          getPorts: () => Array.from(this.getPorts().values()),
+          sendFrame: (portName, frame) => { this.sendFrame(portName, frame); },
+          sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+          ipCounters: () => ({ inReceives: this.getProtocolCounters().ipInReceives, outRequests: this.getProtocolCounters().ipOutRequests }),
+        }, () => Number(this.registry.getItemPropertyValues('HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion')?.CurrentBuildNumber ?? 0)),
+        bus: () => this.getBus(),
+        scheduler: () => this.getScheduler(),
+        resolveHost: () => null,
+        udpBind: (port, listener, processName, owner) => this.udpBind(port, listener, processName, owner),
+        udpClose: (port) => this.udpClose(port),
+      });
+      this.reconcileListeners();
+    }
+    return this.snmpServiceInstance;
   }
 
   /**
