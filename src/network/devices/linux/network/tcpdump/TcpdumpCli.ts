@@ -9,6 +9,7 @@ export interface TcpdumpOptions {
   snaplen: number;
   numeric: boolean;
   undecodedNfs: boolean;
+  packetType: string | null;
   tsMode: TimestampMode;
   linkLevel: boolean;
   verbose: number;
@@ -98,6 +99,7 @@ function defaults(): TcpdumpOptions {
     snaplen: MAXIMUM_SNAPLEN,
     numeric: false,
     undecodedNfs: false,
+    packetType: null,
     tsMode: 'time',
     linkLevel: false,
     verbose: 0,
@@ -173,6 +175,8 @@ const PACKET_TYPES = new Set([
   'vat', 'wb', 'rpc', 'rtp', 'rtcp', 'snmp', 'cnfp', 'tftp', 'aodv', 'carp', 'radius',
   'zmtp1', 'vxlan', 'pgm', 'pgm_zmtp1', 'lmp', 'resp', 'ptp', 'someip', 'domain',
 ]);
+
+const FORCED_UDP_TYPES = new Set(['vxlan', 'snmp', 'tftp', 'radius', 'domain', 'cnfp']);
 
 const TIME_STAMP_TYPES = new Set([
   'host', 'host_lowprec', 'host_hiprec', 'adapter', 'adapter_unsynced', 'host_hiprec_unsynced',
@@ -303,6 +307,10 @@ function applyArgument(state: ParseState, ch: string, value: string): Invocation
     case 'T':
       if (!PACKET_TYPES.has(value.toLowerCase())) {
         return { kind: 'error', message: `tcpdump: unknown packet type \`${value}'` };
+      }
+      if (FORCED_UDP_TYPES.has(value.toLowerCase())) {
+        opt.packetType = value.toLowerCase();
+        return null;
       }
       return missingBrick(`-T ${value}`, `${value.toLowerCase()} printer`);
     case 'j':

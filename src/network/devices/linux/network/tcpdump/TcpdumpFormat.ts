@@ -24,6 +24,7 @@ import { ospf6Text } from './TcpdumpOspf6';
 import { espText } from './TcpdumpEsp';
 import { isVxlanPort, vxlanText } from './TcpdumpVxlan';
 import { greText } from './TcpdumpGre';
+import { cnfpText } from './TcpdumpCnfp';
 import { icmpExtensionText } from './TcpdumpIcmpExt';
 import { isLsppingPort, lsppingText } from './TcpdumpLspping';
 import { eigrpText } from './TcpdumpEigrp';
@@ -332,6 +333,18 @@ const HSRP_PORT = 1985;
 const MDNS_PORT = 5353;
 const UDP_HEADER_BYTES = 8;
 
+function forcedUdpText(type: string, payload: number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const name = (address: string): string => state.host(address);
+  switch (type) {
+    case 'vxlan': return vxlanText(payload, length, (inner, innerLength) => innerEthernetText(inner, innerLength, opt, state));
+    case 'snmp': return snmpText(payload, length, opt.verbose, opt.numeric);
+    case 'tftp': return tftpText(payload, length);
+    case 'radius': return radiusText(payload, length, opt.verbose, name);
+    case 'cnfp': return cnfpText(payload, (protocol) => (opt.numeric ? null : state.names?.protocol?.(protocol) ?? null));
+    default: return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
+  }
+}
+
 function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, fragmentedV6 = false): string {
   if (frame.l3 === 'ipv4' && frame.ipProtocol === OSPF_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
@@ -427,6 +440,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       if (nfs !== null) return base + nfs;
     }
     return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address)) ?? '');
+  }
+  if (frame.l4 === 'udp' && opt.packetType !== null) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES;
+    const length = frame.payloadLength ?? 0;
+    return forcedUdpText(opt.packetType, Array.from(frame.raw.slice(start, start + length)), length, opt, state);
   }
   if (frame.l4 === 'udp') {
     if (!opt.quiet && (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT || frame.srcPort === MDNS_PORT || frame.dstPort === MDNS_PORT)) {

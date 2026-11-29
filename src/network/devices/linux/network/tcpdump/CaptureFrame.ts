@@ -46,6 +46,8 @@ import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types'
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
 import { ospfv3HelloBytes } from '@/network/ospf/Ospf3Wire';
 import { espPacketBytes } from '@/network/ipsec/EspWire';
+import { netflowV5Bytes, netflowV9Bytes } from '@/network/netflow/NetFlowWire';
+import type { NetFlowV5Packet, NetFlowV9Packet } from '@/network/netflow/types';
 import { ICMP_EXTENDED_ORIGINAL_BYTES, icmpExtensionBytes } from '@/network/icmp/IcmpExtensions';
 import { greBytes } from '@/network/gre/GreWire';
 import type { GrePacket } from '@/network/gre/types';
@@ -317,6 +319,8 @@ function greInnerBytes(gre: GrePacket): number[] {
 }
 
 function appPayloadBytes(payload: unknown): number[] | undefined {
+  if ((payload as { type?: string } | null)?.type === 'netflow-v5') return netflowV5Bytes(payload as NetFlowV5Packet);
+  if ((payload as { type?: string } | null)?.type === 'netflow-v9') return netflowV9Bytes(payload as NetFlowV9Packet);
   if ((payload as { type?: string } | null)?.type === 'vxlan') return vxlanBytes(payload as VxlanPacket);
   if ((payload as { type?: string } | null)?.type === 'rip') return ripWireBytes(payload as RIPPacket);
   if ((payload as { type?: string } | null)?.type === 'hsrp' && hsrpIsEncodable(payload as HsrpPacket)) return hsrpPayloadBytes(payload as HsrpPacket);

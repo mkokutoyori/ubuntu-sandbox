@@ -46,6 +46,11 @@ describe('VXLAN against a real capture', () => {
     expect(first).toBe('IP 192.168.203.1.45149 > 192.168.202.1.4789: VXLAN, flags [I] (0x08), vni 100\nIP 192.168.203.3 > 192.168.203.5: ICMP echo request, id 1292, seq 1, length 64');
   });
 
+  it('prints the datagram as VXLAN under -T vxlan whatever its port, without the UDP checksum token', () => {
+    expect(render(real[0], ['-T', 'vxlan', '-v'])).toContain('.4789: VXLAN, flags [I] (0x08), vni 100\n');
+    expect(render(real[0], ['-T', 'vxlan', '-v'])).not.toContain('udp sum');
+  });
+
   it('writes the header of the first datagram', () => {
     const udpPayload = bytesOf(real[0].hex).slice(14 + 20 + 8, 14 + 20 + 8 + 8);
     expect(Array.from(udpPayload)).toEqual(vxlanHeaderBytes({ flags: 0x08, reserved1: 0, vni: 100, reserved2: 0 }));
