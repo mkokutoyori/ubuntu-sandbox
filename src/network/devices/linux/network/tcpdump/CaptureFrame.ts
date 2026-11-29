@@ -40,9 +40,17 @@ import { ETHERTYPE_VTP, type VtpFrame } from '@/network/vtp/types';
 import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types';
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
 import { eigrpPacketBytes } from '@/network/eigrp/EigrpPacketBytes';
+import { ipv4ToBytes } from '@/network/core/WireBytes';
 import { pimPayloadBytes } from '@/network/pim/PimWire';
 import type { PimPacket } from '@/network/pim/types';
 import { hsrpIsEncodable, hsrpPayloadBytes } from '@/network/hsrp/HsrpWire';
+import { bfdControlBytes } from '@/network/bfd/BfdWire';
+import { encodeSnmpMessage } from '@/network/snmp/SnmpWire';
+import type { SnmpMessage } from '@/network/snmp/types';
+import { formatBsdSyslog, type SyslogPacket } from '@/network/syslog/types';
+import { DHCPv6Packet } from '@/network/dhcpv6/DHCPv6Packet';
+import { encodeDhcpv6 } from '@/network/dhcpv6/Dhcpv6Codec';
+import type { BfdPacket } from '@/network/bfd/types';
 import type { HsrpPacket } from '@/network/hsrp/types';
 import { igmpPayloadBytes } from '@/network/igmp/IgmpWire';
 import type { IgmpPacket } from '@/network/igmp/types';
@@ -52,7 +60,7 @@ import type { EigrpPacket } from '@/network/eigrp/packets';
 import type { OSPFPacket } from '@/network/ospf/types';
 import { isIPv4FragmentData } from '@/network/core/Ipv4Fragmentation';
 import { isUndecodedPayload } from '@/network/core/UndecodedPayload';
-import { internetChecksum } from '@/network/layers/transport/L4Checksum';
+import { internetChecksum, payloadBytes } from '@/network/layers/transport/L4Checksum';
 import { decodeEthernetBytes, decodeLinkControl } from '@/network/capture/wire/WireDecoder';
 import type { Dot1QTag, TaggedEthernetFrame } from '../../../Switch';
 import type { TcpSegment, TcpOption } from '@/network/tcp/types';
@@ -277,9 +285,9 @@ function ripWireBytes(rip: RIPPacket): number[] {
   }
   for (const entry of rip.entries) {
     const versionTwo = rip.version >= 2;
-    bytes.push(...u16(entry.afi), ...u16(versionTwo ? entry.routeTag : 0), ...ipBytes(entry.ipAddress.toString()),
-      ...(versionTwo ? ipBytes(entry.subnetMask.toString()) : [0, 0, 0, 0]),
-      ...(versionTwo ? ipBytes(entry.nextHop.toString()) : [0, 0, 0, 0]), ...u32(entry.metric >>> 0));
+    bytes.push(...u16(entry.afi), ...u16(versionTwo ? entry.routeTag : 0), ...ipv4ToBytes(entry.ipAddress.toString()),
+      ...(versionTwo ? ipv4ToBytes(entry.subnetMask.toString()) : [0, 0, 0, 0]),
+      ...(versionTwo ? ipv4ToBytes(entry.nextHop.toString()) : [0, 0, 0, 0]), ...u32(entry.metric >>> 0));
   }
   return bytes;
 }
@@ -287,9 +295,13 @@ function ripWireBytes(rip: RIPPacket): number[] {
 function appPayloadBytes(payload: unknown): number[] | undefined {
   if ((payload as { type?: string } | null)?.type === 'rip') return ripWireBytes(payload as RIPPacket);
   if ((payload as { type?: string } | null)?.type === 'hsrp' && hsrpIsEncodable(payload as HsrpPacket)) return hsrpPayloadBytes(payload as HsrpPacket);
+  if ((payload as { type?: string } | null)?.type === 'bfd') return bfdControlBytes(payload as BfdPacket);
+  if ((payload as { type?: string } | null)?.type === 'snmp') return Array.from(encodeSnmpMessage(payload as SnmpMessage));
+  if ((payload as { type?: string } | null)?.type === 'syslog') return payloadBytes(formatBsdSyslog(payload as SyslogPacket));
   if ((payload as { type?: string } | null)?.type === 'radius') return Array.from(encodeRadiusPacket(payload as RadiusPacket));
   if (payload instanceof DHCPPacket) return Array.from(payload.serialize());
-  if (typeof payload === 'string') return Array.from(new TextEncoder().encode(payload));
+  if (payload instanceof DHCPv6Packet) return Array.from(encodeDhcpv6(payload));
+  if (typeof payload === 'string') return payloadBytes(payload);
   if (payload instanceof Uint8Array) return Array.from(payload);
   if (Array.isArray(payload) && payload.every((b) => typeof b === 'number')) {
     return payload as number[];
@@ -301,12 +313,6 @@ function macBytes(mac: string): number[] {
   const parts = mac.split(':').map((h) => parseInt(h, 16) & 0xff);
   while (parts.length < 6) parts.push(0);
   return parts.slice(0, 6);
-}
-
-function ipBytes(ip: string): number[] {
-  const parts = ip.split('.').map((d) => parseInt(d, 10) & 0xff);
-  while (parts.length < 4) parts.push(0);
-  return parts.slice(0, 4);
 }
 
 function ipv6Bytes(hextets: readonly number[]): number[] {
@@ -328,13 +334,13 @@ function synthIcmpBytes(icmp: ICMPPacket, expectedLength: number): number[] {
   const quoted = icmp.originalPacket === undefined ? undefined : synthIpv4Bytes(icmp.originalPacket);
   const message = icmpWireBytes({
     type: icmpTypeNumber(icmp.icmpType), code: icmp.code, id: icmp.id, sequence: icmp.sequence,
-    mtu: icmp.mtu, pointer: icmp.pointer, gateway: icmp.gateway === undefined ? undefined : ipBytes(icmp.gateway.toString()),
+    mtu: icmp.mtu, pointer: icmp.pointer, gateway: icmp.gateway === undefined ? undefined : ipv4ToBytes(icmp.gateway.toString()),
     timestamps: icmp.timestamps, quoted, data: icmp.data, dataSize: icmp.dataSize ?? 0,
   });
   if (message.length >= expectedLength) return message;
   return icmpWireBytes({
     type: icmpTypeNumber(icmp.icmpType), code: icmp.code, id: icmp.id, sequence: icmp.sequence,
-    mtu: icmp.mtu, pointer: icmp.pointer, gateway: icmp.gateway === undefined ? undefined : ipBytes(icmp.gateway.toString()),
+    mtu: icmp.mtu, pointer: icmp.pointer, gateway: icmp.gateway === undefined ? undefined : ipv4ToBytes(icmp.gateway.toString()),
     timestamps: icmp.timestamps, quoted: padTo(quoted ?? [], expectedLength - 8), dataSize: Math.max(icmp.dataSize ?? 0, expectedLength - 8),
   });
 }
@@ -351,9 +357,8 @@ function synthTcpBytes(seg: TcpSegment, sourceIp: string, destinationIp: string,
 
 function synthUdpBytes(udp: UDPPacket, sourceIp: string, destinationIp: string): number[] {
   const application = appPayloadBytes(udp.payload);
-  const radius = (udp.payload as { type?: string } | null)?.type === 'radius' && application !== undefined;
   const payload = padTo(application ?? [], Math.max(0, udp.length - 8));
-  const length = radius ? payload.length + 8 : udp.length;
+  const length = udp.length;
   const present = udp.checksum !== 0 || sourceIp.includes(':');
   const corrupt = udp.checksum !== 0 && computeUdpChecksum(udp, sourceIp, destinationIp) !== udp.checksum;
   return udpWireBytes(udp.sourcePort, udp.destinationPort, length, payload, sourceIp, destinationIp, present, corrupt);
@@ -426,8 +431,8 @@ function synthIpv4Bytes(pkt: IPv4Packet): number[] {
     pkt.ttl & 0xff,
     pkt.protocol & 0xff,
     ...u16(pkt.headerChecksum & 0xffff),
-    ...ipBytes(pkt.sourceIP.toString()),
-    ...ipBytes(pkt.destinationIP.toString()),
+    ...ipv4ToBytes(pkt.sourceIP.toString()),
+    ...ipv4ToBytes(pkt.destinationIP.toString()),
     ...optionBytes,
   ];
   const fragmentOfDatagram = pkt.fragmentOffset > 0 || (pkt.flags & 0x1) !== 0;
@@ -540,9 +545,9 @@ function synthArpBytes(arp: ARPPacket): number[] {
     4,
     ...u16(arp.operation === 'reply' ? 2 : 1),
     ...macBytes(arp.senderMAC.toString()),
-    ...ipBytes(arp.senderIP.toString()),
+    ...ipv4ToBytes(arp.senderIP.toString()),
     ...(arp.operation === 'reply' ? macBytes(arp.targetMAC.toString()) : [0, 0, 0, 0, 0, 0]),
-    ...ipBytes(arp.targetIP.toString()),
+    ...ipv4ToBytes(arp.targetIP.toString()),
   ];
 }
 
@@ -1044,7 +1049,7 @@ export function makeTcpFrame(
   const total = 40 + pkt.length;
   const header = [
     0x45, 0, ...u16(total), ...u16(0), ...u16(0x4000), 64, IP_PROTO_TCP, ...u16(0),
-    ...ipBytes(pkt.srcIp), ...ipBytes(pkt.dstIp),
+    ...ipv4ToBytes(pkt.srcIp), ...ipv4ToBytes(pkt.dstIp),
   ];
   const tcp = [
     ...u16(pkt.srcPort), ...u16(pkt.dstPort),
@@ -1105,8 +1110,8 @@ export function makeLoopbackIcmpFrame(
     ttl & 0xff,
     IP_PROTO_ICMP,
     ...u16(0),
-    ...ipBytes(fromIp),
-    ...ipBytes(toIp),
+    ...ipv4ToBytes(fromIp),
+    ...ipv4ToBytes(toIp),
   ];
   const icmp = [icmpTypeNumber(icmpType), 0, ...u16(0), ...u16(id & 0xffff), ...u16(seq & 0xffff)];
   for (let i = 0; i < dataSize; i++) icmp.push(i & 0xff);

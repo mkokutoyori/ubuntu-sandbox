@@ -1,3 +1,4 @@
+import { ipv4ToBytes, u16, u32 } from '@/network/core/WireBytes';
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import type { PimBootstrapBody, PimCandidateRpBody, PimHelloOption, PimJoinPruneBody, PimMessageType, PimPacket } from './types';
 
@@ -17,30 +18,16 @@ const OPTION_CODES: Readonly<Record<PimHelloOption['type'], number>> = {
   holdtime: 1, 'lan-prune-delay': 2, 'dr-priority': 19, 'generation-id': 20, 'state-refresh': 21, 'address-list': 24,
 };
 
-function u16(value: number): number[] {
-  return [(value >>> 8) & 0xff, value & 0xff];
-}
-
-function u32(value: number): number[] {
-  return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-}
-
-function ipv4(text: string): number[] {
-  const parts = text.split('.').map((part) => parseInt(part, 10) & 0xff);
-  while (parts.length < 4) parts.push(0);
-  return parts.slice(0, 4);
-}
-
 function encodedUnicast(address: string): number[] {
-  return [FAMILY_IPV4, ENCODING_NATIVE, ...ipv4(address)];
+  return [FAMILY_IPV4, ENCODING_NATIVE, ...ipv4ToBytes(address)];
 }
 
 function encodedGroup(address: string, maskBits: number = HOST_MASK_BITS): number[] {
-  return [FAMILY_IPV4, ENCODING_NATIVE, 0, maskBits, ...ipv4(address)];
+  return [FAMILY_IPV4, ENCODING_NATIVE, 0, maskBits, ...ipv4ToBytes(address)];
 }
 
 function encodedSource(address: string, flags: number): number[] {
-  return [FAMILY_IPV4, ENCODING_NATIVE, flags, HOST_MASK_BITS, ...ipv4(address)];
+  return [FAMILY_IPV4, ENCODING_NATIVE, flags, HOST_MASK_BITS, ...ipv4ToBytes(address)];
 }
 
 function option(code: number, value: readonly number[]): number[] {

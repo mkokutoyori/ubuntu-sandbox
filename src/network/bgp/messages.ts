@@ -219,6 +219,22 @@ export const CEASE_SUBCODE = {
   CONNECTION_COLLISION_RESOLUTION: 7,
 } as const;
 
+/** Message Header Error subcodes (RFC 4271 §6.1). */
+export const BGP_HEADER_ERROR = {
+  CONNECTION_NOT_SYNCHRONIZED: 1,
+  BAD_MESSAGE_LENGTH: 2,
+  BAD_MESSAGE_TYPE: 3,
+} as const;
+
+/** UPDATE Message Error subcodes (RFC 4271 §6.3). */
+export const BGP_UPDATE_ERROR = {
+  MALFORMED_ATTRIBUTE_LIST: 1,
+  ATTRIBUTE_LENGTH_ERROR: 5,
+  OPTIONAL_ATTRIBUTE_ERROR: 9,
+  INVALID_NETWORK_FIELD: 10,
+  MALFORMED_AS_PATH: 11,
+} as const;
+
 /** OPEN Message Error subcodes (RFC 4271 §6.2). */
 export const BGP_OPEN_ERROR = {
   UNSUPPORTED_VERSION: 1,

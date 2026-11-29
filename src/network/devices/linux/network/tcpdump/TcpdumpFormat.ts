@@ -20,6 +20,13 @@ import { lldpText } from './TcpdumpLldp';
 import { ospfText } from './TcpdumpOspf';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
+import { bfdText, isBfdPort } from './TcpdumpBfd';
+import { dhcp6Text, isDhcp6Port } from './TcpdumpDhcp6';
+import { isLdpPort, ldpText } from './TcpdumpLdp';
+import { RADIUS_PORTS, radiusText } from './TcpdumpRadius';
+import { isSnmpPort, snmpText } from './TcpdumpSnmp';
+import { isSyslogPort, syslogText } from './TcpdumpSyslog';
+import { isTftpPort, tftpText } from './TcpdumpTftp';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
 import { icmp6Text } from './TcpdumpIcmp6';
@@ -384,7 +391,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT) {
       return `${base}${domainText(payload, length, { verbose: opt.verbose, overTcp: true, multicast: false })}`;
     }
-    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose) ?? '');
+    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address)) ?? '');
   }
   if (frame.l4 === 'udp') {
     if (!opt.quiet && (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT || frame.srcPort === MDNS_PORT || frame.dstPort === MDNS_PORT)) {
@@ -405,6 +412,35 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && (frame.srcPort === HSRP_PORT || frame.dstPort === HSRP_PORT) && frame.appPayload.length > 0) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${hsrpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && [frame.srcPort, frame.dstPort].some((port) => port !== undefined && RADIUS_PORTS.includes(port))) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${radiusText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+    }
+    const eitherPort = (accepts: (port: number) => boolean): boolean => [frame.srcPort, frame.dstPort].some((port) => port !== undefined && accepts(port));
+    if (!opt.quiet && frame.appPayload && eitherPort(isTftpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${tftpText(frame.appPayload, frame.payloadLength ?? 0)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isLdpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${ldpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isDhcp6Port)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${dhcp6Text(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isSnmpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${snmpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, opt.numeric)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isSyslogPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${syslogText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
+    }
+    if (!opt.quiet && frame.appPayload && frame.dstPort !== undefined && isBfdPort(frame.dstPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${bfdText(frame.appPayload, frame.payloadLength ?? 0, frame.dstPort, opt.verbose)}`;
     }
     const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
     return `${cksum}UDP, length ${frame.payloadLength ?? 0}`;

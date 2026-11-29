@@ -9,6 +9,7 @@ import type { RmanEvent } from '../core/types';
 import { InMemoryRmanCatalog } from './InMemoryRmanCatalog';
 
 import type { SqlStatementOutcome } from '../integration/IRmanOracleContext';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export interface CatalogSqlRunner {
   run(statement: string): SqlStatementOutcome;
@@ -45,7 +46,7 @@ export class RemoteRecoveryCatalog implements IRmanCatalogRepository {
     for (const statement of [CREATE_RC_DATABASE, CREATE_RC_BACKUP_SET]) {
       const outcome = this.sql.run(statement);
       if (outcome.ok === false && !/ORA-00955/.test(outcome.error)) {
-        return err({ code: 'RMAN_04004', message: outcome.error });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_04004_RELAY, outcome.error));
       }
     }
     return ok(undefined);
@@ -58,23 +59,17 @@ export class RemoteRecoveryCatalog implements IRmanCatalogRepository {
 
   registerDatabase(): Result<void, RmanError> {
     if (!this.schemaExists()) {
-      return err({
-        code: 'RMAN_06428',
-        message: 'recovery catalog is not installed',
-      });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06428));
     }
     const existing = this.sql.run(
       `SELECT DB_KEY FROM ${RC_DATABASE} WHERE DBID = ${this.dbId}`);
     if (existing.ok === true && existing.lines.some((line) => /\d/.test(line))) {
-      return err({
-        code: 'RMAN_20002',
-        message: 'target database already registered in recovery catalog',
-      });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_20002));
     }
     const outcome = this.sql.run(
       `INSERT INTO ${RC_DATABASE} (DB_KEY, DBID, NAME, RESETLOGS_CHANGE#) `
       + `VALUES (1, ${this.dbId}, ${quote(this.dbName)}, 1)`);
-    if (outcome.ok === false) return err({ code: 'RMAN_04004', message: outcome.error });
+    if (outcome.ok === false) return err(rmanFailure(RMAN_ERRORS.RMAN_04004_RELAY, outcome.error));
     this.sql.run('COMMIT');
     this.registered = true;
     return ok(undefined);
@@ -82,7 +77,7 @@ export class RemoteRecoveryCatalog implements IRmanCatalogRepository {
 
   unregisterDatabase(): Result<void, RmanError> {
     const outcome = this.sql.run(`DELETE FROM ${RC_DATABASE} WHERE DBID = ${this.dbId}`);
-    if (outcome.ok === false) return err({ code: 'RMAN_04004', message: outcome.error });
+    if (outcome.ok === false) return err(rmanFailure(RMAN_ERRORS.RMAN_04004_RELAY, outcome.error));
     this.sql.run('COMMIT');
     this.registered = false;
     return ok(undefined);
@@ -96,7 +91,7 @@ export class RemoteRecoveryCatalog implements IRmanCatalogRepository {
 
   resyncFrom(snapshot: CatalogSnapshot): Result<number, RmanError> {
     if (!this.schemaExists()) {
-      return err({ code: 'RMAN_06428', message: 'recovery catalog is not installed' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06428));
     }
     let written = 0;
     for (const set of snapshot.sets) {
@@ -106,7 +101,7 @@ export class RemoteRecoveryCatalog implements IRmanCatalogRepository {
       const outcome = this.sql.run(
         `INSERT INTO ${RC_BACKUP_SET} (DB_KEY, BS_KEY, DBID, PAYLOAD) `
         + `VALUES (1, ${set.bsKey}, ${this.dbId}, ${quote(serializeSet(set))})`);
-      if (outcome.ok === false) return err({ code: 'RMAN_04004', message: outcome.error });
+      if (outcome.ok === false) return err(rmanFailure(RMAN_ERRORS.RMAN_04004_RELAY, outcome.error));
       written++;
     }
     if (written > 0) this.sql.run('COMMIT');

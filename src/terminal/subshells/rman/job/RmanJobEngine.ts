@@ -39,7 +39,7 @@ import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
 import { generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
-import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
 import { resolveFormatSpec } from '../core/formatSpec';
 import { renderBackupPieceImage, parseBackupPieceImage } from '../core/BackupPieceImage';
@@ -58,6 +58,7 @@ import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { implicitToDate } from '@/database/oracle/functions/valueUtils';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 
 export class RmanJobEngine implements IRmanJobEngine {
   private readonly _cancelled = new Set<string>();
@@ -165,6 +166,13 @@ export class RmanJobEngine implements IRmanJobEngine {
     const isControlfile = params.what === 'controlfile';
     const isSpfile      = params.what === 'spfile';
     const isArchivelog  = job.operation === 'BACKUP_ARCHIVELOG';
+    const instanceState = this._ctx.getInstanceState?.();
+    if (!isSpfile && instanceState === 'SHUTDOWN') {
+      return err(rmanFailure(RMAN_ERRORS.RMAN_04014));
+    }
+    if (!isSpfile && instanceState === 'NOMOUNT') {
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_MOUNTED_OR_OPEN));
+    }
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)
       : undefined;
@@ -180,7 +188,7 @@ export class RmanJobEngine implements IRmanJobEngine {
 
     if (job.operation === 'BACKUP_DATABASE' && this._ctx.isArchiveLogMode?.() === false
       && this._ctx.getInstanceState?.() === 'OPEN' && !openNoarchivelogBackupIsAllowed()) {
-      return err({ code: 'ERROR_STACK', message: 'RMAN-06149: cannot BACKUP DATABASE in NOARCHIVELOG mode' });
+      return err(rmanStack(RMAN_ERRORS.RMAN_06149));
     }
 
     const allDatafiles = this._ctx.getDatafiles();
@@ -646,16 +654,18 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (!lectureSeule && inst === 'OPEN' && scopedFiles !== null && scopedFiles.length > 0) {
       const online = scopedFiles.find(df => this._ctx.isDatafileOffline?.(df.fileNo) !== true);
       if (online !== undefined) {
-        return err({
-          code: 'ERROR_STACK',
-          message: `RMAN-03002: failure of restore command\nORA-19870: error while restoring backup piece\nORA-19573: cannot obtain exclusive enqueue for datafile ${online.fileNo}`,
-        });
+        return err(rmanStack(
+          RMAN_ERRORS.RMAN_03002_RESTORE_FAILURE,
+          ORACLE_ERRORS.ORA_19870,
+          rmanMessage(ORACLE_ERRORS.ORA_19573, online.fileNo)));
       }
     } else if (!lectureSeule && (inst === 'OPEN' || inst === 'SHUTDOWN')) {
-      return err({ code: 'RMAN_06403', message: 'database must be mounted (not open)' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_NOT_OPEN));
+    } else if (!lectureSeule && inst === 'NOMOUNT') {
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_MOUNTED));
     }
     if (lectureSeule && inst === 'SHUTDOWN') {
-      return err({ code: 'RMAN_04014', message: 'startup failed: ORA-01034: ORACLE not available' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_04014));
     }
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
@@ -663,11 +673,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.tag) {
       sets = sets.filter(s => s.tag.label.toUpperCase() === params.tag);
       if (sets.length === 0) {
-        return err({ code: 'RMAN_06023', message: `No backup with tag ${params.tag}` });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_06023_TAG, params.tag));
       }
     }
     if (sets.length === 0) {
-      return err({ code: 'RMAN_06023', message: 'No backup found to restore' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06023_NO_BACKUP));
     }
 
     // SET UNTIL SCN/TIME (PITR) — only backup sets checkpointed at or
@@ -682,10 +692,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         return true;
       });
       if (sets.length === 0) {
-        return err({
-          code: 'RMAN_06026',
-          message: 'no backup or copy of the database is available to satisfy the requested SET UNTIL bound',
-        });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_06026));
       }
     }
 
@@ -736,11 +743,9 @@ export class RmanJobEngine implements IRmanJobEngine {
         message: premier ? pieceFaultMessage(premier) : '',
       });
       const premierFichier = this._ctx.getDatafiles()[0]?.fileNo ?? 1;
-      return err({
-        code: 'ERROR_STACK',
-        message: 'RMAN-06026: some targets not found - aborting restore\n'
-          + `RMAN-06023: no backup or copy of datafile ${premierFichier} found to restore`,
-      });
+      return err(rmanStack(
+        RMAN_ERRORS.RMAN_06026_ABORT,
+        rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, premierFichier)));
     }
 
     const restoredImages = this._readPieceImages(usableSets);
@@ -752,7 +757,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return true;
     });
     if (datafiles.length === 0 && (tsFilter || fileFilter !== undefined)) {
-      return err({ code: 'RMAN_06023', message: `No datafiles match the restore scope` });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06023_RESTORE_SCOPE));
     }
 
     for (const df of datafiles) {
@@ -791,7 +796,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
     if (snap.value.sets.length === 0) {
-      return err({ code: 'RMAN_06023', message: 'No backup found to duplicate' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06023_NO_DUPLICATE_BACKUP));
     }
     const images = this._readPieceImages(snap.value.sets);
     const target = this._auxiliaryContext ?? this._ctx;
@@ -817,22 +822,18 @@ export class RmanJobEngine implements IRmanJobEngine {
   }
 
   private _standbyRefusal(reason: string): RmanError {
-    return {
-      code: 'ERROR_STACK',
-      message: `RMAN-05501: aborting duplication of target database\n${reason}`,
-    };
+    return rmanStack(RMAN_ERRORS.RMAN_05501, reason);
   }
 
   private _doDuplicateForStandby(job: RmanJob, channelId: string): Result<void, RmanError> {
     const params = job.params ?? {};
     const aux = this._auxiliaryContext;
     if (!aux) {
-      return err(this._standbyRefusal('RMAN-06171: not connected to auxiliary database'));
+      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_06171_AUXILIARY));
     }
     const auxState = aux.getInstanceState?.() ?? 'NOMOUNT';
     if (auxState === 'MOUNT' || auxState === 'OPEN') {
-      return err(this._standbyRefusal(
-        'RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command'));
+      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_05500));
     }
     const fromActive = params.fromActive === 'true';
     let images: Record<string, string> = {};
@@ -840,7 +841,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const snap = this._catalog.listAll();
       if (snap.ok === false) return snap;
       if (snap.value.sets.length === 0) {
-        return err({ code: 'RMAN_06023', message: 'No backup found to duplicate' });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_06023_NO_DUPLICATE_BACKUP));
       }
       images = this._readPieceImages(snap.value.sets);
     } else {
@@ -850,8 +851,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (params.noFilenameCheck !== 'true') {
       const shared = datafiles[0];
       if (shared) {
-        return err(this._standbyRefusal(
-          `RMAN-05001: auxiliary file name ${shared.path} conflicts with a file used by the target database`));
+        return err(this._standbyRefusal(rmanMessage(RMAN_ERRORS.RMAN_05001, shared.path)));
       }
     }
     const dbUniqueName = this._ctx.getSpfileParam('db_unique_name') ?? this._ctx.dbName;
@@ -889,7 +889,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const mounted = aux.runSqlStatement?.('ALTER DATABASE MOUNT STANDBY DATABASE');
     if (!mounted) {
-      return err(this._standbyRefusal('RMAN-06171: not connected to auxiliary database'));
+      return err(this._standbyRefusal(RMAN_ERRORS.RMAN_06171_AUXILIARY));
     }
     if (mounted.ok === false) {
       return err(this._standbyRefusal(mounted.error));
@@ -934,7 +934,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _doRecover(job: RmanJob): Result<void, RmanError> {
     const inst = this._ctx.getInstanceState?.();
     if (inst === 'SHUTDOWN' || inst === 'NOMOUNT') {
-      return err({ code: 'RMAN_06403', message: 'database must be mounted or open' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_MOUNTED_OR_OPEN));
     }
     const params = job.params ?? {};
     let fromValue = rmanCurrentScn(this._ctx);
@@ -982,11 +982,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     // raisonnable autour des SCN from/to.
     const logs = this._archivedLogs();
     if (this._pendingRecoveryGap && logs.length === 0) {
-      return err({
-        code: 'RMAN_06054',
-        message: 'media recovery requesting unknown archived log for thread 1'
-          + ` with sequence 1 and starting SCN of ${this._restoredScn}`,
-      });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06054, this._restoredScn));
     }
     const restoredFrom = new Map<string, string>();
     const absent = logs.filter(l => {
@@ -997,14 +993,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       return false;
     });
     if (absent.length > 0) {
-      return err({
-        code: 'RMAN_06053',
-        message: ['unable to perform media recovery because of missing log']
-          .concat(absent.map(l => `RMAN-06025: no backup of archived log for thread ${l.thread}`
-            + ` with sequence ${l.sequence} and starting SCN of ${l.firstScn}`
-            + ' found to restore'))
-          .join('\n'),
-      });
+      return err(rmanFailure([
+        RMAN_ERRORS.RMAN_06053,
+        ...absent.map(l => rmanMessage(RMAN_ERRORS.RMAN_06025, l.thread, l.sequence, l.firstScn)),
+      ].join('\n')));
     }
     const arcPaths = logs.map(l => l.path);
     for (const log of logs) {
@@ -1087,7 +1079,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return true;
     });
     if (datafiles.length === 0) {
-      return err({ code: 'RMAN_06023', message: 'No datafiles match the validate scope' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06023_VALIDATE_SCOPE));
     }
     const blockSize = Number(this._ctx.getSpfileParam('db_block_size') ?? 8192) || 8192;
     const highScn = this._ctx.getCurrentScn?.() ?? 0;
@@ -1139,7 +1131,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const wanted = bsKey === undefined ? undefined : Number(bsKey);
     const sets = snap.value.sets.filter(s => wanted === undefined || s.bsKey === wanted);
     if (sets.length === 0) {
-      return err({ code: 'RMAN_06004', message: `backupset ${bsKey ?? '?'} not found in catalog` });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06004_BACKUPSET, bsKey ?? '?'));
     }
     for (const set of sets) {
       for (const piece of set.pieces) {
@@ -1226,7 +1218,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _doBlockRecover(job: RmanJob): Result<void, RmanError> {
     const etat = this._ctx.getInstanceState?.();
     if (etat === 'SHUTDOWN' || etat === 'NOMOUNT') {
-      return err({ code: 'RMAN_06403', message: 'database must be mounted or open' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_MOUNTED_OR_OPEN));
     }
     const params = job.params ?? {};
     const registre = this._ctx.getBlockCorruptions?.() ?? [];
@@ -1246,11 +1238,9 @@ export class RmanJobEngine implements IRmanJobEngine {
       set.pieces.every(p => validateBackupPiece(this._ctx.vfs, p.path).fault === null));
     if (utilisables.length === 0) {
       const premier = cibles[0]?.fileNo ?? 1;
-      return err({
-        code: 'ERROR_STACK',
-        message: 'RMAN-06026: some targets not found - aborting restore\n'
-          + `RMAN-06023: no backup or copy of datafile ${premier} found to restore`,
-      });
+      return err(rmanStack(
+        RMAN_ERRORS.RMAN_06026_ABORT,
+        rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, premier)));
     }
     const images = this._readPieceImages(utilisables);
     const parNumero = new Map(this._ctx.getDatafiles().map(df => [df.fileNo, df]));
@@ -1258,17 +1248,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     for (const cible of cibles) {
       const df = parNumero.get(cible.fileNo);
       if (df === undefined) {
-        return err({
-          code: 'ERROR_STACK',
-          message: `RMAN-06023: no backup or copy of datafile ${cible.fileNo} found to restore`,
-        });
+        return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, cible.fileNo)));
       }
       const image = images[df.path];
       if (image === undefined) {
-        return err({
-          code: 'ERROR_STACK',
-          message: `RMAN-06023: no backup or copy of datafile ${cible.fileNo} found to restore`,
-        });
+        return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_06023_DATAFILE, cible.fileNo)));
       }
       const written = this._ctx.vfs.writeFile(df.path, new TextEncoder().encode(image));
       if (written.ok === false) return written;

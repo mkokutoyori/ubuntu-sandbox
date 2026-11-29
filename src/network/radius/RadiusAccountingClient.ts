@@ -9,7 +9,7 @@ import {
   withAccountingRequestAuthenticator, verifyResponseAuthenticator, withMessageAuthenticator, verifyMessageAuthenticator,
   randomRequestAuthenticator,
 } from './authenticators';
-import { encodeRadiusPacket } from './codec';
+import { encodeRadiusPacket, radiusDatagramBytes } from './codec';
 import { acctAttributesFor, generateAcctSessionId, type AcctRecord, type AcctTerminateCause } from './accounting';
 import {
   MACAddress, IPAddress, type IPv6Address,
@@ -240,7 +240,7 @@ export class RadiusAccountingClient {
         ...pending.exchange, request: payload, serverPort: port, length: encodeRadiusPacket(payload).length,
         transmissions: pending.exchange.transmissions + 1, localIp: '::',
       };
-      this.host.sendUdpDatagramTo(peerOf(pending.server.ip), port, pending.sourcePort, payload, 12);
+      this.host.sendUdpDatagramTo(peerOf(pending.server.ip), port, pending.sourcePort, payload, radiusDatagramBytes(payload));
       return;
     }
     const srcIp = clientSourceAddress(this.host, new IPAddress(pending.server.ip));
@@ -252,7 +252,7 @@ export class RadiusAccountingClient {
     };
     this.host.sendUdpDatagram({
       destination: new IPAddress(pending.server.ip), destinationPort: port, sourcePort: pending.sourcePort,
-      payload, payloadBytes: 12, source: srcIp,
+      payload, payloadBytes: radiusDatagramBytes(payload), source: srcIp,
     });
   }
 
@@ -404,16 +404,16 @@ export class RadiusAccountingClient {
     pending.sentAtMs = PathClock.now();
     if (srcIp === null) {
       if (source6 !== null && this.host.sendUdpDatagramFrom !== undefined) {
-        this.host.sendUdpDatagramFrom(source6, peerOf(pending.server.ip) as IPv6Address, pending.server.acctPort, sourcePort, payload, 12);
+        this.host.sendUdpDatagramFrom(source6, peerOf(pending.server.ip) as IPv6Address, pending.server.acctPort, sourcePort, payload, radiusDatagramBytes(payload));
         return;
       }
-      this.host.sendUdpDatagramTo!(peerOf(pending.server.ip), pending.server.acctPort, sourcePort, payload, 12);
+      this.host.sendUdpDatagramTo!(peerOf(pending.server.ip), pending.server.acctPort, sourcePort, payload, radiusDatagramBytes(payload));
       return;
     }
     this.host.sendUdpDatagram({
       destination: new IPAddress(pending.server.ip),
       destinationPort: pending.server.acctPort, sourcePort,
-      payload, payloadBytes: 12,
+      payload, payloadBytes: radiusDatagramBytes(payload),
       source: srcIp,
     });
   }

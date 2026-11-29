@@ -1,4 +1,5 @@
 import { oidInMibView, type MibViewEntry } from './mibView';
+import { snmpDatagramBytes } from './SnmpWire';
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler } from '@/events/Scheduler';
 import {
@@ -481,7 +482,7 @@ export class SnmpAgent {
       destinationPort: dstPort,
       sourcePort: srcPort,
       payload,
-      payloadBytes: 48 + payload.varBindings.length * 16,
+      payloadBytes: snmpDatagramBytes(payload),
       ...(srcIp ? { source: srcIp } : {}),
       ...(iface ? { iface } : {}),
     };

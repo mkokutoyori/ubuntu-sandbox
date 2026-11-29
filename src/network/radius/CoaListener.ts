@@ -1,3 +1,4 @@
+import { radiusDatagramBytes } from './codec';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
@@ -160,7 +161,7 @@ export class CoaListener {
     const ipPkt = buildUdpOverIpv4(srcIp, {
       destination: dstIp,
       destinationPort: clientPort, sourcePort: this.port,
-      payload: response, payloadBytes: 12,
+      payload: response, payloadBytes: radiusDatagramBytes(response),
     });
     this.host.sendIpv4FrameArpAware(inPort, ipPkt, dstIp);
   }

@@ -284,6 +284,14 @@ export interface SqlPlusInvocation {
   readonly startScript: string | null;
 }
 
+export function readsStandardInput(line: string): boolean {
+  return /<</.test(line) || /(^|\s)<\s*\S/.test(line);
+}
+
+export function isSilentSqlPlus(args: readonly string[]): boolean {
+  return args.some(arg => /^-s(ilent)?$/i.test(arg));
+}
+
 export function parseSqlPlusInvocation(args: readonly string[], stdin?: string): SqlPlusInvocation {
   const scriptIndex = args.findIndex(a => a.startsWith('@') && a.length > 1);
   const startScript = scriptIndex === -1 ? null : [args[scriptIndex].slice(1), ...args.slice(scriptIndex + 1)].join(' ');
@@ -302,7 +310,7 @@ export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource
   const { session, loginOutput } = createSQLPlusSession(deviceId, connArgs, osCtx);
   if (loginOutput.some(l => /^ERROR|ORA-\d/.test(l))) return loginOutput.join('\n');
   const device = EquipmentRegistry.getInstance().getById(deviceId);
-  if (device) wireSqlPlusSession(device, session);
+  if (device) wireSqlPlusSession(device, session, osCtx?.osUser);
   const out: string[] = [];
   let pending = false;
   const feed = (line: string): boolean => {

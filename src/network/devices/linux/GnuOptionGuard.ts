@@ -184,16 +184,6 @@ const SYSTEMCTL_OPTIONS: GnuOptionSet = {
   operands: true,
 };
 
-const LOGINCTL_OPTIONS: GnuOptionSet = {
-  optstring: 'hp:alno:s:H:M:',
-  long: [
-    ...SYSTEMD_COMMON, valued('property', 'p'), flag('all', 'a'), flag('full', 'l'), valued('lines', 'n'),
-    valued('output', 'o'), valued('signal', 's'), valued('kill-who'), valued('kill-whom'), flag('value'),
-    flag('no-wall'), valued('what'),
-  ],
-  operands: true,
-};
-
 const TIMEDATECTL_OPTIONS: GnuOptionSet = {
   optstring: 'hH:M:p:a',
   long: [
@@ -216,7 +206,6 @@ const PGREP_LONG: readonly LongOption[] = [
 
 export const GNU_OPTION_SETS: Readonly<Record<string, GnuOptionSet>> = {
   systemctl: SYSTEMCTL_OPTIONS,
-  loginctl: LOGINCTL_OPTIONS,
   timedatectl: TIMEDATECTL_OPTIONS,
   grep: GREP_OPTIONS,
   egrep: GREP_OPTIONS,

@@ -1,4 +1,5 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
+import { ipv6Text } from './TcpdumpTokens';
 
 const HEADER_BYTES = 4;
 const TLV_HEADER_BYTES = 4;
@@ -83,12 +84,6 @@ const IPV6_SNAP = [0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00, 0x86, 0xdd];
 
 function hex8(value: number): string {
   return value.toString(16).padStart(2, '0');
-}
-
-function ipv6Text(bytes: readonly number[], at: number): string {
-  const groups: string[] = [];
-  for (let i = 0; i < 16; i += 2) groups.push(u16(bytes, at + i).toString(16));
-  return groups.join(':');
 }
 
 const addresses: Printer = (bytes, name) => {

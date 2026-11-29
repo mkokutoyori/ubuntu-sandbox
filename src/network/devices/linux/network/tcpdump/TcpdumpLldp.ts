@@ -1,3 +1,4 @@
+import { bitTokens, ipv6Text } from './TcpdumpTokens';
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
 
 const TLV_NAMES: Readonly<Record<number, string>> = {
@@ -49,21 +50,10 @@ function hex(value: number, width: number): string {
   return value.toString(16).padStart(width, '0');
 }
 
-function bitTokens(tokens: ReadonlyArray<readonly [number, string]>, value: number, none: string): string {
-  const found = tokens.filter(([bit]) => (value & bit) === bit).map(([, name]) => name);
-  return found.length === 0 ? none : found.join(', ');
-}
-
 type EtherName = (mac: string) => string;
 
 function macText(bytes: readonly number[], at: number, ether: EtherName): string {
   return ether(bytes.slice(at, at + 6).map((byte) => hex(byte, 2)).join(':'));
-}
-
-function ipv6Text(bytes: readonly number[], at: number): string {
-  const groups: string[] = [];
-  for (let i = 0; i < 16; i += 2) groups.push(u16(bytes, at + i).toString(16));
-  return groups.join(':');
 }
 
 function networkAddress(bytes: readonly number[], at: number, length: number, name: (a: string) => string, ether: EtherName): string | null {

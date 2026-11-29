@@ -26,6 +26,7 @@ import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import { NonePolicy } from '../policy/NonePolicy';
 import type { ConfigDelta } from '../session/RmanConfig';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export class ConfigureCommand implements IRmanCommand<string[]> {
   readonly name = 'CONFIGURE';
@@ -35,7 +36,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     const upper = text.toUpperCase();
     const cfg = cmdCtx.config;
     if (!cfg) {
-      return err({ code: 'RMAN_00558', message: 'CONFIGURE requires a session-scoped config' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_00558_CONFIGURE_SCOPE));
     }
 
     let delta: ConfigDelta | null = null;
@@ -44,13 +45,13 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     const mRed = upper.match(/^RETENTION POLICY TO REDUNDANCY (\d+)$/);
     if (mRed) {
       const n = parseInt(mRed[1], 10);
-      if (n < 1) return err({ code: 'RMAN_00558', message: `invalid REDUNDANCY ${n}` });
+      if (n < 1) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_REDUNDANCY, n));
       delta = cfg.setRetentionPolicy(new RedundancyPolicy(n));
     }
     const mWin = upper.match(/^RETENTION POLICY TO RECOVERY WINDOW OF (\d+) DAYS?$/);
     if (mWin) {
       const d = parseInt(mWin[1], 10);
-      if (d < 1) return err({ code: 'RMAN_00558', message: `invalid RECOVERY WINDOW ${d}` });
+      if (d < 1) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_RECOVERY_WINDOW, d));
       delta = cfg.setRetentionPolicy(new RecoveryWindowPolicy(d));
     }
     if (upper === 'RETENTION POLICY TO NONE') {
@@ -65,17 +66,21 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     const mPar = upper.match(/^DEVICE TYPE (DISK|SBT) PARALLELISM (\d+)(?: BACKUP TYPE TO (BACKUPSET|COMPRESSED BACKUPSET|COPY))?$/);
     if (mPar) {
       const n = parseInt(mPar[2], 10);
-      if (n < 1) return err({ code: 'RMAN_00558', message: `invalid PARALLELISM ${n}` });
+      if (n < 1) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_PARALLELISM, n));
       delta = cfg.setDeviceParallelism(n);
       if (mPar[3]) cfg.setDefaultBackupType(mPar[3] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY');
     }
-    // CHANNEL DEVICE TYPE … FORMAT '…' ──────────────────────────────
-    const mChFmt = text.match(/^CHANNEL(?:\s+\d+)?\s+DEVICE TYPE (DISK|SBT).*\bFORMAT\s+'([^']+)'/i);
-    if (mChFmt) delta = cfg.setChannelFormat(mChFmt[2]);
-    // CONFIGURE CHANNEL <n> DEVICE TYPE … (no FORMAT) — accepted no-op
-    // so MAXOPENFILES / RATE / MAXPIECESIZE-only forms don't 01009.
-    if (!delta && /^CHANNEL(?:\s+\d+)?\s+DEVICE TYPE (DISK|SBT)\b/i.test(text)) {
-      delta = { key: 'channelOpts', oldValue: '<unset>', newValue: text };
+    const mChannel = text.match(/^CHANNEL(?:\s+(\d+))?\s+DEVICE TYPE\s+(DISK|SBT)\b\s*(.*)$/i);
+    if (mChannel) {
+      const selector = mChannel[1] ?? '';
+      const rest = mChannel[3].trim();
+      const format = rest.match(/\bFORMAT\s+'([^']+)'/i);
+      if (/^CLEAR$/i.test(rest)) delta = cfg.clearChannel(selector);
+      else {
+        if (format) cfg.setChannelFormat(format[1]);
+        const kept = (selector === '' && format ? rest.replace(format[0], '') : rest).replace(/\s+/g, ' ').trim();
+        delta = cfg.setChannelOptions(selector, kept);
+      }
     }
     // BACKUP COPIES ────────────────────────────────────────────────
     const mDfC = upper.match(/^DATAFILE BACKUP COPIES FOR DEVICE TYPE (DISK|SBT) TO (\d+)$/);
@@ -120,7 +125,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (upper === 'ENCRYPTION FOR DATABASE OFF') delta = cfg.setEncryptionForDatabase(false);
 
     if (!delta) {
-      return err({ code: 'RMAN_01009', message: `syntax error: unrecognized CONFIGURE clause: ${text}` });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_CONFIGURE_CLAUSE, text));
     }
 
     cmdCtx.bus.emit({

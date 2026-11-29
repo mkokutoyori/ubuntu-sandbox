@@ -38,6 +38,9 @@ import { rndcCommand } from './dns/Rndc';
 import { nmapCommand } from './net/Nmap';
 import { hping3Command } from './net/Hping3';
 import { snmpwalkCommand } from './net/Snmpwalk';
+import { snmpgetCommand, snmpgetnextCommand } from './net/Snmpget';
+import { snmptrapCommand, snmpinformCommand } from './net/Snmptrap';
+import { snmptrapdCommand } from './net/Snmptrapd';
 import { ldapsearchCommand } from './net/Ldapsearch';
 import { kdestroyCommand, kinitCommand, klistCommand } from './net/Kinit';
 import { curlCommand } from './net/Curl';
@@ -202,6 +205,11 @@ export {
   nmapCommand,
   hping3Command,
   snmpwalkCommand,
+  snmpgetCommand,
+  snmpgetnextCommand,
+  snmptrapCommand,
+  snmptrapdCommand,
+  snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,
   klistCommand,
@@ -389,6 +397,11 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   nmapCommand,
   hping3Command,
   snmpwalkCommand,
+  snmpgetCommand,
+  snmpgetnextCommand,
+  snmptrapCommand,
+  snmptrapdCommand,
+  snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,
   klistCommand,

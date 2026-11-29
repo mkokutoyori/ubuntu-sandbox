@@ -11,6 +11,7 @@
 import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult } from '../IShell';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { isSilentSqlPlus } from '@/terminal/commands/database';
 import { processSubShellLine } from '@/terminal/subshells/ISubShell';
 
 export class SqlPlusShell extends AbstractShell {
@@ -27,7 +28,7 @@ export class SqlPlusShell extends AbstractShell {
     try {
       const created = SqlPlusSubShell.create(opts.device, args, opts.user);
       this.subShell = created.subShell;
-      this.banner = [...created.banner, ...created.loginOutput];
+      this.banner = isSilentSqlPlus(args) ? created.loginOutput.filter((line) => line !== 'Connected.') : [...created.banner, ...created.loginOutput];
     } catch {
       // Oracle FS not provisioned on this device — leave isReady false.
     }

@@ -1,4 +1,6 @@
 import { internetChecksum, onesComplement, pushBytesAsWords, pushPseudoHeader } from '@/network/layers/transport/L4Checksum';
+export { u16, u32 } from '@/network/core/WireBytes';
+import { u16, u32 } from '@/network/core/WireBytes';
 import type { TcpOption } from '@/network/tcp/types';
 
 const TCP_HEADER_BYTES = 20;
@@ -7,14 +9,6 @@ const IP_PROTO_ICMP = 1;
 const IP_PROTO_TCP = 6;
 const IP_PROTO_UDP = 17;
 const IP_PROTO_ICMPV6 = 58;
-
-export function u16(value: number): number[] {
-  return [(value >> 8) & 0xff, value & 0xff];
-}
-
-export function u32(value: number): number[] {
-  return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-}
 
 export function transportChecksum(
   sourceIp: string, destinationIp: string, protocol: number, segment: readonly number[],

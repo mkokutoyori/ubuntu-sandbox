@@ -6,7 +6,8 @@
  * Code, Identifier and Length of the very packet the client and the server exchanged. The payload that was captured is the one the
  * client printed: its length equals radclient's `length`.
  *
- * Discriminated with git stash on src: 3 of 4 fall before the fix; the one passing either way is the witness that the capture
+ * The datagram text assertions follow the RADIUS printer (TcpdumpRadius.ts): the capture is now read as `RADIUS, <code> (n), id: 0x.. length: N` where it used to be
+ * `UDP, length N`, and the printed length is the same number, which is the RADIUS length field. Discriminated with git stash on src: 3 of 4 fall before the fix; the one passing either way is the witness that the capture
  * file holds both datagrams of the exchange.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -54,14 +55,14 @@ const lengthOf = (exchange: string, direction: 'Sent' | 'Received') => Number(ne
 describe('RADIUS in a capture file', () => {
   it('witness: the capture holds the request and the reply', async () => {
     const { text } = await capture();
-    expect(text).toContain('10.0.0.1.49999 > 10.0.0.2.1812: UDP');
-    expect(text).toContain('10.0.0.2.1812 > 10.0.0.1.49999: UDP');
+    expect(text).toContain('10.0.0.1.49999 > 10.0.0.2.1812: ');
+    expect(text).toContain('10.0.0.2.1812 > 10.0.0.1.49999: ');
   });
 
   it('the UDP length of each datagram is the length radclient printed for it', async () => {
     const { exchange, text } = await capture();
-    expect(text).toContain(`10.0.0.2.1812: UDP, length ${lengthOf(exchange, 'Sent')}`);
-    expect(text).toContain(`10.0.0.1.49999: UDP, length ${lengthOf(exchange, 'Received')}`);
+    expect(text).toMatch(new RegExp(`10\\.0\\.0\\.2\\.1812: RADIUS, Access-Request \\(1\\), id: 0x[0-9a-f]{2} length: ${lengthOf(exchange, 'Sent')}\\b`));
+    expect(text).toMatch(new RegExp(`10\\.0\\.0\\.1\\.49999: RADIUS, Access-\\w+ \\(\\d+\\), id: 0x[0-9a-f]{2} length: ${lengthOf(exchange, 'Received')}\\b`));
   });
 
   it('the request payload starts with Access-Request (1), the identifier and the packet length', async () => {

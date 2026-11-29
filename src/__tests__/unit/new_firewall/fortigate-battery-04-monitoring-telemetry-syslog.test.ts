@@ -26,6 +26,14 @@ async function ecouteSyslogUdp(siem: LinuxServer): Promise<void> {
   ]);
 }
 
+async function demarrerSnmptrapd(siem: LinuxServer): Promise<void> {
+  await taper(siem as unknown as Cli, [
+    'mkdir -p /etc/snmp',
+    "echo 'authCommunity log,execute,net public' > /etc/snmp/snmptrapd.conf",
+    'snmptrapd -Lf /var/log/snmptraps.log',
+  ]);
+}
+
 async function creerLaboSupervision(): Promise<LaboSupervision> {
   const pc = new LinuxPC('linux-pc', 'PC-Admin', 100, 0);
   const sw1 = new CiscoSwitch('switch-cisco', 'SW-Core', 16, 300, 0);
@@ -300,15 +308,15 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
   // 26. SNMP POLLING TRAVERSANT (GET, WALK, BULK) (Tests 167 à 174)
   // =========================================================================
   describe('Interrogation SNMP (UDP 161) à Travers les Équipements', () => {
-    it('167. Requête SNMP v2c GET traversant le pare-feu pour interroger le statut d\'une interface switch', async () => {
-      const { pc, sw1 } = await creerLaboSupervision();
-      await taper(sw1 as unknown as Cli, [
-        'enable', 'configure terminal',
-        'snmp-server community PublicReadOnly RO',
-        'end',
+    it('167. Requête SNMP v2c GET traversant le commutateur pour interroger le statut d\'une interface du pare-feu', async () => {
+      const { pc, fw } = await creerLaboSupervision();
+      await taper(fw, [
+        'config system snmp sysinfo', 'set status enable', 'end',
+        'config system snmp community', 'edit 1', 'set name "PublicReadOnly"',
+        'config hosts', 'edit 1', 'set ip 192.168.1.10 255.255.255.255', 'next', 'end', 'next', 'end',
       ]);
       const res = await pc.executeCommand('snmpget -v2c -c PublicReadOnly 192.168.1.1 1.3.6.1.2.1.2.2.1.8.1');
-      expect(res).not.toMatch(/Timeout/i);
+      expect(res).toMatch(/^iso\.3\.6\.1\.2\.1\.2\.2\.1\.8\.1 = INTEGER: /);
     });
 
     it('168. Parcours d\'arbre MIB (SNMPWALK) sur le sous-système IP à travers le switch', async () => {
@@ -385,10 +393,17 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
   // =========================================================================
   describe('Alertes Asynchrones SNMP : Traps & Informs vers le Gestionnaire', () => {
     it('175. Trap SNMP v2c (UDP 162) émis vers le serveur SIEM lors d\'une coupure de lien L2', async () => {
-      const { sw1, siem } = await creerLaboSupervision();
-      await taper(siem as unknown as Cli, ['systemctl start snmptrapd']);
+      const { sw1, fw, siem } = await creerLaboSupervision();
+      await demarrerSnmptrapd(siem);
+      await taper(fw, [
+        'config firewall policy', 'edit 175',
+        'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
+        'set action accept', 'set service "ALL"', 'next', 'end',
+      ]);
       await taper(sw1 as unknown as Cli, [
         'enable', 'configure terminal',
+        'interface Vlan1', 'ip address 192.168.1.2 255.255.255.0', 'no shutdown', 'exit',
+        'ip default-gateway 192.168.1.1',
         'snmp-server enable traps',
         'snmp-server host 203.0.113.50 traps version 2c public',
         'interface FastEthernet0/5', 'shutdown', 'end',
@@ -399,7 +414,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
 
     it('176. SNMP Inform Request : Accusé de réception retourné à travers le pare-feu', async () => {
       const { pc, fw, siem } = await creerLaboSupervision();
-      await taper(siem as unknown as Cli, ['systemctl start snmptrapd']);
+      await demarrerSnmptrapd(siem);
       await taper(fw, [
         'config firewall policy', 'edit 176',
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
@@ -422,7 +437,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
 
     it('178. Trap d\'alerte environnementale (Surchauffe / Alim défaillante) acheminé sans délai', async () => {
       const { sw1, siem } = await creerLaboSupervision();
-      await taper(siem as unknown as Cli, ['systemctl start snmptrapd']);
+      await demarrerSnmptrapd(siem);
       await taper(sw1 as unknown as Cli, [
         'enable', 'configure terminal',
         'snmp-server enable traps envmon', 'end',
@@ -435,7 +450,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       const { pc } = await creerLaboSupervision();
       // Vers une IP sans snmptrapd actif pour déclencher les retries
       const res = await pc.executeCommand('snmpinform -v2c -r 2 -t 1 -c public 203.0.113.240 0 1.3.6.1.4.1.8072.4');
-      expect(res).toMatch(/Timeout: No Response/i);
+      expect(res).toMatch(/snmpinform: Timeout/);
     });
 
     it('180. Émission d\'un Trap ColdStart lors de l\'initialisation d\'un équipement réseau', async () => {

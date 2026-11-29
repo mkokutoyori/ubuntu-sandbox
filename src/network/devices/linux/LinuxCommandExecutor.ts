@@ -324,7 +324,8 @@ import { rscryutilHost } from './syslog/LinuxRscryutilHost';
 import { runRscryutil } from './syslog/RscryutilTool';
 import { journalctlHost } from './journal/LinuxJournalctlHost';
 import { runJournalctl } from './journal/JournalctlTool';
-import { renderLoginctl, type LoginctlSessionAction } from './network/loginctlFormatter';
+import { runLoginctlOn, type LoginctlSessionAction } from './logind/LinuxLogindPlatform';
+import { commandResultOf } from './commands/ToolOutputShape';
 import { cmdTty, cmdRunlevel, formatLocalTime } from './system/SystemInfo';
 import type { IEventBus } from '@/events/EventBus';
 import { LinuxServiceSupervisor } from './supervisor/LinuxServiceSupervisor';
@@ -882,6 +883,7 @@ export class LinuxCommandExecutor {
   /** Le demon chrony de cette machine (`PRD-NTP-Tutoriel.md` §4). */
   chronyService: import('./time/LinuxChronyService').LinuxChronyService | null = null;
   radvdService: import('./radvd/LinuxRadvdService').LinuxRadvdService | null = null;
+  snmptrapdService: import('./snmp/LinuxSnmptrapdService').LinuxSnmptrapdService | null = null;
   /** The apache2 server, for the `apachectl` command (§M4a). */
   apacheService: ApacheControl | null = null;
   /** Records port bind / release activity into the system log, reactively. */
@@ -1763,8 +1765,7 @@ export class LinuxCommandExecutor {
     const sessions = this.sessionTable.list();
     const owner = sessions.find((s) => s.shellPid === pid || s.sshdPid === pid);
     if (!owner) return this.auditAncestor(pid);
-    const sid = owner.shellPid ?? owner.sshdPid ?? 0;
-    return { loginuid: owner.uid, sessionid: sid > 0 ? sid : NONE };
+    return { loginuid: owner.uid, sessionid: owner.auditId > 0 ? owner.auditId : NONE };
   }
 
   private auditAncestor(pid: number): { loginuid: number; sessionid: number } {
@@ -1774,8 +1775,7 @@ export class LinuxCommandExecutor {
     while (cur && hops < 64) {
       const direct = this.sessionTable?.list().find((s) => s.shellPid === cur!.pid || s.sshdPid === cur!.pid);
       if (direct) {
-        const sid = direct.shellPid ?? direct.sshdPid ?? 0;
-        return { loginuid: direct.uid, sessionid: sid > 0 ? sid : NONE };
+        return { loginuid: direct.uid, sessionid: direct.auditId > 0 ? direct.auditId : NONE };
       }
       if (cur.ppid === 0 || cur.ppid === cur.pid) break;
       cur = this.processMgr.get(cur.ppid);
@@ -4807,6 +4807,26 @@ export class LinuxCommandExecutor {
     );
   }
 
+  runAsUserSync<T>(username: string, fn: () => T): T {
+    const user = this.userMgr.getUser(username);
+    if (!user) return fn();
+    const prev = {
+      user: this.userMgr.currentUser,
+      uid: this.userMgr.currentUid,
+      gid: this.userMgr.currentGid,
+    };
+    this.userMgr.currentUser = user.username;
+    this.userMgr.currentUid = user.uid;
+    this.userMgr.currentGid = user.gid;
+    try {
+      return fn();
+    } finally {
+      this.userMgr.currentUser = prev.user;
+      this.userMgr.currentUid = prev.uid;
+      this.userMgr.currentGid = prev.gid;
+    }
+  }
+
   async runAsUser<T>(username: string, fn: () => Promise<T>): Promise<T> {
     const user = this.userMgr.getUser(username);
     if (!user) return fn();
@@ -6067,11 +6087,19 @@ export class LinuxCommandExecutor {
 
   private runAuditPluginProgram(pid: number, command: string, input: string): void {
     if (this.auditPluginRunning) return;
+    this.auditPluginRunning = true;
+    try {
+      this.runDaemonCommand(pid, command, input);
+    } finally {
+      this.auditPluginRunning = false;
+    }
+  }
+
+  runDaemonCommand(pid: number, command: string, input: string): void {
     const saved = {
       user: this.userMgr.currentUser, uid: this.userMgr.currentUid, gid: this.userMgr.currentGid,
       exit: this.lastExitCode, cwd: this.cwd, head: this.currentCommandHead,
     };
-    this.auditPluginRunning = true;
     this.userMgr.currentUser = 'root';
     this.userMgr.currentUid = 0;
     this.userMgr.currentGid = 0;
@@ -6079,7 +6107,6 @@ export class LinuxCommandExecutor {
     try {
       this.withProcessIdentity(pid, () => this.executeChild(command, input));
     } finally {
-      this.auditPluginRunning = false;
       this.userMgr.currentUser = saved.user;
       this.userMgr.currentUid = saved.uid;
       this.userMgr.currentGid = saved.gid;
@@ -6729,15 +6756,8 @@ export class LinuxCommandExecutor {
       case 'loginctl': {
         if (this.sessionTable) {
           this.sessionTable.ensureConsoleSession(this.userMgr.currentUser, this.userMgr.currentUid);
-          const out = renderLoginctl({
-            table: this.sessionTable,
-            utmp: this.utmpSync,
-            bootDate: this.lifecycle.bootedAt(),
-            now: this.simulatedDate(),
-            action: this.loginctlAction,
-          }, args);
-          const exit = out.startsWith('Failed to') || out.startsWith('Unknown command') ? 1 : 0;
-          return { output: out, exitCode: exit };
+          const result = commandResultOf(runLoginctlOn(this, { table: this.sessionTable, utmp: this.utmpSync, action: this.loginctlAction }, args));
+          return { output: result.output, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
         }
         return { output: 'loginctl: command not found', exitCode: 127 };
       }

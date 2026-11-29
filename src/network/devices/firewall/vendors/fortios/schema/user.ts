@@ -24,7 +24,7 @@ export const USER_LOCAL: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'authgrp',
-  renderOrder: 500,
+  renderOrder: 118.10,
   maxUserEntries(context) { return context.device.vdomCeiling('user'); },
   help: 'Configure local users.',
   attributes: [
@@ -59,7 +59,7 @@ export const USER_GROUP: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'authgrp',
-  renderOrder: 510,
+  renderOrder: 118.16,
   maxUserEntries(context) { return context.device.vdomCeiling('user-group'); },
   help: 'Configure user groups.',
   attributes: [
@@ -119,7 +119,7 @@ export const USER_RADIUS: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'authgrp',
-  renderOrder: 520,
+  renderOrder: 118.11,
   help: 'Configure RADIUS server entries.',
   attributes: [
     { ...word('name', 'RADIUS server entry name.'), readOnly: true },
@@ -179,7 +179,7 @@ export const USER_TACACS: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'authgrp',
-  renderOrder: 530,
+  renderOrder: 118.12,
   help: 'Configure TACACS+ server entries.',
   attributes: [
     { ...word('name', 'TACACS+ server entry name.'), readOnly: true },
@@ -215,7 +215,7 @@ export const USER_LDAP: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'authgrp',
-  renderOrder: 540,
+  renderOrder: 118.13,
   help: 'Configure LDAP server entries.',
   attributes: [
     { ...word('name', 'LDAP server entry name.'), readOnly: true },
@@ -256,7 +256,7 @@ export const USER_FSSO: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'authgrp',
-  renderOrder: 541,
+  renderOrder: 118.14,
   help: 'Configure Fortinet Single Sign On agents.',
   attributes: [
     { ...word('name', 'FSSO agent name.'), unimplemented: NO_FSSO },
@@ -271,7 +271,7 @@ export const USER_SAML: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'authgrp',
-  renderOrder: 542,
+  renderOrder: 118.15,
   help: 'Configure SAML service provider entries.',
   attributes: [
     { ...word('name', 'SAML entry name.'), unimplemented: NO_SAML },

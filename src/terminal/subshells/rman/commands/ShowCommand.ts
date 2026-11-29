@@ -14,7 +14,7 @@ export type ShowScope =
   | 'MAXSETSIZE' | 'ENCRYPTION_FOR_DATABASE' | 'ENCRYPTION_ALGORITHM' | 'COMPRESSION_ALGORITHM'
   | 'EXCLUDE' | 'ARCHIVELOG_DELETION_POLICY' | 'SNAPSHOT_CONTROLFILE';
 
-type ConfiguredScope = Exclude<ShowScope, 'ALL' | 'CHANNEL'>;
+type ConfiguredScope = Exclude<ShowScope, 'ALL'>;
 
 interface ConfigurationLine {
   readonly scope: ConfiguredScope;
@@ -40,6 +40,15 @@ function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLine[] {
   const arDelPol    = arDelPolRaw === 'APPLIED_ON_ALL_STANDBY' ? 'APPLIED ON ALL STANDBY'
                    :  arDelPolRaw === 'BACKED_UP'             ? 'BACKED UP'
                    :                                            'NONE';
+  const channelFormat = c?.channelFormat;
+  const defaultChannelOptions = c?.channelOptions.get('');
+  const defaultChannelLine: ConfigurationLine[] = channelFormat === undefined && defaultChannelOptions === undefined ? []
+    : [{ scope: 'CHANNEL', text: `CONFIGURE CHANNEL DEVICE TYPE ${defDev}${channelFormat === undefined ? '' : ` FORMAT '${channelFormat}'`}${defaultChannelOptions === undefined ? '' : ` ${defaultChannelOptions}`};` }];
+  const numberedChannelLines: ConfigurationLine[] = [...(c?.channelOptions ?? [])]
+    .filter(([selector]) => selector !== '')
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([selector, options]): ConfigurationLine => ({ scope: 'CHANNEL', text: `CONFIGURE CHANNEL ${selector} DEVICE TYPE ${defDev} ${options};` }));
+  const channelFormatLines: ConfigurationLine[] = [...defaultChannelLine, ...numberedChannelLines];
   const excluded = c?.excludedTablespaces;
   const excludedLines = excluded && excluded.size > 0
     ? [...excluded].sort().map(ts => `CONFIGURE EXCLUDE FOR TABLESPACE ${ts};`)
@@ -54,6 +63,7 @@ function configurationLines(cmdCtx: RmanCommandContext): ConfigurationLine[] {
     { scope: 'DEVICE_TYPE', text: `CONFIGURE DEVICE TYPE ${defDev} PARALLELISM ${parallel} BACKUP TYPE TO BACKUPSET;` },
     { scope: 'DATAFILE_BACKUP_COPIES', text: `CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${dfCopies};` },
     { scope: 'ARCHIVELOG_BACKUP_COPIES', text: `CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${arCopies};` },
+    ...channelFormatLines,
     { scope: 'MAXSETSIZE', text: `CONFIGURE MAXSETSIZE TO ${maxSize};` },
     { scope: 'ENCRYPTION_FOR_DATABASE', text: `CONFIGURE ENCRYPTION FOR DATABASE ${encDb};` },
     { scope: 'ENCRYPTION_ALGORITHM', text: `CONFIGURE ENCRYPTION ALGORITHM '${encAlg}';` },
@@ -74,17 +84,10 @@ export class ShowCommand implements IRmanCommand<string[]> {
   constructor(private readonly scope: ShowScope = 'ALL') {}
 
   execute(_args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    const { ctx, pool, userChannels } = cmdCtx;
+    const { ctx, userChannels } = cmdCtx;
 
     if (this.scope === 'CHANNEL') {
-      const lines: string[] = [''];
-      const cfgs = pool?.getConfigs() ?? [];
-      for (const cfg of cfgs) {
-        lines.push(
-          `CONFIGURE CHANNEL ${cfg.id} DEVICE TYPE ${cfg.deviceType} ` +
-          `PARALLELISM ${cfg.parallelism} MAXOPENFILES ${cfg.maxOpenFiles};`,
-        );
-      }
+      const lines: string[] = ['', ...configurationLines(cmdCtx).filter(entry => entry.scope === 'CHANNEL').map(entry => entry.text)];
       if (userChannels && userChannels.size > 0) {
         for (const [alias, h] of userChannels.entries()) {
           lines.push(`allocated channel: ${alias} (SID=${h.sid}, type=${h.deviceType})`);

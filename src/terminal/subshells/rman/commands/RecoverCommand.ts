@@ -16,6 +16,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import { Scn } from '../values/Scn';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 interface RecoverOpts {
   untilScn?: number;
@@ -38,16 +39,16 @@ export class RecoverCommand implements IRmanCommand<void> {
 
     if (scope === 'TABLESPACE') {
       const ts = (args[1] ?? '').toUpperCase();
-      if (!ts) return err({ code: 'RMAN_01009', message: 'syntax error: RECOVER TABLESPACE requires a name' });
+      if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_TABLESPACE));
       opts.tablespace = ts;
     } else if (scope === 'DATAFILE') {
       const n = Number(args[1]);
       if (!Number.isFinite(n)) {
-        return err({ code: 'RMAN_01009', message: 'syntax error: RECOVER DATAFILE requires a file number' });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_DATAFILE));
       }
       opts.fileNo = n;
     } else if (scope !== 'DATABASE') {
-      return err({ code: 'RMAN_01009', message: `syntax error: unsupported RECOVER scope ${scope}` });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_SCOPE, scope));
     }
 
     if (trailing.trim()) {
@@ -61,7 +62,7 @@ export class RecoverCommand implements IRmanCommand<void> {
         if (time) opts.untilTime = time[1];
         else if (/^UNTIL\s+CANCEL/i.test(trailing)) opts.untilCancel = true;
         else if (scope === 'DATABASE') {
-          return err({ code: 'RMAN_01009', message: `syntax error: unsupported RECOVER clause: ${trailing}` });
+          return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
         }
       }
     }

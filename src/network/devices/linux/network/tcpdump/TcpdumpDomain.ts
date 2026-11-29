@@ -667,6 +667,12 @@ class DomainPrinter {
   }
 }
 
+export function fqdnText(bytes: readonly number[], start: number, base: number): { text: string; next: number | null } {
+  const printer = new DomainPrinter(bytes, { verbose: 0, overTcp: false, multicast: false });
+  const next = printer.fqdn(start, base);
+  return { text: printer.out, next };
+}
+
 export function domainText(message: readonly number[], length: number, context: DomainContext): string {
   const printer = new DomainPrinter(message, context);
   printer.print(0, length);
