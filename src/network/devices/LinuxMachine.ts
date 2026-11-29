@@ -5662,6 +5662,10 @@ export abstract class LinuxMachine extends EndHost
    * dispatcher (so it's safe to call from synchronous contexts like
    * SQL*Plus `HOST`). Returns the command's stdout as a single string.
    */
+  executeShellCommandSyncAs(username: string, command: string): string {
+    return this.executor.runAsUserSync(username, () => this.executeShellCommandSync(command));
+  }
+
   executeShellCommandSync(command: string): string {
     if (!this.isPoweredOn) return 'Device is powered off';
     const trimmed = command.trim();
