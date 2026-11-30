@@ -307,6 +307,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       const imagesCopiees = this._readDatafileImages(datafiles);
       for (const df of datafiles) {
         const copyPath = `${basePath}.df${df.fileNo}`;
+        this._bus.emit({
+          type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'copy_datafile', pct: 30,
+          message: `channel ${channelId}: starting datafile copy\ninput datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
+        });
         // Une copie image EST le datafile : elle porte son image, sans
         // quoi elle ne serait restaurable ni applicable a rien.
         const corps = renderBackupPieceImage(
@@ -332,6 +336,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._bus.emit({
           type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId,
           piece: { key: set.pieces[0].key, tag, path: copyPath, sizeBytes: df.sizeBytes, checkpointScn: set.pieces[0].checkpointScn },
+          copy: { recid: set.pieces[0].key.bpKey, stamp: oracleStamp(set.pieces[0].completionTime) },
         });
         const recR = this._catalog.recordBackupSet(set);
         if (!recR.ok) return recR;

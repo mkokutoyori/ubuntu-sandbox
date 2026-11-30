@@ -3,7 +3,7 @@ import type { RmanError } from './RmanError';
 
 export const RMAN_ERRORS = {
   RMAN_00554: 'RMAN-00554: initialization of internal recovery manager package failed',
-  RMAN_00558: 'RMAN-00558: error encountered while parsing input command',
+  RMAN_00558: 'RMAN-00558: error encountered while parsing input commands',
   RMAN_00558_UNEXPECTED_BRACE: 'RMAN-00558: syntax error: unexpected "}" outside RUN block',
   RMAN_00558_CONFIGURE_SCOPE: 'RMAN-00558: CONFIGURE requires a session-scoped config',
   RMAN_00558_REDUNDANCY: 'RMAN-00558: invalid REDUNDANCY %s',

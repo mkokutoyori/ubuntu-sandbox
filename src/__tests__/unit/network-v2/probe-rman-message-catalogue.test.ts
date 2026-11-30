@@ -103,3 +103,9 @@ describe('the RMAN subshell spells no message of its own', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe('RMAN-00558 as the official message page words it', () => {
+  it('says "input commands"', () => {
+    expect(RMAN_ERRORS.RMAN_00558).toBe('RMAN-00558: error encountered while parsing input commands');
+  });
+});
