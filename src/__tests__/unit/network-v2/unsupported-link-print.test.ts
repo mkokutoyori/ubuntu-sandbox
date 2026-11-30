@@ -67,7 +67,7 @@ describe('link types without a printer and raw IP link types', () => {
   });
 
   it('witness: a link type tcpdump prints and the simulator does not is still refused, honestly', async () => {
-    const output = await runRaw(savefile([{ data: [0, 0, 0, 0] }], 10), '');
+    const output = await runRaw(savefile([{ data: [0, 0, 0, 0] }], 105), '');
     expect(output).toContain('this simulator has no');
     expect(output).not.toContain('UNSUPPORTED');
   });

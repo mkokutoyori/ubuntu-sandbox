@@ -22,6 +22,7 @@ import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
 import { isoclnsText } from './TcpdumpIsis';
+import { arcnetIfText, arcnetLinuxIfText, fddiIfText, tokenIfText, type LinkLayerContext } from './TcpdumpLanLinks';
 import { atmIfText, cipIfText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
 import { frIfText, mfrIfText, type FrContext } from './TcpdumpFr';
 import { espText } from './TcpdumpEsp';
@@ -1398,7 +1399,7 @@ export function hexDump(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdump
 function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   if (frame.etherType === ETHERTYPE_IPV4 && frame.raw.length > frame.rawLinkOffset && frame.raw[frame.rawLinkOffset] >> 4 !== 4) {
     const version = frame.raw[frame.rawLinkOffset] >> 4;
-    return `${opt.linkLevel ? ethPrefix(frame, opt, state) : ''}${version === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${version}`} (invalid)`;
+    return `${opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : ''}${version === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${version}`} (invalid)`;
   }
   if (frame.etherType <= MAX_ETHERNET_LENGTH) {
     const declared = Math.min(frame.etherType, frame.length - frame.rawLinkOffset);
@@ -1546,6 +1547,22 @@ function atmContext(opt: TcpdumpOptions, state: TcpdumpRenderState): AtmContext 
   };
 }
 
+function lanLine(meta: NonNullable<CaptureFrame['lan']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const llc = (bytes: readonly number[], length: number, source: string, destination: string): string => {
+    const context = llcContext(opt, state, source, destination);
+    const printed = llcPrint(bytes, length, context);
+    const dump = printed.headerLength < 0 && !context.hexSuppressed && bytes.length > 0 ? hexAndAsciiLines(bytes, '\n\t') : '';
+    return `${printed.text}${dump}`;
+  };
+  const context: LinkLayerContext = {
+    linkLevel: opt.linkLevel, quiet: opt.quiet, verbose: opt.verbose, hexSuppressed: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii',
+    ether: (mac) => state.ether(mac), llc, encapsulated: ethertypePrinter(opt, state), defaultPrint: (bytes) => hexAndAsciiLines(bytes, '\n\t'),
+  };
+  if (meta.kind === 'fddi') return fddiIfText(meta.bytes, meta.originalLength, context);
+  if (meta.kind === 'token') return tokenIfText(meta.bytes, meta.originalLength, context);
+  return meta.kind === 'arcnet' ? arcnetIfText(meta.bytes, meta.originalLength, context) : arcnetLinuxIfText(meta.bytes, meta.originalLength, context);
+}
+
 function atmLine(meta: NonNullable<CaptureFrame['atm']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const context = atmContext(opt, state);
   if (meta.kind === 'sun') return sunatmIfText(meta.bytes, meta.originalLength, context);
@@ -1603,6 +1620,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
   if (frame.fr !== undefined) return frameRelayLine(frame.fr, opt, state);
   if (frame.atm !== undefined) return atmLine(frame.atm, opt, state);
+  if (frame.lan !== undefined) return lanLine(frame.lan, opt, state);
   if (frame.ppp !== undefined) return frame.ppp.hdlc ? (pppHdlcIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state)) ?? '') : pppIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state));
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
   const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');
