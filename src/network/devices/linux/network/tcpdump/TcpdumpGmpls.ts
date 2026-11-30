@@ -1,4 +1,4 @@
-import type { BitToken } from './TcpdumpTokens';
+import { fixedText, type BitToken } from './TcpdumpTokens';
 
 export const GMPLS_ENCODINGS: Readonly<Record<number, string>> = {
   1: 'Packet', 2: 'Ethernet V2/DIX', 3: 'ANSI/ETSI PDH', 4: 'Reserved', 5: 'SDH ITU-T G.707/SONET ANSI T1.105', 6: 'Reserved', 7: 'Digital Wrapper',
@@ -28,3 +28,18 @@ export const GMPLS_LINK_PROTECTION: readonly BitToken[] = [
 ];
 
 export const DIFFSERV_TE_BANDWIDTH_MODELS: Readonly<Record<number, string>> = { 0: 'Russian dolls', 1: 'Maximum allocation', 254: 'Maximum allocation with E-LSP support' };
+
+export function megabitsPerSecond(bits: number): string {
+  const value = new DataView(new ArrayBuffer(4));
+  value.setUint32(0, bits >>> 0);
+  const scaled = Math.fround(Math.fround(value.getFloat32(0) * 8) / 1000000);
+  if (Number.isNaN(scaled)) return bits >>> 31 === 1 ? '-nan' : 'nan';
+  if (!Number.isFinite(scaled)) return scaled < 0 ? '-inf' : 'inf';
+  return fixedText(scaled, 3);
+}
+
+export const LMP_SERVICE_LINK_TYPES: Readonly<Record<number, string>> = { 5: 'SDH ITU-T G.707', 6: 'SONET ANSI T1.105' };
+export const LMP_SERVICE_SIGNAL_SDH: Readonly<Record<number, string>> = { 5: 'VC-3', 6: 'VC-4', 7: 'STM-0', 8: 'STM-1', 9: 'STM-4', 10: 'STM-16', 11: 'STM-64', 12: 'STM-256' };
+export const LMP_SERVICE_SIGNAL_SONET: Readonly<Record<number, string>> = {
+  5: 'STS-1 SPE', 6: 'STS-3c SPE', 7: 'STS-1', 8: 'STM-3', 9: 'STM-12', 10: 'STM-48', 11: 'STM-192', 12: 'STM-768',
+};

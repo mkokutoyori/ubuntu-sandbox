@@ -1,6 +1,6 @@
-import { DIFFSERV_TE_BANDWIDTH_MODELS, GMPLS_ENCODINGS, GMPLS_LINK_PROTECTION, GMPLS_SWITCHING } from './TcpdumpGmpls';
+import { DIFFSERV_TE_BANDWIDTH_MODELS, GMPLS_ENCODINGS, GMPLS_LINK_PROTECTION, GMPLS_SWITCHING, megabitsPerSecond } from './TcpdumpGmpls';
 import { hexPrintLines } from './TcpdumpHex';
-import { bitTokens, fixedText, type BitToken } from './TcpdumpTokens';
+import { bitTokens, type BitToken } from './TcpdumpTokens';
 
 export const OPAQUE_TYPE_TRAFFIC_ENGINEERING = 1;
 export const OPAQUE_TYPE_GRACE = 3;
@@ -34,14 +34,7 @@ export interface OpaqueOutcome {
   readonly complete: boolean;
 }
 
-function megabits(bits: number): string {
-  const value = new DataView(new ArrayBuffer(4));
-  value.setUint32(0, bits >>> 0);
-  const scaled = Math.fround(Math.fround(value.getFloat32(0) * 8) / 1000000);
-  if (Number.isNaN(scaled)) return bits >>> 31 === 1 ? '-nan' : 'nan';
-  if (!Number.isFinite(scaled)) return scaled < 0 ? '-inf' : 'inf';
-  return fixedText(scaled, 3);
-}
+const megabits = megabitsPerSecond;
 
 class OpaquePrinter {
   text = '';
