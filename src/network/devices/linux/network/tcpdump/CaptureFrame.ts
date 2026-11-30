@@ -10,6 +10,7 @@ import type { PflogMeta } from './TcpdumpPflog';
 import type { Ap1394Meta } from './TcpdumpAp1394';
 import type { UsbMeta } from './TcpdumpUsb';
 import type { BluetoothMeta } from './TcpdumpBluetooth';
+import type { Ieee802154Meta } from './TcpdumpIeee802154';
 import type { SlipMeta } from './TcpdumpSlip';
 import type { SwitchTag } from './TcpdumpDsa';
 import type { AristaMeta } from './TcpdumpArista';
@@ -209,6 +210,7 @@ export interface CaptureFrame {
   ap1394?: Ap1394Meta;
   usb?: UsbMeta;
   bluetooth?: BluetoothMeta;
+  ieee802154?: Ieee802154Meta;
   slip?: SlipMeta;
   switchTag?: SwitchTag;
   arista?: AristaMeta;

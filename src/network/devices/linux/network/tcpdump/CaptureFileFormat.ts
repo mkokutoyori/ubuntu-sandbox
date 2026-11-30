@@ -291,6 +291,13 @@ function bluetoothFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   return frame;
 }
 
+function ieee802154Frame(record: PcapRecord, instant: Instant, linkType: string, tap: boolean): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.ieee802154 = { bytes: Array.from(record.data), tap };
+  return frame;
+}
+
 function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = 'VSOCK';
@@ -455,6 +462,8 @@ function frameOf(
   if (linkType === 'ENC') return stamped(encFrame(record, instant), instant);
   if (linkType === 'IPNET') return stamped(ipnetFrame(record, instant), instant);
   if (linkType === 'SYMANTEC_FIREWALL') return stamped(symantecFrame(record, instant), instant);
+  if (linkType === 'IEEE802_15_4' || linkType === 'IEEE802_15_4_NOFCS') return stamped(ieee802154Frame(record, instant, linkType, false), instant);
+  if (linkType === 'IEEE802_15_4_TAP') return stamped(ieee802154Frame(record, instant, linkType, true), instant);
   if (linkType === 'BLUETOOTH_HCI_H4_WITH_PHDR') return stamped(bluetoothFrame(record, instant), instant);
   if (linkType === 'USB_LINUX') return stamped(usbFrame(record, instant, linkType, 'usb_linux_48_byte'), instant);
   if (linkType === 'USB_LINUX_MMAPPED') return stamped(usbFrame(record, instant, linkType, 'usb_linux_64_byte'), instant);
