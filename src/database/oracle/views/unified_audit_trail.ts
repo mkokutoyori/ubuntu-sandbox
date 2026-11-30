@@ -59,6 +59,10 @@ interface Fields {
   dvAction?: string;
   dvRuleSet?: string | null;
   dvComment?: string | null;
+  applicationContexts?: string | null;
+  dpText?: string | null;
+  dpBoolean?: string | null;
+  directPathColumns?: number | null;
 }
 
 registerView({
@@ -97,13 +101,18 @@ registerView({
       set('DV_ACTION_NAME', f.dvAction ?? null);
       set('DV_RULE_SET_NAME', f.dvRuleSet ?? null);
       set('DV_COMMENT', f.dvComment ?? null);
+      set('APPLICATION_CONTEXTS', f.applicationContexts ?? null);
+      set('DP_TEXT_PARAMETERS1', f.dpText ?? null);
+      set('DP_BOOLEAN_PARAMETERS1', f.dpBoolean ?? null);
+      set('DIRECT_PATH_NUM_COLUMNS_LOADED', f.directPathColumns ?? null);
       set('SOURCE', 'DATABASE');
       rows.push(row);
     };
 
     for (const u of catalog.getUnifiedAuditTrail()) {
       push({
-        auditType: 'Standard', sessionId: u.sessionId, osUsername: u.osUsername, userhost: u.userhost, terminal: u.terminal,
+        auditType: u.auditType ?? 'Standard', applicationContexts: u.applicationContexts, dpText: u.dpTextParameters, dpBoolean: u.dpBooleanParameters,
+        directPathColumns: u.directPathColumns, sessionId: u.sessionId, osUsername: u.osUsername, userhost: u.userhost, terminal: u.terminal,
         user: u.username, action: u.actionName, returncode: u.returncode, sqlText: u.sqlText,
         objectSchema: u.objOwner, objectName: u.objName, privilegesUsed: u.privUsed,
         policies: u.policies === '' ? null : u.policies,
