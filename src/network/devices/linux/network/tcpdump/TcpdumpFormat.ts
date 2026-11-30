@@ -103,6 +103,7 @@ import {
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { nflogRefusal } from './TcpdumpNflog';
 import { switchTagLength, switchTagText } from './TcpdumpDsa';
+import { arpText } from './TcpdumpArp';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
 import { linkTypeDescriptionOf, linkTypeNumber } from '@/network/capture/pcap/PcapFile';
 
@@ -937,23 +938,11 @@ function ipProtoName(frame: CaptureFrame): string {
   return 'unknown';
 }
 
-const ARP_HARDWARE_ADDRESS_BYTES = 6;
-const ARP_PROTOCOL_ADDRESS_BYTES = 4;
-const ZERO_MAC = '00:00:00:00:00:00';
 
 function arpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
-  const sender = state.host(frame.arpSenderIp ?? '');
-  const target = state.host(frame.arpTargetIp ?? '');
-  const prefix = opt.linkLevel ? '' : 'ARP, ';
-  const types = opt.verbose > 0
-    ? `Ethernet (len ${ARP_HARDWARE_ADDRESS_BYTES}), IPv4 (len ${ARP_PROTOCOL_ADDRESS_BYTES}), `
-    : '';
-  const length = frame.length - frame.rawLinkOffset;
-  if (frame.arpOp === 'reply') {
-    return `${prefix}${types}Reply ${sender} is-at ${state.ether(frame.arpSenderMac ?? '')}, length ${length}`;
-  }
-  const targetMac = frame.arpTargetMac === undefined || frame.arpTargetMac === ZERO_MAC ? '' : ` (${state.ether(frame.arpTargetMac)})`;
-  return `${prefix}${types}Request who-has ${target}${targetMac} tell ${sender}, length ${length}`;
+  return arpText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, {
+    linkLevel: opt.linkLevel, verbose: opt.verbose, host: (address) => state.host(address), ether: (mac) => state.ether(mac),
+  });
 }
 
 function ipFlagsToken(frame: CaptureFrame): string {
@@ -994,6 +983,7 @@ function ipHeaderCut(frame: CaptureFrame, options: IpOptionsText | null, verbose
 }
 
 const ARP_PAYLOAD_BYTES = 28;
+const ETHERTYPE_ARP_VALUE = 0x0806;
 const IPV4_HEADER_BYTES = 20;
 const IPV6_HEADER_BYTES = 40;
 const ICMP6_MINIMUM_BYTES: Readonly<Record<number, number>> = { 128: 8, 129: 8, 130: 24, 131: 24, 133: 8, 134: 16, 135: 24, 136: 24, 137: 40 };
@@ -1187,7 +1177,7 @@ function ip6VerboseHeader(frame: CaptureFrame): string {
 }
 
 function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: number } {
-  if (frame.l3 === 'arp') return { name: 'ARP', hex: '0x0806', value: 0x0806 };
+  if (frame.l3 === 'arp' || frame.etherType === 0x0806) return { name: 'ARP', hex: '0x0806', value: 0x0806 };
   if (frame.l3 === 'ipv6') return { name: 'IPv6', hex: '0x86dd', value: 0x86dd };
   if (frame.l3 === 'lldp') return { name: 'LLDP', hex: '0x88cc', value: 0x88cc };
   if (frame.mplsStack) return { name: 'MPLS unicast', hex: '0x8847', value: 0x8847 };
@@ -1432,13 +1422,13 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   const nflogRefused = frame.nflog === undefined ? null : nflogRefusal(frame.nflog, opt);
   if (nflogRefused !== null) {
     body = nflogRefused;
-  } else if (state.bsd !== null && frame.truncatedLink === true && frame.chdlc === undefined) {
+  } else if (state.bsd !== null && frame.truncatedLink === true && frame.chdlc === undefined && frame.ipoib === undefined) {
     body = ' [|null]';
-  } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6') {
+  } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6' && !(frame.ipoib !== undefined && frame.etherType === ETHERTYPE_ARP_VALUE)) {
     body = bsdUnknownLine(frame, opt);
   } else if (linkPayloadCut(frame, opt) !== null) {
     body = `${link}${linkPayloadCut(frame, opt)}`;
-  } else if (frame.l3 === 'arp') {
+  } else if (frame.l3 === 'arp' || (frame.l3 === 'other' && frame.etherType === ETHERTYPE_ARP_VALUE && frame.raw.length > frame.rawLinkOffset)) {
     body = `${link}${arpLine(frame, opt, state)}`;
   } else if (frame.l3 === 'ipv4' && frame.mplsStack) {
     body = `${link}${mplsLabelsText(frame.mplsStack, opt.verbose)}${mplsPayloadSeparator(opt.verbose)}${ipLine(frame, opt, state)}`;

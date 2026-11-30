@@ -7,6 +7,7 @@ import {
   bsdEtherTypeOf, bsdFamilyHeaderBytes, bsdFamilyOf, bsdOriginalLength, isBsdLink, type BsdLinkType,
 } from './TcpdumpBsdLink';
 import { nflogEtherType, nflogParse } from './TcpdumpNflog';
+import { IPOIB_HEADER_BYTES, ipoibParse } from './TcpdumpIpoib';
 import { CHDLC_HEADER_BYTES, chdlcEtherType, chdlcParse } from './TcpdumpChdlc';
 import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
 import {
@@ -255,6 +256,27 @@ function chdlcFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   return frame;
 }
 
+function ipoibFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = ipoibParse(record.data, record.originalLength);
+  if (meta.cut) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.linkType = 'IPOIB';
+    cut.ipoib = meta;
+    cut.linkBytes = [];
+    cut.rawLinkOffset = 0;
+    return cut;
+  }
+  const network = record.data.subarray(IPOIB_HEADER_BYTES);
+  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, meta.etherType >> 8, meta.etherType & 0xff, ...network]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - IPOIB_HEADER_BYTES + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.linkType = 'IPOIB';
+  frame.ipoib = meta;
+  frame.linkBytes = Array.from(record.data.subarray(0, IPOIB_HEADER_BYTES));
+  return frame;
+}
+
 function invalidHeaderText(record: PcapRecord): string | null {
   const reasons: string[] = [];
   if (record.capturedLength === 0) reasons.push('caplen==0');
@@ -277,6 +299,7 @@ function frameOf(
   if (linkType === 'LINUX_SLL2') return stamped(cookedFrame(record, 2, instant, context), instant);
   if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
   if (linkType === 'C_HDLC') return stamped(chdlcFrame(record, instant), instant);
+  if (linkType === 'IPOIB') return stamped(ipoibFrame(record, instant), instant);
   if (linkType === 'DSA_TAG_DSA') return stamped(switchTagFrame(record, 'dsa', instant), instant);
   if (linkType === 'DSA_TAG_EDSA') return stamped(switchTagFrame(record, 'edsa', instant), instant);
   if (linkType !== null && isBsdLink(linkType)) return stamped(loopbackFrame(record, linkType, instant), instant);
