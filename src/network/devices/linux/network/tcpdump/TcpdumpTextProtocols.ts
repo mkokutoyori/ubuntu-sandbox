@@ -1,6 +1,7 @@
 import { bgpText } from './TcpdumpBgp';
 import { ldpText } from './TcpdumpLdp';
 import { BEEP_PORT, beepText } from './TcpdumpBeep';
+import { REDIS_PORT, respText } from './TcpdumpResp';
 import { MSDP_PORT, msdpText } from './TcpdumpMsdp';
 import { PPTP_PORT, pptpText } from './TcpdumpPptp';
 import { telnetText } from './TcpdumpTelnet';
@@ -156,6 +157,7 @@ export function tcpApplicationText(
 ): string | null {
   const on = (port: number): boolean => sourcePort === port || destinationPort === port;
   if (on(25)) return `: ${textProtocol('SMTP', bytes, length, null, verbose)}`;
+  if (on(REDIS_PORT)) return respText(bytes, length);
   if (on(22)) return sshVersion(bytes, length);
   if (on(BEEP_PORT)) return beepText(bytes, length);
   if (on(21)) return `: ${textProtocol('FTP', bytes, length, null, verbose)}`;
