@@ -69,6 +69,7 @@ import { greText } from './TcpdumpGre';
 import { cnfpText } from './TcpdumpCnfp';
 import { icmpExtensionText } from './TcpdumpIcmpExt';
 import { isLsppingPort, lsppingText } from './TcpdumpLspping';
+import { BCM_LI_PORT, bcmLiText } from './TcpdumpBcmLi';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
 import { bfdText, isBfdPort } from './TcpdumpBfd';
@@ -800,6 +801,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isLsppingPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${lsppingText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && frame.srcPort === BCM_LI_PORT) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${bcmLiText(frame.appPayload, datagramDataLength(frame), opt.verbose, (kind, payload, length) => (kind === 'ethernet' ? innerEthernetText(payload, length, opt, state) : innerEncapsulatedText(kind === 'ipv4' ? 0x0800 : 0x86dd, payload, length, opt, state, '')))}`;
     }
     if (!opt.quiet && frame.appPayload && frame.dstPort !== undefined && isBfdPort(frame.dstPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
