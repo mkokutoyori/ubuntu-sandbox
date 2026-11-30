@@ -104,6 +104,7 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { nflogRefusal } from './TcpdumpNflog';
 import { switchTagLength, switchTagText } from './TcpdumpDsa';
 import { arpText } from './TcpdumpArp';
+import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
 import { linkTypeDescriptionOf, linkTypeNumber } from '@/network/capture/pcap/PcapFile';
 
@@ -125,6 +126,7 @@ export class TcpdumpRenderState {
   prev: CaptureFrame | null = null;
   first: CaptureFrame | null = null;
   count = 0;
+  readonly slip = new SlipHistory();
 
   constructor(
     readonly names: AddressNames | null = null,
@@ -1411,10 +1413,32 @@ function innerNshText(bytes: readonly number[], length: number, opt: TcpdumpOpti
   return nshText(bytes, length, opt.verbose, (next, inner, innerLength) => innerEncapsulatedText(NSH_ENCAPSULATED_ETHERTYPES[next], inner, innerLength, opt, state, ''));
 }
 
+function wrongIpVersion(frame: CaptureFrame): number | null {
+  const carriesIp = frame.chdlc !== undefined || frame.ipoib !== undefined || frame.nflog !== undefined || frame.slip?.bsdos === true;
+  if (!carriesIp || frame.etherType !== ETHERTYPE_IPV4 || frame.raw.length <= frame.rawLinkOffset) return null;
+  const version = frame.raw[frame.rawLinkOffset] >> 4;
+  return version === 4 ? null : version;
+}
+
+function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): { text: string; done: boolean } {
+  const meta = frame.slip;
+  if (meta === undefined || meta.cut) return { text: ' [|slip]', done: true };
+  let prefix = '';
+  if (opt.linkLevel && !meta.bsdos) {
+    const line = slipLinkText(frame.linkBytes ?? [], frame.raw.slice(frame.rawLinkOffset), meta.originalLength - SLIP_HEADER_BYTES, state.slip);
+    if (line.truncated) return { text: `${line.text} [|slip]`, done: true };
+    prefix = line.text;
+  }
+  if (!meta.bsdos && meta.ipVersion !== 4 && meta.ipVersion !== 6) return { text: `${prefix}ip v${meta.ipVersion}`, done: true };
+  return { text: prefix, done: false };
+}
+
 function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
   if (frame.switchTag?.cut === true) return ` [|${frame.switchTag.kind}]`;
+  const slipped = frame.slip === undefined ? null : slipHead(frame, opt, state);
+  if (slipped?.done === true) return slipped.text;
   const cooked = state.cooked;
-  const link = !withLink ? '' : state.bsd !== null ? bsdLinkPrefix(frame, opt)
+  const link = !withLink ? '' : slipped !== null ? slipped.text : state.bsd !== null ? bsdLinkPrefix(frame, opt)
     : cooked !== null
       ? cookedPrefix(frame, opt, state, cooked)
       : opt.linkLevel ? ethPrefix(frame, opt, state) : frame.switchTag === undefined ? '' : switchTagText(frame.switchTag, false);
@@ -1424,6 +1448,8 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = nflogRefused;
   } else if (state.bsd !== null && frame.truncatedLink === true && frame.chdlc === undefined && frame.ipoib === undefined) {
     body = ' [|null]';
+  } else if (state.bsd !== null && wrongIpVersion(frame) !== null) {
+    body = `${link}${wrongIpVersion(frame) === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${wrongIpVersion(frame)}`} (invalid)`;
   } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6' && !(frame.ipoib !== undefined && frame.etherType === ETHERTYPE_ARP_VALUE)) {
     body = bsdUnknownLine(frame, opt);
   } else if (linkPayloadCut(frame, opt) !== null) {

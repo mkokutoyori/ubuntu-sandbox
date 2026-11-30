@@ -2,6 +2,7 @@ import { wireImageOf } from '@/network/core/WireImage';
 import type { NflogMeta } from './TcpdumpNflog';
 import type { ChdlcMeta } from './TcpdumpChdlc';
 import type { IpoibMeta } from './TcpdumpIpoib';
+import type { SlipMeta } from './TcpdumpSlip';
 import type { SwitchTag } from './TcpdumpDsa';
 import {
   ETHERTYPE_ARP,
@@ -191,6 +192,7 @@ export interface CaptureFrame {
   nflog?: NflogMeta;
   chdlc?: ChdlcMeta;
   ipoib?: IpoibMeta;
+  slip?: SlipMeta;
   switchTag?: SwitchTag;
   invalidHeader?: string;
   linkBytes?: readonly number[];

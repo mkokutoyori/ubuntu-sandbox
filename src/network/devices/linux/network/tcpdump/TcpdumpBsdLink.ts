@@ -5,7 +5,7 @@ import { nflogPrefix, nflogUnknownLine } from './TcpdumpNflog';
 import { chdlcLine, chdlcPrefix } from './TcpdumpChdlc';
 import { ipoibPrefix, ipoibUnknownLine } from './TcpdumpIpoib';
 
-export type BsdLinkType = 'NULL' | 'LOOP' | 'RAW' | 'NFLOG' | 'C_HDLC' | 'IPOIB';
+export type BsdLinkType = 'NULL' | 'LOOP' | 'RAW' | 'NFLOG' | 'C_HDLC' | 'IPOIB' | 'SLIP' | 'SLIP_BSDOS';
 
 export const BSD_AF_INET = 2;
 export const BSD_AF_ISO = 7;
@@ -30,7 +30,7 @@ const IPV6_ETHERTYPE = 0x86dd;
 const UPPER_HALF = 0xffff0000;
 
 export function isBsdLink(linkType: string): linkType is BsdLinkType {
-  return linkType === 'NULL' || linkType === 'LOOP' || linkType === 'RAW' || linkType === 'NFLOG' || linkType === 'C_HDLC' || linkType === 'IPOIB';
+  return linkType === 'NULL' || linkType === 'LOOP' || linkType === 'RAW' || linkType === 'NFLOG' || linkType === 'C_HDLC' || linkType === 'IPOIB' || linkType === 'SLIP' || linkType === 'SLIP_BSDOS';
 }
 
 export function bsdFamilyHeaderBytes(linkType: BsdLinkType): number {
