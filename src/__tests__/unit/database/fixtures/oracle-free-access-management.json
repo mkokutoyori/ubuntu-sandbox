@@ -1,0 +1,908 @@
+{
+ "reference": "Oracle Database Free 23.26.4 (container-registry.oracle.com/database/free), pluggable database FREEPDB1, captured with sqlplus markup csv",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zz1 IDENTIFIED BY \"Zz1_pass_123\" DEFAULT TABLESPACE users QUOTA 10M ON users"
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "CREATE USER zz1 IDENTIFIED BY \"x\""
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION, CREATE TABLE TO zz1"
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION TO nosuchuser"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "CREATE ROLE zzrole"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "CREATE ROLE zzrole"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "GRANT zzrole TO zz1"
+  },
+  {
+   "id": 8,
+   "kind": "ddl",
+   "sql": "GRANT zzrole TO zz1 WITH ADMIN OPTION"
+  },
+  {
+   "id": 9,
+   "kind": "ddl",
+   "sql": "CREATE PROFILE zzprof LIMIT FAILED_LOGIN_ATTEMPTS 3 PASSWORD_LIFE_TIME 30 PASSWORD_LOCK_TIME 1"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "ALTER USER zz1 PROFILE zzprof"
+  },
+  {
+   "id": 11,
+   "kind": "ddl",
+   "sql": "CREATE TABLE zz1.t1 (a NUMBER, b VARCHAR2(10))"
+  },
+  {
+   "id": 12,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ON zz1.t1 TO zzrole WITH GRANT OPTION"
+  },
+  {
+   "id": 13,
+   "kind": "ddl",
+   "sql": "GRANT UPDATE (b) ON zz1.t1 TO zzrole"
+  },
+  {
+   "id": 14,
+   "kind": "ddl",
+   "sql": "GRANT EXECUTE ON sys.dbms_output TO zz1"
+  },
+  {
+   "id": 15,
+   "kind": "ddl",
+   "sql": "REVOKE EXECUTE ON sys.dbms_output FROM zz1"
+  },
+  {
+   "id": 16,
+   "kind": "ddl",
+   "sql": "REVOKE SELECT ON zz1.t1 FROM zz1"
+  },
+  {
+   "id": 17,
+   "kind": "ddl",
+   "sql": "ALTER USER zz1 ACCOUNT LOCK"
+  },
+  {
+   "id": 18,
+   "kind": "ddl",
+   "sql": "ALTER USER zz1 PASSWORD EXPIRE"
+  },
+  {
+   "id": 19,
+   "kind": "query",
+   "sql": "SELECT username, account_status, default_tablespace, temporary_tablespace, profile, authentication_type, common, oracle_maintained, inherited, implicit, all_shard, password_versions, editions_enabled, proxy_only_connect, local_temp_tablespace, initial_rsrc_consumer_group, external_name, CASE WHEN password_change_date IS NOT NULL THEN 'Y' ELSE 'N' END AS pwd_changed, CASE WHEN lock_date IS NOT NULL THEN 'Y' ELSE 'N' END AS locked, CASE WHEN expiry_date IS NOT NULL THEN 'Y' ELSE 'N' END AS has_expiry FROM dba_users WHERE username = 'ZZ1'"
+  },
+  {
+   "id": 20,
+   "kind": "query",
+   "sql": "SELECT username, account_status, authentication_type, common, oracle_maintained FROM dba_users WHERE username IN ('SYS','SYSTEM','PUBLIC') ORDER BY username"
+  },
+  {
+   "id": 21,
+   "kind": "query",
+   "sql": "SELECT role, password_required, authentication_type, common, oracle_maintained, inherited, implicit, external_name FROM dba_roles WHERE role IN ('ZZROLE','DBA','CONNECT','RESOURCE') ORDER BY role"
+  },
+  {
+   "id": 22,
+   "kind": "query",
+   "sql": "SELECT grantee, privilege, admin_option, common, inherited FROM dba_sys_privs WHERE grantee = 'ZZ1' ORDER BY privilege"
+  },
+  {
+   "id": 23,
+   "kind": "query",
+   "sql": "SELECT grantee, granted_role, admin_option, delegate_option, default_role, common, inherited FROM dba_role_privs WHERE grantee = 'ZZ1' ORDER BY granted_role"
+  },
+  {
+   "id": 24,
+   "kind": "query",
+   "sql": "SELECT grantee, owner, table_name, grantor, privilege, grantable, hierarchy, common, type, inherited FROM dba_tab_privs WHERE owner = 'ZZ1' ORDER BY grantee, privilege"
+  },
+  {
+   "id": 25,
+   "kind": "query",
+   "sql": "SELECT grantee, owner, table_name, column_name, grantor, privilege, grantable, common, inherited FROM dba_col_privs WHERE owner = 'ZZ1' ORDER BY grantee, column_name"
+  },
+  {
+   "id": 26,
+   "kind": "query",
+   "sql": "SELECT profile, resource_name, resource_type, limit, common, inherited, implicit FROM dba_profiles WHERE profile IN ('ZZPROF') ORDER BY resource_name"
+  },
+  {
+   "id": 27,
+   "kind": "query",
+   "sql": "SELECT profile, resource_name, limit FROM dba_profiles WHERE profile = 'DEFAULT' ORDER BY resource_name"
+  },
+  {
+   "id": 28,
+   "kind": "query",
+   "sql": "SELECT username, tablespace_name, max_bytes, dropped FROM dba_ts_quotas WHERE username = 'ZZ1'"
+  },
+  {
+   "id": 29,
+   "kind": "query",
+   "sql": "SELECT * FROM session_privs WHERE privilege = 'CREATE SESSION'"
+  },
+  {
+   "id": 30,
+   "kind": "query",
+   "sql": "SELECT role FROM session_roles WHERE role = 'DBA'"
+  },
+  {
+   "id": 31,
+   "kind": "query",
+   "sql": "SELECT privilege FROM role_sys_privs WHERE role = 'CONNECT' ORDER BY 1"
+  },
+  {
+   "id": 32,
+   "kind": "query",
+   "sql": "SELECT username FROM user_users"
+  },
+  {
+   "id": 33,
+   "kind": "ddl",
+   "sql": "DROP USER zz1"
+  },
+  {
+   "id": 34,
+   "kind": "ddl",
+   "sql": "DROP USER zz1 CASCADE"
+  },
+  {
+   "id": 35,
+   "kind": "ddl",
+   "sql": "DROP ROLE zzrole"
+  },
+  {
+   "id": 36,
+   "kind": "ddl",
+   "sql": "DROP PROFILE zzprof"
+  },
+  {
+   "id": 37,
+   "kind": "ddl",
+   "sql": "DROP PROFILE zzprof CASCADE"
+  },
+  {
+   "id": 38,
+   "kind": "query",
+   "sql": "SELECT 1 AS foo, 'x' bar FROM dual"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": "ORA-01920: user name 'ZZ1' conflicts with another user or role name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": "ORA-01917: user or role 'NOSUCHUSER' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": null,
+   "message": "Role created.",
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": "ORA-01921: role name 'ZZROLE' conflicts with another user or role name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": null,
+   "message": "Profile created.",
+   "header": null,
+   "rows": []
+  },
+  "10": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": null,
+   "message": "Table created.",
+   "header": null,
+   "rows": []
+  },
+  "12": {
+   "error": "ORA-01926: A role cannot be granted a privilege with the WITH GRANT OPTION.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "14": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "15": {
+   "error": null,
+   "message": "Revoke succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "16": {
+   "error": "ORA-01927: A privilege cannot be revoked if you did not grant it.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "17": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "18": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "19": {
+   "error": null,
+   "message": null,
+   "header": [
+    "USERNAME",
+    "ACCOUNT_STATUS",
+    "DEFAULT_TABLESPACE",
+    "TEMPORARY_TABLESPACE",
+    "PROFILE",
+    "AUTHENTICATION_TYPE",
+    "COMMON",
+    "ORACLE_MAINTAINED",
+    "INHERITED",
+    "IMPLICIT",
+    "ALL_SHARD",
+    "PASSWORD_VERSIONS",
+    "EDITIONS_ENABLED",
+    "PROXY_ONLY_CONNECT",
+    "LOCAL_TEMP_TABLESPACE",
+    "INITIAL_RSRC_CONSUMER_GROUP",
+    "EXTERNAL_NAME",
+    "PWD_CHANGED",
+    "LOCKED",
+    "HAS_EXPIRY"
+   ],
+   "rows": [
+    [
+     "ZZ1",
+     "EXPIRED & LOCKED",
+     "USERS",
+     "TEMP",
+     "ZZPROF",
+     "PASSWORD",
+     "NO",
+     "N",
+     "NO",
+     "NO",
+     "NO",
+     "11G 12C ",
+     "N",
+     "N",
+     "TEMP",
+     "DEFAULT_CONSUMER_GROUP",
+     "",
+     "Y",
+     "Y",
+     "Y"
+    ]
+   ]
+  },
+  "20": {
+   "error": null,
+   "message": null,
+   "header": [
+    "USERNAME",
+    "ACCOUNT_STATUS",
+    "AUTHENTICATION_TYPE",
+    "COMMON",
+    "ORACLE_MAINTAINED"
+   ],
+   "rows": [
+    [
+     "SYS",
+     "OPEN",
+     "PASSWORD",
+     "YES",
+     "Y"
+    ],
+    [
+     "SYSTEM",
+     "OPEN",
+     "PASSWORD",
+     "YES",
+     "Y"
+    ]
+   ]
+  },
+  "21": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ROLE",
+    "PASSWORD_REQUIRED",
+    "AUTHENTICATION_TYPE",
+    "COMMON",
+    "ORACLE_MAINTAINED",
+    "INHERITED",
+    "IMPLICIT",
+    "EXTERNAL_NAME"
+   ],
+   "rows": [
+    [
+     "CONNECT",
+     "NO",
+     "NONE",
+     "YES",
+     "Y",
+     "YES",
+     "NO",
+     ""
+    ],
+    [
+     "DBA",
+     "NO",
+     "NONE",
+     "YES",
+     "Y",
+     "YES",
+     "NO",
+     ""
+    ],
+    [
+     "RESOURCE",
+     "NO",
+     "NONE",
+     "YES",
+     "Y",
+     "YES",
+     "NO",
+     ""
+    ],
+    [
+     "ZZROLE",
+     "NO",
+     "NONE",
+     "NO",
+     "N",
+     "NO",
+     "NO",
+     ""
+    ]
+   ]
+  },
+  "22": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "PRIVILEGE",
+    "ADMIN_OPTION",
+    "COMMON",
+    "INHERITED"
+   ],
+   "rows": [
+    [
+     "ZZ1",
+     "CREATE SESSION",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZ1",
+     "CREATE TABLE",
+     "NO",
+     "NO",
+     "NO"
+    ]
+   ]
+  },
+  "23": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "GRANTED_ROLE",
+    "ADMIN_OPTION",
+    "DELEGATE_OPTION",
+    "DEFAULT_ROLE",
+    "COMMON",
+    "INHERITED"
+   ],
+   "rows": [
+    [
+     "ZZ1",
+     "ZZROLE",
+     "YES",
+     "NO",
+     "YES",
+     "NO",
+     "NO"
+    ]
+   ]
+  },
+  "24": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "25": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "OWNER",
+    "TABLE_NAME",
+    "COLUMN_NAME",
+    "GRANTOR",
+    "PRIVILEGE",
+    "GRANTABLE",
+    "COMMON",
+    "INHERITED"
+   ],
+   "rows": [
+    [
+     "ZZROLE",
+     "ZZ1",
+     "T1",
+     "B",
+     "ZZ1",
+     "UPDATE",
+     "NO",
+     "NO",
+     "NO"
+    ]
+   ]
+  },
+  "26": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PROFILE",
+    "RESOURCE_NAME",
+    "RESOURCE_TYPE",
+    "LIMIT",
+    "COMMON",
+    "INHERITED",
+    "IMPLICIT"
+   ],
+   "rows": [
+    [
+     "ZZPROF",
+     "COMPOSITE_LIMIT",
+     "KERNEL",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "CONNECT_TIME",
+     "KERNEL",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "CPU_PER_CALL",
+     "KERNEL",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "CPU_PER_SESSION",
+     "KERNEL",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "FAILED_LOGIN_ATTEMPTS",
+     "PASSWORD",
+     "3",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "IDLE_TIME",
+     "KERNEL",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "INACTIVE_ACCOUNT_TIME",
+     "PASSWORD",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "LOGICAL_READS_PER_CALL",
+     "KERNEL",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "LOGICAL_READS_PER_SESSION",
+     "KERNEL",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "PASSWORD_GRACE_TIME",
+     "PASSWORD",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "PASSWORD_LIFE_TIME",
+     "PASSWORD",
+     "30",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "PASSWORD_LOCK_TIME",
+     "PASSWORD",
+     "1",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "PASSWORD_REUSE_MAX",
+     "PASSWORD",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "PASSWORD_REUSE_TIME",
+     "PASSWORD",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "PASSWORD_ROLLOVER_TIME",
+     "PASSWORD",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "PASSWORD_VERIFY_FUNCTION",
+     "PASSWORD",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "PRIVATE_SGA",
+     "KERNEL",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPROF",
+     "SESSIONS_PER_USER",
+     "KERNEL",
+     "DEFAULT",
+     "NO",
+     "NO",
+     "NO"
+    ]
+   ]
+  },
+  "27": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PROFILE",
+    "RESOURCE_NAME",
+    "LIMIT"
+   ],
+   "rows": [
+    [
+     "DEFAULT",
+     "COMPOSITE_LIMIT",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "CONNECT_TIME",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "CPU_PER_CALL",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "CPU_PER_SESSION",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "FAILED_LOGIN_ATTEMPTS",
+     "10"
+    ],
+    [
+     "DEFAULT",
+     "IDLE_TIME",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "INACTIVE_ACCOUNT_TIME",
+     "365"
+    ],
+    [
+     "DEFAULT",
+     "LOGICAL_READS_PER_CALL",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "LOGICAL_READS_PER_SESSION",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "PASSWORD_GRACE_TIME",
+     "7"
+    ],
+    [
+     "DEFAULT",
+     "PASSWORD_LIFE_TIME",
+     "180"
+    ],
+    [
+     "DEFAULT",
+     "PASSWORD_LOCK_TIME",
+     "1"
+    ],
+    [
+     "DEFAULT",
+     "PASSWORD_REUSE_MAX",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "PASSWORD_REUSE_TIME",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "PASSWORD_ROLLOVER_TIME",
+     "0"
+    ],
+    [
+     "DEFAULT",
+     "PASSWORD_VERIFY_FUNCTION",
+     "NULL"
+    ],
+    [
+     "DEFAULT",
+     "PRIVATE_SGA",
+     "UNLIMITED"
+    ],
+    [
+     "DEFAULT",
+     "SESSIONS_PER_USER",
+     "UNLIMITED"
+    ]
+   ]
+  },
+  "28": {
+   "error": null,
+   "message": null,
+   "header": [
+    "USERNAME",
+    "TABLESPACE_NAME",
+    "MAX_BYTES",
+    "DROPPED"
+   ],
+   "rows": [
+    [
+     "ZZ1",
+     "USERS",
+     "10485760",
+     "NO"
+    ]
+   ]
+  },
+  "29": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PRIVILEGE"
+   ],
+   "rows": [
+    [
+     "CREATE SESSION"
+    ]
+   ]
+  },
+  "30": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "31": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PRIVILEGE"
+   ],
+   "rows": [
+    [
+     "CREATE SESSION"
+    ],
+    [
+     "SET CONTAINER"
+    ]
+   ]
+  },
+  "32": {
+   "error": null,
+   "message": null,
+   "header": [
+    "USERNAME"
+   ],
+   "rows": [
+    [
+     "SYS"
+    ]
+   ]
+  },
+  "33": {
+   "error": "ORA-01922: CASCADE must be specified to drop 'ZZ1'",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "34": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "35": {
+   "error": null,
+   "message": "Role dropped.",
+   "header": null,
+   "rows": []
+  },
+  "36": {
+   "error": null,
+   "message": "Profile dropped.",
+   "header": null,
+   "rows": []
+  },
+  "37": {
+   "error": "ORA-02380: profile ZZPROF does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "38": {
+   "error": null,
+   "message": null,
+   "header": [
+    "FOO",
+    "BAR"
+   ],
+   "rows": [
+    [
+     "1",
+     "x"
+    ]
+   ]
+  }
+ }
+}

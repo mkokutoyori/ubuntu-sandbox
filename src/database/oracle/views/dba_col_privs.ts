@@ -19,10 +19,12 @@ registerView({
         col.str('GRANTOR', 128),
         col.str('PRIVILEGE', 40),
         col.str('GRANTABLE', 3),
+        col.str('COMMON', 3),
+        col.str('INHERITED', 3),
       ],
       catalog.getColumnPrivileges().map(p => [
         p.grantee, p.objectSchema, p.objectName, p.columnName, p.grantor, p.privilege,
-        p.grantable ? 'YES' : 'NO',
+        p.grantable ? 'YES' : 'NO', 'NO', 'NO',
       ]),
     );
   },
