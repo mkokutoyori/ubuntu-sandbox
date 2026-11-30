@@ -71,6 +71,7 @@ import { RSVP_PROTOCOL, rsvpText } from './TcpdumpRsvp';
 import { carpText } from './TcpdumpCarp';
 import { EGP_PROTOCOL, egpText } from './TcpdumpEgp';
 import { SCTP_PROTOCOL, sctpText } from './TcpdumpSctp';
+import { m3uaText } from './TcpdumpM3ua';
 import { LWRES_PORT, lwresText } from './TcpdumpLwres';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
@@ -407,6 +408,7 @@ function sctpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
   return sctpText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, {
     source: frame.srcIp ?? '', destination: frame.dstIp ?? '', host: (address) => state.host(address),
     suppressDefaultPrint: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii',
+    m3ua: m3uaText,
   });
 }
 

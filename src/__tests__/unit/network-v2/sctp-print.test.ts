@@ -1,14 +1,16 @@
 /**
- * print-sctp.c at tcpdump 4.99.4 (IP protocol 132). The tests tree has no SCTP capture, so every case is built from the structures and format strings of print-sctp.c and says so. The printer
- * writes its own address head ("a.1000 > b.2000: sctp", ports always numeric), then one numbered group per chunk: " (1) " before the first, ", (2) " before the next ones, and a new line per
- * chunk at -vv. The payloads of ForCES (ports 6704 to 6706, PPID 21 to 23) and of M3UA at -vv go to forces_print() and m3ua_print(), two printers of the tcpdump tree that are not ported yet
- * (listed in TODO.md): the payload prints nothing until they are. Measured with git stash on TcpdumpFormat.ts: the wiring cases fall, the direct printer cases pass either way.
+ * print-sctp.c at tcpdump 4.99.4 (IP protocol 132). The tests tree has one SCTP capture, isup.pcap (six DATA chunks carrying M3UA, with its default and -vv outputs, the second from
+ * printf_z.tests), read in the last block; every other case is built from the structures and format strings of print-sctp.c and says so. The printer writes its own address head
+ * ("a.1000 > b.2000: sctp", ports always numeric), then one numbered group per chunk: " (1) " before the first, ", (2) " before the next ones, and a new line per chunk at -vv. M3UA at -vv goes
+ * to m3ua_print() (TcpdumpM3ua.ts, reached through the context); the ForCES payloads (ports 6704 to 6706, PPID 21 to 23) go to forces_print(), not ported yet (TODO.md): they print nothing until it is.
+ * Measured with git stash on TcpdumpFormat.ts (the SCTP wiring was committed before, so only the M3UA wiring leaves): the six -vv cases of the real capture fall, everything else passes either way.
  */
 import { describe, expect, it } from 'vitest';
 import { decodeCapturedBytes } from '@/network/devices/linux/network/tcpdump/CaptureFrame';
 import { TcpdumpRenderState, formatFrame } from '@/network/devices/linux/network/tcpdump/TcpdumpFormat';
 import { parseInvocation } from '@/network/devices/linux/network/tcpdump/TcpdumpCli';
 import { sctpText } from '@/network/devices/linux/network/tcpdump/TcpdumpSctp';
+import isupVectors from '../../support/oracle/tcpdump-sctp-isup-vectors-4.99.4.json';
 
 function word(value: number): number[] {
   return [(value >>> 24) & 255, (value >>> 16) & 255, (value >>> 8) & 255, value & 255];
@@ -151,4 +153,30 @@ describe('SCTP through the IP layer', () => {
     const frame = [0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0x86, 0xdd, ...ip6, ...payload];
     expect(render(frame, [])).toContain('::1.1000 > ::2.2000: sctp (1) [INIT] [init tag: 17]');
   });
+});
+
+describe('SCTP and M3UA, real capture isup.pcap of tcpdump 4.99.4', () => {
+  const real = isupVectors as { hex: string; wireLength?: number; texts: { default: string; vv: string } }[];
+
+  function renderReal(index: number, flags: string[]): string {
+    const frame = (real[index].hex.match(/../g) ?? []).map((pair) => parseInt(pair, 16));
+    const invocation = parseInvocation(['-n', ...flags]);
+    if (invocation.kind !== 'capture') throw new Error('options refused');
+    const decoded = decodeCapturedBytes(Uint8Array.from(frame), real[index].wireLength ?? frame.length, 'eth0', 'in', new Date(0))!;
+    return formatFrame(decoded, invocation.options, new TcpdumpRenderState()).replace(/^\d\d:\d\d:\d\d\.\d+ /, '');
+  }
+
+  it('has six SCTP DATA datagrams', () => {
+    expect(real.length).toBe(6);
+  });
+
+  for (const index of [0, 1, 2, 3, 4, 5]) {
+    it(`prints datagram ${index + 1} like the real tool without options`, () => {
+      expect(renderReal(index, [])).toBe(real[index].texts.default);
+    });
+
+    it(`prints datagram ${index + 1} like the real tool at -vv, with the M3UA message`, () => {
+      expect(renderReal(index, ['-vv'])).toBe(real[index].texts.vv);
+    });
+  }
 });
