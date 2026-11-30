@@ -18,7 +18,7 @@
  *   - net localgroup <name> <user> /delete → remove member
  */
 
-import { netErrorWithHelp } from './WinNetMessages';
+import { netErrorWithHelp, systemError } from './WinNetMessages';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
 import { describeCountryCode, type WindowsUserManager } from './WindowsUserManager';
@@ -27,7 +27,7 @@ import type { RegionalFormats } from './WindowsRegionalSettings';
 import { renderGrid, renderKeyValue } from '../shells/cli/TextTable';
 import type { DirectoryStore } from './server/ad/DirectoryStore';
 
-const ACCESS_DENIED = 'System error 5 has occurred.\n\nAccess is denied.';
+const ACCESS_DENIED = systemError(5);
 
 const NET_MESSAGE_CODES: ReadonlyMap<string, number> = new Map([
   ['The user name could not be found.', 2221],
@@ -73,7 +73,7 @@ export interface NetUserContext {
 // ─── net user ─────────────────────────────────────────────────────
 
 export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
-  const domainErr = 'System error 1355 has occurred.\n\nThe specified domain either does not exist or could not be contacted.';
+  const domainErr = systemError(1355);
 
   if (args.length === 0) {
     return formatUserList(ctx);
@@ -174,7 +174,7 @@ export function cmdNetGroup(ctx: NetUserContext, args: string[]): string {
     else positional.push(arg);
   }
   if (flags.has('add') && flags.has('delete')) return netError('The command syntax is invalid.');
-  if (!store) return flags.has('domain') ? 'System error 1355 has occurred.\n\nThe specified domain either does not exist or could not be contacted.' : NET_GROUP_NOT_ON_DC;
+  if (!store) return flags.has('domain') ? systemError(1355) : NET_GROUP_NOT_ON_DC;
 
   const [groupName, ...memberNames] = positional;
   const mutating = flags.has('add') || flags.has('delete') || comment !== null;

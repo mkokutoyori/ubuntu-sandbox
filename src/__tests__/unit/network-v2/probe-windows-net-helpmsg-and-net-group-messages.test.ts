@@ -5,9 +5,9 @@
  * simulator already printed it and is not sourced. The Win32 texts of 5, 53, 67, 85, 1219, 1225, 1326, 1355, 1909 and 6118 are the ones the simulator's own `System error` lines already carry.
  * Measured before the change: `net helpmsg <n>` answered the syntax text for every number, `net group nosuch` on a domain controller printed "The specified group does not exist." under
  * NET HELPMSG 2220 where Microsoft's text for 2220 is "The group name could not be found.", and the same message was written in three files. 4 of the 7 cases fall (git stash);
- * the three that pass either way are the unknown number (the syntax text is kept, as before), `net helpmsg` with no number (the old fallback also named NET HELPMSG) and the
+ * the unknown number now answers Microsoft's line "<n> is not a valid Windows network message number." (devblogs.microsoft.com/oldnewthing/20170919-00, Raymond Chen; that case falls before the change too, so 5 of 7 fall); the two that pass either way are `net helpmsg` with no number (the old fallback also named NET HELPMSG) and the
  * existing-group / missing-user messages that already matched Microsoft's text.
- * Not known and therefore not invented: what `net helpmsg` prints for a number outside the table (the syntax text is kept) and the exact wording around the message.
+ * The whole NERR table 2102-2719 (NerrMessages.ts, 316 rows) is imported from the same page; the three codes above fall before the change (unknown-number answer). 3515 is given by a third-party lookup (system32.eventsentry.com) with the same text; no Microsoft page carries it.
  */
 import { describe, it, expect } from 'vitest';
 import { WindowsServer } from '@/network/devices/WindowsServer';
@@ -31,7 +31,7 @@ async function domainController() {
 describe('NET HELPMSG and NET GROUP messages', () => {
   it('WITNESS: a number outside the table keeps the syntax text', async () => {
     const { net } = await domainController();
-    expect(await net('net helpmsg 99999')).toContain('The syntax of this command is');
+    expect(await net('net helpmsg 99999')).toBe('99999 is not a valid Windows network message number.');
   });
 
   it('net helpmsg prints the Microsoft text of each NERR code', async () => {
@@ -72,5 +72,10 @@ describe('NET HELPMSG and NET GROUP messages', () => {
     const shown = await net('net group NoSuchGroup /domain');
     const code = /NET HELPMSG (\d+)/.exec(shown)![1];
     expect(shown.startsWith(await net(`net helpmsg ${code}`))).toBe(true);
+  });
+  it('net helpmsg answers the whole Microsoft NERR table, not only the codes the simulator prints', async () => {
+    expect(await net('net helpmsg 2202')).toContain('The user name or group name parameter is invalid.');
+    expect(await net('net helpmsg 2453')).toContain('Could not find domain controller for this domain.');
+    expect(await net('net helpmsg 2719')).toContain('Computer account provisioning blob version is not supported.');
   });
 });

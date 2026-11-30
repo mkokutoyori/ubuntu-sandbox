@@ -12,6 +12,7 @@
  * tree-connect handshake below completes inline, one request at a time.
  */
 
+import { systemError } from '../../WinNetMessages';
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import type { SmbEnumeratedShare, SmbListEntry, SmbVolumeInfo } from './SmbTypes';
 
@@ -52,12 +53,12 @@ function roundTrip(socket: TcpSocket, payload: Record<string, unknown>): Record<
   return response;
 }
 
-const ERR_NETWORK_PATH_NOT_FOUND = { error: 'System error 53 has occurred.\n\nThe network path was not found.', code: 53 };
-const ERR_CONNECTION_REFUSED = { error: 'System error 1225 has occurred.\n\nThe remote computer refused the network connection.', code: 1225 };
-const ERR_BAD_CREDENTIALS = { error: 'System error 1326 has occurred.\n\nThe user name or password is incorrect.', code: 1326 };
-const ERR_ACCOUNT_LOCKED_OUT = { error: 'System error 1909 has occurred.\n\nThe referenced account is currently locked out and may not be logged on to.', code: 1909 };
-const ERR_ACCESS_DENIED = { error: 'System error 5 has occurred.\n\nAccess is denied.', code: 5 };
-const ERR_NAME_NOT_FOUND = { error: 'System error 67 has occurred.\n\nThe network name cannot be found.', code: 67 };
+const ERR_NETWORK_PATH_NOT_FOUND = { error: systemError(53), code: 53 };
+const ERR_CONNECTION_REFUSED = { error: systemError(1225), code: 1225 };
+const ERR_BAD_CREDENTIALS = { error: systemError(1326), code: 1326 };
+const ERR_ACCOUNT_LOCKED_OUT = { error: systemError(1909), code: 1909 };
+const ERR_ACCESS_DENIED = { error: systemError(5), code: 5 };
+const ERR_NAME_NOT_FOUND = { error: systemError(67), code: 67 };
 
 /**
  * FSCTL_DFS_GET_REFERRALS: ask a namespace server which share a
