@@ -2251,6 +2251,7 @@
   "hex": "00000000000000000000000008004510003c9c3740004006a0727f0000017f000001e01a00176785c90300000000a0028018fe3000000204400c0402080a23975534000000001e0320",
   "texts": {
    "plain": "IP (tos 0x10, ttl 64, id 39991, offset 0, flags [DF], proto TCP (6), length 60)\n    127.0.0.1.57370 > 127.0.0.1.23: Flags [S], seq 1736820995, win 32792, options [mss 16396,sackOK,TS val 597120308 ecr 0,mptcp 3 dss[bad opt]]"
-  }
+  },
+  "wireLength": 74
  }
 ]

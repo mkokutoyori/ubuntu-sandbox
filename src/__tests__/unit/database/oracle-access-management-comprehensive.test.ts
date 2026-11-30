@@ -997,9 +997,9 @@ describe('16. Audit trail inspection', () => {
     { sql: "SELECT action_name FROM unified_audit_trail GROUP BY action_name FETCH FIRST 5 ROWS ONLY;",                            want: /\bACTION_NAME\b/i },
     { sql: "SELECT object_schema, object_name FROM unified_audit_trail WHERE object_name IS NOT NULL FETCH FIRST 5 ROWS ONLY;",     want: /\bOBJECT_SCHEMA\b/i },
     { sql: "SELECT sessionid, db_user, sql_text FROM dba_fga_audit_trail FETCH FIRST 5 ROWS ONLY;",                                 want: /\bSESSIONID\b/i },
-    // Failed logins tracked in DBA_AUDIT_SESSION and DBA_USERS.LCOUNT.
+    // Failed logins tracked in DBA_AUDIT_SESSION and SYS.USER$.LCOUNT.
     { sql: "SELECT username, returncode FROM dba_audit_session WHERE returncode != 0 FETCH FIRST 5 ROWS ONLY;",                     want: /\bRETURNCODE\b/i },
-    { sql: "SELECT COUNT(*) FROM dba_users WHERE lcount > 0;",                                                                      want: /^\s*\d+\s*$/m },
+    { sql: "SELECT COUNT(*) FROM sys.user$ WHERE lcount > 0;",                                                                      want: /^\s*\d+\s*$/m },
     { sql: "SELECT username, action_name FROM dba_audit_trail WHERE action_name = 'LOGON' AND returncode != 0 FETCH FIRST 10 ROWS ONLY;", want: /\bACTION_NAME\b/i },
     // High-risk privileges audit options.
     { sql: "SELECT privilege FROM dba_priv_audit_opts WHERE privilege LIKE 'DROP%' FETCH FIRST 5 ROWS ONLY;",                       want: /\bPRIVILEGE\b/i },
@@ -1477,7 +1477,7 @@ describe('27. Password policies', () => {
     { sql: 'ALTER USER weakpw ACCOUNT UNLOCK;',                                                   want: /User altered\./i },
     { sql: "SELECT account_status FROM dba_users WHERE username = 'WEAKPW';",                    want: /\bOPEN\b/ },
     // Lcount must be reset by the unlock.
-    { sql: "SELECT lcount FROM dba_users WHERE username = 'WEAKPW';",                            want: /^\s*0\s*$/m },
+    { sql: "SELECT lcount FROM sys.user$ WHERE name = 'WEAKPW';",                            want: /^\s*0\s*$/m },
     // Expire and force a change with REPLACE.
     { sql: 'ALTER USER weakpw PASSWORD EXPIRE;',                                                  want: /User altered\./i },
     { sql: "SELECT account_status FROM dba_users WHERE username = 'WEAKPW';",                    want: /\bEXPIRED\b/ },

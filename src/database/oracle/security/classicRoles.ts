@@ -28,8 +28,8 @@ export const CLASSIC_ROLES: readonly ClassicRoleDef[] = [
   // ── Application-level legacy roles ────────────────────────────────
   {
     name: 'CONNECT',
-    description: 'Login privilege (Oracle 10.2+: just CREATE SESSION).',
-    sysPrivs: ['CREATE SESSION'],
+    description: 'Login privilege (CREATE SESSION and, since 12c, SET CONTAINER).',
+    sysPrivs: ['CREATE SESSION', 'SET CONTAINER'],
   },
   {
     name: 'RESOURCE',

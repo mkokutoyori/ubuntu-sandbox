@@ -26,7 +26,7 @@ function udpPacket(): number[] {
   const payload = [1, 2, 3, 4];
   const total = 28 + payload.length;
   const ip = [0x45, 0, total >> 8, total & 255, 0, 1, 0, 0, 64, 17, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2];
-  const udp = [0x1b, 0x58, 0x1a, 0x0a, 0, 8 + payload.length, 0, 0];
+  const udp = [0x23, 0x28, 0x1a, 0x0a, 0, 8 + payload.length, 0, 0];
   return [...ip, ...udp, ...payload];
 }
 
@@ -110,9 +110,9 @@ describe('MACsec, built from print-macsec.c', () => {
   it('hand-built: -e prints the header then the inner EtherType, without -e only the inner frame', () => {
     const frame = secured(0x20, 0, [0x08, 0x00, ...udpPacket()]);
     expect(render(frame, ['-e'])).toBe(
-      '2e:b7:3f:39:95:c3 > 3e:6f:f3:74:23:7c, ethertype 802.1AE MACsec (0x88e5), length 78: an 0, pn 9, flags I, sci 2eb73f3995c30001, ethertype IPv4 (0x0800), 10.0.0.1.7000 > 10.0.0.2.6666: UDP, length 4',
+      '2e:b7:3f:39:95:c3 > 3e:6f:f3:74:23:7c, ethertype 802.1AE MACsec (0x88e5), length 78: an 0, pn 9, flags I, sci 2eb73f3995c30001, ethertype IPv4 (0x0800), 10.0.0.1.9000 > 10.0.0.2.6666: UDP, length 4',
     );
-    expect(render(frame, [])).toBe('IP 10.0.0.1.7000 > 10.0.0.2.6666: UDP, length 4');
+    expect(render(frame, [])).toBe('IP 10.0.0.1.9000 > 10.0.0.2.6666: UDP, length 4');
   });
 
   it('hand-built: an encrypted payload without -e names the addresses and the protocol itself', () => {

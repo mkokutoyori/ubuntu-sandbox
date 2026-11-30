@@ -3,12 +3,12 @@
  * their .out files of the tcpdump 4.99.4 source tree: the real capture and three fuzzed ones that bend the prefix, DHCPv4 and DHCPv6 records. The captured frames
  * and the text of the real tool are the authority for print-hncp.c; the frames are extracted by scripts/tcpdump/extract_ethernet_frames.py.
  *
- * The two fuzzed captures whose IP header declares a length the wire does not hold (hncp_dhcpv4data-oobr: `truncated-ip - 231 bytes missing!`; hncp_dhcpv6data-oobr: an
- * IPv6 payload length the UDP header contradicts) stay `it.fails`: the printer's own lines are right, the gap is the TODO.md entry "un paquet dont la longueur ECRITE
- * depasse la longueur du fil", and closing it turns these two into failures to flip.
+ * The fuzzed capture hncp_dhcpv6data-oobr, whose IPv6 payload length the UDP header contradicts, stays `it.fails`: the printer's own lines are right, the gap is the TODO.md
+ * entry "un paquet dont la longueur ECRITE depasse la longueur du fil", and closing it turns this one into a failure to flip. hncp_dhcpv4data-oobr (`truncated-ip - 231
+ * bytes missing!`) passes since the IPv4 line writes that text.
  *
  * Measured with git stash on TcpdumpFormat.ts alone (the printer stays): 2 of 8 cases fall before the wiring, hncp and hncp_prefix-oobr. The six that pass either way are
- * the two `it.fails` above (they fail both ways), the witness (the IP header line of the first frame) and the three hand cases, which call the printer directly.
+ * the `it.fails` above (it fails both ways), the witness (the IP header line of the first frame) and the three hand cases, which call the printer directly.
  * The wiring also puts the UDP port dispatch back in the order of print-udp.c, which the two fuzzed captures need: their source port is a RADIUS port and print-udp.c
  * tries HNCP first.
  */
@@ -45,7 +45,7 @@ describe('HNCP against real captures', () => {
     expect(render('hncp', 'vvv', ['-vvv'])[0].actual).toMatch(/^IP6? \(/);
   });
 
-  const pendingOnWrittenLength = new Set(['hncp_dhcpv4data-oobr', 'hncp_dhcpv6data-oobr']);
+  const pendingOnWrittenLength = new Set(['hncp_dhcpv6data-oobr']);
   for (const [capture, text, flags] of [['hncp', 'vvv', ['-vvv']], ['hncp_prefix-oobr', 'vvv', ['-vvv']], ['hncp_dhcpv4data-oobr', 'verbose', ['-v']], ['hncp_dhcpv6data-oobr', 'verbose', ['-v']]] as const) {
     const register = pendingOnWrittenLength.has(capture) ? it.fails : it;
     register(`prints every frame of ${capture} like tcpdump -n ${flags.join(' ')}`, () => {

@@ -35,7 +35,7 @@ describe('OracleParser', () => {
       const stmt = parse('SELECT 1 AS num FROM DUAL');
       expect(stmt.type).toBe('SelectStatement');
       if (stmt.type !== 'SelectStatement') return;
-      expect(stmt.columns[0].alias).toBe('num');
+      expect(stmt.columns[0].alias).toBe('NUM');
     });
 
     it('parses SELECT *', () => {

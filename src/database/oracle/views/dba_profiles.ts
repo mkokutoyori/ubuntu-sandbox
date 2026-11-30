@@ -38,20 +38,23 @@ registerView({
       { name: 'RESOURCE_NAME', dataType: oracleVarchar2(32) },
       { name: 'RESOURCE_TYPE', dataType: oracleVarchar2(8) },
       { name: 'LIMIT', dataType: oracleVarchar2(128) },
+      { name: 'COMMON', dataType: oracleVarchar2(3) },
+      { name: 'INHERITED', dataType: oracleVarchar2(3) },
+      { name: 'IMPLICIT', dataType: oracleVarchar2(3) },
     ];
     const engine = catalog.getSecurityEngine();
     if (engine) {
       const profileRows = engine.profiles.getAllProfileRows();
-      return queryResult(cols, profileRows.map(r => [r.profile, r.resourceName, r.resourceType, r.limit]));
+      return queryResult(cols, profileRows.map(r => [r.profile, r.resourceName, r.resourceType, r.limit, 'NO', 'NO', 'NO']));
     }
     const rows: (string | number | null)[][] = [];
     for (const [resName, resType, defaultLimit] of PROFILE_RESOURCES) {
-      rows.push(['DEFAULT', resName, resType, defaultLimit]);
+      rows.push(['DEFAULT', resName, resType, defaultLimit, 'NO', 'NO', 'NO']);
     }
     for (const [profileName, overrides] of catalog.getProfiles()) {
       for (const [resName, resType] of PROFILE_RESOURCES) {
         const limit = overrides.get(resName) ?? 'DEFAULT';
-        rows.push([profileName, resName, resType, limit]);
+        rows.push([profileName, resName, resType, limit, 'NO', 'NO', 'NO']);
       }
     }
     return queryResult(cols, rows);
