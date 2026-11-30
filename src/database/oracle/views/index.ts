@@ -48,6 +48,7 @@ import './dba_audit_session';
 import './dba_audit_object';
 import './dba_audit_statement';
 import './dba_fga_audit_trail';
+import './dba_common_audit_trail';
 import './dba_priv_audit_opts';
 import './dba_obj_audit_opts';
 import './dba_policies';

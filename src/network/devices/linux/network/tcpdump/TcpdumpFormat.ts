@@ -1432,7 +1432,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   const nflogRefused = frame.nflog === undefined ? null : nflogRefusal(frame.nflog, opt);
   if (nflogRefused !== null) {
     body = nflogRefused;
-  } else if (state.bsd !== null && frame.truncatedLink === true) {
+  } else if (state.bsd !== null && frame.truncatedLink === true && frame.chdlc === undefined) {
     body = ' [|null]';
   } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6') {
     body = bsdUnknownLine(frame, opt);
