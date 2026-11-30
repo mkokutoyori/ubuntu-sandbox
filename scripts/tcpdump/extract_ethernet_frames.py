@@ -55,7 +55,7 @@ def records(path):
     for index, start in enumerate(starts):
         stop = starts[index + 1] if index + 1 < len(starts) else len(lines)
         body = lines[start:stop]
-        while body and body[-1] == '':
+        if index + 1 == len(starts) and body and body[-1] == '':
             body.pop()
         body[0] = re.sub(r'^\s+\d+\s+(\d\d:\d\d:\d\d\.\d+ |\[Error converting time\] )', '', body[0])
         body[0] = re.sub(r'^\s+\d+\s+(?=\[Invalid header)', '', body[0])
