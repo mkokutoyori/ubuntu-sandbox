@@ -138,9 +138,11 @@ import { fhrpRunningConfigLines } from '../../fhrp/runningConfig';
 import { fhrpViewOf, formatArpTimeout } from './cisco/CiscoShowCommands';
 import { hsrpMaxGroup } from '../../hsrp/types';
 import {
-  buildIdentityConfigCommands, getSecurityConfig,
+  buildIdentityConfigCommands, getSecurityConfig, classMapSubmodeSpecs, policyMapSubmodeSpecs,
+  policyClassSubmodeSpecs, securityShowSpecs,
   type CiscoSecurityShellContext,
 } from './cisco/CiscoSecurityCommands';
+import { mapSpecs, type MapHost } from './cisco/mapSpecs';
 import {
   showSwitchVersion, showIpTraffic, iosClockConfigLines, ciscoShortInterfaceName,
 } from './cisco/CiscoCommonShow';
@@ -202,7 +204,8 @@ export type CLIMode =
   | 'config-access-map' | 'config-archive' | 'config-archive-log'
   | 'config-time-range'
   | 'config-ssh-pubkey' | 'config-ssh-pubkey-user' | 'config-ssh-pubkey-server' | 'config-ssh-pubkey-data'
-  | 'config-pubkey-chain' | 'config-pubkey-key' | 'config-pubkey-data';
+  | 'config-pubkey-chain' | 'config-pubkey-key' | 'config-pubkey-data'
+  | 'config-cmap' | 'config-pmap' | 'config-pmap-c';
 
 /**
  * Raised when a command needs a protocol this switch does not run.
@@ -1007,6 +1010,12 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private selectedRadiusServer: string | null = null;
   private selectedTacacsServer: string | null = null;
   private selectedAaaGroup: string | null = null;
+  private readonly configCmapTrie = new CommandTrie();
+  private readonly configPmapTrie = new CommandTrie();
+  private readonly configPmapClassTrie = new CommandTrie();
+  private selectedClassMap: string | null = null;
+  private selectedPolicyMap: string | null = null;
+  private selectedPolicyClass: string | null = null;
 
   protected getActiveTrie(): CommandTrie {
     switch (this.mode) {
@@ -1038,6 +1047,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'config-radius-server': return this.configRadiusServerTrie;
       case 'config-tacacs-server': return this.configTacacsServerTrie;
       case 'config-aaa-group':     return this.configAaaGroupTrie;
+      case 'config-cmap':          return this.configCmapTrie;
+      case 'config-pmap':          return this.configPmapTrie;
+      case 'config-pmap-c':        return this.configPmapClassTrie;
       default:            return this.userTrie;
     }
   }
@@ -1053,6 +1065,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (f === 'selectedRadiusServer') this.selectedRadiusServer = null;
       if (f === 'selectedTacacsServer') this.selectedTacacsServer = null;
       if (f === 'selectedAaaGroup') this.selectedAaaGroup = null;
+      if (f === 'selectedClassMap') this.selectedClassMap = null;
+      if (f === 'selectedPolicyMap') this.selectedPolicyMap = null;
+      if (f === 'selectedPolicyClass') this.selectedPolicyClass = null;
       if (f === 'selectedMkaPolicy') this.selectedMkaPolicy = null;
       if (f === 'selectedRaGuardPolicy') this.selectedRaGuardPolicy = null;
       if (f === 'selectedMacsecChain') this.selectedMacsecChain = null;
@@ -1225,6 +1240,99 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     // desormais depuis la configuration, ou il passe.
     trie.privileged.describeNode('show errdisable', 'Error-disable configuration');
     trie.privileged.describeNode('show queuing', 'Show queueing configuration');
+  }
+
+  private qosSpecs(): CommandSpec[] {
+    const context = this.identitySubmodeContext();
+    const security = () => getSecurityConfig(this.d());
+    const host: MapHost = {
+      ouvrirClassMap: (nom, _sorte, matchAll) => {
+        security().ensureClassMap(nom, 'qos', matchAll);
+        this.selectedClassMap = nom;
+        this.mode = 'config-cmap';
+        return '';
+      },
+      retirerClassMap: (nom) => { security().removeClassMap(nom); return ''; },
+      ouvrirPolicyMap: (nom) => {
+        security().ensurePolicyMap(nom, 'qos');
+        this.selectedPolicyMap = nom;
+        this.mode = 'config-pmap';
+        return '';
+      },
+      retirerPolicyMap: (nom) => { security().removePolicyMap(nom); return ''; },
+    };
+    const notFirewall = (spec: CommandSpec): boolean =>
+      !spec.id.includes('inspect') && !['drop', 'pass', 'compression', 'fair-queue'].includes(String(spec.path[0]));
+    const shows = new Set(['show policy-map', 'show class-map']);
+    const ports = (): string[] => this.selectedInterfaceRange.length > 0
+      ? this.selectedInterfaceRange : this.selectedInterface === null ? [] : [this.selectedInterface];
+    const attach = (direction: string, policy: string | null, name?: string): string => {
+      if (policy !== null && !security().policyMaps.has(policy)) return `Policy map ${policy} not configured`;
+      for (const port of ports()) {
+        const target = this.d().getPort(port);
+        if (direction === 'input') target?.setInputServicePolicy(policy);
+        else target?.setOutputServicePolicy(policy);
+        if (direction === 'input' && policy === null) this.d().getServicePolicyPolicer().reset(port);
+      }
+      return name === undefined ? '' : '';
+    };
+    const direction: ArgumentSpec = {
+      name: 'direction', type: 'ENUM', description: 'Policy direction',
+      values: [
+        { keyword: 'input', description: 'Assign policy-map to the input of an interface' },
+        { keyword: 'output', description: 'Assign policy-map to the output of an interface' },
+      ],
+    };
+    const interfaceSpecs: CommandSpec[] = [{
+      id: 'if-service-policy', modes: ['config-if'], minPrivilege: 15,
+      path: ['service-policy', direction, { name: 'policy', type: 'WORD', description: 'Policy-map name' }],
+      description: 'Attach a policy map to an input or output of an interface',
+      undoDescription: 'Detach a policy map from an interface',
+      run: (_session, args) => attach(args.direction, args.policy),
+      undo: (_session, args) => attach(args.direction, null),
+    }, {
+      id: 'show-policy-map-interface', modes: ['user', 'privileged'], minPrivilege: 1,
+      path: ['show', 'policy-map', 'interface', { name: 'interface', type: 'REST', optional: true, description: 'Interface the policy map is attached to' }],
+      description: 'Display the policy maps attached to an interface',
+      run: (_session, args) => this.renderServicePolicyInterface(args.interface ?? ''),
+    }];
+    return [
+      ...interfaceSpecs,
+      ...mapSpecs(() => host).filter(notFirewall),
+      ...classMapSubmodeSpecs(context),
+      ...policyMapSubmodeSpecs(context).filter(notFirewall),
+      ...policyClassSubmodeSpecs(context).filter(notFirewall),
+      ...securityShowSpecs(() => this.d() as unknown as Router).filter((spec) => shows.has(spec.path.filter((word): word is string => typeof word === 'string').join(' '))),
+    ];
+  }
+
+  private renderServicePolicyInterface(typed: string): string {
+    const wanted = typed.trim() === '' ? null : this.resolveInterfaceName(typed.trim());
+    const lines: string[] = [];
+    for (const portName of this.d().getPortNames()) {
+      if (wanted !== null && portName !== wanted) continue;
+      const port = this.d().getPort(portName);
+      const policyName = port?.getInputServicePolicy() ?? null;
+      const outputName = port?.getOutputServicePolicy() ?? null;
+      if (policyName === null && outputName === null) continue;
+      lines.push(` ${ciscoShortInterfaceName(portName)}`, '');
+      if (outputName !== null) lines.push(`  Service-policy output: ${outputName}`, '');
+      if (policyName === null) continue;
+      lines.push(`  Service-policy input: ${policyName}`);
+      const policy = getSecurityConfig(this.d()).policyMaps.get(policyName);
+      for (const policyClass of policy?.classes ?? []) {
+        const map = getSecurityConfig(this.d()).classMaps.get(policyClass.className);
+        lines.push('', `    Class-map: ${policyClass.className} (${map === undefined || policyClass.kind === 'class-default' ? 'match-any' : map.matchAll ? 'match-all' : 'match-any'})`);
+        const counters = this.d().getServicePolicyPolicer().counters(portName, policyName, policyClass.className);
+        const police = policyClass.actions.find((action) => action.kind === 'police');
+        if (police === undefined) continue;
+        lines.push(`      police ${police.args.join(' ')}`,
+          `        conformed ${counters?.conformedPackets ?? 0} packets, ${counters?.conformedBytes ?? 0} bytes`,
+          `        exceeded ${counters?.exceededPackets ?? 0} packets, ${counters?.exceededBytes ?? 0} bytes`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
   }
 
   private vlanAccessMapHost(): VlanAccessMapHost {
@@ -2060,6 +2168,12 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       getTacacsServer: () => this.selectedTacacsServer,
       setAaaGroup: (n: string | null) => { this.selectedAaaGroup = n; },
       getAaaGroup: () => this.selectedAaaGroup,
+      setClassMap: (n: string | null) => { this.selectedClassMap = n; },
+      getClassMap: () => this.selectedClassMap,
+      setPolicyMap: (n: string | null) => { this.selectedPolicyMap = n; },
+      getPolicyMap: () => this.selectedPolicyMap,
+      setPolicyClass: (n: string | null) => { this.selectedPolicyClass = n; },
+      getPolicyClass: () => this.selectedPolicyClass,
     } as unknown as CiscoSecurityShellContext;
   }
 
@@ -2566,6 +2680,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       })),
       ...arpAclSpecs(() => this.arpAclHost()),
       ...vlanAccessMapSpecs(() => this.vlanAccessMapHost()),
+      ...this.qosSpecs(),
       ...mstConfigSpecs(() => this.mstConfigHost()),
       ...echoSpecs(() => this.echoHost(), { ipv6: false, traceroute: false }),
       ...switchPortPhysicalSpecs(() => this.portPhysiqueHost()),
@@ -4524,6 +4639,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       }
       for (const l of this.renderPortSecurityLines(port)) lines.push(` ${l}`);
       for (const l of (sw as { getMacsecConfig?: () => { interfaceConfigLines(port: string): string[] } }).getMacsecConfig?.().interfaceConfigLines(portName) ?? []) lines.push(l);
+      if (port.getInputServicePolicy() !== null) lines.push(` service-policy input ${port.getInputServicePolicy()}`);
+      if (port.getOutputServicePolicy() !== null) lines.push(` service-policy output ${port.getOutputServicePolicy()}`);
       if (cdpAgent) for (const l of cdpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
       if (lldpAgent) for (const l of lldpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
       if (lacpAgent) for (const l of lacpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
