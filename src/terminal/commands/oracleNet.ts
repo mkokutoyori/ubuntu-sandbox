@@ -337,11 +337,13 @@ function resolveOneAddress(
 
 function secureTransportOf(localDevice: HostCapableDevice, host: string): OracleNetTransport | null {
   const stack = (localDevice as unknown as { getTcpStack?: () => Parameters<typeof secureOracleNetTransport>[0] }).getTcpStack?.();
-  const sqlnet = localDevice.readFileForEditor?.(`${ORACLE_CONFIG.HOME}/network/admin/sqlnet.ora`);
+  const windowsClient = localDevice as unknown as { oracleClientFile?: (name: string) => string | null; readOracleClientPath?: (path: string) => string | null };
+  const readPath = (path: string): string | null => windowsClient.readOracleClientPath?.(path) ?? localDevice.readFileForEditor?.(path) ?? null;
+  const sqlnet = windowsClient.oracleClientFile?.('sqlnet.ora') ?? localDevice.readFileForEditor?.(`${ORACLE_CONFIG.HOME}/network/admin/sqlnet.ora`);
   const directory = sqlnet === undefined || sqlnet === null
     ? null
     : /DIRECTORY\s*=\s*([^)\s]+)/i.exec(sqlnet)?.[1] ?? null;
-  const wallet = directory === null ? null : parseWallet(localDevice.readFileForEditor?.(`${directory}/${AUTO_LOGIN_FILE}`) ?? null);
+  const wallet = directory === null ? null : parseWallet(readPath(`${directory}/${AUTO_LOGIN_FILE}`));
   if (stack === undefined || wallet === null) return null;
   const user = wallet.userCertificates[0];
   return secureOracleNetTransport(stack, wallet.trustedCertificates, host,
