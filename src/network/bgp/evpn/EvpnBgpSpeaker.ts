@@ -4,6 +4,7 @@ export interface EvpnLocalRoute {
   readonly route: BgpEvpnRoute;
   readonly routeTargets: readonly string[];
   readonly routerMac?: string;
+  readonly macMobilitySequence?: number;
 }
 
 export interface EvpnPeer {
@@ -19,6 +20,7 @@ export interface EvpnRemoteRoute {
   readonly nextHop: string;
   readonly routeTargets: readonly string[];
   readonly routerMac?: string;
+  readonly macMobilitySequence?: number;
   readonly imported: boolean;
 }
 
@@ -38,7 +40,7 @@ export function evpnRouteKey(route: BgpEvpnRoute): string {
 }
 
 function advertisementKey(local: EvpnLocalRoute): string {
-  return `${evpnRouteKey(local.route)}|${local.routeTargets.join(',')}|${local.routerMac ?? ''}|${local.route.routeType === 2 ? local.route.labels.join(',') : local.route.routeType === 5 ? local.route.label : ''}`;
+  return `${evpnRouteKey(local.route)}|${local.routeTargets.join(',')}|${local.routerMac ?? ''}|${local.macMobilitySequence ?? ''}|${local.route.routeType === 2 ? local.route.labels.join(',') : local.route.routeType === 5 ? local.route.label : ''}`;
 }
 
 export class EvpnBgpSpeaker {
@@ -90,7 +92,8 @@ export class EvpnBgpSpeaker {
         for (const route of reach.routes) {
           table.set(evpnRouteKey(route), {
             peerIp: peer.ip, route, nextHop: reach.nextHop, routeTargets: reach.attributes.routeTargets,
-            ...(reach.attributes.routerMac === undefined ? {} : { routerMac: reach.attributes.routerMac }), imported,
+            ...(reach.attributes.routerMac === undefined ? {} : { routerMac: reach.attributes.routerMac }),
+            ...(reach.attributes.macMobilitySequence === undefined ? {} : { macMobilitySequence: reach.attributes.macMobilitySequence }), imported,
           });
           changed = true;
         }
@@ -125,6 +128,7 @@ export class EvpnBgpSpeaker {
             attributes: {
               origin: 'igp', asPath: ibgp ? [] : [this.host.localAsn()], ...(ibgp ? { localPref: 100 } : {}),
               routeTargets: local.routeTargets, ...(local.routerMac === undefined ? {} : { routerMac: local.routerMac }),
+              ...(local.macMobilitySequence === undefined ? {} : { macMobilitySequence: local.macMobilitySequence }),
             },
           },
         });

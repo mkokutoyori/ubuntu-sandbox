@@ -136,6 +136,7 @@ export interface BgpEvpnReach {
     readonly localPref?: number;
     readonly routeTargets: readonly string[];
     readonly routerMac?: string;
+    readonly macMobilitySequence?: number;
   };
 }
 

@@ -20,7 +20,8 @@ export interface FabricView {
   readonly asn: number;
   readonly routerId: string;
   readonly vtepAddress: string | null;
-  readonly learnedMacs: ReadonlyArray<{ readonly mac: string; readonly vlan: number; readonly ip?: string }>;
+  readonly learnedMacs: ReadonlyArray<{ readonly mac: string; readonly vlan: number; readonly ip?: string; readonly timestamp: number }>;
+  readonly macSequence: (vni: number, mac: string, timestamp: number) => number | null;
 }
 
 const ZERO_ESI = '00:00:00:00:00:00:00:00:00:00';
@@ -86,14 +87,17 @@ export class EvpnFabric {
       routes.push({ route: { routeType: 3, rd, ethernetTag: 0, originatorIp: view.vtepAddress }, routeTargets });
       for (const learned of view.learnedMacs) {
         if (learned.vlan !== binding.vlan) continue;
+        const sequence = view.macSequence(binding.vni, learned.mac.toLowerCase(), learned.timestamp);
+        if (sequence === null) continue;
+        const mobility = sequence > 0 ? { macMobilitySequence: sequence } : {};
         routes.push({
           route: { routeType: 2, rd, esi: ZERO_ESI, ethernetTag: 0, mac: learned.mac.toLowerCase(), labels: [binding.vni] },
-          routeTargets,
+          routeTargets, ...mobility,
         });
         if (learned.ip !== undefined) {
           routes.push({
             route: { routeType: 2, rd, esi: ZERO_ESI, ethernetTag: 0, mac: learned.mac.toLowerCase(), ip: learned.ip, labels: [binding.vni] },
-            routeTargets,
+            routeTargets, ...mobility,
           });
         }
       }
