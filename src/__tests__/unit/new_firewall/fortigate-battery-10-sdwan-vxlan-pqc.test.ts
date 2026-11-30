@@ -286,8 +286,11 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       const { swAccess } = await creerLaboSDWAN();
       await taper(swAccess as unknown as Cli, [
         'enable', 'configure terminal',
+        'key chain KC_MKA macsec', 'key 01', 'cryptographic-algorithm aes-256-cmac',
+        'key-string 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f', 'exit', 'exit',
         'mka policy MKA_SECURE', 'macsec-cipher-suite gcm-aes-256', 'exit',
-        'interface FastEthernet0/1', 'macsec', 'mka policy MKA_SECURE', 'end',
+        'interface FastEthernet0/1', 'macsec', 'mka policy MKA_SECURE',
+        'mka pre-shared-key key-chain KC_MKA', 'end',
       ]);
       const macsec = await swAccess.executeCommand('show macsec summary');
       expect(macsec).toMatch(/FastEthernet0\/1|Oper : Enabled|gcm-aes/i);

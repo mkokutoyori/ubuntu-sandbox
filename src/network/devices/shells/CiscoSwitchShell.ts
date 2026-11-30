@@ -113,6 +113,8 @@ import {
 import { IOS_ACL_NUMBERING } from '../router/ACLEngine';
 import { aclHeadSpecs, type AclHeadHost, type AclKind } from './cisco/aclHeadSpecs';
 import { macAclSpecs, type MacAclHost } from './cisco/macAclSpecs';
+import { macsecFamily, MKA_POLICY_MODE, MACSEC_KEY_CHAIN_MODE, MACSEC_KEY_MODE, type MacsecHost } from '@/cli/commands/macsec/macsecFamily';
+import { isHexBytes } from '../../macsec/MacsecConfig';
 import { arpAclSpecs, type ArpAclHost } from './cisco/arpAclSpecs';
 import {
   vlanAccessMapSpecs, VLAN_ACCESS_MAP_LEGENDS, type VlanAccessMapHost,
@@ -194,6 +196,7 @@ export type CLIMode =
   | 'user' | 'privileged' | 'config' | 'config-if' | 'config-vlan'
   | 'config-mst' | 'config-line' | 'config-acl' | 'config-dhcp'
   | 'config-std-nacl' | 'config-ext-nacl' | 'config-ext-macl'
+  | 'config-mka-policy' | 'config-keychain-macsec' | 'config-keychain-macsec-key'
   | 'config-access-map' | 'config-archive' | 'config-archive-log'
   | 'config-time-range'
   | 'config-ssh-pubkey' | 'config-ssh-pubkey-user' | 'config-ssh-pubkey-server' | 'config-ssh-pubkey-data'
@@ -762,6 +765,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private configAclTrie = new CommandTrie();
   private configStdNaclTrie = new CommandTrie();
   private configExtMaclTrie = new CommandTrie();
+  private configMacsecModeTrie = new CommandTrie();
+  private selectedMkaPolicy: string | null = null;
+  private selectedMacsecChain: string | null = null;
+  private selectedMacsecKey: string | null = null;
   private selectedMacAcl: string | null = null;
   private configExtNaclTrie = new CommandTrie();
   private selectedAcl: string | null = null;
@@ -1016,6 +1023,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'config-acl':  return this.configAclTrie;
       case 'config-std-nacl': return this.configStdNaclTrie;
       case 'config-ext-macl': return this.configExtMaclTrie;
+      case 'config-mka-policy':
+      case 'config-keychain-macsec':
+      case 'config-keychain-macsec-key': return this.configMacsecModeTrie;
       case 'config-ext-nacl': return this.configExtNaclTrie;
       case 'config-dhcp': return this.configDhcpTrie;
       case 'config-access-map': return this.configAccessMapTrie;
@@ -1038,6 +1048,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (f === 'selectedRadiusServer') this.selectedRadiusServer = null;
       if (f === 'selectedTacacsServer') this.selectedTacacsServer = null;
       if (f === 'selectedAaaGroup') this.selectedAaaGroup = null;
+      if (f === 'selectedMkaPolicy') this.selectedMkaPolicy = null;
+      if (f === 'selectedMacsecChain') this.selectedMacsecChain = null;
+      if (f === 'selectedMacsecKey') this.selectedMacsecKey = null;
     }
   }
 
@@ -2281,6 +2294,127 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     };
   }
 
+  private macsecHost(): MacsecHost {
+    const store = () => this.d().getMacsecConfig();
+    const interfaces = (): string[] => this.selectedInterfaceRange.length > 0
+      ? this.selectedInterfaceRange : this.selectedInterface === null ? [] : [this.selectedInterface];
+    const eachInterface = (change: (name: string) => void): string => {
+      for (const name of interfaces()) { change(name); this.d().refreshMacsec(name); }
+      return '';
+    };
+    const refreshAll = (): string => { this.d().refreshMacsec(); return ''; };
+    const policy = () => (this.selectedMkaPolicy === null ? undefined : store().policies.get(this.selectedMkaPolicy));
+    const key = () => (this.selectedMacsecChain === null || this.selectedMacsecKey === null
+      ? undefined : store().keyChains.get(this.selectedMacsecChain)?.keys.get(this.selectedMacsecKey));
+    return {
+      enterKeyChain: (name) => { store().ensureKeyChain(name); this.selectedMacsecChain = name; this.mode = MACSEC_KEY_CHAIN_MODE as CLIMode; return ''; },
+      removeKeyChain: (name) => { store().keyChains.delete(name); return refreshAll(); },
+      enterKey: (id) => {
+        if (!isHexBytes(id, 32)) return '% Invalid key identifier: 2 to 64 hexadecimal digits are expected.';
+        if (this.selectedMacsecChain === null) return '';
+        store().ensureKey(this.selectedMacsecChain, id);
+        this.selectedMacsecKey = id.toLowerCase();
+        this.mode = MACSEC_KEY_MODE as CLIMode;
+        return '';
+      },
+      removeKey: (id) => { if (this.selectedMacsecChain !== null) store().keyChains.get(this.selectedMacsecChain)?.keys.delete(id.toLowerCase()); return refreshAll(); },
+      setKeyAlgorithm: (algorithm) => { const k = key(); if (k) k.algorithm = algorithm; return refreshAll(); },
+      setKeyString: (hex) => {
+        if (!isHexBytes(hex, 32) || (hex.length !== 32 && hex.length !== 64)) return '% Invalid key string: 32 or 64 hexadecimal digits are expected.';
+        const k = key();
+        if (k) k.keyString = hex.toLowerCase();
+        return refreshAll();
+      },
+      enterPolicy: (name) => { store().ensurePolicy(name); this.selectedMkaPolicy = name; this.mode = MKA_POLICY_MODE as CLIMode; return ''; },
+      removePolicy: (name) => { store().policies.delete(name); return refreshAll(); },
+      setCipherSuite: (suite) => { const p = policy(); if (p) p.cipherSuite = suite ?? 'gcm-aes-128'; return refreshAll(); },
+      setKeyServerPriority: (priority) => { const p = policy(); if (p) p.keyServerPriority = priority ?? 0; return refreshAll(); },
+      setSakRekey: (seconds) => { const p = policy(); if (p) p.sakRekeySeconds = seconds; return refreshAll(); },
+      setInterfaceMacsec: (enabled) => eachInterface((name) => { store().portSettings(name).enabled = enabled; }),
+      setInterfaceAccessControl: (mode) => eachInterface((name) => { store().portSettings(name).accessControl = mode ?? 'must-secure'; }),
+      setInterfaceReplayWindow: (window) => eachInterface((name) => { store().portSettings(name).replayWindow = window ?? 0; }),
+      setInterfaceMkaPolicy: (name) => eachInterface((port) => { store().portSettings(port).policy = name; }),
+      setInterfaceKeyChain: (name) => eachInterface((port) => { store().portSettings(port).pskChain = name; }),
+      showSessions: () => this.renderMkaSessions(),
+      showSummary: () => this.renderMkaSummary(),
+      showPolicy: (name) => this.renderMkaPolicies(name),
+      showMacsecSummary: () => this.renderMacsecSummary(),
+      showStatistics: (name) => this.renderMacsecStatistics(name),
+    };
+  }
+
+  private renderMkaSessions(): string {
+    const agent = this.d().getMkaAgent();
+    const sessions = agent.portNames().map((name) => agent.session(name)!);
+    const secured = sessions.filter((s) => s.status === 'Secured').length;
+    const lines = [
+      `Total MKA Sessions....... ${sessions.length}`,
+      `      Secured Sessions... ${secured}`,
+      `      Pending Sessions... ${sessions.length - secured}`,
+    ];
+    if (sessions.length === 0) return lines.join('\n');
+    const sci = (s: { mac: string; port: number } | null): string => (s === null ? '-' : `${this.formatMacCisco(new MACAddress(s.mac))}/${s.port.toString(16).padStart(4, '0')}`);
+    lines.push('', '='.repeat(100), 'Interface     Local-TxSCI         Policy-Name      Inherited         Key-Server',
+      'Port-ID       Peer-RxSCI          MACsec-Peers     Status            CKN', '='.repeat(100));
+    for (const s of sessions) {
+      lines.push(`${this.abbreviateInterface(s.port).padEnd(13)} ${sci(s.localSci).padEnd(19)} ${s.policy.padEnd(16)} ${'NO'.padEnd(17)} ${s.keyServer ? 'YES' : 'NO'}`,
+        `${String(s.localSci.port).padEnd(13)} ${sci(s.peerSci).padEnd(19)} ${String(s.peers).padEnd(16)} ${s.status.padEnd(17)} ${s.ckn}`);
+    }
+    return lines.join('\n');
+  }
+
+  private renderMkaSummary(): string {
+    const agent = this.d().getMkaAgent();
+    const lines = ['Interface     Status       Cipher Suite     Key Server'];
+    for (const name of agent.portNames()) {
+      const s = agent.session(name)!;
+      lines.push(`${this.abbreviateInterface(name).padEnd(13)} ${s.status.padEnd(12)} ${s.cipherSuite.toUpperCase().padEnd(16)} ${s.keyServer ? 'YES' : 'NO'}`);
+    }
+    return lines.join('\n');
+  }
+
+  private renderMkaPolicies(name: string | undefined): string {
+    const store = this.d().getMacsecConfig();
+    const names = name === undefined ? ['*DEFAULT POLICY*', ...store.policies.keys()] : [name];
+    const out: string[] = [];
+    for (const policyName of names) {
+      if (policyName !== '*DEFAULT POLICY*' && !store.policies.has(policyName)) return `% MKA policy ${policyName} not found`;
+      const policy = store.policies.get(policyName);
+      out.push(`MKA Policy defined with policy name: ${policyName}`, '',
+        `  Key Server Priority: ${policy?.keyServerPriority ?? 0}`,
+        `  SAK Rekey Interval: ${policy?.sakRekeySeconds ?? 0}`,
+        `  Cipher Suite: ${(policy?.cipherSuite ?? 'gcm-aes-128').toUpperCase()}`, '');
+    }
+    return out.join('\n').trimEnd();
+  }
+
+  private renderMacsecSummary(): string {
+    const agent = this.d().getMkaAgent();
+    const lines = ['Interface                   Transmit SC  Receive SC'];
+    for (const name of agent.portNames()) {
+      const s = agent.session(name)!;
+      lines.push(`${name.padEnd(27)} ${String(s.status === 'Secured' ? 1 : 0).padStart(11)} ${String(s.peers).padStart(11)}`);
+    }
+    return lines.join('\n');
+  }
+
+  private renderMacsecStatistics(name: string): string {
+    const port = this.resolvePortName(name);
+    const counters = port === null ? undefined : this.d().getMkaAgent().counters(port);
+    if (port === null || counters === undefined) return `% MACsec is not enabled on ${name}`;
+    return [
+      `MACsec Statistics for ${port}`,
+      `  OutPktsProtected ......... ${counters.outPktsProtected}`,
+      `  InPktsOK ................. ${counters.inPktsOk}`,
+      `  InPktsBadTag ............. ${counters.inPktsBadTag}`,
+      `  InPktsNoSCI .............. ${counters.inPktsNoSci}`,
+      `  InPktsLate ............... ${counters.inPktsLate}`,
+      `  InPktsNotValid ........... ${counters.inPktsNotValid}`,
+      `  InPktsNoTag .............. ${counters.inPktsNoTag}`,
+      `  InPktsUntagged ........... ${counters.inPktsUntagged}`,
+    ].join('\n');
+  }
+
   private macAclHost(): MacAclHost {
     const listes = () => this.d()._getMacAccessLists();
     const courante = () => {
@@ -2378,6 +2512,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       ...aclSubmodeSpecs('config-ext-nacl',
         () => extendedAclHost(this.namedAclEditContext())),
       ...macAclSpecs(() => this.macAclHost()),
+      ...macsecFamily(() => this.macsecHost()),
       ...arpAclSpecs(() => this.arpAclHost()),
       ...vlanAccessMapSpecs(() => this.vlanAccessMapHost()),
       ...mstConfigSpecs(() => this.mstConfigHost()),
@@ -4145,6 +4280,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     else if (sw.getDomainName()) { lines.push(`ip domain-name ${sw.getDomainName()}`); lines.push('!'); }
     if (sw.getDefaultGateway()) { lines.push(`ip default-gateway ${sw.getDefaultGateway()}`); lines.push('!'); }
 
+    const macsecLines = (sw as { getMacsecConfig?: () => { runningConfigLines(): string[] } }).getMacsecConfig?.().runningConfigLines() ?? [];
+    if (macsecLines.length > 0) { lines.push(...macsecLines); lines.push('!'); }
+
     const snoopingConfig = (sw as unknown as {
       getIgmpSnoopingAgent?: () => { getConfig(): SnoopingConfig };
     }).getIgmpSnoopingAgent?.().getConfig();
@@ -4331,6 +4469,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         lines.push(` ip arp inspection limit rate ${daiRate}`);
       }
       for (const l of this.renderPortSecurityLines(port)) lines.push(` ${l}`);
+      for (const l of (sw as { getMacsecConfig?: () => { interfaceConfigLines(port: string): string[] } }).getMacsecConfig?.().interfaceConfigLines(portName) ?? []) lines.push(l);
       if (cdpAgent) for (const l of cdpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
       if (lldpAgent) for (const l of lldpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
       if (lacpAgent) for (const l of lacpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
