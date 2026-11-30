@@ -22,6 +22,7 @@ import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
 import { isoclnsText } from './TcpdumpIsis';
+import { frIfText, mfrIfText, type FrContext } from './TcpdumpFr';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
 import { isGenevePort, geneveText } from './TcpdumpGeneve';
@@ -266,8 +267,14 @@ function elapsed(signedNanos: number, nano: boolean): string {
   return `${signedNanos < 0 ? '-' : ' '}${hh}:${mm}:${ss}.${digits} `;
 }
 
+function unconvertibleSeconds(frame: CaptureFrame): boolean {
+  return ((Math.floor(frame.at.getTime() / 1000) % 0x100000000) + 0x100000000) % 0x100000000 >= 0x80000000;
+}
+
 function timestamp(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const nano = opt.nanoPrecision;
+  const wallClock = opt.tsMode === 'epoch' || opt.tsMode === 'datetime' || opt.tsMode === 'time';
+  if (wallClock && unconvertibleSeconds(frame)) return '[Error converting time] ';
   switch (opt.tsMode) {
     case 'none':
       return '';
@@ -1462,6 +1469,41 @@ function innerEncapsulatedText(protocol: number, bytes: readonly number[], lengt
   return frameBody(decoded.frame, opt, state.nested(), decoded.withLink);
 }
 
+function frameRelayContext(opt: TcpdumpOptions, state: TcpdumpRenderState): FrContext {
+  const iso = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
+  const ethertype = (type: number, bytes: readonly number[], length: number): string | null => {
+    if (type === 0xfefe) return bytes.length === 0 || length === 0 ? ' [|isoclns]' : isoclnsText(bytes.slice(1), length - 1, iso);
+    if (decodeEncapsulated(type, bytes, length) !== null) return innerEncapsulatedText(type, bytes, length, opt, state, '');
+    const framed = decodeCapturedBytes(Uint8Array.from([...new Array<number>(12).fill(0), type >> 8, type & 0xff, ...bytes]), 14 + length, 'eth0', 'in', new Date(0));
+    if (framed === null || framed.l3 === 'other') return null;
+    framed.noLinkSource = true;
+    return frameBody(framed, opt, state.nested(), false);
+  };
+  return {
+    verbose: opt.verbose, linkLevel: opt.linkLevel, quiet: opt.quiet, hexSuppressed: opt.hex === 'hex' || opt.hex === 'hexascii',
+    ethertype,
+    nlpid: (nlpid, bytes, length) => {
+      if (nlpid === 0xcc) return innerEncapsulatedText(0x0800, bytes, length, opt, state, '');
+      if (nlpid === 0x8e) return innerEncapsulatedText(0x86dd, bytes, length, opt, state, '');
+      if (nlpid === 0xcf) return pppText(bytes, length, pppContext(opt, state));
+      return isoclnsText(bytes, length, iso);
+    },
+    snap: (bytes, length) => {
+      if (length < 5 || bytes.length < 5) return null;
+      const organization = (bytes[0] << 16) | (bytes[1] << 8) | bytes[2];
+      if (organization !== 0x000000 && organization !== 0x0000f8) return null;
+      return ethertype((bytes[3] << 8) | bytes[4], bytes.slice(5), length - 5);
+    },
+    defaultPrint: (bytes) => hexAndAsciiLines(bytes, '\n\t'),
+    timestamp: (seconds, microseconds) => `${new Date(seconds * 1000).toISOString().slice(11, 19)}.${String(microseconds).padStart(6, '0')} `,
+  };
+}
+
+function frameRelayLine(meta: NonNullable<CaptureFrame['fr']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const context = frameRelayContext(opt, state);
+  return meta.mfr ? mfrIfText(meta.bytes, meta.originalLength, context) : frIfText(meta.bytes, meta.originalLength, context);
+}
+
 const GRE_ISO_PROTOCOL = 0x00fe;
 
 function innerGreText(protocol: number, bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
@@ -1505,6 +1547,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
   if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
   if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
+  if (frame.fr !== undefined) return frameRelayLine(frame.fr, opt, state);
   if (frame.ppp !== undefined) return frame.ppp.hdlc ? (pppHdlcIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state)) ?? '') : pppIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state));
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
   const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');
@@ -1572,7 +1615,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   } else if (frame.l3 === 'tipc') {
     body = `${link}${tipcText(Array.from(frame.raw.slice(frame.rawLinkOffset)), opt.verbose)}`;
   } else if (frame.l3 === 'calmfast') {
-    body = `${link}${calmFastText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose, state.ether(frame.srcMac))}`;
+    body = `${link}${calmFastText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose, frame.noLinkSource === true ? null : state.ether(frame.srcMac))}`;
   } else if (frame.l3 === 'loopback') {
     body = `${link}${loopbackText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, (mac) => state.ether(mac))}`;
   } else if (frame.l3 === 'pppoe') {

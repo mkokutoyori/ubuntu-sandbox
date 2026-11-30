@@ -5,8 +5,8 @@
  * Cases built from the C structures say so in their names. Kept from the C: the PDU names and the sys-id-len / max-area quirks (0 means 6 and 3), the LSP checksum verified with the OSI Fletcher
  * sum ((correct), (incorrect should be 0x....) or (unverified) when it is zero), the ND_TCHECK/GET_ split between silent aborts and " [|isis]", the double marker of a sub-TLV that fails inside a
  * truncated reachability TLV, uint8 wraparound of the remaining length, and the fall back to a hex dump when isis_print returns 0.
- * Measured with git stash on src/network: the 16 captures that pass and the 14 hand-built cases all fell (OSI frames were refused as "no OSI printer"); the 12 captures marked as open gaps read through a
- * link type the simulator does not print yet (Frame Relay: print-fr.c, Juniper Ethernet: print-juniper.c) and pass the day those printers exist. Not ported here: the NLPID Q.933 branch of isoclns_print (print-fr.c).
+ * Measured with git stash on src/network: the 26 captures that pass and the 14 hand-built cases all fell (OSI frames were refused as "no OSI printer"); the 2 captures marked as open gaps read through a
+ * link type the simulator does not print yet (Juniper Ethernet: print-juniper.c) and pass the day that printer exists. The ten Frame Relay captures are read through TcpdumpFr.ts, the Q.933 branch included.
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -42,21 +42,10 @@ async function run(file: Uint8Array, flags: string): Promise<string[]> {
   return output.split('\n').filter((line) => line !== '' && !line.startsWith('reading from file')).map((line) => line.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d\.\d+ /, ''));
 }
 
-const FRAME_RELAY = 'DLT_FRELAY (print-fr.c) is not ported';
 const JUNIPER_ETHER = 'DLT_JUNIPER_ETHER (print-juniper.c) is not ported';
 const OPEN_GAPS: Readonly<Record<string, string>> = {
   'isis_poi-v': JUNIPER_ETHER,
   'isis_poi2-v': JUNIPER_ETHER,
-  'esis_snpa_asan': FRAME_RELAY,
-  'esis_snpa_asan-2': FRAME_RELAY,
-  'esis_snpa_asan-3': FRAME_RELAY,
-  'esis_snpa_asan-4': FRAME_RELAY,
-  'esis_snpa_asan-5': FRAME_RELAY,
-  'isis_stlv_asan': FRAME_RELAY,
-  'isis_stlv_asan-2': FRAME_RELAY,
-  'isis_stlv_asan-3': FRAME_RELAY,
-  'isis_stlv_asan-4': FRAME_RELAY,
-  'isis_sysid_asan': FRAME_RELAY,
 };
 
 describe('IS-IS, CLNP and ES-IS captures of the tcpdump 4.99.4 tests tree', () => {
