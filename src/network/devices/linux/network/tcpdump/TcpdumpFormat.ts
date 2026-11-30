@@ -15,7 +15,7 @@ import { vrrpText } from './TcpdumpVrrp';
 import { igmpText } from './TcpdumpIgmp';
 import { pimText } from './TcpdumpPim';
 import { ipOptionsText, type IpOptionsText } from './TcpdumpIpOptions';
-import { ieee8023, llcDescription } from './TcpdumpLlc';
+import { ieee8023, llcDescription, llcPrint, snapText, type LlcContext } from './TcpdumpLlc';
 import { lldpText } from './TcpdumpLldp';
 import { slowText } from './TcpdumpSlow';
 import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
@@ -412,7 +412,7 @@ function clockOfDay(milliseconds: number): string {
 }
 
 const IPV6_FRAGMENT_HEADER_BYTES = 8;
-const LLC_HEADER_BYTES = 3;
+const MAX_ETHERNET_LENGTH = 1500;
 const ETHERTYPE_IPV4 = 0x0800;
 const DNS_PORT = 53;
 const RIP_PORT = 520;
@@ -1245,11 +1245,14 @@ function etherTypeText(name: string, hex: string, quiet: boolean): string {
   return quiet ? name : `ethertype ${name} (${hex})`;
 }
 
-function ieee8023Prefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, lengthField: number, payloadLength: number): string {
+function ieee8023Head(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, lengthField: number): string {
   const head = linkHead(frame, opt, state);
-  const llc = llcDescription(frame, payloadLength);
-  if (frame.vlanId === undefined) return `${head}802.3, length ${lengthField}: ${llc}`;
-  return `${head}${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${frame.length}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, 802.3${llc}`;
+  if (frame.vlanId === undefined) return `${head}802.3, length ${lengthField}: `;
+  return `${head}${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${frame.length}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, 802.3`;
+}
+
+function ieee8023Prefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, lengthField: number, payloadLength: number): string {
+  return `${ieee8023Head(frame, opt, state, lengthField)}${llcDescription(frame, payloadLength)}`;
 }
 
 function cdpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
@@ -1396,11 +1399,13 @@ function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: T
     const version = frame.raw[frame.rawLinkOffset] >> 4;
     return `${opt.linkLevel ? ethPrefix(frame, opt, state) : ''}${version === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${version}`} (invalid)`;
   }
-  if (frame.etherType < LLC_HEADER_BYTES) {
-    const head = opt.linkLevel ? `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, 802.3, length ${frame.etherType}: ` : '';
-    const bytes = Array.from(frame.raw.slice(frame.rawLinkOffset, frame.rawLinkOffset + frame.etherType));
-    const suppressedDump = opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii';
-    return `${head} [|llc]${bytes.length === 0 || suppressedDump ? '' : hexAndAsciiLines(bytes, '\n\t')}`;
+  if (frame.etherType <= MAX_ETHERNET_LENGTH) {
+    const declared = Math.min(frame.etherType, frame.length - frame.rawLinkOffset);
+    const bytes = Array.from(frame.raw.slice(frame.rawLinkOffset, frame.rawLinkOffset + declared));
+    const head = opt.linkLevel ? ieee8023Head(frame, opt, state, declared) : '';
+    const printed = llcPrint(bytes, declared, llcContext(opt, state, state.ether(frame.srcMac), state.ether(frame.dstMac)));
+    const dump = printed.headerLength < 0 && !(opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii') && bytes.length > 0 ? hexAndAsciiLines(bytes, '\n\t') : '';
+    return `${head}${printed.text}${dump}`;
   }
   const hex = frame.etherType.toString(16).padStart(4, '0');
   const type = opt.quiet ? `Unknown Ethertype (0x${hex})` : `ethertype Unknown (0x${hex})`;
@@ -1469,9 +1474,9 @@ function innerEncapsulatedText(protocol: number, bytes: readonly number[], lengt
   return frameBody(decoded.frame, opt, state.nested(), decoded.withLink);
 }
 
-function frameRelayContext(opt: TcpdumpOptions, state: TcpdumpRenderState): FrContext {
+function ethertypePrinter(opt: TcpdumpOptions, state: TcpdumpRenderState): (type: number, bytes: readonly number[], length: number) => string | null {
   const iso = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
-  const ethertype = (type: number, bytes: readonly number[], length: number): string | null => {
+  return (type, bytes, length) => {
     if (type === 0xfefe) return bytes.length === 0 || length === 0 ? ' [|isoclns]' : isoclnsText(bytes.slice(1), length - 1, iso);
     if (decodeEncapsulated(type, bytes, length) !== null) return innerEncapsulatedText(type, bytes, length, opt, state, '');
     const framed = decodeCapturedBytes(Uint8Array.from([...new Array<number>(12).fill(0), type >> 8, type & 0xff, ...bytes]), 14 + length, 'eth0', 'in', new Date(0));
@@ -1479,6 +1484,35 @@ function frameRelayContext(opt: TcpdumpOptions, state: TcpdumpRenderState): FrCo
     framed.noLinkSource = true;
     return frameBody(framed, opt, state.nested(), false);
   };
+}
+
+function llcContext(opt: TcpdumpOptions, state: TcpdumpRenderState, source: string | null, destination: string | null): LlcContext {
+  const ipxContext = { linkLevel: opt.linkLevel, verbose: opt.verbose, host: (address: string) => state.host(address) };
+  const iso = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
+  const ethertype = ethertypePrinter(opt, state);
+  return {
+    linkLevel: opt.linkLevel, hexSuppressed: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii', source, destination,
+    ethertype,
+    ip: (bytes, length) => innerEncapsulatedText(0x0800, bytes, length, opt, state, ''),
+    stp: (bytes, length) => stpText(bytes, length, opt.verbose),
+    ipx: (bytes) => ipxText(bytes, ipxContext),
+    iso: (bytes, length) => isoclnsText(bytes, length, iso),
+    cisco: (pid, bytes, length) => {
+      if (pid === 0x2000) return cdpText(bytes, opt.verbose, (address) => state.host(address));
+      if (pid === 0x2004) return dtpText(bytes, length, opt.verbose, (mac) => state.ether(mac));
+      if (pid === 0x0111) return udldText(bytes, length, opt.verbose);
+      if (pid === 0x2003) return vtpText(bytes, length, opt.verbose, (address) => state.host(address));
+      if (pid === 0x010b || pid === 0x010c) return stpText(bytes, length, opt.verbose);
+      return null;
+    },
+    bridgedEthernet: (bytes, length) => innerEthernetText(bytes, length, opt, state),
+  };
+}
+
+function frameRelayContext(opt: TcpdumpOptions, state: TcpdumpRenderState): FrContext {
+  const iso = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
+  const ethertype = ethertypePrinter(opt, state);
+  const llc = llcContext(opt, state, null, null);
   return {
     verbose: opt.verbose, linkLevel: opt.linkLevel, quiet: opt.quiet, hexSuppressed: opt.hex === 'hex' || opt.hex === 'hexascii',
     ethertype,
@@ -1488,12 +1522,7 @@ function frameRelayContext(opt: TcpdumpOptions, state: TcpdumpRenderState): FrCo
       if (nlpid === 0xcf) return pppText(bytes, length, pppContext(opt, state));
       return isoclnsText(bytes, length, iso);
     },
-    snap: (bytes, length) => {
-      if (length < 5 || bytes.length < 5) return null;
-      const organization = (bytes[0] << 16) | (bytes[1] << 8) | bytes[2];
-      if (organization !== 0x000000 && organization !== 0x0000f8) return null;
-      return ethertype((bytes[3] << 8) | bytes[4], bytes.slice(5), length - 5);
-    },
+    snap: (bytes, length) => snapText(bytes, length, llc),
     defaultPrint: (bytes) => hexAndAsciiLines(bytes, '\n\t'),
     timestamp: (seconds, microseconds) => `${new Date(seconds * 1000).toISOString().slice(11, 19)}.${String(microseconds).padStart(6, '0')} `,
   };

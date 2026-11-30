@@ -9,7 +9,7 @@ export interface FrContext {
   readonly hexSuppressed: boolean;
   ethertype(ethertype: number, bytes: readonly number[], length: number): string | null;
   nlpid(nlpid: number, bytes: readonly number[], length: number): string | null;
-  snap(bytes: readonly number[], length: number): string | null;
+  snap(bytes: readonly number[], length: number): { text: string; handled: boolean };
   defaultPrint(bytes: readonly number[]): string;
   timestamp(seconds: number, microseconds: number): string;
 }
@@ -242,11 +242,10 @@ class Printer {
         break;
       case NLPID_SNAP: {
         const snap = this.ctx.snap(body, length);
-        if (snap === null) {
+        this.emit(snap.text);
+        if (!snap.handled) {
           if (!this.ctx.linkLevel) this.headerPrint(length + headerLength, headerLength, dlci, flags, nlpid);
           this.defaultPrint(bodyAt - headerLength, length + headerLength);
-        } else {
-          this.emit(snap);
         }
         break;
       }
@@ -559,7 +558,7 @@ export function q933Text(bytes: readonly number[], length: number, ctx: FrContex
 }
 
 export function q922Name(bytes: readonly number[], length: number): string {
-  const printer = new Printer(bytes, { verbose: 0, linkLevel: false, quiet: false, hexSuppressed: false, ethertype: () => null, nlpid: () => null, snap: () => null, defaultPrint: () => '', timestamp: () => '' });
+  const printer = new Printer(bytes, { verbose: 0, linkLevel: false, quiet: false, hexSuppressed: false, ethertype: () => null, nlpid: () => null, snap: () => ({ text: '', handled: false }), defaultPrint: () => '', timestamp: () => '' });
   const header = printer.parseHeader(0, length);
   if (header.result === 1) return `DLCI ${header.dlci}`;
   if (header.result === 0) return '<Invalid DLCI>';
