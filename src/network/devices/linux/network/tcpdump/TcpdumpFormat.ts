@@ -112,6 +112,7 @@ import { bluetoothLine } from './TcpdumpBluetooth';
 import { ieee802154Line } from './TcpdumpIeee802154';
 import { ZEP_PORT, zepText } from './TcpdumpZep';
 import { mpcpText } from './TcpdumpMpcp';
+import { LWAPP_CONTROL_PORT, LWAPP_DATA_PORT, lwappControlText, lwappDataText } from './TcpdumpLwapp';
 import { realtekText } from './TcpdumpRealtek';
 import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
@@ -756,6 +757,14 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort((port) => port === ZEPHYR_SERVER_PORT || port === ZEPHYR_CLIENT_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${zephyrText(frame.appPayload, frame.payloadLength ?? 0)}`;
+    }
+    if (!opt.quiet && frame.appPayload && (frame.dstPort === LWAPP_CONTROL_PORT || frame.srcPort === LWAPP_CONTROL_PORT || eitherPort((port) => port === LWAPP_DATA_PORT))) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      const bytes = Array.from(frame.appPayload);
+      const length = datagramDataLength(frame);
+      if (frame.dstPort === LWAPP_CONTROL_PORT) return `${cksum}${lwappControlText(bytes, length, opt.verbose, true, (mac) => state.ether(mac))}`;
+      if (frame.srcPort === LWAPP_CONTROL_PORT) return `${cksum}${lwappControlText(bytes, length, opt.verbose, false, (mac) => state.ether(mac))}`;
+      return `${cksum}${lwappDataText(bytes, length, opt.verbose)}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort((port) => port === ZEP_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
