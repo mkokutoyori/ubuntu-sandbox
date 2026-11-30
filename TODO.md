@@ -4922,7 +4922,6 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 ## Battery 09 — what is left red and why (20 → 19 after IIS HTTPS)
 
 - 450: the master case uses invented units (`nginx-h2`, `oracle-tcps`).
-- 408: `s_client -reconnect` is not ported (session reuse is, through `-sess_out`/`-sess_in`).
 - 416: TLS 1.3 KeyUpdate: `s_client` interactive commands (`K`, `k`) are not wired; `KEYUPDATE` on stdin with `-quiet` is correctly data, the server answers 400.
 - 418, 422: need an expired certificate and a CRL (`openssl ca -revoke`, `-gencrl`, `-startdate/-enddate`), none of which the CLI offers.
 - 420, 421: OCSP stapling on nginx (`ssl_stapling`) and an OCSP responder on the PKI host.

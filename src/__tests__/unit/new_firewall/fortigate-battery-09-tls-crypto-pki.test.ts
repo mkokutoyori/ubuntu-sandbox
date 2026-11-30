@@ -203,7 +203,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { linuxPc, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -reconnect </dev/null 2>&1');
-      expect(res).toMatch(/drop and re-connect/);
+      expect(res).toContain('drop connection and then reconnect');
+      expect(res).toMatch(/Reused, TLSv1\.3/);
     });
   });
 
