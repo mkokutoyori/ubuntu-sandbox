@@ -397,14 +397,14 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
 
     it('534. Export des traces distribuées OpenTelemetry en gRPC (port HTTP/2 4317) vers le collecteur OTLP', async () => {
       const { srvK8s, srvOtel } = await creerLaboCloudHybride();
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
       const res = await srvK8s.executeCommand('nc -zv -w 2 10.100.0.50 4317');
       expect(res).toMatch(/succeeded|open|Connected/i);
     });
 
     it('535. Export OpenTelemetry en HTTP/JSON (port 4318) traversant sans perte les files d\'attente', async () => {
       const { srvK8s, srvOtel } = await creerLaboCloudHybride();
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
       const res = await srvK8s.executeCommand('curl -s -X POST http://10.100.0.50:4318/v1/traces -H "Content-Type: application/json" -d "{}"');
       expect(res).not.toMatch(/Connection refused/i);
     });
@@ -426,9 +426,11 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
 
     it('538. Compression HTTP Gzip/Snappy appliquée sur les lots de télémétrie volumineux en transit', async () => {
       const { srvK8s, srvOtel } = await creerLaboCloudHybride();
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
-      const res = await srvK8s.executeCommand('curl -s -H "Content-Encoding: gzip" --data-binary @/dev/null http://10.100.0.50:4318/v1/metrics');
-      expect(res).not.toMatch(/415 Unsupported Media Type/i);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
+      const plain = await srvK8s.executeCommand('curl -s -o /dev/null -w "%{http_code}" -H "Content-Encoding: gzip" --data-binary @/dev/null http://10.100.0.50:4318/v1/metrics');
+      expect(plain.trim()).toBe('415');
+      const json = await srvK8s.executeCommand('curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -H "Content-Encoding: gzip" --data-binary @/dev/null http://10.100.0.50:4318/v1/metrics');
+      expect(json.trim()).toBe('400');
     });
 
     it('539. Alertmanager Prometheus (port 9093) : Émission d\'une notification immédiate sur coupure de service', async () => {
@@ -527,7 +529,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
 
     it('549. Traçage distribué OpenTelemetry complet mesurant le temps de réponse de chaque composant traversé', async () => {
       const { pc, srvK8s, srvOtel } = await creerLaboCloudHybride();
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
       await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
       await pc.executeCommand('curl -s -H "traceparent: 00-11111111111111111111111111111111-2222222222222222-01" http://10.100.0.10/api/v1/orders');
       const traces = await srvOtel.executeCommand('tail -n 5 /var/log/otel-traces.log');
@@ -542,7 +544,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
         'systemctl start api-gateway',
         'systemctl start oracle-ohasd',
       ]);
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
       await pwsh(winDc)('Install-WindowsFeature -Name AD-Domain-Services,DNS');
 
       // 2. Déclenchement de la requête client authentifiée

@@ -26,6 +26,7 @@ import { LinuxSambaService } from './linux/samba/LinuxSambaService';
 import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
 import { undecodedPayload, isUndecodedPayload } from '../core/UndecodedPayload';
+import { OtelCollectorService } from './linux/otel/OtelCollectorService';
 import { HttpDaemonService } from './linux/prometheus/HttpDaemonService';
 import { nodeExporterHandler } from '../prometheus/NodeExporter';
 import { PrometheusServer, PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG } from '../prometheus/PrometheusServer';
@@ -6193,6 +6194,8 @@ export abstract class LinuxMachine extends EndHost
     }
   }
 
+  otelCollector!: OtelCollectorService;
+
   private installPrometheusStack(vfs: LinuxCommandExecutor['vfs']): void {
     const tcp = () => this.getTcpStack();
     const nowMs = () => this.executor.simulatedDate().getTime();
@@ -6203,6 +6206,8 @@ export abstract class LinuxMachine extends EndHost
       hostname: () => this.getHostname(),
       kernelRelease: () => vfs.readFile('/proc/sys/kernel/osrelease')?.trim() ?? '',
     })));
+    this.otelCollector = new OtelCollectorService(tcp);
+    this.executor.registerServiceSocketServer('otelcol', this.otelCollector);
     this.executor.registerServiceSocketServer('envoy', new HttpDaemonService(tcp, envoyAdminHandler({
       uptimeSeconds: () => this.executor.lifecycle.uptimeSeconds(),
       hostname: () => this.getHostname(),
