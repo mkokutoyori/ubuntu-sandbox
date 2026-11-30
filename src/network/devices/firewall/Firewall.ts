@@ -156,6 +156,7 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
 import type { IpsecTunnelTable, Phase1Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
+import type { OcspPolicyStore } from './vpn/OcspPolicy';
 import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
 import type { FirewallRouting } from './routing/FirewallRouting';
 import { buildL3Services, type L3Services } from './l3/L3ServiceWiring';
@@ -1702,11 +1703,14 @@ export class Firewall extends Equipment {
     programIpsecEngine(this.ipsec, vdom.tunnels, vdom.certificates, this.services.now, {
       groupMembers: (name) => vdom.users.getGroup(name)?.members ?? [],
       pkiPeers: vdom.pkiPeers,
+      ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
     });
     this.ipsec.setConfigMethod((peer, request) => this.answerConfigMethod(peer, request));
   }
 
   getPkiPeers(v?: string): PkiPeerStore { return this.getVdom(v).pkiPeers; }
+
+  getOcspPolicy(v?: string): OcspPolicyStore { return this.getVdom(v).ocsp; }
 
   getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
 

@@ -57,6 +57,29 @@ export interface TlsProbeOptions {
   readonly crls?: readonly CertificateRevocationList[];
   readonly revocationCheck?: 'none' | 'crl-strict';
   readonly clientCredential?: { readonly chain: readonly X509Certificate[]; readonly privateKey: PkiPrivateKey };
+  readonly startTls?: { readonly protocol: 'smtp' | 'lmtp'; readonly hostname: string };
+}
+
+function plainStartTlsDialogue(
+  socket: ReturnType<TcpStack['connect']> & object, protocol: 'smtp' | 'lmtp', hostname: string,
+): { readonly foundStartTls: boolean; readonly accepted: boolean } {
+  let pending = '';
+  const unsubscribe = socket.onData((data) => { pending += String(data); });
+  const takeReply = (): string[] => {
+    const lines = pending.split('\r\n');
+    const last = lines.length - 1;
+    const complete = lines.slice(0, last).filter((line) => line.length > 0);
+    pending = lines[last];
+    return complete;
+  };
+  takeReply();
+  socket.write(`${protocol === 'lmtp' ? 'LHLO' : 'EHLO'} ${hostname}\r\n`);
+  const capabilities = takeReply();
+  const foundStartTls = capabilities.some((line) => line.includes('STARTTLS'));
+  socket.write('STARTTLS\r\n');
+  const answer = takeReply();
+  unsubscribe();
+  return { foundStartTls, accepted: answer.some((line) => line.startsWith('220')) };
 }
 
 export function probeTlsPeer(
@@ -65,6 +88,13 @@ export function probeTlsPeer(
   const socket = tcp.connect(ip, port);
   if (!socket || socket.state !== 'established') {
     return { ok: false, reason: 'connection refused', certificate: null, cipherSuite: null, verified: false };
+  }
+  if (options.startTls) {
+    const dialogue = plainStartTlsDialogue(socket, options.startTls.protocol, options.startTls.hostname);
+    if (!dialogue.accepted) {
+      socket.close();
+      return { ok: false, reason: 'STARTTLS refused', certificate: null, cipherSuite: null, verified: false };
+    }
   }
 
   const anchors = options.trustAnchors ?? [];
@@ -111,7 +141,7 @@ export function probeTlsPeer(
   const alert = session.lastAlert?.description ?? null;
   const channel = new TlsClientChannel(socket, session);
   let received: Uint8Array | undefined;
-  if (completed && options.send !== undefined) received = channel.exchange(options.send);
+  if (completed && options.send !== undefined && options.send.length > 0) received = channel.exchange(options.send);
   const keepOpen = completed && options.keepOpen === true;
   if (!keepOpen) socket.close();
 

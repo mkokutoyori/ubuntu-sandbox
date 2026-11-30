@@ -4946,3 +4946,6 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 ## TCP Fast Open and SYN cookies — knobs without a mechanism
 
 `net.ipv4.tcp_fastopen` (default 1) and `net.ipv4.tcp_syncookies` (default 1) exist and are range-checked, as a real Linux accepts them, but `TcpStack` neither carries data in the SYN (option kind 34, cookie request/exchange) nor answers a SYN flood with cookies. Battery 05 case 244 only reads the knob. Closing it means a Fast Open cookie store on the server socket, the option on the SYN/SYN-ACK, and data accepted before the handshake completes.
+
+## FortiGate OCSP (vpn certificate ocsp-server / setting)
+- Evaluated for IKE certificate peers only (`ocsp-status`, `ocsp-default-server`, `ocsp-option`, `strict-ocsp-check`, `unavail-action`, `secondary-url`, peer `ocsp-override-server`). Not modelled: `cert`/`secondary-cert` (responder certificate pinning), `source-ip`, `proxy*`, `interface-select-method`, CRL-first ordering of `enable` versus `mandatory`, SSL-VPN and SSL-inspection peers. A responder URL given by host name is not resolved (the firewall has no resolver) and counts as unavailable. Seen on: probe-fortigate-ocsp-decides-certificate-peers.

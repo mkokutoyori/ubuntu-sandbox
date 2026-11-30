@@ -1,3 +1,4 @@
+import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
 import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
 import type { SshAlgorithmPreferences } from '../../../../../protocols/ssh/transport/SshTransport';
@@ -470,7 +471,10 @@ export interface FortiCommitDevice {
   removeVxlan(name: string): void;
   applyIpsecConcentrator(id: number, concentrator: { name: string; members: readonly string[]; srcCheck: boolean }): string | void;
   removeIpsecConcentrator(id: number): void;
-  applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string }): void;
+  applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string; ocspOverrideServer: string }): void;
+  applyOcspServer(entry: OcspServerEntry): void;
+  removeOcspServer(name: string): void;
+  applyCertificateSettings(settings: CertificateSettings): void;
   removePkiPeer(name: string): void;
   applyPkiPeerGroup(name: string, members: readonly string[]): void;
   removePkiPeerGroup(name: string): void;

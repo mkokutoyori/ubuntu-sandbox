@@ -155,11 +155,11 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
     it('357. Validation de révocation de certificat en direct via requête OCSP (TCP 80) traversante', async () => {
       const { fw } = await creerLaboCyberDefense();
       await taper(fw, [
-        'config vpn certificate ca', 'edit "Enterprise_CA"',
-        'set ocsp-server "http://10.10.10.10/ocsp"', 'next', 'end',
+        'config vpn certificate ocsp-server', 'edit "Enterprise_OCSP"',
+        'set url "http://10.10.10.10/ocsp"', 'next', 'end',
       ]);
-      const ocsp = await fw.executeCommand('show vpn certificate ca Enterprise_CA');
-      expect(ocsp).toContain('ocsp-server');
+      const ocsp = await fw.executeCommand('show vpn certificate ocsp-server Enterprise_OCSP');
+      expect(ocsp).toContain('set url "http://10.10.10.10/ocsp"');
     });
 
     it('358. Interdiction stricte des suites cryptographiques obsolètes (SSLv3, TLS 1.0, CBC, 3DES)', async () => {
