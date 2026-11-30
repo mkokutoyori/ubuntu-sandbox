@@ -112,6 +112,7 @@ import { bluetoothLine } from './TcpdumpBluetooth';
 import { ieee802154Line } from './TcpdumpIeee802154';
 import { ZEP_PORT, zepText } from './TcpdumpZep';
 import { mpcpText } from './TcpdumpMpcp';
+import { unsupportedLine } from './TcpdumpUnsupported';
 import { LWAPP_CONTROL_PORT, LWAPP_DATA_PORT, lwappControlText, lwappDataText } from './TcpdumpLwapp';
 import { realtekText } from './TcpdumpRealtek';
 import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
@@ -1480,6 +1481,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.usb !== undefined) return usbLine(frame.usb, opt);
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
   if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
+  if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
   const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');
   if (aristaRefused !== null) return aristaRefused;

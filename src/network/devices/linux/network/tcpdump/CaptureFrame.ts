@@ -211,6 +211,7 @@ export interface CaptureFrame {
   usb?: UsbMeta;
   bluetooth?: BluetoothMeta;
   ieee802154?: Ieee802154Meta;
+  unsupported?: { readonly bytes: readonly number[] };
   slip?: SlipMeta;
   switchTag?: SwitchTag;
   arista?: AristaMeta;
