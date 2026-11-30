@@ -1005,6 +1005,8 @@ export class LinuxCommandExecutor {
   _oracleTnsping: ((args: string[]) => string) | null = null;
   /** Optional Oracle utility hook — backs `expdp` / `impdp` / `adrci`. */
   _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | null) | null = null;
+  /** Optional SQL*Loader hook — backs `sqlldr`. */
+  _oracleSqlldr: ((args: string[]) => { output: string; exitCode: number }) | null = null;
   /** Optional Oracle RMAN hook — backs `rman` (batch via stdin / @script). */
   oracleCaller(program: string): OsSecurityContext {
     const users = this.userMgr;
@@ -7351,6 +7353,10 @@ export class LinuxCommandExecutor {
             (target ? `TNS-03505: Failed to resolve name "${target}"` : ''),
           exitCode: target ? 1 : 0,
         };
+      }
+      case 'sqlldr': {
+        if (this.isServer && this._oracleSqlldr) return this._oracleSqlldr(args);
+        return { output: `${cmd}: command not found`, exitCode: 127 };
       }
       case 'expdp':
       case 'impdp':

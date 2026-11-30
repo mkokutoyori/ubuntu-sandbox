@@ -737,6 +737,7 @@ export TNS_ADMIN=$ORACLE_HOME/network/admin
     [`${oracleHome}/bin/orapwd`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.orapwd "$@"\n',
     [`${oracleHome}/bin/rman`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.rman "$@"\n',
     [`${oracleHome}/bin/expdp`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.expdp "$@"\n',
+    [`${oracleHome}/bin/sqlldr`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.sqlldr "$@"\n',
     [`${oracleHome}/bin/impdp`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.impdp "$@"\n',
     [`${oracleHome}/bin/adrci`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.adrci "$@"\n',
     [`${oracleHome}/bin/srvctl`]: '#!/bin/bash\nexec $ORACLE_HOME/bin/.srvctl "$@"\n',

@@ -742,7 +742,30 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private directPathDepth = 0;
+
+  runDirectPath<T>(load: () => T): T {
+    this.directPathDepth += 1;
+    try { return load(); } finally { this.directPathDepth -= 1; }
+  }
+
+  auditDirectPathLoad(owner: string, table: string, columnsLoaded: number, returncode: number): void {
+    const catalog = this.catalog as OracleCatalog;
+    const decision = decideClassicAudit({
+      user: this.context.currentSchema, action: 'DIRECT PATH LOAD', returncode, objectOwner: owner.toUpperCase(),
+      objectName: table.toUpperCase(), objectType: 'TABLE', privilegesUsed: [],
+    }, this.classicAuditSource());
+    if (decision.audited && !catalog.auditTrailMode().none) {
+      this.writeClassicRecord('DIRECT PATH LOAD', { owner: owner.toUpperCase(), name: table.toUpperCase() }, returncode, true,
+        null, this._lastSqlText || '', {});
+    }
+    catalog.recordComponentAction(this.context.currentSchema, 'Direct path API', 'LOAD', {
+      objOwner: owner.toUpperCase(), objName: table.toUpperCase(), returncode, directPathColumns: columnsLoaded,
+    });
+  }
+
   private recordAuditForStatement(statement: Statement, returncode: number, fgaHits: readonly FgaPolicy[]): void {
+    if (this.directPathDepth > 0 && statement.type === 'InsertStatement') return;
     const catalog = this.catalog as OracleCatalog;
     const actionName = this.getActionName(statement);
 
