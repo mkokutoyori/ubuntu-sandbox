@@ -1,6 +1,7 @@
 import type { CaptureFrame } from './CaptureFrame';
 import { compileFilter, type FilterLink } from './TcpdumpFilter';
 import { isBsdLink, unsupportedBsdPrinter } from './TcpdumpBsdLink';
+import { C_PRINTER_LINK_TYPES, printedAs } from './TcpdumpPrinterTable';
 import { chdlcNeedsIsoPrinter } from './TcpdumpChdlc';
 import {
   parseInvocation,
@@ -394,13 +395,14 @@ async function readCaptureFiles(
       return transcript.result(1);
     }
     const { file } = read;
-    const { linkType, snaplen, interfaces } = file.header;
+    const { snaplen, interfaces } = file.header;
+    const linkType = printedAs(file.header.linkType);
     const effective: TcpdumpOptions = { ...opt, linkType, snaplen };
     transcript.err(readBanner(path, file.header));
     if (linkType === 'LINUX_SLL2') transcript.err('Warning: interface names might be incorrect');
     const filter = await compileCaptureFilter(effective, deps);
     if (filter.ok === false) { transcript.err(filter.message); return transcript.result(1); }
-    if (!PRINTED_LINK_TYPES.has(linkType)) {
+    if (!PRINTED_LINK_TYPES.has(linkType) && (C_PRINTER_LINK_TYPES.has(linkType) || !file.header.linkTypeKnown)) {
       transcript.err(unsupportedLinkTypeMessage(file.header));
       return transcript.result(1);
     }
