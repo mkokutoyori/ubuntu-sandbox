@@ -25,6 +25,10 @@
  * DBMS_NETWORK_ACL_ADMIN.CHECK_PRIVILEGE answered ORA-00904 (builtin package functions were not callable from SQL), an unknown principal in
  * APPEND_HOST_ACE must raise ORA-46215 naming the ACL it was about to generate. The witnesses are the user creation and lab SELECT statements;
  * the one known difference is a harness artefact (a NULL result line is dropped on the reference side).
+ *
+ * Application roles and roles granted to code (24 statements): 18 fell before the change (IDENTIFIED USING, ALTER ROLE, GRANT/REVOKE role TO/FROM
+ * PACKAGE|FUNCTION|PROCEDURE did not parse, DBA_APPLICATION_ROLES and DBA_CODE_ROLE_PRIVS were absent, SET ROLE of an application role must answer
+ * ORA-28201); the 6 that pass either way are the user, role and package creation statements and the final drops (witnesses).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters } from '@/network/core/types';
@@ -39,6 +43,7 @@ import privilegeNames from './fixtures/oracle-free-privilege-names.json';
 import unifiedAuditTrailRows from './fixtures/oracle-free-unified-audit-trail-rows.json';
 import vpdRedactionNetworkAcl from './fixtures/oracle-free-vpd-redaction-network-acl.json';
 import networkAclAdmin from './fixtures/oracle-free-network-acl-admin.json';
+import applicationRoles from './fixtures/oracle-free-application-roles-and-code-grants.json';
 import { differences, runCorpusOnSimulator, type Fixture } from './_oracleDifferential';
 
 interface Replay { name: string; fixture: Fixture; known: Readonly<Record<number, string>> }
@@ -103,6 +108,10 @@ const REPLAYS: readonly Replay[] = [
   {
     name: 'DBMS_NETWORK_ACL_ADMIN', fixture: networkAclAdmin as unknown as Fixture,
     known: { 19: 'the harness drops the blank line of a NULL result on the reference, the simulator keeps the row' },
+  },
+  {
+    name: 'application roles and roles granted to code', fixture: applicationRoles as unknown as Fixture,
+    known: {},
   },
   {
     name: 'protected accounts and quotas', fixture: protectedAccountsAndQuotas as unknown as Fixture,

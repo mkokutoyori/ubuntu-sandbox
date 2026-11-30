@@ -392,6 +392,41 @@ export class OracleCatalog extends BaseCatalog {
   // ── Public read accessors for self-registered DBA_ view files ────
   /** Stored PL/SQL units (DBA_SOURCE / DBA_PROCEDURES). */
   getStoredUnits(): StoredUnit[] { return this.storedUnitsProvider?.() ?? []; }
+
+  private codeRoleGrants: Array<{ owner: string; name: string; type: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; role: string; seeded: boolean }> = [
+    { owner: 'GSMADMIN_INTERNAL', name: 'DBMS_GSM_DBADMIN', type: 'PACKAGE', role: 'DATAPUMP_EXP_FULL_DATABASE', seeded: true },
+    { owner: 'GSMADMIN_INTERNAL', name: 'DBMS_GSM_DBADMIN', type: 'PACKAGE', role: 'DATAPUMP_IMP_FULL_DATABASE', seeded: true },
+    { owner: 'GSMADMIN_INTERNAL', name: 'EXCHANGE', type: 'PACKAGE', role: 'DATAPUMP_EXP_FULL_DATABASE', seeded: true },
+    { owner: 'GSMADMIN_INTERNAL', name: 'EXCHANGE', type: 'PACKAGE', role: 'DATAPUMP_IMP_FULL_DATABASE', seeded: true },
+    { owner: 'SYS', name: 'DBMS_AVTUNE', type: 'PACKAGE', role: 'AVTUNE_PKG_ROLE', seeded: true },
+    { owner: 'SYS', name: 'DBMS_AVTUNE_UTIL', type: 'PACKAGE', role: 'AVTUNE_PKG_ROLE', seeded: true },
+    { owner: 'SYS', name: 'DBMS_MDX_ODBO', type: 'PACKAGE', role: 'DBMS_MDX_INTERNAL', seeded: true },
+  ];
+
+  findStoredUnit(owner: string, name: string, type: string): StoredUnit | undefined {
+    return this.getStoredUnits().find(u => u.schema === owner.toUpperCase() && u.name === name.toUpperCase() && u.type === type);
+  }
+
+  grantRoleToCode(owner: string, name: string, type: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE', role: string): void {
+    const o = owner.toUpperCase(), n = name.toUpperCase(), r = role.toUpperCase();
+    if (!this.codeRoleGrants.some(g => g.owner === o && g.name === n && g.type === type && g.role === r)) this.codeRoleGrants.push({ owner: o, name: n, type, role: r, seeded: false });
+  }
+
+  revokeRoleFromCode(owner: string, name: string, type: string, role: string): boolean {
+    const before = this.codeRoleGrants.length;
+    this.codeRoleGrants = this.codeRoleGrants.filter(g => !(g.owner === owner.toUpperCase() && g.name === name.toUpperCase() && g.type === type && g.role === role.toUpperCase()));
+    return this.codeRoleGrants.length < before;
+  }
+
+  getCodeRoleGrants(): ReadonlyArray<{ owner: string; name: string; type: string; role: string }> {
+    this.codeRoleGrants = this.codeRoleGrants.filter(g => g.seeded || (this.roleExists(g.role) && !!this.findStoredUnit(g.owner, g.name, g.type)));
+    return this.codeRoleGrants;
+  }
+
+  dropRole(name: string): void {
+    super.dropRole(name);
+    this.codeRoleGrants = this.codeRoleGrants.filter(g => g.role !== name.toUpperCase());
+  }
   /** User-defined package members (DBA_PROCEDURES). */
   getPackageMembers(): PackageMemberRow[] { return this.packageMembersProvider?.() ?? []; }
   /** Custom profile overrides (legacy DBA_PROFILES fallback). */
@@ -562,6 +597,10 @@ export class OracleCatalog extends BaseCatalog {
     this.rolePasswords.set(role.toUpperCase(), password);
   }
 
+  clearRolePassword(role: string): void {
+    this.rolePasswords.delete(role.toUpperCase());
+  }
+
   getRolePassword(role: string): string | undefined {
     return this.rolePasswords.get(role.toUpperCase());
   }
@@ -630,6 +669,7 @@ export class OracleCatalog extends BaseCatalog {
 
   /** Whether `role` is enabled by default for `username`. ALL is the implicit fallback. */
   isDefaultRole(username: string, role: string): boolean {
+    if (this.getAllRoles().some(r => r.name === role.toUpperCase() && r.authenticationType === 'APPLICATION')) return false;
     const spec = this.defaultRoleSpecs.get(username.toUpperCase());
     if (!spec) return true;                            // implicit ALL
     const r = role.toUpperCase();

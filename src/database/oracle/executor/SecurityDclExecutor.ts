@@ -105,8 +105,40 @@ export class SecurityDclExecutor {
     }
   }
 
+  private codeTarget(stmt: GrantStatement | RevokeStatement): { owner: string; name: string; kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE' } {
+    const target = stmt.codeGrantee!;
+    const owner = (target.schema ?? this.context.currentSchema ?? this.context.currentUser).toUpperCase();
+    if (!this.catalog.findStoredUnit(owner, target.name, target.kind)) throw this.failure(ORACLE_ERRORS.ORA_04042);
+    return { owner, name: target.name.toUpperCase(), kind: target.kind };
+  }
+
+  private failure(template: string, ...values: string[]): OracleError {
+    const message = oracleError(template, ...values);
+    return new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+  }
+
+  private grantRolesToCode(stmt: GrantStatement): ResultSet {
+    const roles = stmt.privileges.map(p => p.toUpperCase());
+    for (const role of roles) if (!this.catalog.roleExists(role)) throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, role).replace(/^ORA-\d+: /, ''));
+    const target = this.codeTarget(stmt);
+    for (const role of roles) {
+      if (!this.catalog.getRoleGrants().some(g => g.grantee === target.owner && g.role === role)) throw this.failure(ORACLE_ERRORS.ORA_01924, role);
+    }
+    for (const role of roles) this.catalog.grantRoleToCode(target.owner, target.name, target.kind, role);
+    return emptyResult('Grant succeeded.');
+  }
+
+  private revokeRolesFromCode(stmt: RevokeStatement): ResultSet {
+    const target = this.codeTarget(stmt);
+    for (const role of stmt.privileges.map(p => p.toUpperCase())) {
+      if (!this.catalog.revokeRoleFromCode(target.owner, target.name, target.kind, role)) throw this.failure(ORACLE_ERRORS.ORA_01924, role);
+    }
+    return emptyResult('Revoke succeeded.');
+  }
+
   executeGrant(stmt: GrantStatement): ResultSet {
     const catalog = this.catalog;
+    if (stmt.codeGrantee) return this.grantRolesToCode(stmt);
     const grantees = this.granteesOf(stmt);
     // Oracle refuses the entire statement with ORA-01917 if any name is wrong.
     this.privileges.assertGranteesExist(grantees);
@@ -233,6 +265,7 @@ export class SecurityDclExecutor {
 
   executeRevoke(stmt: RevokeStatement): ResultSet {
     const catalog = this.catalog;
+    if (stmt.codeGrantee) return this.revokeRolesFromCode(stmt);
     const grantees = this.granteesOf(stmt);
     // ORA-01917 stops the whole statement before any mutation, matching Oracle.
     this.privileges.assertGranteesExist(grantees);
