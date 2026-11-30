@@ -5,6 +5,8 @@ export const IPPROTO_ROUTING = 43;
 export const IPPROTO_FRAGMENT = 44;
 export const IPPROTO_DSTOPTS = 60;
 const IPHEADER_BYTES = 40;
+const IPPROTO_MOBILITY_OLD = 62;
+const IPPROTO_MOBILITY = 135;
 const INVALID = ' (invalid)';
 
 const OPTION_PAD1 = 0x00;
@@ -16,6 +18,9 @@ const OPTION_MINIMUM = 2;
 const ROUTER_ALERT_LENGTH = 4;
 const JUMBO_LENGTH = 6;
 const HOME_ADDRESS_MINIMUM = 18;
+const MOBILITY_TYPES: readonly string[] = ['BRR', 'HoTI', 'CoTI', 'HoT', 'CoT', 'BU', 'BA', 'BE'];
+const MOBILITY_HEADER_LENGTHS: readonly number[] = [8, 16, 16, 24, 24, 12, 12, 24];
+const MOBILITY_UPDATE_BITS: readonly (readonly [number, string])[] = [[0x08, 'A'], [0x04, 'H'], [0x02, 'L'], [0x01, 'K']];
 
 class Truncated extends Error {
   constructor(readonly label: string) {
@@ -24,7 +29,7 @@ class Truncated extends Error {
 }
 
 export function isIp6ExtensionHeader(protocol: number): boolean {
-  return protocol === IPPROTO_HOPOPTS || protocol === IPPROTO_ROUTING || protocol === IPPROTO_DSTOPTS;
+  return protocol === IPPROTO_HOPOPTS || protocol === IPPROTO_ROUTING || protocol === IPPROTO_DSTOPTS || protocol === IPPROTO_MOBILITY_OLD || protocol === IPPROTO_MOBILITY;
 }
 
 export function ip6FragmentHeaderText(verbose: number, identification: number, offsetBytes: number, length: number): string {
@@ -72,6 +77,7 @@ class Printer {
   }
 
   private address(at: number): string {
+    this.u8(at + 15);
     return this.context.host(ipv6Text(this.bytes, at));
   }
 
@@ -274,6 +280,151 @@ class Printer {
     }
   }
 
+  private mobilityOptions(at: number, length: number): boolean {
+    let optionLength = 0;
+    for (let i = 0; i < length; i += optionLength) {
+      if (this.u8(at + i) === 0) {
+        optionLength = 1;
+      } else if (i + 1 < length) {
+        optionLength = this.u8(at + i + 1) + 2;
+      } else {
+        return false;
+      }
+      if (i + optionLength > length) return false;
+      this.u8(at + i + optionLength);
+      const type = this.u8(at + i);
+      switch (type) {
+        case 0:
+          this.emit('(pad1)');
+          break;
+        case 1:
+          if (length - i < 2) {
+            this.emit('(padn: trunc)');
+            return false;
+          }
+          this.emit('(padn)');
+          break;
+        case 2:
+          if (length - i < 4) {
+            this.emit('(refresh: trunc)');
+            return false;
+          }
+          this.emit(`(refresh: ${this.u16(at + i + 2) << 2})`);
+          break;
+        case 3:
+          if (length - i < 18) {
+            this.emit('(altcoa: trunc)');
+            return false;
+          }
+          this.emit(`(alt-CoA: ${this.address(at + i + 2)})`);
+          break;
+        case 4:
+          if (length - i < 6) {
+            this.emit('(ni: trunc)');
+            return false;
+          }
+          this.emit(`(ni: ho=0x${this.u16(at + i + 2).toString(16).padStart(4, '0')} co=0x${this.u16(at + i + 4).toString(16).padStart(4, '0')})`);
+          break;
+        case 5:
+          if (length - i < 12) {
+            this.emit('(auth: trunc)');
+            return false;
+          }
+          this.emit('(auth)');
+          break;
+        default:
+          if (length - i < 2) {
+            this.emit(`(sopt_type ${type}: trunc)`);
+            return false;
+          }
+          this.emit(`(type-0x${type.toString(16).padStart(2, '0')}: len=${this.u8(at + i + 1)})`);
+          break;
+      }
+    }
+    return true;
+  }
+
+  private pair(label: string, at: number): string {
+    return ` ${label}=${this.u32(at).toString(16).padStart(8, '0')}:${this.u32(at + 4).toString(16).padStart(8, '0')}`;
+  }
+
+  private mobility(at: number): number {
+    this.label = 'mobility';
+    if (at >= this.end || at + 1 >= this.end) {
+      this.emit(' [|mobility]');
+      return this.end - at;
+    }
+    const length = (this.u8(at + 1) + 1) << 3;
+    const type = this.u8(at + 2);
+    if (type <= 7 && length < MOBILITY_HEADER_LENGTHS[type]) {
+      this.emit(`(header length ${length} is too small for type ${type}) [|mobility]`);
+      return -1;
+    }
+    this.emit(`mobility: ${type <= 7 ? MOBILITY_TYPES[type] : `type-#${type}`}`);
+    let headerLength: number;
+    const verbose = this.context.verbose;
+    switch (type) {
+      case 0:
+        headerLength = 8;
+        break;
+      case 1:
+      case 2:
+        headerLength = 8;
+        if (verbose) this.emit(this.pair(`${type === 1 ? 'Home' : 'Care-of'} Init Cookie`, at + headerLength));
+        headerLength += 8;
+        break;
+      case 3:
+      case 4:
+        this.emit(` nonce id=0x${this.u16(at + 6).toString(16)}`);
+        headerLength = 8;
+        if (verbose) this.emit(this.pair(`${type === 3 ? 'Home' : 'Care-of'} Init Cookie`, at + headerLength));
+        headerLength += 8;
+        if (verbose) this.emit(this.pair(`${type === 3 ? 'Home' : 'Care-of'} Keygen Token`, at + headerLength));
+        headerLength += 8;
+        break;
+      case 5: {
+        this.emit(` seq#=${this.u16(at + 6)}`);
+        headerLength = 8;
+        if (!this.fits(at + headerLength, 2)) {
+          this.emit(' [|mobility]');
+          return -1;
+        }
+        const bits = (this.u8(at + headerLength) & 0xf0) >> 4;
+        if (bits) {
+          const names = MOBILITY_UPDATE_BITS.filter(([bit]) => (bits & bit) !== 0).map(([, name]) => name).join('');
+          this.emit(` ${names}`);
+        }
+        headerLength += 2;
+        this.emit(` lifetime=${this.u16(at + headerLength) << 2}`);
+        headerLength += 2;
+        break;
+      }
+      case 6:
+        this.emit(` status=${this.u8(at + 6)}`);
+        if (this.u8(at + 7) & 0x80) this.emit(' K');
+        headerLength = 8;
+        this.emit(` seq#=${this.u16(at + headerLength)}`);
+        headerLength += 2;
+        this.emit(` lifetime=${this.u16(at + headerLength) << 2}`);
+        headerLength += 2;
+        break;
+      case 7:
+        this.emit(` status=${this.u8(at + 6)}`);
+        headerLength = 8;
+        this.emit(` homeaddr ${this.address(at + headerLength)}`);
+        headerLength += 16;
+        break;
+      default:
+        this.emit(` len=${this.u8(at + 1)}`);
+        return length;
+    }
+    if (verbose && !this.mobilityOptions(at + headerLength, length - headerLength)) {
+      this.emit(' [|mobility]');
+      return -1;
+    }
+    return length;
+  }
+
   private fragment(at: number): number {
     this.label = 'frag6';
     const offsetField = this.u16(at + 2);
@@ -343,6 +494,10 @@ class Printer {
           nh = this.u8(cp);
           fragmented = true;
           break;
+        case IPPROTO_MOBILITY_OLD:
+        case IPPROTO_MOBILITY:
+          advance = this.mobility(cp);
+          return;
         case IPPROTO_ROUTING:
           this.u8(cp);
           advance = this.routing(cp);
@@ -380,8 +535,6 @@ class Printer {
 
 class InvalidHeader extends Error {}
 
-const IPPROTO_MOBILITY_OLD = 62;
-const IPPROTO_MOBILITY = 135;
 
 export function ip6FinalDestination(bytes: readonly number[]): number[] {
   const end = bytes.length;
