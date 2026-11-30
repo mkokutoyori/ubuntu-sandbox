@@ -15,7 +15,7 @@
  * laboratoire et la lecture sont sains), et le temoin du fichier a deux paquets IPv4 de la famille 2.
  *
  * Non rejoue : les familles AF_ISO (7), AF_APPLETALK (16) et AF_IPX (23), que le vrai tcpdump imprime avec des imprimeurs que le simulateur n'a pas (il s'arrete avec
- * « this simulator has no OSI printer » ; cas ecrit plus bas), et les paquets coupes dans l'en-tete IP ou dans celui de TCP (`IP  [|ip]`, `truncated-ip - N bytes missing!`),
+ * « this simulator has no AppleTalk printer » ; cas ecrit plus bas), et les paquets coupes dans l'en-tete IP ou dans celui de TCP (`IP  [|ip]`, `truncated-ip - N bytes missing!`),
  * dont l'affichage est l'ecart deja consigne dans TODO.md.
  */
 import { describe, it, expect } from 'vitest';
@@ -81,9 +81,9 @@ describe('a family tcpdump prints with a printer the simulator does not have', (
   };
 
   it('stops with its own sentence after the packets it can print', async () => {
-    const output = await machineHolding(savefile(['02000000', '07000000', '02000000'])).executeCommand('sudo tcpdump -nn -r /tmp/capture.pcap');
+    const output = await machineHolding(savefile(['02000000', '10000000', '02000000'])).executeCommand('sudo tcpdump -nn -r /tmp/capture.pcap');
     expect(output.split('\n').filter((line) => line.includes('Flags [S]'))).toHaveLength(1);
-    expect(output).toContain('tcpdump: NULL: this simulator has no OSI printer');
+    expect(output).toContain('tcpdump: NULL: this simulator has no AppleTalk printer');
   });
 
   it('temoin : le meme fichier sans la famille inconnue imprime ses deux paquets', async () => {
