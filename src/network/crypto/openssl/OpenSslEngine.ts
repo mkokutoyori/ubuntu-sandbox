@@ -29,6 +29,7 @@ import {
 } from '@/network/pki/OcspWire';
 import { encodeOcspRequest, decodeOcspRequest, encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
 import { hmac } from '@/crypto/mac';
+import { parseGroupList } from '@/network/tls/legacy/sslConf';
 import { parseOpensslConfig, buildExtensions, type CertificateExtensions } from './X509v3Config';
 import { materialToP256Public } from '@/crypto/ecc';
 import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertificate';
@@ -1372,14 +1373,21 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
 
   const caExtensions = extensionsFromFile(host, opts, csr, ca);
   if ('error' in caExtensions) return fail(caExtensions.error);
-  const jours = Number(opts.get('-days') ?? 365);
+  const startText = opts.get('-startdate');
+  const endText = opts.get('-enddate');
+  const startMs = typeof startText === 'string' ? asn1TimeToMs(startText) : host.now();
+  if (startMs === null) return fail('start date is invalid, it should be YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ');
+  const endMs = typeof endText === 'string' ? asn1TimeToMs(endText) : null;
+  if (typeof endText === 'string' && endMs === null) return fail('end date is invalid, it should be YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ');
+  const joursDemandes = opts.has('-days') ? Number(opts.get('-days')) : 0;
+  const jours = endMs === null ? (opts.has('-days') ? joursDemandes : 365) : 0;
   const champs = {
     version: 3 as const,
     serialNumber: serie,
     subject: csr.subject,
     issuer: ca.subject,
-    notBefore: host.now(),
-    notAfter: host.now() + jours * 24 * 3600 * 1000,
+    notBefore: startMs,
+    notAfter: endMs ?? startMs + jours * 24 * 3600 * 1000,
     publicKey: csr.publicKey,
     signatureAlgorithm: 'sha256WithRSAEncryption' as const,
     extensions: caExtensions.extensions,
@@ -1396,7 +1404,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     'Signature ok',
     "The Subject's Distinguished Name is as follows",
     ...subjectAttributeLines(csr.subject),
-    `Certificate is to be certified until ${opensslDate(cert.notAfter)} (${jours} days)`,
+    `Certificate is to be certified until ${opensslDate(cert.notAfter)}${jours > 0 ? ` (${jours} days)` : ''}`,
   ].join('\n') + '\n';
   const declined = (prompt: string, refusal: string): OpenSslResult | null => {
     trace += prompt;
@@ -1906,8 +1914,24 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
     fileAnchors = pemToCertChain(t);
   }
 
+  const crlPath = opts.get('-CRLfile');
+  const crls: CertificateRevocationList[] = [];
+  if (typeof crlPath === 'string') {
+    const crlText = host.readFile(crlPath);
+    if (crlText === null) return fail(`Can't open "${crlPath}" for reading, No such file or directory`, 1);
+    const crl = pemToCrl(crlText);
+    if (crl) crls.push(crl);
+  }
   const nomServeur = opts.get('-servername');
   const cipherSpec = opts.get('-cipher');
+  const groupsFlag = opts.has('-groups') ? '-groups' : '-curves';
+  const groupsSpec = opts.get(groupsFlag);
+  let offeredGroups: string[] = [];
+  if (typeof groupsSpec === 'string') {
+    const parsed = parseGroupList(groupsSpec);
+    if (parsed.ok === false) return fail(`Call to SSL_CONF_cmd(${groupsFlag}, ${groupsSpec}) failed\n${parsed.error}`, 1);
+    offeredGroups = parsed.groups;
+  }
   const forced = (['-tls1_3', '-tls1_2', '-tls1_1', '-tls1'] as const).find((flag) => opts.has(flag));
   const versionOf: Record<string, TlsProtocolVersion> = {
     '-tls1_3': '1.3', '-tls1_2': '1.2', '-tls1_1': '1.1', '-tls1': '1.0',
@@ -1957,6 +1981,9 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
     ...(resumeTicket ? { resumptionTicket: resumeTicket, ...(earlyData && (resumeTicket.maxEarlyDataSize ?? 0) > 0 ? { earlyData } : {}) } : {}),
     ...(resumeLegacy ? { legacySession: resumeLegacy } : {}),
     ...(fileAnchors.length > 0 ? { trustAnchors: fileAnchors } : {}),
+    ...(offeredGroups.length > 0 ? { supportedGroups: offeredGroups } : {}),
+    ...(crls.length > 0 ? { crls } : {}),
+    ...(opts.has('-crl_check') ? { revocationCheck: 'crl-strict' as const } : {}),
     ...(opts.has('-status') ? { requestStatus: true } : {}),
     ...(clientCredential ? { clientCredential } : {}),
     ...(typeof opts.get('-alpn') === 'string' ? { alpn: (opts.get('-alpn') as string).split(',') } : {}),
@@ -2180,4 +2207,12 @@ export function runOpenSsl(
   // chose : openssl connaît `speed`, il ne connaît pas `frobnicate`.
   if (REAL_OPENSSL_SUBCOMMANDS.has(sub)) return notImplemented(sub);
   return invalidCommand(sub);
+}
+
+function asn1TimeToMs(text: string): number | null {
+  const match = /^(\d{2}|\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(text);
+  if (match === null) return null;
+  const year = match[1].length === 2 ? (Number(match[1]) >= 50 ? 1900 : 2000) + Number(match[1]) : Number(match[1]);
+  const when = Date.UTC(year, Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), Number(match[6]));
+  return Number.isNaN(when) ? null : when;
 }

@@ -347,27 +347,31 @@
   "hex": "ada90d49995edff4c0a09b9c080047417f7f00000000007159598079596b5959103f59e843abd502e400000400e11f0d2fbf3414eb1f0022000000000c061a10001000ff554200db1cda0000000058ffa2400000ec0000a1020c04001e0100",
   "texts": {
    "verbose": "IP (tos 0x41,ECT(1), id 0, offset 0, flags [none], proto PGM (113), length 32639, options (unknown 89 [bad length 232]), bad cksum 5959 (->9eb9)!)\n    128.121.89.107 > 89.89.16.63: 128.121.89.107.4 > 89.89.16.63.225: PGM, length 0 0x3414eb1f0022 UNKNOWN type 0x1f OPTS LEN 225 OPT_1F [13]  OPT_06 [26]  PATH_NLA [4] [|pgm]"
-  }
+  },
+  "wireLength": 262144
  },
  {
   "capture": "pgm_opts_asan_2",
   "hex": "ada90d49995edff4c0a09b9c080047417f7f00000000007159598079596b5959103f59e843abdd02e400000400e11f0d2fbf3414eb1f0022000000000c061a1000100000000000db1cda0000000058ffa2400000d30000a1021204001e0100",
   "texts": {
    "verbose": "IP (tos 0x41,ECT(1), id 0, offset 0, flags [none], proto PGM (113), length 32639, options (unknown 89 [bad length 232]), bad cksum 5959 (->96b9)!)\n    128.121.89.107 > 89.89.16.63: 128.121.89.107.4 > 89.89.16.63.225: PGM, length 0 0x3414eb1f0022 UNKNOWN type 0x1f OPTS LEN 225 OPT_1F [13]  OPT_06 [26] [Bad OPT_PGMCC_DATA option, length 4 < 12]"
-  }
+  },
+  "wireLength": 262144
  },
  {
   "capture": "pgm_opts_asan_3",
   "hex": "ada90d49995edff4c0a09b9c080047417f7f0000000000715959807959100059103f59e843abd502e400000400e11f0d2fbf3414eb1f0022000000000c061a10001080ff554200db1cda03e800006bffa2400000ec0000a1020704001e",
   "texts": {
    "verbose": "IP (tos 0x41,ECT(1), id 0, offset 0, flags [none], proto PGM (113), length 32639, options (unknown 89 [bad length 232]), bad cksum 5959 (->f814)!)\n    128.121.89.16 > 0.89.16.63: 128.121.89.16.4 > 0.89.16.63.225: PGM, length 0 0x3414eb1f0022 UNKNOWN type 0x1f OPTS LEN 225 OPT_1F [13]  OPT_06 [26] [Bad OPT_REDIRECT option, length 4 < 8]"
-  }
+  },
+  "wireLength": 262144
  },
  {
   "capture": "pgm_group_addr_asan",
   "hex": "00000d49965edfc1c0a09b9c0800474103009d400000007159595979596b5959595959e843abd502e4e17e4201f408e4ef8d00ff7f01034760f2008000000001009d01483b0022",
   "texts": {
    "verbose": "IP (tos 0x41,ECT(1), id 40256, offset 0, flags [none], proto PGM (113), length 768, options (unknown 89 [bad length 232]), bad cksum 5959 (->5afd)!)\n    89.121.89.107 > 89.89.89.89: 89.121.89.107.32322 > 89.89.89.89.500: PGM, length 24818 0x00ff7f010347  [|pgm]"
-  }
+  },
+  "wireLength": 262144
  }
 ]
