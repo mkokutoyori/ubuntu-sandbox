@@ -96,8 +96,8 @@ describe('tcpdump -T', () => {
     for (const type of ['cnfp', 'vxlan', 'snmp', 'tftp', 'radius', 'domain']) expect(parseInvocation(['-T', type]).kind, type).toBe('capture');
   });
 
-  it('still refuses a type without a printer and an unknown type', () => {
-    expect(parseInvocation(['-T', 'vat']).kind).toBe('error');
+  it('accepts every type the C knows and still refuses an unknown one', () => {
+    expect(parseInvocation(['-T', 'vat']).kind).not.toBe('error');
     expect(parseInvocation(['-T', 'zorglub']).kind).toBe('error');
   });
 });

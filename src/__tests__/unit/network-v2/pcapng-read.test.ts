@@ -42,13 +42,9 @@ async function run(file: Uint8Array, flags: string): Promise<string[]> {
 }
 
 const PRINTER_GAPS: Readonly<Record<string, string>> = {
-  'bgp-link-bw-extcommunity': 'the link-bandwidth extended community is printed as raw hexadecimal instead of `bandwidth: 1.000 Mbps`',
-  'icmpv6-length-zero': 'an ICMPv6 payload of length zero is not reported as `ICMP6, length 0 (invalid)`',
   'isis_sr-v': 'IS-IS (print-isoclns.c) is not ported',
   'isis-seg-fault-2-v': 'IS-IS (print-isoclns.c) is not ported',
   'isis-seg-fault-3-v': 'IS-IS (print-isoclns.c) is not ported',
-  'rtp-seg-fault-1': '-T rtp (print-udp.c rtp_print) is not supported',
-  'rtp-seg-fault-2': '-T rtp (print-udp.c rtp_print) is not supported',
 };
 
 describe('pcapng captures of the tcpdump 4.99.4 tests tree', () => {

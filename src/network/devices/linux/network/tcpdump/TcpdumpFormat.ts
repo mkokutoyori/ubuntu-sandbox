@@ -113,6 +113,7 @@ import { ieee802154Line } from './TcpdumpIeee802154';
 import { ZEP_PORT, zepText } from './TcpdumpZep';
 import { mpcpText } from './TcpdumpMpcp';
 import { unsupportedLine } from './TcpdumpUnsupported';
+import { rtcpText, rtpText, vatText } from './TcpdumpRtp';
 import { LWAPP_CONTROL_PORT, LWAPP_DATA_PORT, lwappControlText, lwappDataText } from './TcpdumpLwapp';
 import { realtekText } from './TcpdumpRealtek';
 import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
@@ -421,6 +422,9 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'ptp': return ptpText(payload, length);
     case 'someip': return someipText(payload, length);
     case 'rpc': return `UDP, length ${length}`;
+    case 'rtp': return rtpText(payload, datagramDataLength(frame), opt.verbose);
+    case 'rtcp': return rtcpText(payload, opt.verbose);
+    case 'vat': return vatText(payload, datagramDataLength(frame));
     case 'carp': return '';
     case 'aodv': return aodvText(payload, datagramDataLength(frame), frame.l3 === 'ipv6', name);
     case 'lmp': return lmpText(payload, datagramDataLength(frame), opt.verbose, name);
@@ -882,7 +886,8 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
     return `${cksum}UDP, length ${frame.payloadLength ?? 0}`;
   }
-  if (frame.l4 === 'icmp6') {
+  const emptyIcmp6 = frame.l3 === 'ipv6' && frame.ipProtocol === IP_PROTO_ICMPV6 && (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 40) <= 0;
+  if (frame.l4 === 'icmp6' || emptyIcmp6) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 40) + (fragmentedV6 ? IPV6_FRAGMENT_HEADER_BYTES : 0);
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 40) - (fragmentedV6 ? IPV6_FRAGMENT_HEADER_BYTES : 0);
     return icmp6Text(frame.raw.slice(start, start + length), {

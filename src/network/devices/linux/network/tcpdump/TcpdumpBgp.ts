@@ -1,3 +1,4 @@
+import { formatFixed } from '@/network/devices/linux/editors/vim/VimFloat';
 import { ADDRESS_FAMILY_NAMES } from './TcpdumpAf';
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, ipv6Text } from './TcpdumpTokens';
@@ -282,6 +283,15 @@ function addPathLikely(bytes: readonly number[], start: number, length: number, 
   return offset > length;
 }
 
+function megabitsText(bits: number): string {
+  const view = new DataView(new ArrayBuffer(4));
+  view.setUint32(0, bits >>> 0, false);
+  const value = Math.fround(Math.fround(view.getFloat32(0, false) * 8) / 1000000);
+  if (Number.isNaN(value)) return 'nan';
+  if (!Number.isFinite(value)) return value < 0 ? '-inf' : 'inf';
+  return formatFixed(value, 3);
+}
+
 function extendedCommunityText(bytes: readonly number[], at: number, name: AddressName): string {
   const type = u16(bytes, at);
   switch (type) {
@@ -301,6 +311,8 @@ function extendedCommunityText(bytes: readonly number[], at: number, name: Addre
       return `${lookup(LAYER2_ENCAPSULATION_NAMES, u8(bytes, at + 2), 'unknown encaps')} Control Flags [0x${hex2(u8(bytes, at + 3))}]:MTU ${u16(bytes, at + 4)}`;
     case 0x0009:
       return `AS ${u16(bytes, at + 2)}`;
+    case 0x4004:
+      return `bandwidth: ${megabitsText(u32(bytes, at + 4))} Mbps`;
     case 0x030c:
       return `Tunnel type: ${lookup(ENCAPSULATION_TUNNEL_NAMES, u16(bytes, at + 6), 'unknown encaps')}`;
     default:
