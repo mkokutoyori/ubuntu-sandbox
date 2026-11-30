@@ -82,6 +82,7 @@ export interface TlsPeerProbeOptions {
   readonly revocationCheck?: 'none' | 'crl-strict';
   readonly alpn?: readonly string[];
   readonly clientCredential?: { readonly chain: readonly X509Certificate[]; readonly privateKey: PkiPrivateKey };
+  readonly startTls?: { readonly protocol: 'smtp' | 'lmtp'; readonly hostname: string };
 }
 
 export interface OpenSslHost {
