@@ -1,6 +1,6 @@
 ============================================================
 Router (L3) debug transcript — cisco-router-connectivity
-Generated: 2026-11-30T02:54:37.575Z
+Generated: 2026-11-06T16:25:50.445Z
 Topology: R1(Cisco) Gi0/0=L1 LAN 192.168.1.0/24, Gi0/1=WAN 10.0.0.0/30; R2(Cisco) Gi0/0=W1 LAN 192.168.2.0/24, Gi0/1=WAN
 focus=routed data path: static/default/OSPF/RIP/DHCP/NAT + faults
 Total steps: 313
@@ -1042,7 +1042,7 @@ Total steps: 313
   IP address          Client-ID/              Lease expiration        Type
                       Hardware address/
                       User name
-  192.168.1.10        0102.0000.0000.09       Dec 01 2026 02:54 AM    Automatic
+  192.168.1.10        0102.0000.0000.09       Nov 07 2026 04:26 PM    Automatic
 
 [154/313] r1 R1# show ip dhcp pool
   Pool LAN1 :
@@ -1250,9 +1250,9 @@ Total steps: 313
 [193/313] r1 R1# show running-config
   Building configuration...
   
-  Current configuration : 1010 bytes
+  Current configuration : 1009 bytes
   !
-  ! Last configuration change at 02:54:57 UTC Mon Nov 30 2026 by console
+  ! Last configuration change at 16:26:10 UTC Fri Nov 6 2026 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -1300,9 +1300,9 @@ Total steps: 313
 [194/313] r2 R2# show running-config
   Building configuration...
   
-  Current configuration : 712 bytes
+  Current configuration : 711 bytes
   !
-  ! Last configuration change at 02:54:55 UTC Mon Nov 30 2026 by console
+  ! Last configuration change at 16:26:08 UTC Fri Nov 6 2026 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -1379,7 +1379,7 @@ Total steps: 313
       10.0.0.0
     Routing Information Sources:
       Gateway         Distance      Last Update
-      10.0.0.2        120           00:00:04
+      10.0.0.2        120           00:00:06
     Distance: (default is 120)
 
 [198/313] r1 R1# show ip interface brief
@@ -1484,7 +1484,7 @@ Total steps: 313
   data          None          None           None
   
   Cisco CISCO2911/K9 (revision 1.0) with 491520K/32768K bytes of memory.
-  Processor board ID FTX7434K742
+  Processor board ID FTX8840WKSZ
   4 Gigabit Ethernet interfaces
   DRAM configuration is 64 bits wide with parity enabled.
   255K bytes of non-volatile configuration memory.
@@ -1494,9 +1494,9 @@ Total steps: 313
 [206/313] r1 R1# show running-config
   Building configuration...
   
-  Current configuration : 1010 bytes
+  Current configuration : 1009 bytes
   !
-  ! Last configuration change at 02:54:57 UTC Mon Nov 30 2026 by console
+  ! Last configuration change at 16:26:10 UTC Fri Nov 6 2026 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -1682,7 +1682,7 @@ Total steps: 313
       10.0.0.0
     Routing Information Sources:
       Gateway         Distance      Last Update
-      10.0.0.2        120           00:00:04
+      10.0.0.2        120           00:00:06
     Distance: (default is 120)
 
 [213/313] r1 R1# show ip arp
@@ -1758,7 +1758,7 @@ Total steps: 313
   IP address          Client-ID/              Lease expiration        Type
                       Hardware address/
                       User name
-  192.168.1.10        0102.0000.0000.09       Dec 01 2026 02:54 AM    Automatic
+  192.168.1.10        0102.0000.0000.09       Nov 07 2026 04:26 PM    Automatic
 
 [227/313] r1 R1# show ip dhcp pool
   Pool LAN1 :
@@ -1840,23 +1840,23 @@ Total steps: 313
   
   Log Buffer (4096 bytes):
   
-  *Nov 30 02:54:37.570: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Nov 30 02:54:37.570: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Nov 30 02:54:37.572: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov 30 02:54:37.572: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov 30 02:54:37.637: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:39.728: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:39.786: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:39.798: %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/1 from Loading to Full, LoadingDone
-  *Nov 30 02:54:39.847: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:57.197: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:57.229: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:57.237: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-  *Nov 30 02:54:57.237: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
-  *Nov 30 02:54:57.238: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:57.246: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov 30 02:54:57.246: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov 30 02:54:57.246: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:25:50.440: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Nov  6 16:25:50.441: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Nov  6 16:25:50.442: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Nov  6 16:25:50.442: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Nov  6 16:25:50.501: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:25:52.611: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:25:52.688: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:25:52.709: %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/1 from Loading to Full, LoadingDone
+  *Nov  6 16:25:52.785: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:26:10.141: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:26:10.167: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:26:10.174: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+  *Nov  6 16:26:10.174: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+  *Nov  6 16:26:10.175: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:26:10.179: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Nov  6 16:26:10.179: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Nov  6 16:26:10.180: %SYS-5-CONFIG_I: Configured from console by console
 
 [240/313] r1 R1# show snmp
   Chassis: FTX1234567A
@@ -1868,7 +1868,7 @@ Total steps: 313
   Clock is unsynchronized, stratum 16, no reference clock
   nominal freq is 250.0000 Hz, actual freq is 250.0000 Hz, precision is 2**18
   ntp uptime is 1800 (1/100 of seconds), resolution is 4001
-  reference time is EEB76401.5640B020 (02:54:57.336 UTC Mon Nov 30 2026)
+  reference time is EE987E22.4AFD1A9F (16:26:10.292 UTC Fri Nov 6 2026)
   clock offset is 0.0000 msec, root delay is 0.00 msec
   root dispersion is 16000.00 msec, peer dispersion is 16000.00 msec
   loopfilter state is 'FSET' (Drift set from file), drift is 0.000000000 s/s
@@ -1879,7 +1879,7 @@ Total steps: 313
    * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured
 
 [243/313] r1 R1# show clock
-  *02:54:57.000 UTC Mon Nov 30 2026
+  *16:26:10.000 UTC Fri Nov 6 2026
 
 [244/313] r1 R1# show cdp neighbors
   Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge
@@ -2061,7 +2061,7 @@ Total steps: 313
   data          None          None           None
   
   Cisco CISCO2911/K9 (revision 1.0) with 491520K/32768K bytes of memory.
-  Processor board ID FTX7434K742
+  Processor board ID FTX8840WKSZ
   4 Gigabit Ethernet interfaces
   DRAM configuration is 64 bits wide with parity enabled.
   255K bytes of non-volatile configuration memory.
@@ -2071,9 +2071,9 @@ Total steps: 313
   ------------------ show running-config ------------------
   Building configuration...
   
-  Current configuration : 1010 bytes
+  Current configuration : 1009 bytes
   !
-  ! Last configuration change at 02:54:57 UTC Mon Nov 30 2026 by console
+  ! Last configuration change at 16:26:10 UTC Fri Nov 6 2026 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -2243,7 +2243,7 @@ Total steps: 313
       10.0.0.0
     Routing Information Sources:
       Gateway         Distance      Last Update
-      10.0.0.2        120           00:00:04
+      10.0.0.2        120           00:00:06
     Distance: (default is 120)
   
   ------------------ show processes cpu ------------------
@@ -2292,7 +2292,7 @@ Total steps: 313
   IP address          Client-ID/              Lease expiration        Type
                       Hardware address/
                       User name
-  192.168.1.10        0102.0000.0000.09       Dec 01 2026 02:54 AM    Automatic
+  192.168.1.10        0102.0000.0000.09       Nov 07 2026 04:26 PM    Automatic
   
   ------------------ show logging ------------------
   Syslog logging: enabled (0 messages dropped, 0 messages rate-limited, 0 flushes, 0 overruns, xml disabled, filtering disabled)
@@ -2317,27 +2317,27 @@ Total steps: 313
   
   Log Buffer (4096 bytes):
   
-  *Nov 30 02:54:37.570: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Nov 30 02:54:37.570: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Nov 30 02:54:37.572: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov 30 02:54:37.572: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov 30 02:54:37.637: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:39.728: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:39.786: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:39.798: %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/1 from Loading to Full, LoadingDone
-  *Nov 30 02:54:39.847: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:57.197: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:57.229: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:57.237: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-  *Nov 30 02:54:57.237: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
-  *Nov 30 02:54:57.238: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov 30 02:54:57.246: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov 30 02:54:57.246: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov 30 02:54:57.246: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:25:50.440: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Nov  6 16:25:50.441: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Nov  6 16:25:50.442: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Nov  6 16:25:50.442: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Nov  6 16:25:50.501: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:25:52.611: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:25:52.688: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:25:52.709: %OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on GigabitEthernet0/1 from Loading to Full, LoadingDone
+  *Nov  6 16:25:52.785: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:26:10.141: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:26:10.167: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:26:10.174: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+  *Nov  6 16:26:10.174: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+  *Nov  6 16:26:10.175: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov  6 16:26:10.179: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Nov  6 16:26:10.179: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Nov  6 16:26:10.180: %SYS-5-CONFIG_I: Configured from console by console
 
 [257/313] r1 R1# show inventory
   NAME: "CISCO2911/K9 chassis", DESCR: "Cisco ISR 2911 Integrated Services Router"
-  PID: CISCO2911/K9        , VID: V01  , SN: FTX7434K742
+  PID: CISCO2911/K9        , VID: V01  , SN: FTX8840WKSZ
 
 [258/313] r1 R1# show environment
   Number of Critical alarms:  0
@@ -2432,7 +2432,7 @@ Total steps: 313
 [270/313] r1 R1# show running-config | exclude !
   Building configuration...
   
-  Current configuration : 1010 bytes
+  Current configuration : 1009 bytes
   service timestamps debug datetime msec
   service timestamps log datetime msec
   hostname R1
@@ -2589,7 +2589,7 @@ Total steps: 313
       10.0.0.0
     Routing Information Sources:
       Gateway         Distance      Last Update
-      10.0.0.2        120           00:00:04
+      10.0.0.2        120           00:00:06
     Distance: (default is 120)
 
 [301/313] r1 R1(config-router)# exit
