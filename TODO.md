@@ -4143,9 +4143,9 @@ Measured: `src/__tests__/unit/network-v2/linux-hosts-hostname-hijack.test.ts` ("
 
 Measured: `boot system flash:image.bin` is stored (`CiscoFileSystem.addBootSystem`) and read back by `show boot` (`BOOT variable = flash:image.bin`), but `show running-config` on a router and on a switch never writes the line, so an exported topology loses it on import. The two renderers (`showRunningConfig` for the router, `buildRunningConfig` for the switch) do not reach the shell's file system. Not closed: they need a narrow port to the boot list.
 
-## Cisco: key-chain lifetimes are stored, never evaluated
+## Cisco: key-chain lifetimes — what the evaluation does not cover
 
-Measured: `accept-lifetime` and `send-lifetime` are parsed (typed since the key-chain migration), stored on the key, rendered by `show key chain` and by the running-config, and read by nothing else: no routing protocol asks the key chain which key is valid NOW, so a key outside its lifetime still authenticates. Not closed: the brick is a clock-aware `validAt(instant)` on `KeyChainRepository` read by the protocols that take `key-chain` (EIGRP, RIP, OSPF auth), each of which also has to learn to pick among several valid keys.
+`accept-lifetime` / `send-lifetime` now decide which key EIGRP, RIP and IP SLA send and accept (`KeyChainRepository.sendKey` / `acceptKey`, UTC unless `local`, which the CLI does not declare yet). Not covered: OSPF authentication does not take key chains here; the `local` keyword; the error message the reference says is generated when the last key has expired (the router keeps authenticating with the last expired key and says nothing); the choice among several valid send keys is the lowest id, which the reference pages do not state.
 
 ## Cisco: the NVE / VXLAN CLI is unreachable on every platform
 

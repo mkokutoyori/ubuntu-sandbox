@@ -39,6 +39,7 @@ export interface RIPRouterContext {
   sendFrame(iface: string, frame: EthernetFrame): void;
   getRipVersion?(): 1 | 2;
   getInterfaceRipAuth?(iface: string): { mode: 'md5' | 'text'; keyId: number; key: string } | null;
+  getInterfaceRipAcceptAuth?(iface: string, keyId: number): { mode: 'md5' | 'text'; keyId: number; key: string } | null;
   /** Optional reactive overrides (multi-topology tests). */
   getBus?(): IEventBus;
   getScheduler?(): IScheduler;
@@ -69,6 +70,9 @@ export class RouterRIPEngine {
         : undefined,
       getInterfaceAuth: ctx.getInterfaceRipAuth
         ? (iface) => ctx.getInterfaceRipAuth!(iface)
+        : undefined,
+      getInterfaceAcceptAuth: ctx.getInterfaceRipAcceptAuth
+        ? (iface, keyId) => ctx.getInterfaceRipAcceptAuth!(iface, keyId)
         : undefined,
       evaluateRoutePolicy: ctx.evaluateRoutePolicy
         ? (name, network, mask) => ctx.evaluateRoutePolicy!(name, network, mask)
