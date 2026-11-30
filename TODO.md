@@ -4211,7 +4211,7 @@ selection or pan/zoom, by design.
 
 ## Reds measured in the new_firewall batteries (current)
 
-Last measured: 24 red cases of 600 in `fortigate-battery-05` to `-11`. Each one is either a premise a real tool cannot satisfy or a missing engine; none is a regression. 06: 254 (RA Guard: the IOS XE 17.15 command reference has no page for it, so it is not implemented rather than guessed), 271 (ZTNA TCP forwarding), 277 (SafeSearch), 293 (CoPP), 300 (composite). 08: 353 and 356 (IIS reached through the inspected path), 361 (LDAP enumeration alert), 364 (NTLM lockout over the network). 09: 443 (Oracle TCPS: no wallet, no TCPS listener), 450 (composite needing `nginx-h2` and `oracle-tcps` units no machine ships). 10: 492 (VXLAN through an HA pair), 500 (composite). 11: 509-513 and 515 (BGP EVPN address family, route types 2/3/5, IRB, ARP suppression), 526/527/548/550 (JWT validation: open-source nginx has no `auth_jwt`; a gateway unit `api-gateway` does not exist), 534 (OTLP over gRPC port 4317).
+Last measured: 22 red cases of 600 in `fortigate-battery-05` to `-11`. Each one is either a premise a real tool cannot satisfy or a missing engine; none is a regression. 06: 254 (RA Guard: the IOS XE 17.15 command reference has no page for it, so it is not implemented rather than guessed), 271 (ZTNA TCP forwarding), 277 (SafeSearch), 293 (CoPP), 300 (composite). 08: 361 (LDAP enumeration alert), 364 (NTLM lockout over the network). 09: 443 (Oracle TCPS: no wallet, no TCPS listener), 450 (composite needing `nginx-h2` and `oracle-tcps` units no machine ships). 10: 492 (VXLAN through an HA pair), 500 (composite). 11: 509-513 and 515 (BGP EVPN address family, route types 2/3/5, IRB, ARP suppression), 526/527/548/550 (JWT validation: open-source nginx has no `auth_jwt`; a gateway unit `api-gateway` does not exist), 534 (OTLP over gRPC port 4317).
 
 ## Huawei management configurators record unknown forms as raw lines
 
@@ -4941,13 +4941,13 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 
 `DBMS_NETWORK_ACL_ADMIN` and the four ACL views are aligned on an Oracle 23ai reference and `NetworkAclManager.isAllowed` evaluates host, port range, role/PUBLIC principals, deny-wins and validity dates, but no PL/SQL network package (`UTL_HTTP`, `UTL_TCP`, `UTL_SMTP`, `UTL_INADDR`) exists in the simulator, so no ORA-24247 can be raised at use. `V$VPD_POLICY` is declared with the real columns and holds no rows because applied predicates are not kept per cursor. Closing the first needs those packages on the machine's resolver and TCP stack (rules 1, 1b, 4).
 
-## FortiGate batteries 06, 08, 10 and 11: 29 tests encode features the simulator does not have
+## FortiGate batteries 06, 08, 10 and 11: 18 tests encode features the simulator does not have
 
-Measured with `npx vitest run` on the four files, identical on the base branch. Each failure is an absent feature, not a regression:
-- 06: Cisco `ipv6 nd raguard` with `device-role host` (254), CoPP `police` on a Cisco switch (293), FortiGate ZTNA `tcp-forwarding` access proxy (271), webfilter `set safe-search url header` (277), the DNS64 / OSPF / ZTNA / Oracle end-to-end session (300).
-- 08: TLS SNI extraction on a transparent inspection (353), HTTPS payload inspection answering 403 (356), massive LDAP enumeration alert (361), NTLM account lockout from the network (364).
-- 10: receive-side de-duplication (455), VXLAN L2 extension and VNI rejection (460, 465), MACsec on the Cisco switch (467, 468), WireGuard refused when UDP 51820 is closed (472), and further cases of the same files.
-- 11: hybrid cloud / EVPN / Kubernetes cases.
+Measured with `npx vitest run` on the four files after the VXLAN, MACsec and WireGuard work merged from other sessions (29 failing before, 18 now). Each failure is an absent feature, not a regression:
+- 06: Cisco `ipv6 nd raguard` with `device-role host` (254), FortiGate ZTNA `tcp-forwarding` access proxy (271), webfilter `set safe-search` in `config web` (277: the FortiOS CLI reference lists `set safe-search {option1}, ...` without its options, and storing it without rewriting the search request would break rule 6), CoPP `police` on a Cisco switch (293), the DNS64 / OSPF / ZTNA / Oracle / syslog end-to-end session (300).
+- 08: massive LDAP enumeration alert (361): the command `diagnose ips anomaly list` is unknown to the simulator; the FortiOS 7.4.12 CLI reference (`official_docs/forti-cli-ref-7412.txt`, page 3029) lists it as "List anomaly meters." with no output layout, so the meter lines cannot be written from the manual; the simulator's DoS policies (`schema/firewallDos.ts`) would feed the meters once a captured transcript fixes the format.
+- 10: the final orchestration (500).
+- 11: BGP L2VPN EVPN address family and route types 2, 3 and 5, symmetric IRB, ARP suppression (509 to 513, 515), JWT RS256 validation and expiry rejection (526, 527), OTLP gRPC trace export (534), the API gateway to Oracle chain (548, 550).
 Not closed because each needs its own official documentation read first (rule 8) and its own subsystem; none is a defect of a shared component.
 
 ## `net group` NET HELPMSG numbers and wording
@@ -4956,20 +4956,4 @@ The NET HELPMSG texts of the `net group` errors are not in `official_docs/window
 
 ## tcpdump printers
 
-About 23 tcpdump protocol printers are still missing (user asked to stop on them).
-
-## Catalyst MACsec / MKA: what is not modelled
-
-Built: MKA over the cable (EAPOL 0x888E to 01:80:C2:00:00:03, ICK/KEK from the CAK/CKN, ICV AES-CMAC, key server election by priority then SCI, SAK wrapped with the KEK, SAK Use, MKPDU every 2 s, live peers expire after 6 s, rekey on `sak-rekey interval` and when the peer set changes) and the 802.1AE SecY (SecTAG 0x88E5, GCM-AES-128/256, replay window) hooked at the Port, with a pre-shared key chain (`key chain NAME macsec`, `mka pre-shared-key key-chain`), `mka policy` (`macsec-cipher-suite gcm-aes-128|256`, `key-server priority`, `sak-rekey interval`), `macsec`, `macsec access-control` and `macsec replay-protection window-size`. Not modelled, so not declared (the CLI refuses them): XPN cipher suites, confidentiality offset, `include-icv-indicator`, `delay-protection`, `send-secure-announcements`, `ssci-based-on-sci`, `use-updated-eth-header`, `sak-rekey on-live-peer-loss`, `mka pre-shared-key ... fallback`, key chain lifetimes for MKA keys, 802.1X/EAP-TLS MKA (CAK from an MSK), `macsec network-link`/`dot1q-in-clear`, a MACsec-capable Linux (`ip macsec`) or Windows peer, a Huawei switch. The layouts of `show mka sessions|summary`, `show macsec summary|statistics` are recalled from IOS, the 9600 reference has no page for them. The hostap source was read from a public mirror whose tag is not known. The inner frame travels as the JSON of the ESP packet codec, so the wire size of a protected frame is not the real 802.1AE size. Seen on: probe-catalyst-macsec-protects-the-inter-switch-link, macsec-mka-agents-agree-a-key-and-protect-frames.
-
-### [errdisable] detection is evaluated for link-flap only
-
-`errdisable detect cause` and `show errdisable detect` follow the IOS XE 17.15 Catalyst 9600 reference (reasons, modes, `no` form, running-config). Only `link-flap` is evaluated (5 flaps in 10 seconds, Cisco document 69980; `errdisable flap-setting` and `show errdisable flap-values` are not in the reference and are not implemented). The other reasons (arp-inspection, bpduguard, psecure-violation, storm-control, dtp-flap, pagp-flap, loopback, ...) are stored and rendered, a real device accepts them, but the existing features err-disable their ports whatever the detection setting says, and the causes with no feature behind them (dhcp-rate-limit, pagp-flap, ...) never fire. Recovery is evaluated for link-flap only; `errdisable recovery cause` keeps one interval for the causes that were already there.
-
-### [netadapter-rss] default values and error type names are not sourced
-
-Get-/Set-/Enable-/Disable-NetAdapterRss read and write one per-adapter store (`NetAdapterRssStore`) with the parameters of the winserver2025-ps NetAdapter pages. The defaults (Enabled true, NUMAStatic, queues = min(logical processors, 4), MaxProcessors = logical processors) are hardware dependent on a real adapter and are not sourceable; the `Profile` conversion error names the type `Profile` where a real host names a generated cmdletization type. RSS settings do not change how the simulated host spreads received frames.
-
-### [winrm-https] what the HTTPS listener does not cover
-
-`winrm create/delete winrm/config/Listener?...Transport=HTTPS` and `Test-WSMan -UseSSL` are real (TCP/5986 handshake with the certificate of the listener's thumbprint, verified against Cert:\LocalMachine\Root). Not done: `Invoke-Command`/`Enter-PSSession -UseSSL` and their session options (`-SkipCACheck`, `-SkipCNCheck`), `New-WSManInstance`, `winrm quickconfig -transport:https`, and the listener refusal does not check expiry, revocation or the Server Authentication usage. The WSManFault wording and error number 0x80338115 are recalled from Windows; no page of official_docs documents winrm.cmd. The HTTPS endpoint carries the same JSON operations as 5985, not SOAP.
+Printers are being added by other sessions (127 `Tcpdump*.ts` files on the branch); the list of what is still missing has to be re-measured against the real tcpdump source before anyone relies on the old figure of about 23.

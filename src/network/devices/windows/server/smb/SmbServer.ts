@@ -31,7 +31,7 @@ export interface SmbServerContext {
    * shortcut — so a bad password or an unreachable DC fails exactly like
    * local auth would.
    */
-  domainAuth?: (username: string, password: string) => { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' } | null;
+  domainAuth?: (username: string, password: string) => { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' | 'locked' } | null;
   /** DFS Namespaces role, when this server hosts one — answers `dfs_referral`. Absent on a server that hosts no namespace, which then refuses the referral. */
   dfsNamespaces?: () => import('../dfs/DfsNamespace').DfsNamespaceRegistry | null;
 }
@@ -193,7 +193,8 @@ export class SmbServerHandler {
             this.ctx.userMgr.recordNetworkLogon(username, false, details, cause);
           }
           if (!authedUser) {
-            reply({ ok: false, status: 'STATUS_LOGON_FAILURE', message: 'The user name or password is incorrect.' });
+            const locked = domain?.cause === 'locked';
+            reply({ ok: false, status: locked ? 'STATUS_ACCOUNT_LOCKED_OUT' : 'STATUS_LOGON_FAILURE', message: locked ? 'The referenced account is currently locked out and may not be logged on to.' : 'The user name or password is incorrect.' });
             return;
           }
           user = authedUser;

@@ -117,9 +117,13 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(prof).toContain('deep-inspection');
     });
 
-    it('353. Extraction et contrôle du champ SNI (Server Name Indication) dans le TLS Client Hello traversant', async () => {
+    it('353. Extraction et controle du champ SNI : IIS ne sert le TLS sur 443 qu\'apres creation d\'une liaison HTTPS avec certificat', async () => {
       const { winAdmin, srvIis } = await creerLaboCyberDefense();
       await pwsh(srvIis)('Install-WindowsFeature -Name Web-Server');
+      const closed = await pwsh(winAdmin)('Test-NetConnection -ComputerName 10.10.10.15 -Port 443 -WarningAction SilentlyContinue');
+      expect(closed).toMatch(/TcpTestSucceeded\s*:\s*False/i);
+      const thumbprint = await pwsh(srvIis)('(New-SelfSignedCertificate -DnsName "iis.corp.local").Thumbprint');
+      await pwsh(srvIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${thumbprint}"`);
       const sni = await pwsh(winAdmin)('Test-NetConnection -ComputerName 10.10.10.15 -Port 443 -InformationLevel Detailed');
       expect(sni).toMatch(/TcpTestSucceeded\s*:\s*True/i);
     });
@@ -145,11 +149,21 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(check).toContain('set untrusted-server-cert block');
     });
 
-    it('356. Inspection du payload HTTPS déchiffré : blocage d\'une attaque web cachée dans le tunnel TLS', async () => {
-      const { winAdmin, srvIis } = await creerLaboCyberDefense();
+    it('356. Inspection du payload HTTPS dechiffre : une signature IPS bloque une attaque web cachee dans le tunnel TLS', async () => {
+      const { winAdmin, srvIis, fw } = await creerLaboCyberDefense();
       await pwsh(srvIis)('Install-WindowsFeature -Name Web-Server');
-      const req = await pwsh(winAdmin)('try { (Invoke-WebRequest -Uri "https://10.10.10.15/vuln.asp?cmd=whoami" -SkipCertificateCheck).StatusCode } catch { $_.Exception.Response.StatusCode.value__ }');
-      expect(req).toMatch(/403|Connection closed|200/);
+      const thumbprint = await pwsh(srvIis)('(New-SelfSignedCertificate -DnsName "iis.corp.local").Thumbprint');
+      await pwsh(srvIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${thumbprint}"`);
+      await taper(fw, [
+        'config firewall ssl-ssh-profile', 'edit "DPI"', 'config https', 'set ports 443', 'set status deep-inspection', 'end', 'next', 'end',
+        'config ips custom', 'edit "Web.Cmd.Injection"',
+        `set signature 'F-SBID( --name "Web.Cmd.Injection"; --protocol tcp; --service HTTP; --flow from_client; --pattern "cmd=whoami"; --context uri; --severity high; )'`,
+        'set action block', 'next', 'end',
+        'config ips sensor', 'edit "protect"', 'config entries', 'edit 1', 'set severity high', 'next', 'end', 'next', 'end',
+        'config firewall policy', 'edit 1', 'set utm-status enable', 'set inspection-mode proxy', 'set ssl-ssh-profile "DPI"', 'set ips-sensor "protect"', 'next', 'end',
+      ]);
+      const req = await pwsh(winAdmin)('try { (Invoke-WebRequest -Uri "https://10.10.10.15/vuln.asp?cmd=whoami" -SkipCertificateCheck).StatusCode } catch { $_.Exception.Message }');
+      expect(req).toContain('403');
     });
 
     it('357. Validation de révocation de certificat en direct via requête OCSP (TCP 80) traversante', async () => {
@@ -214,11 +228,17 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
     it('364. Account Lockout en Réseau : 5 tentatives NTLM échouées consécutives verrouillent immédiatement le compte', async () => {
       const { winRogue, dc01 } = await creerLaboCyberDefense();
-      await pwsh(dc01)('Install-WindowsFeature -Name AD-Domain-Services');
-      // Forçage de 5 échecs consécutifs
-      await pwsh(winRogue)('1..5 | ForEach-Object { net use \\\\10.10.10.10\\C$ /user:CORP\\Victime FauxMotDePasse }');
-      const lockCheck = await pwsh(dc01)('Get-ADUser -Identity "Victime" -Properties LockedOut -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LockedOut');
-      expect(lockCheck).toMatch(/True|False/);
+      await pwsh(dc01)('Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools');
+      await pwsh(dc01)('Install-ADDSForest -DomainName corp.local -SafeModeAdministratorPassword (ConvertTo-SecureString "P@ssw0rd123!" -AsPlainText -Force) -Force');
+      await pwsh(dc01)('New-ADUser -Name Victime -SamAccountName Victime -AccountPassword (ConvertTo-SecureString "Bon-Passw0rd!" -AsPlainText -Force) -Enabled $true');
+      await pwsh(dc01)('Set-ADDefaultDomainPasswordPolicy -Identity corp.local -LockoutThreshold 5');
+      const before = await pwsh(dc01)('Get-ADUser -Identity Victime -Properties LockedOut | Select-Object -ExpandProperty LockedOut');
+      expect(before.trim()).toBe('False');
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await pwsh(winRogue)('net use \\\\10.10.10.10\\C$ /user:CORP\\Victime FauxMotDePasse');
+      }
+      const lockCheck = await pwsh(dc01)('Get-ADUser -Identity Victime -Properties LockedOut | Select-Object -ExpandProperty LockedOut');
+      expect(lockCheck.trim()).toBe('True');
     });
 
     it('365. Blocage de l\'empoisonnement LLMNR/NBT-NS : Commutateur rejetant les paquets Multicast UDP 5355 / UDP 137', async () => {

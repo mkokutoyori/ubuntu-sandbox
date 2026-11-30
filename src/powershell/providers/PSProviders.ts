@@ -325,6 +325,7 @@ export interface IAdProvider {
   listObjectsWithSpns(): Array<{ name: string; servicePrincipalNames: string[] }>;
   /** `Search-ADAccount -LockedOut`. */
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }>;
+  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null };
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
   setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;
@@ -843,7 +844,7 @@ export interface IAdcsProvider {
 
 export interface IPkiProvider {
   /** `New-SelfSignedCertificate -DnsName <name>` — a locally-trusted, self-signed leaf cert good for `serverAuth`, stored in this device's personal store. */
-  newSelfSignedCertificate(dnsName: string): IssuedCertInfo & { thumbprint: string };
+  newSelfSignedCertificate(dnsName: string, extKeyUsage?: readonly string[]): IssuedCertInfo & { thumbprint: string };
   /** `Get-ChildItem Cert:\LocalMachine\My` — every certificate this device holds a private key for. */
   listCertificates(): (IssuedCertInfo & { thumbprint: string })[];
   /** `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` — adds a trusted root authority from certificate text; null when the text holds no certificate. */
@@ -1607,7 +1608,7 @@ export interface INetworkProvider {
    * HTTP request over `TcpStack` — reaches the IIS role (or any other
    * real HTTP-hosting device) on the simulated network, not a stub.
    */
-  invokeWebRequest?(url: string): { ok: boolean; error?: string; statusCode?: number; statusDescription?: string; content?: string; headers?: Record<string, string> };
+  invokeWebRequest?(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions): import('@/network/devices/windows/webRequest').WebRequestResult;
   /**
    * `Send-MailMessage`: a real outbound SMTP client transaction (DNS
    * resolution + `TcpStack` + `SmtpClientSession`, same engine as

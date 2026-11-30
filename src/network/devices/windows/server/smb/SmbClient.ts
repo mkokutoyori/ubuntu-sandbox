@@ -55,6 +55,7 @@ function roundTrip(socket: TcpSocket, payload: Record<string, unknown>): Record<
 const ERR_NETWORK_PATH_NOT_FOUND = { error: 'System error 53 has occurred.\n\nThe network path was not found.', code: 53 };
 const ERR_CONNECTION_REFUSED = { error: 'System error 1225 has occurred.\n\nThe remote computer refused the network connection.', code: 1225 };
 const ERR_BAD_CREDENTIALS = { error: 'System error 1326 has occurred.\n\nThe user name or password is incorrect.', code: 1326 };
+const ERR_ACCOUNT_LOCKED_OUT = { error: 'System error 1909 has occurred.\n\nThe referenced account is currently locked out and may not be logged on to.', code: 1909 };
 const ERR_ACCESS_DENIED = { error: 'System error 5 has occurred.\n\nAccess is denied.', code: 5 };
 const ERR_NAME_NOT_FOUND = { error: 'System error 67 has occurred.\n\nThe network name cannot be found.', code: 67 };
 
@@ -109,8 +110,10 @@ export function requestShareEnum(opts: {
     if (!roundTrip(socket, { op: 'negotiate' })?.ok) {
       return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code };
     }
-    if (!roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation })?.ok) {
-      return { ok: false, error: ERR_BAD_CREDENTIALS.error, systemErrorCode: ERR_BAD_CREDENTIALS.code };
+    const probe = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation });
+    if (!probe?.ok) {
+      const failure = probe?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
+      return { ok: false, error: failure.error, systemErrorCode: failure.code };
     }
     const answer = roundTrip(socket, { op: 'share_enum' });
     if (!answer?.ok) {
@@ -148,7 +151,8 @@ export function dialSmbShare(opts: {
   const setup = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation });
   if (!setup?.ok) {
     socket.close();
-    return { ok: false, error: ERR_BAD_CREDENTIALS.error, systemErrorCode: ERR_BAD_CREDENTIALS.code };
+    const failure = setup?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
+    return { ok: false, error: failure.error, systemErrorCode: failure.code };
   }
 
   const tree = roundTrip(socket, { op: 'tree_connect', share: opts.shareName });

@@ -611,6 +611,10 @@ export class GetADUserCmdlet implements ICmdlet {
       const obj = userToPSObject(u);
       const effective = ad.getResultantPasswordPolicy(u.sam) ?? ad.getDefaultDomainPasswordPolicy();
       const neverExpires = u.passwordNeverExpires || effective.maxPasswordAgeDays === 0;
+      const lockout = ad.lockoutState(u.sam);
+      obj.LockedOut = lockout.lockedOut;
+      obj.BadLogonCount = lockout.badLogonCount;
+      obj.lockoutTime = (lockout.lockoutTime ?? '') as unknown as PSValue;
       obj.PasswordNeverExpires = neverExpires;
       obj.PasswordExpired = !neverExpires && u.passwordLastSet
         ? (now.getTime() - new Date(u.passwordLastSet).getTime()) > effective.maxPasswordAgeDays * 86400000

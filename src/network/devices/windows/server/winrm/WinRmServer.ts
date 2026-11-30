@@ -30,7 +30,7 @@ export interface WinRmServerContext {
   openShell?: (identity: WinRmIdentity) => WinRmShellHost | null;
   refreshPolicy?: (scope: 'both' | 'computer' | 'user', delayMinutes: number, identity: WinRmIdentity) => WinRmCommandResult;
   /** Domain-account fallback (PRD-Windows-Server.md §5 P6) — see `SmbServerContext.domainAuth`. */
-  domainAuth?: (username: string, password: string) => { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' } | null;
+  domainAuth?: (username: string, password: string) => { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' | 'locked' } | null;
   /** Windows Event Collector (PRD-Wecutil.md §2.1 P4) — absent on a
    *  machine that isn't acting as a collector, so `wecPush` answers an
    *  honest error rather than a silent fake success. */
