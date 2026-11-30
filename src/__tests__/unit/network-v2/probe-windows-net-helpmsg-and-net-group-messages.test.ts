@@ -29,7 +29,7 @@ async function domainController() {
 }
 
 describe('NET HELPMSG and NET GROUP messages', () => {
-  it('WITNESS: a number outside the table keeps the syntax text', async () => {
+  it('WITNESS: a number outside the table is not a valid message number', async () => {
     const { net } = await domainController();
     expect(await net('net helpmsg 99999')).toBe('99999 is not a valid Windows network message number.');
   });
@@ -74,6 +74,7 @@ describe('NET HELPMSG and NET GROUP messages', () => {
     expect(shown.startsWith(await net(`net helpmsg ${code}`))).toBe(true);
   });
   it('net helpmsg answers the whole Microsoft NERR table, not only the codes the simulator prints', async () => {
+    const { net } = await domainController();
     expect(await net('net helpmsg 2202')).toContain('The user name or group name parameter is invalid.');
     expect(await net('net helpmsg 2453')).toContain('Could not find domain controller for this domain.');
     expect(await net('net helpmsg 2719')).toContain('Computer account provisioning blob version is not supported.');
