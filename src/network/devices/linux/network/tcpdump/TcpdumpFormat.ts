@@ -31,6 +31,7 @@ import { PGM_PROTOCOL, pgmText, type PgmContext } from './TcpdumpPgm';
 import { isPtpPort, ptpText } from './TcpdumpPtp';
 import { isRipngPort, ripngText } from './TcpdumpRipng';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
+import { isL2tpPort, l2tpText } from './TcpdumpL2tp';
 import { pppText, type PppContext } from './TcpdumpPpp';
 import { pppoeText } from './TcpdumpPppoe';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
@@ -548,6 +549,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isKerberosPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${krbText(frame.appPayload)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isL2tpPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${l2tpText(frame.appPayload, datagramDataLength(frame), pppContext(opt, state))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isRipngPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
