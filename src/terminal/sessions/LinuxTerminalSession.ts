@@ -139,7 +139,7 @@ import type { TcpConnector, TcpDialFailure } from '@/network/tcp/types';
 import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubShell';
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
-import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp } from '@/terminal/commands/OracleCommands';
+import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardFailure } from '@/network/protocols/ssh/ForwardOpening';
@@ -1020,6 +1020,11 @@ export class LinuxTerminalSession extends TerminalSession {
       }
       if (parts[0] === 'expdp') {
         handleExpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        this.notify();
+        return;
+      }
+      if (parts[0] === 'sqlldr') {
+        handleSqlldr(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }

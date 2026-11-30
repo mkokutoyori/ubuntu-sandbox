@@ -5,6 +5,7 @@
  * so the session class doesn't need to know about Oracle internals.
  */
 
+import { SqlLoader } from '@/database/oracle/sqlloader/SqlLoader';
 import { hostBannerDate, hostWallIso, hostWallTime } from '@/database/oracle/time/OracleHostClock';
 
 import type { HostCapableDevice } from '@/network';
@@ -505,6 +506,22 @@ function parseDataPumpParams(args: string[]): Map<string, string> {
     }
   }
   return params;
+}
+
+export function handleSqlldr(
+  device: HostCapableDevice,
+  args: string[],
+  addLine: OutputFn,
+): number {
+  initOracleFilesystem(device);
+  const db = getOracleDatabase(device.getId());
+  const loader = new SqlLoader(db, {
+    read: path => device.readFileForEditor?.(path) ?? null,
+    write: (path, content) => { device.writeFileFromEditor?.(path, content); },
+  });
+  const outcome = loader.run(args);
+  for (const line of outcome.lines) addLine(line);
+  return outcome.exitCode;
 }
 
 function joinDirectoryPath(base: string, file: string): string {
