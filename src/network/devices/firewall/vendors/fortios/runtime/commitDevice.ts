@@ -560,8 +560,15 @@ export function buildCommitDevice(
           unclassifiedAction: utmAction(profile.unclassifiedAction),
           logAllUrl: profile.logAllUrl,
           featureSet: profile.featureSet,
+          safeSearch: profile.safeSearch.filter((option): option is 'url' | 'header' => option === 'url' || option === 'header'),
           comment: profile.comment,
         });
+      },
+      applySearchEngine(engine) {
+        fw.getUtmProfiles().setSearchEngine(engine);
+      },
+      removeSearchEngine(name) {
+        fw.getUtmProfiles().removeSearchEngine(name);
       },
       webFilterFeatureSet(name) {
         return fw.getUtmProfiles().getWebFilter(name)?.featureSet;

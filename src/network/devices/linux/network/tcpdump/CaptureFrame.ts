@@ -109,7 +109,7 @@ import type { RadiusPacket } from '@/network/radius/types';
 import { icmpWireBytes, icmpv6WireBytes, tcpWireBytes, transportChecksum, udpWireBytes, u16, u32, WIRE_PROTOCOLS } from './CaptureWire';
 
 export type CaptureDirection = 'in' | 'out';
-export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx' | 'other';
+export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx' | 'mpcp' | 'realtek' | 'other';
 export type CaptureL4 = 'icmp' | 'icmp6' | 'tcp' | 'udp' | 'other' | 'none';
 
 export interface CaptureTcpFlags {

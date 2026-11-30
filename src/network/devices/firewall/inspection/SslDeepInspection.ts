@@ -255,8 +255,10 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
         return;
       }
 
+      const forwardedPlaintext = requestVerdict?.rewrittenRequest === undefined
+        ? plaintext : binaryStringToBytes(requestVerdict.rewrittenRequest);
       const forwarded = encryptApplicationData(
-        upstream.session.clientTraffic(), upstreamClientSeq, plaintext);
+        upstream.session.clientTraffic(), upstreamClientSeq, forwardedPlaintext);
       upstreamClientSeq = forwarded.nextSeq;
 
       let answer: TlsRecord[] | null = null;

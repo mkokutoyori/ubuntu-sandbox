@@ -99,7 +99,7 @@ import { PipelineCache } from './pipeline/PipelineCache';
 import { makePacketContext, type PacketContext } from './pipeline/PacketContext';
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
-import { withHostHeader } from './inspection/ContentInspector';
+import { withHostHeader, safeSearchRewrite } from './inspection/ContentInspector';
 import { createCoreStages, type FirewallServices, firstBlocking } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
@@ -3655,7 +3655,11 @@ export class Firewall extends Equipment {
     const scanned = hostOverride !== undefined && direction === 'request' ? withHostHeader(payload, hostOverride) : payload;
     const flow = Object.freeze({ protocol: 'http' as const, sourcePort: 0, destinationPort: 80, payload: scanned });
     const verdict = firstBlocking(flow, rule, profiles, undefined, 'tcp', direction === 'request');
-    if (verdict === undefined) return undefined;
+    if (verdict === undefined) {
+      const web = rule.webFilterProfile === undefined ? undefined : profiles.getWebFilter(rule.webFilterProfile);
+      const rewritten = direction === 'request' && web !== undefined ? safeSearchRewrite(payload, web, profiles.searchEngineList()) : undefined;
+      return rewritten === undefined ? undefined : { kind: 'clean', blocked: false, detail: 'safe-search', rewrittenRequest: rewritten };
+    }
     context.utmVerdict = verdict;
     this.services.onUtmVerdict?.(verdict, context);
     return verdict;

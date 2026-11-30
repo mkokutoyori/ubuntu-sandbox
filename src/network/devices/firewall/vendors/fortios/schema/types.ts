@@ -506,6 +506,8 @@ export interface FortiCommitDevice {
   applyWebFilterProfile(profile: FortiWebFilterPatch): void;
   webFilterFeatureSet(name: string): string | undefined;
   removeWebFilterProfile(name: string): void;
+  applySearchEngine(engine: FortiSearchEnginePatch): void;
+  removeSearchEngine(name: string): void;
   applyDnsFilterProfile(profile: FortiDnsFilterPatch): void;
   removeDnsFilterProfile(name: string): void;
   applyFileFilterProfile(profile: FortiFileFilterPatch): void;
@@ -782,7 +784,17 @@ export interface FortiWebFilterPatch {
   readonly unclassifiedAction: string;
   readonly logAllUrl: boolean;
   readonly featureSet: string;
+  readonly safeSearch: readonly string[];
   readonly comment?: string;
+}
+
+export interface FortiSearchEnginePatch {
+  readonly name: string;
+  readonly hostname: string;
+  readonly url: string;
+  readonly query: string;
+  readonly safesearch: 'disable' | 'url' | 'header';
+  readonly safesearchStr: string;
 }
 
 export interface FortiDnsFilterPatch {
