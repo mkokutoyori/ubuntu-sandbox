@@ -67,6 +67,7 @@ const EVENT_MNEMONICS: Readonly<Record<string, string | null>> = {
   'nat:debug': null,
   'ospf:auth-fail': 'ERRRCV',
   'pm:err-recover': 'ERR_RECOVER',
+  'pm:link-flap': 'ERR_DISABLE',
   'port:security-shutdown': 'ERR_DISABLE',
   'port:security-violation': 'PSECURE_VIOLATION',
   'radius:acct-timeout': 'RADIUS_DEAD',

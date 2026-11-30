@@ -7,6 +7,7 @@
 
 
 
+import { PrivilegeCaptureManager } from './security/PrivilegeCaptureManager';
 import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
 import type { AuditManagement } from './security/audit/management/AuditManagement';
 import type { UnifiedActionComponent } from './security/audit/unified/AuditableActions';
@@ -392,6 +393,8 @@ export class OracleCatalog extends BaseCatalog {
   // ── Public read accessors for self-registered DBA_ view files ────
   /** Stored PL/SQL units (DBA_SOURCE / DBA_PROCEDURES). */
   getStoredUnits(): StoredUnit[] { return this.storedUnitsProvider?.() ?? []; }
+
+  readonly privilegeCapture = new PrivilegeCaptureManager(this);
 
   private codeRoleGrants: Array<{ owner: string; name: string; type: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; role: string; seeded: boolean }> = [
     { owner: 'GSMADMIN_INTERNAL', name: 'DBMS_GSM_DBADMIN', type: 'PACKAGE', role: 'DATAPUMP_EXP_FULL_DATABASE', seeded: true },

@@ -660,9 +660,7 @@ export class SecurityDclExecutor {
   executeComment(stmt: CommentStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
-    if (schema !== this.context.currentUser && this.context.currentUser !== 'SYS') {
-      this.privileges.requireSystemPrivilege('COMMENT ANY TABLE');
-    }
+    this.privileges.requireTableOperation(schema, stmt.tableName, 'COMMENT ANY TABLE', []);
     if (stmt.target === 'COLUMN' && stmt.columnName) {
       this.catalog.setColumnComment(schema, stmt.tableName, stmt.columnName, stmt.text);
     } else {

@@ -212,7 +212,8 @@ describe('l`inspection lit le trafic qui a VRAIMENT traverse', () => {
     const vu = await poste.executeCommand(
       `curl -sS -d '${EICAR_SIGNATURE}' http://${SERVER_IP}/`);
 
-    expect(vu).toContain('Welcome to nginx!');
+    expect(vu).toContain('405 Not Allowed');
+    expect(vu).not.toContain('High Security Alert');
   });
 
   it('un filtre d`URL bloque l`hote demande dans l`en-tete Host', async () => {

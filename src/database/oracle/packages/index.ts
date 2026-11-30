@@ -18,6 +18,7 @@ import { DbmsFga } from './DbmsFga';
 import { DbmsRls } from './DbmsRls';
 import { DbmsRedact } from './DbmsRedact';
 import { DbmsNetworkAclAdmin } from './DbmsNetworkAclAdmin';
+import { DbmsPrivilegeCapture } from './DbmsPrivilegeCapture';
 
 DbmsApplicationInfo.register();
 DbmsSession.register();
@@ -32,7 +33,8 @@ DbmsFga.register();
 DbmsRls.register();
 DbmsRedact.register();
 DbmsNetworkAclAdmin.register();
+DbmsPrivilegeCapture.register();
 
 export { builtinPackageRegistry, PackageRegistry } from './PackageRegistry';
 export type { IPackageRoutine, PackageCallContext } from './PackageRegistry';
-export { DbmsApplicationInfo, DbmsSession, DbmsWorkloadRepository, DbmsResourceManager, DbmsStats, DbmsScheduler, DbmsCrypto, DbmsMview, DbmsAuditMgmt, DbmsFga, DbmsRls, DbmsRedact, DbmsNetworkAclAdmin };
+export { DbmsApplicationInfo, DbmsSession, DbmsWorkloadRepository, DbmsResourceManager, DbmsStats, DbmsScheduler, DbmsCrypto, DbmsMview, DbmsAuditMgmt, DbmsFga, DbmsRls, DbmsRedact, DbmsNetworkAclAdmin, DbmsPrivilegeCapture };

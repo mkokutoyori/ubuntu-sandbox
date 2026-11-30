@@ -570,8 +570,10 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       expect(res).toContain('OK');
     });
 
-    it('444. WinRM HTTPS (Port 5986) : Administration distante PowerShell sécurisée par certificat de machine', async () => {
+    it('444. WinRM HTTPS (Port 5986) : Administration distante PowerShell securisee par certificat de machine', async () => {
       const { winPc, srvWinIis } = await creerLaboTls();
+      const thumbprint = await pwsh(srvWinIis)('(New-SelfSignedCertificate -DnsName "iis.corp.local").Thumbprint');
+      await cmd(srvWinIis, `winrm create winrm/config/Listener?Address=*+Transport=HTTPS @{Hostname="iis.corp.local";CertificateThumbprint="${thumbprint}"}`);
       const res = await pwsh(winPc)('Test-NetConnection -ComputerName 10.10.10.15 -Port 5986');
       expect(res).toMatch(/TcpTestSucceeded\s*:\s*True/i);
     });
