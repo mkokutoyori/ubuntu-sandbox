@@ -61,6 +61,10 @@ export function evpnFabricFamily(host: () => EvpnFabricHost): CommandSpec[] {
     id: 'show-nve-vni', path: ['show', 'nve', 'vni'], modes: ['user', 'privileged'], minPrivilege: 1,
     description: 'Display the VNIs of the NVE interface', run: () => host().showNveVni(),
   }, {
+    id: 'show-nve-interface', path: ['show', 'nve', 'interface', { name: 'selection', type: 'REST', optional: true, description: '[nve1] [detail]' }],
+    modes: ['user', 'privileged'], minPrivilege: 1, description: 'Display the NVE interface',
+    run: (_session, args) => host().showNveInterface(/\bdetail\b/i.test(args.selection ?? '')),
+  }, {
     id: 'show-nve-peers', path: ['show', 'nve', 'peers'], modes: ['user', 'privileged'], minPrivilege: 1,
     description: 'Display the VTEP peers learned through BGP', run: () => host().showNvePeers(),
   }];

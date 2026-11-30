@@ -1377,12 +1377,26 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       removeNveMember: (vni) => { fabric().removeMember(vni); this.resyncEvpn(); return ''; },
       showNveVni: () => this.renderNveVni(),
       showNvePeers: () => this.renderNvePeers(),
-      showNveInterface: () => '',
+      showNveInterface: (detail) => this.renderNveInterface(detail),
     };
   }
 
   private resyncEvpn(): void {
     if (this.d().hasSwitchBgp()) this.d().getSwitchBgp().resyncEvpn();
+  }
+
+  private renderNveInterface(detail: boolean): string {
+    const fabric = this.d().evpnFabric;
+    if (!fabric.isNveDefined()) return '';
+    const address = this.d().evpnVtepAddress();
+    const source = fabric.nveSource();
+    const lines = [
+      `Interface: nve1, State: Admin Up, Oper ${address === null ? 'Down' : 'Up'}`,
+      'Encapsulation: Vxlan',
+      `source-interface: ${source ?? 'not configured'}${address === null ? '' : ` (primary:${address} vrf:0)`}`,
+    ];
+    if (detail) lines.push('Pkts In   Bytes In   Pkts Out  Bytes Out', '0         0          0         0');
+    return lines.join('\n');
   }
 
   private renderNveVni(): string {

@@ -11,7 +11,11 @@
  * whose label is the VNI. The route target of an instance is asn:evi (auto); a received route is imported when its route target
  * matches an instance, and the peer's VTEP then appears in `show nve peers`. Nothing is advertised until the NVE is complete.
  *
- * Measured before the change: 5 of 6 cases fall (none of the commands existed); the witness (a switch with the EVPN instance but no
+ * `show nve interface [nve1] [detail]` follows the sample of Cisco support document 200791 (Configure VXLAN on IOS XE: `Interface: nve1,
+ * State: Admin Up, Oper Up`, `Encapsulation: Vxlan`, `source-interface: Loopback1 (primary:10.1.1.1 vrf:0)`, a packet and byte table); a later guide shows
+ * another layout, so the text is release-dependent. The counters are zero because no frame is encapsulated.
+ *
+ * Measured before the change: 6 of 7 cases fall (none of the commands existed); the witness (a switch with the EVPN instance but no
  * NVE member advertises nothing) passes either way, since a refused command advertises nothing.
  *
  * Not built, in TODO.md: the VXLAN data plane (no frame is encapsulated: a MAC learned through BGP is not forwarded to its VTEP),
@@ -66,6 +70,14 @@ describe('EVPN on a Catalyst originates and imports routes', () => {
     const view = await a.executeCommand('show nve vni');
     expect(view).toContain('Interface');
     expect(view).toMatch(/nve1\s+10101\s+N\/A\s+Up\s+L2CP\s+10\s+CLI\s+N\/A/);
+  });
+
+  it('show nve interface nve1 detail reports the source interface with its address, from the layout of Cisco support document 200791', async () => {
+    const { a } = await lab();
+    const view = await a.executeCommand('show nve interface nve1 detail');
+    expect(view).toContain('Interface: nve1, State: Admin Up, Oper Up');
+    expect(view).toContain('Encapsulation: Vxlan');
+    expect(view).toContain('source-interface: Vlan1 (primary:10.0.0.1 vrf:0)');
   });
 
   it('a type 3 route is originated and the peer imports it', async () => {
