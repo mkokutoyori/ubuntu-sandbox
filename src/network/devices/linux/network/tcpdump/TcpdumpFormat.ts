@@ -34,6 +34,7 @@ import { ETHERTYPE_NAMES } from './TcpdumpTokens';
 import { aoeText } from './TcpdumpAoe';
 import { calmFastText, geonetText } from './TcpdumpGeonet';
 import { tipcText } from './TcpdumpTipc';
+import { WB_PORT, wbText } from './TcpdumpWb';
 import { isSomeipPort, someipText } from './TcpdumpSomeip';
 import { loopbackText } from './TcpdumpLoopback';
 import { msnlbText } from './TcpdumpMsnlb';
@@ -394,6 +395,7 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'carp': return '';
     case 'aodv': return aodvText(payload, datagramDataLength(frame), frame.l3 === 'ipv6', name);
     case 'lmp': return lmpText(payload, datagramDataLength(frame), opt.verbose, name);
+    case 'wb': return wbText(payload, datagramDataLength(frame), opt.verbose, name);
     case 'pgm': return pgmText(payload, length, opt.verbose > 0, pgmContext(frame, false, state));
     case 'cnfp': return cnfpText(payload, (protocol) => (opt.numeric ? null : state.names?.protocol?.(protocol) ?? null));
     default: return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
@@ -715,6 +717,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isHncpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${hncpText(frame.appPayload, datagramDataLength(frame), opt.verbose, { host: (address) => state.host(address) })}`;
+    }
+    if (!opt.quiet && frame.appPayload && frame.dstPort === WB_PORT) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${wbText(frame.appPayload, datagramDataLength(frame), opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && [frame.srcPort, frame.dstPort].some((port) => port !== undefined && RADIUS_PORTS.includes(port))) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
