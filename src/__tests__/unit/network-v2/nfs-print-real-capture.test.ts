@@ -3,7 +3,7 @@
  * and tests/nfs-seg-fault-1.pcapng, with the .out file of each. Those four TCP segments and their printed text are the authority for
  * print-nfs.c, parsenfsfh.c and the NFS branch of print-tcp.c; the vectors are extracted by scripts/tcpdump/extract_tcp_vectors.py. The
  * procedures the captures do not carry are checked against the structures of print-nfs.c and nfs.h (the case names say so). tests/nfs-cannot-pad-32-bit
- * travels over UDP, a transport the simulator's NFS does not use; it is not extracted.
+ * travels over UDP and is read by sunrpc-udp-nfs-print.test.ts.
  *
  * Before the change the printer did not exist: every case below falls (the module is absent). The witness is the xid map: a reply is only
  * interpreted ("write PRE: ...") when the request with the same xid, client and server addresses went by first, and the same reply read

@@ -987,30 +987,25 @@ export function isNfsPort(sourcePort: number, destinationPort: number): boolean 
   return sourcePort === NFS_PORT || destinationPort === NFS_PORT;
 }
 
-export function nfsTcpText(sourcePort: number, destinationPort: number, bytes: readonly number[], length: number, ctx: NfsContext): string | null {
-  if (length < 4 || bytes.length < 4) return null;
-  const record = new Reader(bytes);
-  let fragment = record.u32(0) & 0x7fffffff;
-  if (fragment > length - 4) fragment = length - 4;
-  const message = new Reader(bytes.slice(4));
+function nfsMessageText(message: Reader, length: number, sourcePort: number, destinationPort: number, ctx: NfsContext, separator: string): string | null {
   if (!message.test(4, 4)) return null;
   const direction = message.u32(4);
   const printer = new NfsPrinter(message, ctx);
   try {
     if (destinationPort === NFS_PORT && direction === CALL) {
-      printer.text += `: NFS request xid ${message.u32(0)} `;
-      printer.text += `${fragment}`;
+      printer.text += `${separator}NFS request xid ${message.u32(0)} `;
+      printer.text += `${length}`;
       if (!message.test(20, 4)) {
         printer.text += TRUNCATED;
         return printer.text;
       }
       ctx.xids.enter(message.u32(0), ctx.ipVersion, ctx.source, ctx.destination, message.u32(20), message.u32(16));
-      printer.request(fragment, message.u32(20), message.u32(16));
+      printer.request(length, message.u32(20), message.u32(16));
       return printer.text;
     }
     if (sourcePort === NFS_PORT && direction === REPLY) {
-      printer.text += `: NFS reply xid ${message.u32(0)} `;
-      printer.reply(fragment);
+      printer.text += `${separator}NFS reply xid ${message.u32(0)} `;
+      printer.reply(length);
       return printer.text;
     }
   } catch (error) {
@@ -1018,4 +1013,36 @@ export function nfsTcpText(sourcePort: number, destinationPort: number, bytes: r
     throw error;
   }
   return null;
+}
+
+export function nfsTcpText(sourcePort: number, destinationPort: number, bytes: readonly number[], length: number, ctx: NfsContext): string | null {
+  if (length < 4 || bytes.length < 4) return null;
+  const record = new Reader(bytes);
+  let fragment = record.u32(0) & 0x7fffffff;
+  if (fragment > length - 4) fragment = length - 4;
+  return nfsMessageText(new Reader(bytes.slice(4)), fragment, sourcePort, destinationPort, ctx, ': ');
+}
+
+export function nfsUdpText(sourcePort: number, destinationPort: number, bytes: readonly number[], length: number, ctx: NfsContext): string | null {
+  return nfsMessageText(new Reader(bytes), length, sourcePort, destinationPort, ctx, '');
+}
+
+export function rpcDirection(bytes: readonly number[]): number | null {
+  const reader = new Reader(bytes);
+  return reader.test(4, 4) ? reader.u32(4) : null;
+}
+
+export function nfsRpcReplyText(bytes: readonly number[], length: number, ctx: NfsContext, numeric: boolean, host: (address: string) => string): string {
+  const message = new Reader(bytes);
+  const printer = new NfsPrinter(message, ctx);
+  try {
+    const xid = message.u32(0);
+    printer.text += `${host(ctx.source)}.${numeric ? NFS_PORT : 'nfs'} > ${host(ctx.destination)}.${xid}: `;
+    if (!message.test(8, 4)) return printer.text + TRUNCATED;
+    printer.reply(length);
+    return printer.text;
+  } catch (error) {
+    if (error instanceof Truncated) return printer.text + TRUNCATED;
+    throw error;
+  }
 }

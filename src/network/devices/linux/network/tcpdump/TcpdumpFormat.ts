@@ -65,7 +65,8 @@ import { RADIUS_PORTS, radiusText } from './TcpdumpRadius';
 import { isSnmpPort, snmpText } from './TcpdumpSnmp';
 import { isSyslogPort, syslogText } from './TcpdumpSyslog';
 import { isTftpPort, tftpText } from './TcpdumpTftp';
-import { NfsXidMap, isNfsPort, nfsTcpText } from './TcpdumpNfs';
+import { NfsXidMap, isNfsPort, nfsRpcReplyText, nfsTcpText, nfsUdpText, rpcDirection, type NfsContext } from './TcpdumpNfs';
+import { sunrpcCallText } from './TcpdumpSunrpc';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
 import { LENGTH_AFTER_TYPE, icmp6Text } from './TcpdumpIcmp6';
@@ -86,6 +87,7 @@ export interface AddressNames {
   service(port: number, protocol: 'tcp' | 'udp'): string;
   ether(mac: string): string;
   protocol?(number: number): string | null;
+  rpc?(number: number): string | null;
 }
 
 export interface CookedInterfaces {
@@ -377,10 +379,34 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'radius': return radiusText(payload, length, opt.verbose, name);
     case 'ptp': return ptpText(payload, length);
     case 'someip': return someipText(payload, length);
+    case 'rpc': return `UDP, length ${length}`;
     case 'pgm': return pgmText(payload, length, opt.verbose > 0, pgmContext(frame, false, state));
     case 'cnfp': return cnfpText(payload, (protocol) => (opt.numeric ? null : state.names?.protocol?.(protocol) ?? null));
     default: return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
   }
+}
+
+function nfsContext(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): NfsContext {
+  return {
+    verbose: opt.verbose, quiet: opt.quiet, undecodedHandles: opt.undecodedNfs,
+    ipVersion: frame.l3 === 'ipv6' ? 6 : 4, source: frame.srcIp ?? '', destination: frame.dstIp ?? '', xids: state.nfsXids,
+  };
+}
+
+function rpcForcedLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string | null {
+  if (opt.packetType !== 'rpc' || frame.l4 !== 'udp') return null;
+  const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20)) + UDP_HEADER_BYTES;
+  const length = frame.payloadLength ?? 0;
+  const bytes = Array.from(frame.raw.slice(start, start + length));
+  const direction = rpcDirection(bytes);
+  if (direction === null) return ' [|udp]';
+  const host = (address: string): string => state.host(address);
+  if (direction === 0) {
+    return sunrpcCallText(bytes, length, {
+      numeric: opt.numeric, source: frame.srcIp ?? '', destination: frame.dstIp ?? '', host, program: (number) => state.names?.rpc?.(number) ?? null,
+    });
+  }
+  return nfsRpcReplyText(bytes, length, nfsContext(frame, opt, state), opt.numeric, host);
 }
 
 function pgmContext(frame: CaptureFrame, native: boolean, state: TcpdumpRenderState): PgmContext {
@@ -547,10 +573,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       return `${base}${domainText(payload, length, { verbose: opt.verbose, overTcp: true, multicast: false })}`;
     }
     if (isNfsPort(frame.srcPort ?? 0, frame.dstPort ?? 0)) {
-      const nfs = nfsTcpText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, {
-        verbose: opt.verbose, quiet: opt.quiet, undecodedHandles: opt.undecodedNfs,
-        ipVersion: frame.l3 === 'ipv6' ? 6 : 4, source: frame.srcIp ?? '', destination: frame.dstIp ?? '', xids: state.nfsXids,
-      });
+      const nfs = nfsTcpText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, nfsContext(frame, opt, state));
       if (nfs !== null) return base + nfs;
     }
     return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address), (packet, packetLength) => innerEncapsulatedText(0x0800, packet, packetLength, opt, state, '')) ?? '');
@@ -562,6 +585,12 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
   }
   if (frame.l4 === 'udp') {
     const eitherPort = (accepts: (port: number) => boolean): boolean => [frame.srcPort, frame.dstPort].some((port) => port !== undefined && accepts(port));
+    if (!opt.quiet && isNfsPort(frame.srcPort ?? 0, frame.dstPort ?? 0)) {
+      const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20)) + UDP_HEADER_BYTES;
+      const length = frame.payloadLength ?? 0;
+      const nfs = nfsUdpText(frame.srcPort ?? 0, frame.dstPort ?? 0, Array.from(frame.raw.slice(start, start + length)), length, nfsContext(frame, opt, state));
+      if (nfs !== null) return nfs;
+    }
     if (!opt.quiet && (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT || frame.srcPort === MDNS_PORT || frame.dstPort === MDNS_PORT)) {
       const multicast = !(frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT);
       const length = frame.payloadLength ?? 0;
@@ -915,13 +944,15 @@ function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderSt
   const options = ipOptionsOf(frame, state);
   const cut = ipHeaderCut(frame, options, opt.verbose);
   const detail = suppressed ? '' : cut ?? trunc ?? l4Detail(frame, opt, state);
+  const rpc = suppressed || cut || trunc ? null : rpcForcedLine(frame, opt, state);
+  const body = rpc ?? `${src} > ${dst}: ${detail}`;
   if (opt.verbose > 0) {
     const offset = (frame.ipFragmentOffset ?? 0) * 8;
     const header = `${opt.linkLevel ? '' : 'IP '}(${tosToken(frame)}${(frame.ttl ?? 0) >= 1 ? `, ttl ${frame.ttl}` : ''}, id ${frame.ipId ?? 0}, offset ${offset}, flags [${ipFlagsToken(frame)}], `
       + `proto ${ipProtoName(frame)} (${frame.ipProtocol ?? 0}), length ${frame.ipTotalLength ?? frame.length}${options === null ? '' : `, options (${options.text})`}${ipChecksumSuffix(frame, opt)})`;
-    return suppressed ? `${header}\n    ` : `${header}\n    ${src} > ${dst}: ${detail}${encapsulatedLines(frame, opt, state)}`;
+    return suppressed ? `${header}\n    ` : `${header}\n    ${body}${encapsulatedLines(frame, opt, state)}`;
   }
-  return suppressed ? `${opt.linkLevel ? '' : 'IP '}` : `${opt.linkLevel ? '' : 'IP '}${src} > ${dst}: ${detail}`;
+  return suppressed ? `${opt.linkLevel ? '' : 'IP '}` : `${opt.linkLevel ? '' : 'IP '}${body}`;
 }
 
 function ip6FragmentLine(
@@ -1009,7 +1040,8 @@ function ip6Line(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
   const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? dccp?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? dccp?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const header = opt.verbose > 0 ? `${ip6VerboseHeader(frame)} ` : '';
-  return `${opt.linkLevel ? '' : 'IP6 '}${header}${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`;
+  const rpc = trunc ? null : rpcForcedLine(frame, opt, state);
+  return `${opt.linkLevel ? '' : 'IP6 '}${header}${rpc ?? `${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`}`;
 }
 
 function ip6VerboseHeader(frame: CaptureFrame): string {
