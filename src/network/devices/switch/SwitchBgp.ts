@@ -25,7 +25,8 @@ export class SwitchBgp {
   readonly engine: BGPEngine;
   private readonly tcp: BgpTcpAttachment;
   private retainRouteTargets = false;
-  private readonly localEvpnRoutes: EvpnLocalRoute[] = [];
+  private evpnLocal: () => readonly EvpnLocalRoute[] = () => [];
+  private evpnImports: () => readonly string[] = () => [];
 
   constructor(private readonly host: SwitchBgpHost) {
     this.engine = new BGPEngine(host.id);
@@ -40,8 +41,8 @@ export class SwitchBgp {
       tcpStack: () => this.host.getTcpStack(),
     });
     this.engine.setEvpnHost({
-      localRoutes: () => this.localEvpnRoutes,
-      importRouteTargets: () => [],
+      localRoutes: () => this.evpnLocal(),
+      importRouteTargets: () => this.evpnImports(),
       retainAllRouteTargets: () => this.retainRouteTargets,
       changed: () => undefined,
     });
@@ -78,5 +79,23 @@ export class SwitchBgp {
     return this.engine.evpnBgpSpeaker()?.receivedRoutes() ?? [];
   }
 
-  localEvpn(): readonly EvpnLocalRoute[] { return this.localEvpnRoutes; }
+  setEvpnSource(local: () => readonly EvpnLocalRoute[], imports: () => readonly string[]): void {
+    this.evpnLocal = local;
+    this.evpnImports = imports;
+  }
+
+  localEvpn(): readonly EvpnLocalRoute[] { return this.evpnLocal(); }
+
+  settle(): void {
+    let known = -1;
+    for (let round = 0; round < 3; round += 1) {
+      this.engine.converge();
+      this.engine.evpnBgpSpeaker()?.sync();
+      const now = this.evpnRoutes().length;
+      if (now === known) return;
+      known = now;
+    }
+  }
+
+  resyncEvpn(): void { this.engine.evpnBgpSpeaker()?.sync(); }
 }

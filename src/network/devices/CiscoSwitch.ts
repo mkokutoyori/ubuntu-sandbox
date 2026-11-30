@@ -50,6 +50,7 @@ import type { NeighborDTO } from './inspection/DeviceStateView';
 import type { IEventBus } from '@/events/EventBus';
 import type { TimerHandle } from '@/events/Scheduler';
 import { SwitchBgp } from './switch/SwitchBgp';
+import { EvpnFabric } from '../evpn/EvpnFabric';
 import { ErrdisableAgent } from '../errdisable/ErrdisableAgent';
 import { Logger } from '../core/Logger';
 import { getSecurityConfig } from './shells/cisco/CiscoSecurityCommands';
@@ -73,8 +74,26 @@ export class CiscoSwitch extends Switch {
         getTcpStack: () => this.getTcpStack(),
         l3AddressPorts: () => this.l3AddressPorts(),
       });
+      const bgp = this.switchBgp;
+      bgp.setEvpnSource(
+        () => this.evpnFabric.localRoutes({
+          asn: bgp.engine.asn, routerId: bgp.engine.getRouterId(), vtepAddress: this.evpnVtepAddress(),
+          learnedMacs: this.getMACTable().filter((entry) => entry.type === 'dynamic').map((entry) => ({ mac: String(entry.mac), vlan: entry.vlan })),
+        }),
+        () => this.evpnFabric.importRouteTargets(bgp.engine.asn),
+      );
+      this.getBus().subscribeWhere('switch.mac.learned', (payload) => payload.deviceId === this.id, () => { if (this.hasSwitchBgp()) bgp.resyncEvpn(); });
     }
     return this.switchBgp;
+  }
+
+  readonly evpnFabric = new EvpnFabric();
+
+  evpnVtepAddress(): string | null {
+    const source = this.evpnFabric.nveSource();
+    if (source === null) return null;
+    const entry = this.l3AddressPorts().find(([name]) => name.toLowerCase() === source.toLowerCase());
+    return entry?.[1].getIPAddress()?.toString() ?? null;
   }
 
   hasSwitchBgp(): boolean { return this.switchBgp !== null && this.switchBgp.engine.isEnabled(); }

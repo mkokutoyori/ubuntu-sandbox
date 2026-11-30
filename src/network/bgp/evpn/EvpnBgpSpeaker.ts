@@ -44,11 +44,12 @@ function advertisementKey(local: EvpnLocalRoute): string {
 export class EvpnBgpSpeaker {
   private readonly received = new Map<string, Map<string, EvpnRemoteRoute>>();
   private readonly advertised = new Map<string, Map<string, { key: string; route: BgpEvpnRoute }>>();
+  private readonly heardFrom = new Set<string>();
 
   constructor(private readonly host: EvpnBgpHost) {}
 
   peerUp(peerIp: string): void {
-    this.received.set(peerIp, new Map());
+    if (!this.received.has(peerIp)) this.received.set(peerIp, new Map());
     this.advertised.set(peerIp, new Map());
     this.sync();
   }
@@ -57,6 +58,7 @@ export class EvpnBgpSpeaker {
     const had = this.received.get(peerIp)?.size ?? 0;
     this.received.delete(peerIp);
     this.advertised.delete(peerIp);
+    this.heardFrom.delete(peerIp);
     if (had > 0) this.host.changed();
   }
 
@@ -69,8 +71,13 @@ export class EvpnBgpSpeaker {
   }
 
   onUpdate(peer: EvpnPeer, update: BgpUpdateMessage): void {
-    const table = this.received.get(peer.ip);
-    if (table === undefined) return;
+    let table = this.received.get(peer.ip);
+    if (table === undefined) { table = new Map(); this.received.set(peer.ip, table); }
+    if (!this.heardFrom.has(peer.ip)) {
+      this.heardFrom.add(peer.ip);
+      this.advertised.set(peer.ip, new Map());
+      this.sync();
+    }
     let changed = false;
     for (const withdrawn of update.evpnUnreach?.routes ?? []) {
       if (table.delete(evpnRouteKey(withdrawn))) changed = true;
@@ -95,8 +102,8 @@ export class EvpnBgpSpeaker {
   sync(): void {
     const locals = this.host.localRoutes();
     for (const peer of this.host.peers()) {
-      const sent = this.advertised.get(peer.ip);
-      if (sent === undefined) continue;
+      let sent = this.advertised.get(peer.ip);
+      if (sent === undefined) { sent = new Map(); this.advertised.set(peer.ip, sent); }
       const ibgp = peer.remoteAsn === this.host.localAsn();
       const desired = new Map(locals.map((local) => [advertisementKey(local), local]));
       const withdrawn: BgpEvpnRoute[] = [];
