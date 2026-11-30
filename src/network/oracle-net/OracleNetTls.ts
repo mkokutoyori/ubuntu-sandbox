@@ -18,8 +18,20 @@ export interface WalletCredential {
   readonly privateKey: PkiPrivateKey;
 }
 
-export function secureOracleNetSocket(socket: TcpSocket, wallet: WalletCredential): OracleNetSocket {
-  const session = new TlsServerSession({ serverCert: wallet.certificate, serverPrivateKey: wallet.privateKey });
+export interface ClientAuthentication {
+  readonly trustAnchors: readonly X509Certificate[];
+}
+
+export function secureOracleNetSocket(
+  socket: TcpSocket, wallet: WalletCredential, clientAuthentication?: ClientAuthentication,
+): OracleNetSocket {
+  const session = new TlsServerSession({
+    serverCert: wallet.certificate, serverPrivateKey: wallet.privateKey,
+    ...(clientAuthentication === undefined ? {} : {
+      requestClientCert: true, clientCertPolicy: 'strict' as const,
+      verifier: new CertificateVerifier({ trustAnchors: clientAuthentication.trustAnchors }),
+    }),
+  });
   const stream = tlsServerStream(socket, session);
   return {
     remoteIp: stream.remoteIp,
@@ -32,7 +44,7 @@ export function secureOracleNetSocket(socket: TcpSocket, wallet: WalletCredentia
 }
 
 export function secureOracleNetTransport(
-  stack: TcpStack, trustAnchors: readonly X509Certificate[], serverName: string,
+  stack: TcpStack, trustAnchors: readonly X509Certificate[], serverName: string, identity?: WalletCredential,
 ): OracleNetTransport {
   return {
     connect: (ip: IPAddress, port: number): OracleNetTransportSocket | null => {
@@ -40,12 +52,13 @@ export function secureOracleNetTransport(
       if (!socket || socket.state !== 'established') { socket?.close(); return null; }
       const tls = new TlsClientSession({
         verifier: new CertificateVerifier({ trustAnchors }), serverName, verifyHostname: false,
+        ...(identity === undefined ? {} : { clientCert: identity.certificate, clientPrivateKey: identity.privateKey }),
       });
       const trailing: TlsRecord[] = [];
       runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });
       if (tls.result !== 'success') { socket.close(); return null; }
       const channel = new TlsClientChannel(socket, tls);
-      if (trailing.length > 0) channel.receiveRecords(trailing);
+      if (trailing.length > 0) { try { channel.receiveRecords(trailing); } catch { socket.close(); return null; } }
       const handlers = new Set<(data: unknown) => void>();
       channel.onPushBytes((bytes) => { for (const handler of [...handlers]) handler(bytes); });
       return {

@@ -221,10 +221,13 @@ export class LinuxServer extends LinuxMachine {
     const wallet = parseWallet(this.executor.vfs.readFile(`${endpoint.walletDirectory}/${AUTO_LOGIN_FILE}`));
     const credential = wallet?.userCertificates[0];
     if (credential === undefined) return;
+    const sqlnet = this.executor.vfs.readFile(`${ORACLE_CONFIG.HOME}/network/admin/sqlnet.ora`) ?? '';
+    const clientAuthentication = /SSL_CLIENT_AUTHENTICATION\s*=\s*TRUE/i.test(sqlnet)
+      ? { trustAnchors: wallet?.trustedCertificates ?? [] } : undefined;
     for (const address of ['0.0.0.0', '::']) {
       stack.listen(endpoint.port, {
         onAccept: (socket) => {
-          const secured = secureOracleNetSocket(socket, { certificate: credential.certificate, privateKey: credential.privateKey });
+          const secured = secureOracleNetSocket(socket, { certificate: credential.certificate, privateKey: credential.privateKey }, clientAuthentication);
           if (!serveOracleNetConnection(this.id, secured)) secured.close();
         },
         identity: { pid: 2001, processName: 'tnslsnr' },

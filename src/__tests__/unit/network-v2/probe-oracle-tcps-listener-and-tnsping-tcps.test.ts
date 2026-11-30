@@ -9,11 +9,17 @@
  * and adds it as trusted, the real procedure). A client with no wallet gets ORA-28759, one that does not trust the certificate gets
  * ORA-29024, and the plain TCP form against the TCPS port is refused: a listener serves each protocol on its own port.
  *
- * Measured before the change: 4 of 6 cases fall (no orapki, no TCPS endpoint, no tcps:// form); the witness (the plain 1521 listener
- * still answers tnsping) and the refusal of the plain form on the TCPS port (nothing listens there on the base) pass either way.
+ * Measured before the change: 8 of 10 cases fall (no orapki, no TCPS endpoint, no tcps:// form); the witness (the plain 1521 listener
+ * still answers tnsping) and the refusal of the plain form on the TCPS port (nothing listens there on the base) pass either way; of the three mutual-TLS cases the two refusals pass either way (nothing
+ * is served), only the accepted client is discriminated.
  *
- * Not built, in TODO.md: SSL_CLIENT_AUTHENTICATION (mutual TLS), the orapki banner and error texts, CA-signed wallet certificates
- * (`-cert_req`, `-sign_cert`), password-protected wallets for the listener (only auto-login wallets are read), and sqlplus over tcps://.
+ * `SSL_CLIENT_AUTHENTICATION = TRUE` in the server's sqlnet.ora makes the endpoint request a client certificate and verify it against the
+ * trusted certificates of the server wallet; the client presents the user certificate of its own wallet. Absent, no client certificate is
+ * requested: the older Oracle references list TRUE as the default and the current ones do not state one, so the default is a choice.
+ * sqlplus reaches the endpoint through the same resolver as tnsping.
+ *
+ * Not built, in TODO.md: the orapki banner and error texts, CA-signed wallet certificates (`-cert_req`, `-sign_cert`), password-protected
+ * wallets for the listener (only auto-login wallets are read).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -65,6 +71,23 @@ async function lab(options: { serverWallet?: boolean; clientTrusts?: boolean; cl
   return { server, client };
 }
 
+async function mutualLab(clientHoldsCertificate: boolean, serverTrustsClient: boolean) {
+  const { server, client } = await lab();
+  const home = '/u01/app/oracle/product/19c/dbhome_1';
+  if (clientHoldsCertificate) {
+    await client.executeCommand(`orapki wallet add -wallet ${CLIENT_WALLET} -dn "CN=client.corp.local" -keysize 2048 -self_signed -validity 365 -pwd ClientPasswd123`);
+    if (serverTrustsClient) {
+      await client.executeCommand(`orapki wallet export -wallet ${CLIENT_WALLET} -dn "CN=client.corp.local" -cert /tmp/client.crt`);
+      const certificate = await client.executeCommand('cat /tmp/client.crt');
+      await server.executeCommand(`printf '%s\\n' '${certificate.replace(/'/g, '')}' > /tmp/client.crt`);
+      await server.executeCommand(`orapki wallet add -wallet ${WALLET} -trusted_cert -cert /tmp/client.crt -pwd WalletPasswd123`);
+    }
+  }
+  await server.executeCommand(`printf 'SSL_CLIENT_AUTHENTICATION = TRUE\\n' >> ${home}/network/admin/sqlnet.ora`);
+  await server.executeCommand('lsnrctl reload');
+  return client;
+}
+
 describe('Oracle TCPS', () => {
   it('witness: the plain TCP listener answers tnsping', async () => {
     const { client } = await lab();
@@ -81,6 +104,12 @@ describe('Oracle TCPS', () => {
     expect(await client.executeCommand('tnsping tcps://10.10.10.10:2484/ORCL')).toContain('OK');
   });
 
+  it('sqlplus runs a query over the TCPS endpoint', async () => {
+    const { client } = await lab();
+    const out = await client.executeCommand('echo "SELECT 1 FROM DUAL;" | sqlplus -S system/oracle@tcps://10.10.10.10:2484/ORCL');
+    expect(out).toMatch(/^\s*1\s*$/m);
+  });
+
   it('the plain TCP form against the TCPS port is refused', async () => {
     const { client } = await lab();
     const out = await client.executeCommand('tnsping 10.10.10.10:2484/ORCL');
@@ -95,5 +124,20 @@ describe('Oracle TCPS', () => {
   it('a client with no wallet configured gets ORA-28759', async () => {
     const { client } = await lab({ clientWallet: false });
     expect(await client.executeCommand('tnsping tcps://10.10.10.10:2484/ORCL')).toContain('ORA-28759');
+  });
+
+  it('SSL_CLIENT_AUTHENTICATION = TRUE: a client whose wallet holds a certificate the server trusts is accepted', async () => {
+    const client = await mutualLab(true, true);
+    expect(await client.executeCommand('tnsping tcps://10.10.10.10:2484/ORCL')).toContain('OK');
+  });
+
+  it('SSL_CLIENT_AUTHENTICATION = TRUE: a client with no certificate is refused', async () => {
+    const client = await mutualLab(false, false);
+    expect(await client.executeCommand('tnsping tcps://10.10.10.10:2484/ORCL')).not.toContain('OK');
+  });
+
+  it('SSL_CLIENT_AUTHENTICATION = TRUE: a client certificate the server does not trust is refused', async () => {
+    const client = await mutualLab(true, false);
+    expect(await client.executeCommand('tnsping tcps://10.10.10.10:2484/ORCL')).not.toContain('OK');
   });
 });

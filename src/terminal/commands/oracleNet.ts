@@ -343,7 +343,9 @@ function secureTransportOf(localDevice: HostCapableDevice, host: string): Oracle
     : /DIRECTORY\s*=\s*([^)\s]+)/i.exec(sqlnet)?.[1] ?? null;
   const wallet = directory === null ? null : parseWallet(localDevice.readFileForEditor?.(`${directory}/${AUTO_LOGIN_FILE}`) ?? null);
   if (stack === undefined || wallet === null) return null;
-  return secureOracleNetTransport(stack, wallet.trustedCertificates, host);
+  const user = wallet.userCertificates[0];
+  return secureOracleNetTransport(stack, wallet.trustedCertificates, host,
+    user === undefined ? undefined : { certificate: user.certificate, privateKey: user.privateKey });
 }
 
 function oracleNetTransportOf(localDevice: HostCapableDevice): OracleNetTransport | null {
