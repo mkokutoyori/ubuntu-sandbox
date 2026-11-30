@@ -53,9 +53,14 @@ export const RMAN_ERRORS = {
   RMAN_03002_COMPILATION: 'RMAN-03002: failure during compilation of command',
   RMAN_03002_FAILURE_AT: 'RMAN-03002: failure of %s command at %s',
   RMAN_03002_RESTORE_FAILURE: 'RMAN-03002: failure of restore command',
-  RMAN_03002_SCRIPT_EXISTS: 'RMAN-03002: script %s already exists',
-  RMAN_03002_SCRIPT_NOT_FOUND: 'RMAN-03002: script %s not found',
-  RMAN_03002_NO_STORED_SCRIPTS: 'RMAN-03002: stored scripts are not available in this session',
+  RMAN_06002: 'RMAN-06002: command not allowed when not connected to a recovery catalog',
+  RMAN_06004_CATALOG_ERROR: 'RMAN-06004: Oracle error from recovery catalog database: %s',
+  RMAN_20401: 'RMAN-20401: script already exists',
+  RMAN_20400: 'RMAN-20400: stored script not found',
+  RMAN_03009_CREATE_SCRIPT: 'RMAN-03009: failure of create script command on default channel at %s',
+  RMAN_06083_SCRIPT: 'RMAN-06083: error when loading stored script %s',
+  RMAN_06709: 'RMAN-06709: \n        No scripts in recovery catalog',
+  RMAN_06710_SCRIPT_NOT_FOUND: 'RMAN-06710: script %s not found in catalog',
   RMAN_04004: 'RMAN-04004: error from recovery catalog database: %s',
   RMAN_04004_RELAY: 'RMAN-04004: %s',
   RMAN_04005: 'RMAN-04005: error from target database: %s',
@@ -107,6 +112,10 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
 
 export function rmanMessage(template: string, ...values: readonly (string | number)[]): string {
   return oracleError(template, ...values);
+}
+
+export function rmanBareMessage(template: string, ...values: readonly (string | number)[]): string {
+  return rmanMessage(template, ...values).replace(/^RMAN-\d+: /, '');
 }
 
 export function rmanErrorCode(message: string): number {
