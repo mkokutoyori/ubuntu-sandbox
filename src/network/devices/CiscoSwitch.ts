@@ -13,6 +13,7 @@
 
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { DeviceType, EthernetFrame, ETHERTYPE_IPV4, IPv4Packet, IPAddress } from '../core/types';
+import { ServicePolicyPolicer } from '../qos/ServicePolicyPolicer';
 import { selectBundleMember, DEFAULT_LOAD_BALANCE, type LoadBalanceMethod } from '@/network/lacp/loadBalance';
 import { AgentRegistry } from './AgentRegistry';
 import { cdpToNeighborDTO, lldpToNeighborDTO } from './inspection/neighborConverters';
@@ -284,6 +285,24 @@ export class CiscoSwitch extends Switch {
 
   _getBpduGuardErrDisabledPorts(): Set<string> {
     return new Set(this.bpduGuardErrDisabled.keys());
+  }
+
+  private readonly servicePolicyPolicer = new ServicePolicyPolicer({
+    policyMap: (name) => getSecurityConfig(this).policyMaps.get(name),
+    classMap: (name) => getSecurityConfig(this).classMaps.get(name),
+    accessListPermits: (reference, packet) => {
+      const ip = packet as IPv4Packet | null;
+      return ip !== null && ip.type === 'ipv4' && this.getVaclEngine().evaluateACLByName(reference, ip) === 'permit';
+    },
+  });
+
+  getServicePolicyPolicer(): ServicePolicyPolicer { return this.servicePolicyPolicer; }
+
+  protected override servicePolicyAllows(portName: string, frame: EthernetFrame, bytes: number): boolean {
+    const policy = this.getPort(portName)?.getInputServicePolicy() ?? null;
+    if (policy === null) return true;
+    const ip = frame.etherType === ETHERTYPE_IPV4 ? (frame.payload as IPv4Packet | undefined) ?? null : null;
+    return this.servicePolicyPolicer.police(portName, policy, ip, bytes);
   }
 
   override isPortErrDisabled(portName: string): boolean {

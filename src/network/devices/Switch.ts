@@ -453,6 +453,10 @@ export abstract class Switch extends Equipment {
         `${this.name}: qos car dropped a frame on ${portName}`);
       return false;
     }
+    return this.servicePolicyAllows(portName, frame, bytes);
+  }
+
+  protected servicePolicyAllows(_portName: string, _frame: EthernetFrame, _bytes: number): boolean {
     return true;
   }
 
