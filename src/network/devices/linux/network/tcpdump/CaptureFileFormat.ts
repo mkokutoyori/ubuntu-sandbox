@@ -13,6 +13,7 @@ import { IPNET_HEADER_BYTES, ipnetEtherType, ipnetParse } from './TcpdumpIpnet';
 import { ENC_HEADER_BYTES, encEtherType, encParse } from './TcpdumpEnc';
 import { pflogEtherType, pflogParse } from './TcpdumpPflog';
 import { AP1394_HEADER_BYTES, ap1394Parse } from './TcpdumpAp1394';
+import type { UsbFormat } from './TcpdumpUsb';
 import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
 import { ARISTA_ETHERTYPE, aristaParse, aristaRemovedBytes } from './TcpdumpArista';
 import { CHDLC_HEADER_BYTES, chdlcEtherType, chdlcParse } from './TcpdumpChdlc';
@@ -276,6 +277,20 @@ function chdlcFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   return frame;
 }
 
+function usbFrame(record: PcapRecord, instant: Instant, linkType: string, format: UsbFormat): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.usb = { format, bytes: Array.from(record.data) };
+  return frame;
+}
+
+function bluetoothFrame(record: PcapRecord, instant: Instant): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = 'BLUETOOTH_HCI_H4_WITH_PHDR';
+  frame.bluetooth = { bytes: Array.from(record.data), originalLength: record.originalLength };
+  return frame;
+}
+
 function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = 'VSOCK';
@@ -440,6 +455,9 @@ function frameOf(
   if (linkType === 'ENC') return stamped(encFrame(record, instant), instant);
   if (linkType === 'IPNET') return stamped(ipnetFrame(record, instant), instant);
   if (linkType === 'SYMANTEC_FIREWALL') return stamped(symantecFrame(record, instant), instant);
+  if (linkType === 'BLUETOOTH_HCI_H4_WITH_PHDR') return stamped(bluetoothFrame(record, instant), instant);
+  if (linkType === 'USB_LINUX') return stamped(usbFrame(record, instant, linkType, 'usb_linux_48_byte'), instant);
+  if (linkType === 'USB_LINUX_MMAPPED') return stamped(usbFrame(record, instant, linkType, 'usb_linux_64_byte'), instant);
   if (linkType === 'VSOCK') return stamped(vsockFrame(record, instant), instant);
   if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);
   if (linkType === 'SLIP_BSDOS') return stamped(slipFrame(record, instant, true), instant);
