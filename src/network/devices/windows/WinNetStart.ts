@@ -7,6 +7,7 @@
  *   - net stop <service>   — stop a service (by name or display name)
  */
 
+import { systemError } from './WinNetMessages';
 import type { WindowsServiceManager } from './WindowsServiceManager';
 
 export interface NetStartContext {
@@ -26,7 +27,7 @@ export function cmdNetStart(ctx: NetStartContext, args: string[]): string {
   const err = ctx.serviceManager.startService(svc.name, ctx.isAdmin);
   if (err) {
     if (err.includes('Access is denied')) {
-      return `System error 5 has occurred.\n\nAccess is denied.`;
+      return systemError(5);
     }
     if (err.includes('already running')) {
       return `The requested service has already been started.\n\nMore help is available by typing NET HELPMSG 2182.`;
@@ -52,7 +53,7 @@ export function cmdNetStop(ctx: NetStartContext, args: string[]): string {
   const err = ctx.serviceManager.stopService(svc.name, ctx.isAdmin);
   if (err) {
     if (err.includes('Access is denied')) {
-      return `System error 5 has occurred.\n\nAccess is denied.`;
+      return systemError(5);
     }
     if (err.includes('not been started')) {
       return `The ${svc.displayName} service is not started.\n\nMore help is available by typing NET HELPMSG 3521.`;

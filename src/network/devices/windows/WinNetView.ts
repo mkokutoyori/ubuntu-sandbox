@@ -1,4 +1,5 @@
 import type { WinCommandContext } from './WinCommandExecutor';
+import { systemError } from './WinNetMessages';
 import { requireWindowsService } from './WinFeatureGate';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -8,9 +9,9 @@ const SYNTAX = `The syntax of this command is:\n\nNET VIEW\n[\\\\computername [/
  * No browser service here — and none on a modern Windows either, where
  * this is the answer an operator actually gets.
  */
-const NO_BROWSER = 'System error 6118 has occurred.\n\nThe list of servers for this workgroup is not currently available.';
+const NO_BROWSER = systemError(6118);
 
-const ERROR_53 = 'System error 53 has occurred.\n\nThe network path was not found.';
+const ERROR_53 = systemError(53);
 
 export async function cmdNetView(ctx: WinCommandContext, args: string[]): Promise<string> {
   const gate = requireWindowsService(ctx, 'LanmanWorkstation');

@@ -185,7 +185,7 @@ import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracer
 import { cmdRoute } from './windows/WinRoute';
 import { cmdWevtutil } from './windows/WinWevtutil';
 import { cmdWhoami } from './windows/WinWhoami';
-import { cmdNetHelpmsg } from './windows/WinNetMessages';
+import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
 import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
 import { renderTaskDefinition } from './windows/ScheduledTaskDefinition';
 import type { DirectoryAuditPort } from './windows/DirectoryAuditPort';
@@ -2837,7 +2837,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   /** `net session` — inbound SMB sessions from other computers connected to shares on THIS device. */
   private cmdNetSession(args: string[]): string {
-    if (!this.userMgr.isCurrentUserAdmin()) return 'System error 5 has occurred.\n\nAccess is denied.';
+    if (!this.userMgr.isCurrentUserAdmin()) return systemError(5);
     if (args.some(a => a.toLowerCase() === '/delete')) {
       const target = args.find(a => a.startsWith('\\\\'));
       const before = this.smbSessions.list();

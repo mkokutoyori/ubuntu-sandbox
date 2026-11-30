@@ -23,6 +23,10 @@ export function netMessageText(code: number): string | undefined {
   return NET_MESSAGES.get(code);
 }
 
+export function systemError(code: number): string {
+  return `System error ${code} has occurred.\n\n${NET_MESSAGES.get(code) ?? ''}`;
+}
+
 export function netErrorWithHelp(code: number): string {
   return `${NET_MESSAGES.get(code) ?? ''}\n\nMore help is available by typing NET HELPMSG ${code}.`;
 }
