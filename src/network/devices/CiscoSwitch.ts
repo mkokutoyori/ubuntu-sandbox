@@ -56,12 +56,17 @@ import { EvpnFabric } from '../evpn/EvpnFabric';
 import { VxlanAgent } from '../vxlan/VxlanAgent';
 import { ErrdisableAgent } from '../errdisable/ErrdisableAgent';
 import { Logger } from '../core/Logger';
+import { simulationNowMs } from '../core/SystemClock';
 import { getSecurityConfig } from './shells/cisco/CiscoSecurityCommands';
 import type { RouterSftpSource } from '../protocols/ssh/sftp/RouterSftpFileSystem';
 import { ciscoSftpSource } from './shells/cisco/CiscoSftpSource';
 import type { SshServerConfig } from '../protocols/ssh/server/ISshServerContext';
 import { RouterDebugService } from './router/diag/RouterDebugService';
 import { ArchiveService } from './router/archive/ArchiveService';
+
+const EVPN_DUPLICATE_MAX_MOVES = 5;
+const EVPN_DUPLICATE_WINDOW_MS = 180_000;
+const EVPN_DUPLICATE_RECOVERY_MS = 1_800_000;
 
 export class CiscoSwitch extends Switch {
   private readonly agents = new AgentRegistry();
@@ -102,8 +107,43 @@ export class CiscoSwitch extends Switch {
   private readonly macSequences = new Map<string, number>();
   private readonly supersededAt = new Map<string, number>();
 
+  private readonly macMoves = new Map<string, { count: number; windowStart: number; duplicateSince?: number }>();
+
+  private recordMacMove(vni: number, mac: string): void {
+    const key = `${vni}|${mac}`;
+    const now = simulationNowMs();
+    const held = this.macMoves.get(key);
+    const fresh = held === undefined || now - held.windowStart > EVPN_DUPLICATE_WINDOW_MS;
+    const entry = fresh ? { count: 0, windowStart: now } : held;
+    entry.count += 1;
+    if (entry.count >= EVPN_DUPLICATE_MAX_MOVES && entry.duplicateSince === undefined) {
+      entry.duplicateSince = now;
+      this.getBus().publish({ topic: 'evpn.mac.duplicate', payload: { deviceId: this.id, hostname: this.getHostname(), vni, mac, moves: entry.count } });
+      Logger.warn(this.id, 'evpn:duplicate-mac', `${this.name}: VNI ${vni} MAC ${mac} detected as duplicate after ${entry.count} moves in ${EVPN_DUPLICATE_WINDOW_MS / 1000}s`);
+    }
+    this.macMoves.set(key, entry);
+  }
+
+  private readonly remoteSequences = new Map<string, number>();
+
+  private noteRemoteSequence(vni: number, mac: string, sequence: number): void {
+    const key = `${vni}|${mac}`;
+    const seen = this.remoteSequences.get(key);
+    this.remoteSequences.set(key, sequence);
+    if (seen !== undefined && sequence > seen) this.recordMacMove(vni, mac);
+  }
+
+  isDuplicateMac(vni: number, mac: string): boolean {
+    const key = `${vni}|${mac}`;
+    const entry = this.macMoves.get(key);
+    if (entry?.duplicateSince === undefined) return false;
+    if (simulationNowMs() - entry.duplicateSince > EVPN_DUPLICATE_RECOVERY_MS) { this.macMoves.delete(key); return false; }
+    return true;
+  }
+
   private macSequenceFor(vni: number, mac: string, refreshedAt: number): number | null {
     const key = `${vni}|${mac}`;
+    if (this.isDuplicateMac(vni, mac)) return null;
     const bgp = this.switchBgp;
     const remote = bgp === null ? [] : bgp.evpnRoutes().filter((candidate) => candidate.imported
       && candidate.route.routeType === 2 && candidate.route.ip === undefined && candidate.route.mac === mac && candidate.route.labels[0] === vni);
@@ -115,8 +155,9 @@ export class CiscoSwitch extends Switch {
       this.supersededAt.delete(key);
     }
     if (heard === undefined) { this.macSequences.set(key, own ?? 0); return own ?? 0; }
-    if (own === undefined) { this.macSequences.set(key, heard + 1); return heard + 1; }
+    if (own === undefined) { this.recordMacMove(vni, mac); this.macSequences.set(key, heard + 1); return heard + 1; }
     if (heard > own) {
+      this.recordMacMove(vni, mac);
       this.macSequences.delete(key);
       this.supersededAt.set(key, refreshedAt);
       return null;
@@ -170,15 +211,18 @@ export class CiscoSwitch extends Switch {
       for (const route of isServed ? inVni : []) {
         if (route.route.routeType === 2 && route.route.ip !== undefined) this.remoteHosts.set(`${binding.vni}|${route.route.ip}`, route.route.mac);
       }
-      agent.setControlPlaneMacs(binding.vni, isServed
+      const controlPlane = isServed
         ? [...inVni.filter((route) => route.route.routeType === 2 && route.route.ip === undefined)
           .reduce((best, route) => {
             const mac = (route.route as { mac: string }).mac;
+            if (this.isDuplicateMac(binding.vni, mac)) return best;
             const held = best.get(mac);
             if (held === undefined || (route.macMobilitySequence ?? 0) > held.sequence) best.set(mac, { mac, remoteVtepIp: route.nextHop, sequence: route.macMobilitySequence ?? 0 });
             return best;
           }, new Map<string, { mac: string; remoteVtepIp: string; sequence: number }>()).values()]
-        : []);
+        : [];
+      for (const entry of controlPlane) this.noteRemoteSequence(binding.vni, entry.mac, entry.sequence);
+      agent.setControlPlaneMacs(binding.vni, controlPlane);
     }
   }
 
