@@ -6,6 +6,7 @@
 import type { DbId } from '../values/DbId';
 import type { Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
+import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 
 export interface DatafileInfo {
   readonly fileNo:     number;
@@ -116,6 +117,7 @@ export interface IRmanOracleContext {
   runSqlStatement?(statement: string): SqlStatementOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
   recordBackupPieceDeleted?(handle: string): void;
+  recordAudit?(record: RmanAuditRecord): void;
   recordArchivedLogDeleted?(path: string): void;
   recordArchivedLogExpired?(path: string): void;
   recordBlockCorruption?(fileNo: number, blocks: number, type: BlockCorruptionType): void;

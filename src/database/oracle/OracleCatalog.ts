@@ -164,6 +164,11 @@ export interface UnifiedAuditEntry extends AuditEntryCore {
   dpTextParameters?: string | null;
   dpBooleanParameters?: string | null;
   directPathColumns?: number | null;
+  rmanSessionRecid?: number | null;
+  rmanSessionStamp?: number | null;
+  rmanOperation?: string | null;
+  rmanObjectType?: string | null;
+  rmanDeviceType?: string | null;
   /** Policies that fired for this statement, comma-separated as Oracle does. */
   policies: string;
 }
@@ -782,6 +787,27 @@ export class OracleCatalog extends BaseCatalog {
       sessionId: 0, username, actionName: action, returncode: 0, osUsername: 'oracle', userhost: 'localhost', terminal: 'pts/0',
       timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: null, statementType: action,
       auditType: component, policies: hits.join(', '), ...details,
+    });
+  }
+
+  private readonly rmanSessions = new Map<string, { recid: number; stamp: number }>();
+
+  recordRmanAudit(
+    sessionKey: string, user: string,
+    rman: { operation: string; objectType: string | null; deviceType: string },
+    returncode: number, commandText: string,
+  ): void {
+    let session = this.rmanSessions.get(sessionKey);
+    if (!session) {
+      session = { recid: this.rmanSessions.size + 1, stamp: Math.floor(hostNowDate().getTime() / 1000) };
+      this.rmanSessions.set(sessionKey, session);
+    }
+    this.recordUnifiedAudit({
+      sessionId: 0, username: user.toUpperCase(), actionName: rman.operation, returncode, osUsername: 'oracle', userhost: 'localhost',
+      terminal: 'pts/0', timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: commandText,
+      statementType: rman.operation, auditType: 'RMAN_AUDIT', policies: '',
+      rmanSessionRecid: session.recid, rmanSessionStamp: session.stamp, rmanOperation: rman.operation,
+      rmanObjectType: rman.objectType, rmanDeviceType: rman.deviceType,
     });
   }
 

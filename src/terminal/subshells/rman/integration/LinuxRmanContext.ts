@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
@@ -425,6 +426,14 @@ export class LinuxRmanContext implements IRmanOracleContext {
         status:      'COMPLETED',
       },
     });
+  }
+
+  recordAudit(record: RmanAuditRecord): void {
+    this._oracle?.catalog.recordRmanAudit(
+      record.sessionKey, record.user,
+      { operation: record.operation, objectType: record.objectType, deviceType: record.deviceType },
+      record.returncode, record.commandText,
+    );
   }
 
   recordBackupPieceDeleted(handle: string): void {
