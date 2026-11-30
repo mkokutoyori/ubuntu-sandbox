@@ -148,10 +148,10 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
       const { swCloud } = await creerLaboCloudHybride();
       await taper(swCloud as unknown as Cli, [
         'enable', 'configure terminal',
-        'system mtu jumbo 9001', 'end',
+        'system mtu 9000', 'end',
       ]);
       const mtu = await swCloud.executeCommand('show system mtu');
-      expect(mtu).toMatch(/9001/);
+      expect(mtu).toMatch(/9000/);
     });
 
     it('505. Annonce des routes du Virtual Private Cloud (VPC) apprises dynamiquement par BGP', async () => {

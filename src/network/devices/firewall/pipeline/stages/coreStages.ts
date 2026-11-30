@@ -968,6 +968,7 @@ function routeLookupStage(services: FirewallServices): PipelineStage {
       const resolved = vdom(services, context).routes.resolveNextHop(
         packet.destinationIP.toString(), services.interfaces.vrfOf(context.ingressPort));
       if (!resolved) return deny(context, 'route-lookup', 'no-route');
+      if (resolved.route.blackhole) return deny(context, 'route-lookup', 'blackhole-route');
 
       context.egressPort = resolved.iface;
       return proceed(context, 'route-lookup', resolved.iface);

@@ -354,6 +354,7 @@ function reachedBy(route: FirewallRoute, now: number): string {
   const metric = `[${route.distance}/${route.metric ?? 0}]`;
   const age = route.protocol === undefined || route.installedAt === undefined
     ? '' : `, ${uptimeClock((now - route.installedAt) / 1000)}`;
+  if (route.blackhole) return `${metric} is a summary, Null`;
   const onLink = route.nextHop === undefined
     || route.nextHop.length === 0
     || route.nextHop === route.network;

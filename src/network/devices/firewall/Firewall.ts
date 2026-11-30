@@ -1609,7 +1609,13 @@ export class Firewall extends Equipment {
     routes.removeStaticById(route.id);
     routes.removeStaticsBySource(route.id);
     const withdrawn = this.trackStaticRouteBfd(route);
-    if (!route.enabled || route.blackhole || withdrawn) return;
+    if (!route.enabled || withdrawn) return;
+    if (route.blackhole) {
+      routes.addStatic(route.destination, route.mask, undefined, {
+        distance: route.distance, priority: route.priority, id: route.id, vrf: route.vrf, blackhole: true,
+      });
+      return;
+    }
 
     if (this.sdwan.getTable().membersOfZone(route.iface).length > 0) {
       this.sdwanRoutes.set(route.id, route);

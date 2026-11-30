@@ -34,6 +34,7 @@ export type VerdictReason =
   | 'zone-mismatch'
   | 'interface-down'
   | 'ttl-expired'
+  | 'blackhole-route'
   | 'mtu-exceeded-df'
   | 'dos-anomaly'
   | 'reverse-path-failed'
