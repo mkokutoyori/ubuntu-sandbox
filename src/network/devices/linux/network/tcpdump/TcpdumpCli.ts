@@ -176,7 +176,7 @@ const PACKET_TYPES = new Set([
   'zmtp1', 'vxlan', 'pgm', 'pgm_zmtp1', 'lmp', 'resp', 'ptp', 'someip', 'domain',
 ]);
 
-const IMPLEMENTED_PACKET_TYPES = new Set(['vxlan', 'snmp', 'tftp', 'radius', 'domain', 'cnfp', 'ptp', 'pgm', 'someip', 'rpc', 'carp']);
+const IMPLEMENTED_PACKET_TYPES = new Set(['vxlan', 'snmp', 'tftp', 'radius', 'domain', 'cnfp', 'ptp', 'pgm', 'someip', 'rpc', 'carp', 'aodv']);
 
 const TIME_STAMP_TYPES = new Set([
   'host', 'host_lowprec', 'host_hiprec', 'adapter', 'adapter_unsynced', 'host_hiprec_unsynced',

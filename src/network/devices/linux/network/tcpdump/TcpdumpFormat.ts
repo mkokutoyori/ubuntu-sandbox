@@ -73,6 +73,7 @@ import { EGP_PROTOCOL, egpText } from './TcpdumpEgp';
 import { SCTP_PROTOCOL, sctpText } from './TcpdumpSctp';
 import { m3uaText } from './TcpdumpM3ua';
 import { LWRES_PORT, lwresText } from './TcpdumpLwres';
+import { AODV_PORT, aodvText } from './TcpdumpAodv';
 import { ZEPHYR_CLIENT_PORT, ZEPHYR_SERVER_PORT, zephyrText } from './TcpdumpZephyr';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
@@ -388,6 +389,7 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'someip': return someipText(payload, length);
     case 'rpc': return `UDP, length ${length}`;
     case 'carp': return '';
+    case 'aodv': return aodvText(payload, datagramDataLength(frame), frame.l3 === 'ipv6', name);
     case 'pgm': return pgmText(payload, length, opt.verbose > 0, pgmContext(frame, false, state));
     case 'cnfp': return cnfpText(payload, (protocol) => (opt.numeric ? null : state.names?.protocol?.(protocol) ?? null));
     default: return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
@@ -658,6 +660,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && (frame.srcPort === RIP_PORT || frame.dstPort === RIP_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${ripText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort((port) => port === AODV_PORT)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${aodvText(frame.appPayload, datagramDataLength(frame), frame.l3 === 'ipv6', (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isIsakmpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
