@@ -3627,6 +3627,9 @@ export abstract class Switch extends Equipment {
   private systemMtuBytes = 1500;
   private giantsDropped = 0;
 
+  private macMoveNotificationEnabled = false;
+  isMacMoveNotificationEnabled(): boolean { return this.macMoveNotificationEnabled; }
+  setMacMoveNotification(enabled: boolean): void { this.macMoveNotificationEnabled = enabled; }
   getSystemMtu(): number { return this.systemMtuBytes; }
   setSystemMtu(bytes: number): void { this.systemMtuBytes = bytes; }
   getGiantsDropped(): number { return this.giantsDropped; }

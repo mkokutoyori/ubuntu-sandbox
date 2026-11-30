@@ -5,6 +5,7 @@ import { UDLD_MESSAGE_TIME_RANGE } from '../../../udld/types';
 export interface SwitchGlobalHost {
   monitorSession(words: readonly string[], negate: boolean): string;
   setSystemMtu(bytes: number): string;
+  setMacMoveNotification(enabled: boolean): string;
   setUdldGlobalMode(mode: 'normal' | 'aggressive' | 'disabled'): string;
   setUdldHelloInterval(seconds: number): string;
   selectVlanAccessMap(name: string, sequence: string | undefined): string;
@@ -92,6 +93,14 @@ export function switchGlobalSpecs(ctx: () => SwitchGlobalHost): CommandSpec[] {
   });
 
   return [
+    {
+      id: 'mac-address-table-notification-mac-move',
+      path: ['mac', 'address-table', 'notification', 'mac-move'],
+      description: 'Enable MAC move notification',
+      modes: CONFIG, minPrivilege: 15,
+      run: () => ctx().setMacMoveNotification(true),
+      undo: () => ctx().setMacMoveNotification(false),
+    },
     {
       id: 'system-mtu',
       path: ['system', 'mtu', MTU_SYSTEME],

@@ -262,6 +262,8 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       const { swPvlan, winAdmin, winRogue } = await creerLaboCyberDefense();
       await taper(swPvlan as unknown as Cli, [
         'enable', 'configure terminal',
+        'vlan 101', 'private-vlan isolated', 'exit',
+        'vlan 100', 'private-vlan primary', 'private-vlan association 101', 'exit',
         'interface range FastEthernet0/2 - 3',
         'switchport mode private-vlan host',
         'switchport private-vlan host-association 100 101', 'end',

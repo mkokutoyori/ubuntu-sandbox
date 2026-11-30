@@ -2727,6 +2727,13 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       return this.showVlanFull(this.d());
     });
 
+    t.registerGreedy('show vlan private-vlan', 'Display private VLAN information', (args) => {
+      const type = args[0]?.toLowerCase();
+      if (type === 'type') return this.privateVlanTable(this.d()).join('\n');
+      if (type !== undefined && type !== 'isolated' && type !== 'community') return "% Invalid input detected at '^' marker.";
+      return this.privateVlanTable(this.d(), type).join('\n');
+    });
+
     t.registerGreedy('show vlan id', 'Display a VLAN by id', (args) => {
       const id = parseInt(args[0], 10);
       if (isNaN(id)) return '% Invalid VLAN id';
@@ -3991,6 +3998,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (sw.getMACAgingTime() !== CiscoSwitchShell.DEFAULT_MAC_AGING_SEC) {
       out.push(`mac address-table aging-time ${sw.getMACAgingTime()}`);
     }
+    if (sw.isMacMoveNotificationEnabled()) out.push('mac address-table notification mac-move');
     for (const e of sw.getMACTable()) {
       if (e.type !== 'static') continue;
       out.push(`mac address-table static ${e.mac} vlan ${e.vlan} interface ${e.port}`);
@@ -4459,10 +4467,32 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       '------------------------------------------------------------------------------',
       '',
       '',
-      'Primary Secondary Type              Ports',
-      '------- --------- ----------------- ------------------------------------------',
+      ...this.privateVlanTable(sw),
     );
     return `${this.showVlanBrief(sw)}\n${detail.join('\n')}`;
+  }
+
+  private privateVlanTable(sw: CiscoSwitch, type?: string): string[] {
+    const lines = [
+      'Primary Secondary Type              Ports',
+      '------- --------- ----------------- ------------------------------------------',
+    ];
+    const portNames = sw.getPortNames();
+    for (const primary of [...sw.getVLANs().keys()].sort((a, b) => a - b)) {
+      if (sw.getPrivateVlanRole(primary) !== 'primary') continue;
+      for (const secondary of [...sw.getPrivateVlanAssociations(primary)].sort((a, b) => a - b)) {
+        const kind = sw.getPrivateVlanRole(secondary);
+        if (kind === undefined || kind === 'primary') continue;
+        if (type !== undefined && type !== kind) continue;
+        const ports = portNames.filter((name) => {
+          const config = sw.getPrivateVlanPortConfig(name);
+          if (config === undefined || config.primaryVlan !== primary) return false;
+          return config.secondaryVlan === secondary || config.mappedSecondaryVlans?.has(secondary) === true;
+        }).map((name) => ciscoShortInterfaceName(name));
+        lines.push(`${String(primary).padEnd(8)}${String(secondary).padEnd(10)}${kind.padEnd(18)}${ports.join(', ')}`.trimEnd());
+      }
+    }
+    return lines;
   }
 
   private showMACAddressTableCount(sw: CiscoSwitch): string {
@@ -4618,8 +4648,17 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       lines.push(' switchport nonegotiate');
     } else if (dtpAdmin === 'trunk') {
       lines.push(' switchport mode trunk');
+    } else if (sw.getPrivateVlanPortConfig(portName) !== undefined) {
+      lines.push(sw.getPrivateVlanPortConfig(portName)!.role === 'host'
+        ? ' switchport mode private-vlan host' : ' switchport mode private-vlan promiscuous');
     } else if (cfg.explicitMode) {
       lines.push(' switchport mode access');
+    }
+    const pvlan = sw.getPrivateVlanPortConfig(portName);
+    if (pvlan?.role === 'host') {
+      lines.push(` switchport private-vlan host-association ${pvlan.primaryVlan} ${pvlan.secondaryVlan}`);
+    } else if (pvlan?.role === 'promiscuous') {
+      lines.push(` switchport private-vlan mapping ${pvlan.primaryVlan} ${[...(pvlan.mappedSecondaryVlans ?? [])].sort((a, b) => a - b).join(',')}`);
     }
     if (cfg.mode === 'trunk') {
       if (cfg.trunkNativeVlan !== 1) {
@@ -4633,7 +4672,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
           lines.push(` switchport trunk allowed vlan ${this.compactVlanList(sorted)}`);
         }
       }
-    } else if (cfg.accessVlan !== 1) {
+    } else if (cfg.accessVlan !== 1 && pvlan === undefined) {
       lines.push(` switchport access vlan ${cfg.accessVlan}`);
     }
     const voix = cfg.voiceVlan ?? cfg.voiceVlanMode;
@@ -5221,6 +5260,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       monitorSession: (words, negate) =>
         this.handleMonitorSession([...words], negate),
       setSystemMtu: (bytes) => { this.d().setSystemMtu(bytes); return ''; },
+      setMacMoveNotification: (enabled) => { this.d().setMacMoveNotification(enabled); return ''; },
       setUdldGlobalMode: (mode) => { this.requireUdld().setGlobalMode(mode); return ''; },
       setUdldHelloInterval: (seconds) => {
         this.requireUdld().setHelloInterval(
@@ -5481,6 +5521,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       dhcpSnoopingStatistics: () => this.showIpDhcpSnoopingStatistics(),
       stormControl: (words) => this.showStormControl(words),
       systemMtu: () => `Global Ethernet MTU is ${this.d().getSystemMtu()} bytes.`,
+      macMoveNotification: () => `MAC Move Notification: ${this.d().isMacMoveNotificationEnabled() ? 'Enabled' : 'Disabled'}`,
       etherChannel: (mots) => this.showEtherchannel([...mots]),
       interfacesTrunk: () => this.showTrunkTable(this.d().getPortNames()),
       interfacesCounters: (iface) => {
