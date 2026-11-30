@@ -33,6 +33,9 @@
  * Security feature dictionary views (30 statements): 21 fell before the change (DBA_CONNECT_ROLE_GRANTEES, DBA_SQL_PROFILES, DBA_LOCKDOWN_PROFILES, DBA_XS_*,
  * DBA_TSDP_*, DBA_SENSITIVE_DATA, DBA_WALLET_*, DBA_MFA_USERS, DBA_AQ_AGENT_PRIVS and DBA_ACL_NAME_MAP answered ORA-00942); the 9 that pass either way
  * are the user and role creation and drop statements and the CONNECT-grantee query of a user granted directly (witnesses).
+ *
+ * Schema privileges, GRANT/REVOKE ... ON SCHEMA and DBA_/USER_SCHEMA_PRIVS (24 statements): 15 fell before the change (the syntax did not parse, the views were
+ * absent); the 9 that pass either way are the user and table creation and the drops (witnesses).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters } from '@/network/core/types';
@@ -49,6 +52,7 @@ import vpdRedactionNetworkAcl from './fixtures/oracle-free-vpd-redaction-network
 import networkAclAdmin from './fixtures/oracle-free-network-acl-admin.json';
 import applicationRoles from './fixtures/oracle-free-application-roles-and-code-grants.json';
 import securityFeatureViews from './fixtures/oracle-free-security-feature-views.json';
+import schemaPrivileges from './fixtures/oracle-free-schema-privileges.json';
 import { differences, runCorpusOnSimulator, type Fixture } from './_oracleDifferential';
 
 interface Replay { name: string; fixture: Fixture; known: Readonly<Record<number, string>> }
@@ -120,6 +124,10 @@ const REPLAYS: readonly Replay[] = [
   },
   {
     name: 'security feature dictionary views', fixture: securityFeatureViews as unknown as Fixture,
+    known: {},
+  },
+  {
+    name: 'schema privileges', fixture: schemaPrivileges as unknown as Fixture,
     known: {},
   },
   {
