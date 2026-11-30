@@ -177,6 +177,7 @@ import { ManagementPlane, type ManagementSource, type PasswordExpiryPolicy } fro
 import { MANAGEMENT_SERVICES, type ManagementPorts } from './mgmt/ManagementAccess';
 import type { CaptivePortalRedirect } from './auth/CaptivePortalRedirect';
 import { SslDeepInspection } from './inspection/SslDeepInspection';
+import { ClearHttpProxy } from './inspection/ClearHttpProxy';
 import { SslOffload, type SslOffloadMode } from './inspection/SslOffload';
 import { ModeCfgPool } from './vpn/ModeCfgPool';
 import type { IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
@@ -430,6 +431,11 @@ export class Firewall extends Equipment {
     matchesAddress: (name, candidate) =>
       this.getObjectStore().matchesAddress(name, candidate),
     now: () => this.services.now(),
+    claimPort: (port) => { this.adminServer?.yieldPort(port); },
+    releasePort: (port) => { this.adminServer?.reclaimPort(port); },
+  });
+  private readonly clearHttpProxy = new ClearHttpProxy({
+    tcp: () => this.tcp,
     claimPort: (port) => { this.adminServer?.yieldPort(port); },
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
   });
@@ -3469,6 +3475,10 @@ export class Firewall extends Equipment {
       this.deepInspection.resume(portName, packet);
       return;
     }
+    if (this.clearHttpProxy.owns(packet)) {
+      this.clearHttpProxy.resume(portName, packet);
+      return;
+    }
     if (this.sslOffload.owns(packet)) {
       this.sslOffload.resume(portName, packet);
       return;
@@ -3501,6 +3511,7 @@ export class Firewall extends Equipment {
 
     const forwarded = outcome.payload ?? context;
     if (this.interceptForDeepInspection(portName, packet, context)) return;
+    if (this.interceptForClearHttp(portName, packet, context)) return;
     if (this.interceptForSslOffload(portName, packet, context)) return;
     if (forwarded.egressPort === undefined) return;
     const recorded = this.recordRouteOnEgress(
@@ -3668,6 +3679,20 @@ export class Firewall extends Equipment {
     context.utmVerdict = verdict;
     this.services.onUtmVerdict?.(verdict, context);
     return verdict;
+  }
+
+  private interceptForClearHttp(
+    portName: string, packet: IPv4Packet, context: PacketContext,
+  ): boolean {
+    const rule = context.matchedPolicy;
+    if (rule === undefined || rule.utmEnabled !== true || rule.inspectionMode !== 'proxy' || rule.webFilterProfile === undefined) return false;
+    const web = this.getUtmProfiles().getWebFilter(rule.webFilterProfile);
+    if ((web?.safeSearch ?? []).length === 0) return false;
+    return this.clearHttpProxy.capture(portName, packet, {
+      name: web?.name ?? rule.webFilterProfile,
+      ports: [80],
+      inspect: (direction, payload) => this.scanDecrypted(rule, direction, payload, context),
+    });
   }
 
   private interceptForDeepInspection(

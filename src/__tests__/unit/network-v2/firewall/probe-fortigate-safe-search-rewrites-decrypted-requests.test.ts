@@ -16,8 +16,7 @@
  * safe-search on the profile, the request reaches the server untouched) and the request without the query code (nothing to rewrite)
  * pass either way.
  *
- * Limit, recorded in TODO.md: clear HTTP is not rewritten. A packet forwarder cannot grow a TCP payload without breaking sequence
- * numbers; only a connection the firewall terminates can be changed, which today means the deep-inspection proxy.
+ * Clear HTTP is rewritten by the terminating proxy, see probe-fortigate-safe-search-rewrites-clear-http.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
