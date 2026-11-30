@@ -16,6 +16,8 @@ const FLAGS: readonly BitToken[] = [
 ];
 
 export type GreInnerPrinter = (protocol: number, inner: readonly number[], innerLength: number) => string;
+export type GrePppPrinter = (inner: readonly number[], innerLength: number) => string;
+const ETHERTYPE_PPP = 0x880b;
 
 class Truncated extends Error {}
 
@@ -75,7 +77,7 @@ function sreText(r: Reader, family: number, offset: number, length: number, at: 
   return { text: `, (rtaf=0x${hex(family)})`, ok: true };
 }
 
-function version0(r: Reader, length: number, verbose: number, linkLevel: boolean, printInner: GreInnerPrinter, emit: (text: string) => void): void {
+function version0(r: Reader, length: number, verbose: number, linkLevel: boolean, printInner: GreInnerPrinter, printPpp: GrePppPrinter, emit: (text: string) => void): void {
   let at = 0;
   let left = length;
   const flags = r.u16(at);
@@ -129,10 +131,11 @@ function version0(r: Reader, length: number, verbose: number, linkLevel: boolean
   if (linkLevel) emit(`, proto ${ETHERTYPE_NAMES[protocol] ?? 'unknown'} (0x${protocol.toString(16).padStart(4, '0')})`);
   emit(`, length ${length}`);
   emit(verbose < 1 ? ': ' : '\n\t');
-  emit(printInner(protocol, r.bytes.slice(at), left));
+  if (protocol === ETHERTYPE_PPP) emit(left > 0 ? `: ${printPpp(r.bytes.slice(at), left)}` : '');
+  else emit(printInner(protocol, r.bytes.slice(at), left));
 }
 
-function version1(r: Reader, length: number, verbose: number, linkLevel: boolean, emit: (text: string) => void): void {
+function version1(r: Reader, length: number, verbose: number, linkLevel: boolean, printPpp: GrePppPrinter, emit: (text: string) => void): void {
   let at = 0;
   let left = length;
   const flags = r.u16(at);
@@ -166,10 +169,10 @@ function version1(r: Reader, length: number, verbose: number, linkLevel: boolean
   emit(`, length ${length}`);
   if ((flags & SP) === 0) return;
   emit(verbose < 1 ? ': ' : '\n\t');
-  emit(`gre-proto-0x${protocol.toString(16)}`);
+  emit(protocol === ETHERTYPE_PPP ? printPpp(r.bytes.slice(at), left) : `gre-proto-0x${protocol.toString(16)}`);
 }
 
-export function greText(bytes: readonly number[], length: number, verbose: number, linkLevel: boolean, printInner: GreInnerPrinter): string {
+export function greText(bytes: readonly number[], length: number, verbose: number, linkLevel: boolean, printInner: GreInnerPrinter, printPpp: GrePppPrinter): string {
   const r = new Reader(bytes);
   let text = '';
   const emit = (piece: string): void => { text += piece; };
@@ -177,8 +180,8 @@ export function greText(bytes: readonly number[], length: number, verbose: numbe
     if (length < 2) throw new Truncated();
     const version = r.u16(0) & VERSION_MASK;
     emit(`GREv${version}`);
-    if (version === 0) version0(r, length, verbose, linkLevel, printInner, emit);
-    else if (version === 1) version1(r, length, verbose, linkLevel, emit);
+    if (version === 0) version0(r, length, verbose, linkLevel, printInner, printPpp, emit);
+    else if (version === 1) version1(r, length, verbose, linkLevel, printPpp, emit);
     else emit(' ERROR: unknown-version');
   } catch (error) {
     if (error instanceof Truncated) return text + TRUNCATED;

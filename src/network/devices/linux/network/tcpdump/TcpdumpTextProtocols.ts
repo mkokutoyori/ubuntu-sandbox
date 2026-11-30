@@ -1,5 +1,6 @@
 import { bgpText } from './TcpdumpBgp';
 import { ldpText } from './TcpdumpLdp';
+import { PPTP_PORT, pptpText } from './TcpdumpPptp';
 import { telnetText } from './TcpdumpTelnet';
 const HTTP_COMMANDS = new Set([
   'GET', 'PUT', 'COPY', 'HEAD', 'LOCK', 'MOVE', 'POLL', 'POST', 'BCOPY', 'BMOVE', 'MKCOL', 'TRACE', 'LABEL', 'MERGE', 'DELETE',
@@ -149,6 +150,7 @@ export function tcpApplicationText(
   if (on(23)) return telnetText(bytes, length);
   if (on(43)) return `: ${textProtocol('WHOIS', bytes, length, null, verbose)}`;
   if (on(179)) return bgpText(bytes, verbose, name);
+  if (on(PPTP_PORT)) return pptpText(bytes, verbose);
   if (on(646)) return `: ${ldpText(bytes, length, verbose, name)}`;
   if (on(554) || on(8554)) return `: ${textProtocol('RTSP', bytes, length, RTSP_COMMANDS, verbose)}`;
   return null;
