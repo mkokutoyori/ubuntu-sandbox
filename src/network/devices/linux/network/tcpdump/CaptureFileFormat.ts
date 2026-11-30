@@ -313,6 +313,13 @@ function pppFrame(record: PcapRecord, instant: Instant, linkType: string, hdlc: 
   return frame;
 }
 
+function frameRelayFrame(record: PcapRecord, instant: Instant, linkType: string, mfr: boolean): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.fr = { bytes: Array.from(record.data), originalLength: record.originalLength, mfr };
+  return frame;
+}
+
 function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = 'VSOCK';
@@ -489,6 +496,8 @@ function frameOf(
   if (linkType === 'USB_LINUX') return stamped(usbFrame(record, instant, linkType, 'usb_linux_48_byte'), instant);
   if (linkType === 'USB_LINUX_MMAPPED') return stamped(usbFrame(record, instant, linkType, 'usb_linux_64_byte'), instant);
   if (linkType === 'VSOCK') return stamped(vsockFrame(record, instant), instant);
+  if (linkType === 'FRELAY') return stamped(frameRelayFrame(record, instant, linkType, false), instant);
+  if (linkType === 'MFR') return stamped(frameRelayFrame(record, instant, linkType, true), instant);
   if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);
   if (linkType === 'SLIP_BSDOS') return stamped(slipFrame(record, instant, true), instant);
   if (linkType === 'DSA_TAG_DSA') return stamped(switchTagFrame(record, 'dsa', instant), instant);

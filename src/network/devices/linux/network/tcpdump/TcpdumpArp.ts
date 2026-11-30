@@ -1,4 +1,5 @@
 import { hexAndAsciiLines } from './TcpdumpHex';
+import { q922Name } from './TcpdumpFr';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
 
 export interface ArpContext {
@@ -27,31 +28,6 @@ class Truncated extends Error {}
 
 function hex(value: number, width: number): string {
   return value.toString(16).padStart(width, '0');
-}
-
-function q922(bytes: readonly number[], at: number, length: number): string {
-  const byte = (index: number): number | null => (index < bytes.length ? bytes[index] : null);
-  const first = byte(at);
-  if (first === null || length < 1) return '<Truncated>';
-  if (first & 1) return '<Invalid DLCI>';
-  const second = byte(at + 1);
-  if (second === null || length < 2) return '<Truncated>';
-  let dlci = ((first & 0xfc) << 2) | ((second & 0xf0) >> 4);
-  if (second & 1) return `DLCI ${dlci}`;
-  let cursor = at + 2;
-  let remaining = length - 2;
-  let current = byte(cursor);
-  if (current === null || remaining < 1) return '<Truncated>';
-  if ((current & 1) === 0) {
-    dlci = (dlci << 7) | (current >> 1);
-    cursor++;
-    remaining--;
-    current = byte(cursor);
-  }
-  if (current === null || remaining < 1) return '<Truncated>';
-  if ((current & 1) === 0) return '<Invalid DLCI>';
-  dlci = (dlci << 6) | (current >> 2);
-  return `DLCI ${dlci}`;
 }
 
 class Reader {
@@ -85,7 +61,7 @@ class Reader {
   linkAddress(index: number, count: number, frameRelay: boolean): string {
     if (count === 0) return '<empty>';
     if (!frameRelay && count === 6) return this.context.ether(this.hexBytes(index, 6));
-    if (frameRelay) return q922(this.bytes, index, count);
+    if (frameRelay) return q922Name(this.bytes.slice(index), count);
     return this.hexBytes(index, count);
   }
 

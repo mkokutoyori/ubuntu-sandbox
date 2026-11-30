@@ -1,4 +1,5 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
+import { q933Text } from './TcpdumpFr';
 import { isoclnsText, type IsisOptions } from './TcpdumpIsis';
 import { ouiName } from './TcpdumpOui';
 import { bitTokens } from './TcpdumpTokens';
@@ -97,6 +98,12 @@ export function isoclnsOptionsOf(context: PppContext, quiet = false): IsisOption
       if (nlpid === 0xcc) return context.inner(ETHERTYPE_IP, bytes, length);
       if (nlpid === 0x8e) return context.inner(ETHERTYPE_IPV6, bytes, length);
       if (nlpid === 0xcf) return pppText(bytes, length, context);
+      if (nlpid === 0x08) {
+        return q933Text(bytes, length, {
+          verbose: context.verbose, linkLevel: context.linkLevel, quiet, hexSuppressed: false,
+          ethertype: () => null, nlpid: () => null, snap: () => null, defaultPrint: () => '', timestamp: () => '',
+        });
+      }
       return null;
     },
   };
