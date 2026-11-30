@@ -515,6 +515,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     it('446. HTTPS IIS Windows Server (Port 443) interrogé avec succès par le client Linux curl', async () => {
       const { linuxPc, srvWinIis } = await creerLaboTls();
       await pwsh(srvWinIis)('Install-WindowsFeature -Name Web-Server');
+      const thumbprint = (await pwsh(srvWinIis)('New-SelfSignedCertificate -DnsName iis.corp.local | Select-Object -ExpandProperty Thumbprint')).trim();
+      await pwsh(srvWinIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${thumbprint}"`);
       const res = await linuxPc.executeCommand('curl -k -s -o /dev/null -w "%{http_code}" https://10.10.10.15/');
       expect(res.trim()).toBe('200');
     });
