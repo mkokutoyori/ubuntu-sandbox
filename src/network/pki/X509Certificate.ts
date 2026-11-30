@@ -66,3 +66,8 @@ export function signCertificate(fields: X509CertificateFields, privateKey: PkiPr
 export function isSelfSigned(cert: X509Certificate): boolean {
   return cert.subject === cert.issuer;
 }
+
+export function commonNameOf(subject: string): string | undefined {
+  const found = /(?:^|,)\s*CN=((?:\\.|[^,])*)/.exec(subject);
+  return found === null ? undefined : found[1].replace(/\\(.)/g, '$1');
+}

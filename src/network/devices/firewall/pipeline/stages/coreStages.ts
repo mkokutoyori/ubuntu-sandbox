@@ -365,7 +365,7 @@ const UTM_REASON: Readonly<Record<UtmVerdictKind, VerdictReason>> = Object.freez
   'ips-blocked': 'utm-ips',
 });
 
-function firstBlocking(
+export function firstBlocking(
   flow: InspectedFlow, rule: SecurityRule, profiles: UtmProfileStore,
   sni: string | undefined, transport: 'tcp' | 'udp' | undefined, fromClient: boolean,
 ): UtmVerdict | undefined {

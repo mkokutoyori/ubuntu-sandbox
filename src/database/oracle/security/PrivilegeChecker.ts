@@ -112,6 +112,10 @@ export class PrivilegeChecker {
     const anyPriv = `${priv} ANY TABLE`;
     if (this.hasSystemPrivilege(upper, anyPriv, enabled)) return true;
 
+    const schemaPriv = priv === 'EXECUTE' ? 'EXECUTE ANY PROCEDURE' : anyPriv;
+    const holders = new Set<string>([upper, ...this.getEffectiveRoles(upper, enabled), 'PUBLIC']);
+    if (this.catalog.getSchemaPrivileges().some(p => holders.has(p.grantee) && p.schema === schema && p.privilege === schemaPriv)) return true;
+
     // Direct grant OR object privilege inherited through any granted
     // role. DBA scripts routinely `GRANT SELECT ON x TO role` and rely
     // on the user picking it up transitively.

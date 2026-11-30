@@ -1,3 +1,4 @@
+import { isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { curlDistinguishedName } from '@/network/pki/der/DistinguishedName';
@@ -614,7 +615,7 @@ async function performHttpRequest(
         }
         const credential = clientCredential.credential;
         session = new HttpsClientSession(host.tcpStack(), via === null ? address : url.host, url.port, {
-          verifier, ...tlsPolicy.config, ...(opts.certStatus ? { collectOcspStaple: true } : {}),
+          verifier, ...(isIpLiteral(url.host) ? {} : { serverName: url.host, verifyHostname: false }), ...tlsPolicy.config, ...(opts.certStatus ? { collectOcspStaple: true } : {}),
           ...(credential ? { clientCert: credential.cert, clientChain: credential.chain, clientPrivateKey: credential.key } : {}),
         });
         session.adopt(porte.socket);
