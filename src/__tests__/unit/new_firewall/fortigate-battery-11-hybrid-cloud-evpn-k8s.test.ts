@@ -304,9 +304,12 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
     });
 
     it('524. Blocage strict des requêtes vers l\'API Server K8s (port 6443) sans certificat client valide', async () => {
-      const { pc } = await creerLaboCloudHybride();
+      const { pc, srvK8s } = await creerLaboCloudHybride();
+      await srvK8s.executeCommand('mkdir -p /etc/ssl/k8s');
+      await srvK8s.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/k8s/api.key -out /etc/ssl/k8s/api.crt -days 365 -subj "/CN=kube-apiserver"');
+      await nginxAvecConf(srvK8s, 'server {\n  listen 6443 ssl;\n  ssl_certificate /etc/ssl/k8s/api.crt;\n  ssl_certificate_key /etc/ssl/k8s/api.key;\n  ssl_client_certificate /etc/ssl/k8s/api.crt;\n  ssl_verify_client on;\n  location / { return 200 "pods"; }\n}');
       const res = await pc.executeCommand('curl -k -s https://10.100.0.10:6443/');
-      expect(res).toMatch(/Unauthorized|Client certificate/i);
+      expect(res).toMatch(/No required SSL certificate was sent/);
     });
   });
 
