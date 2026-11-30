@@ -13,6 +13,7 @@
 
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { DeviceType, EthernetFrame, ETHERTYPE_IPV4, IPv4Packet, IPAddress } from '../core/types';
+import { ServicePolicyPolicer } from '../qos/ServicePolicyPolicer';
 import { selectBundleMember, DEFAULT_LOAD_BALANCE, type LoadBalanceMethod } from '@/network/lacp/loadBalance';
 import { AgentRegistry } from './AgentRegistry';
 import { cdpToNeighborDTO, lldpToNeighborDTO } from './inspection/neighborConverters';
@@ -48,6 +49,8 @@ import { ETHERTYPE_EAPOL } from '../dot1x/types';
 import type { NeighborDTO } from './inspection/DeviceStateView';
 import type { IEventBus } from '@/events/EventBus';
 import type { TimerHandle } from '@/events/Scheduler';
+import { SwitchBgp } from './switch/SwitchBgp';
+import { ErrdisableAgent } from '../errdisable/ErrdisableAgent';
 import { Logger } from '../core/Logger';
 import { getSecurityConfig } from './shells/cisco/CiscoSecurityCommands';
 import type { RouterSftpSource } from '../protocols/ssh/sftp/RouterSftpFileSystem';
@@ -58,6 +61,23 @@ import { ArchiveService } from './router/archive/ArchiveService';
 
 export class CiscoSwitch extends Switch {
   private readonly agents = new AgentRegistry();
+  readonly errdisableAgent: ErrdisableAgent;
+  private switchBgp: SwitchBgp | null = null;
+
+  getSwitchBgp(): SwitchBgp {
+    if (this.switchBgp === null) {
+      this.switchBgp = new SwitchBgp({
+        id: this.id,
+        getBus: () => this.getBus(),
+        getScheduler: () => this.getScheduler(),
+        getTcpStack: () => this.getTcpStack(),
+        l3AddressPorts: () => this.l3AddressPorts(),
+      });
+    }
+    return this.switchBgp;
+  }
+
+  hasSwitchBgp(): boolean { return this.switchBgp !== null && this.switchBgp.engine.isEnabled(); }
   private readonly cdpAgent: CdpAgent;
   private readonly lldpAgent: LldpAgent;
   private readonly dtpAgent: DtpAgent;
@@ -166,8 +186,11 @@ export class CiscoSwitch extends Switch {
       ...hostBase,
       onDot1xPortAuthorized: (p, authorized) => this.applyDot1xAuth(p, authorized),
     }, () => this.getBus(), () => this.getScheduler());
+    this.errdisableAgent = new ErrdisableAgent({
+      id: this.id, name: this.name, getPort: (n: string) => this.getPort(n),
+    }, () => this.getBus(), () => this.getScheduler());
     this.agents.registerAll(
-      this.cdpAgent, this.lldpAgent, this.dtpAgent, this.stpAgent,
+      this.errdisableAgent, this.cdpAgent, this.lldpAgent, this.dtpAgent, this.stpAgent,
       this.lacpAgent, this.vtpAgent, this.udldAgent,
       this.igmpSnoopingAgent, this.pimSnoopingAgent, this.syslogAgent, this.dot1xAgent,
     );
@@ -281,8 +304,26 @@ export class CiscoSwitch extends Switch {
     return new Set(this.bpduGuardErrDisabled.keys());
   }
 
+  private readonly servicePolicyPolicer = new ServicePolicyPolicer({
+    policyMap: (name) => getSecurityConfig(this).policyMaps.get(name),
+    classMap: (name) => getSecurityConfig(this).classMaps.get(name),
+    accessListPermits: (reference, packet) => {
+      const ip = packet as IPv4Packet | null;
+      return ip !== null && ip.type === 'ipv4' && this.getVaclEngine().evaluateACLByName(reference, ip) === 'permit';
+    },
+  });
+
+  getServicePolicyPolicer(): ServicePolicyPolicer { return this.servicePolicyPolicer; }
+
+  protected override servicePolicyAllows(portName: string, frame: EthernetFrame, bytes: number): boolean {
+    const policy = this.getPort(portName)?.getInputServicePolicy() ?? null;
+    if (policy === null) return true;
+    const ip = frame.etherType === ETHERTYPE_IPV4 ? (frame.payload as IPv4Packet | undefined) ?? null : null;
+    return this.servicePolicyPolicer.police(portName, policy, ip, bytes);
+  }
+
   override isPortErrDisabled(portName: string): boolean {
-    return this.bpduGuardErrDisabled.has(portName) || super.isPortErrDisabled(portName);
+    return this.bpduGuardErrDisabled.has(portName) || this.errdisableAgent.isErrDisabled(portName) || super.isPortErrDisabled(portName);
   }
 
   _clearBpduGuardErrDisable(portName: string): boolean {

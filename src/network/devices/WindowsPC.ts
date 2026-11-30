@@ -49,6 +49,7 @@ import {
 import { selectBundleMember } from '@/network/lacp/loadBalance';
 import type { EthernetFrame } from '../core/types';
 import { MACAddress } from '../core/types';
+import { NetAdapterRssStore } from './windows/netAdapterRss';
 import { toDisplayName, adapterIfIndex, LOOPBACK_IFINDEX } from './windows/WindowsInterfaceNaming';
 import { interfaceGuidFor } from './host/hardware/HardwareIdentity';
 import type { WindowsAdapterIdentity } from './windows/netAdapter';
@@ -166,7 +167,7 @@ import type { DestinationPolicy } from '../layers/internet/DestinationSelection'
 import { PortProxyEndpoint } from './windows/PortProxyEndpoint';
 import { WindowsServiceManager } from './windows/WindowsServiceManager';
 import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
-import { WindowsWinRmConfig, cmdWinrm } from './windows/WindowsWinRmConfig';
+import { WindowsWinRmConfig, WINRM_HTTPS_PORT, cmdWinrm } from './windows/WindowsWinRmConfig';
 import { WindowsProcessManager } from './windows/WindowsProcessManager';
 import { defaultHostClockPort, type HostClockPort } from '../core/time/HostClockPort';
 import { PathClock } from '../core/time/PathClock';
@@ -257,7 +258,10 @@ import { GROUP_POLICY_SYSTEM_KEY, backgroundRefreshDisabled, refreshDelayMs } fr
 import { resetComputerSecretOverWire, removeComputerAccountOverWire, renameComputerAccountOverWire } from './windows/domain/ComputerSecureChannelClient';
 import { randomSecret } from '@/network/kerberos/crypto';
 import type { KerberosServiceIdentity } from '@/network/kerberos/ApReqVerifier';
-import { dialHttp as dialHttpClient, parseHttpUrl } from '@/network/http/HttpClient';
+import { parseCurlArgs } from '@/network/http/curl/CurlArgs';
+import { certToPem, privateKeyToPem } from '@/network/pki/pem';
+import { parseCurlUrl, performCurlRequest } from '@/network/http/curl/CurlTransfer';
+import type { WebRequestOptions, WebRequestResult } from '@/network/devices/windows/webRequest';
 import { SmtpClientSession } from '@/network/smtp/SmtpClientSession';
 import type { GpoSettings } from './windows/server/ad/AdTypes';
 import { normalisedPolicyKey } from './windows/server/ad/AdTypes';
@@ -271,6 +275,8 @@ import { cmdCertreq } from './windows/WinCertReq';
 import { cmdCertutil } from './windows/WinCertutil';
 import { cmdDsregcmd } from './windows/WinDsregcmd';
 import { WindowsCertStore } from './windows/CertStore';
+import { tlsServerStream } from '../tls/TlsServerStream';
+import { TlsServerSession } from '../tls/TlsServerSession';
 import { DFSR_PORT, DfsrServerHandler } from './windows/server/dfs/DfsReplicationGroup';
 import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
 import { cmdQuerySession, cmdLogoff } from './windows/WinRdpCommands';
@@ -393,6 +399,8 @@ const WINDOWS_CLIENT_CACHE_LIMITS: DnsCacheLimits = {
   maxTtlSeconds: WINDOWS_CLIENT_MAX_CACHE_TTL_SECONDS,
   maxNegativeTtlSeconds: WINDOWS_CLIENT_MAX_NEGATIVE_CACHE_TTL_SECONDS,
 };
+
+const CLIENT_CERTIFICATE_PATH = '<in-memory client certificate>';
 
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
@@ -619,7 +627,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** `auditpol` subcategory state — gates 4657/4670 object-access auditing. */
   readonly auditPolicy: WindowsAuditPolicy = new WindowsAuditPolicy();
   /** WinRM / PowerShell Remoting state — off by default until `Enable-PSRemoting`. */
-  readonly winrm: WindowsWinRmConfig = new WindowsWinRmConfig();
+  readonly winrm: WindowsWinRmConfig = new WindowsWinRmConfig(this.certStore);
   /** SMB share table (`net share` / `New-SmbShare`) — instance-owned (PRD-Windows-Server.md §7 risk 6). */
   readonly smbShares: SmbShareTable = new SmbShareTable();
   readonly smbServerConfiguration = new SmbServerConfiguration();
@@ -1245,6 +1253,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       accept: () => (socket) => this.serveWinRm(socket),
       families: DUAL_STACK,
     });
+    this.servicePortProjection.declare({
+      ports: [WINRM_HTTPS_PORT],
+      owner: { image: 'System' },
+      active: () => this.winrm.enabled && this.winrm.httpsListener() !== undefined,
+      accept: () => (socket) => this.serveWinRmTls(socket),
+      families: DUAL_STACK,
+    });
     for (const implicitTls of [false, true]) {
       this.servicePortProjection.declare({
         ports: implicitTls ? [636, 3269] : [389, 3268],
@@ -1463,6 +1478,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private serveWinRm(socket: TcpSocket): void {
     this.getWinRmServerHandler().register(socket as unknown as TcpStream, socket.remoteIp, this.reverseLookupClient(socket.remoteIp), socket.remotePort);
+  }
+
+  private serveWinRmTls(socket: TcpSocket): void {
+    const thumbprint = this.winrm.httpsListener()?.certificateThumbprint;
+    const entry = thumbprint === undefined ? null : this.certStore.get(thumbprint);
+    if (entry === null) { socket.close(); return; }
+    const stream = tlsServerStream(socket, new TlsServerSession({ serverCert: entry.cert, serverPrivateKey: entry.privateKey, alpnProtocols: [] }));
+    this.getWinRmServerHandler().register(stream, socket.remoteIp, this.reverseLookupClient(socket.remoteIp), socket.remotePort);
   }
 
   private serveKdc(socket: TcpSocket): void {
@@ -2301,7 +2324,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   getKerberosTicketCache(): KerberosTicketCache { return this.kerberosTicketCache; }
 
   /** Domain-qualified credential check for inbound SMB/WinRM auth — real LDAP bind, not a topology shortcut. Returns null when unqualified/not domain-joined (caller should fall back to local auth). */
-  tryDomainAuth(rawUser: string, password: string): { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' } | null {
+  tryDomainAuth(rawUser: string, password: string): { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' | 'locked' } | null {
     // A domain controller holds the directory: it answers for its own
     // domain accounts itself, exactly as a real DC does, instead of
     // dialling out to find an authority it already is. A member machine
@@ -2314,11 +2337,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         || qualifier.toLowerCase() === ownDirectory.netbiosName.toLowerCase()
         || qualifier.toLowerCase() === ownDirectory.dnsName.toLowerCase();
       if (!known) return null;
+      if (ownDirectory.isLockedOut(sam)) return { ok: false, sam, groups: [], authoritative: true, cause: 'locked' };
       if (!ownDirectory.getBindCheck().checkBind(sam, password)) {
         const account = ownDirectory.getUser(sam);
         const cause = account === null ? 'unknown-user' : account.enabled ? 'bad-password' : 'disabled';
+        if (cause === 'bad-password') ownDirectory.recordBadPasswordAttempt(sam);
         return { ok: false, sam, groups: [], authoritative: true, cause };
       }
+      ownDirectory.resetBadPasswordCount(sam);
       return { ok: true, sam, groups: ownDirectory.groupsForUser(sam).map(g => g.name), authoritative: true };
     }
     if (!this.domainMembership) return null;
@@ -2423,28 +2449,51 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * request over `TcpStack` — reaches the IIS role (or any other real
    * HTTP-hosting device), not a stub.
    */
-  invokeWebRequest(url: string): { ok: boolean; error?: string; statusCode?: number; statusDescription?: string; content?: string; headers?: Record<string, string> } {
-    const parsed = parseHttpUrl(url);
-    if (!parsed) return { ok: false, error: 'Invoke-WebRequest : Invalid URI: The format of the URI could not be determined.' };
-    const ips = this.resolveDnsSync(parsed.host);
-    const targetIp = ips[0] ?? (IPAddress.tryParse(parsed.host)?.toString());
-    if (!targetIp) return { ok: false, error: `Invoke-WebRequest : The remote name could not be resolved: '${parsed.host}'` };
-    const result = dialHttpClient({ tcpStack: this.getTcpStack(), targetIp, port: parsed.port, path: parsed.path });
-    if (!result.ok || !result.response) {
-      return { ok: false, error: `Invoke-WebRequest : Unable to connect to the remote server` };
+  invokeWebRequest(url: string, options: WebRequestOptions = {}): WebRequestResult {
+    const args = ['-s', url];
+    if (options.skipCertificateCheck === true) args.push('-k');
+    const credential = options.certificateThumbprint === undefined ? null : this.certStore.get(options.certificateThumbprint);
+    if (options.certificateThumbprint !== undefined && credential === null) {
+      return { ok: false, error: 'Invoke-WebRequest : The certificate has no private key available in the machine store.' };
     }
-    const { response } = result;
-    if (response.statusCode >= 400) {
+    if (credential !== null) args.push('--cert', CLIENT_CERTIFICATE_PATH);
+    if (options.method !== undefined) args.push('-X', options.method);
+    for (const [name, value] of Object.entries(options.headers ?? {})) args.push('-H', `${name}: ${value}`);
+    if (options.body !== undefined) args.push('--data-raw', options.body);
+    const parsed = parseCurlArgs(args);
+    if (parsed.ok === false) return { ok: false, error: `Invoke-WebRequest : ${parsed.message}` };
+    const target = parseCurlUrl(url);
+    if (target.ok === false) return { ok: false, error: 'Invoke-WebRequest : Invalid URI: The format of the URI could not be determined.' };
+    const machine = this.curlHost();
+    const host: CurlHost = credential === null ? machine : {
+      ...machine,
+      readFile: (path: string) => path === CLIENT_CERTIFICATE_PATH
+        ? `${certToPem(credential.cert)}${privateKeyToPem(credential.privateKey)}`
+        : machine.readFile(path),
+    };
+    const awaited = this.replayAwait?.awaited(
+      `iwr ${args.join(' ')}`, () => performCurlRequest(host, target.url, parsed.options),
+    );
+    if (awaited === null || awaited === undefined) {
+      return { ok: false, error: 'Invoke-WebRequest : the request needs an interactive session to await the reply.' };
+    }
+    const outcome = awaited.value;
+    if (outcome.ok === false) {
+      const reason = outcome.code === 60 || outcome.code === 35
+        ? 'The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot'
+        : 'Unable to connect to the remote server';
+      return { ok: false, error: `Invoke-WebRequest : ${reason}` };
+    }
+    if (outcome.statusCode >= 400) {
       return {
         ok: false,
-        error: `Invoke-WebRequest : The remote server returned an error: (${response.statusCode}) ${response.statusText}.`,
-        statusCode: response.statusCode, statusDescription: response.statusText,
+        error: `Invoke-WebRequest : Response status code does not indicate success: ${outcome.statusCode} (${outcome.reasonPhrase}).`,
+        statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: outcome.body,
       };
     }
-    return {
-      ok: true, statusCode: response.statusCode, statusDescription: response.statusText,
-      content: response.body, headers: response.headers,
-    };
+    const headers: Record<string, string> = {};
+    for (const pair of outcome.headers) headers[pair.name] = pair.value;
+    return { ok: true, statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: outcome.body, headers };
   }
 
   /**
@@ -3614,6 +3663,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     this.hardware.adapters = nics;
   }
+
+  readonly netAdapterRss = new NetAdapterRssStore(() => this.hardware.cpu.sockets);
 
   adapterAlias(portName: string): string {
     return this.getPort(portName)?.getAlias() ?? toDisplayName(portName);

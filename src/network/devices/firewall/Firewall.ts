@@ -99,6 +99,7 @@ import { PipelineCache } from './pipeline/PipelineCache';
 import { makePacketContext, type PacketContext } from './pipeline/PacketContext';
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
+import { withHostHeader } from './inspection/ContentInspector';
 import { createCoreStages, type FirewallServices, firstBlocking } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
@@ -3648,10 +3649,11 @@ export class Firewall extends Equipment {
   }
 
   private scanDecrypted(
-    rule: SecurityRule, direction: 'request' | 'response', payload: string, context: PacketContext,
+    rule: SecurityRule, direction: 'request' | 'response', payload: string, context: PacketContext, hostOverride?: string,
   ): UtmVerdict | undefined {
     const profiles = this.getUtmProfiles();
-    const flow = Object.freeze({ protocol: 'http' as const, sourcePort: 0, destinationPort: 80, payload });
+    const scanned = hostOverride !== undefined && direction === 'request' ? withHostHeader(payload, hostOverride) : payload;
+    const flow = Object.freeze({ protocol: 'http' as const, sourcePort: 0, destinationPort: 80, payload: scanned });
     const verdict = firstBlocking(flow, rule, profiles, undefined, 'tcp', direction === 'request');
     if (verdict === undefined) return undefined;
     context.utmVerdict = verdict;
@@ -3676,7 +3678,8 @@ export class Firewall extends Equipment {
       serverCertMode: profile.serverCertMode ?? 're-sign',
       untrustedCert: profile.untrustedCert ?? 'allow',
       clientCertificate: profile.clientCertificate ?? 'bypass',
-      ...(rule?.utmEnabled === true ? { inspect: (direction: 'request' | 'response', payload: string) => this.scanDecrypted(rule, direction, payload, context) } : {}),
+      sniServerCertCheck: profile.sniServerCertCheck ?? 'enable',
+      ...(rule?.utmEnabled === true ? { inspect: (direction: 'request' | 'response', payload: string, hostOverride?: string) => this.scanDecrypted(rule, direction, payload, context, hostOverride) } : {}),
       minSslVersion: rule?.inspectionMode === 'proxy' ? profile.minSslVersion : undefined,
       exemptions: (profile.exemptions ?? []).map(entry => ({
         type: entry.type,

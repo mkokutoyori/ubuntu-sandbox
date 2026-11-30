@@ -325,6 +325,7 @@ export interface IAdProvider {
   listObjectsWithSpns(): Array<{ name: string; servicePrincipalNames: string[] }>;
   /** `Search-ADAccount -LockedOut`. */
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }>;
+  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null };
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
   setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;
@@ -843,7 +844,7 @@ export interface IAdcsProvider {
 
 export interface IPkiProvider {
   /** `New-SelfSignedCertificate -DnsName <name>` — a locally-trusted, self-signed leaf cert good for `serverAuth`, stored in this device's personal store. */
-  newSelfSignedCertificate(dnsName: string): IssuedCertInfo & { thumbprint: string };
+  newSelfSignedCertificate(dnsName: string, extKeyUsage?: readonly string[]): IssuedCertInfo & { thumbprint: string };
   /** `Get-ChildItem Cert:\LocalMachine\My` — every certificate this device holds a private key for. */
   listCertificates(): (IssuedCertInfo & { thumbprint: string })[];
   /** `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` — adds a trusted root authority from certificate text; null when the text holds no certificate. */
@@ -1276,7 +1277,7 @@ export interface IRemotingProvider {
    */
   resolveComputer(name: string, credential?: { username: string; password: string }): IRemoteComputer | null;
   /** Reachability and a listening WinRM service only — Test-WSMan's anonymous Identify, no authentication. */
-  identifyComputer(name: string): IRemoteComputer | null;
+  identifyComputer(name: string, useSsl?: boolean): IRemoteComputer | null;
   /** Run a PowerShell line on another computer over a real WinRM session (implicit Kerberos identity unless a credential is given) and return its raw text output. */
   runCommand(computerName: string, line: string, credential?: { username: string; password: string }): { ok: boolean; output?: string; error?: string };
   /** Ask another computer to refresh its Group Policy over a real WinRM session (implicit Kerberos identity). */
@@ -1607,7 +1608,7 @@ export interface INetworkProvider {
    * HTTP request over `TcpStack` — reaches the IIS role (or any other
    * real HTTP-hosting device) on the simulated network, not a stub.
    */
-  invokeWebRequest?(url: string): { ok: boolean; error?: string; statusCode?: number; statusDescription?: string; content?: string; headers?: Record<string, string> };
+  invokeWebRequest?(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions): import('@/network/devices/windows/webRequest').WebRequestResult;
   /**
    * `Send-MailMessage`: a real outbound SMTP client transaction (DNS
    * resolution + `TcpStack` + `SmtpClientSession`, same engine as
@@ -1640,6 +1641,8 @@ export interface INetworkProvider {
   updateFirewallRule(name: string, patch: Partial<NetFirewallRuleEntry>): void;
   removeFirewallRule(name: string): void;
   /** Adapter enable/disable/rename */
+  getAdapterRss?(portName: string): import('@/network/devices/windows/netAdapterRss').NetAdapterRssSettings;
+  setAdapterRss?(portName: string, patch: import('@/network/devices/windows/netAdapterRss').NetAdapterRssPatch): void;
   setAdapterStatus(name: string, status: 'Up' | 'Down'): void;
   renameAdapter(name: string, newName: string): void;
   /** Network profiles */

@@ -83,7 +83,7 @@ describe('RMAN in UNIFIED_AUDIT_TRAIL', () => {
   it('records a failed operation with the RMAN error number as return code', async () => {
     const l = lab();
     await l.rman('RESTORE DATAFILE 99;\nCHANGE BACKUPSET 9999 UNAVAILABLE;');
-    expect(l.rows()).toMatch(/RESTORE\s+RESTORE\s+DATAFILE FULL\s+DISK\s+6403/);
+    expect(l.rows()).toMatch(/RESTORE\s+RESTORE\s+DATAFILE FULL\s+DISK\s+6010/);
     expect(l.rows()).toMatch(/CHANGE\s+CHANGE\s+\S*\s*DISK\s+6024/);
   });
 

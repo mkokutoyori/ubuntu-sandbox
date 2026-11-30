@@ -89,6 +89,7 @@ export const ORACLE_ERRORS = {
   ORA_01081: 'ORA-01081: cannot start already-running ORACLE - shut it down first',
   /** Database must be mounted */
   ORA_01126: 'ORA-01126: database must be mounted and not open for this operation',
+  ORA_01507: 'ORA-01507: database not mounted',
 
   // ── Data Errors ──
   /** Cannot insert NULL */
@@ -133,6 +134,16 @@ export const ORACLE_ERRORS = {
   ORA_04043: 'ORA-04043: object %s does not exist',
   ORA_00905: 'ORA-00905: missing keyword',
   ORA_00956: 'ORA-00956: invalid auditing option',
+  ORA_25705: 'ORA-25705: Schema "%s" does not exist.',
+  ORA_25709: 'ORA-25709: schema privileges not granted to "%s"',
+  ORA_00990: 'ORA-00990: missing or invalid privilege',
+  ORA_47930: 'ORA-47930: Privilege capture %s already exists.',
+  ORA_47931: 'ORA-47931: Privilege capture %s does not exist.',
+  ORA_47932: 'ORA-47932: Privilege capture %s is still enabled.',
+  ORA_47933: 'ORA-47933: Privilege capture %s is already enabled.',
+  ORA_47936: 'ORA-47936: Privilege capture %s is already disabled.',
+  ORA_47937: 'ORA-47937: Input roles does not match the given privilege capture type.',
+  ORA_47951: 'ORA-47951: invalid input value or length for parameter %s',
   ORA_28201: 'ORA-28201: An invalid command was used to enable secure application role "%s".',
   ORA_01924: 'ORA-01924: Role "%s" not granted or does not exist.',
   ORA_04042: 'ORA-04042: procedure, function, package, or package body does not exist',
@@ -278,6 +289,7 @@ export const ORACLE_ERRORS = {
   ORA_19804: 'ORA-19804: cannot reclaim %s bytes disk space from %s limit',
   ORA_19809: 'ORA-19809: limit exceeded for recovery files',
   ORA_27037: 'ORA-27037: unable to obtain file status',
+  ORA_27101: 'ORA-27101: shared memory realm does not exist',
   ORA_27040: 'ORA-27040: file create error, unable to create file',
   ORA_17628: 'ORA-17628: Oracle error returned by remote Oracle server',
   ORA_03113: 'ORA-03113: end-of-file on communication channel',

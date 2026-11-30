@@ -1514,12 +1514,15 @@ describe('Cisco L2 Switch Command Suite', () => {
       expect(output.toLowerCase()).toContain('%');
     });
 
-    it('176. should block dynamic policy-map implementations if restricted to L3 systems', async () => {
+    it('176. accepts policy-map on a Catalyst (IOS XE 17.15 Catalyst 9600 reference, policy-map) and refuses a class that has no class-map', async () => {
       const { sw } = setupIsolatedSwitch();
       await sw.executeCommand('enable');
       await sw.executeCommand('configure terminal');
-      const output = await sw.executeCommand('policy-map QOS-LIMIT');
-      expect(output.toLowerCase()).toContain('%');
+      expect(await sw.executeCommand('policy-map QOS-LIMIT')).toBe('');
+      expect(await sw.executeCommand('class class-default')).toBe('');
+      expect(await sw.executeCommand('police 8000 1500 conform-action transmit exceed-action drop')).toBe('');
+      await sw.executeCommand('end');
+      expect(await sw.executeCommand('show policy-map QOS-LIMIT')).toContain('police 8000');
     });
 
     it('177. should block router-on-a-stick configurations on ports with layer 2 status', async () => {
@@ -1691,12 +1694,13 @@ describe('Cisco L2 Switch Command Suite', () => {
       expect(output.toLowerCase()).toContain('%');
     });
 
-    it('198. should reject dynamic class-map implementations', async () => {
+    it('198. accepts class-map on a Catalyst and refuses the zone-based inspect form it does not have', async () => {
       const { sw } = setupIsolatedSwitch();
       await sw.executeCommand('enable');
       await sw.executeCommand('configure terminal');
-      const output = await sw.executeCommand('class-map match-all WEB-TRAFFIC');
-      expect(output.toLowerCase()).toContain('%');
+      expect(await sw.executeCommand('class-map match-all WEB-TRAFFIC')).toBe('');
+      await sw.executeCommand('exit');
+      expect((await sw.executeCommand('class-map type inspect match-all ZBF')).toLowerCase()).toContain('%');
     });
 
     it('199. should reject IP traffic export parameters configuration rules', async () => {

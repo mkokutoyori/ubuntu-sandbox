@@ -58,7 +58,7 @@ import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { implicitToDate } from '@/database/oracle/functions/valueUtils';
-import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 
 export class RmanJobEngine implements IRmanJobEngine {
   private readonly _cancelled = new Set<string>();
@@ -168,10 +168,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     const isArchivelog  = job.operation === 'BACKUP_ARCHIVELOG';
     const instanceState = this._ctx.getInstanceState?.();
     if (!isSpfile && instanceState === 'SHUTDOWN') {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_04014));
+      return err(rmanInstanceDown(false));
     }
     if (!isSpfile && instanceState === 'NOMOUNT') {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_MOUNTED_OR_OPEN));
+      return err(rmanDatabaseNotMounted());
     }
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)
@@ -244,6 +244,14 @@ export class RmanJobEngine implements IRmanJobEngine {
       ? Math.max(1, Math.round(rawSize * (cumulative ? 0.15 : 0.05)))
       : rawSize;
 
+    if (!isControlfile && !isSpfile && !isArchivelog && params.asCopy !== 'true') {
+      for (const df of datafiles) {
+        this._bus.emit({
+          type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'input_datafile', pct: 25,
+          message: `input datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
+        });
+      }
+    }
     this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
 
     // BACKUP NOT BACKED UP n TIMES — count existing FULL/INCREMENTAL sets;
@@ -299,6 +307,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       const imagesCopiees = this._readDatafileImages(datafiles);
       for (const df of datafiles) {
         const copyPath = `${basePath}.df${df.fileNo}`;
+        this._bus.emit({
+          type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'copy_datafile', pct: 30,
+          message: `channel ${channelId}: starting datafile copy\ninput datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
+        });
         // Une copie image EST le datafile : elle porte son image, sans
         // quoi elle ne serait restaurable ni applicable a rien.
         const corps = renderBackupPieceImage(
@@ -324,6 +336,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         this._bus.emit({
           type: 'BACKUP_PIECE_CREATED', jobId: job.id, channelId,
           piece: { key: set.pieces[0].key, tag, path: copyPath, sizeBytes: df.sizeBytes, checkpointScn: set.pieces[0].checkpointScn },
+          copy: { recid: set.pieces[0].key.bpKey, stamp: oracleStamp(set.pieces[0].completionTime) },
         });
         const recR = this._catalog.recordBackupSet(set);
         if (!recR.ok) return recR;
@@ -650,21 +663,23 @@ export class RmanJobEngine implements IRmanJobEngine {
         ? df.fileNo === Number(params.fileNo)
         : df.tablespace.toUpperCase() === params.tablespace!.toUpperCase())
       : null;
-    if (!lectureSeule && inst === 'OPEN' && scopedFiles !== null && scopedFiles.length > 0) {
-      const online = scopedFiles.find(df => this._ctx.isDatafileOffline?.(df.fileNo) !== true);
+    if (scopedFiles !== null && scopedFiles.length === 0) {
+      return err(params.fileNo !== undefined
+        ? rmanFailure(RMAN_ERRORS.RMAN_06010, params.fileNo)
+        : rmanFailure(RMAN_ERRORS.RMAN_06019, params.tablespace!.toUpperCase()));
+    }
+    if (!lectureSeule && inst === 'OPEN') {
+      const online = (scopedFiles ?? this._ctx.getDatafiles())
+        .find(df => this._ctx.isDatafileOffline?.(df.fileNo) !== true);
       if (online !== undefined) {
         return err(rmanStack(
-          RMAN_ERRORS.RMAN_03002_RESTORE_FAILURE,
           oracleError(ORACLE_ERRORS.ORA_19870, 'while restoring backup piece'),
           rmanMessage(ORACLE_ERRORS.ORA_19573, online.fileNo)));
       }
-    } else if (!lectureSeule && (inst === 'OPEN' || inst === 'SHUTDOWN')) {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_NOT_OPEN));
+    } else if (inst === 'SHUTDOWN') {
+      return err(rmanInstanceDown(true));
     } else if (!lectureSeule && inst === 'NOMOUNT') {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_MOUNTED));
-    }
-    if (lectureSeule && inst === 'SHUTDOWN') {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_04014));
+      return err(rmanDatabaseNotMounted());
     }
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
@@ -931,9 +946,8 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _doRecover(job: RmanJob): Result<void, RmanError> {
     const inst = this._ctx.getInstanceState?.();
-    if (inst === 'SHUTDOWN' || inst === 'NOMOUNT') {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_MOUNTED_OR_OPEN));
-    }
+    if (inst === 'SHUTDOWN') return err(rmanInstanceDown(false));
+    if (inst === 'NOMOUNT') return err(rmanDatabaseNotMounted());
     const params = job.params ?? {};
     let fromValue = rmanCurrentScn(this._ctx);
     let toValue = fromValue;
@@ -1208,9 +1222,8 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _doBlockRecover(job: RmanJob): Result<void, RmanError> {
     const etat = this._ctx.getInstanceState?.();
-    if (etat === 'SHUTDOWN' || etat === 'NOMOUNT') {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_MOUNTED_OR_OPEN));
-    }
+    if (etat === 'SHUTDOWN') return err(rmanInstanceDown(false));
+    if (etat === 'NOMOUNT') return err(rmanDatabaseNotMounted());
     const params = job.params ?? {};
     const registre = this._ctx.getBlockCorruptions?.() ?? [];
     const cibles = params.blockScope === 'CORRUPTION_LIST'

@@ -325,6 +325,8 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('324. HTTPS IIS (Port 443) : Windows PC interroge IIS avec Invoke-WebRequest', async () => {
       const { winPc, winDc } = await creerLaboHybride();
       await pwsh(winDc)('Install-WindowsFeature -Name Web-Server');
+      const thumbprint = await pwsh(winDc)('(New-SelfSignedCertificate -DnsName "iis.corp.local").Thumbprint');
+      await pwsh(winDc)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${thumbprint}"`);
       const res = await pwsh(winPc)('(Invoke-WebRequest -Uri "https://10.10.10.10/" -SkipCertificateCheck).StatusCode');
       expect(res).toBe('200');
     });

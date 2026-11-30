@@ -8,6 +8,7 @@ export type SmbStatus = SmbErrorResponse['status'];
 
 export const SMB_STATUS_MESSAGE: Record<SmbStatus, string> = {
   STATUS_LOGON_FAILURE: 'The user name or password is incorrect.',
+  STATUS_ACCOUNT_LOCKED_OUT: 'The referenced account is currently locked out and may not be logged on to.',
   STATUS_ACCESS_DENIED: ERROR_ACCESS_DENIED,
   STATUS_BAD_NETWORK_NAME: 'The network name cannot be found.',
   STATUS_OBJECT_NAME_NOT_FOUND: ERROR_FILE_NOT_FOUND,

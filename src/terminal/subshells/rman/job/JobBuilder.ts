@@ -39,10 +39,9 @@ export const JobBuilder = {
       params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
     }
     if (opts.asCopy) params.asCopy = 'true';
-    return _make('BACKUP_DATABASE', [
+    return _make('BACKUP_DATABASE', opts.asCopy ? [] : [
       { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
-      { name: 'backup_what',   pct: 50, message: 'channel ORA_DISK_1: backing up database' },
     ], params);
   },
 
@@ -71,7 +70,6 @@ export const JobBuilder = {
     return _make('BACKUP_DATABASE', [
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${cumLabel} incremental level ${level} datafile backup set` },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
-      { name: 'backup_what',   pct: 50, message: 'channel ORA_DISK_1: backing up database' },
     ], params);
   },
 
@@ -134,10 +132,9 @@ export const JobBuilder = {
     if (opts.compressed) params.compressed = 'true';
     if (opts.asCopy)     params.asCopy     = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    const label = list.length === 1 ? `datafile ${list[0]}` : `datafiles ${list.join(', ')}`;
-    return _make('BACKUP_DATABASE', [
-      { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting full ${label} backup set` },
-      { name: 'specify_file',  pct: 20, message: `channel ORA_DISK_1: specifying ${label}` },
+    return _make('BACKUP_DATABASE', opts.asCopy ? [] : [
+      { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
+      { name: 'specify_file',  pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
   },
 
@@ -159,10 +156,9 @@ export const JobBuilder = {
     if (opts.format) params.format = opts.format;
     if (opts.asCopy) params.asCopy = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    const label = list.length === 1 ? `tablespace ${list[0]}` : `tablespaces ${list.join(', ')}`;
-    return _make('BACKUP_TABLESPACE', [
+    return _make('BACKUP_TABLESPACE', opts.asCopy ? [] : [
       { name: 'start_backup', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
-      { name: 'backup_ts',    pct: 50, message: `channel ORA_DISK_1: backing up ${label}` },
+      { name: 'backup_ts',    pct: 50, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
   },
 

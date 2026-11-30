@@ -106,6 +106,10 @@ import { nflogRefusal } from './TcpdumpNflog';
 import { isPrependedTag, switchTagLength, switchTagProtocol, switchTagText } from './TcpdumpDsa';
 import { arpText } from './TcpdumpArp';
 import { aristaHeader, aristaRefusal, aristaRemovedBytes } from './TcpdumpArista';
+import { vsockLine } from './TcpdumpVsock';
+import { usbLine } from './TcpdumpUsb';
+import { bluetoothLine } from './TcpdumpBluetooth';
+import { ieee802154Line } from './TcpdumpIeee802154';
 import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
 import { linkTypeDescriptionOf, linkTypeNumber } from '@/network/capture/pcap/PcapFile';
@@ -1431,8 +1435,12 @@ function innerNshText(bytes: readonly number[], length: number, opt: TcpdumpOpti
   return nshText(bytes, length, opt.verbose, (next, inner, innerLength) => innerEncapsulatedText(NSH_ENCAPSULATED_ETHERTYPES[next], inner, innerLength, opt, state, ''));
 }
 
+function hasWrappedLink(frame: CaptureFrame): boolean {
+  return frame.chdlc !== undefined || frame.ipoib !== undefined || frame.symantec !== undefined || frame.ipnet !== undefined || frame.enc !== undefined || frame.pflog !== undefined || frame.ap1394 !== undefined;
+}
+
 function wrongIpVersion(frame: CaptureFrame): number | null {
-  const carriesIp = frame.chdlc !== undefined || frame.ipoib !== undefined || frame.nflog !== undefined || frame.slip?.bsdos === true;
+  const carriesIp = hasWrappedLink(frame) || frame.nflog !== undefined || frame.slip?.bsdos === true;
   if (!carriesIp || frame.etherType !== ETHERTYPE_IPV4 || frame.raw.length <= frame.rawLinkOffset) return null;
   const version = frame.raw[frame.rawLinkOffset] >> 4;
   return version === 4 ? null : version;
@@ -1452,6 +1460,10 @@ function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
 }
 
 function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
+  if (frame.vsock !== undefined) return vsockLine(frame.vsock, opt);
+  if (frame.usb !== undefined) return usbLine(frame.usb, opt);
+  if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
+  if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
   const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');
   if (aristaRefused !== null) return aristaRefused;
@@ -1466,11 +1478,11 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   const nflogRefused = frame.nflog === undefined ? null : nflogRefusal(frame.nflog, opt);
   if (nflogRefused !== null) {
     body = nflogRefused;
-  } else if (state.bsd !== null && frame.truncatedLink === true && frame.chdlc === undefined && frame.ipoib === undefined) {
+  } else if (state.bsd !== null && frame.truncatedLink === true && !hasWrappedLink(frame)) {
     body = ' [|null]';
   } else if (state.bsd !== null && wrongIpVersion(frame) !== null) {
     body = `${link}${wrongIpVersion(frame) === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${wrongIpVersion(frame)}`} (invalid)`;
-  } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6' && !(frame.ipoib !== undefined && frame.etherType === ETHERTYPE_ARP_VALUE)) {
+  } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6' && !((frame.ipoib !== undefined || frame.symantec !== undefined || frame.ap1394 !== undefined) && frame.etherType === ETHERTYPE_ARP_VALUE)) {
     body = bsdUnknownLine(frame, opt);
   } else if (linkPayloadCut(frame, opt) !== null) {
     body = `${link}${linkPayloadCut(frame, opt)}`;

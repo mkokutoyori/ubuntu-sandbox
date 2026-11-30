@@ -64,7 +64,7 @@ describe('the RMAN catalogue', () => {
   });
 
   it('rmanErrorCode reads the number back', () => {
-    expect(rmanErrorCode(RMAN_ERRORS.RMAN_04014)).toBe(4014);
+    expect(rmanErrorCode(RMAN_ERRORS.RMAN_06403)).toBe(6403);
     expect(rmanErrorCode('no code here')).toBe(0);
   });
 });
@@ -101,5 +101,11 @@ describe('the RMAN subshell spells no message of its own', () => {
       return code.filter((line) => /RMAN-\d{5}|code: 'RMAN_\d+'/.test(line)).map((line) => `${file}: ${line.trim()}`);
     });
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('RMAN-00558 as the official message page words it', () => {
+  it('says "input commands"', () => {
+    expect(RMAN_ERRORS.RMAN_00558).toBe('RMAN-00558: error encountered while parsing input commands');
   });
 });

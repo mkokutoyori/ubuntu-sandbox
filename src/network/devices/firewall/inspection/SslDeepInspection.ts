@@ -8,7 +8,8 @@ import {
   encryptApplicationData, decryptApplicationData,
 } from '../../../http/https/ApplicationDataCipher';
 import type { TlsRecord } from '../../../tls/recordLayer';
-import type { X509Certificate } from '../../../pki/X509Certificate';
+import { commonNameOf, type X509Certificate } from '../../../pki/X509Certificate';
+import { certificateMatchesHostname } from '../../../pki/CertificateVerifier';
 import type { LocalCertificate } from '../vpn/CertificateStore';
 import type { UntrustedCertAction } from './UtmProfiles';
 import { decodeHandshakeMessage } from '../../../tls/messages';
@@ -35,7 +36,8 @@ export interface DeepInspectionProfile {
   readonly untrustedCert: UntrustedCertAction;
   readonly minSslVersion?: string;
   readonly clientCertificate: 'bypass' | 'inspect' | 'block';
-  readonly inspect?: (direction: 'request' | 'response', payload: string) => UtmVerdict | undefined;
+  readonly sniServerCertCheck: 'enable' | 'strict' | 'disable';
+  readonly inspect?: (direction: 'request' | 'response', payload: string, hostOverride?: string) => UtmVerdict | undefined;
   readonly exemptions: readonly SslExemption[];
 }
 
@@ -159,7 +161,7 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
         relay = isExempt(profile, serverName, clientSocket.localIp,
           (name, candidate) => this.deps.matchesAddress(name, candidate))
           ? this.passThrough(clientSocket)
-          : this.terminate(clientSocket, profile);
+          : this.terminate(clientSocket, profile, serverName);
       }
       relay?.(records, raw);
     });
@@ -185,7 +187,7 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
   }
 
   private terminate(
-    clientSocket: TcpSocket, profile: DeepInspectionProfile,
+    clientSocket: TcpSocket, profile: DeepInspectionProfile, serverName: string | null,
   ): (records: readonly TlsRecord[], raw: string) => void {
     const upstream = this.openUpstream(clientSocket.localIp, clientSocket.localPort);
     if (isClientCertificateStop(upstream)) {
@@ -202,6 +204,15 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
       clientSocket.close();
       return () => undefined;
     }
+
+    const sniMismatch = serverName !== null && profile.sniServerCertCheck !== 'disable'
+      && !certificateMatchesHostname(upstream.certificate, serverName);
+    if (sniMismatch && profile.sniServerCertCheck === 'strict') {
+      upstream.socket.close();
+      clientSocket.close();
+      return () => undefined;
+    }
+    const filteredHost = sniMismatch ? commonNameOf(upstream.certificate.subject) : undefined;
 
     const trusted = upstream.verified || profile.untrustedCert === 'ignore';
     const authorityName = trusted ? profile.caName : profile.untrustedCaName;
@@ -237,7 +248,7 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
         server.clientTraffic(), clientSeq, records);
       clientSeq = nextSeq;
 
-      const requestVerdict = profile.inspect?.('request', latin1(plaintext));
+      const requestVerdict = profile.inspect?.('request', latin1(plaintext), filteredHost);
       if (requestVerdict?.blocked) {
         serverSeq = this.sendReplacement(clientSocket, server, serverSeq, requestVerdict);
         upstream.socket.close();

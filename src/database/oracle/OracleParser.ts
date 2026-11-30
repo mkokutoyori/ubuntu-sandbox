@@ -1338,7 +1338,8 @@ export class OracleParser extends BaseParser {
   // ── CREATE DATABASE LINK ───────────────────────────────────────────
 
   private parseCreateDbLink(pos: SourcePosition, isPublic: boolean): import('../engine/parser/ASTNode').CreateDbLinkStatement {
-    const name = this.expectIdentifier();
+    let name = this.expectIdentifier();
+    while (this.match(TokenType.DOT)) name += `.${this.expectIdentifier()}`;
     // Consume CONNECT TO user IDENTIFIED BY password USING 'tns_alias'
     let connectUser: string | undefined;
     let connectPassword: string | undefined;

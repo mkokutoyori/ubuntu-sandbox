@@ -113,6 +113,11 @@ import {
 import { IOS_ACL_NUMBERING } from '../router/ACLEngine';
 import { aclHeadSpecs, type AclHeadHost, type AclKind } from './cisco/aclHeadSpecs';
 import { macAclSpecs, type MacAclHost } from './cisco/macAclSpecs';
+import type { BgpEvpnHost } from '@/cli/commands/bgp/bgpEvpnFamily';
+import { bgpEvpnFamily } from '@/cli/commands/bgp/bgpEvpnFamily';
+import { bgpSummaryText } from './cisco/CiscoRoutingProtoCommands';
+import { errdisableFamily } from '@/cli/commands/errdisable/errdisableFamily';
+import { raGuardFamily, RA_GUARD_MODE, type RaGuardHost, type RaGuardVlanAction } from '@/cli/commands/raguard/raGuardFamily';
 import { macsecFamily, MKA_POLICY_MODE, MACSEC_KEY_CHAIN_MODE, MACSEC_KEY_MODE, type MacsecHost } from '@/cli/commands/macsec/macsecFamily';
 import { isHexBytes } from '../../macsec/MacsecConfig';
 import { arpAclSpecs, type ArpAclHost } from './cisco/arpAclSpecs';
@@ -136,9 +141,11 @@ import { fhrpRunningConfigLines } from '../../fhrp/runningConfig';
 import { fhrpViewOf, formatArpTimeout } from './cisco/CiscoShowCommands';
 import { hsrpMaxGroup } from '../../hsrp/types';
 import {
-  buildIdentityConfigCommands, getSecurityConfig,
+  buildIdentityConfigCommands, getSecurityConfig, classMapSubmodeSpecs, policyMapSubmodeSpecs,
+  policyClassSubmodeSpecs, securityShowSpecs,
   type CiscoSecurityShellContext,
 } from './cisco/CiscoSecurityCommands';
+import { mapSpecs, type MapHost } from './cisco/mapSpecs';
 import {
   showSwitchVersion, showIpTraffic, iosClockConfigLines, ciscoShortInterfaceName,
 } from './cisco/CiscoCommonShow';
@@ -196,11 +203,13 @@ export type CLIMode =
   | 'user' | 'privileged' | 'config' | 'config-if' | 'config-vlan'
   | 'config-mst' | 'config-line' | 'config-acl' | 'config-dhcp'
   | 'config-std-nacl' | 'config-ext-nacl' | 'config-ext-macl'
-  | 'config-mka-policy' | 'config-keychain-macsec' | 'config-keychain-macsec-key'
+  | 'config-ra-guard' | 'config-mka-policy' | 'config-keychain-macsec' | 'config-keychain-macsec-key'
   | 'config-access-map' | 'config-archive' | 'config-archive-log'
   | 'config-time-range'
   | 'config-ssh-pubkey' | 'config-ssh-pubkey-user' | 'config-ssh-pubkey-server' | 'config-ssh-pubkey-data'
-  | 'config-pubkey-chain' | 'config-pubkey-key' | 'config-pubkey-data';
+  | 'config-pubkey-chain' | 'config-pubkey-key' | 'config-pubkey-data'
+  | 'config-cmap' | 'config-pmap' | 'config-pmap-c'
+  | 'config-router' | 'config-router-af';
 
 /**
  * Raised when a command needs a protocol this switch does not run.
@@ -766,6 +775,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private configStdNaclTrie = new CommandTrie();
   private configExtMaclTrie = new CommandTrie();
   private configMacsecModeTrie = new CommandTrie();
+  private configRaGuardTrie = new CommandTrie();
+  private selectedRaGuardPolicy: string | null = null;
   private selectedMkaPolicy: string | null = null;
   private selectedMacsecChain: string | null = null;
   private selectedMacsecKey: string | null = null;
@@ -1003,6 +1014,13 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private selectedRadiusServer: string | null = null;
   private selectedTacacsServer: string | null = null;
   private selectedAaaGroup: string | null = null;
+  private readonly configCmapTrie = new CommandTrie();
+  private readonly configRouterTrie = new CommandTrie();
+  private readonly configPmapTrie = new CommandTrie();
+  private readonly configPmapClassTrie = new CommandTrie();
+  private selectedClassMap: string | null = null;
+  private selectedPolicyMap: string | null = null;
+  private selectedPolicyClass: string | null = null;
 
   protected getActiveTrie(): CommandTrie {
     switch (this.mode) {
@@ -1023,6 +1041,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'config-acl':  return this.configAclTrie;
       case 'config-std-nacl': return this.configStdNaclTrie;
       case 'config-ext-macl': return this.configExtMaclTrie;
+      case 'config-ra-guard': return this.configRaGuardTrie;
       case 'config-mka-policy':
       case 'config-keychain-macsec':
       case 'config-keychain-macsec-key': return this.configMacsecModeTrie;
@@ -1033,6 +1052,11 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'config-radius-server': return this.configRadiusServerTrie;
       case 'config-tacacs-server': return this.configTacacsServerTrie;
       case 'config-aaa-group':     return this.configAaaGroupTrie;
+      case 'config-cmap':          return this.configCmapTrie;
+      case 'config-router':
+      case 'config-router-af':     return this.configRouterTrie;
+      case 'config-pmap':          return this.configPmapTrie;
+      case 'config-pmap-c':        return this.configPmapClassTrie;
       default:            return this.userTrie;
     }
   }
@@ -1048,7 +1072,11 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (f === 'selectedRadiusServer') this.selectedRadiusServer = null;
       if (f === 'selectedTacacsServer') this.selectedTacacsServer = null;
       if (f === 'selectedAaaGroup') this.selectedAaaGroup = null;
+      if (f === 'selectedClassMap') this.selectedClassMap = null;
+      if (f === 'selectedPolicyMap') this.selectedPolicyMap = null;
+      if (f === 'selectedPolicyClass') this.selectedPolicyClass = null;
       if (f === 'selectedMkaPolicy') this.selectedMkaPolicy = null;
+      if (f === 'selectedRaGuardPolicy') this.selectedRaGuardPolicy = null;
       if (f === 'selectedMacsecChain') this.selectedMacsecChain = null;
       if (f === 'selectedMacsecKey') this.selectedMacsecKey = null;
     }
@@ -1185,6 +1213,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         if (isNaN(n) || n <= 0) return '';
         // IOS keeps one interval for every cause, not one per cause.
         this.d()._setArpRecoverySec(n);
+        this.d().errdisableAgent?.setRecoveryInterval(n);
         const sw = this.d();
         if ((sw._getBpduGuardRecoverySec?.() ?? 0) > 0) sw._setBpduGuardRecoverySec?.(n);
         return '';
@@ -1218,6 +1247,214 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     // desormais depuis la configuration, ou il passe.
     trie.privileged.describeNode('show errdisable', 'Error-disable configuration');
     trie.privileged.describeNode('show queuing', 'Show queueing configuration');
+  }
+
+  private bgpEvpnHost(): BgpEvpnHost {
+    const bgp = () => this.d().getSwitchBgp();
+    const config = () => bgp().engine.getConfig();
+    const neighborConfig = (address: string) => {
+      let entry = config().neighbors.get(address);
+      if (entry === undefined) { entry = { ip: address, activated: false }; config().neighbors.set(address, entry); }
+      return entry;
+    };
+    const converge = (): string => { if (bgp().engine.isEnabled()) bgp().engine.converge(); return ''; };
+    const withProcess = (action: () => string): string =>
+      this.d().hasSwitchBgp() ? action() : CISCO_ERRORS.INVALID_INPUT;
+    return {
+      openProcess: (asn) => {
+        if (this.d().hasSwitchBgp() && config().asn !== asn) return `BGP is already running; AS is ${config().asn}`;
+        if (!this.d().hasSwitchBgp()) bgp().start(asn);
+        this.mode = 'config-router';
+        return '';
+      },
+      removeProcess: () => { if (this.d().hasSwitchBgp()) bgp().stop(); return ''; },
+      setRouterId: (address) => { config().routerId = address; return converge(); },
+      setNeighborRemoteAs: (address, asn) => { neighborConfig(address).remoteAs = asn; return converge(); },
+      setNeighborUpdateSource: (address, interfaceName) => {
+        const resolved = this.resolveInterfaceName(interfaceName);
+        if (!resolved) return CISCO_ERRORS.INVALID_INPUT;
+        neighborConfig(address).updateSource = resolved;
+        return converge();
+      },
+      setNeighborShutdown: (address, shutdown) => { neighborConfig(address).shutdown = shutdown; return converge(); },
+      removeNeighbor: (address) => { config().neighbors.delete(address); return converge(); },
+      openEvpnFamily: () => { this.mode = 'config-router-af'; return ''; },
+      closeEvpnFamily: () => { this.mode = 'config-router'; return ''; },
+      activateNeighbor: (address, active) => {
+        const entry = neighborConfig(address);
+        entry.evpn = active;
+        entry.activated = active || entry.activated;
+        return converge();
+      },
+      setRetainRouteTargetAll: (on) => { bgp().setRetainRouteTargetAll(on); return ''; },
+      showEvpnSummary: () => this.d().hasSwitchBgp() && (bgp().engine.converge(), true)
+        ? bgpSummaryText(bgp().engine as never, (entry) => entry.evpn === true,
+          (ip) => bgp().engine.evpnBgpSpeaker()?.receivedCount(ip) ?? 0)
+        : '',
+      showEvpnRoutes: (routeType) => this.renderEvpnRoutes(routeType),
+      showEvpnNeighbors: (address) => withProcess(() => this.renderEvpnNeighbors(address)),
+    };
+  }
+
+  private bgpRunningConfigLines(sw: CiscoSwitch): string[] {
+    if (sw.hasSwitchBgp?.() !== true) return [];
+    const bgp = sw.getSwitchBgp();
+    const config = bgp.engine.getConfig();
+    const lines = ['!', `router bgp ${config.asn}`];
+    if (config.routerId !== undefined) lines.push(` bgp router-id ${config.routerId}`);
+    for (const [ip, neighbor] of config.neighbors) {
+      if (neighbor.remoteAs !== undefined) lines.push(` neighbor ${ip} remote-as ${neighbor.remoteAs}`);
+      if (neighbor.updateSource !== undefined) lines.push(` neighbor ${ip} update-source ${neighbor.updateSource}`);
+      if (neighbor.shutdown === true) lines.push(` neighbor ${ip} shutdown`);
+    }
+    const evpnNeighbors = [...config.neighbors.values()].filter((neighbor) => neighbor.evpn === true);
+    if (evpnNeighbors.length > 0 || bgp.retainsAllRouteTargets()) {
+      lines.push(' !', ' address-family l2vpn evpn');
+      for (const neighbor of evpnNeighbors) lines.push(`  neighbor ${neighbor.ip} activate`);
+      if (bgp.retainsAllRouteTargets()) lines.push('  retain route-target all');
+      lines.push(' exit-address-family');
+    }
+    return lines;
+  }
+
+  private renderEvpnRoutes(routeType: number | null): string {
+    if (!this.d().hasSwitchBgp()) return '';
+    const bgp = this.d().getSwitchBgp();
+    bgp.engine.converge();
+    const rows = [
+      ...bgp.localEvpn().map((local) => ({ route: local.route, nextHop: '0.0.0.0', origin: 'local' })),
+      ...bgp.evpnRoutes().map((remote) => ({ route: remote.route, nextHop: remote.nextHop, origin: remote.peerIp })),
+    ].filter((row) => routeType === null || row.route.routeType === routeType);
+    if (rows.length === 0) return '';
+    const lines = [
+      `BGP table version is ${rows.length}, local router ID is ${bgp.engine.getRouterId()}`,
+      'Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,',
+      '              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter,',
+      '              x best-external, a additional-path, c RIB-compressed,',
+      '              t secondary path, L long-lived-stale,',
+      'Origin codes: i - IGP, e - EGP, ? - incomplete',
+      'RPKI validation codes: V valid, I invalid, N Not found',
+      '',
+      '     Network          Next Hop            Metric LocPrf Weight Path',
+    ];
+    for (const row of rows) {
+      const route = row.route;
+      const text = route.routeType === 2
+        ? `[2][${route.rd}][${route.esi.replace(/:/g, '')}][${route.ethernetTag}][48][${route.mac}][${route.ip === undefined ? 0 : 32}][${route.ip ?? ''}]/${route.ip === undefined ? 20 : 24}`
+        : route.routeType === 3
+          ? `[3][${route.rd}][${route.ethernetTag}][32][${route.originatorIp}]/17`
+          : `[5][${route.rd}][${route.ethernetTag}][${route.prefixLength}][${route.network}]/17`;
+      lines.push(` *>i  ${text}`, `                    ${row.nextHop.padEnd(20)}`);
+    }
+    return lines.join('\n');
+  }
+
+  private renderEvpnNeighbors(address: string | null): string {
+    const bgp = this.d().getSwitchBgp();
+    bgp.engine.converge();
+    const lines: string[] = [];
+    for (const view of bgp.engine.getNeighbors()) {
+      if (address !== null && view.id !== address) continue;
+      const cfg = bgp.engine.hasNeighbor(view.id);
+      if (cfg?.evpn !== true) continue;
+      lines.push(`BGP neighbor is ${view.id}, remote AS ${cfg.remoteAs ?? 0}, ${cfg.remoteAs === bgp.engine.asn ? 'internal' : 'external'} link`,
+        `  BGP state = ${view.state}`, '  For address family: L2VPN E-VPN',
+        `  Prefixes received ${bgp.engine.evpnBgpSpeaker()?.receivedCount(view.id) ?? 0}`);
+    }
+    return lines.join('\n');
+  }
+
+  private qosSpecs(): CommandSpec[] {
+    const context = this.identitySubmodeContext();
+    const security = () => getSecurityConfig(this.d());
+    const host: MapHost = {
+      ouvrirClassMap: (nom, _sorte, matchAll) => {
+        security().ensureClassMap(nom, 'qos', matchAll);
+        this.selectedClassMap = nom;
+        this.mode = 'config-cmap';
+        return '';
+      },
+      retirerClassMap: (nom) => { security().removeClassMap(nom); return ''; },
+      ouvrirPolicyMap: (nom) => {
+        security().ensurePolicyMap(nom, 'qos');
+        this.selectedPolicyMap = nom;
+        this.mode = 'config-pmap';
+        return '';
+      },
+      retirerPolicyMap: (nom) => { security().removePolicyMap(nom); return ''; },
+    };
+    const notFirewall = (spec: CommandSpec): boolean =>
+      !spec.id.includes('inspect') && !['drop', 'pass', 'compression', 'fair-queue'].includes(String(spec.path[0]));
+    const shows = new Set(['show policy-map', 'show class-map']);
+    const ports = (): string[] => this.selectedInterfaceRange.length > 0
+      ? this.selectedInterfaceRange : this.selectedInterface === null ? [] : [this.selectedInterface];
+    const attach = (direction: string, policy: string | null, name?: string): string => {
+      if (policy !== null && !security().policyMaps.has(policy)) return `Policy map ${policy} not configured`;
+      for (const port of ports()) {
+        const target = this.d().getPort(port);
+        if (direction === 'input') target?.setInputServicePolicy(policy);
+        else target?.setOutputServicePolicy(policy);
+        if (direction === 'input' && policy === null) this.d().getServicePolicyPolicer().reset(port);
+      }
+      return name === undefined ? '' : '';
+    };
+    const direction: ArgumentSpec = {
+      name: 'direction', type: 'ENUM', description: 'Policy direction',
+      values: [
+        { keyword: 'input', description: 'Assign policy-map to the input of an interface' },
+        { keyword: 'output', description: 'Assign policy-map to the output of an interface' },
+      ],
+    };
+    const interfaceSpecs: CommandSpec[] = [{
+      id: 'if-service-policy', modes: ['config-if'], minPrivilege: 15,
+      path: ['service-policy', direction, { name: 'policy', type: 'WORD', description: 'Policy-map name' }],
+      description: 'Attach a policy map to an input or output of an interface',
+      undoDescription: 'Detach a policy map from an interface',
+      run: (_session, args) => attach(args.direction, args.policy),
+      undo: (_session, args) => attach(args.direction, null),
+    }, {
+      id: 'show-policy-map-interface', modes: ['user', 'privileged'], minPrivilege: 1,
+      path: ['show', 'policy-map', 'interface', { name: 'interface', type: 'REST', optional: true, description: 'Interface the policy map is attached to' }],
+      description: 'Display the policy maps attached to an interface',
+      run: (_session, args) => this.renderServicePolicyInterface(args.interface ?? ''),
+    }];
+    return [
+      ...interfaceSpecs,
+      ...mapSpecs(() => host).filter(notFirewall),
+      ...classMapSubmodeSpecs(context),
+      ...policyMapSubmodeSpecs(context).filter(notFirewall),
+      ...policyClassSubmodeSpecs(context).filter(notFirewall),
+      ...securityShowSpecs(() => this.d() as unknown as Router).filter((spec) => shows.has(spec.path.filter((word): word is string => typeof word === 'string').join(' '))),
+    ];
+  }
+
+  private renderServicePolicyInterface(typed: string): string {
+    const wanted = typed.trim() === '' ? null : this.resolveInterfaceName(typed.trim());
+    const lines: string[] = [];
+    for (const portName of this.d().getPortNames()) {
+      if (wanted !== null && portName !== wanted) continue;
+      const port = this.d().getPort(portName);
+      const policyName = port?.getInputServicePolicy() ?? null;
+      const outputName = port?.getOutputServicePolicy() ?? null;
+      if (policyName === null && outputName === null) continue;
+      lines.push(` ${ciscoShortInterfaceName(portName)}`, '');
+      if (outputName !== null) lines.push(`  Service-policy output: ${outputName}`, '');
+      if (policyName === null) continue;
+      lines.push(`  Service-policy input: ${policyName}`);
+      const policy = getSecurityConfig(this.d()).policyMaps.get(policyName);
+      for (const policyClass of policy?.classes ?? []) {
+        const map = getSecurityConfig(this.d()).classMaps.get(policyClass.className);
+        lines.push('', `    Class-map: ${policyClass.className} (${map === undefined || policyClass.kind === 'class-default' ? 'match-any' : map.matchAll ? 'match-all' : 'match-any'})`);
+        const counters = this.d().getServicePolicyPolicer().counters(portName, policyName, policyClass.className);
+        const police = policyClass.actions.find((action) => action.kind === 'police');
+        if (police === undefined) continue;
+        lines.push(`      police ${police.args.join(' ')}`,
+          `        conformed ${counters?.conformedPackets ?? 0} packets, ${counters?.conformedBytes ?? 0} bytes`,
+          `        exceeded ${counters?.exceededPackets ?? 0} packets, ${counters?.exceededBytes ?? 0} bytes`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
   }
 
   private vlanAccessMapHost(): VlanAccessMapHost {
@@ -2053,6 +2290,12 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       getTacacsServer: () => this.selectedTacacsServer,
       setAaaGroup: (n: string | null) => { this.selectedAaaGroup = n; },
       getAaaGroup: () => this.selectedAaaGroup,
+      setClassMap: (n: string | null) => { this.selectedClassMap = n; },
+      getClassMap: () => this.selectedClassMap,
+      setPolicyMap: (n: string | null) => { this.selectedPolicyMap = n; },
+      getPolicyMap: () => this.selectedPolicyMap,
+      setPolicyClass: (n: string | null) => { this.selectedPolicyClass = n; },
+      getPolicyClass: () => this.selectedPolicyClass,
     } as unknown as CiscoSecurityShellContext;
   }
 
@@ -2294,6 +2537,39 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     };
   }
 
+  private raGuardHost(): RaGuardHost {
+    const service = () => this.d().getRaGuard();
+    const interfaces = (): string[] => this.selectedInterfaceRange.length > 0
+      ? this.selectedInterfaceRange : this.selectedInterface === null ? [] : [this.selectedInterface];
+    const policy = () => (this.selectedRaGuardPolicy === null ? undefined : service().getPolicy(this.selectedRaGuardPolicy));
+    return {
+      enterPolicy: (name) => { service().ensurePolicy(name); this.selectedRaGuardPolicy = name; this.mode = RA_GUARD_MODE as CLIMode; return ''; },
+      removePolicy: (name) => { service().removePolicy(name); return ''; },
+      setDeviceRole: (role) => { const p = policy(); if (p) p.deviceRole = role; return ''; },
+      setTrustedPort: (trusted) => { const p = policy(); if (p) p.trustedPort = trusted; return ''; },
+      attach: (name, action, vlanText) => {
+        if (name !== null && service().getPolicy(name) === undefined) return CISCO_ERRORS.INVALID_INPUT;
+        const parsed = vlanText === null ? new Set<number>() : this.parseVlanList(vlanText);
+        const vlans = parsed === null ? null : [...parsed];
+        if (vlans === null) return CISCO_ERRORS.INVALID_INPUT;
+        for (const port of interfaces()) {
+          if (action === null || action === 'all') service().attach(port, name, { kind: 'all' });
+          else if (action === 'none') service().attach(port, name, { kind: 'none' });
+          else if (action === 'except') service().attach(port, name, { kind: 'except', vlans: new Set(vlans) });
+          else service().attach(port, name, service().mergeScope(port, action, vlans));
+        }
+        return '';
+      },
+      detach: () => { for (const port of interfaces()) service().detach(port); return ''; },
+      showPolicy: (name) => {
+        const names = name === undefined ? service().policyNames() : [name];
+        const known = names.filter(n => service().getPolicy(n) !== undefined);
+        if (known.length === 0) return '';
+        return known.map(n => service().renderPolicy(n, port => this.abbreviateInterface(port))).join('\n');
+      },
+    };
+  }
+
   private macsecHost(): MacsecHost {
     const store = () => this.d().getMacsecConfig();
     const interfaces = (): string[] => this.selectedInterfaceRange.length > 0
@@ -2513,8 +2789,21 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         () => extendedAclHost(this.namedAclEditContext())),
       ...macAclSpecs(() => this.macAclHost()),
       ...macsecFamily(() => this.macsecHost()),
+      ...raGuardFamily(() => this.raGuardHost()),
+      ...errdisableFamily(() => ({
+        setDetection: (keyword, enabled) => this.setErrdisableDetection(keyword, enabled),
+        setLinkFlapRecovery: (enabled) => {
+          const agent = this.d().errdisableAgent;
+          if (agent === undefined) return CISCO_ERRORS.INVALID_INPUT;
+          agent.setLinkFlapRecovery(enabled);
+          return '';
+        },
+        showDetect: () => this.d().errdisableAgent?.detectionLines().join('\n') ?? CISCO_ERRORS.INVALID_INPUT,
+      })),
+      ...bgpEvpnFamily(() => this.bgpEvpnHost()),
       ...arpAclSpecs(() => this.arpAclHost()),
       ...vlanAccessMapSpecs(() => this.vlanAccessMapHost()),
+      ...this.qosSpecs(),
       ...mstConfigSpecs(() => this.mstConfigHost()),
       ...echoSpecs(() => this.echoHost(), { ipv6: false, traceroute: false }),
       ...switchPortPhysicalSpecs(() => this.portPhysiqueHost()),
@@ -2558,6 +2847,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
           this.d()._clearArpInspectionErrDisable(port);
           this.d()._clearPsecErrDisable(port);
           this.d()._clearBpduGuardErrDisable?.(port);
+          this.d().errdisableAgent?.clear(port);
         },
         clearPortSecurity: (genre, iface) => this.clearPortSecurity(genre, iface),
       })),
@@ -4396,6 +4686,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       lines.push('errdisable recovery cause arp-inspection');
       lines.push(`errdisable recovery interval ${dai.errDisableRecoverySec}`);
     }
+    lines.push(...(sw.errdisableAgent?.configurationLines() ?? []));
+    if (sw.errdisableAgent?.linkFlapRecoveryEnabled()) lines.push('errdisable recovery cause link-flap');
     if (sw._getPsecRecoverySec() > 0) {
       lines.push('errdisable recovery cause psecure-violation');
     }
@@ -4470,6 +4762,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       }
       for (const l of this.renderPortSecurityLines(port)) lines.push(` ${l}`);
       for (const l of (sw as { getMacsecConfig?: () => { interfaceConfigLines(port: string): string[] } }).getMacsecConfig?.().interfaceConfigLines(portName) ?? []) lines.push(l);
+      if (port.getInputServicePolicy() !== null) lines.push(` service-policy input ${port.getInputServicePolicy()}`);
+      if (port.getOutputServicePolicy() !== null) lines.push(` service-policy output ${port.getOutputServicePolicy()}`);
       if (cdpAgent) for (const l of cdpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
       if (lldpAgent) for (const l of lldpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
       if (lacpAgent) for (const l of lacpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
@@ -4547,6 +4841,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     // acceptee puis perdue a l'enregistrement.
     const httpLines = sw.getHttpService().runningConfigLines();
     if (httpLines.length > 0) lines.push(...httpLines);
+
+    lines.push(...this.bgpRunningConfigLines(sw));
 
     lines.push(...iosClockConfigLines(sw.getDeviceClock().get()));
 
@@ -5428,18 +5724,25 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     return lines.join('\n');
   }
 
+  private setErrdisableDetection(keyword: string, enabled: boolean): string {
+    const agent = this.d().errdisableAgent;
+    if (agent === undefined) return CISCO_ERRORS.INVALID_INPUT;
+    agent.setDetection(keyword, enabled);
+    return '';
+  }
+
   private showErrdisableRecovery(): string {
     const dai = this.d()._getArpInspectionConfig();
     const arpRec = dai.errDisableRecoverySec > 0;
     const psecRec = this.d()._getPsecRecoverySec() > 0;
     const interval = arpRec ? dai.errDisableRecoverySec
-      : psecRec ? this.d()._getPsecRecoverySec() : 300;
+      : psecRec ? this.d()._getPsecRecoverySec() : (this.d().errdisableAgent?.recoveryInterval() ?? 300);
     const causes: [string, boolean][] = [
       ['arp-inspection', arpRec],
       ['psecure-violation', psecRec],
       ['bpduguard', false],
       ['loopback', false],
-      ['link-flap', false],
+      ['link-flap', (this.d().errdisableAgent?.linkFlapRecoveryEnabled() ?? false)],
     ];
     const lines = [
       'ErrDisable Reason            Timer Status',

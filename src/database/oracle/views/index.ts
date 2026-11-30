@@ -333,6 +333,7 @@ import './dba_roles';
 import './dba_role_privs';
 import './dba_application_roles';
 import './dba_code_role_privs';
+import './dba_schema_privs';
 import './dba_connect_role_grantees';
 import './security_feature_views';
 import './dba_sys_privs';
@@ -401,13 +402,7 @@ import './dba_audit_mgmt_last_arch_ts';
 // Native Oracle 19c views populated by the security-audit subsystem.
 //
 // Privilege analysis (DBMS_PRIVILEGE_CAPTURE) — 12c+
-import './dba_used_privs';
-import './dba_used_sysprivs';
-import './dba_used_objprivs';
-import './dba_unused_privs';
-import './dba_unused_sysprivs';
-import './dba_unused_objprivs';
-import './dba_priv_captures';
+import './privilege_analysis_views';
 // Transparent Sensitive Data Protection (TSDP) — 12c+
 import './dba_sensitive_columns';
 import './dba_sensitive_column_types';

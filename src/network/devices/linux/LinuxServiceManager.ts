@@ -531,6 +531,15 @@ const SERVER_UNITS: DefaultUnit[] = [
     enabledByDefault: false,
   },
   {
+    name: 'otelcol',
+    description: 'OpenTelemetry Collector',
+    type: 'simple',
+    execStart: '/usr/bin/otelcol --config=/etc/otelcol/config.yaml',
+    user: 'root',
+    after: ['network.target'],
+    enabledByDefault: false,
+  },
+  {
     name: 'envoy',
     description: 'Envoy proxy',
     type: 'simple',
@@ -658,6 +667,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
   },
   node_exporter: { processName: 'node_exporter', sockets: [{ port: 9100, protocol: 'tcp' }] },
   envoy: { processName: 'envoy', sockets: [{ port: 15000, protocol: 'tcp' }] },
+  otelcol: { processName: 'otelcol', sockets: [{ port: 4317, protocol: 'tcp' }, { port: 4318, protocol: 'tcp' }] },
   prometheus: { processName: 'prometheus', sockets: [{ port: 9090, protocol: 'tcp' }] },
   alertmanager: { processName: 'alertmanager', sockets: [{ port: 9093, protocol: 'tcp' }] },
   nginx: {

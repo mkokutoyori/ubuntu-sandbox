@@ -78,26 +78,37 @@ describe('security audit — DDL / DML history (V$LOGMNR_CONTENTS)', () => {
 });
 
 describe('security audit — privilege usage', () => {
-  it('DBA_USED_SYSPRIVS lists CREATE SESSION after a logon', () => {
+  const capture = (sh: ReturnType<typeof newSession>): void => {
+    run(sh, "BEGIN DBMS_PRIVILEGE_CAPTURE.CREATE_CAPTURE(name=>'SECCAP', type=>DBMS_PRIVILEGE_CAPTURE.G_DATABASE); END;");
+    run(sh, "BEGIN DBMS_PRIVILEGE_CAPTURE.ENABLE_CAPTURE('SECCAP'); END;");
+    run(sh, 'CONNECT hr/hr');
+    run(sh, 'CONNECT / AS SYSDBA');
+    run(sh, "BEGIN DBMS_PRIVILEGE_CAPTURE.DISABLE_CAPTURE('SECCAP'); END;");
+    run(sh, "BEGIN DBMS_PRIVILEGE_CAPTURE.GENERATE_RESULT('SECCAP'); END;");
+  };
+
+  it('DBA_USED_SYSPRIVS lists CREATE SESSION after a captured logon, and nothing before any capture', () => {
     const sh = newSession('sec-priv-1');
-    const out = run(sh, `SELECT USERNAME, SYS_PRIV FROM DBA_USED_SYSPRIVS;`);
-    expect(out).toMatch(/CREATE SESSION/);
+    expect(run(sh, "SELECT username, sys_priv FROM DBA_USED_SYSPRIVS WHERE capture = 'SECCAP';")).toMatch(/no rows selected/);
+    capture(sh);
+    expect(run(sh, "SELECT username, sys_priv FROM DBA_USED_SYSPRIVS WHERE capture = 'SECCAP' AND username = 'HR';")).toMatch(/HR\s+CREATE SESSION/);
     sh.dispose();
   });
 
-  it('DBA_PRIV_CAPTURES lists the implicit ORA_$DEPENDENCY capture', () => {
+  it('DBA_PRIV_CAPTURES lists the implicit ORA$DEPENDENCY capture, disabled', () => {
     const sh = newSession('sec-priv-2');
     const out = run(sh, `SELECT NAME, ENABLED FROM DBA_PRIV_CAPTURES;`);
-    expect(out).toMatch(/ORA_\$DEPENDENCY/);
-    expect(out).toMatch(/YES/);
+    expect(out).toMatch(/ORA\$DEPENDENCY\s+N/);
     sh.dispose();
   });
 
-  it('DBA_UNUSED_SYSPRIVS reveals privileges that were never exercised', () => {
+  it('DBA_UNUSED_SYSPRIVS reveals the granted privileges a capture did not see used', () => {
     const sh = newSession('sec-priv-3');
-    // HR has plenty of granted-but-unused system privileges out of the box.
-    const out = run(sh, `SELECT USERNAME, SYS_PRIV FROM DBA_UNUSED_SYSPRIVS WHERE USERNAME='HR';`);
-    expect(out).toMatch(/HR/);
+    capture(sh);
+    const out = run(sh, "SELECT username, sys_priv FROM DBA_UNUSED_SYSPRIVS WHERE capture = 'SECCAP' AND username = 'HR';");
+    expect(out).toMatch(/HR\s+\w/);
+    const direct = run(sh, "SELECT sys_priv FROM DBA_UNUSED_SYSPRIVS_PATH WHERE capture = 'SECCAP' AND username = 'HR' AND path = 'GRANT_PATH(''HR'')';");
+    expect(direct).not.toMatch(/CREATE SESSION/);
     sh.dispose();
   });
 });
@@ -112,11 +123,10 @@ describe('security audit — sensitive data registry (TSDP)', () => {
     sh.dispose();
   });
 
-  it('DBA_SENSITIVE_COLUMN_TYPES surfaces the built-in CREDIT_CARD_NUMBER', () => {
+  it('DBA_SENSITIVE_COLUMN_TYPES is empty until a sensitive type is declared, as on the reference', () => {
     const sh = newSession('sec-tsdp-2');
-    const out = run(sh, `SELECT NAME, PRE_DEFINED FROM DBA_SENSITIVE_COLUMN_TYPES;`);
-    expect(out).toMatch(/CREDIT_CARD_NUMBER/);
-    expect(out).toMatch(/PII/);
+    const out = run(sh, `SELECT NAME, USER_COMMENT, SOURCE_NAME, SOURCE_TYPE FROM DBA_SENSITIVE_COLUMN_TYPES;`);
+    expect(out).toMatch(/no rows selected/);
     sh.dispose();
   });
 
@@ -128,9 +138,10 @@ describe('security audit — sensitive data registry (TSDP)', () => {
     sh.dispose();
   });
 
-  it('DBA_TSDP_POLICY_FEATURE attaches FGA to every simulated policy', () => {
+  it('DBA_TSDP_POLICY_FEATURE lists the shipped REDACT_AUDIT policy and attaches FGA to every simulated policy', () => {
     const sh = newSession('sec-tsdp-4');
-    const out = run(sh, `SELECT POLICY_NAME, FEATURE_NAME FROM DBA_TSDP_POLICY_FEATURE;`);
+    const out = run(sh, `SELECT POLICY_NAME, SECURITY_FEATURE FROM DBA_TSDP_POLICY_FEATURE;`);
+    expect(out).toMatch(/REDACT_AUDIT\s+REDACT_AUDIT/);
     expect(out).toMatch(/FGA/);
     sh.dispose();
   });

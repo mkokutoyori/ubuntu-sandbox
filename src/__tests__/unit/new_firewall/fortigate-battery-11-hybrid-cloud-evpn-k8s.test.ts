@@ -8,6 +8,10 @@ import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
 import { Cable } from '@/network/hardware/Cable';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
 import { type Cli, refuse, taper } from './fortigateBatteryHarness';
+import { generateRsaKeyPair, rsaSign } from '@/crypto/rsa';
+import { bigToBe } from '@/crypto/rsa/rsa';
+import { base64UrlEncode } from '@/network/jwt/Jwt';
+import { utf8ToBytes } from '@/crypto/encoding';
 
 function pwsh(dev: WindowsPC | WindowsServer) {
   const ps = PowerShellSubShell.create(dev as never).subShell;
@@ -42,6 +46,43 @@ async function nginxAvecConf(srv: LinuxServer, conf: string): Promise<void> {
   const out = await srv.executeCommand('systemctl restart nginx; nginx -t');
   if (/emerg|failed/i.test(out)) throw new Error(out);
 }
+
+
+const JWT_KEYS = generateRsaKeyPair(1024);
+
+function signerJwt(claims: Record<string, unknown>, keys = JWT_KEYS): string {
+  const head = base64UrlEncode(utf8ToBytes(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'k1' })));
+  const body = base64UrlEncode(utf8ToBytes(JSON.stringify(claims)));
+  return `${head}.${body}.${base64UrlEncode(rsaSign(keys.privateKey, utf8ToBytes(`${head}.${body}`), 'sha256'))}`;
+}
+
+async function passerelleJwt(srv: LinuxServer): Promise<number> {
+  const jwks = JSON.stringify({ keys: [{
+    kty: 'RSA', kid: 'k1', alg: 'RS256',
+    n: base64UrlEncode(bigToBe(JWT_KEYS.publicKey.n, Math.ceil(JWT_KEYS.publicKey.n.toString(2).length / 8))),
+    e: base64UrlEncode(bigToBe(JWT_KEYS.publicKey.e, 3)),
+  }] });
+  const yaml = [
+    'static_resources:', '  listeners:', '  - name: api', '    address:', '      socket_address: { address: 0.0.0.0, port_value: 8080 }',
+    '    filter_chains:', '    - filters:', '      - name: envoy.filters.network.http_connection_manager', '        typed_config:',
+    '          route_config:', '            virtual_hosts:', '            - name: gateway', '              routes:',
+    '              - match: { prefix: "/api/" }', '                route: { cluster: orders }',
+    '          http_filters:', '          - name: envoy.filters.http.jwt_authn', '            typed_config:', '              providers:',
+    '                corp:', '                  issuer: https://idp.corp.local', `                  local_jwks:`, `                    inline_string: '${jwks}'`,
+    '              rules:', '              - match: { prefix: "/api/" }', '                requires: { provider_name: corp }',
+    '          - name: envoy.filters.http.router',
+    '  clusters:', '  - name: orders', '    load_assignment:', '      endpoints:', '      - lb_endpoints:',
+    '        - endpoint: { address: { socket_address: { address: 10.100.0.10, port_value: 8081 } } }', '',
+  ].join('\n');
+  const vfs = (srv as unknown as { executor: { vfs: { mkdirp(p: string, m: number, u: number, g: number): void; writeFile(p: string, c: string, u: number, g: number, m: number): void } } }).executor.vfs;
+  vfs.mkdirp('/etc/envoy', 0o755, 0, 0);
+  vfs.writeFile('/etc/envoy/envoy.yaml', yaml, 0, 0, 0o022);
+  await nginxAvecConf(srv, 'server {\n  listen 8081;\n  location /api/v1/orders { return 200 "orders-ok"; }\n  location /api/v1/db-status { return 200 "OK database connected"; }\n}');
+  await srv.executeCommand('systemctl start envoy');
+  return Math.floor((srv as unknown as { executor: { simulatedDate(): Date } }).executor.simulatedDate().getTime() / 1000);
+}
+
+const revendications = (now: number, extra: Record<string, unknown> = {}) => ({ iss: 'https://idp.corp.local', sub: 'dev', exp: now + 3600, ...extra });
 
 async function creerLaboCloudHybride(): Promise<LaboCloudHybride> {
   const pc = new LinuxPC('linux-pc', 'PC-Dev', 50, 0);
@@ -319,25 +360,25 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
   describe('API Gateway, Sécurité OAuth2/OIDC & Validation JWT en Coupure', () => {
     it('525. API Gateway : Rejet immédiat HTTP 401 Unauthorized en l\'absence de jeton Bearer', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
-      await nginxAvecConf(srvK8s, 'server {\n  listen 80;\n  server_name api.k8s.corp.local;\n  location /api/v1/ {\n    if ($http_authorization = "") { return 401; }\n    return 200 "orders";\n  }\n}');
-      const res = await pc.executeCommand('curl -s -H "Host: api.k8s.corp.local" -o /dev/null -w "%{http_code}" http://10.100.0.10/api/v1/orders');
+      await nginxAvecConf(srvK8s, 'server {\n  listen 8080;\n  server_name api.k8s.corp.local;\n  location /api/v1/ {\n    if ($http_authorization = "") { return 401; }\n    return 200 "orders";\n  }\n}');
+      const res = await pc.executeCommand('curl -s -H "Host: api.k8s.corp.local" -o /dev/null -w "%{http_code}" http://10.100.0.10:8080/api/v1/orders');
       expect(res.trim()).toBe('401');
     });
 
-    it('526. Validation réussie d\'un jeton JWT signé avec clé RSA-256 (RS256) en transit', async () => {
+    it('526. Validation d\'un jeton JWT signe RS256 par la passerelle Envoy (jwt_authn) : la requete atteint l\'amont', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
-      await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
-      const validJwt = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFkbWluIiwiZXhwIjoyNTI0NjA4MDAwfQ.DUMMY_SIGNATURE';
-      const res = await pc.executeCommand(`curl -s -H "Authorization: Bearer ${validJwt}" http://10.100.0.10/api/v1/orders`);
-      expect(res).toMatch(/200|orders|success/i);
+      const now = await passerelleJwt(srvK8s);
+      const res = await pc.executeCommand(`curl -s -w " %{http_code}" -H "Authorization: Bearer ${signerJwt(revendications(now))}" http://10.100.0.10:8080/api/v1/orders`);
+      expect(res).toContain('orders-ok');
+      expect(res.trim()).toMatch(/200$/);
     });
 
-    it('527. Rejet HTTP 401 d\'un jeton JWT dont la date d\'expiration (claim exp) est dépassée', async () => {
+    it('527. Rejet HTTP 401 par Envoy d\'un jeton JWT dont la date d\'expiration (claim exp) est depassee', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
-      await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
-      const expiredJwt = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyIiwiZXhwIjoxNTAwMDAwMDAwfQ.DUMMY_SIGNATURE';
-      const res = await pc.executeCommand(`curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ${expiredJwt}" http://10.100.0.10/api/v1/orders`);
-      expect(res.trim()).toBe('401');
+      const now = await passerelleJwt(srvK8s);
+      const res = await pc.executeCommand(`curl -s -w " %{http_code}" -H "Authorization: Bearer ${signerJwt(revendications(now, { exp: now - 3600 }))}" http://10.100.0.10:8080/api/v1/orders`);
+      expect(res).toContain('Jwt is expired');
+      expect(res.trim()).toMatch(/401$/);
     });
 
     it('528. Récupération des clés publiques JWKS (/.well-known/jwks.json) à travers le réseau par la passerelle', async () => {
@@ -352,7 +393,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
     it('529. Injection des claims d\'identité (X-User-Id, X-User-Role) dans la requête transmise au backend', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
       await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
-      await pc.executeCommand('curl -s -H "Authorization: Bearer VALID_JWT" http://10.100.0.10/api/v1/orders');
+      await pc.executeCommand('curl -s -H "Authorization: Bearer VALID_JWT" http://10.100.0.10:8080/api/v1/orders');
       const logs = await srvK8s.executeCommand('tail -n 1 /var/log/nginx/access.log');
       expect(refuse(logs)).toBe(false);
     });
@@ -372,7 +413,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
     it('531. Blocage CORS (Cross-Origin Resource Sharing) : Rejet d\'une requête avec Origin non autorisée', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
       await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
-      const cors = await pc.executeCommand('curl -s -I -H "Origin: http://site-malveillant.com" -X OPTIONS http://10.100.0.10/api/v1/orders');
+      const cors = await pc.executeCommand('curl -s -I -H "Origin: http://site-malveillant.com" -X OPTIONS http://10.100.0.10:8080/api/v1/orders');
       expect(cors).not.toMatch(/Access-Control-Allow-Origin:\s*\*|site-malveillant/);
     });
 
@@ -397,14 +438,14 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
 
     it('534. Export des traces distribuées OpenTelemetry en gRPC (port HTTP/2 4317) vers le collecteur OTLP', async () => {
       const { srvK8s, srvOtel } = await creerLaboCloudHybride();
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
       const res = await srvK8s.executeCommand('nc -zv -w 2 10.100.0.50 4317');
       expect(res).toMatch(/succeeded|open|Connected/i);
     });
 
     it('535. Export OpenTelemetry en HTTP/JSON (port 4318) traversant sans perte les files d\'attente', async () => {
       const { srvK8s, srvOtel } = await creerLaboCloudHybride();
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
       const res = await srvK8s.executeCommand('curl -s -X POST http://10.100.0.50:4318/v1/traces -H "Content-Type: application/json" -d "{}"');
       expect(res).not.toMatch(/Connection refused/i);
     });
@@ -413,7 +454,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
       const { pc, srvK8s } = await creerLaboCloudHybride();
       await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
       const traceHeader = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
-      await pc.executeCommand(`curl -s -H "traceparent: ${traceHeader}" http://10.100.0.10/api/v1/orders`);
+      await pc.executeCommand(`curl -s -H "traceparent: ${traceHeader}" http://10.100.0.10:8080/api/v1/orders`);
       const log = await srvK8s.executeCommand('tail -n 1 /var/log/nginx/access.log');
       expect(refuse(log)).toBe(false);
     });
@@ -426,9 +467,11 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
 
     it('538. Compression HTTP Gzip/Snappy appliquée sur les lots de télémétrie volumineux en transit', async () => {
       const { srvK8s, srvOtel } = await creerLaboCloudHybride();
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
-      const res = await srvK8s.executeCommand('curl -s -H "Content-Encoding: gzip" --data-binary @/dev/null http://10.100.0.50:4318/v1/metrics');
-      expect(res).not.toMatch(/415 Unsupported Media Type/i);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
+      const plain = await srvK8s.executeCommand('curl -s -o /dev/null -w "%{http_code}" -H "Content-Encoding: gzip" --data-binary @/dev/null http://10.100.0.50:4318/v1/metrics');
+      expect(plain.trim()).toBe('415');
+      const json = await srvK8s.executeCommand('curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -H "Content-Encoding: gzip" --data-binary @/dev/null http://10.100.0.50:4318/v1/metrics');
+      expect(json.trim()).toBe('400');
     });
 
     it('539. Alertmanager Prometheus (port 9093) : Émission d\'une notification immédiate sur coupure de service', async () => {
@@ -514,22 +557,18 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
       expect(ldapTest).toMatch(/succeeded|open|Connected/i);
     });
 
-    it('548. Requête API Gateway avec validation de jeton JWT qui déclenche une transaction Oracle SQL XE en backend', async () => {
+    it('548. Requete API Gateway avec validation de jeton JWT qui atteint le service de statut de base de donnees en amont', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
-      await taper(srvK8s as unknown as Cli, [
-        'systemctl start api-gateway',
-        'systemctl start oracle-ohasd',
-      ]);
-      const validToken = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJkZXYifQ.DUMMY_SIG';
-      const res = await pc.executeCommand(`curl -s -H "Authorization: Bearer ${validToken}" http://10.100.0.10/api/v1/db-status`);
-      expect(res).toMatch(/OK|connected|200/i);
+      const now = await passerelleJwt(srvK8s);
+      const res = await pc.executeCommand(`curl -s -H "Authorization: Bearer ${signerJwt(revendications(now))}" http://10.100.0.10:8080/api/v1/db-status`);
+      expect(res).toContain('OK database connected');
     });
 
     it('549. Traçage distribué OpenTelemetry complet mesurant le temps de réponse de chaque composant traversé', async () => {
       const { pc, srvK8s, srvOtel } = await creerLaboCloudHybride();
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
       await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
-      await pc.executeCommand('curl -s -H "traceparent: 00-11111111111111111111111111111111-2222222222222222-01" http://10.100.0.10/api/v1/orders');
+      await pc.executeCommand('curl -s -H "traceparent: 00-11111111111111111111111111111111-2222222222222222-01" http://10.100.0.10:8080/api/v1/orders');
       const traces = await srvOtel.executeCommand('tail -n 5 /var/log/otel-traces.log');
       expect(refuse(traces)).toBe(false);
     });
@@ -538,16 +577,15 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
       const { pc, winPc, fw, srvK8s, winDc, srvOtel } = await creerLaboCloudHybride();
 
       // 1. Démarrage des micro-services Cloud et des services Windows/Linux
-      await taper(srvK8s as unknown as Cli, [
-        'systemctl start api-gateway',
-        'systemctl start oracle-ohasd',
-      ]);
-      await taper(srvOtel as unknown as Cli, ['systemctl start otel-collector']);
+      await taper(srvK8s as unknown as Cli, ['systemctl start oracle-ohasd']);
+      const now = await passerelleJwt(srvK8s);
+      await taper(srvOtel as unknown as Cli, ['systemctl start otelcol']);
       await pwsh(winDc)('Install-WindowsFeature -Name AD-Domain-Services,DNS');
+      await pwsh(winDc)('Install-ADDSForest -DomainName cloud.local -SafeModeAdministratorPassword (ConvertTo-SecureString "P@ssw0rd" -AsPlainText -Force)');
 
       // 2. Déclenchement de la requête client authentifiée
-      const validJwt = 'eyJhbGciOiJSUzI1NiJ9.eyJ1c2VyIjoiY2xvdWRfYWRtaW4ifQ.VALID_SIG';
-      const apiPromise = pc.executeCommand(`curl -s -H "Authorization: Bearer ${validJwt}" http://10.100.0.10/api/v1/orders`);
+      const validJwt = signerJwt(revendications(now, { sub: 'cloud_admin' }));
+      const apiPromise = pc.executeCommand(`curl -s -H "Authorization: Bearer ${validJwt}" http://10.100.0.10:8080/api/v1/orders`);
 
       // 3. Authentification Windows Server simultanée
       const winAd = pwsh(winPc)('Test-NetConnection -ComputerName 10.100.0.20 -Port 389');

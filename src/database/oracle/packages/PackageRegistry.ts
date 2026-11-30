@@ -47,6 +47,7 @@ export interface PackageServices {
   readonly catalog?: import('../OracleCatalog').OracleCatalog;
   readonly networkAcls?: import('../security/NetworkAclManager').NetworkAclManager;
   readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
+  readonly evaluateCondition?: (condition: string, user: string) => boolean;
   readonly evaluateTimestamp?: (expression: string) => Date | null;
 }
 

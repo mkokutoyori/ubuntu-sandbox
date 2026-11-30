@@ -1223,6 +1223,7 @@ export class OracleExecutor extends BaseExecutor {
         const schema = this.resolveSchema(s.schema);
         const name = s.name.toUpperCase();
         if (s.target === 'TABLE') {
+          this.privileges.requireTableOperation(schema, name, 'ANALYZE ANY', []);
           if (!this.storage.tableExists(schema, name)) {
             throw new OracleError(942, `table or view does not exist`);
           }
@@ -1325,11 +1326,19 @@ export class OracleExecutor extends BaseExecutor {
       case 'AlterAuditPolicyStatement': return this.securityDcl.executeAlterAuditPolicy(statement);
       case 'AuditContextStatement': return this.securityDcl.executeAuditContext(statement);
       case 'AdministerKeyManagementStatement': return this.securityDcl.executeAdministerKeyManagement(statement);
-      case 'LockTableStatement': return this.requireCommandHost().execLockTable(statement, this.context);
+      case 'LockTableStatement': {
+        const lock = statement as import('../engine/parser/ASTNode').LockTableStatement;
+        this.privileges.requireTableOperation(this.resolveSchema(lock.schema), lock.table, 'LOCK ANY TABLE', ['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+        return this.requireCommandHost().execLockTable(statement, this.context);
+      }
       case 'CreateFlashbackArchiveStatement': return this.requireCommandHost().execCreateFlashbackArchive(statement, this.context);
       case 'DropFlashbackArchiveStatement': return this.requireCommandHost().execDropFlashbackArchive(statement, this.context);
       case 'PluggableDatabaseStatement': return this.requireCommandHost().execPluggableDatabase(statement, this.context);
-      case 'CreateTypeStatement': return this.requireCommandHost().execCreateType(statement, this.context);
+      case 'CreateTypeStatement': {
+        const type = statement as import('../engine/parser/ASTNode').CreateTypeStatement;
+        this.privileges.requireCreatePrivilege(this.resolveSchema(type.schema), 'CREATE TYPE', 'CREATE ANY TYPE');
+        return this.requireCommandHost().execCreateType(statement, this.context);
+      }
       case 'AlterSessionStatement': return this.requireCommandHost().execAlterSession(statement, this.context);
       case 'AlterCompileStatement': {
         const label = statement.objectKind === 'PROCEDURE' ? 'Procedure'
@@ -4063,7 +4072,7 @@ export class OracleExecutor extends BaseExecutor {
     const tableName = stmt.name.toUpperCase();
 
     // Cross-schema drop requires DROP ANY TABLE; own-schema needs no extra priv.
-    this.privileges.requireSchemaOrAnyPrivilege(schema, 'DROP ANY TABLE');
+    this.privileges.requireTableOperation(schema, tableName, 'DROP ANY TABLE', []);
 
     if (!this.storage.tableExists(schema, tableName)) {
       if (stmt.ifExists) return emptyResult('');
@@ -4116,6 +4125,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeTruncate(stmt: TruncateTableStatement): ResultSet {
     const { schema, name: tableName } = this.resolveTableTarget(stmt.schema, stmt.name);
+    this.privileges.requireTableOperation(schema, tableName, 'DROP ANY TABLE', []);
     this.requireTableMeta(schema, tableName);
     // An enabled FK from another table blocks TRUNCATE (ORA-02266) — even
     // with no child rows, unlike DELETE; self-references do not block.
@@ -4135,6 +4145,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeAlterTable(stmt: AlterTableStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const tableName = stmt.name.toUpperCase();
+    this.privileges.requireTableOperation(schema, tableName, 'ALTER ANY TABLE', ['ALTER']);
     if (!this.storage.tableExists(schema, tableName)) {
       throw new OracleError(942, `table or view does not exist`);
     }
@@ -4403,8 +4414,13 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Index dropped.');
   }
 
+  requireCreatePrivilege(schema: string, ownPrivilege: string, anyPrivilege: string): void {
+    this.privileges.requireCreatePrivilege(schema, ownPrivilege, anyPrivilege);
+  }
+
   private executeCreateSequence(stmt: CreateSequenceStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
+    this.privileges.requireCreatePrivilege(schema, 'CREATE SEQUENCE', 'CREATE ANY SEQUENCE');
     this.storage.createSequence(schema, {
       name: stmt.name.toUpperCase(),
       currentValue: (stmt.startWith ?? 1) - (stmt.incrementBy ?? 1),
@@ -4432,6 +4448,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeCreateView(stmt: CreateViewStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
+    this.privileges.requireCreatePrivilege(schema, 'CREATE VIEW', 'CREATE ANY VIEW');
     // For OR REPLACE, drop existing view first
     if (stmt.orReplace && this.storage.viewExists(schema, name)) {
       this.storage.dropView(schema, name);
@@ -4610,6 +4627,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     const tableSchema = this.resolveSchema(stmt.tableSchema);
+    this.privileges.requireCreatePrivilege(schema, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
 
     if (stmt.orReplace) {
       try { this.storage.dropTrigger(schema, name); } catch { /* ignore if not exists */ }
@@ -4688,6 +4706,8 @@ export class OracleExecutor extends BaseExecutor {
   private executeCreateSynonym(stmt: CreateSynonymStatement): ResultSet {
     const owner = stmt.isPublic ? 'PUBLIC' : this.resolveSchema(stmt.schema);
     const targetSchema = this.resolveSchema(stmt.targetSchema);
+    if (stmt.isPublic) this.privileges.requireSystemPrivilege('CREATE PUBLIC SYNONYM');
+    else this.privileges.requireCreatePrivilege(owner, 'CREATE SYNONYM', 'CREATE ANY SYNONYM');
     this.storage.createSynonym({
       owner,
       name: stmt.name.toUpperCase(),

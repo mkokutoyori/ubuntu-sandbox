@@ -84,7 +84,7 @@ describe('RmanCommandDispatcher — matching', () => {
     const { cmdCtx, events } = buildCtx();
     const d = new RmanCommandDispatcher();
     d.dispatch('BACKUP TABLESPACE USERS', cmdCtx);
-    const prog = events.find(e => e.type === 'PROGRESS_UPDATED' && /backing up tablespace USERS/.test((e as { message: string }).message));
+    const prog = events.find(e => e.type === 'PROGRESS_UPDATED' && /specifying datafile\(s\) in backup set/.test((e as { message: string }).message));
     expect(prog).toBeDefined();
   });
 
@@ -106,7 +106,7 @@ describe('RmanCommandDispatcher — matching', () => {
     const { cmdCtx } = buildCtx();
     const d = new RmanCommandDispatcher();
     const r = d.dispatch('LIST BACKUP', cmdCtx);
-    if (r.ok) expect(r.value.some(l => /no backup found/.test(l))).toBe(true);
+    if (r.ok) expect(r.value.some(l => /specification does not match any backup in the repository/.test(l))).toBe(true);
   });
 
   it('SHOW ALL renders retention policy + autobackup', () => {

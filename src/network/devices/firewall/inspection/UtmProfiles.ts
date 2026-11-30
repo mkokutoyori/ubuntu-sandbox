@@ -123,6 +123,7 @@ export interface SslSshProfile {
   readonly untrustedCaName?: string;
   readonly serverCertMode?: string;
   readonly untrustedCert?: UntrustedCertAction;
+  readonly sniServerCertCheck?: 'enable' | 'strict' | 'disable';
   readonly minSslVersion?: string;
   readonly clientCertificate?: 'bypass' | 'inspect' | 'block';
   readonly exemptions?: readonly SslExemptEntry[];

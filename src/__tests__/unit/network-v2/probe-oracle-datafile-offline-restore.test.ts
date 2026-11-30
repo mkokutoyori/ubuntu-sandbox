@@ -108,7 +108,7 @@ describe('datafile offline and online restore', () => {
 
   it('witness: RESTORE DATABASE under an open database stays refused', () => {
     rman("BACKUP DATABASE FORMAT '/u01/app/oracle/fast_recovery_area/d_%U';");
-    expect(rman('RESTORE DATABASE;')).toContain('RMAN-06403');
+    expect(rman('RESTORE DATABASE;')).toContain('ORA-19573: cannot obtain exclusive enqueue for datafile');
   });
 });
 

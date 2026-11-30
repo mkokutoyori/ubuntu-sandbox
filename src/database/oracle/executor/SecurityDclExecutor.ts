@@ -45,6 +45,48 @@ export interface SecurityDclDeps {
   privileges: PrivilegeEnforcer;
 }
 
+const SCHEMA_PRIVILEGES: ReadonlySet<string> = new Set([
+  'SELECT ANY TABLE',
+  'INSERT ANY TABLE',
+  'UPDATE ANY TABLE',
+  'DELETE ANY TABLE',
+  'EXECUTE ANY PROCEDURE',
+  'CREATE ANY TABLE',
+  'ALTER ANY TABLE',
+  'DROP ANY TABLE',
+  'CREATE ANY INDEX',
+  'ALTER ANY INDEX',
+  'DROP ANY INDEX',
+  'CREATE ANY VIEW',
+  'DROP ANY VIEW',
+  'CREATE ANY PROCEDURE',
+  'ALTER ANY PROCEDURE',
+  'DROP ANY PROCEDURE',
+  'CREATE ANY SEQUENCE',
+  'SELECT ANY SEQUENCE',
+  'ALTER ANY SEQUENCE',
+  'DROP ANY SEQUENCE',
+  'CREATE ANY SYNONYM',
+  'DROP ANY SYNONYM',
+  'CREATE ANY TRIGGER',
+  'ALTER ANY TRIGGER',
+  'DROP ANY TRIGGER',
+  'CREATE ANY TYPE',
+  'ALTER ANY TYPE',
+  'DROP ANY TYPE',
+  'EXECUTE ANY TYPE',
+  'UNDER ANY TYPE',
+  'UNDER ANY VIEW',
+  'LOCK ANY TABLE',
+  'COMMENT ANY TABLE',
+  'FLASHBACK ANY TABLE',
+  'CREATE ANY MATERIALIZED VIEW',
+  'DROP ANY MATERIALIZED VIEW',
+  'ALTER ANY MATERIALIZED VIEW',
+  'DEBUG ANY PROCEDURE',
+  'READ ANY TABLE',
+]);
+
 export class SecurityDclExecutor {
   constructor(private readonly deps: SecurityDclDeps) {}
 
@@ -136,8 +178,39 @@ export class SecurityDclExecutor {
     return emptyResult('Revoke succeeded.');
   }
 
+  private schemaPrivilegesOf(stmt: GrantStatement | RevokeStatement): string[] {
+    const names = stmt.privileges.map(p => p.toUpperCase());
+    for (const name of names) if (!SCHEMA_PRIVILEGES.has(name)) throw this.failure(ORACLE_ERRORS.ORA_00990);
+    return names;
+  }
+
+  private grantOnSchema(stmt: GrantStatement): ResultSet {
+    const schema = stmt.onSchema!.toUpperCase();
+    if (!this.catalog.userExists(schema)) throw this.failure(ORACLE_ERRORS.ORA_25705, schema);
+    const grantees = this.granteesOf(stmt);
+    this.privileges.assertGranteesExist(grantees);
+    const names = this.schemaPrivilegesOf(stmt);
+    for (const grantee of grantees) for (const name of names) this.catalog.grantSchemaPrivilege(grantee, name, schema, !!stmt.withAdminOption);
+    return emptyResult('Grant succeeded.');
+  }
+
+  private revokeOnSchema(stmt: RevokeStatement): ResultSet {
+    const schema = stmt.onSchema!.toUpperCase();
+    if (!this.catalog.userExists(schema)) throw this.failure(ORACLE_ERRORS.ORA_25705, schema);
+    const grantees = this.granteesOf(stmt);
+    this.privileges.assertGranteesExist(grantees);
+    const names = this.schemaPrivilegesOf(stmt);
+    for (const grantee of grantees) {
+      for (const name of names) {
+        if (!this.catalog.revokeSchemaPrivilege(grantee, name, schema)) throw this.failure(ORACLE_ERRORS.ORA_25709, grantee.toUpperCase());
+      }
+    }
+    return emptyResult('Revoke succeeded.');
+  }
+
   executeGrant(stmt: GrantStatement): ResultSet {
     const catalog = this.catalog;
+    if (stmt.onSchema) return this.grantOnSchema(stmt);
     if (stmt.codeGrantee) return this.grantRolesToCode(stmt);
     const grantees = this.granteesOf(stmt);
     // Oracle refuses the entire statement with ORA-01917 if any name is wrong.
@@ -266,6 +339,7 @@ export class SecurityDclExecutor {
   executeRevoke(stmt: RevokeStatement): ResultSet {
     const catalog = this.catalog;
     if (stmt.codeGrantee) return this.revokeRolesFromCode(stmt);
+    if (stmt.onSchema) return this.revokeOnSchema(stmt);
     const grantees = this.granteesOf(stmt);
     // ORA-01917 stops the whole statement before any mutation, matching Oracle.
     this.privileges.assertGranteesExist(grantees);
@@ -586,9 +660,7 @@ export class SecurityDclExecutor {
   executeComment(stmt: CommentStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
-    if (schema !== this.context.currentUser && this.context.currentUser !== 'SYS') {
-      this.privileges.requireSystemPrivilege('COMMENT ANY TABLE');
-    }
+    this.privileges.requireTableOperation(schema, stmt.tableName, 'COMMENT ANY TABLE', []);
     if (stmt.target === 'COLUMN' && stmt.columnName) {
       this.catalog.setColumnComment(schema, stmt.tableName, stmt.columnName, stmt.text);
     } else {

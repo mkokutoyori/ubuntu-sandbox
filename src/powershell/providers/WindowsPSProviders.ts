@@ -133,6 +133,8 @@ import type {
 } from '@/network/devices/windows/netFirewallProfile';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { expandHomePath } from './homePath';
+import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
+import { WINRM_HTTPS_PORT } from '@/network/devices/windows/WindowsWinRmConfig';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
   const dse = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']);
@@ -827,6 +829,9 @@ class WindowsAdAdapter implements IAdProvider {
   }
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }> {
     return this.requireStore('Search-ADAccount').listLockedOutUsers();
+  }
+  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+    return this.requireStore('Get-ADUser').lockoutState(identity);
   }
   removeUser(identity: string): AdOpResult {
     const store = this.requireStore('Remove-ADUser');
@@ -2480,7 +2485,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     return dnsCacheRowsOf(this.pc.dnsCache.entries());
   }
   clearDnsClientCache(): void { this.pc.dnsCache.flush(); }
-  invokeWebRequest(url: string) { return this.pc.invokeWebRequest(url); }
+  invokeWebRequest(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions) { return this.pc.invokeWebRequest(url, options); }
   sendMailMessage(opts: Parameters<WindowsPC['sendMailMessage']>[0]) { return this.pc.sendMailMessage(opts); }
   sendSyslogMessage(opts: Parameters<WindowsPC['sendSyslogMessage']>[0]) { return this.pc.sendSyslogMessage(opts); }
   testPingProbe(target: string, count = 1, options: PingProbeOptions = {}) {
@@ -2705,6 +2710,10 @@ class WindowsNetworkAdapter implements INetworkProvider {
 
   // ─ Adapter actions ──────────────────────────────────────────────────────
 
+  getAdapterRss(portName: string) { return this.pc.netAdapterRss.get(portName); }
+  setAdapterRss(portName: string, patch: import('@/network/devices/windows/netAdapterRss').NetAdapterRssPatch): void {
+    this.pc.netAdapterRss.set(portName, patch);
+  }
   setAdapterStatus(name: string, status: 'Up' | 'Down'): void {
     const entry = this.getAdapter(name);
     if (!entry) return;
@@ -3676,9 +3685,9 @@ const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
 class WindowsPkiAdapter implements IPkiProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  newSelfSignedCertificate(dnsName: string): IssuedCertInfo & { thumbprint: string } {
+  newSelfSignedCertificate(dnsName: string, extKeyUsage: readonly string[] = ['serverAuth']): IssuedCertInfo & { thumbprint: string } {
     const now = this.pc.simulatedDate().getTime();
-    const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsName}`, { now, extKeyUsage: ['serverAuth'] });
+    const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsName}`, { now, extKeyUsage });
     const thumbprint = this.pc.getCertStore().add(cert, privateKey);
     return { thumbprint, serialNumber: cert.serialNumber, subject: cert.subject, issuer: cert.issuer, notBefore: cert.notBefore, notAfter: cert.notAfter };
   }
@@ -3950,8 +3959,14 @@ class WindowsRemotingAdapter implements IRemotingProvider {
       : this.pc.dialWinRmAsCurrentIdentity(name, targetIp).ok);
   }
 
-  identifyComputer(name: string): IRemoteComputer | null {
+  identifyComputer(name: string, useSsl = false): IRemoteComputer | null {
     return this.reachComputer(name, (targetIp) => {
+      if (useSsl) {
+        const outcome = probeTlsPeer(this.pc.getTcpStack(), targetIp, WINRM_HTTPS_PORT, {
+          servername: name, trustAnchors: this.pc.getTrustedCertificateAuthorities(),
+        });
+        return outcome.ok && outcome.verified;
+      }
       const probe = this.pc.getTcpStack().connect(targetIp, 5985);
       if (!probe || probe.state !== 'established') return false;
       probe.close();

@@ -72,7 +72,29 @@ export abstract class BaseCatalog {
   }
 
   dropUser(username: string): void {
-    this.users.delete(username.toUpperCase());
+    const upper = username.toUpperCase();
+    this.users.delete(upper);
+    this.schemaPrivileges = this.schemaPrivileges.filter(p => p.grantee !== upper && p.schema !== upper);
+  }
+
+  protected schemaPrivileges: { grantee: string; privilege: string; schema: string; adminOption: boolean }[] = [];
+
+  getSchemaPrivileges(): ReadonlyArray<{ grantee: string; privilege: string; schema: string; adminOption: boolean }> {
+    return this.schemaPrivileges;
+  }
+
+  grantSchemaPrivilege(grantee: string, privilege: string, schema: string, adminOption: boolean): void {
+    const g = grantee.toUpperCase(), p = privilege.toUpperCase(), s = schema.toUpperCase();
+    const existing = this.schemaPrivileges.find(x => x.grantee === g && x.privilege === p && x.schema === s);
+    if (existing) existing.adminOption = adminOption || existing.adminOption;
+    else this.schemaPrivileges.push({ grantee: g, privilege: p, schema: s, adminOption });
+  }
+
+  revokeSchemaPrivilege(grantee: string, privilege: string, schema: string): boolean {
+    const before = this.schemaPrivileges.length;
+    const g = grantee.toUpperCase(), p = privilege.toUpperCase(), s = schema.toUpperCase();
+    this.schemaPrivileges = this.schemaPrivileges.filter(x => !(x.grantee === g && x.privilege === p && x.schema === s));
+    return this.schemaPrivileges.length < before;
   }
 
   getUser(username: string): CatalogUser | undefined {
