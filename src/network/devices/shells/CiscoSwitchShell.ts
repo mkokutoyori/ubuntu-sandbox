@@ -4177,6 +4177,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const vtyLines = sw._getVtyLineConfig().renderAllCisco(chiffre);
     if (vtyLines.length > 0) { lines.push(...vtyLines); lines.push('!'); }
 
+    if (sw.getSystemMtu() !== 1500) { lines.push(`system mtu ${sw.getSystemMtu()}`); lines.push('!'); }
     if (sw.isIpRoutingEnabled()) { lines.push('ip routing'); lines.push('!'); }
 
     const drapeaux = serviceFlagLines(sw);
@@ -5219,6 +5220,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     return {
       monitorSession: (words, negate) =>
         this.handleMonitorSession([...words], negate),
+      setSystemMtu: (bytes) => { this.d().setSystemMtu(bytes); return ''; },
       setUdldGlobalMode: (mode) => { this.requireUdld().setGlobalMode(mode); return ''; },
       setUdldHelloInterval: (seconds) => {
         this.requireUdld().setHelloInterval(
@@ -5478,6 +5480,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       dhcpDatabase: () => dhcp().formatDatabaseShow(),
       dhcpSnoopingStatistics: () => this.showIpDhcpSnoopingStatistics(),
       stormControl: (words) => this.showStormControl(words),
+      systemMtu: () => `Global Ethernet MTU is ${this.d().getSystemMtu()} bytes.`,
       etherChannel: (mots) => this.showEtherchannel([...mots]),
       interfacesTrunk: () => this.showTrunkTable(this.d().getPortNames()),
       interfacesCounters: (iface) => {

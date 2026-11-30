@@ -2450,6 +2450,12 @@ export abstract class Switch extends Equipment {
     const cfg = this.switchportConfigs.get(portName);
     if (!cfg) return;
 
+    const carried = frame.payload as { type?: string; totalLength?: number } | undefined;
+    if (carried?.type === 'ipv4' && (carried.totalLength ?? 0) > this.systemMtuBytes) {
+      this.giantsDropped++;
+      return;
+    }
+
     // SPAN ingress copy must happen before any DAI/STP/VLAN drop.
     this.mirrorIngress(portName, frame);
 
@@ -3617,6 +3623,13 @@ export abstract class Switch extends Equipment {
   hasSvi(vlan: number): boolean { return this.svi.hasSvi(vlan); }
   setIpRoutingEnabled(v: boolean): void { this.ipRoutingEnabled = v; }
   isIpRoutingEnabled(): boolean { return this.ipRoutingEnabled; }
+
+  private systemMtuBytes = 1500;
+  private giantsDropped = 0;
+
+  getSystemMtu(): number { return this.systemMtuBytes; }
+  setSystemMtu(bytes: number): void { this.systemMtuBytes = bytes; }
+  getGiantsDropped(): number { return this.giantsDropped; }
   sendUdpDatagram(
     request: import('../layers/transport/UdpEgress').UdpSendRequest,
   ): boolean {

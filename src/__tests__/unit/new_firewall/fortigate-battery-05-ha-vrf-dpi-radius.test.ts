@@ -531,10 +531,10 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { swCore } = await creerLaboHA();
       await taper(swCore as unknown as Cli, [
         'enable', 'configure terminal',
-        'system mtu jumbo 9000', 'end',
+        'system mtu 9000', 'end',
       ]);
       const mtu = await swCore.executeCommand('show system mtu');
-      expect(mtu).toMatch(/9000/);
+      expect(mtu).toContain('Global Ethernet MTU is 9000 bytes.');
     });
 
     it('244. TCP Fast Open (TFO) : échange de données direct dès le paquet SYN traversant le réseau', async () => {

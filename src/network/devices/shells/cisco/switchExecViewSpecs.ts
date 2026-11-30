@@ -9,6 +9,7 @@ export interface SwitchExecViewHost {
   dhcpDatabase(): string;
   dhcpSnoopingStatistics(): string;
   stormControl(words: readonly string[]): string;
+  systemMtu(): string;
   etherChannel(words: readonly string[]): string;
   interfacesTrunk(): string;
   interfacesCounters(iface: string | null): string;
@@ -125,6 +126,13 @@ export function switchExecViewSpecs(ctx: () => SwitchExecViewHost): CommandSpec[
       modes: EXEC, minPrivilege: 1,
       run: (_session, args) => ctx().stormControl(
         [args.arg1, args.arg2].filter((w): w is string => typeof w === 'string')),
+    },
+    {
+      id: 'show-system-mtu',
+      path: ['show', 'system', 'mtu'],
+      description: 'Display the global MTU',
+      modes: EXEC, minPrivilege: 1,
+      run: () => ctx().systemMtu(),
     },
     {
       id: 'show-interfaces-trunk',

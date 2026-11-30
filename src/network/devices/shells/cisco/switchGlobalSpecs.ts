@@ -4,6 +4,7 @@ import { UDLD_MESSAGE_TIME_RANGE } from '../../../udld/types';
 
 export interface SwitchGlobalHost {
   monitorSession(words: readonly string[], negate: boolean): string;
+  setSystemMtu(bytes: number): string;
   setUdldGlobalMode(mode: 'normal' | 'aggressive' | 'disabled'): string;
   setUdldHelloInterval(seconds: number): string;
   selectVlanAccessMap(name: string, sequence: string | undefined): string;
@@ -57,6 +58,10 @@ const LISTE_DE_VLAN: ArgumentSpec = {
   description: 'VLANs the access map filters',
 };
 
+const MTU_SYSTEME: ArgumentSpec = {
+  name: 'octets', type: 'INT', range: [1500, 9216], description: 'Global MTU size in bytes',
+};
+
 const MODES_UDLD: ReadonlyArray<readonly [string, 'normal' | 'aggressive', string]> = [
   ['aggressive', 'aggressive', 'Enable UDLD in aggressive mode on fibre ports'],
   ['enable', 'normal', 'Enable UDLD in normal mode on fibre ports'],
@@ -87,6 +92,14 @@ export function switchGlobalSpecs(ctx: () => SwitchGlobalHost): CommandSpec[] {
   });
 
   return [
+    {
+      id: 'system-mtu',
+      path: ['system', 'mtu', MTU_SYSTEME],
+      description: 'Set the global MTU size for switched packets',
+      modes: CONFIG, minPrivilege: 15,
+      run: (_s, args) => ctx().setSystemMtu(Number(args.octets)),
+      undo: () => ctx().setSystemMtu(1500),
+    },
     distant('source', 'Receive the mirrored traffic from a Remote SPAN VLAN'),
     distant('destination', 'Send the mirrored traffic into a Remote SPAN VLAN'),
     mirroir('source', 'Mirror the traffic of an interface', [IFACE, SENS]),
