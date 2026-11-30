@@ -164,13 +164,13 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       const { fw } = await creerLaboSDWAN();
       await taper(fw, [
         'config system sdwan',
-        'config service', 'edit 20',
-        'set load-balance-mode spillover',
-        'set spillover-threshold 8000', // 8 Mbps
+        'set load-balance-mode usage-based',
+        'config members', 'edit 1', 'set spillover-threshold 8000',
         'next', 'end', 'end',
       ]);
       const sp = await fw.executeCommand('show system sdwan');
-      expect(sp).toContain('spillover');
+      expect(sp).toContain('usage-based');
+      expect(sp).toContain('spillover-threshold 8000');
     });
 
     it('457. Failback automatique et réintégration propre du lien primaire dès le retour sous les seuils SLA', async () => {

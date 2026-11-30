@@ -1,4 +1,6 @@
 import type { ShaperStore } from './model/TrafficShaper';
+import { SdwanRateMeter } from './sdwan/SdwanRateMeter';
+import { PathClock } from '../../core/time/PathClock';
 import { Equipment } from '../../equipment/Equipment';
 import type { SshKeyAlgorithm } from '../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../protocols/ssh/transport/SshTransport';
@@ -831,6 +833,7 @@ export class Firewall extends Equipment {
         this.vdoms.contextOfInterface(iface).routes.prefixLengthTowards(iface, destination),
     });
     this.sdwan.onHealthChange((changes) => { this.onSdwanHealthChange(changes); });
+    this.sdwan.getTable().setEgressRate((iface) => this.sdwanRates.kbps(iface));
     this.attachTrapSources();
   }
 
@@ -1551,12 +1554,18 @@ export class Firewall extends Equipment {
     const refusal = this.sdwan.apply(c);
     if (refusal !== undefined) return refusal;
     this.sdwanDuplication.replace(c.duplications ?? []);
+    for (const member of c.members) this.sdwanRates.baseline(member.iface);
     this.publishSdwanZones();
     this.refreshSdwanRoutes();
     return undefined;
   }
 
   private readonly sdwanZoneNames = new Set<string>();
+
+  private readonly sdwanRates = new SdwanRateMeter({
+    bytesOut: (iface) => this.getPort(iface)?.getCounters().bytesOut ?? 0,
+    nowMs: () => PathClock.horizon(),
+  });
 
   private publishSdwanZones(): void {
     const zones = this.getVdom().zones;

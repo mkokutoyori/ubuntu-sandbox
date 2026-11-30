@@ -6,6 +6,7 @@ export type SdwanServiceMode = 'auto' | 'manual' | 'priority' | 'sla' | 'load-ba
 export type SdwanLoadBalanceMode =
   | 'source-ip-based'
   | 'weight-based'
+  | 'usage-based'
   | 'source-dest-ip-based'
   | 'measured-volume-based';
 
@@ -18,6 +19,7 @@ export interface SdwanMember {
   readonly enabled: boolean;
   readonly weight: number;
   readonly volumeRatio: number;
+  readonly spilloverKbps?: number;
 }
 
 export interface SdwanSlaTarget {
@@ -176,11 +178,14 @@ export class SdwanTable {
   private readonly zones = new Map<string, SdwanZone>();
   private readonly health = new Map<string, Map<number, SdwanMemberHealth>>();
   private enabled = false;
+  private egressKbps: (iface: string) => number = () => 0;
   private loadBalanceMode: SdwanLoadBalanceMode = 'source-ip-based';
 
   setStatus(enabled: boolean): void { this.enabled = enabled; }
 
   setLoadBalanceMode(mode: SdwanLoadBalanceMode): void { this.loadBalanceMode = mode; }
+
+  setEgressRate(egressKbps: (iface: string) => number): void { this.egressKbps = egressKbps; }
 
   getLoadBalanceMode(): SdwanLoadBalanceMode { return this.loadBalanceMode; }
 
@@ -332,6 +337,10 @@ export class SdwanTable {
     rule: SdwanService, eligible: readonly SdwanMember[], probe: SdwanSteeringProbe,
   ): SdwanMember | undefined {
     if (eligible.length < 2) return eligible[0];
+    if (rule.mode === 'load-balance' && this.loadBalanceMode === 'usage-based') {
+      return eligible.find((member) => (member.spilloverKbps ?? 0) === 0 || this.egressKbps(member.iface) < (member.spilloverKbps ?? 0))
+        ?? eligible[eligible.length - 1];
+    }
     if (rule.mode === 'load-balance') {
       return spreadAcross(this.loadBalanceMode, eligible, probe);
     }
