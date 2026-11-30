@@ -19,6 +19,7 @@ import type {
   CreateRoleStatement, DropRoleStatement,
   CreateProfileStatement, AlterProfileStatement, AlterResourceCostStatement, DropProfileStatement,
 } from '../../engine/parser/ASTNode';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { OracleError } from '../../engine/types/DatabaseError';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
@@ -217,6 +218,16 @@ export class UserAdminExecutor {
     if (!catalog.userExists(username)) {
       throw new OracleError(1918, `user '${username}' does not exist`);
     }
+    const storage = this.deps.storage;
+    const tables = storage.getTableNames(username);
+    const views = storage.getAllViews().filter(v => v.schema === username).map(v => v.name);
+    const sequences = storage.getAllSequences().filter(q => q.schema === username).map(q => q.sequence.name);
+    const units = catalog.getStoredUnits().filter(u => u.schema === username);
+    const owned = tables.length + views.length + sequences.length + units.length;
+    if (owned > 0 && !stmt.cascade) throw new OracleError(1922, oracleError(ORACLE_ERRORS.ORA_01922, username).replace(/^ORA-\d+: /, ''));
+    for (const name of tables) storage.dropTable(username, name);
+    for (const name of views) storage.dropView(username, name);
+    for (const name of sequences) storage.dropSequence(username, name);
     const killedSids = catalog.getSecurityEngine()?.dropUserCleanup(username) ?? [];
     for (const sid of killedSids) this.deps.instance.releaseServerProcess(sid);
     catalog.dropUser(username);

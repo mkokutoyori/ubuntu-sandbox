@@ -29,20 +29,26 @@ registerView({
       p.grantee,
       p.objectSchema ?? 'SYS',
       p.objectName ?? '',
+      p.grantor ?? 'SYS',
       p.privilege,
       p.grantable ? 'YES' : 'NO',
-      p.grantor ?? 'SYS',
+      'NO',
+      'NO',
       resolveType(p.objectSchema ?? 'SYS', p.objectName ?? ''),
+      'NO',
     ]);
     return queryResult(
       [
         { name: 'GRANTEE', dataType: oracleVarchar2(128) },
         { name: 'OWNER', dataType: oracleVarchar2(128) },
         { name: 'TABLE_NAME', dataType: oracleVarchar2(128) },
+        { name: 'GRANTOR', dataType: oracleVarchar2(128) },
         { name: 'PRIVILEGE', dataType: oracleVarchar2(40) },
         { name: 'GRANTABLE', dataType: oracleVarchar2(3) },
-        { name: 'GRANTOR', dataType: oracleVarchar2(128) },
+        { name: 'HIERARCHY', dataType: oracleVarchar2(3) },
+        { name: 'COMMON', dataType: oracleVarchar2(3) },
         { name: 'TYPE', dataType: oracleVarchar2(24) },
+        { name: 'INHERITED', dataType: oracleVarchar2(3) },
       ],
       rows
     );

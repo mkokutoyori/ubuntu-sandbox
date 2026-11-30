@@ -245,14 +245,18 @@ export abstract class BaseParser {
     const expr = this.parseExpression();
     let alias: string | undefined;
     if (this.matchKeyword('AS')) {
+      const unquoted = this.check(TokenType.IDENTIFIER);
       alias = this.expectIdentifierOrString();
+      if (unquoted) alias = this.foldUnquotedAlias(alias);
     } else if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) {
-      alias = this.advance().value;
+      alias = this.foldUnquotedAlias(this.advance().value);
     } else if (this.check(TokenType.QUOTED_IDENTIFIER)) {
       alias = this.advance().value.slice(1, -1); // Remove quotes
     }
     return { type: 'SelectItem', position: pos, expr, alias };
   }
+
+  protected foldUnquotedAlias(alias: string): string { return alias; }
 
   protected parseFromClause(): { tables: TableReference[]; joins: JoinClause[] } {
     const tables: TableReference[] = [];

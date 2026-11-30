@@ -792,6 +792,10 @@ export class OracleCatalog extends BaseCatalog {
 
   private readonly rmanSessions = new Map<string, { recid: number; stamp: number }>();
 
+  private static readonly USER_VIEW_PRINCIPAL_COLUMN: Readonly<Record<string, string>> = {
+    USER_USERS: 'USERNAME', USER_ROLE_PRIVS: 'GRANTEE', USER_SYS_PRIVS: 'GRANTEE', USER_TS_QUOTAS: 'USERNAME',
+  };
+
   recordRmanAudit(
     sessionKey: string, user: string,
     rman: { operation: string; objectType: string | null; deviceType: string },
@@ -1977,6 +1981,12 @@ export class OracleCatalog extends BaseCatalog {
     const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER' || c.name === 'SEQUENCE_OWNER');
     if (ownerIdx >= 0) {
       result.rows = result.rows.filter(r => String(r[ownerIdx]).toUpperCase() === currentUser.toUpperCase());
+    } else {
+      const principalColumn = OracleCatalog.USER_VIEW_PRINCIPAL_COLUMN[viewName];
+      const principalIdx = principalColumn === undefined ? -1 : result.columns.findIndex(c => c.name === principalColumn);
+      if (principalIdx >= 0) {
+        result.rows = result.rows.filter(r => String(r[principalIdx]).toUpperCase() === currentUser.toUpperCase());
+      }
     }
     return result;
   }

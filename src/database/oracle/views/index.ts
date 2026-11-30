@@ -368,6 +368,7 @@ import './sys_ind';
 import './sys_user';
 import './sys_ts';
 import './sys_aud';
+import './sys_user';
 
 // Role / session access-control views.
 import './role_sys_privs';
