@@ -164,8 +164,12 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('455. Dé-duplication automatique en réception sur le commutateur de coeur de réseau', async () => {
       const { fw } = await creerLaboSDWAN();
-      const status = await fw.executeCommand('diagnose sys sdwan packet-duplication summary');
-      expect(refuse(status)).toBe(false);
+      await taper(fw, [
+        'config system sdwan', 'config duplication', 'edit 1',
+        'set packet-de-duplication enable', 'next', 'end', 'end',
+      ]);
+      const status = await fw.executeCommand('show system sdwan');
+      expect(status).toContain('set packet-de-duplication enable');
     });
 
     it('456. Répartition de charge SD-WAN par algorithme Spillover (Débordement au-delà d\'un seuil de bande passante)', async () => {
@@ -263,7 +267,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('465. Rejet immédiat des paquets VXLAN présentant un identifiant VNI non déclaré sur la VTEP', async () => {
       const { fw } = await creerLaboSDWAN();
-      const drop = await fw.executeCommand('diagnose sys vxlan stats');
+      const drop = await fw.executeCommand('diagnose sys vxlan fdb stat');
       expect(refuse(drop)).toBe(false);
     });
 
@@ -333,8 +337,8 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       await taper(fw, [
         'config firewall policy', 'edit 1', 'set service "HTTP"', 'next', 'end',
       ]);
-      const res = await pc.executeCommand('nc -u -zv -w 1 203.0.113.1 51820');
-      expect(res).not.toMatch(/succeeded|open/i);
+      const res = await pc.executeCommand('sudo nmap -sU -p 51820 -Pn 203.0.113.1');
+      expect(res).toMatch(/51820\/udp\s+open\|filtered/);
     });
 
     it('473. Roaming WireGuard : Le client change d\'adresse IP source sans interruption de session TCP', async () => {

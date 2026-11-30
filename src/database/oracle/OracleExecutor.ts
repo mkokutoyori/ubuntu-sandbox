@@ -5,6 +5,7 @@
  */
 
 
+import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import type { AuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
@@ -80,7 +81,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateMviewLogStatement', 'DropMviewLogStatement',
   'GrantStatement', 'RevokeStatement',
   'CreateUserStatement', 'AlterUserStatement', 'DropUserStatement',
-  'CreateRoleStatement', 'DropRoleStatement',
+  'CreateRoleStatement', 'AlterRoleStatement', 'DropRoleStatement',
   'CreateTriggerStatement', 'DropTriggerStatement', 'AlterTriggerStatement',
   'CreateSynonymStatement', 'DropSynonymStatement',
   'CreateTablespaceStatement', 'DropTablespaceStatement', 'AlterTablespaceStatement',
@@ -1041,6 +1042,7 @@ export class OracleExecutor extends BaseExecutor {
       AlterUserStatement: 'ALTER USER',
       DropUserStatement: 'DROP USER',
       CreateRoleStatement: 'CREATE ROLE',
+      AlterRoleStatement: 'ALTER ANY ROLE',
       DropRoleStatement: 'DROP ROLE',
       CreateTriggerStatement: 'CREATE TRIGGER',
       DropTriggerStatement: 'DROP TRIGGER',
@@ -1198,6 +1200,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'AlterUserStatement': return this.userAdmin.executeAlterUser(statement);
       case 'DropUserStatement': return this.userAdmin.executeDropUser(statement);
       case 'CreateRoleStatement': return this.userAdmin.executeCreateRole(statement);
+      case 'AlterRoleStatement': return this.userAdmin.executeAlterRole(statement);
       case 'DropRoleStatement': return this.userAdmin.executeDropRole(statement);
       case 'CommitStatement': return this.executeCommit();
       case 'RollbackStatement': return this.executeRollback(statement.savepoint);
@@ -1382,6 +1385,9 @@ export class OracleExecutor extends BaseExecutor {
     for (const { name, password } of stmt.roles) {
       if (!granted.has(name)) {
         throw new OracleError(1924, `role '${name}' not granted or does not exist`);
+      }
+      if (catalog.getAllRoles().some(r => r.name === name && r.authenticationType === 'APPLICATION')) {
+        throw new OracleError(28201, oracleError(ORACLE_ERRORS.ORA_28201, name).replace(/^ORA-\d+: /, ''));
       }
       const required = catalog.getRolePassword(name);
       if (required !== undefined && required !== password) {
