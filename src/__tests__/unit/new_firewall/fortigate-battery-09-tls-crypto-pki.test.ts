@@ -80,6 +80,18 @@ async function nginxMtls(srv: LinuxServer, client: LinuxPC): Promise<void> {
   await copierVersClient(srv, client, '/etc/ssl/lab/bad.key', '/tmp/bad_client.key');
 }
 
+const AUTORITE = '/etc/ssl/CA';
+
+async function autoriteOpenssl(srv: LinuxServer): Promise<void> {
+  await srv.executeCommand(`mkdir -p ${AUTORITE}`);
+  await srv.executeCommand(`openssl req -x509 -newkey rsa:2048 -keyout ${AUTORITE}/ca.key -out ${AUTORITE}/ca.crt -days 3650 -nodes -subj "/CN=Corporate Root CA"`);
+}
+
+async function emettre(srv: LinuxServer, nom: string, periode = '-days 30'): Promise<void> {
+  await srv.executeCommand(`openssl req -new -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/${nom}.key -out /etc/ssl/lab/${nom}.csr -subj "/CN=${nom}.corp.local"`);
+  await srv.executeCommand(`openssl ca -batch -cert ${AUTORITE}/ca.crt -keyfile ${AUTORITE}/ca.key -in /etc/ssl/lab/${nom}.csr -out /etc/ssl/lab/${nom}.crt ${periode}`);
+}
+
 async function creerLaboTls(): Promise<LaboTls> {
   const winPc = new WindowsPC('windows-pc', 'WIN-CLIENT');
   const linuxPc = new LinuxPC('linux-pc', 'LINUX-CLIENT', 100, 0);
@@ -286,8 +298,13 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('418. Échec de négociation TLS si le certificat du serveur distant est expiré', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await nginxAvecTls(srvNginx, linuxPc);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -CAfile /etc/ssl/certs/corporate_ca.pem </dev/null 2>&1');
+      await srvNginx.executeCommand('mkdir -p /etc/ssl/lab');
+      await autoriteOpenssl(srvNginx);
+      await emettre(srvNginx, 'web', '-startdate 20200101000000Z -enddate 20200201000000Z');
+      await srvNginx.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  ssl_certificate /etc/ssl/lab/web.crt;\\n  ssl_certificate_key /etc/ssl/lab/web.key;\\n  location / { return 200 "tls-ok"; }\\n}\\n' > /etc/nginx/conf.d/tls.conf`);
+      await srvNginx.executeCommand('systemctl restart nginx');
+      await copierVersClient(srvNginx, linuxPc, `${AUTORITE}/ca.crt`, '/tmp/ca.crt');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -CAfile /tmp/ca.crt </dev/null 2>&1');
       expect(res).toMatch(/certificate has expired|Verify return code: 10/i);
     });
 
@@ -300,22 +317,43 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('420. OCSP Stapling (TLS Certificate Status Request) : Statut de validité agrafé au Server Hello', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await nginxAvecTls(srvNginx, linuxPc);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -status </dev/null 2>&1');
+      await srvNginx.executeCommand('mkdir -p /etc/ssl/lab');
+      await autoriteOpenssl(srvNginx);
+      await emettre(srvNginx, 'web');
+      const lecteur = `-issuer ${AUTORITE}/ca.crt`;
+      await srvNginx.executeCommand(`openssl ocsp ${lecteur} -cert /etc/ssl/lab/web.crt -reqout /tmp/q.req`);
+      await srvNginx.executeCommand(`openssl ocsp -reqin /tmp/q.req -index ${AUTORITE}/index.txt -CA ${AUTORITE}/ca.crt -rkey ${AUTORITE}/ca.key -respout /etc/ssl/lab/web.resp`);
+      await srvNginx.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  ssl_certificate /etc/ssl/lab/web.crt;\\n  ssl_certificate_key /etc/ssl/lab/web.key;\\n  ssl_stapling on;\\n  ssl_stapling_file /etc/ssl/lab/web.resp;\\n  location / { return 200 "tls-ok"; }\\n}\\n' > /etc/nginx/conf.d/tls.conf`);
+      await srvNginx.executeCommand('systemctl restart nginx');
+      await copierVersClient(srvNginx, linuxPc, `${AUTORITE}/ca.crt`, '/tmp/ca.crt');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -status -CAfile /tmp/ca.crt </dev/null 2>&1');
       expect(res).toMatch(/OCSP Response Status:\s*successful|Cert Status:\s*good/i);
     });
 
     it('421. Requête OCSP externe (TCP 80) émise par le client vers le serveur PKI pour vérifier un certificat', async () => {
       const { linuxPc, srvPki } = await creerLaboTls();
-      await taper(srvPki as unknown as Cli, ['systemctl start ocsp-responder']);
-      const res = await linuxPc.executeCommand('openssl ocsp -issuer /etc/ssl/certs/corporate_ca.pem -cert /tmp/server.crt -url http://10.10.10.50:80/ocsp -CAfile /etc/ssl/certs/corporate_ca.pem');
-      expect(res).toMatch(/server\.crt:\s*good/);
+      await srvPki.executeCommand('mkdir -p /etc/ssl/lab');
+      await autoriteOpenssl(srvPki);
+      await emettre(srvPki, 'web');
+      await srvPki.executeCommand(`openssl ocsp -index ${AUTORITE}/index.txt -CA ${AUTORITE}/ca.crt -rkey ${AUTORITE}/ca.key -port 80 &`);
+      await copierVersClient(srvPki, linuxPc, `${AUTORITE}/ca.crt`, '/tmp/ca.crt');
+      await copierVersClient(srvPki, linuxPc, '/etc/ssl/lab/web.crt', '/tmp/web.crt');
+      const res = await linuxPc.executeCommand('openssl ocsp -issuer /tmp/ca.crt -cert /tmp/web.crt -url http://10.10.10.50:80 -CAfile /tmp/ca.crt 2>&1');
+      expect(res).toMatch(/web\.crt:\s*good/);
     });
 
     it('422. Révocation par CRL (Certificate Revocation List) : Rejet immédiat d\'un certificat révoqué', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await nginxAvecTls(srvNginx, linuxPc);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -crl_check -CAfile /etc/ssl/certs/ca_with_crl.pem </dev/null 2>&1');
+      await srvNginx.executeCommand('mkdir -p /etc/ssl/lab');
+      await autoriteOpenssl(srvNginx);
+      await emettre(srvNginx, 'web');
+      await srvNginx.executeCommand(`openssl ca -batch -cert ${AUTORITE}/ca.crt -keyfile ${AUTORITE}/ca.key -revoke /etc/ssl/lab/web.crt`);
+      await srvNginx.executeCommand(`openssl ca -batch -cert ${AUTORITE}/ca.crt -keyfile ${AUTORITE}/ca.key -gencrl -out /etc/ssl/lab/ca.crl`);
+      await srvNginx.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  ssl_certificate /etc/ssl/lab/web.crt;\\n  ssl_certificate_key /etc/ssl/lab/web.key;\\n  location / { return 200 "tls-ok"; }\\n}\\n' > /etc/nginx/conf.d/tls.conf`);
+      await srvNginx.executeCommand('systemctl restart nginx');
+      await copierVersClient(srvNginx, linuxPc, `${AUTORITE}/ca.crt`, '/tmp/ca.crt');
+      await copierVersClient(srvNginx, linuxPc, '/etc/ssl/lab/ca.crl', '/tmp/ca.crl');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -crl_check -CAfile /tmp/ca.crt -CRLfile /tmp/ca.crl </dev/null 2>&1');
       expect(res).toMatch(/certificate revoked|Verify return code: 23/i);
     });
 
