@@ -189,13 +189,14 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { swCore } = await creerLaboHA();
       await taper(swCore as unknown as Cli, [
         'enable', 'configure terminal',
-        'interface FastEthernet0/1',
+        'ip routing',
+        'interface Vlan1', 'ip address 10.0.0.2 255.255.255.0', 'no shutdown',
         'vrrp 10 ip 10.0.0.254',
         'vrrp 10 priority 120',
         'end',
       ]);
       const vrrp = await swCore.executeCommand('show vrrp brief');
-      expect(vrrp).toMatch(/10\s+120\s+Master/i);
+      expect(vrrp).toMatch(/Vlan1\s+10\s+120\s+\d+\s+\w\s+\w\s+Master\s+10\.0\.0\.2\s+10\.0\.0\.254/);
     });
 
     it('209. Re-synchronisation incrémentale de configuration lors du retour en ligne du Master réparé', async () => {
