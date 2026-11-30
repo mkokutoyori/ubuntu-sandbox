@@ -140,7 +140,7 @@ import {
   GetWindowsFeatureCmdlet, InstallWindowsFeatureCmdlet, UninstallWindowsFeatureCmdlet,
 } from './ServerManagerCmdlets';
 import {
-  GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
+  GetSmbServerConfigurationCmdlet, SetSmbServerConfigurationCmdlet, GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
   GetSmbShareAccessCmdlet, GrantSmbShareAccessCmdlet, RevokeSmbShareAccessCmdlet,
   GetSmbMappingCmdlet, NewSmbMappingCmdlet, RemoveSmbMappingCmdlet,
 } from './SmbCmdlets';
@@ -596,6 +596,8 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
 
   // ── SMB file sharing (available on client and server editions) ───────────
   registry.register(new GetSmbShareCmdlet());
+  registry.register(new GetSmbServerConfigurationCmdlet());
+  registry.register(new SetSmbServerConfigurationCmdlet());
   registry.register(new NewSmbShareCmdlet());
   registry.register(new GetSmbMappingCmdlet());
   registry.register(new NewSmbMappingCmdlet());

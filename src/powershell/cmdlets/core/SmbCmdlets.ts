@@ -18,6 +18,7 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { ISmbProvider, SmbShareInfo, SmbSessionInfo } from '@/powershell/providers/PSProviders';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+import { SmbServerConfiguration } from '@/network/devices/windows/SmbServerConfiguration';
 
 function requireSmb(ctx: CmdletContext): ISmbProvider {
   if (!ctx.providers.smb) {
@@ -325,5 +326,37 @@ export class RemoveSmbMappingCmdlet implements ICmdlet {
       return null;
     }
     return ctx.named['passthru'] !== undefined && gone ? mappingToPSObject(gone) : null;
+  }
+}
+
+export class GetSmbServerConfigurationCmdlet implements ICmdlet {
+  readonly name = 'get-smbserverconfiguration';
+  readonly aliases = [] as const;
+  readonly parameters = [] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    if (!smb.serverConfiguration) throw new PSRuntimeError(commandNotFoundMessage('Get-SmbServerConfiguration'));
+    return Object.fromEntries(smb.serverConfiguration()) as Record<string, PSValue>;
+  }
+}
+
+export class SetSmbServerConfigurationCmdlet implements ICmdlet {
+  readonly name = 'set-smbserverconfiguration';
+  readonly aliases = [] as const;
+  readonly parameters = [...SmbServerConfiguration.settingNames(), 'Force', 'Confirm', 'WhatIf'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    if (!smb.setServerConfiguration) throw new PSRuntimeError(commandNotFoundMessage('Set-SmbServerConfiguration'));
+    for (const [key, raw] of Object.entries(ctx.named)) {
+      if (['force', 'confirm', 'whatif', 'asjob', 'cimsession', 'throttlelimit'].includes(key.toLowerCase())) continue;
+      const kind = SmbServerConfiguration.kindOf(key);
+      const value: boolean | number | string = kind === 'boolean' ? (typeof raw === 'boolean' ? raw : /^(true|1)$/i.test(psValueToString(raw)))
+        : kind === 'unsigned' ? Number(psValueToString(raw)) : psValueToString(raw);
+      const result = smb.setServerConfiguration(key, value);
+      if (!result.ok) { ctx.emitError(`Set-SmbServerConfiguration : ${result.message}`); return null; }
+    }
+    return null;
   }
 }

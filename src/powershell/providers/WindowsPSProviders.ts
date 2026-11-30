@@ -453,6 +453,14 @@ class WindowsRoleAdapter implements IRoleProvider {
 class WindowsSmbAdapter implements ISmbProvider {
   constructor(private readonly pc: WindowsPC) {}
 
+  serverConfiguration(): Array<[string, boolean | number | string]> {
+    return this.pc.smbServerConfiguration.snapshot();
+  }
+  setServerConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
+    const result = this.pc.smbServerConfiguration.set(name, value);
+    return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
+  }
+
   private toShareInfo(view: { name: string; path: string; description: string; special: boolean }): SmbShareInfo {
     return { name: view.name, path: view.path, description: view.description, special: view.special };
   }

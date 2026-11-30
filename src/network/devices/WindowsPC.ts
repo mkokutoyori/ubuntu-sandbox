@@ -338,6 +338,7 @@ import {
 } from './windows/WinFileCommands';
 import { directoryOfDrive, driveLetterOf, uncRootOf } from './windows/windowsPath';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
+import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
 import type { HostCapableDevice } from '@/network';
 import { ERROR_BAD_NETPATH, ERROR_PATH_NOT_FOUND } from './windows/win32ErrorText';
 import { DEFAULT_PROMPT, PROMPT_HELP, renderPrompt } from './windows/WinPrompt';
@@ -621,6 +622,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   readonly winrm: WindowsWinRmConfig = new WindowsWinRmConfig();
   /** SMB share table (`net share` / `New-SmbShare`) — instance-owned (PRD-Windows-Server.md §7 risk 6). */
   readonly smbShares: SmbShareTable = new SmbShareTable();
+  readonly smbServerConfiguration = new SmbServerConfiguration();
   /** `net use` drive-letter mappings — instance-owned. */
   readonly netUseTable: Map<string, NetUseEntry> = new Map();
   private readonly networkDrives = new WeakMap<NetUseEntry, NetworkDrive>();
