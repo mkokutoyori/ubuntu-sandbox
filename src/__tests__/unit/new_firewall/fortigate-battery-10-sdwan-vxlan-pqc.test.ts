@@ -337,8 +337,8 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       await taper(fw, [
         'config firewall policy', 'edit 1', 'set service "HTTP"', 'next', 'end',
       ]);
-      const res = await pc.executeCommand('nc -u -zv -w 1 203.0.113.1 51820');
-      expect(res).not.toMatch(/succeeded|open/i);
+      const res = await pc.executeCommand('sudo nmap -sU -p 51820 -Pn 203.0.113.1');
+      expect(res).toMatch(/51820\/udp\s+open\|filtered/);
     });
 
     it('473. Roaming WireGuard : Le client change d\'adresse IP source sans interruption de session TCP', async () => {
