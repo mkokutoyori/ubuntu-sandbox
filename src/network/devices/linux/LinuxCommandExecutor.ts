@@ -7376,8 +7376,8 @@ export class LinuxCommandExecutor {
       case 'orapki': {
         return runOrapki(args, {
           read: (path) => this.vfs.readFile(path),
-          write: (path, content) => this.vfs.writeFile(path, content, 0, 0, 0o077),
-          makeDirectory: (path) => { if (!this.vfs.exists(path)) this.vfs.mkdirp(path, 0o700, 0, 0); },
+          write: (path, content, secret) => this.vfs.writeFile(path, content, this.userMgr.currentUid, this.userMgr.currentGid, secret ? 0o077 : 0o022),
+          makeDirectory: (path) => { if (!this.vfs.exists(path)) this.vfs.mkdirp(path, 0o755, this.userMgr.currentUid, this.userMgr.currentGid); },
           nowMs: () => simulationNowMs(),
         });
       }

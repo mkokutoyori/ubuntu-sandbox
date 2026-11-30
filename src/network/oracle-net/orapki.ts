@@ -5,7 +5,7 @@ import {
 
 export interface OrapkiHost {
   read(path: string): string | null;
-  write(path: string, content: string): boolean;
+  write(path: string, content: string, secret: boolean): boolean;
   makeDirectory(path: string): void;
   nowMs(): number;
 }
@@ -32,8 +32,8 @@ function load(host: OrapkiHost, directory: string): Wallet | null {
 
 function store(host: OrapkiHost, directory: string, wallet: Wallet, autoLogin: boolean): void {
   host.makeDirectory(directory);
-  host.write(`${directory}/${WALLET_FILE}`, serializeWallet(wallet));
-  if (autoLogin) host.write(`${directory}/${AUTO_LOGIN_FILE}`, serializeWallet(wallet));
+  host.write(`${directory}/${WALLET_FILE}`, serializeWallet(wallet), true);
+  if (autoLogin) host.write(`${directory}/${AUTO_LOGIN_FILE}`, serializeWallet(wallet), true);
 }
 
 export function runOrapki(args: readonly string[], host: OrapkiHost): OrapkiResult {
@@ -63,7 +63,7 @@ export function runOrapki(args: readonly string[], host: OrapkiHost): OrapkiResu
     if (dn === undefined || file === undefined) return { output: 'orapki: wallet export needs -dn <dn> and -cert <file>', exitCode: 1 };
     const certificate = certificateByDn(wallet, dn);
     if (certificate === undefined) return { output: `orapki: no certificate with the subject ${dn} in the wallet`, exitCode: 1 };
-    host.write(file, certToPem(certificate));
+    host.write(file, certToPem(certificate), false);
     return { output: '', exitCode: 0 };
   }
 

@@ -40,7 +40,7 @@ export function passwordMatches(wallet: Wallet, password: string | null): boolea
 export function addSelfSigned(wallet: Wallet, dn: string, keySize: number, validityDays: number, nowMs: number): Wallet {
   const keyPair = PkiKeyPair.generate('rsa', keySize);
   const issued = generateSelfSignedCertificate(dn, {
-    now: nowMs - 1000, validityMs: validityDays * 24 * 3600 * 1000, keyPair,
+    now: nowMs - 1000, validityMs: validityDays * 24 * 3600 * 1000, keyPair, extKeyUsage: ['serverAuth', 'clientAuth'],
   });
   return {
     ...wallet,
