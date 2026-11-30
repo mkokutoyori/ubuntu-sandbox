@@ -68,6 +68,7 @@ import { isTftpPort, tftpText } from './TcpdumpTftp';
 import { NfsXidMap, isNfsPort, nfsRpcReplyText, nfsTcpText, nfsUdpText, rpcDirection, type NfsContext } from './TcpdumpNfs';
 import { sunrpcCallText } from './TcpdumpSunrpc';
 import { RSVP_PROTOCOL, rsvpText } from './TcpdumpRsvp';
+import { carpText } from './TcpdumpCarp';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
 import { LENGTH_AFTER_TYPE, icmp6Text } from './TcpdumpIcmp6';
@@ -381,6 +382,7 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'ptp': return ptpText(payload, length);
     case 'someip': return someipText(payload, length);
     case 'rpc': return `UDP, length ${length}`;
+    case 'carp': return '';
     case 'pgm': return pgmText(payload, length, opt.verbose > 0, pgmContext(frame, false, state));
     case 'cnfp': return cnfpText(payload, (protocol) => (opt.numeric ? null : state.names?.protocol?.(protocol) ?? null));
     default: return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
@@ -526,6 +528,12 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
     return igmpText(Array.from(frame.raw.slice(start)), length, opt.verbose, opt.quiet, (address) => state.host(address));
+  }
+  if (opt.packetType === 'carp' && frame.ipProtocol === VRRP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
+    const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
+    const length = (frame.ipTotalLength ?? 0) - headerLength;
+    const start = frame.rawLinkOffset + headerLength;
+    return carpText(Array.from(frame.raw.slice(start, start + length)), length, frame.ttl ?? 0, opt.verbose);
   }
   if (frame.l3 === 'ipv4' && frame.ipProtocol === VRRP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
