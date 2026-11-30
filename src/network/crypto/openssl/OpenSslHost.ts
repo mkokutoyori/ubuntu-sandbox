@@ -75,6 +75,7 @@ export interface TlsPeerProbeOptions {
   readonly requestStatus?: boolean;
   readonly send?: Uint8Array;
   readonly keepOpen?: boolean;
+  readonly trustAnchors?: readonly X509Certificate[];
   readonly alpn?: readonly string[];
   readonly clientCredential?: { readonly chain: readonly X509Certificate[]; readonly privateKey: PkiPrivateKey };
 }

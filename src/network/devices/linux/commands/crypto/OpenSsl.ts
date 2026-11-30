@@ -52,7 +52,7 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
     tcpConnect: (ip, port) => ctx.net.tcpConnectOutcome(ip, port),
     tlsPeerCertificate: (ip, port, servername, options) => {
       const sonde = probeTlsPeer(ctx.net.getTcpStack(), ip, port, {
-        servername, trustAnchors: ctx.tlsTrustAnchors, ...options,
+        servername, ...options, trustAnchors: [...ctx.tlsTrustAnchors, ...(options?.trustAnchors ?? [])],
       });
       if (!sonde.ok) return { ok: false, reason: sonde.reason ?? 'handshake failed', alert: sonde.alert ?? null };
       return {
