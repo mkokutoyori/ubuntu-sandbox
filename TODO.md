@@ -4942,3 +4942,7 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 - 486: `Get-NetAdapterRss` (NetAdapter module page absent from `official_docs/microsoft`).
 - 500: composite of the above (WireGuard is real now, MACsec and VXLAN diagnostics are not).
 - Post-quantum TLS: OpenSSL 3.0.13 has no hybrid group, so `-groups X25519MLKEM768` is refused as it is on the real tool; no ML-KEM engine exists, none is needed until the announced OpenSSL version moves to 3.5.
+
+## TCP Fast Open and SYN cookies — knobs without a mechanism
+
+`net.ipv4.tcp_fastopen` (default 1) and `net.ipv4.tcp_syncookies` (default 1) exist and are range-checked, as a real Linux accepts them, but `TcpStack` neither carries data in the SYN (option kind 34, cookie request/exchange) nor answers a SYN flood with cookies. Battery 05 case 244 only reads the knob. Closing it means a Fast Open cookie store on the server socket, the option on the SYN/SYN-ACK, and data accepted before the handshake completes.
