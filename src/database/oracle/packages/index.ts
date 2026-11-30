@@ -15,6 +15,8 @@ import { DbmsCrypto } from './DbmsCrypto';
 import { DbmsMview } from './DbmsMview';
 import { DbmsAuditMgmt } from './DbmsAuditMgmt';
 import { DbmsFga } from './DbmsFga';
+import { DbmsRls } from './DbmsRls';
+import { DbmsRedact } from './DbmsRedact';
 
 DbmsApplicationInfo.register();
 DbmsSession.register();
@@ -26,7 +28,9 @@ DbmsCrypto.register();
 DbmsMview.register();
 DbmsAuditMgmt.register();
 DbmsFga.register();
+DbmsRls.register();
+DbmsRedact.register();
 
 export { builtinPackageRegistry, PackageRegistry } from './PackageRegistry';
 export type { IPackageRoutine, PackageCallContext } from './PackageRegistry';
-export { DbmsApplicationInfo, DbmsSession, DbmsWorkloadRepository, DbmsResourceManager, DbmsStats, DbmsScheduler, DbmsCrypto, DbmsMview, DbmsAuditMgmt, DbmsFga };
+export { DbmsApplicationInfo, DbmsSession, DbmsWorkloadRepository, DbmsResourceManager, DbmsStats, DbmsScheduler, DbmsCrypto, DbmsMview, DbmsAuditMgmt, DbmsFga, DbmsRls, DbmsRedact };

@@ -251,6 +251,8 @@ export class OracleDatabase implements SqlCommandHost {
       },
       audit: this.auditManagement,
       fga: new FgaManager(this.catalog, this.storage),
+      catalog: this.catalog,
+      redaction: this.instance.redaction,
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
     };
   }
@@ -1673,11 +1675,12 @@ export class OracleDatabase implements SqlCommandHost {
       || upper.startsWith('DBMS_MVIEW.')
       || upper.startsWith('DBMS_AUDIT_MGMT.')
       || upper.startsWith('DBMS_FGA.')
+      || upper.startsWith('DBMS_RLS.')
+      || upper.startsWith('DBMS_REDACT.')
     ) {
       this.invokeBuiltinPackage(executor, call, noVars, output);
       return true;
     }
-    if (upper.startsWith('DBMS_RLS.')) { this.executeDbmsRlsCall(executor, call); return true; }
     if (upper.startsWith('DBMS_MACADM.')) { this.executeDbmsMacadmCall(call); return true; }
     if (
       upper.startsWith('DBMS_METADATA.')
@@ -2505,48 +2508,6 @@ export class OracleDatabase implements SqlCommandHost {
       return t.slice(1, -1).replace(/''/g, "'");
     }
     return t;
-  }
-
-  private executeDbmsRlsCall(_executor: OracleExecutor, call: string): void {
-    const upper = call.toUpperCase();
-    const args = this.parseNamedArgs(call);
-    const get = (key: string): string => args[key] ?? '';
-    if (upper.includes('.ADD_POLICY')) {
-      this.catalog.addRlsPolicy({
-        objectSchema: get('OBJECT_SCHEMA'),
-        objectName: get('OBJECT_NAME'),
-        policyName: get('POLICY_NAME'),
-        functionSchema: get('FUNCTION_SCHEMA'),
-        policyFunction: get('POLICY_FUNCTION'),
-        statementTypes: get('STATEMENT_TYPES'),
-        policyType: get('POLICY_TYPE'),
-        secRelevantCols: get('SEC_RELEVANT_COLS'),
-        updateCheck: get('UPDATE_CHECK'),
-      });
-    } else if (upper.includes('.ADD_GROUPED_POLICY')) {
-      this.catalog.addRlsPolicy({
-        objectSchema: get('OBJECT_SCHEMA'),
-        objectName: get('OBJECT_NAME'),
-        policyName: get('POLICY_NAME'),
-        policyGroup: get('POLICY_GROUP'),
-        functionSchema: get('FUNCTION_SCHEMA'),
-        policyFunction: get('POLICY_FUNCTION'),
-        statementTypes: get('STATEMENT_TYPES'),
-      });
-    } else if (upper.includes('.ENABLE_POLICY')) {
-      // Positional: (object_schema, object_name, policy_name, enable)
-      const positional = this.parsePositionalArgs(call);
-      const enable = positional[3]?.toUpperCase() !== 'FALSE';
-      this.catalog.enableRlsPolicy(positional[0] ?? '', positional[1] ?? '', positional[2] ?? '', enable);
-    } else if (upper.includes('.DISABLE_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      this.catalog.enableRlsPolicy(positional[0] ?? '', positional[1] ?? '', positional[2] ?? '', false);
-    } else if (upper.includes('.DROP_POLICY') || upper.includes('.DROP_GROUPED_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      // DROP_GROUPED_POLICY signature: (object_schema, object_name, policy_group, policy_name)
-      const policyName = upper.includes('GROUPED') ? positional[3] ?? '' : positional[2] ?? '';
-      this.catalog.dropRlsPolicy(positional[0] ?? '', positional[1] ?? '', policyName);
-    }
   }
 
   private executeDbmsMacadmCall(call: string): void {
