@@ -178,7 +178,7 @@ interface PeerSession {
   /** Routes learned from this peer (Adj-RIB-In), keyed by `network/mask`. */
   adjRibIn: Map<string, BgpRibEntry>;
   /** Last Adj-RIB-Out we sent this peer (prefix → NLRI + serialised attrs). */
-  adjRibOut: Map<string, { nlri: BgpNlri; serial: string }>;
+  adjRibOut: Map<string, { nlri: BgpNlri; serial: string; attrs: BgpPathAttributes }>;
   /** True while we have at least attempted a TCP session this peer. */
   attempted: boolean;
   /** Table version carried by the last UPDATE we sent this peer. */
@@ -782,6 +782,10 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     };
   }
 
+  advertisedTo(peerIp: string): Array<{ nlri: BgpNlri; attrs: BgpPathAttributes }> {
+    return [...(this.peers.get(peerIp)?.adjRibOut.values() ?? [])].map(({ nlri, attrs }) => ({ nlri, attrs }));
+  }
+
   prefixesAnnouncedTo(peerIp: string): number {
     return this.peers.get(peerIp)?.adjRibOut.size ?? 0;
   }
@@ -913,7 +917,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     for (const [key, { nlri, attrs }] of desired) {
       const serial = JSON.stringify(attrs);
       if (ps.adjRibOut.get(key)?.serial === serial) continue;
-      ps.adjRibOut.set(key, { nlri, serial });
+      ps.adjRibOut.set(key, { nlri, serial, attrs });
       const announcement: BgpUpdateMessage = {
         type: 'bgp', message: 'update', withdrawn: [], announced: [nlri], attributes: attrs,
       };
@@ -1036,16 +1040,14 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     const ps = this.peers.get(neighborIp);
     if (!ps) return [];
     const rows: BgpTableRow[] = [];
-    for (const { nlri, serial } of ps.adjRibOut.values()) {
-      let attrs: BgpPathAttributes | null = null;
-      try { attrs = JSON.parse(serial) as BgpPathAttributes; } catch { attrs = null; }
+    for (const { nlri, attrs } of ps.adjRibOut.values()) {
       rows.push({
         network: new IPAddress(nlri.network),
         mask: SubnetMask.fromCIDR(nlri.prefixLength),
-        nextHop: attrs?.nextHop ? new IPAddress(String(attrs.nextHop)) : null,
-        asPath: attrs?.asPath ?? [],
+        nextHop: attrs.nextHop ? new IPAddress(String(attrs.nextHop)) : null,
+        asPath: [...attrs.asPath],
         weight: 0,
-        localPref: attrs?.localPref ?? BGP_DEFAULT_LOCAL_PREF,
+        localPref: attrs.localPref ?? BGP_DEFAULT_LOCAL_PREF,
         origin: 'i' as const,
       });
     }

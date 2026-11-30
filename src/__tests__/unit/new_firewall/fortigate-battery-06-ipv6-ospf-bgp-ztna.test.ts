@@ -268,14 +268,20 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     });
 
     it('266. Annonce BGP (UPDATE) : propagation dynamique du préfixe LAN client vers l\'extérieur', async () => {
-      const { fw } = await creerLaboNextGen();
+      const { fw, routerBgp } = await creerLaboNextGen();
+      await taper(routerBgp as unknown as Cli, [
+        'enable', 'configure terminal', 'router bgp 65002',
+        'neighbor 203.0.113.1 remote-as 65001', 'end',
+      ]);
       await taper(fw, [
-        'config router bgp',
+        'config router bgp', 'set as 65001', 'set router-id 203.0.113.1',
+        'config neighbor', 'edit "203.0.113.2"', 'set remote-as 65002', 'next', 'end',
         'config network', 'edit 1', 'set prefix 192.168.1.0 255.255.255.0', 'next', 'end',
         'end',
       ]);
       const advertised = await fw.executeCommand('get router info bgp neighbors 203.0.113.2 advertised-routes');
-      expect(refuse(advertised)).toBe(false);
+      expect(advertised).toMatch(/\*> 192\.168\.1\.0\s+203\.0\.113\.1\s+0\s+0 65001 i/);
+      expect(advertised).toContain('Total number of prefixes 1');
     });
 
     it('267. BGP AS-Path Prepending : influence sur le chemin de retour du trafic mondial', async () => {
@@ -567,7 +573,9 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     it('298. Micro-bursts et allocation dynamique de mémoire tampon (Dynamic Buffer Sharing) sur le commutateur', async () => {
       const { swDist } = await creerLaboNextGen();
       const buffers = await swDist.executeCommand('show buffers');
-      expect(buffers).not.toMatch(/failures/i);
+      const failures = [...buffers.matchAll(/(\d+) failures/g)].map((m) => Number(m[1]));
+      expect(failures.length).toBeGreaterThan(0);
+      expect(failures.every((count) => count === 0)).toBe(true);
     });
 
     it('299. Stress Test Double Flux Parallèle : Trafic massif IPv4 et IPv6 concurrent sans goulot d\'étranglement', async () => {

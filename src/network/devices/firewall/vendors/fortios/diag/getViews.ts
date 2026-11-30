@@ -9,7 +9,7 @@ import type { InterfaceTable } from '../../../l3/InterfaceTable';
 import type { FirewallRoute, RouteTable } from '../../../l3/RouteTable';
 import type { ArpService } from '../../../l3/ArpService';
 import type { SecurityRule } from '../../../model/SecurityRule';
-import type { BgpSummaryFacts } from '../../../routing/DynamicRoutingTypes';
+import type { BgpSummaryFacts, BgpAdvertisedRoutes } from '../../../routing/DynamicRoutingTypes';
 
 function clusterLines(facts: SystemStatusFacts): string[] {
   if (facts.cluster === undefined) return [];
@@ -595,5 +595,37 @@ export function renderDhcp6Leases(
       { header: 'Expiry', width: 0, value: row => row.expiry },
     ], FIXED_TABLE).map(line => `    ${line}`));
   }
+  return lines.join('\n');
+}
+
+const BGP_ORIGIN_LETTER: Readonly<Record<string, string>> = { igp: 'i', egp: 'e', incomplete: '?' };
+
+function naturalMask(network: string, prefixLength: number): boolean {
+  const first = Number(network.split('.')[0]);
+  return network === '0.0.0.0'
+    || (first < 128 && prefixLength === 8)
+    || (first >= 128 && first < 192 && prefixLength === 16)
+    || (first >= 192 && first < 224 && prefixLength === 24);
+}
+
+export function renderBgpAdvertisedRoutes(advertised: BgpAdvertisedRoutes): string {
+  if (advertised.routes.length === 0) return '';
+  const lines = [
+    `BGP table version is 0, local router ID is ${advertised.routerId}`,
+    'Status codes: s suppressed, d damped, h history, * valid, > best, = multipath,',
+    '              i internal, r RIB-failure, S Stale, R Removed',
+    'Origin codes: i - IGP, e - EGP, ? - incomplete',
+    '',
+    '   Network          Next Hop            Metric LocPrf Weight Path',
+  ];
+  for (const { nlri, attrs } of advertised.routes) {
+    const prefix = naturalMask(nlri.network, nlri.prefixLength) ? nlri.network : `${nlri.network}/${nlri.prefixLength}`;
+    const lead = prefix.length > 16 ? `${prefix}\n${' '.repeat(20)}` : prefix.padEnd(17);
+    const metric = attrs.med === undefined ? ' '.repeat(10) : `${String(attrs.med).padStart(10)} `;
+    const preference = attrs.localPref === undefined ? ' '.repeat(7) : `${String(attrs.localPref).padStart(7)} `;
+    const path = attrs.asPath.length > 0 ? `${attrs.asPath.join(' ')} ` : '';
+    lines.push(`*> ${lead}${attrs.nextHop.padEnd(16)}${metric}${preference}${String(0).padStart(7)} ${path}${BGP_ORIGIN_LETTER[attrs.origin] ?? '?'}`);
+  }
+  lines.push('', `Total number of prefixes ${advertised.routes.length}`);
   return lines.join('\n');
 }

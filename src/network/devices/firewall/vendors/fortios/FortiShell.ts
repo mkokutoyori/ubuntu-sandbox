@@ -69,7 +69,7 @@ import { renderVpnTunnelList, renderVpnTunnelSummary } from './diag/vpnTunnelRen
 import {
   renderArpTable, renderInterfaceSummary, renderInterfacePhysical, renderPerformanceStatus,
   type InterfaceStatusFacts,
-  renderBgpNeighbors, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
+  renderBgpAdvertisedRoutes, renderBgpNeighbors, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
   renderSslVpnLoginUsers, renderSslVpnSessions, type SslVpnListRow,
   renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus,
   type SystemClusterFacts,
@@ -1039,6 +1039,11 @@ export class FortiShell {
     }
     if (path === 'router info bgp neighbors') {
       return renderBgpNeighbors(this.fw.getRouting().getBgp().summaryFacts());
+    }
+    const advertised = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3}) advertised-routes$/.exec(path);
+    if (advertised) {
+      const facts = this.fw.getRouting().getBgp().advertisedRoutes(advertised[1]);
+      return facts === null ? '% No such neighbor or address family' : renderBgpAdvertisedRoutes(facts);
     }
     const single = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3})$/.exec(path);
     if (single) {
