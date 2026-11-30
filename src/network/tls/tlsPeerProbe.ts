@@ -1,4 +1,5 @@
 import { TlsClientChannel } from './TlsClientChannel';
+import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import type { TlsProtocolVersion } from './legacy/legacyCipherSuites';
 import { TlsClientSession } from './TlsClientSession';
 import { CertificateVerifier } from '../pki/CertificateVerifier';
@@ -53,6 +54,8 @@ export interface TlsProbeOptions {
   readonly earlyData?: Uint8Array;
   readonly alpn?: readonly string[];
   readonly supportedGroups?: readonly string[];
+  readonly crls?: readonly CertificateRevocationList[];
+  readonly revocationCheck?: 'none' | 'crl-strict';
   readonly clientCredential?: { readonly chain: readonly X509Certificate[]; readonly privateKey: PkiPrivateKey };
 }
 
@@ -66,7 +69,10 @@ export function probeTlsPeer(
 
   const anchors = options.trustAnchors ?? [];
   const session = new TlsClientSession({
-    verifier: new CertificateVerifier({ trustAnchors: anchors, clock: () => tcp.nowMs() }),
+    verifier: new CertificateVerifier({
+      trustAnchors: anchors, clock: () => tcp.nowMs(),
+      ...(options.crls ? { crls: options.crls } : {}), ...(options.revocationCheck ? { revocationCheck: options.revocationCheck } : {}),
+    }),
     serverName: options.servername,
     ...(options.send !== undefined || options.keepOpen === true ? { allowUntrustedPeer: true } : {}),
     ...(options.clientCredential ? { clientCert: options.clientCredential.chain[0], clientChain: options.clientCredential.chain.slice(1), clientPrivateKey: options.clientCredential.privateKey } : {}),

@@ -4921,15 +4921,13 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 
 - [tests] `tuto-dns-zero-a-heros.test.ts` (groupes H et J) echoue deja sur la base, sans rapport avec tcpdump : `Get-DnsServerResourceRecord -ZoneName horizon.local` rend les enregistrements dynamiques avec une colonne Timestamp datee du jour (`N 11/30/2026 T`) la ou la normalisation du test attend `D`. Vu le 2026-11-30 en rejouant le fichier sur l'arbre mis de cote (`git stash -u`) : 2 echecs identiques. Non corrige ici : la normalisation des dates du test (ou l'horloge du simulateur) est a revoir avec le tutoriel DNS.
 
-## Battery 09 — what is left red and why (20 → 19 after IIS HTTPS)
+## Battery 09 — what is left red and why (13)
 
-- 450: the master case uses invented units (`nginx-h2`, `oracle-tcps`).
-- 416: TLS 1.3 KeyUpdate: `s_client` interactive commands (`K`, `k`) are not wired; `KEYUPDATE` on stdin with `-quiet` is correctly data, the server answers 400.
-- 418, 422: need an expired certificate and a CRL (`openssl ca -revoke`, `-gencrl`, `-startdate/-enddate`), none of which the CLI offers.
-- 420, 421: OCSP stapling on nginx (`ssl_stapling`) and an OCSP responder on the PKI host.
+- 416: TLS 1.3 KeyUpdate: `s_client` interactive commands (`K`, `k`, `R`, `Q`) are not wired; on a piped stdin the first byte of the whole buffer decides, as in apps/s_client.c, and the rest of that read is dropped, so the test's premise (`KEYUPDATE` then a request) cannot work on the real tool either.
 - 432, 434-438, 440: FortiGate deep inspection (certificate inspection, SSL exemption lists, AV/IPS on decrypted flows, SNI web filter, domain fronting): the ssl-ssh-profile is stored, no MITM engine exists.
 - 441, 443, 444: LDAPS on the domain controller, Oracle TCPS with a wallet, WinRM HTTPS listener.
 - 445: `s_client -starttls smtp`; the SMTP STARTTLS of `src/network/smtp` runs TLS over its own control frames, not over the TCP stream `s_client` would continue on.
+- 450: the master case uses invented units (`nginx-h2`, `oracle-tcps`).
 
 ## HTTP/2 — what is served now and what is not
 
