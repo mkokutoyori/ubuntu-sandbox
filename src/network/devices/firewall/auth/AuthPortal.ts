@@ -7,6 +7,7 @@ import type { UserDirectory } from '../identity/UserDirectory';
 
 export const AUTH_PORTAL_PORT = 1000;
 export const AUTH_PORTAL_HTTPS_PORT = 1003;
+export const DISCLAIMER_USER = '(disclaimer)';
 
 export interface RemoteAuthOutcome {
   readonly accepted: boolean;
@@ -115,6 +116,14 @@ export class AuthPortal {
     return { ok: true, user, groups };
   }
 
+  acceptDisclaimer(address: string): void {
+    const vdom = this.deps.vdomOfAddress(address);
+    this.deps.identities(vdom).bind({
+      address, user: DISCLAIMER_USER, source: 'local', groups: [], timeoutSec: this.timeoutSec,
+    });
+    this.report(vdom, `disclaimer accepted from ${address}`);
+  }
+
   private report(vdom: string, message: string): void {
     this.deps.onEvent?.(vdom, message);
   }
@@ -127,6 +136,10 @@ export class AuthPortal {
     }
 
     const submitted = parseForm(bodyText(request));
+    if (submitted.get('action') === 'accept') {
+      this.acceptDisclaimer(address);
+      return page(200, 'OK', welcomePage('(disclaimer)'));
+    }
     const username = submitted.get('username') ?? '';
     const password = submitted.get('password') ?? '';
     const outcome = await this.authenticate(address, { username, password });
@@ -167,6 +180,9 @@ export function loginPage(): string {
     + '<p>Username: <input type="text" name="username"></p>'
     + '<p>Password: <input type="password" name="password"></p>'
     + '<p><input type="submit" value="Continue"></p>'
+    + '</form>'
+    + '<form method="POST" action="/"><input type="hidden" name="action" value="accept">'
+    + '<p><input type="submit" value="I accept the disclaimer"></p>'
     + '</form></body></html>';
 }
 

@@ -251,6 +251,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       inspectionMode: object.effective('inspection-mode')[0] ?? 'flow',
       authGroups: [...object.effective('groups')],
       authUsers: [...object.effective('users')],
+      disclaimer: object.effective('disclaimer')[0] === 'enable',
       antivirusProfile: named(object, 'av-profile'),
       webFilterProfile: named(object, 'webfilter-profile'),
       ipsSensor: named(object, 'ips-sensor'),
