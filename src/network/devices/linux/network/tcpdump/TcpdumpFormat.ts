@@ -101,6 +101,7 @@ import {
   IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_IPV6_FRAGMENT, IP_PROTO_TCP, IP_PROTO_UDP,
 } from '@/network/core/types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { nflogRefusal } from './TcpdumpNflog';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
 import { linkTypeDescriptionOf, linkTypeNumber } from '@/network/capture/pcap/PcapFile';
 
@@ -1417,7 +1418,10 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
       ? cookedPrefix(frame, opt, state, cooked)
       : opt.linkLevel ? ethPrefix(frame, opt, state) : '';
   let body: string;
-  if (state.bsd !== null && frame.truncatedLink === true) {
+  const nflogRefused = frame.nflog === undefined ? null : nflogRefusal(frame.nflog, opt);
+  if (nflogRefused !== null) {
+    body = nflogRefused;
+  } else if (state.bsd !== null && frame.truncatedLink === true) {
     body = ' [|null]';
   } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6') {
     body = bsdUnknownLine(frame, opt);

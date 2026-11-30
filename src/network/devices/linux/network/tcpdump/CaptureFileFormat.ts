@@ -6,6 +6,7 @@ import { decodeCapturedBytes, type CaptureDirection, type CaptureFrame } from '.
 import {
   bsdEtherTypeOf, bsdFamilyHeaderBytes, bsdFamilyOf, bsdOriginalLength, isBsdLink, type BsdLinkType,
 } from './TcpdumpBsdLink';
+import { nflogEtherType, nflogParse } from './TcpdumpNflog';
 import {
   SLL2_HEADER_LENGTH, SLL_HEADER_LENGTH, cookedInterfacesOf, cookedLength, cookedRecordBytes, type CookedInterfaces,
 } from './TcpdumpFormat';
@@ -193,6 +194,28 @@ function loopbackFrame(record: PcapRecord, linkType: BsdLinkType, instant: Insta
   return frame;
 }
 
+function nflogFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = nflogParse(record.data, record.originalLength);
+  if (meta.state !== 'ok') {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.linkType = 'NFLOG';
+    cut.nflog = meta;
+    cut.linkBytes = [];
+    cut.rawLinkOffset = 0;
+    return cut;
+  }
+  const network = record.data.subarray(meta.headerBytes);
+  const etherType = nflogEtherType(meta.family);
+  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, (etherType ?? NO_ETHERTYPE) >> 8, (etherType ?? NO_ETHERTYPE) & 0xff, ...network]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - meta.headerBytes + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.linkType = 'NFLOG';
+  frame.nflog = meta;
+  frame.linkBytes = Array.from(record.data.subarray(0, meta.headerBytes));
+  return frame;
+}
+
 function invalidHeaderText(record: PcapRecord): string | null {
   const reasons: string[] = [];
   if (record.capturedLength === 0) reasons.push('caplen==0');
@@ -213,6 +236,7 @@ function frameOf(
   }
   if (linkType === 'LINUX_SLL') return stamped(cookedFrame(record, 1, instant, context), instant);
   if (linkType === 'LINUX_SLL2') return stamped(cookedFrame(record, 2, instant, context), instant);
+  if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
   if (linkType !== null && isBsdLink(linkType)) return stamped(loopbackFrame(record, linkType, instant), instant);
   if (linkType !== ETHERNET_LINK_TYPE) return null;
   return stamped(
