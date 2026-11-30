@@ -22,6 +22,10 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { HttpDaemonService } from './linux/prometheus/HttpDaemonService';
+import { nodeExporterHandler } from '../prometheus/NodeExporter';
+import { PrometheusServer, PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG } from '../prometheus/PrometheusServer';
+import { Alertmanager } from '../prometheus/Alertmanager';
 import type { NetSnmpHost } from '../snmp/netsnmp/NetSnmpClient';
 import { linuxNetSnmpHost } from './linux/commands/net/NetSnmpHost';
 import { hostOperandsOf } from './linux/network/HostOperands';
@@ -1998,6 +2002,7 @@ export abstract class LinuxMachine extends EndHost
       return { ok: true };
     });
     this.executor.registerServiceSocketServer('nginx', this.nginxService);
+    this.installPrometheusStack(vfs);
     this.executor.nginxService = this.nginxService;
     this.installerRsyslog(vfs);
 
@@ -6103,6 +6108,40 @@ export abstract class LinuxMachine extends EndHost
     } else {
       mgr.stop(spec.name);
     }
+  }
+
+  private installPrometheusStack(vfs: LinuxCommandExecutor['vfs']): void {
+    const tcp = () => this.getTcpStack();
+    const nowMs = () => this.executor.simulatedDate().getTime();
+    this.executor.registerServiceSocketServer('node_exporter', new HttpDaemonService(tcp, nodeExporterHandler({
+      readProc: (path) => vfs.readFile(path),
+      uptimeSeconds: () => this.executor.lifecycle.uptimeSeconds(),
+      nowSeconds: () => Math.floor(nowMs() / 1000),
+      hostname: () => this.getHostname(),
+      kernelRelease: () => vfs.readFile('/proc/sys/kernel/osrelease')?.trim() ?? '',
+    })));
+    const prometheus = new PrometheusServer({
+      readFile: (path) => vfs.readFile(path),
+      tcpStack: tcp,
+      resolve: (name) => this.resolveHostnameSyncForServices(name),
+      nowMs,
+    });
+    this.executor.registerServiceSocketServer('prometheus', new HttpDaemonService(
+      tcp, prometheus.handler(),
+      () => {
+        if (!vfs.exists(PROMETHEUS_CONFIG_PATH)) {
+          vfs.mkdirp('/etc/prometheus', 0o755, 0, 0);
+          vfs.writeFile(PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG, 0, 0, 0o022);
+        }
+        if (typeof prometheus.loadJobs() === 'string') return false;
+        prometheus.reset();
+        return true;
+      },
+    ));
+    const alertmanager = new Alertmanager(nowMs);
+    this.executor.registerServiceSocketServer('alertmanager', new HttpDaemonService(
+      tcp, alertmanager.handler(), () => { alertmanager.reset(); return true; },
+    ));
   }
 
   resolveAbsolutePath(path: string): string {

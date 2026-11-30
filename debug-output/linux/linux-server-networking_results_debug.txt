@@ -1,6 +1,6 @@
 ============================================================
 Shell debug transcript — linux-server-networking
-Generated: 2026-11-30T01:09:39.740Z
+Generated: 2026-11-30T02:49:55.741Z
 Engine: linux
 host=L-SRV-NET-DBG (linux-server) — focus: réseau (ip/ping/route/dns/sockets/firewall)
 Total commands: 302
@@ -680,7 +680,7 @@ $ [104/302]> ping -c 3 -i 1 127.0.0.1
   64 bytes from 127.0.0.1: icmp_seq=3 ttl=64 time=0.010 ms
   
   --- 127.0.0.1 ping statistics ---
-  3 packets transmitted, 3 received, 0% packet loss, time 2002ms
+  3 packets transmitted, 3 received, 0% packet loss, time 2001ms
   rtt min/avg/max/mdev = 0.010/0.010/0.010/0.000 ms
 
 $ [105/302]> ping -c 1 -W 1 192.168.10.99
@@ -764,7 +764,7 @@ $ [120/302]> tracepath 127.0.0.1
        Resume: pmtu 65535 hops 1 back 1 
 
 $ [121/302]> mtr -r -c 1 127.0.0.1
-  Start: 2026-11-30T01:11:42.778Z
+  Start: 2026-11-30T02:51:58.769Z
   L-SRV-NET-DBG (127.0.0.1)
                                          Packets               Pings
    Host                                Loss%   Snt   Last   Avg  Best  Wrst StDev
@@ -1092,18 +1092,18 @@ $ [170/302]> curl http://hote_inexistant_xyz
   curl: (6) Could not resolve host: hote_inexistant_xyz
 
 $ [171/302]> wget http://192.168.10.1
-  --2026-11-30 01:11:42--  http://192.168.10.1
+  --2026-11-30 02:51:58--  http://192.168.10.1
   Connecting to 192.168.10.1:80... failed: Connection refused.
 
 $ [172/302]> wget -q http://192.168.10.1
 <empty>
 
 $ [173/302]> wget -O /tmp/dl.html http://192.168.10.1
-  --2026-11-30 01:11:42--  http://192.168.10.1
+  --2026-11-30 02:51:58--  http://192.168.10.1
   Connecting to 192.168.10.1:80... failed: Connection refused.
 
 $ [174/302]> wget --timeout=2 http://192.168.10.99
-  --2026-11-30 01:11:42--  http://192.168.10.99
+  --2026-11-30 02:51:58--  http://192.168.10.99
   Connecting to 192.168.10.99:80... failed: Connection refused.
 
 $ [175/302]> curl
@@ -1323,51 +1323,51 @@ $ [218/302]> ssh-keygen -t rsa -b 2048 -f /tmp/id_rsa -N ""
   Your identification has been saved in /tmp/id_rsa
   Your public key has been saved in /tmp/id_rsa.pub
   The key fingerprint is:
-  SHA256:zdjYH0BL95HheJMpA0v86X1xgQJkKKnWRT9v96/dhqk root@L-SRV-NET-DBG
+  SHA256:GU4xtIbyvgNVEELEg4aKQ31qtO5B59MjFcpuEBNSEpQ root@L-SRV-NET-DBG
   The key's randomart image is:
   +---[RSA 2048]----+
-  |      o.o=* . +o |
-  |     o oo+.* =.= |
-  |    o o  o+.=.B .|
-  |   o .   Bo.o+ o.|
-  |  .     S =+.o  o|
-  |          ..o.o .|
-  |            .  = |
-  |              o.+|
-  |            E..o+|
+  |.*=B= o++        |
+  |.E==oo o.+       |
+  |+.. O.o.*        |
+  |+  * *.= o       |
+  | .+ =.+ S        |
+  |   o.B o         |
+  |  . o.+ .        |
+  |   .  ..         |
+  |      ..         |
   +----[SHA256]-----+
 
 $ [219/302]> ls -l /tmp/id_rsa /tmp/id_rsa.pub
-  -rw------- 1 root root 1823 Nov 30 01:11 /tmp/id_rsa
-  -rw-r--r-- 1 root root  400 Nov 30 01:11 /tmp/id_rsa.pub
+  -rw------- 1 root root 1823 Nov 30 02:52 /tmp/id_rsa
+  -rw-r--r-- 1 root root  400 Nov 30 02:52 /tmp/id_rsa.pub
 
 $ [220/302]> cat /tmp/id_rsa.pub
-  ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDOxI8P8MMV3DrV/QooDG9YtGusXd2VKbbvhS9j2sd1pVnjPZKYfW84aEax4FPuCFfve/0Y7FV9LslfazOTeRHgj9DSIgJUOOziCBvZ/trxP7dFAquHuSc3psg1H+ZUUkJVYICS6gBRW8qZLL0aXwm/4ABNyyYdSUYeI4V23VEMEu1FoB38BTWJRe5IvwjB4nC4zSwnWJoLpqJs9hagxQ+rI+ZUlkpgbO5azIdNtr3J4be1D0k2N7V4HTRh9XAEB8c0KtF1tNADP2Uq0Y718+86rquWbP3IPbDmjk9bE6YJL98usrsbi+x1mSEm8BdkgTqFtALv2sDp5xHTCumPxTQL root@L-SRV-NET-DBG
+  ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDFfB0qtA4eZuuGdaI+QgHY4zQBxCl2SQ/zQMQTgVUUKYIXAew5/5U+K8aAhx+GGbvszb8XGPpREm6oSMAKASn5JOMsfK1fieu+Hx9uu9O9AdUth4OyhvCtaF2xzNFPtHfLm7laWGmsHJGchFCctU0Iic4BdokJggHxoWZchY1j8RZWr4g7rH46h/YTx9rYsKy0+71LZFfb4XO+SaRAV5IJxK4cBo4w0zFBgYEPI1vxrmjcNlXuJ0teUsDV5LNgGKYQ7Yr2fGB6O4Tf1vs7uIPWdB7t1x//ILtOeu10N2LU03fSNPOJUE9M70d+qr1JGoqJCKwH2EU6nZXFQtZsCvf1 root@L-SRV-NET-DBG
 
 $ [221/302]> ssh-keygen -t ed25519 -f /tmp/id_ed25519 -N ""
   Generating public/private ed25519 key pair.
   Your identification has been saved in /tmp/id_ed25519
   Your public key has been saved in /tmp/id_ed25519.pub
   The key fingerprint is:
-  SHA256:pi7yJoAZ2HX+Z1FhwTLbimIWYliQqeLXxn2aVSd05+g root@L-SRV-NET-DBG
+  SHA256:fv2g9zOSLbyPnxRQBi+fdIklRYDQHeVYUipW8Ft5/0k root@L-SRV-NET-DBG
   The key's randomart image is:
   +--[ED25519 256]--+
-  |  .+       .+o   |
-  |  o o .   ooo. . |
-  |.o + o    .*. +  |
-  |= o o o   oo.o . |
-  |+o .o..oS..o+    |
-  |+. . +++oo+  E   |
-  | .. .o..=o       |
-  |  o o. o         |
-  |   =...          |
+  |         .o.=BXB |
+  |           oo=X o|
+  |           oo=o=o|
+  |          . .=ooo|
+  |        S    .+E.|
+  |       .   .  ..o|
+  |        . ..oo...|
+  |         . .*=+. |
+  |          ..oB*o |
   +----[SHA256]-----+
 
 $ [222/302]> ssh-keygen -lf /tmp/id_rsa.pub
-  2048 SHA256:zdjYH0BL95HheJMpA0v86X1xgQJkKKnWRT9v96/dhqk root@L-SRV-NET-DBG (RSA)
+  2048 SHA256:GU4xtIbyvgNVEELEg4aKQ31qtO5B59MjFcpuEBNSEpQ root@L-SRV-NET-DBG (RSA)
 
 $ [223/302]> ssh-keygen -y -f /tmp/id_rsa
-  ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDOxI8P8MMV3DrV/QooDG9YtGusXd2VKbbvhS9j2sd1pVnjPZKYfW84aEax4FPuCFfve/0Y7FV9LslfazOTeRHgj9DSIgJUOOziCBvZ/trxP7dFAquHuSc3psg1H+ZUUkJVYICS6gBRW8qZLL0aXwm/4ABNyyYdSUYeI4V23VEMEu1FoB38BTWJRe5IvwjB4nC4zSwnWJoLpqJs9hagxQ+rI+ZUlkpgbO5azIdNtr3J4be1D0k2N7V4HTRh9XAEB8c0KtF1tNADP2Uq0Y718+86rquWbP3IPbDmjk9bE6YJL98usrsbi+x1mSEm8BdkgTqFtALv2sDp5xHTCumPxTQL root@L-SRV-NET-DBG
+  ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDFfB0qtA4eZuuGdaI+QgHY4zQBxCl2SQ/zQMQTgVUUKYIXAew5/5U+K8aAhx+GGbvszb8XGPpREm6oSMAKASn5JOMsfK1fieu+Hx9uu9O9AdUth4OyhvCtaF2xzNFPtHfLm7laWGmsHJGchFCctU0Iic4BdokJggHxoWZchY1j8RZWr4g7rH46h/YTx9rYsKy0+71LZFfb4XO+SaRAV5IJxK4cBo4w0zFBgYEPI1vxrmjcNlXuJ0teUsDV5LNgGKYQ7Yr2fGB6O4Tf1vs7uIPWdB7t1x//ILtOeu10N2LU03fSNPOJUE9M70d+qr1JGoqJCKwH2EU6nZXFQtZsCvf1 root@L-SRV-NET-DBG
 
 $ [224/302]> ssh -V
   OpenSSH_8.9p1 Ubuntu-3ubuntu0.6, OpenSSL 3.0.2 15 Mar 2022
@@ -1392,12 +1392,12 @@ $ [228/302]> dhclient -v eth0
   Listening on LPF/eth0/02:00:00:aa:bb:cc
   Sending on   LPF/eth0/02:00:00:aa:bb:cc
   Sending on   Socket/fallback
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x9acc547c)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 6 (xid=0x9acc547c)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 12 (xid=0x9acc547c)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 15 (xid=0x9acc547c)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 15 (xid=0x9acc547c)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 9 (xid=0x9acc547c)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xe2ad5408)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 6 (xid=0xe2ad5408)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 12 (xid=0xe2ad5408)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 15 (xid=0xe2ad5408)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 15 (xid=0xe2ad5408)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 9 (xid=0xe2ad5408)
   No DHCPOFFERS received.
   No working leases in persistent database - sleeping.
 
