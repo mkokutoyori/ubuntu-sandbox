@@ -327,6 +327,13 @@ function atmFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 
   return frame;
 }
 
+function lanFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux'): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.lan = { bytes: Array.from(record.data), originalLength: record.originalLength, kind };
+  return frame;
+}
+
 function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = 'VSOCK';
@@ -506,6 +513,10 @@ function frameOf(
   if (linkType === 'ATM_RFC1483') return stamped(atmFrame(record, instant, linkType, 'rfc1483'), instant);
   if (linkType === 'ATM_CLIP') return stamped(atmFrame(record, instant, linkType, 'clip'), instant);
   if (linkType === 'SUNATM') return stamped(atmFrame(record, instant, linkType, 'sun'), instant);
+  if (linkType === 'FDDI') return stamped(lanFrame(record, instant, linkType, 'fddi'), instant);
+  if (linkType === 'IEEE802') return stamped(lanFrame(record, instant, linkType, 'token'), instant);
+  if (linkType === 'ARCNET') return stamped(lanFrame(record, instant, linkType, 'arcnet'), instant);
+  if (linkType === 'ARCNET_LINUX') return stamped(lanFrame(record, instant, linkType, 'arcnet-linux'), instant);
   if (linkType === 'FRELAY') return stamped(frameRelayFrame(record, instant, linkType, false), instant);
   if (linkType === 'MFR') return stamped(frameRelayFrame(record, instant, linkType, true), instant);
   if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);

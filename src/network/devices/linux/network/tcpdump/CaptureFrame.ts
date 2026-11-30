@@ -213,6 +213,7 @@ export interface CaptureFrame {
   ieee802154?: Ieee802154Meta;
   unsupported?: { readonly bytes: readonly number[] };
   noLinkSource?: boolean;
+  lan?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' };
   atm?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'rfc1483' | 'clip' | 'sun' };
   fr?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly mfr: boolean };
   ppp?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly hdlc: boolean };
