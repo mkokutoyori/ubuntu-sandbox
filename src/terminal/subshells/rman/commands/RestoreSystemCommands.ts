@@ -12,13 +12,13 @@
  * sub-shell le rende correctement.
  */
 
-import { formatOracleDate, rmanWall, rmanWallDay } from '../core/pureUtils';
+import { formatFailureTime, formatOracleDate, rmanWall, rmanWallDay } from '../core/pureUtils';
 
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { parseControlFileImage } from '@/database/oracle/storage/ControlFileImage';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 
 export type RestoreSystemTarget = 'CONTROLFILE_AUTOBACKUP' | 'CONTROLFILE_FROM' | 'SPFILE_AUTOBACKUP' | 'SPFILE_TO';
 
@@ -91,9 +91,13 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const { ctx, catalog, engine } = cmdCtx;
     const inst = ctx.getInstanceState?.();
-    // RESTORE CONTROLFILE / SPFILE require NOMOUNT or MOUNT, NOT OPEN.
-    if (inst === 'OPEN') {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_CONTROLFILE));
+    const toClauseRequired = this.target === 'SPFILE_AUTOBACKUP'
+      ? inst === 'OPEN' ? RMAN_ERRORS.RMAN_06564 : undefined
+      : this.target !== 'SPFILE_TO' && (inst === 'OPEN' || inst === 'MOUNT') ? RMAN_ERRORS.RMAN_06496 : undefined;
+    if (toClauseRequired !== undefined) {
+      return err(rmanStack(
+        rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(ctx))),
+        rmanMessage(toClauseRequired)));
     }
 
     let autobackupPath = '';

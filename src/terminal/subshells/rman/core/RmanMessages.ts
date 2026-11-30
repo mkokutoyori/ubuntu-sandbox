@@ -66,7 +66,6 @@ export const RMAN_ERRORS = {
   RMAN_04005: 'RMAN-04005: error from target database: %s',
   RMAN_04006: 'RMAN-04006: error from target database: %s',
   RMAN_04006_AUXILIARY: 'RMAN-04006: error from auxiliary database: %s',
-  RMAN_04014: `RMAN-04014: startup failed: ${ORACLE_ERRORS.ORA_01034}`,
   RMAN_05001: 'RMAN-05001: auxiliary file name %s conflicts with a file used by the target database',
   RMAN_05500: 'RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command',
   RMAN_05501: 'RMAN-05501: aborting duplication of target database',
@@ -82,6 +81,8 @@ export const RMAN_ERRORS = {
   RMAN_06023_DATAFILE: 'RMAN-06023: no backup or copy of datafile %s found to restore',
   RMAN_06025: 'RMAN-06025: no backup of archived log for thread %s with sequence %s and starting SCN of %s found to restore',
   RMAN_06026: 'RMAN-06026: no backup or copy of the database is available to satisfy the requested SET UNTIL bound',
+  RMAN_06010: 'RMAN-06010: error while looking up datafile: %s',
+  RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
   RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',
   RMAN_06053: 'RMAN-06053: unable to perform media recovery because of missing log',
   RMAN_06054: 'RMAN-06054: media recovery requesting unknown archived log for thread 1 with sequence 1 and starting SCN of %s',
@@ -90,11 +91,11 @@ export const RMAN_ERRORS = {
   RMAN_06171_AUXILIARY: 'RMAN-06171: not connected to auxiliary database',
   RMAN_06172: 'RMAN-06172: no autobackup found or specified handle is not a valid copy of the controlfile',
   RMAN_06172_PIECE: 'RMAN-06172: piece %s is not a valid copy of the controlfile',
-  RMAN_06403_MOUNTED_OR_OPEN: 'RMAN-06403: database must be mounted or open',
-  RMAN_06403_NOT_OPEN: 'RMAN-06403: database must be mounted (not open)',
-  RMAN_06403_MOUNTED: 'RMAN-06403: database must be mounted',
-  RMAN_06403_SWITCH: 'RMAN-06403: database must be mounted, not open, to switch to copies',
-  RMAN_06403_CONTROLFILE: 'RMAN-06403: database must be NOMOUNT or MOUNT to restore the control file',
+  RMAN_06403: 'RMAN-06403: could not obtain a fully authorized session',
+  RMAN_12010: 'RMAN-12010: automatic channel allocation initialization failed',
+  RMAN_06496: 'RMAN-06496: must use the TO clause when the database is mounted or open',
+  RMAN_06564: 'RMAN-06564: must use the TO clause when the instance is started with SPFILE',
+  RMAN_06572: 'RMAN-06572: database is open and datafile %s is not offline',
   RMAN_06403_SQL_UNAVAILABLE: 'RMAN-06403: %s is not available against this target',
   RMAN_06428: 'RMAN-06428: recovery catalog is not installed',
   RMAN_06571: 'RMAN-06571: datafile %s does not have recoverable copy',
@@ -130,4 +131,16 @@ export function rmanFailure(template: string, ...values: readonly (string | numb
 
 export function rmanStack(...lines: readonly string[]): RmanError {
   return { code: 'ERROR_STACK', message: lines.join('\n') };
+}
+
+export function rmanInstanceDown(withChannelFailure: boolean): RmanError {
+  return rmanStack(
+    ...(withChannelFailure ? [RMAN_ERRORS.RMAN_12010] : []),
+    RMAN_ERRORS.RMAN_06403,
+    ORACLE_ERRORS.ORA_01034,
+    ORACLE_ERRORS.ORA_27101);
+}
+
+export function rmanDatabaseNotMounted(): RmanError {
+  return rmanStack(ORACLE_ERRORS.ORA_01507);
 }

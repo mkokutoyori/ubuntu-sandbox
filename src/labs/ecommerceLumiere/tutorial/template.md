@@ -226,7 +226,7 @@ Deux chiffres mesurent une bonne stratégie, **fixés par l'entreprise** (pas pa
 
 {{step:zero-rman}}
 
-👀 **Lire la sortie.** `connected to target database: ORCL (DBID=…)` : RMAN est branché sur la base `ORCL` ; le **DBID** est son identifiant numérique. Puis `no backup found in the repository` : **aucune** sauvegarde, ce qui est normal. L'objectif des chapitres suivants est que cette réponse ne soit plus jamais vide.
+👀 **Lire la sortie.** `connected to target database: ORCL (DBID=…)` : RMAN est branché sur la base `ORCL` ; le **DBID** est son identifiant numérique. Puis `specification does not match any backup in the repository` : **aucune** sauvegarde, ce qui est normal. L'objectif des chapitres suivants est que cette réponse ne soit plus jamais vide.
 
 💡 **Astuce.** RMAN écrit sa sortie **comme un journal de bord** : chaque ligne dit ce qu'il fait, sur quel fichier, avec quel résultat. Quand quelque chose ne va pas, la cause est dans les **dernières lignes** (`RMAN-` ou `ORA-`).
 
