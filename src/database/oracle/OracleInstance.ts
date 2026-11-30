@@ -1645,6 +1645,8 @@ export class OracleInstance {
     return [...this._alertLog];
   }
 
+  getListenerLogLines(): string[] { return this._listener.renderLogLines(); }
+
   getListenerLog(): import('./listener/ListenerControl').ListenerConnectionLogEntry[] {
     return [...this._listener.getConnectionLog()];
   }
