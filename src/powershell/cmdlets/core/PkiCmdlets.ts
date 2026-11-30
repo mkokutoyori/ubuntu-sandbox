@@ -28,10 +28,31 @@ function certToPSObject(c: IssuedCertInfo & { thumbprint: string }): Record<stri
   };
 }
 
+const EKU_OIDS: Readonly<Record<string, string>> = {
+  '1.3.6.1.5.5.7.3.1': 'serverAuth', '1.3.6.1.5.5.7.3.2': 'clientAuth',
+  '1.3.6.1.5.5.7.3.3': 'codeSigning', '1.3.6.1.5.5.7.3.4': 'emailProtection',
+};
+
+function extendedKeyUsageOf(ctx: CmdletContext): readonly string[] | null | 'refused' {
+  const raw = ctx.named['textextension'];
+  if (raw === undefined) return null;
+  const usages: string[] = [];
+  for (const entry of (Array.isArray(raw) ? raw : [raw]).map(psValueToString)) {
+    const match = /^2\.5\.29\.37=\{text\}(.*)$/.exec(entry.trim());
+    const names = match === null ? null : match[1].split(',').map((oid) => EKU_OIDS[oid.trim()]);
+    if (names === null || names.some((name) => name === undefined)) {
+      ctx.emitError(`New-SelfSignedCertificate : The extension '${entry}' is not evaluated by this simulator: only 2.5.29.37 (extended key usage) with the server, client, code signing and email protection purposes is.`);
+      return 'refused';
+    }
+    usages.push(...names);
+  }
+  return usages;
+}
+
 export class NewSelfSignedCertificateCmdlet implements ICmdlet {
   readonly name = 'new-selfsignedcertificate';
   readonly aliases = [] as const;
-  readonly parameters = ['DnsName', 'CertStoreLocation'] as const;
+  readonly parameters = ['DnsName', 'CertStoreLocation', 'TextExtension'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const pki = requirePki(ctx, 'New-SelfSignedCertificate');
@@ -40,7 +61,9 @@ export class NewSelfSignedCertificateCmdlet implements ICmdlet {
       ctx.emitError('New-SelfSignedCertificate : Cannot process command because of one or more missing mandatory parameters: DnsName.');
       return null;
     }
-    return certToPSObject(pki.newSelfSignedCertificate(dnsName));
+    const usage = extendedKeyUsageOf(ctx);
+    if (usage === 'refused') return null;
+    return certToPSObject(pki.newSelfSignedCertificate(dnsName, usage ?? undefined));
   }
 }
 

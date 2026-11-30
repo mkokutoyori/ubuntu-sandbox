@@ -733,18 +733,38 @@ export class ResolveDnsNameCmdlet implements ICmdlet {
 
 // ── Invoke-WebRequest (PRD-Windows-Server.md §5 P11) ───────────────────────
 
+function thumbprintOf(raw: PSValue): string {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    const found = (value as Record<string, PSValue>)['Thumbprint'];
+    if (found !== undefined && found !== null) return psValueToString(found);
+  }
+  return psValueToString(value);
+}
+
 export class InvokeWebRequestCmdlet implements ICmdlet {
   readonly name = 'invoke-webrequest';
   readonly displayName = 'Invoke-WebRequest';
   readonly aliases = ['iwr'] as const;
-  readonly parameters = ['Uri'] as const;
+  readonly parameters = ['Uri', 'Method', 'Headers', 'Body', 'SkipCertificateCheck', 'UseBasicParsing', 'Certificate'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const net = requireNetwork(ctx);
     const url = psValueToString(ctx.named['uri'] ?? ctx.positional[0] ?? '');
     if (!url) { ctx.emitError('Invoke-WebRequest : Cannot process command because of one or more missing mandatory parameters: Uri.'); return null; }
     if (!net.invokeWebRequest) { ctx.emitError('Invoke-WebRequest : not supported on this device.'); return null; }
-    const res = net.invokeWebRequest(url);
+    const headers: Record<string, string> = {};
+    const rawHeaders = ctx.named['headers'];
+    if (rawHeaders !== undefined && rawHeaders !== null && typeof rawHeaders === 'object' && !Array.isArray(rawHeaders)) {
+      for (const [key, value] of Object.entries(rawHeaders as Record<string, PSValue>)) headers[key] = psValueToString(value);
+    }
+    const res = net.invokeWebRequest(url, {
+      ...(ctx.named['method'] === undefined ? {} : { method: psValueToString(ctx.named['method']).toUpperCase() }),
+      ...(Object.keys(headers).length === 0 ? {} : { headers }),
+      ...(ctx.named['body'] === undefined ? {} : { body: psValueToString(ctx.named['body']) }),
+      ...(ctx.named['skipcertificatecheck'] === true ? { skipCertificateCheck: true } : {}),
+      ...(ctx.named['certificate'] === undefined ? {} : { certificateThumbprint: thumbprintOf(ctx.named['certificate']) }),
+    });
     if (!res.ok) { ctx.emitError(res.error ?? 'Invoke-WebRequest : request failed'); return null; }
     return {
       StatusCode: res.statusCode, StatusDescription: res.statusDescription,

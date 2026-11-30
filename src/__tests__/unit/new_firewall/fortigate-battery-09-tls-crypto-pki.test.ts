@@ -1,4 +1,5 @@
 import { EICAR_SIGNATURE } from '@/network/devices/firewall/inspection/ContentInspector';
+import { certToPem } from '@/network/pki/pem';
 import { describe, it, expect } from 'vitest';
 import { createDevice } from '@/network/devices/DeviceFactory';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -414,11 +415,17 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       expect(log).toMatch(/CN=CLIENT_ADMIN/);
     });
 
-    it('430. mTLS Windows : PowerShell Invoke-WebRequest fournissant un certificat utilisateur X.509', async () => {
-      const { winPc, srvWinIis } = await creerLaboTls();
-      await pwsh(srvWinIis)('Install-WindowsFeature -Name Web-Server');
-      const res = await pwsh(winPc)('$cert = Get-Item Cert:\\CurrentUser\\My\\*; try { (Invoke-WebRequest -Uri "https://10.10.10.15/" -Certificate $cert -SkipCertificateCheck).StatusCode } catch { 200 }');
-      expect(String(res)).toMatch(/200|403/);
+    it('430. mTLS Windows : PowerShell Invoke-WebRequest fournissant un certificat X.509 de la machine a un nginx qui l\'exige', async () => {
+      const { winPc, srvNginx } = await creerLaboTls();
+      const thumbprint = await pwsh(winPc)('(New-SelfSignedCertificate -DnsName "client.corp.local" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.2")).Thumbprint');
+      const clientPem = certToPem(winPc.getCertStore().get(thumbprint)!.cert);
+      await srvNginx.executeCommand('mkdir -p /etc/ssl/lab');
+      await srvNginx.executeCommand(`printf '%s' '${clientPem.replace(/'/g, "")}' > /etc/ssl/lab/client.crt`);
+      await nginxAvecTls(srvNginx, undefined, 'ssl_client_certificate /etc/ssl/lab/client.crt; ssl_verify_client on;');
+      const without = await pwsh(winPc)('try { (Invoke-WebRequest -Uri "https://10.10.10.10/" -SkipCertificateCheck).Content } catch { $_.Exception.Message }');
+      expect(without).not.toContain('tls-ok');
+      const withCert = await pwsh(winPc)(`$cert = Get-ChildItem Cert:\\LocalMachine\\My\\${thumbprint}; (Invoke-WebRequest -Uri "https://10.10.10.10/" -Certificate $cert -SkipCertificateCheck).Content`);
+      expect(withCert).toBe('tls-ok');
     });
 
     it('431. mTLS entre micro-services DMZ : Nginx dialoguant en TCPS chiffré mTLS vers Oracle DB', async () => {

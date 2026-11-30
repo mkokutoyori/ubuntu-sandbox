@@ -2482,7 +2482,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     return dnsCacheRowsOf(this.pc.dnsCache.entries());
   }
   clearDnsClientCache(): void { this.pc.dnsCache.flush(); }
-  invokeWebRequest(url: string) { return this.pc.invokeWebRequest(url); }
+  invokeWebRequest(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions) { return this.pc.invokeWebRequest(url, options); }
   sendMailMessage(opts: Parameters<WindowsPC['sendMailMessage']>[0]) { return this.pc.sendMailMessage(opts); }
   sendSyslogMessage(opts: Parameters<WindowsPC['sendSyslogMessage']>[0]) { return this.pc.sendSyslogMessage(opts); }
   testPingProbe(target: string, count = 1, options: PingProbeOptions = {}) {
@@ -3682,9 +3682,9 @@ const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
 class WindowsPkiAdapter implements IPkiProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  newSelfSignedCertificate(dnsName: string): IssuedCertInfo & { thumbprint: string } {
+  newSelfSignedCertificate(dnsName: string, extKeyUsage: readonly string[] = ['serverAuth']): IssuedCertInfo & { thumbprint: string } {
     const now = this.pc.simulatedDate().getTime();
-    const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsName}`, { now, extKeyUsage: ['serverAuth'] });
+    const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsName}`, { now, extKeyUsage });
     const thumbprint = this.pc.getCertStore().add(cert, privateKey);
     return { thumbprint, serialNumber: cert.serialNumber, subject: cert.subject, issuer: cert.issuer, notBefore: cert.notBefore, notAfter: cert.notAfter };
   }
