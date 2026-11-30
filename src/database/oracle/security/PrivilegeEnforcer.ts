@@ -37,6 +37,19 @@ export class PrivilegeEnforcer {
 
   private get currentUser(): string { return this.context.currentUser; }
 
+  private usedPrivileges: string[] = [];
+
+  takeUsedPrivileges(): string[] {
+    const used = this.usedPrivileges;
+    this.usedPrivileges = [];
+    return used;
+  }
+
+  private noteUsed(privilege: string): void {
+    const upper = privilege.toUpperCase();
+    if (!this.usedPrivileges.includes(upper)) this.usedPrivileges.push(upper);
+  }
+
   /**
    * The roles the session has enabled, or `null` when every granted role
    * counts. Read from the live session so a `SET ROLE` issued mid-session
@@ -51,15 +64,15 @@ export class PrivilegeEnforcer {
   /** Throws ORA-01031 if the current user lacks every one of the listed system privileges. */
   requireSystemPrivilege(...privileges: string[]): void {
     const user = this.currentUser;
-    if (user === 'SYS') return; // SYSDBA bypass
+    if (user === 'SYS') { this.noteUsed('SYSDBA'); return; }
     if (user === 'PUBLIC') {
-      for (const p of privileges) if (SYSOPER_ALLOWED_PRIVILEGES.has(p.toUpperCase())) return;
+      for (const p of privileges) if (SYSOPER_ALLOWED_PRIVILEGES.has(p.toUpperCase())) { this.noteUsed('SYSOPER'); return; }
       throw new OracleError(1031, 'insufficient privileges');
     }
     const engine = this.catalog.getSecurityEngine();
     if (!engine) return;
     for (const p of privileges) {
-      if (engine.privileges.hasSystemPrivilege(user, p, this.enabledRoles)) return;
+      if (engine.privileges.hasSystemPrivilege(user, p, this.enabledRoles)) { this.noteUsed(p); return; }
     }
     throw new OracleError(1031, 'insufficient privileges');
   }
@@ -78,6 +91,7 @@ export class PrivilegeEnforcer {
     if (!engine.privileges.hasSystemPrivilege(user, anyPrivilege, this.enabledRoles)) {
       throw new OracleError(1031, 'insufficient privileges');
     }
+    this.noteUsed(anyPrivilege);
   }
 
   /**
@@ -95,7 +109,7 @@ export class PrivilegeEnforcer {
     const engine = this.catalog.getSecurityEngine();
     if (!engine) return;
     const enabled = this.enabledRoles;
-    if (engine.privileges.hasSystemPrivilege(user, `${operation} ANY TABLE`, enabled)) return;
+    if (engine.privileges.hasSystemPrivilege(user, `${operation} ANY TABLE`, enabled)) { this.noteUsed(`${operation} ANY TABLE`); return; }
     const objNameUpper = objectName.toUpperCase();
     if (engine.privileges.hasObjectPrivilege(user, operation, targetUpper, objNameUpper, enabled)) return;
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op =>

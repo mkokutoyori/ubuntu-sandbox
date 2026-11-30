@@ -140,7 +140,7 @@ import {
   GetWindowsFeatureCmdlet, InstallWindowsFeatureCmdlet, UninstallWindowsFeatureCmdlet,
 } from './ServerManagerCmdlets';
 import {
-  GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
+  GetSmbServerConfigurationCmdlet, SetSmbServerConfigurationCmdlet, GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
   GetSmbShareAccessCmdlet, GrantSmbShareAccessCmdlet, RevokeSmbShareAccessCmdlet,
   GetSmbMappingCmdlet, NewSmbMappingCmdlet, RemoveSmbMappingCmdlet,
 } from './SmbCmdlets';
@@ -271,7 +271,7 @@ import {
   NewWebsiteCmdlet, GetWebsiteCmdlet, StartWebsiteCmdlet, StopWebsiteCmdlet, RemoveWebsiteCmdlet,
   NewWebBindingCmdlet,
   NewWebAppPoolCmdlet, GetIISAppPoolCmdlet, RemoveWebAppPoolCmdlet, StartWebAppPoolCmdlet, StopWebAppPoolCmdlet,
-  RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet,
+  RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
 } from './WebAdminCmdlets';
 import { NewSelfSignedCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
 import {
@@ -596,6 +596,8 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
 
   // ── SMB file sharing (available on client and server editions) ───────────
   registry.register(new GetSmbShareCmdlet());
+  registry.register(new GetSmbServerConfigurationCmdlet());
+  registry.register(new SetSmbServerConfigurationCmdlet());
   registry.register(new NewSmbShareCmdlet());
   registry.register(new GetSmbMappingCmdlet());
   registry.register(new NewSmbMappingCmdlet());
@@ -824,6 +826,8 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new StopWebAppPoolCmdlet());
   registry.register(new RestartWebAppPoolCmdlet());
   registry.register(new GetWebGlobalModuleCmdlet());
+  registry.register(new SetWebConfigurationPropertyCmdlet());
+  registry.register(new GetWebConfigurationPropertyCmdlet());
 
   // ── DFS Namespaces + DFSR (PRD-Windows-Server-Advanced.md §5 P16) ──────────
   registry.register(new NewDfsnRootCmdlet());

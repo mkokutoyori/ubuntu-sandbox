@@ -61,6 +61,7 @@ interface ReplicationStatusResponse {
   outboundVector: HighWatermarkVectorWire;
   /** Set when the request carried `objectDn`: the object's replication stamp, or `null` if no such object exists on this DC. */
   objectMeta?: EntryReplMeta | null;
+  options?: string[];
 }
 /** PRD-Repadmin.md P8: `repadmin /options <DC> +|-OPTION` where `<DC>` is a remote DC — sets the option directly on that DC's own `ntdsOptions`. */
 interface ReplicationSetOptionRequest {
@@ -111,6 +112,7 @@ export class ReplicationServerHandler {
     private readonly getObjectMeta?: (dn: string) => EntryReplMeta | null,
     /** PRD-Repadmin.md P8: applies a remote `/options <DC> +|-OPTION` directly to this DC's own option set. Omitted, setOptionRequest messages are refused. */
     private readonly onSetOption?: (option: string, enabled: boolean) => boolean,
+    private readonly getOptions?: () => readonly string[],
   ) {}
 
   register(socket: TcpSocket): void {
@@ -143,6 +145,7 @@ export class ReplicationServerHandler {
           log: [...(this.getLog?.() ?? [])],
           outboundVector: encodeHighWatermarkVector(this.store.getOutboundHighWatermark()),
           objectMeta: msg.objectDn !== undefined ? (this.getObjectMeta?.(msg.objectDn) ?? null) : undefined,
+          options: [...(this.getOptions?.() ?? [])],
         };
         socket.send(new TextEncoder().encode(JSON.stringify(response)));
         return;
@@ -261,6 +264,7 @@ export interface RemoteReplicationStatus {
   outboundVector: HighWatermarkVectorWire;
   /** Set only when the call passed `objectDn`: that object's replication stamp, or `null` if it doesn't exist on the target DC. */
   objectMeta?: EntryReplMeta | null;
+  options?: string[];
 }
 
 export function queryRemoteReplicationStatus(
@@ -280,7 +284,7 @@ export function queryRemoteReplicationStatus(
 
   if (!response || (response as ReplicationStatusResponse).kind !== 'statusResponse') return null;
   const ok = response as ReplicationStatusResponse;
-  return { fqdn: ok.fqdn, invocationId: ok.invocationId, log: ok.log, outboundVector: ok.outboundVector, objectMeta: ok.objectMeta };
+  return { fqdn: ok.fqdn, invocationId: ok.invocationId, log: ok.log, outboundVector: ok.outboundVector, objectMeta: ok.objectMeta, options: ok.options };
 }
 
 /**

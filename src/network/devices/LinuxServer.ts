@@ -23,9 +23,6 @@ import type { RmanRun } from './linux/LinuxCommandExecutor';
 import type { HostCapableDevice } from '@/network';
 import { RadiusServerAgent } from '../radius/RadiusServerAgent';
 import { RadiusTcpServer } from '../radius/RadiusTcpTransport';
-import { RadiusClientAgent } from '../radius/RadiusClientAgent';
-import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
-import { CoaClient } from '../radius/CoaClient';
 import { formatRadiusAttribute } from '../radius/attributeText';
 import { RADIUS_PACKET_NAME } from '../radius/types';
 import { RadiusdService, CLIENTS_CONF_PATH, USERS_FILE_PATH, RADIUSD_CONF_PATH } from './linux/freeradius/RadiusdService';
@@ -43,11 +40,6 @@ import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from '@/terminal/subshells/rman/core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
-/** Dedicated UDP port for the `radtest` probe client's replies — see `radtestClient`'s doc comment. */
-const RADTEST_SOURCE_PORT = 49999;
-const RADCLIENT_ACCT_SOURCE_PORT = 49998;
-const RADCLIENT_COA_SOURCE_PORT = 49997;
-const RADIUS_UTILS_SOCKET = 'freeradius-utils';
 
 const SMTPD_FIRST_PID = 3100;
 
@@ -58,10 +50,6 @@ export class LinuxServer extends LinuxMachine {
   private readonly radiusTcpServer: RadiusTcpServer;
   /** clients.conf/users-driven config + systemctl start/stop/restart/reload control (PRD-RADIUS §2.2). */
   private readonly radiusd: RadiusdService;
-  /** Backs the `radtest` CLI tool (freeradius-utils) — a one-shot probe client, not persistent NAS config. */
-  private readonly radtestClient: RadiusClientAgent;
-  private readonly radacctClient: RadiusAccountingClient;
-  private readonly coaClient: CoaClient;
   /** MTA-to-MTA relay reception + local delivery (RFC 5321), port 25. */
   private readonly smtpServer: SmtpServer;
   /** Message submission (RFC 6409) — AUTH mandatory, same engine as port 25. */
@@ -77,29 +65,7 @@ export class LinuxServer extends LinuxMachine {
   ) {
     super(type, name, x, y, LINUX_SERVER_PROFILE);
 
-    const radiusHost = {
-      id: this.id, name: this.name,
-      getHostname: () => this.getHostname(),
-      getPort: (n: string) => this.getPort(n),
-      getPorts: () => this.getPorts(),
-      sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
-      resolveRoute: (ip: string) => {
-        const addr = IPAddress.tryParse(ip);
-        if (!addr) return null;
-        const r = this.resolveRoute(addr);
-        return r ? { iface: r.port.getName(), nextHopIp: r.nextHopIP.toString() } : null;
-      },
-      sendIpv4FrameArpAware: (outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
-        this.sendIpv4FrameArpAware(outPortName, ipPkt, nextHopIP),
-      sendUdpDatagram: (request: import('../layers/transport/UdpEgress').UdpSendRequest) =>
-        this.sendUdpDatagram(request),
-      sendUdpDatagramTo: (destination: IPAddress | IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number) =>
-        this.sendUdpDatagramTo(destination, destinationPort, sourcePort, payload, payloadBytes),
-      sourceAddress6For: (destination: IPv6Address) => this.sourceAddress6For(destination),
-      sendUdpDatagramFrom: (source: IPv6Address, destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number) =>
-        this.sendUdpDatagram6(destination, destinationPort, sourcePort, payload, payloadBytes, { sourceIp: source }),
-      sourceAddressFor: (destination: IPAddress) => this.sourceAddressFor(destination),
-    };
+    const radiusHost = this.radiusHost;
     this.radiusServer = new RadiusServerAgent(radiusHost, () => this.getBus());
     this.radiusTcpServer = new RadiusTcpServer(radiusHost, () => this.getBus(), () => this.getTcpStack(), this.radiusServer);
     this.radiusd = new RadiusdService(this, this.radiusServer, this.radiusTcpServer, {
@@ -131,29 +97,6 @@ export class LinuxServer extends LinuxMachine {
     // before this PRD item (default clients.conf/users, always reachable),
     // while `systemctl stop/restart/reload freeradius` now do something real.
     this.applyRadiusd(this.radiusd.start());
-
-    this.radtestClient = new RadiusClientAgent(radiusHost, () => this.getBus());
-    this.radtestClient.start();
-    this.radacctClient = new RadiusAccountingClient(radiusHost, () => this.getBus());
-    this.radacctClient.start();
-    this.coaClient = new CoaClient(radiusHost, () => this.getBus());
-    this.coaClient.start();
-    this.coaClient.setFixedSourcePort(RADCLIENT_COA_SOURCE_PORT);
-    this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
-      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-    }, RADIUS_UTILS_SOCKET);
-    this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
-      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-    }, RADIUS_UTILS_SOCKET);
-    // A standalone client agent has no destination port of its own to be
-    // dispatched to on this host's socket-table-based UDP model (unlike a
-    // router, which inline-checks every packet regardless of port) — pin
-    // it to one fixed, udpBind-registered port instead of the varying,
-    // identifier-derived ephemeral port `transmit()` otherwise picks.
-    this.radtestClient.setFixedSourcePort(RADTEST_SOURCE_PORT);
-    this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
-      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
-    }, RADIUS_UTILS_SOCKET);
 
     const smtpSubject = `CN=${this.getHostname()}`;
     let smtpTlsConfig: TlsServerConfig | null = null;
@@ -207,6 +150,9 @@ export class LinuxServer extends LinuxMachine {
       // password path).
       const { connArgs, sqlSource, isSysdba, startScript } = parseSqlPlusInvocation(args, stdin);
       if ((sqlSource || startScript !== null) && connArgs && (db.instance.state === 'OPEN' || startScript !== null)) {
+        return runSqlPlusScript(this.id, connArgs, sqlSource, startScript);
+      }
+      if (connArgs && !isSysdba && connArgs[0].includes('@')) {
         return runSqlPlusScript(this.id, connArgs, sqlSource, startScript);
       }
       if (args.length === 0 || isSysdba) {
@@ -363,7 +309,7 @@ export class LinuxServer extends LinuxMachine {
   }
 
   protected override buildCommandContext(outputPiped = false, invokedAs?: string): LinuxCommandContext {
-    return { ...super.buildCommandContext(outputPiped, invokedAs), radtestClient: this.radtestClient, radacctClient: this.radacctClient, coaClient: this.coaClient, radiusd: this.radiusd };
+    return { ...super.buildCommandContext(outputPiped, invokedAs), radiusd: this.radiusd };
   }
 
   getRadiusServer(): RadiusServerAgent { return this.radiusServer; }

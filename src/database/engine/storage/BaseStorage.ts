@@ -237,6 +237,25 @@ export abstract class BaseStorage {
     }
   }
 
+  renameTable(schema: string, oldName: string, newName: string): void {
+    const s = schema.toUpperCase();
+    const from = oldName.toUpperCase();
+    const to = newName.toUpperCase();
+    const schemaTables = this.tables.get(s);
+    const data = schemaTables?.get(from);
+    if (!schemaTables || !data) throw new Error(`Table ${s}.${from} does not exist`);
+    schemaTables.delete(from);
+    data.meta.name = to;
+    schemaTables.set(to, data);
+    this.rowIndexes.forgetTable(`${s}.${from}`);
+    for (const idx of this.indexes.get(s)?.values() ?? []) if (idx.tableName === from) idx.tableName = to;
+    for (const other of this.tables.values()) {
+      for (const table of other.values()) {
+        for (const constraint of table.meta.constraints) if (constraint.refTable?.toUpperCase() === from) constraint.refTable = to;
+      }
+    }
+  }
+
   tableExists(schema: string, name: string): boolean {
     return this.tables.get(schema.toUpperCase())?.has(name.toUpperCase()) ?? false;
   }

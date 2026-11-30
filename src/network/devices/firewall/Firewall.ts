@@ -1,4 +1,6 @@
 import type { ShaperStore } from './model/TrafficShaper';
+import { SdwanRateMeter } from './sdwan/SdwanRateMeter';
+import { PathClock } from '../../core/time/PathClock';
 import { Equipment } from '../../equipment/Equipment';
 import type { SshKeyAlgorithm } from '../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../protocols/ssh/transport/SshTransport';
@@ -235,6 +237,7 @@ import type { DosPolicyStore } from './dos/DosPolicyStore';
 import { DOS_DETECTION_WINDOW_MS, type AnomalyAction, type DosFinding } from './dos/DosSensor';
 import { dosFinding, dosTrafficOfIpv4, type DosTraffic } from './dos/DosGate';
 import { LoggingConfig } from '../inspection/config/LoggingConfig';
+import { localOriginatedSessions } from './session/LocalOriginatedSessions';
 import { SyslogAgent } from '../../syslog/SyslogAgent';
 import { SyslogCollectorTable } from './logging/SyslogCollectors';
 import { projectLoggingOntoSyslogAgent } from '../../syslog/loggingProjection';
@@ -830,6 +833,7 @@ export class Firewall extends Equipment {
         this.vdoms.contextOfInterface(iface).routes.prefixLengthTowards(iface, destination),
     });
     this.sdwan.onHealthChange((changes) => { this.onSdwanHealthChange(changes); });
+    this.sdwan.getTable().setEgressRate((iface) => this.sdwanRates.kbps(iface));
     this.attachTrapSources();
   }
 
@@ -1550,12 +1554,18 @@ export class Firewall extends Equipment {
     const refusal = this.sdwan.apply(c);
     if (refusal !== undefined) return refusal;
     this.sdwanDuplication.replace(c.duplications ?? []);
+    for (const member of c.members) this.sdwanRates.baseline(member.iface);
     this.publishSdwanZones();
     this.refreshSdwanRoutes();
     return undefined;
   }
 
   private readonly sdwanZoneNames = new Set<string>();
+
+  private readonly sdwanRates = new SdwanRateMeter({
+    bytesOut: (iface) => this.getPort(iface)?.getCounters().bytesOut ?? 0,
+    nowMs: () => PathClock.horizon(),
+  });
 
   private publishSdwanZones(): void {
     const zones = this.getVdom().zones;
@@ -1608,7 +1618,13 @@ export class Firewall extends Equipment {
     routes.removeStaticById(route.id);
     routes.removeStaticsBySource(route.id);
     const withdrawn = this.trackStaticRouteBfd(route);
-    if (!route.enabled || route.blackhole || withdrawn) return;
+    if (!route.enabled || withdrawn) return;
+    if (route.blackhole) {
+      routes.addStatic(route.destination, route.mask, undefined, {
+        distance: route.distance, priority: route.priority, id: route.id, vrf: route.vrf, blackhole: true,
+      });
+      return;
+    }
 
     if (this.sdwan.getTable().membersOfZone(route.iface).length > 0) {
       this.sdwanRoutes.set(route.id, route);
@@ -2078,6 +2094,15 @@ export class Firewall extends Equipment {
   protected managementSshHostKeyAlgorithm(): SshKeyAlgorithm { return 'ssh-ed25519'; }
 
   getLoggingConfig(): LoggingConfig { return this.logging; }
+
+  localOriginatedSessions(): FirewallSession[] {
+    return localOriginatedSessions({
+      sockets: () => this.tcp.listSockets(),
+      now: () => this.now(),
+      egressInterface: (destination) => this.getRouteTable().resolveNextHop(destination)?.iface ?? '',
+      tcpTimeoutSec: 3600,
+    });
+  }
   getSyslogAgent(): SyslogAgent { return this.syslog; }
   getSyslogCollectors(): SyslogCollectorTable { return this.syslogCollectors; }
 

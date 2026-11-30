@@ -68,7 +68,8 @@ async function creerLaboSDWAN(): Promise<LaboNextGenSDWAN> {
   await taper(fw, [
     'config system interface',
     'edit port1', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping ssh', 'next',
-    'edit wan1',  'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next',
+    'edit wan1',  'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping',
+    'set secondary-IP enable', 'config secondaryip', 'edit 1', 'set ip 10.50.0.1 255.255.255.0', 'next', 'end', 'next',
     'edit wan2',  'set mode static', 'set ip 198.51.100.1 255.255.255.0', 'set allowaccess ping', 'next',
     'end',
   ]);
@@ -164,13 +165,13 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       const { fw } = await creerLaboSDWAN();
       await taper(fw, [
         'config system sdwan',
-        'config service', 'edit 20',
-        'set load-balance-mode spillover',
-        'set spillover-threshold 8000', // 8 Mbps
+        'set load-balance-mode usage-based',
+        'config members', 'edit 1', 'set spillover-threshold 8000',
         'next', 'end', 'end',
       ]);
       const sp = await fw.executeCommand('show system sdwan');
-      expect(sp).toContain('spillover');
+      expect(sp).toContain('usage-based');
+      expect(sp).toContain('spillover-threshold 8000');
     });
 
     it('457. Failback automatique et réintégration propre du lien primaire dès le retour sous les seuils SLA', async () => {
@@ -292,20 +293,26 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       await taper(srvLinux as unknown as Cli, [
         'wg genkey | tee /etc/wireguard/privatekey | wg pubkey > /etc/wireguard/publickey',
         'ip link add dev wg0 type wireguard',
+        'wg set wg0 private-key /etc/wireguard/privatekey listen-port 51820',
         'ip addr add 10.99.0.1/24 dev wg0',
         'ip link set wg0 up',
       ]);
       const wg = await srvLinux.executeCommand('wg show wg0');
       expect(wg).toContain('interface: wg0');
+      expect(wg).toContain('listening port: 51820');
     });
 
     it('470. Cryptokey Routing WireGuard : Routage basé sur la clé publique Curve25519 du pair', async () => {
       const { srvLinux } = await creerLaboSDWAN();
       await taper(srvLinux as unknown as Cli, [
-        'wg set wg0 peer "DUMMY_PUBKEY_BASE64_CURVE25519=" allowed-ips 10.99.0.2/32',
+        'ip link add dev wg0 type wireguard',
+        'wg genkey | wg pubkey > /etc/wireguard/peer.pub',
+        'wg set wg0 peer $(cat /etc/wireguard/peer.pub) allowed-ips 10.99.0.2/32',
       ]);
+      const key = (await srvLinux.executeCommand('cat /etc/wireguard/peer.pub')).trim();
       const peer = await srvLinux.executeCommand('wg show wg0 peers');
-      expect(peer).toContain('DUMMY_PUBKEY_BASE64_CURVE25519=');
+      expect(peer).toContain(key);
+      expect(await srvLinux.executeCommand('wg show wg0 allowed-ips')).toContain('10.99.0.2/32');
     });
 
     it('471. Négociation cryptographique moderne Noise Protocol (ChaCha20-Poly1305 + BLAKE2s)', async () => {

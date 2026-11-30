@@ -3,8 +3,9 @@ import { createDevice } from '@/network/devices/DeviceFactory';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
+import { CiscoRouter } from '@/network/devices/CiscoRouter';
 import { Cable } from '@/network/hardware/Cable';
-import { type Cli, refuse, taper } from './fortigateBatteryHarness';
+import { type Cli, refuse, taper, grantKeyAccess } from './fortigateBatteryHarness';
 
 // Topologie Hybride Dual-Stack IPv4/IPv6 & Routage Dynamique :
 // PC-DualStack <-> Cisco SW-Dist <-> [FortiGate-Core] <-> Cisco R-BGP <-> SRV-Cluster (Web, DB, Auth, Storage)
@@ -12,7 +13,7 @@ interface LaboNextGen {
   pc: LinuxPC;
   swDist: CiscoSwitch;
   fw: Cli;
-  routerBgp: CiscoSwitch;
+  routerBgp: CiscoRouter;
   srvCluster: LinuxServer;
 }
 
@@ -20,7 +21,7 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
   const pc = new LinuxPC('linux-pc-ng', 'PC-DualStack', 50, 0);
   const swDist = new CiscoSwitch('switch-cisco', 'SW-Dist', 16, 250, 0);
   const fw = createDevice('firewall-fortinet', 500, 0) as unknown as Cli;
-  const routerBgp = new CiscoSwitch('switch-cisco', 'R-BGP', 16, 750, 0);
+  const routerBgp = new CiscoRouter('R-BGP');
   const srvCluster = new LinuxServer('linux-server', 'SRV-Cluster', 950, 0);
 
   pc.powerOn();
@@ -31,8 +32,8 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
   // Câblage L2 / L3
   new Cable('c-pc-swd').connect(pc.getPort('eth0') as never, swDist.getPort('FastEthernet0/2') as never);
   new Cable('c-swd-fw').connect(swDist.getPort('FastEthernet0/1') as never, fw.getPort('port1') as never);
-  new Cable('c-fw-bgp').connect(fw.getPort('wan1') as never, routerBgp.getPort('FastEthernet0/1') as never);
-  new Cable('c-bgp-srv').connect(routerBgp.getPort('FastEthernet0/2') as never, srvCluster.getPort('eth0') as never);
+  new Cable('c-fw-bgp').connect(fw.getPort('wan1') as never, routerBgp.getPort('GigabitEthernet0/0') as never);
+  new Cable('c-bgp-srv').connect(routerBgp.getPort('GigabitEthernet0/1') as never, srvCluster.getPort('eth0') as never);
 
   // Configuration Dual-Stack IPv4/IPv6 sur le Pare-feu FortiGate
   await taper(fw, [
@@ -70,19 +71,19 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
   // Routeur BGP intermédiaire (Transit WAN)
   await taper(routerBgp as unknown as Cli, [
     'enable', 'configure terminal',
-    'interface FastEthernet0/1',
-    'no switchport',
+    'ipv6 unicast-routing',
+    'interface GigabitEthernet0/0',
     'ip address 203.0.113.2 255.255.255.0',
     'ipv6 address 2001:db8:a::2/64',
     'no shutdown',
     'exit',
-    'interface FastEthernet0/2',
-    'no switchport',
+    'interface GigabitEthernet0/1',
     'ip address 10.50.0.1 255.255.255.0',
-    'ipv6 address 2001:db8:srv::1/64',
+    'ipv6 address 2001:db8:5::1/64',
     'no shutdown',
     'exit',
     'ip route 192.168.1.0 255.255.255.0 203.0.113.1',
+    'ipv6 route 2001:db8:1::/64 2001:db8:a::1',
     'end',
   ]);
 
@@ -91,8 +92,13 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
     'ip link set eth0 up',
     'ip addr add 10.50.0.50/24 dev eth0',
     'ip route add default via 10.50.0.1',
-    'ip -6 addr add 2001:db8:srv::50/64 dev eth0',
-    'ip -6 route add default via 2001:db8:srv::1',
+    'ip -6 addr add 2001:db8:5::50/64 dev eth0',
+    'ip -6 route add default via 2001:db8:5::1',
+  ]);
+
+  await taper(fw, [
+    'config router static', 'edit 1', 'set dst 10.50.0.0 255.255.255.0', 'set gateway 203.0.113.2', 'set device "wan1"', 'next', 'end',
+    'config router static6', 'edit 1', 'set dst 2001:db8:5::/64', 'set gateway 2001:db8:a::2', 'set device "wan1"', 'next', 'end',
   ]);
 
   // Règles de sécurité par défaut LAN -> WAN (IPv4 et IPv6)
@@ -155,21 +161,22 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     it('255. Requête Web Nginx en IPv6 natif ([::]:80) traversant la politique firewall IPv6', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
       await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
-      const res = await pc.executeCommand('curl -6 -s http://[2001:db8:srv::50]/');
+      const res = await pc.executeCommand('curl -6 -s http://[2001:db8:5::50]/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
 
     it('256. SSH en IPv6 : établissement de session chiffrée sur adresse globale IPv6', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
       await taper(srvCluster as unknown as Cli, ['systemctl start sshd']);
-      const res = await pc.executeCommand('ssh -6 -o StrictHostKeyChecking=no 2001:db8:srv::50 "hostname"');
-      expect(res.trim()).toBe('SRV-Cluster');
+      await grantKeyAccess(pc as unknown as Cli, srvCluster as unknown as Cli);
+      const res = await pc.executeCommand('ssh -6 -o StrictHostKeyChecking=no 2001:db8:5::50 "hostname"');
+      expect(res).toContain('SRV-Cluster');
     });
 
     it('257. Résolution DNS AAAA (IPv6) via serveur BIND9 traversant le réseau', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
       await taper(srvCluster as unknown as Cli, ['systemctl start named']);
-      const res = await pc.executeCommand('dig @2001:db8:srv::50 web.lab6.lan AAAA +short');
+      const res = await pc.executeCommand('dig @2001:db8:5::50 web.lab6.lan AAAA +short');
       expect(res).toMatch(/2001:db8:/);
     });
 
@@ -262,14 +269,20 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     });
 
     it('266. Annonce BGP (UPDATE) : propagation dynamique du préfixe LAN client vers l\'extérieur', async () => {
-      const { fw } = await creerLaboNextGen();
+      const { fw, routerBgp } = await creerLaboNextGen();
+      await taper(routerBgp as unknown as Cli, [
+        'enable', 'configure terminal', 'router bgp 65002',
+        'neighbor 203.0.113.1 remote-as 65001', 'end',
+      ]);
       await taper(fw, [
-        'config router bgp',
+        'config router bgp', 'set as 65001', 'set router-id 203.0.113.1',
+        'config neighbor', 'edit "203.0.113.2"', 'set remote-as 65002', 'next', 'end',
         'config network', 'edit 1', 'set prefix 192.168.1.0 255.255.255.0', 'next', 'end',
         'end',
       ]);
       const advertised = await fw.executeCommand('get router info bgp neighbors 203.0.113.2 advertised-routes');
-      expect(refuse(advertised)).toBe(false);
+      expect(advertised).toMatch(/\*> 192\.168\.1\.0\s+203\.0\.113\.1\s+0\s+0 65001 i/);
+      expect(advertised).toContain('Total number of prefixes 1');
     });
 
     it('267. BGP AS-Path Prepending : influence sur le chemin de retour du trafic mondial', async () => {
@@ -561,7 +574,9 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     it('298. Micro-bursts et allocation dynamique de mémoire tampon (Dynamic Buffer Sharing) sur le commutateur', async () => {
       const { swDist } = await creerLaboNextGen();
       const buffers = await swDist.executeCommand('show buffers');
-      expect(buffers).not.toMatch(/failures/i);
+      const failures = [...buffers.matchAll(/(\d+) failures/g)].map((m) => Number(m[1]));
+      expect(failures.length).toBeGreaterThan(0);
+      expect(failures.every((count) => count === 0)).toBe(true);
     });
 
     it('299. Stress Test Double Flux Parallèle : Trafic massif IPv4 et IPv6 concurrent sans goulot d\'étranglement', async () => {
@@ -570,7 +585,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
       const [ipv4Res, ipv6Res] = await Promise.all([
         pc.executeCommand('curl -4 -s http://10.50.0.50/'),
-        pc.executeCommand('curl -6 -s http://[2001:db8:srv::50]/'),
+        pc.executeCommand('curl -6 -s http://[2001:db8:5::50]/'),
       ]);
 
       expect(ipv4Res).toMatch(/Welcome to nginx|nginx/i);
@@ -588,11 +603,11 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
       ]);
 
       // 2. Résolution de nom IPv6
-      const dns = await pc.executeCommand('dig @2001:db8:srv::50 db.cluster.lan AAAA +short');
+      const dns = await pc.executeCommand('dig @2001:db8:5::50 db.cluster.lan AAAA +short');
       expect(dns).toMatch(/2001:db8:/);
 
       // 3. Franchissement ZTNA / HTTP
-      const web = await pc.executeCommand('curl -6 -s http://[2001:db8:srv::50]/');
+      const web = await pc.executeCommand('curl -6 -s http://[2001:db8:5::50]/');
       expect(web).toMatch(/Welcome to nginx|nginx/i);
 
       // 4. Transaction Oracle SQL sur le chemin dynamique convergé

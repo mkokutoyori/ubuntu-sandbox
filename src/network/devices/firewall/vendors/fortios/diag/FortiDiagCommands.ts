@@ -268,6 +268,7 @@ export function runDiagnose(rest: readonly string[], deps: FortiDiagDeps): strin
   if (family === 'test') return diagnoseTest(tail, deps);
   if (family === 'netlink') return diagnoseNetlink(tail, deps);
   if (family === 'lldprx') return diagnoseLldpRx(tail, deps);
+  if (family === 'log') return diagnoseLog(tail, deps);
   if (family === 'snmp') return diagnoseSnmp(tail, deps);
   if (family === 'user') return diagnoseUser(tail, deps);
   if (family === 'hardware') {
@@ -596,7 +597,9 @@ function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
       : `${cleared} sessions cleared`;
   }
 
-  return renderSessionList(deps.fw.getSessionTable().view().find(inFamily), {
+  const forwarded = deps.fw.getSessionTable().view().find(inFamily);
+  const local = family === 'ipv4' ? deps.fw.localOriginatedSessions().filter(inFamily) : [];
+  return renderSessionList([...forwarded, ...local], {
     now: () => deps.fw.now(),
     interfaces: deps.fw.getInterfaceTable(),
     routes: deps.fw.getRouteTable(),
@@ -1052,4 +1055,17 @@ function countTraces(rendered: string): number {
   const seen = new Set<string>();
   for (const match of rendered.matchAll(/trace_id=(\d+)/g)) seen.add(match[1]);
   return seen.size;
+}
+
+const TEST_LOG_LEVELS = ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'information', 'debug'] as const;
+
+function diagnoseLog(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] !== 'test') return FortiMessages.unknownPath(`log ${rest.join(' ')}`);
+  for (const level of TEST_LOG_LEVELS) {
+    deps.fw.getLogStore().append({
+      at: deps.fw.now(), type: 'event', subtype: 'system', level, id: '0100032001',
+      fields: { logdesc: 'Log test message', msg: `Test log message with level ${level}` },
+    });
+  }
+  return '';
 }

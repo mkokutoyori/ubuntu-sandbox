@@ -366,6 +366,27 @@ export class DirectoryStore {
     return firstOf(this.findComputerEntry(dcName)?.attributes.get('ipaddress')) || null;
   }
 
+  setComputerAddress(name: string, ipAddress: string): boolean {
+    const entry = this.findComputerEntry(name);
+    if (!entry || firstOf(entry.attributes.get('ipaddress')) === ipAddress) return false;
+    this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'ipAddress', values: [ipAddress] }]);
+    return true;
+  }
+
+  clearComputerAddress(name: string): boolean {
+    const entry = this.findComputerEntry(name);
+    if (!entry || firstOf(entry.attributes.get('ipaddress')) === '') return false;
+    this.tree.modifyEntry(entry.dn, [{ op: 'delete', type: 'ipAddress', values: [] }]);
+    return true;
+  }
+
+  listComputerAddresses(): Array<{ name: string; ipAddress: string }> {
+    return this.listComputers().flatMap((computer) => {
+      const ipAddress = this.ipForDc(computer.name);
+      return ipAddress === null ? [] : [{ name: computer.name, ipAddress }];
+    });
+  }
+
   /** The DC name whose recorded address is `ip`, or `null`. */
   dcForIp(ip: string): string | null {
     const dc = this.listDomainControllers().find(c => this.ipForDc(c.name) === ip);

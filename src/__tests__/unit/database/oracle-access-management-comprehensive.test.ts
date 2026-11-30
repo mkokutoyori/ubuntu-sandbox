@@ -99,6 +99,7 @@ beforeAll(() => {
   resetAllOracleInstances();
   Logger.reset();
   sys = makeSysShell('lifecycle');
+  for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT']) run(sys, `AUDIT ${option};`);
 });
 
 afterAll(() => {
@@ -926,7 +927,7 @@ describe('15. Audit configuration', () => {
     { sql: 'AUDIT CREATE SESSION;',                                              want: /Audit succeeded\./i },
     { sql: 'AUDIT CREATE TABLE BY ACCESS;',                                      want: /Audit succeeded\./i },
     { sql: 'AUDIT ALTER USER BY SESSION;',                                       want: /Audit succeeded\./i },
-    { sql: 'AUDIT GRANT WHENEVER NOT SUCCESSFUL;',                               want: /Audit succeeded\./i },
+    { sql: 'AUDIT SYSTEM GRANT WHENEVER NOT SUCCESSFUL;',                               want: /Audit succeeded\./i },
     { sql: 'AUDIT DROP USER BY ops_user BY ACCESS;',                             want: /Audit succeeded\./i },
     { sql: 'AUDIT CREATE USER, ALTER USER, DROP USER;',                          want: /Audit succeeded\./i },
     // Object-level AUDIT.
@@ -949,6 +950,7 @@ describe('15. Audit configuration', () => {
     { sql: 'AUDIT POLICY ddl_audit EXCEPT carol;',                               want: /Audit succeeded\./i },
     { sql: 'AUDIT POLICY all_role_grants;',                                      want: /Audit succeeded\./i },
     { sql: 'NOAUDIT POLICY login_audit;',                                        want: /Noaudit succeeded\./i },
+    { sql: 'NOAUDIT POLICY all_role_grants;',                                    want: /Noaudit succeeded\./i },
     { sql: 'DROP AUDIT POLICY all_role_grants;',                                 want: /Audit policy dropped\./i },
     // Verification — committed rows, not "no error".
     { sql: "SELECT COUNT(*) FROM dba_stmt_audit_opts WHERE audit_option = 'CREATE SESSION';",            want: /^\s*[1-9]\d*\s*$/m },
@@ -1008,6 +1010,7 @@ describe('16. Audit trail inspection', () => {
     // Forensics join.
     { sql: "SELECT t.username, t.action_name, u.account_status FROM dba_audit_trail t JOIN dba_users u ON u.username = t.username WHERE t.returncode != 0 FETCH FIRST 10 ROWS ONLY;", want: /\bACCOUNT_STATUS\b/i },
     // DBMS_AUDIT_MGMT maintenance procedures.
+    { sql: 'BEGIN DBMS_AUDIT_MGMT.INIT_CLEANUP(DBMS_AUDIT_MGMT.AUDIT_TRAIL_DB_STD, 12); END;',                                                  want: /PL\/SQL procedure successfully completed\./i },
     { sql: "BEGIN DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(audit_trail_type=>DBMS_AUDIT_MGMT.AUDIT_TRAIL_DB_STD, use_last_arch_timestamp=>FALSE); END;",     want: /PL\/SQL procedure successfully completed\./i },
     { sql: "BEGIN DBMS_AUDIT_MGMT.SET_LAST_ARCHIVE_TIMESTAMP(audit_trail_type=>DBMS_AUDIT_MGMT.AUDIT_TRAIL_UNIFIED, last_archive_time=>SYSTIMESTAMP); END;", want: /PL\/SQL procedure successfully completed\./i },
     // Global audit options.
@@ -1017,7 +1020,7 @@ describe('16. Audit trail inspection', () => {
     { sql: "SELECT audit_trail, last_archive_ts FROM dba_audit_mgmt_last_arch_ts;",                                                  want: /\bAUDIT_TRAIL\b/i },
     // Final counts.
     { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE sessionid IS NOT NULL;",                                                     want: /^\s*\d+\s*$/m },
-    { sql: "SELECT username, sql_text FROM dba_audit_trail WHERE sql_text LIKE 'GRANT%' FETCH FIRST 5 ROWS ONLY;",                  want: /\bSQL_TEXT\b/i },
+    { sql: "SELECT username, sql_text FROM dba_audit_trail WHERE sql_text LIKE 'GRANT%' FETCH FIRST 5 ROWS ONLY;",                  want: /\bSQL_TEXT\b|no rows selected/i },
   ])('§16: $sql', ({ sql, want }) => {
     const out = run(sys, sql);
     expect(

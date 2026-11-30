@@ -255,3 +255,17 @@ export interface OspfInterfaceFacts {
   readonly neighbourCount: number;
   readonly adjacentCount: number;
 }
+
+export interface BgpAdvertisedRoutes {
+  readonly routerId: string;
+  readonly routes: ReadonlyArray<{
+    readonly nlri: { readonly network: string; readonly prefixLength: number };
+    readonly attrs: {
+      readonly origin: string;
+      readonly asPath: readonly number[];
+      readonly nextHop: string;
+      readonly med?: number;
+      readonly localPref?: number;
+    };
+  }>;
+}

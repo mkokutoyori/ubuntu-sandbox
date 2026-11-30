@@ -19,7 +19,7 @@ const TOKEN = /\$(?:\{(\w+)\}|(\w+))/g;
 const FIXED_NAMES: ReadonlySet<string> = new Set([
   'proxy_add_x_forwarded_for', 'proxy_host', 'proxy_port', 'host', 'remote_addr', 'scheme',
   'request_uri', 'uri', 'request_method', 'server_name', 'server_port', 'args', 'query_string', 'is_args',
-  'document_root', 'request_filename', 'server_protocol', 'content_type', 'content_length',
+  'document_root', 'request_filename', 'server_protocol', 'content_type', 'content_length', 'binary_remote_addr',
 ]);
 
 let userVariables: ReadonlySet<string> = new Set();
@@ -100,6 +100,11 @@ function cookieValue(header: string, wanted: string): string {
   return '';
 }
 
+function binaryAddress(address: string): string {
+  const octets = address.split('.').map(Number);
+  return octets.length === 4 && octets.every((octet) => Number.isInteger(octet)) ? String.fromCharCode(...octets) : address;
+}
+
 function resolve(name: string, ctx: NginxVariableContext): string | null {
   const captured = ctx.captures?.get(name);
   if (captured !== undefined) return captured;
@@ -116,6 +121,7 @@ function resolve(name: string, ctx: NginxVariableContext): string | null {
     case 'proxy_port': return ctx.upstream ? String(ctx.upstream.port) : '';
     case 'host': return hostWithoutPort(headers.get('Host') ?? '');
     case 'remote_addr': return ctx.clientIp;
+    case 'binary_remote_addr': return binaryAddress(ctx.clientIp);
     case 'scheme': return ctx.secure ? 'https' : 'http';
     case 'request_uri': return ctx.request.target ?? '/';
     case 'uri': return ctx.uri ?? (ctx.request.target ?? '/').split('?')[0];

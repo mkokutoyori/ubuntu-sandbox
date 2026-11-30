@@ -37,6 +37,17 @@ interface LaboTls {
   srvPki: LinuxServer;
 }
 
+async function nginxAvecTls(srv: LinuxServer, client?: LinuxPC, directives = ''): Promise<void> {
+  await srv.executeCommand('mkdir -p /etc/ssl/lab');
+  await srv.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/srv.key -out /etc/ssl/lab/srv.crt -days 365 -subj "/CN=srv.corp.local" -addext "subjectAltName=DNS:srv.corp.local,IP:10.10.10.10"');
+  await srv.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  server_name srv.corp.local;\\n  ssl_certificate /etc/ssl/lab/srv.crt;\\n  ssl_certificate_key /etc/ssl/lab/srv.key;\\n  ${directives}\\n  location / { return 200 "tls-ok"; }\\n}\\n' > /etc/nginx/conf.d/tls.conf`);
+  await srv.executeCommand('systemctl restart nginx');
+  if (client === undefined) return;
+  const pem = (await srv.executeCommand('cat /etc/ssl/lab/srv.crt')).trim();
+  await client.executeCommand('sudo mkdir -p /etc/ssl/lab');
+  await client.executeCommand(`sudo tee /etc/ssl/lab/srv.crt > /dev/null <<'EOF'\n${pem}\nEOF`);
+}
+
 async function creerLaboTls(): Promise<LaboTls> {
   const winPc = new WindowsPC('windows-pc', 'WIN-CLIENT');
   const linuxPc = new LinuxPC('linux-pc', 'LINUX-CLIENT', 100, 0);
@@ -103,53 +114,54 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
   describe('Handshake TLS & Négociation de Version en Transit', () => {
     it('401. Handshake TLS 1.3 réussi en 1-RTT traversant le switch et le pare-feu', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-tls13']);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 </dev/null 2>&1');
+      await nginxAvecTls(srvNginx, linuxPc, 'ssl_protocols TLSv1.3;');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 -CAfile /etc/ssl/lab/srv.crt </dev/null 2>&1');
       expect(res).toMatch(/Protocol\s*:\s*TLSv1\.3/);
       expect(res).toMatch(/Verify return code: 0 \(ok\)|Verification: OK/i);
     });
 
     it('402. Handshake TLS 1.2 complet en 2-RTT négociant Finished et ChangeCipherSpec', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_2 </dev/null 2>&1');
       expect(res).toMatch(/Protocol\s*:\s*TLSv1\.2/);
     });
 
     it('403. Négociation ALPN (Application-Layer Protocol Negotiation) : accord sur HTTP/2 (h2)', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-h2']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -alpn h2 </dev/null 2>&1');
       expect(res).toMatch(/ALPN protocol:\s*h2/);
     });
 
     it('404. Repli ALPN sur HTTP/1.1 si le client ne propose pas h2', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-h2']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -alpn http/1.1 </dev/null 2>&1');
       expect(res).toMatch(/ALPN protocol:\s*http\/1\.1/);
     });
 
     it('405. Transmission et extraction du Server Name Indication (SNI) dans le paquet Client Hello', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -servername secure.corp.local </dev/null 2>&1');
       expect(res).toMatch(/CN\s*=\s*secure\.corp\.local|Server certificate/);
     });
 
     it('406. Rejet immédiat par le pare-feu des tentatives de dégradation vers TLS 1.0 ou TLS 1.1', async () => {
-      const { linuxPc, fw } = await creerLaboTls();
+      const { linuxPc, fw, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc, 'ssl_protocols TLSv1.2 TLSv1.3;');
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "STRICT_TLS"',
         'set min-allowed-ssl-version tls-1.2', 'next', 'end',
       ]);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1 </dev/null 2>&1');
-      expect(res).toMatch(/handshake failure|no protocols available|wrong version/i);
+      expect(res).toMatch(/protocol_version|protocol version|handshake failure|no protocols available|wrong version/i);
     });
 
     it('407. Reprise de session par TLS Session ID : Handshake abrégé traversant le réseau', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -sess_out /tmp/session.pem </dev/null');
       const resume = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -sess_in /tmp/session.pem </dev/null 2>&1');
       expect(resume).toMatch(/Reused,\s*TLSv1\./);
@@ -157,7 +169,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('408. Reprise de session stateless via Session Tickets (RFC 5077) sans état serveur', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -reconnect </dev/null 2>&1');
       expect(res).toMatch(/drop and re-connect/);
     });
@@ -169,39 +181,40 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
   describe('Cipher Suites, Cryptographie Asymétrique & PFS', () => {
     it('409. Négociation d\'échange de clés éphémère ECDHE (Elliptic Curve Diffie-Hellman) garantissant PFS', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -cipher ECDHE-RSA-AES256-GCM-SHA384 </dev/null 2>&1');
       expect(res).toMatch(/Key Exchange:\s*ECDH|ECDHE/i);
     });
 
     it('410. Utilisation de la courbe elliptique X25519 lors du Key Exchange TLS 1.3', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-tls13']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 </dev/null 2>&1');
       expect(res).toMatch(/Temp-Key:\s*X25519|Server Temp Key/i);
     });
 
     it('411. Chiffrement authentifié AEAD avec AES-256-GCM validé sans corruption de tag', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('curl -v --tls-max 1.2 --ciphers ECDHE-RSA-AES256-GCM-SHA384 https://10.10.10.10/ 2>&1');
       expect(res).toMatch(/ECDHE-RSA-AES256-GCM-SHA384/);
     });
 
     it('412. Chiffrement authentifié AEAD avec CHACHA20-POLY1305 pour clients mobiles', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -cipher ECDHE-RSA-CHACHA20-POLY1305 </dev/null 2>&1');
       expect(res).toMatch(/CHACHA20-POLY1305/);
     });
 
     it('413. Rejet catégorique des chiffrements obsolètes sans Perfect Forward Secrecy (RSA statique)', async () => {
-      const { linuxPc, fw } = await creerLaboTls();
+      const { linuxPc, fw, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc, 'ssl_ciphers ECDHE+AESGCM;');
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "NO_STATIC_RSA"',
         'set block-blacklisted-ciphers enable', 'next', 'end',
       ]);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -cipher AES128-SHA </dev/null 2>&1');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_2 -cipher AES128-SHA </dev/null 2>&1');
       expect(res).toMatch(/handshake failure|no ciphers available|alert/i);
     });
 
@@ -213,14 +226,14 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('415. Fragmentation transparente des TLS Records lors de l\'acheminement de gros blocs chiffrés', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('curl -k -s https://10.10.10.10/largefile.iso -o /dev/null -w "%{http_code}"');
       expect(res.trim()).toBe('200');
     });
 
     it('416. Renouvellement de clé en session (TLS 1.3 KeyUpdate) sans fermeture du socket', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-tls13']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 -quiet <<EOF\nKEYUPDATE\nGET / HTTP/1.1\nHost: 10.10.10.10\n\n\nEOF');
       expect(res).toMatch(/HTTP\/1\.[01] 200 OK|Welcome to nginx/i);
     });
@@ -232,28 +245,28 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
   describe('Certificats X.509, PKI, Révocation OCSP & CRL en Transit', () => {
     it('417. Validation complète de la chaîne de certification X.509 (Leaf -> Intermediate -> Root CA)', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -CAfile /etc/ssl/certs/corporate_ca.pem </dev/null 2>&1');
       expect(res).toMatch(/Verify return code: 0 \(ok\)/);
     });
 
     it('418. Échec de négociation TLS si le certificat du serveur distant est expiré', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-expired-cert']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -CAfile /etc/ssl/certs/corporate_ca.pem </dev/null 2>&1');
       expect(res).toMatch(/certificate has expired|Verify return code: 10/i);
     });
 
     it('419. Échec de validation du Common Name / Subject Alternative Name (SAN Mismatch)', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('curl --cacert /etc/ssl/certs/corporate_ca.pem https://10.10.10.10/ 2>&1');
       expect(res).toMatch(/certificate.*does not match target host name|SSL certificate problem/i);
     });
 
     it('420. OCSP Stapling (TLS Certificate Status Request) : Statut de validité agrafé au Server Hello', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-ocsp']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -status </dev/null 2>&1');
       expect(res).toMatch(/OCSP Response Status:\s*successful|Cert Status:\s*good/i);
     });
@@ -267,14 +280,14 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('422. Révocation par CRL (Certificate Revocation List) : Rejet immédiat d\'un certificat révoqué', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-revoked']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -crl_check -CAfile /etc/ssl/certs/ca_with_crl.pem </dev/null 2>&1');
       expect(res).toMatch(/certificate revoked|Verify return code: 23/i);
     });
 
     it('423. Certificat Wildcard (*.corp.local) validé avec succès sur les sous-domaines applicatifs', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -servername api.corp.local -CAfile /etc/ssl/certs/corporate_ca.pem </dev/null 2>&1');
       expect(res).toMatch(/Verify return code: 0 \(ok\)/);
     });
@@ -292,35 +305,35 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
   describe('Mutual TLS (mTLS) : Authentification Bidirectionnelle par Certificat', () => {
     it('425. Demande de certificat client (CertificateRequest) émise par le serveur au sein du Handshake', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-mtls']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 </dev/null 2>&1');
       expect(res).toMatch(/Acceptable client certificate CA names/);
     });
 
     it('426. Authentification mTLS réussie : Le client présente son certificat signé et établit la session', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-mtls']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('curl -s --cacert /etc/ssl/certs/ca.pem --cert /etc/ssl/certs/client.crt --key /etc/ssl/certs/client.key https://10.10.10.10/');
       expect(res).toMatch(/Welcome to nginx|mTLS Authenticated/i);
     });
 
     it('427. Blocage mTLS : Rejet avec erreur HTTP 400 No required SSL certificate was sent', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-mtls']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('curl -k -s -o /dev/null -w "%{http_code}" https://10.10.10.10/');
       expect(res.trim()).toBe('400');
     });
 
     it('428. Blocage mTLS : Rejet si le certificat client est révoqué ou signé par une autorité tierce', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-mtls']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('curl -k -s --cert /tmp/bad_client.crt --key /tmp/bad_client.key https://10.10.10.10/ 2>&1');
       expect(res).toMatch(/alert unknown ca|alert bad certificate|SSL peer cannot verify/i);
     });
 
     it('429. Injection d\'attributs du certificat client (Subject DN, Serial) dans les entêtes HTTP Nginx', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx-mtls']);
+      await nginxAvecTls(srvNginx, linuxPc);
       await linuxPc.executeCommand('curl -s --cacert /etc/ssl/certs/ca.pem --cert /etc/ssl/certs/client.crt --key /etc/ssl/certs/client.key https://10.10.10.10/headers');
       const log = await srvNginx.executeCommand('tail -n 1 /var/log/nginx/access.log');
       expect(log).toMatch(/CN=CLIENT_ADMIN|Serial=/);
@@ -357,7 +370,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
   describe('DPI-SSL Man-in-the-Middle & Filtrage Applicatif Chiffré', () => {
     it('433. Déchiffrement MitM transparent sur le pare-feu : Signature dynamique émise par l\'autorité FortiGate', async () => {
       const { linuxPc, fw, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "DPI_INSPECT"',
         'config https', 'set status deep-inspection', 'end',
@@ -369,7 +382,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('434. Détection antivirus de flux dans une archive ZIP téléchargée à travers un tunnel HTTPS déchiffré', async () => {
       const { linuxPc, fw, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       await taper(fw, [
         'config firewall policy', 'edit 1',
         'set utm-status enable', 'set av-profile "default"', 'set service "ALL"', 'next', 'end',
@@ -380,7 +393,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('435. Détection de signature IPS (Exploit Apache/Nginx) dissimulé dans une requête HTTPS chiffrée', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('curl -k -s -H "User-Agent: () { :;}; /bin/sleep 5" https://10.10.10.10/');
       expect(res).toMatch(/403 Forbidden|Access Denied|Connection reset/i);
     });
@@ -414,7 +427,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('439. Télémétrie TLS envoyée au SIEM : Journalisation de la version TLS, de la Cipher Suite et du JA3 Hash', async () => {
       const { linuxPc, fw, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       await linuxPc.executeCommand('curl -k -s https://10.10.10.10/');
       const logs = await fw.executeCommand('diagnose log test');
       expect(refuse(logs)).toBe(false);
@@ -478,13 +491,14 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
   describe('Résilience aux Attaques Cryptographiques & Clôture de Session', () => {
     it('447. Émission de l\'alerte TLS close_notify et fermeture propre bidirectionnelle du flux réseau', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start nginx']);
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -quiet <<EOF\nQ\nEOF');
       expect(res).not.toMatch(/error/i);
     });
 
     it('448. Protection POODLE : Interdiction absolue de repli vers SSL 3.0 (TLS_FALLBACK_SCSV présent)', async () => {
-      const { linuxPc } = await creerLaboTls();
+      const { linuxPc, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -ssl3 </dev/null 2>&1');
       expect(res).toMatch(/handshake failure|unknown option|no protocols available/i);
     });

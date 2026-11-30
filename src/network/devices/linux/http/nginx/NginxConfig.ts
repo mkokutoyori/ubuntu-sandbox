@@ -23,6 +23,14 @@ import {
   type NginxConditionalSettings,
 } from './NginxConditional';
 import {
+  NGINX_LIMIT_REQ_DIRECTIVES, DEFAULT_LIMIT_REQ_SETTINGS, checkLimitReqDirective, resolveLimitReqSettings,
+  extractLimitZones, undefinedLimitZone, type NginxLimitReqSettings, type LimitReqZone,
+} from './NginxLimitReq';
+import {
+  NGINX_AUTH_BASIC_DIRECTIVES, DEFAULT_AUTH_BASIC_SETTINGS, checkAuthBasicDirective, resolveAuthBasicSettings,
+  type NginxAuthBasicSettings,
+} from './NginxAuthBasic';
+import {
   NGINX_COOKIE_DIRECTIVES, DEFAULT_COOKIE_SETTINGS, checkCookieDirective, resolveCookieSettings,
   type NginxCookieSettings,
 } from './NginxCookie';
@@ -78,7 +86,7 @@ const UPSTREAM_METHODES_ABSENTES = new Set(['least_conn', 'hash', 'random', 'lea
 
 
 const APPLIED_DIRECTIVES = new Set([
-  ...NGINX_SSL_DIRECTIVES, ...NGINX_GZIP_DIRECTIVES, ...NGINX_REDIRECT_DIRECTIVES, ...NGINX_MIME_DIRECTIVES, ...NGINX_CONDITIONAL_DIRECTIVES, ...NGINX_COOKIE_DIRECTIVES,
+  ...NGINX_SSL_DIRECTIVES, ...NGINX_GZIP_DIRECTIVES, ...NGINX_REDIRECT_DIRECTIVES, ...NGINX_MIME_DIRECTIVES, ...NGINX_CONDITIONAL_DIRECTIVES, ...NGINX_COOKIE_DIRECTIVES, ...NGINX_AUTH_BASIC_DIRECTIVES, ...NGINX_LIMIT_REQ_DIRECTIVES,
   'listen', 'server_name', 'root', 'index', 'try_files', 'return', ...NGINX_REWRITE_DIRECTIVES,
   'error_page', 'autoindex', 'access_log', 'error_log', 'include',
   'add_header',
@@ -124,8 +132,7 @@ const KNOWN_UNSUPPORTED = new Set([
   // `proxy_pass`, `proxy_set_header` et le bloc `upstream` ont quitté
   // cette liste : docs/PRD-Nginx.md §P6 les IMPLÉMENTE.
   'fastcgi_pass', 'fastcgi_param', 'fastcgi_index', 'include_fastcgi',
-  'limit_req', 'limit_req_zone', 'limit_conn', 'limit_conn_zone',
-  'auth_basic', 'auth_basic_user_file',
+  'limit_conn', 'limit_conn_zone',
   'stub_status', 'sub_filter',
   'geo', 'map', 'split_clients', 'perl', 'lua_package_path',
 ]);
@@ -360,6 +367,16 @@ function parseBlock(
       if (problem) return { ok: false, error: emerg(problem, file, line) };
     }
 
+    if (NGINX_LIMIT_REQ_DIRECTIVES.has(name)) {
+      const problem = checkLimitReqDirective(name, args, out, parent);
+      if (problem) return { ok: false, error: emerg(problem, file, line) };
+    }
+
+    if (NGINX_AUTH_BASIC_DIRECTIVES.has(name)) {
+      const problem = checkAuthBasicDirective(name, args, out, parent);
+      if (problem) return { ok: false, error: emerg(problem, file, line) };
+    }
+
     if (NGINX_COOKIE_DIRECTIVES.has(name)) {
       const problem = checkCookieDirective(name, args, out, parent);
       if (problem) return { ok: false, error: emerg(problem, file, line) };
@@ -463,6 +480,8 @@ export function validateNginxConfig(
   }
   const syntax = validateProxyPass(tree);
   if (syntax) return syntax;
+  const unboundZone = undefinedLimitZone(tree, extractLimitZones(tree));
+  if (unboundZone !== null) return { message: `nginx: [emerg] zero size shared memory zone "${unboundZone}"` };
   const scriptOnly = serverLevelIfProblem(tree, path);
   if (scriptOnly) return scriptOnly;
   for (const server of extractServers(tree)) {
@@ -633,6 +652,8 @@ export interface NginxLocation {
   readonly gzip: NginxGzipSettings;
   readonly conditional: NginxConditionalSettings;
   readonly cookies: NginxCookieSettings;
+  readonly auth: NginxAuthBasicSettings;
+  readonly limit: NginxLimitReqSettings;
   readonly redirect: NginxRedirectSettings;
   readonly contentTypes: NginxContentTypes;
   readonly tryFiles?: NginxTryFiles;
@@ -656,6 +677,8 @@ export interface NginxServerBlock {
   readonly gzip: NginxGzipSettings;
   readonly conditional: NginxConditionalSettings;
   readonly cookies: NginxCookieSettings;
+  readonly auth: NginxAuthBasicSettings;
+  readonly limit: NginxLimitReqSettings;
   readonly redirect: NginxRedirectSettings;
   readonly contentTypes: NginxContentTypes;
   readonly tryFiles?: NginxTryFiles;
@@ -764,6 +787,8 @@ interface InheritedSettings {
   readonly gzip: NginxGzipSettings;
   readonly conditional: NginxConditionalSettings;
   readonly cookies: NginxCookieSettings;
+  readonly auth: NginxAuthBasicSettings;
+  readonly limit: NginxLimitReqSettings;
   readonly redirect: NginxRedirectSettings;
   readonly contentTypes: NginxContentTypes;
   readonly tryFiles: NginxTryFiles | undefined;
@@ -774,6 +799,8 @@ const DEFAULT_INHERITED: InheritedSettings = Object.freeze({
   gzip: DEFAULT_GZIP_SETTINGS,
   conditional: DEFAULT_CONDITIONAL_SETTINGS,
   cookies: DEFAULT_COOKIE_SETTINGS,
+  auth: DEFAULT_AUTH_BASIC_SETTINGS,
+  limit: DEFAULT_LIMIT_REQ_SETTINGS,
   redirect: DEFAULT_REDIRECT_SETTINGS,
   contentTypes: DEFAULT_CONTENT_TYPES,
   tryFiles: undefined,
@@ -784,14 +811,16 @@ function resolveInherited(parent: InheritedSettings, block: readonly NginxDirect
   const gzip = resolveGzipSettings(parent.gzip, block.filter((d) => NGINX_GZIP_DIRECTIVES.has(d.name)));
   const conditional = resolveConditionalSettings(parent.conditional, block.filter((d) => NGINX_CONDITIONAL_DIRECTIVES.has(d.name)));
   const cookies = resolveCookieSettings(parent.cookies, block.filter((d) => NGINX_COOKIE_DIRECTIVES.has(d.name)));
+  const auth = resolveAuthBasicSettings(parent.auth, block.filter((d) => NGINX_AUTH_BASIC_DIRECTIVES.has(d.name)));
+  const limit = resolveLimitReqSettings(parent.limit, block.filter((d) => NGINX_LIMIT_REQ_DIRECTIVES.has(d.name)));
   const redirect = resolveRedirectSettings(parent.redirect, block.filter((d) => NGINX_REDIRECT_DIRECTIVES.has(d.name)));
   const contentTypes = resolveContentTypes(parent.contentTypes, block.filter((d) => NGINX_MIME_DIRECTIVES.has(d.name)));
   const tryFiles = resolveTryFiles(parent.tryFiles, block);
   const errorPages = resolveErrorPages(parent.errorPages, block);
-  return gzip === parent.gzip && conditional === parent.conditional && cookies === parent.cookies && redirect === parent.redirect && contentTypes === parent.contentTypes
+  return gzip === parent.gzip && conditional === parent.conditional && cookies === parent.cookies && auth === parent.auth && limit === parent.limit && redirect === parent.redirect && contentTypes === parent.contentTypes
     && tryFiles === parent.tryFiles && errorPages === parent.errorPages
     ? parent
-    : { gzip, conditional, cookies, redirect, contentTypes, tryFiles, errorPages };
+    : { gzip, conditional, cookies, auth, limit, redirect, contentTypes, tryFiles, errorPages };
 }
 
 function collectLocation(
@@ -806,6 +835,8 @@ function collectLocation(
     gzip: NginxGzipSettings;
     conditional: NginxConditionalSettings;
     cookies: NginxCookieSettings;
+    auth: NginxAuthBasicSettings;
+    limit: NginxLimitReqSettings;
     redirect: NginxRedirectSettings;
     contentTypes: NginxContentTypes;
     tryFiles: NginxTryFiles | undefined;
@@ -902,3 +933,6 @@ export function extractServers(tree: readonly NginxDirective[]): NginxServerBloc
   walk(tree, false);
   return out;
 }
+
+export { extractLimitZones };
+export type { LimitReqZone };

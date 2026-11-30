@@ -17,16 +17,27 @@ export function dcLocatorRecordName(domain: string): string {
   return `${DC_LOCATOR_SRV_PREFIX}.${domain}`;
 }
 
-export function locateDomainController(dns: DnsRecordLookup, domain: string): LocatedDomainController | null {
-  for (const candidate of orderedSrvTargets(dns, domain)) {
-    const address = firstAddressOf(dns, candidate);
-    if (address) return { address, hostname: candidate };
+export function siteLocatorRecordName(domain: string, site: string): string {
+  return `_ldap._tcp.${site}._sites.dc._msdcs.${domain}`;
+}
+
+export function locateDomainController(
+  dns: DnsRecordLookup, domain: string, clientSite: string | null = null, isNearest: (address: IPAddress) => boolean = () => false,
+): LocatedDomainController | null {
+  const owners = clientSite === null ? [dcLocatorRecordName(domain)] : [siteLocatorRecordName(domain, clientSite), dcLocatorRecordName(domain)];
+  for (const owner of owners) {
+    const answered = orderedSrvTargets(dns, owner).flatMap((hostname) => {
+      const address = firstAddressOf(dns, hostname);
+      return address ? [{ address, hostname }] : [];
+    });
+    const first = answered.find((dc) => isNearest(dc.address)) ?? answered[0];
+    if (first) return first;
   }
   return null;
 }
 
-function orderedSrvTargets(dns: DnsRecordLookup, domain: string): string[] {
-  const answers = dns.lookupDnsRecordsSync(dcLocatorRecordName(domain), 'SRV') ?? [];
+function orderedSrvTargets(dns: DnsRecordLookup, owner: string): string[] {
+  const answers = dns.lookupDnsRecordsSync(owner, 'SRV') ?? [];
   const targets = answers
     .filter((rr): rr is ResourceRecord<SrvRecordData> => rr.data.type === RRType.SRV)
     .map((rr) => rr.data);

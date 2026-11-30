@@ -22,6 +22,7 @@ import {
   RemoteEntry, type RemoteVolume, type RemoteVolumeInformation, type RemoteVolumes,
 } from './RemoteVolume';
 import { HostsFile } from '../HostsFile';
+import { accountNameOf } from './PrincipalName';
 
 /**
  * `%SystemRoot%\System32\drivers\etc\services` content — rendered from the
@@ -32,10 +33,13 @@ const WINDOWS_SERVICES_FILE = IanaServiceRegistry.standard().render();
 export type WinFileType = 'file' | 'directory';
 
 /** Access Control Entry — one permission rule in a DACL */
+export type AceInheritFlag = 'OI' | 'CI' | 'IO' | 'NP';
+
 export interface WinACE {
   principal: string;    // e.g. "BUILTIN\\Administrators", "User", "Guest"
   type: 'allow' | 'deny';
   permissions: string[];  // e.g. ['FullControl'], ['Read', 'Write']
+  inherit?: readonly AceInheritFlag[];
 }
 
 /**
@@ -1377,7 +1381,7 @@ export class WindowsFileSystem {
     const entry = this.resolve(absPath);
     if (!entry) return false;
     const before = entry.acl.length;
-    entry.acl = entry.acl.filter(a => a.principal.toLowerCase() !== principal.toLowerCase());
+    entry.acl = entry.acl.filter(a => accountNameOf(a.principal) !== accountNameOf(principal));
     return entry.acl.length !== before;
   }
 
@@ -1395,9 +1399,10 @@ export class WindowsFileSystem {
     if (this.isRemote(absPath)) return true;
     const entry = this.resolve(absPath);
     if (!entry) return false;
-    if (entry.acl.length === 0) return true;
-    const principals = new Set([principal.toLowerCase(), 'everyone', ...groups.map(g => g.toLowerCase())]);
-    const matches = (ace: WinACE) => principals.has(ace.principal.toLowerCase());
+    const acl = this.effectiveAcl(absPath);
+    if (acl.length === 0) return true;
+    const principals = new Set([principal, 'everyone', ...groups].map(accountNameOf));
+    const matches = (ace: WinACE) => principals.has(accountNameOf(ace.principal));
     const grants = (perms: string[]) => perms.some((p) => {
       const lp = p.toLowerCase();
       if (lp === 'fullcontrol' || lp === 'modify') return true;
@@ -1405,7 +1410,46 @@ export class WindowsFileSystem {
         ? (lp === 'read' || lp === 'readandexecute')
         : lp === 'write';
     });
-    if (entry.acl.some(a => a.type === 'deny' && matches(a) && grants(a.permissions))) return false;
-    return entry.acl.some(a => a.type === 'allow' && matches(a) && grants(a.permissions));
+    if (acl.some(a => a.type === 'deny' && matches(a) && grants(a.permissions))) return false;
+    return acl.some(a => a.type === 'allow' && matches(a) && grants(a.permissions));
+  }
+
+  /**
+   * The ACEs that decide access to `absPath`: its own (those marked inherit-only apply to descendants alone), plus the ones its ancestors pass
+   * down — `(OI)` to files, `(CI)` to folders, `(NP)` for the direct child only — until a protected object (`/inheritance:r`) stops the walk.
+   */
+  private effectiveAcl(absPath: string): WinACE[] {
+    const entry = this.resolve(absPath);
+    if (!entry) return [];
+    const isDirectory = entry.type === 'directory';
+    const effective = entry.acl.filter((ace) => !(ace.inherit ?? []).includes('IO'));
+    if (entry.aclProtected) return effective;
+    let current = absPath;
+    let distance = 0;
+    for (;;) {
+      const cut = current.lastIndexOf('\\');
+      const parentPath = cut <= 2 ? current.substring(0, 3) : current.substring(0, cut);
+      if (parentPath === current) break;
+      current = parentPath;
+      distance += 1;
+      const ancestor = this.resolve(current);
+      if (!ancestor) break;
+      for (const ace of ancestor.acl) {
+        const flags = ace.inherit ?? [];
+        if (!flags.includes(isDirectory ? 'CI' : 'OI')) continue;
+        if (flags.includes('NP') && distance > 1) continue;
+        effective.push(ace);
+      }
+      if (ancestor.aclProtected) break;
+    }
+    return effective;
+  }
+
+  setAclProtection(absPath: string, protectedAcl: boolean): boolean {
+    if (this.isRemote(absPath)) return false;
+    const entry = this.resolve(absPath);
+    if (!entry) return false;
+    entry.aclProtected = protectedAcl;
+    return true;
   }
 }

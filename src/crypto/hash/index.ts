@@ -13,4 +13,5 @@ export { sha512, sha512Hex, SHA512, sha384, SHA384 } from './sha512';
 export { fileDigestHex, fileDigestName } from './FileDigests';
 export type { FileDigestName } from './FileDigests';
 export { blake2b } from './blake2b';
+export { blake2s, hmacBlake2s, Blake2s } from './blake2s';
 export { sm3 } from './sm3';

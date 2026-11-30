@@ -1069,6 +1069,7 @@ export interface IPv4HeaderOptions {
   headerBytes?: number;
   ipOptions?: IPv4Option[];
   identification?: number;
+  fragmentOffset?: number;
 }
 
 /**
@@ -1092,7 +1093,7 @@ export function createIPv4Packet(
     totalLength: headerSize + payloadSize,
     identification: options.identification ?? nextIPv4IdFor(sourceIP),
     flags: options.flags ?? 0b010, // DF (Don't Fragment) set by default
-    fragmentOffset: 0,
+    fragmentOffset: options.fragmentOffset ?? 0,
     ttl,
     protocol,
     headerChecksum: 0,

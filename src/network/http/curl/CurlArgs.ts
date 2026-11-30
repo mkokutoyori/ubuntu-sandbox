@@ -61,6 +61,7 @@ export interface CurlOptions {
   disableEprt: boolean;
   compressed: boolean;
   disableEpsv: boolean;
+  ipFamily: 4 | 6 | null;
   urls: string[];
 }
 
@@ -79,7 +80,7 @@ const TRY_HELP = "curl: try 'curl --help' for more information";
  */
 export const LITTERAL = '\u0000';
 
-const SHORT_NO_ARG = 'IksSvfLOiVl';
+const SHORT_NO_ARG = 'IksSvfLOiVl46';
 
 const SHORT_WITH_ARG = 'owXdHuAbceDTFmEPx';
 
@@ -87,6 +88,8 @@ const LONG_NO_ARG: Record<string, string> = {
   head: 'I',
   insecure: 'k',
   compressed: 'compressed',
+  ipv4: '4',
+  ipv6: '6',
   'cert-status': 'cert-status',
   silent: 's',
   'show-error': 'S',
@@ -263,6 +266,7 @@ function defaults(): CurlOptions {
     disableEprt: false,
     compressed: false,
     disableEpsv: false,
+    ipFamily: null,
     urls: [],
   };
 }
@@ -412,6 +416,8 @@ function applyFlag(opts: CurlOptions, letter: string): void {
   switch (letter) {
     case 'I': opts.head = true; break;
     case 'l': opts.listOnly = true; break;
+    case '4': opts.ipFamily = 4; break;
+    case '6': opts.ipFamily = 6; break;
     case 'compressed': opts.compressed = true; break;
     case 'disable-eprt': opts.disableEprt = true; break;
     case 'eprt': opts.disableEprt = false; break;

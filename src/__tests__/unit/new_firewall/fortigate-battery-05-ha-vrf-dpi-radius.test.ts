@@ -21,6 +21,12 @@ interface LaboHA {
   battre: (tours?: number) => void;
 }
 
+async function demarrerFreeradius(srvRadius: LinuxServer): Promise<void> {
+  await srvRadius.executeCommand('printf \'client lab {\\n\\tipaddr = 0.0.0.0/0\\n\\tsecret = RadiusSharedSecret2026\\n}\\n\' > /etc/freeradius/3.0/clients.conf');
+  await srvRadius.executeCommand('printf \'bob Cleartext-Password := "BobPassword"\\ntestuser Cleartext-Password := "secretpass"\\n\' > /etc/freeradius/3.0/users');
+  await taper(srvRadius as unknown as Cli, ['systemctl restart freeradius']);
+}
+
 async function creerLaboHA(): Promise<LaboHA> {
   const horloge = new VirtualTimeScheduler();
   __setDefaultScheduler(horloge);
@@ -183,13 +189,14 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { swCore } = await creerLaboHA();
       await taper(swCore as unknown as Cli, [
         'enable', 'configure terminal',
-        'interface FastEthernet0/1',
+        'ip routing',
+        'interface Vlan1', 'ip address 10.0.0.2 255.255.255.0', 'no shutdown',
         'vrrp 10 ip 10.0.0.254',
         'vrrp 10 priority 120',
         'end',
       ]);
       const vrrp = await swCore.executeCommand('show vrrp brief');
-      expect(vrrp).toMatch(/10\s+120\s+Master/i);
+      expect(vrrp).toMatch(/Vlan1\s+10\s+120\s+\d+\s+\w\s+\w\s+Master\s+10\.0\.0\.2\s+10\.0\.0\.254/);
     });
 
     it('209. Re-synchronisation incrémentale de configuration lors du retour en ligne du Master réparé', async () => {
@@ -227,8 +234,9 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { swCore } = await creerLaboHA();
       await taper(swCore as unknown as Cli, [
         'enable', 'configure terminal',
-        'interface FastEthernet0/10', 'ip vrf forwarding CLIENT_A', 'ip address 172.16.1.1 255.255.255.0', 'exit',
-        'interface FastEthernet0/11', 'ip vrf forwarding CLIENT_B', 'ip address 172.16.1.1 255.255.255.0', 'end',
+        'ip routing', 'vrf definition CLIENT_A', 'exit', 'vrf definition CLIENT_B', 'exit',
+        'interface FastEthernet0/10', 'no switchport', 'vrf forwarding CLIENT_A', 'ip address 172.16.1.1 255.255.255.0', 'no shutdown', 'exit',
+        'interface FastEthernet0/11', 'no switchport', 'vrf forwarding CLIENT_B', 'ip address 172.16.1.1 255.255.255.0', 'no shutdown', 'end',
       ]);
       const routeA = await swCore.executeCommand('show ip route vrf CLIENT_A');
       const routeB = await swCore.executeCommand('show ip route vrf CLIENT_B');
@@ -394,7 +402,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
   describe('Contrôle d\'Accès Traversant : Flux RADIUS (UDP 1812/1813)', () => {
     it('229. Requête RADIUS Access-Request (UDP 1812) traversant le réseau vers FreeRADIUS', async () => {
       const { pc, fwMaster, srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
       await taper(fwMaster, [
         'config user radius', 'edit "RAD_SERVER"',
         'set server "10.0.0.50"', 'set secret "RadiusSharedSecret2026"', 'next',
@@ -406,22 +414,22 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
 
     it('230. Réception d\'un RADIUS Access-Accept pour un utilisateur réseau aux identifiants valides', async () => {
       const { pc, srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
       const res = await pc.executeCommand('radtest bob BobPassword 10.0.0.50 1812 RadiusSharedSecret2026');
       expect(res).toContain('Access-Accept');
     });
 
     it('231. Réception d\'un RADIUS Access-Reject en cas de mot de passe erroné à travers le pare-feu', async () => {
       const { pc, srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
       const res = await pc.executeCommand('radtest bob MAUVAIS_MDP 10.0.0.50 1812 RadiusSharedSecret2026');
       expect(res).toContain('Access-Reject');
     });
 
     it('232. RADIUS Accounting (UDP 1813) : Transmission des paquets Start / Stop lors de l\'ouverture de session', async () => {
       const { pc, srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
-      const acct = await pc.executeCommand('radclient -r 1 10.0.0.50:1813 acct <<EOF\nAcct-Status-Type = Start\nUser-Name = "bob"\nEOF');
+      await demarrerFreeradius(srvRadius);
+      const acct = await pc.executeCommand('radclient -r 1 10.0.0.50:1813 acct RadiusSharedSecret2026 <<EOF\nAcct-Status-Type = Start\nAcct-Session-Id = "S1"\nUser-Name = "bob"\nEOF');
       expect(acct).toMatch(/Accounting-Response|Received response/i);
     });
 
@@ -434,7 +442,8 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
         'interface FastEthernet0/2', 'dot1x pae authenticator', 'dot1x port-control auto', 'end',
       ]);
       const status = await swAccess.executeCommand('show dot1x interface FastEthernet0/2');
-      expect(status).toMatch(/PAE = AUTHENTICATOR/i);
+      expect(status).toMatch(/PAE\s+=\s+AUTHENTICATOR/i);
+      expect(status).toMatch(/Status\s+=\s+UNAUTHORIZED/i);
     });
 
     it('234. Retransmission RADIUS : le client bascule sur un serveur secondaire si le primaire ne répond pas', async () => {
@@ -460,7 +469,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
 
     it('236. Déconnexion automatique de l\'utilisateur suite à l\'envoi d\'un paquet RADIUS Disconnect-Request (PoE/CoA)', async () => {
       const { srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
       const coa = await srvRadius.executeCommand('echo "User-Name = bob" | radclient -r 1 192.168.1.1:3799 disconnect RadiusSharedSecret2026');
       expect(refuse(coa)).toBe(false);
     });
@@ -524,10 +533,10 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { swCore } = await creerLaboHA();
       await taper(swCore as unknown as Cli, [
         'enable', 'configure terminal',
-        'system mtu jumbo 9000', 'end',
+        'system mtu 9000', 'end',
       ]);
       const mtu = await swCore.executeCommand('show system mtu');
-      expect(mtu).toMatch(/9000/);
+      expect(mtu).toContain('Global Ethernet MTU is 9000 bytes.');
     });
 
     it('244. TCP Fast Open (TFO) : échange de données direct dès le paquet SYN traversant le réseau', async () => {
@@ -595,7 +604,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       // 1. Démarrage des applications
       await taper(srvWeb as unknown as Cli, ['systemctl start nginx']);
       await taper(srvDb as unknown as Cli, ['systemctl start oracle-ohasd']);
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
 
       // 2. Déclenchement simultané du trafic
       const fluxPromesses = Promise.all([

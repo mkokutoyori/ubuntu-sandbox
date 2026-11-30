@@ -33,6 +33,7 @@ export interface RepadminTarget {
   latencyMs?: number;
   /** Set only when the caller passed an `objectDn` to resolve (P6) — the object's replication stamp, or `null` if it doesn't exist on the target. */
   objectMeta?: EntryReplMeta | null;
+  options?: readonly string[];
 }
 
 export interface RepadminContext {
@@ -365,7 +366,7 @@ function options(ctx: RepadminContext, args: string[]): string {
     if (isSelf) return `Current DC Options: ${optionsLine(ctx.options)}`;
     const target = ctx.resolveTarget(targetArg!);
     if (!target.ok) return `Unable to contact target: ${targetArg}`;
-    return `Current DC Options: (not queryable remotely without a live dial — see /options ${targetArg} +|-OPTION to set)`;
+    return `Current DC Options: ${optionsLine(new Set((target.options ?? []) as NtdsOption[]))}`;
   }
 
   const enabled = flagArg[0] === '+';

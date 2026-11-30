@@ -19,7 +19,18 @@
  * Also: a string -Filter ("Name -like 'A*'") was accepted and ignored (every object came back); it is now parsed (-eq -ne -like -notlike -gt -ge -lt -le,
  * -and, -or) and an unparsable one is refused ("Error parsing query").
  *
- * Discriminated against the parent of the replication commit (a worktree) and against the pre-fix source: 15 of the 18 cases fall. Pass either way: 'a plain
+ * Second wave, found by replaying the tutorial of the lab: a DS-integrated DNS zone only held the records of the DC that owned it (DC2 was not resolvable from DC1:
+ * `repadmin /options DC2` answered "Unable to contact target"); a short name was queried bare before the suffix search list (a root recursion on a name that
+ * only exists with the suffix: 39 s of simulated work for one ping); the primary DNS suffix of a DC or of a member stayed empty; `repadmin /options <remote DC>`
+ * never read the option (its text said it could not); the initial synchronisation of a DC promoted in another site was logged intra-site; an NTFS ACE for
+ * `BOREAL\GG-Compta` never matched the account's group `GG-Compta` (the SMB write was refused although the folder granted Modify), icacls refused `(OI)(CI)M`
+ * and silently ignored `/inheritance:r`, and a file never inherited its folder's ACL; `nltest /dsgetdc` always answered the DC named at join time, whatever the
+ * site, and `/dclist` and `/sc_query` did not exist; `Get-Acl | Format-List` printed the source of its method closures; gpresult headed a local session with
+ * the domain name. Fixed in WindowsServer.registerDcLocatorRecords, WindowsPC.dnsSearchCandidates/primaryDnsSuffix, ReplicationServerHandler (options),
+ * PrincipalName/WindowsFileSystem (inherited ACEs, domain principals), WinIcacls, DcLocator (site records) + MemberDirectoryQueries (machine-account reads),
+ * WinDomainDiag, PSPipeline.formatList and the gpresult header.
+ *
+ * Discriminated against the parent of the replication commit (a worktree) and against the pre-fix source: 15 of the first 18 cases fall, and 8 of the 9 cases of the second wave fall against HEAD before them (the short-name ping passes either way, only slower: a structural witness). Pass either way: 'a plain
  * bareword keeps its text' (witness), 'an array literal still opens an array' (structural), 'the DC that has not changed anything notifies nobody'
  * (non-regression).
  */
@@ -37,6 +48,7 @@ import { resetForestRegistry } from '@/network/devices/windows/server/ad/forest/
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { exportTopology, importTopology } from '@/store/topologySerializer';
 import { useNetworkStore } from '@/store/networkStore';
+import { replicationPartners } from '@/network/devices/windows/server/ad/replication/ReplicationTopology';
 
 let clock: VirtualTimeScheduler;
 
@@ -259,3 +271,200 @@ describe('Active Directory replicates by change notification', () => {
     expect(listing).toContain('was successful');
   });
 });
+
+
+describe('what the tutorial of the lab needed', () => {
+  it('each DC resolves the other by name and lists it with its site (nltest /dclist)', async () => {
+    const { ps1, ps2 } = await twoSites();
+    expect(await run(ps1, 'Resolve-DnsName dc2.lab.local')).toContain('192.168.60.129');
+    await run(ps2, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 127.0.0.1');
+    expect(await run(ps2, 'Resolve-DnsName dc1.lab.local')).toContain('192.168.60.10');
+    const listing = await run(ps1, 'nltest /dclist:lab.local');
+    expect(listing).toMatch(/DC1\.lab\.local\s+\[PDC\]\s+\[DS\] Site: Default-First-Site-Name/);
+    expect(listing).toMatch(/DC2\.lab\.local\s+\[DS\] Site: LYON/);
+  });
+
+  it('a short name resolves through the primary DNS suffix of a domain controller', async () => {
+    const { ps1 } = await twoSites();
+    expect(await run(ps1, 'ping -n 1 dc2')).toContain('Reply from 192.168.60.129');
+  });
+
+  it('repadmin /options reads the option of a remote DC over the wire', async () => {
+    const { ps1 } = await twoSites();
+    await run(ps1, 'repadmin /options DC2 +DISABLE_INBOUND_REPL');
+    expect(await run(ps1, 'repadmin /options DC2')).toBe('Current DC Options: DISABLE_INBOUND_REPL');
+    expect(await run(ps1, 'repadmin /options DC2 -DISABLE_INBOUND_REPL')).toContain('cleared');
+    expect(await run(ps1, 'repadmin /options DC2')).toBe('Current DC Options: (none)');
+  });
+
+  it('the initial synchronisation of a DC promoted in another site is logged inter-site', async () => {
+    const { ps2 } = await twoSites();
+    const inbound = (await run(ps2, 'repadmin /showrepl')).split('==== OUTBOUND NEIGHBORS')[0];
+    expect(inbound).toMatch(/Last attempt @ [^\n]+ was successful \(inter-site\)\./);
+  });
+
+  it('a domain member in the second site is told to use the DC of its own site, while its secure channel stays where the join happened', async () => {
+    const { client, psClient, ps1 } = await twoSites();
+    client.getPorts()[0].configureIP(new IPAddress('192.168.60.200'), new SubnetMask('255.255.255.0'));
+    await run(psClient, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10');
+    await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
+    const located = await run(psClient, 'nltest /dsgetdc:lab.local');
+    expect(located).toContain('DC: \\\\DC2.lab.local');
+    expect(located).toContain('Dc Site Name: LYON');
+    expect(located).toContain('Our Site Name: LYON');
+    expect(await run(psClient, 'nltest /sc_query:lab.local')).toContain('Trusted DC Name \\\\DC1.lab.local');
+  });
+
+  it('a file inherits the ACE of its folder, matched by account name whatever the domain prefix', async () => {
+    const { dc1 } = await twoSites();
+    const fs = dc1.getFileSystem();
+    fs.mkdirp('C:\\Data\\Sub');
+    fs.createFile('C:\\Data\\Sub\\f.txt', 'x');
+    const ps = shellOf(dc1);
+    await run(ps, 'icacls C:\\Data /inheritance:r /grant "BUILTIN\\Administrators:(OI)(CI)F" /grant "LAB\\GG-X:(OI)(CI)M"');
+    expect(await run(ps, 'icacls C:\\Data')).toContain('LAB\\GG-X:(OI)(CI)(M)');
+    expect(fs.checkAccess('C:\\Data\\Sub\\f.txt', 'awa', ['GG-X'], 'write')).toBe(true);
+    expect(fs.checkAccess('C:\\Data\\Sub\\f.txt', 'bob', ['GG-Y'], 'write')).toBe(false);
+  });
+
+  it('a domain member of the group the folder ACL names writes through the share, another account is refused by the folder ACL alone', async () => {
+    const { dc1, ps1, psClient } = await twoSites();
+    await run(ps1, `New-ADUser -Name Awa -SamAccountName awa -AccountPassword (ConvertTo-SecureString "Simple1234" -AsPlainText -Force) -Enabled $true`);
+    await run(ps1, `New-ADUser -Name Bob -SamAccountName bob -AccountPassword (ConvertTo-SecureString "Simple5678" -AsPlainText -Force) -Enabled $true`);
+    await run(ps1, 'New-ADGroup -Name GG-X -GroupScope Global');
+    await run(ps1, 'Add-ADGroupMember -Identity GG-X -Members awa');
+    await run(ps1, 'Install-WindowsFeature FS-FileServer');
+    await run(ps1, 'New-Item -ItemType Directory -Path C:\\Data');
+    await run(ps1, 'New-SmbShare -Name Data -Path C:\\Data -ChangeAccess Everyone');
+    await run(ps1, 'icacls C:\\Data /inheritance:r /grant "BUILTIN\\Administrators:(OI)(CI)F" /grant "LAB\\GG-X:(OI)(CI)M"');
+    await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
+    expect(await run(psClient, 'net use Z: \\\\192.168.60.10\\Data /user:LAB\\awa Simple1234')).toContain('completed successfully');
+    await run(psClient, 'Set-Content Z:\\note.txt "ecrit"');
+    expect(await run(psClient, 'Get-Content Z:\\note.txt')).toBe('ecrit');
+    await run(psClient, 'net use Z: /delete');
+    expect(await run(psClient, 'net use Y: \\\\192.168.60.10\\Data /user:LAB\\bob Simple5678')).toContain('completed successfully');
+    expect(await run(psClient, 'Set-Content Y:\\\\bob.txt "non"')).toContain('Access is denied');
+    expect(dc1.smbShares.get('Data')).toBeDefined();
+  });
+
+  it('Get-Acl | Format-List does not print the source of the object methods', async () => {
+    const { dc1 } = await twoSites();
+    dc1.getFileSystem().mkdirp('C:\\Data');
+    expect(await run(shellOf(dc1), 'Get-Acl C:\\Data | Format-List')).not.toContain('=>');
+  });
+
+  it('gpresult heads a local session with the machine, not the domain', async () => {
+    const { psClient } = await twoSites();
+    await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
+    expect(await run(psClient, 'gpresult /r')).toMatch(/RSOP data for WS1\\Administrator on WS1/);
+  });
+
+  it('the record a member registers dynamically on one DC reaches the other DC with the directory', async () => {
+    const { psClient, ps2 } = await twoSites();
+    await run(ps2, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 127.0.0.1');
+    await run(psClient, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10');
+    await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
+    clock.advance(60_000);
+    expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).toContain('Resolve-DnsName: ws1.lab.local');
+    clock.advance(16 * 60_000);
+    expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).toContain('192.168.60.50');
+  });
+
+  it('runas /user:DOMAIN\\account from a member finds the account on the domain through the machine account, and refuses an unknown one', async () => {
+    const { ps1, psClient } = await twoSites();
+    await run(ps1, `New-ADUser -Name Awa -SamAccountName awa -AccountPassword ${SAFE} -Enabled $true`);
+    await run(psClient, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10');
+    await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
+    expect(await run(psClient, 'runas /user:LAB\\awa "whoami"')).not.toContain('RUNAS ERROR');
+    expect(await run(psClient, 'runas /user:LAB\\ghost "whoami"')).toContain('is not recognized');
+  });
+
+  it('a host record removed on one DC disappears from the other with the directory', async () => {
+    const { ps1, ps2, psClient } = await twoSites();
+    await run(ps2, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 127.0.0.1');
+    await run(psClient, 'Set-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses 192.168.60.10');
+    await run(psClient, 'Add-Computer -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.60.10');
+    clock.advance(16 * 60_000);
+    expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).toContain('192.168.60.50');
+    await run(ps1, 'Remove-DnsServerResourceRecord -ZoneName lab.local -Name ws1 -RRType A -Force');
+    clock.advance(16 * 60_000);
+    expect(await run(ps2, 'Resolve-DnsName ws1.lab.local -Server 192.168.60.129')).not.toContain('192.168.60.50');
+  });
+});
+
+describe('replication partners are drawn like the KCC does', () => {
+  const dc = (name: string, site: string, last: number) => ({ name, address: `10.0.0.${last}`, site });
+  const links = [{ sites: ['S1', 'S2'], minutes: 30 }];
+
+  it('a site of four controllers is a ring: each one has its two neighbours, not the controller across', () => {
+    const all = [dc('DC1', 'S1', 1), dc('DC2', 'S1', 2), dc('DC3', 'S1', 3), dc('DC4', 'S1', 4)];
+    expect(replicationPartners(all[0], all, []).map((p) => p.dc.name).sort()).toEqual(['DC2', 'DC4']);
+    expect(replicationPartners(all[2], all, []).map((p) => p.dc.name).sort()).toEqual(['DC2', 'DC4']);
+  });
+
+  it('only the bridgehead of a site talks to the other site, at the shortest link interval', () => {
+    const all = [dc('DC1', 'S1', 1), dc('DC2', 'S1', 2), dc('DC3', 'S2', 3), dc('DC4', 'S2', 4)];
+    const first = replicationPartners(all[0], all, links);
+    expect(first.map((p) => `${p.dc.name}:${p.sameSite}:${p.minutes}`).sort()).toEqual(['DC2:true:0', 'DC3:false:30']);
+    expect(replicationPartners(all[1], all, links).map((p) => p.dc.name)).toEqual(['DC1']);
+    expect(replicationPartners(all[3], all, links).map((p) => p.dc.name)).toEqual(['DC3']);
+  });
+
+  it('two sites with no link between them do not replicate, one with only the default link falls back to 180 minutes', () => {
+    const all = [dc('DC1', 'S1', 1), dc('DC2', 'S2', 2)];
+    expect(replicationPartners(all[0], all, [{ sites: ['S1', 'S3'], minutes: 15 }])).toEqual([]);
+    expect(replicationPartners(all[0], all, [])[0].minutes).toBe(180);
+  });
+});
+
+describe('a change travels the ring through relays', () => {
+  it('reaches the controller that is not a neighbour of the one that changed, one notification delay later', async () => {
+    const sw = new GenericSwitch('switch-generic', 'SW9');
+    const servers = [1, 2, 3, 4].map((n) => new WindowsServer(`DC${n}`));
+    servers.forEach((server, index) => {
+      new Cable(`ring${index}`).connect(server.getPorts()[0], sw.getPorts()[index]);
+      server.getPorts()[0].configureIP(new IPAddress(`192.168.90.${10 + index}`), new SubnetMask('255.255.255.0'));
+      server.setCurrentUser('Administrator');
+    });
+    const shells = servers.map(shellOf);
+    await run(shells[0], 'Install-WindowsFeature AD-Domain-Services');
+    await run(shells[0], `Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword ${SAFE}`);
+    for (const index of [1, 2, 3]) {
+      await run(shells[index], 'Install-WindowsFeature AD-Domain-Services');
+      await run(shells[index], `Install-ADDSDomainController -DomainName lab.local -Credential "Administrator:P@ssw0rd" -Server 192.168.90.10 -InstallDns:$true -SafeModeAdministratorPassword ${SAFE}`);
+    }
+    clock.advance(3_600_000);
+    await run(shells[0], `New-ADUser -Name Zed -SamAccountName zed -AccountPassword ${SAFE} -Enabled $true`);
+    const has = async (index: number): Promise<boolean> => (await run(shells[index], 'Get-ADUser -Filter "SamAccountName -eq \'zed\'"')).includes('zed');
+    clock.advance(16_000);
+    expect([await has(1), await has(3), await has(2)]).toEqual([true, true, false]);
+    clock.advance(16_000);
+    expect(await has(2)).toBe(true);
+  });
+});
+
+describe('net group on a domain controller', () => {
+  it('lists, creates, fills, reads and deletes a domain group; refuses what the directory refuses', async () => {
+    const { ps1, psClient } = await twoSites();
+    await run(ps1, `New-ADUser -Name Awa -SamAccountName awa -AccountPassword ${SAFE} -Enabled $true`);
+    await run(ps1, `New-ADUser -Name Moussa -SamAccountName moussa -AccountPassword ${SAFE} -Enabled $true`);
+    expect(await run(ps1, 'net group /domain')).toMatch(/Group Accounts for \\\\DC1[\s\S]*\*Domain Admins/);
+    expect(await run(ps1, 'net group Ventes /add /domain /comment:"Equipe ventes"')).toContain('The command completed successfully.');
+    expect(await run(ps1, 'net group Ventes /add /domain')).toContain('NET HELPMSG 2223');
+    expect(await run(ps1, 'net group Ventes awa moussa /add /domain')).toContain('The command completed successfully.');
+    expect(await run(ps1, 'net group Ventes awa /add /domain')).toContain('NET HELPMSG 2236');
+    const detail = await run(ps1, 'net group Ventes /domain');
+    expect(detail).toMatch(/Group name\s+Ventes/);
+    expect(detail).toMatch(/Comment\s+Equipe ventes/);
+    expect(detail).toMatch(/awa\s+moussa/);
+    expect(await run(ps1, 'Get-ADGroupMember Ventes | Select-Object -ExpandProperty SamAccountName')).toContain('moussa');
+    expect(await run(ps1, 'net group Ventes moussa /delete /domain')).toContain('The command completed successfully.');
+    expect(await run(ps1, 'net group Ventes moussa /delete /domain')).toContain('NET HELPMSG 2237');
+    expect(await run(ps1, 'net group Ventes ghost /add /domain')).toContain('NET HELPMSG 2221');
+    expect(await run(ps1, 'net group Inconnu /domain')).toContain('NET HELPMSG 2220');
+    expect(await run(ps1, 'net group Ventes /delete /domain')).toContain('The command completed successfully.');
+    expect(await run(ps1, 'net group Ventes /domain')).toContain('NET HELPMSG 2220');
+    expect(await run(psClient, 'net group /domain')).toContain('System error 1355');
+  });
+});
+

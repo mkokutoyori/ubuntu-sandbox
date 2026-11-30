@@ -55,6 +55,7 @@ export class OracleAuditSyslogSync {
   }
 
   private onAudit(p: OracleAuditRecordedPayload): void {
+    if (!p.audited && !p.sysOperation) return;
     const db = this.ctx.resolveDatabase(p.deviceId);
     // AUDIT_SYSLOG_LEVEL unset → audit stays in the trail/adump only.
     const level = db?.instance.getParameter('audit_syslog_level');

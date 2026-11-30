@@ -51,7 +51,7 @@ export interface SmbSessionSetupRequest { op: 'session_setup'; username: string;
 export interface SmbTreeConnectRequest { op: 'tree_connect'; share: string }
 export interface SmbTreeDisconnectRequest { op: 'tree_disconnect'; treeId: number }
 export interface SmbReadRequest { op: 'read'; treeId: number; path: string }
-export interface SmbWriteRequest { op: 'write'; treeId: number; path: string; content: string }
+export interface SmbWriteRequest { op: 'write'; treeId: number; path: string; content: string; declaredSize?: number }
 export interface SmbListRequest { op: 'list'; treeId: number; path: string }
 export interface SmbStatRequest { op: 'stat'; treeId: number; path: string }
 export interface SmbMkdirRequest { op: 'mkdir'; treeId: number; path: string }

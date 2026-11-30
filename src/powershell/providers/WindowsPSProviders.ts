@@ -46,7 +46,6 @@ import type { NetNeighborPlan, NetNeighborState } from '@/network/devices/window
 import { isValidIPv4 } from '@/network/core/ip';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
 import { discoverDc, rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
-import { locateDomainController } from '@/network/devices/windows/domain/DcLocator';
 import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import type { ReplayAwait } from '@/powershell/nativeAsync';
@@ -453,6 +452,14 @@ class WindowsRoleAdapter implements IRoleProvider {
 
 class WindowsSmbAdapter implements ISmbProvider {
   constructor(private readonly pc: WindowsPC) {}
+
+  serverConfiguration(): Array<[string, boolean | number | string]> {
+    return this.pc.smbServerConfiguration.snapshot();
+  }
+  setServerConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
+    const result = this.pc.smbServerConfiguration.set(name, value);
+    return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
+  }
 
   private toShareInfo(view: { name: string; path: string; description: string; special: boolean }): SmbShareInfo {
     return { name: view.name, path: view.path, description: view.description, special: view.special };
@@ -3061,7 +3068,7 @@ class WindowsComputerAdapter implements IComputerProvider {
 
   join(domainName: string, credential: { username: string; password: string }, server?: string, opts?: { ouPath?: string; newName?: string }): AdOpResult {
     const dcAddress = server
-      ?? locateDomainController(this.pc, domainName)?.address.toString()
+      ?? this.pc.locateDomainControllerFor(domainName).located?.address.toString()
       ?? this.pc.resolveHostnameSync(domainName)?.toString();
     if (!dcAddress) {
       return { ok: false, message: `Computer '${this.pc.getHostname()}' failed to join domain '${domainName}': The specified domain either does not exist or could not be contacted.` };
@@ -3249,6 +3256,12 @@ class WindowsIisAdapter implements IIisProvider {
   getAppPool(name: string): AppPoolInfo | null { return this.requireRole('Get-IISAppPool').getAppPool(name); }
   listAppPools(): AppPoolInfo[] { return this.requireRole('Get-IISAppPool').listAppPools(); }
   listGlobalModules(): WebModuleInfo[] { return this.requireRole('Get-WebGlobalModule').listGlobalModules(); }
+  setAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic', enabled: boolean): IisOpResult {
+    return this.requireRole('Set-WebConfigurationProperty').setAuthentication(siteName, path, scheme, enabled);
+  }
+  getAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic'): boolean | null {
+    return this.requireRole('Get-WebConfigurationProperty').getAuthentication(siteName, path, scheme);
+  }
 }
 
 // ── Exchange Server adapter (docs/PRD-Exchange.md §2.1 P1) ─────────────────

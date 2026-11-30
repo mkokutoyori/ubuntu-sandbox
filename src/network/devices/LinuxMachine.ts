@@ -22,6 +22,15 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
+import { undecodedPayload, isUndecodedPayload } from '../core/UndecodedPayload';
+import { HttpDaemonService } from './linux/prometheus/HttpDaemonService';
+import { nodeExporterHandler } from '../prometheus/NodeExporter';
+import { PrometheusServer, PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG } from '../prometheus/PrometheusServer';
+import { Alertmanager } from '../prometheus/Alertmanager';
+import { envoyAdminHandler } from '../prometheus/EnvoyAdmin';
+import type { NetSnmpHost } from '../snmp/netsnmp/NetSnmpClient';
+import { linuxNetSnmpHost } from './linux/commands/net/NetSnmpHost';
 import { hostOperandsOf } from './linux/network/HostOperands';
 import { iputilsEchoData } from '../icmp/EchoPayload';
 import { asStderrResult, refuseUnknownGnuOption } from './linux/GnuOptionGuard';
@@ -64,6 +73,7 @@ import { ClockTimers } from './linux/syslog/ClockTimers';
 import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
 import { seedMacchangerLists } from './linux/net/MacchangerData';
+import { seedWireGuardTools } from '../wireguard/WireGuardFiles';
 import { LinuxSnmpdService, SNMPD_PROCESS_NAME } from './linux/snmp/LinuxSnmpdService';
 import type { ListenDatagram } from '../snmp/ListenAddress';
 import { cmdUname } from './linux/system/SystemInfo';
@@ -121,6 +131,14 @@ import { RESOLVED_CONF_DEFAULT_TEXT } from './linux/net/ResolvedDefaults';
 import { Port } from '../hardware/Port';
 import { Cable } from '../hardware/Cable';
 import type { TaggedEthernetFrame } from './Switch';
+import { RadiusClientAgent } from '../radius/RadiusClientAgent';
+import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
+import { CoaClient } from '../radius/CoaClient';
+
+const RADTEST_SOURCE_PORT = 49999;
+const RADCLIENT_ACCT_SOURCE_PORT = 49998;
+const RADCLIENT_COA_SOURCE_PORT = 49997;
+const RADIUS_UTILS_SOCKET = 'freeradius-utils';
 import {
   IPAddress,
   IPv6Address,
@@ -236,7 +254,7 @@ import { isMulticastIpv4 } from '../core/ip';
 import { rewriteIcmpError, rewriteNatAddress } from '../nat/rewrite';
 
 // Façade + command registry
-import type { LinuxNetKernel, TracerouteHop } from './linux/LinuxNetKernel';
+import type { LinuxNetKernel, RawIpOptions, TracerouteHop } from './linux/LinuxNetKernel';
 import type { LinuxCommandContext } from './linux/commands/LinuxCommandContext';
 import {
   LinuxCommandRegistry,
@@ -605,6 +623,11 @@ export abstract class LinuxMachine extends EndHost
   /** Configured DNS resolver IP (from /etc/resolv.conf). */
   protected dnsResolverIP = '';
 
+  protected readonly radiusHost: ReturnType<LinuxMachine['buildRadiusHost']>;
+  protected readonly radtestClient: RadiusClientAgent;
+  protected readonly radacctClient: RadiusAccountingClient;
+  protected readonly coaClient: CoaClient;
+
   constructor(
     type: DeviceType,
     name: string,
@@ -890,6 +913,7 @@ export abstract class LinuxMachine extends EndHost
     this.initSnmptrapd();
     this.initSnmpd();
     seedMacchangerLists(this.executor.vfs);
+    seedWireGuardTools(this.executor.vfs);
     this.initApache();
     this.executor.netConfig.seedDefaults(this.getPortNames().filter(n => n !== 'lo'));
     this.wireNetworkConfigLifecycle();
@@ -1116,6 +1140,29 @@ export abstract class LinuxMachine extends EndHost
       if (event === 'start' || event === 'restart') this.openActivationSocket(name);
       else if (event === 'stop') this.closeActivationSocket(name);
     });
+    this.radiusHost = this.buildRadiusHost();
+    this.radtestClient = new RadiusClientAgent(this.radiusHost, () => this.getBus());
+    this.radtestClient.start();
+    this.radacctClient = new RadiusAccountingClient(this.radiusHost, () => this.getBus());
+    this.radacctClient.start();
+    this.coaClient = new CoaClient(this.radiusHost, () => this.getBus());
+    this.coaClient.start();
+    this.coaClient.setFixedSourcePort(RADCLIENT_COA_SOURCE_PORT);
+    this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
+      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+    }, RADIUS_UTILS_SOCKET);
+    this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
+      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+    }, RADIUS_UTILS_SOCKET);
+    // A standalone client agent has no destination port of its own to be
+    // dispatched to on this host's socket-table-based UDP model (unlike a
+    // router, which inline-checks every packet regardless of port) — pin
+    // it to one fixed, udpBind-registered port instead of the varying,
+    // identifier-derived ephemeral port `transmit()` otherwise picks.
+    this.radtestClient.setFixedSourcePort(RADTEST_SOURCE_PORT);
+    this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
+      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+    }, RADIUS_UTILS_SOCKET);
   }
 
   hostWallClock(): { nowMs(): number; zoneName(): string } {
@@ -1323,6 +1370,10 @@ export abstract class LinuxMachine extends EndHost
 
   pingHost(timing?: PingTiming): PingHost {
     return pingHostOf(this.buildCommandContext(), timing);
+  }
+
+  netSnmpToolHost(): NetSnmpHost {
+    return linuxNetSnmpHost(this.buildCommandContext(false, 'snmpdelta'));
   }
 
   pingHostInSession(session: LinuxShellSession, timing: PingTiming): PingHost {
@@ -1956,6 +2007,7 @@ export abstract class LinuxMachine extends EndHost
       return { ok: true };
     });
     this.executor.registerServiceSocketServer('nginx', this.nginxService);
+    this.installPrometheusStack(vfs);
     this.executor.nginxService = this.nginxService;
     this.installerRsyslog(vfs);
 
@@ -2360,6 +2412,7 @@ export abstract class LinuxMachine extends EndHost
         getSysDescr: () => cmdUname(['-snrvm'], kernelHostname(executor.vfs), executor.identity.kernel),
         getSysObjectId: () => '1.3.6.1.4.1.8072.3.2.10',
         sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+        ipCounters: () => ({ inReceives: this.getProtocolCounters().ipInReceives, outRequests: this.getProtocolCounters().ipOutRequests }),
       }),
       bus: () => this.getBus(),
       scheduler: () => this.getScheduler(),
@@ -3948,6 +4001,32 @@ export abstract class LinuxMachine extends EndHost
       ({ payload }) => listener(payload.signal !== undefined && payload.signal in SIGNAL_NUMBERS ? payload.signal as Signal : null));
   }
 
+  protected buildRadiusHost() {
+    return {
+      id: this.id, name: this.name,
+      getHostname: () => this.getHostname(),
+      getPort: (n: string) => this.getPort(n),
+      getPorts: () => this.getPorts(),
+      sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
+      resolveRoute: (ip: string) => {
+        const addr = IPAddress.tryParse(ip);
+        if (!addr) return null;
+        const r = this.resolveRoute(addr);
+        return r ? { iface: r.port.getName(), nextHopIp: r.nextHopIP.toString() } : null;
+      },
+      sendIpv4FrameArpAware: (outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
+        this.sendIpv4FrameArpAware(outPortName, ipPkt, nextHopIP),
+      sendUdpDatagram: (request: import('../layers/transport/UdpEgress').UdpSendRequest) =>
+        this.sendUdpDatagram(request),
+      sendUdpDatagramTo: (destination: IPAddress | IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number) =>
+        this.sendUdpDatagramTo(destination, destinationPort, sourcePort, payload, payloadBytes),
+      sourceAddress6For: (destination: IPv6Address) => this.sourceAddress6For(destination),
+      sendUdpDatagramFrom: (source: IPv6Address, destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number) =>
+        this.sendUdpDatagram6(destination, destinationPort, sourcePort, payload, payloadBytes, { sourceIp: source }),
+      sourceAddressFor: (destination: IPAddress) => this.sourceAddressFor(destination),
+    };
+  }
+
   protected buildCommandContext(outputPiped = false, invokedAs?: string): LinuxCommandContext {
     const pid = this.executor.currentPid();
     return {
@@ -3960,6 +4039,9 @@ export abstract class LinuxMachine extends EndHost
       },
       supervised: this.executor.isSupervised(pid),
       executor: this.executor,
+      radtestClient: this.radtestClient,
+      radacctClient: this.radacctClient,
+      coaClient: this.coaClient,
       net: this.net,
       netConfig: this.executor.netConfig,
       tlsTrustAnchors: this.trustedCAs,
@@ -3972,6 +4054,13 @@ export abstract class LinuxMachine extends EndHost
       profile: this.profile,
       fmt: this.fmt,
       greAgent: this.greAgentInstance,
+      wireguard: {
+        names: () => [...this.wireguardDevices.keys()],
+        device: (name) => this.wireguardDevices.get(name),
+        setListenPort: (name, port) => this.setWireguardListenPort(name, port),
+        resolve: (host) => this.resolveHostnameSyncForServices(host),
+        nowMs: () => this.executor.simulatedDate().getTime(),
+      },
       linkOps: {
         addDummy: (name: string) => this.addDummyInterface(name),
       addBond: (name: string) => this.addBondInterface(name),
@@ -3984,6 +4073,7 @@ export abstract class LinuxMachine extends EndHost
           this.setBondOption(bond, key, value),
         addVeth: (name: string, peerName: string) => this.addVethPair(name, peerName),
         addVlan: (name: string, parent: string, vid: number, mvrp?: boolean) => this.addVlanSubInterface(name, parent, vid, mvrp),
+        addWireguard: (name: string) => this.addWireguardInterface(name),
         deleteLink: (name: string) => this.deleteVirtualInterface(name),
       },
       netns: {
@@ -4259,6 +4349,60 @@ export abstract class LinuxMachine extends EndHost
     }, this.executor.identity.kernel.release);
   }
 
+  private readonly wireguardDevices = new Map<string, WireGuardDevice>();
+  private readonly wireguardPorts = new Map<string, number>();
+
+  private addWireguardInterface(name: string): string {
+    if (this.ports.has(name)) return 'RTNETLINK answers: File exists';
+    this.executor.kernelModules.load('wireguard');
+    const port = new Port(name, 'ethernet', undefined, { carrierless: true, socketless: true });
+    port.setMTU(WIREGUARD_DEFAULT_MTU);
+    port.setUp(true);
+    this.addPort(port);
+    this.virtualInterfaces.add(name);
+    const device = new WireGuardDevice(name, {
+      nowMs: () => this.executor.simulatedDate().getTime(),
+      sendDatagram: (destination, sourcePort, bytes, wireBytes) => {
+        if (device.listenPort === 0) this.setWireguardListenPort(name, 0);
+        return this.sendUdpDatagram({
+          destination: new IPAddress(destination.ip), destinationPort: destination.port,
+          sourcePort: device.listenPort || sourcePort, payload: undecodedPayload(bytes), payloadBytes: wireBytes,
+        });
+      },
+      deliver: (packet) => { this.receiveFromIpTunnel(name, packet); },
+    });
+    this.wireguardDevices.set(name, device);
+    this.registerIpTunnel(name, (packet) => device.transmit(packet));
+    return '';
+  }
+
+  private setWireguardListenPort(name: string, requested: number): string | null {
+    const device = this.wireguardDevices.get(name);
+    if (device === undefined) return 'No such device';
+    const held = this.wireguardPorts.get(name);
+    if (held !== undefined && held === requested) return null;
+    if (held !== undefined) this.udpClose(held);
+    const bound = this.udpBind(requested, ({ sourceIP, udp }) => {
+      if (!isUndecodedPayload(udp.payload)) return;
+      device.receive({ ip: sourceIP.toString(), port: udp.sourcePort }, udp.payload.bytes);
+    }, `wg-${name}`, { pid: 0, uid: 0 });
+    if (bound === false) {
+      this.wireguardPorts.delete(name);
+      return 'Address already in use';
+    }
+    this.wireguardPorts.set(name, bound);
+    device.listenPort = bound;
+    return null;
+  }
+
+  private removeWireguardInterface(name: string): void {
+    const held = this.wireguardPorts.get(name);
+    if (held !== undefined) this.udpClose(held);
+    this.wireguardPorts.delete(name);
+    this.wireguardDevices.delete(name);
+    this.unregisterIpTunnel(name);
+  }
+
   private addVethPair(name: string, peerName: string): string {
     if (this.ports.has(name) || this.ports.has(peerName)) return 'RTNETLINK answers: File exists';
     const portA = new Port(name, 'ethernet');
@@ -4308,6 +4452,7 @@ export abstract class LinuxMachine extends EndHost
         : `Cannot find device "${name}"`;
     }
     const vlan = this.getVlanSubInterface(name);
+    if (this.wireguardDevices.has(name)) this.removeWireguardInterface(name);
     if (this.ports.get(name)?.getIsUp()) this.setAdminState(name, false);
     this.ports.delete(name);
     if (this.deviceConf.removeInterface(name)) this.executor.vfs.rmrf(`/proc/sys/net/ipv4/conf/${name}`);
@@ -5246,14 +5391,20 @@ export abstract class LinuxMachine extends EndHost
       ): boolean => this.sendCraftedIcmpTimestamp(target, options ?? {}),
       sendRawIpPacket: (
         target: IPAddress, protocol: number,
-        options: { sourceIp?: IPAddress; ttl?: number; dataSize?: number } = {},
+        options: RawIpOptions = {},
       ): boolean => {
         const bytes = Math.max(0, options.dataSize ?? 0);
+        const echo = options.icmpEcho;
         return this.sendIpv4Packet({
           destination: target,
           protocol,
-          payload: bytes > 0 ? new Uint8Array(bytes) : null,
-          payloadBytes: bytes,
+          payload: echo === undefined || (options.fragmentOffset ?? 0) !== 0
+            ? (bytes > 0 ? new Uint8Array(bytes) : null)
+            : { type: 'icmp', icmpType: 'echo-request', code: 0, id: echo.id, sequence: echo.sequence, dataSize: bytes },
+          payloadBytes: echo === undefined || (options.fragmentOffset ?? 0) !== 0 ? bytes : 8 + bytes,
+          ...(options.identification === undefined ? {} : { identification: options.identification }),
+          ...(options.flags === undefined ? {} : { flags: options.flags }),
+          ...(options.fragmentOffset === undefined ? {} : { fragmentOffset: options.fragmentOffset }),
           ...(options.sourceIp === undefined ? {} : { source: options.sourceIp }),
           ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
         });
@@ -6025,6 +6176,44 @@ export abstract class LinuxMachine extends EndHost
     } else {
       mgr.stop(spec.name);
     }
+  }
+
+  private installPrometheusStack(vfs: LinuxCommandExecutor['vfs']): void {
+    const tcp = () => this.getTcpStack();
+    const nowMs = () => this.executor.simulatedDate().getTime();
+    this.executor.registerServiceSocketServer('node_exporter', new HttpDaemonService(tcp, nodeExporterHandler({
+      readProc: (path) => vfs.readFile(path),
+      uptimeSeconds: () => this.executor.lifecycle.uptimeSeconds(),
+      nowSeconds: () => Math.floor(nowMs() / 1000),
+      hostname: () => this.getHostname(),
+      kernelRelease: () => vfs.readFile('/proc/sys/kernel/osrelease')?.trim() ?? '',
+    })));
+    this.executor.registerServiceSocketServer('envoy', new HttpDaemonService(tcp, envoyAdminHandler({
+      uptimeSeconds: () => this.executor.lifecycle.uptimeSeconds(),
+      hostname: () => this.getHostname(),
+    })));
+    const prometheus = new PrometheusServer({
+      readFile: (path) => vfs.readFile(path),
+      tcpStack: tcp,
+      resolve: (name) => this.resolveHostnameSyncForServices(name),
+      nowMs,
+    });
+    this.executor.registerServiceSocketServer('prometheus', new HttpDaemonService(
+      tcp, prometheus.handler(),
+      () => {
+        if (!vfs.exists(PROMETHEUS_CONFIG_PATH)) {
+          vfs.mkdirp('/etc/prometheus', 0o755, 0, 0);
+          vfs.writeFile(PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG, 0, 0, 0o022);
+        }
+        if (typeof prometheus.loadJobs() === 'string') return false;
+        prometheus.reset();
+        return true;
+      },
+    ));
+    const alertmanager = new Alertmanager(nowMs);
+    this.executor.registerServiceSocketServer('alertmanager', new HttpDaemonService(
+      tcp, alertmanager.handler(), () => { alertmanager.reset(); return true; },
+    ));
   }
 
   resolveAbsolutePath(path: string): string {

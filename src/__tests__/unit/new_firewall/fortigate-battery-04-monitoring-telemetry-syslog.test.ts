@@ -103,19 +103,26 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       ]);
       await fw.executeCommand('diagnose log test');
       const logs = await siem.executeCommand('tail -n 1 /var/log/syslog');
-      expect(logs).toMatch(/fortigate|logver=/i);
+      expect(logs).toMatch(/devname="FW1"/);
+      expect(logs).toMatch(/logid="\d+"/);
     });
 
     it('152. Syslog fiable en mode TCP 514 avec établissement de 3-way handshake traversant', async () => {
       const { fw, siem } = await creerLaboSupervision();
-      await ecouteSyslogUdp(siem);
+      await taper(siem as unknown as Cli, [
+        'sed -i \'s/^#module(load="imtcp")/module(load="imtcp")/;s/^#input(type="imtcp" port="514")/input(type="imtcp" port="514")/\' /etc/rsyslog.conf',
+        'systemctl restart rsyslog',
+      ]);
       await taper(fw, [
         'config log syslogd setting',
         'set status enable', 'set server "203.0.113.50"', 'set mode reliable', 'set port 514',
         'end',
       ]);
       const session = await fw.executeCommand('diagnose sys session list');
-      expect(session).toMatch(/proto=6.*dport=514/);
+      expect(session).toMatch(/proto=6[\s\S]*->203\.0\.113\.50:514/);
+      await fw.executeCommand('diagnose log test');
+      const logs = await siem.executeCommand('tail -n 1 /var/log/syslog');
+      expect(logs).toMatch(/devname="FW1"/);
     });
 
     it('153. Syslog sécurisé chiffré TLS (port 6514) traversant sans altération de payload', async () => {
@@ -225,9 +232,12 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'set srcintf "port1"', 'set dstintf "dmz"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'set logtraffic all', 'set service "ALL"', 'next', 'end',
       ]);
-      await pc.executeCommand('curl -s http://10.0.10.5/');
-      const logs = await fw.executeCommand('diagnose log test');
-      expect(refuse(logs)).toBe(false);
+      await pc.executeCommand('curl -s http://10.10.10.5/');
+      await fw.executeCommand('diagnose sys session clear');
+      await fw.executeCommand('execute log filter category 0');
+      const logs = await fw.executeCommand('execute log display');
+      expect(logs).toMatch(/policyid=160 .*action="clear_session" duration=\d+ sentbyte=[1-9]\d* rcvdbyte=[1-9]\d* sentpkt=[1-9]\d* rcvdpkt=[1-9]\d*/);
+      expect(refuse(await fw.executeCommand('diagnose log test'))).toBe(false);
     });
 
     it('161. Journalisation instantanée des paquets rejetés (DROP/DENY) avec IP source et port cibles', async () => {
@@ -283,7 +293,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
       await srvProd.executeCommand('logger -p authpriv.alert -n 203.0.113.50 "sshd: Failed password for root from 192.168.1.99"');
-      const res = await siem.executeCommand('tail -n 1 /var/log/syslog');
+      const res = await siem.executeCommand('tail -n 1 /var/log/auth.log');
       expect(res).toContain('Failed password for root');
     });
 
@@ -422,10 +432,10 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'ip default-gateway 192.168.1.1',
         'snmp-server enable traps',
         'snmp-server host 203.0.113.50 traps version 2c public',
-        'interface FastEthernet0/5', 'shutdown', 'end',
+        'interface FastEthernet0/2', 'shutdown', 'end',
       ]);
-      const traps = await siem.executeCommand('tail -n 2 /var/log/snmptraps.log');
-      expect(traps).toMatch(/linkDown|FastEthernet0\/5/i);
+      const traps = await siem.executeCommand('tail -n 6 /var/log/snmptraps.log');
+      expect(traps).toMatch(/3\.6\.1\.6\.3\.1\.1\.5\.3/);
     });
 
     it('176. SNMP Inform Request : Accusé de réception retourné à travers le pare-feu', async () => {
@@ -516,15 +526,18 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       expect(conf).toContain('template-tx-timeout');
     });
 
-    it('184. Échantillonnage sFlow (UDP 6343) généré par le switch Cisco vers la sonde', async () => {
+    it('184. Alimentation de la sonde par le switch Cisco : le catalogue IOS XE Catalyst ne porte pas sFlow, la copie de trafic (SPAN) est le chemin documenté', async () => {
       const { sw1 } = await creerLaboSupervision();
       await taper(sw1 as unknown as Cli, [
         'enable', 'configure terminal',
-        'sflow receiver 1 ip 203.0.113.50',
-        'interface FastEthernet0/2', 'sflow sampling-rate 100', 'end',
+        'monitor session 1 source interface FastEthernet0/2 both',
+        'monitor session 1 destination interface FastEthernet0/3',
+        'end',
       ]);
-      const sflow = await sw1.executeCommand('show sflow');
-      expect(sflow).toContain('203.0.113.50');
+      const span = await sw1.executeCommand('show monitor session 1');
+      expect(span).toMatch(/Session 1/);
+      expect(span).toMatch(/Fa0\/2/);
+      expect(span).toMatch(/Fa0\/3/);
     });
 
     it('185. Active Flow Timeout : Export forcé d\'un flux long-terme (ex: gros export Oracle SQL)', async () => {
@@ -607,7 +620,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
 
     it('192. Test synthétique de résolution DNS traversante mesurant le temps de réponse', async () => {
       const { siem, fw, srvProd } = await creerLaboSupervision();
-      await taper(srvProd as unknown as Cli, ['systemctl start named']);
+      await taper(srvProd as unknown as Cli, ['apt install -y bind9', 'systemctl start named']);
       await taper(fw, [
         'config firewall policy', 'edit 192',
         'set srcintf "wan1"', 'set dstintf "dmz"', 'set srcaddr "all"', 'set dstaddr "all"',
@@ -655,8 +668,8 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'end',
       ]);
       const span = await sw1.executeCommand('show monitor session 1');
-      expect(span).toMatch(/Source Ports :.*Fa0\/2/);
-      expect(span).toMatch(/Destination Ports :.*Fa0\/10/);
+      expect(span).toMatch(/Source Ports\s*:\s*\n\s*RX Only\s*:\s*None\n\s*TX Only\s*:\s*None\n\s*Both\s*:\s*Fa0\/2\n/);
+      expect(span).toMatch(/Destination Ports\s*:\s*Fa0\/10\n/);
     });
 
     it('196. Remote SPAN (RSPAN) : Transport du trafic répliqué à travers un VLAN de capture dédié', async () => {
@@ -669,7 +682,9 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
         'end',
       ]);
       const rspan = await sw1.executeCommand('show monitor session 2');
-      expect(rspan).toContain('Remote Dest VLAN : 999');
+      expect(rspan).toMatch(/Type\s*:\s*Remote Source Session\n/);
+      expect(rspan).toMatch(/\n\s*RX Only\s*:\s*Fa0\/2\n/);
+      expect(rspan).toMatch(/\nDest RSPAN VLAN\s*:\s*999$/);
     });
 
     it('197. Horodatage NTP : Synchronisation préalable garantissant la concordance à la milliseconde des logs', async () => {

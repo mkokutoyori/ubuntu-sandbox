@@ -10,7 +10,8 @@
 import { md5 } from '../hash';
 import { utf8ToBytes } from '../encoding';
 
-const MAGIC = '$1$';
+export const MD5_CRYPT_MAGIC = '$1$';
+export const APR1_MAGIC = '$apr1$';
 const MAX_SALT_LEN = 8;
 /** crypt(3) base64 alphabet — note it starts with "./", unlike RFC 4648. */
 const ITOA64 = './0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -19,7 +20,7 @@ const ITOA64 = './0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
  * Hash `password` with the given `salt` (truncated to 8 chars), returning a
  * full `$1$<salt>$<checksum>` modular crypt string.
  */
-export function md5Crypt(password: string, salt: string): string {
+export function md5Crypt(password: string, salt: string, magic: string = MD5_CRYPT_MAGIC): string {
   const saltStr = salt.slice(0, MAX_SALT_LEN);
   const pw = utf8ToBytes(password);
   const saltBytes = utf8ToBytes(saltStr);
@@ -28,7 +29,7 @@ export function md5Crypt(password: string, salt: string): string {
   const alt = md5(concat(pw, saltBytes, pw));
 
   // Step 2: primary digest of password + magic + salt + folded alt + length bits.
-  const primary: number[] = [...pw, ...utf8ToBytes(MAGIC), ...saltBytes];
+  const primary: number[] = [...pw, ...utf8ToBytes(magic), ...saltBytes];
   for (let i = pw.length; i > 0; i -= 16) {
     push(primary, alt.subarray(0, Math.min(16, i)));
   }
@@ -48,7 +49,7 @@ export function md5Crypt(password: string, salt: string): string {
     digest = md5(Uint8Array.from(ctx));
   }
 
-  return `${MAGIC}${saltStr}$${encode(digest)}`;
+  return `${magic}${saltStr}$${encode(digest)}`;
 }
 
 const concat = (...parts: Uint8Array[]): Uint8Array => {

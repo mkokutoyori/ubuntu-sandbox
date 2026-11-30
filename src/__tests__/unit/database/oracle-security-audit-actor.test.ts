@@ -152,12 +152,12 @@ describe('security audit — Database Vault (SoD)', () => {
     sh.dispose();
   });
 
-  it('a SoD breach surfaces in UNIFIED_AUDIT_TRAIL as AUDIT_TYPE=DatabaseVault', () => {
+  it('a SoD breach surfaces in UNIFIED_AUDIT_TRAIL as the Database Vault AUDIT_TYPE', () => {
     const sh = newSession('sec-sod-3');
     sh.processLine('GRANT SELECT ANY TABLE TO SCOTT;');
     sh.processLine('GRANT CREATE ANY DIRECTORY TO SCOTT;');
     const out = run(sh,
-      `SELECT DBUSERNAME, AUDIT_TYPE, SYSTEM_PRIVILEGE_USED FROM UNIFIED_AUDIT_TRAIL WHERE AUDIT_TYPE='DatabaseVault';`);
+      `SELECT DBUSERNAME, AUDIT_TYPE, DV_RULE_SET_NAME FROM UNIFIED_AUDIT_TRAIL WHERE AUDIT_TYPE='Database Vault';`);
     expect(out).toMatch(/SCOTT/);
     expect(out).toMatch(/SOD_DATA_EXFILTRATION/);
     sh.dispose();

@@ -58,14 +58,9 @@ const SDWAN_MEMBER: FortiTableSpec = {
       0, 255, 0),
     count('volume-ratio',
       'Volume ratio for measured-volume-based load balancing.', 0, 255, 0),
-    {
-      ...count('spillover-threshold',
-        'Egress spillover threshold for this interface, in kbit/s.',
-        0, 16776000, 0),
-      unimplemented: 'a spillover threshold is a RATE, and this simulator '
-        + 'delivers frames synchronously under a virtual clock, so no rate is '
-        + 'measurable to compare it against',
-    },
+    count('spillover-threshold',
+      'Egress spillover threshold for this interface, in kbit/s.',
+      0, 16776000, 0),
     reference('zone', 'Zone this member belongs to.', ['system sdwan zone']),
     enable('status', 'Enable/disable this member.', true),
     text('comment', 'Comments.'),
@@ -254,11 +249,6 @@ export const SYSTEM_SDWAN: FortiTableSpec = {
           { keyword: 'source-dest-ip-based', description: 'By source and destination.' },
           { keyword: 'measured-volume-based', description: 'By volume ratio.' },
         ], 'source-ip-based'),
-      unimplementedValues: {
-        'usage-based': 'spillover is decided on a RATE, and this simulator '
-          + 'delivers frames synchronously under a virtual clock, so no rate '
-          + 'is measurable',
-      },
     },
     count('neighbor-hold-down-time', 'Seconds a neighbour is held down.', 0, 10000000, 0),
   ],
@@ -287,6 +277,7 @@ export const SYSTEM_SDWAN: FortiTableSpec = {
         enabled: member.effective('status')[0] !== 'disable',
         weight: Number.parseInt(member.effective('weight')[0] ?? '0', 10),
         volumeRatio: Number.parseInt(member.effective('volume-ratio')[0] ?? '0', 10),
+        spilloverKbps: Number.parseInt(member.effective('spillover-threshold')[0] ?? '0', 10),
       })),
       healthChecks: object.childEntries('health-check').map(check => ({
         name: check.key,

@@ -262,6 +262,8 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       const { swPvlan, winAdmin, winRogue } = await creerLaboCyberDefense();
       await taper(swPvlan as unknown as Cli, [
         'enable', 'configure terminal',
+        'vlan 101', 'private-vlan isolated', 'exit',
+        'vlan 100', 'private-vlan primary', 'private-vlan association 101', 'exit',
         'interface range FastEthernet0/2 - 3',
         'switchport mode private-vlan host',
         'switchport private-vlan host-association 100 101', 'end',
@@ -499,6 +501,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
     it('392. Bascule transparente de session de base de données d\'un Oracle maître vers un Oracle secours', async () => {
       const { winAdmin, srvLinux } = await creerLaboCyberDefense();
       await taper(srvLinux as unknown as Cli, ['systemctl start oracle-ohasd']);
+      winAdmin.installOracleInstantClient();
       const res = await pwsh(winAdmin)('tnsping 10.10.10.20:1521/ORCL');
       expect(res).toContain('OK');
     });
@@ -568,6 +571,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       ]);
 
       // 2. Transaction critique légitime exécutée en parallèle par WIN-ADMIN
+      winAdmin.installOracleInstantClient();
       const legitime = pwsh(winAdmin)('tnsping 10.10.10.20:1521/ORCL');
 
       const [_, repLegitime] = await Promise.all([assaut, legitime]);
@@ -609,6 +613,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(webLinux).toBe('200');
 
       // 7. Transaction SQL critique vers le moteur Oracle XE
+      winAdmin.installOracleInstantClient();
       const oracleTx = await pwsh(winAdmin)('cmd.exe /c "echo SELECT \'RUN_400_MASTER_VALIDATED\' FROM DUAL; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"');
       expect(oracleTx).toContain('RUN_400_MASTER_VALIDATED');
 

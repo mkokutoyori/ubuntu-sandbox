@@ -358,6 +358,10 @@ export function handleExpdp(
   addLine(`Starting "${schemas[0]}"."${jobName}":`);
   addLine('');
 
+  db.catalog.recordComponentAction(connectUserOf(args), 'Datapump', 'EXPORT', {
+    dpTextParameters: `JOB_TYPE=${full ? 'FULL' : tables ? 'TABLE' : 'SCHEMA'};DUMPER DIRECTORY=${directory}`,
+    dpBooleanParameters: `METADATA_ONLY=${params.get('CONTENT')?.toUpperCase() === 'METADATA_ONLY' ? 'Y' : 'N'}`,
+  });
   const engine = new DataPumpEngine(db);
   const { dump, report } = engine.export({ schemas, tables, full });
   for (const line of report.lines) addLine(line);
@@ -470,6 +474,10 @@ export function handleImpdp(
     }
   }
 
+  db.catalog.recordComponentAction(connectUserOf(args), 'Datapump', 'IMPORT', {
+    dpTextParameters: `JOB_TYPE=${full ? 'FULL' : tables ? 'TABLE' : 'SCHEMA'};TABLE EXISTS=${existsAction}`,
+    dpBooleanParameters: 'METADATA_ONLY=N',
+  });
   const engine = new DataPumpEngine(db);
   const report = engine.import(dump, { remapSchema: remapOption, tableExistsAction: existsAction });
   for (const line of report.lines) addLine(line);

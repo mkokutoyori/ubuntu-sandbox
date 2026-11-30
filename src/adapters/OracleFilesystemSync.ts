@@ -352,15 +352,14 @@ export class OracleFilesystemSync {
         // (audit_sys_operations is TRUE by default in 19c): a session
         // connected AS SYSDBA is always audited to the OS trail
         // regardless of audit_trail.
-        const isSysOperation = (e.payload.username ?? '').toUpperCase() === 'SYS';
-        if (!isSysOperation && !this.auditsToOs(e.payload.deviceId)) return;
+        if (!e.payload.sysOperation && !(e.payload.audited && this.auditsToOs(e.payload.deviceId))) return;
         const seq = (this.auditCounters.get(e.payload.deviceId) ?? 0) + 1;
         this.auditCounters.set(e.payload.deviceId, seq);
-        const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.aud`;
-        writeAsOracle(dev,
-          `${ORACLE_CONFIG.AUDIT_DIR}/${fname}`,
-          renderAuditEntry(e.payload),
-        );
+        const xml = this.ctx.resolveDatabase(e.payload.deviceId)?.catalog.auditTrailMode().xml ?? false;
+        const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.${xml ? 'xml' : 'aud'}`;
+        const path = `${ORACLE_CONFIG.AUDIT_DIR}/${fname}`;
+        writeAsOracle(dev, path, xml ? renderAuditXml(e.payload) : renderAuditEntry(e.payload));
+        this.trackAuditFile(e.payload.deviceId, path, e.payload.timestamp);
       }),
 
       this.bus.subscribe('oracle.standby.redo-received', (e) => {
@@ -440,10 +439,9 @@ export class OracleFilesystemSync {
         this.auditCounters.set(e.payload.deviceId, seq);
         const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.aud`;
         const dbid = this.ctx.resolveDatabase(e.payload.deviceId)?.instance.getDbId() ?? 0;
-        writeAsOracle(dev,
-          `${ORACLE_CONFIG.BASE}/admin/${e.payload.sid}/adump/${fname}`,
-          renderConnectionAud(e.payload, dbid),
-        );
+        const path = `${ORACLE_CONFIG.BASE}/admin/${e.payload.sid}/adump/${fname}`;
+        writeAsOracle(dev, path, renderConnectionAud(e.payload, dbid));
+        this.trackAuditFile(e.payload.deviceId, path, e.payload.timestamp);
       }),
 
       this.bus.subscribe('oracle.security.sod-violation', (e) => {
@@ -544,10 +542,33 @@ export class OracleFilesystemSync {
    * audit records to OS files. DB / DB,EXTENDED / NONE keep them in the
    * database trail; OS and XML write `.aud` / `.xml` under adump/.
    */
+  private readonly auditFiles = new Map<string, { path: string; writtenAt: Date }[]>();
+
+  private trackAuditFile(deviceId: string, path: string, writtenAt: Date): void {
+    const files = this.auditFiles.get(deviceId) ?? [];
+    files.push({ path, writtenAt });
+    this.auditFiles.set(deviceId, files);
+    this.ctx.resolveDatabase(deviceId)?.setAuditFilePurger((extension, before) => this.purgeAuditFiles(deviceId, extension, before));
+  }
+
+  private purgeAuditFiles(deviceId: string, extension: 'aud' | 'xml', before: Date | null): number {
+    const dev = this.dev(deviceId);
+    const files = this.auditFiles.get(deviceId) ?? [];
+    const kept: { path: string; writtenAt: Date }[] = [];
+    let removed = 0;
+    for (const file of files) {
+      const due = file.path.endsWith(`.${extension}`) && before !== null && file.writtenAt.getTime() < before.getTime();
+      if (due && dev?.deleteFileFromEditor?.(file.path)) removed += 1;
+      else kept.push(file);
+    }
+    this.auditFiles.set(deviceId, kept);
+    return removed;
+  }
+
   private auditsToOs(deviceId: string): boolean {
     const mode = (this.ctx.resolveDatabase(deviceId)?.instance.getParameter('audit_trail') ?? 'DB')
       .toUpperCase();
-    return mode === 'OS' || mode === 'XML';
+    return mode === 'OS' || mode.startsWith('XML');
   }
 
   private writeSpfile(deviceId: string, sid: string, params: Map<string, string>): void {
@@ -846,6 +867,17 @@ function renderConnectionAud(
   lines.push(`CLIENT ADDRESS: (ADDRESS=(PROTOCOL=${p.networkProtocol})(HOST=${p.ipAddress || p.userhost}))`);
   lines.push(`AUTHENTICATION_TYPE: ${p.authenticationType}`);
   return lines.join('\n') + '\n';
+}
+
+function renderAuditXml(p: import('@/database/oracle/events').OracleAuditRecordedPayload): string {
+  const escape = (value: string): string => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const fields: [string, string | number | null][] = [
+    ['Session_Id', p.sessionId], ['Db_User', p.username], ['Os_User', p.osUsername], ['Userhost', p.userhost],
+    ['Terminal', p.terminal], ['Action_Name', p.actionName], ['Return_Code', p.returncode],
+    ['Obj_Owner', p.objOwner], ['Obj_Name', p.objName], ['Sql_Text', p.sqlText],
+  ];
+  const body = fields.filter(([, v]) => v !== null && v !== '').map(([k, v]) => `    <${k}>${escape(String(v))}</${k}>`);
+  return ['<?xml version="1.0" encoding="UTF-8"?>', '<Audit xmlns="http://xmlns.oracle.com/oracleas/schema/dbserver_audittrail-11_2.xsd">', '  <AuditRecord>', ...body, '  </AuditRecord>', '</Audit>', ''].join('\n');
 }
 
 function renderAuditEntry(p: import('@/database/oracle/events').OracleAuditRecordedPayload): string {

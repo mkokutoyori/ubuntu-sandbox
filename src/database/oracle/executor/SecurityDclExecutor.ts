@@ -18,7 +18,8 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
   GrantStatement, RevokeStatement, AuditStatement, NoauditStatement,
-  CreateAuditPolicyStatement, DropAuditPolicyStatement, AuditPolicyStatement,
+  CreateAuditPolicyStatement, AlterAuditPolicyStatement, AuditContextStatement, AuditPolicyClauses,
+  DropAuditPolicyStatement, AuditPolicyStatement,
   AdministerKeyManagementStatement, CommentStatement,
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -27,6 +28,13 @@ import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_SYSTEM_PRIVILEGES, isAdministrativePrivilege } from '../security/systemPrivileges';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { UnifiedPolicyStore, type PolicyAlteration } from '../security/audit/unified/UnifiedPolicyStore';
+import type { EnablementKind } from '../security/audit/unified/UnifiedAuditPolicy';
+import { classifyAuditOption, objectActionsFor } from '../security/audit/classic/AuditOptionCatalog';
+import type { ObjectAuditMode, StatementAuditOption } from '../security/audit/classic/ClassicAuditPolicy';
+
+const ALL_AUDIT_OPTIONS: ReadonlySet<string> = new Set(['ALL', 'ALL STATEMENTS', 'ALL PRIVILEGES']);
 
 export interface SecurityDclDeps {
   storage: OracleStorage;
@@ -251,100 +259,194 @@ export class SecurityDclExecutor {
 
   // ── AUDIT / NOAUDIT (traditional auditing) ────────────────────────
 
-  executeAudit(stmt: AuditStatement): ResultSet {
-    // AUDIT requires AUDIT SYSTEM (for statement / privilege audit) or
-    // AUDIT ANY (for object audit). Real Oracle refuses anything else
-    // with ORA-01031.
-    if (stmt.onObject) {
-      this.privileges.requireSystemPrivilege('AUDIT ANY');
-    } else {
-      this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    }
-    const catalog = this.catalog;
-    const options = stmt.auditOptions ?? [stmt.auditOption];
-    const byCode = stmt.byMode === 'SESSION' ? 'S' : 'A';
-    // WHENEVER [NOT] SUCCESSFUL scopes which half is audited.
-    const objSuccess = stmt.whenever === 'NOT SUCCESSFUL' ? '-' : byCode;
-    const objFailure = stmt.whenever === 'SUCCESSFUL' ? '-' : byCode;
+  private sessionAuditOptions: StatementAuditOption[] = [];
 
-    if (stmt.onObject) {
-      const schema = (stmt.onObject.schema ?? this.context.currentUser).toUpperCase();
-      const object = stmt.onObject.name.toUpperCase();
-      for (const action of options) {
-        catalog.setObjectAuditOption(schema, object, action, {
-          success: objSuccess as 'A' | 'S' | '-',
-          failure: objFailure as 'A' | 'S' | '-',
-        });
+  sessionScopedAuditOptions(): readonly StatementAuditOption[] { return this.sessionAuditOptions; }
+
+  private auditFailure(template: string, ...values: readonly (string | number)[]): OracleError {
+    const message = oracleError(template, ...values);
+    return new OracleError(oracleErrorCode(message), message);
+  }
+
+  private auditUsers(stmt: AuditStatement | NoauditStatement): (string | null)[] {
+    const users = stmt.byUsers ?? (stmt.byUser ? [stmt.byUser] : []);
+    for (const user of users) {
+      if (!this.catalog.userExists(user.toUpperCase())) throw this.auditFailure(ORACLE_ERRORS.ORA_01918, user.toUpperCase());
+    }
+    return users.length > 0 ? users.map(u => u.toUpperCase()) : [null];
+  }
+
+  private validateStatementAuditOptions(options: readonly string[]): void {
+    for (const option of options) {
+      if (ALL_AUDIT_OPTIONS.has(option)) continue;
+      if (classifyAuditOption(option) === null) throw this.auditFailure(ORACLE_ERRORS.ORA_00956);
+    }
+  }
+
+  private resolveAuditedObject(stmt: AuditStatement | NoauditStatement): { schema: string; name: string; type: string } | null {
+    if (stmt.onSpecial?.kind === 'DIRECTORY') {
+      const name = (stmt.onSpecial.name ?? '').toUpperCase();
+      if (!this.catalog.getDirectory(name)) throw this.auditFailure(ORACLE_ERRORS.ORA_04043, name);
+      return { schema: 'SYS', name, type: 'DIRECTORY' };
+    }
+    if (!stmt.onObject) return null;
+    const schema = (stmt.onObject.schema ?? this.context.currentUser).toUpperCase();
+    const name = stmt.onObject.name.toUpperCase();
+    const found = this.catalog.enumerateObjects().find(o => o.owner.toUpperCase() === schema && o.name.toUpperCase() === name);
+    if (!found) throw this.auditFailure(ORACLE_ERRORS.ORA_00942);
+    return { schema, name, type: found.type };
+  }
+
+  private requireAuditAuthority(stmt: AuditStatement | NoauditStatement, target: { schema: string; type: string } | null): void {
+    if (stmt.onSpecial?.kind === 'DEFAULT') {
+      this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+      return;
+    }
+    if (target === null) {
+      if (!(stmt as AuditStatement).inSessionCurrent) this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+      return;
+    }
+    const owns = target.type !== 'DIRECTORY' && target.schema === this.context.currentUser.toUpperCase();
+    if (!owns) this.privileges.requireSystemPrivilege('AUDIT ANY');
+  }
+
+  private expandObjectActions(options: readonly string[], type: string): string[] {
+    const allowed = objectActionsFor(type) ?? [];
+    const out: string[] = [];
+    for (const option of options) {
+      if (option === 'ALL') { out.push(...allowed); continue; }
+      if (!allowed.includes(option)) throw this.auditFailure(ORACLE_ERRORS.ORA_00956);
+      out.push(option);
+    }
+    return out;
+  }
+
+  private objectModes(stmt: AuditStatement): ObjectAuditMode {
+    const code = stmt.byMode === 'SESSION' ? 'S' : 'A';
+    return {
+      success: stmt.whenever === 'NOT SUCCESSFUL' ? '-' : code,
+      failure: stmt.whenever === 'SUCCESSFUL' ? '-' : code,
+    };
+  }
+
+  executeAudit(stmt: AuditStatement): ResultSet {
+    const options = (stmt.auditOptions ?? [stmt.auditOption]).map(o => o.toUpperCase());
+    const target = this.resolveAuditedObject(stmt);
+    this.requireAuditAuthority(stmt, target);
+    const catalog = this.catalog;
+
+    if (stmt.onSpecial?.kind === 'DEFAULT') {
+      const actions = this.expandObjectActions(options, 'TABLE');
+      const mode = this.objectModes(stmt);
+      for (const action of actions) catalog.setDefaultObjectAuditOption(action, mode);
+      return emptyResult('Audit succeeded.');
+    }
+
+    if (target !== null) {
+      for (const action of this.expandObjectActions(options, target.type)) {
+        catalog.setObjectAuditOption(target.schema, target.name, action, this.objectModes(stmt));
       }
       return emptyResult('Audit succeeded.');
     }
 
+    this.validateStatementAuditOptions(options);
     const mode = stmt.byMode === 'SESSION' ? 'BY SESSION' : 'BY ACCESS';
     const success = stmt.whenever === 'NOT SUCCESSFUL' ? 'NOT SET' : mode;
     const failure = stmt.whenever === 'SUCCESSFUL' ? 'NOT SET' : mode;
-    for (const auditOption of options) {
-      catalog.addStmtAuditOption({
-        auditOption,
-        userName: stmt.byUser ?? null,
-        success,
-        failure,
-      });
+    for (const userName of this.auditUsers(stmt)) {
+      for (const auditOption of options) {
+        const option = { auditOption, userName, success, failure };
+        if (stmt.inSessionCurrent) this.sessionAuditOptions.push(option);
+        else catalog.addStmtAuditOption(option);
+      }
     }
     return emptyResult('Audit succeeded.');
   }
 
   executeNoaudit(stmt: NoauditStatement): ResultSet {
-    if (stmt.onObject) {
-      this.privileges.requireSystemPrivilege('AUDIT ANY');
-    } else {
-      this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    }
+    const options = (stmt.auditOptions ?? [stmt.auditOption]).map(o => o.toUpperCase());
+    const target = this.resolveAuditedObject(stmt);
+    this.requireAuditAuthority(stmt, target);
     const catalog = this.catalog;
-    const options = stmt.auditOptions ?? [stmt.auditOption];
-    if (stmt.onObject) {
-      const schema = (stmt.onObject.schema ?? this.context.currentUser).toUpperCase();
-      const object = stmt.onObject.name.toUpperCase();
-      for (const action of options) {
-        catalog.clearObjectAuditOption(schema, object, action);
+
+    if (stmt.onSpecial?.kind === 'DEFAULT') {
+      for (const action of this.expandObjectActions(options, 'TABLE')) catalog.clearDefaultObjectAuditOption(action);
+      return emptyResult('Noaudit succeeded.');
+    }
+    if (target !== null) {
+      for (const action of this.expandObjectActions(options, target.type)) {
+        catalog.clearObjectAuditOption(target.schema, target.name, action);
       }
       return emptyResult('Noaudit succeeded.');
     }
-    for (const auditOption of options) {
-      catalog.removeStmtAuditOption(auditOption, stmt.byUser ?? null);
+
+    this.validateStatementAuditOptions(options);
+    for (const userName of this.auditUsers(stmt)) {
+      for (const auditOption of options) catalog.removeStmtAuditOption(auditOption, userName);
     }
     return emptyResult('Noaudit succeeded.');
   }
 
   // ── Unified audit policies ───────────────────────────────────────
 
+  private get unifiedPolicies(): UnifiedPolicyStore { return this.catalog.unifiedPolicies; }
+
+  private policyClauses(clauses: AuditPolicyClauses | undefined): PolicyAlteration['add'] {
+    return clauses ? { ...clauses } : undefined;
+  }
+
   executeCreateAuditPolicy(stmt: CreateAuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    this.catalog.createUnifiedAuditPolicy({
-      name: stmt.name,
-      actions: stmt.actions,
-      objectSchema: stmt.onObject?.schema,
-      objectName: stmt.onObject?.name,
-      roles: stmt.roles,
+    const hasOption = stmt.privileges.length + stmt.standardActions.length + stmt.objectActions.length
+      + stmt.componentActions.length + stmt.roles.length > 0;
+    if (!hasOption) throw this.auditFailure(ORACLE_ERRORS.ORA_46356);
+    this.unifiedPolicies.create({
+      name: stmt.name, privileges: stmt.privileges, standardActions: stmt.standardActions,
+      objectActions: stmt.objectActions, componentActions: stmt.componentActions, roles: stmt.roles,
+      condition: stmt.condition, evaluation: stmt.evaluation ?? null, onlyToplevel: stmt.onlyToplevel, container: stmt.container,
     });
     return emptyResult('Audit policy created.');
   }
 
+  executeAlterAuditPolicy(stmt: AlterAuditPolicyStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+    this.unifiedPolicies.alter(stmt.name, {
+      add: this.policyClauses(stmt.add), drop: this.policyClauses(stmt.drop),
+      condition: stmt.condition, onlyToplevel: stmt.onlyToplevel,
+    });
+    return emptyResult('Audit policy altered.');
+  }
+
   executeDropAuditPolicy(stmt: DropAuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    if (!this.catalog.dropUnifiedAuditPolicy(stmt.name)) {
-      throw new OracleError(46365, `audit policy ${stmt.name} does not exist`);
-    }
+    this.unifiedPolicies.drop(stmt.name);
     return emptyResult('Audit policy dropped.');
   }
 
   executeAuditPolicy(stmt: AuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+    const outcome = {
+      success: stmt.whenever !== 'NOT SUCCESSFUL',
+      failure: stmt.whenever !== 'SUCCESSFUL',
+    };
+    const roles = stmt.byGrantedRoles;
+    const kind: EnablementKind = stmt.exceptUsers ? 'EXCEPT USER' : roles ? 'BY GRANTED ROLE' : stmt.byUsers ? 'BY USER' : 'ALL USERS';
+    const entities = stmt.exceptUsers ?? roles ?? stmt.byUsers ?? [];
     if (stmt.disable) {
-      this.catalog.disableUnifiedAuditPolicy(stmt.policyName, stmt.byUsers);
+      if (stmt.exceptUsers) this.unifiedPolicies.disableExcept(stmt.policyName);
+      this.unifiedPolicies.disable(stmt.policyName, stmt.byUsers || roles ? kind : null, entities);
       return emptyResult('Noaudit succeeded.');
     }
-    this.catalog.enableUnifiedAuditPolicy(stmt.policyName, stmt.byUsers, stmt.exceptUsers);
+    this.unifiedPolicies.enable(stmt.policyName, kind, entities, outcome);
     return emptyResult('Audit succeeded.');
+  }
+
+  executeAuditContext(stmt: AuditContextStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+    if (stmt.byUser && !this.catalog.userExists(stmt.byUser)) throw this.auditFailure(ORACLE_ERRORS.ORA_01918, stmt.byUser);
+    if (stmt.disable) this.unifiedPolicies.noaudit(stmt.namespace, stmt.attributes, stmt.byUser ?? null);
+    else this.unifiedPolicies.audit(stmt.namespace, stmt.attributes, stmt.byUser ?? null);
+    return emptyResult(stmt.disable ? 'Noaudit succeeded.' : 'Audit succeeded.');
   }
 
   // ── ADMINISTER KEY MANAGEMENT (TDE) ──────────────────────────────

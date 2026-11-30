@@ -4,6 +4,7 @@ import type { CommandSpec } from '@/cli/CommandTable';
 export interface ConfigVlanHost {
   applyPrivateVlan(words: readonly string[]): string;
   renameVlan(name: string): string;
+  setRemoteSpan(enabled: boolean): string;
 }
 
 const CONFIG_VLAN = Object.freeze(['config-vlan']);
@@ -35,6 +36,14 @@ export function configVlanSpecs(ctx: () => ConfigVlanHost): CommandSpec[] {
       description: 'Ascii name of the VLAN',
       modes: CONFIG_VLAN, minPrivilege: 15,
       run: (_session, args) => ctx().renameVlan(args.nom),
+    },
+    {
+      id: 'vlan-remote-span',
+      path: ['remote-span'],
+      description: 'Configure as Remote SPAN VLAN',
+      modes: CONFIG_VLAN, minPrivilege: 15,
+      run: () => ctx().setRemoteSpan(true),
+      undo: () => ctx().setRemoteSpan(false),
     },
     {
       id: 'private-vlan-role',

@@ -5,6 +5,11 @@
  */
 
 
+import type { AuditEntry } from './OracleCatalog';
+import { OracleLexer } from './OracleLexer';
+import { OracleParser } from './OracleParser';
+import type { UnifiedAuditEvent, UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
+import { decideClassicAudit, type ClassicAuditSource } from './security/audit/classic/ClassicAuditPolicy';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt } from '@/network/core/time/TimeZoneRegistry';
 import { hostOffsetSpec, hostZoneOf, type OracleClockReading, hostNowDate, hostNowMs } from './time/OracleHostClock';
@@ -39,7 +44,8 @@ import { followSynonyms, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer } from './security/PrivilegeEnforcer';
-import { collectSelectColumnUsage, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
+import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
+import type { FgaPolicy } from './OracleCatalog';
 import { resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { attachTimeZone } from './functions/dateArithmetic';
@@ -84,8 +90,8 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateDirectoryStatement', 'DropDirectoryStatement',
   'CreateTypeStatement', 'AlterCompileStatement',
   'CreateFlashbackArchiveStatement', 'DropFlashbackArchiveStatement',
-  'CreateAuditPolicyStatement', 'DropAuditPolicyStatement', 'AuditPolicyStatement',
-  'AuditStatement', 'NoauditStatement',
+  'CreateAuditPolicyStatement', 'AlterAuditPolicyStatement', 'AuditContextStatement', 'DropAuditPolicyStatement', 'AuditPolicyStatement',
+  'AuditStatement', 'NoauditStatement', 'RenameStatement',
   'CommentStatement', 'AnalyzeStatement',
   'FlashbackStatement', 'PurgeStatement',
   'AlterDatabaseStatement', 'PluggableDatabaseStatement',
@@ -214,6 +220,10 @@ interface InsertQueryJob {
 function rowsCreated(count: number): ResultSet {
   return emptyResult(`${count} row${count !== 1 ? 's' : ''} created.`, count);
 }
+
+const FGA_ACTIONS: Readonly<Record<string, 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE'>> = {
+  SelectStatement: 'SELECT', InsertStatement: 'INSERT', UpdateStatement: 'UPDATE', DeleteStatement: 'DELETE',
+};
 
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
@@ -503,6 +513,10 @@ export class OracleExecutor extends BaseExecutor {
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
     this.emitSqlParsed(statement);
+    this.privileges.takeUsedPrivileges();
+    this.statementCounter += 1;
+    this.executionDepth += 1;
+    const fgaHits = this.prepareFga(statement);
     let activeMs = 0;
     return through<ResultSet>(
       (run) => {
@@ -512,7 +526,8 @@ export class OracleExecutor extends BaseExecutor {
         } catch (e: unknown) {
           const code = e instanceof OracleError ? parseInt(e.code.replace('ORA-', ''), 10) : 600;
           const message = e instanceof Error ? e.message : String(e);
-          this.recordAuditForStatement(statement, code);
+          this.recordAuditForStatement(statement, code, fgaHits);
+          this.executionDepth -= 1;
           this.emitError(code, message);
           throw e;
         } finally {
@@ -522,7 +537,8 @@ export class OracleExecutor extends BaseExecutor {
       () => this.executeStatement(statement),
       (result) => {
         this.emitSqlExecuted(statement, result, activeMs);
-        this.recordAuditForStatement(statement, 0);
+        this.recordAuditForStatement(statement, 0, fgaHits);
+        this.executionDepth -= 1;
         this.emitForStatement(statement, result);
         return result;
       },
@@ -638,25 +654,33 @@ export class OracleExecutor extends BaseExecutor {
     action: string | undefined,
     objInfo: { owner?: string; name?: string },
     returncode: number,
+    privilegesUsed: readonly string[],
   ): void {
     if (!action) return;
     const catalog = this.catalog as OracleCatalog;
     const username = this.context.currentSchema;
-    const policies = catalog.matchingUnifiedAuditPolicies(
-      username, action, objInfo.owner, objInfo.name);
+    const grantedRoles = catalog.getSecurityEngine()?.privileges.getGrantedRoles(username) ?? [];
+    const event: UnifiedAuditEvent = {
+      user: username, action, returncode, privilegesUsed,
+      objectOwner: objInfo.owner ?? null, objectName: objInfo.name ?? null,
+      objectType: objInfo.owner && objInfo.name ? catalog.resolveObjectType(objInfo.owner, objInfo.name) : null,
+      component: 'Standard', topLevel: this.executionDepth + this.recursiveDepth <= 1, grantedRoles,
+    };
+    const policies = catalog.unifiedPolicies.matching(event, policy => this.auditConditionHolds(policy));
     if (policies.length === 0) return;
 
     const fullSqlText = this._lastSqlText || '';
     const session = this.context.session as
       { osUser?: string; machine?: string; terminal?: string } | undefined;
     catalog.recordUnifiedAudit({
+      applicationContexts: this.capturedContexts(username),
       sessionId: parseInt(this._sessionId, 10) || 0,
       username,
       actionName: action,
       objName: objInfo.name ?? null,
       objOwner: objInfo.owner ?? null,
       returncode,
-      privUsed: null,
+      privUsed: privilegesUsed.join(',') || null,
       sqlText: fullSqlText.length > 2000 ? fullSqlText.slice(0, 2000) : fullSqlText,
       statementType: action,
       osUsername: session?.osUser ?? 'oracle',
@@ -667,7 +691,58 @@ export class OracleExecutor extends BaseExecutor {
     });
   }
 
-  private recordAuditForStatement(statement: Statement, returncode: number): void {
+  private capturedContexts(user: string): string | null {
+    const catalog = this.catalog as OracleCatalog;
+    const parts: string[] = [];
+    for (const c of catalog.unifiedPolicies.listContexts()) {
+      if (c.user !== null && c.user !== user.toUpperCase()) continue;
+      try {
+        const tokens = new OracleLexer().tokenize(`SELECT SYS_CONTEXT('${c.namespace}', '${c.attribute}') FROM DUAL`);
+        const parsed = new OracleParser().parse(tokens) as SelectStatement;
+        const value = this.evaluateExpression(parsed.columns[0].expr, [], []);
+        if (value !== null && value !== undefined) parts.push(`(${c.namespace},${c.attribute}=${String(value)})`);
+      } catch {
+        continue;
+      }
+    }
+    return parts.length > 0 ? parts.join(';') : null;
+  }
+
+  private executionDepth = 0;
+
+  private recursiveDepth = 0;
+
+  runRecursive<T>(run: () => T): T {
+    this.recursiveDepth += 1;
+    try { return run(); } finally { this.recursiveDepth -= 1; }
+  }
+
+  private readonly sessionConditionResults = new Map<string, boolean>();
+
+  auditConditionHolds(policy: UnifiedAuditPolicy): boolean {
+    if (policy.condition === null) return true;
+    const catalog = this.catalog as OracleCatalog;
+    const scope = policy.evaluation ?? 'STATEMENT';
+    const cache = scope === 'SESSION' ? this.sessionConditionResults : scope === 'INSTANCE' ? catalog.instanceConditionResults : null;
+    const key = `${policy.name}|${policy.condition}`;
+    const known = cache?.get(key);
+    if (known !== undefined) return known;
+    const holds = this.evaluateAuditCondition(policy.condition);
+    cache?.set(key, holds);
+    return holds;
+  }
+
+  private evaluateAuditCondition(condition: string): boolean {
+    try {
+      const tokens = new OracleLexer().tokenize(`SELECT 1 FROM DUAL WHERE ${condition}`);
+      const parsed = new OracleParser().parse(tokens) as SelectStatement;
+      return parsed.where !== undefined && this.evaluateCondition3VL(parsed.where, [], []) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private recordAuditForStatement(statement: Statement, returncode: number, fgaHits: readonly FgaPolicy[]): void {
     const catalog = this.catalog as OracleCatalog;
     const actionName = this.getActionName(statement);
 
@@ -682,31 +757,182 @@ export class OracleExecutor extends BaseExecutor {
       DeleteStatement: 'DELETE',
     };
     const dmlAction = dmlMap[stmtType];
-    const objInfo = this.getObjInfo(statement);
-    // AUDIT SELECT ON schema.table BY ACCESS — object-level audit options,
-    // consulted per DML action against the accessed object.
-    const objectAuditMode = dmlAction && objInfo.owner && objInfo.name
-      ? catalog.getObjectAuditOption(objInfo.owner, objInfo.name, dmlAction)
-      : undefined;
-    const audited = dmlAction
-      ? (objectAuditMode !== undefined && objectAuditMode.success !== '-')
-        || catalog.getStmtAuditOpts().some(o => o.auditOption === dmlAction && (o.userName === null || o.userName === this.context.currentSchema))
-      : !!actionName;
+    const objInfo = this.auditedObjectOf(statement, this.getObjInfo(statement));
+    const effectiveAction = this.auditActionOf(statement, actionName ?? dmlAction ?? null);
+    if (returncode === 0 && effectiveAction?.startsWith('CREATE ') && objInfo.owner && objInfo.name) {
+      catalog.applyDefaultObjectAuditOptions(objInfo.owner, objInfo.name, catalog.resolveObjectType(objInfo.owner, objInfo.name));
+    }
+    const privilegesUsed = this.privileges.takeUsedPrivileges();
+    const decision = effectiveAction === null ? { audited: false, privilegeUsed: null }
+      : decideClassicAudit({
+        user: this.context.currentSchema,
+        action: effectiveAction,
+        returncode,
+        objectOwner: objInfo.owner,
+        objectName: objInfo.name,
+        objectType: objInfo.owner && objInfo.name ? catalog.resolveObjectType(objInfo.owner, objInfo.name) : null,
+        privilegesUsed,
+      }, this.classicAuditSource());
+    const audited = decision.audited && !catalog.auditTrailMode().none;
 
-    // Unified auditing has its own enablement and does not go through the
-    // classic options above, so it is decided before their early return.
     this.recordUnifiedAuditForStatement(
-      actionName ?? dmlAction, objInfo, returncode);
+      actionName ?? dmlAction, objInfo, returncode, privilegesUsed);
 
-    if (!audited) {
-      // Even when not audited at the statement level, fine-grained
-      // audit may still apply to this object.
-      if (dmlAction) this.recordFgaForDml(statement, dmlAction as 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE');
+    if (effectiveAction === null || (!audited && dmlAction !== undefined)) {
+      this.recordFgaHits(statement, fgaHits);
       return;
     }
 
-    const effectiveAction = actionName ?? dmlAction!;
-    const fullSqlText = this._lastSqlText || this.statementText(statement);
+    this.writeClassicRecord(effectiveAction, objInfo, returncode, audited, decision.privilegeUsed,
+      this._lastSqlText || this.statementText(statement), this.auditDetailsOf(statement));
+    this.recordFgaHits(statement, fgaHits);
+  }
+
+  private prepareFga(statement: Statement): FgaPolicy[] {
+    const action = FGA_ACTIONS[statement.type];
+    const catalog = this.catalog as OracleCatalog;
+    if (action === undefined || catalog.getFgaPolicies().length === 0) return [];
+    const obj = this.getObjInfo(statement);
+    if (!obj.name) return [];
+    const owner = obj.owner ?? this.context.currentSchema;
+    const matched = catalog.matchFgaPolicies(owner, obj.name, action);
+    if (matched.length === 0) return [];
+    const used = this.fgaColumnsOf(statement, owner, obj.name);
+    return matched.filter(policy => this.fgaColumnsApply(policy, used, action) && this.fgaConditionHolds(policy, statement, owner, obj.name!));
+  }
+
+  private fgaColumnsOf(statement: Statement, schema: string, table: string): { columns: Set<string>; all: boolean } {
+    const s = statement as unknown as Record<string, unknown>;
+    if (statement.type === 'SelectStatement') {
+      const usage = collectSelectColumnUsage(statement as SelectStatement);
+      const columns = new Set(usage.unqualified);
+      for (const names of usage.qualified.values()) for (const name of names) columns.add(name);
+      return { columns, all: usage.stars.size > 0 };
+    }
+    if (statement.type === 'InsertStatement') {
+      const named = s['columns'] as string[] | undefined;
+      return named && named.length > 0 ? { columns: new Set(named.map(c => c.toUpperCase())), all: false } : { columns: new Set(), all: true };
+    }
+    const columns = collectExpressionColumns(s['where'] as Expression | undefined);
+    for (const assignment of (s['assignments'] as { column: string; value: Expression }[] | undefined) ?? []) {
+      columns.add(assignment.column.toUpperCase());
+      for (const name of collectExpressionColumns(assignment.value)) columns.add(name);
+    }
+    void schema; void table;
+    return { columns, all: false };
+  }
+
+  private fgaColumnsApply(policy: FgaPolicy, used: { columns: Set<string>; all: boolean }, action: string): boolean {
+    const wanted = policy.columns ?? [];
+    if (wanted.length === 0 || action === 'DELETE' || used.all) return true;
+    const present = (name: string): boolean => used.columns.has(name.toUpperCase());
+    return policy.columnOptions === 'ALL_COLUMNS' ? wanted.every(present) : wanted.some(present);
+  }
+
+  private fgaConditionHolds(policy: FgaPolicy, statement: Statement, schema: string, table: string): boolean {
+    const condition = policy.policyText.trim();
+    if (condition === '') return true;
+    const meta = this.storage.getTableMeta(schema, table);
+    if (!meta) return true;
+    const columns = meta.columns.map((c, i) => ({ ...c, name: c.name, ordinalPosition: i, _qualifiedNames: [c.name, `${table}.${c.name}`] } as unknown as StorageColMeta));
+    let predicate: Expression;
+    try {
+      const tokens = new OracleLexer().tokenize(`SELECT 1 FROM DUAL WHERE ${condition}`);
+      predicate = (new OracleParser().parse(tokens) as SelectStatement).where!;
+    } catch {
+      throw new OracleError(28138, 'error in evaluating the fine grained audit policy predicate');
+    }
+    const holds = (row: StorageRow): boolean => {
+      try { return this.evaluateCondition3VL(predicate, row, columns) === true; }
+      catch { throw new OracleError(28138, 'error in evaluating the fine grained audit policy predicate'); }
+    };
+    if (statement.type === 'InsertStatement') {
+      const insert = statement as InsertStatement;
+      const named = insert.columns?.map(c => c.toUpperCase()) ?? meta.columns.map(c => c.name.toUpperCase());
+      return (insert.values ?? []).some(valueRow => {
+        const row: StorageRow = meta.columns.map(c => {
+          const at = named.indexOf(c.name.toUpperCase());
+          return at >= 0 && valueRow[at] !== undefined ? this.evaluateExpression(valueRow[at], [], []) : null;
+        });
+        return holds(row);
+      });
+    }
+    const where = (statement as unknown as { where?: Expression }).where
+      ?? (statement.type === 'SelectStatement' ? (statement as SelectStatement).where : undefined);
+    const rows = this.storage.getRows(schema, table);
+    return rows.some(row => {
+      if (where) {
+        try { if (this.evaluateCondition3VL(where, row, columns) !== true) return false; } catch { /* a WHERE this table cannot decide alone */ }
+      }
+      return holds(row);
+    });
+  }
+
+  private recordFgaHits(statement: Statement, hits: readonly FgaPolicy[]): void {
+    if (hits.length === 0) return;
+    const catalog = this.catalog as OracleCatalog;
+    const action = FGA_ACTIONS[statement.type];
+    if (action === undefined) return;
+    for (const policy of hits) {
+      const trail = policy.auditTrail ?? 'DB';
+      const extended = trail.endsWith('EXTENDED');
+      catalog.recordFgaAudit({
+        sessionId: parseInt(this._sessionId, 10) || 0,
+        timestamp: hostNowDate(),
+        dbUser: this.context.currentSchema,
+        osUser: 'oracle',
+        objectSchema: policy.objectSchema,
+        objectName: policy.objectName,
+        policyName: policy.policyName,
+        sqlText: extended ? (this._lastSqlText || this.statementText(statement)) : null,
+        statementType: action,
+        trail: trail.startsWith('XML') ? 'XML' : 'DB',
+        scn: this.instance.getCurrentScn(),
+        statementId: this.statementCounter,
+      });
+      if (policy.handlerModule && this.commandHost) {
+        this.runRecursive(() => this.commandHost!.runFgaHandler(this, policy.handlerSchema ?? '', policy.handlerModule!, policy.objectSchema, policy.objectName, policy.policyName));
+      }
+    }
+  }
+
+
+  private statementCounter = 0;
+
+  private auditDetailsOf(statement: Statement): Partial<AuditEntry> {
+    const s = statement as unknown as {
+      privileges?: string[]; grantees?: string[]; grantee?: string; objectName?: string;
+      withAdminOption?: boolean; auditOptions?: string[];
+    };
+    if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') {
+      const names = (s.privileges ?? []).map(p => p.toUpperCase());
+      return {
+        grantee: (s.grantees ?? [s.grantee ?? '']).join(',').toUpperCase() || null,
+        ...(s.objectName === undefined
+          ? { sysPrivilege: names.join(',') || null, adminOption: s.withAdminOption ? 'Y' : 'N' }
+          : { objPrivilege: names.join(',') || null }),
+      };
+    }
+    if (statement.type === 'AuditStatement' || statement.type === 'NoauditStatement') {
+      return { auditOption: (s.auditOptions ?? []).join(',') || null };
+    }
+    return {};
+  }
+
+  private classicAuditSource(): ClassicAuditSource {
+    const catalog = this.catalog as OracleCatalog;
+    return {
+      statementOptions: () => catalog.getStmtAuditOpts(),
+      sessionOptions: () => this.securityDcl.sessionScopedAuditOptions(),
+      objectMode: (owner, name, action) => catalog.getObjectAuditOption(owner, name, action),
+    };
+  }
+
+  private writeClassicRecord(
+    action: string, objInfo: { name: string | null; owner: string | null }, returncode: number, audited: boolean,
+    privilegeUsed: string | null, fullSqlText: string, details: Partial<AuditEntry>,
+  ): void {
+    const catalog = this.catalog as OracleCatalog;
     const sqlText = fullSqlText.length > 2000 ? fullSqlText.slice(0, 2000) : fullSqlText;
     const sessionIdNum = parseInt(this._sessionId, 10) || 0;
     const session = this.context.session as { osUser?: string; machine?: string; terminal?: string } | undefined;
@@ -714,65 +940,61 @@ export class OracleExecutor extends BaseExecutor {
     const userhost = session?.machine ?? 'localhost';
     const terminal = session?.terminal ?? 'pts/0';
     const timestamp = hostNowDate();
-    catalog.recordAudit({
-      sessionId: sessionIdNum,
-      username: this.context.currentSchema,
-      actionName: effectiveAction,
-      objName: objInfo.name,
-      objOwner: objInfo.owner,
-      returncode,
-      privUsed: null,
-      sqlText,
-      statementType: effectiveAction,
-      osUsername,
-      userhost,
-      terminal,
-      timestamp,
-    });
+    if (audited) {
+      catalog.recordAudit({
+        sessionId: sessionIdNum, username: this.context.currentSchema, actionName: action, objName: objInfo.name,
+        objOwner: objInfo.owner, returncode, privUsed: privilegeUsed, sqlText, statementType: action, osUsername,
+        userhost, terminal, timestamp, statementId: this.statementCounter, scn: this.instance.getCurrentScn(), ...details,
+      });
+    }
+    const sysOperation = this.context.currentSchema.toUpperCase() === 'SYS'
+      && String(this.instance.getParameter('audit_sys_operations') ?? 'TRUE').toUpperCase() !== 'FALSE';
     this.bus.publish({
       topic: 'oracle.audit.recorded',
       payload: {
-        deviceId: this.deviceId,
-        sid: this.sid,
-        sessionId: sessionIdNum,
-        username: this.context.currentSchema,
-        actionName: effectiveAction,
-        objName: objInfo.name ?? null,
-        objOwner: objInfo.owner ?? null,
-        returncode,
-        sqlText,
-        timestamp,
-        osUsername,
-        userhost,
-        terminal,
+        deviceId: this.deviceId, sid: this.sid, sessionId: sessionIdNum, username: this.context.currentSchema,
+        actionName: action, objName: objInfo.name ?? null, objOwner: objInfo.owner ?? null, returncode, sqlText,
+        timestamp, osUsername, userhost, terminal, audited, sysOperation,
       },
     });
-    if (dmlAction) {
-      this.recordFgaForDml(statement, dmlAction as 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE');
-    }
   }
 
-  /** Apply matching FGA policies against a DML/SELECT statement. */
-  private recordFgaForDml(statement: Statement, action: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE'): void {
+  private readonly objectActionsSeen = new Set<string>();
+
+  auditObjectAction(action: string, owner: string, name: string, returncode = 0): void {
     const catalog = this.catalog as OracleCatalog;
-    const policies = catalog.getFgaPolicies();
-    if (policies.length === 0) return;
-    const obj = this.getObjInfo(statement);
-    if (!obj.name) return;
-    const matched = catalog.matchFgaPolicies(obj.owner ?? this.context.currentSchema, obj.name, action);
-    for (const p of matched) {
-      catalog.recordFgaAudit({
-        sessionId: parseInt(this._sessionId, 10) || 0,
-        timestamp: hostNowDate(),
-        dbUser: this.context.currentSchema,
-        osUser: 'oracle',
-        objectSchema: p.objectSchema,
-        objectName: p.objectName,
-        policyName: p.policyName,
-        sqlText: this._lastSqlText || this.statementText(statement),
-        statementType: action,
-      });
+    const key = `${this.callCounter}|${action}|${owner}|${name}`;
+    if (this.objectActionsSeen.has(key)) return;
+    this.objectActionsSeen.add(key);
+    const decision = decideClassicAudit({
+      user: this.context.currentSchema, action, returncode, objectOwner: owner.toUpperCase(), objectName: name.toUpperCase(),
+      objectType: catalog.resolveObjectType(owner, name), privilegesUsed: [],
+    }, this.classicAuditSource());
+    const info = { name: name.toUpperCase(), owner: owner.toUpperCase() };
+    this.recordUnifiedAuditForStatement(action, { owner: info.owner, name: info.name }, returncode, []);
+    if (!decision.audited || catalog.auditTrailMode().none) return;
+    this.writeClassicRecord(action, info, returncode, true, null, this._lastSqlText || '', {});
+  }
+
+  private auditedObjectOf(statement: Statement, info: { name: string | null; owner: string | null }): { name: string | null; owner: string | null } {
+    if (statement.type !== 'CreateIndexStatement') return info;
+    const index = statement as unknown as { table: string; tableSchema?: string };
+    return { name: index.table.toUpperCase(), owner: (index.tableSchema ?? this.context.currentSchema).toUpperCase() };
+  }
+
+  private auditActionOf(statement: Statement, named: string | null): string | null {
+    if (statement.type === 'AuditStatement' || statement.type === 'NoauditStatement') {
+      const verb = statement.type === 'AuditStatement' ? 'AUDIT' : 'NOAUDIT';
+      const target = statement as unknown as { onObject?: unknown; onSpecial?: { kind: string } };
+      if (target.onSpecial?.kind === 'DEFAULT') return `${verb} DEFAULT`;
+      return target.onObject || target.onSpecial ? `${verb} OBJECT` : `SYSTEM ${verb}`;
     }
+    if (statement.type === 'GrantStatement' || statement.type === 'RevokeStatement') {
+      const verb = statement.type === 'GrantStatement' ? 'GRANT' : 'REVOKE';
+      const onObject = (statement as unknown as { objectName?: string }).objectName !== undefined;
+      return onObject ? `${verb} OBJECT` : `SYSTEM ${verb}`;
+    }
+    return named;
   }
 
   private getActionName(stmt: Statement): string | null {
@@ -781,14 +1003,14 @@ export class OracleExecutor extends BaseExecutor {
       DropTableStatement: 'DROP TABLE',
       AlterTableStatement: 'ALTER TABLE',
       TruncateTableStatement: 'TRUNCATE TABLE',
+      GrantStatement: 'GRANT',
+      RevokeStatement: 'REVOKE',
       CreateIndexStatement: 'CREATE INDEX',
       DropIndexStatement: 'DROP INDEX',
       CreateSequenceStatement: 'CREATE SEQUENCE',
       DropSequenceStatement: 'DROP SEQUENCE',
       CreateViewStatement: 'CREATE VIEW',
       DropViewStatement: 'DROP VIEW',
-      GrantStatement: 'GRANT',
-      RevokeStatement: 'REVOKE',
       CreateUserStatement: 'CREATE USER',
       AlterUserStatement: 'ALTER USER',
       DropUserStatement: 'DROP USER',
@@ -811,6 +1033,19 @@ export class OracleExecutor extends BaseExecutor {
       AlterProfileStatement: 'ALTER PROFILE',
       AlterResourceCostStatement: 'ALTER RESOURCE COST',
       DropProfileStatement: 'DROP PROFILE',
+      AlterSequenceStatement: 'ALTER SEQUENCE',
+      AlterIndexStatement: 'ALTER INDEX',
+      SetRoleStatement: 'SET ROLE',
+      CommentStatement: 'COMMENT',
+      RenameStatement: 'RENAME',
+      LockTableStatement: 'LOCK',
+      CreateTypeStatement: 'CREATE TYPE',
+      CreateDbLinkStatement: 'CREATE DATABASE LINK',
+      DropDbLinkStatement: 'DROP DATABASE LINK',
+      CreateDirectoryStatement: 'CREATE DIRECTORY',
+      DropDirectoryStatement: 'DROP DIRECTORY',
+      CreateMaterializedViewStatement: 'CREATE MATERIALIZED VIEW',
+      DropMaterializedViewStatement: 'DROP MATERIALIZED VIEW',
     };
     return map[stmt.type] ?? null;
   }
@@ -820,12 +1055,13 @@ export class OracleExecutor extends BaseExecutor {
     let name = (s['tableName'] ?? s['indexName'] ?? s['viewName'] ?? s['sequenceName']
       ?? s['username'] ?? s['roleName'] ?? s['triggerName'] ?? s['synonymName']
       ?? s['objectName'] ?? s['profileName'] ?? s['name'] ?? null) as string | null;
+    if (name === null && typeof s['table'] === 'string') name = s['table'] as string;
     let owner = (s['objectSchema'] ?? s['schema'] ?? this.context.currentSchema) as string | null;
 
     // UPDATE/DELETE wrap their target in `table: TableRef`. SELECT uses
     // a `from` array. Reach into those shapes so audit/FGA records the
     // actual object instead of falling back to a synthetic name.
-    if (!name && (stmt.type === 'UpdateStatement' || stmt.type === 'DeleteStatement')) {
+    if (!name && (stmt.type === 'UpdateStatement' || stmt.type === 'DeleteStatement' || stmt.type === 'InsertStatement')) {
       const table = s['table'] as { schema?: string; name?: string } | undefined;
       if (table?.name) {
         name = table.name;
@@ -917,6 +1153,13 @@ export class OracleExecutor extends BaseExecutor {
       case 'DropTableStatement': return this.executeDropTable(statement);
       case 'TruncateTableStatement': return this.executeTruncate(statement);
       case 'AlterTableStatement': return this.executeAlterTable(statement);
+      case 'RenameStatement': {
+        this.executeAlterTable({
+          type: 'AlterTableStatement', position: statement.position, schema: statement.schema, name: statement.name,
+          actions: [{ action: 'RENAME_TABLE', newName: statement.newName }],
+        });
+        return emptyResult('Table renamed.');
+      }
       case 'CreateIndexStatement': return this.executeCreateIndex(statement);
       case 'DropIndexStatement': return this.executeDropIndex(statement);
       case 'CreateSequenceStatement': return this.executeCreateSequence(statement);
@@ -1050,6 +1293,8 @@ export class OracleExecutor extends BaseExecutor {
       case 'CreateAuditPolicyStatement': return this.securityDcl.executeCreateAuditPolicy(statement);
       case 'DropAuditPolicyStatement': return this.securityDcl.executeDropAuditPolicy(statement);
       case 'AuditPolicyStatement': return this.securityDcl.executeAuditPolicy(statement);
+      case 'AlterAuditPolicyStatement': return this.securityDcl.executeAlterAuditPolicy(statement);
+      case 'AuditContextStatement': return this.securityDcl.executeAuditContext(statement);
       case 'AdministerKeyManagementStatement': return this.securityDcl.executeAdministerKeyManagement(statement);
       case 'LockTableStatement': return this.requireCommandHost().execLockTable(statement, this.context);
       case 'CreateFlashbackArchiveStatement': return this.requireCommandHost().execCreateFlashbackArchive(statement, this.context);
@@ -3958,12 +4203,12 @@ export class OracleExecutor extends BaseExecutor {
           }
         }
       } else if (action.action === 'RENAME_TABLE') {
-        const meta = this.requireTableMeta(schema, tableName);
+        this.requireTableMeta(schema, tableName);
         const newUpper = action.newName.toUpperCase();
         if (this.storage.getTableMeta(schema, newUpper)) {
           throw new OracleError(955, 'name is already used by an existing object');
         }
-        meta.name = newUpper;
+        this.storage.renameTable(schema, tableName, newUpper);
       } else if (action.action === 'MOVE_TABLESPACE') {
         const meta = this.requireTableMeta(schema, tableName);
         const target = action.tablespace.toUpperCase();
@@ -4494,6 +4739,14 @@ export class OracleExecutor extends BaseExecutor {
     }
   }
 
+  private callCounter = 0;
+
+  beginTopLevelCall(): void {
+    if (this.recursiveDepth > 0) return;
+    this.callCounter += 1;
+    this.objectActionsSeen.clear();
+  }
+
   beginCallScope(): CallScope {
     if (this.callBudget !== null) return PASS_THROUGH_SCOPE;
     const budget = this.openCallBudget();
@@ -4670,6 +4923,8 @@ export class OracleExecutor extends BaseExecutor {
 
       case 'SequenceExpr': {
         const seqSchema = expr.schema || this.context.currentSchema;
+        const target = this.resolveSequenceTarget(seqSchema, expr.sequenceName, expr.schema !== undefined);
+        this.auditObjectAction('SELECT SEQUENCE', target.schema, target.name);
         return expr.operation === 'NEXTVAL'
           ? this.sequenceNextVal(seqSchema, expr.sequenceName, expr.schema !== undefined)
           : this.sequenceCurrVal(seqSchema, expr.sequenceName, expr.schema !== undefined);

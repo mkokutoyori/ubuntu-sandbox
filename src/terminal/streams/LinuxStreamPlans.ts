@@ -20,6 +20,7 @@ import {
   parseDstatArgs, formatDstatHeader, formatDstatRow, newDstatRateState, DSTAT_USAGE, DSTAT_VERSION, DSTAT_LISTING,
 } from '@/network/devices/linux/system/Dstat';
 import { interleaveTcpdumpStreams, runTcpdump } from '@/network/devices/linux/network/tcpdump/TcpdumpRunner';
+import { startSnmpdelta } from '@/network/snmp/netsnmp/Snmpdelta';
 import { followArguments, snapshotCommand } from '@/network/devices/linux/journal/JournalFollow';
 import { ncUnixClientPath } from '@/network/devices/linux/commands/net/Nc';
 import { parseAuditdArguments } from '@/network/devices/linux/audit/tools/AuditdCommandTool';
@@ -230,6 +231,7 @@ function planStage(
     case 'dmesg': return planDmesg(dev, session, commandLine, toks);
     case 'netstat': return planNetstat(dev, session, commandLine, toks);
     case 'free': return planFree(dev, session, commandLine, toks);
+    case 'snmpdelta': return planSnmpdelta(dev, commandLine, toks);
     case 'vmstat': return planVmstat(dev, commandLine, toks);
     case 'mpstat': return planMpstat(dev, commandLine, toks);
     case 'pidstat': return planPidstat(dev, commandLine, toks);
@@ -572,6 +574,35 @@ function planFree(dev: LinuxMachine, session: LinuxShellSession, commandLine: st
     intervalMs: intervalOf(intervalSeconds),
     maxFrames: count ?? undefined,
     frame: () => dev.runCommandFrameInSession(rendered, session),
+  });
+}
+
+function planSnmpdelta(dev: LinuxMachine, commandLine: string, toks: string[]): StreamPlan | null {
+  if (SEQUENCE.test(commandLine)) return null;
+  return job(async (ctx) => {
+    const started = await startSnmpdelta(dev.netSnmpToolHost(), toks.slice(1));
+    if ('outcome' in started) {
+      for (const text of [started.outcome.stdout, started.outcome.stderr]) if (text !== '') emit(ctx, text);
+      return;
+    }
+    const run = started.run;
+    const stamp = (): string => {
+      const date = dev.machineDate();
+      const two = (value: number): string => String(value).padStart(2, '0');
+      return `[${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())} ${date.getMonth() + 1}/${date.getDate()}]`;
+    };
+    try {
+      const now = dev.machineDate();
+      await ctx.delay(run.firstWaitSeconds(now.getMinutes() * 60 + now.getSeconds()) * 1000);
+      while (!ctx.cancelled()) {
+        const result = await run.poll(stamp);
+        for (const line of [...result.lines, ...result.errors]) emit(ctx, line);
+        if (result.stop) return;
+        await ctx.delay(run.period * 1000);
+      }
+    } finally {
+      run.close();
+    }
   });
 }
 

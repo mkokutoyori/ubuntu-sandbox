@@ -32,6 +32,7 @@ import { DNS_ANALYTICAL_LOG, DNS_SERVER_EVENT_SOURCE } from './windows/server/dn
 import { WindowsDhcpServerRole } from './windows/server/dhcp/WindowsDhcpServerRole';
 import { WindowsNpsRole } from './windows/server/nps/WindowsNpsRole';
 import { WindowsIisRole } from './windows/server/iis/WindowsIisRole';
+import { WindowsSnmpService, windowsSnmpHost } from './windows/server/snmp/WindowsSnmpService';
 import { WindowsAdcsRole } from './windows/server/adcs/CaRole';
 import { DfsNamespaceRegistry } from './windows/server/dfs/DfsNamespace';
 import { WindowsDfsrRole } from './windows/server/dfs/DfsReplicationGroup';
@@ -40,9 +41,9 @@ import { WindowsWsusRole } from './windows/server/wsus/WsusRole';
 import { WindowsPrintServerRole } from './windows/server/print/PrintServerRole';
 import { randomSecret } from '@/network/kerberos/crypto';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
-import { locateDomainController } from './windows/domain/DcLocator';
 import { pullReplication, notifySyncNow } from './windows/server/ad/replication/ReplicationSession';
 import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
+import { replicationPartners } from './windows/server/ad/replication/ReplicationTopology';
 import { createForest, joinForestAsChildDomain, getForestForDomain, getSchemaValidatorForDomain, type Forest } from './windows/server/ad/forest/Forest';
 import { getExchangeOrganization, getOrCreateExchangeOrganization, type ExchangeServerRecord } from './windows/server/exchange/ExchangeOrganization';
 import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMailItem } from './windows/server/exchange/MailboxStore';
@@ -113,6 +114,7 @@ export class WindowsServer extends WindowsPC {
   private dhcpServerRoleInstance: WindowsDhcpServerRole | null = null;
   private npsRoleInstance: WindowsNpsRole | null = null;
   private iisRoleInstance: WindowsIisRole | null = null;
+  private snmpServiceInstance: WindowsSnmpService | null = null;
   private adcsRoleInstance: WindowsAdcsRole | null = null;
   private dfsNamespaceRoleInstance: DfsNamespaceRegistry | null = null;
   private dfsrRoleInstance: WindowsDfsrRole | null = null;
@@ -158,6 +160,11 @@ export class WindowsServer extends WindowsPC {
       owner: { image: 'System' },
       active: () => this.roleManager.isInstalled('Web-Server') && services.isStarted('W3SVC'),
       endpoint: { open: (identity) => this.getIisRole()?.start(identity), close: () => this.iisRoleInstance?.stop() },
+    });
+    this.declareEndpoint({
+      owner: { service: 'SNMP' },
+      active: () => this.roleManager.isInstalled('SNMP-Service') && services.isStarted('SNMP'),
+      endpoint: { open: (identity) => this.getSnmpService()?.start(identity), close: () => this.snmpServiceInstance?.stop() },
     });
     this.declareEndpoint({
       owner: { image: 'System' },
@@ -353,9 +360,39 @@ export class WindowsServer extends WindowsPC {
     }
     if (!this.iisRoleInstance) {
       this.iisRoleInstance = new WindowsIisRole(this, this.getFileSystem(), this.getCertStore());
+      this.iisRoleInstance.verifyCredentials = (user, password) => this.resolveLocalOrDomainCredentials(user, password, 3, false).ok;
       this.reconcileListeners();
     }
     return this.iisRoleInstance;
+  }
+
+  getSnmpService(): WindowsSnmpService | null {
+    if (!this.roleManager.isInstalled('SNMP-Service')) {
+      if (this.snmpServiceInstance) { this.snmpServiceInstance.stop(); this.snmpServiceInstance = null; }
+      return null;
+    }
+    if (!this.snmpServiceInstance) {
+      this.snmpServiceInstance = new WindowsSnmpService({
+        registry: () => this.registry,
+        host: () => windowsSnmpHost({
+          id: this.id,
+          name: this.name,
+          getHostname: () => this.getHostname(),
+          getPort: (name) => this.getPort(name),
+          getPorts: () => Array.from(this.getPorts().values()),
+          sendFrame: (portName, frame) => { this.sendFrame(portName, frame); },
+          sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+          ipCounters: () => ({ inReceives: this.getProtocolCounters().ipInReceives, outRequests: this.getProtocolCounters().ipOutRequests }),
+        }, () => Number(this.registry.getItemPropertyValues('HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion')?.CurrentBuildNumber ?? 0)),
+        bus: () => this.getBus(),
+        scheduler: () => this.getScheduler(),
+        resolveHost: () => null,
+        udpBind: (port, listener, processName, owner) => this.udpBind(port, listener, processName, owner),
+        udpClose: (port) => this.udpClose(port),
+      });
+      this.reconcileListeners();
+    }
+    return this.snmpServiceInstance;
   }
 
   /**
@@ -1517,7 +1554,7 @@ export class WindowsServer extends WindowsPC {
       return { ok: false, message: 'Install-ADDSDomainController : This computer is already configured as a domain controller.' };
     }
 
-    const located = sourceDcAddress || locateDomainController(this, domainName)?.address.toString();
+    const located = sourceDcAddress || this.locateDomainControllerFor(domainName).located?.address.toString();
     if (!located) {
       return { ok: false, message: 'Install-ADDSDomainController : The specified domain either does not exist or could not be contacted.' };
     }
@@ -1539,15 +1576,8 @@ export class WindowsServer extends WindowsPC {
     };
     const store = this.newReplicaStore(promotion);
     const sync = pullReplication(this.getTcpStack(), sourceDcAddress, store);
-    /**
-     * The initial sync (PRD-Windows-Server-Advanced.md §5 P12) has no
-     * site topology yet to classify intra-/inter-site (this DC isn't
-     * promoted until just below) — recorded as `intra-site`, matching
-     * real DCPromo's own initial-sync step, which always targets a
-     * source DC the installer explicitly chose as reachable.
-     */
-    this.recordReplicationCycle(sourceDcAddress, sync, store, 'intra-site');
     if (!sync.ok) {
+      this.recordReplicationCycle(sourceDcAddress, sync, store, 'intra-site');
       return { ok: false, message: `Install-ADDSDomainController : Initial synchronization with ${sourceDcAddress} failed: ${sync.error}` };
     }
     const promote = store.promoteDomainController(this.getHostname(), safeModeAdminPassword);
@@ -1555,6 +1585,7 @@ export class WindowsServer extends WindowsPC {
       return { ok: false, message: `Install-ADDSDomainController : ${promote.message}` };
     }
     const completed = this.completeReplicaPromotion(store, promotion);
+    this.recordReplicationCycle(sourceDcAddress, sync, store, this.siteRelationTo(store, sourceDcAddress));
     /**
      * Real DCPromo urgently replicates the new DC's own computer object
      * back out (a critical-object push, distinct from the initial sync
@@ -1661,18 +1692,9 @@ export class WindowsServer extends WindowsPC {
     const hostname = this.getHostname();
     const iface = this.getInterfaces().find(p => p.getIPAddress() !== null);
     const ownIp = iface?.getIPAddress() ?? null;
-    if (ownIp) {
-      dns.addARecord(domainName, hostname, ownIp.toString());
-      dns.addARecord(domainName, '@', ownIp.toString());
-    }
     const dcTarget = `${hostname}.${domainName}`;
-    dns.addSrvRecord(domainName, '_ldap._tcp.dc._msdcs', { priority: 0, weight: 100, port: 389, target: dcTarget });
-    dns.addSrvRecord(domainName, '_kerberos._tcp.dc._msdcs', { priority: 0, weight: 100, port: 88, target: dcTarget });
-    const ownSite = this.getDirectoryStore()?.siteForDc(hostname);
-    if (ownSite) {
-      dns.addSrvRecord(domainName, `_ldap._tcp.${ownSite}._sites.dc._msdcs`, { priority: 0, weight: 100, port: 389, target: dcTarget });
-      dns.addSrvRecord(domainName, `_kerberos._tcp.${ownSite}._sites.dc._msdcs`, { priority: 0, weight: 100, port: 88, target: dcTarget });
-    }
+    this.registerDcLocatorRecords();
+    dns.onZoneChanged = (zoneName) => this.projectDomainZoneToDirectory(zoneName);
     const mask = iface?.getSubnetMask() ?? null;
     if (ownIp && mask) {
       const octets = ownIp.getOctets();
@@ -1685,6 +1707,76 @@ export class WindowsServer extends WindowsPC {
       }
     }
     dns.sealProvisionedRecords();
+  }
+
+  /**
+   * A DC's locator records (host A, apex A, `_ldap`/`_kerberos` SRV, per site) are written for EVERY domain controller the replicated directory
+   * knows, not only this one: in real AD the DS-integrated zone replicates with the directory, so each DC resolves and locates the others. The
+   * directory is the source of truth (computer object, `ipAddress`, `site`), the zone is its projection, and the call is idempotent.
+   */
+  protected registerDcLocatorRecords(): void {
+    const dns = this.getDnsServerRole();
+    const store = this.getDirectoryStore();
+    if (!dns || !store) return;
+    const domainName = store.dnsName;
+    if (!dns.getZone(domainName)) return;
+    const present = (name: string, type: string, match: (data: Record<string, string | number>) => boolean): boolean =>
+      (dns.getRecords(domainName, name, type) ?? []).some((record) => match(record.data));
+    const known = new Set<string>();
+    for (const computer of store.listComputerAddresses()) {
+      const host = computer.name.toLowerCase();
+      if (store.listDomainControllers().some((dc) => dc.name.toLowerCase() === host)) continue;
+      known.add(host);
+      this.hostsInDirectory.add(host);
+      if (!present(host, 'A', (data) => Object.values(data).includes(computer.ipAddress))) dns.applyDynamicARecord(domainName, `${host}.${domainName}`, computer.ipAddress);
+    }
+    for (const host of [...this.hostsInDirectory]) {
+      if (known.has(host)) continue;
+      this.hostsInDirectory.delete(host);
+      dns.removeDynamicRecord(domainName, `${host}.${domainName}`, 'A');
+    }
+    for (const dc of store.listDomainControllers()) {
+      const ip = store.ipForDc(dc.name);
+      if (ip === null) continue;
+      const host = dc.name.toLowerCase();
+      for (const name of [host, '@']) {
+        if (!present(name, 'A', (data) => Object.values(data).includes(ip))) dns.addARecord(domainName, name, ip);
+      }
+      const target = `${dc.name}.${domainName}`;
+      const site = store.siteForDc(dc.name);
+      const owners = ['_ldap._tcp.dc._msdcs', '_kerberos._tcp.dc._msdcs',
+        ...(site ? [`_ldap._tcp.${site}._sites.dc._msdcs`, `_kerberos._tcp.${site}._sites.dc._msdcs`] : [])];
+      for (const owner of owners) {
+        if (present(owner, 'SRV', (data) => String(data.target ?? '').toLowerCase() === target.toLowerCase())) continue;
+        dns.addSrvRecord(domainName, owner, { priority: 0, weight: 100, port: owner.startsWith('_ldap') ? 389 : 88, target });
+      }
+    }
+  }
+
+  private projectDomainZoneToDirectory(zoneName: string): void {
+    const dns = this.getDnsServerRole();
+    const store = this.getDirectoryStore();
+    if (!dns || !store || zoneName.replace(/\.$/, '').toLowerCase() !== store.dnsName.toLowerCase()) return;
+    const present = new Set<string>();
+    for (const record of dns.getRecords(store.dnsName, undefined, 'A') ?? []) {
+      const label = record.name.replace(/\.$/, '').toLowerCase().replace(`.${store.dnsName.toLowerCase()}`, '');
+      const address = Object.values(record.data).find((value) => typeof value === 'string' && /^\d+\.\d+\.\d+\.\d+$/.test(value));
+      if (label === store.dnsName.toLowerCase() || label === '@' || typeof address !== 'string') continue;
+      present.add(label);
+      if (store.setComputerAddress(label, address) || store.listComputerAddresses().some((c) => c.name.toLowerCase() === label)) this.hostsInDirectory.add(label);
+    }
+    for (const label of [...this.hostsInDirectory]) {
+      if (present.has(label)) continue;
+      store.clearComputerAddress(label);
+      this.hostsInDirectory.delete(label);
+    }
+  }
+
+  private readonly hostsInDirectory = new Set<string>();
+
+  protected override onDirectoryReplicated(fromPartner: string): void {
+    this.registerDcLocatorRecords();
+    this.changeNotifier?.changed(fromPartner);
   }
 
   /** Real DC promotion registers `NTDS`/`Netlogon`/`Kdc`/`ADWS` with the SCM (PRD §5 P6) — `dcdiag`/`nltest` read their state. */
@@ -1702,22 +1794,16 @@ export class WindowsServer extends WindowsPC {
   }
 
   private replicationPeers(store: DirectoryStore): ReplicationPeer[] {
-    const ownName = this.getHostname().toLowerCase();
-    const ownSite = store.siteForDc(this.getHostname());
-    const links = store.listSiteLinks();
-    const peers: ReplicationPeer[] = [];
-    for (const dc of store.listDomainControllers()) {
-      if (dc.name.toLowerCase() === ownName) continue;
+    const controllers = store.listDomainControllers().flatMap((dc) => {
       const address = store.ipForDc(dc.name);
-      if (address === null) continue;
-      const peerSite = store.siteForDc(dc.name);
-      const sameSite = ownSite === peerSite;
-      const shared = links.filter((link) => ownSite !== null && peerSite !== null
-        && link.sitesIncluded.includes(ownSite) && link.sitesIncluded.includes(peerSite));
-      const minutes = shared.length === 0 ? 180 : Math.min(...shared.map((link) => link.replicationFrequencyInMinutes));
-      peers.push({ address, sameSite, intervalMs: minutes * 60_000 });
-    }
-    return peers;
+      return address === null ? [] : [{ name: dc.name, address, site: store.siteForDc(dc.name) }];
+    });
+    const own = controllers.find((dc) => dc.name.toLowerCase() === this.getHostname().toLowerCase());
+    if (!own) return [];
+    const links = store.listSiteLinks().map((link) => ({ sites: link.sitesIncluded, minutes: link.replicationFrequencyInMinutes }));
+    return replicationPartners(own, controllers, links).map((partner) => ({
+      address: partner.dc.address, sameSite: partner.sameSite, intervalMs: partner.minutes * 60_000,
+    }));
   }
 
   private registerDcServices(): void {

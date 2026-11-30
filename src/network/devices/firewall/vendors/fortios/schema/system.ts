@@ -209,10 +209,7 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
     count('tcp-timewait-timer', 'Length of the TCP TIME-WAIT state in seconds.', 1, 300, 1),
     count('tcp-rst-timer', 'Length of the TCP CLOSE state in seconds.', 5, 300, 5),
     count('udp-idle-timer', 'UDP connection session timeout.', 1, 86400, 180),
-    {
-      ...enable('auto-asic-offload', 'Enable/disable ASIC offloading.'),
-      unimplemented: 'this simulator has no hardware acceleration model.',
-    },
+    enable('auto-asic-offload', 'Enable/disable ASIC offloading.'),
   ],
   onCommit(object, context) {
     const number = (name: string, fallback: number) =>

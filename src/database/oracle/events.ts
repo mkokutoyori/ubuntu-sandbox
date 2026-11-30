@@ -441,6 +441,8 @@ export interface OracleAuditRecordedPayload extends OracleDeviceRef {
   osUsername: string;
   userhost: string;
   terminal: string;
+  audited: boolean;
+  sysOperation: boolean;
 }
 
 // ── Security & forensic events ────────────────────────────────────────

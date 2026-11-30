@@ -193,14 +193,16 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('309. Création d\'un partage SMB sur Windows Server et inventaire depuis Linux via smbclient', async () => {
       const { linuxPc, winDc } = await creerLaboHybride();
       await pwsh(winDc)('New-Item -Path C:\\Partage -ItemType Directory -Force; New-SmbShare -Name "Donnees" -Path "C:\\Partage" -FullAccess "Everyone"');
-      const shares = await linuxPc.executeCommand('smbclient -L //10.10.10.10 -N');
+      await pwsh(winDc)('net user Administrator P@ssw0rd!');
+      const shares = await linuxPc.executeCommand('smbclient -L //10.10.10.10 -U "Administrator%P@ssw0rd!"');
       expect(shares).toContain('Donnees');
     });
 
     it('310. Dépôt de fichier depuis Linux PC vers Windows Server : intégrité vérifiée sous PowerShell', async () => {
       const { linuxPc, winDc } = await creerLaboHybride();
       await pwsh(winDc)('New-Item -Path C:\\Partage -ItemType Directory -Force; New-SmbShare -Name "Donnees" -Path "C:\\Partage" -FullAccess "Everyone"');
-      await linuxPc.executeCommand('echo "PAYLOAD_DEPUIS_LINUX" > test.txt && smbclient //10.10.10.10/Donnees -N -c "put test.txt"');
+      await pwsh(winDc)('net user Administrator P@ssw0rd!');
+      await linuxPc.executeCommand('echo "PAYLOAD_DEPUIS_LINUX" > test.txt && smbclient //10.10.10.10/Donnees -U "Administrator%P@ssw0rd!" -c "put test.txt"');
       const contenu = await pwsh(winDc)('Get-Content C:\\Partage\\test.txt');
       expect(contenu).toBe('PAYLOAD_DEPUIS_LINUX');
     });
@@ -234,7 +236,8 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('314. Débit soutenu : transfert d\'un fichier de 50 Mo à travers les switches Cisco sans perte de trames', async () => {
       const { linuxPc, winDc } = await creerLaboHybride();
       await pwsh(winDc)('New-Item -Path C:\\Partage -ItemType Directory -Force; New-SmbShare -Name "Donnees" -Path "C:\\Partage" -FullAccess "Everyone"');
-      await linuxPc.executeCommand('dd if=/dev/zero of=50mb.bin bs=1M count=50 && smbclient //10.10.10.10/Donnees -N -c "put 50mb.bin"');
+      await pwsh(winDc)('net user Administrator P@ssw0rd!');
+      await linuxPc.executeCommand('dd if=/dev/zero of=50mb.bin bs=1M count=50 && smbclient //10.10.10.10/Donnees -U "Administrator%P@ssw0rd!" -c "put 50mb.bin"');
       const size = await pwsh(winDc)('(Get-Item C:\\Partage\\50mb.bin).Length');
       expect(size).toBe('52428800');
     });
@@ -329,8 +332,9 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('325. Nginx en Reverse Proxy Linux qui relaie les requêtes entrantes vers l\'IIS Windows en DMZ', async () => {
       const { linuxPc, linuxSrv, winDc } = await creerLaboHybride();
       await pwsh(winDc)('Install-WindowsFeature -Name Web-Server');
-      await taper(linuxSrv as unknown as Cli, ['systemctl start nginx-proxy-to-iis']);
-      const proxyRes = await linuxPc.executeCommand('curl -s http://10.10.10.20/iis');
+      await linuxSrv.executeCommand("printf 'server {\\n  listen 80 default_server;\\n  location /iis/ { proxy_pass http://10.10.10.10/; }\\n}\\n' > /etc/nginx/sites-enabled/default");
+      await taper(linuxSrv as unknown as Cli, ['systemctl start nginx']);
+      const proxyRes = await linuxPc.executeCommand('curl -s http://10.10.10.20/iis/');
       expect(proxyRes).toMatch(/iisstart|IIS/i);
     });
 
@@ -343,6 +347,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
 
     it('327. Recyclage d\'Application Pool IIS : le client gère la reconnexion TCP sans blocage réseau', async () => {
       const { winPc, winDc } = await creerLaboHybride();
+      await pwsh(winDc)('Install-WindowsFeature -Name Web-Server');
       await pwsh(winDc)('Restart-WebAppPool "DefaultAppPool"');
       const res = await pwsh(winPc)('(Invoke-WebRequest -Uri "http://10.10.10.10/").StatusCode');
       expect(res).toBe('200');
@@ -350,7 +355,12 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
 
     it('328. Authentification Basic sur IIS : transmission intègre des identifiants Base64 depuis Linux curl', async () => {
       const { linuxPc, winDc } = await creerLaboHybride();
-      await pwsh(winDc)('Install-WindowsFeature -Name Web-Basic-Auth');
+      await pwsh(winDc)('Install-WindowsFeature -Name Web-Server,Web-Basic-Auth');
+      await pwsh(winDc)('net user Administrator P@ssw0rd!');
+      await pwsh(winDc)('New-Item -ItemType Directory -Path C:\\inetpub\\wwwroot\\secure -Force');
+      await pwsh(winDc)('Set-Content -Path C:\\inetpub\\wwwroot\\secure\\iisstart.htm -Value "secret"');
+      await pwsh(winDc)('Set-WebConfigurationProperty -Filter system.webServer/security/authentication/anonymousAuthentication -PSPath "IIS:\\Sites\\Default Web Site" -Location secure -Name enabled -Value $false');
+      await pwsh(winDc)('Set-WebConfigurationProperty -Filter system.webServer/security/authentication/basicAuthentication -PSPath "IIS:\\Sites\\Default Web Site" -Location secure -Name enabled -Value $true');
       const unauth = await linuxPc.executeCommand('curl -s -o /dev/null -w "%{http_code}" http://10.10.10.10/secure/');
       expect(unauth.trim()).toBe('401');
       const auth = await linuxPc.executeCommand('curl -u "Administrator:P@ssw0rd!" -s -o /dev/null -w "%{http_code}" http://10.10.10.10/secure/');
@@ -379,6 +389,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('331. Exécution d\'une requête SQL*Plus depuis Windows Server vers la DB Oracle Linux distante', async () => {
       const { winDc, linuxSrv } = await creerLaboHybride();
       await taper(linuxSrv as unknown as Cli, ['systemctl start oracle-ohasd']);
+      winDc.installOracleInstantClient();
       const query = 'cmd.exe /c "echo SELECT 777 FROM DUAL; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"';
       const sql = await pwsh(winDc)(query);
       expect(sql).toContain('777');
@@ -387,12 +398,14 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('332. Maintien du Pool de Connexions applicatif entre le Web IIS et la Base Oracle Linux', async () => {
       const { winDc, linuxSrv } = await creerLaboHybride();
       await taper(linuxSrv as unknown as Cli, ['systemctl start oracle-ohasd']);
+      winDc.installOracleInstantClient();
       const poolCheck = await pwsh(winDc)('tnsping 10.10.10.20:1521/ORCL');
       expect(poolCheck).toMatch(/OK/);
     });
 
     it('333. Ségrégation de flux : la passerelle coupe Oracle 1521 sans couper le trafic Web IIS', async () => {
-      const { winPc, fw, linuxSrv } = await creerLaboHybride();
+      const { winPc, fw, winDc, linuxSrv } = await creerLaboHybride();
+      await pwsh(winDc)('Install-WindowsFeature -Name Web-Server');
       await taper(linuxSrv as unknown as Cli, ['systemctl start oracle-ohasd']);
       await taper(fw, [
         'config firewall policy', 'edit 1',
@@ -407,6 +420,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('334. Transaction Commit Windows -> Oracle Linux : persistance de données vérifiée côté Linux', async () => {
       const { winDc, linuxSrv } = await creerLaboHybride();
       await taper(linuxSrv as unknown as Cli, ['systemctl start oracle-ohasd']);
+      winDc.installOracleInstantClient();
       const insert = 'cmd.exe /c "echo INSERT INTO aud (val) VALUES (42); COMMIT; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"';
       await pwsh(winDc)(insert);
       const verify = await linuxSrv.executeCommand('echo "SELECT val FROM aud;" | sqlplus -S system/oracle@localhost:1521/ORCL');
@@ -416,6 +430,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('335. Détection de coupure Oracle Listener et remontée d\'erreur ORA dans l\'Event Viewer Windows', async () => {
       const { winDc, linuxSrv } = await creerLaboHybride();
       await taper(linuxSrv as unknown as Cli, ['systemctl stop oracle-ohasd']);
+      winDc.installOracleInstantClient();
       const res = await pwsh(winDc)('cmd.exe /c "echo EXIT; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"');
       expect(res).toMatch(/ORA-12541|TNS:no listener/i);
     });
@@ -537,6 +552,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
     it('348. SNMP Windows Server : Linux Server interroge l\'OID sysName via snmpget (UDP 161)', async () => {
       const { linuxSrv, winDc } = await creerLaboHybride();
       await pwsh(winDc)('Install-WindowsFeature -Name SNMP-Service');
+      await cmd(winDc, 'reg add "HKLM\\SYSTEM\\CurrentControlSet\\Services\\SNMP\\Parameters\\ValidCommunities" /v public /t REG_DWORD /d 4 /f');
       const snmp = await linuxSrv.executeCommand('snmpget -v2c -c public 10.10.10.10 1.3.6.1.2.1.1.5.0');
       expect(snmp).toMatch(/DC01/i);
     });
@@ -581,6 +597,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
       expect(apiRes).toMatch(/Welcome to nginx|nginx/i);
 
       // 6. Requête transactionnelle Oracle DB émise depuis Windows Server
+      winDc.installOracleInstantClient();
       const dbQuery = 'cmd.exe /c "echo SELECT \'HYBRID_CHAIN_2026_OK\' FROM DUAL; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"';
       const dbRes = await pwsh(winDc)(dbQuery);
       expect(dbRes).toContain('HYBRID_CHAIN_2026_OK');
