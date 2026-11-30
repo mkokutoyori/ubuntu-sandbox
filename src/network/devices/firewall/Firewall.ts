@@ -99,7 +99,7 @@ import { PipelineCache } from './pipeline/PipelineCache';
 import { makePacketContext, type PacketContext } from './pipeline/PacketContext';
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
-import { createCoreStages, type FirewallServices } from './pipeline/stages/coreStages';
+import { createCoreStages, type FirewallServices, firstBlocking } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
   UnknownSimulationInterfaceError,
@@ -156,6 +156,8 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
 import type { IpsecTunnelTable, Phase1Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
+import { relayToRecipient } from '../../smtp/relay';
+import type { OcspPolicyStore } from './vpn/OcspPolicy';
 import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
 import type { FirewallRouting } from './routing/FirewallRouting';
 import { buildL3Services, type L3Services } from './l3/L3ServiceWiring';
@@ -716,6 +718,7 @@ export class Firewall extends Equipment {
       certificates: () => this.getCertificateStore(),
       vdomOfClient: (address) => this.vdomOfClient(address),
       remoteAuthenticate: (vdom, s1, u, p) => this.remoteAuthenticate(vdom, s1, u, p),
+      deliverSecondFactorCode: (vdom, recipient, code) => this.deliverSecondFactorCode(vdom, recipient, code),
       serial: () => this.serialNumber(),
       cpuStates: () => this.getSystemLoad().cpuStates(),
       memoryPercent: () => {
@@ -733,7 +736,7 @@ export class Firewall extends Equipment {
       authenticated: (iface, address) =>
         this.vdoms.contextOfInterface(iface).identities.lookup(address) !== undefined,
       authRequiredByPolicy: () => this.vdoms.names().some((vdom) => this.getVdom(vdom).policy.ordered()
-        .some(r => (r.authUsers?.length ?? 0) > 0 || (r.authGroups?.length ?? 0) > 0)),
+        .some(r => (r.authUsers?.length ?? 0) > 0 || (r.authGroups?.length ?? 0) > 0 || r.disclaimer === true)),
       portalUsesHttps: () => this.authPortalSecureHttp,
       managementPorts: () => this.management.managementPorts(),
       createManagementCli: (user, origin) => this.createManagementCli(user, origin),
@@ -1702,11 +1705,14 @@ export class Firewall extends Equipment {
     programIpsecEngine(this.ipsec, vdom.tunnels, vdom.certificates, this.services.now, {
       groupMembers: (name) => vdom.users.getGroup(name)?.members ?? [],
       pkiPeers: vdom.pkiPeers,
+      ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
     });
     this.ipsec.setConfigMethod((peer, request) => this.answerConfigMethod(peer, request));
   }
 
   getPkiPeers(v?: string): PkiPeerStore { return this.getVdom(v).pkiPeers; }
+
+  getOcspPolicy(v?: string): OcspPolicyStore { return this.getVdom(v).ocsp; }
 
   getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
 
@@ -1908,6 +1914,24 @@ export class Firewall extends Equipment {
     iface: string, packet: IPv4Packet, nextHop: IPAddress,
   ): void {
     this.forward(iface, packet, nextHop.toString());
+  }
+
+  private emailServer: { readonly server: string; readonly replyTo: string } = { server: '', replyTo: '' };
+
+  applyEmailServer(settings: { readonly server: string; readonly replyTo: string }): void { this.emailServer = settings; }
+  getEmailServer(): { readonly server: string; readonly replyTo: string } { return this.emailServer; }
+
+  private async deliverSecondFactorCode(_vdom: string, recipient: string, code: string): Promise<boolean> {
+    const server = this.emailServer.server;
+    if (server === '') return false;
+    const local = this.localAddressToward(server);
+    if (local === undefined) return false;
+    const sender = this.emailServer.replyTo || `${this.getHostname()}@localhost`;
+    const message = `From: ${sender}\r\nTo: ${recipient}\r\nSubject: Authentication code\r\n\r\nYour authentication code is ${code}\r\n`;
+    const attempt = await relayToRecipient(
+      this.tcp, local, { resolveMx: async () => [], resolveAddress: async () => server },
+      this.getHostname(), sender, recipient, message, this.getBus());
+    return attempt.outcome === 'delivered';
   }
 
   private remoteAuthenticate(
@@ -2676,6 +2700,13 @@ export class Firewall extends Equipment {
     agent.setLearning(device.learn);
     agent.bindVni(name, device.vni, this.interfaces.get(device.interface)?.ip ?? '');
     for (const ip of device.remoteIps) agent.addRemoteVtep(device.vni, ip);
+  }
+
+  vxlanDeviceNames(): readonly string[] { return [...this.vxlanDevices.keys()]; }
+
+  vxlanDeviceView(name: string): { vni: number; underlay: string; remoteIps: readonly string[]; port: number; localIp: string } | undefined {
+    const device = this.vxlanDevices.get(name);
+    return device === undefined ? undefined : { ...device, localIp: this.interfaces.get(device.underlay)?.ip ?? '' };
   }
 
   removeVxlan(name: string): void {
@@ -3616,6 +3647,18 @@ export class Firewall extends Equipment {
     });
   }
 
+  private scanDecrypted(
+    rule: SecurityRule, direction: 'request' | 'response', payload: string, context: PacketContext,
+  ): UtmVerdict | undefined {
+    const profiles = this.getUtmProfiles();
+    const flow = Object.freeze({ protocol: 'http' as const, sourcePort: 0, destinationPort: 80, payload });
+    const verdict = firstBlocking(flow, rule, profiles, undefined, 'tcp', direction === 'request');
+    if (verdict === undefined) return undefined;
+    context.utmVerdict = verdict;
+    this.services.onUtmVerdict?.(verdict, context);
+    return verdict;
+  }
+
   private interceptForDeepInspection(
     portName: string, packet: IPv4Packet, context: PacketContext,
   ): boolean {
@@ -3632,6 +3675,8 @@ export class Firewall extends Equipment {
       untrustedCaName: profile.untrustedCaName ?? 'Fortinet_CA_Untrusted',
       serverCertMode: profile.serverCertMode ?? 're-sign',
       untrustedCert: profile.untrustedCert ?? 'allow',
+      clientCertificate: profile.clientCertificate ?? 'bypass',
+      ...(rule?.utmEnabled === true ? { inspect: (direction: 'request' | 'response', payload: string) => this.scanDecrypted(rule, direction, payload, context) } : {}),
       minSslVersion: rule?.inspectionMode === 'proxy' ? profile.minSslVersion : undefined,
       exemptions: (profile.exemptions ?? []).map(entry => ({
         type: entry.type,

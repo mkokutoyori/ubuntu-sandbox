@@ -1,0 +1,718 @@
+{
+ "reference": "Oracle Database Free 23.26.4 (container-registry.oracle.com/database/free), pluggable database FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zz2 IDENTIFIED BY \"Zz2_pass_123\""
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION, CREATE TABLE, UNLIMITED TABLESPACE TO zz2"
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "CREATE TABLE zz2.emp (id NUMBER, name VARCHAR2(20), sal NUMBER)"
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "INSERT INTO zz2.emp VALUES (1, 'a', 10)"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "AUDIT SELECT TABLE BY zz2"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "AUDIT CREATE TABLE"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "AUDIT INSERT ON zz2.emp BY ACCESS"
+  },
+  {
+   "id": 8,
+   "kind": "ddl",
+   "sql": "AUDIT UPDATE ON zz2.emp WHENEVER NOT SUCCESSFUL"
+  },
+  {
+   "id": 9,
+   "kind": "ddl",
+   "sql": "NOAUDIT SELECT TABLE BY zz2"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "AUDIT DROP ANY TABLE BY zz2 BY SESSION"
+  },
+  {
+   "id": 11,
+   "kind": "ddl",
+   "sql": "AUDIT NOSUCHOPTION"
+  },
+  {
+   "id": 12,
+   "kind": "ddl",
+   "sql": "AUDIT SELECT ON zz2.nosuch"
+  },
+  {
+   "id": 13,
+   "kind": "query",
+   "sql": "SELECT user_name, audit_option, success, failure FROM dba_stmt_audit_opts WHERE user_name IS NULL AND audit_option IN ('CREATE TABLE') OR user_name = 'ZZ2' ORDER BY audit_option"
+  },
+  {
+   "id": 14,
+   "kind": "query",
+   "sql": "SELECT owner, object_name, object_type, ins, upd, sel FROM dba_obj_audit_opts WHERE owner = 'ZZ2'"
+  },
+  {
+   "id": 15,
+   "kind": "query",
+   "sql": "SELECT user_name, privilege, success, failure FROM dba_priv_audit_opts WHERE user_name = 'ZZ2'"
+  },
+  {
+   "id": 16,
+   "kind": "ddl",
+   "sql": "CREATE AUDIT POLICY zzpol ACTIONS SELECT ON zz2.emp, UPDATE ON zz2.emp"
+  },
+  {
+   "id": 17,
+   "kind": "ddl",
+   "sql": "CREATE AUDIT POLICY zzpol ACTIONS DELETE ON zz2.emp"
+  },
+  {
+   "id": 18,
+   "kind": "ddl",
+   "sql": "AUDIT POLICY zzpol BY zz2"
+  },
+  {
+   "id": 19,
+   "kind": "ddl",
+   "sql": "AUDIT POLICY zzpol BY nosuchuser"
+  },
+  {
+   "id": 20,
+   "kind": "ddl",
+   "sql": "AUDIT POLICY nopolicy"
+  },
+  {
+   "id": 21,
+   "kind": "query",
+   "sql": "SELECT policy_name, audit_option, audit_option_type, object_schema, object_name, object_type, audit_only_toplevel, oracle_supplied FROM audit_unified_policies WHERE policy_name = 'ZZPOL' ORDER BY audit_option"
+  },
+  {
+   "id": 22,
+   "kind": "query",
+   "sql": "SELECT policy_name, enabled_option, entity_name, entity_type, success, failure FROM audit_unified_enabled_policies WHERE policy_name = 'ZZPOL'"
+  },
+  {
+   "id": 23,
+   "kind": "query",
+   "sql": "SELECT policy_name FROM audit_unified_policies WHERE oracle_supplied = 'YES' GROUP BY policy_name ORDER BY policy_name"
+  },
+  {
+   "id": 24,
+   "kind": "query",
+   "sql": "SELECT policy_name, entity_name FROM audit_unified_enabled_policies WHERE policy_name LIKE 'ORA\\_%' ESCAPE '\\' ORDER BY 1"
+  },
+  {
+   "id": 25,
+   "kind": "ddl",
+   "sql": "NOAUDIT POLICY zzpol BY zz2"
+  },
+  {
+   "id": 26,
+   "kind": "ddl",
+   "sql": "DROP AUDIT POLICY zzpol"
+  },
+  {
+   "id": 27,
+   "kind": "ddl",
+   "sql": "DROP AUDIT POLICY zzpol"
+  },
+  {
+   "id": 28,
+   "kind": "ddl",
+   "sql": "EXEC DBMS_FGA.ADD_POLICY(object_schema=>'ZZ2', object_name=>'EMP', policy_name=>'ZZFGA', audit_condition=>'SAL > 5', audit_column=>'SAL')"
+  },
+  {
+   "id": 29,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_FGA.ADD_POLICY(object_schema=>'ZZ2', object_name=>'EMP', policy_name=>'ZZFGA', audit_condition=>'SAL > 5', audit_column=>'SAL'); END;"
+  },
+  {
+   "id": 30,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_FGA.ADD_POLICY(object_schema=>'ZZ2', object_name=>'EMP', policy_name=>'ZZFGA', audit_condition=>'SAL > 5', audit_column=>'SAL'); END;"
+  },
+  {
+   "id": 31,
+   "kind": "query",
+   "sql": "SELECT object_schema, object_name, policy_name, policy_text, policy_column, enabled, sel, ins, upd, del, audit_trail, policy_column_options FROM dba_audit_policies WHERE policy_name = 'ZZFGA'"
+  },
+  {
+   "id": 32,
+   "kind": "query",
+   "sql": "SELECT policy_name, policy_column FROM dba_audit_policy_columns WHERE policy_name = 'ZZFGA'"
+  },
+  {
+   "id": 33,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_FGA.DISABLE_POLICY('ZZ2','EMP','ZZFGA'); END;"
+  },
+  {
+   "id": 34,
+   "kind": "query",
+   "sql": "SELECT policy_name, enabled FROM dba_audit_policies WHERE policy_name = 'ZZFGA'"
+  },
+  {
+   "id": 35,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_FGA.DROP_POLICY('ZZ2','EMP','ZZFGA'); END;"
+  },
+  {
+   "id": 36,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_FGA.DROP_POLICY('ZZ2','EMP','ZZFGA'); END;"
+  },
+  {
+   "id": 37,
+   "kind": "query",
+   "sql": "SELECT parameter_name, parameter_value, audit_trail FROM dba_audit_mgmt_config_params WHERE parameter_name IN ('AUDIT FILE MAX SIZE','AUDIT FILE MAX AGE','DB AUDIT TABLESPACE','DB AUDIT CLEAN BATCH SIZE') ORDER BY 1"
+  },
+  {
+   "id": 38,
+   "kind": "query",
+   "sql": "SELECT value FROM v$option WHERE parameter = 'Unified Auditing'"
+  },
+  {
+   "id": 39,
+   "kind": "query",
+   "sql": "SELECT name, value FROM v$parameter WHERE name IN ('audit_trail','audit_sys_operations','audit_file_dest','audit_syslog_level','sec_case_sensitive_logon','sec_max_failed_login_attempts','sec_protocol_error_further_action','sec_return_server_release_banner','remote_login_passwordfile','os_authent_prefix','o7_dictionary_accessibility','resource_limit') ORDER BY name"
+  },
+  {
+   "id": 40,
+   "kind": "ddl",
+   "sql": "DROP USER zz2 CASCADE"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": null,
+   "message": "Table created.",
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": null,
+   "message": "1 row created.",
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": "ORA-46401: No new traditional AUDIT configuration is allowed. Traditional auditing is desupported, and you should use unified auditing in its place.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": "ORA-46401: No new traditional AUDIT configuration is allowed. Traditional auditing is desupported, and you should use unified auditing in its place.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": "ORA-46401: No new traditional AUDIT configuration is allowed. Traditional auditing is desupported, and you should use unified auditing in its place.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": "ORA-46401: No new traditional AUDIT configuration is allowed. Traditional auditing is desupported, and you should use unified auditing in its place.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": null,
+   "message": "Noaudit succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "10": {
+   "error": "ORA-46401: No new traditional AUDIT configuration is allowed. Traditional auditing is desupported, and you should use unified auditing in its place.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": "ORA-46401: No new traditional AUDIT configuration is allowed. Traditional auditing is desupported, and you should use unified auditing in its place.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "12": {
+   "error": "ORA-46401: No new traditional AUDIT configuration is allowed. Traditional auditing is desupported, and you should use unified auditing in its place.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "14": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "15": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "16": {
+   "error": null,
+   "message": "Audit policy created.",
+   "header": null,
+   "rows": []
+  },
+  "17": {
+   "error": "ORA-46358: Audit policy ZZPOL already exists.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "18": {
+   "error": null,
+   "message": "Audit succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "19": {
+   "error": "ORA-01435: user does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "20": {
+   "error": "ORA-46357: Unified Audit policy NOPOLICY was not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "21": {
+   "error": null,
+   "message": null,
+   "header": [
+    "POLICY_NAME",
+    "AUDIT_OPTION",
+    "AUDIT_OPTION_TYPE",
+    "OBJECT_SCHEMA",
+    "OBJECT_NAME",
+    "OBJECT_TYPE",
+    "AUDIT_ONLY_TOPLEVEL",
+    "ORACLE_SUPPLIED"
+   ],
+   "rows": [
+    [
+     "ZZPOL",
+     "SELECT",
+     "OBJECT ACTION",
+     "ZZ2",
+     "EMP",
+     "TABLE",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZPOL",
+     "UPDATE",
+     "OBJECT ACTION",
+     "ZZ2",
+     "EMP",
+     "TABLE",
+     "NO",
+     "NO"
+    ]
+   ]
+  },
+  "22": {
+   "error": null,
+   "message": null,
+   "header": [
+    "POLICY_NAME",
+    "ENABLED_OPTION",
+    "ENTITY_NAME",
+    "ENTITY_TYPE",
+    "SUCCESS",
+    "FAILURE"
+   ],
+   "rows": [
+    [
+     "ZZPOL",
+     "BY USER",
+     "ZZ2",
+     "USER",
+     "YES",
+     "YES"
+    ]
+   ]
+  },
+  "23": {
+   "error": null,
+   "message": null,
+   "header": [
+    "POLICY_NAME"
+   ],
+   "rows": [
+    [
+     "ORA$DICTIONARY_SENS_COL_ACCESS"
+    ],
+    [
+     "ORA$DICTIONARY_SNET_RPC_ACCESS"
+    ],
+    [
+     "ORA_ACCOUNT_MGMT"
+    ],
+    [
+     "ORA_ALL_TOPLEVEL_ACTIONS"
+    ],
+    [
+     "ORA_CIS_RECOMMENDATIONS"
+    ],
+    [
+     "ORA_DATABASE_PARAMETER"
+    ],
+    [
+     "ORA_DV_DEFAULT_PROTECTION"
+    ],
+    [
+     "ORA_DV_SCHEMA_CHANGES"
+    ],
+    [
+     "ORA_LOGIN_LOGOUT"
+    ],
+    [
+     "ORA_LOGON_FAILURES"
+    ],
+    [
+     "ORA_LOGON_LOGOFF"
+    ],
+    [
+     "ORA_OLS_SCHEMA_CHANGES"
+    ],
+    [
+     "ORA_RAS_POLICY_MGMT"
+    ],
+    [
+     "ORA_RAS_SESSION_MGMT"
+    ],
+    [
+     "ORA_SECURECONFIG"
+    ],
+    [
+     "ORA_STIG_RECOMMENDATIONS"
+    ]
+   ]
+  },
+  "24": {
+   "error": null,
+   "message": null,
+   "header": [
+    "POLICY_NAME",
+    "ENTITY_NAME"
+   ],
+   "rows": [
+    [
+     "ORA_DV_DEFAULT_PROTECTION",
+     "ALL USERS"
+    ],
+    [
+     "ORA_DV_SCHEMA_CHANGES",
+     "ALL USERS"
+    ],
+    [
+     "ORA_LOGIN_LOGOUT",
+     "ALL USERS"
+    ],
+    [
+     "ORA_SECURECONFIG",
+     "ALL USERS"
+    ]
+   ]
+  },
+  "25": {
+   "error": null,
+   "message": "Noaudit succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "26": {
+   "error": null,
+   "message": "Audit Policy dropped.",
+   "header": null,
+   "rows": []
+  },
+  "27": {
+   "error": "ORA-46357: Unified Audit policy ZZPOL was not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "28": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "29": {
+   "error": "ORA-28101: A VPD or FGA policy already exists for the specified object.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "30": {
+   "error": "ORA-28101: A VPD or FGA policy already exists for the specified object.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "31": {
+   "error": null,
+   "message": null,
+   "header": [
+    "OBJECT_SCHEMA",
+    "OBJECT_NAME",
+    "POLICY_NAME",
+    "POLICY_TEXT",
+    "POLICY_COLUMN",
+    "ENABLED",
+    "SEL",
+    "INS",
+    "UPD",
+    "DEL",
+    "AUDIT_TRAIL",
+    "POLICY_COLUMN_OPTIONS"
+   ],
+   "rows": [
+    [
+     "ZZ2",
+     "EMP",
+     "ZZFGA",
+     "SAL > 5",
+     "SAL",
+     "YES",
+     "YES",
+     "NO",
+     "NO",
+     "NO",
+     "DB+EXTENDED",
+     "ANY_COLUMNS"
+    ]
+   ]
+  },
+  "32": {
+   "error": null,
+   "message": null,
+   "header": [
+    "POLICY_NAME",
+    "POLICY_COLUMN"
+   ],
+   "rows": [
+    [
+     "ZZFGA",
+     "SAL"
+    ]
+   ]
+  },
+  "33": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "34": {
+   "error": null,
+   "message": null,
+   "header": [
+    "POLICY_NAME",
+    "ENABLED"
+   ],
+   "rows": [
+    [
+     "ZZFGA",
+     "NO"
+    ]
+   ]
+  },
+  "35": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "36": {
+   "error": "ORA-28102: The OLS, VPD or FGA operation failed because the security policy does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "37": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PARAMETER_NAME",
+    "PARAMETER_VALUE",
+    "AUDIT_TRAIL"
+   ],
+   "rows": [
+    [
+     "AUDIT FILE MAX AGE",
+     "5",
+     "OS AUDIT TRAIL"
+    ],
+    [
+     "AUDIT FILE MAX AGE",
+     "5",
+     "XML AUDIT TRAIL"
+    ],
+    [
+     "AUDIT FILE MAX AGE",
+     "5",
+     "UNIFIED AUDIT TRAIL FILES"
+    ],
+    [
+     "AUDIT FILE MAX SIZE",
+     "10000",
+     "OS AUDIT TRAIL"
+    ],
+    [
+     "AUDIT FILE MAX SIZE",
+     "10000",
+     "XML AUDIT TRAIL"
+    ],
+    [
+     "AUDIT FILE MAX SIZE",
+     "10000",
+     "UNIFIED AUDIT TRAIL FILES"
+    ],
+    [
+     "DB AUDIT CLEAN BATCH SIZE",
+     "10000",
+     "FGA AUDIT TRAIL"
+    ],
+    [
+     "DB AUDIT CLEAN BATCH SIZE",
+     "10000",
+     "STANDARD AUDIT TRAIL"
+    ],
+    [
+     "DB AUDIT TABLESPACE",
+     "SYSAUX",
+     "UNIFIED AUDIT TRAIL"
+    ],
+    [
+     "DB AUDIT TABLESPACE",
+     "SYSAUX",
+     "FGA AUDIT TRAIL"
+    ],
+    [
+     "DB AUDIT TABLESPACE",
+     "SYSAUX",
+     "STANDARD AUDIT TRAIL"
+    ]
+   ]
+  },
+  "38": {
+   "error": null,
+   "message": null,
+   "header": [
+    "VALUE"
+   ],
+   "rows": [
+    [
+     "TRUE"
+    ]
+   ]
+  },
+  "39": {
+   "error": null,
+   "message": null,
+   "header": [
+    "NAME",
+    "VALUE"
+   ],
+   "rows": [
+    [
+     "audit_file_dest",
+     "/opt/oracle/admin/FREE/adump"
+    ],
+    [
+     "audit_sys_operations",
+     "FALSE"
+    ],
+    [
+     "audit_syslog_level",
+     ""
+    ],
+    [
+     "audit_trail",
+     "NONE"
+    ],
+    [
+     "os_authent_prefix",
+     "ops$"
+    ],
+    [
+     "remote_login_passwordfile",
+     "EXCLUSIVE"
+    ],
+    [
+     "resource_limit",
+     "TRUE"
+    ],
+    [
+     "sec_max_failed_login_attempts",
+     "3"
+    ],
+    [
+     "sec_protocol_error_further_action",
+     "(DROP,3)"
+    ],
+    [
+     "sec_return_server_release_banner",
+     "FALSE"
+    ]
+   ]
+  },
+  "40": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  }
+ }
+}

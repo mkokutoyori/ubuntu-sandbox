@@ -480,6 +480,8 @@ export class OracleParser extends BaseParser {
     return undefined;
   }
 
+  protected override foldUnquotedAlias(alias: string): string { return alias.toUpperCase(); }
+
   protected override parseOptionalAlias(): string | undefined {
     // Check for alias (optional AS keyword)
     if (this.checkKeyword('ON') || this.checkKeyword('USING') || this.checkKeyword('WHEN') ||

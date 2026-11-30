@@ -42,6 +42,23 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
 
 export const BOOT_LISTENER_PID = 2001;
 
+function formatListenerTimestampMs(d: Date): string {
+  return `${formatListenerTimestamp(d)}:${String(d.getUTCMilliseconds()).padStart(3, '0')}`;
+}
+
+export interface ListenerCommandLogEntry {
+  readonly timestamp: string;
+  readonly command: string;
+  readonly returnCode: number;
+  readonly clientHost: string | null;
+  readonly connectionId: string;
+  readonly error: string | null;
+}
+
+export type ListenerCommandName = 'status' | 'services' | 'reload' | 'stop' | 'log_status' | 'trc_level' | 'log_file' | 'log_directory';
+
+const CONNECT_DATA_COMMANDS: ReadonlySet<string> = new Set(['status', 'services', 'reload', 'stop']);
+
 function formatListenerTimestamp(d: Date): string {
   return `${pad2(d.getUTCDate())}-${MONTHS[d.getUTCMonth()]}-${d.getUTCFullYear()} `
     + `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}`;
@@ -58,6 +75,10 @@ export class ListenerControl {
   private _noBanner = false;
   private _logSink: ((line: string) => void) | null = null;
   private _pid = BOOT_LISTENER_PID;
+  private _commandLog: ListenerCommandLogEntry[] = [];
+  private _logStatus = true;
+  private _traceLevel = 'off';
+  private _commandCounter = 0;
 
   constructor(private readonly env: {
     sid: () => string;
@@ -129,6 +150,60 @@ export class ListenerControl {
       + `(ADDRESS=(PROTOCOL=tcp)(HOST=${sourceIp})) * `
       + `${result} * ${returnCode}`;
     this._logSink?.(line);
+  }
+
+  get logStatus(): boolean { return this._logStatus; }
+  get traceLevel(): string { return this._traceLevel; }
+
+  setTraceLevel(level: string, clientHost: string): void {
+    this.recordCommand('trc_level', 0, clientHost);
+    this._traceLevel = level;
+  }
+
+  setLogStatus(on: boolean, clientHost: string): void {
+    this.recordCommand('log_status', 0, clientHost);
+    this._logStatus = on;
+  }
+
+  recordCommand(command: ListenerCommandName, returnCode: number, clientHost: string, error: string | null = null): void {
+    if (!this._logStatus) return;
+    this._commandCounter += 1;
+    const entry: ListenerCommandLogEntry = {
+      timestamp: this.now().toISOString(), command, returnCode,
+      clientHost: CONNECT_DATA_COMMANDS.has(command) ? clientHost : null,
+      connectionId: this.connectionId(this._commandCounter), error,
+    };
+    this._commandLog.push(entry);
+    this._logSink?.(this.renderCommand(entry));
+  }
+
+  private connectionId(counter: number): string {
+    const bytes = Array.from({ length: 16 }, (_, i) => (counter * 131 + i * 17 + this.now().getTime()) & 0xff);
+    return btoa(String.fromCharCode(...bytes));
+  }
+
+  private versionCode(): number {
+    return parseInt(ORACLE_CONFIG.VERSION, 10) * 0x1000000;
+  }
+
+  private renderCommand(entry: ListenerCommandLogEntry): string {
+    const when = formatListenerTimestampMs(hostWallDate(this.clock(), Date.parse(entry.timestamp)));
+    const data = entry.clientHost === null ? '' : `(CONNECT_DATA=(CID=(PROGRAM=)(HOST=${entry.clientHost})(USER=oracle))`
+      + `(COMMAND=${entry.command})(ARGUMENTS=64)(SERVICE=LISTENER)(VERSION=${this.versionCode()})(CONNECTION_ID=${entry.connectionId})) * `;
+    const tail = entry.error === null ? '' : `\n${entry.error}`;
+    return `${when} * ${data}${entry.command} * ${entry.returnCode}${tail}`;
+  }
+
+  getCommandLog(): readonly ListenerCommandLogEntry[] { return [...this._commandLog]; }
+
+  renderLogLines(): string[] {
+    const connections = this._connectionLog.map((entry) => ({
+      at: Date.parse(entry.timestamp),
+      line: `${formatListenerTimestampMs(hostWallDate(this.clock(), Date.parse(entry.timestamp)))} * (CONNECT_DATA=(SERVICE_NAME=${entry.service})) * `
+        + `(ADDRESS=(PROTOCOL=tcp)(HOST=${entry.sourceIp})) * ${entry.result} * ${entry.returnCode}`,
+    }));
+    const commands = this._commandLog.map((entry) => ({ at: Date.parse(entry.timestamp), line: this.renderCommand(entry) }));
+    return [...connections, ...commands].sort((a, b) => a.at - b.at).map((e) => e.line);
   }
 
   setNoBannerMode(enabled: boolean): void { this._noBanner = enabled; }

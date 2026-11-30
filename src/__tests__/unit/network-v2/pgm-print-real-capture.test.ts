@@ -17,7 +17,7 @@ import { TcpdumpRenderState, formatFrame } from '@/network/devices/linux/network
 import { parseInvocation } from '@/network/devices/linux/network/tcpdump/TcpdumpCli';
 import { pgmText } from '@/network/devices/linux/network/tcpdump/TcpdumpPgm';
 
-interface Vector { capture: string; hex: string; texts: { verbose: string } }
+interface Vector { capture: string; hex: string; wireLength?: number; texts: { verbose: string } }
 
 function bytesOf(hex: string): Uint8Array {
   return Uint8Array.from((hex.match(/../g) ?? []).map((pair) => parseInt(pair, 16)));
@@ -32,7 +32,7 @@ function render(capture: string, flags: string[]): { actual: string; expected: s
   const state = new TcpdumpRenderState();
   return real.filter((vector) => vector.capture === capture).map((vector) => {
     const bytes = bytesOf(vector.hex);
-    const frame = decodeCapturedBytes(bytes, bytes.length, 'eth0', 'in', new Date(0))!;
+    const frame = decodeCapturedBytes(bytes, vector.wireLength ?? bytes.length, 'eth0', 'in', new Date(0))!;
     return { actual: formatFrame(frame, invocation.options, state).replace(/^\d\d:\d\d:\d\d\.\d+ /, ''), expected: vector.texts.verbose };
   });
 }

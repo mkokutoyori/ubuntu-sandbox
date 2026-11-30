@@ -7,6 +7,7 @@ import type { UserDirectory } from '../identity/UserDirectory';
 
 export const AUTH_PORTAL_PORT = 1000;
 export const AUTH_PORTAL_HTTPS_PORT = 1003;
+export const DISCLAIMER_USER = '(disclaimer)';
 
 export interface RemoteAuthOutcome {
   readonly accepted: boolean;
@@ -23,17 +24,19 @@ export interface AuthPortalDeps {
   readonly remoteAuthenticate: (
     vdom: string, server: string, user: string, password: string,
   ) => Promise<RemoteAuthOutcome>;
+  readonly deliverSecondFactorCode?: (vdom: string, recipient: string, code: string) => Promise<boolean>;
   readonly onEvent?: (vdom: string, message: string) => void;
 }
 
 export interface PortalCredentials {
   readonly username: string;
   readonly password: string;
+  readonly token?: string;
 }
 
 export type PortalOutcome =
   | { readonly ok: true; readonly user: string; readonly groups: readonly string[] }
-  | { readonly ok: false; readonly reason: 'no-such-user' | 'bad-password' | 'no-server' };
+  | { readonly ok: false; readonly reason: 'no-such-user' | 'bad-password' | 'no-server' | 'token-required' | 'bad-token' | 'no-second-factor-channel' };
 
 export class AuthPortal {
   private session: Http1ServerSession | null = null;
@@ -75,7 +78,10 @@ export class AuthPortal {
     if (!route) return { ok: false, reason: 'no-such-user' };
 
     if (route.source === 'local') {
-      if (!directory.authenticateLocal(credentials.username, credentials.password)) {
+      if (directory.requiresSecondFactor(credentials.username)) {
+        const second = await this.secondFactor(vdom, directory, credentials);
+        if (second !== null) return second;
+      } else if (!directory.authenticateLocal(credentials.username, credentials.password)) {
         this.report(vdom, `user ${credentials.username} failed local authentication`);
         return { ok: false, reason: 'bad-password' };
       }
@@ -93,6 +99,33 @@ export class AuthPortal {
 
     return this.admit(
       address, credentials.username, route.source, route.server, policyId);
+  }
+
+  private async secondFactor(
+    vdom: string, directory: UserDirectory, credentials: PortalCredentials,
+  ): Promise<PortalOutcome | null> {
+    const { username, password, token } = credentials;
+    if (token !== undefined && token !== '') {
+      if (directory.authenticateLocal(username, password, token)) return null;
+      this.report(vdom, `user ${username} failed two-factor authentication`);
+      return { ok: false, reason: 'bad-token' };
+    }
+    if (!directory.passwordMatches(username, password)) {
+      this.report(vdom, `user ${username} failed local authentication`);
+      return { ok: false, reason: 'bad-password' };
+    }
+    const challenge = directory.challengeFor(username);
+    if (challenge.kind === 'token') return { ok: false, reason: 'token-required' };
+    if (challenge.kind === 'email') {
+      const sent = await (this.deps.deliverSecondFactorCode?.(vdom, challenge.recipient, challenge.code) ?? Promise.resolve(false));
+      if (!sent) {
+        this.report(vdom, `user ${username}: the authentication code could not be mailed to ${challenge.recipient}`);
+        return { ok: false, reason: 'no-second-factor-channel' };
+      }
+      return { ok: false, reason: 'token-required' };
+    }
+    this.report(vdom, `user ${username}: two-factor unavailable`);
+    return { ok: false, reason: 'no-second-factor-channel' };
   }
 
   private admit(
@@ -115,6 +148,14 @@ export class AuthPortal {
     return { ok: true, user, groups };
   }
 
+  acceptDisclaimer(address: string): void {
+    const vdom = this.deps.vdomOfAddress(address);
+    this.deps.identities(vdom).bind({
+      address, user: DISCLAIMER_USER, source: 'local', groups: [], timeoutSec: this.timeoutSec,
+    });
+    this.report(vdom, `disclaimer accepted from ${address}`);
+  }
+
   private report(vdom: string, message: string): void {
     this.deps.onEvent?.(vdom, message);
   }
@@ -127,10 +168,16 @@ export class AuthPortal {
     }
 
     const submitted = parseForm(bodyText(request));
+    if (submitted.get('action') === 'accept') {
+      this.acceptDisclaimer(address);
+      return page(200, 'OK', welcomePage('(disclaimer)'));
+    }
     const username = submitted.get('username') ?? '';
     const password = submitted.get('password') ?? '';
-    const outcome = await this.authenticate(address, { username, password });
+    const token = submitted.get('token_code');
+    const outcome = await this.authenticate(address, { username, password, ...(token !== undefined ? { token } : {}) });
 
+    if ('reason' in outcome && outcome.reason === 'token-required') return page(200, 'OK', tokenPage(username, password));
     if (!outcome.ok) return page(401, 'Authorization Required', deniedPage());
     return page(200, 'OK', welcomePage(outcome.user));
   }
@@ -167,7 +214,20 @@ export function loginPage(): string {
     + '<p>Username: <input type="text" name="username"></p>'
     + '<p>Password: <input type="password" name="password"></p>'
     + '<p><input type="submit" value="Continue"></p>'
+    + '</form>'
+    + '<form method="POST" action="/"><input type="hidden" name="action" value="accept">'
+    + '<p><input type="submit" value="I accept the disclaimer"></p>'
     + '</form></body></html>';
+}
+
+export function tokenPage(username: string, password: string): string {
+  return '<html><head><title>Firewall Authentication</title></head>'
+    + '<body><h1>Firewall Authentication</h1><p>Enter the authentication code.</p>'
+    + '<form method="POST" action="/">'
+    + `<input type="hidden" name="username" value="${username}">`
+    + `<input type="hidden" name="password" value="${password}">`
+    + '<p>Token Code: <input type="text" name="token_code"></p>'
+    + '<p><input type="submit" value="Continue"></p></form></body></html>';
 }
 
 export function welcomePage(user: string): string {
@@ -195,6 +255,7 @@ export interface AuthPortalBuild {
   readonly remoteAuthenticate: (
     vdom: string, server: string, user: string, password: string,
   ) => Promise<RemoteAuthOutcome>;
+  readonly deliverSecondFactorCode?: (vdom: string, recipient: string, code: string) => Promise<boolean>;
 }
 
 export function buildAuthPortal(build: AuthPortalBuild): AuthPortal {
@@ -205,6 +266,7 @@ export function buildAuthPortal(build: AuthPortalBuild): AuthPortal {
     identities: (vdom) => build.vdom(vdom).identities,
     vdomOfAddress: build.vdomOfClient,
     remoteAuthenticate: build.remoteAuthenticate,
+    ...(build.deliverSecondFactorCode ? { deliverSecondFactorCode: build.deliverSecondFactorCode } : {}),
     onEvent: (vdom, message) => build.vdom(vdom).logs.append({
       at: build.now(), type: 'event', subtype: 'user', level: 'notice',
       id: '0102043008', fields: { action: 'authentication', msg: message },

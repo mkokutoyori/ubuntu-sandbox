@@ -6,6 +6,12 @@ import { decodeCapturedBytes, type CaptureDirection, type CaptureFrame } from '.
 import {
   bsdEtherTypeOf, bsdFamilyHeaderBytes, bsdFamilyOf, bsdOriginalLength, isBsdLink, type BsdLinkType,
 } from './TcpdumpBsdLink';
+import { nflogEtherType, nflogParse } from './TcpdumpNflog';
+import { IPOIB_HEADER_BYTES, ipoibParse } from './TcpdumpIpoib';
+import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
+import { ARISTA_ETHERTYPE, aristaParse, aristaRemovedBytes } from './TcpdumpArista';
+import { CHDLC_HEADER_BYTES, chdlcEtherType, chdlcParse } from './TcpdumpChdlc';
+import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
 import {
   SLL2_HEADER_LENGTH, SLL_HEADER_LENGTH, cookedInterfacesOf, cookedLength, cookedRecordBytes, type CookedInterfaces,
 } from './TcpdumpFormat';
@@ -193,6 +199,135 @@ function loopbackFrame(record: PcapRecord, linkType: BsdLinkType, instant: Insta
   return frame;
 }
 
+function nflogFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = nflogParse(record.data, record.originalLength);
+  if (meta.state !== 'ok') {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.linkType = 'NFLOG';
+    cut.nflog = meta;
+    cut.linkBytes = [];
+    cut.rawLinkOffset = 0;
+    return cut;
+  }
+  const network = record.data.subarray(meta.headerBytes);
+  const etherType = nflogEtherType(meta.family);
+  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, (etherType ?? NO_ETHERTYPE) >> 8, (etherType ?? NO_ETHERTYPE) & 0xff, ...network]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - meta.headerBytes + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.linkType = 'NFLOG';
+  frame.nflog = meta;
+  frame.linkBytes = Array.from(record.data.subarray(0, meta.headerBytes));
+  return frame;
+}
+
+function prependedTagFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const tagBytes = switchTagLength('brcm-prepend');
+  const data = record.data;
+  if (data.length < tagBytes + ETHERNET_HEADER_BYTES) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.switchTag = { kind: 'brcm-prepend', bytes: [], cut: data.length < tagBytes };
+    return cut;
+  }
+  const frame = decodeCapturedBytes(data.subarray(tagBytes), record.originalLength - tagBytes, '', 'in', instant.at, instant.atMicros);
+  if (frame !== null) frame.switchTag = { kind: 'brcm-prepend', bytes: Array.from(data.subarray(0, tagBytes)), cut: false };
+  return frame;
+}
+
+function switchTagFrame(record: PcapRecord, kind: SwitchTagKind, instant: Instant): CaptureFrame | null {
+  const tagBytes = switchTagLength(kind);
+  const data = record.data;
+  if (data.length < ETHERNET_HEADER_BYTES + tagBytes) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.switchTag = { kind, bytes: [], cut: true };
+    return cut;
+  }
+  const ethernet = Uint8Array.from([...data.subarray(0, 12), ...data.subarray(12 + tagBytes)]);
+  const frame = decodeCapturedBytes(ethernet, record.originalLength - tagBytes, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.switchTag = { kind, bytes: Array.from(data.subarray(12, 12 + tagBytes)), cut: false };
+  return frame;
+}
+
+function chdlcFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = chdlcParse(record.data, record.originalLength);
+  if (meta.cut) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.linkType = 'C_HDLC';
+    cut.chdlc = meta;
+    cut.linkBytes = [];
+    cut.rawLinkOffset = 0;
+    return cut;
+  }
+  const network = record.data.subarray(CHDLC_HEADER_BYTES);
+  const etherType = chdlcEtherType(meta.protocol);
+  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, (etherType ?? NO_ETHERTYPE) >> 8, (etherType ?? NO_ETHERTYPE) & 0xff, ...network]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - CHDLC_HEADER_BYTES + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.linkType = 'C_HDLC';
+  frame.chdlc = meta;
+  frame.linkBytes = Array.from(record.data.subarray(0, CHDLC_HEADER_BYTES));
+  return frame;
+}
+
+function ipoibFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = ipoibParse(record.data, record.originalLength);
+  if (meta.cut) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.linkType = 'IPOIB';
+    cut.ipoib = meta;
+    cut.linkBytes = [];
+    cut.rawLinkOffset = 0;
+    return cut;
+  }
+  const network = record.data.subarray(IPOIB_HEADER_BYTES);
+  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, meta.etherType >> 8, meta.etherType & 0xff, ...network]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - IPOIB_HEADER_BYTES + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.linkType = 'IPOIB';
+  frame.ipoib = meta;
+  frame.linkBytes = Array.from(record.data.subarray(0, IPOIB_HEADER_BYTES));
+  return frame;
+}
+
+function slipFrame(record: PcapRecord, instant: Instant, bsdos: boolean): CaptureFrame | null {
+  const meta = slipParse(record.data, record.originalLength, bsdos);
+  if (meta.cut) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.linkType = bsdos ? 'SLIP_BSDOS' : 'SLIP';
+    cut.slip = meta;
+    cut.linkBytes = [];
+    cut.rawLinkOffset = 0;
+    return cut;
+  }
+  const network = record.data.subarray(SLIP_HEADER_BYTES);
+  const etherType = bsdos || meta.ipVersion === 4 ? 0x0800 : meta.ipVersion === 6 ? 0x86dd : NO_ETHERTYPE;
+  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, etherType >> 8, etherType & 0xff, ...network]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - SLIP_HEADER_BYTES + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.linkType = bsdos ? 'SLIP_BSDOS' : 'SLIP';
+  frame.slip = meta;
+  frame.linkBytes = Array.from(record.data.subarray(0, SLIP_HEADER_BYTES));
+  return frame;
+}
+
+function aristaFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = aristaParse(Array.from(record.data.subarray(ETHERNET_HEADER_BYTES)), record.originalLength);
+  if (meta.status !== 'ok') {
+    const frame = decodeCapturedBytes(record.data, record.originalLength, '', 'in', instant.at, instant.atMicros);
+    if (frame !== null) frame.arista = meta;
+    return frame;
+  }
+  const removed = aristaRemovedBytes(meta);
+  const ethernet = Uint8Array.from([...record.data.subarray(0, 12), ...record.data.subarray(ETHERNET_HEADER_BYTES - 2 + removed)]);
+  const frame = decodeCapturedBytes(ethernet, record.originalLength - removed, '', 'in', instant.at, instant.atMicros);
+  if (frame !== null) frame.arista = meta;
+  return frame;
+}
+
 function invalidHeaderText(record: PcapRecord): string | null {
   const reasons: string[] = [];
   if (record.capturedLength === 0) reasons.push('caplen==0');
@@ -213,8 +348,18 @@ function frameOf(
   }
   if (linkType === 'LINUX_SLL') return stamped(cookedFrame(record, 1, instant, context), instant);
   if (linkType === 'LINUX_SLL2') return stamped(cookedFrame(record, 2, instant, context), instant);
+  if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
+  if (linkType === 'C_HDLC') return stamped(chdlcFrame(record, instant), instant);
+  if (linkType === 'IPOIB') return stamped(ipoibFrame(record, instant), instant);
+  if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);
+  if (linkType === 'SLIP_BSDOS') return stamped(slipFrame(record, instant, true), instant);
+  if (linkType === 'DSA_TAG_DSA') return stamped(switchTagFrame(record, 'dsa', instant), instant);
+  if (linkType === 'DSA_TAG_EDSA') return stamped(switchTagFrame(record, 'edsa', instant), instant);
+  if (linkType === 'DSA_TAG_BRCM') return stamped(switchTagFrame(record, 'brcm', instant), instant);
+  if (linkType === 'DSA_TAG_BRCM_PREPEND') return stamped(prependedTagFrame(record, instant), instant);
   if (linkType !== null && isBsdLink(linkType)) return stamped(loopbackFrame(record, linkType, instant), instant);
   if (linkType !== ETHERNET_LINK_TYPE) return null;
+  if (record.data.length >= ETHERNET_HEADER_BYTES && ((record.data[12] << 8) | record.data[13]) === ARISTA_ETHERTYPE) return stamped(aristaFrame(record, instant), instant);
   return stamped(
     decodeCapturedBytes(record.data, record.originalLength, '', 'in', instant.at, instant.atMicros) ?? truncatedLinkFrame(record, instant),
     instant,

@@ -4,6 +4,12 @@
  *
  * Measured on the base: the flag was accepted and ignored, the handshake went on in TLS 1.3 (1 of 2 cases falls; the
  * witness, a plain s_client against the same server, passes either way and proves the server answers).
+ *
+ * `-quiet` (apps/s_client.c: c_quiet suppresses the certificate, handshake and session report) was ignored: the full report
+ * was printed. 1 more case, falls on the base.
+ *
+ * `-reconnect` (apps/s_client.c: reconnect = 5; each round prints "drop connection and then reconnect", reconnects with the same session and
+ * prints the short report, "Reused" when the session was resumed) was ignored: 2 more cases, fall on the base.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters, MACAddress } from '@/network/core/types';
@@ -44,5 +50,27 @@ describe('openssl s_client -ssl3', () => {
     const out = await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -ssl3 </dev/null 2>&1');
     expect(out).toContain('s_client: Unknown option: -ssl3');
     expect(out).not.toContain('New, TLSv1');
+  });
+
+  it('-quiet prints only what the server sent, none of the handshake report', async () => {
+    const client = await lab();
+    const out = await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -quiet <<EOF\nGET / HTTP/1.1\nHost: s.local\nConnection: close\n\nEOF');
+    expect(out).toContain('HTTP/1.1 200 OK');
+    expect(out).not.toContain('Certificate chain');
+    expect(out).not.toContain('SSL handshake has read');
+  });
+
+  it('-reconnect drops and remakes the connection five times, resuming the TLS 1.3 session', async () => {
+    const client = await lab();
+    const out = await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -reconnect </dev/null 2>&1');
+    expect(out.match(/drop connection and then reconnect/g)).toHaveLength(5);
+    expect(out.match(/Reused, TLSv1\.3/g)).toHaveLength(5);
+    expect(out.match(/New, TLSv1\.3/g)).toHaveLength(1);
+  });
+
+  it('-reconnect resumes a TLS 1.2 session too', async () => {
+    const client = await lab();
+    const out = await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -tls1_2 -reconnect </dev/null 2>&1');
+    expect(out.match(/Reused, TLSv1\.2/g)).toHaveLength(5);
   });
 });

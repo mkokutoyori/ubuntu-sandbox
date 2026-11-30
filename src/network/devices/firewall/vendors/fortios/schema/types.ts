@@ -1,3 +1,4 @@
+import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
 import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
 import type { SshAlgorithmPreferences } from '../../../../../protocols/ssh/transport/SshTransport';
@@ -470,7 +471,13 @@ export interface FortiCommitDevice {
   removeVxlan(name: string): void;
   applyIpsecConcentrator(id: number, concentrator: { name: string; members: readonly string[]; srcCheck: boolean }): string | void;
   removeIpsecConcentrator(id: number): void;
-  applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string }): void;
+  applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string; ocspOverrideServer: string }): void;
+  applyFortiToken(serial: string, token: { seed: string; active: boolean }): void;
+  removeFortiToken(serial: string): void;
+  applyEmailServer(settings: { server: string; replyTo: string }): void;
+  applyOcspServer(entry: OcspServerEntry): void;
+  removeOcspServer(name: string): void;
+  applyCertificateSettings(settings: CertificateSettings): void;
   removePkiPeer(name: string): void;
   applyPkiPeerGroup(name: string, members: readonly string[]): void;
   removePkiPeerGroup(name: string): void;
@@ -596,6 +603,8 @@ export interface FortiLocalUserPatch {
   readonly server?: string;
   readonly enabled: boolean;
   readonly emailTo?: string;
+  readonly twoFactor?: string;
+  readonly fortitoken?: string;
 }
 
 export interface FortiGroupMatchPatch {
@@ -810,6 +819,7 @@ export interface FortiSslSshPatch {
   readonly serverCertMode?: string;
   readonly untrustedCert?: string;
   readonly minSslVersion?: string;
+  readonly clientCertificate?: string;
   readonly exemptions?: readonly FortiSslExemptPatch[];
   readonly comment?: string;
 }

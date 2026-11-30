@@ -323,7 +323,7 @@ describe('5. GRANT system privileges', () => {
       { sql: 'GRANT CREATE SYNONYM TO alice;',                                                                                        want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE TRIGGER TO alice;',                                                                                        want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE TYPE TO alice;',                                                                                           want: /Grant succeeded\./i },
-      { sql: 'GRANT CREATE INDEX TO alice;',                                                                                          want: /Grant succeeded\./i },
+      { sql: 'GRANT CREATE ANY INDEX TO alice;',                                                                                      want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE MATERIALIZED VIEW TO alice;',                                                                              want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE ANY TABLE TO bob;',                                                                                        want: /Grant succeeded\./i },
       { sql: 'GRANT SELECT ANY TABLE TO bob;',                                                                                        want: /Grant succeeded\./i },
@@ -578,6 +578,8 @@ describe('9. ALTER USER — every realistic alteration', () => {
     { sql: 'ALTER USER alice DEFAULT ROLE CONNECT, RESOURCE;',                                                  want: /User altered\./i },
     // Proxy authentication wire-up.
     { sql: 'ALTER USER alice GRANT CONNECT THROUGH bob;',                                                       want: /User altered\./i },
+    { sql: 'ALTER USER alice GRANT CONNECT THROUGH bob WITH ROLE app_role;',                                    want: /ORA-01924/ },
+    { sql: 'GRANT app_role TO alice;',                                                                         want: /Grant succeeded\./i },
     { sql: 'ALTER USER alice GRANT CONNECT THROUGH bob WITH ROLE app_role;',                                    want: /User altered\./i },
     { sql: 'ALTER USER alice REVOKE CONNECT THROUGH bob;',                                                      want: /User altered\./i },
     // Negative paths — must surface the specific ORA codes.
@@ -997,9 +999,9 @@ describe('16. Audit trail inspection', () => {
     { sql: "SELECT action_name FROM unified_audit_trail GROUP BY action_name FETCH FIRST 5 ROWS ONLY;",                            want: /\bACTION_NAME\b/i },
     { sql: "SELECT object_schema, object_name FROM unified_audit_trail WHERE object_name IS NOT NULL FETCH FIRST 5 ROWS ONLY;",     want: /\bOBJECT_SCHEMA\b/i },
     { sql: "SELECT sessionid, db_user, sql_text FROM dba_fga_audit_trail FETCH FIRST 5 ROWS ONLY;",                                 want: /\bSESSIONID\b/i },
-    // Failed logins tracked in DBA_AUDIT_SESSION and DBA_USERS.LCOUNT.
+    // Failed logins tracked in DBA_AUDIT_SESSION and SYS.USER$.LCOUNT.
     { sql: "SELECT username, returncode FROM dba_audit_session WHERE returncode != 0 FETCH FIRST 5 ROWS ONLY;",                     want: /\bRETURNCODE\b/i },
-    { sql: "SELECT COUNT(*) FROM dba_users WHERE lcount > 0;",                                                                      want: /^\s*\d+\s*$/m },
+    { sql: "SELECT COUNT(*) FROM sys.user$ WHERE lcount > 0;",                                                                      want: /^\s*\d+\s*$/m },
     { sql: "SELECT username, action_name FROM dba_audit_trail WHERE action_name = 'LOGON' AND returncode != 0 FETCH FIRST 10 ROWS ONLY;", want: /\bACTION_NAME\b/i },
     // High-risk privileges audit options.
     { sql: "SELECT privilege FROM dba_priv_audit_opts WHERE privilege LIKE 'DROP%' FETCH FIRST 5 ROWS ONLY;",                       want: /\bPRIVILEGE\b/i },
@@ -1130,7 +1132,7 @@ describe('19. Row-level security (DBMS_RLS)', () => {
     { sql: "SELECT policy_name FROM dba_policy_contexts WHERE object_name = 'EMPLOYEES' FETCH FIRST 5 ROWS ONLY;",                                                                                                    want: /\bPOLICY_NAME\b/i },
     { sql: "SELECT column_name FROM dba_sec_relevant_cols WHERE object_name = 'EMPLOYEES' FETCH FIRST 5 ROWS ONLY;",                                                                                                   want: /\bCOLUMN_NAME\b/i },
     // DISABLE then DROP round-trip.
-    { sql: "BEGIN DBMS_RLS.DISABLE_POLICY('HR','EMPLOYEES','emp_dept_pol'); END;",                                                                                                                                    want: /PL\/SQL procedure successfully completed\./i },
+    { sql: "BEGIN DBMS_RLS.ENABLE_POLICY('HR','EMPLOYEES','emp_dept_pol', FALSE); END;",                                                                                                                                    want: /PL\/SQL procedure successfully completed\./i },
     { sql: "SELECT enable FROM dba_policies WHERE object_name = 'EMPLOYEES' AND policy_name = 'EMP_DEPT_POL';",                                                                                                       want: /\bNO\b/ },
     { sql: "BEGIN DBMS_RLS.DROP_POLICY('HR','EMPLOYEES','emp_dept_pol'); END;",                                                                                                                                       want: /PL\/SQL procedure successfully completed\./i },
     { sql: "BEGIN DBMS_RLS.DROP_POLICY('HR','EMPLOYEES','emp_sal_pol'); END;",                                                                                                                                         want: /PL\/SQL procedure successfully completed\./i },
@@ -1477,7 +1479,7 @@ describe('27. Password policies', () => {
     { sql: 'ALTER USER weakpw ACCOUNT UNLOCK;',                                                   want: /User altered\./i },
     { sql: "SELECT account_status FROM dba_users WHERE username = 'WEAKPW';",                    want: /\bOPEN\b/ },
     // Lcount must be reset by the unlock.
-    { sql: "SELECT lcount FROM dba_users WHERE username = 'WEAKPW';",                            want: /^\s*0\s*$/m },
+    { sql: "SELECT lcount FROM sys.user$ WHERE name = 'WEAKPW';",                            want: /^\s*0\s*$/m },
     // Expire and force a change with REPLACE.
     { sql: 'ALTER USER weakpw PASSWORD EXPIRE;',                                                  want: /User altered\./i },
     { sql: "SELECT account_status FROM dba_users WHERE username = 'WEAKPW';",                    want: /\bEXPIRED\b/ },
@@ -1562,8 +1564,8 @@ describe('29. Negative paths — privilege denial and bad input', () => {
     { sql: 'CREATE USER "select" IDENTIFIED BY "X";',                                want: /(User created\.|ORA-01920)/i },
     { sql: 'DROP USER "select";',                                                    want: /(User dropped\.|ORA-01918)/i },
     // SYS / SYSTEM are protected — Oracle returns ORA-28009 (cannot drop SYS).
-    { sql: 'DROP USER SYS;',                                                          want: /ORA-(01031|28009)/ },
-    { sql: 'DROP USER SYSTEM;',                                                      want: /ORA-(01031|28009)/ },
+    { sql: 'DROP USER SYS;',                                                          want: /ORA-(01031|28050)/ },
+    { sql: 'DROP USER SYSTEM;',                                                      want: /ORA-(01031|28050)/ },
     // DBA is a system-supplied role and dropping it is generally permitted but warned.
     { sql: "SELECT COUNT(*) FROM dba_roles WHERE role = 'DBA';",                      want: /^\s*1\s*$/m },
     // Cleanup.

@@ -1,6 +1,6 @@
 import { renderNetlinkInterfaceList } from './kernelViews';
 import { conserveModeLines, procMeminfoLines } from './systemLoad';
-import { renderArpKernelList } from './getViews';
+import { renderArpKernelList, renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf } from './getViews';
 import {
   IPv6Address, type IPAddress, type IPv4Packet, type SubnetMask,
 } from '../../../../../core/types';
@@ -556,7 +556,42 @@ export function deniedLog(
   });
 }
 
+function diagnoseVxlan(rest: readonly string[], deps: FortiDiagDeps): string {
+  const fw = deps.fw;
+  const select = (name: string | undefined): readonly string[] | string => {
+    if (name === undefined) return fw.vxlanDeviceNames();
+    return fw.vxlanDeviceView(name) === undefined ? FortiMessages.unknownKey(name) : [name];
+  };
+  if (rest[0] === 'device' && rest[1] === 'list') {
+    return fw.vxlanDeviceNames().map((name) => {
+      const device = fw.vxlanDeviceView(name)!;
+      return `${name}: vni=${device.vni} dstport=${device.port} local=${device.localIp || '0.0.0.0'} underlay=${device.underlay}`;
+    }).join('\n');
+  }
+  if (rest[0] === 'fdb' && (rest[1] === 'list' || rest[1] === 'stat')) {
+    const names = select(rest[2]);
+    if (typeof names === 'string') return names;
+    const agent = fw.getVxlanAgent();
+    const lines: string[] = [];
+    let learned = 0;
+    for (const name of names) {
+      const device = fw.vxlanDeviceView(name)!;
+      for (const ip of agent.listRemoteVteps(device.vni).map((vtep) => vtep.remoteVtepIp)) {
+        lines.push(`mac=00:00:00:00:00:00 state=0x00 flags=0x00 remote_ip=${ip} port=${device.port} vni=${device.vni} ifindex=0`);
+      }
+      for (const entry of agent.listMacTable().filter((row) => row.vni === device.vni)) {
+        learned++;
+        lines.push(`mac=${entry.mac} state=0x02 flags=0x00 remote_ip=${entry.remoteVtepIp} port=${device.port} vni=${device.vni} ifindex=0`);
+      }
+    }
+    if (rest[1] === 'list') return lines.join('\n');
+    return [`total=${lines.length}`, `learned=${learned}`, `static=${lines.length - learned}`].join('\n');
+  }
+  return FortiMessages.unknownPath(`sys vxlan ${rest.join(' ')}`);
+}
+
 function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'vxlan') return diagnoseVxlan(rest.slice(1), deps);
   if (rest[0] === 'sdwan') return diagnoseSdwan(rest.slice(1), deps);
   if (rest[0] === 'link-monitor') return diagnoseLinkMonitor(rest.slice(1), deps);
   if (rest[0] === 'ha') return diagnoseHa(rest.slice(1), deps);
@@ -883,8 +918,22 @@ function tunnelNameOf(rest: readonly string[]): string | undefined {
   return rest.length >= 5 ? rest[3] : rest[2];
 }
 
+function diagnoseSsl(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'list') {
+    return [renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw, 'web')), '', renderSslVpnSessions(sslVpnRowsOf(deps.fw, 'tunnel'))].join('\n');
+  }
+  if (rest[0] === 'user-session') return renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw));
+  if (rest[0] === 'statistics') {
+    const web = sslVpnRowsOf(deps.fw, 'web').length;
+    const tunnel = sslVpnRowsOf(deps.fw, 'tunnel').length;
+    return [`SSL VPN statistics:`, `web sessions: ${web}`, `tunnel sessions: ${tunnel}`, `total sessions: ${web + tunnel}`].join('\n');
+  }
+  return FortiMessages.unknownPath(`vpn ssl ${rest.join(' ')}`);
+}
+
 function diagnoseVpn(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'ike') return diagnoseIke(rest.slice(1), deps);
+  if (rest[0] === 'ssl') return diagnoseSsl(rest.slice(1), deps);
   if (rest[0] !== 'tunnel') return FortiMessages.unknownPath(`vpn ${rest.join(' ')}`);
 
   const tunnels = deps.fw.getTunnelTable();

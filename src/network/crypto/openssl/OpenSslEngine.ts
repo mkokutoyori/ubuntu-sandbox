@@ -29,6 +29,7 @@ import {
 } from '@/network/pki/OcspWire';
 import { encodeOcspRequest, decodeOcspRequest, encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
 import { hmac } from '@/crypto/mac';
+import { parseGroupList } from '@/network/tls/legacy/sslConf';
 import { parseOpensslConfig, buildExtensions, type CertificateExtensions } from './X509v3Config';
 import { materialToP256Public } from '@/crypto/ecc';
 import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertificate';
@@ -102,7 +103,7 @@ import { sslSessionFromPem, sslSessionToPem } from '@/network/tls/sslSession';
 import { sslSessionToResumable, ticketToSslSession, legacyToSslSession } from '@/network/tls/sslSessionBridge';
 import type { SessionTicket } from '@/network/tls/sessionTickets';
 import type { ResumableLegacySession } from '@/network/tls/legacy/legacySessions';
-import type { TlsPeerProbe } from './OpenSslHost';
+import type { TlsPeerChannelPort, TlsPeerProbe, TlsPeerProbeOptions } from './OpenSslHost';
 import { ok, fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 
 import { OPENSSL_VERSION_DATE, OPENSSL_VERSION_TEXT } from './opensslVersion';
@@ -1372,14 +1373,21 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
 
   const caExtensions = extensionsFromFile(host, opts, csr, ca);
   if ('error' in caExtensions) return fail(caExtensions.error);
-  const jours = Number(opts.get('-days') ?? 365);
+  const startText = opts.get('-startdate');
+  const endText = opts.get('-enddate');
+  const startMs = typeof startText === 'string' ? asn1TimeToMs(startText) : host.now();
+  if (startMs === null) return fail('start date is invalid, it should be YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ');
+  const endMs = typeof endText === 'string' ? asn1TimeToMs(endText) : null;
+  if (typeof endText === 'string' && endMs === null) return fail('end date is invalid, it should be YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ');
+  const joursDemandes = opts.has('-days') ? Number(opts.get('-days')) : 0;
+  const jours = endMs === null ? (opts.has('-days') ? joursDemandes : 365) : 0;
   const champs = {
     version: 3 as const,
     serialNumber: serie,
     subject: csr.subject,
     issuer: ca.subject,
-    notBefore: host.now(),
-    notAfter: host.now() + jours * 24 * 3600 * 1000,
+    notBefore: startMs,
+    notAfter: endMs ?? startMs + jours * 24 * 3600 * 1000,
     publicKey: csr.publicKey,
     signatureAlgorithm: 'sha256WithRSAEncryption' as const,
     extensions: caExtensions.extensions,
@@ -1396,7 +1404,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
     'Signature ok',
     "The Subject's Distinguished Name is as follows",
     ...subjectAttributeLines(csr.subject),
-    `Certificate is to be certified until ${opensslDate(cert.notAfter)} (${jours} days)`,
+    `Certificate is to be certified until ${opensslDate(cert.notAfter)}${jours > 0 ? ` (${jours} days)` : ''}`,
   ].join('\n') + '\n';
   const declined = (prompt: string, refusal: string): OpenSslResult | null => {
     trace += prompt;
@@ -1786,19 +1794,23 @@ function verifyCodeFor(chain: readonly X509Certificate[], reason: string | null)
 
 function finishSClientReport(
   lignes: string[], probe: Extract<TlsPeerProbe, { ok: true }>, details: TlsHandshakeDetails,
-  leaf: X509Certificate,
+  leaf: X509Certificate, full = true,
 ): OpenSslResult {
   const version = probe.protocolVersion ?? '1.3';
   const suite = probe.cipherSuite ?? '';
   const suiteName = legacySuiteByName(suite)?.opensslName ?? suite;
   const chain = probe.chain && probe.chain.length > 0 ? probe.chain : [leaf];
   const [code, text] = verifyCodeFor(chain, probe.verified ? null : details.verificationReason ?? 'unknown');
-  lignes.push('No client certificate CA names sent');
-  if (details.peerSignature) {
-    lignes.push(`Peer signing digest: ${details.peerSignature.digest}`, `Peer signature type: ${details.peerSignature.type}`);
+  if (full) {
+    if (details.requestedClientCertificateAuthorities !== null && details.requestedClientCertificateAuthorities.length > 0) {
+      lignes.push('Acceptable client certificate CA names', ...details.requestedClientCertificateAuthorities.map(opensslDistinguishedName));
+    } else lignes.push('No client certificate CA names sent');
+    if (details.peerSignature) {
+      lignes.push(`Peer signing digest: ${details.peerSignature.digest}`, `Peer signature type: ${details.peerSignature.type}`);
+    }
+    if (details.serverTempKey) lignes.push(`Server Temp Key: ${details.serverTempKey}`);
+    lignes.push('---', `SSL handshake has read ${details.bytesRead} bytes and written ${details.bytesWritten} bytes`);
   }
-  if (details.serverTempKey) lignes.push(`Server Temp Key: ${details.serverTempKey}`);
-  lignes.push('---', `SSL handshake has read ${details.bytesRead} bytes and written ${details.bytesWritten} bytes`);
   lignes.push(code === 0 ? 'Verification: OK' : `Verification error: ${text}`, '---');
   lignes.push(`${details.resumed ? 'Reused' : 'New'}, TLSv${version}, Cipher is ${suiteName}`);
   const rsa = materialToPublicKey(leaf.publicKey.material);
@@ -1831,6 +1843,35 @@ function finishSClientReport(
   return ok(lignes.join('\n'));
 }
 
+function reconnectingReport(
+  host: OpenSslHost, ip: string, port: number, serverName: unknown, probeOptions: TlsPeerProbeOptions,
+  lignes: string[], first: Extract<TlsPeerProbe, { ok: true }>, firstDetails: TlsHandshakeDetails, leaf: X509Certificate,
+): OpenSslResult {
+  const report = finishSClientReport(lignes, first, firstDetails, leaf);
+  const more: string[] = [];
+  let previous = firstDetails;
+  let version = first.protocolVersion ?? '1.3';
+  for (let attempt = 0; attempt < RECONNECTIONS; attempt++) {
+    more.push('drop connection and then reconnect', 'CONNECTED(00000003)');
+    const again = host.tlsPeerCertificate?.(ip, port, typeof serverName === 'string' ? serverName : undefined, {
+      ...probeOptions,
+      versions: [version as TlsProtocolVersion],
+      ...(previous.ticket !== null ? { resumptionTicket: previous.ticket } : {}),
+      ...(previous.legacySession !== null ? { legacySession: previous.legacySession } : {}),
+    });
+    if (!again || again.ok === false || !again.details || !again.certificate) {
+      more.push(`TLS handshake yielded no peer certificate: ${again && again.ok === false ? again.reason ?? 'handshake failed' : 'no answer'}`);
+      break;
+    }
+    finishSClientReport(more, again, again.details, again.certificate, false);
+    previous = again.details;
+    version = again.protocolVersion ?? version;
+  }
+  return { ...report, output: `${report.output}\n${more.join('\n')}` };
+}
+
+const RECONNECTIONS = 5;
+
 /**
  * `s_client -connect hôte:port` — une VRAIE connexion par la pile TCP du
  * simulateur, comme `curl` et `nc` en ouvrent déjà. Il n'y a rien à
@@ -1838,6 +1879,51 @@ function finishSClientReport(
  * fil.
  */
 export function runSClient(host: OpenSslHost, argv: readonly string[], interactive = false): OpenSslResult {
+  const { opts } = parseArgs('s_client', argv);
+  const stdinText = host.stdin();
+  const commandsEnabled = !opts.has('-quiet') && !opts.has('-ign_eof') && !opts.has('-nocommands');
+  if (interactive || stdinText === null || !commandsEnabled || !/^[QRKk]/m.test(stdinText)) return runSClientCore(host, argv, interactive);
+  const connected = runSClientCore(host, argv, true);
+  const channel = connected.channel;
+  if (channel === undefined) return connected;
+  return replayStdinCommands(connected, channel, stdinText, connected.channelVersion ?? '1.3');
+}
+
+function replayStdinCommands(
+  connected: OpenSslResult, channel: TlsPeerChannelPort, stdinText: string, version: string,
+): OpenSslResult {
+  const output = [connected.output];
+  const stderr: string[] = [];
+  const lines = stdinText.split('\n');
+  if (stdinText.endsWith('\n')) lines.pop();
+  let pending = '';
+  const flush = (): void => {
+    if (pending === '') return;
+    const answer = bytesToFileText(channel.exchange(fileTextToBytes(pending)));
+    pending = '';
+    if (answer !== '') output.push(answer.replace(/\r?\n$/, ''));
+  };
+  for (const line of lines) {
+    if (line.startsWith('Q')) { flush(); break; }
+    if (line.startsWith('R')) {
+      flush();
+      stderr.push('RENEGOTIATING');
+      if (version !== '1.3') channel.renegotiate();
+    } else if (line.startsWith('K') || line.startsWith('k')) {
+      flush();
+      stderr.push('KEYUPDATE');
+      if (version === '1.3') channel.keyUpdate(line.startsWith('K'));
+    } else {
+      pending += `${line}\n`;
+    }
+  }
+  flush();
+  channel.close();
+  stderr.push('DONE');
+  return { output: output.join('\n'), stderr: stderr.join('\n'), exitCode: 0 };
+}
+
+function runSClientCore(host: OpenSslHost, argv: readonly string[], interactive: boolean): OpenSslResult {
   const { opts } = parseArgs('s_client', argv);
   if (opts.has('-ssl3')) return fail('s_client: Unknown option: -ssl3\ns_client: Use -help for summary.', 1);
   const cible = opts.get('-connect');
@@ -1873,8 +1959,24 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
     fileAnchors = pemToCertChain(t);
   }
 
+  const crlPath = opts.get('-CRLfile');
+  const crls: CertificateRevocationList[] = [];
+  if (typeof crlPath === 'string') {
+    const crlText = host.readFile(crlPath);
+    if (crlText === null) return fail(`Can't open "${crlPath}" for reading, No such file or directory`, 1);
+    const crl = pemToCrl(crlText);
+    if (crl) crls.push(crl);
+  }
   const nomServeur = opts.get('-servername');
   const cipherSpec = opts.get('-cipher');
+  const groupsFlag = opts.has('-groups') ? '-groups' : '-curves';
+  const groupsSpec = opts.get(groupsFlag);
+  let offeredGroups: string[] = [];
+  if (typeof groupsSpec === 'string') {
+    const parsed = parseGroupList(groupsSpec);
+    if (parsed.ok === false) return fail(`Call to SSL_CONF_cmd(${groupsFlag}, ${groupsSpec}) failed\n${parsed.error}`, 1);
+    offeredGroups = parsed.groups;
+  }
   const forced = (['-tls1_3', '-tls1_2', '-tls1_1', '-tls1'] as const).find((flag) => opts.has(flag));
   const versionOf: Record<string, TlsProtocolVersion> = {
     '-tls1_3': '1.3', '-tls1_2': '1.2', '-tls1_1': '1.1', '-tls1': '1.0',
@@ -1918,12 +2020,23 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
     if (earlyText === null) return fail(`Can't open "${earlyPath}" for reading, No such file or directory`, 1);
     earlyData = fileTextToBytes(earlyText);
   }
+  const startTlsValue = opts.get('-starttls');
+  if (typeof startTlsValue === 'string' && startTlsValue !== 'smtp' && startTlsValue !== 'lmtp') {
+    return fail(`s_client: Invalid -starttls protocol "${startTlsValue}"\ns_client: Use -help for summary.`, 1);
+  }
+  const startTlsHostname = opts.get('-name');
   const probeOptions = {
+    ...(startTlsValue === 'smtp' || startTlsValue === 'lmtp'
+      ? { startTls: { protocol: startTlsValue as 'smtp' | 'lmtp', hostname: typeof startTlsHostname === 'string' ? startTlsHostname : 'mail.example.com' } }
+      : {}),
     versions: resumeTicket ? ['1.3' as const] : resumeLegacy ? [resumeLegacy.state.version] : versions,
     ...(typeof cipherSpec === 'string' ? { cipherList: cipherSpec } : {}),
     ...(resumeTicket ? { resumptionTicket: resumeTicket, ...(earlyData && (resumeTicket.maxEarlyDataSize ?? 0) > 0 ? { earlyData } : {}) } : {}),
     ...(resumeLegacy ? { legacySession: resumeLegacy } : {}),
     ...(fileAnchors.length > 0 ? { trustAnchors: fileAnchors } : {}),
+    ...(offeredGroups.length > 0 ? { supportedGroups: offeredGroups } : {}),
+    ...(crls.length > 0 ? { crls } : {}),
+    ...(opts.has('-crl_check') ? { revocationCheck: 'crl-strict' as const } : {}),
     ...(opts.has('-status') ? { requestStatus: true } : {}),
     ...(clientCredential ? { clientCredential } : {}),
     ...(typeof opts.get('-alpn') === 'string' ? { alpn: (opts.get('-alpn') as string).split(',') } : {}),
@@ -1944,6 +2057,10 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
     lignes.push(`TLS handshake yielded no peer certificate: ${echecPoignee}`);
     const raison = sonde && sonde.ok === false && sonde.alert ? opensslAlertReason(sonde.alert as AlertDescription) : undefined;
     if (raison) lignes.push(raison);
+  }
+
+  if (opts.has('-quiet') && echecPoignee === null && sonde && sonde.ok) {
+    return ok(sonde.received !== undefined && sonde.received.length > 0 ? bytesToFileText(sonde.received) : '');
   }
 
   lignes.push('---');
@@ -1993,6 +2110,7 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
         return fail(`Can't open "${sessionOutPath}" for writing`, 1);
       }
     }
+    if (opts.has('-reconnect')) return reconnectingReport(host, ip, port, nomServeur, probeOptions, lignes, sonde, details, presente);
     return finishSClientReport(lignes, sonde, details, presente);
   }
   if (echecPoignee !== null) {
@@ -2142,4 +2260,12 @@ export function runOpenSsl(
   // chose : openssl connaît `speed`, il ne connaît pas `frobnicate`.
   if (REAL_OPENSSL_SUBCOMMANDS.has(sub)) return notImplemented(sub);
   return invalidCommand(sub);
+}
+
+function asn1TimeToMs(text: string): number | null {
+  const match = /^(\d{2}|\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(text);
+  if (match === null) return null;
+  const year = match[1].length === 2 ? (Number(match[1]) >= 50 ? 1900 : 2000) + Number(match[1]) : Number(match[1]);
+  const when = Date.UTC(year, Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), Number(match[6]));
+  return Number.isNaN(when) ? null : when;
 }

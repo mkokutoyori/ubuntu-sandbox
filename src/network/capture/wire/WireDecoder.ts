@@ -109,7 +109,7 @@ export function decodeEthernetBytes(bytes: Uint8Array): EthernetFrame | null {
   return frame;
 }
 
-export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm';
+export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx';
 
 const ETHERTYPE_NSH = 0x894f;
 const ETHERTYPE_PTP = 0x88f7;
@@ -122,6 +122,10 @@ const ETHERTYPE_GEONET_OLD = 0x0707;
 const ETHERTYPE_CALM_FAST = 0x1111;
 const ETHERTYPE_TIPC = 0x88ca;
 const ETHERTYPE_CFM = 0x8902;
+const ETHERTYPE_MACSEC = 0x88e5;
+const ETHERTYPE_IPX = 0x8137;
+const IPX_LLC_HEADER: readonly number[] = [0xe0, 0xe0, 0x03];
+const IPX_RAW_SIGNATURE: readonly number[] = [0xff, 0xff];
 const ETHERTYPE_CFM_OLD = 0xabcd;
 const PPPOE_ETHERTYPES: readonly number[] = [0x8863, 0x8864, 0x3c12, 0x3c13];
 
@@ -164,9 +168,13 @@ export function decodeLinkControl(bytes: Uint8Array): LinkControlFrame | null {
   if (etherType === ETHERTYPE_GEONET || etherType === ETHERTYPE_GEONET_OLD) return { protocol: 'geonet', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_CALM_FAST) return { protocol: 'calmfast', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_TIPC) return { protocol: 'tipc', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_IPX) return { protocol: 'ipx', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_MACSEC) return { protocol: 'macsec', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_CFM || etherType === ETHERTYPE_CFM_OLD) return { protocol: 'cfm', etherType, payloadAt: at };
   if (PPPOE_ETHERTYPES.includes(etherType)) return { protocol: 'pppoe', etherType, payloadAt: at };
   if (etherType >= ETHERNET_II_MINIMUM_TYPE) return null;
+  if (startsWith(bytes, at, IPX_LLC_HEADER)) return { protocol: 'ipx', etherType, payloadAt: at + IPX_LLC_HEADER.length };
+  if (startsWith(bytes, at, IPX_RAW_SIGNATURE)) return { protocol: 'ipx', etherType, payloadAt: at };
   if (startsWith(bytes, at, STP_LLC_HEADER)) return { protocol: 'stp', etherType: ETHERTYPE_STP, payloadAt: at + STP_LLC_HEADER.length };
   const snap = SNAP_PROTOCOLS.find((candidate) => startsWith(bytes, at, candidate.header));
   return snap === undefined ? null : { protocol: snap.protocol, etherType: snap.etherType, payloadAt: at + snap.header.length };

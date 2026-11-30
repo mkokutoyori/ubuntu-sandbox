@@ -155,11 +155,11 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
     it('357. Validation de révocation de certificat en direct via requête OCSP (TCP 80) traversante', async () => {
       const { fw } = await creerLaboCyberDefense();
       await taper(fw, [
-        'config vpn certificate ca', 'edit "Enterprise_CA"',
-        'set ocsp-server "http://10.10.10.10/ocsp"', 'next', 'end',
+        'config vpn certificate ocsp-server', 'edit "Enterprise_OCSP"',
+        'set url "http://10.10.10.10/ocsp"', 'next', 'end',
       ]);
-      const ocsp = await fw.executeCommand('show vpn certificate ca Enterprise_CA');
-      expect(ocsp).toContain('ocsp-server');
+      const ocsp = await fw.executeCommand('show vpn certificate ocsp-server Enterprise_OCSP');
+      expect(ocsp).toContain('set url "http://10.10.10.10/ocsp"');
     });
 
     it('358. Interdiction stricte des suites cryptographiques obsolètes (SSLv3, TLS 1.0, CBC, 3DES)', async () => {
@@ -350,26 +350,16 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(refuse(status)).toBe(false);
     });
 
-    it('377. Transit à travers le tunnel SSL-VPN : Le client joint l\'application IIS (10.10.10.15) via son IP virtuelle', async () => {
+    it('377. FortiOS 7.6.7 n\'a plus d\'interface de tunnel SSL-VPN : une politique ssl.root est refusee', async () => {
       const { fw } = await creerLaboCyberDefense();
-      await taper(fw, [
-        'config firewall policy', 'edit 377',
-        'set srcintf "ssl.root"', 'set dstintf "dmz"',
-        'set srcaddr "all"', 'set dstaddr "all"',
-        'set action accept', 'set service "ALL"', 'next', 'end',
-      ]);
-      const pol = await fw.executeCommand('show firewall policy 377');
-      expect(pol).toContain('ssl.root');
+      await taper(fw, ['config firewall policy', 'edit 377']);
+      expect(refuse(await fw.executeCommand('set srcintf "ssl.root"'))).toBe(true);
     });
 
-    it('378. Split-Tunneling : Seul le trafic vers 10.10.10.0/24 emprunte le tunnel SSL-VPN', async () => {
+    it('378. FortiOS 7.6.7 (portail Agentless VPN) ne porte pas split-tunneling : l\'attribut est refuse', async () => {
       const { fw } = await creerLaboCyberDefense();
-      await taper(fw, [
-        'config vpn ssl web portal', 'edit "full-access"',
-        'set split-tunneling enable', 'next', 'end',
-      ]);
-      const portal = await fw.executeCommand('show vpn ssl web portal full-access');
-      expect(portal).toContain('split-tunneling enable');
+      await taper(fw, ['config vpn ssl web portal', 'edit "full-access"']);
+      expect(refuse(await fw.executeCommand('set split-tunneling enable'))).toBe(true);
     });
 
     it('379. Authentification multifacteur (MFA / TOTP) obligatoire lors de l\'établissement du tunnel', async () => {
@@ -382,14 +372,10 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(user).toContain('two-factor email');
     });
 
-    it('380. Vérification de conformité de l\'hôte (Host Check) : tunnel refusé si l\'antivirus Windows est inactif', async () => {
+    it('380. FortiOS 7.6.7 (portail Agentless VPN) ne porte pas os-check : l\'attribut est refuse', async () => {
       const { fw } = await creerLaboCyberDefense();
-      await taper(fw, [
-        'config vpn ssl web portal', 'edit "full-access"',
-        'set os-check enable', 'next', 'end',
-      ]);
-      const osCheck = await fw.executeCommand('show vpn ssl web portal full-access');
-      expect(osCheck).toContain('os-check enable');
+      await taper(fw, ['config vpn ssl web portal', 'edit "full-access"']);
+      expect(refuse(await fw.executeCommand('set os-check enable'))).toBe(true);
     });
 
     it('381. Expiration de session VPN pour inactivité (Idle Timeout de 300 secondes)', async () => {
@@ -403,7 +389,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
     it('382. Révocation immédiate par l\'administrateur d\'une session SSL-VPN en cours (Kill Session)', async () => {
       const { fw } = await creerLaboCyberDefense();
-      const kill = await fw.executeCommand('diagnose vpn ssl tunnel disconnect');
+      const kill = await fw.executeCommand('execute vpn sslvpn del-all');
       expect(refuse(kill)).toBe(false);
     });
   });
@@ -483,17 +469,18 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
   // 56. HAUTE DISPONIBILITÉ MIXTE, GSLB & RÉPÉTITION (Tests 391 à 398)
   // =========================================================================
   describe('Haute Disponibilité Hybride : GSLB, NLB & Bascule Dynamique', () => {
-    it('391. GSLB (Global Server Load Balancing) DNS : Orientation vers IIS ou Nginx selon la disponibilité', async () => {
+    it('391. Repartition de charge DNS/web entre IIS et Nginx : un VIP server-load-balance porte deux serveurs reels', async () => {
       const { fw } = await creerLaboCyberDefense();
       await taper(fw, [
-        'config firewall load-balance-vip', 'edit "GSLB_WEB"',
-        'set persistence none',
+        'config firewall vip', 'edit "GSLB_WEB"',
+        'set type server-load-balance', 'set extip 10.10.10.100', 'set extintf "any"',
+        'set server-type http', 'set extport 80',
         'config realservers',
         'edit 1', 'set ip 10.10.10.15', 'set port 80', 'next',
         'edit 2', 'set ip 10.10.10.20', 'set port 80', 'next',
         'end', 'next', 'end',
       ]);
-      const gslb = await fw.executeCommand('show firewall load-balance-vip GSLB_WEB');
+      const gslb = await fw.executeCommand('show firewall vip GSLB_WEB');
       expect(gslb).toContain('10.10.10.15');
       expect(gslb).toContain('10.10.10.20');
     });

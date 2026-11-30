@@ -158,12 +158,25 @@ export interface AuditEntry extends AuditEntryCore {
  * purpose: unified auditing is a separate mechanism with its own
  * enablement, and its rows name the policies that produced them.
  */
+export interface ProxyGrant {
+  client: string;
+  proxy: string;
+  role: string | null;
+  noRoles: boolean;
+  authenticationRequired: boolean;
+}
+
 export interface UnifiedAuditEntry extends AuditEntryCore {
   auditType?: string;
   applicationContexts?: string | null;
   dpTextParameters?: string | null;
   dpBooleanParameters?: string | null;
   directPathColumns?: number | null;
+  rmanSessionRecid?: number | null;
+  rmanSessionStamp?: number | null;
+  rmanOperation?: string | null;
+  rmanObjectType?: string | null;
+  rmanDeviceType?: string | null;
   /** Policies that fired for this statement, comma-separated as Oracle does. */
   policies: string;
 }
@@ -379,6 +392,41 @@ export class OracleCatalog extends BaseCatalog {
   // ── Public read accessors for self-registered DBA_ view files ────
   /** Stored PL/SQL units (DBA_SOURCE / DBA_PROCEDURES). */
   getStoredUnits(): StoredUnit[] { return this.storedUnitsProvider?.() ?? []; }
+
+  private codeRoleGrants: Array<{ owner: string; name: string; type: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; role: string; seeded: boolean }> = [
+    { owner: 'GSMADMIN_INTERNAL', name: 'DBMS_GSM_DBADMIN', type: 'PACKAGE', role: 'DATAPUMP_EXP_FULL_DATABASE', seeded: true },
+    { owner: 'GSMADMIN_INTERNAL', name: 'DBMS_GSM_DBADMIN', type: 'PACKAGE', role: 'DATAPUMP_IMP_FULL_DATABASE', seeded: true },
+    { owner: 'GSMADMIN_INTERNAL', name: 'EXCHANGE', type: 'PACKAGE', role: 'DATAPUMP_EXP_FULL_DATABASE', seeded: true },
+    { owner: 'GSMADMIN_INTERNAL', name: 'EXCHANGE', type: 'PACKAGE', role: 'DATAPUMP_IMP_FULL_DATABASE', seeded: true },
+    { owner: 'SYS', name: 'DBMS_AVTUNE', type: 'PACKAGE', role: 'AVTUNE_PKG_ROLE', seeded: true },
+    { owner: 'SYS', name: 'DBMS_AVTUNE_UTIL', type: 'PACKAGE', role: 'AVTUNE_PKG_ROLE', seeded: true },
+    { owner: 'SYS', name: 'DBMS_MDX_ODBO', type: 'PACKAGE', role: 'DBMS_MDX_INTERNAL', seeded: true },
+  ];
+
+  findStoredUnit(owner: string, name: string, type: string): StoredUnit | undefined {
+    return this.getStoredUnits().find(u => u.schema === owner.toUpperCase() && u.name === name.toUpperCase() && u.type === type);
+  }
+
+  grantRoleToCode(owner: string, name: string, type: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE', role: string): void {
+    const o = owner.toUpperCase(), n = name.toUpperCase(), r = role.toUpperCase();
+    if (!this.codeRoleGrants.some(g => g.owner === o && g.name === n && g.type === type && g.role === r)) this.codeRoleGrants.push({ owner: o, name: n, type, role: r, seeded: false });
+  }
+
+  revokeRoleFromCode(owner: string, name: string, type: string, role: string): boolean {
+    const before = this.codeRoleGrants.length;
+    this.codeRoleGrants = this.codeRoleGrants.filter(g => !(g.owner === owner.toUpperCase() && g.name === name.toUpperCase() && g.type === type && g.role === role.toUpperCase()));
+    return this.codeRoleGrants.length < before;
+  }
+
+  getCodeRoleGrants(): ReadonlyArray<{ owner: string; name: string; type: string; role: string }> {
+    this.codeRoleGrants = this.codeRoleGrants.filter(g => g.seeded || (this.roleExists(g.role) && !!this.findStoredUnit(g.owner, g.name, g.type)));
+    return this.codeRoleGrants;
+  }
+
+  dropRole(name: string): void {
+    super.dropRole(name);
+    this.codeRoleGrants = this.codeRoleGrants.filter(g => g.role !== name.toUpperCase());
+  }
   /** User-defined package members (DBA_PROCEDURES). */
   getPackageMembers(): PackageMemberRow[] { return this.packageMembersProvider?.() ?? []; }
   /** Custom profile overrides (legacy DBA_PROFILES fallback). */
@@ -549,6 +597,10 @@ export class OracleCatalog extends BaseCatalog {
     this.rolePasswords.set(role.toUpperCase(), password);
   }
 
+  clearRolePassword(role: string): void {
+    this.rolePasswords.delete(role.toUpperCase());
+  }
+
   getRolePassword(role: string): string | undefined {
     return this.rolePasswords.get(role.toUpperCase());
   }
@@ -617,6 +669,7 @@ export class OracleCatalog extends BaseCatalog {
 
   /** Whether `role` is enabled by default for `username`. ALL is the implicit fallback. */
   isDefaultRole(username: string, role: string): boolean {
+    if (this.getAllRoles().some(r => r.name === role.toUpperCase() && r.authenticationType === 'APPLICATION')) return false;
     const spec = this.defaultRoleSpecs.get(username.toUpperCase());
     if (!spec) return true;                            // implicit ALL
     const r = role.toUpperCase();
@@ -782,6 +835,31 @@ export class OracleCatalog extends BaseCatalog {
       sessionId: 0, username, actionName: action, returncode: 0, osUsername: 'oracle', userhost: 'localhost', terminal: 'pts/0',
       timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: null, statementType: action,
       auditType: component, policies: hits.join(', '), ...details,
+    });
+  }
+
+  private readonly rmanSessions = new Map<string, { recid: number; stamp: number }>();
+
+  private static readonly USER_VIEW_PRINCIPAL_COLUMN: Readonly<Record<string, string>> = {
+    USER_USERS: 'USERNAME', USER_ROLE_PRIVS: 'GRANTEE', USER_SYS_PRIVS: 'GRANTEE', USER_TS_QUOTAS: 'USERNAME',
+  };
+
+  recordRmanAudit(
+    sessionKey: string, user: string,
+    rman: { operation: string; objectType: string | null; deviceType: string },
+    returncode: number, commandText: string,
+  ): void {
+    let session = this.rmanSessions.get(sessionKey);
+    if (!session) {
+      session = { recid: this.rmanSessions.size + 1, stamp: Math.floor(hostNowDate().getTime() / 1000) };
+      this.rmanSessions.set(sessionKey, session);
+    }
+    this.recordUnifiedAudit({
+      sessionId: 0, username: user.toUpperCase(), actionName: rman.operation, returncode, osUsername: 'oracle', userhost: 'localhost',
+      terminal: 'pts/0', timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: commandText,
+      statementType: rman.operation, auditType: 'RMAN_AUDIT', policies: '',
+      rmanSessionRecid: session.recid, rmanSessionStamp: session.stamp, rmanOperation: rman.operation,
+      rmanObjectType: rman.objectType, rmanDeviceType: rman.deviceType,
     });
   }
 
@@ -1110,16 +1188,23 @@ export class OracleCatalog extends BaseCatalog {
   // simulator does not actually arbitrate connection routing — the
   // mapping exists so PROXY_USERS reports what real Oracle would.
 
-  private proxyUsers: { client: string; proxy: string; role: string | null }[] = [];
+  private proxyUsers: ProxyGrant[] = [];
+  private proxyOnlyUsers = new Set<string>();
 
-  grantProxy(client: string, proxy: string, role?: string): void {
+  grantProxy(client: string, proxy: string, role?: string, options: { noRoles?: boolean; authenticationRequired?: boolean } = {}): void {
     const c = client.toUpperCase();
     const p = proxy.toUpperCase();
     const r = role ? role.toUpperCase() : null;
+    const noRoles = options.noRoles === true;
+    const authenticationRequired = options.authenticationRequired === true;
     const existing = this.proxyUsers.find(x => x.client === c && x.proxy === p);
-    if (existing) { existing.role = r; return; }
-    this.proxyUsers.push({ client: c, proxy: p, role: r });
+    if (existing) { Object.assign(existing, { role: r, noRoles, authenticationRequired }); return; }
+    this.proxyUsers.push({ client: c, proxy: p, role: r, noRoles, authenticationRequired });
   }
+
+  setProxyOnlyConnect(user: string): void { this.proxyOnlyUsers.add(user.toUpperCase()); }
+
+  isProxyOnlyConnect(user: string): boolean { return this.proxyOnlyUsers.has(user.toUpperCase()); }
 
   revokeProxy(client: string, proxy: string): boolean {
     const c = client.toUpperCase();
@@ -1130,7 +1215,7 @@ export class OracleCatalog extends BaseCatalog {
     return true;
   }
 
-  getProxyUsers(): readonly { client: string; proxy: string; role: string | null }[] {
+  getProxyUsers(): readonly ProxyGrant[] {
     return this.proxyUsers;
   }
 
@@ -1951,6 +2036,12 @@ export class OracleCatalog extends BaseCatalog {
     const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER' || c.name === 'SEQUENCE_OWNER');
     if (ownerIdx >= 0) {
       result.rows = result.rows.filter(r => String(r[ownerIdx]).toUpperCase() === currentUser.toUpperCase());
+    } else {
+      const principalColumn = OracleCatalog.USER_VIEW_PRINCIPAL_COLUMN[viewName];
+      const principalIdx = principalColumn === undefined ? -1 : result.columns.findIndex(c => c.name === principalColumn);
+      if (principalIdx >= 0) {
+        result.rows = result.rows.filter(r => String(r[principalIdx]).toUpperCase() === currentUser.toUpperCase());
+      }
     }
     return result;
   }

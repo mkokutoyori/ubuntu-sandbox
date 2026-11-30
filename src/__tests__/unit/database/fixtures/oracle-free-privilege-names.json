@@ -1,0 +1,150 @@
+{
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zz8 IDENTIFIED BY \"Zz8_pass_123\""
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "GRANT CREATE INDEX TO zz8"
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ANY DICTIONARY TO zz8"
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "GRANT CREATE ANY INDEX TO zz8"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "GRANT create table TO zz8"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "GRANT CREATE  TABLE TO zz8"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "GRANT FOO BAR TO zz8"
+  },
+  {
+   "id": 8,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SEQUENCE, CREATE VIEW TO zz8"
+  },
+  {
+   "id": 9,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION, NOSUCH TO zz8"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "GRANT \"CREATE TABLE\" TO zz8"
+  },
+  {
+   "id": 11,
+   "kind": "ddl",
+   "sql": "REVOKE CREATE INDEX FROM zz8"
+  },
+  {
+   "id": 12,
+   "kind": "ddl",
+   "sql": "REVOKE FOO FROM zz8"
+  },
+  {
+   "id": 13,
+   "kind": "ddl",
+   "sql": "DROP USER zz8 CASCADE"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": "ORA-00990: missing or invalid privilege",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": "ORA-00990: missing or invalid privilege",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": "ORA-01919: Role 'NOSUCH' does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "10": {
+   "error": "ORA-01919: Role 'CREATE TABLE' does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": "ORA-00990: missing or invalid privilege",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "12": {
+   "error": "ORA-01919: Role 'FOO' does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  }
+ }
+}

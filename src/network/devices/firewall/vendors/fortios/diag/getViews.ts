@@ -7,6 +7,8 @@ import {
   renderTable, FIXED_TABLE, type TableStyle, padToWidth } from '../../../../shells/cli/TextTable';
 import type { InterfaceTable } from '../../../l3/InterfaceTable';
 import type { FirewallRoute, RouteTable } from '../../../l3/RouteTable';
+import type { Firewall } from '../../../Firewall';
+import type { SslVpnSessionMode } from '../../../vpn/SslVpnSessionTable';
 import type { ArpService } from '../../../l3/ArpService';
 import type { SecurityRule } from '../../../model/SecurityRule';
 import type { BgpSummaryFacts, BgpAdvertisedRoutes } from '../../../routing/DynamicRoutingTypes';
@@ -543,6 +545,20 @@ export interface SslVpnListRow {
   readonly timeout: number;
   readonly duration: number;
   readonly tunnelIp: string;
+}
+
+export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly SslVpnListRow[] {
+  const table = fw.getSslVpnPortal().sessionTable();
+  return table.list(mode).map(session => ({
+    index: session.index,
+    user: session.user,
+    group: session.group,
+    sourceIp: session.sourceIp,
+    authType: session.authType,
+    timeout: table.remaining(session),
+    duration: table.durationOf(session),
+    tunnelIp: session.tunnelIp,
+  }));
 }
 
 export function renderSslVpnLoginUsers(rows: readonly SslVpnListRow[]): string {

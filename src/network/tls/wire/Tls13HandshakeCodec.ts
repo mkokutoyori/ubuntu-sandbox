@@ -1,4 +1,5 @@
 import { bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8 } from '@/crypto/encoding';
+import { encodeName, decodeName } from '@/network/pki/der/DistinguishedName';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OcspResponseMessage } from '@/network/pki/OcspWire';
 import { encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
@@ -321,21 +322,37 @@ export function decodeEncryptedExtensions(reader: TlsReader): EncryptedExtension
 export function encodeCertificateRequest(message: CertificateRequest): Uint8Array {
   return handshake(HANDSHAKE_TYPE.certificateRequest, (body) => {
     body.vector(1, (inner) => inner.hex(message.certificateRequestContext));
-    body.vector(2, (inner) => extension(inner, EXTENSION.signatureAlgorithms, (e) => e.vector(2, (list) => {
-      for (const name of message.signatureAlgorithms) list.u16(signatureSchemeCode(name));
-    })));
+    body.vector(2, (inner) => {
+      extension(inner, EXTENSION.signatureAlgorithms, (e) => e.vector(2, (list) => {
+        for (const name of message.signatureAlgorithms) list.u16(signatureSchemeCode(name));
+      }));
+      if (message.certificateAuthorities !== undefined && message.certificateAuthorities.length > 0) {
+        extension(inner, EXTENSION.certificateAuthorities, (e) => e.vector(2, (list) => {
+          for (const name of message.certificateAuthorities!) list.vector(2, (entry) => entry.bytes(encodeName(name)));
+        }));
+      }
+    });
   });
 }
 
 export function decodeCertificateRequest(reader: TlsReader): CertificateRequest {
   const certificateRequestContext = bytesToHex(reader.vector(1).rest());
   const signatureAlgorithms: string[] = [];
+  const certificateAuthorities: string[] = [];
   eachExtension(reader.vector(2), (type, body) => {
+    if (type === EXTENSION.certificateAuthorities) {
+      const names = body.vector(2);
+      while (!names.done) certificateAuthorities.push(decodeName(parseDer(names.vector(2).rest())));
+      return;
+    }
     if (type !== EXTENSION.signatureAlgorithms) return;
     const list = body.vector(2);
     while (!list.done) signatureAlgorithms.push(signatureSchemeName(list.u16()));
   });
-  return { kind: 'certificate_request', certificateRequestContext, signatureAlgorithms };
+  return {
+    kind: 'certificate_request', certificateRequestContext, signatureAlgorithms,
+    ...(certificateAuthorities.length > 0 ? { certificateAuthorities } : {}),
+  };
 }
 
 export function encodeCertificateMessage(message: CertificateMessage): Uint8Array {

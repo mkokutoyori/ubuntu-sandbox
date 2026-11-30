@@ -19,17 +19,19 @@ export interface CatalogUser {
   expiryDate: Date | null;
   created: Date;
   profile: string;
-  authenticationType: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+  authenticationType: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** External principal (Kerberos SPN for EXTERNAL, distinguished name for GLOBAL). */
   externalName?: string;
 }
 
-export type RoleAuthenticationType = 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+export type RoleAuthenticationType = 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | 'APPLICATION';
 
 export interface CatalogRole {
   name: string;
   passwordRequired: boolean;
   authenticationType: RoleAuthenticationType;
+  applicationSchema?: string;
+  applicationPackage?: string;
 }
 
 export interface CatalogPrivilege {
@@ -103,12 +105,14 @@ export abstract class BaseCatalog {
 
   // ── Role management ──────────────────────────────────────────────
 
-  createRole(name: string, authenticationType: RoleAuthenticationType = 'NONE'): void {
+  createRole(name: string, authenticationType: RoleAuthenticationType = 'NONE', application?: { schema: string; package: string }): void {
     const upper = name.toUpperCase();
     this.roles.set(upper, {
       name: upper,
       passwordRequired: authenticationType === 'PASSWORD',
       authenticationType,
+      applicationSchema: application?.schema.toUpperCase(),
+      applicationPackage: application?.package.toUpperCase(),
     });
   }
 

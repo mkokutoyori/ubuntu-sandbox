@@ -150,6 +150,7 @@ export class TlsClientSession {
   peerCertificate: X509Certificate | null = null;
   peerCertificateChain: readonly X509Certificate[] = [];
   clientCertificateSent: X509Certificate | null = null;
+  requestedClientCertificateAuthorities: readonly string[] | null = null;
   receivedStaple: OcspResponseMessage | null = null;
   peerVerified = false;
   peerSignature: { readonly digest: string; readonly type: string } | null = null;
@@ -707,6 +708,7 @@ export class TlsClientSession {
 
     const finalBundle: TlsHandshakeMessage[] = [];
     if (certificateRequest) {
+      this.requestedClientCertificateAuthorities = certificateRequest.certificateAuthorities ?? [];
       const clientCertificate: CertificateMessage = {
         kind: 'certificate', certificateList: this.config.clientCert ? [this.config.clientCert, ...(this.config.clientChain ?? [])] : [],
       };

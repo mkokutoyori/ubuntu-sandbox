@@ -47,9 +47,9 @@ describe('ALTER SESSION SET CURRENT_SCHEMA — basic', () => {
     expect(result).toContain('Session altered');
   });
 
-  test('switching to a non-existent schema returns ORA-02248', () => {
+  test('switching to a non-existent schema returns ORA-01435', () => {
     const result = output('ALTER SESSION SET CURRENT_SCHEMA = NONEXISTENT;');
-    expect(result).toMatch(/ORA-02248/);
+    expect(result).toMatch(/ORA-01435/);
   });
 
   test('current_schema defaults to the connected user', () => {

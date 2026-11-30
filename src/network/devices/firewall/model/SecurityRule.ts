@@ -67,6 +67,7 @@ export interface SecurityRule {
   inspectionMode?: string;
   authGroups?: readonly string[];
   authUsers?: readonly string[];
+  disclaimer?: boolean;
   antivirusProfile?: string;
   webFilterProfile?: string;
   applicationList?: string;
@@ -137,6 +138,7 @@ export interface SecurityRuleInit {
   inspectionMode?: string;
   authGroups?: readonly string[];
   authUsers?: readonly string[];
+  disclaimer?: boolean;
   antivirusProfile?: string;
   webFilterProfile?: string;
   applicationList?: string;
@@ -213,6 +215,7 @@ export function makeRule(init: SecurityRuleInit): SecurityRule {
     inspectionMode: init.inspectionMode,
     authGroups: init.authGroups === undefined ? undefined : Object.freeze([...init.authGroups]),
     authUsers: init.authUsers === undefined ? undefined : Object.freeze([...init.authUsers]),
+    disclaimer: init.disclaimer,
     antivirusProfile: init.antivirusProfile,
     webFilterProfile: init.webFilterProfile,
     applicationList: init.applicationList,

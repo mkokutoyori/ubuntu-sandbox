@@ -441,6 +441,15 @@ export function buildCommitDevice(
         fw.getPkiPeers().setPeer(peer);
         fw.syncIpsecTunnels();
       },
+      applyOcspServer(entry) {
+        fw.getOcspPolicy().setServer(entry);
+      },
+      removeOcspServer(name) {
+        fw.getOcspPolicy().removeServer(name);
+      },
+      applyCertificateSettings(settings) {
+        fw.getOcspPolicy().setSettings(settings);
+      },
       removePkiPeer(name) {
         fw.getPkiPeers().removePeer(name);
       },
@@ -606,6 +615,7 @@ export function buildCommitDevice(
           serverCertMode: profile.serverCertMode,
           untrustedCert: untrustedCertAction(profile.untrustedCert),
           minSslVersion: profile.minSslVersion,
+          clientCertificate: profile.clientCertificate === 'inspect' || profile.clientCertificate === 'block' ? profile.clientCertificate : 'bypass',
           exemptions: profile.exemptions?.map(entry => ({ ...entry })),
           comment: profile.comment,
         });

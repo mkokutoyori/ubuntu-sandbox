@@ -499,6 +499,7 @@ export interface GrantStatement extends ASTNode {
   privilegeColumns?: Record<string, string[]>;
   withGrantOption?: boolean;
   withAdminOption?: boolean;
+  codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
 }
 
 export interface RevokeStatement extends ASTNode {
@@ -515,6 +516,7 @@ export interface RevokeStatement extends ASTNode {
    * FROM g` — the privilege itself is preserved, only the option is
    * stripped from the dictionary row.
    */
+  codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
   strippingOption?: 'ADMIN' | 'GRANT';
 }
 
@@ -525,7 +527,7 @@ export interface CreateUserStatement extends ASTNode {
   username: string;
   password?: string;
   /** EXTERNAL: OS-authenticated; GLOBAL: directory-authenticated. */
-  authenticationKind?: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+  authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** Distinguished name for GLOBAL auth (IDENTIFIED GLOBALLY AS '...'). */
   externalName?: string;
   defaultTablespace?: string;
@@ -541,7 +543,7 @@ export interface AlterUserStatement extends ASTNode {
   username: string;
   password?: string;
   /** Switch authentication kind via IDENTIFIED EXTERNALLY / GLOBALLY. */
-  authenticationKind?: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+  authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** Optional principal / DN that follows AS '<…>' in the IDENTIFIED clause. */
   externalName?: string;
   defaultTablespace?: string;
@@ -577,7 +579,8 @@ export interface AlterUserStatement extends ASTNode {
    * authentication clause. The simulator persists it through the
    * catalog so `PROXY_USERS` reports the relationship.
    */
-  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string };
+  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string; noRoles?: boolean; authenticationRequired?: boolean };
+  proxyOnlyConnect?: boolean;
 }
 
 export interface DropUserStatement extends ASTNode {
@@ -596,7 +599,18 @@ export interface CreateRoleStatement extends ASTNode {
    *   - `'EXTERNAL'` — `IDENTIFIED EXTERNALLY`;
    *   - `'GLOBAL'`   — `IDENTIFIED GLOBALLY`.
    */
-  authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+  authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | 'APPLICATION';
+  applicationSchema?: string;
+  applicationPackage?: string;
+  password?: string;
+}
+
+export interface AlterRoleStatement extends ASTNode {
+  type: 'AlterRoleStatement';
+  name: string;
+  authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | 'APPLICATION';
+  applicationSchema?: string;
+  applicationPackage?: string;
   password?: string;
 }
 
@@ -1229,7 +1243,7 @@ export type Statement =
   | GrantStatement | RevokeStatement
   // User/Role
   | CreateUserStatement | AlterUserStatement | DropUserStatement
-  | CreateRoleStatement | DropRoleStatement
+  | CreateRoleStatement | AlterRoleStatement | DropRoleStatement
   // Transaction
   | CommitStatement | RollbackStatement | SavepointStatement | SetTransactionStatement | SetConstraintsStatement
   | SetRoleStatement

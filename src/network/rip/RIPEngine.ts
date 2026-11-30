@@ -143,6 +143,7 @@ export interface RIPCallbacks {
   evaluateRoutePolicy?(name: string, network: IPAddress, mask: SubnetMask): 'permit' | 'deny' | null;
   /** RFC 2453 §4.1 authentication configured on an interface, if any. */
   getInterfaceAuth?(iface: string): RIPInterfaceAuth | null;
+  getInterfaceAcceptAuth?(iface: string, keyId: number): RIPInterfaceAuth | null;
   /** Whether a route's egress interface can still carry traffic. */
   isInterfaceUsable?(iface: string): boolean;
   /** Unicast an IPv4 packet, resolving the destination's MAC by ARP. */
@@ -532,9 +533,11 @@ export class RIPEngine implements IProtocolEngine {
   // ─── Private Methods ──────────────────────────────────────────────
 
   private authenticated(inPort: string, ripPkt: RIPPacket): boolean {
-    const auth = this.callbacks.getInterfaceAuth?.(inPort) ?? null;
-    if (!auth) return !ripPkt.auth;
-    if (!auth.key || !ripPkt.auth) return false;
+    const sending = this.callbacks.getInterfaceAuth?.(inPort) ?? null;
+    if (!sending) return !ripPkt.auth;
+    if (!ripPkt.auth) return false;
+    const auth = this.callbacks.getInterfaceAcceptAuth?.(inPort, ripPkt.auth.keyId) ?? sending;
+    if (!auth || !auth.key) return false;
     return ripPkt.auth.digest === ripAuthDigest(auth);
   }
 

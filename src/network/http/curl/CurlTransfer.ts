@@ -32,6 +32,8 @@ import { loadCurlClientCredential } from './CurlClientCertificate';
 import { parseGroupList } from '@/network/tls/legacy/sslConf';
 import { encodeRequest } from '../http1/Http1Wire';
 import { ACCEPT_ENCODING_VALUE, decodeContentCodings } from '../ContentCodings';
+import { pinnedKeyMatches, publicKeyHashLine, PINNED_KEY_MISMATCH } from './CurlPinning';
+import { encodeSubjectPublicKeyInfo } from '@/network/pki/der/X509Der';
 import { binaryStringToBytes, bytesToBinaryString, wireStringOfFileText } from '@/crypto/encoding';
 
 
@@ -46,6 +48,7 @@ interface CurlTlsConfig {
   readonly cipherList?: string;
   readonly tls13Ciphersuites?: string;
   readonly supportedGroups?: readonly string[];
+  readonly alpn?: readonly string[];
 }
 
 function curlTlsPolicy(
@@ -62,6 +65,7 @@ function curlTlsPolicy(
     config.cipherList = opts.ciphers;
   }
   if (opts.tls13Ciphers !== null) config.tls13Ciphersuites = opts.tls13Ciphers;
+  if (opts.http2) config.alpn = ['h2', 'http/1.1'];
   if (opts.curves !== null) {
     const groups = parseGroupList(opts.curves);
     if (groups.ok === false) return { ok: false, message: `curl: (59) failed setting curves list: '${opts.curves}'` };
@@ -655,6 +659,13 @@ async function performHttpRequest(
               url, remoteIp, method, numRedirects: redirects, trace,
             };
           }
+        } else if (opts.pinnedPublicKey !== null && !(session.peerCertificate !== undefined && session.peerCertificate !== null
+          && pinnedKeyMatches(opts.pinnedPublicKey, encodeSubjectPublicKeyInfo(session.peerCertificate.publicKey), (p) => host.readFile(p)))) {
+          if (session.peerCertificate) trace.push(`*${publicKeyHashLine(encodeSubjectPublicKeyInfo(session.peerCertificate.publicKey))}`);
+          failure = {
+            ok: false, code: 90, message: `curl: (90) ${PINNED_KEY_MISMATCH}`,
+            url, remoteIp, method, numRedirects: redirects, trace,
+          };
         } else if (statusProblem !== null) {
           failure = {
             ok: false, code: 91, message: `curl: (91) ${statusProblem}`,

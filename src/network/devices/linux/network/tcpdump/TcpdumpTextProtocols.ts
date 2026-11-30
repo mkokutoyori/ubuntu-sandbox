@@ -4,6 +4,7 @@ import { BEEP_PORT, beepText } from './TcpdumpBeep';
 import { RPKI_RTR_PORT, rpkiRtrText } from './TcpdumpRpkiRtr';
 import { REDIS_PORT, respText } from './TcpdumpResp';
 import { MSDP_PORT, msdpText } from './TcpdumpMsdp';
+import { OPENFLOW_PORT_IANA, OPENFLOW_PORT_OLD } from './TcpdumpOpenflow';
 import { PPTP_PORT, pptpText } from './TcpdumpPptp';
 import { telnetText } from './TcpdumpTelnet';
 const HTTP_COMMANDS = new Set([
@@ -155,12 +156,14 @@ export function resetDataText(bytes: readonly number[], length: number): string 
 export function tcpApplicationText(
   sourcePort: number, destinationPort: number, bytes: readonly number[], length: number, verbose: number, name: (address: string) => string,
   printPacket: (packet: readonly number[], packetLength: number) => string,
+  printOpenflow: (packet: readonly number[], packetLength: number) => string,
 ): string | null {
   const on = (port: number): boolean => sourcePort === port || destinationPort === port;
   if (on(25)) return `: ${textProtocol('SMTP', bytes, length, null, verbose)}`;
   if (on(REDIS_PORT)) return respText(bytes, length);
   if (on(22)) return sshVersion(bytes, length);
   if (on(BEEP_PORT)) return beepText(bytes, length);
+  if (on(OPENFLOW_PORT_OLD) || on(OPENFLOW_PORT_IANA)) return printOpenflow(bytes, length);
   if (on(21)) return `: ${textProtocol('FTP', bytes, length, null, verbose)}`;
   if (on(80) || on(8080)) return `: ${textProtocol('HTTP', bytes, length, HTTP_COMMANDS, verbose)}`;
   if (on(23)) return telnetText(bytes, length);

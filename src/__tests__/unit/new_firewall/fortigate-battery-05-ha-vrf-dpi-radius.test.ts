@@ -464,7 +464,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
         'set disclaimer enable', 'set service "ALL"', 'next', 'end',
       ]);
       const res = await pc.executeCommand('curl -s -I http://10.0.0.10/');
-      expect(res).toMatch(/HTTP\/1\.[01] 302|Location:.*login/i);
+      expect(res).toMatch(/HTTP\/1\.[01] 30[23]|Location:.*fgtauth/i);
     });
 
     it('236. Déconnexion automatique de l\'utilisateur suite à l\'envoi d\'un paquet RADIUS Disconnect-Request (PoE/CoA)', async () => {
@@ -550,15 +550,15 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
   // 36. CHAOS ENGINEERING RÉSEAU & RÉSILIENCE EXTRÊME (Tests 245 à 250)
   // =========================================================================
   describe('Chaos Engineering Réseau & Conditions Dégradées Extrêmes', () => {
-    it('245. Flapping d\'interface physique (Up/Down répété) : le switch temporise via Dampening', async () => {
+    it('245. Flapping d\'interface physique (Up/Down répété) : le switch temporise via la détection link-flap d\'errdisable', async () => {
       const { swAccess } = await creerLaboHA();
       await taper(swAccess as unknown as Cli, [
         'enable', 'configure terminal',
-        'interface FastEthernet0/2',
-        'dampening 15 750 2000 60', 'end',
+        'errdisable detect cause link-flap',
+        'errdisable recovery cause link-flap', 'end',
       ]);
-      const conf = await swAccess.executeCommand('show running-config interface FastEthernet0/2');
-      expect(conf).toContain('dampening');
+      const detect = await swAccess.executeCommand('show errdisable detect');
+      expect(detect).toMatch(/link-flap\s+Enabled/);
     });
 
     it('246. Perte de paquets simulée (Packet Loss 20%) : Nginx maintient le transfert de bout en bout grâce aux retransmissions', async () => {

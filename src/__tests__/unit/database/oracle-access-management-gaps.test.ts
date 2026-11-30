@@ -172,6 +172,8 @@ describe('Proxy authentication (no-op tolerance)', () => {
     run(sh, 'CREATE USER alice IDENTIFIED BY "Aa1234";');
     run(sh, 'CREATE USER bob IDENTIFIED BY "Aa1234";');
     run(sh, 'CREATE ROLE app_role;');
+    run(sh, 'GRANT app_role TO alice;');
+    run(sh, 'ALTER USER alice GRANT CONNECT THROUGH bob;');
     expect(run(sh, stmt)).toMatch(/User altered/i);
     sh.dispose();
   });

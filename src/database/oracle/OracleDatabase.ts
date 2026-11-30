@@ -251,6 +251,9 @@ export class OracleDatabase implements SqlCommandHost {
       },
       audit: this.auditManagement,
       fga: new FgaManager(this.catalog, this.storage),
+      catalog: this.catalog,
+      redaction: this.instance.redaction,
+      networkAcls: this.instance.networkAcls,
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
     };
   }
@@ -1311,7 +1314,7 @@ export class OracleDatabase implements SqlCommandHost {
         ctx.serverOutput = stmt.value === 'ON';
       } else if (stmt.param === 'CURRENT_SCHEMA') {
         if (!this.catalog.userExists(stmt.value)) {
-          return emptyResult('ORA-02248: invalid option for ALTER SESSION');
+          throw new OracleError(1435, 'user does not exist');
         }
         ctx.currentSchema = stmt.value;
         const sess = ctx.session as { setCurrentSchema?: (s: string) => void } | undefined;
@@ -1616,6 +1619,14 @@ export class OracleDatabase implements SqlCommandHost {
       }
     }
 
+    const builtin = parts.length >= 2 ? builtinPackageRegistry.resolve(parts.slice(-2).join('.')) : undefined;
+    const session = oraExecutor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
+    if (builtin && builtin.returnType && session) {
+      const text = builtin.invoke(args.map(a => (a === null ? '' : String(a))), { session, rawCall: qualifiedName, services: this.packageServices() });
+      if (text === null) return { handled: true, value: null };
+      return { handled: true, value: builtin.returnType === 'NUMBER' ? Number(text) : text };
+    }
+
     const unit = this.resolveStoredUnit(schema, qualifiedName);
     if (!unit || unit.type !== 'FUNCTION') return { handled: false, value: null };
 
@@ -1673,11 +1684,13 @@ export class OracleDatabase implements SqlCommandHost {
       || upper.startsWith('DBMS_MVIEW.')
       || upper.startsWith('DBMS_AUDIT_MGMT.')
       || upper.startsWith('DBMS_FGA.')
+      || upper.startsWith('DBMS_RLS.')
+      || upper.startsWith('DBMS_REDACT.')
+      || upper.startsWith('DBMS_NETWORK_ACL_ADMIN.')
     ) {
       this.invokeBuiltinPackage(executor, call, noVars, output);
       return true;
     }
-    if (upper.startsWith('DBMS_RLS.')) { this.executeDbmsRlsCall(executor, call); return true; }
     if (upper.startsWith('DBMS_MACADM.')) { this.executeDbmsMacadmCall(call); return true; }
     if (
       upper.startsWith('DBMS_METADATA.')
@@ -2505,48 +2518,6 @@ export class OracleDatabase implements SqlCommandHost {
       return t.slice(1, -1).replace(/''/g, "'");
     }
     return t;
-  }
-
-  private executeDbmsRlsCall(_executor: OracleExecutor, call: string): void {
-    const upper = call.toUpperCase();
-    const args = this.parseNamedArgs(call);
-    const get = (key: string): string => args[key] ?? '';
-    if (upper.includes('.ADD_POLICY')) {
-      this.catalog.addRlsPolicy({
-        objectSchema: get('OBJECT_SCHEMA'),
-        objectName: get('OBJECT_NAME'),
-        policyName: get('POLICY_NAME'),
-        functionSchema: get('FUNCTION_SCHEMA'),
-        policyFunction: get('POLICY_FUNCTION'),
-        statementTypes: get('STATEMENT_TYPES'),
-        policyType: get('POLICY_TYPE'),
-        secRelevantCols: get('SEC_RELEVANT_COLS'),
-        updateCheck: get('UPDATE_CHECK'),
-      });
-    } else if (upper.includes('.ADD_GROUPED_POLICY')) {
-      this.catalog.addRlsPolicy({
-        objectSchema: get('OBJECT_SCHEMA'),
-        objectName: get('OBJECT_NAME'),
-        policyName: get('POLICY_NAME'),
-        policyGroup: get('POLICY_GROUP'),
-        functionSchema: get('FUNCTION_SCHEMA'),
-        policyFunction: get('POLICY_FUNCTION'),
-        statementTypes: get('STATEMENT_TYPES'),
-      });
-    } else if (upper.includes('.ENABLE_POLICY')) {
-      // Positional: (object_schema, object_name, policy_name, enable)
-      const positional = this.parsePositionalArgs(call);
-      const enable = positional[3]?.toUpperCase() !== 'FALSE';
-      this.catalog.enableRlsPolicy(positional[0] ?? '', positional[1] ?? '', positional[2] ?? '', enable);
-    } else if (upper.includes('.DISABLE_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      this.catalog.enableRlsPolicy(positional[0] ?? '', positional[1] ?? '', positional[2] ?? '', false);
-    } else if (upper.includes('.DROP_POLICY') || upper.includes('.DROP_GROUPED_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      // DROP_GROUPED_POLICY signature: (object_schema, object_name, policy_group, policy_name)
-      const policyName = upper.includes('GROUPED') ? positional[3] ?? '' : positional[2] ?? '';
-      this.catalog.dropRlsPolicy(positional[0] ?? '', positional[1] ?? '', policyName);
-    }
   }
 
   private executeDbmsMacadmCall(call: string): void {

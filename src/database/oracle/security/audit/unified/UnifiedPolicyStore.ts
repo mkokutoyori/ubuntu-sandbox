@@ -195,7 +195,7 @@ export class UnifiedPolicyStore {
   private requireEntity(kind: EnablementKind, entity: string): void {
     if (kind === 'BY GRANTED ROLE') {
       if (!this.environment.roleExists(entity)) throw failure(ORACLE_ERRORS.ORA_01919, entity);
-    } else if (!this.environment.userExists(entity)) throw failure(ORACLE_ERRORS.ORA_01918, entity);
+    } else if (!this.environment.userExists(entity)) throw failure(ORACLE_ERRORS.ORA_01435);
   }
 
   private rejectAddAndDrop(add: PolicyAlteration['add'], drop: PolicyAlteration['drop']): void {

@@ -68,6 +68,9 @@ function rendrePairs(rangees: readonly RangeePair[]): string {
 /** Ce que `ntpq` dit quand personne ne repond : sa propre phrase. */
 const AUCUN_SERVEUR = 'ntpq: read: Connection refused';
 
+const CTL_OP_READ_MRU = 10;
+const MRU_NON_DECODEE = '***Server answered, but this ntpq does not decode MRU lists';
+
 export const ntpqCommand: LinuxCommand = {
   name: 'ntpq',
   package: 'ntpsec',
@@ -120,6 +123,11 @@ export const ntpqCommand: LinuxCommand = {
       if (verbe === 'readvar' || verbe === 'rv') {
         const id = mots[1] !== undefined ? parseInt(mots[1], 10) : 0;
         sorties.push(lireVariables(agent, cible, isNaN(id) ? 0 : id, mots.slice(2)));
+        continue;
+      }
+      if (verbe === 'mrulist' || verbe === 'mru') {
+        const reponse = agent.controlQuery(cible, CTL_OP_READ_MRU);
+        sorties.push(!reponse ? AUCUN_SERVEUR : reponse.error ? refus(reponse.status) : MRU_NON_DECODEE);
         continue;
       }
       sorties.push(`***Command \`${verbe}' unknown`);

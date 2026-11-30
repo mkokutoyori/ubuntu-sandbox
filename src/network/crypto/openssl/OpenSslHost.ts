@@ -1,4 +1,5 @@
 import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
+import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import type { OcspResponseMessage } from '@/network/pki/OcspWire';
@@ -76,8 +77,12 @@ export interface TlsPeerProbeOptions {
   readonly send?: Uint8Array;
   readonly keepOpen?: boolean;
   readonly trustAnchors?: readonly X509Certificate[];
+  readonly supportedGroups?: readonly string[];
+  readonly crls?: readonly CertificateRevocationList[];
+  readonly revocationCheck?: 'none' | 'crl-strict';
   readonly alpn?: readonly string[];
   readonly clientCredential?: { readonly chain: readonly X509Certificate[]; readonly privateKey: PkiPrivateKey };
+  readonly startTls?: { readonly protocol: 'smtp' | 'lmtp'; readonly hostname: string };
 }
 
 export interface OpenSslHost {

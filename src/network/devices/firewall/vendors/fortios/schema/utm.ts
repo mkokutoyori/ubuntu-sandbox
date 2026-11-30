@@ -413,6 +413,11 @@ export const SSL_SSH_PROFILE: FortiTableSpec = {
           { keyword: 'tls-1.2', description: 'TLS 1.2.' },
           { keyword: 'tls-1.3', description: 'TLS 1.3.' },
         ], 'tls-1.1'),
+        choice('client-certificate', 'Action based on received client certificate.', [
+          { keyword: 'bypass', description: 'Bypass the session.' },
+          { keyword: 'inspect', description: 'Inspect the session.' },
+          { keyword: 'block', description: 'Block the session.' },
+        ], 'bypass'),
         choice('untrusted-server-cert', 'Action based on server certificate is not issued by a trusted CA.', [
           { keyword: 'allow', description: 'Allow the server certificate.' },
           { keyword: 'block', description: 'Block the session.' },
@@ -434,6 +439,7 @@ export const SSL_SSH_PROFILE: FortiTableSpec = {
       serverCertMode: object.effective('server-cert-mode')[0] ?? 're-sign',
       untrustedCert: object.childSetting('https', 'untrusted-server-cert')[0] ?? 'allow',
       minSslVersion: object.childSetting('https', 'min-allowed-ssl-version')[0] ?? 'tls-1.1',
+      clientCertificate: object.childSetting('https', 'client-certificate')[0] ?? 'bypass',
       exemptions: object.childEntries('ssl-exempt').map(entry => ({
         type: entry.effective('type')[0] ?? 'fortiguard-category',
         category: Number.parseInt(entry.effective('fortiguard-category')[0] ?? '0', 10),

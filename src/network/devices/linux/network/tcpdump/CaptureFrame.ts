@@ -1,4 +1,10 @@
 import { wireImageOf } from '@/network/core/WireImage';
+import type { NflogMeta } from './TcpdumpNflog';
+import type { ChdlcMeta } from './TcpdumpChdlc';
+import type { IpoibMeta } from './TcpdumpIpoib';
+import type { SlipMeta } from './TcpdumpSlip';
+import type { SwitchTag } from './TcpdumpDsa';
+import type { AristaMeta } from './TcpdumpArista';
 import {
   ETHERTYPE_ARP,
   ETHERTYPE_IPV4,
@@ -94,7 +100,7 @@ import type { RadiusPacket } from '@/network/radius/types';
 import { icmpWireBytes, icmpv6WireBytes, tcpWireBytes, transportChecksum, udpWireBytes, u16, u32, WIRE_PROTOCOLS } from './CaptureWire';
 
 export type CaptureDirection = 'in' | 'out';
-export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'other';
+export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx' | 'other';
 export type CaptureL4 = 'icmp' | 'icmp6' | 'tcp' | 'udp' | 'other' | 'none';
 
 export interface CaptureTcpFlags {
@@ -184,6 +190,12 @@ export interface CaptureFrame {
   ifindex?: number;
   truncatedLink?: boolean;
   bsdFamily?: number;
+  nflog?: NflogMeta;
+  chdlc?: ChdlcMeta;
+  ipoib?: IpoibMeta;
+  slip?: SlipMeta;
+  switchTag?: SwitchTag;
+  arista?: AristaMeta;
   invalidHeader?: string;
   linkBytes?: readonly number[];
   rawIpVersion?: number;

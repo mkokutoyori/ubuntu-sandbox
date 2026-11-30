@@ -1526,6 +1526,11 @@ export class OracleInstance {
 
     // Security
     p.set('sec_case_sensitive_logon', 'TRUE');
+    p.set('sec_max_failed_login_attempts', '10');
+    p.set('sec_protocol_error_further_action', '(DROP,3)');
+    p.set('sec_return_server_release_banner', 'FALSE');
+    p.set('audit_syslog_level', '');
+    p.set('audit_sys_operations', 'TRUE');
     p.set('os_authent_prefix', 'ops$');
 
     // Networking & dispatchers
@@ -1644,6 +1649,8 @@ export class OracleInstance {
   getAlertLog(): string[] {
     return [...this._alertLog];
   }
+
+  getListenerLogLines(): string[] { return this._listener.renderLogLines(); }
 
   getListenerLog(): import('./listener/ListenerControl').ListenerConnectionLogEntry[] {
     return [...this._listener.getConnectionLog()];

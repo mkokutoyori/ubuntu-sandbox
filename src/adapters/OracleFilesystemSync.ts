@@ -169,15 +169,13 @@ export class OracleFilesystemSync {
         const path = `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${sid.toLowerCase()}/listener/trace/listener.log`;
         const db = this.ctx.resolveDatabase(deviceId);
         if (db) {
-          const entries = db.instance.getListenerLog();
-          const render = (entry: typeof entries[number]): string => `${entry.timestamp} * (CONNECT_DATA=(SERVICE_NAME=${entry.service})) * `
-            + `(ADDRESS=(PROTOCOL=tcp)(HOST=${entry.sourceIp})) * ${entry.result} * ${entry.returnCode}`;
+          const lines = db.instance.getListenerLogLines();
           const trackKey = `${deviceId}:${path}`;
-          if (this.linesWritten.get(trackKey) === entries.length - 1 && appendAsOracle(dev, path, render(entries[entries.length - 1]) + '\n')) {
-            this.linesWritten.set(trackKey, entries.length);
+          if (this.linesWritten.get(trackKey) === lines.length - 1 && appendAsOracle(dev, path, lines[lines.length - 1] + '\n')) {
+            this.linesWritten.set(trackKey, lines.length);
           } else {
-            writeAsOracle(dev, path, entries.map(render).join('\n') + '\n');
-            this.linesWritten.set(trackKey, entries.length);
+            writeAsOracle(dev, path, lines.join('\n') + '\n');
+            this.linesWritten.set(trackKey, lines.length);
           }
         } else {
           writeAsOracle(dev, path, e.payload.line + '\n');

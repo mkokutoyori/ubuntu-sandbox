@@ -37,6 +37,8 @@ import { ETHERTYPE_LACP } from '../lacp/types';
 import { VtpAgent } from '../vtp/VtpAgent';
 import { ETHERTYPE_VTP } from '../vtp/types';
 import { UdldAgent } from '../udld/UdldAgent';
+import { MkaAgent } from '../macsec/MkaAgent';
+import { MacsecConfigStore } from '../macsec/MacsecConfig';
 import { ETHERTYPE_UDLD } from '../udld/types';
 import { IgmpSnoopingAgent } from '../igmp-snooping/IgmpSnoopingAgent';
 import { PimSnoopingAgent } from '../pim-snooping/PimSnoopingAgent';
@@ -405,6 +407,33 @@ export class CiscoSwitch extends Switch {
   getLacpAgent(): LacpAgent { return this.lacpAgent; }
   getVtpAgent(): VtpAgent { return this.vtpAgent; }
   getUdldAgent(): UdldAgent { return this.udldAgent; }
+
+  private readonly macsecConfig = new MacsecConfigStore();
+  private mkaAgentInstance: MkaAgent | null = null;
+
+  getMacsecConfig(): MacsecConfigStore { return this.macsecConfig; }
+
+  getMkaAgent(): MkaAgent {
+    if (this.mkaAgentInstance === null) {
+      this.mkaAgentInstance = new MkaAgent({
+        id: this.getId(), name: this.getName(),
+        getPort: (name) => this.getPort(name),
+        portMac: (name) => this.getPort(name)!.getMAC(),
+        portNumber: (name) => 1 + this.getPortNames().indexOf(name),
+        randomBytes: (length) => globalThis.crypto.getRandomValues(new Uint8Array(length)),
+      });
+    }
+    return this.mkaAgentInstance;
+  }
+
+  refreshMacsec(portName?: string): void {
+    const names = portName === undefined ? this.getPortNames() : [portName];
+    for (const name of names) {
+      const wanted = this.macsecConfig.effective(name);
+      if (wanted === null && this.mkaAgentInstance?.configured(name) === undefined) continue;
+      this.getMkaAgent().configure(name, wanted);
+    }
+  }
   getIgmpSnoopingAgent(): IgmpSnoopingAgent { return this.igmpSnoopingAgent; }
   getPimSnoopingAgent(): PimSnoopingAgent { return this.pimSnoopingAgent; }
   getSyslogAgent(): SyslogAgent { return this.syslogAgent; }

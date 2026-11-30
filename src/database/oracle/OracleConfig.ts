@@ -133,6 +133,20 @@ export const ORACLE_ERRORS = {
   ORA_04043: 'ORA-04043: object %s does not exist',
   ORA_00905: 'ORA-00905: missing keyword',
   ORA_00956: 'ORA-00956: invalid auditing option',
+  ORA_28201: 'ORA-28201: An invalid command was used to enable secure application role "%s".',
+  ORA_01924: 'ORA-01924: Role "%s" not granted or does not exist.',
+  ORA_04042: 'ORA-04042: procedure, function, package, or package body does not exist',
+  ORA_01927: 'ORA-01927: A privilege cannot be revoked if you did not grant it.',
+  ORA_24244: 'ORA-24244: invalid host or port for access control list (ACL) assignment',
+  ORA_24245: 'ORA-24245: invalid network privilege',
+  ORA_46114: 'ORA-46114: A valid RAS ACL name %s not found.',
+  ORA_46212: 'ORA-46212: RAS entity with this name already exists.',
+  ORA_46215: 'ORA-46215: The Real Application Security (RAS or XS) object by the name "%s"."%s" does not exist.',
+  ORA_46238: "ORA-46238: Database user or role '%s' does not exist",
+  ORA_28060: 'ORA-28060: A data redaction policy already exists on this column.',
+  ORA_28068: 'ORA-28068: The object "%s" does not have a data redaction policy.',
+  ORA_28069: 'ORA-28069: A data redaction policy already exists on this object.',
+  ORA_28070: 'ORA-28070: The column "%s" does not have a data redaction policy.',
   ORA_28101: 'ORA-28101: A VPD or FGA policy already exists for the specified object.',
   ORA_28102: 'ORA-28102: The OLS, VPD or FGA operation failed because the security policy does not exist.',
   ORA_28104: 'ORA-28104: input value for %s is not valid',
@@ -202,7 +216,10 @@ export const ORACLE_ERRORS = {
   /** Tablespace already exists */
   ORA_01543: 'ORA-01543: tablespace \'%s\' already exists',
   /** User does not exist */
+  ORA_01435: 'ORA-01435: user does not exist',
   ORA_01918: 'ORA-01918: user \'%s\' does not exist',
+  ORA_01922: 'ORA-01922: CASCADE must be specified to drop \'%s\'',
+  ORA_01926: 'ORA-01926: cannot GRANT to a role WITH GRANT OPTION',
   /** User already exists */
   ORA_01920: 'ORA-01920: user name \'%s\' conflicts with another user or role name',
   /** Role already exists */
@@ -289,6 +306,7 @@ export const TNS_ERRORS = {
   /** Failed to resolve name */
   TNS_03505: 'TNS-03505: Failed to resolve name',
   /** No listener */
+  TNS_01251: 'TNS-01251: Cannot set trace/log directory under ADR',
   TNS_12541: 'TNS-12541: TNS:no listener',
   /** Connection refused — service unknown */
   TNS_12514: 'TNS-12514: TNS:listener does not currently know of service requested in connect descriptor',

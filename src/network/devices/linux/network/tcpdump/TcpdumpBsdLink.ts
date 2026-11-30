@@ -1,8 +1,11 @@
 import type { CaptureFrame } from './CaptureFrame';
 import type { TcpdumpOptions } from './TcpdumpCli';
 import { hexAndAsciiLines } from './TcpdumpHex';
+import { nflogPrefix, nflogUnknownLine } from './TcpdumpNflog';
+import { chdlcLine, chdlcPrefix } from './TcpdumpChdlc';
+import { ipoibPrefix, ipoibUnknownLine } from './TcpdumpIpoib';
 
-export type BsdLinkType = 'NULL' | 'LOOP' | 'RAW';
+export type BsdLinkType = 'NULL' | 'LOOP' | 'RAW' | 'NFLOG' | 'C_HDLC' | 'IPOIB' | 'SLIP' | 'SLIP_BSDOS';
 
 export const BSD_AF_INET = 2;
 export const BSD_AF_ISO = 7;
@@ -27,7 +30,7 @@ const IPV6_ETHERTYPE = 0x86dd;
 const UPPER_HALF = 0xffff0000;
 
 export function isBsdLink(linkType: string): linkType is BsdLinkType {
-  return linkType === 'NULL' || linkType === 'LOOP' || linkType === 'RAW';
+  return linkType === 'NULL' || linkType === 'LOOP' || linkType === 'RAW' || linkType === 'NFLOG' || linkType === 'C_HDLC' || linkType === 'IPOIB' || linkType === 'SLIP' || linkType === 'SLIP_BSDOS';
 }
 
 export function bsdFamilyHeaderBytes(linkType: BsdLinkType): number {
@@ -38,7 +41,7 @@ function swapped(value: number): number {
   return (((value & 0xff) << 24) | ((value & 0xff00) << 8) | ((value >>> 8) & 0xff00) | (value >>> 24)) >>> 0;
 }
 
-export function bsdFamilyOf(linkType: 'NULL' | 'LOOP', header: Uint8Array): number {
+export function bsdFamilyOf(linkType: BsdLinkType, header: Uint8Array): number {
   const big = ((header[0] << 24) | (header[1] << 16) | (header[2] << 8) | header[3]) >>> 0;
   if (linkType === 'LOOP') return big;
   const hostOrder = swapped(big);
@@ -70,11 +73,17 @@ function familyHeader(frame: CaptureFrame, opt: TcpdumpOptions): string {
 }
 
 export function bsdLinkPrefix(frame: CaptureFrame, opt: TcpdumpOptions): string {
+  if (frame.nflog !== undefined) return nflogPrefix(frame.nflog, opt);
+  if (frame.chdlc !== undefined) return chdlcPrefix(frame.chdlc, opt);
+  if (frame.ipoib !== undefined) return ipoibPrefix(frame.ipoib, opt);
   if (!opt.linkLevel) return '';
   return frame.linkType === 'RAW' ? 'ip: ' : familyHeader(frame, opt);
 }
 
 export function bsdUnknownLine(frame: CaptureFrame, opt: TcpdumpOptions): string {
+  if (frame.ipoib !== undefined) return ipoibUnknownLine(frame.ipoib, opt, frame.raw.slice(frame.rawLinkOffset));
+  if (frame.chdlc !== undefined) return chdlcLine(frame.chdlc, opt, frame.raw.slice(frame.rawLinkOffset));
+  if (frame.nflog !== undefined) return nflogUnknownLine(frame.nflog, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.linkType === 'RAW') return `${opt.linkLevel ? 'ip: ' : ''}unknown ip ${frame.rawIpVersion ?? 0}`;
   const header = familyHeader(frame, opt);
   const suppressed = opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii';

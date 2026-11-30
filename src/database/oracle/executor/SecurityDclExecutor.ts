@@ -24,6 +24,8 @@ import type {
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { findView } from '../views/registry';
+import { SYS_PACKAGE_NAMES } from '../naming/SysPackages';
+import { builtinPackageRegistry } from '../packages/PackageRegistry';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
@@ -93,6 +95,7 @@ export class SecurityDclExecutor {
     const sequenceExists = this.storage.getSequence?.(schema, objName) != null;
     if (tableExists || viewExists || sequenceExists) return true;
     if (schema === 'SYS' && findView(objName) !== undefined) return true;
+    if (schema === 'SYS' && (SYS_PACKAGE_NAMES.has(objName) || builtinPackageRegistry.list().some(r => r.fullName.toUpperCase().startsWith(`${objName}.`)))) return true;
     return this.catalog.getStoredUnits().some(u => u.schema === schema && u.name === objName);
   }
 
@@ -102,8 +105,40 @@ export class SecurityDclExecutor {
     }
   }
 
+  private codeTarget(stmt: GrantStatement | RevokeStatement): { owner: string; name: string; kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE' } {
+    const target = stmt.codeGrantee!;
+    const owner = (target.schema ?? this.context.currentSchema ?? this.context.currentUser).toUpperCase();
+    if (!this.catalog.findStoredUnit(owner, target.name, target.kind)) throw this.failure(ORACLE_ERRORS.ORA_04042);
+    return { owner, name: target.name.toUpperCase(), kind: target.kind };
+  }
+
+  private failure(template: string, ...values: string[]): OracleError {
+    const message = oracleError(template, ...values);
+    return new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+  }
+
+  private grantRolesToCode(stmt: GrantStatement): ResultSet {
+    const roles = stmt.privileges.map(p => p.toUpperCase());
+    for (const role of roles) if (!this.catalog.roleExists(role)) throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, role).replace(/^ORA-\d+: /, ''));
+    const target = this.codeTarget(stmt);
+    for (const role of roles) {
+      if (!this.catalog.getRoleGrants().some(g => g.grantee === target.owner && g.role === role)) throw this.failure(ORACLE_ERRORS.ORA_01924, role);
+    }
+    for (const role of roles) this.catalog.grantRoleToCode(target.owner, target.name, target.kind, role);
+    return emptyResult('Grant succeeded.');
+  }
+
+  private revokeRolesFromCode(stmt: RevokeStatement): ResultSet {
+    const target = this.codeTarget(stmt);
+    for (const role of stmt.privileges.map(p => p.toUpperCase())) {
+      if (!this.catalog.revokeRoleFromCode(target.owner, target.name, target.kind, role)) throw this.failure(ORACLE_ERRORS.ORA_01924, role);
+    }
+    return emptyResult('Revoke succeeded.');
+  }
+
   executeGrant(stmt: GrantStatement): ResultSet {
     const catalog = this.catalog;
+    if (stmt.codeGrantee) return this.grantRolesToCode(stmt);
     const grantees = this.granteesOf(stmt);
     // Oracle refuses the entire statement with ORA-01917 if any name is wrong.
     this.privileges.assertGranteesExist(grantees);
@@ -131,6 +166,9 @@ export class SecurityDclExecutor {
       );
       this.privileges.requireGrantableObjectPrivileges(schema, objName, stmt.privileges);
       this.assertGrantableObjectExists(schema, objName);
+      if (stmt.withGrantOption && grantees.some(g => catalog.roleExists(g))) {
+        throw new OracleError(1926, oracleError(ORACLE_ERRORS.ORA_01926).replace(/^ORA-\d+: /, ''));
+      }
       // Self-grant (owner grants to themselves) — ORA-01749.
       for (const grantee of grantees) {
         if (grantee.toUpperCase() === schema || grantee.toUpperCase() === user.toUpperCase()) {
@@ -145,19 +183,26 @@ export class SecurityDclExecutor {
             for (const c of cols) {
               const colExists = this.storage.getTableMeta(schema, objName)?.columns.some(co => co.name === c.toUpperCase());
               if (!colExists) throw new OracleError(904, `"${c.toUpperCase()}": invalid identifier`);
-              catalog.grantColumnPrivilege(grantee, priv, schema, objName, c, user, stmt.withGrantOption);
+              catalog.grantColumnPrivilege(grantee, priv, schema, objName, c, this.grantorFor(schema, objName, priv, user), stmt.withGrantOption);
             }
           } else {
-            catalog.grantTablePrivilege(grantee, priv, schema, objName, stmt.withGrantOption, user);
+            catalog.grantTablePrivilege(grantee, priv, schema, objName, stmt.withGrantOption, this.grantorFor(schema, objName, priv, user));
           }
         }
       }
     } else {
       const expanded = this.expandSystemPrivileges(stmt.privileges);
+      this.assertKnownPrivilegeNames(expanded.map(e => e.name));
+      if (stmt.withGrantOption) {
+        throw new OracleError(1939, 'invalid option specified for WITH clause in the GRANT statement');
+      }
       this.privileges.requireGrantableSystemPrivileges(expanded.map(e => e.name));
       for (const grantee of grantees) {
         for (const { name: priv } of expanded) {
           if (catalog.roleExists(priv)) {
+            if (catalog.roleExists(grantee) && catalog.getAllRoles().some(r => r.name === priv.toUpperCase() && r.authenticationType !== 'NONE')) {
+              throw new OracleError(28405, 'cannot grant secure role to a role');
+            }
             this.privileges.assertNoCircularRoleGrant(grantee, priv);
             catalog.grantRole(grantee, priv, stmt.withAdminOption);
           } else {
@@ -170,7 +215,7 @@ export class SecurityDclExecutor {
               // (V$PWFILE_USERS), not DBA_SYS_PRIVS.
               catalog.grantAdminPrivilege(grantee, priv);
             } else {
-              catalog.grantSystemPrivilege(grantee, priv, stmt.withAdminOption || stmt.withGrantOption);
+              catalog.grantSystemPrivilege(grantee, priv, stmt.withAdminOption);
             }
           }
         }
@@ -179,8 +224,48 @@ export class SecurityDclExecutor {
     return emptyResult('Grant succeeded.');
   }
 
+  private assertKnownPrivilegeNames(names: string[]): void {
+    for (const name of names) {
+      const upper = name.toUpperCase();
+      if (!this.catalog.roleExists(upper) && !ORACLE_SYSTEM_PRIVILEGES.has(upper) && !isAdministrativePrivilege(upper)) {
+        if (/\s/.test(upper)) throw new OracleError(990, 'missing or invalid privilege');
+        throw new OracleError(1919, `role '${upper}' does not exist`);
+      }
+    }
+  }
+
+  private grantorFor(schema: string, objectName: string, privilege: string, user: string): string {
+    const who = user.toUpperCase();
+    if (who === schema.toUpperCase()) return who;
+    const holdsWithGrantOption = this.catalog.getTablePrivilegeGrants().some(r => r.grantee === who
+      && r.privilege === privilege.toUpperCase() && r.objectSchema === schema.toUpperCase() && r.objectName === objectName.toUpperCase() && r.grantable);
+    return holdsWithGrantOption ? who : schema.toUpperCase();
+  }
+
+  private assertObjectPrivilegesGranted(
+    schema: string, objectName: string, privileges: string[],
+    privilegeColumns: Record<string, string[]> | undefined, grantees: string[],
+  ): void {
+    const sch = schema.toUpperCase();
+    const obj = objectName.toUpperCase();
+    const tableGrants = this.catalog.getTablePrivilegeGrants();
+    const columnGrants = this.catalog.getColumnPrivileges();
+    for (const grantee of grantees) {
+      const g = grantee.toUpperCase();
+      for (const priv of privileges) {
+        const p = priv.toUpperCase();
+        const columns = privilegeColumns?.[p];
+        const held = columns && columns.length > 0
+          ? columns.every(c => columnGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj && r.columnName.toUpperCase() === c.toUpperCase()))
+          : tableGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj);
+        if (!held) throw new OracleError(1927, 'cannot REVOKE privileges you did not grant');
+      }
+    }
+  }
+
   executeRevoke(stmt: RevokeStatement): ResultSet {
     const catalog = this.catalog;
+    if (stmt.codeGrantee) return this.revokeRolesFromCode(stmt);
     const grantees = this.granteesOf(stmt);
     // ORA-01917 stops the whole statement before any mutation, matching Oracle.
     this.privileges.assertGranteesExist(grantees);
@@ -214,6 +299,7 @@ export class SecurityDclExecutor {
       const schema = stmt.objectSchema || this.context.currentSchema;
       this.privileges.requireRevokableObjectPrivileges(
         schema, stmt.objectName, stmt.privileges, grantees);
+      this.assertObjectPrivilegesGranted(schema, stmt.objectName, stmt.privileges, stmt.privilegeColumns, grantees);
       for (const grantee of grantees) {
         for (const priv of stmt.privileges) {
           const cols = stmt.privilegeColumns?.[priv.toUpperCase()];
@@ -226,6 +312,7 @@ export class SecurityDclExecutor {
       }
     } else {
       const expanded = this.expandSystemPrivileges(stmt.privileges);
+      this.assertKnownPrivilegeNames(expanded.map(e => e.name));
       this.privileges.requireGrantableSystemPrivileges(expanded.map(e => e.name));
       for (const grantee of grantees) {
         for (const entry of expanded) {
@@ -234,7 +321,7 @@ export class SecurityDclExecutor {
           if (catalog.roleExists(entry.name)) {
             const hadRole = catalog.getRoleGrants().some(r => r.grantee === granteeU && r.role === privU);
             if (!hadRole && !entry.fromAll) {
-              throw new OracleError(1924, `role '${privU}' not granted or does not exist`);
+              throw new OracleError(1951, `ROLE '${privU}' not granted to '${granteeU}'`);
             }
             catalog.revokeRole(grantee, entry.name);
           } else if (isAdministrativePrivilege(entry.name)) {

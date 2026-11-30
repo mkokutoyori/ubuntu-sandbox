@@ -385,6 +385,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       tls13Ciphersuites: base.tls13Ciphersuites, supportedGroups: base.groups,
       extendedMasterSecret: base.extendedMasterSecret,
       sniCredentials: credentials, rejectHandshake: settings.rejectHandshake,
+      ...(port.servers.some((entry) => entry.block.listen.some((spec) => spec.ssl && spec.http2)) ? { alpnProtocols: ['h2', 'http/1.1'] as const } : {}),
       earlyData: settings.earlyData, sendBufferSize: settings.bufferSize,
       ocspStaple: base.staple, dhParameters: base.dhParameters,
       ...resumption,
@@ -1204,7 +1205,14 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       // Le format combiné commence par l'adresse du client. Elle valait
       // `-` faute de la connaître ; un journal d'accès qui ne dit pas
       // qui a demandé est la moitié d'un journal d'accès.
-      const line = `${peer?.ip ?? '-'} - - [${formatLogTime(this.host.now())}] "${req.method ?? 'GET'} ${target} HTTP/${req.httpVersion}" ${status} ${res.body?.length ?? 0} "-" "${req.headers.get('User-Agent') ?? '-'}"`;
+      const requestLine = `${req.method ?? 'GET'} ${req.target ?? target} HTTP/${req.httpVersion}`;
+      const line = server?.accessLogFormat != null
+        ? expandNginxVariables(server.accessLogFormat, {
+          ...this.variablesFor(server, req, server.listen[0]?.port ?? 80, peer, null),
+          ...(peer?.tls === undefined ? {} : { tls: peer.tls }),
+          log: { status, bodyBytes: res.body?.length ?? 0, now: this.host.now(), requestLine },
+        })
+        : `${peer?.ip ?? '-'} - - [${formatLogTime(this.host.now())}] "${req.method ?? 'GET'} ${target} HTTP/${req.httpVersion}" ${status} ${res.body?.length ?? 0} "-" "${req.headers.get('User-Agent') ?? '-'}"`;
       this.host.appendLog(accessLog, line);
     }
     // Seuls 403 et 404 viennent d'une recherche de FICHIER, et cette
