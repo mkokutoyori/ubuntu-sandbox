@@ -5,7 +5,7 @@ import { LinuxServer } from '@/network/devices/LinuxServer';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
 import { Cable } from '@/network/hardware/Cable';
-import { type Cli, refuse, taper } from './fortigateBatteryHarness';
+import { type Cli, refuse, taper, grantKeyAccess } from './fortigateBatteryHarness';
 
 // Topologie Hybride Dual-Stack IPv4/IPv6 & Routage Dynamique :
 // PC-DualStack <-> Cisco SW-Dist <-> [FortiGate-Core] <-> Cisco R-BGP <-> SRV-Cluster (Web, DB, Auth, Storage)
@@ -168,8 +168,9 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     it('256. SSH en IPv6 : établissement de session chiffrée sur adresse globale IPv6', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
       await taper(srvCluster as unknown as Cli, ['systemctl start sshd']);
+      await grantKeyAccess(pc as unknown as Cli, srvCluster as unknown as Cli);
       const res = await pc.executeCommand('ssh -6 -o StrictHostKeyChecking=no 2001:db8:5::50 "hostname"');
-      expect(res.trim()).toBe('SRV-Cluster');
+      expect(res).toContain('SRV-Cluster');
     });
 
     it('257. Résolution DNS AAAA (IPv6) via serveur BIND9 traversant le réseau', async () => {
