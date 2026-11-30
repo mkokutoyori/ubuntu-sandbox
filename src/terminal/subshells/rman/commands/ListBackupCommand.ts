@@ -12,7 +12,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
-import { formatOracleDate, rmanNowMs, rmanWall, rmanWallDay } from '../core/pureUtils';
+import { formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
@@ -45,6 +45,8 @@ function backsUp(set: BackupSet, specification: string, tablespaceFiles: Readonl
   }
 }
 
+const INCARNATION_RULE = '------- ------- -------- ---------------- --- ---------- ----------';
+
 export class ListBackupCommand implements IRmanCommand<string[]> {
   readonly name = 'LIST BACKUP';
   constructor(private readonly variant: ListVariant = 'DETAIL') {}
@@ -52,19 +54,10 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
   execute(args: string[], { catalog, policy, ctx }: RmanCommandContext): Result<string[], RmanError> {
     if (this.variant === 'INCARNATION') {
       const known = ctx.getIncarnations?.() ?? [];
-      const rows = known.length > 0 ? known.map(inc => ({
+      const rows = (known.length > 0 ? known : [{ key: 1, status: 'CURRENT' as const, resetScn: 1, resetTime: new Date(rmanNowMs(ctx)) }]).map(inc => ({
         incKey: inc.key, status: inc.status, resetScn: inc.resetScn,
-        resetTime: rmanWallDay(rmanWall(ctx, inc.resetTime.getTime())),
-      })) : [
-        {
-          incKey: 1, status: 'PARENT', resetScn: 1,
-          resetTime: rmanWallDay(rmanWall(ctx, rmanNowMs(ctx) - 86_400_000)),
-        },
-        {
-          incKey: 2, status: 'CURRENT', resetScn: 1_892_354,
-          resetTime: rmanWallDay(rmanWall(ctx)),
-        },
-      ];
+        resetTime: formatOracleDate(rmanWall(ctx, inc.resetTime.getTime())),
+      }));
       const columns: ReadonlyArray<TableColumn<typeof rows[number]>> = [
         { header: 'DB Key',     width: 7,  value: () => '1' },
         { header: 'Inc Key',    width: 7,  value: row => String(row.incKey) },
@@ -74,8 +67,8 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: 'Reset SCN',  width: 10, value: row => String(row.resetScn) },
         { header: 'Reset Time',            value: row => row.resetTime },
       ];
-      return ok(['', 'List of Database Incarnations',
-        ...renderTable(rows, columns, RMAN_TABLE), '']);
+      const [header, ...body] = renderTable(rows, columns, { gap: 1, rule: false });
+      return ok(['', 'List of Database Incarnations', header, INCARNATION_RULE, ...body, '']);
     }
     const snap = catalog.listAll();
     if (snap.ok === false) return snap;

@@ -271,8 +271,11 @@ describe('la forme des sorties : un seul calcul pour l en-tete, le filet et les 
     rman(prod, ['BACKUP DATABASE;', 'EXIT;']);
     expect(tableIsAligned(rman(prod, ['LIST BACKUP SUMMARY;', 'EXIT;']).split('\n'), 'Key     TY LV S'))
       .toBe(true);
-    expect(tableIsAligned(rman(prod, ['LIST INCARNATION;', 'EXIT;']).split('\n'), 'DB Key  Inc Key'))
-      .toBe(true);
+    const incarnations = rman(prod, ['LIST INCARNATION;', 'EXIT;']).split('\n');
+    const head = incarnations.findIndex(line => line.startsWith('DB Key  Inc Key'));
+    expect(incarnations[head]).toBe('DB Key  Inc Key DB Name  DB ID            STATUS  Reset SCN  Reset Time');
+    expect(incarnations[head + 1]).toBe('------- ------- -------- ---------------- --- ---------- ----------');
+    expect(incarnations[head + 2]).toMatch(/^1       1       \w+\s+\d+\s+CURRENT 1\s+\d\d-[A-Z]{3}-\d\d$/);
   });
 });
 

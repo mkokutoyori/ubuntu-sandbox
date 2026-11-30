@@ -117,7 +117,7 @@ describe('RMAN prints the time of its machine, not the one of the process', () =
       run('BACKUP DATABASE');
       expect(run('LIST BACKUP SUMMARY')).toContain('07-OCT-26');
       expect(run('LIST BACKUP')).toContain('07-OCT-26');
-      expect(run('LIST INCARNATION')).toContain('2026-10-07');
+      expect(run('LIST INCARNATION')).toContain('07-OCT-26');
     });
 
     it('REPORT OBSOLETE shows the completion time of the obsolete set in Tokyo time', async () => {

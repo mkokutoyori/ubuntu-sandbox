@@ -91,7 +91,7 @@ export class ShowCommand implements IRmanCommand<string[]> {
     const header = `RMAN configuration parameters for database with db_unique_name ${ctx.dbName} are:`;
     if (this.scope === 'CHANNEL') {
       const channelLines = configurationLines(cmdCtx).filter(entry => entry.scope === 'CHANNEL').map(entry => entry.text);
-      const lines: string[] = ['', header, ...(channelLines.length === 0 && !(userChannels && userChannels.size > 0) ? [NO_PARAMETERS] : channelLines)];
+      const lines: string[] = [header, ...(channelLines.length === 0 && !(userChannels && userChannels.size > 0) ? [NO_PARAMETERS] : channelLines)];
       if (userChannels && userChannels.size > 0) {
         for (const [alias, h] of userChannels.entries()) {
           lines.push(`allocated channel: ${alias} (SID=${h.sid}, type=${h.deviceType})`);
@@ -104,10 +104,9 @@ export class ShowCommand implements IRmanCommand<string[]> {
     const entries = configurationLines(cmdCtx);
     if (this.scope !== 'ALL') {
       const matching = entries.filter(entry => entry.scope === this.scope).map(entry => entry.text);
-      return ok(['', header, ...(matching.length === 0 ? [NO_PARAMETERS] : matching), '']);
+      return ok([header, ...(matching.length === 0 ? [NO_PARAMETERS] : matching), '']);
     }
     return ok([
-      '',
       header,
       ...entries.map(entry => entry.text),
       '',
