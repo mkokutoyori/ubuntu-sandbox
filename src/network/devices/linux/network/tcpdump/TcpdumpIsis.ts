@@ -1849,7 +1849,7 @@ function runCatching(printer: IsisPrinter, run: () => boolean): boolean {
 export function isoclnsText(bytes: readonly number[], length: number, opt: IsisOptions): string {
   const nlpid = bytes[0];
   if (nlpid === undefined) return ' [|isoclns]';
-  let text = opt.linkLevel ? `OSI NLPID ${T.NLPID_NAMES[nlpid] ?? 'Unknown'} (0x${hex(nlpid, 2)}): ` : '';
+  const text = opt.linkLevel ? `OSI NLPID ${T.NLPID_NAMES[nlpid] ?? 'Unknown'} (0x${hex(nlpid, 2)}): ` : '';
   const unknownData = (): string => hexPrintLines(bytes.slice(0, Math.min(length, bytes.length)), '\n\t');
   switch (nlpid) {
     case NLPID_ISIS: {

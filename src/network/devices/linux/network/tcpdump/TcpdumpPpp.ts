@@ -101,7 +101,7 @@ export function isoclnsOptionsOf(context: PppContext, quiet = false): IsisOption
       if (nlpid === 0x08) {
         return q933Text(bytes, length, {
           verbose: context.verbose, linkLevel: context.linkLevel, quiet, hexSuppressed: false,
-          ethertype: () => null, nlpid: () => null, snap: () => null, defaultPrint: () => '', timestamp: () => '',
+          ethertype: () => null, nlpid: () => null, snap: () => ({ text: '', handled: false }), defaultPrint: () => '', timestamp: () => '',
         });
       }
       return null;
