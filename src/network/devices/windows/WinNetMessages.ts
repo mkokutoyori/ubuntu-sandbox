@@ -1,4 +1,7 @@
-const NET_MESSAGES: ReadonlyMap<number, string> = new Map([
+import { NERR_MESSAGES } from './NerrMessages';
+
+const NET_MESSAGES: ReadonlyMap<number, string> = new Map<number, string>([
+  ...NERR_MESSAGES,
   [5, 'Access is denied.'],
   [53, 'The network path was not found.'],
   [67, 'The network name cannot be found.'],
@@ -8,11 +11,6 @@ const NET_MESSAGES: ReadonlyMap<number, string> = new Map([
   [1326, 'The user name or password is incorrect.'],
   [1355, 'The specified domain either does not exist or could not be contacted.'],
   [1909, 'The referenced account is currently locked out and may not be logged on to.'],
-  [2220, 'The group name could not be found.'],
-  [2221, 'The user name could not be found.'],
-  [2223, 'The group already exists.'],
-  [2236, 'The user already belongs to this group.'],
-  [2237, 'The user does not belong to this group.'],
   [3515, 'This command can be used only on a Windows Domain Controller.'],
   [6118, 'The list of servers for this workgroup is not currently available.'],
 ]);
