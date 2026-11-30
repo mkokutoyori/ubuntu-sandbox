@@ -793,7 +793,7 @@ export interface FortiSearchEnginePatch {
   readonly hostname: string;
   readonly url: string;
   readonly query: string;
-  readonly safesearch: 'disable' | 'url' | 'header';
+  readonly safesearch: string;
   readonly safesearchStr: string;
 }
 
