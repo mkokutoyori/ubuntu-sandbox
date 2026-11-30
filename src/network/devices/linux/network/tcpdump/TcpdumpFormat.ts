@@ -34,6 +34,7 @@ import { ETHERTYPE_NAMES } from './TcpdumpTokens';
 import { aoeText } from './TcpdumpAoe';
 import { calmFastText, geonetText } from './TcpdumpGeonet';
 import { cfmText } from './TcpdumpCfm';
+import { forcesText } from './TcpdumpForces';
 import { ipxText } from './TcpdumpIpx';
 import { openflowText } from './TcpdumpOpenflow';
 import type { OfContext } from './TcpdumpOpenflow10';
@@ -384,6 +385,7 @@ function clockOfDay(milliseconds: number): string {
 
 const IPV6_FRAGMENT_HEADER_BYTES = 8;
 const LLC_HEADER_BYTES = 3;
+const ETHERTYPE_IPV4 = 0x0800;
 const DNS_PORT = 53;
 const RIP_PORT = 520;
 const HSRP_PORT = 1985;
@@ -443,7 +445,7 @@ function sctpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
   return sctpText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, {
     source: frame.srcIp ?? '', destination: frame.dstIp ?? '', host: (address) => state.host(address),
     suppressDefaultPrint: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii',
-    m3ua: m3uaText,
+    m3ua: m3uaText, forces: (bytes, length) => forcesText(bytes, length, opt.verbose),
   });
 }
 
@@ -1312,6 +1314,10 @@ export function hexDump(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdump
 }
 
 function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  if (frame.etherType === ETHERTYPE_IPV4 && frame.raw.length > frame.rawLinkOffset && frame.raw[frame.rawLinkOffset] >> 4 !== 4) {
+    const version = frame.raw[frame.rawLinkOffset] >> 4;
+    return `${opt.linkLevel ? ethPrefix(frame, opt, state) : ''}${version === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${version}`} (invalid)`;
+  }
   if (frame.etherType < LLC_HEADER_BYTES) {
     const head = opt.linkLevel ? `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, 802.3, length ${frame.etherType}: ` : '';
     const bytes = Array.from(frame.raw.slice(frame.rawLinkOffset, frame.rawLinkOffset + frame.etherType));
