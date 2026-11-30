@@ -76,10 +76,9 @@ describe('JobBuilder', () => {
     expect(job.steps[job.steps.length - 1].pct).toBeLessThanOrEqual(100);
   });
 
-  it('backupTablespace embeds the tablespace name in a step message', () => {
+  it('backupTablespace carries the tablespace name in its parameters', () => {
     const job = JobBuilder.backupTablespace('USERS');
     expect(job.operation).toBe('BACKUP_TABLESPACE');
-    expect(job.steps.some(s => s.message.includes('USERS'))).toBe(true);
     expect(job.params?.tablespace).toBe('USERS');
   });
 

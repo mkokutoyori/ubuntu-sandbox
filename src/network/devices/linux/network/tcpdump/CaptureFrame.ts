@@ -2,6 +2,7 @@ import { wireImageOf } from '@/network/core/WireImage';
 import type { NflogMeta } from './TcpdumpNflog';
 import type { ChdlcMeta } from './TcpdumpChdlc';
 import type { IpoibMeta } from './TcpdumpIpoib';
+import type { VsockMeta } from './TcpdumpVsock';
 import type { SlipMeta } from './TcpdumpSlip';
 import type { SwitchTag } from './TcpdumpDsa';
 import type { AristaMeta } from './TcpdumpArista';
@@ -193,6 +194,7 @@ export interface CaptureFrame {
   nflog?: NflogMeta;
   chdlc?: ChdlcMeta;
   ipoib?: IpoibMeta;
+  vsock?: VsockMeta;
   slip?: SlipMeta;
   switchTag?: SwitchTag;
   arista?: AristaMeta;

@@ -244,6 +244,14 @@ export class RmanJobEngine implements IRmanJobEngine {
       ? Math.max(1, Math.round(rawSize * (cumulative ? 0.15 : 0.05)))
       : rawSize;
 
+    if (!isControlfile && !isSpfile && !isArchivelog && params.asCopy !== 'true') {
+      for (const df of datafiles) {
+        this._bus.emit({
+          type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'input_datafile', pct: 25,
+          message: `input datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
+        });
+      }
+    }
     this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
 
     // BACKUP NOT BACKED UP n TIMES — count existing FULL/INCREMENTAL sets;

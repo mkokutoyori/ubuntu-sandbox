@@ -84,7 +84,7 @@ describe('RmanCommandDispatcher — matching', () => {
     const { cmdCtx, events } = buildCtx();
     const d = new RmanCommandDispatcher();
     d.dispatch('BACKUP TABLESPACE USERS', cmdCtx);
-    const prog = events.find(e => e.type === 'PROGRESS_UPDATED' && /backing up tablespace USERS/.test((e as { message: string }).message));
+    const prog = events.find(e => e.type === 'PROGRESS_UPDATED' && /specifying datafile\(s\) in backup set/.test((e as { message: string }).message));
     expect(prog).toBeDefined();
   });
 

@@ -148,6 +148,7 @@ export class RmanSession implements IRmanSession {
   get state(): RmanSessionState { return this._state; }
 
   wallNow(): Date { return rmanWall(this._ctx); }
+  get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
 
   ownsPendingShutdown(): boolean {
     const owned = this._selfShutdown;
