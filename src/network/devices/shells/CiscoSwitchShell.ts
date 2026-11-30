@@ -1283,8 +1283,20 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       },
       setNeighborShutdown: (address, shutdown) => { neighborConfig(address).shutdown = shutdown; return converge(); },
       removeNeighbor: (address) => { config().neighbors.delete(address); return converge(); },
-      openEvpnFamily: () => { this.mode = 'config-router-af'; return ''; },
-      closeEvpnFamily: () => { this.mode = 'config-router'; return ''; },
+      openEvpnFamily: () => { this.bgpFamilyVrf = null; this.mode = 'config-router-af'; return ''; },
+      openVrfFamily: (vrf) => {
+        if (!vrfStoreOf(this.d() as unknown as VrfHost).has(vrf)) return `% VRF ${vrf} is not configured`;
+        this.bgpFamilyVrf = vrf;
+        this.mode = 'config-router-af';
+        return '';
+      },
+      setVrfAdvertisesEvpn: (on) => {
+        if (this.bgpFamilyVrf === null) return '% Invalid input detected at \'^\' marker.';
+        this.d().evpnFabric.setVrfAdvertising(this.bgpFamilyVrf, on);
+        this.resyncEvpn();
+        return '';
+      },
+      closeEvpnFamily: () => { this.bgpFamilyVrf = null; this.mode = 'config-router'; return ''; },
       activateNeighbor: (address, active) => {
         const entry = neighborConfig(address);
         const changed = entry.evpn !== active;
@@ -1317,6 +1329,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (fabric.nveSource() !== null) lines.push(` source-interface ${fabric.nveSource()}`);
       if (fabric.hostReachabilityBgp()) lines.push(' host-reachability protocol bgp');
       for (const member of fabric.memberList()) lines.push(` member vni ${member.vni} ingress-replication`);
+      for (const member of fabric.l3MemberList()) lines.push(` member vni ${member.vni} vrf ${member.vrf}`);
     }
     return lines;
   }
@@ -1339,6 +1352,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (bgp.retainsAllRouteTargets()) lines.push('  retain route-target all');
       lines.push(' exit-address-family');
     }
+    for (const vrf of sw.evpnFabric.advertisingVrfList()) lines.push(' !', ` address-family ipv4 vrf ${vrf}`, '  advertise l2vpn evpn', ' exit-address-family');
     return lines;
   }
 
@@ -1374,12 +1388,19 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       },
       setHostReachabilityBgp: (on) => { fabric().setHostReachabilityBgp(on); this.resyncEvpn(); return ''; },
       addNveMember: (vni) => { fabric().addMember(vni); this.resyncEvpn(); return ''; },
+      addNveVrfMember: (vni, vrf) => {
+        if (!vrfStoreOf(this.d() as unknown as VrfHost).has(vrf)) return `% VRF ${vrf} is not configured`;
+        fabric().addL3Member(vni, vrf); this.resyncEvpn(); return '';
+      },
+      removeNveVrfMember: (vni) => { fabric().removeL3Member(vni); this.resyncEvpn(); return ''; },
       removeNveMember: (vni) => { fabric().removeMember(vni); this.resyncEvpn(); return ''; },
       showNveVni: () => this.renderNveVni(),
       showNvePeers: () => this.renderNvePeers(),
       showNveInterface: (detail) => this.renderNveInterface(detail),
     };
   }
+
+  private bgpFamilyVrf: string | null = null;
 
   private resyncEvpn(): void {
     this.d().markOverlayDirty?.();

@@ -12,7 +12,7 @@
  */
 
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
-import { DeviceType, EthernetFrame, ETHERTYPE_IPV4, ETHERTYPE_ARP, IPv4Packet, IPAddress, MACAddress } from '../core/types';
+import { DeviceType, EthernetFrame, ETHERTYPE_IPV4, ETHERTYPE_ARP, IPv4Packet, IPAddress, MACAddress, SubnetMask } from '../core/types';
 import type { ARPPacket } from '../core/types';
 import type { UDPPacket } from '../core/types';
 import { ServicePolicyPolicer } from '../qos/ServicePolicyPolicer';
@@ -20,6 +20,7 @@ import { selectBundleMember, DEFAULT_LOAD_BALANCE, type LoadBalanceMethod } from
 import { AgentRegistry } from './AgentRegistry';
 import { cdpToNeighborDTO, lldpToNeighborDTO } from './inspection/neighborConverters';
 import { Switch, STPPortState, type SwitchportMode } from './Switch';
+import { vrfStoreOf, type VrfHost } from './shells/cisco/ciscoVrfStore';
 import type { ISwitchShell } from './shells/ISwitchShell';
 import { C3560_SOFTWARE, ciscoSoftwareDescriptor, type CiscoSoftwareIdentity } from './shells/cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms, iosSshClientProfile, iosSshTransportPolicy } from './router/security/CiscoSshAlgorithms';
@@ -91,8 +92,10 @@ export class CiscoSwitch extends Switch {
             return { mac: String(entry.mac), vlan: entry.vlan, timestamp: entry.timestamp, ...(ip === undefined ? {} : { ip }) };
           }),
           macSequence: (vni, mac, timestamp) => this.macSequenceFor(vni, mac, timestamp),
+          routerMac: this.getBridgeMac().toString().toLowerCase(),
+          vrfs: (name) => this.fabricVrfView(name),
         }),
-        () => this.evpnFabric.importRouteTargets(bgp.engine.asn),
+        () => [...this.evpnFabric.importRouteTargets(bgp.engine.asn), ...this.l3ImportRouteTargets(bgp.engine.asn)],
       );
       bgp.setEvpnChanged(() => this.markOverlayDirty());
       this.getBus().subscribeWhere('switch.mac.learned', (payload) => payload.deviceId === this.id, () => { if (this.hasSwitchBgp()) bgp.resyncEvpn(); });
@@ -165,6 +168,42 @@ export class CiscoSwitch extends Switch {
     return own;
   }
 
+  private readonly overlayRoutes = new Map<string, Array<{ network: IPAddress; prefixLength: number; vtep: string; routerMac: string }>>();
+
+  private vrfInstance(name: string) { return vrfStoreOf(this as unknown as VrfHost).get(name); }
+
+  private fabricVrfView(name: string) {
+    const vrf = this.vrfInstance(name);
+    const prefixes = this.getSvis()
+      .filter((svi) => svi.vrf === name && svi.ip !== undefined && svi.mask !== undefined && this.isSviLineUp(svi))
+      .map((svi) => ({ network: svi.ip!.networkAddress(svi.mask!).toString(), prefixLength: svi.mask!.toCIDR() }));
+    return { name, rd: vrf?.rd, exportRouteTargets: vrf?.rts.export ?? [], prefixes };
+  }
+
+  private l3ImportRouteTargets(asn: number): readonly string[] {
+    return this.evpnFabric.servedL3Bindings().flatMap((binding) => {
+      const imports = this.vrfInstance(binding.vrf)?.rts.import ?? [];
+      return imports.length > 0 ? imports : [this.evpnFabric.defaultVrfRouteTarget(asn, binding.vni)];
+    });
+  }
+
+  protected override overlayRouteOut(vrf: string, packet: IPv4Packet): boolean {
+    const binding = this.evpnFabric.servedL3Bindings().find((candidate) => candidate.vrf === vrf);
+    if (binding === undefined) return false;
+    let best: { network: IPAddress; prefixLength: number; vtep: string; routerMac: string } | undefined;
+    for (const route of this.overlayRoutes.get(vrf) ?? []) {
+      const mask = SubnetMask.fromCIDR(route.prefixLength);
+      if (!packet.destinationIP.isInSameSubnet(route.network, mask)) continue;
+      if (best === undefined || route.prefixLength > best.prefixLength) best = route;
+    }
+    if (best === undefined) return false;
+    this.syncOverlay();
+    const frame: EthernetFrame = {
+      srcMAC: this.getBridgeMac(), dstMAC: new MACAddress(best.routerMac), etherType: ETHERTYPE_IPV4, payload: packet,
+    };
+    return this.getVxlanAgent().encapsulateAndSend(binding.vni, frame);
+  }
+
   private overlayDirty = true;
 
   markOverlayDirty(): void { this.overlayDirty = true; }
@@ -187,7 +226,11 @@ export class CiscoSwitch extends Switch {
         },
         onVxlanDecapsulated: (vni, inner) => {
           const binding = this.evpnFabric.servedBindings().find((candidate) => candidate.vni === vni);
-          if (binding !== undefined) this.overlayDeliver(binding.vlan, inner);
+          if (binding !== undefined) { this.overlayDeliver(binding.vlan, inner); return; }
+          const l3 = this.evpnFabric.servedL3Bindings().find((candidate) => candidate.vni === vni);
+          if (l3 !== undefined && inner.etherType === ETHERTYPE_IPV4 && inner.dstMAC.toString().toLowerCase() === this.getBridgeMac().toString().toLowerCase()) {
+            this.routeFromOverlay(l3.vrf, inner.payload as IPv4Packet);
+          }
         },
       }, () => this.getBus());
     }
@@ -199,8 +242,10 @@ export class CiscoSwitch extends Switch {
     this.overlayDirty = false;
     const agent = this.getVxlanAgent();
     this.remoteHosts.clear();
+    this.syncL3Overlay();
     const served = this.evpnFabric.servedBindings();
-    agent.setVniMembers('nve1', this.evpnVtepAddress(), served.map((binding) => binding.vni));
+    const l3 = this.evpnFabric.servedL3Bindings();
+    agent.setVniMembers('nve1', this.evpnVtepAddress(), [...served.map((binding) => binding.vni), ...l3.map((binding) => binding.vni)]);
     const bgp = this.switchBgp;
     const remote = bgp === null ? [] : bgp.evpnRoutes().filter((route) => route.imported);
     for (const binding of this.evpnFabric.bindingList()) {
@@ -223,6 +268,27 @@ export class CiscoSwitch extends Switch {
         : [];
       for (const entry of controlPlane) this.noteRemoteSequence(binding.vni, entry.mac, entry.sequence);
       agent.setControlPlaneMacs(binding.vni, controlPlane);
+    }
+  }
+
+  private syncL3Overlay(): void {
+    const agent = this.getVxlanAgent();
+    const bgp = this.switchBgp;
+    const remote = bgp === null ? [] : bgp.evpnRoutes().filter((route) => route.imported);
+    this.overlayRoutes.clear();
+    for (const binding of this.evpnFabric.servedL3Bindings()) {
+      const imports = this.vrfInstance(binding.vrf)?.rts.import ?? [];
+      const wanted = imports.length > 0 ? imports : [this.evpnFabric.defaultVrfRouteTarget(bgp?.engine.asn ?? 0, binding.vni)];
+      const routes: Array<{ network: IPAddress; prefixLength: number; vtep: string; routerMac: string }> = [];
+      for (const entry of remote) {
+        if (entry.route.routeType !== 5 || entry.routerMac === undefined || !entry.routeTargets.some((target) => wanted.includes(target))) continue;
+        routes.push({ network: new IPAddress(entry.route.network), prefixLength: entry.route.prefixLength, vtep: entry.nextHop, routerMac: entry.routerMac });
+      }
+      this.overlayRoutes.set(binding.vrf, routes);
+      const macs = new Map<string, { mac: string; remoteVtepIp: string; sequence: number }>();
+      for (const route of routes) macs.set(route.routerMac, { mac: route.routerMac, remoteVtepIp: route.vtep, sequence: 0 });
+      agent.setRemoteVteps(binding.vni, [...new Set(routes.map((route) => route.vtep))]);
+      agent.setControlPlaneMacs(binding.vni, [...macs.values()]);
     }
   }
 
