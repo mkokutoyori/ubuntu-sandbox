@@ -4947,7 +4947,7 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 Measured with `npx vitest run` on the four files after the work of other sessions merged (29 failing at the start of the thread, 6 now). Each failure is an absent feature, not a regression:
 - 06: FortiGate ZTNA `tcp-forwarding` access proxy (271), webfilter `set safe-search` in `config web` (277: the FortiOS CLI reference lists `set safe-search {option1}, ...` without its options, and storing it without rewriting the search request would break rule 6), the DNS64 / OSPF / ZTNA / Oracle / syslog end-to-end session (300).
 - 08: massive LDAP enumeration alert (361: `diagnose ips anomaly list` is unknown; the FortiOS 7.4.12 reference, page 3029, gives it one line and no output layout).
-- 11: symmetric IRB (512) and ARP suppression (513).
+- 11: symmetric IRB (512) and ARP suppression (513): the tests type NX-OS words on a Catalyst (`vlan 500` + `vn-segment 50000`, `show nve vni`, `show nve interface detail`); the Catalyst 9600 book has no `vn-segment`, no `show nve` and documents EVPN/VXLAN only through `show tech-support platform evpn_vxlan` and the LISP encapsulation pages, and the switch shell has no `VxlanAgent` (the `show nve peers|vni` and `member vni` commands of `CiscoVxlanCommands.ts` are registered on the router shell only, behind `hasVxlanHardware`). Closing them is either a VxlanAgent on `Switch` with the 9600 command set, or rewriting the tests on the router that has one; both are design decisions.
 Not closed because each needs its own official documentation read first (rule 8) and its own subsystem; none is a defect of a shared component.
 
 ## `net group` NET HELPMSG numbers and wording
