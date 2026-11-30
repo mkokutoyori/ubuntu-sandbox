@@ -800,6 +800,9 @@ export class OracleExecutor extends BaseExecutor {
 
     this.recordUnifiedAuditForStatement(
       actionName ?? dmlAction, objInfo, returncode, privilegesUsed);
+    if (dmlAction === 'UPDATE' || dmlAction === 'DELETE') {
+      this.recordUnifiedAuditForStatement('SELECT', objInfo, returncode, privilegesUsed);
+    }
 
     if (effectiveAction === null || (!audited && dmlAction !== undefined)) {
       this.recordFgaHits(statement, fgaHits);
@@ -2641,7 +2644,8 @@ export class OracleExecutor extends BaseExecutor {
 
     // Build column metadata from first call
     for (const item of stmt.columns) {
-      const name = item.alias || this.exprToString(item.expr);
+      const text = this.exprToString(item.expr);
+      const name = item.alias || (item.expr.type === 'Identifier' ? text.toUpperCase() : text);
       resultColumns.push({ name, dataType: this.inferGroupedColumnType(item.expr, columns) });
     }
 

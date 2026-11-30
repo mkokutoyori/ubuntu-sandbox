@@ -57,6 +57,7 @@ describe('CREATE USER — QUOTA clause', () => {
   });
 
   test('CREATE USER with multiple QUOTA clauses', () => {
+    exec("CREATE TABLESPACE data DATAFILE '/u01/app/oracle/oradata/ORCL/data01.dbf' SIZE 100M");
     exec("CREATE USER carol IDENTIFIED BY pass1 QUOTA 100M ON users QUOTA 500M ON data");
     expect(engine().quotas.getQuota('CAROL', 'USERS')?.maxBytes).toBe(100 * 1024 * 1024);
     expect(engine().quotas.getQuota('CAROL', 'DATA')?.maxBytes).toBe(500 * 1024 * 1024);

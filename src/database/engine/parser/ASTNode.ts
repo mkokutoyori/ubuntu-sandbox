@@ -525,7 +525,7 @@ export interface CreateUserStatement extends ASTNode {
   username: string;
   password?: string;
   /** EXTERNAL: OS-authenticated; GLOBAL: directory-authenticated. */
-  authenticationKind?: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+  authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** Distinguished name for GLOBAL auth (IDENTIFIED GLOBALLY AS '...'). */
   externalName?: string;
   defaultTablespace?: string;
@@ -541,7 +541,7 @@ export interface AlterUserStatement extends ASTNode {
   username: string;
   password?: string;
   /** Switch authentication kind via IDENTIFIED EXTERNALLY / GLOBALLY. */
-  authenticationKind?: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+  authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** Optional principal / DN that follows AS '<…>' in the IDENTIFIED clause. */
   externalName?: string;
   defaultTablespace?: string;
@@ -577,7 +577,8 @@ export interface AlterUserStatement extends ASTNode {
    * authentication clause. The simulator persists it through the
    * catalog so `PROXY_USERS` reports the relationship.
    */
-  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string };
+  proxy?: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string; noRoles?: boolean; authenticationRequired?: boolean };
+  proxyOnlyConnect?: boolean;
 }
 
 export interface DropUserStatement extends ASTNode {

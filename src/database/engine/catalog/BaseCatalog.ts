@@ -19,7 +19,7 @@ export interface CatalogUser {
   expiryDate: Date | null;
   created: Date;
   profile: string;
-  authenticationType: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+  authenticationType: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** External principal (Kerberos SPN for EXTERNAL, distinguished name for GLOBAL). */
   externalName?: string;
 }

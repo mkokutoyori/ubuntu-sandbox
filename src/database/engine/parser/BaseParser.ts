@@ -1071,9 +1071,12 @@ export abstract class BaseParser {
   protected parseCreateUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateUserStatement {
     const username = this.expectIdentifier();
     let password: string | undefined;
-    let authenticationKind: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
+    let authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
     let externalName: string | undefined;
-    if (this.matchKeyword('IDENTIFIED')) {
+    if (this.matchKeyword('NO')) {
+      this.expectKeyword('AUTHENTICATION');
+      authenticationKind = 'NONE';
+    } else if (this.matchKeyword('IDENTIFIED')) {
       if (this.matchKeyword('BY')) {
         authenticationKind = 'PASSWORD';
         password = this.expectIdentifierOrString();
@@ -1384,12 +1387,13 @@ export abstract class BaseParser {
     let defaultTablespace: string | undefined;
     let temporaryTablespace: string | undefined;
     let profile: string | undefined;
-    let authenticationKind: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
+    let authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
     let externalName: string | undefined;
+    let proxyOnlyConnect: boolean | undefined;
     let defaultRoleSpec: { mode: 'ALL' | 'NONE' | 'LIST' | 'EXCEPT'; roles: string[] } | undefined;
     let passwordByHash: boolean | undefined;
     let replacePassword: string | undefined;
-    let proxy: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string } | undefined;
+    let proxy: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string; noRoles?: boolean; authenticationRequired?: boolean } | undefined;
     const quota: { size: string; tablespace: string }[] = [];
 
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
@@ -1444,11 +1448,23 @@ export abstract class BaseParser {
         this.expectKeyword('THROUGH');
         const proxyName = this.expectIdentifier();
         let proxyRole: string | undefined;
-        if (this.matchKeyword('WITH')) {
-          this.expectKeyword('ROLE');
-          proxyRole = this.expectIdentifier();
+        let noRoles = false;
+        let authenticationRequired = false;
+        for (;;) {
+          if (this.matchKeyword('WITH')) {
+            if (this.matchKeyword('NO')) { this.expectKeyword('ROLES'); noRoles = true; }
+            else { this.expectKeyword('ROLE'); proxyRole = this.expectIdentifier(); }
+          } else if (this.matchKeyword('AUTHENTICATION')) {
+            this.expectKeyword('REQUIRED');
+            authenticationRequired = true;
+          } else break;
         }
-        proxy = { mode: 'GRANT', proxy: proxyName, role: proxyRole };
+        proxy = { mode: 'GRANT', proxy: proxyName, role: proxyRole, noRoles: noRoles || undefined, authenticationRequired: authenticationRequired || undefined };
+      }
+      else if (this.matchKeyword('PROXY')) {
+        this.expectKeyword('ONLY');
+        this.expectKeyword('CONNECT');
+        proxyOnlyConnect = true;
       }
       else if (this.matchKeyword('REVOKE')) {
         // REVOKE CONNECT THROUGH <proxy>
@@ -1458,7 +1474,7 @@ export abstract class BaseParser {
       }
       else break;
     }
-    return { type: 'AlterUserStatement', position: pos, username, password, authenticationKind, externalName, accountLock, accountUnlock, passwordExpire, defaultTablespace, temporaryTablespace, profile, quota: quota.length > 0 ? quota : undefined, defaultRoleSpec, passwordByHash, replacePassword, proxy };
+    return { type: 'AlterUserStatement', position: pos, username, password, authenticationKind, externalName, accountLock, accountUnlock, passwordExpire, defaultTablespace, temporaryTablespace, profile, quota: quota.length > 0 ? quota : undefined, defaultRoleSpec, passwordByHash, replacePassword, proxy, proxyOnlyConnect };
   }
 
   /**
