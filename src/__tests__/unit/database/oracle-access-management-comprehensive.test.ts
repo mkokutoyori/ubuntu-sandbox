@@ -323,7 +323,7 @@ describe('5. GRANT system privileges', () => {
       { sql: 'GRANT CREATE SYNONYM TO alice;',                                                                                        want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE TRIGGER TO alice;',                                                                                        want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE TYPE TO alice;',                                                                                           want: /Grant succeeded\./i },
-      { sql: 'GRANT CREATE INDEX TO alice;',                                                                                          want: /Grant succeeded\./i },
+      { sql: 'GRANT CREATE ANY INDEX TO alice;',                                                                                      want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE MATERIALIZED VIEW TO alice;',                                                                              want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE ANY TABLE TO bob;',                                                                                        want: /Grant succeeded\./i },
       { sql: 'GRANT SELECT ANY TABLE TO bob;',                                                                                        want: /Grant succeeded\./i },
@@ -578,6 +578,8 @@ describe('9. ALTER USER — every realistic alteration', () => {
     { sql: 'ALTER USER alice DEFAULT ROLE CONNECT, RESOURCE;',                                                  want: /User altered\./i },
     // Proxy authentication wire-up.
     { sql: 'ALTER USER alice GRANT CONNECT THROUGH bob;',                                                       want: /User altered\./i },
+    { sql: 'ALTER USER alice GRANT CONNECT THROUGH bob WITH ROLE app_role;',                                    want: /ORA-01924/ },
+    { sql: 'GRANT app_role TO alice;',                                                                         want: /Grant succeeded\./i },
     { sql: 'ALTER USER alice GRANT CONNECT THROUGH bob WITH ROLE app_role;',                                    want: /User altered\./i },
     { sql: 'ALTER USER alice REVOKE CONNECT THROUGH bob;',                                                      want: /User altered\./i },
     // Negative paths — must surface the specific ORA codes.
@@ -1562,8 +1564,8 @@ describe('29. Negative paths — privilege denial and bad input', () => {
     { sql: 'CREATE USER "select" IDENTIFIED BY "X";',                                want: /(User created\.|ORA-01920)/i },
     { sql: 'DROP USER "select";',                                                    want: /(User dropped\.|ORA-01918)/i },
     // SYS / SYSTEM are protected — Oracle returns ORA-28009 (cannot drop SYS).
-    { sql: 'DROP USER SYS;',                                                          want: /ORA-(01031|28009)/ },
-    { sql: 'DROP USER SYSTEM;',                                                      want: /ORA-(01031|28009)/ },
+    { sql: 'DROP USER SYS;',                                                          want: /ORA-(01031|28050)/ },
+    { sql: 'DROP USER SYSTEM;',                                                      want: /ORA-(01031|28050)/ },
     // DBA is a system-supplied role and dropping it is generally permitted but warned.
     { sql: "SELECT COUNT(*) FROM dba_roles WHERE role = 'DBA';",                      want: /^\s*1\s*$/m },
     // Cleanup.

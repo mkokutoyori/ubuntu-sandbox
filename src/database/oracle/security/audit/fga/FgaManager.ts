@@ -99,7 +99,7 @@ export class FgaManager {
   }
 
   private auditTrail(text: string | null): 'DB' | 'DB+EXTENDED' | 'XML' | 'XML+EXTENDED' {
-    const symbols = (text ?? 'DBMS_FGA.DB').toUpperCase();
+    const symbols = (text ?? 'DBMS_FGA.DB_EXTENDED').toUpperCase();
     const xml = /XML/.test(symbols);
     const extended = /EXTENDED/.test(symbols);
     if (xml) return extended ? 'XML+EXTENDED' : 'XML';

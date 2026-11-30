@@ -1311,7 +1311,7 @@ export class OracleDatabase implements SqlCommandHost {
         ctx.serverOutput = stmt.value === 'ON';
       } else if (stmt.param === 'CURRENT_SCHEMA') {
         if (!this.catalog.userExists(stmt.value)) {
-          return emptyResult('ORA-02248: invalid option for ALTER SESSION');
+          throw new OracleError(1435, 'user does not exist');
         }
         ctx.currentSchema = stmt.value;
         const sess = ctx.session as { setCurrentSchema?: (s: string) => void } | undefined;
