@@ -4209,19 +4209,9 @@ product name in French). The topology image draws the cables with the canvas's
 own router (`computeCableRoutes`, zoom 1); it does not reproduce the canvas's
 selection or pan/zoom, by design.
 
-## Reds measured at base outside the network-v2 sweep (new_firewall)
+## Reds measured in the new_firewall batteries (current)
 
-`src/__tests__/unit/new_firewall/fortigate-battery-06-ipv6-ospf-bgp-ztna.test.ts`
-(32 cases), `fortigate-battery-02-advanced-transit.test.ts` and
-`fortigate-battery-03-security-pbr-ipsec-qos.test.ts` (together ~70 cases, seen
-in a Windows ping sweep), `fortigate-battery-05-ha-vrf-dpi-radius.test.ts` (34 cases),
-`fortigate-battery-09-tls-crypto-pki.test.ts` (44 cases),
-`fortigate-battery-10-sdwan-vxlan-pqc.test.ts` (28 cases) and
-`fortigate-battery-11-hybrid-cloud-evpn-k8s.test.ts` (28 cases)
-fail on a tree with no change from the CLI hardening series (checked by
-stashing `src`). Seen while running the tests that mention `router bgp` and
-`ipv6 address`. Not diagnosed: nothing was done beyond establishing that the
-failures predate the series.
+Last measured: 39 red cases of 600 in `fortigate-battery-05` to `-11` (the older counts of 30 to 44 per file are obsolete). Each one is either a premise a real tool cannot satisfy or a missing engine; none is a regression. 05: 245 (errdisable link-flap detection). 06: 254 (RA Guard), 271 (ZTNA TCP forwarding), 277 (SafeSearch), 293 (CoPP), 300 (composite). 08: 353 and 356 (IIS reached through the inspected path), 361 (LDAP enumeration alert), 364 (NTLM lockout over the network). 09: 432, 434-438 and 440 (SSL inspection verdicts: exemptions by host, antivirus on a decrypted archive, IPS on a decrypted request, SNI URL filter, domain fronting), 443 (Oracle TCPS: no wallet, no TCPS listener), 444 (WinRM HTTPS listener and `-UseSSL`), 450 (composite needing `nginx-h2` and `oracle-tcps` units no machine ships). 10: 467 and 468 (MACsec/MKA on Catalyst), 472 (UDP 51820 probe through a firewall policy), 486 (`Get-NetAdapterRss` and the NetAdapter RSS settings), 492 (VXLAN through an HA pair), 500 (composite). 11: 509-513 and 515 (BGP EVPN address family, route types 2/3/5, IRB, ARP suppression), 526/527/548/550 (JWT validation: open-source nginx has no `auth_jwt`; a gateway unit `api-gateway` does not exist), 534 (OTLP over gRPC port 4317).
 
 ## Huawei management configurators record unknown forms as raw lines
 
