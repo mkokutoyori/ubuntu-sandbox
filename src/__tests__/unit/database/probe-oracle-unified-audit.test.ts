@@ -178,14 +178,25 @@ describe('what a policy records', () => {
     expect(run("CREATE AUDIT POLICY bad ACTIONS UPDATE ON sys.emp WHEN 'TO_CHAR(SYSDATE) = ''x''' EVALUATE PER SESSION;")).toContain('ORA-46368');
   });
 
-  it('PRIVILEGES records the use of the privilege, whoever the statement reaches', () => {
+  it('PRIVILEGES records the use of the privilege when it is the one that authorised the statement', () => {
+    const { run } = lab();
+    run('CREATE TABLE a1.t9 (id NUMBER);');
+    run('CREATE AUDIT POLICY pr PRIVILEGES SELECT ANY TABLE;');
+    run('AUDIT POLICY pr BY b1;');
+    run('CONNECT b1/b1');
+    run('SELECT * FROM a1.t9;');
+    run('CONNECT / AS SYSDBA');
+    expect(unified(run, "unified_audit_policies = 'PR'")).toMatch(/B1\s+SELECT\s+0\s+PR\s+SELECT ANY TABLE/);
+  });
+
+  it('PRIVILEGES does not record a statement a direct object grant authorised, as the reference answers', () => {
     const { run } = lab();
     run('CREATE AUDIT POLICY pr PRIVILEGES SELECT ANY TABLE;');
     run('AUDIT POLICY pr BY b1;');
     run('CONNECT b1/b1');
     run('SELECT * FROM sys.emp;');
     run('CONNECT / AS SYSDBA');
-    expect(unified(run, "unified_audit_policies = 'PR'")).toMatch(/B1\s+SELECT\s+0\s+PR\s+SELECT ANY TABLE/);
+    expect(unified(run, "unified_audit_policies = 'PR'")).toMatch(/no rows selected/);
   });
 
   it('WHENEVER NOT SUCCESSFUL records the failures only', () => {
@@ -222,8 +233,9 @@ describe('what a policy records', () => {
     run('AUDIT POLICY rl;');
     run('CREATE USER d1 IDENTIFIED BY d1;');
     run('GRANT CREATE SESSION, reader TO d1;');
+    run('CREATE TABLE a1.t9 (id NUMBER);');
     run('CONNECT d1/d1');
-    run('SELECT * FROM sys.emp;');
+    run('SELECT * FROM a1.t9;');
     run('CONNECT / AS SYSDBA');
     run('SELECT * FROM sys.emp;');
     const out = unified(run, "unified_audit_policies = 'RL'");
