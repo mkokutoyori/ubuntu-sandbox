@@ -11,6 +11,7 @@ import { IPOIB_HEADER_BYTES, ipoibParse } from './TcpdumpIpoib';
 import { SYMANTEC_HEADER_BYTES, symantecParse } from './TcpdumpSymantec';
 import { IPNET_HEADER_BYTES, ipnetEtherType, ipnetParse } from './TcpdumpIpnet';
 import { ENC_HEADER_BYTES, encEtherType, encParse } from './TcpdumpEnc';
+import { C_PRINTER_LINK_TYPES, printedAs } from './TcpdumpPrinterTable';
 import { pflogEtherType, pflogParse } from './TcpdumpPflog';
 import { AP1394_HEADER_BYTES, ap1394Parse } from './TcpdumpAp1394';
 import type { UsbFormat } from './TcpdumpUsb';
@@ -298,6 +299,13 @@ function ieee802154Frame(record: PcapRecord, instant: Instant, linkType: string,
   return frame;
 }
 
+function unsupportedFrame(record: PcapRecord, instant: Instant, linkType: string): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.unsupported = { bytes: Array.from(record.data) };
+  return frame;
+}
+
 function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = 'VSOCK';
@@ -443,8 +451,9 @@ function invalidHeaderText(record: PcapRecord): string | null {
 }
 
 function frameOf(
-  record: PcapRecord, linkType: string | null, nanosecond: boolean, context: CaptureFileContext,
+  record: PcapRecord, assignedLinkType: string | null, nanosecond: boolean, context: CaptureFileContext,
 ): CaptureFrame | null {
+  const linkType = assignedLinkType === null ? null : printedAs(assignedLinkType);
   const instant = instantOf(record, nanosecond);
   const invalid = invalidHeaderText(record);
   if (invalid !== null) {
@@ -475,6 +484,7 @@ function frameOf(
   if (linkType === 'DSA_TAG_BRCM') return stamped(switchTagFrame(record, 'brcm', instant), instant);
   if (linkType === 'DSA_TAG_BRCM_PREPEND') return stamped(prependedTagFrame(record, instant), instant);
   if (linkType !== null && isBsdLink(linkType)) return stamped(loopbackFrame(record, linkType, instant), instant);
+  if (linkType !== null && !C_PRINTER_LINK_TYPES.has(linkType)) return stamped(unsupportedFrame(record, instant, linkType), instant);
   if (linkType !== ETHERNET_LINK_TYPE) return null;
   if (record.data.length >= ETHERNET_HEADER_BYTES && ((record.data[12] << 8) | record.data[13]) === ARISTA_ETHERTYPE) return stamped(aristaFrame(record, instant), instant);
   return stamped(

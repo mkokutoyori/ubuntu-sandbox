@@ -111,6 +111,10 @@ import { usbLine } from './TcpdumpUsb';
 import { bluetoothLine } from './TcpdumpBluetooth';
 import { ieee802154Line } from './TcpdumpIeee802154';
 import { ZEP_PORT, zepText } from './TcpdumpZep';
+import { mpcpText } from './TcpdumpMpcp';
+import { unsupportedLine } from './TcpdumpUnsupported';
+import { LWAPP_CONTROL_PORT, LWAPP_DATA_PORT, lwappControlText, lwappDataText } from './TcpdumpLwapp';
+import { realtekText } from './TcpdumpRealtek';
 import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
 import { linkTypeDescriptionOf, linkTypeNumber } from '@/network/capture/pcap/PcapFile';
@@ -755,6 +759,14 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${zephyrText(frame.appPayload, frame.payloadLength ?? 0)}`;
     }
+    if (!opt.quiet && frame.appPayload && (frame.dstPort === LWAPP_CONTROL_PORT || frame.srcPort === LWAPP_CONTROL_PORT || eitherPort((port) => port === LWAPP_DATA_PORT))) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      const bytes = Array.from(frame.appPayload);
+      const length = datagramDataLength(frame);
+      if (frame.dstPort === LWAPP_CONTROL_PORT) return `${cksum}${lwappControlText(bytes, length, opt.verbose, true, (mac) => state.ether(mac))}`;
+      if (frame.srcPort === LWAPP_CONTROL_PORT) return `${cksum}${lwappControlText(bytes, length, opt.verbose, false, (mac) => state.ether(mac))}`;
+      return `${cksum}${lwappDataText(bytes, length, opt.verbose)}`;
+    }
     if (!opt.quiet && frame.appPayload && eitherPort((port) => port === ZEP_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${zepText(Array.from(frame.appPayload), datagramDataLength(frame), opt)}`;
@@ -1210,7 +1222,7 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
   if (frame.l3 === 'nsh') return { name: 'NSH', hex: '0x894f', value: 0x894f };
   if (frame.l3 === 'ptp') return { name: 'PTP', hex: '0x88f7', value: 0x88f7 };
-  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec' || (frame.l3 === 'ipx' && frame.etherType >= 0x600)) {
+  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec' || frame.l3 === 'mpcp' || frame.l3 === 'realtek' || (frame.l3 === 'ipx' && frame.etherType >= 0x600)) {
     return { name: ETHERTYPE_NAMES[frame.etherType] ?? 'Unknown', hex: `0x${frame.etherType.toString(16).padStart(4, '0')}`, value: frame.etherType };
   }
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
@@ -1469,6 +1481,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.usb !== undefined) return usbLine(frame.usb, opt);
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
   if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
+  if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
   const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');
   if (aristaRefused !== null) return aristaRefused;
@@ -1522,6 +1535,10 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = `${link}${geonetText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose, state.ether(frame.srcMac))}`;
   } else if (frame.l3 === 'macsec') {
     body = macsecLine(frame, opt, state);
+  } else if (frame.l3 === 'mpcp') {
+    body = `${link}${mpcpText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose)}`;
+  } else if (frame.l3 === 'realtek') {
+    body = `${link}${realtekText(Array.from(frame.raw.slice(frame.rawLinkOffset)), state.ether(frame.srcMac), state.ether(frame.dstMac), (mac) => state.ether(mac))}`;
   } else if (frame.l3 === 'ipx') {
     body = ipxLine(frame, opt, state);
   } else if (frame.l3 === 'cfm') {
