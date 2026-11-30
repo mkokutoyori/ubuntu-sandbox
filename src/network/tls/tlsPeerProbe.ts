@@ -21,6 +21,7 @@ export interface TlsHandshakeDetails {
   readonly ticket: SessionTicket | null;
   readonly resumed: boolean;
   readonly earlyData: 'accepted' | 'rejected' | 'not-sent';
+  readonly requestedClientCertificateAuthorities: readonly string[] | null;
 }
 
 export interface TlsProbeOutcome {
@@ -121,6 +122,7 @@ export function probeTlsPeer(
       legacySession: session.exportLegacySession(),
       ticket: session.receivedTicket,
       resumed: session.pskResumed || session.legacyResumed,
+      requestedClientCertificateAuthorities: session.requestedClientCertificateAuthorities,
       earlyData: session.earlyDataAccepted === true && session.pskResumed ? 'accepted' : session.rejectedEarlyData !== null ? 'rejected' : 'not-sent',
     } };
 }

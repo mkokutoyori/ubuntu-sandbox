@@ -4,6 +4,9 @@
  *
  * Measured on the base: the flag was accepted and ignored, the handshake went on in TLS 1.3 (1 of 2 cases falls; the
  * witness, a plain s_client against the same server, passes either way and proves the server answers).
+ *
+ * `-quiet` (apps/s_client.c: c_quiet suppresses the certificate, handshake and session report) was ignored: the full report
+ * was printed. 1 more case, falls on the base.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { IPAddress, SubnetMask, resetCounters, MACAddress } from '@/network/core/types';
@@ -44,5 +47,13 @@ describe('openssl s_client -ssl3', () => {
     const out = await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -ssl3 </dev/null 2>&1');
     expect(out).toContain('s_client: Unknown option: -ssl3');
     expect(out).not.toContain('New, TLSv1');
+  });
+
+  it('-quiet prints only what the server sent, none of the handshake report', async () => {
+    const client = await lab();
+    const out = await client.executeCommand('openssl s_client -connect 10.0.0.1:443 -quiet <<EOF\nGET / HTTP/1.1\nHost: s.local\nConnection: close\n\nEOF');
+    expect(out).toContain('HTTP/1.1 200 OK');
+    expect(out).not.toContain('Certificate chain');
+    expect(out).not.toContain('SSL handshake has read');
   });
 });

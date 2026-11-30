@@ -456,6 +456,15 @@ const PACKAGED_UNITS: DefaultUnit[] = [
 /** Extra units only installed on machines flagged as servers. */
 const SERVER_UNITS: DefaultUnit[] = [
   {
+    name: 'smbd',
+    description: 'Samba SMB Daemon',
+    type: 'notify',
+    execStart: '/usr/sbin/smbd --foreground --no-process-group $SMBDOPTIONS',
+    execReload: '/bin/kill -HUP $MAINPID',
+    after: ['network.target'],
+    enabledByDefault: false,
+  },
+  {
     name: 'apache2',
     description: 'The Apache HTTP Server',
     type: 'forking',
@@ -672,6 +681,7 @@ export const SERVICE_LISTENERS: Readonly<Record<string, ServiceListenerSpec>> = 
   },
   'oracle-ohasd': { processName: 'tnslsnr', sockets: [{ port: 1521, protocol: 'tcp' }] },
   vsftpd: { processName: 'vsftpd', sockets: [{ port: 21, protocol: 'tcp' }] },
+  smbd: { processName: 'smbd', sockets: [{ port: 445, protocol: 'tcp' }, { port: 139, protocol: 'tcp' }] },
 };
 
 /** A service plus the runtime data the port projection needs to bind it. */

@@ -464,7 +464,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
         'set disclaimer enable', 'set service "ALL"', 'next', 'end',
       ]);
       const res = await pc.executeCommand('curl -s -I http://10.0.0.10/');
-      expect(res).toMatch(/HTTP\/1\.[01] 302|Location:.*login/i);
+      expect(res).toMatch(/HTTP\/1\.[01] 30[23]|Location:.*fgtauth/i);
     });
 
     it('236. Déconnexion automatique de l\'utilisateur suite à l\'envoi d\'un paquet RADIUS Disconnect-Request (PoE/CoA)', async () => {

@@ -733,7 +733,7 @@ export class Firewall extends Equipment {
       authenticated: (iface, address) =>
         this.vdoms.contextOfInterface(iface).identities.lookup(address) !== undefined,
       authRequiredByPolicy: () => this.vdoms.names().some((vdom) => this.getVdom(vdom).policy.ordered()
-        .some(r => (r.authUsers?.length ?? 0) > 0 || (r.authGroups?.length ?? 0) > 0)),
+        .some(r => (r.authUsers?.length ?? 0) > 0 || (r.authGroups?.length ?? 0) > 0 || r.disclaimer === true)),
       portalUsesHttps: () => this.authPortalSecureHttp,
       managementPorts: () => this.management.managementPorts(),
       createManagementCli: (user, origin) => this.createManagementCli(user, origin),

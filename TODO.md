@@ -4918,3 +4918,14 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 - [tcpdump] PPP : le lecteur de captures ne prend pas les types de liaison PPP (9), PPP-HDLC (50) et PPP avec direction (166/204) : les points d'entree `pppIfText` et `pppHdlcIfText` existent et lisent les trois captures reelles du depot, mais aucune commande `tcpdump -r` ne les atteint. Le Cisco HDLC (premiere octet 0x0f ou 0x8f) que `ppp_hdlc_if_print` delegue a `chdlc_if_print` n'est pas porte, pas plus que l'IPX et l'OSI que `handle_ppp` imprime par leurs propres imprimeurs : ces protocoles tombent aujourd'hui sur une sortie vide. A fermer en portant `print-chdlc.c`, `print-ipx.c` et le lecteur de ces types de liaison.
 
 - [tests] `tuto-dns-zero-a-heros.test.ts` (groupes H et J) echoue deja sur la base, sans rapport avec tcpdump : `Get-DnsServerResourceRecord -ZoneName horizon.local` rend les enregistrements dynamiques avec une colonne Timestamp datee du jour (`N 11/30/2026 T`) la ou la normalisation du test attend `D`. Vu le 2026-11-30 en rejouant le fichier sur l'arbre mis de cote (`git stash -u`) : 2 echecs identiques. Non corrige ici : la normalisation des dates du test (ou l'horloge du simulateur) est a revoir avec le tutoriel DNS.
+
+## Battery 09 — what is left red and why (20 → 19 after IIS HTTPS)
+
+- 403, 450: ALPN `h2` is not served by nginx (`Http2ServerSession` exists, the nginx `http2` listen parameter does not select it).
+- 408: `s_client -reconnect` is not ported (session reuse is, through `-sess_out`/`-sess_in`).
+- 416: TLS 1.3 KeyUpdate: `s_client` interactive commands (`K`, `k`) are not wired; `KEYUPDATE` on stdin with `-quiet` is correctly data, the server answers 400.
+- 418, 422: need an expired certificate and a CRL (`openssl ca -revoke`, `-gencrl`, `-startdate/-enddate`), none of which the CLI offers.
+- 420, 421: OCSP stapling on nginx (`ssl_stapling`) and an OCSP responder on the PKI host.
+- 432, 434-438, 440: FortiGate deep inspection (certificate inspection, SSL exemption lists, AV/IPS on decrypted flows, SNI web filter, domain fronting): the ssl-ssh-profile is stored, no MITM engine exists.
+- 441, 443, 444: LDAPS on the domain controller, Oracle TCPS with a wallet, WinRM HTTPS listener.
+- 445: `s_client -starttls smtp`; the SMTP STARTTLS of `src/network/smtp` runs TLS over its own control frames, not over the TCP stream `s_client` would continue on.

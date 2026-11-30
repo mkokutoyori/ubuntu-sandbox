@@ -54,6 +54,10 @@ export class CertificateVerifier {
   private readonly ocspScope: 'leaf' | 'chain';
   private readonly missingOcspOk: boolean;
 
+  anchorSubjects(): readonly string[] {
+    return this.trustAnchors.map((anchor) => anchor.subject);
+  }
+
   constructor(opts: CertificateVerifierOptions) {
     this.trustAnchors = opts.trustAnchors;
     this.crls = opts.crls ?? [];

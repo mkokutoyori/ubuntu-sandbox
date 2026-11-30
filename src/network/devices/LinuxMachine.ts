@@ -22,6 +22,8 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { LinuxSambaService } from './linux/samba/LinuxSambaService';
+import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
 import { undecodedPayload, isUndecodedPayload } from '../core/UndecodedPayload';
 import { HttpDaemonService } from './linux/prometheus/HttpDaemonService';
@@ -2001,6 +2003,19 @@ export abstract class LinuxMachine extends EndHost
       authenticate: (service, username, password) => this.executor.authenticateService(service, username, password, { tty: 'ftp' }).ok,
     });
     this.executor.registerServiceSocketServer('vsftpd', this.vsftpdService);
+    this.executor.registerServiceSocketServer('smbd', new LinuxSambaService({
+      vfs,
+      tcpStack: () => this.getTcpStack(),
+      account: (username) => {
+        const entry = this.executor.userMgr.getUser(username);
+        return entry ? { username: entry.username, uid: entry.uid, gid: entry.gid, home: entry.home } : null;
+      },
+      groupsOf: (username) => this.executor.userMgr.getUserGroups(username).map((g) => g.gid),
+      groupNamesOf: (username) => this.executor.userMgr.getUserGroups(username).map((g) => g.name),
+      authenticate: (username, password) => this.executor.authenticateService('samba', username, password, { tty: 'smb' }).ok,
+      hostname: () => this.getHostname(),
+    }));
+    if (vfs.readFile(SAMBA_CONF_PATH) === null) vfs.writeFile(SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF, 0, 0, 0o022);
     this.executor.serviceMgr.registerConfigCheck('vsftpd', () => {
       const loaded = this.vsftpdService?.loadSettings();
       if (loaded && loaded.ok === false) return { ok: false, error: loaded.error, verbatim: true };
