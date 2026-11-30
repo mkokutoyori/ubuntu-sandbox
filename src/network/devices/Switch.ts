@@ -606,6 +606,10 @@ export abstract class Switch extends Equipment {
       ?? this._hsrpAgent?.vipArpOwner(vlanIf, targetIp, requesterIp)
       ?? this._glbpAgent?.vipArpOwner(vlanIf, targetIp, requesterIp)
       ?? null,
+    fhrpOwnsVirtualMac: (vlanIf, mac) =>
+      [this._vrrpAgent, this._hsrpAgent, this._glbpAgent].some((agent) => agent?.ownsVirtualMac(vlanIf, mac) === true),
+    fhrpOwnsVip: (vlanIf, ip) =>
+      [this._vrrpAgent, this._hsrpAgent, this._glbpAgent].some((agent) => agent?.ownsVip(vlanIf, ip) === true),
     icmpUnreachablesEnabled: (vlan) =>
       !getSecurityConfig(this).ifaceFlags(this.l3InterfaceName(vlan)).noUnreachables,
     acceptsSourceRouting: () => getSecurityConfig(this).ipSourceRoute,

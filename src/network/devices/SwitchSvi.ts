@@ -92,6 +92,8 @@ export interface SviHost {
    * with the Vlanif name (e.g. `Vlanif10`) and the requester's IP.
    */
   fhrpVipArpOwner?(vlanIf: string, targetIp: string, requesterIp: string): string | null;
+  fhrpOwnsVirtualMac?(vlanIf: string, mac: string): boolean;
+  fhrpOwnsVip?(vlanIf: string, ip: string): boolean;
   /**
    * `no ip unreachables` sur la SVI d'entree. Le meme reglage que le
    * routeur applique par `isIcmpUnreachablesEnabled`, lu par la meme
@@ -349,7 +351,8 @@ export class SwitchSvi {
     const selfIp = svi.ip;
 
     const myMac = this.host.getBridgeMac();
-    let forUs = frame.dstMAC.equals(myMac);
+    let forUs = frame.dstMAC.equals(myMac)
+      || this.host.fhrpOwnsVirtualMac?.(`Vlanif${ingressVlan}`, frame.dstMAC.toString()) === true;
 
     if (frame.etherType === ETHERTYPE_ARP) {
       const arp = frame.payload as ARPPacket;
@@ -442,7 +445,8 @@ export class SwitchSvi {
       const natIn = this.host.natTranslateInbound?.(ip, `Vlanif${ingressVlan}`) ?? null;
       const workingIp = natIn ?? ip;
 
-      if (this.isOwnAddress(workingIp.destinationIP)
+      if ((this.isOwnAddress(workingIp.destinationIP)
+        || this.host.fhrpOwnsVip?.(`Vlanif${ingressVlan}`, workingIp.destinationIP.toString()) === true)
         && routedBySource.kind !== 'pending') {
         if (workingIp.protocol === IP_PROTO_ICMP) {
           const icmp = workingIp.payload as ICMPPacket;

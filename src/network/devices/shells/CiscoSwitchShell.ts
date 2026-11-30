@@ -2042,9 +2042,11 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     protocole: 'HSRP' | 'VRRP' | 'GLBP',
   ): FhrpPlacement {
     const vlan = this.sviVlanId(this.selectedInterface ?? '');
-    return vlan === null
-      ? { refus: `% ${protocole} is valid on SVI (Vlan) interfaces only.` }
-      : { iface: `Vlanif${vlan}` };
+    if (vlan !== null) return { iface: `Vlanif${vlan}` };
+    const internal = this.selectedInterface === null ? null : this.d().routedVlanOf(this.selectedInterface);
+    return internal === null
+      ? { refus: `% ${protocole} is valid on SVI (Vlan) and routed interfaces only.` }
+      : { iface: `Vlanif${internal}` };
   }
 
   selectedInterfaceName(): string | null { return this.selectedInterface ?? null; }
@@ -4292,6 +4294,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (routedSvi) {
         lines.push(' no switchport');
         lines.push(...this.sviAddressLines(sw, routedSvi));
+        lines.push(...this.renderSviFhrpLines(sw, routedSvi.vlan));
       } else {
         lines.push(...this.switchportRunningConfigLines(sw, portName, cfg, dtpAgent));
       }
@@ -4414,6 +4417,13 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const body = assembled.slice(4).join('\n');
     assembled[2] = `Current configuration : ${new TextEncoder().encode(body).length + 1} bytes`;
     return assembled.join('\n');
+  }
+
+  private fhrpDisplayName(iface: string): string {
+    const match = /^Vlanif(\d+)$/.exec(iface);
+    if (match === null) return iosSviName(iface);
+    const name = this.d().l3InterfaceName(Number(match[1]));
+    return /^Vlan\d+$/i.test(name) ? iosSviName(iface) : ciscoShortInterfaceName(name);
   }
 
   private renderSviFhrpLines(sw: CiscoSwitch, vlan: number): string[] {
@@ -5612,24 +5622,24 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   private fhrpShowSpecs(): CommandSpec[] {
     const nomsDe = (groups: ReadonlyArray<{ iface: string }>) =>
-      groups.map((g) => iosSviName(g.iface));
+      groups.map((g) => this.fhrpDisplayName(g.iface));
     return [
       ...fhrpShowSpecs('vrrp', 'Display VRRP groups on SVIs', VRRP_SHOW_GRAMMAR,
         () => nomsDe(this.d().getVrrpAgent().listGroups()), (sel) => {
           const groups = this.d().getVrrpAgent().listGroups();
-          const kept = groups.filter((g) => fhrpShowMatches(iosSviName(g.iface), g.vrid, sel));
+          const kept = groups.filter((g) => fhrpShowMatches(this.fhrpDisplayName(g.iface), g.vrid, sel));
           return sel.brief ? this.showVrrpBrief(kept) : this.showVrrp(kept);
         }),
       ...fhrpShowSpecs('standby', 'Display HSRP groups on SVIs', HSRP_SHOW_GRAMMAR,
         () => nomsDe(this.d().getHsrpAgent().listGroups()), (sel) => {
           const groups = this.d().getHsrpAgent().listGroups();
-          const kept = groups.filter((g) => fhrpShowMatches(iosSviName(g.iface), g.group, sel));
+          const kept = groups.filter((g) => fhrpShowMatches(this.fhrpDisplayName(g.iface), g.group, sel));
           return sel.brief ? this.showStandbyBrief(kept) : this.showStandby(kept);
         }),
       ...fhrpShowSpecs('glbp', 'Display GLBP groups on SVIs', GLBP_SHOW_GRAMMAR,
         () => nomsDe(this.d().getGlbpAgent().listGroups()), (sel) => {
           const groups = this.d().getGlbpAgent().listGroups();
-          const kept = groups.filter((g) => fhrpShowMatches(iosSviName(g.iface), g.group, sel));
+          const kept = groups.filter((g) => fhrpShowMatches(this.fhrpDisplayName(g.iface), g.group, sel));
           return sel.brief ? this.showGlbpBrief(kept) : this.showGlbp(kept);
         }),
     ];
@@ -5640,7 +5650,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     groups: ReadonlyArray<{ iface: string }>,
   ): FhrpShowSelection {
     const verdict = parseFhrpShowArgs(args, grammar,
-      fhrpInterfaceResolver(groups.map((g) => iosSviName(g.iface))));
+      fhrpInterfaceResolver(groups.map((g) => this.fhrpDisplayName(g.iface))));
     if ('incomplete' in verdict) throw new CliIncomplete();
     if ('at' in verdict) throw new CliInvalidInput({ token: verdict.at });
     return verdict;
@@ -5650,7 +5660,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (groups.length === 0) return '';
     const lines: string[] = [];
     for (const g of groups) {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const stateStr = g.state === 'master' ? 'Master' : g.state === 'backup' ? 'Backup' : 'Init';
       const effPrio = vrrpEffectivePriority(g);
       lines.push(`${iface} - Group ${g.vrid}`);
@@ -5679,7 +5689,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (groups.length === 0) return '';
     const lines: string[] = [];
     for (const g of groups) {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const stateStr =
         g.avgState === 'active' ? 'Active'
         : g.avgState === 'standby' ? 'Standby'
@@ -5720,7 +5730,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (groups.length === 0) return '';
     const lines: string[] = [];
     for (const g of groups) {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const stateStr =
         g.state === 'active' ? 'Active'
         : g.state === 'standby' ? 'Standby'
@@ -5754,7 +5764,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private showVrrpBrief(groups: readonly VrrpGroupRuntime[]): string {
     const header = 'Interface          Grp Pri Time    Own Pre State    Master addr     Group addr';
     const rows = groups.map((g) => {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const state = g.state === 'master' ? 'Master' : g.state === 'backup' ? 'Backup' : 'Init';
       return `${padToWidth(iface, 19)}${padToWidth(String(g.vrid), 4)}${padToWidth(String(vrrpEffectivePriority(g)), 4)}` +
         `${padToWidth(String(3 * g.advertiseSec * 1000), 8)}${padToWidth('N', 4)}${padToWidth(g.preempt ? 'Y' : 'N', 4)}` +
@@ -5767,7 +5777,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const header = '                     P indicates configured to preempt.\n' +
       '                     |\nInterface   Grp  Pri P State    Active          Standby         Virtual IP';
     const rows = groups.map((g) => {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const state =
         g.state === 'active' ? 'Active'
         : g.state === 'standby' ? 'Standby'
@@ -5786,7 +5796,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const header = 'Interface   Grp  Fwd Pri State    Address         Active router   Standby router';
     const rows: string[] = [];
     for (const g of groups) {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const avgState =
         g.avgState === 'active' ? 'Active'
         : g.avgState === 'standby' ? 'Standby'
