@@ -506,7 +506,7 @@ export function validateNginxConfig(
  * et que cette version ne sait pas produire, et le reste — qui n'existe
  * pas et reçoit le message de nginx pour un paramètre invalide.
  */
-const LISTEN_APPLIQUES = new Set(['default_server', 'ssl']);
+const LISTEN_APPLIQUES = new Set(['default_server', 'ssl', 'http2']);
 
 /**
  * Connus de nginx, réglages de socket sans effet observable ici : rien
@@ -529,7 +529,7 @@ const LISTEN_INERTES_AVEC_VALEUR = new Set([
  * HTTP/1.1 sans le détromper. `proxy_protocol` est du même ordre — il
  * change le format sur le fil et la provenance de l'adresse du client.
  */
-const LISTEN_NON_IMPLEMENTES = new Set(['http2', 'http3', 'quic', 'spdy', 'proxy_protocol']);
+const LISTEN_NON_IMPLEMENTES = new Set(['http3', 'quic', 'spdy', 'proxy_protocol']);
 
 function validateListenParams(node: NginxDirective): NginxConfigError | null {
   for (const arg of node.args.slice(1)) {
@@ -661,7 +661,7 @@ export interface NginxLocation {
 }
 
 export interface NginxServerBlock {
-  readonly listen: readonly { port: number; defaultServer: boolean; ssl: boolean }[];
+  readonly listen: readonly { port: number; defaultServer: boolean; ssl: boolean; http2: boolean }[];
   readonly serverNames: readonly string[];
   readonly root: string;
   readonly index: readonly string[];
@@ -688,7 +688,7 @@ export interface NginxServerBlock {
   readonly declaredVariables: ReadonlySet<string>;
 }
 
-function parseListen(args: readonly string[]): { port: number; defaultServer: boolean; ssl: boolean } | null {
+function parseListen(args: readonly string[]): { port: number; defaultServer: boolean; ssl: boolean; http2: boolean } | null {
   if (args.length === 0) return null;
   const first = args[0];
   const ipv6 = /^\[.*\]:(\d+)$/.exec(first);
@@ -700,6 +700,7 @@ function parseListen(args: readonly string[]): { port: number; defaultServer: bo
     port,
     defaultServer: args.includes('default_server'),
     ssl: args.includes('ssl'),
+    http2: args.includes('http2'),
   };
 }
 
@@ -870,7 +871,7 @@ function accessLogFormatOf(args: readonly string[], logFormats: ReadonlyMap<stri
 }
 
 function collectServer(node: NginxDirective, httpDefaults: { accessLog: string | null; accessLogFormat: string | null; logFormats: ReadonlyMap<string, string>; errorLog: string | null; sslDirectives: readonly NginxSslDirective[]; inherited: InheritedSettings; declaredVariables: ReadonlySet<string> }): NginxServerBlock {
-  const listen: { port: number; defaultServer: boolean; ssl: boolean }[] = [];
+  const listen: { port: number; defaultServer: boolean; ssl: boolean; http2: boolean }[] = [];
   let serverNames: string[] = [];
   let root = '/var/www/html';
   let index: string[] = ['index.html'];

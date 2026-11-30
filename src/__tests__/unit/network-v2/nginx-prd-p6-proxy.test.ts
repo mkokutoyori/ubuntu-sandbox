@@ -339,13 +339,9 @@ describe('§5 — les paramètres de `listen`, rangés en trois familles', () =>
     return s.executeCommand('nginx -t');
   }
 
-  it('`http2` est REFUSÉ, au lieu d\'être accepté en servant du HTTP/1.1', async () => {
-    // Le cas le plus trompeur des trois familles : un opérateur qui a
-    // écrit `http2` croit tenir du HTTP/2, et rien dans la machine ne
-    // le détrompait — le paramètre n'était lu par personne.
+  it('`http2` est accepté parce que le serveur négocie h2 pour de bon (probe-nginx-http2-listen-and-curl-http2)', async () => {
     const out = await juger('listen 443 ssl http2;');
-    expect(out).toContain('the "http2" parameter of the "listen" directive is not supported');
-    expect(out).toContain('test failed');
+    expect(out).not.toContain('is not supported');
   });
 
   it('`proxy_protocol` est refusé pour la même raison', async () => {
