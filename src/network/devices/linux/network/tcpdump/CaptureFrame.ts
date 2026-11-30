@@ -1,5 +1,6 @@
 import { wireImageOf } from '@/network/core/WireImage';
 import type { NflogMeta } from './TcpdumpNflog';
+import type { ChdlcMeta } from './TcpdumpChdlc';
 import type { SwitchTag } from './TcpdumpDsa';
 import {
   ETHERTYPE_ARP,
@@ -187,6 +188,7 @@ export interface CaptureFrame {
   truncatedLink?: boolean;
   bsdFamily?: number;
   nflog?: NflogMeta;
+  chdlc?: ChdlcMeta;
   switchTag?: SwitchTag;
   invalidHeader?: string;
   linkBytes?: readonly number[];

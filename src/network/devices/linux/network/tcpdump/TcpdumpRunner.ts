@@ -1,6 +1,7 @@
 import type { CaptureFrame } from './CaptureFrame';
 import { compileFilter, type FilterLink } from './TcpdumpFilter';
 import { isBsdLink, unsupportedBsdPrinter } from './TcpdumpBsdLink';
+import { chdlcNeedsIsoPrinter } from './TcpdumpChdlc';
 import {
   parseInvocation,
   listInterfacesText,
@@ -41,7 +42,7 @@ export interface TcpdumpDeps {
 
 const CAPTURE_WINDOW_MS = 200;
 const CAPTURE_DEADLINE_WITH_TARGET_MS = 3000;
-const PRINTED_LINK_TYPES = new Set(['EN10MB', 'LINUX_SLL', 'LINUX_SLL2', 'NULL', 'LOOP', 'RAW', 'NFLOG', 'DSA_TAG_DSA', 'DSA_TAG_EDSA']);
+const PRINTED_LINK_TYPES = new Set(['EN10MB', 'LINUX_SLL', 'LINUX_SLL2', 'NULL', 'LOOP', 'RAW', 'NFLOG', 'C_HDLC', 'DSA_TAG_DSA', 'DSA_TAG_EDSA']);
 
 export interface TranscriptEntry {
   fd: 1 | 2;
@@ -419,7 +420,7 @@ async function readCaptureFiles(
     for (const frame of file.frames) {
       if (opt.count !== null && printed >= opt.count) break;
       if (!filter.predicate(frame)) continue;
-      const missing = frame.bsdFamily === undefined ? null : unsupportedBsdPrinter(frame.bsdFamily);
+      const missing = frame.chdlc !== undefined && chdlcNeedsIsoPrinter(frame.chdlc) ? 'OSI' : frame.bsdFamily === undefined ? null : unsupportedBsdPrinter(frame.bsdFamily);
       if (missing !== null) {
         transcript.err(`tcpdump: ${linkType}: this simulator has no ${missing} printer`);
         return transcript.result(1);
