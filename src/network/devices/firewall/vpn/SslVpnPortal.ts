@@ -4,7 +4,7 @@ import type { Http1Peer } from '../../../http/http1/Http1ServerSession';
 import type { TcpStack } from '../../../tcp/TcpStack';
 import type { X509Certificate } from '../../../pki/X509Certificate';
 import type { PkiPrivateKey } from '../../../pki/PkiKeyPair';
-import { parseForm, type PortalCredentials, type PortalOutcome } from '../auth/AuthPortal';
+import { parseForm, tokenPage, type PortalCredentials, type PortalOutcome } from '../auth/AuthPortal';
 import { SslVpnSessionTable } from './SslVpnSessionTable';
 
 export const SSL_VPN_DEFAULT_PORT = 10443;
@@ -122,7 +122,11 @@ export class SslVpnPortal {
     return this.authenticate(peer?.ip ?? '0.0.0.0', {
       username: submitted.get('username') ?? '',
       password: submitted.get('password') ?? '',
+      ...(submitted.has('token_code') ? { token: submitted.get('token_code') } : {}),
     }).then((outcome) => {
+      if ('reason' in outcome && outcome.reason === 'token-required') {
+        return page(200, 'OK', tokenPage(submitted.get('username') ?? '', submitted.get('password') ?? ''));
+      }
       if (!outcome.ok) return page(401, 'Authorization Required', deniedPage());
       this.sessions.open({
         user: outcome.user,

@@ -350,26 +350,16 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(refuse(status)).toBe(false);
     });
 
-    it('377. Transit à travers le tunnel SSL-VPN : Le client joint l\'application IIS (10.10.10.15) via son IP virtuelle', async () => {
+    it('377. FortiOS 7.6.7 n\'a plus d\'interface de tunnel SSL-VPN : une politique ssl.root est refusee', async () => {
       const { fw } = await creerLaboCyberDefense();
-      await taper(fw, [
-        'config firewall policy', 'edit 377',
-        'set srcintf "ssl.root"', 'set dstintf "dmz"',
-        'set srcaddr "all"', 'set dstaddr "all"',
-        'set action accept', 'set service "ALL"', 'next', 'end',
-      ]);
-      const pol = await fw.executeCommand('show firewall policy 377');
-      expect(pol).toContain('ssl.root');
+      await taper(fw, ['config firewall policy', 'edit 377']);
+      expect(refuse(await fw.executeCommand('set srcintf "ssl.root"'))).toBe(true);
     });
 
-    it('378. Split-Tunneling : Seul le trafic vers 10.10.10.0/24 emprunte le tunnel SSL-VPN', async () => {
+    it('378. FortiOS 7.6.7 (portail Agentless VPN) ne porte pas split-tunneling : l\'attribut est refuse', async () => {
       const { fw } = await creerLaboCyberDefense();
-      await taper(fw, [
-        'config vpn ssl web portal', 'edit "full-access"',
-        'set split-tunneling enable', 'next', 'end',
-      ]);
-      const portal = await fw.executeCommand('show vpn ssl web portal full-access');
-      expect(portal).toContain('split-tunneling enable');
+      await taper(fw, ['config vpn ssl web portal', 'edit "full-access"']);
+      expect(refuse(await fw.executeCommand('set split-tunneling enable'))).toBe(true);
     });
 
     it('379. Authentification multifacteur (MFA / TOTP) obligatoire lors de l\'établissement du tunnel', async () => {
@@ -382,14 +372,10 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(user).toContain('two-factor email');
     });
 
-    it('380. Vérification de conformité de l\'hôte (Host Check) : tunnel refusé si l\'antivirus Windows est inactif', async () => {
+    it('380. FortiOS 7.6.7 (portail Agentless VPN) ne porte pas os-check : l\'attribut est refuse', async () => {
       const { fw } = await creerLaboCyberDefense();
-      await taper(fw, [
-        'config vpn ssl web portal', 'edit "full-access"',
-        'set os-check enable', 'next', 'end',
-      ]);
-      const osCheck = await fw.executeCommand('show vpn ssl web portal full-access');
-      expect(osCheck).toContain('os-check enable');
+      await taper(fw, ['config vpn ssl web portal', 'edit "full-access"']);
+      expect(refuse(await fw.executeCommand('set os-check enable'))).toBe(true);
     });
 
     it('381. Expiration de session VPN pour inactivité (Idle Timeout de 300 secondes)', async () => {
@@ -403,7 +389,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
     it('382. Révocation immédiate par l\'administrateur d\'une session SSL-VPN en cours (Kill Session)', async () => {
       const { fw } = await creerLaboCyberDefense();
-      const kill = await fw.executeCommand('diagnose vpn ssl tunnel disconnect');
+      const kill = await fw.executeCommand('execute vpn sslvpn del-all');
       expect(refuse(kill)).toBe(false);
     });
   });

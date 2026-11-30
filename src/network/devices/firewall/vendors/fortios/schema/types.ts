@@ -472,6 +472,9 @@ export interface FortiCommitDevice {
   applyIpsecConcentrator(id: number, concentrator: { name: string; members: readonly string[]; srcCheck: boolean }): string | void;
   removeIpsecConcentrator(id: number): void;
   applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string; ocspOverrideServer: string }): void;
+  applyFortiToken(serial: string, token: { seed: string; active: boolean }): void;
+  removeFortiToken(serial: string): void;
+  applyEmailServer(settings: { server: string; replyTo: string }): void;
   applyOcspServer(entry: OcspServerEntry): void;
   removeOcspServer(name: string): void;
   applyCertificateSettings(settings: CertificateSettings): void;
@@ -600,6 +603,8 @@ export interface FortiLocalUserPatch {
   readonly server?: string;
   readonly enabled: boolean;
   readonly emailTo?: string;
+  readonly twoFactor?: string;
+  readonly fortitoken?: string;
 }
 
 export interface FortiGroupMatchPatch {

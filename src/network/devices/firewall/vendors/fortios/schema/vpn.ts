@@ -457,7 +457,7 @@ export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'vpngrp',
-  renderOrder: 118,
+  renderOrder: 117.1,
   help: 'OCSP server configuration.',
   attributes: [
     { ...word('name', 'OCSP server entry name.'), readOnly: true },
@@ -484,7 +484,7 @@ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
   kind: 'object',
   scope: 'vdom',
   accessGroup: 'vpngrp',
-  renderOrder: 119,
+  renderOrder: 117.2,
   help: 'VPN certificate setting.',
   attributes: [
     choice('ocsp-status', 'Enable/disable receiving certificates using the OCSP.', [

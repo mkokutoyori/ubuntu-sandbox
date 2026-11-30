@@ -36,6 +36,15 @@ export const USER_LOCAL: FortiTableSpec = {
     reference('ldap-server', 'Name of the LDAP server.', ['user ldap']),
     enable('status', 'Enable/disable this user.', true),
     text('email-to', 'Two-factor recipient address.'),
+    choice('two-factor', 'Enable/disable two-factor authentication.', [
+      { keyword: 'disable', description: 'Disable.' },
+      { keyword: 'fortitoken', description: 'FortiToken.' },
+      { keyword: 'fortitoken-cloud', description: 'FortiToken Cloud Service.' },
+      { keyword: 'email', description: 'Email authentication code.' },
+      { keyword: 'sms', description: 'SMS authentication code.' },
+    ], 'disable'),
+    text('fortitoken', "Two-factor recipient's FortiToken serial number."),
+    text('sms-phone', "Two-factor recipient's mobile phone number."),
   ],
   onCommit(object, context) {
     context.device.applyLocalUser({
@@ -45,10 +54,39 @@ export const USER_LOCAL: FortiTableSpec = {
       server: serverOf(object),
       enabled: object.effective('status')[0] !== 'disable',
       emailTo: object.effective('email-to')[0] || undefined,
+      twoFactor: object.effective('two-factor')[0] === 'disable' ? undefined : object.effective('two-factor')[0],
+      fortitoken: object.effective('fortitoken')[0] || undefined,
     });
   },
   onDelete(key, context) {
     context.device.removeLocalUser(key);
+  },
+};
+
+export const USER_FORTITOKEN: FortiTableSpec = {
+  path: ['user', 'fortitoken'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'authgrp',
+  renderOrder: 118.105,
+  help: 'Configure FortiToken.',
+  attributes: [
+    { ...word('serial-number', 'Serial number.'), readOnly: true },
+    choice('status', 'Status.', [
+      { keyword: 'active', description: 'Activate FortiToken.' },
+      { keyword: 'lock', description: 'Lock FortiToken.' },
+    ], 'active'),
+    { ...text('seed', 'Token seed (base32).'), quoted: true, secret: true },
+  ],
+  onCommit(object, context) {
+    context.device.applyFortiToken(object.key, {
+      seed: object.effective('seed')[0] ?? '', active: object.effective('status')[0] !== 'lock',
+    });
+  },
+  onDelete(key, context) {
+    context.device.removeFortiToken(key);
   },
 };
 
@@ -368,6 +406,7 @@ export const USER_SPECS: readonly FortiTableSpec[] = Object.freeze([
   USER_PEER,
   USER_PEERGRP,
   USER_LOCAL,
+  USER_FORTITOKEN,
   USER_GROUP,
   USER_RADIUS,
   USER_TACACS,

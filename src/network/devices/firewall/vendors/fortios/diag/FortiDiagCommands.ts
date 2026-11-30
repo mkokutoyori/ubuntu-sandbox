@@ -1,6 +1,6 @@
 import { renderNetlinkInterfaceList } from './kernelViews';
 import { conserveModeLines, procMeminfoLines } from './systemLoad';
-import { renderArpKernelList } from './getViews';
+import { renderArpKernelList, renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf } from './getViews';
 import {
   IPv6Address, type IPAddress, type IPv4Packet, type SubnetMask,
 } from '../../../../../core/types';
@@ -883,8 +883,22 @@ function tunnelNameOf(rest: readonly string[]): string | undefined {
   return rest.length >= 5 ? rest[3] : rest[2];
 }
 
+function diagnoseSsl(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'list') {
+    return [renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw, 'web')), '', renderSslVpnSessions(sslVpnRowsOf(deps.fw, 'tunnel'))].join('\n');
+  }
+  if (rest[0] === 'user-session') return renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw));
+  if (rest[0] === 'statistics') {
+    const web = sslVpnRowsOf(deps.fw, 'web').length;
+    const tunnel = sslVpnRowsOf(deps.fw, 'tunnel').length;
+    return [`SSL VPN statistics:`, `web sessions: ${web}`, `tunnel sessions: ${tunnel}`, `total sessions: ${web + tunnel}`].join('\n');
+  }
+  return FortiMessages.unknownPath(`vpn ssl ${rest.join(' ')}`);
+}
+
 function diagnoseVpn(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'ike') return diagnoseIke(rest.slice(1), deps);
+  if (rest[0] === 'ssl') return diagnoseSsl(rest.slice(1), deps);
   if (rest[0] !== 'tunnel') return FortiMessages.unknownPath(`vpn ${rest.join(' ')}`);
 
   const tunnels = deps.fw.getTunnelTable();

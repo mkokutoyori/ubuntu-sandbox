@@ -364,6 +364,24 @@ export const SYSTEM_PASSWORD_POLICY: FortiTableSpec = {
   },
 };
 
+export const SYSTEM_EMAIL_SERVER: FortiTableSpec = {
+  path: ['system', 'email-server'],
+  kind: 'object',
+  scope: 'global',
+  accessGroup: 'sysgrp',
+  renderOrder: 16,
+  help: 'Configure the email server used by the FortiGate.',
+  attributes: [
+    text('server', 'SMTP server IPv4 address.'),
+    text('reply-to', 'Reply-To email address.'),
+  ],
+  onCommit(object, context) {
+    context.device.applyEmailServer({
+      server: object.effective('server')[0] ?? '', replyTo: object.effective('reply-to')[0] ?? '',
+    });
+  },
+};
+
 export const SYSTEM_CONSOLE: FortiTableSpec = {
   path: ['system', 'console'],
   kind: 'object',
@@ -1896,6 +1914,7 @@ export const SYSTEM_SPECS: readonly FortiTableSpec[] = Object.freeze([
   SYSTEM_PASSWORD_POLICY,
   SYSTEM_REPLACEMSG_ADMIN,
   SYSTEM_CONSOLE,
+  SYSTEM_EMAIL_SERVER,
   SYSTEM_SETTINGS,
   SYSTEM_INTERFACE,
   SYSTEM_VXLAN,
