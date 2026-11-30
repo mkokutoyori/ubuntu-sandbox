@@ -14,7 +14,7 @@ import type { UntrustedCertAction } from './UtmProfiles';
 import { decodeHandshakeMessage } from '../../../tls/messages';
 import { categoryOfDomain } from './UtmProfiles';
 import { TcpInterceptor } from './TcpInterceptor';
-import { openTlsUpstream, type TlsUpstream } from './TlsUpstream';
+import { openTlsUpstream, isClientCertificateStop, type ClientCertificateStop, type TlsUpstream } from './TlsUpstream';
 import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
 
 export interface SslExemption {
@@ -32,6 +32,7 @@ export interface DeepInspectionProfile {
   readonly serverCertMode: string;
   readonly untrustedCert: UntrustedCertAction;
   readonly minSslVersion?: string;
+  readonly clientCertificate: 'bypass' | 'inspect' | 'block';
   readonly exemptions: readonly SslExemption[];
 }
 
@@ -179,6 +180,11 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
     clientSocket: TcpSocket, profile: DeepInspectionProfile,
   ): (records: readonly TlsRecord[], raw: string) => void {
     const upstream = this.openUpstream(clientSocket.localIp, clientSocket.localPort);
+    if (isClientCertificateStop(upstream)) {
+      if (profile.clientCertificate === 'bypass') return this.passThrough(clientSocket);
+      clientSocket.close();
+      return () => undefined;
+    }
     if (!upstream) { clientSocket.close(); return () => undefined; }
 
     if (!upstream.verified && profile.untrustedCert === 'block') {
@@ -246,7 +252,7 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
     };
   }
 
-  private openUpstream(ip: string, port: number): TlsUpstream | null {
+  private openUpstream(ip: string, port: number): TlsUpstream | ClientCertificateStop | null {
     return openTlsUpstream(this.deps.tcp(), this.deps.trustAnchors(), ip, port);
   }
 

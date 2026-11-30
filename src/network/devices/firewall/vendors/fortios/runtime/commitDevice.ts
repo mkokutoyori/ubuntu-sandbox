@@ -615,6 +615,7 @@ export function buildCommitDevice(
           serverCertMode: profile.serverCertMode,
           untrustedCert: untrustedCertAction(profile.untrustedCert),
           minSslVersion: profile.minSslVersion,
+          clientCertificate: profile.clientCertificate === 'inspect' || profile.clientCertificate === 'block' ? profile.clientCertificate : 'bypass',
           exemptions: profile.exemptions?.map(entry => ({ ...entry })),
           comment: profile.comment,
         });

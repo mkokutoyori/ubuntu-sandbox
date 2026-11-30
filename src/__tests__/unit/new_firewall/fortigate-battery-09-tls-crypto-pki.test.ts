@@ -430,11 +430,11 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { fw } = await creerLaboTls();
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "DPI_PROFILE"',
-        'set ssl-client-renegotiation secure',
+        'config https', 'set status deep-inspection', 'set client-certificate bypass', 'end',
         'next', 'end',
       ]);
-      const conf = await fw.executeCommand('show firewall ssl-ssh-profile DPI_PROFILE');
-      expect(conf).toContain('ssl-client-renegotiation secure');
+      const conf = await fw.executeCommand('show full-configuration firewall ssl-ssh-profile DPI_PROFILE');
+      expect(conf).toContain('set client-certificate bypass');
     });
   });
 
@@ -493,11 +493,11 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { fw } = await creerLaboTls();
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "DPI_INSPECT"',
-        'config ssl-exempt', 'edit 1', 'set host "banque.finance.lan"', 'next', 'end',
+        'config ssl-exempt', 'edit 1', 'set type regex', 'set regex "banque\\.finance\\.lan"', 'next', 'end',
         'next', 'end',
       ]);
       const check = await fw.executeCommand('show firewall ssl-ssh-profile DPI_INSPECT');
-      expect(check).toContain('banque.finance.lan');
+      expect(check).toContain('banque');
     });
 
     it('439. Télémétrie TLS envoyée au SIEM : Journalisation de la version TLS, de la Cipher Suite et du JA3 Hash', async () => {

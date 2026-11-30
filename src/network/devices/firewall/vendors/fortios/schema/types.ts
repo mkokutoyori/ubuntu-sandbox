@@ -819,6 +819,7 @@ export interface FortiSslSshPatch {
   readonly serverCertMode?: string;
   readonly untrustedCert?: string;
   readonly minSslVersion?: string;
+  readonly clientCertificate?: string;
   readonly exemptions?: readonly FortiSslExemptPatch[];
   readonly comment?: string;
 }

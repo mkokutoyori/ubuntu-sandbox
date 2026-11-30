@@ -124,6 +124,7 @@ export interface SslSshProfile {
   readonly serverCertMode?: string;
   readonly untrustedCert?: UntrustedCertAction;
   readonly minSslVersion?: string;
+  readonly clientCertificate?: 'bypass' | 'inspect' | 'block';
   readonly exemptions?: readonly SslExemptEntry[];
   readonly comment?: string;
 }

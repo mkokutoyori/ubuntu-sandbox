@@ -8,7 +8,7 @@ import type { LocalCertificate } from '../vpn/CertificateStore';
 import type { RealServerChoice } from '../nat/RealServerPool';
 import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
 import { TcpInterceptor } from './TcpInterceptor';
-import { openTlsUpstream } from './TlsUpstream';
+import { openTlsUpstream, isClientCertificateStop } from './TlsUpstream';
 
 export type SslOffloadMode = 'half' | 'full';
 
@@ -124,7 +124,7 @@ export class SslOffload extends TcpInterceptor<SslOffloadVip> {
   private openEncrypted(choice: RealServerChoice): Backend | null {
     const upstream = openTlsUpstream(
       this.deps.tcp(), this.deps.trustAnchors(), choice.address, choice.port);
-    if (!upstream) return null;
+    if (!upstream || isClientCertificateStop(upstream)) return null;
 
     let sent = 0;
     let received = 0;
