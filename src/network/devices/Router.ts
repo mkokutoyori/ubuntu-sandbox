@@ -631,6 +631,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       sendIpv4ArpAware: (iface, packet, nextHop) =>
         this.sendIpv4FrameArpAware(iface, packet, nextHop),
       getInterfaceRipAuth: (iface) => this.ripAuthOn(iface),
+      getInterfaceRipAcceptAuth: (iface, keyId) => this.ripAcceptAuthOn(iface, keyId),
       getBus: () => this.getBus(),
       getScheduler: () => this.getRouterScheduler(),
       evaluateRoutePolicy: (name, network, mask) => {
@@ -703,12 +704,12 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     });
     this.dynamicRouting.bgp.setVpnHost(this.vpnHost());
     this.shell = this.createShell();
-    this.dynamicRouting.eigrp.setKeyResolver((chaine) => {
-      const cles = this.ipSlaKeyChains()?.getChain(chaine)?.keys;
-      if (!cles || cles.size === 0) return null;
-      const id = [...cles.keys()].sort((a, b) => a - b)[0];
-      const secret = cles.get(id)?.keyString;
-      return secret === undefined ? null : { id, secret };
+    this.dynamicRouting.eigrp.setKeyResolver((chain, keyId) => {
+      const chains = this.ipSlaKeyChains();
+      const key = keyId === undefined
+        ? chains?.sendKey(chain, this.getSystemClockMs())
+        : chains?.acceptKey(chain, keyId, this.getSystemClockMs());
+      return key?.keyString === undefined ? null : { id: key.id, secret: key.keyString };
     });
     // Wire the logging buffer to this device's own bus up front — without
     // this, `show logging` stays empty for every domain event (OSPF, HSRP,
@@ -1032,13 +1033,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   private ipSlaActiveKeyId(chain: string): number | null {
-    const keys = this.ipSlaKeyChains()?.getChain(chain)?.keys;
-    if (!keys || keys.size === 0) return null;
-    return [...keys.keys()].sort((a, b) => a - b)[0];
+    return this.ipSlaKeyChains()?.sendKey(chain, this.getSystemClockMs())?.id ?? null;
   }
 
   private ipSlaKeyDigest(chain: string, keyId: number, material: string): string | null {
-    const key = this.ipSlaKeyChains()?.getChain(chain)?.keys.get(keyId);
+    const key = this.ipSlaKeyChains()?.acceptKey(chain, keyId, this.getSystemClockMs());
     if (!key || key.keyString === undefined) return null;
     return md5Hex(`${key.keyString}|${material}`);
   }
@@ -2499,15 +2498,17 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const port = this.getPort(iface);
     const chainName = port?.getRipAuthKeyChain();
     if (!chainName) return null;
-    const chains = (this as unknown as {
-      shell?: { getKeyChains?: () => import('./inspection/config/KeyChainRepository').KeyChainRepository };
-    }).shell?.getKeyChains?.();
     const mode = port?.getRipAuthMode() === 'text' ? 'text' : 'md5';
-    const chain = chains?.getChain(chainName);
-    for (const [id, key] of [...(chain?.keys ?? [])].sort((a, b) => a[0] - b[0])) {
-      if (key.keyString) return { mode, keyId: id, key: key.keyString };
-    }
-    return { mode, keyId: 0, key: '' };
+    const key = this.ipSlaKeyChains()?.sendKey(chainName, this.getSystemClockMs());
+    return key?.keyString ? { mode, keyId: key.id, key: key.keyString } : { mode, keyId: 0, key: '' };
+  }
+
+  ripAcceptAuthOn(iface: string, keyId: number): { mode: 'md5' | 'text'; keyId: number; key: string } | null {
+    const port = this.getPort(iface);
+    const chainName = port?.getRipAuthKeyChain();
+    if (!chainName) return null;
+    const key = this.ipSlaKeyChains()?.acceptKey(chainName, keyId, this.getSystemClockMs());
+    return key?.keyString ? { mode: port?.getRipAuthMode() === 'text' ? 'text' : 'md5', keyId: key.id, key: key.keyString } : null;
   }
   ripSetRedistribution(source: import('./router/RouterRIPEngine').RIPRedistSourceArg, metric?: number, routePolicy?: string) { this.ripEngine.setRedistribution(source, metric, routePolicy); }
   ripRemoveRedistribution(source: import('./router/RouterRIPEngine').RIPRedistSourceArg) { this.ripEngine.removeRedistribution(source); }
