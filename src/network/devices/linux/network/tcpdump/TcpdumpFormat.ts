@@ -110,6 +110,7 @@ import { vsockLine } from './TcpdumpVsock';
 import { usbLine } from './TcpdumpUsb';
 import { bluetoothLine } from './TcpdumpBluetooth';
 import { ieee802154Line } from './TcpdumpIeee802154';
+import { ZEP_PORT, zepText } from './TcpdumpZep';
 import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
 import { linkTypeDescriptionOf, linkTypeNumber } from '@/network/capture/pcap/PcapFile';
@@ -753,6 +754,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort((port) => port === ZEPHYR_SERVER_PORT || port === ZEPHYR_CLIENT_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${zephyrText(frame.appPayload, frame.payloadLength ?? 0)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort((port) => port === ZEP_PORT)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${zepText(Array.from(frame.appPayload), datagramDataLength(frame), opt)}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort((port) => port >= RX_PORT_LOW && port <= RX_PORT_HIGH)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
