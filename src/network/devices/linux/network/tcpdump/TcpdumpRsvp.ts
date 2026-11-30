@@ -1,4 +1,5 @@
 import { formatGeneral } from '@/bash/runtime/Printf';
+import { ADDRESS_FAMILY_NAMES, AFNUM_INET, AFNUM_INET6, AFNUM_NSAP } from './TcpdumpAf';
 import { GMPLS_ENCODINGS, GMPLS_PAYLOADS, GMPLS_SWITCHING } from './TcpdumpGmpls';
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { bitTokens, ETHERTYPE_NAMES, ipv6Text, type BitToken } from './TcpdumpTokens';
@@ -104,13 +105,6 @@ const LABEL_SET_EXCLUSIVE_RANGE = 3;
 const UNI_SUBOBJECTS: Readonly<Record<number, string>> = {
   1: 'Source TNA address', 2: 'Destination TNA address', 3: 'Diversity', 4: 'Egress label', 5: 'Service level',
 };
-const ADDRESS_FAMILIES: Readonly<Record<number, string>> = {
-  0: 'Reserved', 1: 'IPv4', 2: 'IPv6', 3: 'NSAP', 4: 'HDLC', 5: 'BBN 1822', 6: '802', 7: 'E.163', 8: 'E.164', 9: 'F.69', 10: 'X.121', 11: 'Novell IPX',
-  12: 'Appletalk', 13: 'Decnet IV', 14: 'Banyan Vines', 15: 'E.164 with NSAP subaddress', 196: 'Layer-2 VPN', 25: 'VPLS',
-};
-const AFNUM_INET = 1;
-const AFNUM_INET6 = 2;
-const AFNUM_NSAP = 3;
 const SIGNATURE_UNCHECKED = 'unchecked';
 
 class Truncated extends Error {}
@@ -566,7 +560,7 @@ class RsvpPrinter {
             const subLength = this.u16(at);
             const subType = this.u16(at + 2) >> 8;
             const family = this.u16(at + 2) & 0xff;
-            this.emit(`${indent}  Subobject Type: ${tokenName(UNI_SUBOBJECTS, subType, 'Unknown')} (${subType}), AF: ${tokenName(ADDRESS_FAMILIES, family, 'Unknown')} (${family}), length: ${subLength}`);
+            this.emit(`${indent}  Subobject Type: ${tokenName(UNI_SUBOBJECTS, subType, 'Unknown')} (${subType}), AF: ${tokenName(ADDRESS_FAMILY_NAMES, family, 'Unknown')} (${family}), length: ${subLength}`);
             if (subLength < 4 || subLength > total || left < subLength) this.invalid();
             switch (subType) {
               case 1: case 2:

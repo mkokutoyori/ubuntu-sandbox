@@ -1,0 +1,13 @@
+[
+ {
+  "capture": "cfm_sender_id-oobr",
+  "hex": "000cfb49967ec0c1c0a09b9dabcd00ff0000ff000001000401049a00000cfb",
+  "texts": {
+   "default": "CFMv0 unknown (255), MD Level 0, length 65556\n\tFirst TLV offset 0\n\t  0x0000:  ff00 0001 0004 0104 9a00 000c fb\n\tUnknown TLV (0xff), length 0\n\tSender ID TLV (0x01), length 4\n\t  Chassis-ID Type MAC address (4), Chassis-ID length 1 (invalid MAC address length)\n\t  Management Address Domain Length 0\n\tEnd TLV (0x00)"
+  },
+  "wireLength": 65570,
+  "args": [
+   "-v"
+  ]
+ }
+]
