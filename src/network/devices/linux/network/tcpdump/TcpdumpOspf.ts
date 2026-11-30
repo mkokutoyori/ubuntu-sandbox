@@ -1,5 +1,6 @@
 import { bitTokens } from './TcpdumpTokens';
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
+import { OPAQUE_TYPES, OpaqueTruncated, opaqueLsaText } from './TcpdumpOspfOpaque';
 
 type AddressName = (address: string) => string;
 
@@ -70,7 +71,7 @@ function lsaHeader(bytes: readonly number[], at: number, name: AddressName): { t
     + `age ${u16(bytes, at)}s, length ${length - LSA_HEADER_BYTES}`;
   const typeName = LSA_TYPES[type] ?? 'unknown';
   if (type === 9 || type === 10 || type === 11) {
-    text += `\n\t    ${typeName} LSA (${type}), Opaque-Type unknown LSA (${bytes[at + 4]}), Opaque-ID ${u24(bytes, at + 5)}`;
+    text += `\n\t    ${typeName} LSA (${type}), Opaque-Type ${OPAQUE_TYPES[bytes[at + 4]] ?? 'unknown'} LSA (${bytes[at + 4]}), Opaque-ID ${u24(bytes, at + 5)}`;
   } else {
     text += `\n\t    ${typeName} LSA (${type}), LSA-ID: ${name(dotted(bytes, at + 4))}`;
   }
@@ -147,6 +148,19 @@ function lsa(bytes: readonly number[], at: number, verbose: number, name: Addres
       }
       break;
     }
+    case 9:
+    case 10:
+    case 11: {
+      try {
+        const opaque = opaqueLsaText(bytes[at + 4], bytes, body, header.length - LSA_HEADER_BYTES, verbose, name);
+        text += opaque.text;
+        if (!opaque.complete) return { text, end };
+      } catch (error) {
+        if (error instanceof OpaqueTruncated) return null;
+        throw error;
+      }
+      break;
+    }
     default:
       break;
   }
@@ -188,7 +202,7 @@ function requestText(bytes: readonly number[], end: number, name: AddressName): 
     const type = u32(bytes, cursor);
     text += `\n\t  Advertising Router: ${name(dotted(bytes, cursor + 8))}, ${LSA_TYPES[type] ?? 'unknown'} LSA (${type})`;
     if (type === 9 || type === 10 || type === 11) {
-      text += `, Opaque-Type: unknown LSA (${bytes[cursor + 4]}), Opaque-ID: ${u24(bytes, cursor + 5)}`;
+      text += `, Opaque-Type: ${OPAQUE_TYPES[bytes[cursor + 4]] ?? 'unknown'} LSA (${bytes[cursor + 4]}), Opaque-ID: ${u24(bytes, cursor + 5)}`;
     } else {
       text += `, LSA-ID: ${name(dotted(bytes, cursor + 4))}`;
     }

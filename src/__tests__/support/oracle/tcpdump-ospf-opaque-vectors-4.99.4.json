@@ -1,0 +1,42 @@
+[
+ {
+  "capture": "ospf-gmpls",
+  "hex": "000000000000000000000000080045c000ac0fd4000001599f3b28230102e0000005020400980afff52300000000a98a00000000000000000000000000010009020a010000080afff52580000002783e007c000200640001000101000000000200040afff545000300040a098e01000400040a098e02000500040000003f000600044c9450c0000700044c9450c0000800204c9450c04c9450c04c9450c04c9450c04c9450c04c9450c04c9450c04c9450c00009000400000000",
+  "texts": {
+   "default": "IP (tos 0xc0, ttl 1, id 4052, offset 0, flags [none], proto OSPF (89), length 172)\n    40.35.1.2 > 224.0.0.5: OSPFv2, LS-Update, length 152\n\tRouter-ID 10.255.245.35, Backbone Area, Authentication Type: none (0), 1 LSA\n\t  LSA #1\n\t  Advertising Router 10.255.245.37, seq 0x80000002, age 9s, length 104\n\t    Area Local Opaque LSA (10), Opaque-Type Traffic Engineering LSA (1), Opaque-ID 8\n\t    Options: [External]\n\t    Link TLV (2), length: 100\n\t      Link Type subTLV (1), length: 1, Point-to-point (1)\n\t      Link ID subTLV (2), length: 4, 10.255.245.69 (0x0afff545)\n\t      Local Interface IP address subTLV (3), length: 4, 10.9.142.1\n\t      Remote Interface IP address subTLV (4), length: 4, 10.9.142.2\n\t      Traffic Engineering Metric subTLV (5), length: 4, Metric 63\n\t      Maximum Bandwidth subTLV (6), length: 4, 622.080 Mbps\n\t      Maximum Reservable Bandwidth subTLV (7), length: 4, 622.080 Mbps\n\t      Unreserved Bandwidth subTLV (8), length: 32\n\t\tTE-Class 0: 622.080 Mbps\n\t\tTE-Class 1: 622.080 Mbps\n\t\tTE-Class 2: 622.080 Mbps\n\t\tTE-Class 3: 622.080 Mbps\n\t\tTE-Class 4: 622.080 Mbps\n\t\tTE-Class 5: 622.080 Mbps\n\t\tTE-Class 6: 622.080 Mbps\n\t\tTE-Class 7: 622.080 Mbps\n\t      Administrative Group subTLV (9), length: 4, 0x00000000"
+  },
+  "args": [
+   "-v"
+  ]
+ },
+ {
+  "capture": "ospf-gmpls",
+  "hex": "000000000000000000000000080045c000ac100a000001599f0528230102e0000005020400980afff523000000006fc400000000000000000000000000010009020a010000090afff52580000002b003007c000200640001000101000000000200040afff545000300040a098f01000400040a098f02000500040000003f000600044c9450c0000700044c9450c0000800204c9450c04c9450c04c9450c04c9450c04c9450c04c9450c04c9450c04c9450c00009000400000000",
+  "texts": {
+   "default": "IP (tos 0xc0, ttl 1, id 4106, offset 0, flags [none], proto OSPF (89), length 172)\n    40.35.1.2 > 224.0.0.5: OSPFv2, LS-Update, length 152\n\tRouter-ID 10.255.245.35, Backbone Area, Authentication Type: none (0), 1 LSA\n\t  LSA #1\n\t  Advertising Router 10.255.245.37, seq 0x80000002, age 9s, length 104\n\t    Area Local Opaque LSA (10), Opaque-Type Traffic Engineering LSA (1), Opaque-ID 9\n\t    Options: [External]\n\t    Link TLV (2), length: 100\n\t      Link Type subTLV (1), length: 1, Point-to-point (1)\n\t      Link ID subTLV (2), length: 4, 10.255.245.69 (0x0afff545)\n\t      Local Interface IP address subTLV (3), length: 4, 10.9.143.1\n\t      Remote Interface IP address subTLV (4), length: 4, 10.9.143.2\n\t      Traffic Engineering Metric subTLV (5), length: 4, Metric 63\n\t      Maximum Bandwidth subTLV (6), length: 4, 622.080 Mbps\n\t      Maximum Reservable Bandwidth subTLV (7), length: 4, 622.080 Mbps\n\t      Unreserved Bandwidth subTLV (8), length: 32\n\t\tTE-Class 0: 622.080 Mbps\n\t\tTE-Class 1: 622.080 Mbps\n\t\tTE-Class 2: 622.080 Mbps\n\t\tTE-Class 3: 622.080 Mbps\n\t\tTE-Class 4: 622.080 Mbps\n\t\tTE-Class 5: 622.080 Mbps\n\t\tTE-Class 6: 622.080 Mbps\n\t\tTE-Class 7: 622.080 Mbps\n\t      Administrative Group subTLV (9), length: 4, 0x00000000"
+  },
+  "args": [
+   "-v"
+  ]
+ },
+ {
+  "capture": "ospf-gmpls",
+  "hex": "000000000000000000000000080045c000d41040000001599ea728230102e0000005020400c00afff52300000000da3700000000000000000000000000010003020a010000030afff52380000003210400a40002008c0001000101000000000200040afff528000300040a28230e000400040a28230d0005000400000001000600044b3ebc20000700044b3ebc20000800200000000000000000000000000000000000000000000000000000000000000000000f002c0102000000000000000000000000000000000000000000000000000000000000000000004b3ebc200a280000",
+  "texts": {
+   "default": "IP (tos 0xc0, ttl 1, id 4160, offset 0, flags [none], proto OSPF (89), length 212)\n    40.35.1.2 > 224.0.0.5: OSPFv2, LS-Update, length 192\n\tRouter-ID 10.255.245.35, Backbone Area, Authentication Type: none (0), 1 LSA\n\t  LSA #1\n\t  Advertising Router 10.255.245.35, seq 0x80000003, age 3s, length 144\n\t    Area Local Opaque LSA (10), Opaque-Type Traffic Engineering LSA (1), Opaque-ID 3\n\t    Options: [External]\n\t    Link TLV (2), length: 140\n\t      Link Type subTLV (1), length: 1, Point-to-point (1)\n\t      Link ID subTLV (2), length: 4, 10.255.245.40 (0x0afff528)\n\t      Local Interface IP address subTLV (3), length: 4, 10.40.35.14\n\t      Remote Interface IP address subTLV (4), length: 4, 10.40.35.13\n\t      Traffic Engineering Metric subTLV (5), length: 4, Metric 1\n\t      Maximum Bandwidth subTLV (6), length: 4, 100.000 Mbps\n\t      Maximum Reservable Bandwidth subTLV (7), length: 4, 100.000 Mbps\n\t      Unreserved Bandwidth subTLV (8), length: 32\n\t\tTE-Class 0: 0.000 Mbps\n\t\tTE-Class 1: 0.000 Mbps\n\t\tTE-Class 2: 0.000 Mbps\n\t\tTE-Class 3: 0.000 Mbps\n\t\tTE-Class 4: 0.000 Mbps\n\t\tTE-Class 5: 0.000 Mbps\n\t\tTE-Class 6: 0.000 Mbps\n\t\tTE-Class 7: 0.000 Mbps\n\t      Interface Switching Capability subTLV (15), length: 44\n\t\tInterface Switching Capability: Packet-Switch Capable-1\n\t\tLSP Encoding: Ethernet V2/DIX\n\t\tMax LSP Bandwidth:\n\t\t  priority level 0: 0.000 Mbps\n\t\t  priority level 1: 0.000 Mbps\n\t\t  priority level 2: 0.000 Mbps\n\t\t  priority level 3: 0.000 Mbps\n\t\t  priority level 4: 0.000 Mbps\n\t\t  priority level 5: 0.000 Mbps\n\t\t  priority level 6: 0.000 Mbps\n\t\t  priority level 7: 0.000 Mbps"
+  },
+  "args": [
+   "-v"
+  ]
+ },
+ {
+  "capture": "ospf2-seg-fault-1-v",
+  "hex": "000000000000000000000000080045c000ac100a000001599f0528230102e0000005020400980afff523000000006fc400000000000000000000000000010009020a010000090afff52580000002b003007c000200640011000101000000000200040afff545000300040a098f01000400040a098f02000500040000003f000600044b9450c0000700044c9450c0000800204c9450c04c9450c04c9450c04c9450c04c9450c04c9450c04c9450c04c9450c00009000400000000",
+  "texts": {
+   "default": "IP (tos 0xc0, ttl 1, id 4106, offset 0, flags [none], proto OSPF (89), length 172)\n    40.35.1.2 > 224.0.0.5: OSPFv2, LS-Update, length 152\n\tRouter-ID 10.255.245.35, Backbone Area, Authentication Type: none (0), 1 LSA\n\t  LSA #1\n\t  Advertising Router 10.255.245.37, seq 0x80000002, age 9s, length 104\n\t    Area Local Opaque LSA (10), Opaque-Type Traffic Engineering LSA (1), Opaque-ID 9\n\t    Options: [External]\n\t    Link TLV (2), length: 100\n\t      Bandwidth Constraints subTLV (17), length: 1 < 4 (invalid)"
+  },
+  "args": [
+   "-v"
+  ]
+ }
+]
