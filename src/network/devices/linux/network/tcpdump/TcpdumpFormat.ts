@@ -102,7 +102,7 @@ import {
 } from '@/network/core/types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { nflogRefusal } from './TcpdumpNflog';
-import { switchTagLength, switchTagText } from './TcpdumpDsa';
+import { isPrependedTag, switchTagLength, switchTagProtocol, switchTagText } from './TcpdumpDsa';
 import { arpText } from './TcpdumpArp';
 import { aristaHeader, aristaRefusal, aristaRemovedBytes } from './TcpdumpArista';
 import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
@@ -1244,13 +1244,14 @@ function stpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
 }
 
 function wireLengthWithTag(frame: CaptureFrame): number {
-  return frame.length + (frame.switchTag === undefined ? 0 : switchTagLength(frame.switchTag.kind)) + (frame.arista === undefined || frame.arista.status !== 'ok' ? 0 : aristaRemovedBytes(frame.arista));
+  return frame.length + (frame.switchTag === undefined || isPrependedTag(frame.switchTag) ? 0 : switchTagLength(frame.switchTag.kind)) + (frame.arista === undefined || frame.arista.status !== 'ok' ? 0 : aristaRemovedBytes(frame.arista));
 }
 
 function linkHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const addresses = `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `;
   const tag = frame.switchTag === undefined ? '' : switchTagText(frame.switchTag, true);
   const arista = frame.arista === undefined ? '' : aristaHeader(frame.arista, opt.quiet);
+  if (frame.switchTag !== undefined && isPrependedTag(frame.switchTag)) return `${tag}${addresses}`;
   return `${addresses}${tag}${arista}`;
 }
 
@@ -1446,7 +1447,7 @@ function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
 }
 
 function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
-  if (frame.switchTag?.cut === true) return ` [|${frame.switchTag.kind}]`;
+  if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
   const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');
   if (aristaRefused !== null) return aristaRefused;
   const slipped = frame.slip === undefined ? null : slipHead(frame, opt, state);
@@ -1455,7 +1456,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   const link = !withLink ? '' : slipped !== null ? slipped.text : state.bsd !== null ? bsdLinkPrefix(frame, opt)
     : cooked !== null
       ? cookedPrefix(frame, opt, state, cooked)
-      : opt.linkLevel ? ethPrefix(frame, opt, state) : frame.switchTag !== undefined ? switchTagText(frame.switchTag, false) : frame.arista !== undefined ? aristaHeader(frame.arista, opt.quiet) : '';
+      : opt.linkLevel ? ethPrefix(frame, opt, state) : frame.switchTag !== undefined ? (isPrependedTag(frame.switchTag) ? '' : switchTagText(frame.switchTag, false)) : frame.arista !== undefined ? aristaHeader(frame.arista, opt.quiet) : '';
   let body: string;
   const nflogRefused = frame.nflog === undefined ? null : nflogRefusal(frame.nflog, opt);
   if (nflogRefused !== null) {
