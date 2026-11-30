@@ -277,7 +277,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
 
     it('520. Service Mesh (Istio Envoy Proxy) : négociation mTLS automatique et transparente entre deux pods', async () => {
       const { srvK8s } = await creerLaboCloudHybride();
-      await taper(srvK8s as unknown as Cli, ['systemctl start envoy-sidecar']);
+      await taper(srvK8s as unknown as Cli, ['systemctl start envoy']);
       const res = await srvK8s.executeCommand('curl -s http://localhost:15000/server_info');
       expect(res).toMatch(/version|state/i);
     });

@@ -4870,7 +4870,6 @@ Le commutateur porte maintenant le MEME `SnmpAgent` que les routeurs (`Switch.ge
 30 of 50 pass after the nginx fixtures (517, 522, 525, 528, 530). The rest need engines that do not exist:
 
 - 509-513, 515: BGP L2VPN EVPN address family (route types 2, 3, 5, symmetric IRB, ARP suppression) — no EVPN control plane.
-- 520: Istio Envoy sidecar (admin port 15000).
 - 526, 527, 548, 550: no JWT validation service (`api-gateway` unit) behind the gateway; 548 and 550 chain it with an Oracle transaction.
 - 534: OTLP gRPC collector on port 4317 (HTTP/2 + protobuf) and Grafana are not simulated services.
 
@@ -4884,3 +4883,7 @@ Fixed along the way: nginx `if ($var = "")` was refused as `invalid condition` b
 - Scraping happens when a query or `/api/v1/targets` arrives and the target's `scrape_interval` has elapsed, not on a background timer.
 - No rule files and no `alerting:` section: Prometheus never posts alerts to Alertmanager; the Alertmanager only keeps what is posted to it (no routing, silences or receivers).
 - node_exporter exposes the cpu, memory, load, boot time, time and uname collectors only.
+
+## Envoy — admin interface only
+
+`systemctl start envoy` answers `/server_info` and `/ready` on 15000 (state LIVE, version, uptime). The field layout comes from the ServerInfo message as remembered, not from a source checkout; there is no listener config, no mTLS between pods, no `/stats`, `/clusters` or `/config_dump`.

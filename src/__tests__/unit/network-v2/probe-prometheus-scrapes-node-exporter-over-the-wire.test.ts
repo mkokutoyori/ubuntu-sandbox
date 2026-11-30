@@ -3,7 +3,7 @@
  * (`/api/v2/alerts`): node_exporter serves /metrics from the machine's own /proc, prometheus scrapes its static_configs targets
  * over real TCP frames and answers instant selectors, alertmanager keeps the alerts posted to it.
  *
- * Measured on the base: `systemctl start node_exporter|prometheus|alertmanager` failed (unit not found), so 4 of 5 cases fall;
+ * Measured on the base: `systemctl start node_exporter|prometheus|alertmanager` failed (unit not found), so 5 of 6 cases fall;
  * the witness (nginx on the same lab answers a curl from the other host) passes either way and proves the lab is sound.
  * An expression the engine cannot evaluate (rate(), sum()) is refused with bad_data instead of answered wrongly.
  */
@@ -78,5 +78,13 @@ describe('Prometheus stack', () => {
     expect(await monitor.executeCommand('curl -s http://localhost:9093/api/v2/alerts')).toBe('[]');
     await monitor.executeCommand(`curl -s -X POST -H 'Content-Type: application/json' -d '[{"labels":{"alertname":"InstanceDown"}}]' http://localhost:9093/api/v2/alerts`);
     expect(await monitor.executeCommand('curl -s http://localhost:9093/api/v2/alerts')).toContain('InstanceDown');
+  });
+
+  it('envoy answers its admin interface on 15000', async () => {
+    const { target, monitor } = await lab();
+    await target.executeCommand('systemctl start envoy');
+    const info = JSON.parse(await monitor.executeCommand('curl -s http://10.0.0.10:15000/server_info'));
+    expect(info.state).toBe('LIVE');
+    expect(await monitor.executeCommand('curl -s http://10.0.0.10:15000/ready')).toContain('LIVE');
   });
 });

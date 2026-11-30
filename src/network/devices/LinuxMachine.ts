@@ -26,6 +26,7 @@ import { HttpDaemonService } from './linux/prometheus/HttpDaemonService';
 import { nodeExporterHandler } from '../prometheus/NodeExporter';
 import { PrometheusServer, PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG } from '../prometheus/PrometheusServer';
 import { Alertmanager } from '../prometheus/Alertmanager';
+import { envoyAdminHandler } from '../prometheus/EnvoyAdmin';
 import type { NetSnmpHost } from '../snmp/netsnmp/NetSnmpClient';
 import { linuxNetSnmpHost } from './linux/commands/net/NetSnmpHost';
 import { hostOperandsOf } from './linux/network/HostOperands';
@@ -6119,6 +6120,10 @@ export abstract class LinuxMachine extends EndHost
       nowSeconds: () => Math.floor(nowMs() / 1000),
       hostname: () => this.getHostname(),
       kernelRelease: () => vfs.readFile('/proc/sys/kernel/osrelease')?.trim() ?? '',
+    })));
+    this.executor.registerServiceSocketServer('envoy', new HttpDaemonService(tcp, envoyAdminHandler({
+      uptimeSeconds: () => this.executor.lifecycle.uptimeSeconds(),
+      hostname: () => this.getHostname(),
     })));
     const prometheus = new PrometheusServer({
       readFile: (path) => vfs.readFile(path),
