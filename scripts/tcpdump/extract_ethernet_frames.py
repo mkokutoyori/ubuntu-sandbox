@@ -7,6 +7,8 @@ import sys
 def ethernet(link, packet, end):
     if link == 113:
         return bytes(6) + packet[6:12] + packet[14:16] + packet[16:]
+    if link in (228, 229):
+        return bytes(12) + (b'\x08\x00' if link == 228 else b'\x86\xdd') + packet
     if link == 0:
         kind = b'\x08\x00' if packet[:4] in (b'\x02\x00\x00\x00', b'\x00\x00\x00\x02') else b'\x86\xdd'
         return bytes(12) + kind + packet[4:]
@@ -36,7 +38,7 @@ def packets(path):
         return
     end = '<' if data[:4] in (b'\xd4\xc3\xb2\xa1', b'\x4d\x3c\xb2\xa1') else '>'
     snaplen = struct.unpack(end + 'I', data[16:20])[0]
-    link = struct.unpack(end + 'I', data[20:24])[0]
+    link = struct.unpack(end + 'I', data[20:24])[0] & 0x0fffffff
     at = 24
     while at < len(data):
         _, _, captured, original = struct.unpack(end + 'IIII', data[at:at + 16])
