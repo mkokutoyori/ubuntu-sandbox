@@ -830,6 +830,9 @@ class WindowsAdAdapter implements IAdProvider {
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }> {
     return this.requireStore('Search-ADAccount').listLockedOutUsers();
   }
+  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+    return this.requireStore('Get-ADUser').lockoutState(identity);
+  }
   removeUser(identity: string): AdOpResult {
     const store = this.requireStore('Remove-ADUser');
     const denied = this.requireAdmin('Remove-ADUser');

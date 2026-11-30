@@ -4944,11 +4944,11 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 
 `DBMS_NETWORK_ACL_ADMIN` and the four ACL views are aligned on an Oracle 23ai reference and `NetworkAclManager.isAllowed` evaluates host, port range, role/PUBLIC principals, deny-wins and validity dates, but no PL/SQL network package (`UTL_HTTP`, `UTL_TCP`, `UTL_SMTP`, `UTL_INADDR`) exists in the simulator, so no ORA-24247 can be raised at use. `V$VPD_POLICY` is declared with the real columns and holds no rows because applied predicates are not kept per cursor. Closing the first needs those packages on the machine's resolver and TCP stack (rules 1, 1b, 4).
 
-## FortiGate batteries 06, 08, 10 and 11: 19 tests encode features the simulator does not have
+## FortiGate batteries 06, 08, 10 and 11: 18 tests encode features the simulator does not have
 
-Measured with `npx vitest run` on the four files after the VXLAN, MACsec and WireGuard work merged from other sessions (29 failing before, 19 now). Each failure is an absent feature, not a regression:
+Measured with `npx vitest run` on the four files after the VXLAN, MACsec and WireGuard work merged from other sessions (29 failing before, 18 now). Each failure is an absent feature, not a regression:
 - 06: Cisco `ipv6 nd raguard` with `device-role host` (254), FortiGate ZTNA `tcp-forwarding` access proxy (271), webfilter `set safe-search` in `config web` (277: the FortiOS CLI reference lists `set safe-search {option1}, ...` without its options, and storing it without rewriting the search request would break rule 6), CoPP `police` on a Cisco switch (293), the DNS64 / OSPF / ZTNA / Oracle / syslog end-to-end session (300).
-- 08: massive LDAP enumeration alert (361), NTLM account lockout from the network (364).
+- 08: massive LDAP enumeration alert (361).
 - 10: the final orchestration (500).
 - 11: BGP L2VPN EVPN address family and route types 2, 3 and 5, symmetric IRB, ARP suppression (509 to 513, 515), JWT RS256 validation and expiry rejection (526, 527), OTLP gRPC trace export (534), the API gateway to Oracle chain (548, 550).
 Not closed because each needs its own official documentation read first (rule 8) and its own subsystem; none is a defect of a shared component.

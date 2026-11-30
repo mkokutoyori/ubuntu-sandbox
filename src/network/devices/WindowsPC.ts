@@ -2324,7 +2324,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   getKerberosTicketCache(): KerberosTicketCache { return this.kerberosTicketCache; }
 
   /** Domain-qualified credential check for inbound SMB/WinRM auth — real LDAP bind, not a topology shortcut. Returns null when unqualified/not domain-joined (caller should fall back to local auth). */
-  tryDomainAuth(rawUser: string, password: string): { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' } | null {
+  tryDomainAuth(rawUser: string, password: string): { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' | 'locked' } | null {
     // A domain controller holds the directory: it answers for its own
     // domain accounts itself, exactly as a real DC does, instead of
     // dialling out to find an authority it already is. A member machine
@@ -2337,11 +2337,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         || qualifier.toLowerCase() === ownDirectory.netbiosName.toLowerCase()
         || qualifier.toLowerCase() === ownDirectory.dnsName.toLowerCase();
       if (!known) return null;
+      if (ownDirectory.isLockedOut(sam)) return { ok: false, sam, groups: [], authoritative: true, cause: 'locked' };
       if (!ownDirectory.getBindCheck().checkBind(sam, password)) {
         const account = ownDirectory.getUser(sam);
         const cause = account === null ? 'unknown-user' : account.enabled ? 'bad-password' : 'disabled';
+        if (cause === 'bad-password') ownDirectory.recordBadPasswordAttempt(sam);
         return { ok: false, sam, groups: [], authoritative: true, cause };
       }
+      ownDirectory.resetBadPasswordCount(sam);
       return { ok: true, sam, groups: ownDirectory.groupsForUser(sam).map(g => g.name), authoritative: true };
     }
     if (!this.domainMembership) return null;

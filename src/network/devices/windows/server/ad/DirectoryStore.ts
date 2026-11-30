@@ -1317,6 +1317,17 @@ export class DirectoryStore {
       }));
   }
 
+  lockoutState(sam: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+    const entry = this.findUserEntry(sam);
+    if (!entry) return { lockedOut: false, badLogonCount: 0, lockoutTime: null };
+    const lockedAt = this.lockedAtMs(entry);
+    return {
+      lockedOut: this.lockoutActive(entry),
+      badLogonCount: Number(firstOf(entry.attributes.get('badpwdcount'))) || 0,
+      lockoutTime: lockedAt === 0 ? null : new Date(lockedAt),
+    };
+  }
+
   private listUserEntries(): DirectoryEntry[] {
     return this.tree.allDescendants(this.tree.getRootDn()).filter(e => hasObjectClass(e, 'user') && !hasObjectClass(e, 'computer') && !isSoftDeleted(e));
   }

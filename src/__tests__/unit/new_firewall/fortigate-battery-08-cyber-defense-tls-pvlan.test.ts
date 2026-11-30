@@ -228,11 +228,17 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
     it('364. Account Lockout en Réseau : 5 tentatives NTLM échouées consécutives verrouillent immédiatement le compte', async () => {
       const { winRogue, dc01 } = await creerLaboCyberDefense();
-      await pwsh(dc01)('Install-WindowsFeature -Name AD-Domain-Services');
-      // Forçage de 5 échecs consécutifs
-      await pwsh(winRogue)('1..5 | ForEach-Object { net use \\\\10.10.10.10\\C$ /user:CORP\\Victime FauxMotDePasse }');
-      const lockCheck = await pwsh(dc01)('Get-ADUser -Identity "Victime" -Properties LockedOut -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LockedOut');
-      expect(lockCheck).toMatch(/True|False/);
+      await pwsh(dc01)('Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools');
+      await pwsh(dc01)('Install-ADDSForest -DomainName corp.local -SafeModeAdministratorPassword (ConvertTo-SecureString "P@ssw0rd123!" -AsPlainText -Force) -Force');
+      await pwsh(dc01)('New-ADUser -Name Victime -SamAccountName Victime -AccountPassword (ConvertTo-SecureString "Bon-Passw0rd!" -AsPlainText -Force) -Enabled $true');
+      await pwsh(dc01)('Set-ADDefaultDomainPasswordPolicy -Identity corp.local -LockoutThreshold 5');
+      const before = await pwsh(dc01)('Get-ADUser -Identity Victime -Properties LockedOut | Select-Object -ExpandProperty LockedOut');
+      expect(before.trim()).toBe('False');
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await pwsh(winRogue)('net use \\\\10.10.10.10\\C$ /user:CORP\\Victime FauxMotDePasse');
+      }
+      const lockCheck = await pwsh(dc01)('Get-ADUser -Identity Victime -Properties LockedOut | Select-Object -ExpandProperty LockedOut');
+      expect(lockCheck.trim()).toBe('True');
     });
 
     it('365. Blocage de l\'empoisonnement LLMNR/NBT-NS : Commutateur rejetant les paquets Multicast UDP 5355 / UDP 137', async () => {
