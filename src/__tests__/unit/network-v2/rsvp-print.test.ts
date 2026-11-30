@@ -1,9 +1,9 @@
 /**
  * print-rsvp.c at tcpdump 4.99.4 (RFC 2205 and the extensions it decodes). Real captures of the tests tree: rsvp_cap.pcap (a Hello with Restart Capability and Capability objects),
- * rsvp-inf-loop-2.pcapng (a Path with an ERO that ends in an invalid prefix length), rsvp_fast_reroute-oobr, rsvp_uni-oobr-1/2/3 and rsvp-rsvp_obj_print-oobr (fuzzed), all at -v and
+ * rsvp-inf-loop-2.pcapng (a Path with an ERO that ends in an invalid prefix length), rsvp-infinite-loop.pcap (five Hello messages whose ERO has a zero-length subobject, from printf_z.tests), rsvp_fast_reroute-oobr, rsvp_uni-oobr-1/2/3 and rsvp-rsvp_obj_print-oobr (fuzzed), all at -v and
  * compared on the whole text of the RSVP packets (the records of the same files that belong to other printers, TIPC, whiteboard, a zero-length frame, are not RSVP and are left out).
  * The objects those captures do not carry are built from the structures and format strings of print-rsvp.c, gmpls.c and af.c and say so in their names. Measured with git stash
- * on TcpdumpFormat.ts and TcpdumpTokens.ts: 11 of 36 fall (the eight real packets, the two wiring cases and Administrative Status, whose 0x80000000 flag needs the unsigned
+ * on TcpdumpFormat.ts and TcpdumpTokens.ts: 16 of 41 fall (the thirteen real packets, the two wiring cases and Administrative Status, whose 0x80000000 flag needs the unsigned
  * test added to bitTokens); the 25 others call the printer directly and pass either way.
  */
 import { describe, expect, it } from 'vitest';
@@ -62,8 +62,8 @@ const PATH = '\n\tRSVPv1 Path Message (1), Flags: [none], length: ';
 describe('RSVP real captures of tcpdump 4.99.4', () => {
   const real = (vectors as { capture: string; hex: string; wireLength?: number; texts: { verbose: string } }[]).filter((vector) => vector.texts.verbose.includes('RSVPv'));
 
-  it('has eight RSVP packets from the tests tree', () => {
-    expect(real.length).toBe(8);
+  it('has thirteen RSVP packets from the tests tree', () => {
+    expect(real.length).toBe(13);
   });
 
   for (const [index, vector] of real.entries()) {

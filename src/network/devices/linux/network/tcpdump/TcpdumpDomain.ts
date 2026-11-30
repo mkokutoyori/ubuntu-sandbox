@@ -522,7 +522,7 @@ class DomainPrinter {
       this.out += ' ';
     }
     if (size < 12) {
-      this.out += ` [|domain] [length ${size} < 12] (invalid)`;
+      this.out += `domain [length ${size} < 12] (invalid)`;
       return;
     }
     if (!this.has(base, 12)) {
