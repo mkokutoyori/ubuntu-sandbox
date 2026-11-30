@@ -71,6 +71,7 @@ import { RSVP_PROTOCOL, rsvpText } from './TcpdumpRsvp';
 import { carpText } from './TcpdumpCarp';
 import { EGP_PROTOCOL, egpText } from './TcpdumpEgp';
 import { SCTP_PROTOCOL, sctpText } from './TcpdumpSctp';
+import { LWRES_PORT, lwresText } from './TcpdumpLwres';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
 import { LENGTH_AFTER_TYPE, icmp6Text } from './TcpdumpIcmp6';
@@ -444,9 +445,17 @@ function pppContext(opt: TcpdumpOptions, state: TcpdumpRenderState): PppContext 
   };
 }
 
+function writtenIpLength(frame: CaptureFrame): number {
+  const at = frame.rawLinkOffset;
+  const word = (offset: number): number => ((frame.raw[at + offset] ?? 0) << 8) | (frame.raw[at + offset + 1] ?? 0);
+  if (frame.l3 === 'ipv6' && frame.raw.length >= at + 6) return word(4) + 40;
+  if (frame.l3 === 'ipv4' && frame.raw.length >= at + 4) return word(2);
+  return frame.ipTotalLength ?? 0;
+}
+
 function datagramDataLength(frame: CaptureFrame): number {
   const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
-  const available = (frame.ipTotalLength ?? 0) - headerLength - UDP_HEADER_BYTES;
+  const available = writtenIpLength(frame) - headerLength - UDP_HEADER_BYTES;
   return Math.max(0, Math.min(frame.payloadLength ?? 0, available));
 }
 
@@ -697,6 +706,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && (frame.srcPort === HSRP_PORT || frame.dstPort === HSRP_PORT) && frame.appPayload.length > 0) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${hsrpText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort((port) => port === LWRES_PORT)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${lwresText(frame.appPayload, datagramDataLength(frame), opt.verbose, (address) => state.host(address))}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isLdpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
