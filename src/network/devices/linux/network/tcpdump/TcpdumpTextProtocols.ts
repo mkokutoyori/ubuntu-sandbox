@@ -1,5 +1,6 @@
 import { bgpText } from './TcpdumpBgp';
 import { ldpText } from './TcpdumpLdp';
+import { MSDP_PORT, msdpText } from './TcpdumpMsdp';
 import { PPTP_PORT, pptpText } from './TcpdumpPptp';
 import { telnetText } from './TcpdumpTelnet';
 const HTTP_COMMANDS = new Set([
@@ -11,6 +12,11 @@ const HTTP_COMMANDS = new Set([
 
 const RTSP_COMMANDS = new Set([
   'DESCRIBE', 'ANNOUNCE', 'GET_PARAMETER', 'OPTIONS', 'PAUSE', 'PLAY', 'RECORD', 'REDIRECT', 'SETUP', 'SET_PARAMETER', 'TEARDOWN',
+]);
+
+const SIP_COMMANDS = new Set([
+  'ACK', 'BYE', 'CANCEL', 'DO', 'INFO', 'INVITE', 'MESSAGE', 'NOTIFY', 'OPTIONS', 'PRACK', 'QAUTH', 'REFER', 'REGISTER', 'SPRACK', 'SUBSCRIBE', 'UPDATE',
+  'PUBLISH',
 ]);
 
 const MAXIMUM_TOKEN = 128;
@@ -116,6 +122,10 @@ function sshVersion(bytes: readonly number[], length: number): string {
   return '';
 }
 
+export function sipText(bytes: readonly number[], length: number, verbose: number): string {
+  return textProtocol('SIP', bytes, length, SIP_COMMANDS, verbose);
+}
+
 export function resetDataText(bytes: readonly number[], length: number): string {
   let text = length <= bytes.length ? ' [RST' : ' [!RST';
   let count = length;
@@ -141,6 +151,7 @@ export function resetDataText(bytes: readonly number[], length: number): string 
 
 export function tcpApplicationText(
   sourcePort: number, destinationPort: number, bytes: readonly number[], length: number, verbose: number, name: (address: string) => string,
+  printPacket: (packet: readonly number[], packetLength: number) => string,
 ): string | null {
   const on = (port: number): boolean => sourcePort === port || destinationPort === port;
   if (on(25)) return `: ${textProtocol('SMTP', bytes, length, null, verbose)}`;
@@ -151,6 +162,7 @@ export function tcpApplicationText(
   if (on(43)) return `: ${textProtocol('WHOIS', bytes, length, null, verbose)}`;
   if (on(179)) return bgpText(bytes, verbose, name);
   if (on(PPTP_PORT)) return pptpText(bytes, verbose);
+  if (on(MSDP_PORT)) return msdpText(bytes, length, verbose, name, printPacket);
   if (on(646)) return `: ${ldpText(bytes, length, verbose, name)}`;
   if (on(554) || on(8554)) return `: ${textProtocol('RTSP', bytes, length, RTSP_COMMANDS, verbose)}`;
   return null;

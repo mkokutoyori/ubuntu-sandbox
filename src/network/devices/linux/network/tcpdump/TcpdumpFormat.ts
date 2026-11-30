@@ -35,6 +35,7 @@ import { isL2tpPort, l2tpText } from './TcpdumpL2tp';
 import { pppText, type PppContext } from './TcpdumpPpp';
 import { pppoeText } from './TcpdumpPppoe';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
+import { IPCOMP_PROTOCOL, ipcompText } from './TcpdumpIpcomp';
 import { IGRP_PROTOCOL, igrpText } from './TcpdumpIgrp';
 import { isOtvPort, otvText } from './TcpdumpOtv';
 import { isVqpPort, vqpText } from './TcpdumpVqp';
@@ -62,7 +63,8 @@ import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
 import { LENGTH_AFTER_TYPE, icmp6Text } from './TcpdumpIcmp6';
 import { domainText } from './TcpdumpDomain';
-import { resetDataText, tcpApplicationText } from './TcpdumpTextProtocols';
+import { isTimedPort, timedText } from './TcpdumpTimed';
+import { resetDataText, sipText, tcpApplicationText } from './TcpdumpTextProtocols';
 import { tcpOptionsText, type RelativeSequenceBase, type TcpOptionsText } from './TcpdumpTcpOptions';
 import { EcnCodepoint } from '@/network/core/IpHeaderFields';
 import {
@@ -408,6 +410,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     return pgmText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose > 0, pgmContext(frame, true, state));
   }
+  if (frame.ipProtocol === IPCOMP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
+    const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
+    const start = frame.rawLinkOffset + headerLength;
+    return ipcompText(Array.from(frame.raw.slice(start, start + (frame.ipTotalLength ?? 0) - headerLength)));
+  }
   if (frame.l3 === 'ipv4' && frame.ipProtocol === IGRP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
@@ -506,7 +513,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       });
       if (nfs !== null) return base + nfs;
     }
-    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address)) ?? '');
+    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address), (packet, packetLength) => innerEncapsulatedText(0x0800, packet, packetLength, opt, state, '')) ?? '');
   }
   if (frame.l4 === 'udp' && opt.packetType !== null) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES;
@@ -521,6 +528,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES;
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${domainText(frame.raw.slice(start, start + length), length, { verbose: opt.verbose, overTcp: false, multicast })}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isTimedPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${timedText(frame.appPayload)}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isTftpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
@@ -605,6 +616,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isSflowPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${sflowText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort((port) => port === 5060)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${sipText(frame.appPayload, datagramDataLength(frame), opt.verbose)}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isSyslogPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
