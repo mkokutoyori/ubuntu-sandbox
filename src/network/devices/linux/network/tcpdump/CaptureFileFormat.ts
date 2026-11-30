@@ -8,6 +8,9 @@ import {
 } from './TcpdumpBsdLink';
 import { nflogEtherType, nflogParse } from './TcpdumpNflog';
 import { IPOIB_HEADER_BYTES, ipoibParse } from './TcpdumpIpoib';
+import { SYMANTEC_HEADER_BYTES, symantecParse } from './TcpdumpSymantec';
+import { IPNET_HEADER_BYTES, ipnetEtherType, ipnetParse } from './TcpdumpIpnet';
+import { ENC_HEADER_BYTES, encEtherType, encParse } from './TcpdumpEnc';
 import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
 import { ARISTA_ETHERTYPE, aristaParse, aristaRemovedBytes } from './TcpdumpArista';
 import { CHDLC_HEADER_BYTES, chdlcEtherType, chdlcParse } from './TcpdumpChdlc';
@@ -278,24 +281,72 @@ function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   return frame;
 }
 
+function wrappedEthernetFrame(
+  record: PcapRecord, instant: Instant, linkType: string, headerBytes: number, etherType: number,
+): CaptureFrame | null {
+  const network = record.data.subarray(headerBytes);
+  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, etherType >> 8, etherType & 0xff, ...network]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - headerBytes + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.linkType = linkType;
+  frame.linkBytes = Array.from(record.data.subarray(0, headerBytes));
+  return frame;
+}
+
+function cutLinkFrame(record: PcapRecord, instant: Instant, linkType: string): CaptureFrame {
+  const cut = truncatedLinkFrame(record, instant);
+  cut.linkType = linkType;
+  cut.linkBytes = [];
+  cut.rawLinkOffset = 0;
+  return cut;
+}
+
 function ipoibFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   const meta = ipoibParse(record.data, record.originalLength);
   if (meta.cut) {
-    const cut = truncatedLinkFrame(record, instant);
-    cut.linkType = 'IPOIB';
+    const cut = cutLinkFrame(record, instant, 'IPOIB');
     cut.ipoib = meta;
-    cut.linkBytes = [];
-    cut.rawLinkOffset = 0;
     return cut;
   }
-  const network = record.data.subarray(IPOIB_HEADER_BYTES);
-  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, meta.etherType >> 8, meta.etherType & 0xff, ...network]);
-  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - IPOIB_HEADER_BYTES + ETHERNET_HEADER_BYTES);
-  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
-  if (frame === null) return null;
-  frame.linkType = 'IPOIB';
-  frame.ipoib = meta;
-  frame.linkBytes = Array.from(record.data.subarray(0, IPOIB_HEADER_BYTES));
+  const frame = wrappedEthernetFrame(record, instant, 'IPOIB', IPOIB_HEADER_BYTES, meta.etherType);
+  if (frame !== null) frame.ipoib = meta;
+  return frame;
+}
+
+function symantecFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = symantecParse(record.data, record.originalLength);
+  if (meta.cut) {
+    const cut = cutLinkFrame(record, instant, 'SYMANTEC_FIREWALL');
+    cut.symantec = meta;
+    return cut;
+  }
+  const frame = wrappedEthernetFrame(record, instant, 'SYMANTEC_FIREWALL', SYMANTEC_HEADER_BYTES, meta.etherType);
+  if (frame !== null) frame.symantec = meta;
+  return frame;
+}
+
+function encFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = encParse(record.data);
+  if (meta.cut) {
+    const cut = cutLinkFrame(record, instant, 'ENC');
+    cut.enc = meta;
+    return cut;
+  }
+  const frame = wrappedEthernetFrame(record, instant, 'ENC', ENC_HEADER_BYTES, encEtherType(meta));
+  if (frame !== null) frame.enc = meta;
+  return frame;
+}
+
+function ipnetFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = ipnetParse(record.data, record.originalLength);
+  if (meta.cut) {
+    const cut = cutLinkFrame(record, instant, 'IPNET');
+    cut.ipnet = meta;
+    return cut;
+  }
+  const frame = wrappedEthernetFrame(record, instant, 'IPNET', IPNET_HEADER_BYTES, ipnetEtherType(meta));
+  if (frame !== null) frame.ipnet = meta;
   return frame;
 }
 
@@ -358,6 +409,9 @@ function frameOf(
   if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
   if (linkType === 'C_HDLC') return stamped(chdlcFrame(record, instant), instant);
   if (linkType === 'IPOIB') return stamped(ipoibFrame(record, instant), instant);
+  if (linkType === 'ENC') return stamped(encFrame(record, instant), instant);
+  if (linkType === 'IPNET') return stamped(ipnetFrame(record, instant), instant);
+  if (linkType === 'SYMANTEC_FIREWALL') return stamped(symantecFrame(record, instant), instant);
   if (linkType === 'VSOCK') return stamped(vsockFrame(record, instant), instant);
   if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);
   if (linkType === 'SLIP_BSDOS') return stamped(slipFrame(record, instant, true), instant);

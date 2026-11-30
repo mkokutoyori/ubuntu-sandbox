@@ -1433,7 +1433,7 @@ function innerNshText(bytes: readonly number[], length: number, opt: TcpdumpOpti
 }
 
 function wrongIpVersion(frame: CaptureFrame): number | null {
-  const carriesIp = frame.chdlc !== undefined || frame.ipoib !== undefined || frame.nflog !== undefined || frame.slip?.bsdos === true;
+  const carriesIp = frame.chdlc !== undefined || frame.ipoib !== undefined || frame.symantec !== undefined || frame.ipnet !== undefined || frame.enc !== undefined || frame.nflog !== undefined || frame.slip?.bsdos === true;
   if (!carriesIp || frame.etherType !== ETHERTYPE_IPV4 || frame.raw.length <= frame.rawLinkOffset) return null;
   const version = frame.raw[frame.rawLinkOffset] >> 4;
   return version === 4 ? null : version;
@@ -1468,11 +1468,11 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   const nflogRefused = frame.nflog === undefined ? null : nflogRefusal(frame.nflog, opt);
   if (nflogRefused !== null) {
     body = nflogRefused;
-  } else if (state.bsd !== null && frame.truncatedLink === true && frame.chdlc === undefined && frame.ipoib === undefined) {
+  } else if (state.bsd !== null && frame.truncatedLink === true && frame.chdlc === undefined && frame.ipoib === undefined && frame.symantec === undefined && frame.ipnet === undefined && frame.enc === undefined) {
     body = ' [|null]';
   } else if (state.bsd !== null && wrongIpVersion(frame) !== null) {
     body = `${link}${wrongIpVersion(frame) === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${wrongIpVersion(frame)}`} (invalid)`;
-  } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6' && !(frame.ipoib !== undefined && frame.etherType === ETHERTYPE_ARP_VALUE)) {
+  } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6' && !((frame.ipoib !== undefined || frame.symantec !== undefined) && frame.etherType === ETHERTYPE_ARP_VALUE)) {
     body = bsdUnknownLine(frame, opt);
   } else if (linkPayloadCut(frame, opt) !== null) {
     body = `${link}${linkPayloadCut(frame, opt)}`;

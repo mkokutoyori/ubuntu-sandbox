@@ -4,8 +4,11 @@ import { hexAndAsciiLines } from './TcpdumpHex';
 import { nflogPrefix, nflogUnknownLine } from './TcpdumpNflog';
 import { chdlcLine, chdlcPrefix } from './TcpdumpChdlc';
 import { ipoibPrefix, ipoibUnknownLine } from './TcpdumpIpoib';
+import { symantecPrefix, symantecUnknownLine } from './TcpdumpSymantec';
+import { ipnetPrefix, ipnetUnknownLine } from './TcpdumpIpnet';
+import { encUnknownLine } from './TcpdumpEnc';
 
-export type BsdLinkType = 'NULL' | 'LOOP' | 'RAW' | 'NFLOG' | 'C_HDLC' | 'IPOIB' | 'SLIP' | 'SLIP_BSDOS';
+export type BsdLinkType = 'NULL' | 'LOOP' | 'RAW' | 'NFLOG' | 'C_HDLC' | 'IPOIB' | 'SYMANTEC_FIREWALL' | 'IPNET' | 'ENC' | 'SLIP' | 'SLIP_BSDOS';
 
 export const BSD_AF_INET = 2;
 export const BSD_AF_ISO = 7;
@@ -30,7 +33,7 @@ const IPV6_ETHERTYPE = 0x86dd;
 const UPPER_HALF = 0xffff0000;
 
 export function isBsdLink(linkType: string): linkType is BsdLinkType {
-  return linkType === 'NULL' || linkType === 'LOOP' || linkType === 'RAW' || linkType === 'NFLOG' || linkType === 'C_HDLC' || linkType === 'IPOIB' || linkType === 'SLIP' || linkType === 'SLIP_BSDOS';
+  return linkType === 'NULL' || linkType === 'LOOP' || linkType === 'RAW' || linkType === 'NFLOG' || linkType === 'C_HDLC' || linkType === 'IPOIB' || linkType === 'SYMANTEC_FIREWALL' || linkType === 'IPNET' || linkType === 'ENC' || linkType === 'SLIP' || linkType === 'SLIP_BSDOS';
 }
 
 export function bsdFamilyHeaderBytes(linkType: BsdLinkType): number {
@@ -76,12 +79,18 @@ export function bsdLinkPrefix(frame: CaptureFrame, opt: TcpdumpOptions): string 
   if (frame.nflog !== undefined) return nflogPrefix(frame.nflog, opt);
   if (frame.chdlc !== undefined) return chdlcPrefix(frame.chdlc, opt);
   if (frame.ipoib !== undefined) return ipoibPrefix(frame.ipoib, opt);
+  if (frame.symantec !== undefined) return symantecPrefix(frame.symantec, opt);
+  if (frame.ipnet !== undefined) return ipnetPrefix(frame.ipnet, opt);
+  if (frame.enc !== undefined) return frame.enc.cut ? '' : frame.enc.text;
   if (!opt.linkLevel) return '';
   return frame.linkType === 'RAW' ? 'ip: ' : familyHeader(frame, opt);
 }
 
 export function bsdUnknownLine(frame: CaptureFrame, opt: TcpdumpOptions): string {
   if (frame.ipoib !== undefined) return ipoibUnknownLine(frame.ipoib, opt, frame.raw.slice(frame.rawLinkOffset));
+  if (frame.symantec !== undefined) return symantecUnknownLine(frame.symantec, opt, frame.raw.slice(frame.rawLinkOffset));
+  if (frame.ipnet !== undefined) return ipnetUnknownLine(frame.ipnet, opt, frame.raw.slice(frame.rawLinkOffset));
+  if (frame.enc !== undefined) return encUnknownLine(frame.enc);
   if (frame.chdlc !== undefined) return chdlcLine(frame.chdlc, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.nflog !== undefined) return nflogUnknownLine(frame.nflog, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.linkType === 'RAW') return `${opt.linkLevel ? 'ip: ' : ''}unknown ip ${frame.rawIpVersion ?? 0}`;
