@@ -103,7 +103,7 @@ import { sslSessionFromPem, sslSessionToPem } from '@/network/tls/sslSession';
 import { sslSessionToResumable, ticketToSslSession, legacyToSslSession } from '@/network/tls/sslSessionBridge';
 import type { SessionTicket } from '@/network/tls/sessionTickets';
 import type { ResumableLegacySession } from '@/network/tls/legacy/legacySessions';
-import type { TlsPeerProbe, TlsPeerProbeOptions } from './OpenSslHost';
+import type { TlsPeerChannelPort, TlsPeerProbe, TlsPeerProbeOptions } from './OpenSslHost';
 import { ok, fail, type OpenSslHost, type OpenSslResult } from './OpenSslHost';
 
 import { OPENSSL_VERSION_DATE, OPENSSL_VERSION_TEXT } from './opensslVersion';
@@ -1879,6 +1879,51 @@ const RECONNECTIONS = 5;
  * fil.
  */
 export function runSClient(host: OpenSslHost, argv: readonly string[], interactive = false): OpenSslResult {
+  const { opts } = parseArgs('s_client', argv);
+  const stdinText = host.stdin();
+  const commandsEnabled = !opts.has('-quiet') && !opts.has('-ign_eof') && !opts.has('-nocommands');
+  if (interactive || stdinText === null || !commandsEnabled || !/^[QRKk]/m.test(stdinText)) return runSClientCore(host, argv, interactive);
+  const connected = runSClientCore(host, argv, true);
+  const channel = connected.channel;
+  if (channel === undefined) return connected;
+  return replayStdinCommands(connected, channel, stdinText, connected.channelVersion ?? '1.3');
+}
+
+function replayStdinCommands(
+  connected: OpenSslResult, channel: TlsPeerChannelPort, stdinText: string, version: string,
+): OpenSslResult {
+  const output = [connected.output];
+  const stderr: string[] = [];
+  const lines = stdinText.split('\n');
+  if (stdinText.endsWith('\n')) lines.pop();
+  let pending = '';
+  const flush = (): void => {
+    if (pending === '') return;
+    const answer = bytesToFileText(channel.exchange(fileTextToBytes(pending)));
+    pending = '';
+    if (answer !== '') output.push(answer.replace(/\r?\n$/, ''));
+  };
+  for (const line of lines) {
+    if (line.startsWith('Q')) { flush(); break; }
+    if (line.startsWith('R')) {
+      flush();
+      stderr.push('RENEGOTIATING');
+      if (version !== '1.3') channel.renegotiate();
+    } else if (line.startsWith('K') || line.startsWith('k')) {
+      flush();
+      stderr.push('KEYUPDATE');
+      if (version === '1.3') channel.keyUpdate(line.startsWith('K'));
+    } else {
+      pending += `${line}\n`;
+    }
+  }
+  flush();
+  channel.close();
+  stderr.push('DONE');
+  return { output: output.join('\n'), stderr: stderr.join('\n'), exitCode: 0 };
+}
+
+function runSClientCore(host: OpenSslHost, argv: readonly string[], interactive: boolean): OpenSslResult {
   const { opts } = parseArgs('s_client', argv);
   if (opts.has('-ssl3')) return fail('s_client: Unknown option: -ssl3\ns_client: Use -help for summary.', 1);
   const cible = opts.get('-connect');

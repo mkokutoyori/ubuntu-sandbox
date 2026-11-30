@@ -280,7 +280,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     it('416. Renouvellement de clé en session (TLS 1.3 KeyUpdate) sans fermeture du socket', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 -quiet <<EOF\nKEYUPDATE\nGET / HTTP/1.1\nHost: 10.10.10.10\n\n\nEOF');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 <<EOF\nKEYUPDATE\nGET / HTTP/1.1\nHost: 10.10.10.10\n\n\nEOF');
       expect(res).toMatch(/HTTP\/1\.[01] 200 OK|Welcome to nginx/i);
     });
   });
@@ -483,7 +483,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     });
 
     it('437. Certificate Pinning (HPKP) : Le client rejette le certificat déchiffré par la passerelle', async () => {
-      const { linuxPc } = await creerLaboTls();
+      const { linuxPc, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('curl --pinnedpubkey "sha256//DUMMY_PINNED_PUBLIC_KEY_BASE64=" -k https://10.10.10.10/ 2>&1');
       expect(res).toMatch(/SSL: public key does not match pinned public key/i);
     });
@@ -519,9 +520,12 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
   // =========================================================================
   describe('Protocoles Applicatifs d\'Entreprise Chiffrés par TLS', () => {
     it('441. LDAPS Active Directory (TCP 636) : Requête chiffrée depuis Linux PC vers Windows Server DC', async () => {
-      const { linuxPc } = await creerLaboTls();
-      const res = await linuxPc.executeCommand('ldapsearch -x -H ldaps://10.10.10.15:636 -b "dc=corp,dc=local" -s base');
+      const { linuxPc, srvWinIis } = await creerLaboTls();
+      await pwsh(srvWinIis)('Install-WindowsFeature -Name AD-Domain-Services');
+      await pwsh(srvWinIis)('Install-ADDSForest -DomainName "corp.local" -Force -SafeModeAdministratorPassword (ConvertTo-SecureString "P@ssw0rd123!" -AsPlainText -Force)');
+      const res = await linuxPc.executeCommand('LDAPTLS_REQCERT=never ldapsearch -x -H ldaps://10.10.10.15:636 -b "dc=corp,dc=local" -s base');
       expect(res).not.toMatch(/Can't contact LDAP server/i);
+      expect(res).toContain('# LDAPv3');
     });
 
     it('442. FTPS Explicite (FTP avec négociation TLS sur port 21) et canal de données chiffré (PROT P)', async () => {
