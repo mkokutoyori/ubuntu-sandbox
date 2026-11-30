@@ -1,6 +1,8 @@
 import { NERR_MESSAGES } from './NerrMessages';
+import { WIN32_MESSAGES } from './Win32Messages';
 
 const NET_MESSAGES: ReadonlyMap<number, string> = new Map<number, string>([
+  ...WIN32_MESSAGES,
   ...NERR_MESSAGES,
   [5, 'Access is denied.'],
   [53, 'The network path was not found.'],
