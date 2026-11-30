@@ -2736,6 +2736,8 @@ export abstract class Switch extends Equipment {
       }
     }
 
+    this.overlayObserve(ingressVlan, frame);
+
     // ─── Step 2.5: Management plane (SVI) intercept ─────────────
     // A frame addressed to one of our SVIs is consumed here (the box is the
     // destination, not a transit bridge). Broadcast ARP for an SVI is answered
@@ -2807,6 +2809,8 @@ export abstract class Switch extends Equipment {
     }
 
     if (this.stormControlDrops(portName, frame, ingressVlan, isMulticast)) return;
+
+    if (this.overlayIntercept(ingressVlan, portName, frame)) return;
 
     if (!isMulticast && !this.macTable.has(`${ingressVlan}:${dstMAC}`) && this.overlayKnows(ingressVlan, dstMAC)) {
       this.overlayEmit(ingressVlan, frame);
@@ -3705,6 +3709,9 @@ export abstract class Switch extends Equipment {
     return this.svi.sourceAddressFor(destination);
   }
 
+  protected overlayObserve(_vlan: number, _frame: EthernetFrame): void { /* no overlay */ }
+  protected overlayIntercept(_vlan: number, _ingressPort: string, _frame: EthernetFrame): boolean { return false; }
+  protected overlayReply(port: string, vlan: number, frame: EthernetFrame): void { this.forwardToPort(port, frame, vlan); }
   protected overlayKnows(_vlan: number, _mac: string): boolean { return false; }
   protected overlayEmit(_vlan: number, _frame: EthernetFrame): void { /* no overlay */ }
   protected overlayReceive(_source: IPAddress, _udp: UDPPacket): boolean { return false; }

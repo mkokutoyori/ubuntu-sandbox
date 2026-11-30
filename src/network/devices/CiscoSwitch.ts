@@ -12,7 +12,8 @@
  */
 
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
-import { DeviceType, EthernetFrame, ETHERTYPE_IPV4, IPv4Packet, IPAddress } from '../core/types';
+import { DeviceType, EthernetFrame, ETHERTYPE_IPV4, ETHERTYPE_ARP, IPv4Packet, IPAddress, MACAddress } from '../core/types';
+import type { ARPPacket } from '../core/types';
 import type { UDPPacket } from '../core/types';
 import { ServicePolicyPolicer } from '../qos/ServicePolicyPolicer';
 import { selectBundleMember, DEFAULT_LOAD_BALANCE, type LoadBalanceMethod } from '@/network/lacp/loadBalance';
@@ -80,7 +81,10 @@ export class CiscoSwitch extends Switch {
       bgp.setEvpnSource(
         () => this.evpnFabric.localRoutes({
           asn: bgp.engine.asn, routerId: bgp.engine.getRouterId(), vtepAddress: this.evpnVtepAddress(),
-          learnedMacs: this.getMACTable().filter((entry) => entry.type === 'dynamic').map((entry) => ({ mac: String(entry.mac), vlan: entry.vlan })),
+          learnedMacs: this.getMACTable().filter((entry) => entry.type === 'dynamic').map((entry) => {
+            const ip = this.hostIps.get(`${entry.vlan}|${String(entry.mac).toLowerCase()}`);
+            return { mac: String(entry.mac), vlan: entry.vlan, ...(ip === undefined ? {} : { ip }) };
+          }),
         }),
         () => this.evpnFabric.importRouteTargets(bgp.engine.asn),
       );
@@ -92,6 +96,8 @@ export class CiscoSwitch extends Switch {
 
   readonly evpnFabric = new EvpnFabric();
   private vxlan: VxlanAgent | null = null;
+  private readonly hostIps = new Map<string, string>();
+  private readonly remoteHosts = new Map<string, string>();
   private overlayDirty = true;
 
   markOverlayDirty(): void { this.overlayDirty = true; }
@@ -125,6 +131,7 @@ export class CiscoSwitch extends Switch {
     if (!this.overlayDirty) return;
     this.overlayDirty = false;
     const agent = this.getVxlanAgent();
+    this.remoteHosts.clear();
     const served = this.evpnFabric.servedBindings();
     agent.setVniMembers('nve1', this.evpnVtepAddress(), served.map((binding) => binding.vni));
     const bgp = this.switchBgp;
@@ -134,6 +141,9 @@ export class CiscoSwitch extends Switch {
       const inVni = remote.filter((route) => route.routeTargets.includes(routeTarget));
       const isServed = served.some((candidate) => candidate.vni === binding.vni);
       agent.setRemoteVteps(binding.vni, isServed ? inVni.filter((route) => route.route.routeType === 3).map((route) => (route.route as { originatorIp: string }).originatorIp) : []);
+      for (const route of isServed ? inVni : []) {
+        if (route.route.routeType === 2 && route.route.ip !== undefined) this.remoteHosts.set(`${binding.vni}|${route.route.ip}`, route.route.mac);
+      }
       agent.setControlPlaneMacs(binding.vni, isServed
         ? inVni.filter((route) => route.route.routeType === 2).map((route) => ({ mac: (route.route as { mac: string }).mac, remoteVtepIp: route.nextHop }))
         : []);
@@ -142,6 +152,32 @@ export class CiscoSwitch extends Switch {
 
   private vniOfVlan(vlan: number): number | undefined {
     return this.evpnFabric.servedBindings().find((binding) => binding.vlan === vlan)?.vni;
+  }
+
+  protected override overlayObserve(vlan: number, frame: EthernetFrame): void {
+    if (frame.etherType !== ETHERTYPE_ARP || this.vniOfVlan(vlan) === undefined) return;
+    const arp = frame.payload as ARPPacket | undefined;
+    if (arp === undefined || arp.type !== 'arp' || arp.senderIP.toString() === '0.0.0.0') return;
+    const key = `${vlan}|${arp.senderMAC.toString().toLowerCase()}`;
+    if (this.hostIps.get(key) === arp.senderIP.toString()) return;
+    this.hostIps.set(key, arp.senderIP.toString());
+    if (this.hasSwitchBgp()) this.getSwitchBgp().resyncEvpn();
+  }
+
+  protected override overlayIntercept(vlan: number, ingressPort: string, frame: EthernetFrame): boolean {
+    if (frame.etherType !== ETHERTYPE_ARP) return false;
+    const vni = this.vniOfVlan(vlan);
+    const arp = frame.payload as ARPPacket | undefined;
+    if (vni === undefined || arp === undefined || arp.type !== 'arp' || arp.operation !== 'request') return false;
+    this.syncOverlay();
+    const owner = this.remoteHosts.get(`${vni}|${arp.targetIP.toString()}`);
+    if (owner === undefined) return false;
+    const ownerMac = new MACAddress(owner);
+    this.overlayReply(ingressPort, vlan, {
+      srcMAC: ownerMac, dstMAC: arp.senderMAC, etherType: ETHERTYPE_ARP,
+      payload: { type: 'arp', operation: 'reply', senderMAC: ownerMac, senderIP: arp.targetIP, targetMAC: arp.senderMAC, targetIP: arp.senderIP } as ARPPacket,
+    });
+    return true;
   }
 
   protected override overlayKnows(vlan: number, mac: string): boolean {

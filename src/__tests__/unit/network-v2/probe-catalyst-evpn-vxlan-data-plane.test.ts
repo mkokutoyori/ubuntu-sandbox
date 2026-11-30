@@ -7,9 +7,13 @@
  * The two hosts below sit in VLAN 10 on two switches whose inter-switch link carries VLAN 1 only (the underlay), so they can only talk
  * through the overlay.
  *
- * Measured before the change: 3 of 4 cases fall; the witness (no NVE member: VLAN 10 is isolated and the ping fails) passes either way.
+ * ARP suppression: the switch records the IP of each MAC it sees in an ARP packet of a served VLAN and advertises it in a MAC+IP type 2 route; an
+ * ARP request for an IP that a remote type 2 route carries is answered by the switch on behalf of the host (the remote MAC), flooded nowhere.
+ * Cisco's EVPN guides make this implicit; no documented knob exists, so none is invented.
  *
- * Not built, in TODO.md: type 5 routes and symmetric IRB, ARP suppression, MAC mobility, per-VNI multicast underlay, the VXLAN header flags
+ * Measured before the change: 3 of 4 data-plane cases fall and both ARP-suppression cases fall; the witness (no NVE member: VLAN 10 is isolated and the ping fails) passes either way.
+ *
+ * Not built, in TODO.md: type 5 routes and symmetric IRB, MAC mobility, per-VNI multicast underlay, the VXLAN header flags
  * beyond I, jumbo-frame accounting of the 50-byte overhead.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -90,5 +94,24 @@ describe('EVPN VXLAN data plane on a Catalyst', () => {
     const sent = countEvents(a, 'vxlan.packet.encapsulated');
     await h1.executeCommand('ping -c 1 10.10.10.2');
     expect(sent.count).toBe(1);
+  });
+
+  it('ARP suppression: a host whose MAC and IP the fabric learned is answered locally, the request never crosses the overlay', async () => {
+    const { a, h1, h2 } = await lab();
+    await h1.executeCommand('ping -c 1 10.10.10.2');
+    await h2.executeCommand('ping -c 1 10.10.10.1');
+    await a.executeCommand('show bgp l2vpn evpn summary');
+    await h1.executeCommand('ip neigh flush all');
+    const sent = countEvents(a, 'vxlan.packet.encapsulated');
+    expect(await h1.executeCommand('ping -c 1 10.10.10.2')).toMatch(/1 received/);
+    expect(sent.count).toBe(1);
+  });
+
+  it('a MAC and IP type 2 route carries the host address', async () => {
+    const { a, h1, h2 } = await lab();
+    await h1.executeCommand('ping -c 1 10.10.10.2');
+    await h2.executeCommand('ping -c 1 10.10.10.1');
+    await a.executeCommand('show bgp l2vpn evpn summary');
+    expect(await a.executeCommand('show bgp l2vpn evpn route-type 2')).toContain('[32][10.10.10.2]');
   });
 });

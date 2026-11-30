@@ -20,7 +20,7 @@ export interface FabricView {
   readonly asn: number;
   readonly routerId: string;
   readonly vtepAddress: string | null;
-  readonly learnedMacs: ReadonlyArray<{ readonly mac: string; readonly vlan: number }>;
+  readonly learnedMacs: ReadonlyArray<{ readonly mac: string; readonly vlan: number; readonly ip?: string }>;
 }
 
 const ZERO_ESI = '00:00:00:00:00:00:00:00:00:00';
@@ -90,6 +90,12 @@ export class EvpnFabric {
           route: { routeType: 2, rd, esi: ZERO_ESI, ethernetTag: 0, mac: learned.mac.toLowerCase(), labels: [binding.vni] },
           routeTargets,
         });
+        if (learned.ip !== undefined) {
+          routes.push({
+            route: { routeType: 2, rd, esi: ZERO_ESI, ethernetTag: 0, mac: learned.mac.toLowerCase(), ip: learned.ip, labels: [binding.vni] },
+            routeTargets,
+          });
+        }
       }
     }
     return routes;
