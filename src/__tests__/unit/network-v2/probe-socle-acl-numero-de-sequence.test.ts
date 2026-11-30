@@ -126,7 +126,10 @@ for (const [plateforme, fabrique] of FABRIQUES) {
         await d.executeCommand(`30 ${ace}`);
         await d.executeCommand(`20 ${ace.replace('permit', 'deny')}`);
         const texte = await conf(d);
-        expect(texte.indexOf(' 20 ')).toBeLessThan(texte.indexOf(' 30 '));
+        const second = texte.indexOf(` 20 ${ace.replace('permit', 'deny')}`);
+        const third = texte.indexOf(` 30 ${ace}`);
+        expect(second).toBeGreaterThan(-1);
+        expect(second).toBeLessThan(third);
       });
 
       it('`no <numero>` retire l entree de ce rang', async () => {
