@@ -35,6 +35,11 @@ import { type IEventBus } from '@/events/EventBus';
 import { BusHolder } from '@/events/BusHolder';
 
 export type FrameHandler = (portName: string, frame: EthernetFrame) => void;
+
+export interface PortFrameFilter {
+  egress(frame: EthernetFrame): EthernetFrame | null;
+  ingress(frame: EthernetFrame): EthernetFrame | null;
+}
 export type LinkChangeHandler = (state: 'up' | 'down') => void;
 
 /**
@@ -1197,7 +1202,20 @@ export class Port {
     return this.tapPoint.attach(tap);
   }
 
-  sendFrame(frame: EthernetFrame): boolean {
+  private frameFilter: PortFrameFilter | null = null;
+
+  setFrameFilter(filter: PortFrameFilter | null): void { this.frameFilter = filter; }
+
+  sendFrame(requested: EthernetFrame): boolean {
+    let frame = requested;
+    if (this.frameFilter !== null && this.isUp && !this.adminDown && this.cable) {
+      const filtered = this.frameFilter.egress(requested);
+      if (filtered === null) {
+        this.counters.dropsOut++;
+        return false;
+      }
+      frame = filtered;
+    }
     if (!this.isUp || this.adminDown) {
       this.counters.dropsOut++;
       Logger.debug(this.equipmentId, 'port:send-blocked', `${this.name}: port is down, frame dropped`);
@@ -1279,8 +1297,11 @@ export class Port {
     });
     this.tapPoint.emit(this.name, 'in', frame);
 
+    const delivered = this.frameFilter === null ? frame : this.frameFilter.ingress(frame);
+    if (delivered === null) return;
+
     if (this.frameHandler) {
-      this.frameHandler(this.name, frame);
+      this.frameHandler(this.name, delivered);
     }
   }
 
