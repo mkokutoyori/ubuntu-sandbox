@@ -12,12 +12,12 @@ registerView({
   query() {
     return queryResult(
       [
-        col.str('OWNER', 30),
-        col.str('CREDENTIAL_NAME', 30),
-        col.str('USERNAME', 30),
-        col.str('DATABASE_ROLE', 30),
-        col.str('ENABLED', 5),
-        col.str('COMMENTS', 240),
+        col.str('OWNER', 128),
+        col.str('CREDENTIAL_NAME', 128),
+        col.str('USERNAME', 4000),
+        col.str('DATABASE_ROLE', 9),
+        col.str('WINDOWS_DOMAIN', 30),
+        col.str('COMMENTS', 4000),
       ],
       []
     );

@@ -123,11 +123,10 @@ describe('security audit — sensitive data registry (TSDP)', () => {
     sh.dispose();
   });
 
-  it('DBA_SENSITIVE_COLUMN_TYPES surfaces the built-in CREDIT_CARD_NUMBER', () => {
+  it('DBA_SENSITIVE_COLUMN_TYPES is empty until a sensitive type is declared, as on the reference', () => {
     const sh = newSession('sec-tsdp-2');
-    const out = run(sh, `SELECT NAME, PRE_DEFINED FROM DBA_SENSITIVE_COLUMN_TYPES;`);
-    expect(out).toMatch(/CREDIT_CARD_NUMBER/);
-    expect(out).toMatch(/PII/);
+    const out = run(sh, `SELECT NAME, USER_COMMENT, SOURCE_NAME, SOURCE_TYPE FROM DBA_SENSITIVE_COLUMN_TYPES;`);
+    expect(out).toMatch(/no rows selected/);
     sh.dispose();
   });
 
@@ -139,9 +138,10 @@ describe('security audit — sensitive data registry (TSDP)', () => {
     sh.dispose();
   });
 
-  it('DBA_TSDP_POLICY_FEATURE attaches FGA to every simulated policy', () => {
+  it('DBA_TSDP_POLICY_FEATURE lists the shipped REDACT_AUDIT policy and attaches FGA to every simulated policy', () => {
     const sh = newSession('sec-tsdp-4');
-    const out = run(sh, `SELECT POLICY_NAME, FEATURE_NAME FROM DBA_TSDP_POLICY_FEATURE;`);
+    const out = run(sh, `SELECT POLICY_NAME, SECURITY_FEATURE FROM DBA_TSDP_POLICY_FEATURE;`);
+    expect(out).toMatch(/REDACT_AUDIT\s+REDACT_AUDIT/);
     expect(out).toMatch(/FGA/);
     sh.dispose();
   });

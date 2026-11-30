@@ -71,11 +71,11 @@ describe('V$SESSION_CONTEXT (USERENV)', () => {
 });
 
 describe('DBA_CONTEXT', () => {
-  it('registers the implicit USERENV namespace', () => {
+  it('lists the namespaces the reference ships, and not USERENV, which is built in and has no row', () => {
     const sh = newSession('dc-1');
     const out = run(sh, 'SELECT NAMESPACE, SCHEMA FROM DBA_CONTEXT;');
-    expect(out).toMatch(/USERENV/);
-    expect(out).toMatch(/SYS/);
+    expect(out).toMatch(/AUTOSTATSCTX\s+SYS/);
+    expect(out).not.toMatch(/USERENV/);
     sh.dispose();
   });
 });

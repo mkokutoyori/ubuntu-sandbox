@@ -41,20 +41,24 @@ registerView({
       { name: 'COMMON', dataType: oracleVarchar2(3) },
       { name: 'INHERITED', dataType: oracleVarchar2(3) },
       { name: 'IMPLICIT', dataType: oracleVarchar2(3) },
+      { name: 'ORACLE_MAINTAINED', dataType: oracleVarchar2(3) },
+      { name: 'MANDATORY', dataType: oracleVarchar2(3) },
+      { name: 'APPLICATION', dataType: oracleVarchar2(3) },
     ];
+    const maintained = (profile: string): string => (profile === 'DEFAULT' || profile.startsWith('ORA_') ? 'YES' : 'NO');
     const engine = catalog.getSecurityEngine();
     if (engine) {
       const profileRows = engine.profiles.getAllProfileRows();
-      return queryResult(cols, profileRows.map(r => [r.profile, r.resourceName, r.resourceType, r.limit, 'NO', 'NO', 'NO']));
+      return queryResult(cols, profileRows.map(r => [r.profile, r.resourceName, r.resourceType, r.limit, 'NO', 'NO', 'NO', maintained(r.profile), 'NO', 'NO']));
     }
     const rows: (string | number | null)[][] = [];
     for (const [resName, resType, defaultLimit] of PROFILE_RESOURCES) {
-      rows.push(['DEFAULT', resName, resType, defaultLimit, 'NO', 'NO', 'NO']);
+      rows.push(['DEFAULT', resName, resType, defaultLimit, 'NO', 'NO', 'NO', 'YES', 'NO', 'NO']);
     }
     for (const [profileName, overrides] of catalog.getProfiles()) {
       for (const [resName, resType] of PROFILE_RESOURCES) {
         const limit = overrides.get(resName) ?? 'DEFAULT';
-        rows.push([profileName, resName, resType, limit, 'NO', 'NO', 'NO']);
+        rows.push([profileName, resName, resType, limit, 'NO', 'NO', 'NO', maintained(profileName), 'NO', 'NO']);
       }
     }
     return queryResult(cols, rows);
