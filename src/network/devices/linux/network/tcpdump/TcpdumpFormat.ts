@@ -48,7 +48,7 @@ import { isSomeipPort, someipText } from './TcpdumpSomeip';
 import { loopbackText } from './TcpdumpLoopback';
 import { msnlbText } from './TcpdumpMsnlb';
 import { isL2tpPort, l2tpText } from './TcpdumpL2tp';
-import { pppText, type PppContext } from './TcpdumpPpp';
+import { pppHdlcIfText, pppIfText, pppText, type PppContext } from './TcpdumpPpp';
 import { pppoeText } from './TcpdumpPppoe';
 import { ip6ExtensionText, ip6FinalDestination, isIp6ExtensionHeader, ip6FragmentHeaderText } from './TcpdumpIp6Ext';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
@@ -1482,6 +1482,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
   if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
   if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
+  if (frame.ppp !== undefined) return frame.ppp.hdlc ? (pppHdlcIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state)) ?? '') : pppIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state));
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
   const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');
   if (aristaRefused !== null) return aristaRefused;

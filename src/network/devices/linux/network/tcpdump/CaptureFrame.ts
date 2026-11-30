@@ -212,6 +212,7 @@ export interface CaptureFrame {
   bluetooth?: BluetoothMeta;
   ieee802154?: Ieee802154Meta;
   unsupported?: { readonly bytes: readonly number[] };
+  ppp?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly hdlc: boolean };
   slip?: SlipMeta;
   switchTag?: SwitchTag;
   arista?: AristaMeta;

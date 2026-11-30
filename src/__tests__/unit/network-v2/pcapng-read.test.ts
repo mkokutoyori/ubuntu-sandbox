@@ -47,7 +47,6 @@ const PRINTER_GAPS: Readonly<Record<string, string>> = {
   'isis_sr-v': 'IS-IS (print-isoclns.c) is not ported',
   'isis-seg-fault-2-v': 'IS-IS (print-isoclns.c) is not ported',
   'isis-seg-fault-3-v': 'IS-IS (print-isoclns.c) is not ported',
-  'icmp-cksum-oobr-4': 'link type PPP (print-ppp.c ppp_if_print) is not read by tcpdump -r',
   'rtp-seg-fault-1': '-T rtp (print-udp.c rtp_print) is not supported',
   'rtp-seg-fault-2': '-T rtp (print-udp.c rtp_print) is not supported',
 };
