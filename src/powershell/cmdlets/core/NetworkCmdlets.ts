@@ -8,6 +8,7 @@
  */
 
 import type { ICmdlet } from '../ICmdlet';
+import { RSS_PROFILES, parseRssProfile, type NetAdapterRssPatch, type NetAdapterRssSettings } from '@/network/devices/windows/netAdapterRss';
 import type { CmdletContext } from '../CmdletContext';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
@@ -1065,6 +1066,131 @@ export class ClearNetNeighborCacheCmdlet implements ICmdlet {
     requireNetwork(ctx).clearNeighbors(ifAlias);
     return null;
   }
+}
+
+const RSS_FILTERS = ['Name', 'InterfaceDescription', 'IncludeHidden', 'CimSession', 'ThrottleLimit', 'AsJob'] as const;
+const RSS_SET_PARAMS = [...RSS_FILTERS, 'NumberOfReceiveQueues', 'Profile', 'BaseProcessorGroup', 'BaseProcessorNumber',
+  'MaxProcessorGroup', 'MaxProcessorNumber', 'MaxProcessors', 'NumaNode', 'Enabled', 'NoRestart', 'PassThru', 'WhatIf', 'Confirm'] as const;
+
+function rssToPSObject(adapter: NetAdapterEntry, s: NetAdapterRssSettings): Record<string, PSValue> {
+  return {
+    Name: adapter.name,
+    InterfaceDescription: adapter.interfaceDescription,
+    Enabled: s.enabled,
+    NumberOfReceiveQueues: s.numberOfReceiveQueues,
+    Profile: s.profile,
+    BaseProcessorGroup: s.baseProcessorGroup,
+    BaseProcessorNumber: s.baseProcessorNumber,
+    MaxProcessorGroup: s.maxProcessorGroup,
+    MaxProcessorNumber: s.maxProcessorNumber,
+    MaxProcessors: s.maxProcessors,
+    NumaNode: s.numaNode,
+  };
+}
+
+function rssAdapters(ctx: CmdletContext, net: INetworkProvider, cmdlet: string): NetAdapterEntry[] | null {
+  if (net.getAdapterRss === undefined || net.setAdapterRss === undefined) {
+    ctx.emitError(`${cmdlet} : ${cmdlet} is not available on this host.`);
+    return null;
+  }
+  return selectedAdapters(ctx, net, cmdlet);
+}
+
+function rssPatchOf(ctx: CmdletContext, cmdlet: string): NetAdapterRssPatch | null {
+  const patch: NetAdapterRssPatch = {};
+  const numeric: ReadonlyArray<readonly [string, string, keyof NetAdapterRssPatch]> = [
+    ['numberofreceivequeues', 'NumberOfReceiveQueues', 'numberOfReceiveQueues'],
+    ['baseprocessorgroup', 'BaseProcessorGroup', 'baseProcessorGroup'],
+    ['baseprocessornumber', 'BaseProcessorNumber', 'baseProcessorNumber'],
+    ['maxprocessorgroup', 'MaxProcessorGroup', 'maxProcessorGroup'],
+    ['maxprocessornumber', 'MaxProcessorNumber', 'maxProcessorNumber'],
+    ['maxprocessors', 'MaxProcessors', 'maxProcessors'],
+    ['numanode', 'NumaNode', 'numaNode'],
+  ];
+  for (const [key, shown, field] of numeric) {
+    const raw = ctx.named[key];
+    if (raw === undefined) continue;
+    const value = Number(psValueToString(raw));
+    if (!Number.isInteger(value) || value < 0) {
+      ctx.emitError(`${cmdlet} : Cannot process argument transformation on parameter '${shown}'. Cannot convert value "${psValueToString(raw)}" to type "System.UInt32". Error: "Value was either too large or too small for a UInt32."`);
+      return null;
+    }
+    (patch as Record<string, number>)[field] = value;
+  }
+  const profile = ctx.named['profile'];
+  if (profile !== undefined) {
+    const parsed = parseRssProfile(psValueToString(profile));
+    if (parsed === null) {
+      ctx.emitError(`${cmdlet} : Cannot process argument transformation on parameter 'Profile'. Cannot convert value "${psValueToString(profile)}" to type "Profile". Error: "Unable to match the identifier name ${psValueToString(profile)} to a valid enumerator name. Specify one of the following enumerator names and try again: ${RSS_PROFILES.join(', ')}"`);
+      return null;
+    }
+    patch.profile = parsed;
+  }
+  const enabled = ctx.named['enabled'];
+  if (enabled !== undefined) patch.enabled = enabled === true || /^(true|1|\$true)$/i.test(psValueToString(enabled));
+  return patch;
+}
+
+function applyRss(ctx: CmdletContext, cmdlet: string, patch: NetAdapterRssPatch): PSValue {
+  const net = requireNetwork(ctx);
+  const matched = rssAdapters(ctx, net, cmdlet);
+  if (matched === null) return null;
+  if (!adapterActionAllowed(ctx, cmdlet, matched, 'None')) return null;
+  for (const a of matched) net.setAdapterRss!(a.portName, patch);
+  if (ctx.named['passthru'] !== true) return null;
+  return matched.map(a => rssToPSObject(a, net.getAdapterRss!(a.portName))) as PSValue;
+}
+
+export class GetNetAdapterRssCmdlet implements ICmdlet {
+  readonly pipelineByPropertyName = true as const;
+  readonly name = 'get-netadapterrss';
+  readonly displayName = 'Get-NetAdapterRss';
+  readonly aliases = [] as const;
+  readonly description = 'Gets RSS properties of the network adapter.';
+  readonly parameters = RSS_FILTERS;
+
+  execute(ctx: CmdletContext): PSValue {
+    const net = requireNetwork(ctx);
+    const matched = rssAdapters(ctx, net, this.displayName);
+    if (matched === null) return null;
+    return matched.filter(a => a.physical).map(a => rssToPSObject(a, net.getAdapterRss!(a.portName))) as PSValue;
+  }
+}
+
+export class SetNetAdapterRssCmdlet implements ICmdlet {
+  readonly pipelineByPropertyName = true as const;
+  readonly name = 'set-netadapterrss';
+  readonly displayName = 'Set-NetAdapterRss';
+  readonly aliases = [] as const;
+  readonly description = 'Sets the RSS properties on a network adapter.';
+  readonly parameters = RSS_SET_PARAMS;
+
+  execute(ctx: CmdletContext): PSValue {
+    const patch = rssPatchOf(ctx, this.displayName);
+    return patch === null ? null : applyRss(ctx, this.displayName, patch);
+  }
+}
+
+export class EnableNetAdapterRssCmdlet implements ICmdlet {
+  readonly pipelineByPropertyName = true as const;
+  readonly name = 'enable-netadapterrss';
+  readonly displayName = 'Enable-NetAdapterRss';
+  readonly aliases = [] as const;
+  readonly description = 'Enables RSS on a network adapter.';
+  readonly parameters = [...RSS_FILTERS, 'NoRestart', 'PassThru', 'WhatIf', 'Confirm'] as const;
+
+  execute(ctx: CmdletContext): PSValue { return applyRss(ctx, this.displayName, { enabled: true }); }
+}
+
+export class DisableNetAdapterRssCmdlet implements ICmdlet {
+  readonly pipelineByPropertyName = true as const;
+  readonly name = 'disable-netadapterrss';
+  readonly displayName = 'Disable-NetAdapterRss';
+  readonly aliases = [] as const;
+  readonly description = 'Disables RSS on a network adapter.';
+  readonly parameters = [...RSS_FILTERS, 'NoRestart', 'PassThru', 'WhatIf', 'Confirm'] as const;
+
+  execute(ctx: CmdletContext): PSValue { return applyRss(ctx, this.displayName, { enabled: false }); }
 }
 
 export class GetNetAdapterStatisticsCmdlet implements ICmdlet {

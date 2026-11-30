@@ -2705,6 +2705,10 @@ class WindowsNetworkAdapter implements INetworkProvider {
 
   // ─ Adapter actions ──────────────────────────────────────────────────────
 
+  getAdapterRss(portName: string) { return this.pc.netAdapterRss.get(portName); }
+  setAdapterRss(portName: string, patch: import('@/network/devices/windows/netAdapterRss').NetAdapterRssPatch): void {
+    this.pc.netAdapterRss.set(portName, patch);
+  }
   setAdapterStatus(name: string, status: 'Up' | 'Down'): void {
     const entry = this.getAdapter(name);
     if (!entry) return;

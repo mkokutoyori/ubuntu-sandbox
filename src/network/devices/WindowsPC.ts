@@ -49,6 +49,7 @@ import {
 import { selectBundleMember } from '@/network/lacp/loadBalance';
 import type { EthernetFrame } from '../core/types';
 import { MACAddress } from '../core/types';
+import { NetAdapterRssStore } from './windows/netAdapterRss';
 import { toDisplayName, adapterIfIndex, LOOPBACK_IFINDEX } from './windows/WindowsInterfaceNaming';
 import { interfaceGuidFor } from './host/hardware/HardwareIdentity';
 import type { WindowsAdapterIdentity } from './windows/netAdapter';
@@ -3614,6 +3615,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     this.hardware.adapters = nics;
   }
+
+  readonly netAdapterRss = new NetAdapterRssStore(() => this.hardware.cpu.sockets);
 
   adapterAlias(portName: string): string {
     return this.getPort(portName)?.getAlias() ?? toDisplayName(portName);

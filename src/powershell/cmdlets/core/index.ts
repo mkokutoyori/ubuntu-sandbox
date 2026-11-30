@@ -97,6 +97,7 @@ import {
   SetNetIPAddressCmdlet, SetNetRouteCmdlet,
   RestartNetAdapterCmdlet, SetNetAdapterCmdlet, TestNetConnectionCmdlet,
   ClearNetNeighborCacheCmdlet, GetNetAdapterStatisticsCmdlet,
+  GetNetAdapterRssCmdlet, SetNetAdapterRssCmdlet, EnableNetAdapterRssCmdlet, DisableNetAdapterRssCmdlet,
 } from './NetworkCmdlets';
 import {
   GetDnsClientCmdlet, SetDnsClientCmdlet, RegisterDnsClientCmdlet, GetDnsClientGlobalSettingCmdlet,
@@ -500,6 +501,10 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new RemoveNetNeighborCmdlet());
   registry.register(new ClearNetNeighborCacheCmdlet());
   registry.register(new GetNetAdapterStatisticsCmdlet());
+  registry.register(new GetNetAdapterRssCmdlet());
+  registry.register(new SetNetAdapterRssCmdlet());
+  registry.register(new EnableNetAdapterRssCmdlet());
+  registry.register(new DisableNetAdapterRssCmdlet());
   registry.register(new SetNetNeighborCmdlet());
   registry.register(new HostnameCmdlet());
   registry.register(new WhoamiCmdlet());

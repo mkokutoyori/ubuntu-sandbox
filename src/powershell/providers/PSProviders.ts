@@ -1640,6 +1640,8 @@ export interface INetworkProvider {
   updateFirewallRule(name: string, patch: Partial<NetFirewallRuleEntry>): void;
   removeFirewallRule(name: string): void;
   /** Adapter enable/disable/rename */
+  getAdapterRss?(portName: string): import('@/network/devices/windows/netAdapterRss').NetAdapterRssSettings;
+  setAdapterRss?(portName: string, patch: import('@/network/devices/windows/netAdapterRss').NetAdapterRssPatch): void;
   setAdapterStatus(name: string, status: 'Up' | 'Down'): void;
   renameAdapter(name: string, newName: string): void;
   /** Network profiles */
