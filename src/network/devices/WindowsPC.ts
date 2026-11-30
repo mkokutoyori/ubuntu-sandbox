@@ -285,7 +285,7 @@ import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertifica
 import { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
-import type { CurlHost } from '@/network/http/curl/CurlHost';
+import { resolveCurlName, type CurlHost, type CurlIpFamily } from '@/network/http/curl/CurlHost';
 import { runCurl } from '@/network/http/curl/CurlEngine';
 import { linkNeighbourOf, type ScanHost } from '@/network/scan/nmap/NmapProbes';
 import { runNmap } from '@/network/scan/nmap/NmapRun';
@@ -5759,14 +5759,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private curlHost(): CurlHost {
     return {
       signal: this._activeShellSession?.foregroundAbort?.signal,
-      resolveHostname: async (name: string): Promise<string | null> => {
-        if (!name.includes(':')) {
-          const ip = await this.resolveHostname(name);
-          if (ip) return ip.toString();
-        }
-        const ip6 = await this.resolveHostname6(name);
-        return ip6 ? ip6.toString() : null;
-      },
+      resolveHostname: (name: string, family?: CurlIpFamily): Promise<string | null> =>
+        resolveCurlName(name, family ?? null, { v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n) }),
       tcpStack: () => this.getTcpStack(),
       interfaceAddress: (name: string): string | null => this.getPorts().find(port => port.getName() === name)?.getIPAddress()?.toString() ?? null,
       ownsAddress: (address: string): boolean => {

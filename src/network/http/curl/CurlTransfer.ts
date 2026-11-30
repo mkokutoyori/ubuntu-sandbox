@@ -544,7 +544,7 @@ async function performHttpRequest(
     const override = via === null ? resolvedOverride(opts, url) : undefined;
     let address = override;
     if (!address) {
-      const resolved = await host.resolveHostname(via?.host ?? url.host);
+      const resolved = await host.resolveHostname(via?.host ?? url.host, opts.ipFamily ?? undefined);
       if (!resolved) {
         return {
           ok: false, code: 6, message: `curl: (6) Could not resolve host: ${url.host}`,
