@@ -8,6 +8,7 @@ import {
 } from './TcpdumpBsdLink';
 import { nflogEtherType, nflogParse } from './TcpdumpNflog';
 import { IPOIB_HEADER_BYTES, ipoibParse } from './TcpdumpIpoib';
+import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
 import { CHDLC_HEADER_BYTES, chdlcEtherType, chdlcParse } from './TcpdumpChdlc';
 import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
 import {
@@ -277,6 +278,28 @@ function ipoibFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   return frame;
 }
 
+function slipFrame(record: PcapRecord, instant: Instant, bsdos: boolean): CaptureFrame | null {
+  const meta = slipParse(record.data, record.originalLength, bsdos);
+  if (meta.cut) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.linkType = bsdos ? 'SLIP_BSDOS' : 'SLIP';
+    cut.slip = meta;
+    cut.linkBytes = [];
+    cut.rawLinkOffset = 0;
+    return cut;
+  }
+  const network = record.data.subarray(SLIP_HEADER_BYTES);
+  const etherType = bsdos || meta.ipVersion === 4 ? 0x0800 : meta.ipVersion === 6 ? 0x86dd : NO_ETHERTYPE;
+  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, etherType >> 8, etherType & 0xff, ...network]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - SLIP_HEADER_BYTES + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.linkType = bsdos ? 'SLIP_BSDOS' : 'SLIP';
+  frame.slip = meta;
+  frame.linkBytes = Array.from(record.data.subarray(0, SLIP_HEADER_BYTES));
+  return frame;
+}
+
 function invalidHeaderText(record: PcapRecord): string | null {
   const reasons: string[] = [];
   if (record.capturedLength === 0) reasons.push('caplen==0');
@@ -300,6 +323,8 @@ function frameOf(
   if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
   if (linkType === 'C_HDLC') return stamped(chdlcFrame(record, instant), instant);
   if (linkType === 'IPOIB') return stamped(ipoibFrame(record, instant), instant);
+  if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);
+  if (linkType === 'SLIP_BSDOS') return stamped(slipFrame(record, instant, true), instant);
   if (linkType === 'DSA_TAG_DSA') return stamped(switchTagFrame(record, 'dsa', instant), instant);
   if (linkType === 'DSA_TAG_EDSA') return stamped(switchTagFrame(record, 'edsa', instant), instant);
   if (linkType !== null && isBsdLink(linkType)) return stamped(loopbackFrame(record, linkType, instant), instant);

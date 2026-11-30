@@ -2702,6 +2702,13 @@ export class Firewall extends Equipment {
     for (const ip of device.remoteIps) agent.addRemoteVtep(device.vni, ip);
   }
 
+  vxlanDeviceNames(): readonly string[] { return [...this.vxlanDevices.keys()]; }
+
+  vxlanDeviceView(name: string): { vni: number; underlay: string; remoteIps: readonly string[]; port: number; localIp: string } | undefined {
+    const device = this.vxlanDevices.get(name);
+    return device === undefined ? undefined : { ...device, localIp: this.interfaces.get(device.underlay)?.ip ?? '' };
+  }
+
   removeVxlan(name: string): void {
     const known = this.vxlanDevices.get(name);
     if (!known) return;
