@@ -59,6 +59,7 @@ export interface SviInterface {
   dhcpClient?: boolean;
   arpTimeoutSec?: number | null;
   routedPort?: string;
+  vrf?: string;
 }
 
 export function sviLabel(svi: SviInterface): string {
@@ -263,10 +264,10 @@ export class SwitchSvi {
 
   getStaticRoutes(): readonly SwitchStaticRoute[] { return this.staticRoutes; }
 
-  getRoutingTable(): Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> {
+  getRoutingTable(vrf?: string): Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> {
     const rows: Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> = [];
     for (const svi of this.svis.values()) {
-      if (!svi.adminUp || !svi.ip || !svi.mask) continue;
+      if (!svi.adminUp || !svi.ip || !svi.mask || svi.vrf !== vrf) continue;
       rows.push({
         network: svi.ip.networkAddress(svi.mask),
         mask: svi.mask,
@@ -274,7 +275,7 @@ export class SwitchSvi {
         proto: 'connected',
       });
     }
-    for (const r of this.staticRoutes) {
+    for (const r of vrf === undefined ? this.staticRoutes : []) {
       const egress = this.svisFor(r.nextHop);
       rows.push({
         network: r.network,
@@ -288,17 +289,18 @@ export class SwitchSvi {
     return rows;
   }
 
-  private svisFor(addr: IPAddress): SviInterface | null {
+  private svisFor(addr: IPAddress, vrf?: string): SviInterface | null {
     for (const svi of this.svis.values()) {
-      if (!this.isLineUp(svi) || !svi.ip || !svi.mask) continue;
+      if (!this.isLineUp(svi) || !svi.ip || !svi.mask || svi.vrf !== vrf) continue;
       if (svi.ip.isInSameSubnet(addr, svi.mask)) return svi;
     }
     return null;
   }
 
-  lookupRoute(dst: IPAddress): { nextHop: IPAddress; egress: SviInterface } | null {
-    const direct = this.svisFor(dst);
+  lookupRoute(dst: IPAddress, vrf?: string): { nextHop: IPAddress; egress: SviInterface } | null {
+    const direct = this.svisFor(dst, vrf);
     if (direct) return { nextHop: dst, egress: direct };
+    if (vrf !== undefined) return null;
     const candidates = this.staticRoutes
       .filter(r => dst.isInSameSubnet(r.network, r.mask))
       .sort((a, b) => (b.mask.toCIDR() - a.mask.toCIDR()) || (a.preference - b.preference));
@@ -615,7 +617,7 @@ export class SwitchSvi {
     }
     const lookupTarget = sourceRoute.kind === 'pending'
       ? sourceRoute.nextHop : ip.destinationIP;
-    const route = this.lookupRoute(lookupTarget);
+    const route = this.lookupRoute(lookupTarget, this.svis.get(ingressVlan)?.vrf);
     if (!route) {
       const ingressSvi = this.svis.get(ingressVlan);
       if (ingressSvi?.ip) this.sendIcmpError(ip, 'destination-unreachable', 0, ingressVlan);
@@ -923,7 +925,7 @@ export class SwitchSvi {
     vlan: number, selfIp: IPAddress, reqIp: IPv4Packet, reqIcmp: ICMPPacket,
   ): void {
     const ipPkt = buildEchoReply(reqIp, reqIcmp, selfIp, 255, reqIp.flags, 0, this.host.msOfDay());
-    const route = this.lookupRoute(ipPkt.destinationIP);
+    const route = this.lookupRoute(ipPkt.destinationIP, this.svis.get(vlan)?.vrf);
     const egressVlan = route?.egress.vlan ?? vlan;
     const nextHopMac = route !== null && route.egress.ip !== undefined
       ? this.resolveArp(route.egress.vlan, route.egress.ip, route.nextHop)

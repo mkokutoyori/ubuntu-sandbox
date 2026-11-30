@@ -3708,9 +3708,15 @@ export abstract class Switch extends Equipment {
   removeStaticRoute(network: IPAddress, mask: SubnetMask, nextHop?: IPAddress): boolean {
     return this.svi.removeStaticRoute(network, mask, nextHop);
   }
-  getL3RoutingTable() {
-    return this.svi.getRoutingTable();
+  getL3RoutingTable(vrf?: string) {
+    return this.svi.getRoutingTable(vrf);
   }
+  setSviVrf(vlan: number, vrf: string | null): void {
+    const svi = this.svi.getSvi(vlan);
+    if (svi === undefined) return;
+    if (vrf === null) delete svi.vrf; else svi.vrf = vrf;
+  }
+  sviVrfOf(vlan: number): string | undefined { return this.svi.getSvi(vlan)?.vrf; }
 
   // ─── 802.1Q Tagging Helpers ───────────────────────────────────────
 

@@ -234,8 +234,9 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { swCore } = await creerLaboHA();
       await taper(swCore as unknown as Cli, [
         'enable', 'configure terminal',
-        'interface FastEthernet0/10', 'ip vrf forwarding CLIENT_A', 'ip address 172.16.1.1 255.255.255.0', 'exit',
-        'interface FastEthernet0/11', 'ip vrf forwarding CLIENT_B', 'ip address 172.16.1.1 255.255.255.0', 'end',
+        'ip routing', 'vrf definition CLIENT_A', 'exit', 'vrf definition CLIENT_B', 'exit',
+        'interface FastEthernet0/10', 'no switchport', 'vrf forwarding CLIENT_A', 'ip address 172.16.1.1 255.255.255.0', 'no shutdown', 'exit',
+        'interface FastEthernet0/11', 'no switchport', 'vrf forwarding CLIENT_B', 'ip address 172.16.1.1 255.255.255.0', 'no shutdown', 'end',
       ]);
       const routeA = await swCore.executeCommand('show ip route vrf CLIENT_A');
       const routeB = await swCore.executeCommand('show ip route vrf CLIENT_B');

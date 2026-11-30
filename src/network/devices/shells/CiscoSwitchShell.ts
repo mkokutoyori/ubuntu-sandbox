@@ -29,7 +29,9 @@ import { isValidIPv4 } from '../../core/ip';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { FhrpPlacement } from './cisco/fhrpInterfaceSpecs';
 import { trackEntrySpecs, type TrackEntryHost } from './cisco/CiscoTrackCommands';
-import { vrfRunningConfigLines, type VrfHost } from './cisco/ciscoVrfStore';
+import { vrfRunningConfigLines, vrfStoreOf, type VrfHost } from './cisco/ciscoVrfStore';
+import { vrfInterfaceSpecs, vrfModeSpecs } from './cisco/vrfSpecs';
+import { vrfRoutes } from '../../vrf/VrfForwarding';
 import type { IpAddressHost } from './cisco/ipAddressInterfaceSpecs';
 import type { LoadMtuHost } from './cisco/interfaceLoadMtuSpecs';
 import {
@@ -52,7 +54,7 @@ import {
 } from './cisco/ciscoCounterTables';
 import type { ISwitchShell } from './ISwitchShell';
 import type { Switch, SwitchportConfig } from '../Switch';
-import type { SviInterface } from '../SwitchSvi';
+import { sviLabel, type SviInterface } from '../SwitchSvi';
 import { parseVlanId, VLAN_MIN, VLAN_MAX, type VlanSet } from '../switch/VlanSet';
 import {
   STORM_CONTROL_TYPES, parseStormControl, stormControlPercent,
@@ -722,6 +724,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   // ─── Switch-specific state ───────────────────────────────────────
   private selectedInterface: string | null = null;
+  private selectedVrfName: string | null = null;
+
+  setSelectedVRF(name: string): void { this.selectedVrfName = name; }
   private selectedInterfaceRange: string[] = [];
   private selectedVlan: number | null = null;
   private hsrpVersionByIface = new Map<string, 1 | 2>();
@@ -2393,6 +2398,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       ...configVlanSpecs(() => this.configVlanHost()),
       ...testEtherChannelSpecs(() => this.testEtherChannelHost()),
       ...switchGlobalSpecs(() => this.switchGlobalHost()),
+      ...vrfModeSpecs(() => ({ selectedVrf: () => this.selectedVrfName === null ? undefined : vrfStoreOf(this.d() as unknown as VrfHost).get(this.selectedVrfName) })),
+      ...vrfInterfaceSpecs(() => this.vrfInterfaceHost(), ['config-if']),
       ...snoopingViewSpecs(() => this.snoopingViewHost()),
       ...snoopingConfigSpecs(() => ({
         applyIgmp: (mots, on) => this.applyIgmpSnooping([...mots], on),
@@ -2626,7 +2633,6 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       const a = args.map(x => x.toLowerCase());
       if (a[0] === 'count') return this.showMACAddressTableCount(this.d());
       if (a[0] === 'aging-time') return this.showMACAddressTableAgingTime(this.d());
-      if (a[0] === 'notification') return this.showMacAddressTableNotification();
       const filter: { vlan?: number; port?: string; address?: string; type?: 'static' | 'dynamic' } = {};
       let i = 0;
       if (a[i] === 'dynamic' || a[i] === 'static') { filter.type = a[i] as 'static' | 'dynamic'; i++; }
@@ -4624,8 +4630,78 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     return lines.join('\n');
   }
 
+  private vrfInterfaceVlan(iface: string): number | null {
+    return this.sviVlanId(iface) ?? this.d().routedVlanOf(iface);
+  }
+
+  private vrfInterfaceHost() {
+    const sw = this.d();
+    const table = {
+      get: (iface: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        return vlan === null ? undefined : sw.sviVrfOf(vlan);
+      },
+      set: (iface: string, vrf: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        if (vlan !== null) sw.setSviVrf(vlan, vrf);
+        return table;
+      },
+      delete: (iface: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        if (vlan !== null) sw.setSviVrf(vlan, null);
+        return true;
+      },
+    };
+    return {
+      vrfHost: () => sw as unknown as VrfHost,
+      selectedInterface: () => this.selectedInterface ?? undefined,
+      interfaceVrfTable: () => table as unknown as Map<string, string>,
+      interfaceAddress: (iface: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        const svi = vlan === null ? undefined : sw.getSvi(vlan);
+        return svi?.ip === undefined ? undefined : svi.ip.toString();
+      },
+      unconfigureInterface: (iface: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        if (vlan !== null) sw.clearSviIp(vlan);
+      },
+    };
+  }
+
+  private vrfForwardingLines(sw: CiscoSwitch, vlan: number): string[] {
+    const vrf = sw.sviVrfOf(vlan);
+    if (vrf === undefined) return [];
+    const spelling = vrfStoreOf(sw as unknown as VrfHost).get(vrf)?.spelling;
+    return [spelling === 'legacy' ? ` ip vrf forwarding ${vrf}` : ` vrf forwarding ${vrf}`];
+  }
+
+  private showIpRouteVrf(name: string): string {
+    const sw = this.d();
+    if (!vrfStoreOf(sw as unknown as VrfHost).has(name)) return `% No such VRF, ${name}`;
+    const members = vrfRoutes(name, {
+      memberAddresses: () => sw.getSvis().filter((svi) => svi.vrf === name && svi.ip !== undefined && svi.mask !== undefined)
+        .map((svi) => ({ iface: sviLabel(svi), address: svi.ip!, mask: svi.mask! })),
+      staticRoutes: () => [],
+      importedRoutes: () => [],
+      interfaceUsable: () => true,
+    });
+    const table = members.map((route) => ({
+      network: route.network, mask: route.mask, type: route.type, nextHop: route.nextHop,
+      iface: iosSviName(route.iface), ad: route.ad, metric: route.metric,
+    }));
+    const host: RouteTableHost = {
+      *localAddresses() {
+        for (const svi of sw.getSvis()) {
+          if (svi.vrf !== name || svi.ip === undefined) continue;
+          yield [iosSviName(sviLabel(svi)), svi.ip] as const;
+        }
+      },
+    };
+    return [`Routing Table: ${name}`, renderIpRouteTable(host, bestRoutesPerPrefix(table as never) as never)].join('\n');
+  }
+
   private sviAddressLines(sw: CiscoSwitch, svi: SviInterface): string[] {
-    const lines: string[] = [];
+    const lines: string[] = [...this.vrfForwardingLines(sw, svi.vlan)];
     if (svi.dhcpClient) {
       lines.push(' ip address dhcp');
     } else if (svi.ip && svi.mask) {
@@ -5531,7 +5607,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       dhcpSnoopingStatistics: () => this.showIpDhcpSnoopingStatistics(),
       stormControl: (words) => this.showStormControl(words),
       systemMtu: () => `Global Ethernet MTU is ${this.d().getSystemMtu()} bytes.`,
-      macMoveNotification: () => `MAC Move Notification: ${this.d().isMacMoveNotificationEnabled() ? 'Enabled' : 'Disabled'}`,
+      macNotification: (kind) => kind === 'mac-move'
+        ? `MAC Move Notification: ${this.d().isMacMoveNotificationEnabled() ? 'Enabled' : 'Disabled'}`
+        : this.showMacAddressTableNotification(),
       etherChannel: (mots) => this.showEtherchannel([...mots]),
       interfacesTrunk: () => this.showTrunkTable(this.d().getPortNames()),
       interfacesCounters: (iface) => {
@@ -6105,6 +6183,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   protected override renduIpRoute(cible: string): string {
     const args = cible.trim().split(/\s+/).filter(Boolean);
+    if (args[0]?.toLowerCase() === 'vrf') return args[1] === undefined ? '% Incomplete command.' : this.showIpRouteVrf(args[1]);
     if (args[0]?.toLowerCase() === 'summary') return this.showIpRouteSummary();
 
     /*
