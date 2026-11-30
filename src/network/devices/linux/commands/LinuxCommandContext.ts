@@ -85,6 +85,14 @@ export interface LinuxCommandContext {
   /** Real GRE tunnel engine backing `ip tunnel` — absent on devices without GRE support. */
   readonly greAgent?: GreAgent;
 
+  readonly wireguard?: {
+    names(): string[];
+    device(name: string): import('@/network/wireguard/WireGuardDevice').WireGuardDevice | undefined;
+    setListenPort(name: string, port: number): string | null;
+    resolve(host: string): string | null;
+    nowMs(): number;
+  };
+
   /** Virtual interface CRUD for `ip link add/delete` (veth, vlan, dummy). */
   readonly linkOps?: IpLinkOpsContext;
 

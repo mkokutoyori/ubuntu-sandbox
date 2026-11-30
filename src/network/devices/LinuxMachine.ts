@@ -22,6 +22,8 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
+import { undecodedPayload, isUndecodedPayload } from '../core/UndecodedPayload';
 import { HttpDaemonService } from './linux/prometheus/HttpDaemonService';
 import { nodeExporterHandler } from '../prometheus/NodeExporter';
 import { PrometheusServer, PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG } from '../prometheus/PrometheusServer';
@@ -71,6 +73,7 @@ import { ClockTimers } from './linux/syslog/ClockTimers';
 import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
 import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
 import { seedMacchangerLists } from './linux/net/MacchangerData';
+import { seedWireGuardTools } from '../wireguard/WireGuardFiles';
 import { LinuxSnmpdService, SNMPD_PROCESS_NAME } from './linux/snmp/LinuxSnmpdService';
 import type { ListenDatagram } from '../snmp/ListenAddress';
 import { cmdUname } from './linux/system/SystemInfo';
@@ -910,6 +913,7 @@ export abstract class LinuxMachine extends EndHost
     this.initSnmptrapd();
     this.initSnmpd();
     seedMacchangerLists(this.executor.vfs);
+    seedWireGuardTools(this.executor.vfs);
     this.initApache();
     this.executor.netConfig.seedDefaults(this.getPortNames().filter(n => n !== 'lo'));
     this.wireNetworkConfigLifecycle();
@@ -4050,6 +4054,13 @@ export abstract class LinuxMachine extends EndHost
       profile: this.profile,
       fmt: this.fmt,
       greAgent: this.greAgentInstance,
+      wireguard: {
+        names: () => [...this.wireguardDevices.keys()],
+        device: (name) => this.wireguardDevices.get(name),
+        setListenPort: (name, port) => this.setWireguardListenPort(name, port),
+        resolve: (host) => this.resolveHostnameSyncForServices(host),
+        nowMs: () => this.executor.simulatedDate().getTime(),
+      },
       linkOps: {
         addDummy: (name: string) => this.addDummyInterface(name),
       addBond: (name: string) => this.addBondInterface(name),
@@ -4062,6 +4073,7 @@ export abstract class LinuxMachine extends EndHost
           this.setBondOption(bond, key, value),
         addVeth: (name: string, peerName: string) => this.addVethPair(name, peerName),
         addVlan: (name: string, parent: string, vid: number, mvrp?: boolean) => this.addVlanSubInterface(name, parent, vid, mvrp),
+        addWireguard: (name: string) => this.addWireguardInterface(name),
         deleteLink: (name: string) => this.deleteVirtualInterface(name),
       },
       netns: {
@@ -4337,6 +4349,60 @@ export abstract class LinuxMachine extends EndHost
     }, this.executor.identity.kernel.release);
   }
 
+  private readonly wireguardDevices = new Map<string, WireGuardDevice>();
+  private readonly wireguardPorts = new Map<string, number>();
+
+  private addWireguardInterface(name: string): string {
+    if (this.ports.has(name)) return 'RTNETLINK answers: File exists';
+    this.executor.kernelModules.load('wireguard');
+    const port = new Port(name, 'ethernet', undefined, { carrierless: true, socketless: true });
+    port.setMTU(WIREGUARD_DEFAULT_MTU);
+    port.setUp(true);
+    this.addPort(port);
+    this.virtualInterfaces.add(name);
+    const device = new WireGuardDevice(name, {
+      nowMs: () => this.executor.simulatedDate().getTime(),
+      sendDatagram: (destination, sourcePort, bytes, wireBytes) => {
+        if (device.listenPort === 0) this.setWireguardListenPort(name, 0);
+        return this.sendUdpDatagram({
+          destination: new IPAddress(destination.ip), destinationPort: destination.port,
+          sourcePort: device.listenPort || sourcePort, payload: undecodedPayload(bytes), payloadBytes: wireBytes,
+        });
+      },
+      deliver: (packet) => { this.receiveFromIpTunnel(name, packet); },
+    });
+    this.wireguardDevices.set(name, device);
+    this.registerIpTunnel(name, (packet) => device.transmit(packet));
+    return '';
+  }
+
+  private setWireguardListenPort(name: string, requested: number): string | null {
+    const device = this.wireguardDevices.get(name);
+    if (device === undefined) return 'No such device';
+    const held = this.wireguardPorts.get(name);
+    if (held !== undefined && held === requested) return null;
+    if (held !== undefined) this.udpClose(held);
+    const bound = this.udpBind(requested, ({ sourceIP, udp }) => {
+      if (!isUndecodedPayload(udp.payload)) return;
+      device.receive({ ip: sourceIP.toString(), port: udp.sourcePort }, udp.payload.bytes);
+    }, `wg-${name}`, { pid: 0, uid: 0 });
+    if (bound === false) {
+      this.wireguardPorts.delete(name);
+      return 'Address already in use';
+    }
+    this.wireguardPorts.set(name, bound);
+    device.listenPort = bound;
+    return null;
+  }
+
+  private removeWireguardInterface(name: string): void {
+    const held = this.wireguardPorts.get(name);
+    if (held !== undefined) this.udpClose(held);
+    this.wireguardPorts.delete(name);
+    this.wireguardDevices.delete(name);
+    this.unregisterIpTunnel(name);
+  }
+
   private addVethPair(name: string, peerName: string): string {
     if (this.ports.has(name) || this.ports.has(peerName)) return 'RTNETLINK answers: File exists';
     const portA = new Port(name, 'ethernet');
@@ -4386,6 +4452,7 @@ export abstract class LinuxMachine extends EndHost
         : `Cannot find device "${name}"`;
     }
     const vlan = this.getVlanSubInterface(name);
+    if (this.wireguardDevices.has(name)) this.removeWireguardInterface(name);
     if (this.ports.get(name)?.getIsUp()) this.setAdminState(name, false);
     this.ports.delete(name);
     if (this.deviceConf.removeInterface(name)) this.executor.vfs.rmrf(`/proc/sys/net/ipv4/conf/${name}`);

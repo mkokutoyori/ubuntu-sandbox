@@ -3305,7 +3305,26 @@ export abstract class EndHost extends Equipment {
     for (const packet of packets) this.sendIpv4DatagramArpAware(outPortName, port, packet, nextHopIP);
   }
 
+  protected readonly ipTunnels = new Map<string, (packet: IPv4Packet) => boolean>();
+
+  registerIpTunnel(portName: string, transmit: (packet: IPv4Packet) => boolean): void {
+    this.ipTunnels.set(portName, transmit);
+  }
+
+  unregisterIpTunnel(portName: string): void {
+    this.ipTunnels.delete(portName);
+  }
+
+  receiveFromIpTunnel(portName: string, packet: IPv4Packet): void {
+    this.handleIPv4(portName, packet);
+  }
+
   private sendIpv4DatagramArpAware(outPortName: string, port: Port, ipPkt: IPv4Packet, nextHopIP: IPAddress): void {
+    const tunnel = this.ipTunnels.get(outPortName);
+    if (tunnel !== undefined) {
+      tunnel(ipPkt);
+      return;
+    }
     const surLien = linkDestinationFor(nextHopIP, this.connectedIpv4Prefixes());
     if (surLien) {
       this.sendFrame(outPortName, {
@@ -5153,6 +5172,8 @@ export abstract class EndHost extends Equipment {
   }
 
   private async resolveNeighbour(route: OriginRoute, timeoutMs: number): Promise<MACAddress | null> {
+    const tunnelPort = this.ipTunnels.has(route.iface) ? this.ports.get(route.iface) : undefined;
+    if (tunnelPort !== undefined) return tunnelPort.getMAC();
     const onLink = linkDestinationFor(route.nextHopIP, this.connectedIpv4Prefixes());
     if (onLink !== null) return onLink;
     return this.resolveARP(route.iface, route.nextHopIP, timeoutMs).catch(() => null);

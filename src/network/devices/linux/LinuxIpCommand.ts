@@ -136,6 +136,7 @@ export interface IpLinkOpsContext {
   bondOption(bond: string, key: string, value: string): boolean;
   addVeth(name: string, peerName: string): string;
   addVlan(name: string, parent: string, vid: number, mvrp?: boolean): string;
+  addWireguard(name: string): string;
   deleteLink(name: string): string;
 }
 
@@ -989,7 +990,7 @@ function ipLinkAdd(ctx: IpNetworkContext, args: string[]): string {
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === 'mvrp' && args[i + 1]) { mvrp = args[++i] === 'on'; }
-    else if (args[i] === 'name' && args[i + 1]) { name = args[++i]; }
+    else if ((args[i] === 'name' || args[i] === 'dev') && args[i + 1]) { name = args[++i]; }
     else if (args[i] === 'link' && args[i + 1]) { linkDev = args[++i]; }
     else if (args[i] === 'type' && args[i + 1]) { type = args[++i]; }
     else if (args[i] === 'peer' && args[i + 1] === 'name' && args[i + 2]) { peerName = args[i + 2]; i += 2; }
@@ -1003,6 +1004,8 @@ function ipLinkAdd(ctx: IpNetworkContext, args: string[]): string {
   if (type === 'dummy') return linkOps.addDummy(name);
 
   if (type === 'bond') return linkOps.addBond(name);
+
+  if (type === 'wireguard') return linkOps.addWireguard(name);
 
   if (type === 'veth') {
     if (!peerName) return 'Error: veth requires "peer name NAME2".';

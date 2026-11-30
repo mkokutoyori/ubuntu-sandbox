@@ -293,20 +293,26 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       await taper(srvLinux as unknown as Cli, [
         'wg genkey | tee /etc/wireguard/privatekey | wg pubkey > /etc/wireguard/publickey',
         'ip link add dev wg0 type wireguard',
+        'wg set wg0 private-key /etc/wireguard/privatekey listen-port 51820',
         'ip addr add 10.99.0.1/24 dev wg0',
         'ip link set wg0 up',
       ]);
       const wg = await srvLinux.executeCommand('wg show wg0');
       expect(wg).toContain('interface: wg0');
+      expect(wg).toContain('listening port: 51820');
     });
 
     it('470. Cryptokey Routing WireGuard : Routage basé sur la clé publique Curve25519 du pair', async () => {
       const { srvLinux } = await creerLaboSDWAN();
       await taper(srvLinux as unknown as Cli, [
-        'wg set wg0 peer "DUMMY_PUBKEY_BASE64_CURVE25519=" allowed-ips 10.99.0.2/32',
+        'ip link add dev wg0 type wireguard',
+        'wg genkey | wg pubkey > /etc/wireguard/peer.pub',
+        'wg set wg0 peer $(cat /etc/wireguard/peer.pub) allowed-ips 10.99.0.2/32',
       ]);
+      const key = (await srvLinux.executeCommand('cat /etc/wireguard/peer.pub')).trim();
       const peer = await srvLinux.executeCommand('wg show wg0 peers');
-      expect(peer).toContain('DUMMY_PUBKEY_BASE64_CURVE25519=');
+      expect(peer).toContain(key);
+      expect(await srvLinux.executeCommand('wg show wg0 allowed-ips')).toContain('10.99.0.2/32');
     });
 
     it('471. Négociation cryptographique moderne Noise Protocol (ChaCha20-Poly1305 + BLAKE2s)', async () => {

@@ -4895,3 +4895,15 @@ Fixed along the way: nginx `if ($var = "")` was refused as `invalid condition` b
 ## FortiGate NPU offload — accepted, no model
 
 `set auto-asic-offload` (policy and `config system global`) is stored and rendered, as on a FortiGate-VM where it is accepted and changes nothing; no session is ever marked `npu`/offloaded in `diagnose sys session list` and no hardware path exists to measure. Battery 10 case 484 (np6/np7 offload status) stays out of reach for that reason.
+
+## WireGuard — limits measured
+
+Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Noise IKpsk2 handshake, ChaCha20-Poly1305 transport over UDP frames, cryptokey routing, `wg genkey|genpsk|pubkey|set|show|showconf`. Not built:
+
+- Cookie replies (mac2 / MESSAGE_COOKIE) and handshake rate limiting under load.
+- Timers: no periodic persistent-keepalive, no automatic rekey after 120 s, no retry of an unanswered initiation (`REKEY_TIMEOUT`); the engine acts on transmit/receive only.
+- IPv4 only: IPv6 allowed-ips and endpoints are refused by the parser; `wg setconf|addconf|syncconf` and `wg-quick` are absent.
+- The data plaintext is the simulator's packet codec (`ipsec/packetCodec.ts`), not RFC 791 bytes: nothing interoperates with a real WireGuard peer.
+- `fwmark` is stored and shown but marks no outgoing datagram.
+- The wireguard-tools clone had no release tag; the version string is Ubuntu 24.04's 1.0.20210914 while the source read was master.
+- Battery 10 case 472 expects `nc -u -z` to a closed UDP port not to say "succeeded"; a real `nc -u -z` reports success when no ICMP port-unreachable comes back, and a firewall that drops silently sends none: the premise is false, left red.
