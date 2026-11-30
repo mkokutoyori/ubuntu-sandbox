@@ -36,6 +36,7 @@ import { pppText, type PppContext } from './TcpdumpPpp';
 import { pppoeText } from './TcpdumpPppoe';
 import { ip6ExtensionText, ip6FinalDestination, isIp6ExtensionHeader, ip6FragmentHeaderText } from './TcpdumpIp6Ext';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
+import { DCCP_PROTOCOL, dccpPorts, dccpText } from './TcpdumpDccp';
 import { AH_PROTOCOL, ahPrint } from './TcpdumpAh';
 import { IPCOMP_PROTOCOL, ipcompText } from './TcpdumpIpcomp';
 import { IGRP_PROTOCOL, igrpText } from './TcpdumpIgrp';
@@ -419,6 +420,22 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const payload = Array.from(frame.raw.slice(start, start + length));
     if (frame.ipProtocol === 143) return innerEthernetText(payload, length, opt, state);
     return innerEncapsulatedText(frame.ipProtocol === 4 ? 0x0800 : 0x86dd, payload, length, opt, state, '');
+  }
+  if (frame.ipProtocol === DCCP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
+    const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
+    const start = frame.rawLinkOffset + headerLength;
+    const length = (frame.ipTotalLength ?? 0) - headerLength;
+    const data = Array.from(frame.raw.slice(start, start + length));
+    const pseudo = (coverageLength: number): number[] => {
+      const base = frame.rawLinkOffset;
+      const sourceBytes = frame.l3 === 'ipv6' ? frame.raw.slice(base + 8, base + 24) : frame.raw.slice(base + 12, base + 16);
+      const destinationBytes = frame.l3 === 'ipv6' ? frame.raw.slice(base + 24, base + 40) : frame.raw.slice(base + 16, base + 20);
+      const tail = frame.l3 === 'ipv6'
+        ? [(length >>> 24) & 0xff, (length >>> 16) & 0xff, (length >>> 8) & 0xff, length & 0xff, 0, 0, 0, DCCP_PROTOCOL]
+        : [0, DCCP_PROTOCOL, (length >> 8) & 0xff, length & 0xff];
+      return [...sourceBytes, ...destinationBytes, ...tail, ...data.slice(0, coverageLength)];
+    };
+    return dccpText(data, length, { verbose: opt.verbose, quiet: opt.quiet, checksum: (coverageLength) => internetChecksum(pseudo(coverageLength)) });
   }
   if (frame.ipProtocol === AH_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
     const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
@@ -882,8 +899,9 @@ function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderSt
   const cutTransport = transportCut(frame, opt);
   const trunc = cutTransport?.text ?? truncationMarker(frame, opt);
   const withPort = !trunc && (frame.l4 === 'tcp' || frame.l4 === 'udp');
-  const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
-  const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
+  const dccp = frame.ipProtocol === DCCP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && !trunc ? dccpPorts(Array.from(frame.raw.slice(frame.rawLinkOffset + (frame.ipHeaderLen ?? 20), frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + 4))) : null;
+  const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? dccp?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
+  const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? dccp?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const suppressed = opt.ultraQuiet && (frame.ipFragmentOffset ?? 0) > 0;
   const options = ipOptionsOf(frame, state);
   const cut = ipHeaderCut(frame, options, opt.verbose);
@@ -978,8 +996,9 @@ function ip6Line(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
   const cutTransport = transportCut(frame, opt);
   const trunc = cutTransport?.text ?? truncationMarker(frame, opt);
   const withPort = !trunc && (frame.l4 === 'tcp' || frame.l4 === 'udp');
-  const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
-  const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
+  const dccp = frame.ipProtocol === DCCP_PROTOCOL && !trunc ? dccpPorts(Array.from(frame.raw.slice(frame.rawLinkOffset + 40, frame.rawLinkOffset + 44))) : null;
+  const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? dccp?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
+  const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? dccp?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const header = opt.verbose > 0 ? `${ip6VerboseHeader(frame)} ` : '';
   return `${opt.linkLevel ? '' : 'IP6 '}${header}${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`;
 }
