@@ -59,6 +59,7 @@ export function handleLsnrctl(
     case 'STOP': {
       addLine(`Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${ORACLE_CONFIG.PORT})))`);
       if (listener.running) {
+        listener.recordCommand('stop', 0, hostname);
         db.instance.stopListener();
         addLine('The command completed successfully');
       } else {
@@ -68,18 +69,51 @@ export function handleLsnrctl(
     }
     case 'STATUS': {
       addLine(`Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${ORACLE_CONFIG.PORT})))`);
+      if (listener.running) listener.recordCommand('status', 0, hostname);
       const body = listener.running ? listener.statusBody() : listener.notRunningBody();
       for (const line of body) addLine(line);
       break;
     }
     case 'SERVICES': {
       addLine(`Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${ORACLE_CONFIG.PORT})))`);
+      if (listener.running) listener.recordCommand('services', 0, hostname);
       const body = listener.running ? listener.servicesBody() : [TNS_ERRORS.TNS_12541];
       for (const line of body) addLine(line);
       break;
     }
     case 'RELOAD': {
       addLine(`Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${ORACLE_CONFIG.PORT})))`);
+      if (listener.running) listener.recordCommand('reload', 0, hostname);
+      addLine('The command completed successfully');
+      break;
+    }
+    case 'SET':
+    case 'SHOW': {
+      const parameter = (args[1] ?? '').toLowerCase();
+      const known = ['log_status', 'trc_level', 'log_file', 'log_directory'] as const;
+      const name = known.find((candidate) => candidate === parameter);
+      if (!name) {
+        addLine(`NL-00853: undefined ${subcommand.toLowerCase()} command "${args[1] ?? ''}".  Try "help ${subcommand.toLowerCase()}"`);
+        break;
+      }
+      addLine(`Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${ORACLE_CONFIG.PORT})))`);
+      const adrDirectory = `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostname}/listener/alert`;
+      if (subcommand === 'SET' && (name === 'log_file' || name === 'log_directory')) {
+        listener.recordCommand(name, 1251, hostname, TNS_ERRORS.TNS_01251);
+        addLine(TNS_ERRORS.TNS_01251);
+        break;
+      }
+      if (subcommand === 'SET') {
+        const value = args[2] ?? '';
+        if (name === 'log_status') listener.setLogStatus(value.toLowerCase() === 'on', hostname);
+        else listener.setTraceLevel(value, hostname);
+      } else {
+        listener.recordCommand(name, 0, hostname);
+      }
+      const shown = name === 'log_status' ? (listener.logStatus ? 'ON' : 'OFF')
+        : name === 'trc_level' ? listener.traceLevel
+          : name === 'log_file' ? `${adrDirectory}/log.xml` : adrDirectory;
+      addLine(`LISTENER parameter "${name}" set to ${shown}`);
       addLine('The command completed successfully');
       break;
     }
