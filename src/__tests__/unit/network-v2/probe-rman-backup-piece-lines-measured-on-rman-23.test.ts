@@ -3,10 +3,9 @@
  *   - `using target database control file instead of recovery catalog` right after the first `Starting backup at`, once per session and only without a recovery catalog;
  *   - `channel ORA_DISK_1: starting piece 1 at <date>` and `channel ORA_DISK_1: finished piece 1 at <date>` before the piece handle;
  *   - `comment=NONE` after the tag on the piece handle line.
- * Not reproduced, listed in TODO.md: `input datafile file number=00004 name=...` per file, `starting full datafile backup set` without the file number, `using channel`
- * for the commands that follow in the same session, and the control file autobackup block.
+ * Also measured: the second command of a session prints `using channel ORA_DISK_1` instead of allocating again. Not reproduced, listed in TODO.md: the autobackup block (`input datafile` lines have their own probe).
  *
- * Discriminated with git stash on src: the 4 fall before the fix; the second case is a witness only in its second half (the notice is not repeated), its count of one needs the notice.
+ * Discriminated with git stash on src: the four first cases fell before the notice and piece lines were written; the channel case (last describe) falls without the reuse of the automatic channel, its witness (the first command allocates) passes either way. The count of one of the second case needs the notice.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -43,5 +42,17 @@ describe('the lines of a BACKUP', () => {
   });
   it('ends the handle line with comment=NONE', () => {
     expect(rman('BACKUP DATAFILE 4 TAG t1;')).toMatch(/piece handle=\S+ tag=T1 comment=NONE/);
+  });
+});
+
+describe('the automatic channel of a session', () => {
+  it('is allocated by the first command and only reused by the next ones, as on RMAN 23.26', () => {
+    const output = rman('BACKUP DATAFILE 4;', 'BACKUP SPFILE;');
+    expect(output.match(/allocated channel: ORA_DISK_1/g)).toHaveLength(1);
+    expect(output.match(/channel ORA_DISK_1: SID=/g)).toHaveLength(1);
+    expect(output.match(/using channel ORA_DISK_1/g)).toHaveLength(1);
+  });
+  it('witness: the first command allocates it', () => {
+    expect(rman('BACKUP DATAFILE 4;')).toContain('allocated channel: ORA_DISK_1');
   });
 });

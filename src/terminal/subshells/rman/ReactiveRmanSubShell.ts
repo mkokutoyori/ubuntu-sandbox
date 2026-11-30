@@ -204,6 +204,11 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'CHANNEL_ALLOCATED':
+        if (this._automaticChannelsAnnounced.has(e.channelId)) {
+          this._push(`using channel ${e.channelId}`);
+          break;
+        }
+        if (/^ORA_DISK_\d+$/.test(e.channelId)) this._automaticChannelsAnnounced.add(e.channelId);
         this._push(`allocated channel: ${e.channelId}`);
         this._push(`channel ${e.channelId}: SID=${e.sid} device type=${e.deviceType}`);
         break;
@@ -331,6 +336,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
   }
   private _repositoryNoticePrinted = false;
+  private readonly _automaticChannelsAnnounced = new Set<string>();
   private _push(line: string): void { this._outputBuffer.push(line); }
 
   private _formatRmanError(e: RmanError): string[] {
