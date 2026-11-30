@@ -7,6 +7,7 @@ import {
   bsdEtherTypeOf, bsdFamilyHeaderBytes, bsdFamilyOf, bsdOriginalLength, isBsdLink, type BsdLinkType,
 } from './TcpdumpBsdLink';
 import { nflogEtherType, nflogParse } from './TcpdumpNflog';
+import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
 import {
   SLL2_HEADER_LENGTH, SLL_HEADER_LENGTH, cookedInterfacesOf, cookedLength, cookedRecordBytes, type CookedInterfaces,
 } from './TcpdumpFormat';
@@ -216,6 +217,21 @@ function nflogFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   return frame;
 }
 
+function switchTagFrame(record: PcapRecord, kind: SwitchTagKind, instant: Instant): CaptureFrame | null {
+  const tagBytes = switchTagLength(kind);
+  const data = record.data;
+  if (data.length < ETHERNET_HEADER_BYTES + tagBytes) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.switchTag = { kind, bytes: [], cut: true };
+    return cut;
+  }
+  const ethernet = Uint8Array.from([...data.subarray(0, 12), ...data.subarray(12 + tagBytes)]);
+  const frame = decodeCapturedBytes(ethernet, record.originalLength - tagBytes, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.switchTag = { kind, bytes: Array.from(data.subarray(12, 12 + tagBytes)), cut: false };
+  return frame;
+}
+
 function invalidHeaderText(record: PcapRecord): string | null {
   const reasons: string[] = [];
   if (record.capturedLength === 0) reasons.push('caplen==0');
@@ -237,6 +253,8 @@ function frameOf(
   if (linkType === 'LINUX_SLL') return stamped(cookedFrame(record, 1, instant, context), instant);
   if (linkType === 'LINUX_SLL2') return stamped(cookedFrame(record, 2, instant, context), instant);
   if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
+  if (linkType === 'DSA_TAG_DSA') return stamped(switchTagFrame(record, 'dsa', instant), instant);
+  if (linkType === 'DSA_TAG_EDSA') return stamped(switchTagFrame(record, 'edsa', instant), instant);
   if (linkType !== null && isBsdLink(linkType)) return stamped(loopbackFrame(record, linkType, instant), instant);
   if (linkType !== ETHERNET_LINK_TYPE) return null;
   return stamped(

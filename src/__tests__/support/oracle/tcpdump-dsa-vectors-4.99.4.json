@@ -1,0 +1,118 @@
+[
+ {
+  "capture": "dsa",
+  "hex": "d4c3b2a1020004000000000000000000000004001c010000733a01003c4d08006600000066000000d6c528213eaf0050b6291070c00a000008004500005436e940004001466cc0a81e01c0a81e020800964f351200018901a95c00000000306c0b0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637733a01007e4e080066000000660000000050b6291070d6c528213eaf400800000800450000541ad400004001a281c0a81e02c0a81e0100009e4f351200018901a95c00000000306c0b0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637743a0100b69708006600000066000000d6c528213eaf0050b6291070c00a000008004500005437fb40004001455ac0a81e01c0a81e0208002704351200028a01a95c000000009eb60b0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637743a01003498080066000000660000000050b6291070d6c528213eaf400800000800450000541b1800004001a23dc0a81e02c0a81e0100002f04351200028a01a95c000000009eb60b0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637753a0100bdcb08006600000066000000d6c528213eaf0050b6291070c00a000008004500005438a64000400144afc0a81e01c0a81e02080013cf351200038b01a95c00000000b0ea0b0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637753a01001dcc080066000000660000000050b6291070d6c528213eaf400800000800450000541b1c00004001a239c0a81e02c0a81e0100001bcf351200038b01a95c00000000b0ea0b0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637783a0100d68b08002e0000002e0000000050b6291070d6c528213eaf4008000008060001080006040001d6c528213eafc0a81e02000000000000c0a81e01783a01001f8d08004000000040000000d6c528213eaf0050b6291070c00a0000080600010800060400020050b6291070c0a81e01d6c528213eafc0a81e02000000000000000000000000000000000000",
+  "runs": [
+   {
+    "flags": "",
+    "texts": [
+     "DSA Forward port 0.1, VLAN 0u, IP 192.168.30.1 > 192.168.30.2: ICMP echo request, id 13586, seq 1, length 64",
+     "DSA CPU > port 0.1, VLAN 0u, IP 192.168.30.2 > 192.168.30.1: ICMP echo reply, id 13586, seq 1, length 64",
+     "DSA Forward port 0.1, VLAN 0u, IP 192.168.30.1 > 192.168.30.2: ICMP echo request, id 13586, seq 2, length 64",
+     "DSA CPU > port 0.1, VLAN 0u, IP 192.168.30.2 > 192.168.30.1: ICMP echo reply, id 13586, seq 2, length 64",
+     "DSA Forward port 0.1, VLAN 0u, IP 192.168.30.1 > 192.168.30.2: ICMP echo request, id 13586, seq 3, length 64",
+     "DSA CPU > port 0.1, VLAN 0u, IP 192.168.30.2 > 192.168.30.1: ICMP echo reply, id 13586, seq 3, length 64",
+     "DSA CPU > port 0.1, VLAN 0u, ARP, Request who-has 192.168.30.1 tell 192.168.30.2, length 28",
+     "DSA Forward port 0.1, VLAN 0u, ARP, Reply 192.168.30.1 is-at 00:50:b6:29:10:70, length 46"
+    ]
+   },
+   {
+    "flags": "-e",
+    "texts": [
+     "00:50:b6:29:10:70 > d6:c5:28:21:3e:af, Marvell DSA mode Forward, dev 0, port 1, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 102: 192.168.30.1 > 192.168.30.2: ICMP echo request, id 13586, seq 1, length 64",
+     "d6:c5:28:21:3e:af > 00:50:b6:29:10:70, Marvell DSA mode From CPU, target dev 0, port 1, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 102: 192.168.30.2 > 192.168.30.1: ICMP echo reply, id 13586, seq 1, length 64",
+     "00:50:b6:29:10:70 > d6:c5:28:21:3e:af, Marvell DSA mode Forward, dev 0, port 1, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 102: 192.168.30.1 > 192.168.30.2: ICMP echo request, id 13586, seq 2, length 64",
+     "d6:c5:28:21:3e:af > 00:50:b6:29:10:70, Marvell DSA mode From CPU, target dev 0, port 1, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 102: 192.168.30.2 > 192.168.30.1: ICMP echo reply, id 13586, seq 2, length 64",
+     "00:50:b6:29:10:70 > d6:c5:28:21:3e:af, Marvell DSA mode Forward, dev 0, port 1, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 102: 192.168.30.1 > 192.168.30.2: ICMP echo request, id 13586, seq 3, length 64",
+     "d6:c5:28:21:3e:af > 00:50:b6:29:10:70, Marvell DSA mode From CPU, target dev 0, port 1, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 102: 192.168.30.2 > 192.168.30.1: ICMP echo reply, id 13586, seq 3, length 64",
+     "d6:c5:28:21:3e:af > 00:50:b6:29:10:70, Marvell DSA mode From CPU, target dev 0, port 1, untagged, VID 0, FPri 0, ethertype ARP (0x0806), length 46: Request who-has 192.168.30.1 tell 192.168.30.2, length 28",
+     "00:50:b6:29:10:70 > d6:c5:28:21:3e:af, Marvell DSA mode Forward, dev 0, port 1, untagged, VID 0, FPri 0, ethertype ARP (0x0806), length 64: Reply 192.168.30.1 is-at 00:50:b6:29:10:70, length 46"
+    ]
+   }
+  ]
+ },
+ {
+  "capture": "dsa-high-vid",
+  "hex": "d4c3b2a1020004000000000000000000000004001c01000092010000ddb108006600000066000000d618e269ee0102f0bbed000fc0100539080045000054ca9f40004001cfe1c6120a01c6120a0208001ff0007400016b87ed6000000000b7df080000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536379201000039b20800660000006600000002f0bbed000fd618e269ee01401000000800450000545ef4000040017b8dc6120a02c6120a01000027f0007400016b87ed6000000000b7df080000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637920100003dc808006600000066000000d618e269ee0102f0bbed000fc010a539080045a00054caa040004001cf40c6120a01c6120a020800aad8007500016b87ed60000000002cf6080000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536379201000054c80800660000006600000002f0bbed000fd618e269ee0140100000080045a000545ef5000040017aecc6120a02c6120a010000b2d8007500016b87ed60000000002cf6080000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+  "runs": [
+   {
+    "flags": "",
+    "texts": [
+     "DSA Forward port 0.2, VLAN 1337u, IP 198.18.10.1 > 198.18.10.2: ICMP echo request, id 116, seq 1, length 64",
+     "DSA CPU > port 0.2, VLAN 0u, IP 198.18.10.2 > 198.18.10.1: ICMP echo reply, id 116, seq 1, length 64",
+     "DSA Forward port 0.2, VLAN 1337u, IP 198.18.10.1 > 198.18.10.2: ICMP echo request, id 117, seq 1, length 64",
+     "DSA CPU > port 0.2, VLAN 0u, IP 198.18.10.2 > 198.18.10.1: ICMP echo reply, id 117, seq 1, length 64"
+    ]
+   },
+   {
+    "flags": "-e",
+    "texts": [
+     "02:f0:bb:ed:00:0f > d6:18:e2:69:ee:01, Marvell DSA mode Forward, dev 0, port 2, untagged, VID 1337, FPri 0, ethertype IPv4 (0x0800), length 102: 198.18.10.1 > 198.18.10.2: ICMP echo request, id 116, seq 1, length 64",
+     "d6:18:e2:69:ee:01 > 02:f0:bb:ed:00:0f, Marvell DSA mode From CPU, target dev 0, port 2, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 102: 198.18.10.2 > 198.18.10.1: ICMP echo reply, id 116, seq 1, length 64",
+     "02:f0:bb:ed:00:0f > d6:18:e2:69:ee:01, Marvell DSA mode Forward, dev 0, port 2, untagged, VID 1337, FPri 5, ethertype IPv4 (0x0800), length 102: 198.18.10.1 > 198.18.10.2: ICMP echo request, id 117, seq 1, length 64",
+     "d6:18:e2:69:ee:01 > 02:f0:bb:ed:00:0f, Marvell DSA mode From CPU, target dev 0, port 2, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 102: 198.18.10.2 > 198.18.10.1: ICMP echo reply, id 117, seq 1, length 64"
+    ]
+   }
+  ]
+ },
+ {
+  "capture": "edsa",
+  "hex": "d4c3b2a1020004000000000000000000000004001d010000783a0100033a09006a0000006a000000c6e89f7d69da0050b629107edada0000c000000008004500005467764000400129dfc0a81401c0a814020800ac11350f00018601a95c000000001bad0d0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637783a0100433b09006a0000006a0000000050b629107ec6e89f7d69dadada0000400000000800450000549b1900004001363cc0a81402c0a814010000b411350f00018601a95c000000001bad0d0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637793a01009d8009006a0000006a000000c6e89f7d69da0050b629107edada0000c00000000800450000546815400040012940c0a81401c0a81402080025ca350f00028701a95c00000000a0f30d0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637793a0100238109006a0000006a0000000050b629107ec6e89f7d69dadada0000400000000800450000549b52000040013603c0a81402c0a8140100002dca350f00028701a95c00000000a0f30d0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536377a3a010083b409006a0000006a000000c6e89f7d69da0050b629107edada0000c000000008004500005468584000400128fdc0a81401c0a8140208002795350f00038801a95c000000009d270e0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536377a3a0100eeb409006a0000006a0000000050b629107ec6e89f7d69dadada0000400000000800450000549b8b0000400135cac0a81402c0a8140100002f95350f00038801a95c000000009d270e0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536377d3a010094600a0032000000320000000050b629107ec6e89f7d69dadada00004000000008060001080006040001c6e89f7d69dac0a81402000000000000c0a814017d3a01001a620a004400000044000000c6e89f7d69da0050b629107edada0000c0000000080600010800060400020050b629107ec0a81401c6e89f7d69dac0a814020000000000000000000000000000000000007d3a010032590c004400000044000000c6e89f7d69da0050b629107edada0000c0000000080600010800060400010050b629107ec0a81401000000000000c0a814020000000000000000000000000000000000007d3a01007e590c0032000000320000000050b629107ec6e89f7d69dadada00004000000008060001080006040002c6e89f7d69dac0a814020050b629107ec0a81401",
+  "runs": [
+   {
+    "flags": "",
+    "texts": [
+     "EDSA 0xdada, Forward port 0.0, VLAN 0u, IP 192.168.20.1 > 192.168.20.2: ICMP echo request, id 13583, seq 1, length 64",
+     "EDSA 0xdada, CPU > port 0.0, VLAN 0u, IP 192.168.20.2 > 192.168.20.1: ICMP echo reply, id 13583, seq 1, length 64",
+     "EDSA 0xdada, Forward port 0.0, VLAN 0u, IP 192.168.20.1 > 192.168.20.2: ICMP echo request, id 13583, seq 2, length 64",
+     "EDSA 0xdada, CPU > port 0.0, VLAN 0u, IP 192.168.20.2 > 192.168.20.1: ICMP echo reply, id 13583, seq 2, length 64",
+     "EDSA 0xdada, Forward port 0.0, VLAN 0u, IP 192.168.20.1 > 192.168.20.2: ICMP echo request, id 13583, seq 3, length 64",
+     "EDSA 0xdada, CPU > port 0.0, VLAN 0u, IP 192.168.20.2 > 192.168.20.1: ICMP echo reply, id 13583, seq 3, length 64",
+     "EDSA 0xdada, CPU > port 0.0, VLAN 0u, ARP, Request who-has 192.168.20.1 tell 192.168.20.2, length 28",
+     "EDSA 0xdada, Forward port 0.0, VLAN 0u, ARP, Reply 192.168.20.1 is-at 00:50:b6:29:10:7e, length 46",
+     "EDSA 0xdada, Forward port 0.0, VLAN 0u, ARP, Request who-has 192.168.20.2 tell 192.168.20.1, length 46",
+     "EDSA 0xdada, CPU > port 0.0, VLAN 0u, ARP, Reply 192.168.20.2 is-at c6:e8:9f:7d:69:da, length 28"
+    ]
+   },
+   {
+    "flags": "-e",
+    "texts": [
+     "00:50:b6:29:10:7e > c6:e8:9f:7d:69:da, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode Forward, dev 0, port 0, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 106: 192.168.20.1 > 192.168.20.2: ICMP echo request, id 13583, seq 1, length 64",
+     "c6:e8:9f:7d:69:da > 00:50:b6:29:10:7e, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode From CPU, target dev 0, port 0, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 106: 192.168.20.2 > 192.168.20.1: ICMP echo reply, id 13583, seq 1, length 64",
+     "00:50:b6:29:10:7e > c6:e8:9f:7d:69:da, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode Forward, dev 0, port 0, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 106: 192.168.20.1 > 192.168.20.2: ICMP echo request, id 13583, seq 2, length 64",
+     "c6:e8:9f:7d:69:da > 00:50:b6:29:10:7e, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode From CPU, target dev 0, port 0, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 106: 192.168.20.2 > 192.168.20.1: ICMP echo reply, id 13583, seq 2, length 64",
+     "00:50:b6:29:10:7e > c6:e8:9f:7d:69:da, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode Forward, dev 0, port 0, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 106: 192.168.20.1 > 192.168.20.2: ICMP echo request, id 13583, seq 3, length 64",
+     "c6:e8:9f:7d:69:da > 00:50:b6:29:10:7e, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode From CPU, target dev 0, port 0, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 106: 192.168.20.2 > 192.168.20.1: ICMP echo reply, id 13583, seq 3, length 64",
+     "c6:e8:9f:7d:69:da > 00:50:b6:29:10:7e, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode From CPU, target dev 0, port 0, untagged, VID 0, FPri 0, ethertype ARP (0x0806), length 50: Request who-has 192.168.20.1 tell 192.168.20.2, length 28",
+     "00:50:b6:29:10:7e > c6:e8:9f:7d:69:da, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode Forward, dev 0, port 0, untagged, VID 0, FPri 0, ethertype ARP (0x0806), length 68: Reply 192.168.20.1 is-at 00:50:b6:29:10:7e, length 46",
+     "00:50:b6:29:10:7e > c6:e8:9f:7d:69:da, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode Forward, dev 0, port 0, untagged, VID 0, FPri 0, ethertype ARP (0x0806), length 68: Request who-has 192.168.20.2 tell 192.168.20.1, length 46",
+     "c6:e8:9f:7d:69:da > 00:50:b6:29:10:7e, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode From CPU, target dev 0, port 0, untagged, VID 0, FPri 0, ethertype ARP (0x0806), length 50: Reply 192.168.20.2 is-at c6:e8:9f:7d:69:da, length 28"
+    ]
+   }
+  ]
+ },
+ {
+  "capture": "edsa-high-vid",
+  "hex": "d4c3b2a1020004000000000000000000000004001d01000007020000eb8c0d006a0000006a000000d618e269ee0102f0bbed000fdada0000c010053908004500005418874000400181fac6120a01c6120a0208004dfe00780001e087ed60000000000fcd0d0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363707020000448d0d006a0000006a00000002f0bbed000fd618e269ee01dada000040100000080045000054af51000040012b30c6120a02c6120a01000055fe00780001e087ed60000000000fcd0d0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536370702000011a30d006a0000006a000000d618e269ee0102f0bbed000fdada0000c010a539080045a000541888400040018159c6120a01c6120a02080015e700790001e087ed600000000047e30d0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536370702000029a30d006a0000006a00000002f0bbed000fd618e269ee01dada000040100000080045a00054af52000040012a8fc6120a02c6120a0100001de700790001e087ed600000000047e30d0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+  "runs": [
+   {
+    "flags": "",
+    "texts": [
+     "EDSA 0xdada, Forward port 0.2, VLAN 1337u, IP 198.18.10.1 > 198.18.10.2: ICMP echo request, id 120, seq 1, length 64",
+     "EDSA 0xdada, CPU > port 0.2, VLAN 0u, IP 198.18.10.2 > 198.18.10.1: ICMP echo reply, id 120, seq 1, length 64",
+     "EDSA 0xdada, Forward port 0.2, VLAN 1337u, IP 198.18.10.1 > 198.18.10.2: ICMP echo request, id 121, seq 1, length 64",
+     "EDSA 0xdada, CPU > port 0.2, VLAN 0u, IP 198.18.10.2 > 198.18.10.1: ICMP echo reply, id 121, seq 1, length 64"
+    ]
+   },
+   {
+    "flags": "-e",
+    "texts": [
+     "02:f0:bb:ed:00:0f > d6:18:e2:69:ee:01, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode Forward, dev 0, port 2, untagged, VID 1337, FPri 0, ethertype IPv4 (0x0800), length 106: 198.18.10.1 > 198.18.10.2: ICMP echo request, id 120, seq 1, length 64",
+     "d6:18:e2:69:ee:01 > 02:f0:bb:ed:00:0f, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode From CPU, target dev 0, port 2, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 106: 198.18.10.2 > 198.18.10.1: ICMP echo reply, id 120, seq 1, length 64",
+     "02:f0:bb:ed:00:0f > d6:18:e2:69:ee:01, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode Forward, dev 0, port 2, untagged, VID 1337, FPri 5, ethertype IPv4 (0x0800), length 106: 198.18.10.1 > 198.18.10.2: ICMP echo request, id 121, seq 1, length 64",
+     "d6:18:e2:69:ee:01 > 02:f0:bb:ed:00:0f, Marvell EDSA ethertype 0xdada (Unknown), rsvd 0 0, mode From CPU, target dev 0, port 2, untagged, VID 0, FPri 0, ethertype IPv4 (0x0800), length 106: 198.18.10.2 > 198.18.10.1: ICMP echo reply, id 121, seq 1, length 64"
+    ]
+   }
+  ]
+ }
+]
