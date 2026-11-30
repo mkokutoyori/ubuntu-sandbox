@@ -99,7 +99,7 @@ import { PipelineCache } from './pipeline/PipelineCache';
 import { makePacketContext, type PacketContext } from './pipeline/PacketContext';
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
-import { createCoreStages, type FirewallServices } from './pipeline/stages/coreStages';
+import { createCoreStages, type FirewallServices, firstBlocking } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
   UnknownSimulationInterfaceError,
@@ -3647,6 +3647,18 @@ export class Firewall extends Equipment {
     });
   }
 
+  private scanDecrypted(
+    rule: SecurityRule, direction: 'request' | 'response', payload: string, context: PacketContext,
+  ): UtmVerdict | undefined {
+    const profiles = this.getUtmProfiles();
+    const flow = Object.freeze({ protocol: 'http' as const, sourcePort: 0, destinationPort: 80, payload });
+    const verdict = firstBlocking(flow, rule, profiles, undefined, 'tcp', direction === 'request');
+    if (verdict === undefined) return undefined;
+    context.utmVerdict = verdict;
+    this.services.onUtmVerdict?.(verdict, context);
+    return verdict;
+  }
+
   private interceptForDeepInspection(
     portName: string, packet: IPv4Packet, context: PacketContext,
   ): boolean {
@@ -3664,6 +3676,7 @@ export class Firewall extends Equipment {
       serverCertMode: profile.serverCertMode ?? 're-sign',
       untrustedCert: profile.untrustedCert ?? 'allow',
       clientCertificate: profile.clientCertificate ?? 'bypass',
+      ...(rule?.utmEnabled === true ? { inspect: (direction: 'request' | 'response', payload: string) => this.scanDecrypted(rule, direction, payload, context) } : {}),
       minSslVersion: rule?.inspectionMode === 'proxy' ? profile.minSslVersion : undefined,
       exemptions: (profile.exemptions ?? []).map(entry => ({
         type: entry.type,
