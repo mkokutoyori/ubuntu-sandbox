@@ -793,6 +793,8 @@ export interface FortiWebFilterPatch {
   readonly logAllUrl: boolean;
   readonly featureSet: string;
   readonly safeSearch: readonly string[];
+  readonly youtubeRestrict: string;
+  readonly vimeoRestrict: string;
   readonly comment?: string;
 }
 

@@ -125,6 +125,12 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
           }],
           defaultValue: [],
         },
+        choice('youtube-restrict', 'YouTube EDU filter level.', [
+          { keyword: 'none', description: 'Full access for YouTube.' },
+          { keyword: 'strict', description: 'Strict access for YouTube.' },
+          { keyword: 'moderate', description: 'Moderate access for YouTube.' },
+        ], 'none'),
+        word('vimeo-restrict', 'Set Vimeo-restrict ("7" = don\'t show mature content, "134" = don\'t show unrated and mature content). A value of cookie "content_rating".'),
       ],
       onCommit() {},
     },
@@ -149,6 +155,8 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       logAllUrl: object.effective('log-all-url')[0] === 'enable',
       featureSet: object.effective('feature-set')[0] ?? 'flow',
       safeSearch: object.childSetting('web', 'safe-search'),
+      youtubeRestrict: object.childSetting('web', 'youtube-restrict')[0] ?? 'none',
+      vimeoRestrict: object.childSetting('web', 'vimeo-restrict')[0] ?? '',
       comment: object.effective('comment')[0] || undefined,
     });
   },

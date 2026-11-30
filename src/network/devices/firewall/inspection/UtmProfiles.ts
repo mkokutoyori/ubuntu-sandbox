@@ -41,6 +41,8 @@ export interface WebFilterProfile {
   readonly logAllUrl: boolean;
   readonly featureSet?: string;
   readonly safeSearch?: readonly ('url' | 'header')[];
+  readonly youtubeRestrict?: 'none' | 'strict' | 'moderate';
+  readonly vimeoRestrict?: string;
   readonly comment?: string;
 }
 

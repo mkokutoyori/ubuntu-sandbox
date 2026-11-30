@@ -590,6 +590,8 @@ export function buildCommitDevice(
           logAllUrl: profile.logAllUrl,
           featureSet: profile.featureSet,
           safeSearch: profile.safeSearch.filter((option): option is 'url' | 'header' => option === 'url' || option === 'header'),
+          youtubeRestrict: profile.youtubeRestrict === 'strict' || profile.youtubeRestrict === 'moderate' ? profile.youtubeRestrict : 'none',
+          vimeoRestrict: profile.vimeoRestrict,
           comment: profile.comment,
         });
       },
