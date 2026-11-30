@@ -548,7 +548,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { linuxPc, srvNginx } = await creerLaboTls();
       await taper(srvNginx as unknown as Cli, ['systemctl start postfix']);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:587 -starttls smtp </dev/null 2>&1');
-      expect(res).toMatch(/STARTTLS\s*220|Protocol\s*:\s*TLS/i);
+      expect(res).toMatch(/New, TLSv1\.3, Cipher is/);
     });
 
     it('446. HTTPS IIS Windows Server (Port 443) interrogé avec succès par le client Linux curl', async () => {
