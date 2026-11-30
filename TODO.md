@@ -4864,3 +4864,16 @@ Le commutateur porte maintenant le MEME `SnmpAgent` que les routeurs (`Switch.ge
 ### [net-snmp] ce que `snmpget` et `snmpgetnext` ne couvrent pas, et les outils absents
 **Mesure** (source net-snmp v5.9.1, `apps/snmpget.c`, `apps/snmpgetnext.c`, `apps/snmptrap.c`, `apps/snmpset.c`, `apps/snmpbulkget.c`) : `snmpget` et `snmpgetnext` existent (une requete portant tous les OID, `snmp_fix_pdu` retire l'OID fautif et rejoue sauf `-Cf`, `Timeout: No Response from <agent>.`, `Missing object name` + usage, exit 2 sur un paquet d'erreur), et partagent l'analyseur d'arguments, le formateur de sortie et la session de `snmpwalk` (`NetSnmpClient.ts`).
 **Restent** : (1) `snmpdelta` existe comme plan de flux du terminal (`planSnmpdelta`, moteur `SnmpdeltaRun`) : la commande du registre refuse de tourner hors terminal (boucle infinie) ; `-Cl`, `-CF`, `-CP`, `-CT`, `-CS` et `-CL` sont refuses en nommant l'option ; le temps de reference de l'attente initiale est l'horloge de la machine ; `snmptable` existe mais, les machines ne portant aucun fichier MIB (comme un Ubuntu sans `snmp-mibs-downloader`), `get_field_names` ne trouve aucun nom de colonne symbolique et l'outil repond `Was that a table?` sans jamais lire la table : il lui faut une base de MIB chargee (noms, index et colonnes des tables) ; `snmpstatus` existe ; `snmpset`, `snmpbulkget` et `snmpbulkwalk` existent ; (2) `snmptrap` et `snmpinform` existent (portage de `apps/snmptrap.c` et de `snmp_add_var`, net-snmp 5.9.1) mais n'envoient ni Opaque (`U`, `I`, `F`, `D`) ni SNMPv3 ; le type `3` (UInteger32) est emis comme un Gauge32 ; (3) `snmptrapd` existe (voir l'entree suivante) ; (4) `snmpd` existe (entree `[snmpd]`) ; (5) SNMPv3 est refuse (`-v 3`, pas de USM) pour tous les outils du client ; (6) `nping` existe (entree `[nping]`).
+
+## FortiGate battery 11 (hybrid cloud, EVPN, K8s) — 20 red cases measured
+
+30 of 50 pass after the nginx fixtures (517, 522, 525, 528, 530). The rest need engines that do not exist:
+
+- 501, 504: QinQ on the Catalyst and a 9001-byte MTU circuit through the switch.
+- 509-513, 515: BGP L2VPN EVPN address family (route types 2, 3, 5, symmetric IRB, ARP suppression) — no EVPN control plane.
+- 520, 524: Istio mTLS between pods and a client-certificate gate on a K8s API server port 6443.
+- 526, 527, 548, 550: no JWT validation service (`api-gateway` unit) behind the gateway; 548 and 550 chain it with an Oracle transaction.
+- 533, 534, 539, 540: Prometheus, OTLP gRPC (HTTP/2), Alertmanager and Grafana are not simulated services.
+- 541, 542: BGP RTBH on the FortiGate and dynamic VLAN quarantine.
+
+Fixed along the way: nginx `if ($var = "")` was refused as `invalid condition` because the empty operand was dropped.

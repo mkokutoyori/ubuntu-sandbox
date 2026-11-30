@@ -37,6 +37,12 @@ interface LaboCloudHybride {
   srvOtel: LinuxServer;
 }
 
+async function nginxAvecConf(srv: LinuxServer, conf: string): Promise<void> {
+  await srv.executeCommand(`cat > /etc/nginx/conf.d/lab.conf <<'EOF'\n${conf}\nEOF`);
+  const out = await srv.executeCommand('systemctl restart nginx; nginx -t');
+  if (/emerg|failed/i.test(out)) throw new Error(out);
+}
+
 async function creerLaboCloudHybride(): Promise<LaboCloudHybride> {
   const pc = new LinuxPC('linux-pc', 'PC-Dev', 50, 0);
   const winPc = new WindowsPC('windows-pc', 'WIN-USER');
@@ -71,7 +77,7 @@ async function creerLaboCloudHybride(): Promise<LaboCloudHybride> {
   await taper(fw, [
     'config system interface',
     'edit port1', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping ssh', 'next',
-    'edit wan1',  'set mode static', 'set ip 172.16.200.1 255.255.255.0', 'set allowaccess ping', 'next',
+    'edit wan1',  'set mode static', 'set ip 10.100.0.1 255.255.255.0', 'set allowaccess ping', 'next',
     'end',
     'config firewall policy',
     'edit 1', 'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"', 'set action accept', 'set service "ALL"', 'next',
@@ -251,7 +257,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
   describe('Mise en Réseau Kubernetes, CNI & Service Mesh (Istio / Envoy)', () => {
     it('517. Requête HTTP Ingress traversant le pare-feu et routée vers le Pod applicatif Nginx', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
-      await taper(srvK8s as unknown as Cli, ['systemctl start nginx-ingress']);
+      await nginxAvecConf(srvK8s, 'server {\n  listen 80;\n  server_name app.k8s.corp.local;\n  location / { return 200 "Kubernetes Ingress"; }\n}');
       const res = await pc.executeCommand('curl -s -H "Host: app.k8s.corp.local" http://10.100.0.10/');
       expect(res).toMatch(/Welcome to nginx|Kubernetes Ingress/i);
     });
@@ -284,7 +290,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
 
     it('522. Service Kubernetes NodePort (port 30080) joignable à travers la politique pare-feu', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
-      await taper(srvK8s as unknown as Cli, ['systemctl start nginx-ingress']);
+      await nginxAvecConf(srvK8s, 'server {\n  listen 30080;\n  location / { return 200 "nodeport"; }\n}');
       const res = await pc.executeCommand('nc -zv -w 2 10.100.0.10 30080');
       expect(res).toMatch(/succeeded|open|Connected/i);
     });
@@ -309,8 +315,8 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
   describe('API Gateway, Sécurité OAuth2/OIDC & Validation JWT en Coupure', () => {
     it('525. API Gateway : Rejet immédiat HTTP 401 Unauthorized en l\'absence de jeton Bearer', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
-      await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
-      const res = await pc.executeCommand('curl -s -o /dev/null -w "%{http_code}" http://10.100.0.10/api/v1/orders');
+      await nginxAvecConf(srvK8s, 'server {\n  listen 80;\n  server_name api.k8s.corp.local;\n  location /api/v1/ {\n    if ($http_authorization = "") { return 401; }\n    return 200 "orders";\n  }\n}');
+      const res = await pc.executeCommand('curl -s -H "Host: api.k8s.corp.local" -o /dev/null -w "%{http_code}" http://10.100.0.10/api/v1/orders');
       expect(res.trim()).toBe('401');
     });
 
@@ -331,9 +337,11 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
     });
 
     it('528. Récupération des clés publiques JWKS (/.well-known/jwks.json) à travers le réseau par la passerelle', async () => {
-      const { srvK8s } = await creerLaboCloudHybride();
-      await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
-      const jwks = await srvK8s.executeCommand('curl -s http://10.100.0.10/.well-known/jwks.json');
+      const { pc, srvK8s } = await creerLaboCloudHybride();
+      await srvK8s.executeCommand('mkdir -p /var/www/jwks/.well-known');
+      await srvK8s.executeCommand(`echo '{"keys":[{"kty":"RSA","kid":"k1","alg":"RS256"}]}' > /var/www/jwks/.well-known/jwks.json`);
+      await nginxAvecConf(srvK8s, 'server {\n  listen 80;\n  server_name api.k8s.corp.local;\n  root /var/www/jwks;\n}');
+      const jwks = await pc.executeCommand('curl -s -H "Host: api.k8s.corp.local" http://10.100.0.10/.well-known/jwks.json');
       expect(jwks).toMatch(/keys|kty|kid/i);
     });
 
@@ -347,10 +355,14 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
 
     it('530. Rate Limiting par API Key : retour d\'un code HTTP 429 Too Many Requests et entête Retry-After', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
-      await taper(srvK8s as unknown as Cli, ['systemctl start api-gateway']);
-      await pc.executeCommand('1..5 | ForEach-Object { curl -s http://10.100.0.10/api/v1/heavy }');
-      const res = await pc.executeCommand('curl -s -i http://10.100.0.10/api/v1/heavy');
-      expect(res).toMatch(/429 Too Many Requests|Retry-After/i);
+      await nginxAvecConf(srvK8s, 'limit_req_zone $http_x_api_key zone=apikeys:1m rate=1r/m;\nserver {\n  listen 80;\n  server_name api.k8s.corp.local;\n  location /api/v1/heavy {\n    limit_req zone=apikeys;\n    limit_req_status 429;\n    add_header Retry-After 60 always;\n  }\n  root /var/www/jwks;\n}');
+      await srvK8s.executeCommand('mkdir -p /var/www/jwks/api/v1 && echo heavy > /var/www/jwks/api/v1/heavy');
+      const appel = 'curl -s -i -H "Host: api.k8s.corp.local" -H "X-Api-Key: K1" http://10.100.0.10/api/v1/heavy';
+      await pc.executeCommand(appel);
+      await pc.executeCommand(appel);
+      const res = await pc.executeCommand(appel);
+      expect(res).toMatch(/429/);
+      expect(res).toMatch(/Retry-After: 60/i);
     });
 
     it('531. Blocage CORS (Cross-Origin Resource Sharing) : Rejet d\'une requête avec Origin non autorisée', async () => {
