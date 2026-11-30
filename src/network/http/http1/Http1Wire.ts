@@ -181,7 +181,7 @@ function resolveBody(headers: OrderedMultimap<string>, rest: string, suppressBod
     return { body: rest.slice(0, length) };
   }
 
-  if (rest.length > 0) return { ok: false, status: 400, reason: 'Unexpected body with no Content-Length/Transfer-Encoding' };
+  if (rest.length > 0 && !/^[\r\n]*$/.test(rest)) return { ok: false, status: 400, reason: 'Unexpected body with no Content-Length/Transfer-Encoding' };
   return { body: '' };
 }
 
