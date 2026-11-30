@@ -70,6 +70,7 @@ import { sunrpcCallText } from './TcpdumpSunrpc';
 import { RSVP_PROTOCOL, rsvpText } from './TcpdumpRsvp';
 import { carpText } from './TcpdumpCarp';
 import { EGP_PROTOCOL, egpText } from './TcpdumpEgp';
+import { SCTP_PROTOCOL, sctpText } from './TcpdumpSctp';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
 import { LENGTH_AFTER_TYPE, icmp6Text } from './TcpdumpIcmp6';
@@ -395,6 +396,21 @@ function nfsContext(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRend
     verbose: opt.verbose, quiet: opt.quiet, undecodedHandles: opt.undecodedNfs,
     ipVersion: frame.l3 === 'ipv6' ? 6 : 4, source: frame.srcIp ?? '', destination: frame.dstIp ?? '', xids: state.nfsXids,
   };
+}
+
+function sctpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string | null {
+  if (frame.ipProtocol !== SCTP_PROTOCOL || (frame.ipFragmentOffset ?? 0) !== 0 || frame.fragment6 !== undefined) return null;
+  const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
+  const start = frame.rawLinkOffset + headerLength;
+  const length = (frame.ipTotalLength ?? 0) - headerLength;
+  return sctpText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, {
+    source: frame.srcIp ?? '', destination: frame.dstIp ?? '', host: (address) => state.host(address),
+    suppressDefaultPrint: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii',
+  });
+}
+
+function selfAddressedLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string | null {
+  return sctpLine(frame, opt, state) ?? rpcForcedLine(frame, opt, state);
 }
 
 function rpcForcedLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string | null {
@@ -964,7 +980,7 @@ function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderSt
   const options = ipOptionsOf(frame, state);
   const cut = ipHeaderCut(frame, options, opt.verbose);
   const detail = suppressed ? '' : cut ?? trunc ?? l4Detail(frame, opt, state);
-  const rpc = suppressed || cut || trunc ? null : rpcForcedLine(frame, opt, state);
+  const rpc = suppressed || cut || trunc ? null : selfAddressedLine(frame, opt, state);
   const body = rpc ?? `${src} > ${dst}: ${detail}`;
   if (opt.verbose > 0) {
     const offset = (frame.ipFragmentOffset ?? 0) * 8;
@@ -1060,7 +1076,7 @@ function ip6Line(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
   const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? dccp?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? dccp?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const header = opt.verbose > 0 ? `${ip6VerboseHeader(frame)} ` : '';
-  const rpc = trunc ? null : rpcForcedLine(frame, opt, state);
+  const rpc = trunc ? null : selfAddressedLine(frame, opt, state);
   return `${opt.linkLevel ? '' : 'IP6 '}${header}${rpc ?? `${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`}`;
 }
 
