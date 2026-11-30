@@ -105,11 +105,18 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER COPY OF DATAFILE (\d+)(?:\s+WITH TAG\s+'([^']+)')?$/i, command: new BlockRecoverCommand('COPY_OF_DATAFILE') },
       // Stored scripts
       { pattern: /^CREATE SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i,  command: new CreateScriptCommand() },
+      { pattern: /^CREATE GLOBAL SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i,  command: new CreateScriptCommand('global') },
       { pattern: /^REPLACE SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand() },
+      { pattern: /^REPLACE GLOBAL SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand('global') },
       { pattern: /^DELETE SCRIPT (\S+)$/i,                                       command: new DeleteScriptCommand() },
+      { pattern: /^DELETE GLOBAL SCRIPT (\S+)$/i,                                command: new DeleteScriptCommand('global') },
       { pattern: /^PRINT SCRIPT (\S+)$/i,                                        command: new PrintScriptCommand() },
+      { pattern: /^PRINT GLOBAL SCRIPT (\S+)$/i,                                 command: new PrintScriptCommand('global') },
       { pattern: /^EXECUTE SCRIPT (\S+|'[^']+')$/i,                              command: new ExecuteScriptCommand() },
+      { pattern: /^EXECUTE GLOBAL SCRIPT (\S+|'[^']+')$/i,                       command: new ExecuteScriptCommand('global') },
       { pattern: /^LIST SCRIPT NAMES$/i,                                         command: new ListScriptNamesCommand() },
+      { pattern: /^LIST GLOBAL SCRIPT NAMES$/i,                                  command: new ListScriptNamesCommand('global') },
+      { pattern: /^LIST ALL SCRIPT NAMES$/i,                                     command: new ListScriptNamesCommand('all') },
       // VALIDATE / CONTROLFILE / INCREMENTAL — match before plain "BACKUP DATABASE"
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE$/i,      command: new ValidateCommand('DATABASE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL TABLESPACE (\S+)$/i, command: new ValidateCommand('TABLESPACE', true, 'BACKUP') },

@@ -83,7 +83,7 @@ export class RmanSession implements IRmanSession {
   /** Lines accumulated inside an active RUN { ... } block. */
   private readonly _block:      string[] = [];
   private _inBlock = false;
-  private _scriptCapture: { verb: 'CREATE' | 'REPLACE'; name: string; comment: string; lines: string[] } | null = null;
+  private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; lines: string[] } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
   /** Rename map populated by SET NEWNAME FOR DATAFILE inside a RUN block. */
@@ -174,10 +174,10 @@ export class RmanSession implements IRmanSession {
     if (!trimmed) return ok([]);
 
     if (this._scriptCapture !== null) return this._captureScriptLine(trimmed);
-    const scriptOpening = /^(CREATE|REPLACE)\s+SCRIPT\s+(\S+?)\s*(?:COMMENT\s+('[^']*')\s*)?\{$/i.exec(trimmed);
+    const scriptOpening = /^(CREATE|REPLACE)\s+(?:(GLOBAL)\s+)?SCRIPT\s+(\S+?)\s*(?:COMMENT\s+('[^']*')\s*)?\{$/i.exec(trimmed);
     if (scriptOpening !== null) {
       this._scriptCapture = {
-        verb: scriptOpening[1].toUpperCase() as 'CREATE' | 'REPLACE', name: scriptOpening[2], comment: scriptOpening[3] ?? '', lines: [],
+        verb: `${scriptOpening[1]}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}`.toUpperCase() as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '', lines: [],
       };
       return ok([]);
     }
