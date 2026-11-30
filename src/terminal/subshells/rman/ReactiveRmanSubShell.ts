@@ -216,12 +216,17 @@ export class ReactiveRmanSubShell implements ISubShell {
         for (const line of e.message.split('\n')) this._push(line);
         break;
       case 'BACKUP_PIECE_CREATED':
+        this._lastPieceWasCopy = e.copy !== undefined;
+        if (e.copy !== undefined) {
+          this._push(`output file name=${e.piece.path} tag=${e.piece.tag.label} RECID=${e.copy.recid} STAMP=${e.copy.stamp}`);
+          break;
+        }
         this._push(`channel ${e.channelId}: starting piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push(`channel ${e.channelId}: finished piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label} comment=NONE`);
         break;
       case 'BACKUP_SET_COMPLETE':
-        this._push(`channel ORA_DISK_1: backup set complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        this._push(`channel ORA_DISK_1: ${this._lastPieceWasCopy ? 'datafile copy' : 'backup set'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'RESTORE_DATAFILE_STARTED':
         this._push(`channel ${e.channelId}: restoring datafile ${String(e.fileNo).padStart(5, '0')} to ${e.to}`);
@@ -336,6 +341,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
   }
   private _repositoryNoticePrinted = false;
+  private _lastPieceWasCopy = false;
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private _push(line: string): void { this._outputBuffer.push(line); }
 
