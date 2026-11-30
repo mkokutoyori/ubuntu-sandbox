@@ -7,6 +7,7 @@ import {
   bsdEtherTypeOf, bsdFamilyHeaderBytes, bsdFamilyOf, bsdOriginalLength, isBsdLink, type BsdLinkType,
 } from './TcpdumpBsdLink';
 import { nflogEtherType, nflogParse } from './TcpdumpNflog';
+import { CHDLC_HEADER_BYTES, chdlcEtherType, chdlcParse } from './TcpdumpChdlc';
 import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
 import {
   SLL2_HEADER_LENGTH, SLL_HEADER_LENGTH, cookedInterfacesOf, cookedLength, cookedRecordBytes, type CookedInterfaces,
@@ -232,6 +233,28 @@ function switchTagFrame(record: PcapRecord, kind: SwitchTagKind, instant: Instan
   return frame;
 }
 
+function chdlcFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = chdlcParse(record.data, record.originalLength);
+  if (meta.cut) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.linkType = 'C_HDLC';
+    cut.chdlc = meta;
+    cut.linkBytes = [];
+    cut.rawLinkOffset = 0;
+    return cut;
+  }
+  const network = record.data.subarray(CHDLC_HEADER_BYTES);
+  const etherType = chdlcEtherType(meta.protocol);
+  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, (etherType ?? NO_ETHERTYPE) >> 8, (etherType ?? NO_ETHERTYPE) & 0xff, ...network]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - CHDLC_HEADER_BYTES + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
+  if (frame === null) return null;
+  frame.linkType = 'C_HDLC';
+  frame.chdlc = meta;
+  frame.linkBytes = Array.from(record.data.subarray(0, CHDLC_HEADER_BYTES));
+  return frame;
+}
+
 function invalidHeaderText(record: PcapRecord): string | null {
   const reasons: string[] = [];
   if (record.capturedLength === 0) reasons.push('caplen==0');
@@ -253,6 +276,7 @@ function frameOf(
   if (linkType === 'LINUX_SLL') return stamped(cookedFrame(record, 1, instant, context), instant);
   if (linkType === 'LINUX_SLL2') return stamped(cookedFrame(record, 2, instant, context), instant);
   if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
+  if (linkType === 'C_HDLC') return stamped(chdlcFrame(record, instant), instant);
   if (linkType === 'DSA_TAG_DSA') return stamped(switchTagFrame(record, 'dsa', instant), instant);
   if (linkType === 'DSA_TAG_EDSA') return stamped(switchTagFrame(record, 'edsa', instant), instant);
   if (linkType !== null && isBsdLink(linkType)) return stamped(loopbackFrame(record, linkType, instant), instant);
