@@ -45,6 +45,7 @@ export interface PackageServices {
   readonly audit?: import('../security/audit/management/AuditManagement').AuditManagement;
   readonly fga?: import('../security/audit/fga/FgaManager').FgaManager;
   readonly catalog?: import('../OracleCatalog').OracleCatalog;
+  readonly networkAcls?: import('../security/NetworkAclManager').NetworkAclManager;
   readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
   readonly evaluateTimestamp?: (expression: string) => Date | null;
 }
@@ -66,6 +67,7 @@ export interface PackageCallContext {
 export interface IPackageRoutine {
   readonly fullName: string;          // e.g. "DBMS_SESSION.SET_IDENTIFIER"
   readonly parameters?: readonly string[];
+  readonly returnType?: 'NUMBER' | 'VARCHAR2';
   invoke(args: string[], ctx: PackageCallContext): string | null;
 }
 

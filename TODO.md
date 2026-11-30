@@ -4952,3 +4952,7 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 
 ## FortiGate two-factor
 - Evaluated for the firewall-authentication and agentless SSL-VPN portals (`token_code` form field): `fortitoken` (RFC 6238 TOTP, ±1 step) and `email` (code mailed through `config system email-server`, SMTP port 25, single use, 60 s). `sms` and `fortitoken-cloud` have no channel and refuse the login; the IPsec XAuth path refuses a two-factor user because it cannot ask for the code (a real unit appends the token to the password). Not modelled: `email-server` `port`/`security`/`authenticate`, `user fortitoken` activation, administrator accounts (`config system admin` two-factor), `two-factor-authentication`/`two-factor-notification`. Seen on: probe-fortigate-two-factor-gates-local-users.
+
+## Oracle network ACLs have no consumer
+
+`DBMS_NETWORK_ACL_ADMIN` and the four ACL views are aligned on an Oracle 23ai reference and `NetworkAclManager.isAllowed` evaluates host, port range, role/PUBLIC principals, deny-wins and validity dates, but no PL/SQL network package (`UTL_HTTP`, `UTL_TCP`, `UTL_SMTP`, `UTL_INADDR`) exists in the simulator, so no ORA-24247 can be raised at use. `V$VPD_POLICY` is declared with the real columns and holds no rows because applied predicates are not kept per cursor. Closing the first needs those packages on the machine's resolver and TCP stack (rules 1, 1b, 4).

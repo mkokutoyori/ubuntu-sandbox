@@ -253,6 +253,7 @@ export class OracleDatabase implements SqlCommandHost {
       fga: new FgaManager(this.catalog, this.storage),
       catalog: this.catalog,
       redaction: this.instance.redaction,
+      networkAcls: this.instance.networkAcls,
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
     };
   }
@@ -1618,6 +1619,14 @@ export class OracleDatabase implements SqlCommandHost {
       }
     }
 
+    const builtin = parts.length >= 2 ? builtinPackageRegistry.resolve(parts.slice(-2).join('.')) : undefined;
+    const session = oraExecutor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
+    if (builtin && builtin.returnType && session) {
+      const text = builtin.invoke(args.map(a => (a === null ? '' : String(a))), { session, rawCall: qualifiedName, services: this.packageServices() });
+      if (text === null) return { handled: true, value: null };
+      return { handled: true, value: builtin.returnType === 'NUMBER' ? Number(text) : text };
+    }
+
     const unit = this.resolveStoredUnit(schema, qualifiedName);
     if (!unit || unit.type !== 'FUNCTION') return { handled: false, value: null };
 
@@ -1677,6 +1686,7 @@ export class OracleDatabase implements SqlCommandHost {
       || upper.startsWith('DBMS_FGA.')
       || upper.startsWith('DBMS_RLS.')
       || upper.startsWith('DBMS_REDACT.')
+      || upper.startsWith('DBMS_NETWORK_ACL_ADMIN.')
     ) {
       this.invokeBuiltinPackage(executor, call, noVars, output);
       return true;

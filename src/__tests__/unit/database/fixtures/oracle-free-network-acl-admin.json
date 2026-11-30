@@ -1,0 +1,588 @@
+{
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zzv IDENTIFIED BY \"Zzv_pass_123\""
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.CREATE_ACL(acl=>'za1.xml', description=>'d', principal=>'ZZV', is_grant=>TRUE, privilege=>'bogus'); END;"
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.CREATE_ACL(acl=>'za1.xml', description=>'d', principal=>'NOPE', is_grant=>TRUE, privilege=>'connect'); END;"
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.CREATE_ACL(acl=>'za1.xml', description=>'d', principal=>'ZZV', is_grant=>TRUE, privilege=>'CONNECT'); END;"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.CREATE_ACL(acl=>'za2.xml', description=>'d', principal=>'PUBLIC', is_grant=>FALSE, privilege=>'resolve'); END;"
+  },
+  {
+   "id": 6,
+   "kind": "query",
+   "sql": "SELECT acl, principal, privilege, is_grant FROM dba_network_acl_privileges WHERE acl LIKE '%za%' ORDER BY 1,2,3"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ASSIGN_ACL(acl=>'za1.xml', host=>'h1.org'); END;"
+  },
+  {
+   "id": 8,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ASSIGN_ACL(acl=>'za1.xml', host=>'h1.org'); END;"
+  },
+  {
+   "id": 9,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ASSIGN_ACL(acl=>'za1.xml', host=>'h2.org', lower_port=>90, upper_port=>80); END;"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ASSIGN_ACL(acl=>'za1.xml', host=>'h2.org', lower_port=>8080); END;"
+  },
+  {
+   "id": 11,
+   "kind": "query",
+   "sql": "SELECT host, lower_port, upper_port, acl FROM dba_network_acls WHERE host LIKE 'h%.org' ORDER BY 1"
+  },
+  {
+   "id": 12,
+   "kind": "query",
+   "sql": "SELECT host, lower_port, upper_port, acl FROM dba_host_acls WHERE host LIKE 'h%.org' ORDER BY 1"
+  },
+  {
+   "id": 13,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ASSIGN_ACL(acl=>'za2.xml', host=>'h1.org'); END;"
+  },
+  {
+   "id": 14,
+   "kind": "query",
+   "sql": "SELECT host, acl FROM dba_network_acls WHERE host = 'h1.org'"
+  },
+  {
+   "id": 15,
+   "kind": "query",
+   "sql": "SELECT host, ace_order, grant_type, inverted_principal, principal, principal_type, privilege, use_dns_proxy, private_target FROM dba_host_aces WHERE host LIKE 'h%.org' ORDER BY 1,2"
+  },
+  {
+   "id": 16,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ADD_PRIVILEGE(acl=>'za1.xml', principal=>'ZZV', is_grant=>TRUE, privilege=>'resolve'); END;"
+  },
+  {
+   "id": 17,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ADD_PRIVILEGE(acl=>'za1.xml', principal=>'ZZV', is_grant=>FALSE, privilege=>'bogus'); END;"
+  },
+  {
+   "id": 18,
+   "kind": "query",
+   "sql": "SELECT DBMS_NETWORK_ACL_ADMIN.CHECK_PRIVILEGE('za1.xml','ZZV','connect') AS r FROM dual"
+  },
+  {
+   "id": 19,
+   "kind": "query",
+   "sql": "SELECT DBMS_NETWORK_ACL_ADMIN.CHECK_PRIVILEGE('za2.xml','ZZV','connect') AS r FROM dual"
+  },
+  {
+   "id": 20,
+   "kind": "query",
+   "sql": "SELECT DBMS_NETWORK_ACL_ADMIN.CHECK_PRIVILEGE('za2.xml','PUBLIC','resolve') AS r FROM dual"
+  },
+  {
+   "id": 21,
+   "kind": "query",
+   "sql": "SELECT DBMS_NETWORK_ACL_ADMIN.CHECK_PRIVILEGE('nosuch.xml','ZZV','connect') AS r FROM dual"
+  },
+  {
+   "id": 22,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.DELETE_PRIVILEGE(acl=>'za1.xml', principal=>'ZZV', is_grant=>TRUE, privilege=>'resolve'); END;"
+  },
+  {
+   "id": 23,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.DELETE_PRIVILEGE(acl=>'nosuch.xml', principal=>'ZZV'); END;"
+  },
+  {
+   "id": 24,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(host=>'h5.org', ace=>xs$ace_type(privilege_list=>xs$name_list('bogus'), principal_name=>'ZZV', principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 25,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(host=>'h5.org', lower_port=>1, upper_port=>3, ace=>xs$ace_type(privilege_list=>xs$name_list('connect','resolve'), principal_name=>'ZZV', principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 26,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(host=>'h5.org', lower_port=>1, upper_port=>3, ace=>xs$ace_type(privilege_list=>xs$name_list('http'), principal_name=>'ZZV', granted=>FALSE, principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 27,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(host=>'h5.org', lower_port=>1, upper_port=>3, ace=>xs$ace_type(privilege_list=>xs$name_list('smtp'), principal_name=>'PUBLIC', principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 28,
+   "kind": "query",
+   "sql": "SELECT host, lower_port, upper_port, ace_order, grant_type, principal, privilege FROM dba_host_aces WHERE host = 'h5.org' ORDER BY ace_order"
+  },
+  {
+   "id": 29,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM dba_network_acls WHERE host = 'h5.org' AND acl LIKE 'NETWORK_ACL_%'"
+  },
+  {
+   "id": 30,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(host=>'h5.org', ace=>xs$ace_type(privilege_list=>xs$name_list('connect'), principal_name=>'NOPE', principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 31,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(host=>'h5.org', lower_port=>1, upper_port=>3, ace=>xs$ace_type(privilege_list=>xs$name_list('connect'), principal_name=>'NOPE', principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 32,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.REMOVE_HOST_ACE(host=>'h5.org', lower_port=>1, upper_port=>3, ace=>xs$ace_type(privilege_list=>xs$name_list('resolve'), principal_name=>'ZZV', principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 33,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.REMOVE_HOST_ACE(host=>'nohost.org', ace=>xs$ace_type(privilege_list=>xs$name_list('resolve'), principal_name=>'ZZV', principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 34,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.REMOVE_HOST_ACE(host=>'h5.org', lower_port=>1, upper_port=>3, ace=>xs$ace_type(privilege_list=>xs$name_list('http'), principal_name=>'ZZV', granted=>FALSE, principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 35,
+   "kind": "query",
+   "sql": "SELECT principal, privilege FROM dba_host_aces WHERE host = 'h5.org' ORDER BY 1,2"
+  },
+  {
+   "id": 36,
+   "kind": "ddl",
+   "sql": "DROP USER zzv CASCADE"
+  },
+  {
+   "id": 37,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM dba_host_aces WHERE principal = 'ZZV'"
+  },
+  {
+   "id": 38,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.UNASSIGN_ACL(host=>'nohost.org'); END;"
+  },
+  {
+   "id": 39,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.UNASSIGN_ACL(acl=>'nosuch.xml'); END;"
+  },
+  {
+   "id": 40,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.DROP_ACL('za1.xml'); END;"
+  },
+  {
+   "id": 41,
+   "kind": "query",
+   "sql": "SELECT host FROM dba_network_acls WHERE host IN ('h1.org','h2.org') ORDER BY 1"
+  },
+  {
+   "id": 42,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.DROP_ACL('za2.xml'); END;"
+  },
+  {
+   "id": 43,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.UNASSIGN_ACL(host=>'h5.org', lower_port=>1, upper_port=>3); END;"
+  },
+  {
+   "id": 44,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM dba_network_acls"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": "ORA-24245: invalid network privilege",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": "ORA-46238: Database user or role '\"NOPE\"' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": "ORA-24245: invalid network privilege",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/za1.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/za1.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/za1.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "10": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/za1.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "12": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "14": {
+   "error": null,
+   "message": null,
+   "header": [
+    "HOST",
+    "ACL"
+   ],
+   "rows": [
+    [
+     "h1.org",
+     "/sys/acls/za2.xml"
+    ]
+   ]
+  },
+  "15": {
+   "error": null,
+   "message": null,
+   "header": [
+    "HOST",
+    "ACE_ORDER",
+    "GRANT_TYPE",
+    "INVERTED_PRINCIPAL",
+    "PRINCIPAL",
+    "PRINCIPAL_TYPE",
+    "PRIVILEGE",
+    "USE_DNS_PROXY",
+    "PRIVATE_TARGET"
+   ],
+   "rows": [
+    [
+     "h1.org",
+     "1",
+     "DENY",
+     "NO",
+     "PUBLIC",
+     "DATABASE",
+     "RESOLVE",
+     "N/A",
+     "NO"
+    ]
+   ]
+  },
+  "16": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/za1.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "17": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/za1.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "18": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/za1.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "19": {
+   "error": null,
+   "message": null,
+   "header": [
+    "R"
+   ],
+   "rows": []
+  },
+  "20": {
+   "error": null,
+   "message": null,
+   "header": [
+    "R"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "21": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/nosuch.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "22": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/za1.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "23": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/nosuch.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "24": {
+   "error": "ORA-24245: invalid network privilege",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "25": {
+   "error": "ORA-24244: invalid host or port for access control list (ACL) assignment",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "26": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "27": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "28": {
+   "error": null,
+   "message": null,
+   "header": [
+    "HOST",
+    "LOWER_PORT",
+    "UPPER_PORT",
+    "ACE_ORDER",
+    "GRANT_TYPE",
+    "PRINCIPAL",
+    "PRIVILEGE"
+   ],
+   "rows": [
+    [
+     "h5.org",
+     "1",
+     "3",
+     "1",
+     "DENY",
+     "ZZV",
+     "HTTP"
+    ],
+    [
+     "h5.org",
+     "1",
+     "3",
+     "2",
+     "GRANT",
+     "PUBLIC",
+     "SMTP"
+    ]
+   ]
+  },
+  "29": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "1"
+    ]
+   ]
+  },
+  "30": {
+   "error": "ORA-46215: The Real Application Security (RAS or XS) object by the name \"SYS\".\"NETWORK_ACL_617BFD367B162BA7E063020011ACA54B\" does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "31": {
+   "error": "ORA-46238: Database user or role 'NOPE' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "32": {
+   "error": "ORA-01927: A privilege cannot be revoked if you did not grant it.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "33": {
+   "error": "ORA-01927: A privilege cannot be revoked if you did not grant it.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "34": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "35": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PRINCIPAL",
+    "PRIVILEGE"
+   ],
+   "rows": [
+    [
+     "PUBLIC",
+     "SMTP"
+    ]
+   ]
+  },
+  "36": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "37": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "38": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "39": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/nosuch.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "40": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/za1.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "41": {
+   "error": null,
+   "message": null,
+   "header": [
+    "HOST"
+   ],
+   "rows": [
+    [
+     "h1.org"
+    ]
+   ]
+  },
+  "42": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "43": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "44": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "1"
+    ]
+   ]
+  }
+ }
+}
