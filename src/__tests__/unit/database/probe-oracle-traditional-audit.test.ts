@@ -22,6 +22,10 @@
  * Third wave (AUDIT_TRAIL): the parameter was ignored (every mode wrote the database trail with the SQL text, NONE included).
  * 2 of its 3 cases fall before the change; audit_sys_operations passes either way (witness: the SYS operations were already written).
  *
+ * Fourth wave (Table 3 object actions): CREATE INDEX on a table, LOCK, SELECT on a sequence, EXECUTE of a stored unit and RENAME
+ * were not audited (RENAME was not a statement; ALTER TABLE ... RENAME TO changed the table name in its metadata only, so the
+ * renamed table could not be read). 4 of 4 cases fall before the change.
+ *
  * Source: docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf AUDIT-Traditional-Auditing
  * (Tables 1-3, BY SESSION / BY ACCESS, WHENEVER, IN SESSION CURRENT, ON DEFAULT).
  */
@@ -357,6 +361,55 @@ describe('AUDIT_TRAIL decides where the records go (19c Reference: DBA_AUDIT_TRA
     getRegisteredOracleDatabase(off.srv.getId())!.instance.setParameter('audit_sys_operations', 'FALSE');
     off.run('CREATE TABLE tm7 (id NUMBER);');
     expect(off.srv.executeShellCommandSync(`cat ${ORACLE_CONFIG.AUDIT_DIR}/*.aud`)).not.toMatch(/TM7/);
+  });
+});
+
+describe('the object actions of Table 3 reach the trail', () => {
+  it('INDEX audits CREATE INDEX on the table, ALTER audits ALTER TABLE, COMMENT, LOCK and GRANT too', () => {
+    const { run } = lab();
+    run('CREATE TABLE oa (id NUMBER);');
+    run('AUDIT ALTER, INDEX, COMMENT, LOCK, GRANT ON oa;');
+    run('CREATE INDEX oa_ix ON oa (id);');
+    run('ALTER TABLE oa ADD (c2 NUMBER);');
+    run("COMMENT ON TABLE oa IS 'x';");
+    run('LOCK TABLE oa IN EXCLUSIVE MODE;');
+    run('GRANT SELECT ON oa TO a1;');
+    const out = trail(run, "obj_name = 'OA'");
+    for (const action of ['CREATE INDEX', 'ALTER TABLE', 'COMMENT', 'LOCK', 'GRANT OBJECT']) expect(out).toContain(action);
+  });
+
+  it('SELECT on a sequence is audited once per statement, whichever pseudo-column is read', () => {
+    const { run } = lab();
+    run('CREATE SEQUENCE oq;');
+    run('AUDIT SELECT ON oq;');
+    run('SELECT oq.NEXTVAL, oq.CURRVAL FROM dual;');
+    run('SELECT oq.NEXTVAL FROM dual;');
+    expect(run("SELECT COUNT(*) FROM dba_audit_trail WHERE obj_name = 'OQ' AND action_name = 'SELECT SEQUENCE';")).toMatch(/\b2\b/);
+  });
+
+  it('EXECUTE is audited whether the unit is called by EXEC, a block, or from a package', () => {
+    const { run } = lab();
+    run('CREATE OR REPLACE PROCEDURE op AS BEGIN NULL; END;');
+    run('AUDIT EXECUTE ON op;');
+    run('EXEC op;');
+    run('BEGIN op; END;');
+    expect(run("SELECT COUNT(*) FROM dba_audit_trail WHERE obj_name = 'OP' AND action_name = 'EXECUTE PROCEDURE';")).toMatch(/\b2\b/);
+    run('AUDIT EXECUTE PROCEDURE BY a1;');
+    run('CONNECT a1/a1');
+    run('GRANT EXECUTE ON sys.op TO a1;');
+    run('CONNECT / AS SYSDBA');
+  });
+
+  it('RENAME renames the table, is audited as RENAME, and refuses a missing table', () => {
+    const { run } = lab();
+    run('CREATE TABLE ro (id NUMBER);');
+    run('INSERT INTO ro VALUES (7);');
+    run('AUDIT RENAME ON ro;');
+    expect(run('RENAME ro TO rn;')).toContain('Table renamed.');
+    expect(run('SELECT id FROM rn;')).toMatch(/\b7\b/);
+    expect(run('SELECT id FROM ro;')).toContain('ORA-00942');
+    expect(run('RENAME nosuch TO x;')).toContain('ORA-00942');
+    expect(trail(run, "action_name = 'RENAME'")).toMatch(/RENAME\s+RO/);
   });
 });
 

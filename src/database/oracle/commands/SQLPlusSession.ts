@@ -886,7 +886,7 @@ export class SQLPlusSession {
       'GRANT', 'REVOKE', 'TRUNCATE', 'MERGE', 'WITH', 'COMMIT', 'ROLLBACK',
       'SAVEPOINT', 'COMMENT', 'EXPLAIN', 'AUDIT', 'NOAUDIT',
       'ANALYZE', 'LOCK', 'SET',
-      'FLASHBACK', 'PURGE',
+      'FLASHBACK', 'PURGE', 'RENAME',
       // 19c TDE / keystore administration commands.
       'ADMINISTER',
     ];

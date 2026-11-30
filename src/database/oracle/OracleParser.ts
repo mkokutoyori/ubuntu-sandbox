@@ -79,8 +79,20 @@ export class OracleParser extends BaseParser {
       case 'NOAUDIT': return this.parseNoaudit();
       case 'ADMINISTER': return this.parseAdministerKeyManagement();
       case 'LOCK': return this.parseLockTable();
+      case 'RENAME': return this.parseRename();
     }
     return null;
+  }
+
+  private parseRename(): import('../engine/parser/ASTNode').RenameStatement {
+    const pos = this.current().position;
+    this.expectKeyword('RENAME');
+    let schema: string | undefined;
+    let name = this.expectIdentifier();
+    if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    this.expectKeyword('TO');
+    const newName = this.expectIdentifier();
+    return { type: 'RenameStatement', position: pos, schema: schema?.toUpperCase(), name: name.toUpperCase(), newName: newName.toUpperCase() };
   }
 
   /**

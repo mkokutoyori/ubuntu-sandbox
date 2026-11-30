@@ -1031,6 +1031,7 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number): ResultSet {
+    executor.beginTopLevelCall();
     const scope = executor.beginCallScope();
     return through<ResultSet>(
       (run) => {
@@ -1646,6 +1647,7 @@ export class OracleDatabase implements SqlCommandHost {
       ? this.resolveStoredUnit(schema, up)
       : this.storedUnits.get(`${schema}.${up}`) ?? this.storedUnits.get(`SYS.${up}`) ?? this.unitBehindSynonym(schema, up);
     if (!unit) return undefined;
+    executor.auditObjectAction('EXECUTE PROCEDURE', unit.schema, unit.name);
     return unit as StoredUnitLike;
   }
 
@@ -2029,6 +2031,8 @@ export class OracleDatabase implements SqlCommandHost {
       }
     }
 
+    executor.auditObjectAction('EXECUTE PROCEDURE', unit.schema, unit.name);
+
     // Parse arguments
     const args = argsStr ? argsStr.split(',').map(a => a.trim()) : [];
 
@@ -2267,6 +2271,7 @@ export class OracleDatabase implements SqlCommandHost {
       if (!hasExecute) return undefined;
     }
 
+    executor.auditObjectAction('EXECUTE PROCEDURE', pkg.schema, pkg.name);
     const key = `${pkg.schema}.${pkg.name}`;
     let states = this.packageSessionStates.get(executor);
     if (!states) {
