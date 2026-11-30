@@ -333,6 +333,7 @@ import './dba_roles';
 import './dba_role_privs';
 import './dba_application_roles';
 import './dba_code_role_privs';
+import './dba_schema_privs';
 import './dba_connect_role_grantees';
 import './security_feature_views';
 import './dba_sys_privs';

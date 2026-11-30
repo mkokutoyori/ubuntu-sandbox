@@ -82,6 +82,12 @@ export function generatePieceName(
   return omfBackupPiecePath(recoveryFileDest, dbName, kind, tag.label, at);
 }
 
+/** MM/DD/YYYY HH:MM:SS — the time of an RMAN-03002 or RMAN-03009 failure line. */
+export function formatFailureTime(d: Date = rmanWall(undefined)): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
 /** DD-MON-YYYY HH:MM:SS — the format RMAN prints. */
 export function formatOracleDate(d: Date = rmanWall(undefined)): string {
   const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];

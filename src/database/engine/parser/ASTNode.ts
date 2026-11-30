@@ -500,6 +500,7 @@ export interface GrantStatement extends ASTNode {
   withGrantOption?: boolean;
   withAdminOption?: boolean;
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
+  onSchema?: string;
 }
 
 export interface RevokeStatement extends ASTNode {
@@ -517,6 +518,7 @@ export interface RevokeStatement extends ASTNode {
    * stripped from the dictionary row.
    */
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
+  onSchema?: string;
   strippingOption?: 'ADMIN' | 'GRANT';
 }
 

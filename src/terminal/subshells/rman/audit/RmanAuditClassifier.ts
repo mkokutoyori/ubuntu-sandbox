@@ -1,4 +1,5 @@
 import { rmanErrorMessage, type RmanError } from '../core/RmanError';
+import { RMAN_ERRORS } from '../core/RmanMessages';
 
 export const RMAN_AUDITED_OPERATIONS = ['BACKUP', 'RESTORE', 'RECOVER', 'CHANGE', 'DELETE', 'CROSSCHECK'] as const;
 
@@ -57,5 +58,5 @@ export function rmanReturnCode(text: string): number {
 export function rmanOutcomeCode(outcome: { ok: true; value: readonly string[] } | { ok: false; error: RmanError }): number {
   if (outcome.ok === false) return rmanReturnCode(rmanErrorMessage(outcome.error));
   const text = outcome.value.join('\n');
-  return /RMAN-00569/.test(text) ? rmanReturnCode(text) : 0;
+  return text.includes(RMAN_ERRORS.RMAN_00569) ? rmanReturnCode(text) : 0;
 }

@@ -1883,8 +1883,11 @@ export abstract class BaseParser {
     let objectName: string | undefined;
     let objectSchema: string | undefined;
     let objectType: string | undefined;
+    let onSchema: string | undefined;
     if (this.matchKeyword('ON')) {
-      if (this.matchKeyword('DIRECTORY')) {
+      if (this.matchKeyword('SCHEMA')) {
+        onSchema = this.expectIdentifier();
+      } else if (this.matchKeyword('DIRECTORY')) {
         objectType = 'DIRECTORY';
         objectName = this.expectIdentifier();
       } else {
@@ -1918,7 +1921,7 @@ export abstract class BaseParser {
         withAdminOption = true;
       }
     }
-    return { type: 'GrantStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], withGrantOption: withGrantOption || undefined, withAdminOption: withAdminOption || undefined, codeGrantee };
+    return { type: 'GrantStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], withGrantOption: withGrantOption || undefined, withAdminOption: withAdminOption || undefined, codeGrantee, onSchema };
   }
 
   protected parseRevoke(): import('./ASTNode').RevokeStatement {
@@ -1941,8 +1944,11 @@ export abstract class BaseParser {
     let objectName: string | undefined;
     let objectSchema: string | undefined;
     let objectType: string | undefined;
+    let onSchema: string | undefined;
     if (this.matchKeyword('ON')) {
-      if (this.matchKeyword('DIRECTORY')) {
+      if (this.matchKeyword('SCHEMA')) {
+        onSchema = this.expectIdentifier();
+      } else if (this.matchKeyword('DIRECTORY')) {
         objectType = 'DIRECTORY';
         objectName = this.expectIdentifier();
       } else {
@@ -1953,7 +1959,7 @@ export abstract class BaseParser {
     this.expectKeyword('FROM');
     const codeGrantee = this.parseCodeGrantee();
     const grantees = codeGrantee ? [codeGrantee.name] : this.parseIdentifierList();
-    return { type: 'RevokeStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], strippingOption, codeGrantee };
+    return { type: 'RevokeStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], strippingOption, codeGrantee, onSchema };
   }
 
   protected parseCodeGrantee(): { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string } | undefined {

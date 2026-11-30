@@ -4375,16 +4375,19 @@ Mesuré avec `iptables -A INPUT -m <module> … -j ACCEPT` (iptables 1.8.7) : `p
 ### [ipset] ce qui n'est pas construit
 `ipset` (7.15) couvre `hash:ip`, `hash:net`, `hash:ip,port` et `bitmap:ip` avec `create/add/del/test/list/save/restore/flush/destroy/rename/swap/version`, `timeout`, `netmask`, `comment`, `forceadd`, `maxelem`, `hashsize` et la cible/correspondance iptables `set` / `SET`. Manquent : les compteurs et `skbinfo` (refuses en le disant), les autres types (`bitmap:ip,mac`, `bitmap:port`, `hash:net,port`, `hash:ip,mark`, `list:set`…), `--return-nomatch` et `nomatch`, `--map-set`, le mode interactif et la résolution de noms d'hôte. « Size in memory » est une approximation (200 + 64 par élément) : le noyau l'obtient de ses allocations, sans formule exploitable depuis les sources. `-m physdev` reste refusé : pas de pont filtrant dans le simulateur.
 
-### [rman] scripts stockes : les erreurs et la mise en page de `LIST SCRIPT NAMES` ne sont pas sourcees
-`CREATE|REPLACE|PRINT|EXECUTE|DELETE SCRIPT` gardent maintenant le corps dans le
-catalogue de la machine et `EXECUTE` le rejoue comme un bloc `RUN` (sonde
-`probe-rman-scripts-stockes-et-commentaires`). Restent non sources, faute d'acces a la
-documentation des messages RMAN depuis ce reseau (`docs.oracle.com` est bloque) :
-(1) le code d'un script introuvable ou deja existant (`RMAN-03002` ici, avec un texte
-simple) ; (2) la mise en page exacte de `LIST SCRIPT NAMES` ; (3) le refus que RMAN
-oppose a un script stocke sans catalogue de recuperation connecte (le sandbox
-l'accepte, comme le dit le tutoriel). Les commentaires `--` du tutoriel ne sont pas
-reconnus : seul `#` l'est.
+### [rman] scripts stockes : ecarts mesures contre RMAN 23.26 qui restent
+Reference de mesure : un vrai RMAN dans le conteneur `gvenzl/oracle-free:full` (Docker Hub ; `docker.io` repond, `container-registry.oracle.com` est
+bloque ; `dockerd` se lance a la main dans la session), version **23.26.4**, alors que le simulateur affiche 19.0.0.0.0 : tout ce qui suit est mesure sur
+23.26 et verifie contre la documentation 19c quand elle existe. Fait : RMAN-06002 sans catalogue, RMAN-03009/20401, RMAN-06004/20400/06083/06710,
+`deleted script: nom`, `replaced script` meme pour un nom neuf, corps imprime tel que tape (une ligne ou plusieurs), tableau de `LIST SCRIPT NAMES`
+avec `COMMENT`. Restent : (1) `EXECUTE SCRIPT` isole est accepte alors que RMAN le refuse en RMAN-01009 (la liste « expecting one of » n'est pas
+reproduite) ; (2) un `LIST` dans un corps de script est accepte alors que RMAN le refuse en syntaxe ; (3) `LIST GLOBAL SCRIPT NAMES`, `CREATE GLOBAL
+SCRIPT`, `PRINT|EXECUTE GLOBAL SCRIPT` et `LIST ALL SCRIPT NAMES` ne sont pas faits ; (4) `EXECUTE SCRIPT` echoue en `RMAN-03015: error occurred in
+stored script a` puis `RMAN-03002`, non reproduit ; (5) l'heure d'une pile RMAN-03002 est maintenant `MM/DD/YYYY HH:MI:SS` comme mesure, mais le
+`Starting backup at DD-MON-YY` du simulateur imprime encore `DD-MON-YYYY HH:MM:SS` (vrai : `30-NOV-26`) ; (6) les codes `RMAN-06403` du simulateur pour
+« database must be mounted » sont inventes : le vrai RMAN dit `RMAN-06403: could not obtain a fully authorized session` (a mesurer en NOMOUNT) et
+`RMAN-06572: database is open and datafile 1 is not offline` pour un `SWITCH ... TO COPY` sur une base ouverte ; (7) `LIST FAILURE` n'existe plus en 23.26
+(`RMAN-01009 ... found "failure"`) : a mesurer sur 19c, indisponible ici. Les commentaires `--` du tutoriel ne sont pas reconnus : seul `#` l'est.
 `rman target / cmdfile=f log=l [append]` et `@f` s'executent (lot, journal dans le VFS, code de sortie 1 sur
 une erreur RMAN-/ORA-) ; `SPOOL LOG TO f [APPEND]` / `SPOOL LOG OFF` copient dans le fichier ce que la session imprime
 (sondes `probe-rman-cmdfile-et-log`, `probe-rman-spool-log`) ; `LIST BACKUP OF TABLESPACE t` filtre sur les fichiers du
@@ -4903,6 +4906,7 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 
 - [tests] `tuto-dns-zero-a-heros.test.ts` (groupes H et J) echoue deja sur la base, sans rapport avec tcpdump : `Get-DnsServerResourceRecord -ZoneName horizon.local` rend les enregistrements dynamiques avec une colonne Timestamp datee du jour (`N 11/30/2026 T`) la ou la normalisation du test attend `D`. Vu le 2026-11-30 en rejouant le fichier sur l'arbre mis de cote (`git stash -u`) : 2 echecs identiques. Non corrige ici : la normalisation des dates du test (ou l'horloge du simulateur) est a revoir avec le tutoriel DNS.
 - [tests] `new_firewall/fortigate-battery-10-sdwan-vxlan-pqc.test.ts` (9 echecs : 455, 460, 465, 467, 468, 472, 486, 492, 500) et `fortigate-battery-05-ha-vrf-dpi-radius.test.ts` (245, `show` de la detection link-flap d'errdisable refuse par `% Invalid input detected`) echouent deja sur la base, sans rapport avec tcpdump : mesure le 2026-11-30 sur l'arbre mis de cote (`git stash -u`), apres la fusion de `origin/mandeng`. Non ferme : les commandes FortiGate (`diagnose sys sdwan packet...`, VXLAN, MACsec, WireGuard, RSS) et le `show` errdisable viennent d'autres travaux ; a rejouer par leur auteur.
+- [tests] `labs/ecommerce-lumiere-tutorial.test.ts` (« replays every step ... », l'etape `acces-audit @ORA-PRD` : `SELECT os_username, returncode FROM dba_audit_trail WHERE returncode = 1031` rend `no rows selected`) echoue deja sur la base, sans rapport avec tcpdump ni les scripts RMAN : mesure le 2026-11-30 sur l'arbre mis de cote (`git stash -u`).
 
 ## Battery 09 — what is left red and why (13)
 
