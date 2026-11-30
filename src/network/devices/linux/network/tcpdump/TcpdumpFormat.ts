@@ -31,6 +31,8 @@ import { PGM_PROTOCOL, pgmText, type PgmContext } from './TcpdumpPgm';
 import { isPtpPort, ptpText } from './TcpdumpPtp';
 import { isRipngPort, ripngText } from './TcpdumpRipng';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
+import { loopbackText } from './TcpdumpLoopback';
+import { msnlbText } from './TcpdumpMsnlb';
 import { isL2tpPort, l2tpText } from './TcpdumpL2tp';
 import { pppText, type PppContext } from './TcpdumpPpp';
 import { pppoeText } from './TcpdumpPppoe';
@@ -1023,7 +1025,7 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
   if (frame.l3 === 'nsh') return { name: 'NSH', hex: '0x894f', value: 0x894f };
   if (frame.l3 === 'ptp') return { name: 'PTP', hex: '0x88f7', value: 0x88f7 };
-  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe') {
+  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback') {
     return { name: ETHERTYPE_NAMES[frame.etherType] ?? 'Unknown', hex: `0x${frame.etherType.toString(16).padStart(4, '0')}`, value: frame.etherType };
   }
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
@@ -1237,6 +1239,10 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   } else if (frame.l3 === 'ppp') {
     const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
     body = payload.length === 0 ? link : `${link}: ${pppText(payload, frame.length - frame.rawLinkOffset, pppContext(opt, state))}`;
+  } else if (frame.l3 === 'msnlb') {
+    body = `${link}${msnlbText(Array.from(frame.raw.slice(frame.rawLinkOffset)), (address) => state.host(address))}`;
+  } else if (frame.l3 === 'loopback') {
+    body = `${link}${loopbackText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, (mac) => state.ether(mac))}`;
   } else if (frame.l3 === 'pppoe') {
     const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
     body = `${link}${pppoeText(payload, frame.length - frame.rawLinkOffset, pppContext(opt, state))}`;

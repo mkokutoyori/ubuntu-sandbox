@@ -109,11 +109,13 @@ export function decodeEthernetBytes(bytes: Uint8Array): EthernetFrame | null {
   return frame;
 }
 
-export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe';
+export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback';
 
 const ETHERTYPE_NSH = 0x894f;
 const ETHERTYPE_PTP = 0x88f7;
 const ETHERTYPE_PPP = 0x880b;
+const ETHERTYPE_MSNLB = 0x886f;
+const ETHERTYPE_LOOPBACK = 0x9000;
 const PPPOE_ETHERTYPES: readonly number[] = [0x8863, 0x8864, 0x3c12, 0x3c13];
 
 export interface LinkControlFrame {
@@ -149,6 +151,8 @@ export function decodeLinkControl(bytes: Uint8Array): LinkControlFrame | null {
   if (etherType === ETHERTYPE_NSH) return { protocol: 'nsh', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_PTP) return { protocol: 'ptp', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_PPP) return { protocol: 'ppp', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_MSNLB) return { protocol: 'msnlb', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_LOOPBACK) return { protocol: 'loopback', etherType, payloadAt: at };
   if (PPPOE_ETHERTYPES.includes(etherType)) return { protocol: 'pppoe', etherType, payloadAt: at };
   if (etherType >= ETHERNET_II_MINIMUM_TYPE) return null;
   if (startsWith(bytes, at, STP_LLC_HEADER)) return { protocol: 'stp', etherType: ETHERTYPE_STP, payloadAt: at + STP_LLC_HEADER.length };
