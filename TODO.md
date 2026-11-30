@@ -4191,15 +4191,7 @@ sources enters OSPF. IS-IS as a source is not declared.
 
 ## OSPF process settings stored and rendered, not evaluated
 
-`distance`, `compatible rfc1583`, `ispf`, `prefix-suppression`, `discard-route
-external`, `segment-routing mpls`, `timers lsa arrival`, `timers pacing flood`
-and `timers pacing retransmission` under `router ospf` are typed, stored and
-rendered in the running-config, and `show` nothing of them changes behaviour:
-the engine reads none of them. `shutdown` is stored and rendered but does not
-stop the process (adjacencies stay up). Each needs its brick in the OSPF engine
-(administrative distance of installed routes, RFC 1583 external path selection,
-incremental SPF, the discard route, process shutdown).
-
+`distance` (all, intra-area, inter-area, external) now sets the administrative distance of the IPv4 routes OSPF installs, and `shutdown` removes the process interfaces and its routes and takes the router out of the convergence walk (`no shutdown` brings them back). Still stored and rendered only: `compatible rfc1583`, `ispf`, `prefix-suppression`, `discard-route external`, `segment-routing mpls`, `timers lsa arrival`, `timers pacing flood`, `timers pacing retransmission`, and the OSPFv3 routes keep distance 110. A neighbour of a shut-down router learns it is gone at its next convergence, not at the Hello dead interval (the domain walk is still synchronous, see CLAUDE.md known limits). Each remaining setting needs its brick (RFC 1583 external path selection, incremental SPF, the discard route).
 
 ## Interface translation: what stays English on purpose
 
