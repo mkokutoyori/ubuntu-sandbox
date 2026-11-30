@@ -74,7 +74,12 @@ class Printer {
   private readonly verbose: number;
   private readonly suppressDefault: boolean;
 
-  constructor(private readonly data: readonly number[], opt: TcpdumpOptions) {
+  aborted = false;
+  handled = false;
+  private readonly caplen: number;
+
+  constructor(private readonly data: readonly number[], opt: TcpdumpOptions, caplen: number = data.length) {
+    this.caplen = caplen;
     this.verbose = opt.verbose;
     this.suppressDefault = opt.hex === 'hex' || opt.hex === 'hexascii';
   }
@@ -792,11 +797,11 @@ class Printer {
     return [0, 4, 8, 16, 0, 4, 8, 16][level];
   }
 
-  private standardFrames(frameControl: number): void {
+  private standardFrames(frameControl: number): boolean {
     let position = 0;
     const frameType = frameControl & 0x7;
     const frameVersion = (frameControl >> 12) & 0x3;
-    const checked = this.frameCheckSequence(this.data.length, false);
+    const checked = this.frameCheckSequence(this.caplen, false);
     let remaining = checked.length;
     this.print(`v${frameVersion} `);
     if (this.verbose > 2) {
@@ -812,7 +817,7 @@ class Printer {
       if (this.verbose) this.print('seq suppressed ');
       if (remaining < 2) {
         this.truncated();
-        return;
+        return false;
       }
       position += 2;
       remaining -= 2;
@@ -821,7 +826,7 @@ class Printer {
       if (this.verbose) this.print(`seq ${hex(sequence, 2)} `);
       if (remaining < 3) {
         this.truncated();
-        return;
+        return false;
       }
       position += 3;
       remaining -= 3;
@@ -830,11 +835,11 @@ class Printer {
     const sourceLength = addressLength((frameControl >> 14) & 0x3);
     if (sourceLength < 0) {
       this.print('[ERROR: Invalid src address mode]');
-      return;
+      return false;
     }
     if (destinationLength < 0) {
       this.print('[ERROR: Invalid dst address mode]');
-      return;
+      return false;
     }
     let sourcePan = false;
     let destinationPan = false;
@@ -875,7 +880,7 @@ class Printer {
     if (destinationPan) {
       if (remaining < 2) {
         this.print('[ERROR: Truncated before dst_pan]');
-        return;
+        return false;
       }
       this.print(`${hex(this.le(position, 2), 4)}:`);
       position += 2;
@@ -885,7 +890,7 @@ class Printer {
     }
     if (remaining < destinationLength) {
       this.print('[ERROR: Truncated before dst_addr]');
-      return;
+      return false;
     }
     this.address(position, destinationLength);
     position += destinationLength;
@@ -894,7 +899,7 @@ class Printer {
     if (sourcePan) {
       if (remaining < 2) {
         this.print('[ERROR: Truncated before dst_pan]');
-        return;
+        return false;
       }
       this.print(`${hex(this.le(position, 2), 4)}:`);
       position += 2;
@@ -904,7 +909,7 @@ class Printer {
     }
     if (remaining < sourceLength) {
       this.print('[ERROR: Truncated before dst_addr]');
-      return;
+      return false;
     }
     this.address(position, sourceLength);
     this.print(' ');
@@ -913,7 +918,7 @@ class Printer {
     let securityLevel = 0;
     if (bit(frameControl, 3)) {
       const security = this.auxiliarySecurityHeader(position, remaining);
-      if (security === null) return;
+      if (security === null) return false;
       for (let index = 0; index < security.consumed; index++) this.u8(position + index);
       position += security.consumed;
       remaining -= security.consumed;
@@ -924,7 +929,7 @@ class Printer {
     if (mic !== 0) {
       if (remaining < mic) {
         this.print('[ERROR: Truncated before MIC]');
-        return;
+        return false;
       }
       remaining -= mic;
       micAt = position + remaining;
@@ -932,7 +937,7 @@ class Printer {
     let payloadIePresent = false;
     if (bit(frameControl, 9)) {
       const list = this.headerIeList(position, remaining);
-      if (list === null) return;
+      if (list === null) return false;
       position += list.consumed;
       remaining -= list.consumed;
       payloadIePresent = list.payloadPresent;
@@ -942,13 +947,14 @@ class Printer {
         this.print('Payload IEs present, but encrypted, cannot print ');
       } else {
         const consumed = this.payloadIeList(position, remaining);
-        if (consumed < 0) return;
+        if (consumed < 0) return false;
         position += consumed;
         remaining -= consumed;
       }
     }
     this.integrityText(micAt, mic, checked.fcs, checked.check);
     this.standardPayload(frameType, frameVersion, position, remaining);
+    return true;
   }
 
   private standardPayload(frameType: number, frameVersion: number, start: number, length: number): void {
@@ -1004,9 +1010,9 @@ class Printer {
     }
   }
 
-  private multipurposeFrame(frameControl: number): void {
+  private multipurposeFrame(frameControl: number): boolean {
     let position = 0;
-    const checked = this.frameCheckSequence(this.data.length, true);
+    const checked = this.frameCheckSequence(this.caplen, true);
     let remaining = checked.length;
     let panIdPresent = false;
     let iePresent = false;
@@ -1028,7 +1034,7 @@ class Printer {
       if (bit(frameControl, 10)) {
         if (remaining < 2) {
           this.truncated();
-          return;
+          return false;
         }
         position += 2;
         remaining -= 2;
@@ -1037,7 +1043,7 @@ class Printer {
         if (this.verbose) this.print(`seq ${hex(sequence, 2)} `);
         if (remaining < 3) {
           this.truncated();
-          return;
+          return false;
         }
         position += 3;
         remaining -= 3;
@@ -1052,16 +1058,16 @@ class Printer {
     const sourceLength = addressLength((frameControl >> 6) & 0x3);
     if (sourceLength < 0) {
       this.print('[ERROR: Invalid src address mode]');
-      return;
+      return false;
     }
     if (destinationLength < 0) {
       this.print('[ERROR: Invalid dst address mode]');
-      return;
+      return false;
     }
     if (panIdPresent) {
       if (remaining < 2) {
         this.print('[ERROR: Truncated before dst_pan]');
-        return;
+        return false;
       }
       this.print(`${hex(this.le(position, 2), 4)}:`);
       position += 2;
@@ -1071,7 +1077,7 @@ class Printer {
     }
     if (remaining < destinationLength) {
       this.print('[ERROR: Truncated before dst_addr]');
-      return;
+      return false;
     }
     this.address(position, destinationLength);
     position += destinationLength;
@@ -1080,7 +1086,7 @@ class Printer {
     this.print(' -:');
     if (remaining < sourceLength) {
       this.print('[ERROR: Truncated before dst_addr]');
-      return;
+      return false;
     }
     this.address(position, sourceLength);
     this.print(' ');
@@ -1089,7 +1095,7 @@ class Printer {
     let securityLevel = 0;
     if (securityEnabled) {
       const security = this.auxiliarySecurityHeader(position, remaining);
-      if (security === null) return;
+      if (security === null) return false;
       for (let index = 0; index < security.consumed; index++) this.u8(position + index);
       position += security.consumed;
       remaining -= security.consumed;
@@ -1100,7 +1106,7 @@ class Printer {
     if (mic !== 0) {
       if (remaining < mic) {
         this.print('[ERROR: Truncated before MIC]');
-        return;
+        return false;
       }
       remaining -= mic;
       micAt = position + remaining;
@@ -1108,7 +1114,7 @@ class Printer {
     let payloadIePresent = false;
     if (iePresent) {
       const list = this.headerIeList(position, remaining);
-      if (list === null) return;
+      if (list === null) return false;
       position += list.consumed;
       remaining -= list.consumed;
       payloadIePresent = list.payloadPresent;
@@ -1118,29 +1124,32 @@ class Printer {
         this.print('Payload IEs present, but encrypted, cannot print ');
       } else {
         const consumed = this.payloadIeList(position, remaining);
-        if (consumed < 0) return;
+        if (consumed < 0) return false;
         position += consumed;
         remaining -= consumed;
       }
     }
     this.integrityText(micAt, mic, checked.fcs, checked.check);
     this.defaultPrint(position, remaining);
+    return true;
   }
 
   run(): void {
-    if (this.data.length < 2) {
+    if (this.caplen < 2) {
       this.truncated();
+      this.handled = this.caplen !== 0;
       return;
     }
     const frameControl = this.le(0, 2);
     const frameType = frameControl & 0x7;
     this.print(`IEEE 802.15.4 ${FRAME_TYPES[frameType]} packet `);
     try {
-      if (frameType <= 0x03) this.standardFrames(frameControl);
-      else if (frameType === 0x05) this.multipurposeFrame(frameControl);
+      if (frameType <= 0x03) this.handled = this.standardFrames(frameControl);
+      else if (frameType === 0x05) this.handled = this.multipurposeFrame(frameControl);
     } catch (error) {
       if (!(error instanceof Truncated)) throw error;
       this.truncated();
+      this.aborted = true;
     }
   }
 }
@@ -1157,4 +1166,10 @@ export function ieee802154Line(meta: Ieee802154Meta, opt: TcpdumpOptions): strin
   const printer = new Printer(bytes, opt);
   printer.run();
   return printer.out;
+}
+
+export function ieee802154Inner(bytes: readonly number[], caplen: number, opt: TcpdumpOptions): { text: string; handled: boolean; aborted: boolean } {
+  const printer = new Printer(bytes, opt, caplen);
+  printer.run();
+  return { text: printer.out, handled: printer.handled, aborted: printer.aborted };
 }
