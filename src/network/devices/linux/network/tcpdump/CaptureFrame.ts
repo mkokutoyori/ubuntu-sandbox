@@ -1,4 +1,5 @@
 import { wireImageOf } from '@/network/core/WireImage';
+import type { NflogMeta } from './TcpdumpNflog';
 import {
   ETHERTYPE_ARP,
   ETHERTYPE_IPV4,
@@ -184,6 +185,7 @@ export interface CaptureFrame {
   ifindex?: number;
   truncatedLink?: boolean;
   bsdFamily?: number;
+  nflog?: NflogMeta;
   invalidHeader?: string;
   linkBytes?: readonly number[];
   rawIpVersion?: number;
