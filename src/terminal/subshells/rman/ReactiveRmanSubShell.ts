@@ -198,6 +198,10 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'JOB_STARTED':
         this._push('');
         this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
+        if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
+          this._repositoryNoticePrinted = true;
+          this._push('using target database control file instead of recovery catalog');
+        }
         break;
       case 'CHANNEL_ALLOCATED':
         this._push(`allocated channel: ${e.channelId}`);
@@ -207,7 +211,9 @@ export class ReactiveRmanSubShell implements ISubShell {
         for (const line of e.message.split('\n')) this._push(line);
         break;
       case 'BACKUP_PIECE_CREATED':
-        this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label}`);
+        this._push(`channel ${e.channelId}: starting piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
+        this._push(`channel ${e.channelId}: finished piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
+        this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label} comment=NONE`);
         break;
       case 'BACKUP_SET_COMPLETE':
         this._push(`channel ORA_DISK_1: backup set complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
@@ -324,6 +330,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       default:                     return op.toLowerCase().replace(/_/g, ' ');
     }
   }
+  private _repositoryNoticePrinted = false;
   private _push(line: string): void { this._outputBuffer.push(line); }
 
   private _formatRmanError(e: RmanError): string[] {
