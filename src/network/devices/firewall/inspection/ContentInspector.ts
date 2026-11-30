@@ -143,6 +143,40 @@ export function safeSearchRewrite(
   return restricted === payload ? undefined : restricted;
 }
 
+export function translatedRequest(payload: string, engines: readonly SearchEngine[]): string | undefined {
+  const request = parseHttpRequest(payload);
+  if (request === undefined) return undefined;
+  for (const engine of engines) {
+    if (engine.safesearch !== 'translate' || !regexTest(engine.hostname, request.host) || !regexTest(engine.url, request.path)) continue;
+    if (engine.query !== '' && !request.path.includes(engine.query)) continue;
+    const translated = translateTarget(engine.safesearchStr, request);
+    if (translated === undefined) continue;
+    const slash = translated.indexOf('/');
+    const host = slash < 0 ? translated : translated.slice(0, slash);
+    const path = slash < 0 ? '/' : translated.slice(slash);
+    return `GET ${path} HTTP/1.1\r\nHost: ${host}\r\n\r\n`;
+  }
+  return undefined;
+}
+
+function translateTarget(rule: string, request: HttpRequestLine): string | undefined {
+  const regex = /^regex::(.*)::([^:]*)$/s.exec(rule);
+  if (regex !== null) {
+    let matched: RegExpExecArray | null;
+    try { matched = new RegExp(regex[1]).exec(request.path); } catch { return undefined; }
+    if (matched === null) return undefined;
+    let result = regex[2].replace(/\\(\d)/g, (_, group: string) => matched?.[Number(group)] ?? '');
+    try { result = decodeURIComponent(result); } catch { return undefined; }
+    return result.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  }
+  if (rule === 'case::google-translate') {
+    const label = /^(.*)\.translate\.goog$/i.exec(request.host)?.[1];
+    if (label === undefined) return undefined;
+    return `${label.replace(/--/g, '\u0000').replace(/-/g, '.').replace(/\u0000/g, '-')}${request.path}`;
+  }
+  return undefined;
+}
+
 function contentRestrictionRewrite(payload: string, host: string, web: WebFilterProfile): string {
   const lineEnd = payload.indexOf('\r\n');
   if (web.youtubeRestrict !== undefined && web.youtubeRestrict !== 'none' && YOUTUBE_HOSTS.test(host)) {
