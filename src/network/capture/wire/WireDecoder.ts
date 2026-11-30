@@ -109,7 +109,7 @@ export function decodeEthernetBytes(bytes: Uint8Array): EthernetFrame | null {
   return frame;
 }
 
-export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast';
+export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc';
 
 const ETHERTYPE_NSH = 0x894f;
 const ETHERTYPE_PTP = 0x88f7;
@@ -120,6 +120,7 @@ const ETHERTYPE_AOE = 0x88a2;
 const ETHERTYPE_GEONET = 0x8947;
 const ETHERTYPE_GEONET_OLD = 0x0707;
 const ETHERTYPE_CALM_FAST = 0x1111;
+const ETHERTYPE_TIPC = 0x88ca;
 const PPPOE_ETHERTYPES: readonly number[] = [0x8863, 0x8864, 0x3c12, 0x3c13];
 
 export interface LinkControlFrame {
@@ -160,6 +161,7 @@ export function decodeLinkControl(bytes: Uint8Array): LinkControlFrame | null {
   if (etherType === ETHERTYPE_AOE) return { protocol: 'aoe', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_GEONET || etherType === ETHERTYPE_GEONET_OLD) return { protocol: 'geonet', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_CALM_FAST) return { protocol: 'calmfast', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_TIPC) return { protocol: 'tipc', etherType, payloadAt: at };
   if (PPPOE_ETHERTYPES.includes(etherType)) return { protocol: 'pppoe', etherType, payloadAt: at };
   if (etherType >= ETHERNET_II_MINIMUM_TYPE) return null;
   if (startsWith(bytes, at, STP_LLC_HEADER)) return { protocol: 'stp', etherType: ETHERTYPE_STP, payloadAt: at + STP_LLC_HEADER.length };
