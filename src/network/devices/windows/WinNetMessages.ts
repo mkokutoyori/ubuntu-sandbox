@@ -34,5 +34,6 @@ export function netErrorWithHelp(code: number): string {
 export function cmdNetHelpmsg(args: string[]): string {
   const requested = args[0];
   if (requested === undefined || !/^\d+$/.test(requested)) return HELPMSG_SYNTAX;
-  return NET_MESSAGES.get(Number(requested)) ?? HELPMSG_SYNTAX;
+  const number = Number(requested);
+  return NET_MESSAGES.get(number) ?? `${number} is not a valid Windows network message number.`;
 }
