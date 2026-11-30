@@ -36,6 +36,7 @@ import { pppText, type PppContext } from './TcpdumpPpp';
 import { pppoeText } from './TcpdumpPppoe';
 import { ip6ExtensionText, ip6FinalDestination, isIp6ExtensionHeader, ip6FragmentHeaderText } from './TcpdumpIp6Ext';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
+import { AH_PROTOCOL, ahPrint } from './TcpdumpAh';
 import { IPCOMP_PROTOCOL, ipcompText } from './TcpdumpIpcomp';
 import { IGRP_PROTOCOL, igrpText } from './TcpdumpIgrp';
 import { isOtvPort, otvText } from './TcpdumpOtv';
@@ -418,6 +419,14 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const payload = Array.from(frame.raw.slice(start, start + length));
     if (frame.ipProtocol === 143) return innerEthernetText(payload, length, opt, state);
     return innerEncapsulatedText(frame.ipProtocol === 4 ? 0x0800 : 0x86dd, payload, length, opt, state, '');
+  }
+  if (frame.ipProtocol === AH_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
+    const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
+    const start = frame.rawLinkOffset + headerLength;
+    const length = (frame.ipTotalLength ?? 0) - headerLength;
+    const ah = ahPrint(Array.from(frame.raw.slice(start, start + length)), opt.verbose);
+    if (ah.advance <= 0) return ah.text;
+    return ah.text + ipUpperText(frame, opt, state, ah.next, start + ah.advance, length - ah.advance);
   }
   if (frame.ipProtocol === IPCOMP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
     const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
@@ -924,6 +933,30 @@ function ip6UpperText(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRe
   if (text !== `length ${inner.payloadLength ?? inner.length}`) return `${ports}${text}`;
   const named = opt.numeric ? null : state.names?.protocol?.(protocol) ?? null;
   return `${named === null ? ` ip-proto-${protocol}` : ` ${named}`} ${length}`;
+}
+
+function ipUpperText(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, protocol: number, at: number, length: number): string {
+  if (frame.l3 === 'ipv6') return ip6UpperText(frame, opt, state, protocol, at, length);
+  const base = frame.rawLinkOffset;
+  const headerLength = frame.ipHeaderLen ?? 20;
+  const header = Array.from(frame.raw.slice(base, base + headerLength));
+  const total = headerLength + length;
+  header[2] = (total >> 8) & 0xff;
+  header[3] = total & 0xff;
+  header[9] = protocol;
+  header[10] = 0;
+  header[11] = 0;
+  const checksum = internetChecksum(header);
+  header[10] = (checksum >> 8) & 0xff;
+  header[11] = checksum & 0xff;
+  const bytes = Uint8Array.from([...frame.raw.slice(0, base), ...header, ...frame.raw.slice(at, at + length)]);
+  const inner = decodeCapturedBytes(bytes, bytes.length, 'eth0', 'in', new Date(0));
+  if (inner === null) return '';
+  const transport = transportOf(inner.l4);
+  const ports = inner.l4 === 'tcp' || inner.l4 === 'udp'
+    ? `${state.port(inner.srcPort ?? 0, transport)} > ${state.port(inner.dstPort ?? 0, transport)}: `
+    : '';
+  return `${ports}${l4Detail(inner, opt, state)}`;
 }
 
 function ip6ExtensionLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
