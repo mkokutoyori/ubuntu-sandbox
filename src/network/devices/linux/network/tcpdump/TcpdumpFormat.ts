@@ -73,6 +73,7 @@ import { EGP_PROTOCOL, egpText } from './TcpdumpEgp';
 import { SCTP_PROTOCOL, sctpText } from './TcpdumpSctp';
 import { m3uaText } from './TcpdumpM3ua';
 import { LWRES_PORT, lwresText } from './TcpdumpLwres';
+import { ZEPHYR_CLIENT_PORT, ZEPHYR_SERVER_PORT, zephyrText } from './TcpdumpZephyr';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
 import { LENGTH_AFTER_TYPE, icmp6Text } from './TcpdumpIcmp6';
@@ -680,6 +681,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isL2tpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${l2tpText(frame.appPayload, datagramDataLength(frame), pppContext(opt, state))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort((port) => port === ZEPHYR_SERVER_PORT || port === ZEPHYR_CLIENT_PORT)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${zephyrText(frame.appPayload, frame.payloadLength ?? 0)}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort(isRipngPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
