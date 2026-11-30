@@ -621,7 +621,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
       // 5. Journalisation d\'audit finale Syslog sécurisée
       await srvCluster.executeCommand('logger -p local0.info "END_TO_END_RUN_300_SUCCESS"');
       const sessionList = await fw.executeCommand('diagnose sys session list');
-      expect(sessionList).toMatch(/dport=1521|dport=80/);
+      expect(sessionList).toMatch(/->10\.50\.0\.50:1521\(/);
     });
   });
 
