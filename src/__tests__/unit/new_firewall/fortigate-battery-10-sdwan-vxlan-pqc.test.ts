@@ -580,7 +580,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
       // 1. Démarrage des briques serveurs
       await taper(srvLinux as unknown as Cli, [
-        'systemctl start nginx-pqc',
+        'systemctl start nginx',
         'systemctl start oracle-ohasd',
         'systemctl start rsyslog',
       ]);
@@ -595,6 +595,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       expect(winWeb).toBe('200');
 
       // 4. Appel Nginx sécurisé par TLS Post-Quantique
+      await nginxTlsDatacenter(srvLinux);
       const pqcWeb = await pc.executeCommand('curl -k -s https://10.50.0.10/');
       expect(pqcWeb).toMatch(/Welcome to nginx|nginx/i);
 

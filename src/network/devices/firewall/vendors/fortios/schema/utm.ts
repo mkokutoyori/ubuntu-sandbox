@@ -113,6 +113,17 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       help: 'Configure web content filtering.',
       attributes: [
         count('urlfilter-table', 'URL filter table ID.', 0, 65535, 0),
+        {
+          name: 'safe-search', help: 'Safe search type.', quoted: false, multiValue: true,
+          parts: [{
+            name: 'safe-search', type: 'ENUM', description: 'Safe search type.',
+            values: [
+              { keyword: 'url', description: 'Insert safe search string into URL.' },
+              { keyword: 'header', description: 'Insert safe search header.' },
+            ],
+          }],
+          defaultValue: [],
+        },
       ],
       onCommit() {},
     },
@@ -136,6 +147,7 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       unclassifiedAction: object.effective('unclassified-action')[0] ?? 'allow',
       logAllUrl: object.effective('log-all-url')[0] === 'enable',
       featureSet: object.effective('feature-set')[0] ?? 'flow',
+      safeSearch: object.childSetting('web', 'safe-search'),
       comment: object.effective('comment')[0] || undefined,
     });
   },
@@ -1049,6 +1061,47 @@ export const WEBFILTER_URLFILTER: FortiTableSpec = {
   },
 };
 
+export const WEBFILTER_SEARCH_ENGINE: FortiTableSpec = {
+  path: ['webfilter', 'search-engine'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'utmgrp',
+  renderOrder: 406,
+  help: 'Configure web filter search engines.',
+  attributes: [
+    { ...word('name', 'Search engine name.'), readOnly: true },
+    text('hostname', 'Hostname (regular expression).'),
+    text('url', 'URL (regular expression).'),
+    text('query', 'Code used to prefix a query (must end with an equals character).'),
+    choice('safesearch', 'Safe search method.', [
+      { keyword: 'disable', description: 'Site does not support safe search.' },
+      { keyword: 'url', description: 'Safe search selected with a parameter in the URL.' },
+      { keyword: 'header', description: 'Safe search selected by search header.' },
+    ], 'disable'),
+    text('safesearch-str', 'Safe search parameter used in the URL in URL mode, or the header inserted in header mode.'),
+    choice('charset', 'Search engine charset.', [
+      { keyword: 'utf-8', description: 'UTF-8 encoding.' },
+      { keyword: 'gb2312', description: 'GB2312 encoding.' },
+    ], 'utf-8'),
+  ],
+  children: [],
+  onCommit(object, context) {
+    context.device.applySearchEngine({
+      name: object.key,
+      hostname: field(object, 'hostname'),
+      url: field(object, 'url'),
+      query: field(object, 'query'),
+      safesearch: field(object, 'safesearch') === 'url' ? 'url' : field(object, 'safesearch') === 'header' ? 'header' : 'disable',
+      safesearchStr: field(object, 'safesearch-str'),
+    });
+  },
+  onDelete(key, context) {
+    context.device.removeSearchEngine(key);
+  },
+};
+
 export const DNSFILTER_DOMAINFILTER: FortiTableSpec = {
   ...filterEntryTable(['dnsfilter', 'domain-filter'], 415, 'domain', 'Domain entry name.'),
   help: 'Configure DNS domain filters.',
@@ -1087,6 +1140,7 @@ function field(entry: FortiObjectView, name: string): string {
 export const UTM_SPECS: readonly FortiTableSpec[] = Object.freeze([
   ANTIVIRUS_PROFILE,
   WEBFILTER_URLFILTER,
+  WEBFILTER_SEARCH_ENGINE,
   DNSFILTER_DOMAINFILTER,
   WEBFILTER_PROFILE,
   DNSFILTER_PROFILE,
