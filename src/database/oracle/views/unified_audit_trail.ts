@@ -63,6 +63,7 @@ interface Fields {
   dpText?: string | null;
   dpBoolean?: string | null;
   directPathColumns?: number | null;
+  rman?: { recid: number | null; stamp: number | null; operation: string | null; objectType: string | null; deviceType: string | null };
 }
 
 registerView({
@@ -105,6 +106,11 @@ registerView({
       set('DP_TEXT_PARAMETERS1', f.dpText ?? null);
       set('DP_BOOLEAN_PARAMETERS1', f.dpBoolean ?? null);
       set('DIRECT_PATH_NUM_COLUMNS_LOADED', f.directPathColumns ?? null);
+      set('RMAN_SESSION_RECID', f.rman?.recid ?? null);
+      set('RMAN_SESSION_STAMP', f.rman?.stamp ?? null);
+      set('RMAN_OPERATION', f.rman?.operation ?? null);
+      set('RMAN_OBJECT_TYPE', f.rman?.objectType ?? null);
+      set('RMAN_DEVICE_TYPE', f.rman?.deviceType ?? null);
       set('SOURCE', 'DATABASE');
       rows.push(row);
     };
@@ -112,7 +118,9 @@ registerView({
     for (const u of catalog.getUnifiedAuditTrail()) {
       push({
         auditType: u.auditType ?? 'Standard', applicationContexts: u.applicationContexts, dpText: u.dpTextParameters, dpBoolean: u.dpBooleanParameters,
-        directPathColumns: u.directPathColumns, sessionId: u.sessionId, osUsername: u.osUsername, userhost: u.userhost, terminal: u.terminal,
+        directPathColumns: u.directPathColumns,
+        rman: u.auditType === 'RMAN_AUDIT' ? { recid: u.rmanSessionRecid ?? null, stamp: u.rmanSessionStamp ?? null, operation: u.rmanOperation ?? null, objectType: u.rmanObjectType ?? null, deviceType: u.rmanDeviceType ?? null } : undefined,
+        sessionId: u.sessionId, osUsername: u.osUsername, userhost: u.userhost, terminal: u.terminal,
         user: u.username, action: u.actionName, returncode: u.returncode, sqlText: u.sqlText,
         objectSchema: u.objOwner, objectName: u.objName, privilegesUsed: u.privUsed,
         policies: u.policies === '' ? null : u.policies,

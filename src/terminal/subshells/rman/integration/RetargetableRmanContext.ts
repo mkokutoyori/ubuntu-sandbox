@@ -2,6 +2,7 @@ import type {
   IRmanOracleContext, VfsAdapter, DatafileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
   SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType,
 } from './IRmanOracleContext';
+import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import type { DbId } from '../values/DbId';
 import type { Equipment } from '@/network';
 import { LinuxRmanContext } from './LinuxRmanContext';
@@ -48,6 +49,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   }
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }
+  recordAudit(record: RmanAuditRecord): void { this._current.recordAudit(record); }
   recordArchivedLogDeleted(path: string): void { this._current.recordArchivedLogDeleted(path); }
   recordArchivedLogExpired(path: string): void { this._current.recordArchivedLogExpired?.(path); }
   recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType): void {

@@ -12,6 +12,7 @@
  *   any ──dispose()/EXIT──▶ DISCONNECTED
  */
 
+import { classifyRmanCommand, rmanOutcomeCode } from '../audit/RmanAuditClassifier';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { RmanEventBus } from '../reactive/RmanEventBus';
@@ -234,6 +235,7 @@ export class RmanSession implements IRmanSession {
       }
       const r = this.connect(cleaned);
       if (!r.ok) return r as Result<string[], RmanError>;
+      this._targetUser = (credentialsOf(cleaned)?.username || 'SYS').toUpperCase();
       const name = outcome?.ok === true ? outcome.dbName : this._ctx.dbName;
       const id = outcome?.ok === true ? outcome.dbId : this._ctx.dbId.value;
       return ok([`connected to target database: ${name} (DBID=${id})`]);
@@ -252,7 +254,7 @@ export class RmanSession implements IRmanSession {
     }
 
     this._selfShutdown = /^SHUTDOWN\b/i.test(cleanedUpper);
-    const dispatched = this._dispatcher.dispatch(cleaned, this._cmdCtx());
+    const dispatched = this._dispatchAudited(cleaned);
     this._implicitResync(dispatched.ok);
     return dispatched;
   }
@@ -329,6 +331,29 @@ export class RmanSession implements IRmanSession {
     };
   }
 
+  private readonly _auditedOperations = new Set<string>();
+  private _targetUser = 'SYS';
+
+  private _failedJob: RmanError | null = null;
+
+  private _dispatchAudited(command: string): Result<string[], RmanError> {
+    this._failedJob = null;
+    const dispatched = this._dispatcher.dispatch(command, this._cmdCtx());
+    const result: Result<string[], RmanError> = dispatched.ok && this._failedJob ? err(this._failedJob) : dispatched;
+    const audited = classifyRmanCommand(command);
+    if (audited && this._ctx.recordAudit) {
+      const key = `${audited.operation}|${audited.objectType ?? ''}|${audited.deviceType}`;
+      if (!this._auditedOperations.has(key)) {
+        this._auditedOperations.add(key);
+        this._ctx.recordAudit({
+          ...audited, sessionKey: this.sessionId, user: this._targetUser,
+          returncode: rmanOutcomeCode(result), commandText: command,
+        });
+      }
+    }
+    return dispatched;
+  }
+
   /** Execute every accumulated line of a RUN { ... } block in order. */
   private _runBlock(lines: string[]): Result<string[], RmanError> {
     if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
@@ -337,7 +362,7 @@ export class RmanSession implements IRmanSession {
     const output: string[] = [];
     try {
       for (const cmd of lines) {
-        const r = this._dispatcher.dispatch(cmd, this._cmdCtx());
+        const r = this._dispatchAudited(cmd);
         if (!r.ok) return r;
         output.push(...r.value);
       }
@@ -386,7 +411,8 @@ export class RmanSession implements IRmanSession {
       this._bus.jobCompleted$.subscribe(() => {
         if (this._state === 'RUNNING_JOB') this._transition('CONNECTED');
       }),
-      this._bus.jobFailed$.subscribe(() => {
+      this._bus.jobFailed$.subscribe((event) => {
+        this._failedJob = event.error;
         if (this._state === 'RUNNING_JOB') this._transition('CONNECTED');
       }),
       this._pool.allocations$.subscribe(e => this._bus.emit(e)),
