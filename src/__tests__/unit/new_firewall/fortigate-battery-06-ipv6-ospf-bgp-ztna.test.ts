@@ -517,7 +517,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'next', 'end',
       ]);
-      const res = await pc.executeCommand('ntpdc -c monlist 203.0.113.1');
+      const res = await pc.executeCommand('ntpq -c mrulist 203.0.113.1');
       expect(res).toMatch(/timed out|refused/i);
     });
   });

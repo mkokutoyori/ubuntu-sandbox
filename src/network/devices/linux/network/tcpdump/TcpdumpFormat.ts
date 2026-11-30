@@ -34,6 +34,7 @@ import { ETHERTYPE_NAMES } from './TcpdumpTokens';
 import { aoeText } from './TcpdumpAoe';
 import { calmFastText, geonetText } from './TcpdumpGeonet';
 import { cfmText } from './TcpdumpCfm';
+import { ipxText } from './TcpdumpIpx';
 import { macsecParse } from './TcpdumpMacsec';
 import { respText } from './TcpdumpResp';
 import { zmtp1Text } from './TcpdumpZmtp';
@@ -1156,7 +1157,7 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
   if (frame.l3 === 'nsh') return { name: 'NSH', hex: '0x894f', value: 0x894f };
   if (frame.l3 === 'ptp') return { name: 'PTP', hex: '0x88f7', value: 0x88f7 };
-  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec') {
+  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec' || (frame.l3 === 'ipx' && frame.etherType >= 0x600)) {
     return { name: ETHERTYPE_NAMES[frame.etherType] ?? 'Unknown', hex: `0x${frame.etherType.toString(16).padStart(4, '0')}`, value: frame.etherType };
   }
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
@@ -1311,6 +1312,20 @@ function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: T
   return `${header}${dump}`;
 }
 
+function ipxLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const context = { linkLevel: opt.linkLevel, verbose: opt.verbose, host: (address: string) => state.host(address) };
+  const available = frame.raw.slice(frame.rawLinkOffset);
+  if (frame.etherType >= 0x600) return `${opt.linkLevel ? ethPrefix(frame, opt, state) : ''}${ipxText(Array.from(available), context)}`;
+  const llc = frame.raw[frame.rawLinkOffset - 3] === 0xe0 && frame.raw[frame.rawLinkOffset - 2] === 0xe0 && frame.raw[frame.rawLinkOffset - 1] === 0x03;
+  const llcBytes = llc ? 3 : 0;
+  const lengthField = (frame.raw[frame.rawLinkOffset - llcBytes - 2] << 8) | frame.raw[frame.rawLinkOffset - llcBytes - 1];
+  const payload = Array.from(available.slice(0, Math.max(0, lengthField - llcBytes)));
+  const wireLength = Math.min(lengthField, frame.length - (frame.rawLinkOffset - llcBytes));
+  const head = `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, 802.3, length ${wireLength}: `;
+  const description = llc ? 'LLC, dsap IPX (0xe0) Individual, ssap IPX (0xe0) Command, ctrl 0x03: IPX 802.2: ' : 'IPX 802.3: ';
+  return `${opt.linkLevel ? head + description : ''}${ipxText(payload, context)}`;
+}
+
 function macsecLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
   const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
@@ -1394,6 +1409,8 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = `${link}${geonetText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose, state.ether(frame.srcMac))}`;
   } else if (frame.l3 === 'macsec') {
     body = macsecLine(frame, opt, state);
+  } else if (frame.l3 === 'ipx') {
+    body = ipxLine(frame, opt, state);
   } else if (frame.l3 === 'cfm') {
     body = `${link}${cfmText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose, (mac) => state.ether(mac), (address) => state.host(address))}`;
   } else if (frame.l3 === 'tipc') {

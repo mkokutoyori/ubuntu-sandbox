@@ -22,7 +22,7 @@ export const POLICY_REFERENCE_ATTRIBUTES: readonly FortiAttributeSpec[] = Object
   enable('diffserv-reverse', 'Enable to change packet\'s reverse (reply) DiffServ values to the specified diffservcode-rev value.', false),
   { ...word('diffservcode-forward', 'Change packet\'s DiffServ to this value.'), acceptsValue: (value: string) => /^[01]{6}$/.test(value) },
   { ...word('diffservcode-rev', 'Change packet\'s reverse (reply) DiffServ to this value.'), acceptsValue: (value: string) => /^[01]{6}$/.test(value) },
-  { ...enable('disclaimer', 'Enable/disable user authentication disclaimer.', false), unimplemented: 'the authentication portal feature it tunes is not modelled.' },
+  enable('disclaimer', 'Enable/disable user authentication disclaimer.', false),
   { ...word('dlp-profile', 'Name of an existing DLP profile.'), unimplemented: 'there is no inspection engine behind this profile type in this simulator.' },
   { ...enable('dsri', 'Enable DSRI to ignore HTTP server responses.', false), unimplemented: 'this simulator has no hardware acceleration model, so the setting would have no measurable effect.' },
   enable('dstaddr6-negate', 'When enabled dstaddr6 specifies what the destination address must NOT be.', false),
