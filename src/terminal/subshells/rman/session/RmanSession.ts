@@ -24,7 +24,7 @@ import { RemoteRecoveryCatalog } from '../catalog/RemoteRecoveryCatalog';
 import { RmanJobEngine } from '../job/RmanJobEngine';
 import { RmanCommandDispatcher } from '../commands/RmanCommandDispatcher';
 import { ok, err, type Result } from '../core/Result';
-import { formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { formatBannerTime, rmanNowMs, rmanWall } from '../core/pureUtils';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanSession } from './IRmanSession';
 import type { RmanSessionOptions, RmanSessionState } from './types';
@@ -379,7 +379,7 @@ export class RmanSession implements IRmanSession {
   getBanner(): string[] {
     return [
       '',
-      `Recovery Manager: Release 19.0.0.0.0 - Production on ${formatOracleDate(this.wallNow())}`,
+      `Recovery Manager: Release 19.0.0.0.0 - Production on ${formatBannerTime(this.wallNow())}`,
       '',
       'Copyright (c) 1982, 2024, Oracle and/or its affiliates.  All rights reserved.',
       '',

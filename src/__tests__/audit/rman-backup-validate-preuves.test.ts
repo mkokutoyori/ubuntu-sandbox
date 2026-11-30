@@ -137,7 +137,7 @@ describe('les deux commandes repondent du meme datafile', () => {
     const srv = lab.prod;
     rman(srv, ['BACKUP VALIDATE DATABASE;', 'EXIT;']);
     expect(rman(srv, ['LIST BACKUP;', 'EXIT;']))
-      .toContain('no backup found in the repository');
+      .toContain('specification does not match any backup in the repository');
   });
 
   it('TEMOIN — sur une base saine, les deux disent OK', () => {

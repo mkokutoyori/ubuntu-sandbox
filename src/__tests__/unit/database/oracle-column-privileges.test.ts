@@ -118,10 +118,13 @@ describe('un privilège table couvre toutes les colonnes', () => {
 
   it('UPDATE ANY TABLE passe outre la restriction de colonne', () => {
     const sh = lab('cp8');
-    run(sh, 'GRANT UPDATE (salary) ON SYS.emp TO alice;');
+    run(sh, 'CREATE USER owner1 IDENTIFIED BY "Aa1234";');
+    run(sh, 'CREATE TABLE owner1.emp (id NUMBER, salary NUMBER);');
+    run(sh, 'INSERT INTO owner1.emp VALUES (1, 10);');
+    run(sh, 'GRANT UPDATE (salary) ON owner1.emp TO alice;');
     run(sh, 'GRANT UPDATE ANY TABLE TO alice;');
     run(sh, 'CONNECT alice/Aa1234');
-    expect(run(sh, 'UPDATE SYS.emp SET id = 9;')).toMatch(/1 row updated/);
+    expect(run(sh, 'UPDATE owner1.emp SET id = 9;')).toMatch(/1 row updated/);
     sh.dispose();
   });
 

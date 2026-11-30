@@ -6,7 +6,8 @@
  * Before the change the statement did not parse ("Expected keyword 'TO'"): 1 of the 5 cases falls, the positive read by the grantee.
  * The other four pass either way: the owner reading its own table (witness), and three refusals (another schema, a write, a read after
  * the revoke), which are what a user without the privilege gets. The dictionary side (DBA_SCHEMA_PRIVS, ORA-25705, ORA-25709,
- * ORA-00990) is pinned by probe-oracle-security-vs-real-oracle.
+ * ORA-00990) is pinned by probe-oracle-security-vs-real-oracle. The SYS-schema block below was added with the ANY-privilege rule (the reference
+ * answers ORA-00942 for SELECT ANY TABLE on a SYS table, SELECT ANY DICTIONARY reads it): its first two cases fall before the fix, the third is the witness.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -78,6 +79,48 @@ describe('schema privileges against a real Oracle', () => {
     run(sh, 'REVOKE SELECT ANY TABLE ON SCHEMA zzo FROM zzs;');
     run(sh, 'CONNECT zzs/Aa1234');
     expect(run(sh, 'SELECT COUNT(*) FROM zzo.t1;')).toMatch(/ORA-00942/);
+    sh.dispose();
+  });
+});
+
+describe('ANY table privileges and the SYS schema against a real Oracle', () => {
+  function sysLab(name: string) {
+    const sh = sysdba(name);
+    run(sh, 'CREATE TABLE sys.zzsy (id NUMBER);');
+    run(sh, 'INSERT INTO sys.zzsy VALUES (1);');
+    run(sh, 'COMMIT;');
+    run(sh, 'CREATE USER zza IDENTIFIED BY "Aa1234";');
+    run(sh, 'GRANT CREATE SESSION, SELECT ANY TABLE TO zza;');
+    run(sh, 'CREATE USER zzd IDENTIFIED BY "Aa1234";');
+    run(sh, 'GRANT CREATE SESSION, SELECT ANY DICTIONARY TO zzd;');
+    return sh;
+  }
+
+  it('SELECT ANY TABLE does not reach a table owned by SYS (ORA-00942 on the reference)', () => {
+    const sh = sysLab('sy-1');
+    run(sh, 'CONNECT zza/Aa1234');
+    expect(run(sh, 'SELECT COUNT(*) FROM sys.zzsy;')).toContain('ORA-00942');
+    sh.dispose();
+  });
+
+  it('SELECT ANY DICTIONARY reaches it, for reading only', () => {
+    const sh = sysLab('sy-2');
+    run(sh, 'CONNECT zzd/Aa1234');
+    const read = run(sh, 'SELECT COUNT(*) FROM sys.zzsy;');
+    expect(read).not.toMatch(/ORA-/);
+    expect(read).toMatch(/1 row selected/);
+    expect(run(sh, 'UPDATE sys.zzsy SET id = 2;')).toMatch(/ORA-/);
+    sh.dispose();
+  });
+
+  it('WITNESS: SELECT ANY TABLE still reaches a table of an ordinary schema', () => {
+    const sh = sysLab('sy-3');
+    run(sh, 'CREATE USER zzo IDENTIFIED BY "Aa1234";');
+    run(sh, 'GRANT CREATE SESSION, CREATE TABLE, UNLIMITED TABLESPACE TO zzo;');
+    run(sh, 'CREATE TABLE zzo.t1 (id NUMBER);');
+    run(sh, 'CONNECT zza/Aa1234');
+    const read = run(sh, 'SELECT COUNT(*) FROM zzo.t1;');
+    expect(read).not.toMatch(/ORA-/);
     sh.dispose();
   });
 });

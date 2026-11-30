@@ -255,7 +255,13 @@ export class OracleDatabase implements SqlCommandHost {
       redaction: this.instance.redaction,
       networkAcls: this.instance.networkAcls,
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
+      evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
+  }
+
+  private evaluateCondition(condition: string, user: string): boolean {
+    const result = this.executeSql(this.auditEvaluator(user), `SELECT COUNT(*) FROM DUAL WHERE (${condition})`);
+    return Number(result.rows[0]?.[0] ?? 0) > 0;
   }
 
   private evaluateTimestamp(expression: string): Date | null {
@@ -630,6 +636,17 @@ export class OracleDatabase implements SqlCommandHost {
       // Enforce CREATE SESSION privilege (direct or via role)
       if (!this.securityEngine.privileges.hasSystemPrivilege(upperUser, 'CREATE SESSION')) {
         failLogon(1045, 'ORA-01045: user ' + upperUser + ' lacks CREATE SESSION privilege; logon denied');
+      }
+
+      if (this.catalog.privilegeCapture.anyEnabled()) {
+        const source = this.securityEngine.privileges.systemPrivilegeSource(upperUser, 'CREATE SESSION');
+        if (source) {
+          this.catalog.privilegeCapture.record({
+            user: upperUser, usedRole: source.usedRole, path: source.path, sysPriv: 'CREATE SESSION', objPriv: null,
+            objectOwner: null, objectName: null, objectType: null, adminOption: source.adminOption,
+            osUser: 'oracle', userHost: 'localhost', module: 'sqlplus',
+          });
+        }
       }
 
       // RESTRICTED SESSION mode (STARTUP RESTRICT / ALTER SYSTEM ENABLE
@@ -1687,6 +1704,7 @@ export class OracleDatabase implements SqlCommandHost {
       || upper.startsWith('DBMS_RLS.')
       || upper.startsWith('DBMS_REDACT.')
       || upper.startsWith('DBMS_NETWORK_ACL_ADMIN.')
+      || upper.startsWith('DBMS_PRIVILEGE_CAPTURE.')
     ) {
       this.invokeBuiltinPackage(executor, call, noVars, output);
       return true;
@@ -1885,6 +1903,7 @@ export class OracleDatabase implements SqlCommandHost {
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[2] ?? ctxSchema).toUpperCase();
     const name = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const paramStr = match[4] || '';
     const body = match[5].trim();
 
@@ -1935,6 +1954,7 @@ export class OracleDatabase implements SqlCommandHost {
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[2] ?? ctxSchema).toUpperCase();
     const name = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const paramStr = match[4] || '';
     const returnType = match[5].toUpperCase();
     const body = match[6].trim();
@@ -2146,6 +2166,7 @@ export class OracleDatabase implements SqlCommandHost {
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[2] ?? ctxSchema).toUpperCase();
     const name = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const source = match[4].trim();
     const key = `${schema}.${name}`;
 
@@ -2189,6 +2210,7 @@ export class OracleDatabase implements SqlCommandHost {
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[2] ?? ctxSchema).toUpperCase();
     const pkgName = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const source = match[4].trim();
     const key = `${schema}.${pkgName}`;
     const bodyUnitKey = `${schema}.${pkgName}.__BODY__`;
@@ -2382,6 +2404,7 @@ export class OracleDatabase implements SqlCommandHost {
     const orReplace = !!match[1];
     const schema = (match[2] || executor.getContext().currentSchema || 'SYS').toUpperCase();
     const name = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
     const timing = match[4].toUpperCase().replace(/\s+/g, ' ') as 'BEFORE' | 'AFTER' | 'INSTEAD OF';
     const events: Array<'INSERT' | 'UPDATE' | 'DELETE'> = [];
     for (const ev of [match[5], match[6], match[7]]) {

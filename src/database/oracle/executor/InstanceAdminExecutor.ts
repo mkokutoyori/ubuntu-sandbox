@@ -317,6 +317,7 @@ export class InstanceAdminExecutor {
   // ── Tablespaces ───────────────────────────────────────────────────
 
   executeCreateTablespace(stmt: CreateTablespaceStatement): ResultSet {
+    this.deps.privileges.requireSystemPrivilege('CREATE TABLESPACE');
     if (stmt.encrypted) this.requireOpenTdeWallet();
     const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = stmt.temporary ? 'TEMPORARY' : stmt.undo ? 'UNDO' : 'PERMANENT';
     const datafiles = [{

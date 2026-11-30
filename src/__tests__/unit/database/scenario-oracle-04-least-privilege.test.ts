@@ -119,7 +119,7 @@ describe('schema-limited DBA (DDL on own schema only)', () => {
     execSys('GRANT CREATE SESSION, CREATE TABLE, UNLIMITED TABLESPACE TO victim');
     const victim = connectAs('VICTIM', 'pass3').executor;
     execAs(victim, 'CREATE TABLE assets (x NUMBER)');
-    expectFails(executor, 'DROP TABLE victim.assets', 'ORA-01031');
+    expectFails(executor, 'DROP TABLE victim.assets', 'ORA-00942');
   });
 });
 

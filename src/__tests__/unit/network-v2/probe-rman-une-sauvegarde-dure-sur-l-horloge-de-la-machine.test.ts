@@ -46,20 +46,15 @@ describe('la duree d une sauvegarde RMAN passe sur l horloge de la machine', () 
     expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('WEEKLY');
   });
 
-  it('Finished backup at = Starting backup at + elapsed time', () => {
+  it('l horloge de la machine avance de la duree annoncee (les lignes Starting et Finished ne portent que la date, comme RMAN 23.26)', () => {
+    const clock = (): number => wallSeconds(sql.execute("SELECT TO_CHAR(SYSDATE, 'HH24:MI:SS') FROM dual;").match(/\d{2}:\d{2}:\d{2}/)![0]);
+    const before = clock();
     const out = rman.execute('BACKUP DATABASE;');
-    const starting = /Starting backup at (.+)/.exec(out)![1];
-    const finished = /Finished backup at (.+)/.exec(out)![1];
     const elapsed = seconds(/elapsed time: (\d{2}:\d{2}:\d{2})/.exec(out)![1]);
     expect(elapsed).toBeGreaterThan(0);
-    expect(wallSeconds(finished) - wallSeconds(starting)).toBe(elapsed);
-  });
-
-  it('SYSDATE a franchi la duree de la sauvegarde', () => {
-    const out = rman.execute('BACKUP DATABASE;');
-    const finished = /Finished backup at (.+)/.exec(out)![1];
-    const sysdate = sql.execute("SELECT TO_CHAR(SYSDATE, 'HH24:MI:SS') FROM dual;");
-    expect(sysdate).toContain(finished.slice(-8));
+    expect(/Starting backup at \d{2}-[A-Z]{3}-\d{2}\n/.test(out)).toBe(true);
+    expect(clock() - before).toBeGreaterThanOrEqual(elapsed);
+    expect(clock() - before).toBeLessThanOrEqual(elapsed + 3);
   });
 
   it('la colonne Elapsed Time de LIST BACKUP est la duree annoncee par la sauvegarde', () => {

@@ -48,6 +48,30 @@ export class PrivilegeEnforcer {
   private noteUsed(privilege: string): void {
     const upper = privilege.toUpperCase();
     if (!this.usedPrivileges.includes(upper)) this.usedPrivileges.push(upper);
+    this.captureSystemUse(upper);
+  }
+
+  private captureUse(source: { usedRole: string; path: string[]; adminOption: boolean } | null | undefined, rest: { sysPriv: string | null; objPriv: string | null; objectOwner: string | null; objectName: string | null }): void {
+    const capture = this.catalog.privilegeCapture;
+    if (!source || !capture.anyEnabled()) return;
+    capture.record({
+      user: this.currentUser, usedRole: source.usedRole, path: source.path, objectType: rest.objPriv ? 'TABLE' : null,
+      adminOption: source.adminOption, osUser: 'oracle', userHost: 'localhost', module: 'sqlplus', ...rest,
+    });
+  }
+
+  private captureSystemUse(privilege: string): void {
+    const engine = this.catalog.getSecurityEngine();
+    if (!engine || !this.catalog.privilegeCapture.anyEnabled()) return;
+    this.captureUse(engine.privileges.systemPrivilegeSource(this.currentUser, privilege, this.enabledRoles),
+      { sysPriv: privilege, objPriv: null, objectOwner: null, objectName: null });
+  }
+
+  private captureObjectUse(operation: string, schema: string, name: string): void {
+    const engine = this.catalog.getSecurityEngine();
+    if (!engine || !this.catalog.privilegeCapture.anyEnabled()) return;
+    this.captureUse(engine.privileges.objectPrivilegeSource(this.currentUser, operation, schema, name, this.enabledRoles),
+      { sysPriv: null, objPriv: operation, objectOwner: schema, objectName: name });
   }
 
   /**
@@ -94,6 +118,26 @@ export class PrivilegeEnforcer {
     this.noteUsed(anyPrivilege);
   }
 
+  requireCreatePrivilege(targetSchema: string, ownPrivilege: string, anyPrivilege: string): void {
+    if (targetSchema.toUpperCase() === this.currentUser) this.requireSystemPrivilege(ownPrivilege, anyPrivilege);
+    else this.requireSystemPrivilege(anyPrivilege);
+  }
+
+  requireTableOperation(targetSchema: string, tableName: string, anyPrivilege: string, objectPrivileges: readonly string[]): void {
+    const user = this.currentUser;
+    if (user === 'SYS') return;
+    const schema = targetSchema.toUpperCase();
+    if (schema === user) return;
+    const engine = this.catalog.getSecurityEngine();
+    if (!engine) return;
+    const enabled = this.enabledRoles;
+    const table = tableName.toUpperCase();
+    if (engine.privileges.anyPrivilegeCovers(user, anyPrivilege, schema, enabled)) { this.noteUsed(anyPrivilege); return; }
+    if (objectPrivileges.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled))) return;
+    const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled));
+    throw hasAnyObjectPriv ? new OracleError(1031, 'insufficient privileges') : new OracleError(942, 'table or view does not exist');
+  }
+
   /**
    * Throws ORA-00942 when the user cannot see the cross-schema object —
    * Oracle prefers ORA-00942 over ORA-01031 when an object exists but the
@@ -109,8 +153,12 @@ export class PrivilegeEnforcer {
     const engine = this.catalog.getSecurityEngine();
     if (!engine) return;
     const enabled = this.enabledRoles;
-    if (engine.privileges.hasSystemPrivilege(user, `${operation} ANY TABLE`, enabled)) { this.noteUsed(`${operation} ANY TABLE`); return; }
     const objNameUpper = objectName.toUpperCase();
+    if (engine.privileges.objectPrivilegeSource(user, operation, targetUpper, objNameUpper, enabled)) {
+      this.captureObjectUse(operation, targetUpper, objNameUpper);
+      return;
+    }
+    if (engine.privileges.anyPrivilegeCovers(user, `${operation} ANY TABLE`, targetUpper, enabled)) { this.noteUsed(`${operation} ANY TABLE`); return; }
     if (engine.privileges.hasObjectPrivilege(user, operation, targetUpper, objNameUpper, enabled)) return;
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op =>
       engine.privileges.hasObjectPrivilege(user, op, targetUpper, objNameUpper, enabled));
