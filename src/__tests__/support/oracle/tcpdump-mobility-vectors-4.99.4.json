@@ -1,0 +1,106 @@
+[
+ {
+  "capture": "mobility_opt_asan",
+  "hex": "c08023a000df62383d49967586dd650000041c003e00d4007fa1000004000000000062382949967586dd7300002c1c7fffffffc3b2a1021305008000007480570f8000020004",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) d400:7fa1:0:400::6238:2949 > 9675:86dd:7300:2c:1c7f:ffff:ffc3:b2a1: mobility: BU seq#=116 A lifetime=15872(pad1) [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "mobility_opt_asan",
+  "hex": "c06323a000df62383d49967586dd650000041c003e00d4c3b2a1020004000000000062382949967586dd73f0002c1c7fffffebc3b291020f05009000007480570f0002020202",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) d4c3:b2a1:200:400::6238:2949 > 9675:86dd:73f0:2c:1c7f:ffff:ebc3:b291: mobility: BU seq#=116 A lifetime=15360 [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "mobility_opt_asan_2",
+  "hex": "c08023a00000623829498d5b86dd6500002c1c003e0000ff7f0f00400000ee000000b65852030205002000010b0000002200af01e00006ec0001068e15fe0600040014",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x0002c, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) ff:7f0f:40:0:ee00:0:b658:5203 > 205:20:1:b00:0:2200:af01:e000: mobility: BRR(type-0x06: len=0) [|mobility]"
+  },
+  "wireLength": 32822
+ },
+ {
+  "capture": "mobility_opt_asan_3",
+  "hex": "c08023a000df62383d49967586dd650000041c003e00d4007fa1020004000000000062382949967586dd7300002c1c7fffffffc3b2a1021304f78000007480570f8000000004",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) d400:7fa1:200:400::6238:2949 > 9675:86dd:7300:2c:1c7f:ffff:ffc3:b2a1: mobility: CoT nonce id=0x74 Care-of Init Cookie=80570f80:00000004 [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "mobility_opt_asan_3",
+  "hex": "c06323a080ff62383d49967586dd650000041c003e00ffc3b2a1020004000000000062382949967586dd73f0002c1c7fffffebc3b2a1020f050090009b9d073eff5303001000",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) ffc3:b2a1:200:400::6238:2949 > 9675:86dd:73f0:2c:1c7f:ffff:ebc3:b2a1: mobility: BU seq#=39837 lifetime=261452 [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "mobility_opt_asan_4",
+  "hex": "c08023a000df62383d49967586dd650000041c003eedd3c3b2a9020004000000000062382949967586dd7300002c1c7fffffffc3b2a1020f05008000007480570f0000003c1310040000000000cc010000fa0000fa00000000040004000012",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 237, next-header Mobile IP (old) (62) payload length: 7168) d3c3:b2a9:200:400::6238:2949 > 9675:86dd:7300:2c:1c7f:ffff:ffc3:b2a1: mobility: BU seq#=116 A lifetime=15360(pad1)(pad1)(type-0x3c: len=19)(ni: ho=0x0400 co=0x0012) [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "mobility_opt_asan_5",
+  "hex": "c08023a00000623829498d5b86dd6500002c1c003e0000ff7f0f00400000ee000000b65852030205002000010b0000002200af01e00006ec0001068e15fe0600040014",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x0002c, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) ff:7f0f:40:0:ee00:0:b658:5203 > 205:20:1:b00:0:2200:af01:e000: mobility: BRR(type-0x06: len=0) [|mobility]"
+  },
+  "wireLength": 32822
+ },
+ {
+  "capture": "mobility_opt_asan_6",
+  "hex": "c08023a000df62383d49967586dd650000041c003e00d4007fa1000004000000000062382949967586dd7300002c1c7fffffffc3b2a1021305008000007480570f8000020004",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) d400:7fa1:0:400::6238:2949 > 9675:86dd:7300:2c:1c7f:ffff:ffc3:b2a1: mobility: BU seq#=116 A lifetime=15872(pad1) [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "mobility_opt_asan_6",
+  "hex": "c06323a000df62383d49967586dd650000041c003e00d4c3b2a1020004000000000062382949967586dd73f0002c1c7fffffebc3b291020f05009000007480570f0002020202",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) d4c3:b2a1:200:400::6238:2949 > 9675:86dd:73f0:2c:1c7f:ffff:ebc3:b291: mobility: BU seq#=116 A lifetime=15360 [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "mobility_opt_asan_7",
+  "hex": "c08023a000df62383d49967586dd650000041c003e00d4007fa1020004000000000062382949967586dd7300002c1c7fffffffc3b2a1021304f78000007480570f8000000004",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) d400:7fa1:200:400::6238:2949 > 9675:86dd:7300:2c:1c7f:ffff:ffc3:b2a1: mobility: CoT nonce id=0x74 Care-of Init Cookie=80570f80:00000004 [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "mobility_opt_asan_7",
+  "hex": "c06323a080ff62383d49967586dd650000041c003e00ffc3b2a1020004000000000062382949967586dd73f0002c1c7fffffebc3b2a1020f050090009b9d073eff5303001000",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 0, next-header Mobile IP (old) (62) payload length: 7168) ffc3:b2a1:200:400::6238:2949 > 9675:86dd:73f0:2c:1c7f:ffff:ebc3:b2a1: mobility: BU seq#=39837 lifetime=261452 [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "mobility_opt_asan_8",
+  "hex": "c08023a000df62383d49967586dd650000041c003eedd3c3b2a9020004000000000062382949967586dd7300002c1c7fffffffc3b2a1020f05008000007480570f0000003c1310040000000000cc010000fa0000fa00000000040004000012",
+  "texts": {
+   "verbose": "IP6 (class 0x50, flowlabel 0x00004, hlim 237, next-header Mobile IP (old) (62) payload length: 7168) d3c3:b2a9:200:400::6238:2949 > 9675:86dd:7300:2c:1c7f:ffff:ffc3:b2a1: mobility: BU seq#=116 A lifetime=15360(pad1)(pad1)(type-0x3c: len=19)(ni: ho=0x0400 co=0x0012) [|mobility]"
+  },
+  "wireLength": 32896
+ },
+ {
+  "capture": "ipv6-mobility-header-oobr",
+  "hex": "00000000000000000000000086dd6330303030303e30303030303030303030303030303030303030303030303030303030303030303030300630303030",
+  "texts": {
+   "plain": "IP6 3030:3030:3030:3030:3030:3030:3030:3030 > 3030:3030:3030:3030:3030:3030:3030:3030: mobility: BA status=48 [|mobility]"
+  },
+  "wireLength": 262158
+ }
+]

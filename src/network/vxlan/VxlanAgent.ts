@@ -6,16 +6,18 @@ import {
   type VxlanPacket, type VxlanHeader,
   createDefaultVxlanConfig, defaultInterface, defaultRemoteVtep,
   makeVtepKey, makeMacKey, isValidVni,
-  VXLAN_FLAG_I,
+  VXLAN_FLAG_I, VXLAN_HEADER_BYTES,
 } from './types';
 import {
-  IPAddress,
+  IPAddress, ethernetFrameBytesWithoutFcs,
   type EthernetFrame,
   type UDPPacket,
   IP_PROTO_UDP,
 } from '../core/types';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
 import { Logger } from '../core/Logger';
+
+const UDP_HEADER_BYTES = 8;
 
 export interface VxlanHost {
   readonly id: string;
@@ -221,7 +223,7 @@ export class VxlanAgent {
       type: 'udp',
       sourcePort: 49152 + (vni & 0x3fff),
       destinationPort: this.config.port,
-      length: 8 + 8 + 64, checksum: 0, payload,
+      length: UDP_HEADER_BYTES + VXLAN_HEADER_BYTES + ethernetFrameBytesWithoutFcs(innerFrame), checksum: 0, payload,
     };
     if (!this.host.sendIpv4Packet({
       destination: new IPAddress(remoteVtepIp),

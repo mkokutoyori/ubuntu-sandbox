@@ -1,5 +1,10 @@
 import { bgpText } from './TcpdumpBgp';
 import { ldpText } from './TcpdumpLdp';
+import { BEEP_PORT, beepText } from './TcpdumpBeep';
+import { RPKI_RTR_PORT, rpkiRtrText } from './TcpdumpRpkiRtr';
+import { REDIS_PORT, respText } from './TcpdumpResp';
+import { MSDP_PORT, msdpText } from './TcpdumpMsdp';
+import { PPTP_PORT, pptpText } from './TcpdumpPptp';
 import { telnetText } from './TcpdumpTelnet';
 const HTTP_COMMANDS = new Set([
   'GET', 'PUT', 'COPY', 'HEAD', 'LOCK', 'MOVE', 'POLL', 'POST', 'BCOPY', 'BMOVE', 'MKCOL', 'TRACE', 'LABEL', 'MERGE', 'DELETE',
@@ -10,6 +15,11 @@ const HTTP_COMMANDS = new Set([
 
 const RTSP_COMMANDS = new Set([
   'DESCRIBE', 'ANNOUNCE', 'GET_PARAMETER', 'OPTIONS', 'PAUSE', 'PLAY', 'RECORD', 'REDIRECT', 'SETUP', 'SET_PARAMETER', 'TEARDOWN',
+]);
+
+const SIP_COMMANDS = new Set([
+  'ACK', 'BYE', 'CANCEL', 'DO', 'INFO', 'INVITE', 'MESSAGE', 'NOTIFY', 'OPTIONS', 'PRACK', 'QAUTH', 'REFER', 'REGISTER', 'SPRACK', 'SUBSCRIBE', 'UPDATE',
+  'PUBLISH',
 ]);
 
 const MAXIMUM_TOKEN = 128;
@@ -44,10 +54,12 @@ function fetchToken(bytes: readonly number[], start: number, length: number): { 
 function textLine(name: string, bytes: readonly number[], prefix: string, start: number, length: number): { text: string; next: number } {
   let at = start;
   while (at < length) {
+    if (at >= bytes.length) return { text: ` [|${name.toLowerCase()}]`, next: 0 };
     const c = bytes[at];
     if (c === 0x0a) return { text: prefix + latin(bytes, start, at), next: at + 1 };
     if (c === 0x0d) {
       if (at + 1 >= length) return { text: '', next: 0 };
+      if (at + 1 >= bytes.length) return { text: ` [|${name.toLowerCase()}]`, next: 0 };
       if (bytes[at + 1] === 0x0a) return { text: prefix + latin(bytes, start, at), next: at + 2 };
       return { text: '', next: 0 };
     }
@@ -92,13 +104,29 @@ function textProtocol(
 }
 
 function sshVersion(bytes: readonly number[], length: number): string {
-  if (!(bytes[0] === 0x53 && bytes[1] === 0x53 && bytes[2] === 0x48 && bytes[3] === 0x2d)) return '';
+  const byteAt = (index: number): number | null => (index < bytes.length ? bytes[index] : null);
+  for (let index = 0; index < 4; index++) {
+    const c = byteAt(index);
+    if (c === null) return ' [|ssh]';
+    if (c !== 'SSH-'.charCodeAt(index)) return '';
+  }
   for (let at = 4; at < length; at++) {
-    const c = bytes[at];
-    if (c === 0x0a || (c === 0x0d && at + 1 < length && bytes[at + 1] === 0x0a)) return `: SSH: ${latin(bytes, 0, at)}`;
-    if (c === 0x0d || !printable(c)) return '';
+    const c = byteAt(at);
+    if (c === null) return ' [|ssh]';
+    if (c === 0x0a) return `: SSH: ${latin(bytes, 0, at)}`;
+    if (c === 0x0d) {
+      if (at + 1 >= length) return '';
+      const next = byteAt(at + 1);
+      if (next === null) return ' [|ssh]';
+      return next === 0x0a ? `: SSH: ${latin(bytes, 0, at)}` : '';
+    }
+    if (!printable(c)) return '';
   }
   return '';
+}
+
+export function sipText(bytes: readonly number[], length: number, verbose: number): string {
+  return textProtocol('SIP', bytes, length, SIP_COMMANDS, verbose);
 }
 
 export function resetDataText(bytes: readonly number[], length: number): string {
@@ -126,14 +154,21 @@ export function resetDataText(bytes: readonly number[], length: number): string 
 
 export function tcpApplicationText(
   sourcePort: number, destinationPort: number, bytes: readonly number[], length: number, verbose: number, name: (address: string) => string,
+  printPacket: (packet: readonly number[], packetLength: number) => string,
 ): string | null {
   const on = (port: number): boolean => sourcePort === port || destinationPort === port;
   if (on(25)) return `: ${textProtocol('SMTP', bytes, length, null, verbose)}`;
+  if (on(REDIS_PORT)) return respText(bytes, length);
   if (on(22)) return sshVersion(bytes, length);
+  if (on(BEEP_PORT)) return beepText(bytes, length);
   if (on(21)) return `: ${textProtocol('FTP', bytes, length, null, verbose)}`;
   if (on(80) || on(8080)) return `: ${textProtocol('HTTP', bytes, length, HTTP_COMMANDS, verbose)}`;
   if (on(23)) return telnetText(bytes, length);
+  if (on(43)) return `: ${textProtocol('WHOIS', bytes, length, null, verbose)}`;
   if (on(179)) return bgpText(bytes, verbose, name);
+  if (on(PPTP_PORT)) return pptpText(bytes, verbose);
+  if (on(MSDP_PORT)) return msdpText(bytes, length, verbose, name, printPacket);
+  if (on(RPKI_RTR_PORT)) return rpkiRtrText(bytes, length, verbose, name);
   if (on(646)) return `: ${ldpText(bytes, length, verbose, name)}`;
   if (on(554) || on(8554)) return `: ${textProtocol('RTSP', bytes, length, RTSP_COMMANDS, verbose)}`;
   return null;

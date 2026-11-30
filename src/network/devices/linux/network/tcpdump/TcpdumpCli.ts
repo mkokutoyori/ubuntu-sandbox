@@ -8,6 +8,8 @@ export interface TcpdumpOptions {
   count: number | null;
   snaplen: number;
   numeric: boolean;
+  undecodedNfs: boolean;
+  packetType: string | null;
   tsMode: TimestampMode;
   linkLevel: boolean;
   verbose: number;
@@ -96,6 +98,8 @@ function defaults(): TcpdumpOptions {
     count: null,
     snaplen: MAXIMUM_SNAPLEN,
     numeric: false,
+    undecodedNfs: false,
+    packetType: null,
     tsMode: 'time',
     linkLevel: false,
     verbose: 0,
@@ -172,6 +176,8 @@ const PACKET_TYPES = new Set([
   'zmtp1', 'vxlan', 'pgm', 'pgm_zmtp1', 'lmp', 'resp', 'ptp', 'someip', 'domain',
 ]);
 
+const IMPLEMENTED_PACKET_TYPES = new Set(['vxlan', 'snmp', 'tftp', 'radius', 'domain', 'cnfp', 'ptp', 'pgm', 'someip', 'rpc', 'carp', 'aodv', 'lmp', 'wb', 'zmtp1', 'pgm_zmtp1', 'resp']);
+
 const TIME_STAMP_TYPES = new Set([
   'host', 'host_lowprec', 'host_hiprec', 'adapter', 'adapter_unsynced', 'host_hiprec_unsynced',
 ]);
@@ -224,7 +230,8 @@ function applyFlag(state: ParseState, ch: string): Invocation | null {
     case 'I': opt.monitorMode = true; return null;
     case 'd': return missingBrick('-d', 'BPF code generator to dump');
     case 'J': return missingBrick('-J', 'time stamp type other than the host clock');
-    case 'a': case 'b': case 'H': case 'l': case 'O': case 'u': case 'U': case 'Y':
+    case 'u': opt.undecodedNfs = true; return null;
+    case 'a': case 'b': case 'H': case 'l': case 'O': case 'U': case 'Y':
       return null;
     default:
       return usageError(`tcpdump: invalid option -- '${ch}'`);
@@ -300,6 +307,10 @@ function applyArgument(state: ParseState, ch: string, value: string): Invocation
     case 'T':
       if (!PACKET_TYPES.has(value.toLowerCase())) {
         return { kind: 'error', message: `tcpdump: unknown packet type \`${value}'` };
+      }
+      if (IMPLEMENTED_PACKET_TYPES.has(value.toLowerCase())) {
+        opt.packetType = value.toLowerCase();
+        return null;
       }
       return missingBrick(`-T ${value}`, `${value.toLowerCase()} printer`);
     case 'j':

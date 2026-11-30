@@ -116,7 +116,7 @@ function unknownData(bytes: readonly number[], at: number, length: number): stri
   return hexPrintLines(bytes.slice(at, at + available), TLV_INDENT);
 }
 
-function print(bytes: readonly number[], length: number, verbose: number, name: AddressName): string {
+function print(bytes: readonly number[], length: number, verbose: number, name: AddressName, sink: { text: string }): string {
   const version = u8(bytes, 0);
   if (version !== SUPPORTED_VERSION) return `EIGRP version ${version} packet not supported`;
   const opcode = u8(bytes, 1);
@@ -124,32 +124,33 @@ function print(bytes: readonly number[], length: number, verbose: number, name: 
   if (verbose < 1) return `EIGRP ${opcodeName ?? `unknown (${opcode})`}, length: ${length}`;
   if (length < HEADER_BYTES) return `EIGRP ${opcodeName ?? `unknown (${opcode})`}, length: ${length} (too short, < ${HEADER_BYTES})`;
   let remaining = length - HEADER_BYTES;
-  let text = `\n\tEIGRP v${version}, opcode: ${opcodeName ?? `unknown, type: ${opcode}`} (${opcode}), chksum: 0x${hex(u16(bytes, 2), 4)}, Flags: [${flagNames(u32(bytes, 4))}]`
+  sink.text = `\n\tEIGRP v${version}, opcode: ${opcodeName ?? `unknown, type: ${opcode}`} (${opcode}), chksum: 0x${hex(u16(bytes, 2), 4)}, Flags: [${flagNames(u32(bytes, 4))}]`
     + `\n\tseq: 0x${hex(u32(bytes, 8), 8)}, ack: 0x${hex(u32(bytes, 12), 8)}, VRID: ${u16(bytes, 16)}, AS: ${u16(bytes, 18)}, length: ${remaining}`;
   let at = HEADER_BYTES;
   while (remaining > 0) {
     u16(bytes, at + 2);
     const tlvLength = u16(bytes, at + 2);
     const type = u16(bytes, at);
-    if (tlvLength < TLV_HEADER_BYTES || tlvLength > remaining) return text + unknownData(bytes, at + TLV_HEADER_BYTES, remaining);
-    text += `\n\t  ${TLV_NAMES[type] ?? 'Unknown'} TLV (0x${hex(type, 4)}), length: ${tlvLength}`;
+    if (tlvLength < TLV_HEADER_BYTES || tlvLength > remaining) return sink.text + unknownData(bytes, at + TLV_HEADER_BYTES, remaining);
+    sink.text += `\n\t  ${TLV_NAMES[type] ?? 'Unknown'} TLV (0x${hex(type, 4)}), length: ${tlvLength}`;
     u8(bytes, at + tlvLength - 1);
     const body = tlvBody(type, bytes, at, tlvLength, name);
     const decoded = [0x0001, 0x0004, 0x0102, 0x0103].includes(type);
-    if (decoded) text += body;
-    else if (verbose <= 1) text += unknownData(bytes, at + TLV_HEADER_BYTES, tlvLength - TLV_HEADER_BYTES);
-    if (verbose > 1) text += unknownData(bytes, at + TLV_HEADER_BYTES, tlvLength - TLV_HEADER_BYTES);
+    if (decoded) sink.text += body;
+    else if (verbose <= 1) sink.text += unknownData(bytes, at + TLV_HEADER_BYTES, tlvLength - TLV_HEADER_BYTES);
+    if (verbose > 1) sink.text += unknownData(bytes, at + TLV_HEADER_BYTES, tlvLength - TLV_HEADER_BYTES);
     at += tlvLength;
     remaining -= tlvLength;
   }
-  return text;
+  return sink.text;
 }
 
 export function eigrpText(payload: readonly number[], length: number, verbose: number, name: AddressName): string {
+  const sink = { text: '' };
   try {
-    return print(payload, length, verbose, name);
+    return print(payload, length, verbose, name, sink);
   } catch (error) {
-    if (error instanceof Truncated) return TRUNCATED;
+    if (error instanceof Truncated) return sink.text + TRUNCATED;
     throw error;
   }
 }

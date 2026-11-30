@@ -17,7 +17,7 @@ import {
   type IPv4Packet,
   type IPv6Packet,
   type ARPPacket,
-  type ICMPPacket,
+  type ICMPPacket, type ESPPacket,
   type ICMPv6Packet,
   type NDPMessage,
   type NDPOption,
@@ -28,6 +28,11 @@ import {
 import { ipv6FirstFragmentView, ipv6FragmentOf } from '@/network/layers/internet/Ipv6Fragmentation';
 import { lldpPayloadBytes } from '@/network/lldp/LldpWire';
 import { ETHERTYPE_LLDP, type LldpFrame } from '@/network/lldp/types';
+import { slowProtocolBytes } from '@/network/lacp/LacpWire';
+import { ETHERTYPE_LACP, type LacpFrame, type MarkerFrame } from '@/network/lacp/types';
+import { ETHERTYPE_MPLS_UNICAST } from '@/network/mpls/MplsLabel';
+import { carriesIp, isMplsPacket, type MplsPacket } from '@/network/mpls/MplsPacket';
+import { encodeLabelStack, type LabelStackEntry } from '@/network/mpls/LabelStack';
 import { cdpPayloadBytes, CDP_SNAP_HEADER } from '@/network/cdp/CdpWire';
 import { ETHERTYPE_CDP, type CdpFrame } from '@/network/cdp/types';
 import { PVST_SNAP_HEADER, STP_LLC_HEADER, pvstTrailerBytes, stpPayloadBytes } from '@/network/stp/StpWire';
@@ -39,6 +44,16 @@ import { VTP_SNAP_HEADER, vtpIsEncodable, vtpPayloadBytes } from '@/network/vtp/
 import { ETHERTYPE_VTP, type VtpFrame } from '@/network/vtp/types';
 import { ETHERTYPE_STP, PVST_PLUS_MAC, type StpBpdu } from '@/network/stp/types';
 import { ospfPacketBytes } from '@/network/ospf/OspfWire';
+import { ospfv3HelloBytes } from '@/network/ospf/Ospf3Wire';
+import { espPacketBytes } from '@/network/ipsec/EspWire';
+import { netflowV5Bytes, netflowV9Bytes } from '@/network/netflow/NetFlowWire';
+import type { NetFlowV5Packet, NetFlowV9Packet } from '@/network/netflow/types';
+import { ICMP_EXTENDED_ORIGINAL_BYTES, icmpExtensionBytes } from '@/network/icmp/IcmpExtensions';
+import { greBytes } from '@/network/gre/GreWire';
+import type { GrePacket } from '@/network/gre/types';
+import { vxlanHeaderBytes } from '@/network/vxlan/VxlanWire';
+import type { VxlanPacket } from '@/network/vxlan/types';
+import type { OSPFv3HelloPacket } from '@/network/ospf/types';
 import { eigrpPacketBytes } from '@/network/eigrp/EigrpPacketBytes';
 import { ipv4ToBytes } from '@/network/core/WireBytes';
 import { pimPayloadBytes } from '@/network/pim/PimWire';
@@ -79,7 +94,7 @@ import type { RadiusPacket } from '@/network/radius/types';
 import { icmpWireBytes, icmpv6WireBytes, tcpWireBytes, transportChecksum, udpWireBytes, u16, u32, WIRE_PROTOCOLS } from './CaptureWire';
 
 export type CaptureDirection = 'in' | 'out';
-export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'other';
+export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'other';
 export type CaptureL4 = 'icmp' | 'icmp6' | 'tcp' | 'udp' | 'other' | 'none';
 
 export interface CaptureTcpFlags {
@@ -112,6 +127,7 @@ export interface CaptureFrame {
   dstMac: string;
   etherType: number;
   l3: CaptureL3;
+  mplsStack?: readonly LabelStackEntry[];
   l4: CaptureL4;
   length: number;
   srcIp?: string;
@@ -127,6 +143,7 @@ export interface CaptureFrame {
   ipFlags?: number;
   ipFragmentOffset?: number;
   fragment6?: Fragment6Info;
+  quotedUdpCut?: boolean;
   icmpPointer?: number;
   srcPort?: number;
   dstPort?: number;
@@ -292,7 +309,20 @@ function ripWireBytes(rip: RIPPacket): number[] {
   return bytes;
 }
 
+function vxlanBytes(packet: VxlanPacket): number[] {
+  const inner = decodeEthernetFrame(packet.innerFrame as EthernetFrame, 'vxlan', 'out', new Date(0));
+  return [...vxlanHeaderBytes(packet.header), ...inner.raw];
+}
+
+function greInnerBytes(gre: GrePacket): number[] {
+  const inner = gre.payload as IPv4Packet | undefined;
+  return inner?.type === 'ipv4' ? synthIpv4Bytes(inner) : [];
+}
+
 function appPayloadBytes(payload: unknown): number[] | undefined {
+  if ((payload as { type?: string } | null)?.type === 'netflow-v5') return netflowV5Bytes(payload as NetFlowV5Packet);
+  if ((payload as { type?: string } | null)?.type === 'netflow-v9') return netflowV9Bytes(payload as NetFlowV9Packet);
+  if ((payload as { type?: string } | null)?.type === 'vxlan') return vxlanBytes(payload as VxlanPacket);
   if ((payload as { type?: string } | null)?.type === 'rip') return ripWireBytes(payload as RIPPacket);
   if ((payload as { type?: string } | null)?.type === 'hsrp' && hsrpIsEncodable(payload as HsrpPacket)) return hsrpPayloadBytes(payload as HsrpPacket);
   if ((payload as { type?: string } | null)?.type === 'bfd') return bfdControlBytes(payload as BfdPacket);
@@ -330,7 +360,16 @@ function addressText(address: { toString(): string }): string {
   return address.toString().replace(/%.*$/, '');
 }
 
+function synthExtendedIcmpBytes(icmp: ICMPPacket): number[] {
+  const original = padTo(synthIpv4Bytes(icmp.originalPacket as IPv4Packet).slice(0, ICMP_EXTENDED_ORIGINAL_BYTES), ICMP_EXTENDED_ORIGINAL_BYTES);
+  return icmpWireBytes({
+    type: icmpTypeNumber(icmp.icmpType), code: icmp.code, id: icmp.id, sequence: icmp.sequence, mtu: icmp.mtu, pointer: icmp.pointer,
+    quoted: [...original, ...icmpExtensionBytes(icmp.extensions ?? [])], quotedWords: ICMP_EXTENDED_ORIGINAL_BYTES / 4, dataSize: 0,
+  });
+}
+
 function synthIcmpBytes(icmp: ICMPPacket, expectedLength: number): number[] {
+  if (icmp.extensions !== undefined && icmp.extensions.length > 0 && icmp.originalPacket !== undefined) return synthExtendedIcmpBytes(icmp);
   const quoted = icmp.originalPacket === undefined ? undefined : synthIpv4Bytes(icmp.originalPacket);
   const message = icmpWireBytes({
     type: icmpTypeNumber(icmp.icmpType), code: icmp.code, id: icmp.id, sequence: icmp.sequence,
@@ -386,6 +425,8 @@ function synthL4Bytes(pkt: IPv4Packet): number[] {
   if (payload?.type === 'udp') return synthUdpBytes(pkt.payload as UDPPacket, source, destination);
   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
   if (payload?.type === 'ospf') return ospfPacketBytes(pkt.payload as OSPFPacket) ?? [];
+  if (payload?.type === 'gre') return greBytes(pkt.payload as GrePacket, greInnerBytes(pkt.payload as GrePacket));
+  if (payload?.type === 'esp') return padTo(espPacketBytes(pkt.payload as ESPPacket, synthIpv4Bytes), l4Length);
   if (payload?.type === 'eigrp') return eigrpPacketBytes(pkt.payload as EigrpPacket);
   if (payload?.type === 'vrrp') return vrrpPayloadBytes(pkt.payload as VrrpPacket);
   if (payload?.type === 'igmp') return igmpPayloadBytes(pkt.payload as IgmpPacket);
@@ -505,6 +546,8 @@ function synthL4BytesV6(pkt: IPv6Packet): number[] {
   }
   if (payload?.type === 'udp') return synthUdpBytes(pkt.payload as UDPPacket, source, destination);
   if (payload?.type === 'udplite') return synthUdpLiteBytes(pkt.payload as UDPLitePacket);
+  const ospf = pkt.payload as { type?: string; version?: number; packetType?: number };
+  if (ospf?.type === 'ospf' && ospf.version === 3 && ospf.packetType === 1) return ospfv3HelloBytes(pkt.payload as OSPFv3HelloPacket, source, destination);
   return [];
 }
 
@@ -615,9 +658,12 @@ function decodeEthernetFrameBytes(
     return base;
   }
 
-  if (frame.etherType === ETHERTYPE_IPV4 && !undecoded) {
-    const ip = frame.payload as IPv4Packet;
+  const labeled: (MplsPacket & { payload: IPv4Packet }) | null =
+    frame.etherType === ETHERTYPE_MPLS_UNICAST && isMplsPacket(frame.payload) && carriesIp(frame.payload) ? frame.payload : null;
+  if ((frame.etherType === ETHERTYPE_IPV4 || labeled !== null) && !undecoded) {
+    const ip = (labeled ? labeled.payload : frame.payload) as IPv4Packet;
     base.l3 = 'ipv4';
+    if (labeled) base.mplsStack = labeled.stack;
     base.srcIp = ip.sourceIP.toString();
     base.dstIp = ip.destinationIP.toString();
     base.ttl = ip.ttl;
@@ -631,9 +677,10 @@ function decodeEthernetFrameBytes(
     base.ipChecksum = ip.headerChecksum;
     base.ipChecksumOk = verifyIPv4Checksum(ip);
     decodeIpv4Payload(base, ip);
-    const built = withEthernet(frame, synthIpv4Bytes(ip));
+    const labels = labeled ? Array.from(encodeLabelStack(labeled.stack)) : [];
+    const built = withEthernet(frame, [...labels, ...synthIpv4Bytes(ip)]);
     base.raw = built.raw;
-    base.rawLinkOffset = built.offset;
+    base.rawLinkOffset = built.offset + labels.length;
     reconcileTransportChecksums(base, (ip.ihl ?? 5) * 4);
     return base;
   }
@@ -660,6 +707,15 @@ function decodeEthernetFrameBytes(
   if (frame.etherType === ETHERTYPE_LLDP && (frame.payload as { type?: string } | undefined)?.type === 'lldp') {
     const built = withEthernet(frame, lldpPayloadBytes(frame.payload as LldpFrame));
     base.l3 = 'lldp';
+    base.raw = built.raw;
+    base.rawLinkOffset = built.offset;
+    base.length = Math.max(base.raw.length, 60);
+    return base;
+  }
+
+  if (frame.etherType === ETHERTYPE_LACP && ['lacp', 'lacp-marker'].includes((frame.payload as { type?: string } | undefined)?.type ?? '')) {
+    const built = withEthernet(frame, slowProtocolBytes(frame.payload as LacpFrame | MarkerFrame));
+    base.l3 = 'slow';
     base.raw = built.raw;
     base.rawLinkOffset = built.offset;
     base.length = Math.max(base.raw.length, 60);
@@ -735,7 +791,16 @@ function reconcileTransportChecksums(base: CaptureFrame, networkHeaderBytes: num
   if (base.l3 === 'ipv4' && (base.ipFragmentOffset ?? 0) > 0) return;
   const start = base.rawLinkOffset + networkHeaderBytes;
   const length = (base.ipTotalLength ?? 0) - networkHeaderBytes;
-  if (length <= 0 || base.raw.length < start + length) return;
+  if (length <= 0) return;
+  if (base.raw.length < start + length) {
+    base.tcpChecksum = undefined;
+    base.tcpChecksumComputed = undefined;
+    base.tcpChecksumOk = undefined;
+    base.udpChecksum = undefined;
+    base.udpChecksumComputed = undefined;
+    base.udpChecksumOk = undefined;
+    return;
+  }
   const segment = base.raw.slice(start, start + length);
   const field = base.l4 === 'tcp' ? 16 : 6;
   const stored = (segment[field] << 8) | segment[field + 1];
@@ -797,6 +862,7 @@ function decodeIcmpOrig(orig: IPv4Packet, outer: CaptureFrame): IcmpOrigInfo {
     info.srcPort = udp.sourcePort;
     info.dstPort = udp.destinationPort;
     info.payloadLength = Math.max(0, (udp.length ?? 8) - 8);
+    if (udp.length === 0) info.quoted.quotedUdpCut = true;
   } else if (orig.protocol === IP_PROTO_TCP) {
     const seg = normalizeTcpSegment(orig.payload);
     info.l4 = 'tcp';
@@ -1019,6 +1085,23 @@ export function decodeCapturedBytes(
   if (base.l3 === 'ipv4') reconcileTransportChecksums(base, base.ipHeaderLen ?? 20);
   else if (base.l3 === 'ipv6' && base.fragment6 === undefined) reconcileTransportChecksums(base, 40);
   return base;
+}
+
+const TRANSPARENT_ETHERNET_BRIDGING = 0x6558;
+const ENCAPSULATED_ETHERTYPES = new Set([0x0800, 0x86dd, 0x8847]);
+
+export interface EncapsulatedFrame {
+  readonly frame: CaptureFrame | null;
+  readonly withLink: boolean;
+}
+
+export function decodeEncapsulated(protocol: number, bytes: readonly number[], length: number): EncapsulatedFrame | null {
+  if (protocol === TRANSPARENT_ETHERNET_BRIDGING) {
+    return { frame: decodeCapturedBytes(Uint8Array.from(bytes), length, 'eth0', 'in', new Date(0)), withLink: true };
+  }
+  if (!ENCAPSULATED_ETHERTYPES.has(protocol)) return null;
+  const framed = Uint8Array.from([...new Array<number>(12).fill(0), protocol >> 8, protocol & 0xff, ...bytes]);
+  return { frame: decodeCapturedBytes(framed, 14 + length, 'eth0', 'in', new Date(0)), withLink: false };
 }
 
 export function makeTcpFrame(

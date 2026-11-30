@@ -1839,6 +1839,7 @@ function finishSClientReport(
  */
 export function runSClient(host: OpenSslHost, argv: readonly string[], interactive = false): OpenSslResult {
   const { opts } = parseArgs('s_client', argv);
+  if (opts.has('-ssl3')) return fail('s_client: Unknown option: -ssl3\ns_client: Use -help for summary.', 1);
   const cible = opts.get('-connect');
   if (typeof cible !== 'string') {
     return fail('openssl: s_client: -connect host:port is required');
@@ -1864,10 +1865,12 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
   const lignes: string[] = ['CONNECTED(00000003)'];
   const cheminCa = opts.get('-CAfile');
   let ancre: X509Certificate | null = null;
+  let fileAnchors: X509Certificate[] = [];
   if (typeof cheminCa === 'string') {
     const t = host.readFile(cheminCa);
     if (t === null) return fail(`Can't open "${cheminCa}" for reading, No such file or directory`);
     ancre = pemToCert(t);
+    fileAnchors = pemToCertChain(t);
   }
 
   const nomServeur = opts.get('-servername');
@@ -1920,6 +1923,7 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
     ...(typeof cipherSpec === 'string' ? { cipherList: cipherSpec } : {}),
     ...(resumeTicket ? { resumptionTicket: resumeTicket, ...(earlyData && (resumeTicket.maxEarlyDataSize ?? 0) > 0 ? { earlyData } : {}) } : {}),
     ...(resumeLegacy ? { legacySession: resumeLegacy } : {}),
+    ...(fileAnchors.length > 0 ? { trustAnchors: fileAnchors } : {}),
     ...(opts.has('-status') ? { requestStatus: true } : {}),
     ...(clientCredential ? { clientCredential } : {}),
     ...(typeof opts.get('-alpn') === 'string' ? { alpn: (opts.get('-alpn') as string).split(',') } : {}),

@@ -1,0 +1,66 @@
+[
+ {
+  "capture": "lisp_eid_notify",
+  "sourcePort": 4342,
+  "destinationPort": 4342,
+  "length": 132,
+  "hex": "40000103c4218228892d20a4000100144bbb9614a67a86040407799545371906836cd1d6000005a001201000000000010a1e01640164016400000001141408fd000005a002201000000000010a1e01600164016400000001141408fb0164016400000001141408fc000005a001201000000000010a1e01500164016400000001141408ef",
+  "text": "LISP-Map-Notify, flags [none],\n    3 record(s), Authentication SHA1,\n    Authentication-Data: 0x0000:  4bbb 9614 a67a 8604 0407 7995 4537 1906\n    Authentication-Data: 0x0010:  836c d1d6\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.100/32, 1 locator(s)\n        LOC 20.20.8.253\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.96/32, 2 locator(s)\n        LOC 20.20.8.251\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n        LOC 20.20.8.252\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.80/32, 1 locator(s)\n        LOC 20.20.8.239\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],"
+ },
+ {
+  "capture": "lisp_eid_notify",
+  "sourcePort": 4342,
+  "destinationPort": 4342,
+  "length": 128,
+  "hex": "48000102c4218228892d20a4000100144bbb9614a67a86040407799545371906836cd1d6000005a001201000000000010a1e01640164016400000001141408fd000005a002201000000000010a1e01600164016400000001141408fb0164016400000001141408fc9787ad753caf58a713fa6920e6d27a8f0000000000000000",
+  "text": "LISP-Map-Notify, flags [I-xTR-ID-Present],\n    2 record(s), Authentication SHA1,\n    Authentication-Data: 0x0000:  4bbb 9614 a67a 8604 0407 7995 4537 1906\n    Authentication-Data: 0x0010:  836c d1d6\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.100/32, 1 locator(s)\n        LOC 20.20.8.253\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.96/32, 2 locator(s)\n        LOC 20.20.8.251\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n        LOC 20.20.8.252\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n    xTR-ID: 0x0000:  9787 ad75 3caf 58a7 13fa 6920 e6d2 7a8f\n    SITE-ID: 0"
+ },
+ {
+  "capture": "lisp_eid_notify",
+  "sourcePort": 4342,
+  "destinationPort": 4342,
+  "length": 132,
+  "hex": "48000103c4218228892d20a4000100144bbb9614a67a86040407799545371906836cd1d6000005a001201000000000010a1e01640164016400000001141408fd000005a002201000000000010a1e01600164016400000001141408fb0164016400000001141408fc000005a001201000000000010a1e01500164016400000001141408ef",
+  "text": "LISP-Map-Notify, flags [I-xTR-ID-Present],\n    3 record(s), Authentication SHA1,\n    Authentication-Data: 0x0000:  4bbb 9614 a67a 8604 0407 7995 4537 1906\n    Authentication-Data: 0x0010:  836c d1d6\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.100/32, 1 locator(s)\n        LOC 20.20.8.253\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.96/32, 2 locator(s)\n        LOC 20.20.8.251\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n        LOC 20.20.8.252\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.80/32, 1 locator(s)\n        LOC 20.20.8.239\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none], (invalid)"
+ },
+ {
+  "capture": "lisp_eid_notify",
+  "sourcePort": 4342,
+  "destinationPort": 4342,
+  "length": 128,
+  "hex": "40000102c4218228892d20a4000100144bbb9614a67a86040407799545371906836cd1d6000005a001201000000000010a1e01640164016400000001141408fd000005a002201000000000010a1e01600164016400000001141408fb0164016400000001141408fc9787ad753caf58a713fa6920e6d27a8f0000000000000000",
+  "text": "LISP-Map-Notify, flags [none],\n    2 record(s), Authentication SHA1,\n    Authentication-Data: 0x0000:  4bbb 9614 a67a 8604 0407 7995 4537 1906\n    Authentication-Data: 0x0010:  836c d1d6\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.100/32, 1 locator(s)\n        LOC 20.20.8.253\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.96/32, 2 locator(s)\n        LOC 20.20.8.251\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n        LOC 20.20.8.252\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n    Data: 0x0000:  9787 ad75 3caf 58a7 13fa 6920 e6d2 7a8f\n    Data: 0x0010:  0000 0000 0000 0000"
+ },
+ {
+  "capture": "lisp_eid_register",
+  "sourcePort": 4342,
+  "destinationPort": 4342,
+  "length": 116,
+  "hex": "32001102c4218228892d20a4000100144bbb9614a67a86040407799545371906836cd1d6000005a001201000000000010a1e01640164016400000001141408fd000005a001201000000000010a1e01600164016400000001141408fc9787ad753caf58a713fa6920e6d27a8f0000000000000000",
+  "text": "LISP-Map-Register, flags [I-xTR-ID-Present, M-Want-Map-Notify],\n    2 record(s), Authentication SHA1,\n    Authentication-Data: 0x0000:  4bbb 9614 a67a 8604 0407 7995 4537 1906\n    Authentication-Data: 0x0010:  836c d1d6\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.100/32, 1 locator(s)\n        LOC 20.20.8.253\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.96/32, 1 locator(s)\n        LOC 20.20.8.252\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n    xTR-ID: 0x0000:  9787 ad75 3caf 58a7 13fa 6920 e6d2 7a8f\n    SITE-ID: 0"
+ },
+ {
+  "capture": "lisp_eid_register",
+  "sourcePort": 4342,
+  "destinationPort": 4342,
+  "length": 128,
+  "hex": "32001102c4218228892d20a4000100144bbb9614a67a86040407799545371906836cd1d6000005a001201000000000010a1e01640164016400000001141408fd000005a002201000000000010a1e01600164016400000001141408fb0164016400000001141408fc9787ad753caf58a713fa6920e6d27a8f0000000000000000",
+  "text": "LISP-Map-Register, flags [I-xTR-ID-Present, M-Want-Map-Notify],\n    2 record(s), Authentication SHA1,\n    Authentication-Data: 0x0000:  4bbb 9614 a67a 8604 0407 7995 4537 1906\n    Authentication-Data: 0x0010:  836c d1d6\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.100/32, 1 locator(s)\n        LOC 20.20.8.253\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 10.30.1.96/32, 2 locator(s)\n        LOC 20.20.8.251\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n        LOC 20.20.8.252\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n    xTR-ID: 0x0000:  9787 ad75 3caf 58a7 13fa 6920 e6d2 7a8f\n    SITE-ID: 0"
+ },
+ {
+  "capture": "lisp_ipv6",
+  "sourcePort": 4342,
+  "destinationPort": 4342,
+  "length": 140,
+  "hex": "32001102c4218228892d20a4000100144bbb9614a67a86040407799545371906836cd1d6000005a0015010000000000220010db885a3000000008a2e037073340164016400000001141408fd000005a0015010000000000220010db895a3000000008a2e037073340164016400000001141408fb9787ad753caf58a713fa6920e6d27a8f0000000000000000",
+  "text": "LISP-Map-Register, flags [I-xTR-ID-Present, M-Want-Map-Notify],\n    2 record(s), Authentication SHA1,\n    Authentication-Data: 0x0000:  4bbb 9614 a67a 8604 0407 7995 4537 1906\n    Authentication-Data: 0x0010:  836c d1d6\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 2001:db8:85a3::8a2e:370:7334/80, 1 locator(s)\n        LOC 20.20.8.253\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 2001:db8:95a3::8a2e:370:7334/80, 1 locator(s)\n        LOC 20.20.8.251\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n    xTR-ID: 0x0000:  9787 ad75 3caf 58a7 13fa 6920 e6d2 7a8f\n    SITE-ID: 0"
+ },
+ {
+  "capture": "lisp_ipv6",
+  "sourcePort": 4342,
+  "destinationPort": 4342,
+  "length": 116,
+  "hex": "40000102c4218228892d20a4000100144bbb9614a67a86040407799545371906836cd1d6000005a0015010000000000220010db885a3000000008a2e037073340164016400000001141408fd000005a0015010000000000220010db895a3000000008a2e037073340164016400000001141408fb",
+  "text": "LISP-Map-Notify, flags [none],\n    2 record(s), Authentication SHA1,\n    Authentication-Data: 0x0000:  4bbb 9614 a67a 8604 0407 7995 4537 1906\n    Authentication-Data: 0x0010:  836c d1d6\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 2001:db8:85a3::8a2e:370:7334/80, 1 locator(s)\n        LOC 20.20.8.253\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],\n      Record TTL 1440, Authoritative, No-Action, Map Version: 0, EID 2001:db8:95a3::8a2e:370:7334/80, 1 locator(s)\n        LOC 20.20.8.251\n          Priority/Weight 1/100, Multicast Priority/Weight 1/100, flags [none],"
+ }
+]
