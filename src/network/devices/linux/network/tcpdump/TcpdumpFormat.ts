@@ -34,6 +34,8 @@ import { ETHERTYPE_NAMES } from './TcpdumpTokens';
 import { aoeText } from './TcpdumpAoe';
 import { calmFastText, geonetText } from './TcpdumpGeonet';
 import { cfmText } from './TcpdumpCfm';
+import { respText } from './TcpdumpResp';
+import { zmtp1Text } from './TcpdumpZmtp';
 import { tipcText } from './TcpdumpTipc';
 import { WB_PORT, wbText } from './TcpdumpWb';
 import { isSomeipPort, someipText } from './TcpdumpSomeip';
@@ -397,9 +399,20 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'aodv': return aodvText(payload, datagramDataLength(frame), frame.l3 === 'ipv6', name);
     case 'lmp': return lmpText(payload, datagramDataLength(frame), opt.verbose, name);
     case 'wb': return wbText(payload, datagramDataLength(frame), opt.verbose, name);
-    case 'pgm': return pgmText(payload, length, opt.verbose > 0, pgmContext(frame, false, state));
+    case 'pgm':
+    case 'pgm_zmtp1': return pgmText(payload, length, opt.verbose > 0, pgmContext(frame, false, state, opt));
     case 'cnfp': return cnfpText(payload, (protocol) => (opt.numeric ? null : state.names?.protocol?.(protocol) ?? null));
-    default: return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
+    case 'domain': return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
+    default: return '';
+  }
+}
+
+function forcedTcpText(type: string, payload: number[], length: number, opt: TcpdumpOptions): string {
+  switch (type) {
+    case 'zmtp1': return zmtp1Text(payload, length, opt.verbose);
+    case 'resp': return respText(payload, length);
+    case 'domain': return domainText(payload, length, { verbose: opt.verbose, overTcp: true, multicast: false });
+    default: return '';
   }
 }
 
@@ -442,9 +455,9 @@ function rpcForcedLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpR
   return nfsRpcReplyText(bytes, length, nfsContext(frame, opt, state), opt.numeric, host);
 }
 
-function pgmContext(frame: CaptureFrame, native: boolean, state: TcpdumpRenderState): PgmContext {
+function pgmContext(frame: CaptureFrame, native: boolean, state: TcpdumpRenderState, opt: TcpdumpOptions): PgmContext {
   return {
-    native, sourceIp: frame.srcIp ?? '', destinationIp: frame.dstIp ?? '',
+    native, zmtpVerbosity: opt.packetType === 'pgm_zmtp1' ? opt.verbose : undefined, sourceIp: frame.srcIp ?? '', destinationIp: frame.dstIp ?? '',
     host: (address) => state.host(address), port: (port) => state.port(port, 'tcp'),
   };
 }
@@ -493,7 +506,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
   if (frame.ipProtocol === PGM_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
-    return pgmText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose > 0, pgmContext(frame, true, state));
+    return pgmText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose > 0, pgmContext(frame, true, state, opt));
   }
   if ((frame.ipProtocol === 4 || frame.ipProtocol === 41 || (frame.ipProtocol === 143 && frame.l3 === 'ipv6')) && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
     const headerLength = frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20);
@@ -626,6 +639,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + headerBytes;
     const payload = frame.raw.slice(start, start + length);
     if (flags?.rst && opt.verbose > 0) return `${base}${resetDataText(payload, length)}`;
+    if (opt.packetType !== null) return `${base}${forcedTcpText(opt.packetType, Array.from(payload), length, opt)}`;
     if (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT) {
       return `${base}${domainText(payload, length, { verbose: opt.verbose, overTcp: true, multicast: false })}`;
     }

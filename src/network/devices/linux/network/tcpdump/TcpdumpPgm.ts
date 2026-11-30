@@ -1,10 +1,10 @@
+import { AFNUM_INET, AFNUM_INET6 } from './TcpdumpAf';
 import { ipv6Text } from './TcpdumpTokens';
+import { ZMTP_TRUNCATED, ZmtpTruncated, zmtp1Datagram } from './TcpdumpZmtp';
 
 const HEADER_BYTES = 16;
 const MINIMUM_OPTION_BYTES = 4;
 const TRUNCATED = ' [|pgm]';
-const AFNUM_INET = 1;
-const AFNUM_INET6 = 2;
 const OPT_PRESENT = 0x01;
 const OPT_MASK = 0x7f;
 const OPT_END = 0x80;
@@ -27,6 +27,7 @@ export interface PgmContext {
   readonly destinationIp: string;
   readonly host: (address: string) => string;
   readonly port: (port: number) => string;
+  readonly zmtpVerbosity?: number;
 }
 
 class Truncated extends Error {}
@@ -332,6 +333,14 @@ class Printer {
       bp = this.optionsEnd;
     }
     this.emit(` [${length}]`);
+    if (this.context.zmtpVerbosity !== undefined && (type === ODATA || type === RDATA)) {
+      try {
+        zmtp1Datagram(r.bytes, bp, r.u16(14), this.context.zmtpVerbosity, (text) => this.emit(text));
+      } catch (error) {
+        if (!(error instanceof ZmtpTruncated)) throw error;
+        this.emit(ZMTP_TRUNCATED);
+      }
+    }
   }
 }
 
