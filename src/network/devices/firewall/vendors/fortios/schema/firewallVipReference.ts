@@ -1,7 +1,8 @@
 import { addressMask, choice, count, enable, isoMoment, moment, reference, refList, text, word, type FortiAttributeSpec, type FortiObjectView } from './types';
 
 function isHttpsBalancedVip(object: FortiObjectView): boolean {
-  return object.effective('type')[0] === 'server-load-balance' && object.effective('server-type')[0] === 'https';
+  const type = object.effective('type')[0];
+  return (type === 'server-load-balance' || type === 'access-proxy') && object.effective('server-type')[0] === 'https';
 }
 
 const list = (name: string, help: string): FortiAttributeSpec => ({
