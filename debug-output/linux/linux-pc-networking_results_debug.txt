@@ -1,6 +1,6 @@
 ============================================================
 Shell debug transcript — linux-pc-networking
-Generated: 2026-11-30T17:37:08.551Z
+Generated: 2026-11-30T18:15:03.742Z
 Engine: linux
 host=L-PC-NET-DBG (linux-pc) — focus: réseau (ip/ping/route/dns/sockets/firewall)
 Total commands: 302
@@ -667,7 +667,7 @@ $ [102/302]> ping -c 2 127.0.0.1
   64 bytes from 127.0.0.1: icmp_seq=2 ttl=64 time=0.010 ms
   
   --- 127.0.0.1 ping statistics ---
-  2 packets transmitted, 2 received, 0% packet loss, time 1000ms
+  2 packets transmitted, 2 received, 0% packet loss, time 999ms
   rtt min/avg/max/mdev = 0.010/0.010/0.010/0.000 ms
 
 $ [103/302]> ping -c 1 192.168.10.2
@@ -764,7 +764,7 @@ $ [120/302]> tracepath 127.0.0.1
        Resume: pmtu 65535 hops 1 back 1 
 
 $ [121/302]> mtr -r -c 1 127.0.0.1
-  Start: 2026-11-30T17:37:11.659Z
+  Start: 2026-11-30T18:15:06.831Z
   L-PC-NET-DBG (127.0.0.1)
                                          Packets               Pings
    Host                                Loss%   Snt   Last   Avg  Best  Wrst StDev
@@ -1051,7 +1051,7 @@ $ [163/302]> curl http://192.168.10.1
   curl: (7) Failed to connect to 192.168.10.1 port 80 after 1 ms: Couldn't connect to server
 
 $ [164/302]> curl -I http://192.168.10.1
-  curl: (7) Failed to connect to 192.168.10.1 port 80 after 1 ms: Couldn't connect to server
+  curl: (7) Failed to connect to 192.168.10.1 port 80 after 0 ms: Couldn't connect to server
 
 $ [165/302]> curl -s http://192.168.10.1
 <empty>
@@ -1064,7 +1064,7 @@ $ [167/302]> curl -o /tmp/page.html http://192.168.10.1
   curl: (7) Failed to connect to 192.168.10.1 port 80 after 0 ms: Couldn't connect to server
 
 $ [168/302]> curl -L http://192.168.10.1
-  curl: (7) Failed to connect to 192.168.10.1 port 80 after 1 ms: Couldn't connect to server
+  curl: (7) Failed to connect to 192.168.10.1 port 80 after 0 ms: Couldn't connect to server
 
 $ [169/302]> curl --max-time 2 http://192.168.10.99
   curl: (7) Failed to connect to 192.168.10.99 port 80 after 0 ms: Couldn't connect to server
@@ -1073,18 +1073,18 @@ $ [170/302]> curl http://hote_inexistant_xyz
   curl: (6) Could not resolve host: hote_inexistant_xyz
 
 $ [171/302]> wget http://192.168.10.1
-  --2026-11-30 17:37:11--  http://192.168.10.1
+  --2026-11-30 18:15:06--  http://192.168.10.1
   Connecting to 192.168.10.1:80... failed: Connection refused.
 
 $ [172/302]> wget -q http://192.168.10.1
 <empty>
 
 $ [173/302]> wget -O /tmp/dl.html http://192.168.10.1
-  --2026-11-30 17:37:11--  http://192.168.10.1
+  --2026-11-30 18:15:06--  http://192.168.10.1
   Connecting to 192.168.10.1:80... failed: Connection refused.
 
 $ [174/302]> wget --timeout=2 http://192.168.10.99
-  --2026-11-30 17:37:11--  http://192.168.10.99
+  --2026-11-30 18:15:06--  http://192.168.10.99
   Connecting to 192.168.10.99:80... failed: Connection refused.
 
 $ [175/302]> curl
@@ -1239,51 +1239,51 @@ $ [218/302]> ssh-keygen -t rsa -b 2048 -f /tmp/id_rsa -N ""
   Your identification has been saved in /tmp/id_rsa
   Your public key has been saved in /tmp/id_rsa.pub
   The key fingerprint is:
-  SHA256:HwJXHOBFm04DPRBl+FUGAu4zuR1UV6i12wof+o0RUXk user@L-PC-NET-DBG
+  SHA256:3ouUKvzQyV29IZq72/Hfv8GaDk0KMb8Esqsd+VIb1gA user@L-PC-NET-DBG
   The key's randomart image is:
   +---[RSA 2048]----+
-  |        *@O.oo+o+|
-  |       o.=+=.oooE|
-  |      . +.*o o...|
-  |       + =... .. |
-  |        S +   .o |
-  |         B o. o..|
-  |        . o  +.o |
-  |            . o+ |
-  |             .o .|
+  |                 |
+  |       E         |
+  |       ..+       |
+  |        o.=.     |
+  |       .S.=oo.   |
+  |     o +oXoo=o.  |
+  |   .. ++X =+.. o |
+  |    o.o+o= +. o..|
+  |     +o.*+o o=..=|
   +----[SHA256]-----+
 
 $ [219/302]> ls -l /tmp/id_rsa /tmp/id_rsa.pub
-  -rw------- 1 user user 1823 Nov 30 17:37 /tmp/id_rsa
-  -rw-r--r-- 1 user user  399 Nov 30 17:37 /tmp/id_rsa.pub
+  -rw------- 1 user user 1823 Nov 30 18:15 /tmp/id_rsa
+  -rw-r--r-- 1 user user  399 Nov 30 18:15 /tmp/id_rsa.pub
 
 $ [220/302]> cat /tmp/id_rsa.pub
-  ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC18KoYqtFuFTAyuosAMdhd236B3u5GAwldEDD9wdk7o/uTSHkX0uvO29wy2CML3+vP9I3KKm6v58VCNYfM8kZwj8EqrQN6ynMMbxtDViwbg/dGAqBqoo0WIZ0yEFZ9P6LdVuxVnQlmk7Flyw8jh7Dw9tRQ74xm17CcwA2dk7Mojbbdfu/V6bYyC9nWWZDmgZHJDjMHjU/rfCiBB+RF5HBOB7U3pwm/OZk5aozSbUK0Z+A6ww75FQNi+9MKXxb9Qh9Rt3zwUag3CydqAxBNphLc9XM+bkabU73vwSNPj1ytu1trY2ba2Ha3sbdhMqyq+EHmockchUT/B22KhA80as9N user@L-PC-NET-DBG
+  ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDAGIdVLJGniXyqSsS4pSXjCNCHLe2ZQRRC0smArloAu7BE1/nT6cUkd/DavO4g5figM9LcvOOH/pvuDAO4xx5f+Vy95DOp9OvYXlpTXn02MpjAVdB/zfBOAdZwsfCQiwFTrWkkunbg29JJ6OCK9/rt0Iah7iWf9CHcEFG5VB97xVA8pazrBzjd/N+hupx4emezNItmtwccJJOfj6dw/T83Txych3nXgr2Yn9Mr8DRhS3hAedgPJIiWY+ZwqdvdtYO5ujsNUKB3Ae5jYcNR4lZzO2e9l82kaUKmiJVsTHlRg10rWNnf6BNhqNozYfQ9TPcRBT/zekXUdGC5ZAzWFtw/ user@L-PC-NET-DBG
 
 $ [221/302]> ssh-keygen -t ed25519 -f /tmp/id_ed25519 -N ""
   Generating public/private ed25519 key pair.
   Your identification has been saved in /tmp/id_ed25519
   Your public key has been saved in /tmp/id_ed25519.pub
   The key fingerprint is:
-  SHA256:7CJtttL1wEH+sFbCfkVkYLzHmnpFoSN8+vsw0UFOGaY user@L-PC-NET-DBG
+  SHA256:Ek9t4i5FEpAB1ASsMOf06oU0EH3m6rqnk5hoobGtAIw user@L-PC-NET-DBG
   The key's randomart image is:
   +--[ED25519 256]--+
-  |         .ooBo   |
-  |        ...B+    |
-  |       =  E=o.   |
-  |       .O *.=.   |
-  |       oS@.B.    |
-  |     . .O =..    |
-  |    ..=o.*o.     |
-  |    .+.o. +o     |
-  |     ..  ..o.    |
+  |.=+=++.          |
+  |+ = =  . .       |
+  |.B =  o + o      |
+  |+ + o  B o       |
+  |Eo =  . S        |
+  |o.+ .  +         |
+  |=O..  . .        |
+  |X.=    .         |
+  |*B               |
   +----[SHA256]-----+
 
 $ [222/302]> ssh-keygen -lf /tmp/id_rsa.pub
-  2048 SHA256:HwJXHOBFm04DPRBl+FUGAu4zuR1UV6i12wof+o0RUXk user@L-PC-NET-DBG (RSA)
+  2048 SHA256:3ouUKvzQyV29IZq72/Hfv8GaDk0KMb8Esqsd+VIb1gA user@L-PC-NET-DBG (RSA)
 
 $ [223/302]> ssh-keygen -y -f /tmp/id_rsa
-  ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC18KoYqtFuFTAyuosAMdhd236B3u5GAwldEDD9wdk7o/uTSHkX0uvO29wy2CML3+vP9I3KKm6v58VCNYfM8kZwj8EqrQN6ynMMbxtDViwbg/dGAqBqoo0WIZ0yEFZ9P6LdVuxVnQlmk7Flyw8jh7Dw9tRQ74xm17CcwA2dk7Mojbbdfu/V6bYyC9nWWZDmgZHJDjMHjU/rfCiBB+RF5HBOB7U3pwm/OZk5aozSbUK0Z+A6ww75FQNi+9MKXxb9Qh9Rt3zwUag3CydqAxBNphLc9XM+bkabU73vwSNPj1ytu1trY2ba2Ha3sbdhMqyq+EHmockchUT/B22KhA80as9N user@L-PC-NET-DBG
+  ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDAGIdVLJGniXyqSsS4pSXjCNCHLe2ZQRRC0smArloAu7BE1/nT6cUkd/DavO4g5figM9LcvOOH/pvuDAO4xx5f+Vy95DOp9OvYXlpTXn02MpjAVdB/zfBOAdZwsfCQiwFTrWkkunbg29JJ6OCK9/rt0Iah7iWf9CHcEFG5VB97xVA8pazrBzjd/N+hupx4emezNItmtwccJJOfj6dw/T83Txych3nXgr2Yn9Mr8DRhS3hAedgPJIiWY+ZwqdvdtYO5ujsNUKB3Ae5jYcNR4lZzO2e9l82kaUKmiJVsTHlRg10rWNnf6BNhqNozYfQ9TPcRBT/zekXUdGC5ZAzWFtw/ user@L-PC-NET-DBG
 
 $ [224/302]> ssh -V
   OpenSSH_8.9p1 Ubuntu-3ubuntu0.6, OpenSSL 3.0.2 15 Mar 2022
@@ -1308,12 +1308,12 @@ $ [228/302]> dhclient -v eth0
   Listening on LPF/eth0/02:00:00:aa:bb:cc
   Sending on   LPF/eth0/02:00:00:aa:bb:cc
   Sending on   Socket/fallback
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x12ab490b)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 6 (xid=0x12ab490b)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 12 (xid=0x12ab490b)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 15 (xid=0x12ab490b)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 15 (xid=0x12ab490b)
-  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 9 (xid=0x12ab490b)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xf9dff61b)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 6 (xid=0xf9dff61b)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 12 (xid=0xf9dff61b)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 15 (xid=0xf9dff61b)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 15 (xid=0xf9dff61b)
+  DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 9 (xid=0xf9dff61b)
   No DHCPOFFERS received.
   No working leases in persistent database - sleeping.
 
