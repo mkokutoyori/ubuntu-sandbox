@@ -109,7 +109,7 @@ export function decodeEthernetBytes(bytes: Uint8Array): EthernetFrame | null {
   return frame;
 }
 
-export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx' | 'mpcp' | 'realtek' | 'isoclns';
+export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx' | 'mpcp' | 'realtek' | 'isoclns' | 'atalk' | 'aarp';
 
 const ETHERTYPE_NSH = 0x894f;
 const ETHERTYPE_PTP = 0x88f7;
@@ -128,6 +128,8 @@ const ETHERTYPE_MPCP = 0x8808;
 const ETHERTYPE_REALTEK = 0x8899;
 const IPX_LLC_HEADER: readonly number[] = [0xe0, 0xe0, 0x03];
 const ETHERTYPE_ISO_CHDLC = 0xfefe;
+const ETHERTYPE_ATALK = 0x809b;
+const ETHERTYPE_AARP = 0x80f3;
 const ISO_LLC_HEADER: readonly number[] = [0xfe, 0xfe, 0x03];
 const IPX_RAW_SIGNATURE: readonly number[] = [0xff, 0xff];
 const ETHERTYPE_CFM_OLD = 0xabcd;
@@ -176,6 +178,8 @@ export function decodeLinkControl(bytes: Uint8Array): LinkControlFrame | null {
   if (etherType === ETHERTYPE_MACSEC) return { protocol: 'macsec', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_MPCP) return { protocol: 'mpcp', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_ISO_CHDLC) return { protocol: 'isoclns', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_ATALK) return { protocol: 'atalk', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_AARP) return { protocol: 'aarp', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_REALTEK) return { protocol: 'realtek', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_CFM || etherType === ETHERTYPE_CFM_OLD) return { protocol: 'cfm', etherType, payloadAt: at };
   if (PPPOE_ETHERTYPES.includes(etherType)) return { protocol: 'pppoe', etherType, payloadAt: at };

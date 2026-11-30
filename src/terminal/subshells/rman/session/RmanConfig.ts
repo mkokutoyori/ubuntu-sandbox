@@ -35,6 +35,8 @@ export interface RmanConfigSnapshot {
   readonly excludedTablespaces:    ReadonlySet<string>;
   /** CONFIGURE SNAPSHOT CONTROLFILE NAME TO '<x>'; undefined while the default applies. */
   readonly snapshotControlfile:    string | undefined;
+  /** Value CONFIGURE CONTROLFILE AUTOBACKUP has until a CONFIGURE sets it. */
+  readonly controlfileAutobackupDefault: boolean;
 }
 
 export interface ConfigDelta {
@@ -62,10 +64,12 @@ export class RmanConfig {
   private readonly _channelOptions = new Map<string, string>();
   private _excludedTablespaces = new Set<string>();
   private _snapshotControlfile: string | undefined;
+  private readonly _controlfileAutobackupDefault: boolean;
 
   constructor(initialPolicy: IRetentionPolicy = new RedundancyPolicy(1), initialAutobackup = true) {
     this._retentionPolicy = initialPolicy;
     this._controlfileAutobackup = initialAutobackup;
+    this._controlfileAutobackupDefault = initialAutobackup;
   }
 
   snapshot(): RmanConfigSnapshot {
@@ -88,6 +92,7 @@ export class RmanConfig {
       channelOptions:         this._channelOptions,
       excludedTablespaces:    this._excludedTablespaces,
       snapshotControlfile:    this._snapshotControlfile,
+      controlfileAutobackupDefault: this._controlfileAutobackupDefault,
     };
   }
 
