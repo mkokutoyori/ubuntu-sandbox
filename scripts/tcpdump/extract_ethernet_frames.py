@@ -51,13 +51,14 @@ def packets(path):
 
 def records(path):
     lines = open(path, encoding='utf-8', errors='replace').read().split('\n')
-    starts = [i for i, line in enumerate(lines) if re.match(r'^\s+\d+\s+(\d\d:\d\d:\d\d|\[Error converting time\])', line)]
+    starts = [i for i, line in enumerate(lines) if re.match(r'^\s+\d+\s+(\d\d:\d\d:\d\d|\[Error converting time\]|\[Invalid header: len==0\])', line)]
     for index, start in enumerate(starts):
         stop = starts[index + 1] if index + 1 < len(starts) else len(lines)
         body = lines[start:stop]
         while body and body[-1] == '':
             body.pop()
-        body[0] = re.sub(r'^\s+\d+\s+(\d\d:\d\d:\d\d\.\d+|\[Error converting time\]) ', '', body[0])
+        body[0] = re.sub(r'^\s+\d+\s+(\d\d:\d\d:\d\d\.\d+ |\[Error converting time\] )', '', body[0])
+        body[0] = re.sub(r'^\s+\d+\s+(?=\[Invalid header)', '', body[0])
         yield '\n'.join(body)
 
 
