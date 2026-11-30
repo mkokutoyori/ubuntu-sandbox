@@ -39,7 +39,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   oracle('zero-linux', PRD, `whoami\npwd\nid\nls -l ${DATAFILES}`, [/^oracle$/m, /uid=54321\(oracle\)/, /users01\.dbf/]),
   root('zero-root-refuse', PRD, "whoami\nsqlplus -s / as sysdba <<'E'\nSELECT 1 FROM dual;\nE", [/^root$/m, /ORA-01031/], { forbids: [/1 row selected/] }),
   sql('zero-sqlplus', "SHOW USER\nSELECT 'bonjour' AS message FROM dual;\nSELECT SYSDATE FROM dual;", [/USER is "SYS"/, /bonjour/]),
-  rman('zero-rman', 'LIST BACKUP SUMMARY;', [/no backup found in the repository/]),
+  rman('zero-rman', 'LIST BACKUP SUMMARY;', [/specification does not match any backup in the repository/]),
 
   oracle('identite', PRD, 'id\nhostname', [/uid=54321\(oracle\)/, /ora-prd/]),
   root('montage-sauvegarde', PRD, 'mount -a\nmount | grep backup\nls -ldn /backup\ndf -h /backup', [/10\.10\.30\.20:\/srv\/backup\/rman on \/backup type nfs/, /54321 54321/, /10\.10\.30\.20:\/srv\/backup\/rman\s+\S+\s+\S+\s+\S+\s+\d+% \/backup/]),

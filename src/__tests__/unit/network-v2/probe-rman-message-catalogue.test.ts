@@ -64,7 +64,7 @@ describe('the RMAN catalogue', () => {
   });
 
   it('rmanErrorCode reads the number back', () => {
-    expect(rmanErrorCode(RMAN_ERRORS.RMAN_04014)).toBe(4014);
+    expect(rmanErrorCode(RMAN_ERRORS.RMAN_06403)).toBe(6403);
     expect(rmanErrorCode('no code here')).toBe(0);
   });
 });

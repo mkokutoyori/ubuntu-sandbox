@@ -89,6 +89,7 @@ export const ORACLE_ERRORS = {
   ORA_01081: 'ORA-01081: cannot start already-running ORACLE - shut it down first',
   /** Database must be mounted */
   ORA_01126: 'ORA-01126: database must be mounted and not open for this operation',
+  ORA_01507: 'ORA-01507: database not mounted',
 
   // ── Data Errors ──
   /** Cannot insert NULL */
@@ -288,6 +289,7 @@ export const ORACLE_ERRORS = {
   ORA_19804: 'ORA-19804: cannot reclaim %s bytes disk space from %s limit',
   ORA_19809: 'ORA-19809: limit exceeded for recovery files',
   ORA_27037: 'ORA-27037: unable to obtain file status',
+  ORA_27101: 'ORA-27101: shared memory realm does not exist',
   ORA_27040: 'ORA-27040: file create error, unable to create file',
   ORA_17628: 'ORA-17628: Oracle error returned by remote Oracle server',
   ORA_03113: 'ORA-03113: end-of-file on communication channel',

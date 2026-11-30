@@ -2,7 +2,9 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanCommand, RmanCommandContext } from './types';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { formatFailureTime, rmanWall } from '../core/pureUtils';
 
 export type SwitchScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE';
 
@@ -14,12 +16,20 @@ export class SwitchCommand implements IRmanCommand<string[]> {
     if (ctx.runSqlStatement === undefined) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SWITCH_HOST));
     }
-    if (this.scope === 'DATABASE' && ctx.getInstanceState?.() === 'OPEN') {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06403_SWITCH));
-    }
     const files = this.targets(args[0], ctx.getDatafiles());
     if (files.length === 0) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SWITCH_NO_DATAFILE, this.scope));
+    }
+    const failureLine = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'switch to copy', formatFailureTime(rmanWall(ctx)));
+    const instance = ctx.getInstanceState?.();
+    if (instance === 'NOMOUNT') {
+      return err(rmanStack(failureLine, ORACLE_ERRORS.ORA_01507));
+    }
+    if (instance === 'OPEN') {
+      const online = files.find(file => ctx.isDatafileOffline?.(file.fileNo) !== true);
+      if (online !== undefined) {
+        return err(rmanStack(failureLine, rmanMessage(RMAN_ERRORS.RMAN_06572, online.fileNo)));
+      }
     }
     const snapshot = catalog.listAll();
     if (snapshot.ok === false) return snapshot;

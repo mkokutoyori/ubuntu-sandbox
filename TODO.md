@@ -4383,9 +4383,7 @@ bloque ; `dockerd` se lance a la main dans la session), version **23.26.4**, alo
 avec `COMMENT`. Restent : (1) `EXECUTE SCRIPT` isole est accepte alors que RMAN le refuse en RMAN-01009 (la liste « expecting one of » n'est pas
 reproduite) ; (2) un `LIST` dans un corps de script est accepte alors que RMAN le refuse en syntaxe ; (3) `LIST GLOBAL SCRIPT NAMES`, `CREATE GLOBAL
 SCRIPT`, `PRINT|EXECUTE GLOBAL SCRIPT` et `LIST ALL SCRIPT NAMES` ne sont pas faits ; (4) `EXECUTE SCRIPT` echoue en `RMAN-03015: error occurred in
-stored script a` puis `RMAN-03002`, non reproduit ; (5) fait : l'heure d'une pile RMAN-03002 est `MM/DD/YYYY HH:MI:SS`, les lignes Starting/Finished et les listes `DD-MON-YY`, la banniere `Mon Nov 30 12:12:26 2026`, LIST BACKUP a un en-tete par jeu, REPORT OBSOLETE deux lignes par jeu, LIST COPY vide trois messages ; restent la liste `input datafile file number=... name=...` de BACKUP, `comment=NONE` apres `tag=`, la section `List of SPFILE Backups`, les `Container ID`/PDB et l'autobackup du fichier de controle (ON par defaut en 23.26) ; (6) les codes `RMAN-06403` du simulateur pour
-« database must be mounted » sont inventes : le vrai RMAN dit `RMAN-06403: could not obtain a fully authorized session` (a mesurer en NOMOUNT) et
-`RMAN-06572: database is open and datafile 1 is not offline` pour un `SWITCH ... TO COPY` sur une base ouverte ; (7) `LIST FAILURE` n'existe plus en 23.26
+stored script a` puis `RMAN-03002`, non reproduit ; (5) fait : l'heure d'une pile RMAN-03002 est `MM/DD/YYYY HH:MI:SS`, les lignes Starting/Finished et les listes `DD-MON-YY`, la banniere `Mon Nov 30 12:12:26 2026`, LIST BACKUP a un en-tete par jeu, REPORT OBSOLETE deux lignes par jeu, LIST COPY vide trois messages ; restent la liste `input datafile file number=... name=...` de BACKUP, `comment=NONE` apres `tag=`, la section `List of SPFILE Backups`, les `Container ID`/PDB et l'autobackup du fichier de controle (ON par defaut en 23.26) ; (6) fait : les refus d'etat d'instance sont ceux du vrai RMAN 23.26 (sonde `probe-rman-refusals-measured-on-rman-23`) ; reste `RESTORE SPFILE` en NOMOUNT, qui reclame `TO` quand l'instance a ete demarree avec un SPFILE (RMAN-06564), et la ligne `ORA-45909`/`ORA-19890` de la pile de `RESTORE DATABASE` sur une base ouverte ; (7) `LIST FAILURE` n'existe plus en 23.26
 (`RMAN-01009 ... found "failure"`) : a mesurer sur 19c, indisponible ici. Les commentaires `--` du tutoriel ne sont pas reconnus : seul `#` l'est.
 `rman target / cmdfile=f log=l [append]` et `@f` s'executent (lot, journal dans le VFS, code de sortie 1 sur
 une erreur RMAN-/ORA-) ; `SPOOL LOG TO f [APPEND]` / `SPOOL LOG OFF` copient dans le fichier ce que la session imprime
@@ -4403,9 +4401,8 @@ les libelles, les priorites, l'en-tete du tableau et `DD-MON-YY` viennent de la 
 numero de fichier) et la date (celle de l'appel) sont des choix du simulateur ; `ADVISE FAILURE`, `REPAIR FAILURE` et
 `LIST FAILURE <n> DETAIL` ne sont pas faits. `SWITCH DATABASE|TABLESPACE t|DATAFILE n TO COPY` renomme le fichier dans la base (`ALTER DATABASE RENAME FILE`), retire
 la copie du catalogue et ecrit `datafile N switched to datafile copy "p"` (sonde `probe-rman-switch-to-copy`). A VERIFIER :
-ce texte, `RMAN-06571: datafile N does not have recoverable copy` et le refus de `SWITCH DATABASE` sur une base ouverte
-(`RMAN-06403`, message de l'auteur) viennent de la memoire, pas de la documentation ; `SWITCH DATAFILE ALL` (avec
-`SET NEWNAME`) et la contrainte « fichier hors ligne » d'un `SWITCH DATAFILE` ne sont pas faits. `SET DBID n` borne la recherche d'autosauvegarde de `RESTORE CONTROLFILE|SPFILE FROM
+ce texte et `RMAN-06571: datafile N does not have recoverable copy` viennent de la memoire, pas de la documentation (le refus sur base ouverte, lui, est mesure : RMAN-06572) ; `SWITCH DATAFILE ALL` (avec
+`SET NEWNAME`) ne sont pas faits. `SET DBID n` borne la recherche d'autosauvegarde de `RESTORE CONTROLFILE|SPFILE FROM
 AUTOBACKUP` a ce DBID (sonde `probe-rman-set-dbid` ; le controle de RMAN quand une cible est deja connectee n'est pas source).
 Refuses en RMAN-01009 faute de source : `docs.oracle.com` n'est pas dans les domaines autorises de la session (WebFetch :
 `getaddrinfo ENOTFOUND docs.oracle.com`), et le §8 de CLAUDE.md interdit d'inventer le texte d'un outil proprietaire.

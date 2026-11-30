@@ -142,7 +142,7 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     s.connect();
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06403');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06496: must use the TO clause when the database is mounted or open');
   });
 
   it('fails with RMAN-06172 when no autobackup has ever been taken', () => {
@@ -172,10 +172,10 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     }
   });
 
-  it('succeeds when MOUNT', () => {
+  it('succeeds when NOMOUNT', () => {
     const catalog = DeviceCatalogRegistry.get('mount-recipe');
     seedAutobackup(catalog);
-    const s = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('MOUNT'));
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('NOMOUNT'));
     s.connect();
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(true);
