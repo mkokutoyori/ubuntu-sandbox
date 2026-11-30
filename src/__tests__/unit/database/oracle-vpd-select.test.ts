@@ -89,7 +89,7 @@ describe('le prédicat de politique filtre réellement la lecture', () => {
     const sh = lab('v3');
     run(sh, addPolicy("object_schema => 'SYS', object_name => 'EMP', "
       + "policy_name => 'P1', function_schema => 'SYS', policy_function => 'ONLY_FIRST'"));
-    run(sh, "BEGIN DBMS_RLS.DISABLE_POLICY('SYS','EMP','P1'); END;");
+    run(sh, "BEGIN DBMS_RLS.ENABLE_POLICY('SYS','EMP','P1', FALSE); END;");
     run(sh, 'CONNECT alice/Aa1234');
     expect(run(sh, 'SELECT * FROM SYS.emp;')).toMatch(/2 rows selected/);
     sh.dispose();

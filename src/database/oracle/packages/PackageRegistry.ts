@@ -44,6 +44,8 @@ export interface PackageServices {
   readonly materializedViews?: { refresh(owner: string, name: string): void };
   readonly audit?: import('../security/audit/management/AuditManagement').AuditManagement;
   readonly fga?: import('../security/audit/fga/FgaManager').FgaManager;
+  readonly catalog?: import('../OracleCatalog').OracleCatalog;
+  readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
   readonly evaluateTimestamp?: (expression: string) => Date | null;
 }
 
