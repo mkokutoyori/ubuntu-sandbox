@@ -41,7 +41,7 @@ export interface TcpdumpDeps {
 
 const CAPTURE_WINDOW_MS = 200;
 const CAPTURE_DEADLINE_WITH_TARGET_MS = 3000;
-const PRINTED_LINK_TYPES = new Set(['EN10MB', 'LINUX_SLL', 'LINUX_SLL2', 'NULL', 'LOOP', 'RAW', 'NFLOG']);
+const PRINTED_LINK_TYPES = new Set(['EN10MB', 'LINUX_SLL', 'LINUX_SLL2', 'NULL', 'LOOP', 'RAW', 'NFLOG', 'DSA_TAG_DSA', 'DSA_TAG_EDSA']);
 
 export interface TranscriptEntry {
   fd: 1 | 2;
