@@ -520,9 +520,12 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
   // =========================================================================
   describe('Protocoles Applicatifs d\'Entreprise Chiffrés par TLS', () => {
     it('441. LDAPS Active Directory (TCP 636) : Requête chiffrée depuis Linux PC vers Windows Server DC', async () => {
-      const { linuxPc } = await creerLaboTls();
-      const res = await linuxPc.executeCommand('ldapsearch -x -H ldaps://10.10.10.15:636 -b "dc=corp,dc=local" -s base');
+      const { linuxPc, srvWinIis } = await creerLaboTls();
+      await pwsh(srvWinIis)('Install-WindowsFeature -Name AD-Domain-Services');
+      await pwsh(srvWinIis)('Install-ADDSForest -DomainName "corp.local" -Force -SafeModeAdministratorPassword (ConvertTo-SecureString "P@ssw0rd123!" -AsPlainText -Force)');
+      const res = await linuxPc.executeCommand('LDAPTLS_REQCERT=never ldapsearch -x -H ldaps://10.10.10.15:636 -b "dc=corp,dc=local" -s base');
       expect(res).not.toMatch(/Can't contact LDAP server/i);
+      expect(res).toContain('# LDAPv3');
     });
 
     it('442. FTPS Explicite (FTP avec négociation TLS sur port 21) et canal de données chiffré (PROT P)', async () => {
