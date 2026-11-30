@@ -33,6 +33,9 @@ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from './core/RmanMessages';
 
+const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT)\b/i;
+
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
   readonly connection = 'subshell' as const;
@@ -167,7 +170,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     const upper = trimmed.toUpperCase();
     const exitNow = this._shouldExit || upper === 'EXIT' || upper === 'QUIT';
 
-    const output = [...result.value, ...this._outputBuffer];
+    const printsNotice = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog
+      && REPOSITORY_COMMAND.test(trimmed) && result.value.length > 0;
+    if (printsNotice) this._repositoryNoticePrinted = true;
+    const output = [...(printsNotice ? [REPOSITORY_NOTICE] : []), ...result.value, ...this._outputBuffer];
     this._outputBuffer.length = 0;
     this._spool.record(output);
     const hostShell = this._hostShellRequested;
@@ -200,7 +206,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
           this._repositoryNoticePrinted = true;
-          this._push('using target database control file instead of recovery catalog');
+          this._push(REPOSITORY_NOTICE);
         }
         break;
       case 'CHANNEL_ALLOCATED':
