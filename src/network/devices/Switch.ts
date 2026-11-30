@@ -3421,6 +3421,19 @@ export abstract class Switch extends Equipment {
     return port;
   }
 
+  l3AddressPorts(): Array<[string, Pick<Port, 'getIPAddress' | 'getSubnetMask' | 'getIsUp'>]> {
+    const entries: Array<[string, Pick<Port, 'getIPAddress' | 'getSubnetMask' | 'getIsUp'>]> =
+      this.sviPorts().map((port) => [port.getName(), port]);
+    for (const loopback of this.loopbacks.values()) {
+      entries.push([loopback.name, {
+        getIPAddress: () => loopback.ip ?? null,
+        getSubnetMask: () => loopback.mask ?? null,
+        getIsUp: () => true,
+      }]);
+    }
+    return entries;
+  }
+
   private sviPorts(): Port[] {
     const ports: Port[] = [];
     for (const svi of this.getSvis()) {

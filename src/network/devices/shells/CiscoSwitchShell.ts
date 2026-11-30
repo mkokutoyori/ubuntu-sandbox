@@ -113,6 +113,9 @@ import {
 import { IOS_ACL_NUMBERING } from '../router/ACLEngine';
 import { aclHeadSpecs, type AclHeadHost, type AclKind } from './cisco/aclHeadSpecs';
 import { macAclSpecs, type MacAclHost } from './cisco/macAclSpecs';
+import type { BgpEvpnHost } from '@/cli/commands/bgp/bgpEvpnFamily';
+import { bgpEvpnFamily } from '@/cli/commands/bgp/bgpEvpnFamily';
+import { bgpSummaryText } from './cisco/CiscoRoutingProtoCommands';
 import { errdisableFamily } from '@/cli/commands/errdisable/errdisableFamily';
 import { raGuardFamily, RA_GUARD_MODE, type RaGuardHost, type RaGuardVlanAction } from '@/cli/commands/raguard/raGuardFamily';
 import { macsecFamily, MKA_POLICY_MODE, MACSEC_KEY_CHAIN_MODE, MACSEC_KEY_MODE, type MacsecHost } from '@/cli/commands/macsec/macsecFamily';
@@ -205,7 +208,8 @@ export type CLIMode =
   | 'config-time-range'
   | 'config-ssh-pubkey' | 'config-ssh-pubkey-user' | 'config-ssh-pubkey-server' | 'config-ssh-pubkey-data'
   | 'config-pubkey-chain' | 'config-pubkey-key' | 'config-pubkey-data'
-  | 'config-cmap' | 'config-pmap' | 'config-pmap-c';
+  | 'config-cmap' | 'config-pmap' | 'config-pmap-c'
+  | 'config-router' | 'config-router-af';
 
 /**
  * Raised when a command needs a protocol this switch does not run.
@@ -1011,6 +1015,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private selectedTacacsServer: string | null = null;
   private selectedAaaGroup: string | null = null;
   private readonly configCmapTrie = new CommandTrie();
+  private readonly configRouterTrie = new CommandTrie();
   private readonly configPmapTrie = new CommandTrie();
   private readonly configPmapClassTrie = new CommandTrie();
   private selectedClassMap: string | null = null;
@@ -1048,6 +1053,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'config-tacacs-server': return this.configTacacsServerTrie;
       case 'config-aaa-group':     return this.configAaaGroupTrie;
       case 'config-cmap':          return this.configCmapTrie;
+      case 'config-router':
+      case 'config-router-af':     return this.configRouterTrie;
       case 'config-pmap':          return this.configPmapTrie;
       case 'config-pmap-c':        return this.configPmapClassTrie;
       default:            return this.userTrie;
@@ -1240,6 +1247,121 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     // desormais depuis la configuration, ou il passe.
     trie.privileged.describeNode('show errdisable', 'Error-disable configuration');
     trie.privileged.describeNode('show queuing', 'Show queueing configuration');
+  }
+
+  private bgpEvpnHost(): BgpEvpnHost {
+    const bgp = () => this.d().getSwitchBgp();
+    const config = () => bgp().engine.getConfig();
+    const neighborConfig = (address: string) => {
+      let entry = config().neighbors.get(address);
+      if (entry === undefined) { entry = { ip: address, activated: false }; config().neighbors.set(address, entry); }
+      return entry;
+    };
+    const converge = (): string => { if (bgp().engine.isEnabled()) bgp().engine.converge(); return ''; };
+    const withProcess = (action: () => string): string =>
+      this.d().hasSwitchBgp() ? action() : CISCO_ERRORS.INVALID_INPUT;
+    return {
+      openProcess: (asn) => {
+        if (this.d().hasSwitchBgp() && config().asn !== asn) return `BGP is already running; AS is ${config().asn}`;
+        if (!this.d().hasSwitchBgp()) bgp().start(asn);
+        this.mode = 'config-router';
+        return '';
+      },
+      removeProcess: () => { if (this.d().hasSwitchBgp()) bgp().stop(); return ''; },
+      setRouterId: (address) => { config().routerId = address; return converge(); },
+      setNeighborRemoteAs: (address, asn) => { neighborConfig(address).remoteAs = asn; return converge(); },
+      setNeighborUpdateSource: (address, interfaceName) => {
+        const resolved = this.resolveInterfaceName(interfaceName);
+        if (!resolved) return CISCO_ERRORS.INVALID_INPUT;
+        neighborConfig(address).updateSource = resolved;
+        return converge();
+      },
+      setNeighborShutdown: (address, shutdown) => { neighborConfig(address).shutdown = shutdown; return converge(); },
+      removeNeighbor: (address) => { config().neighbors.delete(address); return converge(); },
+      openEvpnFamily: () => { this.mode = 'config-router-af'; return ''; },
+      closeEvpnFamily: () => { this.mode = 'config-router'; return ''; },
+      activateNeighbor: (address, active) => {
+        const entry = neighborConfig(address);
+        entry.evpn = active;
+        entry.activated = active || entry.activated;
+        return converge();
+      },
+      setRetainRouteTargetAll: (on) => { bgp().setRetainRouteTargetAll(on); return ''; },
+      showEvpnSummary: () => this.d().hasSwitchBgp() && (bgp().engine.converge(), true)
+        ? bgpSummaryText(bgp().engine as never, (entry) => entry.evpn === true,
+          (ip) => bgp().engine.evpnBgpSpeaker()?.receivedCount(ip) ?? 0)
+        : '',
+      showEvpnRoutes: (routeType) => this.renderEvpnRoutes(routeType),
+      showEvpnNeighbors: (address) => withProcess(() => this.renderEvpnNeighbors(address)),
+    };
+  }
+
+  private bgpRunningConfigLines(sw: CiscoSwitch): string[] {
+    if (sw.hasSwitchBgp?.() !== true) return [];
+    const bgp = sw.getSwitchBgp();
+    const config = bgp.engine.getConfig();
+    const lines = ['!', `router bgp ${config.asn}`];
+    if (config.routerId !== undefined) lines.push(` bgp router-id ${config.routerId}`);
+    for (const [ip, neighbor] of config.neighbors) {
+      if (neighbor.remoteAs !== undefined) lines.push(` neighbor ${ip} remote-as ${neighbor.remoteAs}`);
+      if (neighbor.updateSource !== undefined) lines.push(` neighbor ${ip} update-source ${neighbor.updateSource}`);
+      if (neighbor.shutdown === true) lines.push(` neighbor ${ip} shutdown`);
+    }
+    const evpnNeighbors = [...config.neighbors.values()].filter((neighbor) => neighbor.evpn === true);
+    if (evpnNeighbors.length > 0 || bgp.retainsAllRouteTargets()) {
+      lines.push(' !', ' address-family l2vpn evpn');
+      for (const neighbor of evpnNeighbors) lines.push(`  neighbor ${neighbor.ip} activate`);
+      if (bgp.retainsAllRouteTargets()) lines.push('  retain route-target all');
+      lines.push(' exit-address-family');
+    }
+    return lines;
+  }
+
+  private renderEvpnRoutes(routeType: number | null): string {
+    if (!this.d().hasSwitchBgp()) return '';
+    const bgp = this.d().getSwitchBgp();
+    bgp.engine.converge();
+    const rows = [
+      ...bgp.localEvpn().map((local) => ({ route: local.route, nextHop: '0.0.0.0', origin: 'local' })),
+      ...bgp.evpnRoutes().map((remote) => ({ route: remote.route, nextHop: remote.nextHop, origin: remote.peerIp })),
+    ].filter((row) => routeType === null || row.route.routeType === routeType);
+    if (rows.length === 0) return '';
+    const lines = [
+      `BGP table version is ${rows.length}, local router ID is ${bgp.engine.getRouterId()}`,
+      'Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,',
+      '              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter,',
+      '              x best-external, a additional-path, c RIB-compressed,',
+      '              t secondary path, L long-lived-stale,',
+      'Origin codes: i - IGP, e - EGP, ? - incomplete',
+      'RPKI validation codes: V valid, I invalid, N Not found',
+      '',
+      '     Network          Next Hop            Metric LocPrf Weight Path',
+    ];
+    for (const row of rows) {
+      const route = row.route;
+      const text = route.routeType === 2
+        ? `[2][${route.rd}][${route.esi.replace(/:/g, '')}][${route.ethernetTag}][48][${route.mac}][${route.ip === undefined ? 0 : 32}][${route.ip ?? ''}]/${route.ip === undefined ? 20 : 24}`
+        : route.routeType === 3
+          ? `[3][${route.rd}][${route.ethernetTag}][32][${route.originatorIp}]/17`
+          : `[5][${route.rd}][${route.ethernetTag}][${route.prefixLength}][${route.network}]/17`;
+      lines.push(` *>i  ${text}`, `                    ${row.nextHop.padEnd(20)}`);
+    }
+    return lines.join('\n');
+  }
+
+  private renderEvpnNeighbors(address: string | null): string {
+    const bgp = this.d().getSwitchBgp();
+    bgp.engine.converge();
+    const lines: string[] = [];
+    for (const view of bgp.engine.getNeighbors()) {
+      if (address !== null && view.id !== address) continue;
+      const cfg = bgp.engine.hasNeighbor(view.id);
+      if (cfg?.evpn !== true) continue;
+      lines.push(`BGP neighbor is ${view.id}, remote AS ${cfg.remoteAs ?? 0}, ${cfg.remoteAs === bgp.engine.asn ? 'internal' : 'external'} link`,
+        `  BGP state = ${view.state}`, '  For address family: L2VPN E-VPN',
+        `  Prefixes received ${bgp.engine.evpnBgpSpeaker()?.receivedCount(view.id) ?? 0}`);
+    }
+    return lines.join('\n');
   }
 
   private qosSpecs(): CommandSpec[] {
@@ -2678,6 +2800,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         },
         showDetect: () => this.d().errdisableAgent?.detectionLines().join('\n') ?? CISCO_ERRORS.INVALID_INPUT,
       })),
+      ...bgpEvpnFamily(() => this.bgpEvpnHost()),
       ...arpAclSpecs(() => this.arpAclHost()),
       ...vlanAccessMapSpecs(() => this.vlanAccessMapHost()),
       ...this.qosSpecs(),
@@ -4718,6 +4841,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     // acceptee puis perdue a l'enregistrement.
     const httpLines = sw.getHttpService().runningConfigLines();
     if (httpLines.length > 0) lines.push(...httpLines);
+
+    lines.push(...this.bgpRunningConfigLines(sw));
 
     lines.push(...iosClockConfigLines(sw.getDeviceClock().get()));
 

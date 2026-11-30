@@ -73,7 +73,7 @@ export const ROUTER_MODE_OWNERS: ReadonlyMap<string, readonly Proto[]> = new Map
 
 export function bgpSummaryText(
   e: ReturnType<ReturnType<CiscoShellContext["r"]>["getBGPEngine"]>,
-  include: (neighbor: { readonly vpnv4?: boolean }) => boolean,
+  include: (neighbor: { readonly vpnv4?: boolean; readonly evpn?: boolean }) => boolean,
   prefixesReceived: (ip: string) => number | null = () => null,
 ): string {
   const c = e.getConfig();

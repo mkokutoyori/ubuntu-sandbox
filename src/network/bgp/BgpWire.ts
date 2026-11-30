@@ -2,9 +2,9 @@ import { uint32ToIp } from '@/network/core/ip';
 import { ipv4ToBytes, u16, u24, u32 } from '@/network/core/WireBytes';
 import { BGP_ORIGINS, type BgpOrigin } from './attributes';
 import {
-  AFI_IPV4, AFI_L2VPN, SAFI_MPLS_VPN, SAFI_VPLS, BGP_ERROR, BGP_HEADER_ERROR, BGP_UPDATE_ERROR,
+  AFI_IPV4, AFI_L2VPN, SAFI_MPLS_VPN, SAFI_VPLS, SAFI_EVPN, BGP_ERROR, BGP_HEADER_ERROR, BGP_UPDATE_ERROR,
   type BgpAddressFamily, type BgpLayer2Info, type BgpMessage, type BgpNlri, type BgpOpenMessage, type BgpPathAttributes,
-  type BgpUpdateMessage, type BgpVpnv4Nlri, type BgpVpnv4Withdrawal, type BgpVplsNlri,
+  type BgpEvpnRoute, type BgpUpdateMessage, type BgpVpnv4Nlri, type BgpVpnv4Withdrawal, type BgpVplsNlri,
 } from './messages';
 
 const MARKER_BYTES = 16;
@@ -48,6 +48,14 @@ const RD_BYTES = 8;
 const EXTENDED_SUBTYPE_ROUTE_TARGET = 0x02;
 const EXTENDED_SUBTYPE_ROUTE_ORIGIN = 0x03;
 const EXTENDED_LAYER2_INFO = 0x800a;
+const EXTENDED_ENCAPSULATION = 0x030c;
+const EXTENDED_ROUTER_MAC = 0x0603;
+const ENCAPSULATION_VXLAN = 8;
+const EVPN_MAC_ADVERTISEMENT = 2;
+const EVPN_INCLUSIVE_MULTICAST = 3;
+const EVPN_IP_PREFIX = 5;
+const ESI_BYTES = 10;
+const MAC_BYTES = 6;
 const LAYER2_CONTROL_WORD = 0x02;
 const LAYER2_SEQUENCED = 0x01;
 
@@ -180,6 +188,46 @@ function vplsNlri(entry: BgpVplsNlri): number[] {
   return [...u16(VPLS_NLRI_BYTES), ...routeDistinguisher(entry.rd), ...u16(entry.veId), ...u16(entry.veBlockOffset), ...u16(entry.veBlockSize), ...u24((entry.labelBase << LABEL_SHIFT) | LABEL_BOTTOM_OF_STACK)];
 }
 
+function hexBytes(text: string): number[] {
+  return text.split(':').map((part) => parseInt(part, 16));
+}
+
+function hexText(bytes: readonly number[], at: number, count: number): string {
+  return bytes.slice(at, at + count).map((value) => value.toString(16).padStart(2, '0')).join(':');
+}
+
+function evpnLabel(vni: number): number[] {
+  return u24(vni);
+}
+
+function evpnRoute(route: BgpEvpnRoute): number[] {
+  if (route.routeType === EVPN_MAC_ADVERTISEMENT) {
+    const ip = route.ip === undefined ? [0] : [32, ...ipv4ToBytes(route.ip)];
+    const body = [
+      ...routeDistinguisher(route.rd), ...hexBytes(route.esi), ...u32(route.ethernetTag),
+      48, ...hexBytes(route.mac), ...ip, ...route.labels.flatMap(evpnLabel),
+    ];
+    return [EVPN_MAC_ADVERTISEMENT, body.length, ...body];
+  }
+  if (route.routeType === EVPN_INCLUSIVE_MULTICAST) {
+    const body = [...routeDistinguisher(route.rd), ...u32(route.ethernetTag), 32, ...ipv4ToBytes(route.originatorIp)];
+    return [EVPN_INCLUSIVE_MULTICAST, body.length, ...body];
+  }
+  const body = [
+    ...routeDistinguisher(route.rd), ...hexBytes(route.esi), ...u32(route.ethernetTag),
+    route.prefixLength, ...ipv4ToBytes(route.network), ...ipv4ToBytes(route.gatewayIp), ...evpnLabel(route.label),
+  ];
+  return [EVPN_IP_PREFIX, body.length, ...body];
+}
+
+function evpnExtendedCommunities(routeTargets: readonly string[], routerMac: string | undefined): number[] {
+  return [
+    ...routeTargets.flatMap((target) => extendedCommunity('RT', target)),
+    ...u16(EXTENDED_ENCAPSULATION), 0, 0, 0, 0, 0, ENCAPSULATION_VXLAN,
+    ...(routerMac === undefined ? [] : [...u16(EXTENDED_ROUTER_MAC), ...hexBytes(routerMac)]),
+  ];
+}
+
 function layer2Info(info: BgpLayer2Info): number[] {
   const flags = (info.controlWord ? LAYER2_CONTROL_WORD : 0) | (info.sequenced ? LAYER2_SEQUENCED : 0);
   return [...u16(EXTENDED_LAYER2_INFO), info.encapsulationType, flags, ...u16(info.mtu), 0, 0];
@@ -215,6 +263,13 @@ function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
     entries.push(mpReach(AFI_L2VPN, SAFI_VPLS, ipv4ToBytes(vpls.nextHop), vpls.nlri.flatMap(vplsNlri)));
   }
   if (update.vplsUnreach !== undefined) entries.push(mpUnreach(AFI_L2VPN, SAFI_VPLS, update.vplsUnreach.nlri.flatMap(vplsNlri)));
+  const evpn = update.evpnReach;
+  if (evpn !== undefined) {
+    entries.push(...commonAttributes(evpn.attributes.origin, evpn.attributes.asPath, undefined, evpn.attributes.localPref));
+    entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_EXTENDED_COMMUNITIES, evpnExtendedCommunities(evpn.attributes.routeTargets, evpn.attributes.routerMac)));
+    entries.push(mpReach(AFI_L2VPN, SAFI_EVPN, ipv4ToBytes(evpn.nextHop), evpn.routes.flatMap(evpnRoute)));
+  }
+  if (update.evpnUnreach !== undefined) entries.push(mpUnreach(AFI_L2VPN, SAFI_EVPN, update.evpnUnreach.routes.flatMap(evpnRoute)));
   return entries.sort((left, right) => left[0] - right[0]);
 }
 
@@ -383,6 +438,43 @@ function decodeVpls(nlri: readonly number[]): BgpVplsNlri[] {
   return entries;
 }
 
+function decodeEvpn(nlri: readonly number[]): BgpEvpnRoute[] {
+  const routes: BgpEvpnRoute[] = [];
+  let at = 0;
+  while (at + 2 <= nlri.length) {
+    const type = nlri[at];
+    const length = nlri[at + 1];
+    const start = at + 2;
+    if (start + length > nlri.length) throw malformed(BGP_UPDATE_ERROR.OPTIONAL_ATTRIBUTE_ERROR, 'EVPN NLRI past the end of the attribute');
+    const rd = routeDistinguisherText(nlri, start);
+    if (type === EVPN_MAC_ADVERTISEMENT) {
+      const ethernetTag = read32(nlri, start + 8 + ESI_BYTES);
+      const macAt = start + 8 + ESI_BYTES + 4 + 1;
+      const ipBits = nlri[macAt + MAC_BYTES];
+      const ipAt = macAt + MAC_BYTES + 1;
+      const ipBytes = ipBits / 8;
+      const labelsAt = ipAt + ipBytes;
+      const labels: number[] = [];
+      for (let index = labelsAt; index + 3 <= start + length; index += 3) labels.push(read24(nlri, index));
+      routes.push({
+        routeType: 2, rd, esi: hexText(nlri, start + 8, ESI_BYTES), ethernetTag, mac: hexText(nlri, macAt, MAC_BYTES),
+        ...(ipBytes === 4 ? { ip: uint32ToIp(read32(nlri, ipAt)) } : {}), labels,
+      });
+    } else if (type === EVPN_INCLUSIVE_MULTICAST) {
+      routes.push({ routeType: 3, rd, ethernetTag: read32(nlri, start + 8), originatorIp: uint32ToIp(read32(nlri, start + 13)) });
+    } else if (type === EVPN_IP_PREFIX) {
+      const base = start + 8 + ESI_BYTES + 4;
+      routes.push({
+        routeType: 5, rd, esi: hexText(nlri, start + 8, ESI_BYTES), ethernetTag: read32(nlri, start + 8 + ESI_BYTES),
+        prefixLength: nlri[base], network: uint32ToIp(read32(nlri, base + 1)), gatewayIp: uint32ToIp(read32(nlri, base + 5)),
+        label: read24(nlri, base + 9),
+      });
+    }
+    at = start + length;
+  }
+  return routes;
+}
+
 function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
   const withdrawnLength = read16(body, 0);
   if (2 + withdrawnLength + 2 > body.length) throw malformed(BGP_UPDATE_ERROR.MALFORMED_ATTRIBUTE_LIST, 'withdrawn routes past the end of the UPDATE');
@@ -424,7 +516,19 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
       },
     };
   }
+  if (reach !== undefined && reach.afi === AFI_L2VPN && reach.safi === SAFI_EVPN) {
+    const routerMac = attrs.extended.find((entry) => read16(entry, 0) === EXTENDED_ROUTER_MAC);
+    update.evpnReach = {
+      nextHop: uint32ToIp(read32(reach.nextHop, 0)), routes: decodeEvpn(reach.nlri),
+      attributes: {
+        ...common,
+        routeTargets: attrs.extended.map((entry) => extendedCommunityText(entry, 0)).filter((text): text is string => text !== null).map((text) => text.slice(3)),
+        ...(routerMac === undefined ? {} : { routerMac: hexText(routerMac, 2, MAC_BYTES) }),
+      },
+    };
+  }
   const unreach = attrs.unreach;
+  if (unreach !== undefined && unreach.afi === AFI_L2VPN && unreach.safi === SAFI_EVPN) update.evpnUnreach = { routes: decodeEvpn(unreach.nlri) };
   if (unreach !== undefined && unreach.afi === AFI_IPV4 && unreach.safi === SAFI_MPLS_VPN) {
     update.mpUnreach = { afi: unreach.afi, safi: unreach.safi, nlri: decodeVpnv4(unreach.nlri) as BgpVpnv4Withdrawal[] };
   }

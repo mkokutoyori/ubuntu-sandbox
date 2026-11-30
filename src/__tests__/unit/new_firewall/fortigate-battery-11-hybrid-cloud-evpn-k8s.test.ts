@@ -360,7 +360,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
   describe('API Gateway, Sécurité OAuth2/OIDC & Validation JWT en Coupure', () => {
     it('525. API Gateway : Rejet immédiat HTTP 401 Unauthorized en l\'absence de jeton Bearer', async () => {
       const { pc, srvK8s } = await creerLaboCloudHybride();
-      await nginxAvecConf(srvK8s, 'server {\n  listen 80;\n  server_name api.k8s.corp.local;\n  location /api/v1/ {\n    if ($http_authorization = "") { return 401; }\n    return 200 "orders";\n  }\n}');
+      await nginxAvecConf(srvK8s, 'server {\n  listen 8080;\n  server_name api.k8s.corp.local;\n  location /api/v1/ {\n    if ($http_authorization = "") { return 401; }\n    return 200 "orders";\n  }\n}');
       const res = await pc.executeCommand('curl -s -H "Host: api.k8s.corp.local" -o /dev/null -w "%{http_code}" http://10.100.0.10:8080/api/v1/orders');
       expect(res.trim()).toBe('401');
     });

@@ -49,6 +49,7 @@ import { ETHERTYPE_EAPOL } from '../dot1x/types';
 import type { NeighborDTO } from './inspection/DeviceStateView';
 import type { IEventBus } from '@/events/EventBus';
 import type { TimerHandle } from '@/events/Scheduler';
+import { SwitchBgp } from './switch/SwitchBgp';
 import { ErrdisableAgent } from '../errdisable/ErrdisableAgent';
 import { Logger } from '../core/Logger';
 import { getSecurityConfig } from './shells/cisco/CiscoSecurityCommands';
@@ -61,6 +62,22 @@ import { ArchiveService } from './router/archive/ArchiveService';
 export class CiscoSwitch extends Switch {
   private readonly agents = new AgentRegistry();
   readonly errdisableAgent: ErrdisableAgent;
+  private switchBgp: SwitchBgp | null = null;
+
+  getSwitchBgp(): SwitchBgp {
+    if (this.switchBgp === null) {
+      this.switchBgp = new SwitchBgp({
+        id: this.id,
+        getBus: () => this.getBus(),
+        getScheduler: () => this.getScheduler(),
+        getTcpStack: () => this.getTcpStack(),
+        l3AddressPorts: () => this.l3AddressPorts(),
+      });
+    }
+    return this.switchBgp;
+  }
+
+  hasSwitchBgp(): boolean { return this.switchBgp !== null && this.switchBgp.engine.isEnabled(); }
   private readonly cdpAgent: CdpAgent;
   private readonly lldpAgent: LldpAgent;
   private readonly dtpAgent: DtpAgent;
