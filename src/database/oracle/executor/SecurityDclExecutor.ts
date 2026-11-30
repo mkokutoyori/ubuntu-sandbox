@@ -160,10 +160,17 @@ export class SecurityDclExecutor {
       }
     } else {
       const expanded = this.expandSystemPrivileges(stmt.privileges);
+      this.assertKnownPrivilegeNames(expanded.map(e => e.name));
+      if (stmt.withGrantOption) {
+        throw new OracleError(1939, 'invalid option specified for WITH clause in the GRANT statement');
+      }
       this.privileges.requireGrantableSystemPrivileges(expanded.map(e => e.name));
       for (const grantee of grantees) {
         for (const { name: priv } of expanded) {
           if (catalog.roleExists(priv)) {
+            if (catalog.roleExists(grantee) && catalog.getAllRoles().some(r => r.name === priv.toUpperCase() && r.authenticationType !== 'NONE')) {
+              throw new OracleError(28405, 'cannot grant secure role to a role');
+            }
             this.privileges.assertNoCircularRoleGrant(grantee, priv);
             catalog.grantRole(grantee, priv, stmt.withAdminOption);
           } else {
@@ -176,13 +183,23 @@ export class SecurityDclExecutor {
               // (V$PWFILE_USERS), not DBA_SYS_PRIVS.
               catalog.grantAdminPrivilege(grantee, priv);
             } else {
-              catalog.grantSystemPrivilege(grantee, priv, stmt.withAdminOption || stmt.withGrantOption);
+              catalog.grantSystemPrivilege(grantee, priv, stmt.withAdminOption);
             }
           }
         }
       }
     }
     return emptyResult('Grant succeeded.');
+  }
+
+  private assertKnownPrivilegeNames(names: string[]): void {
+    for (const name of names) {
+      const upper = name.toUpperCase();
+      if (!this.catalog.roleExists(upper) && !ORACLE_SYSTEM_PRIVILEGES.has(upper) && !isAdministrativePrivilege(upper)) {
+        if (/\s/.test(upper)) throw new OracleError(990, 'missing or invalid privilege');
+        throw new OracleError(1919, `role '${upper}' does not exist`);
+      }
+    }
   }
 
   private grantorFor(schema: string, objectName: string, privilege: string, user: string): string {
@@ -262,6 +279,7 @@ export class SecurityDclExecutor {
       }
     } else {
       const expanded = this.expandSystemPrivileges(stmt.privileges);
+      this.assertKnownPrivilegeNames(expanded.map(e => e.name));
       this.privileges.requireGrantableSystemPrivileges(expanded.map(e => e.name));
       for (const grantee of grantees) {
         for (const entry of expanded) {
@@ -270,7 +288,7 @@ export class SecurityDclExecutor {
           if (catalog.roleExists(entry.name)) {
             const hadRole = catalog.getRoleGrants().some(r => r.grantee === granteeU && r.role === privU);
             if (!hadRole && !entry.fromAll) {
-              throw new OracleError(1924, `role '${privU}' not granted or does not exist`);
+              throw new OracleError(1951, `ROLE '${privU}' not granted to '${granteeU}'`);
             }
             catalog.revokeRole(grantee, entry.name);
           } else if (isAdministrativePrivilege(entry.name)) {

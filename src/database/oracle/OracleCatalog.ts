@@ -158,6 +158,14 @@ export interface AuditEntry extends AuditEntryCore {
  * purpose: unified auditing is a separate mechanism with its own
  * enablement, and its rows name the policies that produced them.
  */
+export interface ProxyGrant {
+  client: string;
+  proxy: string;
+  role: string | null;
+  noRoles: boolean;
+  authenticationRequired: boolean;
+}
+
 export interface UnifiedAuditEntry extends AuditEntryCore {
   auditType?: string;
   applicationContexts?: string | null;
@@ -1140,16 +1148,23 @@ export class OracleCatalog extends BaseCatalog {
   // simulator does not actually arbitrate connection routing — the
   // mapping exists so PROXY_USERS reports what real Oracle would.
 
-  private proxyUsers: { client: string; proxy: string; role: string | null }[] = [];
+  private proxyUsers: ProxyGrant[] = [];
+  private proxyOnlyUsers = new Set<string>();
 
-  grantProxy(client: string, proxy: string, role?: string): void {
+  grantProxy(client: string, proxy: string, role?: string, options: { noRoles?: boolean; authenticationRequired?: boolean } = {}): void {
     const c = client.toUpperCase();
     const p = proxy.toUpperCase();
     const r = role ? role.toUpperCase() : null;
+    const noRoles = options.noRoles === true;
+    const authenticationRequired = options.authenticationRequired === true;
     const existing = this.proxyUsers.find(x => x.client === c && x.proxy === p);
-    if (existing) { existing.role = r; return; }
-    this.proxyUsers.push({ client: c, proxy: p, role: r });
+    if (existing) { Object.assign(existing, { role: r, noRoles, authenticationRequired }); return; }
+    this.proxyUsers.push({ client: c, proxy: p, role: r, noRoles, authenticationRequired });
   }
+
+  setProxyOnlyConnect(user: string): void { this.proxyOnlyUsers.add(user.toUpperCase()); }
+
+  isProxyOnlyConnect(user: string): boolean { return this.proxyOnlyUsers.has(user.toUpperCase()); }
 
   revokeProxy(client: string, proxy: string): boolean {
     const c = client.toUpperCase();
@@ -1160,7 +1175,7 @@ export class OracleCatalog extends BaseCatalog {
     return true;
   }
 
-  getProxyUsers(): readonly { client: string; proxy: string; role: string | null }[] {
+  getProxyUsers(): readonly ProxyGrant[] {
     return this.proxyUsers;
   }
 

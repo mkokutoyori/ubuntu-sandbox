@@ -6,6 +6,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { ORACLE_MAINTAINED_USERS } from '../security/OracleMaintainedAccounts';
 
 registerView({
   name: 'DBA_USERS',
@@ -24,16 +25,6 @@ registerView({
         lastLogin.set(t.username, t.timestamp.toISOString());
       }
     }
-    // SYS-supplied / Oracle-maintained schemas — kept in sync with what
-    // a fresh 19c install actually carries. Any other user is reported
-    // as not Oracle-maintained.
-    const ORACLE_MAINTAINED = new Set([
-      'SYS', 'SYSTEM', 'PUBLIC', 'XDB', 'OUTLN', 'DBSNMP', 'APPQOSSYS',
-      'GSMADMIN_INTERNAL', 'WMSYS', 'XS$NULL', 'ORACLE_OCM', 'CTXSYS',
-      'ANONYMOUS', 'AUDSYS', 'DVSYS', 'DVF', 'LBACSYS', 'OJVMSYS',
-      'OLAPSYS', 'ORDDATA', 'ORDPLUGINS', 'ORDSYS', 'SI_INFORMTN_SCHEMA',
-      'SYSBACKUP', 'SYSDG', 'SYSKM', 'SYSRAC', 'MDSYS', 'EXFSYS',
-    ]);
     return queryResult(
       [
         { name: 'USERNAME', dataType: oracleVarchar2(128) },
@@ -90,7 +81,7 @@ registerView({
           else if (isExpired) accountStatus = pwStatus === 'EXPIRED(GRACE)' ? 'EXPIRED(GRACE)' : 'EXPIRED';
           else accountStatus = 'OPEN';
         }
-        const oracleMaintained = ORACLE_MAINTAINED.has(u.username) ? 'Y' : 'N';
+        const oracleMaintained = ORACLE_MAINTAINED_USERS.has(u.username) ? 'Y' : 'N';
         const initialGroup = u.username === 'SYS' || u.username === 'SYSTEM' ? 'SYS_GROUP' : 'DEFAULT_CONSUMER_GROUP';
         return [
           u.username, u.userId, null, accountStatus,
@@ -100,7 +91,7 @@ registerView({
           u.created.toISOString(), u.profile, initialGroup,
           u.externalName ?? null,
           u.authenticationType === 'PASSWORD' ? '11G 12C' : null,
-          'N', u.authenticationType, 'N',
+          'N', u.authenticationType, catalog.isProxyOnlyConnect(u.username) ? 'Y' : 'N',
           'NO',
           lastLogin.get(u.username) ?? null,
           oracleMaintained,

@@ -244,7 +244,7 @@ describe('enabling, altering, dropping', () => {
     expect(run('NOAUDIT POLICY en2 EXCEPT a1;')).toContain('ORA-46352');
     expect(run('AUDIT POLICY nosuch;')).toContain('ORA-46357');
     expect(run('NOAUDIT POLICY nosuch;')).toContain('ORA-46357');
-    expect(run('AUDIT POLICY en1 BY nobody;')).toContain('ORA-01918');
+    expect(run('AUDIT POLICY en1 BY nobody;')).toContain('ORA-01435');
   });
 
   it('BY USERS WITH GRANTED ROLES enables the policy for the role holders', () => {

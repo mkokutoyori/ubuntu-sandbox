@@ -40,6 +40,9 @@ registerView({
       set('LTIME', account[at('LOCK_DATE')] as string | null);
       set('ASTATUS', ACCOUNT_STATUS_CODE[String(account[at('ACCOUNT_STATUS')])] ?? 0);
       set('LCOUNT', tracker?.getFailedCount?.(username) ?? 0);
+      const verifiers = context.catalog.getStoredVerifiers(username);
+      set('PASSWORD', verifiers?.password ?? '');
+      set('SPARE4', verifiers?.spare4 ?? '');
       set('EXT_USERNAME', account[at('EXTERNAL_NAME')] as string | null);
       return row;
     });

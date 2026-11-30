@@ -62,7 +62,7 @@ describe('DBMS_FGA.ADD_POLICY validates and stores what it is given', () => {
     const { run } = lab();
     run("EXEC DBMS_FGA.ADD_POLICY(object_schema => 'SYS', object_name => 'EMP', policy_name => 'P1', audit_condition => 'SAL > 50', audit_column => 'SAL, DEP', enable => FALSE, statement_types => 'SELECT, UPDATE', audit_column_opts => DBMS_FGA.ALL_COLUMNS);");
     const out = run("SELECT policy_text, policy_column, enabled, sel, ins, upd, del, audit_trail, policy_column_options FROM dba_audit_policies WHERE policy_name = 'P1';");
-    expect(out).toMatch(/SAL > 50\s+SAL,DEP\s+NO\s+YES\s+NO\s+YES\s+NO\s+DB\s+ALL_COLUMNS/);
+    expect(out).toMatch(/SAL > 50\s+SAL,DEP\s+NO\s+YES\s+NO\s+YES\s+NO\s+DB\+EXTENDED\s+ALL_COLUMNS/);
     expect(run("SELECT policy_column FROM dba_audit_policy_columns WHERE policy_name = 'P1' ORDER BY 1;")).toMatch(/DEP[\s\S]*SAL/);
   });
 });

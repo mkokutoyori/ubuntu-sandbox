@@ -3033,7 +3033,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
    * entrée statique vers un port absent créerait un trou noir muet.
    */
   private parseStaticMacArgs(args: string[]):
-  { mac: string; vlan: number; port: string } | string {
+  { mac: string; vlan: number; port: string; ports: string[] } | string {
     const mac = args[0] ?? '';
     if (!/^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(mac)) {
       return '% Invalid MAC address (expected H.H.H)';
@@ -3045,9 +3045,21 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (Number.isNaN(vlan) || vlan < 1 || vlan > 4094) return '% Invalid VLAN id';
     if (!this.d().getVLANs().has(vlan)) return `% VLAN ${vlan} does not exist`;
     if (iIf < 0 || !args[iIf + 1]) return CISCO_ERRORS.INCOMPLETE;
-    const port = this.resolvePortName(args.slice(iIf + 1).join(' '));
-    if (!port) return `% Invalid interface ${args.slice(iIf + 1).join(' ')}`;
-    return { mac: mac.toLowerCase(), vlan, port };
+    const names: string[] = [];
+    for (const word of args.slice(iIf + 1)) {
+      if (names.length > 0 && !/\d/.test(names[names.length - 1])) names[names.length - 1] += ` ${word}`;
+      else names.push(word);
+    }
+    const ports: string[] = [];
+    for (const name of names) {
+      const resolved = this.resolvePortName(name);
+      if (!resolved) return `% Invalid interface ${name}`;
+      ports.push(resolved);
+    }
+    if (ports.length > 1 && (parseInt(mac.slice(0, 2), 16) & 1) === 0) {
+      return '% Only static multicast addresses can point to multiple interfaces.';
+    }
+    return { mac: mac.toLowerCase(), vlan, port: ports[0], ports };
   }
 
   private echoHost(): EchoHost {
@@ -3351,7 +3363,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     trie.registerGreedy('mac address-table static', 'Add a static MAC entry', (args) => {
       const r = this.parseStaticMacArgs(args);
       if (typeof r === 'string') return r;
-      this.d().addStaticMAC(r.mac, r.vlan, r.port);
+      this.d().addStaticMAC(r.mac, r.vlan, r.port, r.ports);
       return '';
     });
     trie.registerGreedy('no mac address-table static', 'Remove a static MAC entry', (args) => {
@@ -4009,7 +4021,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (sw.isMacMoveNotificationEnabled()) out.push('mac address-table notification mac-move');
     for (const e of sw.getMACTable()) {
       if (e.type !== 'static') continue;
-      out.push(`mac address-table static ${e.mac} vlan ${e.vlan} interface ${e.port}`);
+      out.push(`mac address-table static ${this.formatMacCisco(new MACAddress(e.mac))} vlan ${e.vlan} interface ${(e.ports ?? [e.port]).join(' ')}`);
     }
     for (const [vlan] of sw.getMacLearningDisabledVlans()) {
       out.push(`no mac address-table learning vlan ${vlan}`);
@@ -4458,7 +4470,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       .sort((a, b) => a.vlan - b.vlan || a.mac.localeCompare(b.mac))
       .map(e => ({
         vlan: e.vlan, mac: this.formatMacCisco(new MACAddress(e.mac)),
-        type: e.type === 'static' ? 'STATIC' : 'DYNAMIC', port: this.abbreviateInterface(e.port),
+        type: e.type === 'static' ? 'STATIC' : 'DYNAMIC', port: (e.ports ?? [e.port]).map(p => this.abbreviateInterface(p)).join(','),
       }));
     const lines = [...head, '', ...renderTable(sorted, MAC_TABLE_COLUMNS, MAC_TABLE_STYLE)];
     lines.push('');

@@ -94,6 +94,9 @@ export interface IisStateDelta {
   removedAppPools: string[];
 }
 
+const HTTP_SYS_URL_SEGMENT_MAX_LENGTH = 260;
+const HTTP_SYS_MAX_REQUEST_BYTES = 16384;
+
 export class WindowsIisRole {
   private readonly sites = new Map<string, SiteState>();
   private readonly appPools = new Map<string, AppPoolInfo>();
@@ -104,6 +107,7 @@ export class WindowsIisRole {
     private readonly host: EndHost,
     private readonly fs: WindowsFileSystem,
     private readonly certStore: WindowsCertStore,
+    private readonly httpParameters: () => Readonly<Record<string, unknown>> = () => ({}),
   ) {
     this.fs.mkdirp(DEFAULT_PHYSICAL_PATH);
     const indexPath = `${DEFAULT_PHYSICAL_PATH}\\${DEFAULT_DOCUMENT}`;
@@ -385,7 +389,36 @@ export class WindowsIisRole {
 
   // ─── Request handling ────────────────────────────────────────────────
 
+  private httpSysLimit(name: string, fallback: number): number {
+    const value = Number(this.httpParameters()[name]);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  }
+
+  private httpSysRefusal(req: HttpMessage): HttpMessage | null {
+    const target = (req.target ?? '/').split('?')[0];
+    const segmentLimit = this.httpSysLimit('UrlSegmentMaxLength', HTTP_SYS_URL_SEGMENT_MAX_LENGTH);
+    if (target.split('/').some((segment) => segment.length > segmentLimit)) {
+      return this.httpSysError('Invalid URL', 'The request URL is invalid.');
+    }
+    const requestBytes = (req.target ?? '/').length + [...req.headers.entries()].reduce((sum, [name, value]) => sum + name.length + value.length + 4, 0);
+    if (requestBytes > this.httpSysLimit('MaxRequestBytes', HTTP_SYS_MAX_REQUEST_BYTES)) {
+      return this.httpSysError('Request Too Long', 'The size of the request headers is too long.');
+    }
+    return null;
+  }
+
+  private httpSysError(title: string, detail: string): HttpMessage {
+    const res = createResponse(400, 'Bad Request');
+    res.headers.set('Server', 'Microsoft-HTTPAPI/2.0');
+    res.headers.set('Content-Type', 'text/html; charset=us-ascii');
+    res.headers.set('Connection', 'close');
+    res.body = binaryStringToBytes(`<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN""http://www.w3.org/TR/html4/strict.dtd">\r\n<HTML><HEAD><TITLE>Bad Request</TITLE>\r\n<META HTTP-EQUIV="Content-Type" Content="text/html; charset=us-ascii"></HEAD>\r\n<BODY><h2>Bad Request - ${title}</h2>\r\n<hr><p>HTTP Error 400. ${detail}</p>\r\n</BODY></HTML>\r\n`);
+    return res;
+  }
+
   private buildResponse(site: SiteState, req: HttpMessage): HttpMessage {
+    const refusal = this.httpSysRefusal(req);
+    if (refusal) return refusal;
     if (!this.authorized(site, req)) {
       const path = normalizeAuthPath((req.target ?? '/').split('?')[0]);
       return this.challenge(req, this.effectiveAuthentication(site, path).basic);

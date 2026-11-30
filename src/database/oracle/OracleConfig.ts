@@ -202,6 +202,7 @@ export const ORACLE_ERRORS = {
   /** Tablespace already exists */
   ORA_01543: 'ORA-01543: tablespace \'%s\' already exists',
   /** User does not exist */
+  ORA_01435: 'ORA-01435: user does not exist',
   ORA_01918: 'ORA-01918: user \'%s\' does not exist',
   ORA_01922: 'ORA-01922: CASCADE must be specified to drop \'%s\'',
   ORA_01926: 'ORA-01926: cannot GRANT to a role WITH GRANT OPTION',
