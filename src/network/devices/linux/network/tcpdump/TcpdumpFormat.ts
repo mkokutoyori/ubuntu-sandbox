@@ -32,6 +32,7 @@ import { isPtpPort, ptpText } from './TcpdumpPtp';
 import { isRipngPort, ripngText } from './TcpdumpRipng';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
 import { aoeText } from './TcpdumpAoe';
+import { isSomeipPort, someipText } from './TcpdumpSomeip';
 import { loopbackText } from './TcpdumpLoopback';
 import { msnlbText } from './TcpdumpMsnlb';
 import { isL2tpPort, l2tpText } from './TcpdumpL2tp';
@@ -375,6 +376,7 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'tftp': return tftpText(payload, length);
     case 'radius': return radiusText(payload, length, opt.verbose, name);
     case 'ptp': return ptpText(payload, length);
+    case 'someip': return someipText(payload, length);
     case 'pgm': return pgmText(payload, length, opt.verbose > 0, pgmContext(frame, false, state));
     case 'cnfp': return cnfpText(payload, (protocol) => (opt.numeric ? null : state.names?.protocol?.(protocol) ?? null));
     default: return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
@@ -686,6 +688,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isPtpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${ptpText(frame.appPayload, frame.payloadLength ?? 0)}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort(isSomeipPort)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${someipText(frame.appPayload, datagramDataLength(frame))}`;
     }
     const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
     return `${cksum}UDP, length ${frame.payloadLength ?? 0}`;

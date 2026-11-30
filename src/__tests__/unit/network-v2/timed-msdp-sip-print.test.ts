@@ -1,5 +1,5 @@
 /**
- * timed (UDP 525, print-timed.c), MSDP (TCP 639, print-msdp.c) and SIP over UDP (5060, print-sip.c through the shared text-protocol printer) of the tcpdump 4.99.4
+ * timed (UDP 525, print-timed.c), MSDP (TCP 639, print-msdp.c), BEEP (TCP 10288, print-beep.c) and SIP over UDP (5060, print-sip.c through the shared text-protocol printer) of the tcpdump 4.99.4
  * source tree. The tests directory of that tree holds no capture for any of the three, so every case is built from the C structures and the format strings of the
  * printers, and says so in its name: this file is a transcription check, not a comparison with the real tool, and the three entries of TODO.md that list them say
  * the same. The cases named `wiring` cross the dispatch of TcpdumpFormat.ts and TcpdumpTextProtocols.ts; the others call the printers directly.
@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { timedText } from '@/network/devices/linux/network/tcpdump/TcpdumpTimed';
 import { msdpText } from '@/network/devices/linux/network/tcpdump/TcpdumpMsdp';
+import { beepText } from '@/network/devices/linux/network/tcpdump/TcpdumpBeep';
 import { sipText } from '@/network/devices/linux/network/tcpdump/TcpdumpTextProtocols';
 import { decodeCapturedBytes } from '@/network/devices/linux/network/tcpdump/CaptureFrame';
 import { TcpdumpRenderState, formatFrame } from '@/network/devices/linux/network/tcpdump/TcpdumpFormat';
@@ -80,5 +81,17 @@ describe('timed, MSDP and SIP, built from the C of tcpdump 4.99.4', () => {
 
   it('wiring: an MSDP Keepalive over TCP 639 is printed by the MSDP printer', () => {
     expect(render(tcp(639, [4, 0, 3]), 6)).toContain('length 3: msdp Keepalive');
+  });
+});
+
+describe('BEEP, built from the C of tcpdump 4.99.4', () => {
+  it('hand-built from print-beep.c: the keywords of the frame types are named, MSG and END only when a NUL follows as strncmp requires', () => {
+    expect(beepText([0x52, 0x50, 0x59, 0x20, 0x31], 5)).toBe(' BEEP RPY');
+    expect(beepText([0x4d, 0x53, 0x47, 0x00], 4)).toBe(' BEEP MSG');
+    expect(beepText([0x4d, 0x53, 0x47, 0x20], 4)).toBe(' BEEP (payload or undecoded)');
+  });
+
+  it('hand-built from print-beep.c: fewer than four bytes are undecoded', () => {
+    expect(beepText([0x52, 0x50, 0x59], 3)).toBe(' BEEP (payload or undecoded)');
   });
 });
