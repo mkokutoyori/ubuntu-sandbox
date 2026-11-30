@@ -4921,7 +4921,7 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 
 ## Battery 09 — what is left red and why (20 → 19 after IIS HTTPS)
 
-- 403, 450: ALPN `h2` is not served by nginx (`Http2ServerSession` exists, the nginx `http2` listen parameter does not select it).
+- 450: the master case uses invented units (`nginx-h2`, `oracle-tcps`).
 - 408: `s_client -reconnect` is not ported (session reuse is, through `-sess_out`/`-sess_in`).
 - 416: TLS 1.3 KeyUpdate: `s_client` interactive commands (`K`, `k`) are not wired; `KEYUPDATE` on stdin with `-quiet` is correctly data, the server answers 400.
 - 418, 422: need an expired certificate and a CRL (`openssl ca -revoke`, `-gencrl`, `-startdate/-enddate`), none of which the CLI offers.
@@ -4929,3 +4929,7 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 - 432, 434-438, 440: FortiGate deep inspection (certificate inspection, SSL exemption lists, AV/IPS on decrypted flows, SNI web filter, domain fronting): the ssl-ssh-profile is stored, no MITM engine exists.
 - 441, 443, 444: LDAPS on the domain controller, Oracle TCPS with a wallet, WinRM HTTPS listener.
 - 445: `s_client -starttls smtp`; the SMTP STARTTLS of `src/network/smtp` runs TLS over its own control frames, not over the TCP stream `s_client` would continue on.
+
+## HTTP/2 — what is served now and what is not
+
+`listen … ssl http2` (nginx 1.24) and `curl --http2` negotiate h2 through ALPN over TLS and run on the existing HTTP/2 framing and HPACK. Not built: h2c (`curl --http2` on `http://` does not send the Upgrade, `--http2-prior-knowledge` stays refused), the nginx 1.25 `http2 on;` directive (the simulator announces 1.24.0), server push, per-stream flow-control tuning knobs (`http2_max_concurrent_streams` and friends are inert).

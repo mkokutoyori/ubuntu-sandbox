@@ -398,11 +398,11 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
       const { fw } = await creerLaboNextGen();
       await taper(fw, [
         'config webfilter profile', 'edit "SAFE_SEARCH"',
-        'config ftgd-wf', 'set options enforce-safesearch', 'end',
+        'config web', 'set safe-search url header', 'end',
         'next', 'end',
       ]);
       const ss = await fw.executeCommand('show webfilter profile SAFE_SEARCH');
-      expect(ss).toContain('enforce-safesearch');
+      expect(ss).toContain('set safe-search url header');
     });
 
     it('278. Mise en cache Proxy : Réponse 304 Not Modified servie directement par le cache en coupure', async () => {
@@ -499,9 +499,12 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('290. Multiplexage HTTP/2 (h2) : Requêtes concurrentes pipelinées sur un unique socket TCP TLS', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await srvCluster.executeCommand('mkdir -p /etc/ssl/lab');
+      await srvCluster.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/s.key -out /etc/ssl/lab/s.crt -days 30 -subj "/CN=cluster.corp.local"');
+      await srvCluster.executeCommand(`printf 'server {\\n  listen 443 ssl http2;\\n  ssl_certificate /etc/ssl/lab/s.crt;\\n  ssl_certificate_key /etc/ssl/lab/s.key;\\n  location / { return 200 "h2-ok"; }\\n}\\n' > /etc/nginx/conf.d/h2.conf`);
+      await srvCluster.executeCommand('systemctl restart nginx');
       const res = await pc.executeCommand('curl -k --http2 -s -I https://10.50.0.50/');
-      expect(res).toMatch(/HTTP\/2 200|HTTP\/2/);
+      expect(res).toMatch(/HTTP\/2 200/);
     });
 
     it('291. Keepalived VRRP Multicast (224.0.0.18) traversant les ports du commutateur sans blocage IGMP', async () => {

@@ -44,7 +44,7 @@ describe('ce que curl annonce', () => {
     const srv = await up();
     const banner = await sh(srv, 'curl --version');
     expect(banner).toContain('zlib/1.3');
-    expect(banner.split('\n').find((l) => l.startsWith('Features:'))).toBe('Features: IPv6 libz SSL');
+    expect(banner.split('\n').find((l) => l.startsWith('Features:'))).toBe('Features: HTTP2 IPv6 libz SSL');
   });
 
   it('--compressed pose Accept-Encoding: deflate, gzip', async () => {
@@ -65,9 +65,9 @@ describe('ce que curl annonce', () => {
     expect(trace).not.toContain('Accept-Encoding: deflate, gzip');
   });
 
-  it('--version reste cohérent avec les autres options : --http2 est toujours refusé', async () => {
+  it('--version reste cohérent avec les autres options : --http2 est accepté puisque Features annonce HTTP2', async () => {
     const srv = await up();
-    expect(await sh(srv, `curl --http2 ${URL}/`)).toContain("the installed libcurl version doesn't support this");
+    expect(await sh(srv, `curl --http2 ${URL}/`)).not.toContain("the installed libcurl version doesn't support this");
   });
 });
 
