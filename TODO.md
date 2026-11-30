@@ -4949,3 +4949,20 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 ## Oracle network ACLs have no consumer
 
 `DBMS_NETWORK_ACL_ADMIN` and the four ACL views are aligned on an Oracle 23ai reference and `NetworkAclManager.isAllowed` evaluates host, port range, role/PUBLIC principals, deny-wins and validity dates, but no PL/SQL network package (`UTL_HTTP`, `UTL_TCP`, `UTL_SMTP`, `UTL_INADDR`) exists in the simulator, so no ORA-24247 can be raised at use. `V$VPD_POLICY` is declared with the real columns and holds no rows because applied predicates are not kept per cursor. Closing the first needs those packages on the machine's resolver and TCP stack (rules 1, 1b, 4).
+
+## FortiGate batteries 06, 08, 10 and 11: 29 tests encode features the simulator does not have
+
+Measured with `npx vitest run` on the four files, identical on the base branch. Each failure is an absent feature, not a regression:
+- 06: Cisco `ipv6 nd raguard` with `device-role host` (254), CoPP `police` on a Cisco switch (293), FortiGate ZTNA `tcp-forwarding` access proxy (271), webfilter `set safe-search url header` (277), the DNS64 / OSPF / ZTNA / Oracle end-to-end session (300).
+- 08: TLS SNI extraction on a transparent inspection (353), HTTPS payload inspection answering 403 (356), massive LDAP enumeration alert (361), NTLM account lockout from the network (364).
+- 10: receive-side de-duplication (455), VXLAN L2 extension and VNI rejection (460, 465), MACsec on the Cisco switch (467, 468), WireGuard refused when UDP 51820 is closed (472), and further cases of the same files.
+- 11: hybrid cloud / EVPN / Kubernetes cases.
+Not closed because each needs its own official documentation read first (rule 8) and its own subsystem; none is a defect of a shared component.
+
+## `net group` NET HELPMSG numbers and wording
+
+The NET HELPMSG texts of the `net group` errors are not in `official_docs/windows-commands`; they are neither sourced nor invented.
+
+## tcpdump printers
+
+About 23 tcpdump protocol printers are still missing (user asked to stop on them).
