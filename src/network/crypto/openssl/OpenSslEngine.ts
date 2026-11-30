@@ -29,6 +29,7 @@ import {
 } from '@/network/pki/OcspWire';
 import { encodeOcspRequest, decodeOcspRequest, encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
 import { hmac } from '@/crypto/mac';
+import { parseGroupList } from '@/network/tls/legacy/sslConf';
 import { parseOpensslConfig, buildExtensions, type CertificateExtensions } from './X509v3Config';
 import { materialToP256Public } from '@/crypto/ecc';
 import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertificate';
@@ -1908,6 +1909,14 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
 
   const nomServeur = opts.get('-servername');
   const cipherSpec = opts.get('-cipher');
+  const groupsFlag = opts.has('-groups') ? '-groups' : '-curves';
+  const groupsSpec = opts.get(groupsFlag);
+  let offeredGroups: string[] = [];
+  if (typeof groupsSpec === 'string') {
+    const parsed = parseGroupList(groupsSpec);
+    if (parsed.ok === false) return fail(`Call to SSL_CONF_cmd(${groupsFlag}, ${groupsSpec}) failed\n${parsed.error}`, 1);
+    offeredGroups = parsed.groups;
+  }
   const forced = (['-tls1_3', '-tls1_2', '-tls1_1', '-tls1'] as const).find((flag) => opts.has(flag));
   const versionOf: Record<string, TlsProtocolVersion> = {
     '-tls1_3': '1.3', '-tls1_2': '1.2', '-tls1_1': '1.1', '-tls1': '1.0',
@@ -1957,6 +1966,7 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
     ...(resumeTicket ? { resumptionTicket: resumeTicket, ...(earlyData && (resumeTicket.maxEarlyDataSize ?? 0) > 0 ? { earlyData } : {}) } : {}),
     ...(resumeLegacy ? { legacySession: resumeLegacy } : {}),
     ...(fileAnchors.length > 0 ? { trustAnchors: fileAnchors } : {}),
+    ...(offeredGroups.length > 0 ? { supportedGroups: offeredGroups } : {}),
     ...(opts.has('-status') ? { requestStatus: true } : {}),
     ...(clientCredential ? { clientCredential } : {}),
     ...(typeof opts.get('-alpn') === 'string' ? { alpn: (opts.get('-alpn') as string).split(',') } : {}),

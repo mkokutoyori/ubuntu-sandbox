@@ -4932,3 +4932,13 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 ## HTTP/2 — what is served now and what is not
 
 `listen … ssl http2` (nginx 1.24) and `curl --http2` negotiate h2 through ALPN over TLS and run on the existing HTTP/2 framing and HPACK. Not built: h2c (`curl --http2` on `http://` does not send the Upgrade, `--http2-prior-knowledge` stays refused), the nginx 1.25 `http2 on;` directive (the simulator announces 1.24.0), server push, per-stream flow-control tuning knobs (`http2_max_concurrent_streams` and friends are inert).
+
+## Battery 10 — what is left red and why (9)
+
+- 455: `diagnose sys sdwan packet-duplication summary` has no page in `official_docs` (the duplication engine itself is real).
+- 460, 465, 492: VXLAN `diagnose sys vxlan fdb list|stat` layouts (see the VXLAN entry above); `stats` without an interface is not a FortiOS command.
+- 467, 468: MACsec/MKA on the Catalyst (`mka policy`, `macsec`, `show macsec summary`, `show mka sessions`): no MKA key agreement nor 802.1AE frame protection.
+- 472: premise false (`nc -u -z` reports success when no ICMP port-unreachable returns).
+- 486: `Get-NetAdapterRss` (NetAdapter module page absent from `official_docs/microsoft`).
+- 500: composite of the above (WireGuard is real now, MACsec and VXLAN diagnostics are not).
+- Post-quantum TLS: OpenSSL 3.0.13 has no hybrid group, so `-groups X25519MLKEM768` is refused as it is on the real tool; no ML-KEM engine exists, none is needed until the announced OpenSSL version moves to 3.5.

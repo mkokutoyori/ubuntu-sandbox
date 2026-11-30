@@ -52,6 +52,7 @@ export interface TlsProbeOptions {
   readonly legacySession?: ResumableLegacySession;
   readonly earlyData?: Uint8Array;
   readonly alpn?: readonly string[];
+  readonly supportedGroups?: readonly string[];
   readonly clientCredential?: { readonly chain: readonly X509Certificate[]; readonly privateKey: PkiPrivateKey };
 }
 
@@ -70,6 +71,7 @@ export function probeTlsPeer(
     ...(options.send !== undefined || options.keepOpen === true ? { allowUntrustedPeer: true } : {}),
     ...(options.clientCredential ? { clientCert: options.clientCredential.chain[0], clientChain: options.clientCredential.chain.slice(1), clientPrivateKey: options.clientCredential.privateKey } : {}),
     ...(options.alpn && options.alpn.length > 0 ? { alpn: options.alpn } : {}),
+    ...(options.supportedGroups ? { supportedGroups: options.supportedGroups } : {}),
     ...(options.versions ? { versions: options.versions } : {}),
     ...(options.cipherList ? { cipherList: options.cipherList } : {}),
     ...(options.requestStatus ? { collectOcspStaple: true } : {}),
