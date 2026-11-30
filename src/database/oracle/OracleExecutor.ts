@@ -673,6 +673,7 @@ export class OracleExecutor extends BaseExecutor {
     const session = this.context.session as
       { osUser?: string; machine?: string; terminal?: string } | undefined;
     catalog.recordUnifiedAudit({
+      applicationContexts: this.capturedContexts(username),
       sessionId: parseInt(this._sessionId, 10) || 0,
       username,
       actionName: action,
@@ -688,6 +689,23 @@ export class OracleExecutor extends BaseExecutor {
       timestamp: hostNowDate(),
       policies: policies.join(', '),
     });
+  }
+
+  private capturedContexts(user: string): string | null {
+    const catalog = this.catalog as OracleCatalog;
+    const parts: string[] = [];
+    for (const c of catalog.unifiedPolicies.listContexts()) {
+      if (c.user !== null && c.user !== user.toUpperCase()) continue;
+      try {
+        const tokens = new OracleLexer().tokenize(`SELECT SYS_CONTEXT('${c.namespace}', '${c.attribute}') FROM DUAL`);
+        const parsed = new OracleParser().parse(tokens) as SelectStatement;
+        const value = this.evaluateExpression(parsed.columns[0].expr, [], []);
+        if (value !== null && value !== undefined) parts.push(`(${c.namespace},${c.attribute}=${String(value)})`);
+      } catch {
+        continue;
+      }
+    }
+    return parts.length > 0 ? parts.join(';') : null;
   }
 
   private executionDepth = 0;

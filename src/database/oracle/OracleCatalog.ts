@@ -9,6 +9,7 @@
 
 import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
 import type { AuditManagement } from './security/audit/management/AuditManagement';
+import type { UnifiedActionComponent } from './security/audit/unified/AuditableActions';
 import { UnifiedPolicyStore } from './security/audit/unified/UnifiedPolicyStore';
 import { PREDEFINED_POLICIES } from './security/audit/unified/PredefinedPolicies';
 import { decideClassicAudit } from './security/audit/classic/ClassicAuditPolicy';
@@ -158,6 +159,11 @@ export interface AuditEntry extends AuditEntryCore {
  * enablement, and its rows name the policies that produced them.
  */
 export interface UnifiedAuditEntry extends AuditEntryCore {
+  auditType?: string;
+  applicationContexts?: string | null;
+  dpTextParameters?: string | null;
+  dpBooleanParameters?: string | null;
+  directPathColumns?: number | null;
   /** Policies that fired for this statement, comma-separated as Oracle does. */
   policies: string;
 }
@@ -764,6 +770,20 @@ export class OracleCatalog extends BaseCatalog {
   // ── Unified audit trail ────────────────────────────────────────
 
   private unifiedAuditTrail: UnifiedAuditEntry[] = [];
+
+  recordComponentAction(user: string, component: UnifiedActionComponent, action: string, details: Partial<UnifiedAuditEntry> = {}): void {
+    const username = user.toUpperCase();
+    const hits = this.unifiedPolicies.matching({
+      user: username, action, returncode: 0, privilegesUsed: [], objectOwner: null, objectName: null, objectType: null,
+      component, topLevel: true, grantedRoles: this.securityEngine?.privileges.getGrantedRoles(username) ?? [],
+    }, () => true);
+    if (hits.length === 0) return;
+    this.recordUnifiedAudit({
+      sessionId: 0, username, actionName: action, returncode: 0, osUsername: 'oracle', userhost: 'localhost', terminal: 'pts/0',
+      timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: null, statementType: action,
+      auditType: component, policies: hits.join(', '), ...details,
+    });
+  }
 
   recordUnifiedAudit(entry: UnifiedAuditEntry): void {
     this.unifiedAuditTrail.push(entry);

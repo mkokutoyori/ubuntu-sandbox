@@ -333,3 +333,54 @@ describe('the dictionary around the trail', () => {
     expect(db.executeSql(executor, "SELECT * FROM DBA_AUDIT_TRAIL WHERE OBJ_NAME = 'CLASSIC_ONLY'").rows.length).toBeGreaterThan(0);
   });
 });
+
+describe('the Data Pump component (CREATE AUDIT POLICY ... ACTIONS COMPONENT = DATAPUMP)', () => {
+  it('expdp and impdp are recorded with the job parameters when the policy covers them, and not otherwise', () => {
+    const srv = new LinuxServer('linux-server', `dp${++counter}`, 100, 100);
+    const sys = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
+    const run = (sql: string): string => sys.processLine(sql).output.join('\n');
+    srv.executeShellCommandSync('expdp sys/oracle SCHEMAS=HR DUMPFILE=before.dmp LOGFILE=before.log');
+    expect(run("SELECT audit_type FROM unified_audit_trail WHERE audit_type = 'Datapump';")).toContain('no rows selected');
+    run('CREATE AUDIT POLICY dpol ACTIONS COMPONENT = DATAPUMP EXPORT, IMPORT;');
+    run('AUDIT POLICY dpol;');
+    srv.executeShellCommandSync('expdp sys/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=hr.log');
+    srv.executeShellCommandSync('impdp sys/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=imp.log TABLE_EXISTS_ACTION=REPLACE');
+    const out = run("SELECT dbusername, action_name, unified_audit_policies, dp_text_parameters1 FROM unified_audit_trail WHERE audit_type = 'Datapump' ORDER BY entry_id;");
+    expect(out).toMatch(/SYS\s+EXPORT\s+DPOL\s+JOB_TYPE=SCHEMA/);
+    expect(out).toMatch(/SYS\s+IMPORT\s+DPOL\s+JOB_TYPE=SCHEMA;TABLE EXISTS=REPLACE/);
+  });
+});
+
+describe('contexts captured with the record, and the USER_ views of the trail', () => {
+  it('AUDIT CONTEXT puts the attribute value in APPLICATION_CONTEXTS of the records a policy writes', () => {
+    const { run } = lab();
+    run('CREATE AUDIT POLICY cx ACTIONS UPDATE ON sys.emp;');
+    run('AUDIT POLICY cx;');
+    run('AUDIT CONTEXT NAMESPACE userenv ATTRIBUTES session_user, db_name;');
+    run('UPDATE sys.emp SET sal = 3;');
+    const out = run("SELECT application_contexts FROM unified_audit_trail WHERE unified_audit_policies = 'CX';");
+    expect(out).toMatch(/\(USERENV,SESSION_USER=SYS\)/);
+    expect(out).toMatch(/\(USERENV,DB_NAME=\w+\)/);
+    run('NOAUDIT CONTEXT NAMESPACE userenv ATTRIBUTES session_user, db_name;');
+    run('UPDATE sys.emp SET sal = 4;');
+    expect(run("SELECT COUNT(*) FROM unified_audit_trail WHERE unified_audit_policies = 'CX' AND application_contexts IS NULL;")).toMatch(/\b1\b/);
+  });
+
+  it('USER_AUDIT_TRAIL shows the records of the user and of the objects the user owns, not the others', () => {
+    const { run } = lab();
+    run('CREATE USER u1 IDENTIFIED BY u1;');
+    run('CREATE USER u2 IDENTIFIED BY u2;');
+    run('GRANT CREATE SESSION, CREATE TABLE, UNLIMITED TABLESPACE TO u1, u2;');
+    run('AUDIT TABLE;');
+    run('CONNECT u1/u1');
+    run('CREATE TABLE mine (id NUMBER);');
+    run('CONNECT u2/u2');
+    run('CREATE TABLE theirs (id NUMBER);');
+    expect(run('SELECT obj_name FROM user_audit_trail;')).toMatch(/THEIRS/);
+    expect(run('SELECT obj_name FROM user_audit_trail;')).not.toMatch(/MINE/);
+    expect(run('SELECT obj_name FROM user_audit_object;')).toMatch(/THEIRS/);
+    expect(run('SELECT action_name FROM user_audit_session;')).toBeDefined();
+    expect(run('SELECT action_name FROM user_audit_statement;')).toBeDefined();
+  });
+});
+
