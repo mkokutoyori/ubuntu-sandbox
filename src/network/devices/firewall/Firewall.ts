@@ -3687,7 +3687,8 @@ export class Firewall extends Equipment {
     const rule = context.matchedPolicy;
     if (rule === undefined || rule.utmEnabled !== true || rule.inspectionMode !== 'proxy' || rule.webFilterProfile === undefined) return false;
     const web = this.getUtmProfiles().getWebFilter(rule.webFilterProfile);
-    if ((web?.safeSearch ?? []).length === 0) return false;
+    const restricts = (web?.youtubeRestrict ?? 'none') !== 'none' || (web?.vimeoRestrict ?? '') !== '';
+    if ((web?.safeSearch ?? []).length === 0 && !restricts) return false;
     return this.clearHttpProxy.capture(portName, packet, {
       name: web?.name ?? rule.webFilterProfile,
       ports: [80],

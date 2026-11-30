@@ -130,13 +130,38 @@ export function parseHttpRequest(payload: string): HttpRequestLine | undefined {
   });
 }
 
+const YOUTUBE_HOSTS = /^(www\.youtube\.com|m\.youtube\.com|youtubei\.googleapis\.com|youtube\.googleapis\.com|www\.youtube-nocookie\.com)$/i;
+const VIMEO_HOSTS = /(^|\.)vimeo\.com$/i;
+
 export function safeSearchRewrite(
   payload: string, web: WebFilterProfile, engines: readonly SearchEngine[],
 ): string | undefined {
-  const modes = web.safeSearch ?? [];
-  if (modes.length === 0) return undefined;
   const request = parseHttpRequest(payload);
   if (request === undefined || request.method !== 'GET') return undefined;
+  const searched = engineRewrite(payload, request, web, engines) ?? payload;
+  const restricted = contentRestrictionRewrite(searched, request.host, web);
+  return restricted === payload ? undefined : restricted;
+}
+
+function contentRestrictionRewrite(payload: string, host: string, web: WebFilterProfile): string {
+  const lineEnd = payload.indexOf('\r\n');
+  if (web.youtubeRestrict !== undefined && web.youtubeRestrict !== 'none' && YOUTUBE_HOSTS.test(host)) {
+    const level = web.youtubeRestrict === 'strict' ? 'Strict' : 'Moderate';
+    return `${payload.slice(0, lineEnd)}\r\nYouTube-Restrict: ${level}${payload.slice(lineEnd)}`;
+  }
+  if (web.vimeoRestrict !== undefined && web.vimeoRestrict !== '' && VIMEO_HOSTS.test(host)) {
+    const cookie = `content_rating=${web.vimeoRestrict}`;
+    if (/^Cookie:/im.test(payload)) return payload.replace(/^(Cookie:[^\r\n]*)/im, `$1; ${cookie}`);
+    return `${payload.slice(0, lineEnd)}\r\nCookie: ${cookie}${payload.slice(lineEnd)}`;
+  }
+  return payload;
+}
+
+function engineRewrite(
+  payload: string, request: HttpRequestLine, web: WebFilterProfile, engines: readonly SearchEngine[],
+): string | undefined {
+  const modes = web.safeSearch ?? [];
+  if (modes.length === 0) return undefined;
   for (const engine of engines) {
     if ((engine.safesearch !== 'url' && engine.safesearch !== 'header') || !modes.includes(engine.safesearch) || engine.safesearchStr === '') continue;
     if (!regexTest(engine.hostname, request.host) || !regexTest(engine.url, request.path)) continue;
