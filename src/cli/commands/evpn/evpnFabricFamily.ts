@@ -13,6 +13,8 @@ export interface EvpnFabricHost {
   setNveSource(interfaceName: string): string;
   setHostReachabilityBgp(on: boolean): string;
   addNveMember(vni: number): string;
+  addNveVrfMember(vni: number, vrf: string): string;
+  removeNveVrfMember(vni: number): string;
   removeNveMember(vni: number): string;
   showNveVni(): string;
   showNvePeers(): string;
@@ -57,6 +59,12 @@ export function evpnFabricFamily(host: () => EvpnFabricHost): CommandSpec[] {
     description: 'Add a VNI to the NVE interface with ingress replication', undoDescription: 'Remove a VNI from the NVE interface',
     run: (_session, args) => host().addNveMember(Number(args.vni)),
     undo: (_session, args) => host().removeNveMember(Number(args.vni)),
+  }, {
+    id: 'nve-member-vni-vrf', path: ['member', 'vni', vni, 'vrf', { name: 'vrf', type: 'WORD', description: 'VRF routed through this layer 3 VNI' }],
+    modes: ['config-if-nve'], minPrivilege: 15, description: 'Add a layer 3 VNI bound to a VRF to the NVE interface',
+    undoDescription: 'Remove a layer 3 VNI from the NVE interface',
+    run: (_session, args) => host().addNveVrfMember(Number(args.vni), args.vrf),
+    undo: (_session, args) => host().removeNveVrfMember(Number(args.vni)),
   }, {
     id: 'show-nve-vni', path: ['show', 'nve', 'vni'], modes: ['user', 'privileged'], minPrivilege: 1,
     description: 'Display the VNIs of the NVE interface', run: () => host().showNveVni(),

@@ -10,6 +10,8 @@ export interface BgpEvpnHost {
   setNeighborShutdown(address: string, shutdown: boolean): string;
   removeNeighbor(address: string): string;
   openEvpnFamily(): string;
+  openVrfFamily(vrf: string): string;
+  setVrfAdvertisesEvpn(on: boolean): string;
   closeEvpnFamily(): string;
   activateNeighbor(address: string, active: boolean): string;
   setRetainRouteTargetAll(on: boolean): string;
@@ -60,6 +62,14 @@ export function bgpEvpnFamily(host: () => BgpEvpnHost): CommandSpec[] {
     id: 'bgp-address-family-l2vpn-evpn', path: ['address-family', 'l2vpn', 'evpn'],
     modes: ['config-router', 'config-router-af'], minPrivilege: 15,
     description: 'Address family L2VPN EVPN', run: () => host().openEvpnFamily(),
+  }, {
+    id: 'bgp-address-family-ipv4-vrf', path: ['address-family', 'ipv4', 'vrf', { name: 'vrf', type: 'WORD', description: 'VRF name' }],
+    modes: ['config-router', 'config-router-af'], minPrivilege: 15,
+    description: 'Address family IPv4 of a VRF', run: (_session, args) => host().openVrfFamily(args.vrf),
+  }, {
+    id: 'bgp-vrf-advertise-l2vpn-evpn', path: ['advertise', 'l2vpn', 'evpn'], modes: ['config-router-af'], minPrivilege: 15,
+    description: 'Advertise the VRF routes as EVPN IP prefix routes', undoDescription: 'Stop advertising the VRF routes as EVPN IP prefix routes',
+    run: () => host().setVrfAdvertisesEvpn(true), undo: () => host().setVrfAdvertisesEvpn(false),
   }, {
     id: 'bgp-evpn-neighbor-activate', path: ['neighbor', neighbor, 'activate'],
     modes: ['config-router-af'], minPrivilege: 15, description: 'Enable the Address Family for this Neighbor',

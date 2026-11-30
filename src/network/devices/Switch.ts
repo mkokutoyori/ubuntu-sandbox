@@ -596,6 +596,7 @@ export abstract class Switch extends Equipment {
     msOfDay: () => millisecondsSinceUtcMidnight(this.getSystemClockMs()),
     bus: () => this.getBus(),
     getBridgeMac: () => this.getBridgeMac(),
+    overlayForward: (vrf, packet) => this.overlayRouteOut(vrf, packet),
     egressOnVlan: (vlan, frame) => this.egressOnVlan(vlan, frame),
     vlanHasActivePort: (vlan) => this.vlanHasActivePort(vlan),
     defaultGateway: () => IPAddress.tryParse(this._ipDefaultGateway),
@@ -3715,6 +3716,8 @@ export abstract class Switch extends Equipment {
   protected overlayKnows(_vlan: number, _mac: string): boolean { return false; }
   protected overlayEmit(_vlan: number, _frame: EthernetFrame): void { /* no overlay */ }
   protected overlayReceive(_source: IPAddress, _udp: UDPPacket): boolean { return false; }
+  protected overlayRouteOut(_vrf: string, _packet: IPv4Packet): boolean { return false; }
+  protected routeFromOverlay(vrf: string, packet: IPv4Packet): void { this.svi.routeFromOverlay(vrf, packet); }
   protected overlayDeliver(vlan: number, frame: EthernetFrame): void { this.egressOnVlan(vlan, frame); }
 
   sendIpv4Packet(request: Ipv4SendRequest): boolean {
