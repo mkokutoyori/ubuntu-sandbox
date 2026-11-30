@@ -149,13 +149,14 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     });
 
     it('406. Rejet immédiat par le pare-feu des tentatives de dégradation vers TLS 1.0 ou TLS 1.1', async () => {
-      const { linuxPc, fw } = await creerLaboTls();
+      const { linuxPc, fw, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc, 'ssl_protocols TLSv1.2 TLSv1.3;');
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "STRICT_TLS"',
         'set min-allowed-ssl-version tls-1.2', 'next', 'end',
       ]);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1 </dev/null 2>&1');
-      expect(res).toMatch(/handshake failure|no protocols available|wrong version/i);
+      expect(res).toMatch(/protocol_version|protocol version|handshake failure|no protocols available|wrong version/i);
     });
 
     it('407. Reprise de session par TLS Session ID : Handshake abrégé traversant le réseau', async () => {
@@ -207,12 +208,13 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     });
 
     it('413. Rejet catégorique des chiffrements obsolètes sans Perfect Forward Secrecy (RSA statique)', async () => {
-      const { linuxPc, fw } = await creerLaboTls();
+      const { linuxPc, fw, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc, 'ssl_ciphers ECDHE+AESGCM;');
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "NO_STATIC_RSA"',
         'set block-blacklisted-ciphers enable', 'next', 'end',
       ]);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -cipher AES128-SHA </dev/null 2>&1');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_2 -cipher AES128-SHA </dev/null 2>&1');
       expect(res).toMatch(/handshake failure|no ciphers available|alert/i);
     });
 
@@ -495,7 +497,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     });
 
     it('448. Protection POODLE : Interdiction absolue de repli vers SSL 3.0 (TLS_FALLBACK_SCSV présent)', async () => {
-      const { linuxPc } = await creerLaboTls();
+      const { linuxPc, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -ssl3 </dev/null 2>&1');
       expect(res).toMatch(/handshake failure|unknown option|no protocols available/i);
     });

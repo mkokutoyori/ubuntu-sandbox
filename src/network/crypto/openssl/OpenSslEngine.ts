@@ -1839,6 +1839,7 @@ function finishSClientReport(
  */
 export function runSClient(host: OpenSslHost, argv: readonly string[], interactive = false): OpenSslResult {
   const { opts } = parseArgs('s_client', argv);
+  if (opts.has('-ssl3')) return fail('s_client: Unknown option: -ssl3\ns_client: Use -help for summary.', 1);
   const cible = opts.get('-connect');
   if (typeof cible !== 'string') {
     return fail('openssl: s_client: -connect host:port is required');
