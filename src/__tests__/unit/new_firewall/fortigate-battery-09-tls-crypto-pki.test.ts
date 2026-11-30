@@ -39,6 +39,26 @@ interface LaboTls {
   srvPki: LinuxServer;
 }
 
+async function configurerTcps(srv: LinuxServer, client: LinuxPC): Promise<void> {
+  const home = '/u01/app/oracle/product/19c/dbhome_1';
+  await taper(srv as unknown as Cli, [
+    'orapki wallet create -wallet /u01/app/oracle/wallet -auto_login -pwd WalletPasswd123',
+    'orapki wallet add -wallet /u01/app/oracle/wallet -dn "CN=db.corp.local" -keysize 2048 -self_signed -validity 365 -pwd WalletPasswd123',
+    'orapki wallet export -wallet /u01/app/oracle/wallet -dn "CN=db.corp.local" -cert /tmp/server.crt',
+    'lsnrctl status',
+    `printf 'LISTENER_TCPS =\\n  (DESCRIPTION =\\n    (ADDRESS = (PROTOCOL = TCPS)(HOST = 10.10.10.10)(PORT = 2484))\\n  )\\nWALLET_LOCATION =\\n  (SOURCE =\\n    (METHOD = FILE)\\n    (METHOD_DATA =\\n      (DIRECTORY = /u01/app/oracle/wallet)\\n    )\\n  )\\n' >> ${home}/network/admin/listener.ora`,
+    'lsnrctl reload',
+  ]);
+  const certificate = await srv.executeCommand('cat /tmp/server.crt');
+  await taper(client as unknown as Cli, [
+    'orapki wallet create -wallet /home/user/wallet -auto_login -pwd ClientPasswd123',
+    `printf '%s\\n' '${certificate}' > /tmp/server.crt`,
+    'orapki wallet add -wallet /home/user/wallet -trusted_cert -cert /tmp/server.crt -pwd ClientPasswd123',
+    `sudo mkdir -p ${home}/network/admin`,
+    `printf 'WALLET_LOCATION = (SOURCE = (METHOD = FILE)(METHOD_DATA = (DIRECTORY = /home/user/wallet)))\\n' | sudo tee ${home}/network/admin/sqlnet.ora`,
+  ]);
+}
+
 async function nginxAvecTls(srv: LinuxServer, client?: LinuxPC, directives = '', http2 = false): Promise<void> {
   await srv.executeCommand('mkdir -p /etc/ssl/lab');
   await srv.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/srv.key -out /etc/ssl/lab/srv.crt -days 365 -subj "/CN=srv.corp.local" -addext "subjectAltName=DNS:srv.corp.local,IP:10.10.10.10"');
@@ -570,11 +590,10 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       expect(res).not.toMatch(/SSL: certificate subject name mismatch/i);
     });
 
-    it('443. Oracle Database TCPS (Port 2484) : Transaction SQL chiffrée par portefeuille Oracle Wallet', async () => {
+    it('443. Oracle Database TCPS (Port 2484) : Transaction SQL chiffree par portefeuille Oracle Wallet (procedure reelle : orapki, listener.ora TCPS, portefeuille client)', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await taper(srvNginx as unknown as Cli, ['systemctl start oracle-tcps']);
-      const res = await linuxPc.executeCommand('tnsping 10.10.10.10:2484/ORCL');
-      expect(res).toContain('OK');
+      await configurerTcps(srvNginx, linuxPc);
+      expect(await linuxPc.executeCommand('tnsping tcps://10.10.10.10:2484/ORCL')).toContain('OK');
     });
 
     it('444. WinRM HTTPS (Port 5986) : Administration distante PowerShell securisee par certificat de machine', async () => {
@@ -635,11 +654,11 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { linuxPc, srvNginx, srvWinIis, fw } = await creerLaboTls();
 
       // 1. Démarrage des serveurs sécurisés
-      await taper(srvNginx as unknown as Cli, [
-        'systemctl start nginx-h2',
-        'systemctl start oracle-tcps',
-      ]);
+      await nginxAvecTls(srvNginx, linuxPc, '', true);
+      await configurerTcps(srvNginx, linuxPc);
       await pwsh(srvWinIis)('Install-WindowsFeature -Name Web-Server');
+      const empreinte = (await pwsh(srvWinIis)('New-SelfSignedCertificate -DnsName iis.corp.local | Select-Object -ExpandProperty Thumbprint')).trim();
+      await pwsh(srvWinIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${empreinte}"`);
 
       // 2. Politiques pare-feu ouvertes pour les services chiffrés
       await taper(fw, [
@@ -651,7 +670,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
       // 3. Validation de session TLS 1.3 avec négociation ALPN HTTP/2
       const tls13Check = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 -alpn h2 </dev/null 2>&1');
-      expect(tls13Check).toMatch(/Protocol\s*:\s*TLSv1\.3/);
+      expect(tls13Check).toMatch(/New, TLSv1\.3, Cipher is/);
       expect(tls13Check).toMatch(/ALPN protocol:\s*h2/);
 
       // 4. Appel HTTPS vers IIS Windows en DMZ
@@ -659,12 +678,12 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       expect(iisTls.trim()).toBe('200');
 
       // 5. Validation de la connexion chiffrée Oracle TCPS (port 2484)
-      const oracleTcps = await linuxPc.executeCommand('tnsping 10.10.10.10:2484/ORCL');
+      const oracleTcps = await linuxPc.executeCommand('tnsping tcps://10.10.10.10:2484/ORCL');
       expect(oracleTcps).toContain('OK');
 
       // 6. Présence de la session chiffrée dans la table d\'état du pare-feu
       const sessionList = await fw.executeCommand('diagnose sys session list');
-      expect(sessionList).toMatch(/dport=443|dport=2484/);
+      expect(sessionList).toMatch(/->10\.10\.10\.10:(443|2484)\(/);
     });
   });
 
