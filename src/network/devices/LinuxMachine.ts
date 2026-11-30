@@ -27,6 +27,7 @@ import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
 import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
 import { undecodedPayload, isUndecodedPayload } from '../core/UndecodedPayload';
 import { OtelCollectorService } from './linux/otel/OtelCollectorService';
+import { EnvoyService } from './linux/envoy/EnvoyService';
 import { HttpDaemonService } from './linux/prometheus/HttpDaemonService';
 import { nodeExporterHandler } from '../prometheus/NodeExporter';
 import { PrometheusServer, PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG } from '../prometheus/PrometheusServer';
@@ -6195,6 +6196,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   otelCollector!: OtelCollectorService;
+  envoyService!: EnvoyService;
 
   private installPrometheusStack(vfs: LinuxCommandExecutor['vfs']): void {
     const tcp = () => this.getTcpStack();
@@ -6208,10 +6210,23 @@ export abstract class LinuxMachine extends EndHost
     })));
     this.otelCollector = new OtelCollectorService(tcp);
     this.executor.registerServiceSocketServer('otelcol', this.otelCollector);
-    this.executor.registerServiceSocketServer('envoy', new HttpDaemonService(tcp, envoyAdminHandler({
-      uptimeSeconds: () => this.executor.lifecycle.uptimeSeconds(),
-      hostname: () => this.getHostname(),
-    })));
+    this.envoyService = new EnvoyService({
+      tcpStack: tcp,
+      readFile: (path) => vfs.readFile(path),
+      nowSeconds: () => Math.floor(nowMs() / 1000),
+      adminHandler: () => envoyAdminHandler({
+        uptimeSeconds: () => this.executor.lifecycle.uptimeSeconds(),
+        hostname: () => this.getHostname(),
+      }),
+    });
+    this.executor.registerServiceSocketServer('envoy', this.envoyService);
+    this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'envoy' || event === 'stop') return;
+      this.executor.serviceMgr.registerServiceListener('envoy', {
+        processName: 'envoy', sockets: this.envoyService.configuredPorts().map((port) => ({ port, protocol: 'tcp' as const })),
+      });
+      this.executor.resyncServicePorts('envoy');
+    });
     const prometheus = new PrometheusServer({
       readFile: (path) => vfs.readFile(path),
       tcpStack: tcp,
