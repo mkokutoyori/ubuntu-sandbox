@@ -3,7 +3,7 @@ import {
   type AntivirusProfile, type CategoryFilterEntry, type DnsFilterProfile,
   type ApplicationList, type FileFilterProfile, type ProtocolOptions,
   type SslSshProfile, type IpsCustomSignature, type IpsSensor,
-  type UrlFilterEntry, type UtmAction, type WebFilterProfile,
+  type UrlFilterEntry, type UtmAction, type WebFilterProfile, type SearchEngine,
 } from './UtmProfiles';
 import { parseRequest, parseResponse } from '../../../http/http1/Http1Wire';
 import { identifyApplication } from './ApplicationSignatures';
@@ -51,6 +51,7 @@ export interface UtmVerdict {
   readonly url?: string;
   readonly fileType?: string;
   readonly application?: string;
+  readonly rewrittenRequest?: string;
 }
 
 export const CLEAN: UtmVerdict = Object.freeze({
@@ -127,6 +128,31 @@ export function parseHttpRequest(payload: string): HttpRequestLine | undefined {
     host,
     url: `${host}${parsed.message.target}`,
   });
+}
+
+export function safeSearchRewrite(
+  payload: string, web: WebFilterProfile, engines: readonly SearchEngine[],
+): string | undefined {
+  const modes = web.safeSearch ?? [];
+  if (modes.length === 0) return undefined;
+  const request = parseHttpRequest(payload);
+  if (request === undefined || request.method !== 'GET') return undefined;
+  for (const engine of engines) {
+    if (engine.safesearch === 'disable' || !modes.includes(engine.safesearch) || engine.safesearchStr === '') continue;
+    if (!regexTest(engine.hostname, request.host) || !regexTest(engine.url, request.url)) continue;
+    if (engine.query === '' || !request.path.includes(engine.query)) continue;
+    if (engine.safesearch === 'url') {
+      if (request.path.includes(engine.safesearchStr)) continue;
+      return payload.replace(`${request.method} ${request.path} `, `${request.method} ${request.path}${engine.safesearchStr} `);
+    }
+    const lineEnd = payload.indexOf('\r\n');
+    return `${payload.slice(0, lineEnd)}\r\n${engine.safesearchStr}${payload.slice(lineEnd)}`;
+  }
+  return undefined;
+}
+
+function regexTest(pattern: string, subject: string): boolean {
+  try { return new RegExp(pattern).test(subject); } catch { return false; }
 }
 
 export function withHostHeader(payload: string, host: string): string {
