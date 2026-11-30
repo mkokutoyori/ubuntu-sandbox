@@ -49,7 +49,7 @@ export class EnablePSRemotingCmdlet implements ICmdlet {
 export class TestWSManCmdlet implements ICmdlet {
   readonly name = 'test-wsman';
   readonly displayName = 'Test-WSMan';
-  readonly parameters = ['ComputerName', 'Authentication'] as const;
+  readonly parameters = ['ComputerName', 'Authentication', 'UseSSL'] as const;
   readonly aliases = [] as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -75,7 +75,7 @@ export class TestWSManCmdlet implements ICmdlet {
       return identity();
     }
 
-    const remote = remoting.identifyComputer(target);
+    const remote = remoting.identifyComputer(target, ctx.named['usessl'] === true);
     if (!remote || !remote.isRemotingEnabled()) {
       ctx.emitError(
         `Test-WSMan : <f:WSManFault xmlns:f="http://schemas.microsoft.com/wbem/wsman/1/wsmanfault" Code="2150858770" Machine="${target}">` +

@@ -49,6 +49,7 @@ import {
 import { selectBundleMember } from '@/network/lacp/loadBalance';
 import type { EthernetFrame } from '../core/types';
 import { MACAddress } from '../core/types';
+import { NetAdapterRssStore } from './windows/netAdapterRss';
 import { toDisplayName, adapterIfIndex, LOOPBACK_IFINDEX } from './windows/WindowsInterfaceNaming';
 import { interfaceGuidFor } from './host/hardware/HardwareIdentity';
 import type { WindowsAdapterIdentity } from './windows/netAdapter';
@@ -166,7 +167,7 @@ import type { DestinationPolicy } from '../layers/internet/DestinationSelection'
 import { PortProxyEndpoint } from './windows/PortProxyEndpoint';
 import { WindowsServiceManager } from './windows/WindowsServiceManager';
 import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
-import { WindowsWinRmConfig, cmdWinrm } from './windows/WindowsWinRmConfig';
+import { WindowsWinRmConfig, WINRM_HTTPS_PORT, cmdWinrm } from './windows/WindowsWinRmConfig';
 import { WindowsProcessManager } from './windows/WindowsProcessManager';
 import { defaultHostClockPort, type HostClockPort } from '../core/time/HostClockPort';
 import { PathClock } from '../core/time/PathClock';
@@ -271,6 +272,8 @@ import { cmdCertreq } from './windows/WinCertReq';
 import { cmdCertutil } from './windows/WinCertutil';
 import { cmdDsregcmd } from './windows/WinDsregcmd';
 import { WindowsCertStore } from './windows/CertStore';
+import { tlsServerStream } from '../tls/TlsServerStream';
+import { TlsServerSession } from '../tls/TlsServerSession';
 import { DFSR_PORT, DfsrServerHandler } from './windows/server/dfs/DfsReplicationGroup';
 import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
 import { cmdQuerySession, cmdLogoff } from './windows/WinRdpCommands';
@@ -619,7 +622,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** `auditpol` subcategory state — gates 4657/4670 object-access auditing. */
   readonly auditPolicy: WindowsAuditPolicy = new WindowsAuditPolicy();
   /** WinRM / PowerShell Remoting state — off by default until `Enable-PSRemoting`. */
-  readonly winrm: WindowsWinRmConfig = new WindowsWinRmConfig();
+  readonly winrm: WindowsWinRmConfig = new WindowsWinRmConfig(this.certStore);
   /** SMB share table (`net share` / `New-SmbShare`) — instance-owned (PRD-Windows-Server.md §7 risk 6). */
   readonly smbShares: SmbShareTable = new SmbShareTable();
   readonly smbServerConfiguration = new SmbServerConfiguration();
@@ -1245,6 +1248,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       accept: () => (socket) => this.serveWinRm(socket),
       families: DUAL_STACK,
     });
+    this.servicePortProjection.declare({
+      ports: [WINRM_HTTPS_PORT],
+      owner: { image: 'System' },
+      active: () => this.winrm.enabled && this.winrm.httpsListener() !== undefined,
+      accept: () => (socket) => this.serveWinRmTls(socket),
+      families: DUAL_STACK,
+    });
     for (const implicitTls of [false, true]) {
       this.servicePortProjection.declare({
         ports: implicitTls ? [636, 3269] : [389, 3268],
@@ -1463,6 +1473,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private serveWinRm(socket: TcpSocket): void {
     this.getWinRmServerHandler().register(socket as unknown as TcpStream, socket.remoteIp, this.reverseLookupClient(socket.remoteIp), socket.remotePort);
+  }
+
+  private serveWinRmTls(socket: TcpSocket): void {
+    const thumbprint = this.winrm.httpsListener()?.certificateThumbprint;
+    const entry = thumbprint === undefined ? null : this.certStore.get(thumbprint);
+    if (entry === null) { socket.close(); return; }
+    const stream = tlsServerStream(socket, new TlsServerSession({ serverCert: entry.cert, serverPrivateKey: entry.privateKey, alpnProtocols: [] }));
+    this.getWinRmServerHandler().register(stream, socket.remoteIp, this.reverseLookupClient(socket.remoteIp), socket.remotePort);
   }
 
   private serveKdc(socket: TcpSocket): void {
@@ -3614,6 +3632,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
     this.hardware.adapters = nics;
   }
+
+  readonly netAdapterRss = new NetAdapterRssStore(() => this.hardware.cpu.sockets);
 
   adapterAlias(portName: string): string {
     return this.getPort(portName)?.getAlias() ?? toDisplayName(portName);

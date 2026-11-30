@@ -133,6 +133,8 @@ import type {
 } from '@/network/devices/windows/netFirewallProfile';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { expandHomePath } from './homePath';
+import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
+import { WINRM_HTTPS_PORT } from '@/network/devices/windows/WindowsWinRmConfig';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
   const dse = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']);
@@ -2705,6 +2707,10 @@ class WindowsNetworkAdapter implements INetworkProvider {
 
   // ─ Adapter actions ──────────────────────────────────────────────────────
 
+  getAdapterRss(portName: string) { return this.pc.netAdapterRss.get(portName); }
+  setAdapterRss(portName: string, patch: import('@/network/devices/windows/netAdapterRss').NetAdapterRssPatch): void {
+    this.pc.netAdapterRss.set(portName, patch);
+  }
   setAdapterStatus(name: string, status: 'Up' | 'Down'): void {
     const entry = this.getAdapter(name);
     if (!entry) return;
@@ -3950,8 +3956,14 @@ class WindowsRemotingAdapter implements IRemotingProvider {
       : this.pc.dialWinRmAsCurrentIdentity(name, targetIp).ok);
   }
 
-  identifyComputer(name: string): IRemoteComputer | null {
+  identifyComputer(name: string, useSsl = false): IRemoteComputer | null {
     return this.reachComputer(name, (targetIp) => {
+      if (useSsl) {
+        const outcome = probeTlsPeer(this.pc.getTcpStack(), targetIp, WINRM_HTTPS_PORT, {
+          servername: name, trustAnchors: this.pc.getTrustedCertificateAuthorities(),
+        });
+        return outcome.ok && outcome.verified;
+      }
       const probe = this.pc.getTcpStack().connect(targetIp, 5985);
       if (!probe || probe.state !== 'established') return false;
       probe.close();

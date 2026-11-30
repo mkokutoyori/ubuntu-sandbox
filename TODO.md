@@ -4211,7 +4211,7 @@ selection or pan/zoom, by design.
 
 ## Reds measured in the new_firewall batteries (current)
 
-Last measured: 27 red cases of 600 in `fortigate-battery-05` to `-11`. Each one is either a premise a real tool cannot satisfy or a missing engine; none is a regression. 05: 245 (errdisable link-flap detection). 06: 254 (RA Guard: the IOS XE 17.15 command reference has no page for it, so it is not implemented rather than guessed), 271 (ZTNA TCP forwarding), 277 (SafeSearch), 293 (CoPP), 300 (composite). 08: 353 and 356 (IIS reached through the inspected path), 361 (LDAP enumeration alert), 364 (NTLM lockout over the network). 09: 443 (Oracle TCPS: no wallet, no TCPS listener), 444 (WinRM HTTPS listener and `-UseSSL`), 450 (composite needing `nginx-h2` and `oracle-tcps` units no machine ships). 10: 486 (`Get-NetAdapterRss` and the NetAdapter RSS settings), 492 (VXLAN through an HA pair), 500 (composite). 11: 509-513 and 515 (BGP EVPN address family, route types 2/3/5, IRB, ARP suppression), 526/527/548/550 (JWT validation: open-source nginx has no `auth_jwt`; a gateway unit `api-gateway` does not exist), 534 (OTLP over gRPC port 4317).
+Last measured: 24 red cases of 600 in `fortigate-battery-05` to `-11`. Each one is either a premise a real tool cannot satisfy or a missing engine; none is a regression. 06: 254 (RA Guard: the IOS XE 17.15 command reference has no page for it, so it is not implemented rather than guessed), 271 (ZTNA TCP forwarding), 277 (SafeSearch), 293 (CoPP), 300 (composite). 08: 353 and 356 (IIS reached through the inspected path), 361 (LDAP enumeration alert), 364 (NTLM lockout over the network). 09: 443 (Oracle TCPS: no wallet, no TCPS listener), 450 (composite needing `nginx-h2` and `oracle-tcps` units no machine ships). 10: 492 (VXLAN through an HA pair), 500 (composite). 11: 509-513 and 515 (BGP EVPN address family, route types 2/3/5, IRB, ARP suppression), 526/527/548/550 (JWT validation: open-source nginx has no `auth_jwt`; a gateway unit `api-gateway` does not exist), 534 (OTLP over gRPC port 4317).
 
 ## Huawei management configurators record unknown forms as raw lines
 
@@ -4375,16 +4375,19 @@ Mesuré avec `iptables -A INPUT -m <module> … -j ACCEPT` (iptables 1.8.7) : `p
 ### [ipset] ce qui n'est pas construit
 `ipset` (7.15) couvre `hash:ip`, `hash:net`, `hash:ip,port` et `bitmap:ip` avec `create/add/del/test/list/save/restore/flush/destroy/rename/swap/version`, `timeout`, `netmask`, `comment`, `forceadd`, `maxelem`, `hashsize` et la cible/correspondance iptables `set` / `SET`. Manquent : les compteurs et `skbinfo` (refuses en le disant), les autres types (`bitmap:ip,mac`, `bitmap:port`, `hash:net,port`, `hash:ip,mark`, `list:set`…), `--return-nomatch` et `nomatch`, `--map-set`, le mode interactif et la résolution de noms d'hôte. « Size in memory » est une approximation (200 + 64 par élément) : le noyau l'obtient de ses allocations, sans formule exploitable depuis les sources. `-m physdev` reste refusé : pas de pont filtrant dans le simulateur.
 
-### [rman] scripts stockes : les erreurs et la mise en page de `LIST SCRIPT NAMES` ne sont pas sourcees
-`CREATE|REPLACE|PRINT|EXECUTE|DELETE SCRIPT` gardent maintenant le corps dans le
-catalogue de la machine et `EXECUTE` le rejoue comme un bloc `RUN` (sonde
-`probe-rman-scripts-stockes-et-commentaires`). Restent non sources, faute d'acces a la
-documentation des messages RMAN depuis ce reseau (`docs.oracle.com` est bloque) :
-(1) le code d'un script introuvable ou deja existant (`RMAN-03002` ici, avec un texte
-simple) ; (2) la mise en page exacte de `LIST SCRIPT NAMES` ; (3) le refus que RMAN
-oppose a un script stocke sans catalogue de recuperation connecte (le sandbox
-l'accepte, comme le dit le tutoriel). Les commentaires `--` du tutoriel ne sont pas
-reconnus : seul `#` l'est.
+### [rman] scripts stockes : ecarts mesures contre RMAN 23.26 qui restent
+Reference de mesure : un vrai RMAN dans le conteneur `gvenzl/oracle-free:full` (Docker Hub ; `docker.io` repond, `container-registry.oracle.com` est
+bloque ; `dockerd` se lance a la main dans la session), version **23.26.4**, alors que le simulateur affiche 19.0.0.0.0 : tout ce qui suit est mesure sur
+23.26 et verifie contre la documentation 19c quand elle existe. Fait : RMAN-06002 sans catalogue, RMAN-03009/20401, RMAN-06004/20400/06083/06710,
+`deleted script: nom`, `replaced script` meme pour un nom neuf, corps imprime tel que tape (une ligne ou plusieurs), tableau de `LIST SCRIPT NAMES`
+avec `COMMENT`. Restent : (1) `EXECUTE SCRIPT` isole est accepte alors que RMAN le refuse en RMAN-01009 (la liste « expecting one of » n'est pas
+reproduite) ; (2) un `LIST` dans un corps de script est accepte alors que RMAN le refuse en syntaxe ; (3) `LIST GLOBAL SCRIPT NAMES`, `CREATE GLOBAL
+SCRIPT`, `PRINT|EXECUTE GLOBAL SCRIPT` et `LIST ALL SCRIPT NAMES` ne sont pas faits ; (4) `EXECUTE SCRIPT` echoue en `RMAN-03015: error occurred in
+stored script a` puis `RMAN-03002`, non reproduit ; (5) l'heure d'une pile RMAN-03002 est maintenant `MM/DD/YYYY HH:MI:SS` comme mesure, mais le
+`Starting backup at DD-MON-YY` du simulateur imprime encore `DD-MON-YYYY HH:MM:SS` (vrai : `30-NOV-26`) ; (6) les codes `RMAN-06403` du simulateur pour
+« database must be mounted » sont inventes : le vrai RMAN dit `RMAN-06403: could not obtain a fully authorized session` (a mesurer en NOMOUNT) et
+`RMAN-06572: database is open and datafile 1 is not offline` pour un `SWITCH ... TO COPY` sur une base ouverte ; (7) `LIST FAILURE` n'existe plus en 23.26
+(`RMAN-01009 ... found "failure"`) : a mesurer sur 19c, indisponible ici. Les commentaires `--` du tutoriel ne sont pas reconnus : seul `#` l'est.
 `rman target / cmdfile=f log=l [append]` et `@f` s'executent (lot, journal dans le VFS, code de sortie 1 sur
 une erreur RMAN-/ORA-) ; `SPOOL LOG TO f [APPEND]` / `SPOOL LOG OFF` copient dans le fichier ce que la session imprime
 (sondes `probe-rman-cmdfile-et-log`, `probe-rman-spool-log`) ; `LIST BACKUP OF TABLESPACE t` filtre sur les fichiers du
@@ -4903,6 +4906,7 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 
 - [tests] `tuto-dns-zero-a-heros.test.ts` (groupes H et J) echoue deja sur la base, sans rapport avec tcpdump : `Get-DnsServerResourceRecord -ZoneName horizon.local` rend les enregistrements dynamiques avec une colonne Timestamp datee du jour (`N 11/30/2026 T`) la ou la normalisation du test attend `D`. Vu le 2026-11-30 en rejouant le fichier sur l'arbre mis de cote (`git stash -u`) : 2 echecs identiques. Non corrige ici : la normalisation des dates du test (ou l'horloge du simulateur) est a revoir avec le tutoriel DNS.
 - [tests] `new_firewall/fortigate-battery-10-sdwan-vxlan-pqc.test.ts` (9 echecs : 455, 460, 465, 467, 468, 472, 486, 492, 500) et `fortigate-battery-05-ha-vrf-dpi-radius.test.ts` (245, `show` de la detection link-flap d'errdisable refuse par `% Invalid input detected`) echouent deja sur la base, sans rapport avec tcpdump : mesure le 2026-11-30 sur l'arbre mis de cote (`git stash -u`), apres la fusion de `origin/mandeng`. Non ferme : les commandes FortiGate (`diagnose sys sdwan packet...`, VXLAN, MACsec, WireGuard, RSS) et le `show` errdisable viennent d'autres travaux ; a rejouer par leur auteur.
+- [tests] `labs/ecommerce-lumiere-tutorial.test.ts` (« replays every step ... », l'etape `acces-audit @ORA-PRD` : `SELECT os_username, returncode FROM dba_audit_trail WHERE returncode = 1031` rend `no rows selected`) echoue deja sur la base, sans rapport avec tcpdump ni les scripts RMAN : mesure le 2026-11-30 sur l'arbre mis de cote (`git stash -u`).
 
 ## Battery 09 — what is left red and why (13)
 
@@ -4961,3 +4965,15 @@ About 23 tcpdump protocol printers are still missing (user asked to stop on them
 ## Catalyst MACsec / MKA: what is not modelled
 
 Built: MKA over the cable (EAPOL 0x888E to 01:80:C2:00:00:03, ICK/KEK from the CAK/CKN, ICV AES-CMAC, key server election by priority then SCI, SAK wrapped with the KEK, SAK Use, MKPDU every 2 s, live peers expire after 6 s, rekey on `sak-rekey interval` and when the peer set changes) and the 802.1AE SecY (SecTAG 0x88E5, GCM-AES-128/256, replay window) hooked at the Port, with a pre-shared key chain (`key chain NAME macsec`, `mka pre-shared-key key-chain`), `mka policy` (`macsec-cipher-suite gcm-aes-128|256`, `key-server priority`, `sak-rekey interval`), `macsec`, `macsec access-control` and `macsec replay-protection window-size`. Not modelled, so not declared (the CLI refuses them): XPN cipher suites, confidentiality offset, `include-icv-indicator`, `delay-protection`, `send-secure-announcements`, `ssci-based-on-sci`, `use-updated-eth-header`, `sak-rekey on-live-peer-loss`, `mka pre-shared-key ... fallback`, key chain lifetimes for MKA keys, 802.1X/EAP-TLS MKA (CAK from an MSK), `macsec network-link`/`dot1q-in-clear`, a MACsec-capable Linux (`ip macsec`) or Windows peer, a Huawei switch. The layouts of `show mka sessions|summary`, `show macsec summary|statistics` are recalled from IOS, the 9600 reference has no page for them. The hostap source was read from a public mirror whose tag is not known. The inner frame travels as the JSON of the ESP packet codec, so the wire size of a protected frame is not the real 802.1AE size. Seen on: probe-catalyst-macsec-protects-the-inter-switch-link, macsec-mka-agents-agree-a-key-and-protect-frames.
+
+### [errdisable] detection is evaluated for link-flap only
+
+`errdisable detect cause` and `show errdisable detect` follow the IOS XE 17.15 Catalyst 9600 reference (reasons, modes, `no` form, running-config). Only `link-flap` is evaluated (5 flaps in 10 seconds, Cisco document 69980; `errdisable flap-setting` and `show errdisable flap-values` are not in the reference and are not implemented). The other reasons (arp-inspection, bpduguard, psecure-violation, storm-control, dtp-flap, pagp-flap, loopback, ...) are stored and rendered, a real device accepts them, but the existing features err-disable their ports whatever the detection setting says, and the causes with no feature behind them (dhcp-rate-limit, pagp-flap, ...) never fire. Recovery is evaluated for link-flap only; `errdisable recovery cause` keeps one interval for the causes that were already there.
+
+### [netadapter-rss] default values and error type names are not sourced
+
+Get-/Set-/Enable-/Disable-NetAdapterRss read and write one per-adapter store (`NetAdapterRssStore`) with the parameters of the winserver2025-ps NetAdapter pages. The defaults (Enabled true, NUMAStatic, queues = min(logical processors, 4), MaxProcessors = logical processors) are hardware dependent on a real adapter and are not sourceable; the `Profile` conversion error names the type `Profile` where a real host names a generated cmdletization type. RSS settings do not change how the simulated host spreads received frames.
+
+### [winrm-https] what the HTTPS listener does not cover
+
+`winrm create/delete winrm/config/Listener?...Transport=HTTPS` and `Test-WSMan -UseSSL` are real (TCP/5986 handshake with the certificate of the listener's thumbprint, verified against Cert:\LocalMachine\Root). Not done: `Invoke-Command`/`Enter-PSSession -UseSSL` and their session options (`-SkipCACheck`, `-SkipCNCheck`), `New-WSManInstance`, `winrm quickconfig -transport:https`, and the listener refusal does not check expiry, revocation or the Server Authentication usage. The WSManFault wording and error number 0x80338115 are recalled from Windows; no page of official_docs documents winrm.cmd. The HTTPS endpoint carries the same JSON operations as 5985, not SOAP.

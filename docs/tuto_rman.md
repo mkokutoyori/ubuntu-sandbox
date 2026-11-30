@@ -1290,12 +1290,14 @@ Liste les canaux configurés *et* les canaux explicites alloués.
 Pour ne pas réécrire toujours la même chose :
 
 ```rman
+RMAN> CONNECT CATALOG rman/rman@RCAT;
+
 RMAN> CREATE SCRIPT daily_backup {
         BACKUP DATABASE PLUS ARCHIVELOG DELETE INPUT;
         DELETE NOPROMPT OBSOLETE;
       }
 
-RMAN> EXECUTE SCRIPT daily_backup;
+RMAN> RUN { EXECUTE SCRIPT daily_backup; }
 
 RMAN> PRINT SCRIPT daily_backup;       -- affiche le contenu
 
@@ -1310,7 +1312,7 @@ RMAN> REPLACE SCRIPT daily_backup { ... }
 RMAN> DELETE SCRIPT daily_backup;
 ```
 
-> 💡 Ces scripts vivent dans le recovery catalog (en prod). Dans le sandbox, le corps est gardé dans le catalogue de la machine, `PRINT SCRIPT` le relit, `LIST SCRIPT NAMES` le nomme et `EXECUTE SCRIPT` le rejoue comme un bloc `RUN`. Un `#` hors guillemets commence un commentaire.
+> 💡 Ces scripts vivent dans le recovery catalog : RMAN doit être connecté à la cible **et** au catalogue (`CONNECT CATALOG`), sans quoi chaque ordre répond `RMAN-06002: command not allowed when not connected to a recovery catalog` (Oracle Database Backup and Recovery Reference 19c, `CREATE SCRIPT`). `EXECUTE SCRIPT` ne se tape que dans un bloc `RUN { … }` (RMAN 23.26 refuse la forme isolée en `RMAN-01009`). Un nom déjà pris rend `RMAN-03009` puis `RMAN-20401: script already exists`, un nom inconnu `RMAN-06004` (`RMAN-20400: stored script not found`) puis `RMAN-06083: error when loading stored script …`. `LIST SCRIPT NAMES` dresse un tableau par base cible (colonnes `Script Name` et `Description`, le commentaire du `COMMENT '…'`). Dans le sandbox, le corps est gardé dans le catalogue de la machine, `PRINT SCRIPT` le relit, `LIST SCRIPT NAMES` le nomme et `EXECUTE SCRIPT` le rejoue comme un bloc `RUN`. Un `#` hors guillemets commence un commentaire.
 
 ---
 

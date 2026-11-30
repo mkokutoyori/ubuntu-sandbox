@@ -113,6 +113,7 @@ import {
 import { IOS_ACL_NUMBERING } from '../router/ACLEngine';
 import { aclHeadSpecs, type AclHeadHost, type AclKind } from './cisco/aclHeadSpecs';
 import { macAclSpecs, type MacAclHost } from './cisco/macAclSpecs';
+import { errdisableFamily } from '@/cli/commands/errdisable/errdisableFamily';
 import { macsecFamily, MKA_POLICY_MODE, MACSEC_KEY_CHAIN_MODE, MACSEC_KEY_MODE, type MacsecHost } from '@/cli/commands/macsec/macsecFamily';
 import { isHexBytes } from '../../macsec/MacsecConfig';
 import { arpAclSpecs, type ArpAclHost } from './cisco/arpAclSpecs';
@@ -1185,6 +1186,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         if (isNaN(n) || n <= 0) return '';
         // IOS keeps one interval for every cause, not one per cause.
         this.d()._setArpRecoverySec(n);
+        this.d().errdisableAgent?.setRecoveryInterval(n);
         const sw = this.d();
         if ((sw._getBpduGuardRecoverySec?.() ?? 0) > 0) sw._setBpduGuardRecoverySec?.(n);
         return '';
@@ -2513,6 +2515,16 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         () => extendedAclHost(this.namedAclEditContext())),
       ...macAclSpecs(() => this.macAclHost()),
       ...macsecFamily(() => this.macsecHost()),
+      ...errdisableFamily(() => ({
+        setDetection: (keyword, enabled) => this.setErrdisableDetection(keyword, enabled),
+        setLinkFlapRecovery: (enabled) => {
+          const agent = this.d().errdisableAgent;
+          if (agent === undefined) return CISCO_ERRORS.INVALID_INPUT;
+          agent.setLinkFlapRecovery(enabled);
+          return '';
+        },
+        showDetect: () => this.d().errdisableAgent?.detectionLines().join('\n') ?? CISCO_ERRORS.INVALID_INPUT,
+      })),
       ...arpAclSpecs(() => this.arpAclHost()),
       ...vlanAccessMapSpecs(() => this.vlanAccessMapHost()),
       ...mstConfigSpecs(() => this.mstConfigHost()),
@@ -2558,6 +2570,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
           this.d()._clearArpInspectionErrDisable(port);
           this.d()._clearPsecErrDisable(port);
           this.d()._clearBpduGuardErrDisable?.(port);
+          this.d().errdisableAgent?.clear(port);
         },
         clearPortSecurity: (genre, iface) => this.clearPortSecurity(genre, iface),
       })),
@@ -4396,6 +4409,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       lines.push('errdisable recovery cause arp-inspection');
       lines.push(`errdisable recovery interval ${dai.errDisableRecoverySec}`);
     }
+    lines.push(...(sw.errdisableAgent?.configurationLines() ?? []));
+    if (sw.errdisableAgent?.linkFlapRecoveryEnabled()) lines.push('errdisable recovery cause link-flap');
     if (sw._getPsecRecoverySec() > 0) {
       lines.push('errdisable recovery cause psecure-violation');
     }
@@ -5428,18 +5443,25 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     return lines.join('\n');
   }
 
+  private setErrdisableDetection(keyword: string, enabled: boolean): string {
+    const agent = this.d().errdisableAgent;
+    if (agent === undefined) return CISCO_ERRORS.INVALID_INPUT;
+    agent.setDetection(keyword, enabled);
+    return '';
+  }
+
   private showErrdisableRecovery(): string {
     const dai = this.d()._getArpInspectionConfig();
     const arpRec = dai.errDisableRecoverySec > 0;
     const psecRec = this.d()._getPsecRecoverySec() > 0;
     const interval = arpRec ? dai.errDisableRecoverySec
-      : psecRec ? this.d()._getPsecRecoverySec() : 300;
+      : psecRec ? this.d()._getPsecRecoverySec() : (this.d().errdisableAgent?.recoveryInterval() ?? 300);
     const causes: [string, boolean][] = [
       ['arp-inspection', arpRec],
       ['psecure-violation', psecRec],
       ['bpduguard', false],
       ['loopback', false],
-      ['link-flap', false],
+      ['link-flap', (this.d().errdisableAgent?.linkFlapRecoveryEnabled() ?? false)],
     ];
     const lines = [
       'ErrDisable Reason            Timer Status',

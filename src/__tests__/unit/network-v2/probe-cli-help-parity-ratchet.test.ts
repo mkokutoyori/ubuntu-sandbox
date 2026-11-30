@@ -248,7 +248,7 @@ describe('le cliquet mesure quelque chose', () => {
 
   it('un commutateur ne propose pas les commandes qu\'il refuse', async () => {
     const d = await inMode(() => new CiscoSwitch('SW9'), ['enable', 'configure terminal']);
-    for (const absente of ['router', 'flow', 'zone', 'key']) {
+    for (const absente of ['router', 'flow', 'zone']) {
       expect(d.cliHelp(`${absente} `)).toContain('% Invalid input');
       expect(await d.executeCommand(`${absente} x`)).toContain('% Invalid input');
     }

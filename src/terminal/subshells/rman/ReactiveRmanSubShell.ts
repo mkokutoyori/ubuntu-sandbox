@@ -20,7 +20,7 @@ import type { IRmanOracleContext } from './integration/IRmanOracleContext';
 import { RmanSession } from './session/RmanSession';
 import { RmanSessionOptionsBuilder } from './session/RmanSessionOptionsBuilder';
 import { rmanErrorMessage, type RmanError } from './core/RmanError';
-import { formatOracleDate, formatElapsed } from './core/pureUtils';
+import { formatOracleDate, formatElapsed, formatFailureTime } from './core/pureUtils';
 import { LinuxRmanContext } from './integration/LinuxRmanContext';
 import { credentialsOf } from './session/RmanSession';
 import { RetargetableRmanContext } from './integration/RetargetableRmanContext';
@@ -297,7 +297,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'JOB_FAILED':
         this._push('');
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
-        this._push(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatOracleDate(this._session.wallNow?.())));
+        this._push(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
         for (const ligne of rmanErrorMessage(e.error).split('\n')) this._push(ligne);
         break;
       // CONNECTED, SESSION_STATE_CHANGED, CATALOG_UPDATED, etc.

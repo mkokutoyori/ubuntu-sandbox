@@ -48,6 +48,7 @@ import { ETHERTYPE_EAPOL } from '../dot1x/types';
 import type { NeighborDTO } from './inspection/DeviceStateView';
 import type { IEventBus } from '@/events/EventBus';
 import type { TimerHandle } from '@/events/Scheduler';
+import { ErrdisableAgent } from '../errdisable/ErrdisableAgent';
 import { Logger } from '../core/Logger';
 import { getSecurityConfig } from './shells/cisco/CiscoSecurityCommands';
 import type { RouterSftpSource } from '../protocols/ssh/sftp/RouterSftpFileSystem';
@@ -58,6 +59,7 @@ import { ArchiveService } from './router/archive/ArchiveService';
 
 export class CiscoSwitch extends Switch {
   private readonly agents = new AgentRegistry();
+  readonly errdisableAgent: ErrdisableAgent;
   private readonly cdpAgent: CdpAgent;
   private readonly lldpAgent: LldpAgent;
   private readonly dtpAgent: DtpAgent;
@@ -166,8 +168,11 @@ export class CiscoSwitch extends Switch {
       ...hostBase,
       onDot1xPortAuthorized: (p, authorized) => this.applyDot1xAuth(p, authorized),
     }, () => this.getBus(), () => this.getScheduler());
+    this.errdisableAgent = new ErrdisableAgent({
+      id: this.id, name: this.name, getPort: (n: string) => this.getPort(n),
+    }, () => this.getBus(), () => this.getScheduler());
     this.agents.registerAll(
-      this.cdpAgent, this.lldpAgent, this.dtpAgent, this.stpAgent,
+      this.errdisableAgent, this.cdpAgent, this.lldpAgent, this.dtpAgent, this.stpAgent,
       this.lacpAgent, this.vtpAgent, this.udldAgent,
       this.igmpSnoopingAgent, this.pimSnoopingAgent, this.syslogAgent, this.dot1xAgent,
     );
@@ -282,7 +287,7 @@ export class CiscoSwitch extends Switch {
   }
 
   override isPortErrDisabled(portName: string): boolean {
-    return this.bpduGuardErrDisabled.has(portName) || super.isPortErrDisabled(portName);
+    return this.bpduGuardErrDisabled.has(portName) || this.errdisableAgent.isErrDisabled(portName) || super.isPortErrDisabled(portName);
   }
 
   _clearBpduGuardErrDisable(portName: string): boolean {
