@@ -1,6 +1,7 @@
 import { bgpText } from './TcpdumpBgp';
 import { ldpText } from './TcpdumpLdp';
 import { BEEP_PORT, beepText } from './TcpdumpBeep';
+import { RPKI_RTR_PORT, rpkiRtrText } from './TcpdumpRpkiRtr';
 import { REDIS_PORT, respText } from './TcpdumpResp';
 import { MSDP_PORT, msdpText } from './TcpdumpMsdp';
 import { PPTP_PORT, pptpText } from './TcpdumpPptp';
@@ -167,6 +168,7 @@ export function tcpApplicationText(
   if (on(179)) return bgpText(bytes, verbose, name);
   if (on(PPTP_PORT)) return pptpText(bytes, verbose);
   if (on(MSDP_PORT)) return msdpText(bytes, length, verbose, name, printPacket);
+  if (on(RPKI_RTR_PORT)) return rpkiRtrText(bytes, length, verbose, name);
   if (on(646)) return `: ${ldpText(bytes, length, verbose, name)}`;
   if (on(554) || on(8554)) return `: ${textProtocol('RTSP', bytes, length, RTSP_COMMANDS, verbose)}`;
   return null;
