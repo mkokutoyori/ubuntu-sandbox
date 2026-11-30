@@ -35,6 +35,8 @@ import { aoeText } from './TcpdumpAoe';
 import { calmFastText, geonetText } from './TcpdumpGeonet';
 import { cfmText } from './TcpdumpCfm';
 import { ipxText } from './TcpdumpIpx';
+import { openflowText } from './TcpdumpOpenflow';
+import type { OfContext } from './TcpdumpOpenflow10';
 import { macsecParse } from './TcpdumpMacsec';
 import { respText } from './TcpdumpResp';
 import { zmtp1Text } from './TcpdumpZmtp';
@@ -381,6 +383,7 @@ function clockOfDay(milliseconds: number): string {
 }
 
 const IPV6_FRAGMENT_HEADER_BYTES = 8;
+const LLC_HEADER_BYTES = 3;
 const DNS_PORT = 53;
 const RIP_PORT = 520;
 const HSRP_PORT = 1985;
@@ -407,6 +410,13 @@ function forcedUdpText(type: string, payload: number[], length: number, opt: Tcp
     case 'domain': return domainText(payload, length, { verbose: opt.verbose, overTcp: false, multicast: false });
     default: return '';
   }
+}
+
+function openflowContext(opt: TcpdumpOptions, state: TcpdumpRenderState): OfContext {
+  return {
+    verbose: opt.verbose, host: (address) => state.host(address), ether: (mac) => state.ether(mac),
+    frame: (bytes, length, verbose) => innerEthernetText(bytes, length, { ...opt, verbose }, state),
+  };
 }
 
 function forcedTcpText(type: string, payload: number[], length: number, opt: TcpdumpOptions): string {
@@ -649,7 +659,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const nfs = nfsTcpText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, nfsContext(frame, opt, state));
       if (nfs !== null) return base + nfs;
     }
-    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address), (packet, packetLength) => innerEncapsulatedText(0x0800, packet, packetLength, opt, state, '')) ?? '');
+    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address), (packet, packetLength) => innerEncapsulatedText(0x0800, packet, packetLength, opt, state, ''), (packet, packetLength) => openflowText(packet, packetLength, openflowContext(opt, state))) ?? '');
   }
   if (frame.l4 === 'udp' && opt.packetType !== null) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES;
@@ -1302,6 +1312,12 @@ export function hexDump(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdump
 }
 
 function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  if (frame.etherType < LLC_HEADER_BYTES) {
+    const head = opt.linkLevel ? `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, 802.3, length ${frame.etherType}: ` : '';
+    const bytes = Array.from(frame.raw.slice(frame.rawLinkOffset, frame.rawLinkOffset + frame.etherType));
+    const suppressedDump = opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii';
+    return `${head} [|llc]${bytes.length === 0 || suppressedDump ? '' : hexAndAsciiLines(bytes, '\n\t')}`;
+  }
   const hex = frame.etherType.toString(16).padStart(4, '0');
   const type = opt.quiet ? `Unknown Ethertype (0x${hex})` : `ethertype Unknown (0x${hex})`;
   const header = `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, ${type}, length ${frame.length}: `;

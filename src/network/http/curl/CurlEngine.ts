@@ -54,7 +54,9 @@ function transientLabel(outcome: CurlOutcome): string {
 }
 
 function headerBlock(outcome: CurlSuccess): string {
-  const status = `HTTP/${outcome.httpVersion} ${outcome.statusCode} ${outcome.reasonPhrase}`.trimEnd();
+  const status = outcome.httpVersion === '2'
+    ? `HTTP/2 ${outcome.statusCode} `
+    : `HTTP/${outcome.httpVersion} ${outcome.statusCode} ${outcome.reasonPhrase}`.trimEnd();
   return [status, ...outcome.headers.map((h) => `${h.name}: ${h.value}`), ''].join('\n');
 }
 
@@ -258,7 +260,7 @@ function versionBanner(): string {
     // vrai (`HTTPS-proxy TLS-SRP UnixSockets…`) annoncerait des
     // capacités que la commande refuse deux lignes plus bas — le décor
     // que ces PRD passent leur temps à retirer.
-    'Features: IPv6 libz SSL',
+    'Features: HTTP2 IPv6 libz SSL',
   ].join('\n');
 }
 

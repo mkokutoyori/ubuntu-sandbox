@@ -37,10 +37,10 @@ interface LaboTls {
   srvPki: LinuxServer;
 }
 
-async function nginxAvecTls(srv: LinuxServer, client?: LinuxPC, directives = ''): Promise<void> {
+async function nginxAvecTls(srv: LinuxServer, client?: LinuxPC, directives = '', http2 = false): Promise<void> {
   await srv.executeCommand('mkdir -p /etc/ssl/lab');
   await srv.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/srv.key -out /etc/ssl/lab/srv.crt -days 365 -subj "/CN=srv.corp.local" -addext "subjectAltName=DNS:srv.corp.local,IP:10.10.10.10"');
-  await srv.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  server_name srv.corp.local;\\n  ssl_certificate /etc/ssl/lab/srv.crt;\\n  ssl_certificate_key /etc/ssl/lab/srv.key;\\n  ${directives}\\n  location / { return 200 "tls-ok"; }\\n}\\n' > /etc/nginx/conf.d/tls.conf`);
+  await srv.executeCommand(`printf 'server {\\n  listen 443 ssl${http2 ? ' http2' : ''};\\n  server_name srv.corp.local;\\n  ssl_certificate /etc/ssl/lab/srv.crt;\\n  ssl_certificate_key /etc/ssl/lab/srv.key;\\n  ${directives}\\n  location / { return 200 "tls-ok"; }\\n}\\n' > /etc/nginx/conf.d/tls.conf`);
   await srv.executeCommand('systemctl restart nginx');
   if (client === undefined) return;
   const pem = (await srv.executeCommand('cat /etc/ssl/lab/srv.crt')).trim();
@@ -161,7 +161,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('403. Négociation ALPN (Application-Layer Protocol Negotiation) : accord sur HTTP/2 (h2)', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await nginxAvecTls(srvNginx, linuxPc);
+      await nginxAvecTls(srvNginx, linuxPc, '', true);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -alpn h2 </dev/null 2>&1');
       expect(res).toMatch(/ALPN protocol:\s*h2/);
     });
@@ -203,7 +203,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { linuxPc, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -reconnect </dev/null 2>&1');
-      expect(res).toMatch(/drop and re-connect/);
+      expect(res).toContain('drop connection and then reconnect');
+      expect(res).toMatch(/Reused, TLSv1\.3/);
     });
   });
 

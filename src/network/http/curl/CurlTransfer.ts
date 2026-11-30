@@ -46,6 +46,7 @@ interface CurlTlsConfig {
   readonly cipherList?: string;
   readonly tls13Ciphersuites?: string;
   readonly supportedGroups?: readonly string[];
+  readonly alpn?: readonly string[];
 }
 
 function curlTlsPolicy(
@@ -62,6 +63,7 @@ function curlTlsPolicy(
     config.cipherList = opts.ciphers;
   }
   if (opts.tls13Ciphers !== null) config.tls13Ciphersuites = opts.tls13Ciphers;
+  if (opts.http2) config.alpn = ['h2', 'http/1.1'];
   if (opts.curves !== null) {
     const groups = parseGroupList(opts.curves);
     if (groups.ok === false) return { ok: false, message: `curl: (59) failed setting curves list: '${opts.curves}'` };
