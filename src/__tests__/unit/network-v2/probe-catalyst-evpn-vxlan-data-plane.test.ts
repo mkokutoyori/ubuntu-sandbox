@@ -7,9 +7,17 @@
  * The two hosts below sit in VLAN 10 on two switches whose inter-switch link carries VLAN 1 only (the underlay), so they can only talk
  * through the overlay.
  *
- * Measured before the change: 3 of 4 cases fall; the witness (no NVE member: VLAN 10 is isolated and the ping fails) passes either way.
+ * ARP suppression: the switch records the IP of each MAC it sees in an ARP packet of a served VLAN and advertises it in a MAC+IP type 2 route; an
+ * ARP request for an IP that a remote type 2 route carries is answered by the switch on behalf of the host (the remote MAC), flooded nowhere.
+ * Cisco's EVPN guides make this implicit; no documented knob exists, so none is invented.
  *
- * Not built, in TODO.md: type 5 routes and symmetric IRB, ARP suppression, MAC mobility, per-VNI multicast underlay, the VXLAN header flags
+ * Measured before the change: 3 of 4 data-plane cases fall and both ARP-suppression cases fall; the witness (no NVE member: VLAN 10 is isolated and the ping fails) passes either way.
+ *
+ * MAC mobility (RFC 7432 section 15): a host that moves to another switch is advertised by its new switch with the MAC Mobility extended
+ * community (type 0x06 sub-type 0x00) carrying the sequence number one above the one it heard; the old switch withdraws its advertisement when it
+ * hears a higher sequence for a MAC it has not seen refreshed since, and a receiver keeps the highest sequence per MAC.
+ *
+ * Not built, in TODO.md: type 5 routes and symmetric IRB, per-VNI multicast underlay, the VXLAN header flags
  * beyond I, jumbo-frame accounting of the 50-byte overhead.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -90,5 +98,59 @@ describe('EVPN VXLAN data plane on a Catalyst', () => {
     const sent = countEvents(a, 'vxlan.packet.encapsulated');
     await h1.executeCommand('ping -c 1 10.10.10.2');
     expect(sent.count).toBe(1);
+  });
+
+  it('ARP suppression: a host whose MAC and IP the fabric learned is answered locally, the request never crosses the overlay', async () => {
+    const { a, h1, h2 } = await lab();
+    await h1.executeCommand('ping -c 1 10.10.10.2');
+    await h2.executeCommand('ping -c 1 10.10.10.1');
+    await a.executeCommand('show bgp l2vpn evpn summary');
+    await h1.executeCommand('ip neigh flush all');
+    const sent = countEvents(a, 'vxlan.packet.encapsulated');
+    expect(await h1.executeCommand('ping -c 1 10.10.10.2')).toMatch(/1 received/);
+    expect(sent.count).toBe(1);
+  });
+
+  it('a MAC and IP type 2 route carries the host address', async () => {
+    const { a, h1, h2 } = await lab();
+    await h1.executeCommand('ping -c 1 10.10.10.2');
+    await h2.executeCommand('ping -c 1 10.10.10.1');
+    await a.executeCommand('show bgp l2vpn evpn summary');
+    expect(await a.executeCommand('show bgp l2vpn evpn route-type 2')).toContain('[32][10.10.10.2]');
+  });
+});
+
+describe('EVPN MAC mobility', () => {
+  it('a host that moves to the other switch is advertised with a higher MAC mobility sequence and the old advertisement is withdrawn', async () => {
+    const a = new CiscoSwitch('switch-cisco', 'A', 6);
+    const b = new CiscoSwitch('switch-cisco', 'B', 6);
+    const host = new LinuxPC('linux-pc', 'H', 0, 0);
+    for (const device of [a, b, host]) device.powerOn();
+    new Cable('ab').connect(a.getPort('FastEthernet0/1') as never, b.getPort('FastEthernet0/1') as never);
+    const first = new Cable('h-a');
+    first.connect(host.getPorts()[0], a.getPort('FastEthernet0/2') as never);
+    await cfg(a, fabric('10.0.0.1', '10.0.0.2', true));
+    await cfg(b, [...fabric('10.0.0.2', '10.0.0.1', true), 'interface FastEthernet0/3', 'switchport mode access', 'switchport access vlan 10']);
+    await host.executeCommand('ip link set eth0 up');
+    await host.executeCommand('ip addr add 10.10.10.1/24 dev eth0');
+    await host.executeCommand('ping -c 1 10.10.10.9');
+    await a.executeCommand('show bgp l2vpn evpn summary');
+    await b.executeCommand('show bgp l2vpn evpn summary');
+    const mac = host.getPorts()[0].getMAC().toString().toLowerCase();
+    expect(await b.executeCommand('show bgp l2vpn evpn route-type 2')).toContain(mac);
+
+    first.disconnect();
+    new Cable('h-b').connect(host.getPorts()[0], b.getPort('FastEthernet0/3') as never);
+    await host.executeCommand('ping -c 1 10.10.10.9');
+    await b.executeCommand('show bgp l2vpn evpn summary');
+    await a.executeCommand('show bgp l2vpn evpn summary');
+    await b.executeCommand('show bgp l2vpn evpn summary');
+
+    const onA = await a.executeCommand('show bgp l2vpn evpn route-type 2');
+    const advertisedByA = onA.split('\n').filter((line) => line.includes(`[2][10.0.0.1:101]`) && line.includes(mac));
+    const advertisedByB = onA.split('\n').filter((line) => line.includes(`[2][10.0.0.2:101]`) && line.includes(mac));
+    expect(advertisedByB.length).toBeGreaterThan(0);
+    expect(advertisedByA).toHaveLength(0);
+    expect(a.getSwitchBgp().evpnRoutes().some((route) => route.route.routeType === 2 && route.route.mac === mac && (route.macMobilitySequence ?? 0) === 1)).toBe(true);
   });
 });
