@@ -12,6 +12,8 @@ export interface NginxVariableContext {
   readonly args?: string;
   readonly root?: string;
   readonly variables?: ReadonlyMap<string, string>;
+  readonly tls?: import('@/network/http/http1/Http1ServerSession').Http1PeerTls;
+  readonly log?: { readonly status: number; readonly bodyBytes: number; readonly now: Date; readonly requestLine: string };
 }
 
 const TOKEN = /\$(?:\{(\w+)\}|(\w+))/g;
@@ -20,6 +22,9 @@ const FIXED_NAMES: ReadonlySet<string> = new Set([
   'proxy_add_x_forwarded_for', 'proxy_host', 'proxy_port', 'host', 'remote_addr', 'scheme',
   'request_uri', 'uri', 'request_method', 'server_name', 'server_port', 'args', 'query_string', 'is_args',
   'document_root', 'request_filename', 'server_protocol', 'content_type', 'content_length', 'binary_remote_addr',
+  'time_local', 'time_iso8601', 'request', 'status', 'body_bytes_sent', 'bytes_sent', 'remote_user', 'msec', 'request_time',
+  'ssl_protocol', 'ssl_cipher', 'ssl_server_name', 'ssl_session_reused', 'ssl_client_verify', 'ssl_client_s_dn', 'ssl_client_i_dn',
+  'ssl_client_serial', 'ssl_client_cert',
 ]);
 
 let userVariables: ReadonlySet<string> = new Set();
@@ -136,6 +141,24 @@ function resolve(name: string, ctx: NginxVariableContext): string | null {
     case 'request_method': return ctx.request.method ?? 'GET';
     case 'server_name': return ctx.serverName;
     case 'server_port': return String(ctx.serverPort);
+    case 'time_local': return ctx.log === undefined ? '' : localTime(ctx.log.now);
+    case 'time_iso8601': return ctx.log === undefined ? '' : ctx.log.now.toISOString().replace(/\.\d+Z$/, '+00:00');
+    case 'msec': return ctx.log === undefined ? '' : (ctx.log.now.getTime() / 1000).toFixed(3);
+    case 'request_time': return ctx.log === undefined ? '' : '0.000';
+    case 'request': return ctx.log?.requestLine ?? '';
+    case 'status': return ctx.log === undefined ? '' : String(ctx.log.status);
+    case 'body_bytes_sent': return ctx.log === undefined ? '' : String(ctx.log.bodyBytes);
+    case 'bytes_sent': return ctx.log === undefined ? '' : String(ctx.log.bodyBytes);
+    case 'remote_user': return '';
+    case 'ssl_protocol': return ctx.tls?.protocolVersion ?? '';
+    case 'ssl_cipher': return ctx.tls?.cipherSuite ?? '';
+    case 'ssl_server_name': return ctx.tls?.serverName ?? '';
+    case 'ssl_session_reused': return ctx.tls === undefined ? '' : ctx.tls.sessionReused ? 'r' : '.';
+    case 'ssl_client_verify': return ctx.tls === undefined ? '' : ctx.tls.clientCertificate === null ? 'NONE' : ctx.tls.clientVerified ? 'SUCCESS' : `FAILED:${ctx.tls.clientVerifyReason ?? 'unknown'}`;
+    case 'ssl_client_s_dn': return ctx.tls?.clientCertificate?.subject ?? '';
+    case 'ssl_client_i_dn': return ctx.tls?.clientCertificate?.issuer ?? '';
+    case 'ssl_client_serial': return ctx.tls?.clientCertificate?.serialNumber.toUpperCase() ?? '';
+    case 'ssl_client_cert': return '';
     default:
       if (name.startsWith('arg_')) return queryArgument(ctx.args ?? requestArgs(ctx.request.target), name.slice(4));
       if (name.startsWith('cookie_')) return cookieValue(headers.get('Cookie') ?? '', name.slice(7));
@@ -149,4 +172,11 @@ export function expandNginxVariables(template: string, ctx: NginxVariableContext
     const value = resolve(braced ?? bare ?? '', ctx);
     return value === null ? whole : value;
   });
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function localTime(d: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${MONTH_NAMES[d.getMonth()]}/${d.getFullYear()}:${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} +0000`;
 }

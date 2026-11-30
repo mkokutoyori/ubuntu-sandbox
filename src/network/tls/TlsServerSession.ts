@@ -769,6 +769,7 @@ export class TlsServerSession {
     if (this.config.requestClientCert && !this.sessionResumed) {
       const certificateRequest: CertificateRequest = {
         kind: 'certificate_request', certificateRequestContext: '', signatureAlgorithms: SUPPORTED_SIGNATURE_SCHEMES,
+        ...(this.config.verifier !== undefined && this.config.verifier.anchorSubjects().length > 0 ? { certificateAuthorities: this.config.verifier.anchorSubjects() } : {}),
       };
       bundle.push(certificateRequest);
       this.transcript.push(encodeHandshakeMessage(certificateRequest));

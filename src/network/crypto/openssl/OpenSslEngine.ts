@@ -1793,7 +1793,9 @@ function finishSClientReport(
   const suiteName = legacySuiteByName(suite)?.opensslName ?? suite;
   const chain = probe.chain && probe.chain.length > 0 ? probe.chain : [leaf];
   const [code, text] = verifyCodeFor(chain, probe.verified ? null : details.verificationReason ?? 'unknown');
-  lignes.push('No client certificate CA names sent');
+  if (details.requestedClientCertificateAuthorities !== null && details.requestedClientCertificateAuthorities.length > 0) {
+    lignes.push('Acceptable client certificate CA names', ...details.requestedClientCertificateAuthorities.map(opensslDistinguishedName));
+  } else lignes.push('No client certificate CA names sent');
   if (details.peerSignature) {
     lignes.push(`Peer signing digest: ${details.peerSignature.digest}`, `Peer signature type: ${details.peerSignature.type}`);
   }
@@ -1944,6 +1946,10 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
     lignes.push(`TLS handshake yielded no peer certificate: ${echecPoignee}`);
     const raison = sonde && sonde.ok === false && sonde.alert ? opensslAlertReason(sonde.alert as AlertDescription) : undefined;
     if (raison) lignes.push(raison);
+  }
+
+  if (opts.has('-quiet') && echecPoignee === null && sonde && sonde.ok) {
+    return ok(sonde.received !== undefined && sonde.received.length > 0 ? bytesToFileText(sonde.received) : '');
   }
 
   lignes.push('---');
