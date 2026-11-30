@@ -1,0 +1,50 @@
+[
+ {
+  "capture": "isup",
+  "hex": "00a080005e460001af0c069608004500008496da00004084c28e0a1c062a0a1c062c0b590b5900000e50b0b01883000300646ca8b1cc0006002a00000003010001010000005400020049c583af405bd5000100a0010a02020705819084190f0a070317933393798008018003057c038890a61d038890a6310200643f06039300060010f4056476c328813902f49000000000",
+  "texts": {
+   "default": "IP 10.28.6.42.2905 > 10.28.6.44.2905: sctp (1) [DATA] (B)(E) [TSN: 1822994892] [SID: 6] [SSEQ 42] [PPID M3UA] ",
+   "vv": "IP (tos 0x0, ttl 64, id 38618, offset 0, flags [none], proto SCTP (132), length 132)\n    10.28.6.42.2905 > 10.28.6.44.2905: sctp\n\t1) [DATA] (B)(E) [TSN: 1822994892] [SID: 6] [SSEQ 42] [PPID M3UA] \n\t\tTransfer Data Message\n\t\t\tUnknown Parameter (0x0002): (length 73)"
+  }
+ },
+ {
+  "capture": "isup",
+  "hex": "0001af0c069600a080005e4608004500004cc3a94000ff8496f60a1c062c0a1c062a0b590b597df33f4909720ae10003002c000010d30000028300000003010001010000001c00020012c502ede05bd5002f02000384e3f40000",
+  "texts": {
+   "default": "IP 10.28.6.44.2905 > 10.28.6.42.2905: sctp (1) [DATA] (B)(E) [TSN: 4307] [SID: 0] [SSEQ 643] [PPID M3UA] ",
+   "vv": "IP (tos 0x0, ttl 255, id 50089, offset 0, flags [DF], proto SCTP (132), length 76)\n    10.28.6.44.2905 > 10.28.6.42.2905: sctp\n\t1) [DATA] (B)(E) [TSN: 4307] [SID: 0] [SSEQ 643] [PPID M3UA] \n\t\tTransfer Data Message\n\t\t\tUnknown Parameter (0x0002): (length 18)"
+  }
+ },
+ {
+  "capture": "isup",
+  "hex": "0001af0c069600a080005e46080045000048c3aa4000ff8496f90a1c062c0a1c062a0b590b597df33f49dd2f087700030028000010d4000002840000000301000101000000180002000fc502ede05bd5000604240000",
+  "texts": {
+   "default": "IP 10.28.6.44.2905 > 10.28.6.42.2905: sctp (1) [DATA] (B)(E) [TSN: 4308] [SID: 0] [SSEQ 644] [PPID M3UA] ",
+   "vv": "IP (tos 0x0, ttl 255, id 50090, offset 0, flags [DF], proto SCTP (132), length 72)\n    10.28.6.44.2905 > 10.28.6.42.2905: sctp\n\t1) [DATA] (B)(E) [TSN: 4308] [SID: 0] [SSEQ 644] [PPID M3UA] \n\t\tTransfer Data Message\n\t\t\tUnknown Parameter (0x0002): (length 15)"
+  }
+ },
+ {
+  "capture": "isup",
+  "hex": "0001af0c069600a080005e46080045000048c3ab4000ff8496f80a1c062c0a1c062a0b590b597df33f49dce6085200030028000010d5000002850000000301000101000000180002000dc502ede05bd5000900000000",
+  "texts": {
+   "default": "IP 10.28.6.44.2905 > 10.28.6.42.2905: sctp (1) [DATA] (B)(E) [TSN: 4309] [SID: 0] [SSEQ 645] [PPID M3UA] ",
+   "vv": "IP (tos 0x0, ttl 255, id 50091, offset 0, flags [DF], proto SCTP (132), length 72)\n    10.28.6.44.2905 > 10.28.6.42.2905: sctp\n\t1) [DATA] (B)(E) [TSN: 4309] [SID: 0] [SSEQ 645] [PPID M3UA] \n\t\tTransfer Data Message\n\t\t\tUnknown Parameter (0x0002): (length 13)"
+  }
+ },
+ {
+  "capture": "isup",
+  "hex": "00a080005e460001af0c069608004500004c96fb00004084c2a50a1c062a0a1c062c0b590b5900000e50e48e08d50003002c6ca8b1cd0006002b00000003010001010000001c00020011c583af405bd5000c0200028090000000",
+  "texts": {
+   "default": "IP 10.28.6.42.2905 > 10.28.6.44.2905: sctp (1) [DATA] (B)(E) [TSN: 1822994893] [SID: 6] [SSEQ 43] [PPID M3UA] ",
+   "vv": "IP (tos 0x0, ttl 64, id 38651, offset 0, flags [none], proto SCTP (132), length 76)\n    10.28.6.42.2905 > 10.28.6.44.2905: sctp\n\t1) [DATA] (B)(E) [TSN: 1822994893] [SID: 6] [SSEQ 43] [PPID M3UA] \n\t\tTransfer Data Message\n\t\t\tUnknown Parameter (0x0002): (length 17)"
+  }
+ },
+ {
+  "capture": "isup",
+  "hex": "0001af0c069600a080005e46080045000048c3bd4000ff8496e60a1c062c0a1c062a0b590b597df33f49dd47085b00030028000010d6000002860000000301000101000000180002000dc502ede05bd5001000000000",
+  "texts": {
+   "default": "IP 10.28.6.44.2905 > 10.28.6.42.2905: sctp (1) [DATA] (B)(E) [TSN: 4310] [SID: 0] [SSEQ 646] [PPID M3UA] ",
+   "vv": "IP (tos 0x0, ttl 255, id 50109, offset 0, flags [DF], proto SCTP (132), length 72)\n    10.28.6.44.2905 > 10.28.6.42.2905: sctp\n\t1) [DATA] (B)(E) [TSN: 4310] [SID: 0] [SSEQ 646] [PPID M3UA] \n\t\tTransfer Data Message\n\t\t\tUnknown Parameter (0x0002): (length 13)"
+  }
+ }
+]

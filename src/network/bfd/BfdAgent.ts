@@ -92,6 +92,10 @@ export class BfdAgent {
     this.kickOnce(s);
   }
 
+  getInterfaceTimers(iface: string): BfdTimers | undefined {
+    return this.interfaceTimers.get(iface);
+  }
+
   setInterfaceTimers(iface: string, txMs: number, rxMs: number, multiplier: number): void {
     const timers = { txMs, rxMs, multiplier };
     this.interfaceTimers.set(iface, timers);
