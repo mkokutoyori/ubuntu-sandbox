@@ -315,6 +315,7 @@ export interface MACTableEntry {
   mac: string;
   vlan: number;
   port: string;
+  ports?: readonly string[];
   type: 'static' | 'dynamic' | 'blackhole';
   age: number;           // seconds remaining before expiry
   timestamp: number;     // last refresh time
@@ -2372,18 +2373,20 @@ export abstract class Switch extends Equipment {
    * tout seul sur la même adresse.
    */
   removeStaticMAC(mac: string, vlan: number): boolean {
-    const key = `${vlan}:${mac.toLowerCase()}`;
+    const key = `${vlan}:${new MACAddress(mac).toString().toLowerCase()}`;
     const entry = this.macTable.get(key);
     if (!entry || entry.type !== 'static') return false;
     return this.macTable.delete(key);
   }
 
-  addStaticMAC(mac: string, vlan: number, port: string): boolean {
-    const key = `${vlan}:${mac.toLowerCase()}`;
+  addStaticMAC(mac: string, vlan: number, port: string, ports?: readonly string[]): boolean {
+    const canonical = new MACAddress(mac).toString().toLowerCase();
+    const key = `${vlan}:${canonical}`;
     this.macTable.set(key, {
-      mac: mac.toLowerCase(),
+      mac: canonical,
       vlan,
       port,
+      ...(ports !== undefined && ports.length > 1 ? { ports: [...ports] } : {}),
       type: 'static',
       age: -1,
       timestamp: simulationNowMs(),
@@ -2782,6 +2785,13 @@ export abstract class Switch extends Equipment {
     if (this.stormControlDrops(portName, frame, ingressVlan, isMulticast)) return;
 
     if (isMulticast || !this.macTable.has(`${ingressVlan}:${dstMAC}`)) {
+      const staticGroup = isMulticast ? this.macTable.get(`${ingressVlan}:${dstMAC}`) : undefined;
+      if (staticGroup?.type === 'static' && staticGroup.ports !== undefined) {
+        for (const egressPort of staticGroup.ports) {
+          if (egressPort !== portName) this.forwardToPort(egressPort, frame, ingressVlan, portName, ingressCos, isQinQ);
+        }
+        return;
+      }
       const snoopedPorts = isMulticast ? this.resolveSnoopedMulticastEgressPorts(portName, frame, ingressVlan) : null;
       if (snoopedPorts) {
         Logger.debug(

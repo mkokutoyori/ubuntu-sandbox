@@ -55,6 +55,7 @@ import { isHncpPort, hncpText } from './TcpdumpHncp';
 import { DCCP_PROTOCOL, dccpPorts, dccpText } from './TcpdumpDccp';
 import { AH_PROTOCOL, ahPrint } from './TcpdumpAh';
 import { IPCOMP_PROTOCOL, ipcompText } from './TcpdumpIpcomp';
+import { MOBILE_PROTOCOL, mobileText } from './TcpdumpMobile';
 import { IGRP_PROTOCOL, igrpText } from './TcpdumpIgrp';
 import { isOtvPort, otvText } from './TcpdumpOtv';
 import { isVqpPort, vqpText } from './TcpdumpVqp';
@@ -100,6 +101,8 @@ import {
   IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_IPV6_FRAGMENT, IP_PROTO_TCP, IP_PROTO_UDP,
 } from '@/network/core/types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { nflogRefusal } from './TcpdumpNflog';
+import { switchTagLength, switchTagText } from './TcpdumpDsa';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
 import { linkTypeDescriptionOf, linkTypeNumber } from '@/network/capture/pcap/PcapFile';
 
@@ -521,6 +524,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     return egpText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
+  }
+  if (frame.ipProtocol === MOBILE_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    return mobileText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
   }
   if (frame.ipProtocol === RSVP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
@@ -1197,7 +1205,7 @@ function etherTypeText(name: string, hex: string, quiet: boolean): string {
 }
 
 function ieee8023Prefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, lengthField: number, payloadLength: number): string {
-  const addresses = `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}`;
+  const addresses = linkAddresses(frame, state);
   const llc = llcDescription(frame, payloadLength);
   if (frame.vlanId === undefined) return `${addresses}, 802.3, length ${lengthField}: ${llc}`;
   return `${addresses}, ${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${frame.length}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, 802.3${llc}`;
@@ -1233,14 +1241,23 @@ function stpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
   return opt.linkLevel ? `${ieee8023Prefix(frame, opt, state, lengthField, declaredBytes)}${text}` : text;
 }
 
+function wireLengthWithTag(frame: CaptureFrame): number {
+  return frame.length + (frame.switchTag === undefined ? 0 : switchTagLength(frame.switchTag.kind));
+}
+
+function linkAddresses(frame: CaptureFrame, state: TcpdumpRenderState): string {
+  const addresses = `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}`;
+  return frame.switchTag === undefined ? addresses : `${addresses}, ${switchTagText(frame.switchTag, true).slice(0, -2)}`;
+}
+
 function ethPrefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const type = etherTypeOf(frame);
-  const addresses = `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}`;
+  const addresses = linkAddresses(frame, state);
   if (frame.vlanId !== undefined) {
-    return `${addresses}, ${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${frame.length}: `
+    return `${addresses}, ${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${wireLengthWithTag(frame)}: `
       + `vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, ${etherTypeText(type.name, type.hex, opt.quiet)}, `;
   }
-  return `${addresses}, ${etherTypeText(type.name, type.hex, opt.quiet)}, length ${frame.length}: `;
+  return `${addresses}, ${etherTypeText(type.name, type.hex, opt.quiet)}, length ${wireLengthWithTag(frame)}: `;
 }
 
 export const SLL_HEADER_LENGTH = 16;
@@ -1405,13 +1422,17 @@ function innerNshText(bytes: readonly number[], length: number, opt: TcpdumpOpti
 }
 
 function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
+  if (frame.switchTag?.cut === true) return ` [|${frame.switchTag.kind}]`;
   const cooked = state.cooked;
   const link = !withLink ? '' : state.bsd !== null ? bsdLinkPrefix(frame, opt)
     : cooked !== null
       ? cookedPrefix(frame, opt, state, cooked)
-      : opt.linkLevel ? ethPrefix(frame, opt, state) : '';
+      : opt.linkLevel ? ethPrefix(frame, opt, state) : frame.switchTag === undefined ? '' : switchTagText(frame.switchTag, false);
   let body: string;
-  if (state.bsd !== null && frame.truncatedLink === true) {
+  const nflogRefused = frame.nflog === undefined ? null : nflogRefusal(frame.nflog, opt);
+  if (nflogRefused !== null) {
+    body = nflogRefused;
+  } else if (state.bsd !== null && frame.truncatedLink === true) {
     body = ' [|null]';
   } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6') {
     body = bsdUnknownLine(frame, opt);

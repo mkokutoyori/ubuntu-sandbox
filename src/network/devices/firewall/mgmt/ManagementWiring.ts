@@ -41,6 +41,7 @@ export interface ManagementHost {
   remoteAuthenticate(
     vdom: string, server: string, user: string, password: string,
   ): Promise<RemoteAuthOutcome>;
+  deliverSecondFactorCode(vdom: string, recipient: string, code: string): Promise<boolean>;
   serial(): string;
   cpuStates(): { user: number; nice: number; system: number; idle: number };
   memoryPercent(): number;
@@ -119,6 +120,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     vdomOfClient: (address) => host.vdomOfClient(address),
     remoteAuthenticate: (vdom, server, user, password) =>
       host.remoteAuthenticate(vdom, server, user, password),
+    deliverSecondFactorCode: (vdom, recipient, code) => host.deliverSecondFactorCode(vdom, recipient, code),
   });
 
   const ha = buildFirewallHa({

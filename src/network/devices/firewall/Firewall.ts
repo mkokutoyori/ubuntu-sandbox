@@ -156,6 +156,8 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
 import type { IpsecTunnelTable, Phase1Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
+import { relayToRecipient } from '../../smtp/relay';
+import type { OcspPolicyStore } from './vpn/OcspPolicy';
 import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
 import type { FirewallRouting } from './routing/FirewallRouting';
 import { buildL3Services, type L3Services } from './l3/L3ServiceWiring';
@@ -716,6 +718,7 @@ export class Firewall extends Equipment {
       certificates: () => this.getCertificateStore(),
       vdomOfClient: (address) => this.vdomOfClient(address),
       remoteAuthenticate: (vdom, s1, u, p) => this.remoteAuthenticate(vdom, s1, u, p),
+      deliverSecondFactorCode: (vdom, recipient, code) => this.deliverSecondFactorCode(vdom, recipient, code),
       serial: () => this.serialNumber(),
       cpuStates: () => this.getSystemLoad().cpuStates(),
       memoryPercent: () => {
@@ -1702,11 +1705,14 @@ export class Firewall extends Equipment {
     programIpsecEngine(this.ipsec, vdom.tunnels, vdom.certificates, this.services.now, {
       groupMembers: (name) => vdom.users.getGroup(name)?.members ?? [],
       pkiPeers: vdom.pkiPeers,
+      ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
     });
     this.ipsec.setConfigMethod((peer, request) => this.answerConfigMethod(peer, request));
   }
 
   getPkiPeers(v?: string): PkiPeerStore { return this.getVdom(v).pkiPeers; }
+
+  getOcspPolicy(v?: string): OcspPolicyStore { return this.getVdom(v).ocsp; }
 
   getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
 
@@ -1908,6 +1914,24 @@ export class Firewall extends Equipment {
     iface: string, packet: IPv4Packet, nextHop: IPAddress,
   ): void {
     this.forward(iface, packet, nextHop.toString());
+  }
+
+  private emailServer: { readonly server: string; readonly replyTo: string } = { server: '', replyTo: '' };
+
+  applyEmailServer(settings: { readonly server: string; readonly replyTo: string }): void { this.emailServer = settings; }
+  getEmailServer(): { readonly server: string; readonly replyTo: string } { return this.emailServer; }
+
+  private async deliverSecondFactorCode(_vdom: string, recipient: string, code: string): Promise<boolean> {
+    const server = this.emailServer.server;
+    if (server === '') return false;
+    const local = this.localAddressToward(server);
+    if (local === undefined) return false;
+    const sender = this.emailServer.replyTo || `${this.getHostname()}@localhost`;
+    const message = `From: ${sender}\r\nTo: ${recipient}\r\nSubject: Authentication code\r\n\r\nYour authentication code is ${code}\r\n`;
+    const attempt = await relayToRecipient(
+      this.tcp, local, { resolveMx: async () => [], resolveAddress: async () => server },
+      this.getHostname(), sender, recipient, message, this.getBus());
+    return attempt.outcome === 'delivered';
   }
 
   private remoteAuthenticate(

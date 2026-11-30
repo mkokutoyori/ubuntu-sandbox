@@ -450,6 +450,65 @@ export const VPN_CERTIFICATE_CA: FortiTableSpec = {
   },
 };
 
+export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
+  path: ['vpn', 'certificate', 'ocsp-server'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'vpngrp',
+  renderOrder: 117.1,
+  help: 'OCSP server configuration.',
+  attributes: [
+    { ...word('name', 'OCSP server entry name.'), readOnly: true },
+    text('url', 'OCSP server URL.'),
+    text('secondary-url', 'Secondary OCSP server URL.'),
+    choice('unavail-action', 'Action when server is unavailable (revoke the certificate or ignore the result of the check).', [
+      { keyword: 'revoke', description: 'Revoke certificate if server is unavailable.' },
+      { keyword: 'ignore', description: 'Ignore OCSP check if server is unavailable.' },
+    ], 'revoke'),
+  ],
+  onCommit(object, context) {
+    context.device.applyOcspServer({
+      name: object.key, url: object.effective('url')[0] ?? '', secondaryUrl: object.effective('secondary-url')[0] ?? '',
+      unavailableAction: object.effective('unavail-action')[0] === 'ignore' ? 'ignore' : 'revoke',
+    });
+  },
+  onDelete(key, context) {
+    context.device.removeOcspServer(key);
+  },
+};
+
+export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
+  path: ['vpn', 'certificate', 'setting'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'vpngrp',
+  renderOrder: 117.2,
+  help: 'VPN certificate setting.',
+  attributes: [
+    choice('ocsp-status', 'Enable/disable receiving certificates using the OCSP.', [
+      { keyword: 'enable', description: 'OCSP is performed if CRL is not checked.' },
+      { keyword: 'mandatory', description: 'If cert is not revoked by CRL, OCSP is performed.' },
+      { keyword: 'disable', description: 'OCSP is not performed.' },
+    ], 'disable'),
+    reference('ocsp-default-server', 'Default OCSP server.', ['vpn certificate ocsp-server']),
+    choice('ocsp-option', 'Specify whether the OCSP URL is from certificate or configured OCSP server.', [
+      { keyword: 'certificate', description: 'Use URL from certificate.' },
+      { keyword: 'server', description: 'Use URL from configured OCSP server.' },
+    ], 'server'),
+    enable('strict-ocsp-check', 'Enable/disable strict mode OCSP checking.'),
+  ],
+  onCommit(object, context) {
+    context.device.applyCertificateSettings({
+      status: (object.effective('ocsp-status')[0] ?? 'disable') as 'disable' | 'enable' | 'mandatory',
+      defaultServer: object.effective('ocsp-default-server')[0] ?? '',
+      source: object.effective('ocsp-option')[0] === 'certificate' ? 'certificate' : 'server',
+      strict: object.effective('strict-ocsp-check')[0] === 'enable',
+    });
+  },
+};
+
 export const VPN_SSL_WEB_PORTAL: FortiTableSpec = {
   path: ['vpn', 'ssl', 'web', 'portal'],
   kind: 'table',
@@ -562,6 +621,8 @@ export const VPN_SPECS: readonly FortiTableSpec[] = Object.freeze([
   VPN_SSL_WEB_PORTAL,
   VPN_SSL_SETTINGS,
   VPN_CERTIFICATE_CA,
+  VPN_CERTIFICATE_OCSP_SERVER,
+  VPN_CERTIFICATE_SETTING,
   VPN_CERTIFICATE_LOCAL,
   VPN_PHASE1_INTERFACE,
   VPN_PHASE2_INTERFACE,

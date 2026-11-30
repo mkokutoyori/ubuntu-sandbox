@@ -5,7 +5,7 @@ import {
 import type { FortiCommitDevice } from '../schema/types';
 
 type IdentityHandlers = Pick<FortiCommitDevice,
-  | 'applyLocalUser' | 'removeLocalUser'
+  | 'applyLocalUser' | 'removeLocalUser' | 'applyFortiToken' | 'removeFortiToken' | 'applyEmailServer'
   | 'applyUserGroup' | 'removeUserGroup'
   | 'applyRemoteAuthServer' | 'applyLdapServer' | 'removeRemoteAuthServer'
   | 'applyAuthSetting'
@@ -22,7 +22,18 @@ export function identityCommitHandlers(fw: Firewall): IdentityHandlers {
       server: user.server,
       enabled: user.enabled,
       emailTo: user.emailTo,
+      twoFactor: user.twoFactor === 'fortitoken' || user.twoFactor === 'fortitoken-cloud' || user.twoFactor === 'email' || user.twoFactor === 'sms' ? user.twoFactor : undefined,
+      fortitoken: user.fortitoken,
     }, user.password);
+  },
+  applyFortiToken(serial, token) {
+    fw.getUserDirectory().setToken({ serial, seed: token.seed, active: token.active });
+  },
+  removeFortiToken(serial) {
+    fw.getUserDirectory().removeToken(serial);
+  },
+  applyEmailServer(settings) {
+    fw.applyEmailServer(settings);
   },
   removeLocalUser(name) {
     fw.getUserDirectory().removeUser(name);

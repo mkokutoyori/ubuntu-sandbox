@@ -70,7 +70,7 @@ import {
   renderArpTable, renderInterfaceSummary, renderInterfacePhysical, renderPerformanceStatus,
   type InterfaceStatusFacts,
   renderBgpAdvertisedRoutes, renderBgpNeighbors, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
-  renderSslVpnLoginUsers, renderSslVpnSessions, type SslVpnListRow,
+  renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
   renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus,
   type SystemClusterFacts,
 } from './diag/getViews';
@@ -1945,17 +1945,7 @@ export class FortiShell {
   }
 
   private sslVpnRows(mode?: SslVpnSessionMode): readonly SslVpnListRow[] {
-    const table = this.fw.getSslVpnPortal().sessionTable();
-    return table.list(mode).map(session => ({
-      index: session.index,
-      user: session.user,
-      group: session.group,
-      sourceIp: session.sourceIp,
-      authType: session.authType,
-      timeout: table.remaining(session),
-      duration: table.durationOf(session),
-      tunnelIp: session.tunnelIp,
-    }));
+    return sslVpnRowsOf(this.fw, mode);
   }
 
   private executePolicyPacketCapture(rest: readonly string[]): string {

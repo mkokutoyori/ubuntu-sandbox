@@ -1975,7 +1975,15 @@ export function runSClient(host: OpenSslHost, argv: readonly string[], interacti
     if (earlyText === null) return fail(`Can't open "${earlyPath}" for reading, No such file or directory`, 1);
     earlyData = fileTextToBytes(earlyText);
   }
+  const startTlsValue = opts.get('-starttls');
+  if (typeof startTlsValue === 'string' && startTlsValue !== 'smtp' && startTlsValue !== 'lmtp') {
+    return fail(`s_client: Invalid -starttls protocol "${startTlsValue}"\ns_client: Use -help for summary.`, 1);
+  }
+  const startTlsHostname = opts.get('-name');
   const probeOptions = {
+    ...(startTlsValue === 'smtp' || startTlsValue === 'lmtp'
+      ? { startTls: { protocol: startTlsValue as 'smtp' | 'lmtp', hostname: typeof startTlsHostname === 'string' ? startTlsHostname : 'mail.example.com' } }
+      : {}),
     versions: resumeTicket ? ['1.3' as const] : resumeLegacy ? [resumeLegacy.state.version] : versions,
     ...(typeof cipherSpec === 'string' ? { cipherList: cipherSpec } : {}),
     ...(resumeTicket ? { resumptionTicket: resumeTicket, ...(earlyData && (resumeTicket.maxEarlyDataSize ?? 0) > 0 ? { earlyData } : {}) } : {}),
