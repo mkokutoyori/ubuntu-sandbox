@@ -280,7 +280,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     it('416. Renouvellement de clé en session (TLS 1.3 KeyUpdate) sans fermeture du socket', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 -quiet <<EOF\nKEYUPDATE\nGET / HTTP/1.1\nHost: 10.10.10.10\n\n\nEOF');
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 <<EOF\nKEYUPDATE\nGET / HTTP/1.1\nHost: 10.10.10.10\n\n\nEOF');
       expect(res).toMatch(/HTTP\/1\.[01] 200 OK|Welcome to nginx/i);
     });
   });
