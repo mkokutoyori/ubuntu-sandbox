@@ -119,7 +119,7 @@ describe('reprise depuis rien', () => {
     expect(instanceState()).toBe('NOMOUNT');
 
     DeviceCatalogRegistry._reset();
-    expect(rman('LIST BACKUP;')).toContain('no backup found in the repository');
+    expect(rman('LIST BACKUP;')).toContain('specification does not match any backup in the repository');
 
     const restored = rman('RESTORE CONTROLFILE FROM AUTOBACKUP;');
     expect(restored).toContain('control file restore from AUTOBACKUP complete');

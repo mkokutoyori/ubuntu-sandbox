@@ -46,8 +46,9 @@ export class ReportCommand implements IRmanCommand<string[]> {
       ];
       for (const s of obsolete) {
         const ts = formatOracleDate(rmanWall(ctx, s.completionTime));
+        lines.push(`${padToWidth('Backup Set', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)}`);
         for (const p of s.pieces) {
-          lines.push(`Backup Set           ${padToWidth(String(s.bsKey), 6)} ${ts}  ${p.path}`);
+          lines.push(`${padToWidth('  Backup Piece', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)} ${p.path}`);
         }
       }
       if (obsolete.length === 0) lines.push('no obsolete backups found');

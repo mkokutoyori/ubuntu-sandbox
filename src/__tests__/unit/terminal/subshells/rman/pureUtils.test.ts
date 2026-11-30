@@ -11,6 +11,8 @@ import {
   formatSize,
   generatePieceName,
   formatOracleDate,
+  formatBannerTime,
+  formatFailureTime,
 } from '@/terminal/subshells/rman/core/pureUtils';
 import { RmanTag } from '@/terminal/subshells/rman/values/RmanTag';
 
@@ -29,9 +31,14 @@ describe('formatSize(bytes)', () => {
 });
 
 describe('formatOracleDate', () => {
-  it('formats DD-MON-YYYY HH:MM:SS in upper-case month', () => {
-    const s = formatOracleDate(new Date(2026, 4, 6, 14, 30, 22));
-    expect(s).toBe('06-MAY-2026 14:30:22');
+  it('formats DD-MON-YY in upper-case month, the date RMAN prints on its Starting and Finished lines (measured on RMAN 23.26)', () => {
+    expect(formatOracleDate(new Date(2026, 4, 6, 14, 30, 22))).toBe('06-MAY-26');
+  });
+
+  it('formats the banner time as Day Mon DD HH:MM:SS YYYY and a failure time as MM/DD/YYYY HH:MM:SS', () => {
+    const at = new Date(2026, 10, 30, 12, 12, 26);
+    expect(formatBannerTime(at)).toBe('Mon Nov 30 12:12:26 2026');
+    expect(formatFailureTime(at)).toBe('11/30/2026 12:12:26');
   });
 });
 
