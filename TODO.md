@@ -4869,11 +4869,9 @@ Le commutateur porte maintenant le MEME `SnmpAgent` que les routeurs (`Switch.ge
 
 30 of 50 pass after the nginx fixtures (517, 522, 525, 528, 530). The rest need engines that do not exist:
 
-- 501: QinQ on the Catalyst.
 - 509-513, 515: BGP L2VPN EVPN address family (route types 2, 3, 5, symmetric IRB, ARP suppression) — no EVPN control plane.
 - 520, 524: Istio mTLS between pods and a client-certificate gate on a K8s API server port 6443.
 - 526, 527, 548, 550: no JWT validation service (`api-gateway` unit) behind the gateway; 548 and 550 chain it with an Oracle transaction.
 - 533, 534, 539, 540: Prometheus, OTLP gRPC (HTTP/2), Alertmanager and Grafana are not simulated services.
-- 542: dynamic VLAN quarantine (MAC table view carries no VLAN).
 
 Fixed along the way: nginx `if ($var = "")` was refused as `invalid condition` because the empty operand was dropped.

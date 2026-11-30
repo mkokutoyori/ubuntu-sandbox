@@ -118,7 +118,8 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
         'end',
       ]);
       const res = await swCloud.executeCommand('show interfaces FastEthernet0/1 switchport');
-      expect(res).toMatch(/dot1q-tunnel|802\.1ad/i);
+      expect(res).toMatch(/Operational Mode: tunnel/);
+      expect(await swCloud.executeCommand('show running-config interface FastEthernet0/1')).toContain('switchport mode dot1q-tunnel');
     });
 
     it('502. Peering eBGP privé (TCP 179) établi entre le routeur On-Premise et la passerelle Cloud', async () => {
@@ -465,8 +466,8 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
         'interface FastEthernet0/3',
         'switchport access vlan 666', 'end',
       ]);
-      const vlan = await swAccess.executeCommand('show mac address-table interface FastEthernet0/3');
-      expect(vlan).toMatch(/666|QUARANTINE/i);
+      const vlan = await swAccess.executeCommand('show vlan brief');
+      expect(vlan).toMatch(/666\s+QUARANTINE\s+active.*Fa0\/3/);
     });
 
     it('543. Réinitialisation globale de sessions suspectes par émission de TCP RST par le pare-feu', async () => {

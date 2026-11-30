@@ -4778,12 +4778,14 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const configured = c?.mode === 'trunk' ? 'trunk' : 'access';
     const admin = dtp ? dtp.getAdminMode(name) : configured;
     const oper = dtp ? dtp.getOperationalMode(name) : configured;
+    const tunnel = c?.mode === 'dot1q-tunnel';
     const adminLabel =
-      admin === 'trunk' || admin === 'nonegotiate' ? 'trunk'
+      tunnel ? 'tunnel'
+      : admin === 'trunk' || admin === 'nonegotiate' ? 'trunk'
       : admin === 'dynamic-auto' ? 'dynamic auto'
       : admin === 'dynamic-desirable' ? 'dynamic desirable'
       : 'static access';
-    const operLabel = oper === 'trunk' ? 'trunk' : 'static access';
+    const operLabel = tunnel ? 'tunnel' : oper === 'trunk' ? 'trunk' : 'static access';
     // No DTP agent means nothing negotiates, whatever the mode says.
     const negotiation = !dtp || admin === 'access' || admin === 'nonegotiate' ? 'Off' : 'On';
     const nativeVlan = c?.trunkNativeVlan ?? 1;
