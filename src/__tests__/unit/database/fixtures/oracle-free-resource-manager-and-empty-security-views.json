@@ -1,0 +1,253 @@
+{
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "query",
+   "sql": "SELECT * FROM dba_rsrc_consumer_group_privs ORDER BY 1,2"
+  },
+  {
+   "id": 2,
+   "kind": "query",
+   "sql": "SELECT * FROM dba_rsrc_manager_system_privs ORDER BY 1,2"
+  },
+  {
+   "id": 3,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_CHECKED_ROLES"
+  },
+  {
+   "id": 4,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_CREDENTIALS"
+  },
+  {
+   "id": 5,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_POLICY_ATTRIBUTES"
+  },
+  {
+   "id": 6,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_PRIVATE_TEMP_TABLES"
+  },
+  {
+   "id": 7,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_ILMPOLICIES"
+  },
+  {
+   "id": 8,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_SECUREFILE_LOGS"
+  },
+  {
+   "id": 9,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_WORKLOAD_USER_MAP"
+  },
+  {
+   "id": 10,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_XDS_ACL_REFSTAT"
+  },
+  {
+   "id": 11,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_END_USER_SECURITY_CONTEXTS"
+  },
+  {
+   "id": 12,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_GOLDENGATE_PRIVILEGES"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "GRANTED_GROUP",
+    "GRANT_OPTION",
+    "INITIAL_GROUP"
+   ],
+   "rows": [
+    [
+     "PUBLIC",
+     "DEFAULT_CONSUMER_GROUP",
+     "NO",
+     "YES"
+    ],
+    [
+     "PUBLIC",
+     "LOW_GROUP",
+     "NO",
+     "NO"
+    ],
+    [
+     "SYSTEM",
+     "SYS_GROUP",
+     "NO",
+     "YES"
+    ]
+   ]
+  },
+  "2": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "PRIVILEGE",
+    "ADMIN_OPTION"
+   ],
+   "rows": [
+    [
+     "APPQOSSYS",
+     "ADMINISTER RESOURCE MANAGER",
+     "NO"
+    ],
+    [
+     "DBA",
+     "ADMINISTER RESOURCE MANAGER",
+     "NO"
+    ],
+    [
+     "EXP_FULL_DATABASE",
+     "ADMINISTER RESOURCE MANAGER",
+     "NO"
+    ],
+    [
+     "IMP_FULL_DATABASE",
+     "ADMINISTER RESOURCE MANAGER",
+     "NO"
+    ],
+    [
+     "SYS",
+     "ADMINISTER RESOURCE MANAGER",
+     "NO"
+    ]
+   ]
+  },
+  "3": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "4": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "5": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "6": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "7": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "8": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "9": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "10": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "11": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "12": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  }
+ }
+}

@@ -36,6 +36,9 @@
  *
  * Schema privileges, GRANT/REVOKE ... ON SCHEMA and DBA_/USER_SCHEMA_PRIVS (24 statements): 15 fell before the change (the syntax did not parse, the views were
  * absent); the 9 that pass either way are the user and table creation and the drops (witnesses).
+ *
+ * Resource Manager grants and the empty security views (12 statements): all 12 fell before the change (DBA_RSRC_CONSUMER_GROUP_PRIVS, DBA_RSRC_MANAGER_SYSTEM_PRIVS and 25 other
+ * dictionary views of features this database has no object for answered ORA-00942); there is no witness in this battery, the lab's soundness is carried by the other batteries of the file.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters } from '@/network/core/types';
@@ -53,6 +56,7 @@ import networkAclAdmin from './fixtures/oracle-free-network-acl-admin.json';
 import applicationRoles from './fixtures/oracle-free-application-roles-and-code-grants.json';
 import securityFeatureViews from './fixtures/oracle-free-security-feature-views.json';
 import schemaPrivileges from './fixtures/oracle-free-schema-privileges.json';
+import resourceManagerViews from './fixtures/oracle-free-resource-manager-and-empty-security-views.json';
 import { differences, runCorpusOnSimulator, type Fixture } from './_oracleDifferential';
 
 interface Replay { name: string; fixture: Fixture; known: Readonly<Record<number, string>> }
@@ -128,6 +132,10 @@ const REPLAYS: readonly Replay[] = [
   },
   {
     name: 'schema privileges', fixture: schemaPrivileges as unknown as Fixture,
+    known: {},
+  },
+  {
+    name: 'resource manager grants and empty security views', fixture: resourceManagerViews as unknown as Fixture,
     known: {},
   },
   {
