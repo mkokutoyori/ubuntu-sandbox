@@ -33,7 +33,7 @@ import type { RmanObservable } from '../reactive/RmanSubject';
 import type { RmanEvent } from '../core/types';
 import { RmanSessionOptionsBuilder } from './RmanSessionOptionsBuilder';
 import { RmanConfig } from './RmanConfig';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
@@ -54,6 +54,27 @@ export function credentialsOf(ligne: string, asSysdba = true): RmanCredentials |
   return {
     username: avant.slice(0, barre), password: avant.slice(barre + 1), asSysdba,
   };
+}
+
+function doubleDashAt(line: string): number {
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === '-' && line[i + 1] === '-') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function punctuationStack(): string[] {
+  return [
+    RMAN_ERRORS.RMAN_00558, RMAN_ERRORS.RMAN_01006, rmanMessage(RMAN_ERRORS.RMAN_02001, '-'),
+  ];
 }
 
 function withoutComment(line: string): string {
@@ -182,6 +203,14 @@ export class RmanSession implements IRmanSession {
       return ok([]);
     }
 
+    const dashes = doubleDashAt(trimmed);
+    if (dashes === 0) return err(rmanStack(...punctuationStack()));
+    if (dashes > 0) {
+      const head = this.processLine(trimmed.slice(0, dashes));
+      if (!head.ok) return head;
+      return ok([...head.value, ...RMAN_ERROR_STACK_HEADER, ...punctuationStack()]);
+    }
+
     const upper = trimmed.toUpperCase();
 
     // Inline RUN { stmt1; stmt2; } — Oracle's canonical single-line form.
@@ -220,6 +249,8 @@ export class RmanSession implements IRmanSession {
     // One-shot line — strip optional trailing semicolon.
     const cleaned = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
     const cleanedUpper = cleaned.toUpperCase();
+
+    if (/^EXECUTE\b/.test(cleanedUpper)) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_EXECUTE_OUTSIDE_RUN));
 
     if (cleanedUpper === 'EXIT' || cleanedUpper === 'QUIT') {
       this.dispose();
