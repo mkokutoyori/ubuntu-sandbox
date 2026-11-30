@@ -11,6 +11,8 @@ import { IPOIB_HEADER_BYTES, ipoibParse } from './TcpdumpIpoib';
 import { SYMANTEC_HEADER_BYTES, symantecParse } from './TcpdumpSymantec';
 import { IPNET_HEADER_BYTES, ipnetEtherType, ipnetParse } from './TcpdumpIpnet';
 import { ENC_HEADER_BYTES, encEtherType, encParse } from './TcpdumpEnc';
+import { pflogEtherType, pflogParse } from './TcpdumpPflog';
+import { AP1394_HEADER_BYTES, ap1394Parse } from './TcpdumpAp1394';
 import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
 import { ARISTA_ETHERTYPE, aristaParse, aristaRemovedBytes } from './TcpdumpArista';
 import { CHDLC_HEADER_BYTES, chdlcEtherType, chdlcParse } from './TcpdumpChdlc';
@@ -338,6 +340,30 @@ function encFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   return frame;
 }
 
+function pflogFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = pflogParse(record.data);
+  if (meta.status !== 'ok') {
+    const cut = cutLinkFrame(record, instant, 'PFLOG');
+    cut.pflog = meta;
+    return cut;
+  }
+  const frame = wrappedEthernetFrame(record, instant, 'PFLOG', meta.headerBytes, pflogEtherType(meta));
+  if (frame !== null) frame.pflog = meta;
+  return frame;
+}
+
+function ap1394Frame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = ap1394Parse(record.data, record.originalLength);
+  if (meta.cut) {
+    const cut = cutLinkFrame(record, instant, 'APPLE_IP_OVER_IEEE1394');
+    cut.ap1394 = meta;
+    return cut;
+  }
+  const frame = wrappedEthernetFrame(record, instant, 'APPLE_IP_OVER_IEEE1394', AP1394_HEADER_BYTES, meta.etherType);
+  if (frame !== null) frame.ap1394 = meta;
+  return frame;
+}
+
 function ipnetFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   const meta = ipnetParse(record.data, record.originalLength);
   if (meta.cut) {
@@ -409,6 +435,8 @@ function frameOf(
   if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
   if (linkType === 'C_HDLC') return stamped(chdlcFrame(record, instant), instant);
   if (linkType === 'IPOIB') return stamped(ipoibFrame(record, instant), instant);
+  if (linkType === 'APPLE_IP_OVER_IEEE1394') return stamped(ap1394Frame(record, instant), instant);
+  if (linkType === 'PFLOG') return stamped(pflogFrame(record, instant), instant);
   if (linkType === 'ENC') return stamped(encFrame(record, instant), instant);
   if (linkType === 'IPNET') return stamped(ipnetFrame(record, instant), instant);
   if (linkType === 'SYMANTEC_FIREWALL') return stamped(symantecFrame(record, instant), instant);

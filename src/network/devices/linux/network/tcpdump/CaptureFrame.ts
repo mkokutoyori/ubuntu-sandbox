@@ -6,6 +6,8 @@ import type { VsockMeta } from './TcpdumpVsock';
 import type { SymantecMeta } from './TcpdumpSymantec';
 import type { IpnetMeta } from './TcpdumpIpnet';
 import type { EncMeta } from './TcpdumpEnc';
+import type { PflogMeta } from './TcpdumpPflog';
+import type { Ap1394Meta } from './TcpdumpAp1394';
 import type { SlipMeta } from './TcpdumpSlip';
 import type { SwitchTag } from './TcpdumpDsa';
 import type { AristaMeta } from './TcpdumpArista';
@@ -201,6 +203,8 @@ export interface CaptureFrame {
   symantec?: SymantecMeta;
   ipnet?: IpnetMeta;
   enc?: EncMeta;
+  pflog?: PflogMeta;
+  ap1394?: Ap1394Meta;
   slip?: SlipMeta;
   switchTag?: SwitchTag;
   arista?: AristaMeta;
