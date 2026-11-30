@@ -330,10 +330,12 @@ export const USER_PEER: FortiTableSpec = {
     reference('ca', 'Name of the CA certificate that must have issued the peer certificate.', ['vpn certificate ca']),
     text('subject', 'Peer certificate name constraints (the full subject).'),
     text('cn', 'Peer certificate common name.'),
+    reference('ocsp-override-server', 'Online Certificate Status Protocol (OCSP) server used instead of the default one.', ['vpn certificate ocsp-server']),
   ],
   onCommit(object, context) {
     context.device.applyPkiPeer({
       name: object.key, ca: field(object, 'ca'), subject: field(object, 'subject'), cn: field(object, 'cn'),
+      ocspOverrideServer: field(object, 'ocsp-override-server'),
     });
   },
   onDelete(key, context) {
