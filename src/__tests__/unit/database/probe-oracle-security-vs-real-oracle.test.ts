@@ -29,6 +29,10 @@
  * Application roles and roles granted to code (24 statements): 18 fell before the change (IDENTIFIED USING, ALTER ROLE, GRANT/REVOKE role TO/FROM
  * PACKAGE|FUNCTION|PROCEDURE did not parse, DBA_APPLICATION_ROLES and DBA_CODE_ROLE_PRIVS were absent, SET ROLE of an application role must answer
  * ORA-28201); the 6 that pass either way are the user, role and package creation statements and the final drops (witnesses).
+ *
+ * Security feature dictionary views (30 statements): 21 fell before the change (DBA_CONNECT_ROLE_GRANTEES, DBA_SQL_PROFILES, DBA_LOCKDOWN_PROFILES, DBA_XS_*,
+ * DBA_TSDP_*, DBA_SENSITIVE_DATA, DBA_WALLET_*, DBA_MFA_USERS, DBA_AQ_AGENT_PRIVS and DBA_ACL_NAME_MAP answered ORA-00942); the 9 that pass either way
+ * are the user and role creation and drop statements and the CONNECT-grantee query of a user granted directly (witnesses).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters } from '@/network/core/types';
@@ -44,6 +48,7 @@ import unifiedAuditTrailRows from './fixtures/oracle-free-unified-audit-trail-ro
 import vpdRedactionNetworkAcl from './fixtures/oracle-free-vpd-redaction-network-acl.json';
 import networkAclAdmin from './fixtures/oracle-free-network-acl-admin.json';
 import applicationRoles from './fixtures/oracle-free-application-roles-and-code-grants.json';
+import securityFeatureViews from './fixtures/oracle-free-security-feature-views.json';
 import { differences, runCorpusOnSimulator, type Fixture } from './_oracleDifferential';
 
 interface Replay { name: string; fixture: Fixture; known: Readonly<Record<number, string>> }
@@ -111,6 +116,10 @@ const REPLAYS: readonly Replay[] = [
   },
   {
     name: 'application roles and roles granted to code', fixture: applicationRoles as unknown as Fixture,
+    known: {},
+  },
+  {
+    name: 'security feature dictionary views', fixture: securityFeatureViews as unknown as Fixture,
     known: {},
   },
   {

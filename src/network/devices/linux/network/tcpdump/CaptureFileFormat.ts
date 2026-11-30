@@ -9,6 +9,7 @@ import {
 import { nflogEtherType, nflogParse } from './TcpdumpNflog';
 import { IPOIB_HEADER_BYTES, ipoibParse } from './TcpdumpIpoib';
 import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
+import { ARISTA_ETHERTYPE, aristaParse, aristaRemovedBytes } from './TcpdumpArista';
 import { CHDLC_HEADER_BYTES, chdlcEtherType, chdlcParse } from './TcpdumpChdlc';
 import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
 import {
@@ -220,6 +221,19 @@ function nflogFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   return frame;
 }
 
+function prependedTagFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const tagBytes = switchTagLength('brcm-prepend');
+  const data = record.data;
+  if (data.length < tagBytes + ETHERNET_HEADER_BYTES) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.switchTag = { kind: 'brcm-prepend', bytes: [], cut: data.length < tagBytes };
+    return cut;
+  }
+  const frame = decodeCapturedBytes(data.subarray(tagBytes), record.originalLength - tagBytes, '', 'in', instant.at, instant.atMicros);
+  if (frame !== null) frame.switchTag = { kind: 'brcm-prepend', bytes: Array.from(data.subarray(0, tagBytes)), cut: false };
+  return frame;
+}
+
 function switchTagFrame(record: PcapRecord, kind: SwitchTagKind, instant: Instant): CaptureFrame | null {
   const tagBytes = switchTagLength(kind);
   const data = record.data;
@@ -300,6 +314,20 @@ function slipFrame(record: PcapRecord, instant: Instant, bsdos: boolean): Captur
   return frame;
 }
 
+function aristaFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  const meta = aristaParse(Array.from(record.data.subarray(ETHERNET_HEADER_BYTES)), record.originalLength);
+  if (meta.status !== 'ok') {
+    const frame = decodeCapturedBytes(record.data, record.originalLength, '', 'in', instant.at, instant.atMicros);
+    if (frame !== null) frame.arista = meta;
+    return frame;
+  }
+  const removed = aristaRemovedBytes(meta);
+  const ethernet = Uint8Array.from([...record.data.subarray(0, 12), ...record.data.subarray(ETHERNET_HEADER_BYTES - 2 + removed)]);
+  const frame = decodeCapturedBytes(ethernet, record.originalLength - removed, '', 'in', instant.at, instant.atMicros);
+  if (frame !== null) frame.arista = meta;
+  return frame;
+}
+
 function invalidHeaderText(record: PcapRecord): string | null {
   const reasons: string[] = [];
   if (record.capturedLength === 0) reasons.push('caplen==0');
@@ -327,8 +355,11 @@ function frameOf(
   if (linkType === 'SLIP_BSDOS') return stamped(slipFrame(record, instant, true), instant);
   if (linkType === 'DSA_TAG_DSA') return stamped(switchTagFrame(record, 'dsa', instant), instant);
   if (linkType === 'DSA_TAG_EDSA') return stamped(switchTagFrame(record, 'edsa', instant), instant);
+  if (linkType === 'DSA_TAG_BRCM') return stamped(switchTagFrame(record, 'brcm', instant), instant);
+  if (linkType === 'DSA_TAG_BRCM_PREPEND') return stamped(prependedTagFrame(record, instant), instant);
   if (linkType !== null && isBsdLink(linkType)) return stamped(loopbackFrame(record, linkType, instant), instant);
   if (linkType !== ETHERNET_LINK_TYPE) return null;
+  if (record.data.length >= ETHERNET_HEADER_BYTES && ((record.data[12] << 8) | record.data[13]) === ARISTA_ETHERTYPE) return stamped(aristaFrame(record, instant), instant);
   return stamped(
     decodeCapturedBytes(record.data, record.originalLength, '', 'in', instant.at, instant.atMicros) ?? truncatedLinkFrame(record, instant),
     instant,

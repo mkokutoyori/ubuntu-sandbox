@@ -69,6 +69,7 @@ import { greText } from './TcpdumpGre';
 import { cnfpText } from './TcpdumpCnfp';
 import { icmpExtensionText } from './TcpdumpIcmpExt';
 import { isLsppingPort, lsppingText } from './TcpdumpLspping';
+import { BCM_LI_PORT, bcmLiText } from './TcpdumpBcmLi';
 import { eigrpText } from './TcpdumpEigrp';
 import { ripText } from './TcpdumpRip';
 import { bfdText, isBfdPort } from './TcpdumpBfd';
@@ -102,8 +103,9 @@ import {
 } from '@/network/core/types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { nflogRefusal } from './TcpdumpNflog';
-import { switchTagLength, switchTagText } from './TcpdumpDsa';
+import { isPrependedTag, switchTagLength, switchTagProtocol, switchTagText } from './TcpdumpDsa';
 import { arpText } from './TcpdumpArp';
+import { aristaHeader, aristaRefusal, aristaRemovedBytes } from './TcpdumpArista';
 import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
 import { linkTypeDescriptionOf, linkTypeNumber } from '@/network/capture/pcap/PcapFile';
@@ -800,6 +802,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${lsppingText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose, (address) => state.host(address))}`;
     }
+    if (!opt.quiet && frame.appPayload && frame.srcPort === BCM_LI_PORT) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      return `${cksum}${bcmLiText(frame.appPayload, datagramDataLength(frame), opt.verbose, (kind, payload, length) => (kind === 'ethernet' ? innerEthernetText(payload, length, opt, state) : innerEncapsulatedText(kind === 'ipv4' ? 0x0800 : 0x86dd, payload, length, opt, state, '')))}`;
+    }
     if (!opt.quiet && frame.appPayload && frame.dstPort !== undefined && isBfdPort(frame.dstPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${bfdText(frame.appPayload, frame.payloadLength ?? 0, frame.dstPort, opt.verbose)}`;
@@ -1052,6 +1058,15 @@ function transportCut(frame: CaptureFrame, opt: TcpdumpOptions, extraBytes = 0):
   return null;
 }
 
+function ipv4UpperDetail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const text = l4Detail(frame, opt, state);
+  if (text !== `length ${frame.payloadLength ?? frame.length}`) return text;
+  const protocol = frame.ipProtocol ?? 0;
+  const named = opt.numeric ? null : state.names?.protocol?.(protocol) ?? null;
+  const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+  return `${named === null ? ` ip-proto-${protocol}` : ` ${named}`} ${length}`;
+}
+
 function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const cutTransport = transportCut(frame, opt);
   const trunc = cutTransport?.text ?? truncationMarker(frame, opt);
@@ -1062,7 +1077,7 @@ function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderSt
   const suppressed = opt.ultraQuiet && (frame.ipFragmentOffset ?? 0) > 0;
   const options = ipOptionsOf(frame, state);
   const cut = ipHeaderCut(frame, options, opt.verbose);
-  const detail = suppressed ? '' : cut ?? trunc ?? l4Detail(frame, opt, state);
+  const detail = suppressed ? '' : cut ?? trunc ?? ipv4UpperDetail(frame, opt, state);
   const rpc = suppressed || cut || trunc ? null : selfAddressedLine(frame, opt, state);
   const body = rpc ?? `${src} > ${dst}: ${detail}`;
   const wireLength = frame.length - frame.rawLinkOffset;
@@ -1197,10 +1212,10 @@ function etherTypeText(name: string, hex: string, quiet: boolean): string {
 }
 
 function ieee8023Prefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, lengthField: number, payloadLength: number): string {
-  const addresses = linkAddresses(frame, state);
+  const head = linkHead(frame, opt, state);
   const llc = llcDescription(frame, payloadLength);
-  if (frame.vlanId === undefined) return `${addresses}, 802.3, length ${lengthField}: ${llc}`;
-  return `${addresses}, ${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${frame.length}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, 802.3${llc}`;
+  if (frame.vlanId === undefined) return `${head}802.3, length ${lengthField}: ${llc}`;
+  return `${head}${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${frame.length}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, 802.3${llc}`;
 }
 
 function cdpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
@@ -1234,22 +1249,25 @@ function stpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
 }
 
 function wireLengthWithTag(frame: CaptureFrame): number {
-  return frame.length + (frame.switchTag === undefined ? 0 : switchTagLength(frame.switchTag.kind));
+  return frame.length + (frame.switchTag === undefined || isPrependedTag(frame.switchTag) ? 0 : switchTagLength(frame.switchTag.kind)) + (frame.arista === undefined || frame.arista.status !== 'ok' ? 0 : aristaRemovedBytes(frame.arista));
 }
 
-function linkAddresses(frame: CaptureFrame, state: TcpdumpRenderState): string {
-  const addresses = `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}`;
-  return frame.switchTag === undefined ? addresses : `${addresses}, ${switchTagText(frame.switchTag, true).slice(0, -2)}`;
+function linkHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const addresses = `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `;
+  const tag = frame.switchTag === undefined ? '' : switchTagText(frame.switchTag, true);
+  const arista = frame.arista === undefined ? '' : aristaHeader(frame.arista, opt.quiet);
+  if (frame.switchTag !== undefined && isPrependedTag(frame.switchTag)) return `${tag}${addresses}`;
+  return `${addresses}${tag}${arista}`;
 }
 
 function ethPrefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const type = etherTypeOf(frame);
-  const addresses = linkAddresses(frame, state);
+  const head = linkHead(frame, opt, state);
   if (frame.vlanId !== undefined) {
-    return `${addresses}, ${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${wireLengthWithTag(frame)}: `
+    return `${head}${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${wireLengthWithTag(frame)}: `
       + `vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, ${etherTypeText(type.name, type.hex, opt.quiet)}, `;
   }
-  return `${addresses}, ${etherTypeText(type.name, type.hex, opt.quiet)}, length ${wireLengthWithTag(frame)}: `;
+  return `${head}${etherTypeText(type.name, type.hex, opt.quiet)}, length ${wireLengthWithTag(frame)}: `;
 }
 
 export const SLL_HEADER_LENGTH = 16;
@@ -1434,14 +1452,16 @@ function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
 }
 
 function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
-  if (frame.switchTag?.cut === true) return ` [|${frame.switchTag.kind}]`;
+  if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
+  const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');
+  if (aristaRefused !== null) return aristaRefused;
   const slipped = frame.slip === undefined ? null : slipHead(frame, opt, state);
   if (slipped?.done === true) return slipped.text;
   const cooked = state.cooked;
   const link = !withLink ? '' : slipped !== null ? slipped.text : state.bsd !== null ? bsdLinkPrefix(frame, opt)
     : cooked !== null
       ? cookedPrefix(frame, opt, state, cooked)
-      : opt.linkLevel ? ethPrefix(frame, opt, state) : frame.switchTag === undefined ? '' : switchTagText(frame.switchTag, false);
+      : opt.linkLevel ? ethPrefix(frame, opt, state) : frame.switchTag !== undefined ? (isPrependedTag(frame.switchTag) ? '' : switchTagText(frame.switchTag, false)) : frame.arista !== undefined ? aristaHeader(frame.arista, opt.quiet) : '';
   let body: string;
   const nflogRefused = frame.nflog === undefined ? null : nflogRefusal(frame.nflog, opt);
   if (nflogRefused !== null) {
