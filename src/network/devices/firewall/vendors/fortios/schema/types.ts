@@ -1,3 +1,4 @@
+import type { AccessProxyVip, AccessProxyDefinition, AccessProxyVirtualHost } from '../../../ztna/AccessProxyRegistry';
 import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
 import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
@@ -345,6 +346,7 @@ export interface FortiBalancedVipPatch {
   readonly monitors: readonly string[];
   readonly servers: readonly FortiRealServerPatch[];
   readonly sslOffload?: { readonly mode: 'half' | 'full'; readonly certificate: string };
+  readonly clientCertificate?: { readonly emptyAction: 'accept' | 'block' };
   readonly comment?: string;
 }
 
@@ -428,6 +430,12 @@ export interface FortiCommitDevice {
   applyLinkMonitor(monitor: FortiLinkMonitorPatch): void;
   removeLinkMonitor(name: string): void;
   applyBalancedVip(vip: FortiBalancedVipPatch): string | void;
+  applyAccessProxyVip(vip: AccessProxyVip): string | void;
+  removeAccessProxyVip(name: string): void;
+  applyAccessProxy(proxy: AccessProxyDefinition): string | void;
+  removeAccessProxy(name: string): void;
+  applyAccessProxyVirtualHost(host: AccessProxyVirtualHost): string | void;
+  removeAccessProxyVirtualHost(name: string): void;
   applyReplacementMessage(message: string, buffer: string): void;
   applyConsoleSettings(settings: ConsoleSettingsPatch): void;
   applyDnsSettings(settings: FirewallDnsSettings): void;

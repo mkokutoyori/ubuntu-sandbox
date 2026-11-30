@@ -1,3 +1,4 @@
+import type { SearchEngineMode } from '../../../inspection/SearchEngines';
 import { resolveFortiTimezone } from '../schema/timezones';
 import { isSessionDirtyMode } from '../../../session/SessionDirty';
 import { FortiMessages } from '../FortiMessages';
@@ -20,6 +21,13 @@ import type { PolicyRoutePrefix } from '../../../l3/PolicyRouteTable';
 import { makeIpPool, type IpPoolType } from '../../../nat/IpPool';
 import { proxyOwnerKey } from '../../../Firewall';
 import { passwordHistoryRefusal, passwordHistoryThreshold } from '../schema/passwordPolicy';
+
+function applyComposedProxies(fw: Firewall, vipName: string): string | void {
+  for (const proxy of fw.getAccessProxies().proxiesOfVip(vipName)) {
+    const patch = fw.getAccessProxies().compose(proxy.name);
+    if (patch !== undefined) return applyBalancedVipToFirewall(fw, patch);
+  }
+}
 
 export function buildCommitDevice(
   fw: Firewall, environment: FortiSchemaEnvironment,
@@ -368,6 +376,27 @@ export function buildCommitDevice(
       applyBalancedVip(vip) {
         return applyBalancedVipToFirewall(fw, vip);
       },
+      applyAccessProxyVip(vip) {
+        fw.getAccessProxies().setVip(vip);
+        return applyComposedProxies(fw, vip.name);
+      },
+      removeAccessProxyVip(name) {
+        fw.getAccessProxies().removeVip(name);
+      },
+      applyAccessProxy(proxy) {
+        fw.getAccessProxies().setProxy(proxy);
+        return applyComposedProxies(fw, proxy.vip);
+      },
+      removeAccessProxy(name) {
+        fw.getAccessProxies().removeProxy(name);
+      },
+      applyAccessProxyVirtualHost(host) {
+        fw.getAccessProxies().setVirtualHost(host);
+        for (const proxy of fw.getAccessProxies().proxyNames()) applyComposedProxies(fw, fw.getAccessProxies().vipNameOf(proxy));
+      },
+      removeAccessProxyVirtualHost(name) {
+        fw.getAccessProxies().removeVirtualHost(name);
+      },
       applyIpsGlobal(settings) {
         fw.getSystemLoad().setIpsFailOpen(settings.failOpen);
       },
@@ -565,7 +594,7 @@ export function buildCommitDevice(
         });
       },
       applySearchEngine(engine) {
-        fw.getUtmProfiles().setSearchEngine(engine);
+        fw.getUtmProfiles().setSearchEngine({ ...engine, safesearch: engine.safesearch as SearchEngineMode });
       },
       removeSearchEngine(name) {
         fw.getUtmProfiles().removeSearchEngine(name);

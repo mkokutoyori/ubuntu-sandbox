@@ -1,3 +1,4 @@
+import { AccessProxyRegistry } from './ztna/AccessProxyRegistry';
 import type { ShaperStore } from './model/TrafficShaper';
 import { SdwanRateMeter } from './sdwan/SdwanRateMeter';
 import { PathClock } from '../../core/time/PathClock';
@@ -440,7 +441,7 @@ export class Firewall extends Equipment {
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
   });
   private readonly sslOffloadVips = new Map<string, {
-    name: string; mode: SslOffloadMode; certificate: string; port: number;
+    name: string; mode: SslOffloadMode; certificate: string; port: number; clientCertificate?: { emptyAction: 'accept' | 'block' };
   }>();
   private adminServer: AdminHttpServer | null = null;
   private readonly management: ManagementPlane;
@@ -3624,9 +3625,12 @@ export class Firewall extends Equipment {
 
   getDeepInspection(): SslDeepInspection { return this.deepInspection; }
 
+  private readonly accessProxies = new AccessProxyRegistry();
+  getAccessProxies(): AccessProxyRegistry { return this.accessProxies; }
+
   setSslOffload(
     ruleId: string, name: string,
-    config: { mode: SslOffloadMode; certificate: string; port: number } | undefined,
+    config: { mode: SslOffloadMode; certificate: string; port: number; clientCertificate?: { emptyAction: 'accept' | 'block' } } | undefined,
   ): void {
     if (config === undefined) this.sslOffloadVips.delete(ruleId);
     else this.sslOffloadVips.set(ruleId, { name, ...config });
@@ -3644,6 +3648,7 @@ export class Firewall extends Equipment {
       ports: [vip.port],
       mode: vip.mode,
       certificate: vip.certificate,
+      ...(vip.clientCertificate === undefined ? {} : { clientCertificate: vip.clientCertificate }),
       pickServer: () => this.serverPools.get(vip.name)?.pick(),
     });
   }

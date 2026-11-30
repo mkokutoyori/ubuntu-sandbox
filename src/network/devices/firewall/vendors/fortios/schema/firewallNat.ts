@@ -115,6 +115,14 @@ function isBalancedVip(object: FortiObjectView): boolean {
   return object.effective('type')[0] === 'server-load-balance';
 }
 
+function isAccessProxyVip(object: FortiObjectView): boolean {
+  return object.effective('type')[0] === 'access-proxy';
+}
+
+function servesTls(object: FortiObjectView): boolean {
+  return isBalancedVip(object) || isAccessProxyVip(object);
+}
+
 function isFqdnVip(object: FortiObjectView): boolean {
   return object.effective('type')[0] === 'fqdn';
 }
@@ -124,7 +132,7 @@ function forwardsPorts(object: FortiObjectView): boolean {
 }
 
 function hasExternalPort(object: FortiObjectView): boolean {
-  return forwardsPorts(object) || isBalancedVip(object);
+  return forwardsPorts(object) || servesTls(object);
 }
 
 function isBlockPool(object: FortiObjectView): boolean {
@@ -266,6 +274,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
           keyword: 'server-load-balance',
           description: 'Distribute sessions across a pool of real servers.',
         },
+        { keyword: 'access-proxy', description: 'Zero trust access proxy.' },
       ], 'static-nat'),
       unimplementedValues: { 'dns-translation': NO_DNS_ALG },
     },
@@ -277,7 +286,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
         { keyword: 'udp', description: 'Plain UDP.' },
         { keyword: 'ip', description: 'Any IP protocol.' },
       ], 'tcp'),
-      availableWhen: isBalancedVip,
+      availableWhen: servesTls,
     },
     {
       ...choice('ldb-method', 'How a new session picks a real server.', [
@@ -372,6 +381,17 @@ export const FIREWALL_VIP: FortiTableSpec = {
       return;
     }
 
+    if (kind === 'access-proxy') {
+      return context.device.applyAccessProxyVip({
+        name: object.key,
+        externalAddress: external.from,
+        externalInterfaces: vipIngressInterfaces(object),
+        externalPort: splitPortRange(object.effective('extport')[0]).from,
+        certificate: object.effective('ssl-certificate')[0],
+        arpReply: object.effective('arp-reply')[0] !== 'disable',
+      });
+    }
+
     if (kind === 'server-load-balance') {
       const servers = object.childEntries('realservers').map(entry => ({
         id: entry.key,
@@ -447,6 +467,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
     });
   },
   onDelete(key, context) {
+    context.device.removeAccessProxyVip(key);
     context.device.removeVip(key);
   },
 };
