@@ -289,6 +289,7 @@ export const TNS_ERRORS = {
   /** Failed to resolve name */
   TNS_03505: 'TNS-03505: Failed to resolve name',
   /** No listener */
+  TNS_01251: 'TNS-01251: Cannot set trace/log directory under ADR',
   TNS_12541: 'TNS-12541: TNS:no listener',
   /** Connection refused — service unknown */
   TNS_12514: 'TNS-12514: TNS:listener does not currently know of service requested in connect descriptor',
