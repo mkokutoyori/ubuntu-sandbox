@@ -1,0 +1,94 @@
+/*
+ * Probe: the EVPN control plane of a Catalyst now drives a VXLAN DATA plane. The switch hosts the repository's one VxlanAgent (the
+ * router's), fed from the EVPN state: the VNIs the NVE interface serves, the VTEPs of the type 3 routes it imported, the MACs of the type 2
+ * routes. A frame of a VLAN bound to a served VNI whose destination MAC is a remote MAC is encapsulated toward its VTEP; a broadcast,
+ * multicast or unknown-unicast frame is flooded locally AND replicated to every remote VTEP of the VNI (ingress replication); a VXLAN
+ * datagram arriving on UDP 4789 is decapsulated and delivered into the VLAN of its VNI without being encapsulated again (split horizon).
+ * The two hosts below sit in VLAN 10 on two switches whose inter-switch link carries VLAN 1 only (the underlay), so they can only talk
+ * through the overlay.
+ *
+ * Measured before the change: 3 of 4 cases fall; the witness (no NVE member: VLAN 10 is isolated and the ping fails) passes either way.
+ *
+ * Not built, in TODO.md: type 5 routes and symmetric IRB, ARP suppression, MAC mobility, per-VNI multicast underlay, the VXLAN header flags
+ * beyond I, jumbo-frame accounting of the 50-byte overhead.
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { resetCounters, MACAddress } from '@/network/core/types';
+import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
+import { LinuxPC } from '@/network/devices/LinuxPC';
+import { Cable } from '@/network/hardware/Cable';
+import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
+import { Logger } from '@/network/core/Logger';
+
+beforeEach(() => { resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset(); });
+
+async function cfg(sw: CiscoSwitch, lines: readonly string[]): Promise<void> {
+  for (const line of ['enable', 'configure terminal', ...lines, 'end']) await sw.executeCommand(line);
+}
+
+const fabric = (own: string, peer: string, complete: boolean): string[] => [
+  'vlan 10', 'exit',
+  'interface Vlan1', `ip address ${own} 255.255.255.0`, 'no shutdown', 'exit',
+  'router bgp 65000', `neighbor ${peer} remote-as 65000`, 'address-family l2vpn evpn', `neighbor ${peer} activate`, 'exit-address-family', 'exit',
+  'l2vpn evpn instance 101 vlan-based', 'encapsulation vxlan', 'exit',
+  'vlan configuration 10', 'member evpn-instance 101 vni 10101', 'exit',
+  'interface nve1', 'source-interface Vlan1', 'host-reachability protocol bgp', ...(complete ? ['member vni 10101 ingress-replication'] : []), 'exit',
+  'interface FastEthernet0/2', 'switchport mode access', 'switchport access vlan 10', 'exit',
+];
+
+async function lab(complete = true) {
+  const a = new CiscoSwitch('switch-cisco', 'A', 6);
+  const b = new CiscoSwitch('switch-cisco', 'B', 6);
+  const h1 = new LinuxPC('linux-pc', 'H1', 0, 0);
+  const h2 = new LinuxPC('linux-pc', 'H2', 0, 0);
+  for (const device of [a, b, h1, h2]) device.powerOn();
+  new Cable('ab').connect(a.getPort('FastEthernet0/1') as never, b.getPort('FastEthernet0/1') as never);
+  new Cable('h1').connect(h1.getPorts()[0], a.getPort('FastEthernet0/2') as never);
+  new Cable('h2').connect(h2.getPorts()[0], b.getPort('FastEthernet0/2') as never);
+  await cfg(a, fabric('10.0.0.1', '10.0.0.2', complete));
+  await cfg(b, fabric('10.0.0.2', '10.0.0.1', complete));
+  for (const [host, ip] of [[h1, '10.10.10.1'], [h2, '10.10.10.2']] as const) {
+    await host.executeCommand('ip link set eth0 up');
+    await host.executeCommand(`ip addr add ${ip}/24 dev eth0`);
+  }
+  await a.executeCommand('show bgp l2vpn evpn summary');
+  await b.executeCommand('show bgp l2vpn evpn summary');
+  await a.executeCommand('show bgp l2vpn evpn summary');
+  return { a, b, h1, h2 };
+}
+
+const countEvents = (sw: CiscoSwitch, topic: 'vxlan.packet.encapsulated' | 'vxlan.packet.decapsulated'): { count: number } => {
+  const counter = { count: 0 };
+  sw.getBus().subscribe(topic, () => { counter.count += 1; });
+  return counter;
+};
+
+describe('EVPN VXLAN data plane on a Catalyst', () => {
+  it('witness: without the NVE member VLAN 10 is isolated and the hosts cannot talk', async () => {
+    const { h1 } = await lab(false);
+    expect(await h1.executeCommand('ping -c 1 -W 1 10.10.10.2')).toMatch(/0 received/);
+  });
+
+  it('two hosts in the same VLAN on two switches talk through the overlay', async () => {
+    const { h1 } = await lab();
+    expect(await h1.executeCommand('ping -c 2 10.10.10.2')).toMatch(/2 received/);
+  });
+
+  it('the traffic is VXLAN: frames are encapsulated on one switch and decapsulated on the other', async () => {
+    const { a, b, h1 } = await lab();
+    const sent = countEvents(a, 'vxlan.packet.encapsulated');
+    const received = countEvents(b, 'vxlan.packet.decapsulated');
+    await h1.executeCommand('ping -c 1 10.10.10.2');
+    expect(sent.count).toBeGreaterThan(0);
+    expect(received.count).toBeGreaterThan(0);
+  });
+
+  it('once the MACs are known an echo request costs exactly one encapsulated frame (no ARP flood)', async () => {
+    const { a, h1, h2 } = await lab();
+    await h1.executeCommand('ping -c 1 10.10.10.2');
+    await h2.executeCommand('ping -c 1 10.10.10.1');
+    const sent = countEvents(a, 'vxlan.packet.encapsulated');
+    await h1.executeCommand('ping -c 1 10.10.10.2');
+    expect(sent.count).toBe(1);
+  });
+});

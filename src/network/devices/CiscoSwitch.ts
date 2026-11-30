@@ -13,6 +13,7 @@
 
 import { ciscoSshIdentification } from '@/network/protocols/ssh/serverIdentification';
 import { DeviceType, EthernetFrame, ETHERTYPE_IPV4, IPv4Packet, IPAddress } from '../core/types';
+import type { UDPPacket } from '../core/types';
 import { ServicePolicyPolicer } from '../qos/ServicePolicyPolicer';
 import { selectBundleMember, DEFAULT_LOAD_BALANCE, type LoadBalanceMethod } from '@/network/lacp/loadBalance';
 import { AgentRegistry } from './AgentRegistry';
@@ -51,6 +52,7 @@ import type { IEventBus } from '@/events/EventBus';
 import type { TimerHandle } from '@/events/Scheduler';
 import { SwitchBgp } from './switch/SwitchBgp';
 import { EvpnFabric } from '../evpn/EvpnFabric';
+import { VxlanAgent } from '../vxlan/VxlanAgent';
 import { ErrdisableAgent } from '../errdisable/ErrdisableAgent';
 import { Logger } from '../core/Logger';
 import { getSecurityConfig } from './shells/cisco/CiscoSecurityCommands';
@@ -82,12 +84,82 @@ export class CiscoSwitch extends Switch {
         }),
         () => this.evpnFabric.importRouteTargets(bgp.engine.asn),
       );
+      bgp.setEvpnChanged(() => this.markOverlayDirty());
       this.getBus().subscribeWhere('switch.mac.learned', (payload) => payload.deviceId === this.id, () => { if (this.hasSwitchBgp()) bgp.resyncEvpn(); });
     }
     return this.switchBgp;
   }
 
   readonly evpnFabric = new EvpnFabric();
+  private vxlan: VxlanAgent | null = null;
+  private overlayDirty = true;
+
+  markOverlayDirty(): void { this.overlayDirty = true; }
+
+  getVxlanAgent(): VxlanAgent {
+    if (this.vxlan === null) {
+      this.vxlan = new VxlanAgent({
+        id: this.id,
+        name: this.name,
+        getHostname: () => this.getHostname(),
+        getPort: (name) => this.getPort(name),
+        getPorts: () => this.getPorts(),
+        sendFrame: (portName, frame) => { this.sendFrame(portName, frame); },
+        sendIpv4Packet: (request) => {
+          const udp = request.payload as UDPPacket;
+          return this.sendUdpDatagram({
+            destination: request.destination, destinationPort: udp.destinationPort, sourcePort: udp.sourcePort,
+            payload: udp.payload, payloadBytes: request.payloadBytes - 8, ...(request.source === undefined ? {} : { source: request.source }),
+          });
+        },
+        onVxlanDecapsulated: (vni, inner) => {
+          const binding = this.evpnFabric.servedBindings().find((candidate) => candidate.vni === vni);
+          if (binding !== undefined) this.overlayDeliver(binding.vlan, inner);
+        },
+      }, () => this.getBus());
+    }
+    return this.vxlan;
+  }
+
+  private syncOverlay(): void {
+    if (!this.overlayDirty) return;
+    this.overlayDirty = false;
+    const agent = this.getVxlanAgent();
+    const served = this.evpnFabric.servedBindings();
+    agent.setVniMembers('nve1', this.evpnVtepAddress(), served.map((binding) => binding.vni));
+    const bgp = this.switchBgp;
+    const remote = bgp === null ? [] : bgp.evpnRoutes().filter((route) => route.imported);
+    for (const binding of this.evpnFabric.bindingList()) {
+      const routeTarget = bgp === null ? '' : this.evpnFabric.routeTargetOf(bgp.engine.asn, binding.evi);
+      const inVni = remote.filter((route) => route.routeTargets.includes(routeTarget));
+      const isServed = served.some((candidate) => candidate.vni === binding.vni);
+      agent.setRemoteVteps(binding.vni, isServed ? inVni.filter((route) => route.route.routeType === 3).map((route) => (route.route as { originatorIp: string }).originatorIp) : []);
+      agent.setControlPlaneMacs(binding.vni, isServed
+        ? inVni.filter((route) => route.route.routeType === 2).map((route) => ({ mac: (route.route as { mac: string }).mac, remoteVtepIp: route.nextHop }))
+        : []);
+    }
+  }
+
+  private vniOfVlan(vlan: number): number | undefined {
+    return this.evpnFabric.servedBindings().find((binding) => binding.vlan === vlan)?.vni;
+  }
+
+  protected override overlayKnows(vlan: number, mac: string): boolean {
+    this.syncOverlay();
+    const vni = this.vniOfVlan(vlan);
+    return vni !== undefined && this.getVxlanAgent().hasRemoteMac(vni, mac);
+  }
+
+  protected override overlayEmit(vlan: number, frame: EthernetFrame): void {
+    this.syncOverlay();
+    const vni = this.vniOfVlan(vlan);
+    if (vni !== undefined) this.getVxlanAgent().encapsulateAndSend(vni, frame);
+  }
+
+  protected override overlayReceive(source: IPAddress, udp: UDPPacket): boolean {
+    this.syncOverlay();
+    return this.vxlan?.handleUdp('', source, udp) ?? false;
+  }
 
   evpnVtepAddress(): string | null {
     const source = this.evpnFabric.nveSource();

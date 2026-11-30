@@ -98,6 +98,7 @@ import { isReservedBridgeAddress } from '../layers/link/vlan/ReservedAddresses';
 import { makeSwitchVrrpHost, makeSwitchNtpHost } from './switch/SwitchVrrpAdapter';
 import { NtpAgent } from '../ntp/NtpAgent';
 import { UDP_PORT_NTP } from '../ntp/types';
+import { UDP_PORT_VXLAN } from '../vxlan/types';
 import { SnmpAgent } from '../snmp/SnmpAgent';
 import { UDP_PORT_SNMP, v as snmpValue, vb as snmpBinding } from '../snmp/types';
 import type { CiscoPingRow } from './shells/cisco/ciscoPing';
@@ -653,6 +654,10 @@ export abstract class Switch extends Equipment {
           } as UDPPacket);
           return true;
         }
+      }
+      if (destinationPort === UDP_PORT_VXLAN
+        && this.overlayReceive(sourceIP, { type: 'udp', sourcePort, destinationPort, length: 8, checksum: 0, payload } as UDPPacket)) {
+        return true;
       }
       if (destinationPort === UDP_PORT_SNMP && this._snmpAgent) {
         const svi = this.getSvis().find((s) => s.ip);
@@ -2803,7 +2808,13 @@ export abstract class Switch extends Equipment {
 
     if (this.stormControlDrops(portName, frame, ingressVlan, isMulticast)) return;
 
+    if (!isMulticast && !this.macTable.has(`${ingressVlan}:${dstMAC}`) && this.overlayKnows(ingressVlan, dstMAC)) {
+      this.overlayEmit(ingressVlan, frame);
+      return;
+    }
+
     if (isMulticast || !this.macTable.has(`${ingressVlan}:${dstMAC}`)) {
+      this.overlayEmit(ingressVlan, frame);
       const staticGroup = isMulticast ? this.macTable.get(`${ingressVlan}:${dstMAC}`) : undefined;
       if (staticGroup?.type === 'static' && staticGroup.ports !== undefined) {
         for (const egressPort of staticGroup.ports) {
@@ -3693,6 +3704,11 @@ export abstract class Switch extends Equipment {
     if (requiresNamedInterface(destination)) return null;
     return this.svi.sourceAddressFor(destination);
   }
+
+  protected overlayKnows(_vlan: number, _mac: string): boolean { return false; }
+  protected overlayEmit(_vlan: number, _frame: EthernetFrame): void { /* no overlay */ }
+  protected overlayReceive(_source: IPAddress, _udp: UDPPacket): boolean { return false; }
+  protected overlayDeliver(vlan: number, frame: EthernetFrame): void { this.egressOnVlan(vlan, frame); }
 
   sendIpv4Packet(request: Ipv4SendRequest): boolean {
     if (!requiresNamedInterface(request.destination)) return false;

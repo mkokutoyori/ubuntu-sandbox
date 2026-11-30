@@ -27,6 +27,7 @@ export class SwitchBgp {
   private retainRouteTargets = false;
   private evpnLocal: () => readonly EvpnLocalRoute[] = () => [];
   private evpnImports: () => readonly string[] = () => [];
+  private evpnChanged: () => void = () => undefined;
 
   constructor(private readonly host: SwitchBgpHost) {
     this.engine = new BGPEngine(host.id);
@@ -44,7 +45,7 @@ export class SwitchBgp {
       localRoutes: () => this.evpnLocal(),
       importRouteTargets: () => this.evpnImports(),
       retainAllRouteTargets: () => this.retainRouteTargets,
-      changed: () => undefined,
+      changed: () => this.evpnChanged(),
     });
   }
 
@@ -79,10 +80,13 @@ export class SwitchBgp {
     return this.engine.evpnBgpSpeaker()?.receivedRoutes() ?? [];
   }
 
-  setEvpnSource(local: () => readonly EvpnLocalRoute[], imports: () => readonly string[]): void {
+  setEvpnSource(local: () => readonly EvpnLocalRoute[], imports: () => readonly string[], changed: () => void = () => undefined): void {
     this.evpnLocal = local;
     this.evpnImports = imports;
+    this.evpnChanged = changed;
   }
+
+  setEvpnChanged(changed: () => void): void { this.evpnChanged = changed; }
 
   localEvpn(): readonly EvpnLocalRoute[] { return this.evpnLocal(); }
 

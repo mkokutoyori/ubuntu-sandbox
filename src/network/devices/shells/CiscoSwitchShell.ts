@@ -1382,6 +1382,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   }
 
   private resyncEvpn(): void {
+    this.d().markOverlayDirty?.();
     if (this.d().hasSwitchBgp()) this.d().getSwitchBgp().resyncEvpn();
   }
 
