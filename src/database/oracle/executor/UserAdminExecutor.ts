@@ -16,7 +16,7 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
   CreateUserStatement, AlterUserStatement, DropUserStatement,
-  CreateRoleStatement, DropRoleStatement,
+  CreateRoleStatement, AlterRoleStatement, DropRoleStatement,
   CreateProfileStatement, AlterProfileStatement, AlterResourceCostStatement, DropProfileStatement,
 } from '../../engine/parser/ASTNode';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
@@ -275,11 +275,22 @@ export class UserAdminExecutor {
       throw new OracleError(1921, `role name '${upper}' conflicts with another user or role name`);
     }
     const authKind = stmt.authenticationKind ?? 'NONE';
-    catalog.createRole(stmt.name, authKind);
+    catalog.createRole(stmt.name, authKind, stmt.applicationPackage ? { schema: stmt.applicationSchema ?? this.context.currentSchema ?? this.context.currentUser, package: stmt.applicationPackage } : undefined);
     if (authKind === 'PASSWORD' && stmt.password) {
       catalog.setRolePassword(stmt.name, stmt.password);
     }
     return emptyResult('Role created.');
+  }
+
+  executeAlterRole(stmt: AlterRoleStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('ALTER ANY ROLE');
+    const catalog = this.catalog;
+    const upper = stmt.name.toUpperCase();
+    if (!catalog.roleExists(upper)) throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, upper).replace(/^ORA-\d+: /, ''));
+    catalog.createRole(upper, stmt.authenticationKind, stmt.applicationPackage ? { schema: stmt.applicationSchema ?? this.context.currentSchema ?? this.context.currentUser, package: stmt.applicationPackage } : undefined);
+    if (stmt.authenticationKind === 'PASSWORD' && stmt.password) catalog.setRolePassword(upper, stmt.password);
+    else catalog.clearRolePassword(upper);
+    return emptyResult('Role altered.');
   }
 
   executeDropRole(stmt: DropRoleStatement): ResultSet {

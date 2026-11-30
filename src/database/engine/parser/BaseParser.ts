@@ -1137,24 +1137,32 @@ export abstract class BaseParser {
 
   protected parseCreateRole(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateRoleStatement {
     const name = this.expectIdentifier();
-    let authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
-    let password: string | undefined;
+    return { type: 'CreateRoleStatement', position: pos, name, ...this.parseRoleAuthentication() };
+  }
+
+  protected parseRoleAuthentication(): { authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | 'APPLICATION'; password?: string; applicationSchema?: string; applicationPackage?: string } {
     if (this.matchKeyword('NOT')) {
       this.expectKeyword('IDENTIFIED');
-      authenticationKind = 'NONE';
-    } else if (this.matchKeyword('IDENTIFIED')) {
-      if (this.matchKeyword('BY')) {
-        authenticationKind = 'PASSWORD';
-        password = this.expectIdentifierOrString();
-      } else if (this.matchKeyword('EXTERNALLY')) {
-        authenticationKind = 'EXTERNAL';
-      } else if (this.matchKeyword('GLOBALLY')) {
-        authenticationKind = 'GLOBAL';
-      } else {
-        throw this.error('Expected BY, EXTERNALLY or GLOBALLY after IDENTIFIED');
-      }
+      return { authenticationKind: 'NONE' };
     }
-    return { type: 'CreateRoleStatement', position: pos, name, authenticationKind, password };
+    if (!this.matchKeyword('IDENTIFIED')) return {};
+    if (this.matchKeyword('BY')) return { authenticationKind: 'PASSWORD', password: this.expectIdentifierOrString() };
+    if (this.matchKeyword('EXTERNALLY')) return { authenticationKind: 'EXTERNAL' };
+    if (this.matchKeyword('GLOBALLY')) return { authenticationKind: 'GLOBAL' };
+    if (this.matchKeyword('USING')) {
+      let applicationPackage = this.expectIdentifier();
+      let applicationSchema: string | undefined;
+      if (this.match(TokenType.DOT)) { applicationSchema = applicationPackage; applicationPackage = this.expectIdentifier(); }
+      return { authenticationKind: 'APPLICATION', applicationSchema, applicationPackage };
+    }
+    throw this.error('Expected BY, EXTERNALLY, GLOBALLY or USING after IDENTIFIED');
+  }
+
+  protected parseAlterRole(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').AlterRoleStatement {
+    const name = this.expectIdentifier();
+    const authentication = this.parseRoleAuthentication();
+    if (!authentication.authenticationKind) throw this.error('Expected NOT IDENTIFIED or IDENTIFIED after the role name');
+    return { type: 'AlterRoleStatement', position: pos, name, ...authentication, authenticationKind: authentication.authenticationKind };
   }
 
   // ── ALTER ─────────────────────────────────────────────────────────
@@ -1165,6 +1173,7 @@ export abstract class BaseParser {
     if (this.checkKeyword('TABLE')) return this.parseAlterTable(pos);
     if (this.checkKeyword('USER')) return this.parseAlterUser(pos);
     if (this.matchKeyword('PROFILE')) return this.parseAlterProfile(pos);
+    if (this.matchKeyword('ROLE')) return this.parseAlterRole(pos);
     if (this.check(TokenType.IDENTIFIER) && this.current().value.toUpperCase() === 'RESOURCE') return this.parseAlterResourceCost(pos);
     // Delegate to dialect
     const dialectResult = this.parseDialectAlter(pos);
@@ -1884,7 +1893,8 @@ export abstract class BaseParser {
       }
     }
     this.expectKeyword('TO');
-    const grantees = this.parseIdentifierList();
+    const codeGrantee = this.parseCodeGrantee();
+    const grantees = codeGrantee ? [codeGrantee.name] : this.parseIdentifierList();
     let withGrantOption = false;
     let withAdminOption = false;
     // Role activation password — `GRANT <role> TO <user> IDENTIFIED BY <pwd>`.
@@ -1908,7 +1918,7 @@ export abstract class BaseParser {
         withAdminOption = true;
       }
     }
-    return { type: 'GrantStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], withGrantOption: withGrantOption || undefined, withAdminOption: withAdminOption || undefined };
+    return { type: 'GrantStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], withGrantOption: withGrantOption || undefined, withAdminOption: withAdminOption || undefined, codeGrantee };
   }
 
   protected parseRevoke(): import('./ASTNode').RevokeStatement {
@@ -1941,8 +1951,19 @@ export abstract class BaseParser {
       }
     }
     this.expectKeyword('FROM');
-    const grantees = this.parseIdentifierList();
-    return { type: 'RevokeStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], strippingOption };
+    const codeGrantee = this.parseCodeGrantee();
+    const grantees = codeGrantee ? [codeGrantee.name] : this.parseIdentifierList();
+    return { type: 'RevokeStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], strippingOption, codeGrantee };
+  }
+
+  protected parseCodeGrantee(): { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string } | undefined {
+    const word = this.current().value.toUpperCase();
+    if (word !== 'PACKAGE' && word !== 'FUNCTION' && word !== 'PROCEDURE') return undefined;
+    this.advance();
+    let name = this.expectIdentifier();
+    let schema: string | undefined;
+    if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    return { kind: word, schema, name };
   }
 
   /**

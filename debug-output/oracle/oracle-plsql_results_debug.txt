@@ -1,6 +1,6 @@
 ============================================================
 Oracle debug transcript — oracle-plsql
-Generated: 2026-11-30T09:40:52.921Z
+Generated: 2026-11-30T10:05:46.893Z
 Topology:  LinuxServer ora-plsql — Oracle ORCL OPEN
 Total commands: 350
 ============================================================
@@ -379,8 +379,8 @@ SQL [82/350]> SELECT * FROM log_msg WHERE level = 'AUDIT' ORDER BY ts;
   
   TS                             LEVEL MSG                      
   ------------------------------ ----- -------------------------
-  2026-11-30 09:40:53.122 +00:00 AUDIT balance 1025 → 1035 for 1
-  2026-11-30 09:40:53.126 +00:00 AUDIT balance 1035 → 1045 for 1
+  2026-11-30 10:05:47.068 +00:00 AUDIT balance 1025 → 1035 for 1
+  2026-11-30 10:05:47.073 +00:00 AUDIT balance 1035 → 1045 for 1
   
   2 rows selected.
 
@@ -767,7 +767,7 @@ SQL [161/350]> SELECT * FROM v$database WHERE rownum < 5;
   
         DBID ACTIVATION# NAME CREATED   LOG_MODE     OPEN_MODE  DATABASE_ROLE SWITCHOVER_STATUS PLATFORM_NAME    CONTROLFILE_TYPE CONTROLFILE_CREATED CONTROLFILE_SEQUENCE# CONTROLFILE_CHANGE# CONTROLFILE_TIME SUPPLEMENTAL_LOG_DATA_MIN SUPPLEMENTAL_LOG_DATA_PK SUPPLEMENTAL_LOG_DATA_UI SUPPLEMENTAL_LOG_DATA_FK SUPPLEMENTAL_LOG_DATA_ALL FORCE_LOGGING FLASHBACK_ON CURRENT_SCN CHECKPOINT_CHANGE# PROTECTION_MODE     PROTECTION_LEVEL   
   ---------- ----------- ---- --------- ------------ ---------- ------------- ----------------- ---------------- ---------------- ------------------- --------------------- ------------------- ---------------- ------------------------- ------------------------ ------------------------ ------------------------ ------------------------- ------------- ------------ ----------- ------------------ ------------------- -------------------
-  2855735946   855735946 ORCL 30-NOV-26 NOARCHIVELOG READ WRITE PRIMARY       NOT ALLOWED       Linux x86 64-bit CURRENT          01-JAN-26                               1             1000001 30-NOV-26        NO                        NO                       NO                       NO                       NO                        NO            NO               1000370            1000001 MAXIMUM PERFORMANCE MAXIMUM PERFORMANCE
+  1862614927   862614927 ORCL 30-NOV-26 NOARCHIVELOG READ WRITE PRIMARY       NOT ALLOWED       Linux x86 64-bit CURRENT          01-JAN-26                               1             1000001 30-NOV-26        NO                        NO                       NO                       NO                       NO                        NO            NO               1000370            1000001 MAXIMUM PERFORMANCE MAXIMUM PERFORMANCE
   
   1 row selected.
 
@@ -1094,18 +1094,18 @@ SQL [190/350]> SELECT * FROM v$sql WHERE rownum < 5;
   ------------- -------------------------------------------------------------------------------- ---------- ------------ -------- ----------- ---------- -------------- ------------------- -------------------
   0jfss4xa3xqw0 CREATE TABLE HR.REGIONS (
          REGION_ID NUMBER(2) PRIMARY KEY,
-         REGION_          1         1593     1274           1          0              0 SYS                 2026-11-30T09:40:52
+         REGION_          1         1149      919           1          0              0 SYS                 2026-11-30T10:05:46
                 NAME VARCHAR2(25)
        )                                                                                                                                                                       
   1p340y2a3xqw0 CREATE TABLE HR.COUNTRIES (
          COUNTRY_ID CHAR(2) PRIMARY KEY,
-         COUNTR          1          292      234           1          0              0 SYS                 2026-11-30T09:40:52
+         COUNTR          1          174      139           1          0              0 SYS                 2026-11-30T10:05:46
                 Y_NAME VARCHAR2(40),
          REGION_ID NUMBER(2)
        )                                                                                                                                         
   0438608a3xqw0 CREATE TABLE HR.LOCATIONS (
          LOCATION_ID NUMBER(4) PRIMARY KEY,
-         STR          1          259      207           1          0              0 SYS                 2026-11-30T09:40:52
+         STR          1          190      152           1          0              0 SYS                 2026-11-30T10:05:46
                 EET_ADDRESS VARCHAR2(40),
          POSTAL_CODE VARCHAR2(12),
          CITY VARCHAR2(                                                                                                               
@@ -1116,7 +1116,7 @@ SQL [190/350]> SELECT * FROM v$sql WHERE rownum < 5;
                  )                                                                                                                                                                                             
   0jmvs97a3xqw0 CREATE TABLE HR.DEPARTMENTS (
          DEPARTMENT_ID NUMBER(4) PRIMARY KEY,
-                  1          428      343           1          0              0 SYS                 2026-11-30T09:40:52
+                  1          288      230           1          0              0 SYS                 2026-11-30T10:05:46
                  DEPARTMENT_NAME VARCHAR2(30) NOT NULL,
          MANAGER_ID NUMBER(6),
          LOCA                                                                                                               
@@ -1129,10 +1129,10 @@ SQL [191/350]> SELECT * FROM v$sqlstats WHERE rownum < 5;
   
   SQL_ID        PLAN_HASH_VALUE PARSE_CALLS EXECUTIONS FETCHES ELAPSED_TIME CPU_TIME BUFFER_GETS DISK_READS ROWS_PROCESSED PARSING_SCHEMA_NAME LAST_ACTIVE_TIME
   ------------- --------------- ----------- ---------- ------- ------------ -------- ----------- ---------- -------------- ------------------- ----------------
-  0jfss4xa3xqw0               0           1          1       1         1593     1274           1          0              0 SYS                 30-NOV-26       
-  1p340y2a3xqw0               0           1          1       1          292      234           1          0              0 SYS                 30-NOV-26       
-  0438608a3xqw0               0           1          1       1          259      207           1          0              0 SYS                 30-NOV-26       
-  0jmvs97a3xqw0               0           1          1       1          428      343           1          0              0 SYS                 30-NOV-26       
+  0jfss4xa3xqw0               0           1          1       1         1149      919           1          0              0 SYS                 30-NOV-26       
+  1p340y2a3xqw0               0           1          1       1          174      139           1          0              0 SYS                 30-NOV-26       
+  0438608a3xqw0               0           1          1       1          190      152           1          0              0 SYS                 30-NOV-26       
+  0jmvs97a3xqw0               0           1          1       1          288      230           1          0              0 SYS                 30-NOV-26       
   
   4 rows selected.
 
@@ -1480,10 +1480,10 @@ SQL [235/350]> SELECT * FROM v$services WHERE rownum < 5;
   
   SERVICE_ID NAME           NETWORK_NAME   CREATION_DATE            CREATION_DATE_HASH
   ---------- -------------- -------------- ------------------------ ------------------
-           1 ORCL           ORCL           2026-11-30T09:40:52.236Z          735322508
-           2 SYS$USERS      SYS$USERS      2026-11-30T09:40:52.225Z          735322497
-           3 SYS$BACKGROUND SYS$BACKGROUND 2026-11-30T09:40:52.225Z          735322497
-           4 ORCLPDB1       ORCLPDB1       2026-11-30T09:40:52.225Z          735322497
+           1 ORCL           ORCL           2026-11-30T10:05:46.330Z          736816602
+           2 SYS$USERS      SYS$USERS      2026-11-30T10:05:46.319Z          736816591
+           3 SYS$BACKGROUND SYS$BACKGROUND 2026-11-30T10:05:46.320Z          736816592
+           4 ORCLPDB1       ORCLPDB1       2026-11-30T10:05:46.320Z          736816592
   
   4 rows selected.
 
@@ -1491,10 +1491,10 @@ SQL [236/350]> SELECT * FROM v$active_services WHERE rownum < 5;
   
   SERVICE_ID NAME           NETWORK_NAME   SID  CREATION_DATE           
   ---------- -------------- -------------- ---- ------------------------
-           1 ORCL           ORCL           ORCL 2026-11-30T09:40:52.236Z
-           2 SYS$USERS      SYS$USERS      ORCL 2026-11-30T09:40:52.225Z
-           3 SYS$BACKGROUND SYS$BACKGROUND ORCL 2026-11-30T09:40:52.225Z
-           4 ORCLPDB1       ORCLPDB1       ORCL 2026-11-30T09:40:52.225Z
+           1 ORCL           ORCL           ORCL 2026-11-30T10:05:46.330Z
+           2 SYS$USERS      SYS$USERS      ORCL 2026-11-30T10:05:46.319Z
+           3 SYS$BACKGROUND SYS$BACKGROUND ORCL 2026-11-30T10:05:46.320Z
+           4 ORCLPDB1       ORCLPDB1       ORCL 2026-11-30T10:05:46.320Z
   
   4 rows selected.
 
@@ -1541,10 +1541,10 @@ SQL [241/350]> SELECT * FROM v$sess_time_model WHERE rownum < 5;
   
   SID    STAT_ID STAT_NAME                VALUE
   --- ---------- ----------------------- ------
-  100 3649082374 DB time                 155215
-  100 3712030189 DB CPU                  124166
-  100 1561673735 background elapsed time  38803
-  100 4157170894 background cpu time      31041
+  100 3649082374 DB time                 125074
+  100 3712030189 DB CPU                  100063
+  100 1561673735 background elapsed time  31268
+  100 4157170894 background cpu time      25015
   
   4 rows selected.
 
@@ -1637,10 +1637,10 @@ SQL [251/350]> SELECT * FROM dba_objects WHERE rownum < 5;
   
   OWNER OBJECT_NAME SUBOBJECT_NAME OBJECT_ID DATA_OBJECT_ID OBJECT_TYPE CREATED   LAST_DDL_TIME TIMESTAMP           STATUS TEMPORARY GENERATED SECONDARY NAMESPACE ORACLE_MAINTAINED
   ----- ----------- -------------- --------- -------------- ----------- --------- ------------- ------------------- ------ --------- --------- --------- --------- -----------------
-  SYS   V$VERSION                        100                VIEW        30-NOV-26 30-NOV-26     2026-11-30:09:40:52 VALID  N         N         N                 1 Y                
-  SYS   V$INSTANCE                       101                VIEW        30-NOV-26 30-NOV-26     2026-11-30:09:40:52 VALID  N         N         N                 1 Y                
-  SYS   V$DATABASE                       102                VIEW        30-NOV-26 30-NOV-26     2026-11-30:09:40:52 VALID  N         N         N                 1 Y                
-  SYS   V$SESSION                        103                VIEW        30-NOV-26 30-NOV-26     2026-11-30:09:40:52 VALID  N         N         N                 1 Y                
+  SYS   V$VERSION                        100                VIEW        30-NOV-26 30-NOV-26     2026-11-30:10:05:46 VALID  N         N         N                 1 Y                
+  SYS   V$INSTANCE                       101                VIEW        30-NOV-26 30-NOV-26     2026-11-30:10:05:46 VALID  N         N         N                 1 Y                
+  SYS   V$DATABASE                       102                VIEW        30-NOV-26 30-NOV-26     2026-11-30:10:05:46 VALID  N         N         N                 1 Y                
+  SYS   V$SESSION                        103                VIEW        30-NOV-26 30-NOV-26     2026-11-30:10:05:46 VALID  N         N         N                 1 Y                
   
   4 rows selected.
 
@@ -1882,10 +1882,10 @@ SQL [283/350]> SELECT * FROM unified_audit_trail WHERE rownum < 5;
   
   AUDIT_TYPE SESSIONID PROXY_SESSIONID OS_USERNAME USERHOST  TERMINAL INSTANCE_ID       DBID AUTHENTICATION_TYPE                                                          DBUSERNAME DBPROXY_USERNAME EXTERNAL_USERID GLOBAL_USERID CLIENT_PROGRAM_NAME DBLINK_INFO XS_USER_NAME XS_SESSIONID ENTRY_ID STATEMENT_ID EVENT_TIMESTAMP          EVENT_TIMESTAMP_UTC      ACTION_NAME RETURN_CODE OS_PROCESS TRANSACTION_ID SCN EXECUTION_ID OBJECT_SCHEMA OBJECT_NAME SQL_TEXT SQL_BINDS APPLICATION_CONTEXTS CLIENT_IDENTIFIER NEW_SCHEMA NEW_NAME OBJECT_EDITION SYSTEM_PRIVILEGE_USED SYSTEM_PRIVILEGE AUDIT_OPTION OBJECT_PRIVILEGES ROLE TARGET_USER EXCLUDED_USER EXCLUDED_SCHEMA EXCLUDED_OBJECT CURRENT_USER ADDITIONAL_INFO UNIFIED_AUDIT_POLICIES FGA_POLICY_NAME XS_INACTIVITY_TIMEOUT XS_ENTITY_TYPE XS_TARGET_PRINCIPAL_NAME XS_PROXY_USER_NAME XS_DATASEC_POLICY_NAME XS_SCHEMA_NAME XS_CALLBACK_EVENT_TYPE XS_PACKAGE_NAME XS_PROCEDURE_NAME XS_ENABLED_ROLE XS_COOKIE XS_NS_NAME XS_NS_ATTRIBUTE XS_NS_ATTRIBUTE_OLD_VAL XS_NS_ATTRIBUTE_NEW_VAL DV_ACTION_CODE DV_ACTION_NAME DV_EXTENDED_ACTION_CODE DV_GRANTEE DV_RETURN_CODE DV_ACTION_OBJECT_NAME DV_RULE_SET_NAME DV_COMMENT DV_FACTOR_CONTEXT DV_OBJECT_STATUS OLS_POLICY_NAME OLS_GRANTEE OLS_MAX_READ_LABEL OLS_MAX_WRITE_LABEL OLS_MIN_WRITE_LABEL OLS_PRIVILEGES_GRANTED OLS_PROGRAM_UNIT_NAME OLS_PRIVILEGES_USED OLS_STRING_LABEL OLS_LABEL_COMPONENT_TYPE OLS_LABEL_COMPONENT_NAME OLS_PARENT_GROUP_NAME OLS_OLD_VALUE OLS_NEW_VALUE RMAN_SESSION_RECID RMAN_SESSION_STAMP RMAN_OPERATION RMAN_OBJECT_TYPE RMAN_DEVICE_TYPE DP_TEXT_PARAMETERS1 DP_BOOLEAN_PARAMETERS1 DIRECT_PATH_NUM_COLUMNS_LOADED RLS_INFO KSACL_USER_NAME KSACL_SERVICE_NAME KSACL_SOURCE_LOCATION PROTOCOL_SESSION_ID PROTOCOL_RETURN_CODE PROTOCOL_ACTION_NAME PROTOCOL_USERHOST PROTOCOL_MESSAGE SOURCE  
   ---------- --------- --------------- ----------- --------- -------- ----------- ---------- ---------------------------------------------------------------------------- ---------- ---------------- --------------- ------------- ------------------- ----------- ------------ ------------ -------- ------------ ------------------------ ------------------------ ----------- ----------- ---------- -------------- --- ------------ ------------- ----------- -------- --------- -------------------- ----------------- ---------- -------- -------------- --------------------- ---------------- ------------ ----------------- ---- ----------- ------------- --------------- --------------- ------------ --------------- ---------------------- --------------- --------------------- -------------- ------------------------ ------------------ ---------------------- -------------- ---------------------- --------------- ----------------- --------------- --------- ---------- --------------- ----------------------- ----------------------- -------------- -------------- ----------------------- ---------- -------------- --------------------- ---------------- ---------- ----------------- ---------------- --------------- ----------- ------------------ ------------------- ------------------- ---------------------- --------------------- ------------------- ---------------- ------------------------ ------------------------ --------------------- ------------- ------------- ------------------ ------------------ -------------- ---------------- ---------------- ------------------- ---------------------- ------------------------------ -------- --------------- ------------------ --------------------- ------------------- -------------------- -------------------- ----------------- ---------------- --------
-  Standard           5                 oracle      localhost pts/0              1 2855735946 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        1            1 2026-11-30T09:40:52.242Z 2026-11-30T09:40:52.242Z LOGON                 0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            DATABASE
-  Standard           5                 oracle      localhost pts/0              1 2855735946 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        2            2 2026-11-30T09:40:52.463Z 2026-11-30T09:40:52.463Z LOGOFF                0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            DATABASE
-  Standard           6                 oracle      localhost pts/0              1 2855735946 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        3            3 2026-11-30T09:40:52.466Z 2026-11-30T09:40:52.466Z LOGON                 0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            DATABASE
-  Standard           6                 oracle      localhost pts/0              1 2855735946 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        4            4 2026-11-30T09:40:52.513Z 2026-11-30T09:40:52.513Z LOGOFF                0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            DATABASE
+  Standard           5                 oracle      localhost pts/0              1 1862614927 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        1            1 2026-11-30T10:05:46.333Z 2026-11-30T10:05:46.333Z LOGON                 0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            DATABASE
+  Standard           5                 oracle      localhost pts/0              1 1862614927 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        2            2 2026-11-30T10:05:46.508Z 2026-11-30T10:05:46.508Z LOGOFF                0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            DATABASE
+  Standard           6                 oracle      localhost pts/0              1 1862614927 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        3            3 2026-11-30T10:05:46.510Z 2026-11-30T10:05:46.510Z LOGON                 0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            DATABASE
+  Standard           6                 oracle      localhost pts/0              1 1862614927 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        4            4 2026-11-30T10:05:46.555Z 2026-11-30T10:05:46.555Z LOGOFF                0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            DATABASE
   
   4 rows selected.
 
@@ -1904,10 +1904,10 @@ SQL [285/350]> SELECT * FROM dba_alert_history WHERE rownum < 5;
   
   SEQUENCE_ID REASON_ID SEVERITY CREATION_TIME RESOLUTION_TIME MESSAGE                                                          
   ----------- --------- -------- ------------- --------------- -----------------------------------------------------------------
-            1 Info      NORMAL   30-NOV-26     30-NOV-26       2026-11-30 09:40:52: Starting ORACLE instance (normal)           
-            2 Info      NORMAL   30-NOV-26     30-NOV-26       2026-11-30 09:40:52: Database mounted                            
-            3 Info      NORMAL   30-NOV-26     30-NOV-26       2026-11-30 09:40:52: Completed checkpoint up to RBA, SCN: 1000001
-            4 Info      NORMAL   30-NOV-26     30-NOV-26       2026-11-30 09:40:52: Database opened                             
+            1 Info      NORMAL   30-NOV-26     30-NOV-26       2026-11-30 10:05:46: Starting ORACLE instance (normal)           
+            2 Info      NORMAL   30-NOV-26     30-NOV-26       2026-11-30 10:05:46: Database mounted                            
+            3 Info      NORMAL   30-NOV-26     30-NOV-26       2026-11-30 10:05:46: Completed checkpoint up to RBA, SCN: 1000001
+            4 Info      NORMAL   30-NOV-26     30-NOV-26       2026-11-30 10:05:46: Database opened                             
   
   4 rows selected.
 
@@ -1945,10 +1945,10 @@ SQL [289/350]> SELECT * FROM dba_hist_sysstat WHERE rownum < 5;
   
   SNAP_ID       DBID INSTANCE_NUMBER STAT_ID STAT_NAME                 VALUE
   ------- ---------- --------------- ------- ------------------------- -----
-        1 2855735946               1       0 logons cumulative             1
-        1 2855735946               1       1 logons current                1
-        1 2855735946               1       2 opened cursors cumulative   561
-        1 2855735946               1       3 opened cursors current      503
+        1 1862614927               1       0 logons cumulative             1
+        1 1862614927               1       1 logons current                1
+        1 1862614927               1       2 opened cursors cumulative   561
+        1 1862614927               1       3 opened cursors current      503
   
   4 rows selected.
 
@@ -1956,10 +1956,10 @@ SQL [290/350]> SELECT * FROM dba_hist_sqlstat WHERE rownum < 5;
   
   SNAP_ID SQL_ID        PLAN_HASH_VALUE EXECUTIONS_DELTA ELAPSED_TIME_DELTA CPU_TIME_DELTA BUFFER_GETS_DELTA DISK_READS_DELTA ROWS_PROCESSED_DELTA
   ------- ------------- --------------- ---------------- ------------------ -------------- ----------------- ---------------- --------------------
-        1 1p5csa0a3xqw0               0                1                 67             53                 1                0                    1
-        1 1embs58a3xqw0               0                1                 62             50                 1                0                    1
-        1 0gled7ka3xqw0               0                1                 56             45                 1                0                    1
-        1 060kptpa3xqw0               0                1                 81             64                 1                0                    1
+        1 1p5csa0a3xqw0               0                1                 61             49                 1                0                    1
+        1 1embs58a3xqw0               0                1                 63             51                 1                0                    1
+        1 0gled7ka3xqw0               0                1                 61             49                 1                0                    1
+        1 060kptpa3xqw0               0                1                101             81                 1                0                    1
   
   4 rows selected.
 
@@ -2015,7 +2015,7 @@ SQL [298/350]> SELECT count(*) AS views FROM dba_views;
   
   VIEWS
   -----
-    467
+    469
   
   1 row selected.
 
@@ -2354,7 +2354,7 @@ SQL [347/350]> SELECT systimestamp FROM dual;
   
   SYSTIMESTAMP                  
   ------------------------------
-  2026-11-30 09:40:53.605 +00:00
+  2026-11-30 10:05:47.469 +00:00
   
   1 row selected.
 

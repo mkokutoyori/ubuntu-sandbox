@@ -499,6 +499,7 @@ export interface GrantStatement extends ASTNode {
   privilegeColumns?: Record<string, string[]>;
   withGrantOption?: boolean;
   withAdminOption?: boolean;
+  codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
 }
 
 export interface RevokeStatement extends ASTNode {
@@ -515,6 +516,7 @@ export interface RevokeStatement extends ASTNode {
    * FROM g` — the privilege itself is preserved, only the option is
    * stripped from the dictionary row.
    */
+  codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
   strippingOption?: 'ADMIN' | 'GRANT';
 }
 
@@ -597,7 +599,18 @@ export interface CreateRoleStatement extends ASTNode {
    *   - `'EXTERNAL'` — `IDENTIFIED EXTERNALLY`;
    *   - `'GLOBAL'`   — `IDENTIFIED GLOBALLY`.
    */
-  authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+  authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | 'APPLICATION';
+  applicationSchema?: string;
+  applicationPackage?: string;
+  password?: string;
+}
+
+export interface AlterRoleStatement extends ASTNode {
+  type: 'AlterRoleStatement';
+  name: string;
+  authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | 'APPLICATION';
+  applicationSchema?: string;
+  applicationPackage?: string;
   password?: string;
 }
 
@@ -1230,7 +1243,7 @@ export type Statement =
   | GrantStatement | RevokeStatement
   // User/Role
   | CreateUserStatement | AlterUserStatement | DropUserStatement
-  | CreateRoleStatement | DropRoleStatement
+  | CreateRoleStatement | AlterRoleStatement | DropRoleStatement
   // Transaction
   | CommitStatement | RollbackStatement | SavepointStatement | SetTransactionStatement | SetConstraintsStatement
   | SetRoleStatement

@@ -331,6 +331,8 @@ import './v_dblink';
 import './dba_users';
 import './dba_roles';
 import './dba_role_privs';
+import './dba_application_roles';
+import './dba_code_role_privs';
 import './dba_sys_privs';
 import './dba_tables';
 import './dba_tab_columns';
