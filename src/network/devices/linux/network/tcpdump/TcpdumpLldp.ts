@@ -1,3 +1,4 @@
+import { ouiName } from './TcpdumpOui';
 import { bitTokens, ipv6Text } from './TcpdumpTokens';
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
 
@@ -20,10 +21,6 @@ const CAPABILITIES: ReadonlyArray<readonly [number, string]> = [
   [0x01, 'Other'], [0x02, 'Repeater'], [0x04, 'Bridge'], [0x08, 'WLAN AP'], [0x10, 'Router'],
   [0x20, 'Telephone'], [0x40, 'Docsis'], [0x80, 'Station Only'],
 ];
-
-const OUIS: Readonly<Record<number, string>> = {
-  0x0080c2: 'Ethernet bridged', 0x00120f: 'IEEE 802.3 Private',
-};
 
 const OUI_IEEE_8021 = 0x0080c2;
 const OUI_IEEE_8023 = 0x00120f;
@@ -97,7 +94,7 @@ function managementAddress(value: readonly number[], name: (a: string) => string
 function organizationSpecific(value: readonly number[]): { text: string; hexdump: boolean } | null {
   if (value.length < 3) return null;
   const oui = (value[0] << 16) | u16(value, 1);
-  let text = `: OUI ${OUIS[oui] ?? 'Unknown'} (0x${hex(oui, 6)})`;
+  let text = `: OUI ${ouiName(oui) ?? 'Unknown'} (0x${hex(oui, 6)})`;
   if ((oui !== OUI_IEEE_8021 && oui !== OUI_IEEE_8023) || value.length < 4) return { text, hexdump: true };
   const subtype = value[3];
   if (oui === OUI_IEEE_8021) {

@@ -1,5 +1,5 @@
 import type { NameServiceSwitch } from '../../nss/NameServiceSwitch';
-import type { NssEthersEntry, NssNetworkEntry, NssProtocolEntry, NssServiceEntry } from '../../nss/types';
+import type { NssEthersEntry, NssNetworkEntry, NssProtocolEntry, NssRpcEntry, NssServiceEntry } from '../../nss/types';
 import { forwardAddressOfAsync, reverseNameOfAsync } from '../ReverseName';
 import type { CaptureNames } from './TcpdumpNames';
 
@@ -19,6 +19,10 @@ export function nssCaptureNames(nss: NameServiceSwitch): CaptureNames {
     },
     protocolName: (number) => {
       const found = nss.lookup<NssProtocolEntry>('protocols', (s) => s.getprotobynumber?.(number));
+      return found.status === 'SUCCESS' && found.entry ? found.entry.name : null;
+    },
+    rpcName: (number) => {
+      const found = nss.lookup<NssRpcEntry>('rpc', (s) => s.getrpcbynumber?.(number));
       return found.status === 'SUCCESS' && found.entry ? found.entry.name : null;
     },
     networkNumber: (name) => {

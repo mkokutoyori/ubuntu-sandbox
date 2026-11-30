@@ -1,0 +1,58 @@
+[
+ {
+  "capture": "olsrv1_1",
+  "sourcePort": 698,
+  "destinationPort": 698,
+  "length": 72,
+  "hex": "0048ce93042c001cac1fafdcff006ce500000000000704040aafdc00ffffff00c9850028ac1fafdc01006ce6000004030600000cac1dafdd0000503f0400000cac1fafdd0000290e",
+  "text": "OLSRv4, seq 0xce93, length 72\n\tHNA Message (0x04), originator 172.31.175.220, ttl 255, hop 0\n\t  vtime 288.000s, msg-seq 0x6ce5, length 28\n\t  Advertised networks (total 2)\n\t    Smart-Gateway: LINKSPEED IPV4 IPV4-NAT 10000/10000, 10.175.220.0/24\n\tHello-LQ Message (0xc9), originator 172.31.175.220, ttl 1, hop 0\n\t  vtime 3.000s, msg-seq 0x6ce6, length 40\n\t  hello-time 1.000s, MPR willingness 3\n\t    link-type Symmetric, neighbor-type Symmetric, len 12\n\t      neighbor 172.29.175.221, link-quality 0.00%, neighbor-link-quality 0.00%\n\t    link-type Unspecified, neighbor-type Symmetric, len 12\n\t      neighbor 172.31.175.221, link-quality 0.00%, neighbor-link-quality 0.00%"
+ },
+ {
+  "capture": "cve-2014-8767",
+  "sourcePort": 698,
+  "destinationPort": 514,
+  "length": 33,
+  "hex": "020202020220000202020202020202020202020202020202020202022001000000",
+  "text": "OLSRv4, seq 0x0202, length 33\n\tTC Message (0x02), originator 2.2.2.2, ttl 2, hop 2\n\t  vtime 0.070s, msg-seq 0x0202, length 2 (invalid)"
+ },
+ {
+  "capture": "olsr-oobr-1",
+  "sourcePort": 698,
+  "destinationPort": 122,
+  "length": 4087,
+  "hex": "080808008200007f7ec6c1c01a910008004500",
+  "text": "OLSRv4, seq 0x0800, length 2056\n\tNameservice Message (0x82), originator 126.198.193.192, ttl 26, hop 145\n\t  vtime 0.062s, msg-seq 0x0008, length 127 [|olsr]"
+ },
+ {
+  "capture": "olsr-oobr-1",
+  "sourcePort": 698,
+  "destinationPort": 122,
+  "length": 4087,
+  "hex": "020004008003240000010000ffff0000010000",
+  "text": "OLSRv4, seq 0x0400, length 512\n\tPowerinfo Message (0x80), originator 0.1.0.0, ttl 255, hop 255\n\t  vtime 0.500s, msg-seq 0x0000, length 9216 (invalid)"
+ },
+ {
+  "capture": "olsr-oobr-1",
+  "sourcePort": 698,
+  "destinationPort": 122,
+  "length": 4087,
+  "hex": "08080800820000647ec6c1c01a910008004500",
+  "text": "OLSRv4, seq 0x0800, length 2056\n\tNameservice Message (0x82), originator 126.198.193.192, ttl 26, hop 145\n\t  vtime 0.062s, msg-seq 0x0008, length 100 [|olsr]"
+ },
+ {
+  "capture": "olsr-oobr-1",
+  "sourcePort": 698,
+  "destinationPort": 122,
+  "length": 4087,
+  "hex": "08080800820000b97ec6c1c01a915c50495045",
+  "text": "OLSRv4, seq 0x0800, length 2056\n\tNameservice Message (0x82), originator 126.198.193.192, ttl 26, hop 145\n\t  vtime 0.062s, msg-seq 0x5c50, length 185 [|olsr]"
+ },
+ {
+  "capture": "olsr-oobr-2",
+  "sourcePort": 698,
+  "destinationPort": 2,
+  "length": 5393,
+  "hex": "80020201fd44edbb00e4800000000000f3f9",
+  "text": "OLSRv6, seq 0x0201, length 5393 [|olsr]"
+ }
+]

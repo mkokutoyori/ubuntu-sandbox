@@ -1,3 +1,5 @@
+import { mptcpText, type AddressName } from './TcpdumpMptcp';
+
 const TCP_FIXED_HEADER_BYTES = 20;
 const SIGNATURE_BYTES = 16;
 
@@ -13,6 +15,11 @@ export interface RelativeSequenceBase {
 }
 
 class BadOption extends Error {}
+class CutOption extends Error {
+  constructor(readonly closing: boolean) {
+    super();
+  }
+}
 
 function be16(bytes: readonly number[], at: number): number {
   return (bytes[at] << 8) | bytes[at + 1];
@@ -37,7 +44,7 @@ export interface TcpOptionsText {
   readonly bad: boolean;
 }
 
-export function tcpOptionsText(header: readonly number[], relative: RelativeSequenceBase): TcpOptionsText {
+export function tcpOptionsText(header: readonly number[], relative: RelativeSequenceBase, name: AddressName = (address) => address): TcpOptionsText {
   const headerBytes = (header[12] >> 4) * 4;
   if (headerBytes <= TCP_FIXED_HEADER_BYTES) return { text: '', bad: false };
   const available = Math.min(headerBytes, header.length);
@@ -48,11 +55,11 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
   try {
     while (remaining > 0) {
       text += separator;
-      if (cursor >= available) throw new BadOption();
+      if (cursor >= available) throw new CutOption(false);
       const kind = header[cursor++];
       let length = 1;
       if (!zeroLength(kind)) {
-        if (cursor >= available) throw new BadOption();
+        if (cursor >= available) throw new CutOption(false);
         length = header[cursor++];
         if (length < 2 || length > remaining) throw new BadOption();
         remaining--;
@@ -60,7 +67,8 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
       remaining--;
       let dataLength = 0;
       const need = (count: number): void => {
-        if (count > remaining || cursor + count > available) throw new BadOption();
+        if (count > remaining) throw new BadOption();
+        if (cursor + count > available) throw new CutOption(separator !== '');
       };
       text += OPTION_NAMES[kind] ?? `unknown-${kind}`;
       switch (kind) {
@@ -111,6 +119,14 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
           text += ` 0x${raw.toString(16)} ${(raw & 1) !== 0 ? (raw >> 1) * 60 : raw >> 1}`;
           break;
         }
+        case 30: {
+          dataLength = length - 2;
+          need(dataLength);
+          const printed = mptcpText(header.slice(cursor - 2, cursor - 2 + length), length, header[13], name);
+          text += printed.text;
+          if (!printed.ok) throw new BadOption();
+          break;
+        }
         case 34: {
           dataLength = length - 2;
           need(dataLength);
@@ -146,6 +162,7 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
       if (kind === 0) break;
     }
   } catch (error) {
+    if (error instanceof CutOption) return { text: `${text} [|tcp]${error.closing ? '>' : ''}`, bad: true };
     if (!(error instanceof BadOption)) throw error;
     return { text: `${text}[bad opt]${separator === '' ? '' : ']'}`, bad: true };
   }

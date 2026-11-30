@@ -18,9 +18,13 @@
  * that pass either way are the empty file and `not-a-capture` (plain text). `three-bytes` is not run: libmagic calls it `ISO-8859 text, with no
  * line terminators`, a text-encoding heuristic that is not ported.
  *
- * Not run, 24 cases: a snapshot cut inside the headers (`lab-snapshot-14` ... `-128`, `snapshot-shorter-than-the-ip-header`) is printed
- * differently by the simulator in every protocol (`[|tcp]`, `[|icmp6]`, `[|arp]`, the length of a cut ICMPv6 echo), on a live capture with
- * `-s` as well as on a file; the gap is measured in TODO.md.
+ * Snapshots cut inside the headers (`lab-snapshot-14` to `-68`, `snapshot-shorter-than-the-ip-header`) and inside the payloads (`-96`, `-128`) run
+ * too, 24 cases that the simulator printed differently in every protocol. Measured before the change (git stash push -- src/network): 23 of them fell, from
+ * 165 differing lines of 166 (snapshot 14) to 3 (snapshot 128); the one that passes either way is `lab-snapshot-128 -nn`, the WITNESS that the harness feeds
+ * the simulator what the tool read. Each layer prints its own cut as the C does: ` [|arp]`, ` [|ip]` / `IP  [|ip]`, ` [|ip6]`, `[|tcp]` (one space with no port,
+ * two with the ports), ` [|udp]`, ` [|icmp]` (also for an ICMP error whose quotation is cut), `ICMP6, <name> [|icmp6]` (with `, length N` at -v for
+ * the types that print it), ` [|frag6]` and `frag (off|len) `, the quoted UDP header of an ICMP error cut after its ports, the `[|ssh]`, `[|http]`
+ * and `[|tcp]>` of cut payloads, and the declared length of a cut ICMPv6 echo.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -53,13 +57,10 @@ async function read(hex: string, options: string): Promise<string> {
 
 const CLASSIFIED_BY_LIBMAGIC_TEXT_HEURISTICS = new Set(['three-bytes']);
 
-const PRINTS_TRUNCATED_PACKETS_DIFFERENTLY = (name: string): boolean => name.startsWith('lab-snapshot-') || name === 'snapshot-shorter-than-the-ip-header';
-
 for (const entry of fixture.cases) {
   describe(`tcpdump -r on ${entry.name}`, () => {
     for (const run of entry.runs) {
-      const check = PRINTS_TRUNCATED_PACKETS_DIFFERENTLY(entry.name) ? it.skip : it;
-      check(run.options, async () => {
+      it(run.options, async () => {
         expect(normalised(await read(entry.hex, run.options))).toBe(normalised(run.output));
       });
     }

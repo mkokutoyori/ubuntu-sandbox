@@ -5,7 +5,7 @@ import {
   type NetFlowV5Record, type NetFlowV5Packet, type NetFlowV5Header,
   createDefaultNetFlowConfig, defaultCollector, flowKey, newRecord,
   NETFLOW_V5_MAX_RECORDS, NETFLOW_V5_VERSION, UDP_PORT_NETFLOW,
-  NETFLOW_V9_TEMPLATE_FIELDS, NETFLOW_V9_TEMPLATE_ID, NETFLOW_V9_RECORD_BYTES, NETFLOW_V9_VERSION,
+  NETFLOW_V9_TEMPLATE_FIELDS, NETFLOW_V9_TEMPLATE_ID, NETFLOW_V9_VERSION,
   type NetFlowV9Packet,
 } from './types';
 import {
@@ -13,6 +13,7 @@ import {
   type EthernetFrame,
 } from '../core/types';
 import { Logger } from '../core/Logger';
+import { netflowV5Bytes, netflowV9Bytes } from './NetFlowWire';
 import { type UdpSendRequest } from '../layers/transport/UdpEgress';
 
 export interface NetFlowHost {
@@ -236,14 +237,13 @@ export class NetFlowAgent {
       sourceId: this.config.engineId,
     };
     this.packetSequenceV9 = (this.packetSequenceV9 + 1) >>> 0;
-    const templateBytes = withTemplate ? 4 + 4 + NETFLOW_V9_TEMPLATE_FIELDS.length * 4 : 0;
     const payload: NetFlowV9Packet = { type: 'netflow-v9', header, flowSets };
     const request: UdpSendRequest = {
       destination: new IPAddress(collector.ip),
       destinationPort: collector.port,
       sourcePort: 49152 + (this.packetSequenceV9 & 0x3fff),
       payload,
-      payloadBytes: 20 + templateBytes + 4 + chunk.length * NETFLOW_V9_RECORD_BYTES,
+      payloadBytes: netflowV9Bytes(payload).length,
       ...(source ? { source } : {}),
     };
     if (!this.host.sendUdpDatagram(request)) return;
@@ -282,7 +282,7 @@ export class NetFlowAgent {
       destinationPort: collector.port,
       sourcePort: 49152 + (this.flowSequence & 0x3fff),
       payload,
-      payloadBytes: 24 + chunk.length * 48,
+      payloadBytes: netflowV5Bytes(payload).length,
       ...(source ? { source } : {}),
     };
     if (!this.host.sendUdpDatagram(request)) return;

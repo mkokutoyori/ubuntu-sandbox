@@ -17,8 +17,11 @@ import { ETHERTYPE_UDLD } from '@/network/udld/types';
 import { VTP_SNAP_HEADER } from '@/network/vtp/VtpWire';
 import { ETHERTYPE_VTP } from '@/network/vtp/types';
 import { ETHERTYPE_LLDP } from '@/network/lldp/types';
+import { ETHERTYPE_LACP } from '@/network/lacp/types';
 import { PVST_SNAP_HEADER, STP_LLC_HEADER } from '@/network/stp/StpWire';
 import { ETHERTYPE_STP } from '@/network/stp/types';
+import { ETHERTYPE_MPLS_UNICAST } from '@/network/mpls/MplsLabel';
+import { decodeLabelStack } from '@/network/mpls/LabelStack';
 import { decodeTci } from '@/network/layers/link/vlan/VlanTag';
 import { bogusChecksum, onesComplement, pushBytesAsWords, pushPseudoHeader } from '@/network/layers/transport/L4Checksum';
 import { computeUdpChecksum } from '@/network/layers/transport/UdpChecksum';
@@ -106,7 +109,21 @@ export function decodeEthernetBytes(bytes: Uint8Array): EthernetFrame | null {
   return frame;
 }
 
-export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld';
+export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm';
+
+const ETHERTYPE_NSH = 0x894f;
+const ETHERTYPE_PTP = 0x88f7;
+const ETHERTYPE_PPP = 0x880b;
+const ETHERTYPE_MSNLB = 0x886f;
+const ETHERTYPE_LOOPBACK = 0x9000;
+const ETHERTYPE_AOE = 0x88a2;
+const ETHERTYPE_GEONET = 0x8947;
+const ETHERTYPE_GEONET_OLD = 0x0707;
+const ETHERTYPE_CALM_FAST = 0x1111;
+const ETHERTYPE_TIPC = 0x88ca;
+const ETHERTYPE_CFM = 0x8902;
+const ETHERTYPE_CFM_OLD = 0xabcd;
+const PPPOE_ETHERTYPES: readonly number[] = [0x8863, 0x8864, 0x3c12, 0x3c13];
 
 export interface LinkControlFrame {
   readonly protocol: LinkControlProtocol;
@@ -137,6 +154,18 @@ export function decodeLinkControl(bytes: Uint8Array): LinkControlFrame | null {
   if (start === null) return null;
   const { etherType, at } = start;
   if (etherType === ETHERTYPE_LLDP) return { protocol: 'lldp', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_LACP) return { protocol: 'slow', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_NSH) return { protocol: 'nsh', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_PTP) return { protocol: 'ptp', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_PPP) return { protocol: 'ppp', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_MSNLB) return { protocol: 'msnlb', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_LOOPBACK) return { protocol: 'loopback', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_AOE) return { protocol: 'aoe', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_GEONET || etherType === ETHERTYPE_GEONET_OLD) return { protocol: 'geonet', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_CALM_FAST) return { protocol: 'calmfast', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_TIPC) return { protocol: 'tipc', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_CFM || etherType === ETHERTYPE_CFM_OLD) return { protocol: 'cfm', etherType, payloadAt: at };
+  if (PPPOE_ETHERTYPES.includes(etherType)) return { protocol: 'pppoe', etherType, payloadAt: at };
   if (etherType >= ETHERNET_II_MINIMUM_TYPE) return null;
   if (startsWith(bytes, at, STP_LLC_HEADER)) return { protocol: 'stp', etherType: ETHERTYPE_STP, payloadAt: at + STP_LLC_HEADER.length };
   const snap = SNAP_PROTOCOLS.find((candidate) => startsWith(bytes, at, candidate.header));
@@ -148,8 +177,26 @@ function decodeNetworkLayer(etherType: number, body: Uint8Array): unknown {
     if (etherType === ETHERTYPE_ARP) return decodeArp(body);
     if (etherType === ETHERTYPE_IPV4) return decodeIpv4(body);
     if (etherType === ETHERTYPE_IPV6) return decodeIpv6(body);
+    if (etherType === ETHERTYPE_MPLS_UNICAST) return decodeMpls(body);
   }
   return undecodedPayload(body.slice());
+}
+
+const MPLS_IPV4_EXPLICIT_NULL = 0;
+const MPLS_IMPLICIT_NULL = 3;
+const IPV4_FIRST_BYTES_MIN = 0x45;
+const IPV4_FIRST_BYTES_MAX = 0x4f;
+
+function decodeMpls(body: Uint8Array): unknown {
+  const decoded = decodeLabelStack(body);
+  if (decoded === null) return undecodedPayload(body.slice());
+  const inner = body.subarray(decoded.consumed);
+  const top = decoded.stack[decoded.stack.length - 1].label.value;
+  const carriesIpv4 = top === MPLS_IPV4_EXPLICIT_NULL || top === MPLS_IMPLICIT_NULL
+    || (inner.length > 0 && inner[0] >= IPV4_FIRST_BYTES_MIN && inner[0] <= IPV4_FIRST_BYTES_MAX);
+  const payload = carriesIpv4 ? decodeIpv4(inner) : undecodedPayload(body.slice());
+  if (isUndecodedPayload(payload)) return undecodedPayload(body.slice());
+  return { type: 'mpls', stack: decoded.stack, payload };
 }
 
 function decodeArp(body: Uint8Array): ARPPacket | ReturnType<typeof undecodedPayload> {
@@ -349,18 +396,22 @@ function decodeTcp(upper: Uint8Array, endpoints: Endpoints): TcpSegment | Return
   return segment;
 }
 
+const QUOTED_PORTS_BYTES = 4;
+
 function partialQuotedUpper(protocol: number, head: Uint8Array): unknown | null {
-  if (head.length < QUOTED_L4_BYTES) return null;
+  const whole = head.length >= QUOTED_L4_BYTES;
+  if (head.length < QUOTED_PORTS_BYTES) return null;
   if (protocol === IP_PROTO_UDP) {
-    return { type: 'udp', sourcePort: u16(head, 0), destinationPort: u16(head, 2), length: u16(head, 4), checksum: u16(head, 6), payload: new Uint8Array(0) } satisfies UDPPacket;
+    return { type: 'udp', sourcePort: u16(head, 0), destinationPort: u16(head, 2), length: whole ? u16(head, 4) : 0, checksum: whole ? u16(head, 6) : 0, payload: new Uint8Array(0) } satisfies UDPPacket;
   }
   if (protocol === IP_PROTO_TCP) {
     return {
-      type: 'tcp', sourcePort: u16(head, 0), destinationPort: u16(head, 2), sequence: u32(head, 4), acknowledgement: 0, dataOffset: 5,
+      type: 'tcp', sourcePort: u16(head, 0), destinationPort: u16(head, 2), sequence: whole ? u32(head, 4) : 0, acknowledgement: 0, dataOffset: 5,
       flags: { fin: false, syn: false, rst: false, psh: false, ack: false, urg: false, ece: false, cwr: false },
       window: 0, checksum: 0, urgentPointer: 0, options: [], payload: new Uint8Array(0),
     } satisfies TcpSegment;
   }
+  if (!whole) return null;
   const echoType = icmpTypeOfNumber(head[0]);
   if (protocol === IP_PROTO_ICMP && ICMP_ECHO_TYPES.has(head[0]) && echoType !== null) {
     return { type: 'icmp', icmpType: echoType, code: head[1], id: u16(head, 4), sequence: u16(head, 6), dataSize: 0 } satisfies ICMPPacket;
