@@ -1276,7 +1276,7 @@ export interface IRemotingProvider {
    */
   resolveComputer(name: string, credential?: { username: string; password: string }): IRemoteComputer | null;
   /** Reachability and a listening WinRM service only — Test-WSMan's anonymous Identify, no authentication. */
-  identifyComputer(name: string): IRemoteComputer | null;
+  identifyComputer(name: string, useSsl?: boolean): IRemoteComputer | null;
   /** Run a PowerShell line on another computer over a real WinRM session (implicit Kerberos identity unless a credential is given) and return its raw text output. */
   runCommand(computerName: string, line: string, credential?: { username: string; password: string }): { ok: boolean; output?: string; error?: string };
   /** Ask another computer to refresh its Group Policy over a real WinRM session (implicit Kerberos identity). */
