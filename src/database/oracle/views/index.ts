@@ -135,6 +135,7 @@ import './v_flashback_txn_mods';
 import './v_flashback_txn_graph';
 import './v_java_pool_advice';
 import './v_active_services';
+import './v_vpd_policy';
 import './v_cluster_instance';
 import './v_db_object_cache';
 import './v_dispatcher';

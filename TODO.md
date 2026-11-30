@@ -4191,15 +4191,7 @@ sources enters OSPF. IS-IS as a source is not declared.
 
 ## OSPF process settings stored and rendered, not evaluated
 
-`distance`, `compatible rfc1583`, `ispf`, `prefix-suppression`, `discard-route
-external`, `segment-routing mpls`, `timers lsa arrival`, `timers pacing flood`
-and `timers pacing retransmission` under `router ospf` are typed, stored and
-rendered in the running-config, and `show` nothing of them changes behaviour:
-the engine reads none of them. `shutdown` is stored and rendered but does not
-stop the process (adjacencies stay up). Each needs its brick in the OSPF engine
-(administrative distance of installed routes, RFC 1583 external path selection,
-incremental SPF, the discard route, process shutdown).
-
+`distance` (all, intra-area, inter-area, external) now sets the administrative distance of the IPv4 routes OSPF installs, and `shutdown` removes the process interfaces and its routes and takes the router out of the convergence walk (`no shutdown` brings them back). Still stored and rendered only: `compatible rfc1583`, `ispf`, `prefix-suppression`, `discard-route external`, `segment-routing mpls`, `timers lsa arrival`, `timers pacing flood`, `timers pacing retransmission`, and the OSPFv3 routes keep distance 110. A neighbour of a shut-down router learns it is gone at its next convergence, not at the Hello dead interval (the domain walk is still synchronous, see CLAUDE.md known limits). Each remaining setting needs its brick (RFC 1583 external path selection, incremental SPF, the discard route).
 
 ## Interface translation: what stays English on purpose
 
@@ -4953,3 +4945,24 @@ Engine and tools are real (`src/network/wireguard/`, `commands/net/Wg.ts`): Nois
 
 ## FortiGate two-factor
 - Evaluated for the firewall-authentication and agentless SSL-VPN portals (`token_code` form field): `fortitoken` (RFC 6238 TOTP, ±1 step) and `email` (code mailed through `config system email-server`, SMTP port 25, single use, 60 s). `sms` and `fortitoken-cloud` have no channel and refuse the login; the IPsec XAuth path refuses a two-factor user because it cannot ask for the code (a real unit appends the token to the password). Not modelled: `email-server` `port`/`security`/`authenticate`, `user fortitoken` activation, administrator accounts (`config system admin` two-factor), `two-factor-authentication`/`two-factor-notification`. Seen on: probe-fortigate-two-factor-gates-local-users.
+
+## Oracle network ACLs have no consumer
+
+`DBMS_NETWORK_ACL_ADMIN` and the four ACL views are aligned on an Oracle 23ai reference and `NetworkAclManager.isAllowed` evaluates host, port range, role/PUBLIC principals, deny-wins and validity dates, but no PL/SQL network package (`UTL_HTTP`, `UTL_TCP`, `UTL_SMTP`, `UTL_INADDR`) exists in the simulator, so no ORA-24247 can be raised at use. `V$VPD_POLICY` is declared with the real columns and holds no rows because applied predicates are not kept per cursor. Closing the first needs those packages on the machine's resolver and TCP stack (rules 1, 1b, 4).
+
+## FortiGate batteries 06, 08, 10 and 11: 29 tests encode features the simulator does not have
+
+Measured with `npx vitest run` on the four files, identical on the base branch. Each failure is an absent feature, not a regression:
+- 06: Cisco `ipv6 nd raguard` with `device-role host` (254), CoPP `police` on a Cisco switch (293), FortiGate ZTNA `tcp-forwarding` access proxy (271), webfilter `set safe-search url header` (277), the DNS64 / OSPF / ZTNA / Oracle end-to-end session (300).
+- 08: TLS SNI extraction on a transparent inspection (353), HTTPS payload inspection answering 403 (356), massive LDAP enumeration alert (361), NTLM account lockout from the network (364).
+- 10: receive-side de-duplication (455), VXLAN L2 extension and VNI rejection (460, 465), MACsec on the Cisco switch (467, 468), WireGuard refused when UDP 51820 is closed (472), and further cases of the same files.
+- 11: hybrid cloud / EVPN / Kubernetes cases.
+Not closed because each needs its own official documentation read first (rule 8) and its own subsystem; none is a defect of a shared component.
+
+## `net group` NET HELPMSG numbers and wording
+
+The NET HELPMSG texts of the `net group` errors are not in `official_docs/windows-commands`; they are neither sourced nor invented.
+
+## tcpdump printers
+
+About 23 tcpdump protocol printers are still missing (user asked to stop on them).

@@ -1,165 +1,241 @@
 import { hostNowDate } from '../time/OracleHostClock';
-/**
- * NetworkAclManager — Oracle 12c+ network-ACL administration
- * (DBMS_NETWORK_ACL_ADMIN).
- *
- * Real Oracle gates `UTL_HTTP`, `UTL_SMTP`, `UTL_TCP` etc. through ACLs
- * that bind a (host, lower-port, upper-port) tuple to a list of
- * principals with `connect`/`resolve`/`use_client_certificates`
- * privileges. The catalog stores three views:
- *   - DBA_NETWORK_ACLS — host/port → ACL name mapping
- *   - DBA_NETWORK_ACL_PRIVILEGES — ACL → principal/privilege rows
- *   - DBA_HOST_ACES — flattened (host, principal, privilege) view
- *
- * This manager owns the in-memory state behind those three views and
- * exposes the same DBMS API surface (APPEND_HOST_ACE / REMOVE_HOST_ACE
- * etc.) the DBA would use in production.
- */
 
+export type NetworkPrivilege = 'connect' | 'resolve' | 'http' | 'http_proxy' | 'smtp' | 'jdwp' | 'use_client_certificates' | 'use_passwords';
 
+export const NETWORK_PRIVILEGES: readonly NetworkPrivilege[] = ['connect', 'resolve', 'http', 'http_proxy', 'smtp', 'jdwp', 'use_client_certificates', 'use_passwords'];
 
-export interface NetworkAcl {
-  readonly aclName: string;
+export interface AclEntry {
+  readonly principal: string;
+  readonly privilege: NetworkPrivilege;
+  readonly granted: boolean;
+  readonly startDate: Date | null;
+  readonly endDate: Date | null;
+}
+
+export interface NamedAcl {
+  readonly name: string;
+  readonly description: string;
+  readonly owner: string;
+  readonly id: string;
+  entries: AclEntry[];
+}
+
+export interface HostAssignment {
   readonly host: string;
   readonly lowerPort: number | null;
   readonly upperPort: number | null;
-  readonly aclOwner: string;
-  readonly aclId: string;
-  readonly createdAt: Date;
+  aclName: string;
 }
 
-export type NetworkPrivilege = 'connect' | 'resolve' | 'use-client-certificates' | 'use-passwords';
-
-export interface NetworkAclPrivilege {
-  readonly aclName: string;
-  readonly principal: string;
-  readonly privilege: NetworkPrivilege;
-  /** 'GRANT' or 'DENY'. */
-  readonly grantOrDeny: 'GRANT' | 'DENY';
-  readonly isGrant: boolean;
-  readonly invertedPrincipal: boolean;
-  readonly principalType: 'USER' | 'ROLE';
-  readonly startDate: Date | null;
-  readonly endDate: Date | null;
-  readonly position: number;
+export interface HostAce {
+  readonly host: string;
+  readonly lowerPort: number | null;
+  readonly upperPort: number | null;
+  readonly aceOrder: number;
+  readonly entry: AclEntry;
 }
+
+export type NetworkAclFault = 'ACL_NOT_FOUND' | 'ACL_EXISTS' | 'INVALID_PRIVILEGE' | 'INVALID_HOST_OR_PORT' | 'NOT_REVOKABLE';
+
+export class NetworkAclError extends Error {
+  constructor(readonly fault: NetworkAclFault, readonly aclName: string = '') {
+    super(fault);
+  }
+}
+
+export const ACL_FOLDER = '/sys/acls/';
+
+const DEFAULT_ACL_NAME = 'NETWORK_ACL_5E14992FFAA4CDBAE063E89B5E64E943';
 
 export class NetworkAclManager {
-  private acls: NetworkAcl[] = [];
-  private privs: NetworkAclPrivilege[] = [];
-  private aclIdSeq = 1000;
+  private acls: NamedAcl[] = [];
+  private assignments: HostAssignment[] = [];
+  private sequence = 0x617bb21f;
 
   constructor(seedDefaults: boolean = true) {
     if (seedDefaults) this.seedDefaults();
   }
 
   private seedDefaults(): void {
-    // Real fresh installs ship two default ACLs for OJVM permissions.
-    // We emulate `oracle-sysman-ocm-Resolve-Access.xml` (SYS → resolve)
-    // and a connect ACL for the simulator's seed schemas.
-    this.appendHostAce('localhost', null, null,
-      [{ principal: 'SYS', privilege: 'resolve', grantOrDeny: 'GRANT' }]);
-    this.appendHostAce('localhost', 1521, 1521,
-      [{ principal: 'HR', privilege: 'connect', grantOrDeny: 'GRANT' },
-       { principal: 'FCUBSLIVE', privilege: 'connect', grantOrDeny: 'GRANT' }]);
+    this.acls.push({
+      name: DEFAULT_ACL_NAME, description: '', owner: 'SYS', id: '0000000000000001',
+      entries: [{ principal: 'GSMADMIN_INTERNAL', privilege: 'resolve', granted: true, startDate: null, endDate: null }],
+    });
+    this.assignments.push({ host: '*', lowerPort: null, upperPort: null, aclName: DEFAULT_ACL_NAME });
   }
 
-  // ── DBMS_NETWORK_ACL_ADMIN surface ─────────────────────────────────
-
-  /**
-   * Append one or more access-control entries scoped to a host:port
-   * tuple. Each call creates an ACL if no matching tuple exists, or
-   * augments the existing one. Mirrors `DBMS_NETWORK_ACL_ADMIN
-   * .APPEND_HOST_ACE`.
-   */
-  appendHostAce(
-    host: string,
-    lowerPort: number | null,
-    upperPort: number | null,
-    aces: Array<{ principal: string; privilege: NetworkPrivilege;
-                  grantOrDeny?: 'GRANT' | 'DENY'; principalType?: 'USER' | 'ROLE';
-                  startDate?: Date; endDate?: Date }>,
-  ): string {
-    const key = this.aclKey(host, lowerPort, upperPort);
-    let acl = this.acls.find(a => this.aclKey(a.host, a.lowerPort, a.upperPort) === key);
-    if (!acl) {
-      acl = {
-        aclName: `NETWORK_ACL_${this.aclIdSeq.toString(16).toUpperCase()}.xml`,
-        host: host.toLowerCase(),
-        lowerPort, upperPort, aclOwner: 'SYS',
-        aclId: `0000000000000000${this.aclIdSeq.toString(16).toUpperCase()}`,
-        createdAt: hostNowDate(),
-      };
-      this.acls.push(acl);
-      this.aclIdSeq++;
-    }
-    for (const ace of aces) {
-      const pos = this.privs.filter(p => p.aclName === acl!.aclName).length + 1;
-      this.privs.push({
-        aclName: acl.aclName,
-        principal: ace.principal.toUpperCase(),
-        privilege: ace.privilege,
-        grantOrDeny: ace.grantOrDeny ?? 'GRANT',
-        isGrant: (ace.grantOrDeny ?? 'GRANT') === 'GRANT',
-        invertedPrincipal: false,
-        principalType: ace.principalType ?? 'USER',
-        startDate: ace.startDate ?? null,
-        endDate: ace.endDate ?? null,
-        position: pos,
-      });
-    }
-    return acl.aclName;
+  qualify(name: string): string {
+    return name.startsWith('/') ? name : `${ACL_FOLDER}${name}`;
   }
 
-  /** Remove every entry matching the (host, principal, privilege) triple. */
-  removeHostAce(host: string, lowerPort: number | null, upperPort: number | null,
-                principal: string, privilege: NetworkPrivilege): number {
-    const key = this.aclKey(host, lowerPort, upperPort);
-    const acl = this.acls.find(a => this.aclKey(a.host, a.lowerPort, a.upperPort) === key);
-    if (!acl) return 0;
-    const before = this.privs.length;
+  requireAcl(name: string): NamedAcl {
+    const acl = this.acls.find(a => a.name === this.qualify(name) || a.name === name);
+    if (!acl) throw new NetworkAclError('ACL_NOT_FOUND', this.qualify(name));
+    return acl;
+  }
+
+  private privilegeOf(value: string): NetworkPrivilege {
+    const privilege = value.trim() as NetworkPrivilege;
+    if (!NETWORK_PRIVILEGES.includes(privilege)) throw new NetworkAclError('INVALID_PRIVILEGE');
+    return privilege;
+  }
+
+  private portsOf(lower: number | null, upper: number | null): { lower: number | null; upper: number | null } {
+    const lo = lower;
+    const up = upper ?? lower;
+    if (lo !== null && (lo < 0 || lo > 65535 || (up !== null && (up < lo || up > 65535)))) throw new NetworkAclError('INVALID_HOST_OR_PORT');
+    if (lo === null && up !== null) throw new NetworkAclError('INVALID_HOST_OR_PORT');
+    return { lower: lo, upper: up };
+  }
+
+  private same(a: HostAssignment, host: string, lower: number | null, upper: number | null): boolean {
+    return a.host === host && a.lowerPort === lower && a.upperPort === upper;
+  }
+
+  private entryOf(principal: string, privilege: string, granted: boolean, start: Date | null, end: Date | null): AclEntry {
+    return { principal: principal.toUpperCase(), privilege: this.privilegeOf(privilege), granted, startDate: start, endDate: end };
+  }
+
+  generatedName(): string {
+    const serial = (this.sequence++).toString(16).toUpperCase().padStart(8, '0');
+    return `NETWORK_ACL_${serial}40CB26AEE063020011ACF21B`;
+  }
+
+  createAcl(name: string, description: string, principal: string, granted: boolean, privilege: string, start: Date | null, end: Date | null): void {
+    const qualified = this.qualify(name);
+    if (this.acls.some(a => a.name === qualified)) throw new NetworkAclError('ACL_EXISTS', qualified);
+    const entry = this.entryOf(principal, privilege, granted, start, end);
+    this.acls.push({ name: qualified, description, owner: 'SYS', id: this.nextId(), entries: [entry] });
+  }
+
+  private nextId(): string {
+    return (this.sequence++).toString(16).toUpperCase().padStart(16, '0');
+  }
+
+  dropAcl(name: string): void {
+    const acl = this.requireAcl(name);
+    this.assignments = this.assignments.filter(a => a.aclName !== acl.name);
+    this.acls = this.acls.filter(a => a !== acl);
+  }
+
+  assignAcl(name: string, host: string, lowerPort: number | null, upperPort: number | null): void {
+    const acl = this.requireAcl(name);
+    const h = host.trim().toLowerCase();
+    if (h === '') throw new NetworkAclError('INVALID_HOST_OR_PORT');
+    const { lower, upper } = this.portsOf(lowerPort, upperPort);
+    if (acl.entries.some(e => e.privilege === 'resolve') && lower !== null) throw new NetworkAclError('INVALID_HOST_OR_PORT');
+    const existing = this.assignments.find(a => this.same(a, h, lower, upper));
+    if (existing) existing.aclName = acl.name;
+    else this.assignments.push({ host: h, lowerPort: lower, upperPort: upper, aclName: acl.name });
+  }
+
+  unassignAcl(name: string | null, host: string | null, lowerPort: number | null, upperPort: number | null): void {
+    const aclName = name === null ? null : this.requireAcl(name).name;
+    const h = host === null ? null : host.trim().toLowerCase();
+    const { lower, upper } = this.portsOf(lowerPort, upperPort);
+    this.assignments = this.assignments.filter(a => {
+      if (aclName !== null && a.aclName !== aclName) return true;
+      if (h !== null && (a.host !== h || a.lowerPort !== lower || a.upperPort !== upper)) return true;
+      return false;
+    });
+  }
+
+  addPrivilege(name: string, principal: string, granted: boolean, privilege: string, start: Date | null, end: Date | null): void {
+    const acl = this.requireAcl(name);
+    const entry = this.entryOf(principal, privilege, granted, start, end);
+    acl.entries = acl.entries.filter(e => !(e.principal === entry.principal && e.privilege === entry.privilege));
+    acl.entries.push(entry);
+  }
+
+  deletePrivilege(name: string, principal: string, granted: boolean | null, privilege: string | null): void {
+    const acl = this.requireAcl(name);
     const p = principal.toUpperCase();
-    this.privs = this.privs.filter(x =>
-      !(x.aclName === acl.aclName && x.principal === p && x.privilege === privilege));
-    return before - this.privs.length;
+    const wanted = privilege === null ? null : this.privilegeOf(privilege);
+    acl.entries = acl.entries.filter(e => !(e.principal === p && (wanted === null || e.privilege === wanted) && (granted === null || e.granted === granted)));
   }
 
-  /** Drop a host's ACL entirely. */
-  dropHostAcl(host: string): boolean {
-    const h = host.toLowerCase();
-    const acl = this.acls.find(a => a.host === h);
-    if (!acl) return false;
-    this.privs = this.privs.filter(p => p.aclName !== acl.aclName);
-    this.acls = this.acls.filter(a => a.aclName !== acl.aclName);
-    return true;
+  checkPrivilege(name: string, user: string, privilege: string): 1 | 0 | null {
+    const acl = this.requireAcl(name);
+    const wanted = this.privilegeOf(privilege);
+    const entry = acl.entries.find(e => e.principal === user.toUpperCase() && e.privilege === wanted);
+    return entry ? (entry.granted ? 1 : 0) : null;
   }
 
-  // ── Read APIs ──────────────────────────────────────────────────────
+  appendHostAce(host: string, lowerPort: number | null, upperPort: number | null, entries: readonly { principal: string; privileges: readonly string[]; granted: boolean; start: Date | null; end: Date | null }[], reservedName?: string): void {
+    const h = host.trim().toLowerCase();
+    if (h === '') throw new NetworkAclError('INVALID_HOST_OR_PORT');
+    const { lower, upper } = this.portsOf(lowerPort, upperPort);
+    const built = entries.flatMap(e => e.privileges.map(p => this.entryOf(e.principal, p, e.granted, e.start, e.end)));
+    if (lower !== null && built.some(e => e.privilege === 'resolve')) throw new NetworkAclError('INVALID_HOST_OR_PORT');
+    let assignment = this.assignments.find(a => this.same(a, h, lower, upper));
+    if (!assignment) {
+      const name = reservedName ?? this.generatedName();
+      this.acls.push({ name, description: '', owner: 'SYS', id: this.nextId(), entries: [] });
+      assignment = { host: h, lowerPort: lower, upperPort: upper, aclName: name };
+      this.assignments.push(assignment);
+    }
+    const acl = this.requireAcl(assignment.aclName);
+    for (const entry of built) {
+      if (!acl.entries.some(e => e.principal === entry.principal && e.privilege === entry.privilege && e.granted === entry.granted)) acl.entries.push(entry);
+    }
+  }
 
-  getAcls(): readonly NetworkAcl[] { return this.acls; }
-  getPrivileges(): readonly NetworkAclPrivilege[] { return this.privs; }
+  hasHostEntry(host: string, lowerPort: number | null, upperPort: number | null): boolean {
+    const { lower, upper } = this.portsOf(lowerPort, upperPort);
+    return this.assignments.some(a => this.same(a, host.trim().toLowerCase(), lower, upper));
+  }
 
-  /** Flattened view used by DBA_HOST_ACES. */
-  getHostAces(): Array<{ host: string; lowerPort: number | null; upperPort: number | null;
-                         aclName: string; principal: string; privilege: NetworkPrivilege;
-                         grantOrDeny: 'GRANT' | 'DENY'; aceOrder: number;
-                         startDate: Date | null; endDate: Date | null; principalType: string }> {
-    const out: ReturnType<NetworkAclManager['getHostAces']> = [];
-    for (const acl of this.acls) {
-      const aces = this.privs.filter(p => p.aclName === acl.aclName);
-      for (const ace of aces) {
-        out.push({
-          host: acl.host, lowerPort: acl.lowerPort, upperPort: acl.upperPort,
-          aclName: acl.aclName, principal: ace.principal, privilege: ace.privilege,
-          grantOrDeny: ace.grantOrDeny, aceOrder: ace.position,
-          startDate: ace.startDate, endDate: ace.endDate, principalType: ace.principalType,
-        });
-      }
+  removeHostAce(host: string, lowerPort: number | null, upperPort: number | null, principal: string, privileges: readonly string[], granted: boolean): void {
+    const h = host.trim().toLowerCase();
+    const { lower, upper } = this.portsOf(lowerPort, upperPort);
+    const assignment = this.assignments.find(a => this.same(a, h, lower, upper));
+    if (!assignment) throw new NetworkAclError('NOT_REVOKABLE');
+    const acl = this.requireAcl(assignment.aclName);
+    const p = principal.toUpperCase();
+    const wanted = privileges.map(x => this.privilegeOf(x));
+    const before = acl.entries.length;
+    acl.entries = acl.entries.filter(e => !(e.principal === p && e.granted === granted && wanted.includes(e.privilege)));
+    if (acl.entries.length === before) throw new NetworkAclError('NOT_REVOKABLE');
+  }
+
+  removePrincipal(principal: string): void {
+    const p = principal.toUpperCase();
+    for (const acl of this.acls) acl.entries = acl.entries.filter(e => e.principal !== p);
+  }
+
+  getAcls(): readonly NamedAcl[] { return this.acls; }
+
+  getAssignments(): readonly HostAssignment[] { return this.assignments; }
+
+  getAssignedAcls(): readonly NamedAcl[] {
+    const names = new Set(this.assignments.map(a => a.aclName));
+    return this.acls.filter(a => names.has(a.name));
+  }
+
+  getHostAces(): HostAce[] {
+    const out: HostAce[] = [];
+    for (const assignment of this.assignments) {
+      const acl = this.acls.find(a => a.name === assignment.aclName);
+      (acl?.entries ?? []).forEach((entry, index) => out.push({ host: assignment.host, lowerPort: assignment.lowerPort, upperPort: assignment.upperPort, aceOrder: index + 1, entry }));
     }
     return out;
   }
 
-  private aclKey(host: string, lo: number | null, up: number | null): string {
-    return `${host.toLowerCase()}#${lo ?? '*'}#${up ?? '*'}`;
+  isAllowed(user: string, roles: readonly string[], host: string, port: number | null, privilege: NetworkPrivilege): boolean {
+    const principals = new Set([user.toUpperCase(), 'PUBLIC', ...roles.map(r => r.toUpperCase())]);
+    const now = hostNowDate().getTime();
+    const h = host.toLowerCase();
+    const candidates = this.assignments
+      .filter(a => a.host === h || a.host === '*' || (a.host.startsWith('*.') && h.endsWith(a.host.slice(1))))
+      .filter(a => port === null ? a.lowerPort === null : a.lowerPort === null || (port >= a.lowerPort && port <= (a.upperPort ?? a.lowerPort)))
+      .sort((x, y) => Number(y.host === h) - Number(x.host === h) || Number(y.lowerPort !== null) - Number(x.lowerPort !== null));
+    for (const assignment of candidates) {
+      const acl = this.acls.find(a => a.name === assignment.aclName);
+      const live = (acl?.entries ?? []).filter(e => principals.has(e.principal) && e.privilege === privilege
+        && (e.startDate === null || e.startDate.getTime() <= now) && (e.endDate === null || e.endDate.getTime() >= now));
+      if (live.some(e => !e.granted)) return false;
+      if (live.some(e => e.granted)) return true;
+    }
+    return false;
   }
 }

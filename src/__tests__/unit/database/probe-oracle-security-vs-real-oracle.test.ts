@@ -17,6 +17,14 @@
  * #27 (INACTIVE_ACCOUNT_TIME defaults to 365 in 23ai and UNLIMITED in 19c, the version the simulator announces) and #30
  * (SESSION_ROLES of SYS after ALTER SESSION SET CONTAINER). 13 of the 38 cases fall before the change; the 25 that pass either
  * way are 21 identical statements (witnesses that the lab itself is sound) and the 4 known-difference cases.
+ *
+ * VPD, data redaction and network ACLs (46 statements, then 44 for DBMS_NETWORK_ACL_ADMIN alone): 29 of the first 46 fell before the change
+ * (DBMS_REDACT and DBMS_NETWORK_ACL_ADMIN did not exist, DBA_HOST_ACES and DBA_NETWORK_ACL_PRIVILEGES had invented columns, REDACTION_COLUMNS
+ * showed FULL where Oracle shows FULL REDACTION, V$VPD_POLICY was absent). The second battery was first replayed against the finished package
+ * and still failed 17 of 43: privilege names were case-insensitive (Oracle refuses CONNECT with ORA-24245), a SELECT of
+ * DBMS_NETWORK_ACL_ADMIN.CHECK_PRIVILEGE answered ORA-00904 (builtin package functions were not callable from SQL), an unknown principal in
+ * APPEND_HOST_ACE must raise ORA-46215 naming the ACL it was about to generate. The witnesses are the user creation and lab SELECT statements;
+ * the one known difference is a harness artefact (a NULL result line is dropped on the reference side).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters } from '@/network/core/types';
@@ -29,6 +37,8 @@ import usersRolesProfilesProxies from './fixtures/oracle-free-users-roles-profil
 import protectedAccountsAndQuotas from './fixtures/oracle-free-protected-accounts-and-quotas.json';
 import privilegeNames from './fixtures/oracle-free-privilege-names.json';
 import unifiedAuditTrailRows from './fixtures/oracle-free-unified-audit-trail-rows.json';
+import vpdRedactionNetworkAcl from './fixtures/oracle-free-vpd-redaction-network-acl.json';
+import networkAclAdmin from './fixtures/oracle-free-network-acl-admin.json';
 import { differences, runCorpusOnSimulator, type Fixture } from './_oracleDifferential';
 
 interface Replay { name: string; fixture: Fixture; known: Readonly<Record<number, string>> }
@@ -85,6 +95,14 @@ const REPLAYS: readonly Replay[] = [
       22: 'AUDSYS objects of the dictionary are not modelled',
       24: 'DBA_TAB_COLUMNS does not describe the registry views',
     },
+  },
+  {
+    name: 'VPD, data redaction and network ACLs', fixture: vpdRedactionNetworkAcl as unknown as Fixture,
+    known: {},
+  },
+  {
+    name: 'DBMS_NETWORK_ACL_ADMIN', fixture: networkAclAdmin as unknown as Fixture,
+    known: { 19: 'the harness drops the blank line of a NULL result on the reference, the simulator keeps the row' },
   },
   {
     name: 'protected accounts and quotas', fixture: protectedAccountsAndQuotas as unknown as Fixture,

@@ -66,6 +66,8 @@ export interface DefaultInformationOriginate {
 export const DEFAULT_INFORMATION_METRIC = 10;
 
 export interface OSPFExtraConfig {
+  distance?: { all?: number; intraArea?: number; interArea?: number; external?: number };
+  shutdown?: boolean;
   spfThrottle?: { initial: number; hold: number; max: number };
   maxLsa?: number;
   gracefulRestart?: { enabled: boolean; gracePeriod: number };
@@ -704,6 +706,10 @@ export class RouterOSPFIntegration {
     }
 
     this.allouerRouterIdSiManquant();
+    if (this.extraConfig.shutdown) {
+      this.holdProcessDown();
+      return;
+    }
 
     // Step 1: Auto-activate interfaces matching OSPF network statements
     const routerIfaces: Array<{ name: string; ip: string; mask: string }> = [];
@@ -962,7 +968,10 @@ export class RouterOSPFIntegration {
 
         const found = resolveAcrossTransparentDevices(
           remotePort,
-          e => !!RouterOSPFIntegration.getByEquipmentId(e.getId())?.ospfEngine,
+          e => {
+            const peer = RouterOSPFIntegration.getByEquipmentId(e.getId());
+            return !!peer?.ospfEngine && peer.extraConfig.shutdown !== true;
+          },
         );
         for (const { device } of found) {
           if (visited.has(device.getId())) continue;
@@ -1902,7 +1911,7 @@ export class RouterOSPFIntegration {
           nextHop: nextHop ? new IPAddress(nextHop) : null,
           iface,
           type: 'ospf' as any,
-          ad: 110,
+          ad: this.distanceFor(route.routeType),
           metric: route.cost ?? 0,
         };
         if (route.routeType) entry.routeType = route.routeType;
@@ -1913,6 +1922,19 @@ export class RouterOSPFIntegration {
         this.ctx.pushRoute(entry);
       }
     }
+  }
+
+  private distanceFor(routeType: string | undefined): number {
+    const distance = this.extraConfig.distance;
+    const kind = routeType?.startsWith('external') ? 'external' : routeType === 'inter-area' ? 'interArea' : 'intraArea';
+    return distance?.[kind] ?? distance?.all ?? 110;
+  }
+
+  private holdProcessDown(): void {
+    const engine = this.ospfEngine;
+    if (!engine) return;
+    for (const [name] of [...engine.getInterfaces()]) engine.removeInterface(name);
+    this.ctx.setRoutingTable(this.ctx.getRoutingTable().filter(r => r.type !== 'ospf'));
   }
 
   // ── IP Utility Helpers ──
