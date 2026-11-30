@@ -1,6 +1,7 @@
 import { wireImageOf } from '@/network/core/WireImage';
 import type { NflogMeta } from './TcpdumpNflog';
 import type { ChdlcMeta } from './TcpdumpChdlc';
+import type { IpoibMeta } from './TcpdumpIpoib';
 import type { SwitchTag } from './TcpdumpDsa';
 import {
   ETHERTYPE_ARP,
@@ -189,6 +190,7 @@ export interface CaptureFrame {
   bsdFamily?: number;
   nflog?: NflogMeta;
   chdlc?: ChdlcMeta;
+  ipoib?: IpoibMeta;
   switchTag?: SwitchTag;
   invalidHeader?: string;
   linkBytes?: readonly number[];
