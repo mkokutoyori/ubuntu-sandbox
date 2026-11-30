@@ -55,6 +55,7 @@ import { isHncpPort, hncpText } from './TcpdumpHncp';
 import { DCCP_PROTOCOL, dccpPorts, dccpText } from './TcpdumpDccp';
 import { AH_PROTOCOL, ahPrint } from './TcpdumpAh';
 import { IPCOMP_PROTOCOL, ipcompText } from './TcpdumpIpcomp';
+import { MOBILE_PROTOCOL, mobileText } from './TcpdumpMobile';
 import { IGRP_PROTOCOL, igrpText } from './TcpdumpIgrp';
 import { isOtvPort, otvText } from './TcpdumpOtv';
 import { isVqpPort, vqpText } from './TcpdumpVqp';
@@ -521,6 +522,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     return egpText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
+  }
+  if (frame.ipProtocol === MOBILE_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    return mobileText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
   }
   if (frame.ipProtocol === RSVP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
