@@ -45,7 +45,7 @@ import { getSessionRegistry, getManagementService } from '../equipment/RouterSer
 import { RemoteAccessListeners } from './router/management/RemoteAccessListeners';
 import { VtyIncomingPolicy, type VtyAdmissionVerdict, type VtyTransportKind } from './router/vty/VtyIncomingPolicy';
 import { SSH_DEFAULT_PORT, TELNET_DEFAULT_PORT } from './router/management/RouterManagementService';
-import { EthernetFrame, DeviceType, MACAddress, ETHERTYPE_ARP, ARPPacket, IPAddress, SubnetMask, ETHERTYPE_IPV4, IPv4Packet,
+import { EthernetFrame, DeviceType, MACAddress, ETHERTYPE_ARP, ARPPacket, IPAddress, SubnetMask, ETHERTYPE_IPV4, IPv4Packet, ETHERTYPE_IPV6, IPv6Packet, ICMPv6Packet,
   ethernetFrameBytes,
 } from '../core/types';
 import { DHCPPacket } from '../dhcp/DHCPPacket';
@@ -126,6 +126,7 @@ import { ArpStats } from '../arp/ArpStats';
 import { ArpCache, ARP_TIMEOUT_DEFAULT_SEC } from '../arp/ArpCache';
 import type { ISwitchShell } from './shells/ISwitchShell';
 import { SwitchSecurityService } from './switch/SwitchSecurityService';
+import { RaGuardService } from './switch/RaGuardService';
 import { CiscoHttpService } from './router/management/CiscoHttpService';
 import { SnmpService } from './router/management/SnmpService';
 import { PortMirror, type MirrorDirection, type MirrorSession } from './switch/PortMirror';
@@ -337,6 +338,9 @@ export type STPPortState = 'blocking' | 'listening' | 'learning' | 'forwarding' 
 // ─── Switch Class (Abstract Base) ───────────────────────────────────
 
 export abstract class Switch extends Equipment {
+  private readonly raGuard = new RaGuardService();
+  getRaGuard(): RaGuardService { return this.raGuard; }
+
   private _securityService: SwitchSecurityService | null = null;
   getSecurityService(): SwitchSecurityService {
     if (!this._securityService) this._securityService = new SwitchSecurityService();
@@ -2556,6 +2560,17 @@ export abstract class Switch extends Equipment {
 
     const ingressCos = this.classifyIngressCos(cfg, frame, ingressVlan);
     const isQinQ = cfg.mode === 'dot1q-tunnel' || !!taggedFrame.outerDot1q;
+
+    if (frame.etherType === ETHERTYPE_IPV6 && this.raGuard.blocksRouterAdvertisement(portName, ingressVlan)) {
+      const ipv6 = frame.payload as IPv6Packet | undefined;
+      const icmp = ipv6?.type === 'ipv6' ? ipv6.payload as ICMPv6Packet | undefined : undefined;
+      if (icmp?.type === 'icmpv6' && icmp.icmpType === 'router-advertisement') {
+        this.raGuard.noteDropped();
+        Logger.debug(this.id, 'switch:ra-guard-drop',
+          `${this.name}: RA guard dropped a router advertisement received on ${portName} VLAN ${ingressVlan}`);
+        return;
+      }
+    }
 
     // ─── Step 1.5: Dynamic ARP Inspection (untrusted / DAI-enabled VLANs)
     if (frame.etherType === ETHERTYPE_ARP && this.arpInspectionPipeline) {
