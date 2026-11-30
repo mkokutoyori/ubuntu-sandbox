@@ -97,7 +97,7 @@ describe('tcpdump -T', () => {
   });
 
   it('still refuses a type without a printer and an unknown type', () => {
-    expect(parseInvocation(['-T', 'aodv']).kind).toBe('error');
+    expect(parseInvocation(['-T', 'vat']).kind).toBe('error');
     expect(parseInvocation(['-T', 'zorglub']).kind).toBe('error');
   });
 });

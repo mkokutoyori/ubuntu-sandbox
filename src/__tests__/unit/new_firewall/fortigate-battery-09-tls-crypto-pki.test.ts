@@ -48,6 +48,19 @@ async function nginxAvecTls(srv: LinuxServer, client?: LinuxPC, directives = '')
   await client.executeCommand(`sudo tee /etc/ssl/lab/srv.crt > /dev/null <<'EOF'\n${pem}\nEOF`);
 }
 
+async function nginxAvecAutorite(srv: LinuxServer, client: LinuxPC, leaf: { cn: string; san: string }, directives = ''): Promise<void> {
+  await srv.executeCommand('mkdir -p /etc/ssl/lab');
+  await srv.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/ca.key -out /etc/ssl/lab/ca.pem -days 3650 -subj "/CN=Corporate Root CA" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"');
+  await srv.executeCommand(`openssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/srv.key -out /etc/ssl/lab/srv.csr -subj "/CN=${leaf.cn}"`);
+  await srv.executeCommand(`printf 'subjectAltName=${leaf.san}\\nbasicConstraints=CA:FALSE\\n' > /etc/ssl/lab/leaf.ext`);
+  await srv.executeCommand('openssl x509 -req -in /etc/ssl/lab/srv.csr -CA /etc/ssl/lab/ca.pem -CAkey /etc/ssl/lab/ca.key -CAcreateserial -out /etc/ssl/lab/srv.crt -days 365 -extfile /etc/ssl/lab/leaf.ext');
+  await srv.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  server_name ${leaf.cn};\\n  ssl_certificate /etc/ssl/lab/srv.crt;\\n  ssl_certificate_key /etc/ssl/lab/srv.key;\\n  ${directives}\\n  location / { return 200 "tls-ok"; }\\n}\\n' > /etc/nginx/conf.d/tls.conf`);
+  await srv.executeCommand('systemctl restart nginx');
+  const pem = (await srv.executeCommand('cat /etc/ssl/lab/ca.pem')).trim();
+  await client.executeCommand('sudo mkdir -p /etc/ssl/certs');
+  await client.executeCommand(`sudo tee /etc/ssl/certs/corporate_ca.pem > /dev/null <<'EOF'\n${pem}\nEOF`);
+}
+
 async function creerLaboTls(): Promise<LaboTls> {
   const winPc = new WindowsPC('windows-pc', 'WIN-CLIENT');
   const linuxPc = new LinuxPC('linux-pc', 'LINUX-CLIENT', 100, 0);
@@ -116,7 +129,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { linuxPc, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc, 'ssl_protocols TLSv1.3;');
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -tls1_3 -CAfile /etc/ssl/lab/srv.crt </dev/null 2>&1');
-      expect(res).toMatch(/Protocol\s*:\s*TLSv1\.3/);
+      expect(res).toMatch(/New, TLSv1\.3/);
       expect(res).toMatch(/Verify return code: 0 \(ok\)|Verification: OK/i);
     });
 
@@ -245,7 +258,7 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
   describe('Certificats X.509, PKI, Révocation OCSP & CRL en Transit', () => {
     it('417. Validation complète de la chaîne de certification X.509 (Leaf -> Intermediate -> Root CA)', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await nginxAvecTls(srvNginx, linuxPc);
+      await nginxAvecAutorite(srvNginx, linuxPc, { cn: 'srv.corp.local', san: 'DNS:srv.corp.local,IP:10.10.10.10' });
       const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -CAfile /etc/ssl/certs/corporate_ca.pem </dev/null 2>&1');
       expect(res).toMatch(/Verify return code: 0 \(ok\)/);
     });
@@ -259,9 +272,9 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('419. Échec de validation du Common Name / Subject Alternative Name (SAN Mismatch)', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await nginxAvecTls(srvNginx, linuxPc);
+      await nginxAvecAutorite(srvNginx, linuxPc, { cn: 'autre.corp.local', san: 'DNS:autre.corp.local' });
       const res = await linuxPc.executeCommand('curl --cacert /etc/ssl/certs/corporate_ca.pem https://10.10.10.10/ 2>&1');
-      expect(res).toMatch(/certificate.*does not match target host name|SSL certificate problem/i);
+      expect(res).toMatch(/certificate.*does not match target host name|SSL certificate problem|no alternative certificate subject name matches/i);
     });
 
     it('420. OCSP Stapling (TLS Certificate Status Request) : Statut de validité agrafé au Server Hello', async () => {
@@ -287,8 +300,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
 
     it('423. Certificat Wildcard (*.corp.local) validé avec succès sur les sous-domaines applicatifs', async () => {
       const { linuxPc, srvNginx } = await creerLaboTls();
-      await nginxAvecTls(srvNginx, linuxPc);
-      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -servername api.corp.local -CAfile /etc/ssl/certs/corporate_ca.pem </dev/null 2>&1');
+      await nginxAvecAutorite(srvNginx, linuxPc, { cn: '*.corp.local', san: 'DNS:*.corp.local' });
+      const res = await linuxPc.executeCommand('openssl s_client -connect 10.10.10.10:443 -servername api.corp.local -verify_hostname api.corp.local -CAfile /etc/ssl/certs/corporate_ca.pem </dev/null 2>&1');
       expect(res).toMatch(/Verify return code: 0 \(ok\)/);
     });
 

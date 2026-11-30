@@ -7,6 +7,7 @@ export interface CaptureNames {
   serviceName(port: number, protocol: 'tcp' | 'udp'): string | null;
   protocolNumber(name: string): number | null;
   protocolName(number: number): string | null;
+  rpcName?(number: number): string | null;
   networkNumber(name: string): string | null;
   etherName(mac: string): string | null;
   hostAddress(name: string): Promise<string | null>;
@@ -90,6 +91,10 @@ export class CaptureNamer implements AddressNames {
 
   protocol(number: number): string | null {
     return this.names.protocolName(number);
+  }
+
+  rpc(number: number): string | null {
+    return this.names.rpcName?.(number) ?? null;
   }
 
   ether(mac: string): string {

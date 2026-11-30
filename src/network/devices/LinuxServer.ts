@@ -15,7 +15,7 @@ import { LINUX_SERVER_PROFILE } from './linux/LinuxProfile';
 import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
 import { createSQLPlusSession, getOracleDatabase, parseSqlPlusInvocation, runSqlPlusScript, serveOracleNetConnection } from '@/terminal/commands/database';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
-import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp } from '@/terminal/commands/OracleCommands';
+import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
@@ -177,6 +177,11 @@ export class LinuxServer extends LinuxMachine {
       const lines: string[] = [];
       handler(this as unknown as HostCapableDevice, args, (text) => lines.push(text));
       return lines.join('\n');
+    };
+    this.executor._oracleSqlldr = (args: string[]) => {
+      const lines: string[] = [];
+      const exitCode = handleSqlldr(this as unknown as HostCapableDevice, args, (text) => lines.push(text));
+      return { output: lines.join('\n'), exitCode };
     };
     // `rman target / <<EOF … EOF` and `echo "BACKUP …;" | rman target /`
     // drive the real reactive RMAN engine, not a banner-only stub.

@@ -1,0 +1,123 @@
+[
+ {
+  "capture": "rsvp_cap",
+  "hex": "02060a0efff202060a0efff18100c039080045c0003cad9b0000012e852d0a0039050a00390711147d4d01000028000c16014a44672be86eb75b000c830100000000000000000008860100000003",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 1, id 44443, offset 0, flags [none], proto RSVP (46), length 60)\n    10.0.57.5 > 10.0.57.7: \n\tRSVPv1 Hello Message (20), Flags: [Refresh reduction capable], length: 40, ttl: 1, checksum: 0x7d4d\n\t  Hello Object (22) Flags: [reject if unknown], Class-Type: Hello Request (1), length: 12\n\t    Source Instance: 0x4a44672b, Destination Instance: 0xe86eb75b\n\t  Restart Capability Object (131) Flags: [ignore silently if unknown], Class-Type: IPv4 (1), length: 12\n\t    Restart  Time: 0ms, Recovery Time: 0ms\n\t  Capability Object (134) Flags: [ignore silently if unknown], Class-Type: 1 (1), length: 8\n\t    Flags: [RecoveryPath Desired, RecoveryPath Srefresh Capable]"
+  }
+ },
+ {
+  "capture": "rsvp-rsvp_obj_print-oobr",
+  "hex": "967ecdc100100f000010008888cab5cacacacacacacadab30a0aff1f0a640008b2a102000400e20000004000e600ff",
+  "texts": {
+   "verbose": "TIPC v5.0 226.0.0 > 64.14.1536, headerlength 56 bytes, MessageSize 51914 bytes, Link Changeover Protocol internal, messageType Unknown (0xcacacaca) [|tipc]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "rsvp-rsvp_obj_print-oobr",
+  "hex": "200000fe007ec0c145359b9d08ff7f000028af0fe000304a3280fad05b4714d12000150004008000000000000000dd",
+  "texts": {
+   "verbose": "[Invalid header: len==0]"
+  },
+  "wireLength": 0
+ },
+ {
+  "capture": "rsvp-rsvp_obj_print-oobr",
+  "hex": "20000001007ec0c1c0a69b9d080045000028af0fe0000e2e3280fadb5b471464eeff1414000e006c400000047d010f",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 14, id 44815, offset 0, flags [+, DF, rsvd], proto RSVP (46), length 40, bad cksum 3280 (->c411)!)\n    250.219.91.71 > 20.100.238.255: \n\tRSVPv1 Hello Message (20), Flags: [none], length: 16384, ttl: 0, checksum: 0x000e\n\t  Class Type (old) Object (125) Flags: [reject if unknown], Class-Type: 1 (1), length: 4\n\t  ERROR: object is too short"
+  },
+  "wireLength": 54
+ },
+ {
+  "capture": "rsvp_fast_reroute-oobr",
+  "hex": "7faf6400966fc0cfc0a09b9d08004500a42846000000e02e370000cbf380001a00001b0100f4e3b2a1020004cd000004cd0000",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 224, id 17920, offset 0, flags [none], proto RSVP (46), length 42024, bad cksum 3700 (->fc41)!)\n    0.203.243.128 > 0.26.0.0: \n\tRSVPv1 Path Message (1), Flags: [Refresh reduction capable], length: 41218, ttl: 227, checksum: 0x00f4\n\t  Fast Re-Route Object (205) Flags: [ignore and forward if unknown], Class-Type: Unknown (0), length: 4\n\t  Fast Re-Route Object (205) Flags: [ignore and forward if unknown], Class-Type: Unknown (0), length: 4 [|rsvp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "rsvp_uni-oobr-1",
+  "hex": "00e9fb800e0295cfc0a09b9d08004502d42800000000f82e3743362300003a1000001b1409020f7ffff7000ce50100027f0401010200",
+  "texts": {
+   "verbose": "IP (tos 0x2,ECT(0), ttl 248, id 0, offset 0, flags [none], proto RSVP (46), length 54312, bad cksum 3743 (->7e72)!)\n    54.35.0.0 > 58.16.0.0: \n\tRSVPv1 Hello Message (20), Flags: [Refresh reduction capable], length: 65527, ttl: 15, checksum: 0x0902\n\t  Generalized UNI Object (229) Flags: [ignore and forward if unknown], Class-Type: 1 (1), length: 12\n\t    Subobject Type: Unknown (127), AF: HDLC (4), length: 2 (invalid)"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "rsvp_uni-oobr-2",
+  "hex": "00e9fb800e0295cfc0a09b9d08004502d42800000000f82e374336234e213a1000001b1409020f7ffff7000ce5010002000401ea0100",
+  "texts": {
+   "verbose": "IP (tos 0x2,ECT(0), ttl 248, id 0, offset 0, flags [none], proto RSVP (46), length 54312, bad cksum 3743 (->3051)!)\n    54.35.78.33 > 58.16.0.0: \n\tRSVPv1 Hello Message (20), Flags: [Refresh reduction capable], length: 65527, ttl: 15, checksum: 0x0902\n\t  Generalized UNI Object (229) Flags: [ignore and forward if unknown], Class-Type: 1 (1), length: 12\n\t    Subobject Type: Unknown (0), AF: HDLC (4), length: 2 (invalid)"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "rsvp_uni-oobr-3",
+  "hex": "ff0be2197f0100affa0000fa08004500f127640fe00030118ef10102030340700060071411d741c1001234000000ff4e27f5100a1d00",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 48, id 25615, offset 0, flags [+, DF, rsvd], proto UDP (17), length 61735, bad cksum 8ef1 (->10e1)!)\n    1.2.3.3.1812 > 64.112.0.96.4567:  wb-29! (invalid)"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "rsvp_uni-oobr-3",
+  "hex": "00e9fb800e0295cfc0a09b9d08004502d42800000000f82e3701362300002f1000001b1409020f7ffff7000ce5010001000401000000",
+  "texts": {
+   "verbose": "IP (tos 0x2,ECT(0), ttl 248, id 0, offset 0, flags [none], proto RSVP (46), length 54312, bad cksum 3701 (->8972)!)\n    54.35.0.0 > 47.16.0.0: \n\tRSVPv1 Hello Message (20), Flags: [Refresh reduction capable], length: 65527, ttl: 15, checksum: 0x0902\n\t  Generalized UNI Object (229) Flags: [ignore and forward if unknown], Class-Type: 1 (1), length: 12\n\t    Subobject Type: Unknown (0), AF: HDLC (4), length: 1 (invalid)"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "rsvp_uni-oobr-3",
+  "hex": "00e9fb800e0295cfc0a09b9d08004502d42800000000f82e3701362300003a1000001b1409020f7ffff7000ce5010001e104000000e7",
+  "texts": {
+   "verbose": "IP (tos 0x2,ECT(0), ttl 248, id 0, offset 0, flags [none], proto RSVP (46), length 54312, bad cksum 3701 (->7e72)!)\n    54.35.0.0 > 58.16.0.0: \n\tRSVPv1 Hello Message (20), Flags: [Refresh reduction capable], length: 65527, ttl: 15, checksum: 0x0902\n\t  Generalized UNI Object (229) Flags: [ignore and forward if unknown], Class-Type: 1 (1), length: 12\n\t    Subobject Type: Unknown (225), AF: HDLC (4), length: 1 (invalid)"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "rsvp-inf-loop-2-v",
+  "hex": "003096e6fc3900309605283808004600010c00000000fe2e127e0a1f00010a2100019404000010010ca3fe0000f4001001070a210001000000040a1f0001000c03010a0102019800670000080501000075300024140101080a010202200001080a020302460001080a024103200001080a21000120000008e501000008000018cf070707040f7461677377373230362d33315f743400000c0b070a1f45010000000100240c0200000007010000467f000005449c4000447a0000449c4000000080000054000000540d020000001301000008040000010000000106000001499896800800d201000000000a000001000005dc02000808850000010002ee008600aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 254, id 0, offset 0, flags [none], proto RSVP (46), length 268, options (RA))\n    10.31.0.1 > 10.33.0.1: \n\tRSVPv1 Path Message (1), Flags: [none], length: 244, ttl: 254, checksum: 0x0ca3\n\t  Session Object (1) Flags: [reject if unknown], Class-Type: Tunnel IPv4 (7), length: 16\n\t    IPv4 Tunnel EndPoint: 10.33.0.1, Tunnel ID: 0x0004, Extended Tunnel ID: 10.31.0.1\n\t  RSVP Hop Object (3) Flags: [reject if unknown], Class-Type: IPv4 (1), length: 12\n\t    Previous/Next Interface: 10.1.2.1, Logical Interface Handle: 0x98006700\n\t  Time Values Object (5) Flags: [reject if unknown], Class-Type: 1 (1), length: 8\n\t    Refresh Period: 30000ms\n\t  ERO Object (20) Flags: [reject if unknown], Class-Type: IPv4 (1), length: 36\n\t    Subobject Type: IPv4 prefix, length 8, Strict, 10.1.2.2/32, Flags: [none]\n\t    Subobject Type: IPv4 prefix, length 8 ERROR: Prefix length 70 != 32 (invalid)"
+  }
+ },
+ {
+  "capture": "rsvp_infloop-v",
+  "hex": "000000000000ce2a0000000008004500002800004000802e1b03d0d04d2bc0a80101101498ce40000014000814010300000000000000",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 128, id 0, offset 0, flags [DF], proto RSVP (46), length 40)\n    208.208.77.43 > 192.168.1.1: \n\tRSVPv1 Hello Message (20), Flags: [none], length: 20, ttl: 64, checksum: 0x98ce\n\t  ERO Object (20) Flags: [reject if unknown], Class-Type: IPv4 (1), length: 8\n\t    Subobject Type: Label, length 0\n\t    ERROR: zero length ERO subtype\n\t  ERROR: object header too short 0 < 4"
+  }
+ },
+ {
+  "capture": "rsvp_infloop-v",
+  "hex": "000000000000ce2a0000000008004500002800004000402e0a57c76aa73dc0a80101101498ce40000014000814010300000000000000",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto RSVP (46), length 40)\n    199.106.167.61 > 192.168.1.1: \n\tRSVPv1 Hello Message (20), Flags: [none], length: 20, ttl: 64, checksum: 0x98ce\n\t  ERO Object (20) Flags: [reject if unknown], Class-Type: IPv4 (1), length: 8\n\t    Subobject Type: Label, length 0\n\t    ERROR: zero length ERO subtype\n\t  ERROR: object header too short 0 < 4"
+  }
+ },
+ {
+  "capture": "rsvp_infloop-v",
+  "hex": "000000000000ce2a0000000008004500002800004000402eafe5b3091610c0a80101101458ce80000014000814010300000000000000",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto RSVP (46), length 40)\n    179.9.22.16 > 192.168.1.1: \n\tRSVPv1 Hello Message (20), Flags: [none], length: 20, ttl: 128, checksum: 0x58ce\n\t  ERO Object (20) Flags: [reject if unknown], Class-Type: IPv4 (1), length: 8\n\t    Subobject Type: Label, length 0\n\t    ERROR: zero length ERO subtype\n\t  ERROR: object header too short 0 < 4"
+  }
+ },
+ {
+  "capture": "rsvp_infloop-v",
+  "hex": "000000000000ce2a0000000008004500002800004000402e7c72636b9921c0a80101101458ce80000014000814010300000000000000",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto RSVP (46), length 40)\n    99.107.153.33 > 192.168.1.1: \n\tRSVPv1 Hello Message (20), Flags: [none], length: 20, ttl: 128, checksum: 0x58ce\n\t  ERO Object (20) Flags: [reject if unknown], Class-Type: IPv4 (1), length: 8\n\t    Subobject Type: Label, length 0\n\t    ERROR: zero length ERO subtype\n\t  ERROR: object header too short 0 < 4"
+  }
+ },
+ {
+  "capture": "rsvp_infloop-v",
+  "hex": "000000000000ce2a0000000008004500002800004000402ea55cbc2e1774c0a80101101458ce80000014000814010300000000000000",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto RSVP (46), length 40)\n    188.46.23.116 > 192.168.1.1: \n\tRSVPv1 Hello Message (20), Flags: [none], length: 20, ttl: 128, checksum: 0x58ce\n\t  ERO Object (20) Flags: [reject if unknown], Class-Type: IPv4 (1), length: 8\n\t    Subobject Type: Label, length 0\n\t    ERROR: zero length ERO subtype\n\t  ERROR: object header too short 0 < 4"
+  }
+ }
+]

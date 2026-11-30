@@ -45,8 +45,7 @@ export interface OspfInterfaceSettings {
   demandCircuit?: boolean; networkType?: string;
   mtuIgnore?: boolean; retransmitInterval?: number; transmitDelay?: number;
   silent?: boolean;
-  bfd?: boolean; bfdEchoDisabled?: boolean; bfdInterval?: number;
-  bfdMinRx?: number; bfdMultiplier?: number; bfdTemplate?: string;
+  bfd?: boolean; bfdEchoDisabled?: boolean; bfdTemplate?: string;
   floodReduction?: boolean; databaseFilterAllOut?: boolean;
   area?: string; processId?: number;
 }

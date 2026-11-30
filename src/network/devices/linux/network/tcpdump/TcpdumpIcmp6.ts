@@ -22,7 +22,7 @@ const DST_UNREACH_NAMES: Readonly<Record<number, string>> = {
   0: 'unreachable route', 1: ' unreachable prohibited', 2: 'beyond scope', 3: 'unreachable address', 4: 'unreachable port',
 };
 
-const LENGTH_AFTER_TYPE = new Set([133, 134, 136, 135, 137, 145, 147]);
+export const LENGTH_AFTER_TYPE = new Set([133, 134, 136, 135, 137, 145, 147]);
 const ROUTER_PREFERENCE = ['medium', 'high', 'rsv', 'low'];
 const ICMP6_HEADER_BYTES = 8;
 const NEIGHBOR_SOLICIT_BYTES = 24;
@@ -36,6 +36,7 @@ export interface Icmp6Context {
   readonly sourceIp: string;
   readonly destinationIp: string;
   readonly fragmented: boolean;
+  readonly declaredLength?: number;
   readonly host: (address: string) => string;
   readonly port: (port: number, protocol: 'tcp' | 'udp') => string;
 }
@@ -125,9 +126,9 @@ export function icmp6Checksum(message: readonly number[], sourceIp: string, dest
 
 export function icmp6Text(message: readonly number[], context: Icmp6Context): string {
   if (message.length === 0) return 'ICMP6, length 0 (invalid)';
-  const length = message.length;
+  const length = context.declaredLength ?? message.length;
   let text = '';
-  if (context.verbose > 0 && !context.fragmented) {
+  if (context.verbose > 0 && !context.fragmented && message.length >= length) {
     const { stored, sum } = icmp6Checksum(message, context.sourceIp, context.destinationIp);
     text += sum === stored
       ? '[icmp6 sum ok] '

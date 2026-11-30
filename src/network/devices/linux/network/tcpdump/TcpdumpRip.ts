@@ -1,4 +1,5 @@
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
+import { maskToPrefixLength } from './TcpdumpTokens';
 
 const ROUTE_LENGTH = 20;
 const HEADER_LENGTH = 4;
@@ -25,14 +26,6 @@ function u32(bytes: readonly number[], at: number): number {
 
 function address(bytes: readonly number[], at: number): string {
   return `${bytes[at]}.${bytes[at + 1]}.${bytes[at + 2]}.${bytes[at + 3]}`;
-}
-
-function maskToPrefixLength(mask: number): number {
-  for (let prefix = 32; prefix >= 0; prefix--) {
-    const candidate = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
-    if (candidate === mask) return prefix;
-  }
-  return -1;
 }
 
 function unknownData(bytes: readonly number[], ident: string): string {

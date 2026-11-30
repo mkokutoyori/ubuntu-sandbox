@@ -94,7 +94,7 @@ import type { RadiusPacket } from '@/network/radius/types';
 import { icmpWireBytes, icmpv6WireBytes, tcpWireBytes, transportChecksum, udpWireBytes, u16, u32, WIRE_PROTOCOLS } from './CaptureWire';
 
 export type CaptureDirection = 'in' | 'out';
-export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'other';
+export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'other';
 export type CaptureL4 = 'icmp' | 'icmp6' | 'tcp' | 'udp' | 'other' | 'none';
 
 export interface CaptureTcpFlags {
@@ -143,6 +143,7 @@ export interface CaptureFrame {
   ipFlags?: number;
   ipFragmentOffset?: number;
   fragment6?: Fragment6Info;
+  quotedUdpCut?: boolean;
   icmpPointer?: number;
   srcPort?: number;
   dstPort?: number;
@@ -790,7 +791,16 @@ function reconcileTransportChecksums(base: CaptureFrame, networkHeaderBytes: num
   if (base.l3 === 'ipv4' && (base.ipFragmentOffset ?? 0) > 0) return;
   const start = base.rawLinkOffset + networkHeaderBytes;
   const length = (base.ipTotalLength ?? 0) - networkHeaderBytes;
-  if (length <= 0 || base.raw.length < start + length) return;
+  if (length <= 0) return;
+  if (base.raw.length < start + length) {
+    base.tcpChecksum = undefined;
+    base.tcpChecksumComputed = undefined;
+    base.tcpChecksumOk = undefined;
+    base.udpChecksum = undefined;
+    base.udpChecksumComputed = undefined;
+    base.udpChecksumOk = undefined;
+    return;
+  }
   const segment = base.raw.slice(start, start + length);
   const field = base.l4 === 'tcp' ? 16 : 6;
   const stored = (segment[field] << 8) | segment[field + 1];
@@ -852,6 +862,7 @@ function decodeIcmpOrig(orig: IPv4Packet, outer: CaptureFrame): IcmpOrigInfo {
     info.srcPort = udp.sourcePort;
     info.dstPort = udp.destinationPort;
     info.payloadLength = Math.max(0, (udp.length ?? 8) - 8);
+    if (udp.length === 0) info.quoted.quotedUdpCut = true;
   } else if (orig.protocol === IP_PROTO_TCP) {
     const seg = normalizeTcpSegment(orig.payload);
     info.l4 = 'tcp';
@@ -1074,6 +1085,23 @@ export function decodeCapturedBytes(
   if (base.l3 === 'ipv4') reconcileTransportChecksums(base, base.ipHeaderLen ?? 20);
   else if (base.l3 === 'ipv6' && base.fragment6 === undefined) reconcileTransportChecksums(base, 40);
   return base;
+}
+
+const TRANSPARENT_ETHERNET_BRIDGING = 0x6558;
+const ENCAPSULATED_ETHERTYPES = new Set([0x0800, 0x86dd, 0x8847]);
+
+export interface EncapsulatedFrame {
+  readonly frame: CaptureFrame | null;
+  readonly withLink: boolean;
+}
+
+export function decodeEncapsulated(protocol: number, bytes: readonly number[], length: number): EncapsulatedFrame | null {
+  if (protocol === TRANSPARENT_ETHERNET_BRIDGING) {
+    return { frame: decodeCapturedBytes(Uint8Array.from(bytes), length, 'eth0', 'in', new Date(0)), withLink: true };
+  }
+  if (!ENCAPSULATED_ETHERTYPES.has(protocol)) return null;
+  const framed = Uint8Array.from([...new Array<number>(12).fill(0), protocol >> 8, protocol & 0xff, ...bytes]);
+  return { frame: decodeCapturedBytes(framed, 14 + length, 'eth0', 'in', new Date(0)), withLink: false };
 }
 
 export function makeTcpFrame(

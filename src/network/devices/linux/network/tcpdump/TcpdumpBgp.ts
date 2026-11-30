@@ -1,3 +1,4 @@
+import { ADDRESS_FAMILY_NAMES } from './TcpdumpAf';
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, ipv6Text } from './TcpdumpTokens';
 
@@ -82,10 +83,6 @@ const MINOR_NAMES: Readonly<Record<number, Readonly<Record<number, string>>>> = 
 };
 const COMMA_SUBCODE_MAJORS = new Set([1, 2, 3, 6]);
 const SUBCODE_MAJORS = new Set([1, 2, 3, 5, 6, 7]);
-const ADDRESS_FAMILY_NAMES: Readonly<Record<number, string>> = {
-  0: 'Reserved', 1: 'IPv4', 2: 'IPv6', 3: 'NSAP', 4: 'HDLC', 5: 'BBN 1822', 6: '802', 7: 'E.163', 8: 'E.164', 9: 'F.69', 10: 'X.121',
-  11: 'Novell IPX', 12: 'Appletalk', 13: 'Decnet IV', 14: 'Banyan Vines', 15: 'E.164 with NSAP subaddress', 25: 'VPLS', 196: 'Layer-2 VPN',
-};
 const SUBSEQUENT_NAMES: Readonly<Record<number, string>> = {
   0: 'Reserved', 1: 'Unicast', 2: 'Multicast', 3: 'Unicast+Multicast', 4: 'labeled Unicast', 64: 'Tunnel', 65: 'VPLS', 66: 'MDT', 70: 'EVPN',
   128: 'labeled VPN Unicast', 129: 'labeled VPN Multicast', 130: 'labeled VPN Unicast+Multicast', 132: 'Route Target Routing Information',

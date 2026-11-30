@@ -176,7 +176,7 @@ const PACKET_TYPES = new Set([
   'zmtp1', 'vxlan', 'pgm', 'pgm_zmtp1', 'lmp', 'resp', 'ptp', 'someip', 'domain',
 ]);
 
-const FORCED_UDP_TYPES = new Set(['vxlan', 'snmp', 'tftp', 'radius', 'domain', 'cnfp']);
+const IMPLEMENTED_PACKET_TYPES = new Set(['vxlan', 'snmp', 'tftp', 'radius', 'domain', 'cnfp', 'ptp', 'pgm', 'someip', 'rpc', 'carp', 'aodv', 'lmp', 'wb', 'zmtp1', 'pgm_zmtp1', 'resp']);
 
 const TIME_STAMP_TYPES = new Set([
   'host', 'host_lowprec', 'host_hiprec', 'adapter', 'adapter_unsynced', 'host_hiprec_unsynced',
@@ -308,7 +308,7 @@ function applyArgument(state: ParseState, ch: string, value: string): Invocation
       if (!PACKET_TYPES.has(value.toLowerCase())) {
         return { kind: 'error', message: `tcpdump: unknown packet type \`${value}'` };
       }
-      if (FORCED_UDP_TYPES.has(value.toLowerCase())) {
+      if (IMPLEMENTED_PACKET_TYPES.has(value.toLowerCase())) {
         opt.packetType = value.toLowerCase();
         return null;
       }
