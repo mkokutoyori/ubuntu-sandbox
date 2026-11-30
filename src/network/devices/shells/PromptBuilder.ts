@@ -137,6 +137,7 @@ export const CISCO_SWITCH_PROMPTS: PromptMap = {
   ...CISCO_IOS_PROMPTS,
   'config-mst':        '{host}(config-mst)#',
   'config-ext-macl':   '{host}(config-ext-macl)#',
+  'config-ra-guard':   '{host}(config-ra-guard)#',
   'config-mka-policy': '{host}(config-mka-policy)#',
   'config-keychain-macsec': '{host}(config-keychain-macsec)#',
   'config-keychain-macsec-key': '{host}(config-keychain-macsec-key)#',

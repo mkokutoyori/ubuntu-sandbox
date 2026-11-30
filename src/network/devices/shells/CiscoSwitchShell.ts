@@ -114,6 +114,7 @@ import { IOS_ACL_NUMBERING } from '../router/ACLEngine';
 import { aclHeadSpecs, type AclHeadHost, type AclKind } from './cisco/aclHeadSpecs';
 import { macAclSpecs, type MacAclHost } from './cisco/macAclSpecs';
 import { errdisableFamily } from '@/cli/commands/errdisable/errdisableFamily';
+import { raGuardFamily, RA_GUARD_MODE, type RaGuardHost, type RaGuardVlanAction } from '@/cli/commands/raguard/raGuardFamily';
 import { macsecFamily, MKA_POLICY_MODE, MACSEC_KEY_CHAIN_MODE, MACSEC_KEY_MODE, type MacsecHost } from '@/cli/commands/macsec/macsecFamily';
 import { isHexBytes } from '../../macsec/MacsecConfig';
 import { arpAclSpecs, type ArpAclHost } from './cisco/arpAclSpecs';
@@ -197,7 +198,7 @@ export type CLIMode =
   | 'user' | 'privileged' | 'config' | 'config-if' | 'config-vlan'
   | 'config-mst' | 'config-line' | 'config-acl' | 'config-dhcp'
   | 'config-std-nacl' | 'config-ext-nacl' | 'config-ext-macl'
-  | 'config-mka-policy' | 'config-keychain-macsec' | 'config-keychain-macsec-key'
+  | 'config-ra-guard' | 'config-mka-policy' | 'config-keychain-macsec' | 'config-keychain-macsec-key'
   | 'config-access-map' | 'config-archive' | 'config-archive-log'
   | 'config-time-range'
   | 'config-ssh-pubkey' | 'config-ssh-pubkey-user' | 'config-ssh-pubkey-server' | 'config-ssh-pubkey-data'
@@ -767,6 +768,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private configStdNaclTrie = new CommandTrie();
   private configExtMaclTrie = new CommandTrie();
   private configMacsecModeTrie = new CommandTrie();
+  private configRaGuardTrie = new CommandTrie();
+  private selectedRaGuardPolicy: string | null = null;
   private selectedMkaPolicy: string | null = null;
   private selectedMacsecChain: string | null = null;
   private selectedMacsecKey: string | null = null;
@@ -1024,6 +1027,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'config-acl':  return this.configAclTrie;
       case 'config-std-nacl': return this.configStdNaclTrie;
       case 'config-ext-macl': return this.configExtMaclTrie;
+      case 'config-ra-guard': return this.configRaGuardTrie;
       case 'config-mka-policy':
       case 'config-keychain-macsec':
       case 'config-keychain-macsec-key': return this.configMacsecModeTrie;
@@ -1050,6 +1054,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (f === 'selectedTacacsServer') this.selectedTacacsServer = null;
       if (f === 'selectedAaaGroup') this.selectedAaaGroup = null;
       if (f === 'selectedMkaPolicy') this.selectedMkaPolicy = null;
+      if (f === 'selectedRaGuardPolicy') this.selectedRaGuardPolicy = null;
       if (f === 'selectedMacsecChain') this.selectedMacsecChain = null;
       if (f === 'selectedMacsecKey') this.selectedMacsecKey = null;
     }
@@ -2296,6 +2301,39 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     };
   }
 
+  private raGuardHost(): RaGuardHost {
+    const service = () => this.d().getRaGuard();
+    const interfaces = (): string[] => this.selectedInterfaceRange.length > 0
+      ? this.selectedInterfaceRange : this.selectedInterface === null ? [] : [this.selectedInterface];
+    const policy = () => (this.selectedRaGuardPolicy === null ? undefined : service().getPolicy(this.selectedRaGuardPolicy));
+    return {
+      enterPolicy: (name) => { service().ensurePolicy(name); this.selectedRaGuardPolicy = name; this.mode = RA_GUARD_MODE as CLIMode; return ''; },
+      removePolicy: (name) => { service().removePolicy(name); return ''; },
+      setDeviceRole: (role) => { const p = policy(); if (p) p.deviceRole = role; return ''; },
+      setTrustedPort: (trusted) => { const p = policy(); if (p) p.trustedPort = trusted; return ''; },
+      attach: (name, action, vlanText) => {
+        if (name !== null && service().getPolicy(name) === undefined) return CISCO_ERRORS.INVALID_INPUT;
+        const parsed = vlanText === null ? new Set<number>() : this.parseVlanList(vlanText);
+        const vlans = parsed === null ? null : [...parsed];
+        if (vlans === null) return CISCO_ERRORS.INVALID_INPUT;
+        for (const port of interfaces()) {
+          if (action === null || action === 'all') service().attach(port, name, { kind: 'all' });
+          else if (action === 'none') service().attach(port, name, { kind: 'none' });
+          else if (action === 'except') service().attach(port, name, { kind: 'except', vlans: new Set(vlans) });
+          else service().attach(port, name, service().mergeScope(port, action, vlans));
+        }
+        return '';
+      },
+      detach: () => { for (const port of interfaces()) service().detach(port); return ''; },
+      showPolicy: (name) => {
+        const names = name === undefined ? service().policyNames() : [name];
+        const known = names.filter(n => service().getPolicy(n) !== undefined);
+        if (known.length === 0) return '';
+        return known.map(n => service().renderPolicy(n, port => this.abbreviateInterface(port))).join('\n');
+      },
+    };
+  }
+
   private macsecHost(): MacsecHost {
     const store = () => this.d().getMacsecConfig();
     const interfaces = (): string[] => this.selectedInterfaceRange.length > 0
@@ -2515,6 +2553,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         () => extendedAclHost(this.namedAclEditContext())),
       ...macAclSpecs(() => this.macAclHost()),
       ...macsecFamily(() => this.macsecHost()),
+      ...raGuardFamily(() => this.raGuardHost()),
       ...errdisableFamily(() => ({
         setDetection: (keyword, enabled) => this.setErrdisableDetection(keyword, enabled),
         setLinkFlapRecovery: (enabled) => {
