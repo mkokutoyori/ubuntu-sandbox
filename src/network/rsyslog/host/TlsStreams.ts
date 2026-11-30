@@ -8,7 +8,7 @@ import { runTlsHandshakeOverSocket } from '@/network/http/https/TlsRecordWire';
 import type { TlsRecord } from '@/network/tls/recordLayer';
 import { CertificateVerifier, type VerificationReason } from '@/network/pki/CertificateVerifier';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
-import type { X509Certificate } from '@/network/pki/X509Certificate';
+import { commonNameOf, type X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import { pemToCertChain, pemToPrivateKey } from '@/network/pki/pem';
@@ -35,11 +35,6 @@ const ENOENT: Errno = 'ENOENT';
 
 function fingerprint(prefix: string, digest: Uint8Array): string {
   return `${prefix}${(bytesToHex(digest).toUpperCase().match(/.{2}/g) ?? []).map((pair) => `:${pair}`).join('')}`;
-}
-
-function commonNameOf(subject: string): string | null {
-  const found = /(?:^|,)\s*CN=((?:\\.|[^,])*)/.exec(subject);
-  return found === null ? null : found[1].replace(/\\(.)/g, '$1');
 }
 
 function readFileOrReport(path: string, files: TlsFileReader, options: StreamTlsOptions): string | null {
@@ -128,7 +123,7 @@ function peerView(
     fingerprintSha256: fingerprint('SHA256', sha256(der)),
     dnsNames: san.filter((entry) => entry.startsWith('DNS:')).map((entry) => entry.slice(4)),
     ipAddresses: san.filter((entry) => entry.startsWith('IP:')).map((entry) => entry.slice(3)),
-    commonName: commonNameOf(leaf.subject),
+    commonName: commonNameOf(leaf.subject) ?? null,
     chain: verdictOf(result.reason),
     activationTimesMs: (chain.length > 0 ? chain : [leaf]).map((certificate) => certificate.notBefore),
     description: `peer provided ${Math.max(chain.length, 1)} certificate(s). Subject: ${leaf.subject}; issuer: ${leaf.issuer}`,

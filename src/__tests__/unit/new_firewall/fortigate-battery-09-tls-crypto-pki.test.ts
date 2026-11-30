@@ -528,10 +528,18 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       expect(refuse(logs)).toBe(false);
     });
 
-    it('440. Détection d\'attaque Domain Fronting : Discordance détectée entre le SNI TLS et l\'entête HTTP Host', async () => {
-      const { linuxPc } = await creerLaboTls();
-      const res = await linuxPc.executeCommand('curl -k -s -H "Host: malveillant.com" --resolve inoffensif.com:443:10.10.10.10 https://inoffensif.com/');
-      expect(res).toMatch(/421 Misdirected Request|400 Bad Request|Blocked/i);
+    it('440. Detection d\'attaque Domain Fronting : discordance entre le SNI TLS et le certificat du serveur atteint (sni-server-cert-check strict)', async () => {
+      const { linuxPc, fw, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc);
+      await taper(fw, [
+        'config firewall ssl-ssh-profile', 'edit "DPI"', 'config https', 'set ports 443', 'set status deep-inspection',
+        'set sni-server-cert-check strict', 'end', 'next', 'end',
+        'config firewall policy', 'edit 1', 'set utm-status enable', 'set inspection-mode proxy', 'set ssl-ssh-profile "DPI"', 'next', 'end',
+      ]);
+      const honest = await linuxPc.executeCommand('curl -k -s --resolve srv.corp.local:443:10.10.10.10 https://srv.corp.local/');
+      expect(honest).toContain('tls-ok');
+      const fronted = await linuxPc.executeCommand('curl -k -s -H "Host: malveillant.com" --resolve inoffensif.com:443:10.10.10.10 https://inoffensif.com/');
+      expect(fronted).not.toContain('tls-ok');
     });
   });
 

@@ -1,5 +1,5 @@
 import { canonicalDistinguishedName } from '../../../pki/der/DistinguishedName';
-import type { X509Certificate } from '../../../pki/X509Certificate';
+import { commonNameOf, type X509Certificate } from '../../../pki/X509Certificate';
 
 export interface PkiPeer {
   readonly name: string;
@@ -51,6 +51,3 @@ export class PkiPeerStore {
   }
 }
 
-function commonNameOf(subject: string): string | undefined {
-  return /(?:^|[,/])\s*CN\s*=\s*([^,/]+)/i.exec(subject)?.[1]?.trim();
-}
