@@ -469,17 +469,18 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
   // 56. HAUTE DISPONIBILITÉ MIXTE, GSLB & RÉPÉTITION (Tests 391 à 398)
   // =========================================================================
   describe('Haute Disponibilité Hybride : GSLB, NLB & Bascule Dynamique', () => {
-    it('391. GSLB (Global Server Load Balancing) DNS : Orientation vers IIS ou Nginx selon la disponibilité', async () => {
+    it('391. Repartition de charge DNS/web entre IIS et Nginx : un VIP server-load-balance porte deux serveurs reels', async () => {
       const { fw } = await creerLaboCyberDefense();
       await taper(fw, [
-        'config firewall load-balance-vip', 'edit "GSLB_WEB"',
-        'set persistence none',
+        'config firewall vip', 'edit "GSLB_WEB"',
+        'set type server-load-balance', 'set extip 10.10.10.100', 'set extintf "any"',
+        'set server-type http', 'set extport 80',
         'config realservers',
         'edit 1', 'set ip 10.10.10.15', 'set port 80', 'next',
         'edit 2', 'set ip 10.10.10.20', 'set port 80', 'next',
         'end', 'next', 'end',
       ]);
-      const gslb = await fw.executeCommand('show firewall load-balance-vip GSLB_WEB');
+      const gslb = await fw.executeCommand('show firewall vip GSLB_WEB');
       expect(gslb).toContain('10.10.10.15');
       expect(gslb).toContain('10.10.10.20');
     });

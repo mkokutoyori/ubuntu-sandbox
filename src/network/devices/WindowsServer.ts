@@ -359,7 +359,8 @@ export class WindowsServer extends WindowsPC {
       return null;
     }
     if (!this.iisRoleInstance) {
-      this.iisRoleInstance = new WindowsIisRole(this, this.getFileSystem(), this.getCertStore());
+      this.iisRoleInstance = new WindowsIisRole(this, this.getFileSystem(), this.getCertStore(),
+        () => this.registry.getItemPropertyValues('HKLM\\SYSTEM\\CurrentControlSet\\Services\\HTTP\\Parameters') ?? {});
       this.iisRoleInstance.verifyCredentials = (user, password) => this.resolveLocalOrDomainCredentials(user, password, 3, false).ok;
       this.reconcileListeners();
     }
