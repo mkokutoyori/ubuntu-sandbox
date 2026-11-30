@@ -271,6 +271,13 @@ function chdlcFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   return frame;
 }
 
+function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = 'VSOCK';
+  frame.vsock = { bytes: Array.from(record.data) };
+  return frame;
+}
+
 function ipoibFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   const meta = ipoibParse(record.data, record.originalLength);
   if (meta.cut) {
@@ -351,6 +358,7 @@ function frameOf(
   if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
   if (linkType === 'C_HDLC') return stamped(chdlcFrame(record, instant), instant);
   if (linkType === 'IPOIB') return stamped(ipoibFrame(record, instant), instant);
+  if (linkType === 'VSOCK') return stamped(vsockFrame(record, instant), instant);
   if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);
   if (linkType === 'SLIP_BSDOS') return stamped(slipFrame(record, instant, true), instant);
   if (linkType === 'DSA_TAG_DSA') return stamped(switchTagFrame(record, 'dsa', instant), instant);

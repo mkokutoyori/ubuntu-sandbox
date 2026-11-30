@@ -106,6 +106,7 @@ import { nflogRefusal } from './TcpdumpNflog';
 import { isPrependedTag, switchTagLength, switchTagProtocol, switchTagText } from './TcpdumpDsa';
 import { arpText } from './TcpdumpArp';
 import { aristaHeader, aristaRefusal, aristaRemovedBytes } from './TcpdumpArista';
+import { vsockLine } from './TcpdumpVsock';
 import { SlipHistory, SLIP_HEADER_BYTES, slipLinkText } from './TcpdumpSlip';
 import { bsdLinkPrefix, bsdUnknownLine, isBsdLink, type BsdLinkType } from './TcpdumpBsdLink';
 import { linkTypeDescriptionOf, linkTypeNumber } from '@/network/capture/pcap/PcapFile';
@@ -1452,6 +1453,7 @@ function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
 }
 
 function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
+  if (frame.vsock !== undefined) return vsockLine(frame.vsock, opt);
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
   const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');
   if (aristaRefused !== null) return aristaRefused;
