@@ -129,6 +129,10 @@ export function parseHttpRequest(payload: string): HttpRequestLine | undefined {
   });
 }
 
+export function withHostHeader(payload: string, host: string): string {
+  return payload.replace(/^Host:[^\r\n]*/im, `Host: ${host}`);
+}
+
 export function scanWebFilter(
   flow: InspectedFlow, profile: WebFilterProfile,
   urlFilters: readonly UrlFilterEntry[],

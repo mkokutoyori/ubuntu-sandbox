@@ -11,9 +11,15 @@ export interface TlsUpstream {
   readonly verified: boolean;
 }
 
+export interface ClientCertificateStop { readonly clientCertificateRequested: true }
+
+export function isClientCertificateStop(outcome: TlsUpstream | ClientCertificateStop | null): outcome is ClientCertificateStop {
+  return outcome !== null && 'clientCertificateRequested' in outcome;
+}
+
 export function openTlsUpstream(
   tcp: TcpStack, trustAnchors: readonly X509Certificate[], ip: string, port: number,
-): TlsUpstream | null {
+): TlsUpstream | ClientCertificateStop | null {
   const socket = tcp.connect(ip, port);
   if (!socket || socket.state !== 'established') return null;
 
@@ -24,6 +30,10 @@ export function openTlsUpstream(
   });
   runTlsHandshakeOverSocket(socket, session);
 
+  if (session.requestedClientCertificateAuthorities !== null) {
+    socket.close();
+    return { clientCertificateRequested: true };
+  }
   const certificate = session.peerCertificate;
   if (!certificate) { socket.close(); return null; }
   if (session.result !== 'success') { socket.close(); return null; }

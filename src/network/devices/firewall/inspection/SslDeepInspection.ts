@@ -8,13 +8,16 @@ import {
   encryptApplicationData, decryptApplicationData,
 } from '../../../http/https/ApplicationDataCipher';
 import type { TlsRecord } from '../../../tls/recordLayer';
-import type { X509Certificate } from '../../../pki/X509Certificate';
+import { commonNameOf, type X509Certificate } from '../../../pki/X509Certificate';
+import { certificateMatchesHostname } from '../../../pki/CertificateVerifier';
 import type { LocalCertificate } from '../vpn/CertificateStore';
 import type { UntrustedCertAction } from './UtmProfiles';
 import { decodeHandshakeMessage } from '../../../tls/messages';
 import { categoryOfDomain } from './UtmProfiles';
 import { TcpInterceptor } from './TcpInterceptor';
-import { openTlsUpstream, type TlsUpstream } from './TlsUpstream';
+import type { UtmVerdict } from './ContentInspector';
+import { replacementPageFor, renderReplacementPage } from './ReplacementMessages';
+import { openTlsUpstream, isClientCertificateStop, type ClientCertificateStop, type TlsUpstream } from './TlsUpstream';
 import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
 
 export interface SslExemption {
@@ -32,6 +35,9 @@ export interface DeepInspectionProfile {
   readonly serverCertMode: string;
   readonly untrustedCert: UntrustedCertAction;
   readonly minSslVersion?: string;
+  readonly clientCertificate: 'bypass' | 'inspect' | 'block';
+  readonly sniServerCertCheck: 'enable' | 'strict' | 'disable';
+  readonly inspect?: (direction: 'request' | 'response', payload: string, hostOverride?: string) => UtmVerdict | undefined;
   readonly exemptions: readonly SslExemption[];
 }
 
@@ -116,9 +122,14 @@ export interface DeepInspectionDeps {
   readonly matchesAddress: (name: string, candidate: string) => boolean;
   readonly now: () => number;
   readonly onIntercepted?: (server: string, subject: string, issuer: string) => void;
+  readonly onUtmBlocked?: (verdict: UtmVerdict) => void;
   readonly onUntrustedCertBlocked?: (server: string, subject: string, profile: string) => void;
   readonly claimPort?: (port: number) => void;
   readonly releasePort?: (port: number) => void;
+}
+
+function latin1(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
 }
 
 const LEAF_VALIDITY_MS = 365 * 24 * 3600 * 1000;
@@ -150,7 +161,7 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
         relay = isExempt(profile, serverName, clientSocket.localIp,
           (name, candidate) => this.deps.matchesAddress(name, candidate))
           ? this.passThrough(clientSocket)
-          : this.terminate(clientSocket, profile);
+          : this.terminate(clientSocket, profile, serverName);
       }
       relay?.(records, raw);
     });
@@ -176,9 +187,14 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
   }
 
   private terminate(
-    clientSocket: TcpSocket, profile: DeepInspectionProfile,
+    clientSocket: TcpSocket, profile: DeepInspectionProfile, serverName: string | null,
   ): (records: readonly TlsRecord[], raw: string) => void {
     const upstream = this.openUpstream(clientSocket.localIp, clientSocket.localPort);
+    if (isClientCertificateStop(upstream)) {
+      if (profile.clientCertificate === 'bypass') return this.passThrough(clientSocket);
+      clientSocket.close();
+      return () => undefined;
+    }
     if (!upstream) { clientSocket.close(); return () => undefined; }
 
     if (!upstream.verified && profile.untrustedCert === 'block') {
@@ -188,6 +204,15 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
       clientSocket.close();
       return () => undefined;
     }
+
+    const sniMismatch = serverName !== null && profile.sniServerCertCheck !== 'disable'
+      && !certificateMatchesHostname(upstream.certificate, serverName);
+    if (sniMismatch && profile.sniServerCertCheck === 'strict') {
+      upstream.socket.close();
+      clientSocket.close();
+      return () => undefined;
+    }
+    const filteredHost = sniMismatch ? commonNameOf(upstream.certificate.subject) : undefined;
 
     const trusted = upstream.verified || profile.untrustedCert === 'ignore';
     const authorityName = trusted ? profile.caName : profile.untrustedCaName;
@@ -223,6 +248,13 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
         server.clientTraffic(), clientSeq, records);
       clientSeq = nextSeq;
 
+      const requestVerdict = profile.inspect?.('request', latin1(plaintext), filteredHost);
+      if (requestVerdict?.blocked) {
+        serverSeq = this.sendReplacement(clientSocket, server, serverSeq, requestVerdict);
+        upstream.socket.close();
+        return;
+      }
+
       const forwarded = encryptApplicationData(
         upstream.session.clientTraffic(), upstreamClientSeq, plaintext);
       upstreamClientSeq = forwarded.nextSeq;
@@ -239,6 +271,13 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
         upstream.session.serverTraffic(), upstreamServerSeq, answer);
       upstreamServerSeq = decoded.nextSeq;
 
+      const responseVerdict = profile.inspect?.('response', latin1(decoded.plaintext));
+      if (responseVerdict?.blocked) {
+        serverSeq = this.sendReplacement(clientSocket, server, serverSeq, responseVerdict);
+        upstream.socket.close();
+        return;
+      }
+
       const resealed = encryptApplicationData(
         server.serverTraffic(), serverSeq, decoded.plaintext);
       serverSeq = resealed.nextSeq;
@@ -246,7 +285,18 @@ export class SslDeepInspection extends TcpInterceptor<DeepInspectionProfile> {
     };
   }
 
-  private openUpstream(ip: string, port: number): TlsUpstream | null {
+  private sendReplacement(
+    clientSocket: TcpSocket, server: TlsServerSession, serverSeq: number, verdict: UtmVerdict,
+  ): number {
+    const text = renderReplacementPage(replacementPageFor(verdict));
+    const sealed = encryptApplicationData(server.serverTraffic(), serverSeq, Uint8Array.from(text, (character) => character.charCodeAt(0) & 0xff));
+    clientSocket.write(bytesToBinaryString(encodeRecords(sealed.records)));
+    this.deps.onUtmBlocked?.(verdict);
+    clientSocket.close();
+    return sealed.nextSeq;
+  }
+
+  private openUpstream(ip: string, port: number): TlsUpstream | ClientCertificateStop | null {
     return openTlsUpstream(this.deps.tcp(), this.deps.trustAnchors(), ip, port);
   }
 

@@ -614,7 +614,9 @@ export function buildCommitDevice(
           untrustedCaName: profile.untrustedCaName,
           serverCertMode: profile.serverCertMode,
           untrustedCert: untrustedCertAction(profile.untrustedCert),
+          sniServerCertCheck: profile.sniServerCertCheck === 'strict' || profile.sniServerCertCheck === 'disable' ? profile.sniServerCertCheck : 'enable',
           minSslVersion: profile.minSslVersion,
+          clientCertificate: profile.clientCertificate === 'inspect' || profile.clientCertificate === 'block' ? profile.clientCertificate : 'bypass',
           exemptions: profile.exemptions?.map(entry => ({ ...entry })),
           comment: profile.comment,
         });

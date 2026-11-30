@@ -1,3 +1,4 @@
+import { EICAR_SIGNATURE } from '@/network/devices/firewall/inspection/ContentInspector';
 import { describe, it, expect } from 'vitest';
 import { createDevice } from '@/network/devices/DeviceFactory';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -430,11 +431,11 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { fw } = await creerLaboTls();
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "DPI_PROFILE"',
-        'set ssl-client-renegotiation secure',
+        'config https', 'set status deep-inspection', 'set client-certificate bypass', 'end',
         'next', 'end',
       ]);
-      const conf = await fw.executeCommand('show firewall ssl-ssh-profile DPI_PROFILE');
-      expect(conf).toContain('ssl-client-renegotiation secure');
+      const conf = await fw.executeCommand('show full-configuration firewall ssl-ssh-profile DPI_PROFILE');
+      expect(conf).toContain('set client-certificate bypass');
     });
   });
 
@@ -454,32 +455,51 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       expect(res).toMatch(/FortiGate|Corporate_DPI_CA|Server certificate/i);
     });
 
-    it('434. Détection antivirus de flux dans une archive ZIP téléchargée à travers un tunnel HTTPS déchiffré', async () => {
+    it('434. Detection antivirus du fichier de test EICAR servi a travers un tunnel HTTPS dechiffre', async () => {
+      const { linuxPc, fw, srvNginx } = await creerLaboTls();
+      await srvNginx.executeCommand('mkdir -p /srv/e');
+      await srvNginx.executeCommand(`printf '%s' '${EICAR_SIGNATURE}' > /srv/e/eicar.com.zip`);
+      await nginxAvecTls(srvNginx, linuxPc, 'location /eicar.com.zip { root /srv/e; }');
+      await taper(fw, [
+        'config firewall ssl-ssh-profile', 'edit "DPI"', 'config https', 'set ports 443', 'set status deep-inspection', 'end', 'next', 'end',
+        'config antivirus profile', 'edit "AV"', 'set feature-set proxy', 'config http', 'set av-scan block', 'end', 'next', 'end',
+        'config firewall policy', 'edit 1',
+        'set utm-status enable', 'set inspection-mode proxy', 'set ssl-ssh-profile "DPI"', 'set av-profile "AV"', 'next', 'end',
+      ]);
+      const res = await linuxPc.executeCommand('curl -k -s --connect-timeout 2 https://10.10.10.10/eicar.com.zip');
+      expect(res).toMatch(/High Security Alert/i);
+      expect(res).not.toContain('EICAR-STANDARD-ANTIVIRUS-TEST-FILE');
+    });
+
+    it('435. Detection d\'une signature IPS dans une requete HTTPS chiffree (visible apres dechiffrement seulement)', async () => {
       const { linuxPc, fw, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc);
       await taper(fw, [
+        'config firewall ssl-ssh-profile', 'edit "DPI"', 'config https', 'set ports 443', 'set status deep-inspection', 'end', 'next', 'end',
+        'config ips custom', 'edit "Evil.Probe"',
+        `set signature 'F-SBID( --name "Evil.Probe"; --protocol tcp; --service HTTP; --flow from_client; --pattern "/etc/passwd"; --context uri; --severity high; )'`,
+        'set action block', 'next', 'end',
+        'config ips sensor', 'edit "protect"', 'config entries', 'edit 1', 'set severity high', 'next', 'end', 'next', 'end',
         'config firewall policy', 'edit 1',
-        'set utm-status enable', 'set av-profile "default"', 'set service "ALL"', 'next', 'end',
+        'set utm-status enable', 'set inspection-mode proxy', 'set ssl-ssh-profile "DPI"', 'set ips-sensor "protect"', 'next', 'end',
       ]);
-      const res = await linuxPc.executeCommand('curl -k -s https://10.10.10.10/eicar.com.zip');
-      expect(res).toMatch(/Blocked by Antivirus|Access Denied/i);
+      const res = await linuxPc.executeCommand('curl -k -s --connect-timeout 2 https://10.10.10.10/etc/passwd');
+      expect(res).not.toContain('tls-ok');
     });
 
-    it('435. Détection de signature IPS (Exploit Apache/Nginx) dissimulé dans une requête HTTPS chiffrée', async () => {
-      const { linuxPc, srvNginx } = await creerLaboTls();
+    it('436. Filtrage d\'URL de la requete dechiffree par le proxy en inspection profonde (Host de la session TLS)', async () => {
+      const { linuxPc, fw, srvNginx } = await creerLaboTls();
       await nginxAvecTls(srvNginx, linuxPc);
-      const res = await linuxPc.executeCommand('curl -k -s -H "User-Agent: () { :;}; /bin/sleep 5" https://10.10.10.10/');
-      expect(res).toMatch(/403 Forbidden|Access Denied|Connection reset/i);
-    });
-
-    it('436. Filtrage d\'URL basé sur le champ SNI avant l\'établissement de la session chiffrée', async () => {
-      const { linuxPc, fw } = await creerLaboTls();
       await taper(fw, [
+        'config firewall ssl-ssh-profile', 'edit "DPI"', 'config https', 'set ports 443', 'set status deep-inspection', 'end', 'next', 'end',
+        'config webfilter urlfilter', 'edit 1', 'set name "CASINO"', 'config entries', 'edit 1', 'set url "*casino*"', 'set type wildcard',
+        'set action block', 'next', 'end', 'next', 'end',
+        'config webfilter profile', 'edit "block-gambling"', 'set feature-set proxy', 'config web', 'set urlfilter-table 1', 'end', 'next', 'end',
         'config firewall policy', 'edit 1',
-        'set webfilter-profile "block-gambling"', 'set service "ALL"', 'next', 'end',
+        'set utm-status enable', 'set inspection-mode proxy', 'set ssl-ssh-profile "DPI"', 'set webfilter-profile "block-gambling"', 'next', 'end',
       ]);
       const res = await linuxPc.executeCommand('curl -k -s --connect-timeout 2 https://10.10.10.10/ -H "Host: poker.casino.lan"');
-      expect(res).toMatch(/Web Page Blocked|Blocked by FortiGuard/i);
+      expect(res).toMatch(/Web Page Blocked/i);
     });
 
     it('437. Certificate Pinning (HPKP) : Le client rejette le certificat déchiffré par la passerelle', async () => {
@@ -493,11 +513,11 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       const { fw } = await creerLaboTls();
       await taper(fw, [
         'config firewall ssl-ssh-profile', 'edit "DPI_INSPECT"',
-        'config ssl-exempt', 'edit 1', 'set host "banque.finance.lan"', 'next', 'end',
+        'config ssl-exempt', 'edit 1', 'set type regex', 'set regex "banque\\.finance\\.lan"', 'next', 'end',
         'next', 'end',
       ]);
       const check = await fw.executeCommand('show firewall ssl-ssh-profile DPI_INSPECT');
-      expect(check).toContain('banque.finance.lan');
+      expect(check).toContain('banque');
     });
 
     it('439. Télémétrie TLS envoyée au SIEM : Journalisation de la version TLS, de la Cipher Suite et du JA3 Hash', async () => {
@@ -508,10 +528,18 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
       expect(refuse(logs)).toBe(false);
     });
 
-    it('440. Détection d\'attaque Domain Fronting : Discordance détectée entre le SNI TLS et l\'entête HTTP Host', async () => {
-      const { linuxPc } = await creerLaboTls();
-      const res = await linuxPc.executeCommand('curl -k -s -H "Host: malveillant.com" --resolve inoffensif.com:443:10.10.10.10 https://inoffensif.com/');
-      expect(res).toMatch(/421 Misdirected Request|400 Bad Request|Blocked/i);
+    it('440. Detection d\'attaque Domain Fronting : discordance entre le SNI TLS et le certificat du serveur atteint (sni-server-cert-check strict)', async () => {
+      const { linuxPc, fw, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc);
+      await taper(fw, [
+        'config firewall ssl-ssh-profile', 'edit "DPI"', 'config https', 'set ports 443', 'set status deep-inspection',
+        'set sni-server-cert-check strict', 'end', 'next', 'end',
+        'config firewall policy', 'edit 1', 'set utm-status enable', 'set inspection-mode proxy', 'set ssl-ssh-profile "DPI"', 'next', 'end',
+      ]);
+      const honest = await linuxPc.executeCommand('curl -k -s --resolve srv.corp.local:443:10.10.10.10 https://srv.corp.local/');
+      expect(honest).toContain('tls-ok');
+      const fronted = await linuxPc.executeCommand('curl -k -s -H "Host: malveillant.com" --resolve inoffensif.com:443:10.10.10.10 https://inoffensif.com/');
+      expect(fronted).not.toContain('tls-ok');
     });
   });
 

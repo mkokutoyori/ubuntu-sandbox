@@ -4,6 +4,7 @@ import type { ChdlcMeta } from './TcpdumpChdlc';
 import type { IpoibMeta } from './TcpdumpIpoib';
 import type { SlipMeta } from './TcpdumpSlip';
 import type { SwitchTag } from './TcpdumpDsa';
+import type { AristaMeta } from './TcpdumpArista';
 import {
   ETHERTYPE_ARP,
   ETHERTYPE_IPV4,
@@ -194,6 +195,7 @@ export interface CaptureFrame {
   ipoib?: IpoibMeta;
   slip?: SlipMeta;
   switchTag?: SwitchTag;
+  arista?: AristaMeta;
   invalidHeader?: string;
   linkBytes?: readonly number[];
   rawIpVersion?: number;
