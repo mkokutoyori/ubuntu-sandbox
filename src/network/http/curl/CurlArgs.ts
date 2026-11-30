@@ -11,6 +11,7 @@ export interface CurlOptions {
   include: boolean;
   insecure: boolean;
   certStatus: boolean;
+  pinnedPublicKey: string | null;
   http2: boolean;
   tlsMin: TlsProtocolVersion | null;
   tlsMax: TlsProtocolVersion | null;
@@ -130,6 +131,7 @@ const LONG_WITH_ARG: Record<string, string> = {
   resolve: 'resolve',
   'max-redirs': 'max-redirs',
   cacert: 'cacert',
+  pinnedpubkey: 'pinnedpubkey',
   cookie: 'b',
   'cookie-jar': 'c',
   referer: 'e',
@@ -226,6 +228,7 @@ function defaults(): CurlOptions {
     include: false,
     insecure: false,
     certStatus: false,
+    pinnedPublicKey: null,
     http2: false,
     proxy: null,
     tlsMin: null,
@@ -364,6 +367,7 @@ function applyValued(
       break;
     }
     case 'cacert': opts.caCert = value; break;
+    case 'pinnedpubkey': opts.pinnedPublicKey = value; break;
     case 'tls-max': {
       const versions: Record<string, TlsProtocolVersion> = { '1.0': '1.0', '1.1': '1.1', '1.2': '1.2', '1.3': '1.3' };
       const version = versions[value];

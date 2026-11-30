@@ -483,7 +483,8 @@ describe('Batterie 9 : Tests 401 à 450 — Cryptographie Réseau, Handshake TLS
     });
 
     it('437. Certificate Pinning (HPKP) : Le client rejette le certificat déchiffré par la passerelle', async () => {
-      const { linuxPc } = await creerLaboTls();
+      const { linuxPc, srvNginx } = await creerLaboTls();
+      await nginxAvecTls(srvNginx, linuxPc);
       const res = await linuxPc.executeCommand('curl --pinnedpubkey "sha256//DUMMY_PINNED_PUBLIC_KEY_BASE64=" -k https://10.10.10.10/ 2>&1');
       expect(res).toMatch(/SSL: public key does not match pinned public key/i);
     });
