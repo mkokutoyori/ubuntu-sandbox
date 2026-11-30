@@ -256,6 +256,13 @@ function bridgePortNumber(deps: FortiDiagDeps, port: string): number {
   return index < 0 ? 0 : index + 1;
 }
 
+function diagnoseIps(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'anomaly' && rest[1] === 'list') {
+    return ['list nids meter:', `total # of nids meters: ${deps.fw.dosMeterCount()}.`].join('\n');
+  }
+  return FortiMessages.unknownPath(`ips ${rest.join(' ')}`);
+}
+
 export function runDiagnose(rest: readonly string[], deps: FortiDiagDeps): string {
   const [family, ...tail] = rest;
   if (family === 'sys') return diagnoseSession(tail, deps);
@@ -271,6 +278,7 @@ export function runDiagnose(rest: readonly string[], deps: FortiDiagDeps): strin
   if (family === 'log') return diagnoseLog(tail, deps);
   if (family === 'snmp') return diagnoseSnmp(tail, deps);
   if (family === 'user') return diagnoseUser(tail, deps);
+  if (family === 'ips') return diagnoseIps(tail, deps);
   if (family === 'hardware') {
     if (tail[0] === 'sysinfo' && tail[1] === 'conserve') {
       return conserveModeLines(deps.fw.getSystemLoad()).join('\n');

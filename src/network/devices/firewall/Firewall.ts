@@ -3694,6 +3694,10 @@ export class Firewall extends Equipment {
     });
   }
 
+  dosMeterCount(): number {
+    return this.vdoms.all().reduce((total, context) => total + context.dosSensor.meterCount() + context.dosSensor6.meterCount(), 0);
+  }
+
   private logPipelineOutcome(context: PacketContext, accepted: boolean): void {
     logPipelineOutcome(
       (event, facts) => { this.logFirewallEvent(event, facts); }, context,

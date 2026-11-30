@@ -7,7 +7,12 @@
  * are the operator's, held in the search-engine table: the reference gives no defaults, so none are shipped (a lookup that no engine
  * matches is left alone).
  *
- * Measured before the change: 3 of 5 cases fall (the attribute and the table are refused, nothing is rewritten); the witness (no
+ * The default entries (google, yahoo, bing, yandex, youtube, baidu, vimeo, the yt-* and translate ones) and the URL patterns, matched against
+ * the request path, were captured from a FortiOS 7.6.2 image (`show webfilter search-engine`). The header strings of bing, youtube and
+ * vimeo are not in the table (FortiOS inserts them itself, and what it inserts is not captured), so header mode applies only to an
+ * engine that carries a string.
+ *
+ * Measured before the change: 4 of 6 cases fall (the attribute and the table are refused, nothing is rewritten); the witness (no
  * safe-search on the profile, the request reaches the server untouched) and the request without the query code (nothing to rewrite)
  * pass either way.
  *
@@ -62,7 +67,7 @@ async function lab(safeSearch: readonly string[], engine: readonly string[]) {
 }
 
 const ENGINE = (mode: string, text: string) => [
-  'config webfilter search-engine', 'edit "local"', 'set hostname "192\\.168\\.20\\.10"', 'set url "192\\.168\\.20\\.10/search"',
+  'config webfilter search-engine', 'edit "local"', 'set hostname "192\\.168\\.20\\.10"', 'set url "^\\/search"',
   'set query "q="', `set safesearch ${mode}`, `set safesearch-str "${text}"`, 'next', 'end',
 ];
 
@@ -72,6 +77,14 @@ describe('safe search rewrites the decrypted request', () => {
   it('witness: without safe-search on the profile the request reaches the server untouched', async () => {
     const { pc } = await lab([], ENGINE('url', '&safe=active'));
     expect(await search(pc)).toContain('uri=/search?q=cats flag=');
+  });
+
+  it('the table ships the engines the real FortiGate lists, with their strings (captured on FortiOS 7.6.2)', async () => {
+    const { fgt } = await lab([], []);
+    const shown = await fgt.executeCommand('show webfilter search-engine google');
+    expect(shown).toContain('set hostname ".*\\\\.google\\\\..*"');
+    expect(shown).toContain('set safesearch-str "&safe=active"');
+    expect(await fgt.executeCommand('show webfilter search-engine yahoo')).toContain('set safesearch-str "&vm=r"');
   });
 
   it('the profile accepts safe-search url header and renders it', async () => {

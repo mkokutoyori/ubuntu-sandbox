@@ -138,8 +138,8 @@ export function safeSearchRewrite(
   const request = parseHttpRequest(payload);
   if (request === undefined || request.method !== 'GET') return undefined;
   for (const engine of engines) {
-    if (engine.safesearch === 'disable' || !modes.includes(engine.safesearch) || engine.safesearchStr === '') continue;
-    if (!regexTest(engine.hostname, request.host) || !regexTest(engine.url, request.url)) continue;
+    if ((engine.safesearch !== 'url' && engine.safesearch !== 'header') || !modes.includes(engine.safesearch) || engine.safesearchStr === '') continue;
+    if (!regexTest(engine.hostname, request.host) || !regexTest(engine.url, request.path)) continue;
     if (engine.query === '' || !request.path.includes(engine.query)) continue;
     if (engine.safesearch === 'url') {
       if (request.path.includes(engine.safesearchStr)) continue;
