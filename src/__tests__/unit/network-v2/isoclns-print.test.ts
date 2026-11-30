@@ -5,8 +5,8 @@
  * Cases built from the C structures say so in their names. Kept from the C: the PDU names and the sys-id-len / max-area quirks (0 means 6 and 3), the LSP checksum verified with the OSI Fletcher
  * sum ((correct), (incorrect should be 0x....) or (unverified) when it is zero), the ND_TCHECK/GET_ split between silent aborts and " [|isis]", the double marker of a sub-TLV that fails inside a
  * truncated reachability TLV, uint8 wraparound of the remaining length, and the fall back to a hex dump when isis_print returns 0.
- * Measured with git stash on src/network: the 26 captures that pass and the 14 hand-built cases all fell (OSI frames were refused as "no OSI printer"); the 2 captures marked as open gaps read through a
- * link type the simulator does not print yet (Juniper Ethernet: print-juniper.c) and pass the day that printer exists. The ten Frame Relay captures are read through TcpdumpFr.ts, the Q.933 branch included.
+ * Measured with git stash on src/network: the 26 captures that pass and the 14 hand-built cases all fell (OSI frames were refused as "no OSI printer"); the 2 captures that read through Juniper
+ * Ethernet (isis_poi-v, isis_poi2-v) fell with the Juniper printer missing and pass with TcpdumpJuniper.ts. The ten Frame Relay captures are read through TcpdumpFr.ts, the Q.933 branch included.
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -42,20 +42,11 @@ async function run(file: Uint8Array, flags: string): Promise<string[]> {
   return output.split('\n').filter((line) => line !== '' && !line.startsWith('reading from file')).map((line) => line.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d\.\d+ /, ''));
 }
 
-const JUNIPER_ETHER = 'DLT_JUNIPER_ETHER (print-juniper.c) is not ported';
-const OPEN_GAPS: Readonly<Record<string, string>> = {
-  'isis_poi-v': JUNIPER_ETHER,
-  'isis_poi2-v': JUNIPER_ETHER,
-};
-
 describe('IS-IS, CLNP and ES-IS captures of the tcpdump 4.99.4 tests tree', () => {
   for (const entry of real) {
-    const gap = OPEN_GAPS[entry.name];
-    const check = async (): Promise<void> => {
+    it(`reads ${entry.name}${entry.flags === '' ? '' : ` with ${entry.flags}`} like the real tool`, async () => {
       expect(await run(bytesOf(entry.hex), entry.flags)).toEqual(expectedLines(entry.out));
-    };
-    if (gap === undefined) it(`reads ${entry.name}${entry.flags === '' ? '' : ` with ${entry.flags}`} like the real tool`, check);
-    else it.fails(`reads ${entry.name} with ${entry.flags} like the real tool once its printer is complete (${gap})`, check);
+    });
   }
 });
 

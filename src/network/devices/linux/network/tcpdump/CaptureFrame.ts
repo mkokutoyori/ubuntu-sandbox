@@ -217,6 +217,7 @@ export interface CaptureFrame {
   atm?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'rfc1483' | 'clip' | 'sun' };
   fr?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly mfr: boolean };
   ppp?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly hdlc: boolean };
+  juniper?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly pictype: number };
   slip?: SlipMeta;
   switchTag?: SwitchTag;
   arista?: AristaMeta;

@@ -24,8 +24,10 @@ import { ospf6Text } from './TcpdumpOspf6';
 import { isoclnsText } from './TcpdumpIsis';
 import { aarpText, atalkText, llapIfText, type AtalkContext } from './TcpdumpAtalk';
 import { decnetText } from './TcpdumpDecnet';
+import { juniperIfText, type JuniperContext } from './TcpdumpJuniper';
+import { chdlcLine, chdlcParse, chdlcPayloadFrame } from './TcpdumpChdlc';
 import { arcnetIfText, arcnetLinuxIfText, fddiIfText, tokenIfText, type LinkLayerContext } from './TcpdumpLanLinks';
-import { atmIfText, cipIfText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
+import { atmIfText, cipIfText, oamText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
 import { frIfText, mfrIfText, type FrContext } from './TcpdumpFr';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
@@ -1582,6 +1584,38 @@ function lanLine(meta: NonNullable<CaptureFrame['lan']>, opt: TcpdumpOptions, st
   return meta.kind === 'arcnet' ? arcnetIfText(meta.bytes, meta.originalLength, context) : arcnetLinuxIfText(meta.bytes, meta.originalLength, context);
 }
 
+function chdlcNestedText(bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const meta = chdlcParse(Uint8Array.from(bytes), length);
+  if (meta.cut) return chdlcLine(meta, opt, []);
+  const inner = chdlcPayloadFrame(Uint8Array.from(bytes), meta, new Date(0), 0);
+  return inner === null ? '' : frameBody(inner, opt, state.nested());
+}
+
+function juniperContext(opt: TcpdumpOptions, state: TcpdumpRenderState): JuniperContext {
+  const llc = llcContext(opt, state, null, null);
+  const iso = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
+  const frame = frameRelayContext(opt, state);
+  return {
+    verbose: opt.verbose, linkLevel: opt.linkLevel, host: (address) => state.host(address),
+    ether: (bytes, length) => innerEthernetText(bytes, length, opt, state),
+    chdlc: (bytes, length) => chdlcNestedText(bytes, length, opt, state),
+    ppp: (bytes, length) => pppText(bytes, length, pppContext(opt, state)),
+    fr: (bytes, length) => frIfText(bytes, length, frame),
+    mfr: (bytes, length) => mfrIfText(bytes, length, frame),
+    ip: (bytes, length) => innerEncapsulatedText(0x0800, bytes, length, opt, state, ''),
+    ip6: (bytes, length) => innerEncapsulatedText(0x86dd, bytes, length, opt, state, ''),
+    mpls: (bytes, length) => innerEncapsulatedText(0x8847, bytes, length, opt, state, ''),
+    isoclns: (bytes, length) => isoclnsText(bytes, length, iso),
+    llc: (bytes, length) => {
+      const printed = llcPrint(bytes, length, llc);
+      const dump = printed.headerLength < 0 && !llc.hexSuppressed && bytes.length > 0 ? hexAndAsciiLines(bytes, '\n\t') : '';
+      return { text: `${printed.text}${dump}`, handled: printed.headerLength > 0 };
+    },
+    oam: (bytes, length) => oamText(bytes, length, 0, opt.verbose),
+    ethertype: ethertypePrinter(opt, state),
+  };
+}
+
 function atmLine(meta: NonNullable<CaptureFrame['atm']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const context = atmContext(opt, state);
   if (meta.kind === 'sun') return sunatmIfText(meta.bytes, meta.originalLength, context);
@@ -1639,6 +1673,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
   if (frame.fr !== undefined) return frameRelayLine(frame.fr, opt, state);
   if (frame.atm !== undefined) return atmLine(frame.atm, opt, state);
+  if (frame.juniper !== undefined) return juniperIfText(frame.juniper.pictype, frame.juniper.bytes, frame.juniper.originalLength, juniperContext(opt, state));
   if (frame.lan !== undefined) return lanLine(frame.lan, opt, state);
   if (frame.ppp !== undefined) return frame.ppp.hdlc ? (pppHdlcIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state)) ?? '') : pppIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state));
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;

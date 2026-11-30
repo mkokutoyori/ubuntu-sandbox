@@ -2,6 +2,7 @@ import type { TcpdumpOptions } from './TcpdumpCli';
 import { hexPrintLines } from './TcpdumpHex';
 import { isoclnsText, type IsisOptions } from './TcpdumpIsis';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
+import { decodeCapturedBytes, type CaptureFrame } from './CaptureFrame';
 
 export const CHDLC_HEADER_BYTES = 4;
 export const CHDLC_TYPE_ISO = 0xfefe;
@@ -27,6 +28,21 @@ export interface ChdlcMeta {
 export function chdlcParse(data: Uint8Array, originalLength: number): ChdlcMeta {
   if (data.length < CHDLC_HEADER_BYTES || originalLength < CHDLC_HEADER_BYTES) return { cut: true, cast: 0, protocol: 0, originalLength, captured: 0 };
   return { cut: false, cast: data[0], protocol: (data[2] << 8) | data[3], originalLength, captured: data.length - CHDLC_HEADER_BYTES };
+}
+
+const ETHERNET_HEADER_BYTES = 14;
+const NO_ETHERTYPE = 0xffff;
+
+export function chdlcPayloadFrame(data: Uint8Array, meta: ChdlcMeta, at: Date, atMicros: number): CaptureFrame | null {
+  const etherType = chdlcEtherType(meta.protocol) ?? NO_ETHERTYPE;
+  const ethernet = Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, etherType >> 8, etherType & 0xff, ...data.subarray(CHDLC_HEADER_BYTES)]);
+  const wireLength = Math.max(ETHERNET_HEADER_BYTES, meta.originalLength - CHDLC_HEADER_BYTES + ETHERNET_HEADER_BYTES);
+  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', at, atMicros);
+  if (frame === null) return null;
+  frame.linkType = 'C_HDLC';
+  frame.chdlc = meta;
+  frame.linkBytes = Array.from(data.subarray(0, CHDLC_HEADER_BYTES));
+  return frame;
 }
 
 export function chdlcEtherType(protocol: number): number | null {
