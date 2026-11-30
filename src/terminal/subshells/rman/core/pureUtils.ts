@@ -88,10 +88,17 @@ export function formatFailureTime(d: Date = rmanWall(undefined)): string {
   return `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-/** DD-MON-YYYY HH:MM:SS — the format RMAN prints. */
+/** DD-MON-YY — the date RMAN prints on its Starting, Finished and listing lines. */
 export function formatOracleDate(d: Date = rmanWall(undefined)): string {
   const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(d.getDate())}-${months[d.getMonth()]}-${d.getFullYear()} `
-       + `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return `${pad(d.getDate())}-${months[d.getMonth()]}-${pad(d.getFullYear() % 100)}`;
+}
+
+/** Day Mon DD HH:MM:SS YYYY — the time of the RMAN banner. */
+export function formatBannerTime(d: Date = rmanWall(undefined)): string {
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${days[d.getDay()]} ${months[d.getMonth()]} ${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${d.getFullYear()}`;
 }

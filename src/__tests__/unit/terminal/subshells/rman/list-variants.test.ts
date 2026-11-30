@@ -51,7 +51,7 @@ describe('LIST variants', () => {
     s.connect();
     const r = s.processLine('LIST EXPIRED BACKUP');
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.join('\n')).toMatch(/no expired|expired/i);
+    if (r.ok) expect(r.value.join('\n')).toMatch(/specification does not match any backup in the repository/);
   });
 
   it('LIST OBSOLETE — uses retention policy', () => {

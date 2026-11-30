@@ -106,7 +106,7 @@ describe('RmanCommandDispatcher — matching', () => {
     const { cmdCtx } = buildCtx();
     const d = new RmanCommandDispatcher();
     const r = d.dispatch('LIST BACKUP', cmdCtx);
-    if (r.ok) expect(r.value.some(l => /no backup found/.test(l))).toBe(true);
+    if (r.ok) expect(r.value.some(l => /specification does not match any backup in the repository/.test(l))).toBe(true);
   });
 
   it('SHOW ALL renders retention policy + autobackup', () => {

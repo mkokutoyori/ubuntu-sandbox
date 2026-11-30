@@ -4383,8 +4383,7 @@ bloque ; `dockerd` se lance a la main dans la session), version **23.26.4**, alo
 avec `COMMENT`. Restent : (1) `EXECUTE SCRIPT` isole est accepte alors que RMAN le refuse en RMAN-01009 (la liste « expecting one of » n'est pas
 reproduite) ; (2) un `LIST` dans un corps de script est accepte alors que RMAN le refuse en syntaxe ; (3) `LIST GLOBAL SCRIPT NAMES`, `CREATE GLOBAL
 SCRIPT`, `PRINT|EXECUTE GLOBAL SCRIPT` et `LIST ALL SCRIPT NAMES` ne sont pas faits ; (4) `EXECUTE SCRIPT` echoue en `RMAN-03015: error occurred in
-stored script a` puis `RMAN-03002`, non reproduit ; (5) l'heure d'une pile RMAN-03002 est maintenant `MM/DD/YYYY HH:MI:SS` comme mesure, mais le
-`Starting backup at DD-MON-YY` du simulateur imprime encore `DD-MON-YYYY HH:MM:SS` (vrai : `30-NOV-26`) ; (6) les codes `RMAN-06403` du simulateur pour
+stored script a` puis `RMAN-03002`, non reproduit ; (5) fait : l'heure d'une pile RMAN-03002 est `MM/DD/YYYY HH:MI:SS`, les lignes Starting/Finished et les listes `DD-MON-YY`, la banniere `Mon Nov 30 12:12:26 2026`, LIST BACKUP a un en-tete par jeu, REPORT OBSOLETE deux lignes par jeu, LIST COPY vide trois messages ; restent la liste `input datafile file number=... name=...` de BACKUP, `comment=NONE` apres `tag=`, la section `List of SPFILE Backups`, les `Container ID`/PDB et l'autobackup du fichier de controle (ON par defaut en 23.26) ; (6) les codes `RMAN-06403` du simulateur pour
 « database must be mounted » sont inventes : le vrai RMAN dit `RMAN-06403: could not obtain a fully authorized session` (a mesurer en NOMOUNT) et
 `RMAN-06572: database is open and datafile 1 is not offline` pour un `SWITCH ... TO COPY` sur une base ouverte ; (7) `LIST FAILURE` n'existe plus en 23.26
 (`RMAN-01009 ... found "failure"`) : a mesurer sur 19c, indisponible ici. Les commentaires `--` du tutoriel ne sont pas reconnus : seul `#` l'est.

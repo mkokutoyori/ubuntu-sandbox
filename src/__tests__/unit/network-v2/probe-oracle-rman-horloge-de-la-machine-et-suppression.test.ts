@@ -83,7 +83,7 @@ describe('RMAN suit l\'horloge de la machine', () => {
   it('la sauvegarde porte la date et l\'etiquette du jour de la machine', async () => {
     await setClock('2026-03-15 09:30:00');
     const out = rman.execute('BACKUP DATABASE;');
-    expect(out).toContain('Finished backup at 15-MAR-2026 09:30:33');
+    expect(out).toContain('Finished backup at 15-MAR-26\n');
     expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('TAG20260315T093000');
   });
 
@@ -136,7 +136,7 @@ describe('suppression RMAN', () => {
     expect(out).toContain('deleted backup piece');
     expect(out).toMatch(/backup piece handle=\S+ RECID=\d+ STAMP=\d+/);
     expect(out).toContain('Deleted 1 objects');
-    expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('no backup found');
+    expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('specification does not match any backup in the repository');
   });
 
   it('DELETE NOPROMPT BACKUPSET n rapporte la piece supprimee', () => {

@@ -28,7 +28,7 @@ export class ListFailureCommand implements IRmanCommand<string[]> {
     }
     if (failures.length === 0) return ok(['', 'no failures found that match specification', '']);
 
-    const detected = formatOracleDate(rmanWall(ctx, rmanNowMs(ctx))).replace(/^(\d{2}-[A-Z]{3}-)\d{2}(\d{2}).*$/, '$1$2');
+    const detected = formatOracleDate(rmanWall(ctx, rmanNowMs(ctx)));
     const columns: ReadonlyArray<TableColumn<Failure>> = [
       { header: 'Failure ID', width: 10, value: failure => String(failure.id) },
       { header: 'Priority',   width: 8,  value: failure => failure.priority },

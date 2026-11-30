@@ -28,10 +28,10 @@ const rman = (script: string): string => lab.sh(lab.prod, `printf '${script}\\n'
 const sql = (statement: string): string => lab.sql(lab.prod, statement);
 
 const seconds = (hms: string): number => { const [h, m, s] = hms.split(':').map(Number); return h * 3600 + m * 60 + s; };
-const clock = (out: string, label: string): number => seconds(new RegExp(`${label} restore at \\d\\d-\\w{3}-\\d{4} (\\d\\d:\\d\\d:\\d\\d)`).exec(out)?.[1] ?? '00:00:00');
+const machineClock = (): number => seconds(/(\d\d:\d\d:\d\d)/.exec(lab.sh(lab.prod, 'date +%T'))?.[1] ?? '00:00:00');
 const elapsed = (out: string): number => [...out.matchAll(/restore complete, elapsed time: (\d\d:\d\d:\d\d)/g)].reduce((total, match) => total + seconds(match[1]), 0);
 
-function restoreOutput(): string {
+function restoreOutput(): { out: string; moved: number } {
   rman('SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nSQL "ALTER DATABASE ARCHIVELOG";\\nALTER DATABASE OPEN;');
   sql('CREATE TABLE clients (id NUMBER);');
   sql('INSERT INTO clients VALUES (1);');
@@ -39,29 +39,31 @@ function restoreOutput(): string {
   rman('BACKUP DATABASE;');
   rman('SHUTDOWN ABORT;');
   rman('STARTUP MOUNT;');
-  return rman('RESTORE DATABASE;');
+  const before = machineClock();
+  const out = rman('RESTORE DATABASE;');
+  return { out, moved: machineClock() - before };
 }
 
 describe('duration of RESTORE and RECOVER', () => {
   it('TEMOIN — a backup reports the time the model derives from its size and the clock moves by it', () => {
     rman('SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nSQL "ALTER DATABASE ARCHIVELOG";\\nALTER DATABASE OPEN;');
+    const start = machineClock();
     const out = rman('BACKUP DATABASE;');
-    const start = seconds(/Starting backup at \d\d-\w{3}-\d{4} (\d\d:\d\d:\d\d)/.exec(out)?.[1] ?? '00:00:00');
-    const finish = seconds(/Finished backup at \d\d-\w{3}-\d{4} (\d\d:\d\d:\d\d)/.exec(out)?.[1] ?? '00:00:00');
+    const finish = machineClock();
     const reported = seconds(/backup set complete, elapsed time: (\d\d:\d\d:\d\d)/.exec(out)?.[1] ?? '00:00:00');
-    expect(finish - start).toBe(reported);
+    expect(finish - start).toBeGreaterThanOrEqual(reported);
+    expect(finish - start).toBeLessThanOrEqual(reported + 3);
   });
 
   it('the clock moves by the sum of the restore times that are printed', () => {
-    const out = restoreOutput();
+    const { out, moved } = restoreOutput();
     expect(elapsed(out)).toBeGreaterThan(0);
-    const moved = clock(out, 'Finished') - clock(out, 'Starting');
     expect(moved).toBeGreaterThanOrEqual(elapsed(out));
     expect(moved).toBeLessThanOrEqual(elapsed(out) + 3);
   });
 
   it('the printed restore time is not the old literal 00:00:25 for every file', () => {
-    const out = restoreOutput();
+    const { out } = restoreOutput();
     const times = [...out.matchAll(/restore complete, elapsed time: (\d\d:\d\d:\d\d)/g)].map((match) => match[1]);
     expect(times.length).toBeGreaterThan(1);
     expect(new Set(times).size).toBeGreaterThan(1);

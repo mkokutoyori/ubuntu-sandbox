@@ -74,7 +74,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: 'Reset SCN',  width: 10, value: row => String(row.resetScn) },
         { header: 'Reset Time',            value: row => row.resetTime },
       ];
-      return ok(['', 'List of Database Incarnations', '=============================',
+      return ok(['', 'List of Database Incarnations',
         ...renderTable(rows, columns, RMAN_TABLE), '']);
     }
     const snap = catalog.listAll();
@@ -85,12 +85,12 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     }
     if (this.variant === 'ARCHIVELOG') {
       const arc = snap.value.sets.filter(s => s.type === 'ARCHIVELOG');
-      if (arc.length === 0) return ok(['', 'no archived log found', '']);
+      if (arc.length === 0) return ok(['', 'specification does not match any archived log in the repository', '']);
       return ok(this._detail(arc, ctx));
     }
     if (this.variant === 'EXPIRED') {
       const expired = snap.value.pieces.filter(p => p.status === 'EXPIRED');
-      if (expired.length === 0) return ok(['', 'no expired backups', '']);
+      if (expired.length === 0) return ok(['', 'specification does not match any backup in the repository', '']);
       const lines = ['', 'List of Expired Backups', '======================='];
       for (const p of expired) lines.push(`  BP Key: ${p.key.bpKey}  Piece: ${p.path}`);
       lines.push('');
@@ -103,7 +103,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     }
     if (this.variant === 'COPY') {
       const copies = snap.value.sets.filter(s => s.type === 'DATAFILECOPY');
-      if (copies.length === 0) return ok(['', 'specification does not match any datafile copy', '']);
+      if (copies.length === 0) return ok(['', 'specification does not match any datafile copy in the repository', 'specification does not match any control file copy in the repository', 'specification does not match any archived log in the repository', '']);
       const lines = ['', 'List of Datafile Copies', '======================='];
       for (const s of copies) {
         for (const p of s.pieces) lines.push(`  Key: ${s.bsKey}  Name: ${p.path}`);
@@ -132,7 +132,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       if (sets.length === 0) return ok(['', 'specification does not match any backup in the repository', '']);
     }
     if (sets.length === 0) {
-      return ok(['', 'List of Backups', '===============', 'no backup found in the repository', '']);
+      return ok(['', 'specification does not match any backup in the repository', '']);
     }
     return ok(this.variant === 'SUMMARY' ? this._summary(sets, ctx) : this._detail(sets, ctx));
   }
@@ -144,7 +144,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       { header: 'LV',              width: 2,  value: lvCode },
       { header: 'S',               width: 1,  value: () => 'A' },
       { header: 'Device Type',     width: 11, value: () => 'DISK' },
-      { header: 'Completion Time', width: 20, value: set => formatOracleDate(rmanWall(ctx, set.completionTime)) },
+      { header: 'Completion Time', width: 15, value: set => formatOracleDate(rmanWall(ctx, set.completionTime)) },
       { header: '#Pieces',         width: 7,  value: set => String(set.pieces.length) },
       { header: '#Copies',         width: 7,  value: () => '1' },
       { header: 'Compressed',      width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
@@ -155,8 +155,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
   }
 
   private _byFile(sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext): string[] {
-    const shortDate = (epochMs: number): string =>
-      formatOracleDate(rmanWall(ctx, epochMs)).replace(/^(\d{2}-[A-Z]{3}-)\d{2}(\d{2}).*$/, '$1$2');
+    const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
     const datafileRows = sets
       .filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.type !== 'DATAFILECOPY')
       .flatMap(set => set.datafiles.map(entry => ({ set, entry })))
