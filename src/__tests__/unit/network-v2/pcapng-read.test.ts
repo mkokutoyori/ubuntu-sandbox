@@ -41,11 +41,7 @@ async function run(file: Uint8Array, flags: string): Promise<string[]> {
   return output.split('\n').filter((line) => line !== '' && !line.startsWith('reading from file')).map((line) => line.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d\.\d+ /, ''));
 }
 
-const PRINTER_GAPS: Readonly<Record<string, string>> = {
-  'isis_sr-v': 'IS-IS (print-isoclns.c) is not ported',
-  'isis-seg-fault-2-v': 'IS-IS (print-isoclns.c) is not ported',
-  'isis-seg-fault-3-v': 'IS-IS (print-isoclns.c) is not ported',
-};
+const PRINTER_GAPS: Readonly<Record<string, string>> = {};
 
 describe('pcapng captures of the tcpdump 4.99.4 tests tree', () => {
   for (const entry of real) {

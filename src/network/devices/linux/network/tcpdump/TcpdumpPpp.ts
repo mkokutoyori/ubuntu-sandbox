@@ -1,4 +1,5 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
+import { isoclnsText, type IsisOptions } from './TcpdumpIsis';
 import { ouiName } from './TcpdumpOui';
 import { bitTokens } from './TcpdumpTokens';
 
@@ -87,6 +88,18 @@ export interface PppContext {
   host(address: string): string;
   ether(mac: string): string;
   inner(ethertype: number, bytes: readonly number[], length: number): string;
+}
+
+export function isoclnsOptionsOf(context: PppContext, quiet = false): IsisOptions {
+  return {
+    verbose: context.verbose, linkLevel: context.linkLevel, quiet, name: context.host, ether: context.ether,
+    delegate: (nlpid, bytes, length) => {
+      if (nlpid === 0xcc) return context.inner(ETHERTYPE_IP, bytes, length);
+      if (nlpid === 0x8e) return context.inner(ETHERTYPE_IPV6, bytes, length);
+      if (nlpid === 0xcf) return pppText(bytes, length, context);
+      return null;
+    },
+  };
 }
 
 export interface PppResult {
@@ -751,7 +764,7 @@ class Printer {
       case PPP_IPV6: this.inner(ETHERTYPE_IPV6, at, length); break;
       case ETHERTYPE_IPX:
       case PPP_IPX: this.inner(ETHERTYPE_IPX, at, length); break;
-      case PPP_OSI: break;
+      case PPP_OSI: this.emit(isoclnsText(this.bytes.slice(at), length, isoclnsOptionsOf(this.context))); break;
       case PPP_MPLS_UCAST:
       case PPP_MPLS_MCAST: this.inner(ETHERTYPE_MPLS, at, length); break;
       case PPP_COMP: this.emit('compressed PPP data'); break;

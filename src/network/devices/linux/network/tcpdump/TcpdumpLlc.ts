@@ -4,6 +4,7 @@ import type { CaptureFrame } from './CaptureFrame';
 const STP_LLC_BYTES = 3;
 const SNAP_LLC_BYTES = 8;
 const STP_SAP = 0x42;
+const OSI_SAP = 0xfe;
 const SNAP_SAP = 0xaa;
 const CISCO_PID_NAMES: Readonly<Record<number, string>> = { 0x2000: 'CDP', 0x2003: 'VTP', 0x2004: 'DTP', 0x0111: 'UDLD', 0x010b: 'PVST' };
 
@@ -16,7 +17,8 @@ export interface Ieee8023Payload {
 
 export function ieee8023(frame: CaptureFrame): Ieee8023Payload {
   const sapAt = frame.rawLinkOffset - STP_LLC_BYTES;
-  const llcBytes = frame.raw[sapAt] === STP_SAP && frame.raw[sapAt + 1] === STP_SAP ? STP_LLC_BYTES : SNAP_LLC_BYTES;
+  const sap = frame.raw[sapAt];
+  const llcBytes = (sap === STP_SAP || sap === OSI_SAP) && frame.raw[sapAt + 1] === sap ? STP_LLC_BYTES : SNAP_LLC_BYTES;
   const lengthAt = frame.rawLinkOffset - llcBytes - 2;
   const lengthField = (frame.raw[lengthAt] << 8) | frame.raw[lengthAt + 1];
   return {
@@ -30,7 +32,9 @@ export function ieee8023(frame: CaptureFrame): Ieee8023Payload {
 export function llcDescription(frame: CaptureFrame, payloadLength: number): string {
   const { llcBytes } = ieee8023(frame);
   if (llcBytes === STP_LLC_BYTES) {
-    return 'LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: ';
+    return frame.raw[frame.rawLinkOffset - STP_LLC_BYTES] === OSI_SAP
+      ? 'LLC, dsap OSI (0xfe) Individual, ssap OSI (0xfe) Command, ctrl 0x03: '
+      : 'LLC, dsap STP (0x42) Individual, ssap STP (0x42) Command, ctrl 0x03: ';
   }
   const pid = (frame.raw[frame.rawLinkOffset - 2] << 8) | frame.raw[frame.rawLinkOffset - 1];
   const oui = (frame.raw[frame.rawLinkOffset - 5] << 16) | (frame.raw[frame.rawLinkOffset - 4] << 8) | frame.raw[frame.rawLinkOffset - 3];

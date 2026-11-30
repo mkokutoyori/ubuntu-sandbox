@@ -21,6 +21,7 @@ import { slowText } from './TcpdumpSlow';
 import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
+import { isoclnsText } from './TcpdumpIsis';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
 import { isGenevePort, geneveText } from './TcpdumpGeneve';
@@ -48,7 +49,7 @@ import { isSomeipPort, someipText } from './TcpdumpSomeip';
 import { loopbackText } from './TcpdumpLoopback';
 import { msnlbText } from './TcpdumpMsnlb';
 import { isL2tpPort, l2tpText } from './TcpdumpL2tp';
-import { pppHdlcIfText, pppIfText, pppText, type PppContext } from './TcpdumpPpp';
+import { isoclnsOptionsOf, pppHdlcIfText, pppIfText, pppText, type PppContext } from './TcpdumpPpp';
 import { pppoeText } from './TcpdumpPppoe';
 import { ip6ExtensionText, ip6FinalDestination, isIp6ExtensionHeader, ip6FragmentHeaderText } from './TcpdumpIp6Ext';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
@@ -1227,7 +1228,7 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
   if (frame.l3 === 'nsh') return { name: 'NSH', hex: '0x894f', value: 0x894f };
   if (frame.l3 === 'ptp') return { name: 'PTP', hex: '0x88f7', value: 0x88f7 };
-  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec' || frame.l3 === 'mpcp' || frame.l3 === 'realtek' || (frame.l3 === 'ipx' && frame.etherType >= 0x600)) {
+  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec' || frame.l3 === 'mpcp' || frame.l3 === 'realtek' || ((frame.l3 === 'ipx' || frame.l3 === 'isoclns') && frame.etherType >= 0x600)) {
     return { name: ETHERTYPE_NAMES[frame.etherType] ?? 'Unknown', hex: `0x${frame.etherType.toString(16).padStart(4, '0')}`, value: frame.etherType };
   }
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
@@ -1418,6 +1419,20 @@ function ipxLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
   return `${opt.linkLevel ? head + description : ''}${ipxText(payload, context)}`;
 }
 
+function isoclnsLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const options = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
+  if (frame.etherType >= 0x600) {
+    const available = Array.from(frame.raw.slice(frame.rawLinkOffset));
+    const declared = frame.length - frame.rawLinkOffset;
+    const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
+    if (declared === 0 || available.length === 0) return `${link} [|isoclns]`;
+    return `${link}${isoclnsText(available.slice(1), declared - 1, options)}`;
+  }
+  const { lengthField, declaredBytes, payload } = ieee8023(frame);
+  const head = opt.linkLevel ? `${ieee8023Prefix(frame, opt, state, lengthField, declaredBytes)}` : '';
+  return `${head}${isoclnsText(payload, declaredBytes, options)}`;
+}
+
 function macsecLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
   const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
@@ -1447,7 +1462,10 @@ function innerEncapsulatedText(protocol: number, bytes: readonly number[], lengt
   return frameBody(decoded.frame, opt, state.nested(), decoded.withLink);
 }
 
+const GRE_ISO_PROTOCOL = 0x00fe;
+
 function innerGreText(protocol: number, bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  if (protocol === GRE_ISO_PROTOCOL) return isoclnsText(bytes, length, isoclnsOptionsOf(pppContext(opt, state), opt.quiet));
   return innerEncapsulatedText(protocol, bytes, length, opt, state, `gre-proto-0x${protocol.toString(16)}`);
 }
 
@@ -1507,7 +1525,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   } else if (state.bsd !== null && wrongIpVersion(frame) !== null) {
     body = `${link}${wrongIpVersion(frame) === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${wrongIpVersion(frame)}`} (invalid)`;
   } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6' && !((frame.ipoib !== undefined || frame.symantec !== undefined || frame.ap1394 !== undefined) && frame.etherType === ETHERTYPE_ARP_VALUE)) {
-    body = bsdUnknownLine(frame, opt);
+    body = bsdUnknownLine(frame, opt, isoclnsOptionsOf(pppContext(opt, state), opt.quiet));
   } else if (linkPayloadCut(frame, opt) !== null) {
     body = `${link}${linkPayloadCut(frame, opt)}`;
   } else if (frame.l3 === 'arp' || (frame.l3 === 'other' && frame.etherType === ETHERTYPE_ARP_VALUE && frame.raw.length > frame.rawLinkOffset)) {
@@ -1547,6 +1565,8 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = `${link}${realtekText(Array.from(frame.raw.slice(frame.rawLinkOffset)), state.ether(frame.srcMac), state.ether(frame.dstMac), (mac) => state.ether(mac))}`;
   } else if (frame.l3 === 'ipx') {
     body = ipxLine(frame, opt, state);
+  } else if (frame.l3 === 'isoclns') {
+    body = isoclnsLine(frame, opt, state);
   } else if (frame.l3 === 'cfm') {
     body = `${link}${cfmText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose, (mac) => state.ether(mac), (address) => state.host(address))}`;
   } else if (frame.l3 === 'tipc') {
