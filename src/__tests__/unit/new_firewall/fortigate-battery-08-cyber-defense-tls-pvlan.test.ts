@@ -403,7 +403,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
     it('382. Révocation immédiate par l\'administrateur d\'une session SSL-VPN en cours (Kill Session)', async () => {
       const { fw } = await creerLaboCyberDefense();
-      const kill = await fw.executeCommand('diagnose vpn ssl tunnel disconnect');
+      const kill = await fw.executeCommand('execute vpn sslvpn del-all');
       expect(refuse(kill)).toBe(false);
     });
   });

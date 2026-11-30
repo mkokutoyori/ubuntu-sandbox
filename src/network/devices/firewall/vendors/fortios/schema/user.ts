@@ -70,7 +70,7 @@ export const USER_FORTITOKEN: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'authgrp',
-  renderOrder: 118.11,
+  renderOrder: 118.105,
   help: 'Configure FortiToken.',
   attributes: [
     { ...word('serial-number', 'Serial number.'), readOnly: true },
