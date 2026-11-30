@@ -3,6 +3,7 @@ import type { TcpdumpOptions } from './TcpdumpCli';
 import { hexAndAsciiLines } from './TcpdumpHex';
 import { nflogPrefix, nflogUnknownLine } from './TcpdumpNflog';
 import { chdlcLine, chdlcPrefix } from './TcpdumpChdlc';
+import { isoclnsText, type IsisOptions } from './TcpdumpIsis';
 import { ipoibPrefix, ipoibUnknownLine } from './TcpdumpIpoib';
 import { symantecPrefix, symantecUnknownLine } from './TcpdumpSymantec';
 import { ipnetPrefix, ipnetUnknownLine } from './TcpdumpIpnet';
@@ -24,7 +25,7 @@ const AF_NAMES: ReadonlyMap<number, string> = new Map([
 ]);
 
 const UNSUPPORTED_PRINTERS: ReadonlyMap<number, string> = new Map([
-  [BSD_AF_ISO, 'OSI'], [BSD_AF_APPLETALK, 'AppleTalk'], [BSD_AF_IPX, 'IPX'],
+  [BSD_AF_APPLETALK, 'AppleTalk'], [BSD_AF_IPX, 'IPX'],
 ]);
 
 const FAMILY_HEADER_BYTES = 4;
@@ -90,16 +91,17 @@ export function bsdLinkPrefix(frame: CaptureFrame, opt: TcpdumpOptions): string 
   return frame.linkType === 'RAW' ? 'ip: ' : familyHeader(frame, opt);
 }
 
-export function bsdUnknownLine(frame: CaptureFrame, opt: TcpdumpOptions): string {
+export function bsdUnknownLine(frame: CaptureFrame, opt: TcpdumpOptions, iso?: IsisOptions): string {
   if (frame.ipoib !== undefined) return ipoibUnknownLine(frame.ipoib, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.symantec !== undefined) return symantecUnknownLine(frame.symantec, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.ipnet !== undefined) return ipnetUnknownLine(frame.ipnet, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.enc !== undefined) return encUnknownLine(frame.enc);
   if (frame.pflog !== undefined) return pflogUnknownLine(frame.pflog, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.ap1394 !== undefined) return ap1394UnknownLine(frame.ap1394, opt, frame.raw.slice(frame.rawLinkOffset));
-  if (frame.chdlc !== undefined) return chdlcLine(frame.chdlc, opt, frame.raw.slice(frame.rawLinkOffset));
+  if (frame.chdlc !== undefined) return chdlcLine(frame.chdlc, opt, frame.raw.slice(frame.rawLinkOffset), iso);
   if (frame.nflog !== undefined) return nflogUnknownLine(frame.nflog, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.linkType === 'RAW') return `${opt.linkLevel ? 'ip: ' : ''}unknown ip ${frame.rawIpVersion ?? 0}`;
+  if (frame.bsdFamily === BSD_AF_ISO && iso !== undefined) return `${opt.linkLevel ? familyHeader(frame, opt) : ''}${isoclnsText(frame.raw.slice(frame.rawLinkOffset), bsdOriginalLength(frame) - FAMILY_HEADER_BYTES, iso)}`;
   const header = familyHeader(frame, opt);
   const suppressed = opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii';
   if (suppressed) return header;

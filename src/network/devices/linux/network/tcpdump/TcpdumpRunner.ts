@@ -2,7 +2,6 @@ import type { CaptureFrame } from './CaptureFrame';
 import { compileFilter, type FilterLink } from './TcpdumpFilter';
 import { isBsdLink, unsupportedBsdPrinter } from './TcpdumpBsdLink';
 import { C_PRINTER_LINK_TYPES, printedAs } from './TcpdumpPrinterTable';
-import { chdlcNeedsIsoPrinter } from './TcpdumpChdlc';
 import {
   parseInvocation,
   listInterfacesText,
@@ -422,7 +421,7 @@ async function readCaptureFiles(
     for (const frame of file.frames) {
       if (opt.count !== null && printed >= opt.count) break;
       if (!filter.predicate(frame)) continue;
-      const missing = frame.chdlc !== undefined && chdlcNeedsIsoPrinter(frame.chdlc) ? 'OSI' : frame.bsdFamily === undefined ? null : unsupportedBsdPrinter(frame.bsdFamily);
+      const missing = frame.bsdFamily === undefined ? null : unsupportedBsdPrinter(frame.bsdFamily);
       if (missing !== null) {
         transcript.err(`tcpdump: ${linkType}: this simulator has no ${missing} printer`);
         return transcript.result(1);

@@ -1,5 +1,6 @@
 import type { TcpdumpOptions } from './TcpdumpCli';
 import { hexPrintLines } from './TcpdumpHex';
+import { isoclnsText, type IsisOptions } from './TcpdumpIsis';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
 
 export const CHDLC_HEADER_BYTES = 4;
@@ -74,15 +75,20 @@ function slarpText(bytes: readonly number[], length: number, verbose: number): s
   return text;
 }
 
-export function chdlcNeedsIsoPrinter(meta: ChdlcMeta): boolean {
-  return !meta.cut && meta.protocol === CHDLC_TYPE_ISO && meta.originalLength - CHDLC_HEADER_BYTES >= 2 && meta.captured >= 2;
-}
+const NLPID_CLNP = 0x81;
+const NLPID_ESIS = 0x82;
+const NLPID_ISIS = 0x83;
 
-export function chdlcLine(meta: ChdlcMeta, opt: TcpdumpOptions, payload: readonly number[]): string {
+export function chdlcLine(meta: ChdlcMeta, opt: TcpdumpOptions, payload: readonly number[], iso?: IsisOptions): string {
   if (meta.cut) return ' [|chdlc]';
   const prefix = chdlcPrefix(meta, opt);
   const length = meta.originalLength - CHDLC_HEADER_BYTES;
   if (meta.protocol === TYPE_SLARP) return `${prefix}${slarpText(payload, length, opt.verbose)}`;
-  if (meta.protocol === CHDLC_TYPE_ISO) return length < 2 || meta.captured < 2 ? `${prefix} [|chdlc]` : prefix;
+  if (meta.protocol === CHDLC_TYPE_ISO) {
+    if (length < 2 || meta.captured < 2) return `${prefix} [|chdlc]`;
+    const fudged = [NLPID_CLNP, NLPID_ESIS, NLPID_ISIS].includes(payload[1]) ? 1 : 0;
+    const inner = isoclnsText(payload.slice(fudged), length - fudged, iso ?? { verbose: opt.verbose, linkLevel: opt.linkLevel, name: (address) => address });
+    return `${prefix}${inner}`;
+  }
   return opt.linkLevel ? prefix : `unknown CHDLC protocol (0x${hex(meta.protocol, 4)})`;
 }

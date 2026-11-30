@@ -8,6 +8,10 @@ export const GMPLS_SWITCHING: Readonly<Record<number, string>> = {
   1: 'Packet-Switch Capable-1', 2: 'Packet-Switch Capable-2', 3: 'Packet-Switch Capable-3', 4: 'Packet-Switch Capable-4',
   51: 'Layer-2 Switch Capable', 100: 'Time-Division-Multiplex', 150: 'Lambda-Switch Capable', 200: 'Fiber-Switch Capable',
 };
+export const GMPLS_TSC_INDICATIONS: Readonly<Record<number, string>> = { 0: 'Standard SONET/SDH', 1: 'Arbitrary SONET/SDH' };
+export const GMPLS_PSC_FIRST = 1;
+export const GMPLS_PSC_LAST = 4;
+export const GMPLS_TSC = 100;
 export const GMPLS_PAYLOADS: readonly string[] = [
   'Unknown', 'Reserved', 'Reserved', 'Reserved', 'Reserved', 'Asynchronous mapping of E4', 'Asynchronous mapping of DS3/T3',
   'Asynchronous mapping of E3', 'Bit synchronous mapping of E3', 'Byte synchronous mapping of E3', 'Asynchronous mapping of DS2/T2',
