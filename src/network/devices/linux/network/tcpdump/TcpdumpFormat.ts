@@ -22,6 +22,7 @@ import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
 import { isoclnsText } from './TcpdumpIsis';
+import { aarpText, atalkText, llapIfText, type AtalkContext } from './TcpdumpAtalk';
 import { arcnetIfText, arcnetLinuxIfText, fddiIfText, tokenIfText, type LinkLayerContext } from './TcpdumpLanLinks';
 import { atmIfText, cipIfText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
 import { frIfText, mfrIfText, type FrContext } from './TcpdumpFr';
@@ -1237,7 +1238,7 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
   if (frame.l3 === 'nsh') return { name: 'NSH', hex: '0x894f', value: 0x894f };
   if (frame.l3 === 'ptp') return { name: 'PTP', hex: '0x88f7', value: 0x88f7 };
-  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec' || frame.l3 === 'mpcp' || frame.l3 === 'realtek' || ((frame.l3 === 'ipx' || frame.l3 === 'isoclns') && frame.etherType >= 0x600)) {
+  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec' || frame.l3 === 'mpcp' || frame.l3 === 'realtek' || frame.l3 === 'atalk' || frame.l3 === 'aarp' || ((frame.l3 === 'ipx' || frame.l3 === 'isoclns') && frame.etherType >= 0x600)) {
     return { name: ETHERTYPE_NAMES[frame.etherType] ?? 'Unknown', hex: `0x${frame.etherType.toString(16).padStart(4, '0')}`, value: frame.etherType };
   }
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
@@ -1433,6 +1434,22 @@ function ipxLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
   return `${opt.linkLevel ? head + description : ''}${ipxText(payload, context)}`;
 }
 
+function atalkContext(opt: TcpdumpOptions, state: TcpdumpRenderState): AtalkContext {
+  return {
+    linkLevel: opt.linkLevel, numeric: opt.numeric, verbose: opt.verbose, ether: (mac) => state.ether(mac),
+    eigrp: (bytes, length) => eigrpText(bytes, length, opt.verbose, (address) => state.host(address)),
+  };
+}
+
+function atalkLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
+  const bytes = Array.from(frame.raw.slice(frame.rawLinkOffset));
+  const length = frame.length - frame.rawLinkOffset;
+  const context = atalkContext(opt, state);
+  if (frame.l3 === 'aarp') return `${link}${aarpText(bytes, length, context)}`;
+  return `${link}${opt.verbose > 0 ? 'et1 ' : ''}${atalkText(bytes, length, context)}`;
+}
+
 function isoclnsLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const options = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
   if (frame.etherType >= 0x600) {
@@ -1558,6 +1575,7 @@ function lanLine(meta: NonNullable<CaptureFrame['lan']>, opt: TcpdumpOptions, st
     linkLevel: opt.linkLevel, quiet: opt.quiet, verbose: opt.verbose, hexSuppressed: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii',
     ether: (mac) => state.ether(mac), llc, encapsulated: ethertypePrinter(opt, state), defaultPrint: (bytes) => hexAndAsciiLines(bytes, '\n\t'),
   };
+  if (meta.kind === 'ltalk') return llapIfText(meta.bytes, meta.originalLength, atalkContext(opt, state));
   if (meta.kind === 'fddi') return fddiIfText(meta.bytes, meta.originalLength, context);
   if (meta.kind === 'token') return tokenIfText(meta.bytes, meta.originalLength, context);
   return meta.kind === 'arcnet' ? arcnetIfText(meta.bytes, meta.originalLength, context) : arcnetLinuxIfText(meta.bytes, meta.originalLength, context);
@@ -1683,6 +1701,8 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = ipxLine(frame, opt, state);
   } else if (frame.l3 === 'isoclns') {
     body = isoclnsLine(frame, opt, state);
+  } else if (frame.l3 === 'atalk' || frame.l3 === 'aarp') {
+    body = atalkLine(frame, opt, state);
   } else if (frame.l3 === 'cfm') {
     body = `${link}${cfmText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose, (mac) => state.ether(mac), (address) => state.host(address))}`;
   } else if (frame.l3 === 'tipc') {

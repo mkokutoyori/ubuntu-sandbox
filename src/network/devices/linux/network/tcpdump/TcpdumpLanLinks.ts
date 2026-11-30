@@ -26,6 +26,7 @@ const ARCTYPE_IP = 212;
 const ARCTYPE_ARP = 213;
 const ARCTYPE_REVARP = 214;
 const ARCTYPE_IPX = 250;
+const ARCTYPE_ATALK = 221;
 const ARCTYPE_INET6 = 0xc4;
 const ARCTYPE_DIAGNOSE = 0x80;
 const ARCNET_TYPE_NAMES: Readonly<Record<number, string>> = {
@@ -137,6 +138,8 @@ function arcnetEncapsulated(type: number, bytes: readonly number[], length: numb
       return context.encapsulated(0x0806, bytes, length);
     case ARCTYPE_IPX:
       return context.encapsulated(0x8137, bytes, length);
+    case ARCTYPE_ATALK:
+      return context.encapsulated(0x809b, bytes, length);
     default:
       return null;
   }
