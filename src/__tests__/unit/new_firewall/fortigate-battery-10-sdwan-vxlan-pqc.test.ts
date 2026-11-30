@@ -68,7 +68,8 @@ async function creerLaboSDWAN(): Promise<LaboNextGenSDWAN> {
   await taper(fw, [
     'config system interface',
     'edit port1', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping ssh', 'next',
-    'edit wan1',  'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next',
+    'edit wan1',  'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping',
+    'set secondary-IP enable', 'config secondaryip', 'edit 1', 'set ip 10.50.0.1 255.255.255.0', 'next', 'end', 'next',
     'edit wan2',  'set mode static', 'set ip 198.51.100.1 255.255.255.0', 'set allowaccess ping', 'next',
     'end',
   ]);

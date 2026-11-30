@@ -468,7 +468,7 @@ describe('les trois familles de refus', () => {
     const { sh } = shell();
     run(sh, 'config firewall policy', 'edit 1');
 
-    const dit = run(sh, 'set auto-asic-offload enable');
+    const dit = run(sh, 'set delay-tcp-npu-session enable');
 
     expect(dit).toContain('Command fail');
     expect(dit).toContain('hardware acceleration');
@@ -499,7 +499,7 @@ describe('les trois familles de refus', () => {
 
     const vu = run(sh, 'show full-configuration firewall policy');
 
-    expect(vu).not.toContain('auto-asic-offload');
+    expect(vu).not.toContain('delay-tcp-npu-session');
   });
 
   it('`write memory` nomme le comportement reel de FortiOS', () => {

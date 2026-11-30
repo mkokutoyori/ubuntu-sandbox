@@ -4887,3 +4887,11 @@ Fixed along the way: nginx `if ($var = "")` was refused as `invalid condition` b
 ## Envoy — admin interface only
 
 `systemctl start envoy` answers `/server_info` and `/ready` on 15000 (state LIVE, version, uptime). The field layout comes from the ServerInfo message as remembered, not from a source checkout; there is no listener config, no mTLS between pods, no `/stats`, `/clusters` or `/config_dump`.
+
+## FortiGate VXLAN diagnostics (battery 10 cases 460, 465)
+
+`diagnose sys vxlan device list`, `fdb list <if>` and `fdb stat <if>` are documented by FortiOS 7.4.12 CLI Reference (grammar only, p. 3473-3474), with no output layout in `official_docs/`, so none is implemented rather than guessed. Cases 460 and 465 call `fdb list` without the interface argument and a `diagnose sys vxlan stats` that does not exist in that reference. `VxlanAgent` already holds the MAC table (`listMacTable`) and drops with a reason (no-vni, invalid-vni), emitted as events only, with no counters.
+
+## FortiGate NPU offload — accepted, no model
+
+`set auto-asic-offload` (policy and `config system global`) is stored and rendered, as on a FortiGate-VM where it is accepted and changes nothing; no session is ever marked `npu`/offloaded in `diagnose sys session list` and no hardware path exists to measure. Battery 10 case 484 (np6/np7 offload status) stays out of reach for that reason.
