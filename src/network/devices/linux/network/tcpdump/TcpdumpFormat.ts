@@ -22,6 +22,7 @@ import { mplsLabelsText, mplsPayloadSeparator } from './TcpdumpMpls';
 import { ospfText } from './TcpdumpOspf';
 import { ospf6Text } from './TcpdumpOspf6';
 import { isoclnsText } from './TcpdumpIsis';
+import { atmIfText, cipIfText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
 import { frIfText, mfrIfText, type FrContext } from './TcpdumpFr';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
@@ -1528,6 +1529,30 @@ function frameRelayContext(opt: TcpdumpOptions, state: TcpdumpRenderState): FrCo
   };
 }
 
+function atmContext(opt: TcpdumpOptions, state: TcpdumpRenderState): AtmContext {
+  const llc = llcContext(opt, state, null, null);
+  const iso = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
+  return {
+    linkLevel: opt.linkLevel, verbose: opt.verbose,
+    llc: (bytes, length) => {
+      const printed = llcPrint(bytes, length, llc);
+      const dump = printed.headerLength < 0 && !llc.hexSuppressed && bytes.length > 0 ? hexAndAsciiLines(bytes, '\n\t') : '';
+      return `${printed.text}${dump}`;
+    },
+    iso: (bytes, length) => isoclnsText(bytes, length, iso),
+    ip: (bytes, length) => innerEncapsulatedText(0x0800, bytes, length, opt, state, ''),
+    snmp: (bytes, length) => snmpText(bytes, length, opt.verbose, opt.numeric),
+    laneEthernet: (bytes, length) => innerEthernetText(bytes, length, opt, state),
+  };
+}
+
+function atmLine(meta: NonNullable<CaptureFrame['atm']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const context = atmContext(opt, state);
+  if (meta.kind === 'sun') return sunatmIfText(meta.bytes, meta.originalLength, context);
+  if (meta.kind === 'clip') return cipIfText(meta.bytes, meta.originalLength, context);
+  return atmIfText(meta.bytes, meta.originalLength, context);
+}
+
 function frameRelayLine(meta: NonNullable<CaptureFrame['fr']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const context = frameRelayContext(opt, state);
   return meta.mfr ? mfrIfText(meta.bytes, meta.originalLength, context) : frIfText(meta.bytes, meta.originalLength, context);
@@ -1577,6 +1602,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
   if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
   if (frame.fr !== undefined) return frameRelayLine(frame.fr, opt, state);
+  if (frame.atm !== undefined) return atmLine(frame.atm, opt, state);
   if (frame.ppp !== undefined) return frame.ppp.hdlc ? (pppHdlcIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state)) ?? '') : pppIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state));
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
   const aristaRefused = frame.arista === undefined ? null : aristaRefusal(frame.arista, opt.quiet, opt.linkLevel, `${state.ether(frame.srcMac)} > ${state.ether(frame.dstMac)}, `, opt.hex === 'hex' || opt.hex === 'hexascii');

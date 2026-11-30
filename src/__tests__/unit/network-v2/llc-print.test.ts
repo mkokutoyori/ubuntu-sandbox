@@ -6,7 +6,7 @@
  * and with another OUI (`SNAP, oui Unknown (0x....), pid Unknown (0x....), length N:` and the raw dump), and the `-e` header `LLC, dsap ... ctrl 0x..:`.
  *
  * Measured with git stash on src/network: 8 of the 10 passing cases fall (every LLC frame without a dedicated printer used to print `ethertype Unknown`); macsec-snap and the truncation case pass either way (witnesses: the SNAP
- * frame inside MACsec and the `[|llc]` line were already handled by their own branches). llc-xid-heapoverflow is DLT_ATM_RFC1483 and waits for print-atm.c.
+ * frame inside MACsec and the `[|llc]` line were already handled by their own branches). llc-xid-heapoverflow is DLT_ATM_RFC1483 and is read through print-atm.c (TcpdumpAtm.ts).
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -42,7 +42,7 @@ async function run(file: Uint8Array, flags: string): Promise<string[]> {
   return output.split('\n').filter((line) => line !== '' && !line.startsWith('reading from file')).map((line) => line.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d\.\d+ /, ''));
 }
 
-const OPEN_GAPS: Readonly<Record<string, string>> = { 'llc-xid-heapoverflow': 'DLT_ATM_RFC1483 (print-atm.c) is not ported' };
+const OPEN_GAPS: Readonly<Record<string, string>> = {};
 
 describe('LLC captures of the tcpdump 4.99.4 tests tree', () => {
   for (const entry of real) {

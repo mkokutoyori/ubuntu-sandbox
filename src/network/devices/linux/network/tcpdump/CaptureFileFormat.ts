@@ -320,6 +320,13 @@ function frameRelayFrame(record: PcapRecord, instant: Instant, linkType: string,
   return frame;
 }
 
+function atmFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'rfc1483' | 'clip' | 'sun'): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.atm = { bytes: Array.from(record.data), originalLength: record.originalLength, kind };
+  return frame;
+}
+
 function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = 'VSOCK';
@@ -496,6 +503,9 @@ function frameOf(
   if (linkType === 'USB_LINUX') return stamped(usbFrame(record, instant, linkType, 'usb_linux_48_byte'), instant);
   if (linkType === 'USB_LINUX_MMAPPED') return stamped(usbFrame(record, instant, linkType, 'usb_linux_64_byte'), instant);
   if (linkType === 'VSOCK') return stamped(vsockFrame(record, instant), instant);
+  if (linkType === 'ATM_RFC1483') return stamped(atmFrame(record, instant, linkType, 'rfc1483'), instant);
+  if (linkType === 'ATM_CLIP') return stamped(atmFrame(record, instant, linkType, 'clip'), instant);
+  if (linkType === 'SUNATM') return stamped(atmFrame(record, instant, linkType, 'sun'), instant);
   if (linkType === 'FRELAY') return stamped(frameRelayFrame(record, instant, linkType, false), instant);
   if (linkType === 'MFR') return stamped(frameRelayFrame(record, instant, linkType, true), instant);
   if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);
