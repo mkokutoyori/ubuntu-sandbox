@@ -69,6 +69,7 @@ import { NfsXidMap, isNfsPort, nfsRpcReplyText, nfsTcpText, nfsUdpText, rpcDirec
 import { sunrpcCallText } from './TcpdumpSunrpc';
 import { RSVP_PROTOCOL, rsvpText } from './TcpdumpRsvp';
 import { carpText } from './TcpdumpCarp';
+import { EGP_PROTOCOL, egpText } from './TcpdumpEgp';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
 import { LENGTH_AFTER_TYPE, icmp6Text } from './TcpdumpIcmp6';
@@ -442,6 +443,11 @@ function isakmpContext(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpR
 }
 
 function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, fragmentedV6 = false): string {
+  if (frame.ipProtocol === EGP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    return egpText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
+  }
   if (frame.ipProtocol === RSVP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0 && frame.fragment6 === undefined && (frame.l3 === 'ipv4' || frame.l3 === 'ipv6')) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
