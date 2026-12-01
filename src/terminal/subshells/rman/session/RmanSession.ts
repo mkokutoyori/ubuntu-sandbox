@@ -35,6 +35,7 @@ import { RmanSessionOptionsBuilder } from './RmanSessionOptionsBuilder';
 import { RmanConfig } from './RmanConfig';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { firstRefusedStatement, scriptBodySyntaxError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
 const NO_IDENTIFIER = ORACLE_ERRORS.ORA_12154;
 
@@ -104,7 +105,7 @@ export class RmanSession implements IRmanSession {
   /** Lines accumulated inside an active RUN { ... } block. */
   private readonly _block:      string[] = [];
   private _inBlock = false;
-  private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; lines: string[] } | null = null;
+  private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; lines: string[]; lineNo: number } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
   /** Rename map populated by SET NEWNAME FOR DATAFILE inside a RUN block. */
@@ -191,14 +192,17 @@ export class RmanSession implements IRmanSession {
   }
 
   processLine(line: string): Result<string[], RmanError> {
-    const trimmed = withoutComment(line).trim();
+    const uncommented = withoutComment(line);
+    const trimmed = uncommented.trim();
+    if (this._scriptCapture !== null) {
+      this._scriptCapture.lineNo++;
+      return trimmed ? this._captureScriptLine(trimmed, uncommented) : ok([]);
+    }
     if (!trimmed) return ok([]);
-
-    if (this._scriptCapture !== null) return this._captureScriptLine(trimmed);
     const scriptOpening = /^(CREATE|REPLACE)\s+(?:(GLOBAL)\s+)?SCRIPT\s+(\S+?)\s*(?:COMMENT\s+('[^']*')\s*)?\{$/i.exec(trimmed);
     if (scriptOpening !== null) {
       this._scriptCapture = {
-        verb: `${scriptOpening[1]}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}`.toUpperCase() as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '', lines: [],
+        verb: `${scriptOpening[1]}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}`.toUpperCase() as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '', lines: [], lineNo: 1,
       };
       return ok([]);
     }
@@ -231,7 +235,7 @@ export class RmanSession implements IRmanSession {
     }
     if (trimmed === '}') {
       if (!this._inBlock) {
-        return err(rmanFailure(RMAN_ERRORS.RMAN_00558_UNEXPECTED_BRACE));
+        return err(topLevelSyntaxError('}'));
       }
       const lines = [...this._block];
       this._block.length = 0;
@@ -250,7 +254,14 @@ export class RmanSession implements IRmanSession {
     const cleaned = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
     const cleanedUpper = cleaned.toUpperCase();
 
-    if (/^EXECUTE\b/.test(cleanedUpper)) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_EXECUTE_OUTSIDE_RUN));
+    if (/^EXECUTE\b/.test(cleanedUpper)) return err(topLevelSyntaxError('execute'));
+
+    const oneLineScript = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{]*\{/i.exec(cleaned);
+    if (oneLineScript !== null && cleaned.endsWith('}')) {
+      const bodyStart = oneLineScript[0].length;
+      const refused = firstRefusedStatement(cleaned.slice(bodyStart, -1));
+      if (refused !== null) return err(scriptBodySyntaxError(refused.found, 1, bodyStart + refused.index + 1));
+    }
 
     if (cleanedUpper === 'EXIT' || cleanedUpper === 'QUIT') {
       this.dispose();
@@ -291,11 +302,16 @@ export class RmanSession implements IRmanSession {
     return dispatched;
   }
 
-  private _captureScriptLine(trimmed: string): Result<string[], RmanError> {
+  private _captureScriptLine(trimmed: string, raw: string): Result<string[], RmanError> {
     const capture = this._scriptCapture!;
     if (trimmed === '}' || trimmed === '};') {
       this._scriptCapture = null;
       return this.processLine(`${capture.verb} SCRIPT ${capture.name}${capture.comment ? ` COMMENT ${capture.comment}` : ''} {\n${capture.lines.map(statement => `${statement};`).join('\n')}\n}`);
+    }
+    const refused = firstRefusedStatement(raw);
+    if (refused !== null) {
+      this._scriptCapture = null;
+      return err(scriptBodySyntaxError(refused.found, capture.lineNo, refused.index + 1));
     }
     const statement = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
     if (statement) capture.lines.push(statement);

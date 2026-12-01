@@ -155,7 +155,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       return { output: failure === null ? [] : [failure], exit: false, prompt: this.getPrompt() };
     }
 
-    const result = this._session.processLine(trimmed);
+    const result = this._session.processLine(line);
 
     if (result.ok === false) {
       const failed = this._formatRmanError(result.error);

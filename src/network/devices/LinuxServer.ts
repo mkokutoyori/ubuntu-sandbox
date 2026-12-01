@@ -279,7 +279,7 @@ export class LinuxServer extends LinuxMachine {
     }
     const { subShell, banner } = ReactiveRmanSubShell.create(this, args);
     const out = [...banner];
-    const script = source.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const script = source.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== '');
     for (const line of script) {
       const res = subShell.processLine(line);
       for (const text of res.output) out.push(text);
