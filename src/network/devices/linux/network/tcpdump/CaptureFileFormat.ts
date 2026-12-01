@@ -312,6 +312,18 @@ function juniperFrame(record: PcapRecord, instant: Instant, linkType: string, pi
   return frame;
 }
 
+function encapFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'ppi' | 'pktap'): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.encap = { bytes: Array.from(record.data), originalLength: record.originalLength, kind };
+  return frame;
+}
+
+export function nestedLinkFrame(linkType: string, bytes: readonly number[], originalLength: number): CaptureFrame | null {
+  const record: PcapRecord = { seconds: 0, subsecond: 0, capturedLength: bytes.length, originalLength, data: Uint8Array.from(bytes) };
+  return frameOf(record, linkType, false, { interfaces: [] });
+}
+
 function frameRelayFrame(record: PcapRecord, instant: Instant, linkType: string, mfr: boolean): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = linkType;
@@ -326,7 +338,7 @@ function atmFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 
   return frame;
 }
 
-function lanFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk'): CaptureFrame {
+function lanFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk' | 'ipfc'): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = linkType;
   frame.lan = { bytes: Array.from(record.data), originalLength: record.originalLength, kind };
@@ -518,6 +530,9 @@ function frameOf(
   if (linkType === 'ARCNET') return stamped(lanFrame(record, instant, linkType, 'arcnet'), instant);
   if (linkType === 'ARCNET_LINUX') return stamped(lanFrame(record, instant, linkType, 'arcnet-linux'), instant);
   if (linkType !== null && linkType.startsWith('JUNIPER_') && JUNIPER_LINK_TYPES.has(linkTypeNumber(linkType) ?? -1)) return stamped(juniperFrame(record, instant, linkType, linkTypeNumber(linkType) ?? 0), instant);
+  if (linkType === 'IP_OVER_FC') return stamped(lanFrame(record, instant, linkType, 'ipfc'), instant);
+  if (linkType === 'PPI') return stamped(encapFrame(record, instant, linkType, 'ppi'), instant);
+  if (linkType === 'PKTAP') return stamped(encapFrame(record, instant, linkType, 'pktap'), instant);
   if (linkType === 'FRELAY') return stamped(frameRelayFrame(record, instant, linkType, false), instant);
   if (linkType === 'MFR') return stamped(frameRelayFrame(record, instant, linkType, true), instant);
   if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);
