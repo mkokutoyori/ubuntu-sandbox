@@ -2385,7 +2385,15 @@ export class OracleExecutor extends BaseExecutor {
     if (!viewMeta.queryAST) {
       throw new OracleError(942, `view ${viewMeta.name} has no query`);
     }
-    const result = this.executeSelect(viewMeta.queryAST as SelectStatement);
+    let result: ResultSet;
+    try {
+      result = this.executeSelect(viewMeta.queryAST as SelectStatement);
+    } catch (error) {
+      if (error instanceof OracleError && error.code === 'ORA-00942') {
+        throw new OracleError(4063, `view "${viewMeta.schema}.${viewMeta.name}" has errors`);
+      }
+      throw error;
+    }
 
     // Convert ResultSet rows back to StorageRow format
     const columns: StorageColMeta[] = result.columns.map((c: ColumnMeta, i: number) => {

@@ -409,6 +409,28 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   // ── Public read accessors for self-registered DBA_ view files ────
+  private viewReferencesAreResolvable(view: { schema: string; name?: string; queryText: string }, visiting: Set<string> = new Set()): boolean {
+    const text = view.queryText ?? '';
+    const self = `${view.schema}.${view.name ?? ''}`.toUpperCase();
+    if (visiting.has(self)) return true;
+    visiting.add(self);
+    const common = new Set([...text.matchAll(/\b(\w+)\s+AS\s*\(/gi)].map(m => m[1].toUpperCase()));
+    for (const match of text.matchAll(/\b(?:FROM|JOIN)\s+(?:(\w+)\s*\.\s*)?(\w+)/gi)) {
+      const name = match[2].toUpperCase();
+      const schema = (match[1] ?? view.schema).toUpperCase();
+      if (common.has(name) || name === 'DUAL' || /^(?:G?V\$|DBA_|ALL_|USER_)/.test(name)) continue;
+      if (this.storage.tableExists(schema, name)) continue;
+      if (this.storage.viewExists(schema, name)) {
+        const referenced = this.storage.getAllViews().find(candidate => candidate.schema.toUpperCase() === schema && candidate.name.toUpperCase() === name);
+        if (referenced === undefined || this.viewReferencesAreResolvable(referenced, visiting)) continue;
+        return false;
+      }
+      if (this.storage.getSynonym(schema, name) || this.storage.getSynonym('PUBLIC', name)) continue;
+      return false;
+    }
+    return true;
+  }
+
   /** Stored PL/SQL units (DBA_SOURCE / DBA_PROCEDURES). */
   getStoredUnits(): StoredUnit[] { return this.storedUnitsProvider?.() ?? []; }
 
@@ -1802,7 +1824,7 @@ export class OracleCatalog extends BaseCatalog {
         owner: v.schema, name: v.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'VIEW', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        timestamp: ts(created), status: this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
       });

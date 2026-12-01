@@ -5009,7 +5009,7 @@ Measured against Oracle Database Free 23.26.4 with one script on both sides, not
 - `ALTER TABLE … SET UNUSED COLUMN` and `DROP UNUSED COLUMNS` are syntax errors; `DBA_UNUSED_COL_TABS` does not exist.
 - `DBA_TAB_COLUMNS` lists no row for the columns of a view (real Oracle lists them); `CREATE OR REPLACE VIEW` is not reflected in column lists for that reason.
 - Triggers are not listed in `DBA_SOURCE` (Oracle lists their body from the `trigger` keyword); a procedure that references an undeclared identifier compiles VALID where Oracle answers "Warning: Procedure created with compilation errors." (PLS-00201 in `DBA_ERRORS`, object INVALID).
-- A view or procedure depending on a dropped table stays VALID in `DBA_OBJECTS`; Oracle marks it INVALID.
+- A procedure, function or package depending on a dropped table stays VALID in `DBA_OBJECTS` (views are derived at query time now); `DBA_OBJECTS.CREATED` of a view is the time of the query, not of its creation.
 - `DROP TABLE` does not go through the recycle bin the way Oracle does (BIN$ names, `DBA_RECYCLEBIN`).
 - `ALTER SESSION SET` of an NLS parameter other than `NLS_DATE_FORMAT` answers "Session altered." and changes nothing.
 - `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously; Oracle starts the job in the background (a following `DROP_JOB` fails with ORA-27478 while it runs).
