@@ -1511,7 +1511,7 @@ export class GetADReplicationFailureCmdlet implements ICmdlet {
   }
 }
 
-/** `Search-ADAccount -LockedOut` — accounts real AD locked out after LockoutThreshold (default 5) bad passwords, tracked by the KDC on every failed Kerberos pre-authentication. */
+/** `Search-ADAccount -LockedOut` — accounts real AD locked out after LockoutThreshold bad passwords, tracked by the KDC on every failed Kerberos pre-authentication. */
 export class SearchADAccountCmdlet implements ICmdlet {
   readonly name = 'search-adaccount';
   readonly displayName = 'Search-ADAccount';

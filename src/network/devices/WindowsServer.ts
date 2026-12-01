@@ -1671,7 +1671,7 @@ export class WindowsServer extends WindowsPC {
       accountPolicy: {
         minPasswordLength: 7, passwordHistoryLength: 24,
         maxPasswordAge: 42, minPasswordAge: 1,
-        lockoutThreshold: 5, lockoutDurationMinutes: 30, lockoutWindowMinutes: 30,
+        lockoutThreshold: 0, lockoutDurationMinutes: 30, lockoutWindowMinutes: 30,
         complexityEnabled: true, reversibleEncryptionEnabled: false,
       },
     });
