@@ -55,6 +55,10 @@ export const CLASSIC_ROLES: readonly ClassicRoleDef[] = [
       'AUDIT SYSTEM', 'AUDIT ANY', 'CREATE PROFILE', 'ALTER PROFILE', 'ALTER RESOURCE COST',
       'DROP PROFILE',
     ],
+    inheritedRoles: [
+      'EXP_FULL_DATABASE', 'IMP_FULL_DATABASE', 'DATAPUMP_EXP_FULL_DATABASE', 'DATAPUMP_IMP_FULL_DATABASE',
+      'SELECT_CATALOG_ROLE', 'EXECUTE_CATALOG_ROLE', 'SCHEDULER_ADMIN',
+    ],
   },
 
   // ── Catalog access roles ─────────────────────────────────────────
@@ -222,6 +226,9 @@ export function provisionClassicRoles(catalog: OracleCatalog): void {
  * the role's coverage, and no fabricated table list ever drifts.
  */
 export function seedCatalogRoleObjectGrants(catalog: OracleCatalog): void {
+  for (const role of ['EXP_FULL_DATABASE', 'IMP_FULL_DATABASE']) {
+    for (const privilege of ['READ', 'WRITE']) catalog.grantTablePrivilege(role, privilege, 'SYS', 'DATA_PUMP_DIR');
+  }
   const views = listRegisteredViews();
   for (const v of views) {
     const upper = v.name.toUpperCase();

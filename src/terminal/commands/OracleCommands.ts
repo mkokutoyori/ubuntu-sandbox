@@ -368,10 +368,13 @@ export function handleExpdp(
 
   // Parse keyword=value pairs
   const params = parseDataPumpParams(args);
-  const schemas = (params.get('SCHEMAS') || 'HR').toUpperCase().split(',');
+  const jobUser = connectUserOf(args).toUpperCase();
   const dumpfile = params.get('DUMPFILE') || 'expdat.dmp';
   const logfile = params.get('LOGFILE') || 'export.log';
   const tables = params.get('TABLES')?.toUpperCase().split(',');
+  const schemas = params.get('SCHEMAS')
+    ? params.get('SCHEMAS')!.toUpperCase().split(',')
+    : tables ? [...new Set(tables.map(t => t.includes('.') ? t.split('.')[0] : jobUser))] : [jobUser];
   const full = params.get('FULL')?.toUpperCase() === 'Y';
 
   const directory = (params.get('DIRECTORY') || 'DATA_PUMP_DIR').toUpperCase();
@@ -391,8 +394,8 @@ export function handleExpdp(
   const logPath = joinDirectoryPath(dir.path, logfile);
 
   const jobName = `SYS_EXPORT_${full ? 'FULL' : tables ? 'TABLE' : 'SCHEMA'}_01`;
-  addLine(`Connected to: Oracle Database ${ORACLE_CONFIG.VERSION}c Enterprise Edition`);
-  addLine(`Starting "${schemas[0]}"."${jobName}":`);
+  addLine(`Connected to: Oracle Database ${ORACLE_CONFIG.VERSION} Enterprise Edition`);
+  addLine(`Starting "${jobUser}"."${jobName}":`);
   addLine('');
 
   db.catalog.recordComponentAction(connectUserOf(args), 'Datapump', 'EXPORT', {
@@ -404,14 +407,14 @@ export function handleExpdp(
   for (const line of report.lines) addLine(line);
 
   addLine('');
-  addLine(`Master table "${schemas[0]}"."${jobName}" successfully loaded/unloaded`);
+  addLine(`Master table "${jobUser}"."${jobName}" successfully loaded/unloaded`);
   addLine('******************************************************************************');
-  addLine(`Dump file set for ${schemas[0]}.${jobName} is:`);
+  addLine(`Dump file set for ${jobUser}.${jobName} is:`);
   addLine(`  ${dumpPath}`);
-  addLine(`Job "${schemas[0]}"."${jobName}" successfully completed at ${hostWallTime(db.instance.hostClock())}`);
+  addLine(`Job "${jobUser}"."${jobName}" successfully completed at ${hostWallTime(db.instance.hostClock())}`);
 
-  device.writeFileFromEditor?.(dumpPath, JSON.stringify(dump));
-  device.writeFileFromEditor?.(logPath, [
+  writeAsOracle(device, dumpPath, JSON.stringify(dump));
+  writeAsOracle(device, logPath, [
     `Export: Release ${ORACLE_CONFIG.VERSION}.0`,
     `Schemas: ${schemas.join(',')}`,
     ...report.lines,
@@ -459,7 +462,8 @@ export function handleImpdp(
   }
 
   const params = parseDataPumpParams(args);
-  const schemas = (params.get('SCHEMAS') || 'HR').toUpperCase().split(',');
+  const jobUser = connectUserOf(args).toUpperCase();
+  const schemas = params.get('SCHEMAS')?.toUpperCase().split(',');
   const dumpfile = params.get('DUMPFILE') || 'expdat.dmp';
   const logfile = params.get('LOGFILE') || 'import.log';
   const tables = params.get('TABLES')?.toUpperCase().split(',');
@@ -496,10 +500,11 @@ export function handleImpdp(
     return;
   }
 
-  const jobName = `SYS_IMPORT_${full ? 'FULL' : tables ? 'TABLE' : 'SCHEMA'}_01`;
-  addLine(`Connected to: Oracle Database ${ORACLE_CONFIG.VERSION}c Enterprise Edition`);
-  addLine(`Master table "${schemas[0]}"."${jobName}" successfully loaded/unloaded`);
-  addLine(`Starting "${schemas[0]}"."${jobName}":`);
+  const importMode = tables ? 'TABLE' : schemas ? 'SCHEMA' : 'FULL';
+  const jobName = `SYS_IMPORT_${importMode}_01`;
+  addLine(`Connected to: Oracle Database ${ORACLE_CONFIG.VERSION} Enterprise Edition`);
+  addLine(`Master table "${jobUser}"."${jobName}" successfully loaded/unloaded`);
+  addLine(`Starting "${jobUser}"."${jobName}":`);
   addLine('');
 
   let remapOption: { from: string; to: string } | undefined;
@@ -512,24 +517,32 @@ export function handleImpdp(
   }
 
   db.catalog.recordComponentAction(connectUserOf(args), 'Datapump', 'IMPORT', {
-    dpTextParameters: `JOB_TYPE=${full ? 'FULL' : tables ? 'TABLE' : 'SCHEMA'};TABLE EXISTS=${existsAction}`,
+    dpTextParameters: `JOB_TYPE=${importMode};TABLE EXISTS=${existsAction}`,
     dpBooleanParameters: 'METADATA_ONLY=N',
   });
   const engine = new DataPumpEngine(db);
-  const report = engine.import(dump, { remapSchema: remapOption, tableExistsAction: existsAction });
+  const report = engine.import(dump, {
+    remapSchema: remapOption, tableExistsAction: existsAction, schemas, tables,
+    createUsers: db.catalog.hasSystemPrivilege(jobUser, 'CREATE USER'),
+  });
   for (const line of report.lines) addLine(line);
 
   addLine('');
-  addLine(`Job "${schemas[0]}"."${jobName}" successfully completed at ${hostWallTime(db.instance.hostClock())}`);
+  addLine(`Job "${jobUser}"."${jobName}" successfully completed at ${hostWallTime(db.instance.hostClock())}`);
 
   const logPath = joinDirectoryPath(dir.path, logfile);
-  device.writeFileFromEditor?.(logPath, [
+  writeAsOracle(device, logPath, [
     `Import: Release ${ORACLE_CONFIG.VERSION}.0`,
     ...report.lines,
     `Tables: ${report.tables}`,
     `Rows: ${report.rows}`,
     `Completed at ${hostWallIso(db.instance.hostClock())}`,
   ].join('\n'));
+}
+
+function writeAsOracle(device: HostCapableDevice, path: string, content: string): void {
+  const owner = device as { writeFileAsOracle?: (path: string, content: string) => boolean };
+  if (!owner.writeFileAsOracle?.(path, content)) device.writeFileFromEditor?.(path, content);
 }
 
 /** Parse Data Pump keyword=value pairs from args. */

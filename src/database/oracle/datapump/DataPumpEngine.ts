@@ -17,6 +17,16 @@ export interface DumpTableEntry {
   rows: DumpCell[][];
 }
 
+export interface DumpUserEntry {
+  name: string;
+  password?: string;
+  defaultTablespace: string;
+  temporaryTablespace: string;
+  profile: string;
+  sysPrivileges: string[];
+  quotas: { tablespace: string; maxBytes: number }[];
+}
+
 /** On-disk dump file payload (JSON inside the .dmp file). */
 export interface DataPumpDump {
   format: 'ORACLE-SIM-DATAPUMP';
@@ -24,6 +34,7 @@ export interface DataPumpDump {
   mode: 'FULL' | 'SCHEMA' | 'TABLE';
   exportedAt: string;
   tables: DumpTableEntry[];
+  users?: DumpUserEntry[];
 }
 
 export interface ExportOptions {
@@ -38,6 +49,9 @@ export type TableExistsAction = 'SKIP' | 'APPEND' | 'TRUNCATE' | 'REPLACE';
 export interface ImportOptions {
   remapSchema?: { from: string; to: string };
   tableExistsAction: TableExistsAction;
+  schemas?: string[];
+  tables?: string[];
+  createUsers?: boolean;
 }
 
 export interface TransferReport {
@@ -69,6 +83,7 @@ export class DataPumpEngine {
 
     const entries: DumpTableEntry[] = [];
     const lines: string[] = [];
+    const users = opts.tables ? [] : schemas.filter(schema => this.db.catalog.userExists(schema)).map(schema => this.userEntryOf(schema));
     let rowTotal = 0;
 
     for (const schema of schemas) {
@@ -95,6 +110,7 @@ export class DataPumpEngine {
         mode,
         exportedAt: hostNowDate().toISOString(),
         tables: entries,
+        users,
       },
       report: { lines, tables: entries.length, rows: rowTotal },
     };
@@ -117,7 +133,20 @@ export class DataPumpEngine {
     let tables = 0;
     let rowTotal = 0;
 
+    const wantedSchemas = opts.schemas?.map(s => s.toUpperCase());
+    const wantedTables = opts.tables?.map(t => t.toUpperCase());
+    const remapOf = (schema: string): string => opts.remapSchema && schema === opts.remapSchema.from.toUpperCase()
+      ? opts.remapSchema.to.toUpperCase() : schema;
+    for (const user of dump.users ?? []) {
+      if (wantedTables || (wantedSchemas && !wantedSchemas.includes(user.name))) continue;
+      const target = remapOf(user.name);
+      if (opts.createUsers !== true || this.db.catalog.userExists(target)) continue;
+      this.createUser(target, user);
+    }
+
     for (const entry of dump.tables) {
+      if (wantedSchemas && !wantedSchemas.includes(entry.schema)) continue;
+      if (wantedTables && !wantedTables.some(t => t === entry.name || t === `${entry.schema}.${entry.name}`)) continue;
       const targetSchema = opts.remapSchema && entry.schema === opts.remapSchema.from.toUpperCase()
         ? opts.remapSchema.to.toUpperCase()
         : entry.schema;
@@ -160,6 +189,29 @@ export class DataPumpEngine {
     }
 
     return { lines, tables, rows: rowTotal };
+  }
+
+  private userEntryOf(schema: string): DumpUserEntry {
+    const catalog = this.db.catalog;
+    const user = catalog.getUser(schema)!;
+    const engine = catalog.getSecurityEngine();
+    return {
+      name: schema,
+      password: catalog.getStoredPassword(schema),
+      defaultTablespace: user.defaultTablespace,
+      temporaryTablespace: user.temporaryTablespace,
+      profile: user.profile,
+      sysPrivileges: catalog.getUserPrivileges(schema).map(p => p.privilege),
+      quotas: (engine?.quotas.getUserQuotas(schema) ?? []).map(q => ({ tablespace: q.tablespace, maxBytes: q.maxBytes })),
+    };
+  }
+
+  private createUser(name: string, user: DumpUserEntry): void {
+    const { executor } = this.db.connectAsSysdba();
+    const quotas = user.quotas.map(q => ` QUOTA ${q.maxBytes === -1 ? 'UNLIMITED' : q.maxBytes} ON ${q.tablespace}`).join('');
+    const password = (user.password ?? 'Oracle_123').replace(/"/g, '');
+    this.db.executeSql(executor, `CREATE USER ${name} IDENTIFIED BY "${password}" DEFAULT TABLESPACE ${user.defaultTablespace} TEMPORARY TABLESPACE ${user.temporaryTablespace} PROFILE ${user.profile}${quotas}`);
+    for (const privilege of user.sysPrivileges) this.db.executeSql(executor, `GRANT ${privilege} TO ${name}`);
   }
 
   private createFromEntry(schema: string, entry: DumpTableEntry, rows: StorageRow[]): void {
