@@ -542,7 +542,7 @@ export class SQLPlusSession {
 
     // If we're accumulating a PL/SQL block
     if (this.plsqlMode) {
-      return this.handlePLSQLLine(trimmed);
+      return this.handlePLSQLLine(trimmed, line.replace(/\s+$/, ''));
     }
 
     // If we're accumulating a multi-line SQL buffer
@@ -819,14 +819,14 @@ export class SQLPlusSession {
     return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
   }
 
-  private handlePLSQLLine(trimmed: string): SQLPlusResult {
+  private handlePLSQLLine(trimmed: string, raw: string = trimmed): SQLPlusResult {
     // / on its own executes the PL/SQL buffer
     if (trimmed === '/') {
       return this.executePLSQLBuffer();
     }
 
     // Blank line in PL/SQL doesn't cancel (unlike regular SQL)
-    this.sqlBuffer += '\n' + trimmed;
+    this.sqlBuffer += '\n' + raw;
     this.lineNumber++;
     this.updatePLSQLDepth(trimmed);
 

@@ -5008,7 +5008,7 @@ Measured red on the base (git stash) while running the Oracle constraint/index/s
 Measured against Oracle Database Free 23.26.4 with one script on both sides, not closed yet:
 - `ALTER TABLE … SET UNUSED COLUMN` and `DROP UNUSED COLUMNS` are syntax errors; `DBA_UNUSED_COL_TABS` does not exist.
 - `DBA_TAB_COLUMNS` lists no row for the columns of a view (real Oracle lists them); `CREATE OR REPLACE VIEW` is not reflected in column lists for that reason.
-- `DBA_SOURCE.TEXT` stores the whole statement (`create or replace procedure owner.p …`) where Oracle stores the body from the unit keyword (`procedure p as …`).
+- Triggers are not listed in `DBA_SOURCE` (Oracle lists their body from the `trigger` keyword); a procedure that references an undeclared identifier compiles VALID where Oracle answers "Warning: Procedure created with compilation errors." (PLS-00201 in `DBA_ERRORS`, object INVALID).
 - A view or procedure depending on a dropped table stays VALID in `DBA_OBJECTS`; Oracle marks it INVALID.
 - `DROP TABLE` does not go through the recycle bin the way Oracle does (BIN$ names, `DBA_RECYCLEBIN`).
 - `ALTER SESSION SET` of an NLS parameter other than `NLS_DATE_FORMAT` answers "Session altered." and changes nothing.
