@@ -51,7 +51,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
         const obsolete = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx)).map(s => s.bsKey);
-        return engine.run(JobBuilder.deleteObsolete(obsolete, NO_OBSOLETE_BACKUP));
+        return engine.run(JobBuilder.deleteObsolete(obsolete, NO_OBSOLETE_BACKUP, { retention: true }));
       }
 
       case 'BY_TAG': {
@@ -68,7 +68,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         if (keys.length === 0 || keys.some(key => !Number.isInteger(key))) {
           return err(rmanFailure(RMAN_ERRORS.RMAN_01009_DELETE_BACKUPSET));
         }
-        return engine.run(JobBuilder.deleteObsolete(keys, NO_MATCHING_BACKUP));
+        return engine.run(JobBuilder.deleteObsolete(keys, NO_MATCHING_BACKUP, { requireKeys: true }));
       }
 
       case 'ALL': {

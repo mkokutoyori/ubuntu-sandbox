@@ -2,6 +2,8 @@
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { runOrapki } from '../../oracle-net/orapki';
+import { simulationNowMs } from '../../core/SystemClock';
 import { superuserAdmittedAsOsdba } from './OracleOsAuthentication';
 import { nssAddress, resolveHostnameFor } from '../NameResolution';
 import { mountUsageRefusal, umountBadUsage } from './commands/system/MountOptions';
@@ -7370,6 +7372,14 @@ export class LinuxCommandExecutor {
           output: `${cmd}: interactive Oracle utility — non-interactive batch mode not supported in this simulator`,
           exitCode: 0,
         };
+      }
+      case 'orapki': {
+        return runOrapki(args, {
+          read: (path) => this.vfs.readFile(path),
+          write: (path, content, secret) => this.vfs.writeFile(path, content, this.userMgr.currentUid, this.userMgr.currentGid, secret ? 0o077 : 0o022),
+          makeDirectory: (path) => { if (!this.vfs.exists(path)) this.vfs.mkdirp(path, 0o755, this.userMgr.currentUid, this.userMgr.currentGid); },
+          nowMs: () => simulationNowMs(),
+        });
       }
       case 'dbca':
       case 'orapwd':

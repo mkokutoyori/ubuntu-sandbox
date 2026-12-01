@@ -105,10 +105,10 @@ describe('Cisco HDLC records, built from print-chdlc.c', () => {
     expect((await run(savefile([{ data: [0x0f, 0], originalLength: 40 }]), '')).at(-1)).toBe(' [|chdlc]');
   });
 
-  it('hand-built: the ISO protocol is refused for want of the IS-IS printer', async () => {
+  it('hand-built: the ISO protocol goes to isoclns_print, which names an NLPID it does not know', async () => {
     const pc = new LinuxPC('PC1', 0, 0);
     const vfs = (pc as unknown as { executor: { vfs: VirtualFileSystem } }).executor.vfs;
     vfs.writeFile('/tmp/capture.pcap', bytesToFileText(savefile([{ data: frame(0x0f, 0xfefe, [0xfe, 0xfe, 3]) }])), 0, 0, 0o022);
-    expect(await pc.executeCommand('sudo tcpdump -n -r /tmp/capture.pcap')).toContain('this simulator has no OSI printer');
+    expect(await pc.executeCommand('sudo tcpdump -n -r /tmp/capture.pcap')).toContain('OSI NLPID 0xfe unknown, length: 3\n\t0x0000:  fefe 03');
   });
 });

@@ -1,8 +1,7 @@
 import type { CaptureFrame } from './CaptureFrame';
 import { compileFilter, type FilterLink } from './TcpdumpFilter';
-import { isBsdLink, unsupportedBsdPrinter } from './TcpdumpBsdLink';
-import { C_PRINTER_LINK_TYPES, printedAs } from './TcpdumpPrinterTable';
-import { chdlcNeedsIsoPrinter } from './TcpdumpChdlc';
+import { isBsdLink } from './TcpdumpBsdLink';
+import { PRINTED_LINK_TYPES, C_PRINTER_LINK_TYPES, printedAs } from './TcpdumpPrinterTable';
 import {
   parseInvocation,
   listInterfacesText,
@@ -13,7 +12,7 @@ import {
   TcpdumpRenderState, banner, cookedInterfacesOf, footer, formatFrame, linkTypeDescription,
 } from './TcpdumpFormat';
 import {
-  deserializeCaptureFile, type CaptureFileHeader, type CapturedInterface,
+  deserializeCaptureFile, nestedLinkFrame, type CaptureFileHeader, type CapturedInterface,
 } from './CaptureFileFormat';
 import { CaptureFileWriter } from './CaptureFileWriter';
 import { CaptureNamer, filterNamesFor, type CaptureNames } from './TcpdumpNames';
@@ -43,7 +42,6 @@ export interface TcpdumpDeps {
 
 const CAPTURE_WINDOW_MS = 200;
 const CAPTURE_DEADLINE_WITH_TARGET_MS = 3000;
-const PRINTED_LINK_TYPES = new Set(['EN10MB', 'LINUX_SLL', 'LINUX_SLL2', 'NULL', 'LOOP', 'RAW', 'NFLOG', 'C_HDLC', 'IPOIB', 'SYMANTEC_FIREWALL', 'IPNET', 'ENC', 'PFLOG', 'APPLE_IP_OVER_IEEE1394', 'IEEE802_15_4', 'IEEE802_15_4_NOFCS', 'IEEE802_15_4_TAP', 'BLUETOOTH_HCI_H4_WITH_PHDR', 'USB_LINUX', 'USB_LINUX_MMAPPED', 'VSOCK', 'SLIP', 'SLIP_BSDOS', 'DSA_TAG_DSA', 'DSA_TAG_EDSA', 'DSA_TAG_BRCM', 'DSA_TAG_BRCM_PREPEND']);
 
 export interface TranscriptEntry {
   fd: 1 | 2;
@@ -189,7 +187,9 @@ function renderStateFor(
   const namer = opt.numeric || deps.names === undefined
     ? null
     : new CaptureNamer(deps.names, { stripDomain: opt.stripDomain, isLocal });
-  return { state: new TcpdumpRenderState(namer, cookedInterfacesOf(linkType, interfaces), isBsdLink(linkType) ? linkType : null), namer };
+  const state = new TcpdumpRenderState(namer, cookedInterfacesOf(linkType, interfaces), isBsdLink(linkType) ? linkType : null);
+  state.nestedLink = nestedLinkFrame;
+  return { state, namer };
 }
 
 function filterTokensOf(opt: TcpdumpOptions, deps: TcpdumpDeps): string[] | string {
@@ -422,11 +422,6 @@ async function readCaptureFiles(
     for (const frame of file.frames) {
       if (opt.count !== null && printed >= opt.count) break;
       if (!filter.predicate(frame)) continue;
-      const missing = frame.chdlc !== undefined && chdlcNeedsIsoPrinter(frame.chdlc) ? 'OSI' : frame.bsdFamily === undefined ? null : unsupportedBsdPrinter(frame.bsdFamily);
-      if (missing !== null) {
-        transcript.err(`tcpdump: ${linkType}: this simulator has no ${missing} printer`);
-        return transcript.result(1);
-      }
       printed++;
       if (writer !== null && writer.add(frame) === 'limit-reached') {
         limitReached = true;

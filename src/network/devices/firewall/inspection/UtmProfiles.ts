@@ -1,3 +1,4 @@
+import { DEFAULT_SEARCH_ENGINES, type SearchEngineMode } from './SearchEngines';
 import { DEFAULT_OVERSIZE_LIMIT_MB } from './StreamAssembler';
 
 import type { IpsSignatureBody } from './IpsEngine';
@@ -40,6 +41,8 @@ export interface WebFilterProfile {
   readonly logAllUrl: boolean;
   readonly featureSet?: string;
   readonly safeSearch?: readonly ('url' | 'header')[];
+  readonly youtubeRestrict?: 'none' | 'strict' | 'moderate';
+  readonly vimeoRestrict?: string;
   readonly comment?: string;
 }
 
@@ -48,7 +51,7 @@ export interface SearchEngine {
   readonly hostname: string;
   readonly url: string;
   readonly query: string;
-  readonly safesearch: 'disable' | 'url' | 'header';
+  readonly safesearch: SearchEngineMode;
   readonly safesearchStr: string;
 }
 
@@ -230,6 +233,12 @@ export class UtmProfileStore {
 
   constructor() {
     this.protocolOptions.set('default', DEFAULT_PROTOCOL_OPTIONS);
+    for (const entry of DEFAULT_SEARCH_ENGINES) {
+      this.searchEngines.set(entry.name, {
+        name: entry.name, hostname: entry.hostname ?? '', url: entry.url ?? '', query: entry.query ?? '',
+        safesearch: entry.safesearch ?? 'disable', safesearchStr: entry.safesearchStr ?? '',
+      });
+    }
   }
 
   setAntivirus(profile: AntivirusProfile): void { this.antivirus.set(profile.name, profile); }

@@ -130,7 +130,7 @@ export function applyBalancedVipToFirewall(
   const interfaces = vip.externalInterfaces.filter(name => name !== 'any');
   fw.applyRealServerPool(vip.name, vip.method, vip.servers, vip.monitors);
   fw.setSslOffload(vipRuleId(vip.name), vip.name, vip.protocol === IP_PROTO_TCP && vip.externalPort > 0
-    ? vip.sslOffload && { ...vip.sslOffload, port: vip.externalPort }
+    ? vip.sslOffload && { ...vip.sslOffload, port: vip.externalPort, ...(vip.clientCertificate === undefined ? {} : { clientCertificate: vip.clientCertificate }) }
     : undefined);
 
   fw.getNatPolicy().upsert({

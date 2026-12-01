@@ -2,6 +2,7 @@ import {
   address, choice, count, enable, reference, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
 } from './types';
+import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { isValidIPv6 } from '../../../../../core/ip';
 import { parseIpsSignature } from '../../../inspection/IpsEngine';
 import { APPLICATION_SIGNATURES } from '../../../inspection/ApplicationSignatures';
@@ -124,6 +125,12 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
           }],
           defaultValue: [],
         },
+        choice('youtube-restrict', 'YouTube EDU filter level.', [
+          { keyword: 'none', description: 'Full access for YouTube.' },
+          { keyword: 'strict', description: 'Strict access for YouTube.' },
+          { keyword: 'moderate', description: 'Moderate access for YouTube.' },
+        ], 'none'),
+        word('vimeo-restrict', 'Set Vimeo-restrict ("7" = don\'t show mature content, "134" = don\'t show unrated and mature content). A value of cookie "content_rating".'),
       ],
       onCommit() {},
     },
@@ -148,6 +155,8 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       logAllUrl: object.effective('log-all-url')[0] === 'enable',
       featureSet: object.effective('feature-set')[0] ?? 'flow',
       safeSearch: object.childSetting('web', 'safe-search'),
+      youtubeRestrict: object.childSetting('web', 'youtube-restrict')[0] ?? 'none',
+      vimeoRestrict: object.childSetting('web', 'vimeo-restrict')[0] ?? '',
       comment: object.effective('comment')[0] || undefined,
     });
   },
@@ -1069,18 +1078,24 @@ export const WEBFILTER_SEARCH_ENGINE: FortiTableSpec = {
   scope: 'vdom',
   accessGroup: 'utmgrp',
   renderOrder: 406,
+  predefined: DEFAULT_SEARCH_ENGINES.map(entry => entry.name),
   help: 'Configure web filter search engines.',
   attributes: [
     { ...word('name', 'Search engine name.'), readOnly: true },
-    text('hostname', 'Hostname (regular expression).'),
-    text('url', 'URL (regular expression).'),
+    { ...text('hostname', 'Hostname (regular expression).'), allowsReservedCharacters: true },
+    { ...text('url', 'URL (regular expression).'), allowsReservedCharacters: true },
     text('query', 'Code used to prefix a query (must end with an equals character).'),
     choice('safesearch', 'Safe search method.', [
-      { keyword: 'disable', description: 'Site does not support safe search.' },
-      { keyword: 'url', description: 'Safe search selected with a parameter in the URL.' },
-      { keyword: 'header', description: 'Safe search selected by search header.' },
-    ], 'disable'),
-    text('safesearch-str', 'Safe search parameter used in the URL in URL mode, or the header inserted in header mode.'),
+        { keyword: 'disable', description: 'Site does not support safe search.' },
+        { keyword: 'url', description: 'Safe search selected with a parameter in the URL.' },
+        { keyword: 'header', description: 'Safe search selected by search header (i.e. youtube.edu).' },
+        { keyword: 'translate', description: 'Perform URL FortiGuard check on translated URL.' },
+        { keyword: 'yt-pattern', description: 'Pattern to match YouTube channel ID.' },
+        { keyword: 'yt-scan', description: 'Perform IPS scan.' },
+        { keyword: 'yt-video', description: 'Pattern to match YouTube video name.' },
+        { keyword: 'yt-channel', description: 'Pattern to match YouTube channel name.' },
+      ], 'disable'),
+    { ...text('safesearch-str', 'Safe search parameter used in the URL in URL mode, or the header inserted in header mode.'), allowsReservedCharacters: true },
     choice('charset', 'Search engine charset.', [
       { keyword: 'utf-8', description: 'UTF-8 encoding.' },
       { keyword: 'gb2312', description: 'GB2312 encoding.' },
@@ -1093,7 +1108,7 @@ export const WEBFILTER_SEARCH_ENGINE: FortiTableSpec = {
       hostname: field(object, 'hostname'),
       url: field(object, 'url'),
       query: field(object, 'query'),
-      safesearch: field(object, 'safesearch') === 'url' ? 'url' : field(object, 'safesearch') === 'header' ? 'header' : 'disable',
+      safesearch: field(object, 'safesearch'),
       safesearchStr: field(object, 'safesearch-str'),
     });
   },

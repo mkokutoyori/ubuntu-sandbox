@@ -307,7 +307,7 @@ export function handleTnsping(
   const adapter = desc.alias || localShortcut || upper === 'LOCALHOST'
     ? 'Used TNSNAMES adapter to resolve the alias'
     : 'Used EZCONNECT adapter to resolve the alias';
-  const connectDesc = `(DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = ${desc.host})(PORT = ${desc.port})) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = ${desc.service})))`;
+  const connectDesc = `(DESCRIPTION = (ADDRESS = (PROTOCOL = ${desc.protocol === 'tcps' ? 'TCPS' : 'TCP'})(HOST = ${desc.host})(PORT = ${desc.port})) (CONNECT_DATA = (SERVER = DEDICATED) (SERVICE_NAME = ${desc.service})))`;
   addLine(adapter);
   addLine(`Attempting to contact ${connectDesc}`);
 
@@ -317,8 +317,10 @@ export function handleTnsping(
   const clock = getDefaultScheduler();
   const sentAt = clock.now();
   const probe = resolveOracleConnectTarget(
-    device, `//${desc.host}:${desc.port}/${desc.service}`, getOracleDatabase);
-  if (probe.ok === false && !/ORA-12514|ORA-12528/.test(probe.error)) {
+    device, `${desc.protocol === 'tcps' ? 'tcps:' : ''}//${desc.host}:${desc.port}/${desc.service}`, getOracleDatabase);
+  if (probe.ok === false && /ORA-28759|ORA-29024/.test(probe.error)) {
+    addLine(probe.error);
+  } else if (probe.ok === false && !/ORA-12514|ORA-12528/.test(probe.error)) {
     addLine(TNS_ERRORS.TNS_12541);
     addLine(` ${TNS_ERRORS.TNS_12560}`);
   } else {

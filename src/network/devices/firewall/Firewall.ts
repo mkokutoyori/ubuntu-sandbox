@@ -1,3 +1,4 @@
+import { AccessProxyRegistry } from './ztna/AccessProxyRegistry';
 import type { ShaperStore } from './model/TrafficShaper';
 import { SdwanRateMeter } from './sdwan/SdwanRateMeter';
 import { PathClock } from '../../core/time/PathClock';
@@ -99,7 +100,7 @@ import { PipelineCache } from './pipeline/PipelineCache';
 import { makePacketContext, type PacketContext } from './pipeline/PacketContext';
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
-import { withHostHeader, safeSearchRewrite } from './inspection/ContentInspector';
+import { withHostHeader, safeSearchRewrite, translatedRequest } from './inspection/ContentInspector';
 import { createCoreStages, type FirewallServices, firstBlocking } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
@@ -176,6 +177,7 @@ import { ManagementPlane, type ManagementSource, type PasswordExpiryPolicy } fro
 import { MANAGEMENT_SERVICES, type ManagementPorts } from './mgmt/ManagementAccess';
 import type { CaptivePortalRedirect } from './auth/CaptivePortalRedirect';
 import { SslDeepInspection } from './inspection/SslDeepInspection';
+import { ClearHttpProxy } from './inspection/ClearHttpProxy';
 import { SslOffload, type SslOffloadMode } from './inspection/SslOffload';
 import { ModeCfgPool } from './vpn/ModeCfgPool';
 import type { IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
@@ -432,6 +434,11 @@ export class Firewall extends Equipment {
     claimPort: (port) => { this.adminServer?.yieldPort(port); },
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
   });
+  private readonly clearHttpProxy = new ClearHttpProxy({
+    tcp: () => this.tcp,
+    claimPort: (port) => { this.adminServer?.yieldPort(port); },
+    releasePort: (port) => { this.adminServer?.reclaimPort(port); },
+  });
   private readonly sslOffload = new SslOffload({
     tcp: () => this.tcp,
     localCertificate: (name) => this.getCertificateStore().local(name),
@@ -440,7 +447,7 @@ export class Firewall extends Equipment {
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
   });
   private readonly sslOffloadVips = new Map<string, {
-    name: string; mode: SslOffloadMode; certificate: string; port: number;
+    name: string; mode: SslOffloadMode; certificate: string; port: number; clientCertificate?: { emptyAction: 'accept' | 'block' };
   }>();
   private adminServer: AdminHttpServer | null = null;
   private readonly management: ManagementPlane;
@@ -3468,6 +3475,10 @@ export class Firewall extends Equipment {
       this.deepInspection.resume(portName, packet);
       return;
     }
+    if (this.clearHttpProxy.owns(packet)) {
+      this.clearHttpProxy.resume(portName, packet);
+      return;
+    }
     if (this.sslOffload.owns(packet)) {
       this.sslOffload.resume(portName, packet);
       return;
@@ -3500,6 +3511,7 @@ export class Firewall extends Equipment {
 
     const forwarded = outcome.payload ?? context;
     if (this.interceptForDeepInspection(portName, packet, context)) return;
+    if (this.interceptForClearHttp(portName, packet, context)) return;
     if (this.interceptForSslOffload(portName, packet, context)) return;
     if (forwarded.egressPort === undefined) return;
     const recorded = this.recordRouteOnEgress(
@@ -3624,9 +3636,12 @@ export class Firewall extends Equipment {
 
   getDeepInspection(): SslDeepInspection { return this.deepInspection; }
 
+  private readonly accessProxies = new AccessProxyRegistry();
+  getAccessProxies(): AccessProxyRegistry { return this.accessProxies; }
+
   setSslOffload(
     ruleId: string, name: string,
-    config: { mode: SslOffloadMode; certificate: string; port: number } | undefined,
+    config: { mode: SslOffloadMode; certificate: string; port: number; clientCertificate?: { emptyAction: 'accept' | 'block' } } | undefined,
   ): void {
     if (config === undefined) this.sslOffloadVips.delete(ruleId);
     else this.sslOffloadVips.set(ruleId, { name, ...config });
@@ -3644,6 +3659,7 @@ export class Firewall extends Equipment {
       ports: [vip.port],
       mode: vip.mode,
       certificate: vip.certificate,
+      ...(vip.clientCertificate === undefined ? {} : { clientCertificate: vip.clientCertificate }),
       pickServer: () => this.serverPools.get(vip.name)?.pick(),
     });
   }
@@ -3654,7 +3670,9 @@ export class Firewall extends Equipment {
     const profiles = this.getUtmProfiles();
     const scanned = hostOverride !== undefined && direction === 'request' ? withHostHeader(payload, hostOverride) : payload;
     const flow = Object.freeze({ protocol: 'http' as const, sourcePort: 0, destinationPort: 80, payload: scanned });
-    const verdict = firstBlocking(flow, rule, profiles, undefined, 'tcp', direction === 'request');
+    const translated = direction === 'request' ? translatedRequest(scanned, profiles.searchEngineList()) : undefined;
+    const verdict = firstBlocking(flow, rule, profiles, undefined, 'tcp', direction === 'request')
+      ?? (translated === undefined ? undefined : firstBlocking(Object.freeze({ ...flow, payload: translated }), rule, profiles, undefined, 'tcp', true));
     if (verdict === undefined) {
       const web = rule.webFilterProfile === undefined ? undefined : profiles.getWebFilter(rule.webFilterProfile);
       const rewritten = direction === 'request' && web !== undefined ? safeSearchRewrite(payload, web, profiles.searchEngineList()) : undefined;
@@ -3663,6 +3681,21 @@ export class Firewall extends Equipment {
     context.utmVerdict = verdict;
     this.services.onUtmVerdict?.(verdict, context);
     return verdict;
+  }
+
+  private interceptForClearHttp(
+    portName: string, packet: IPv4Packet, context: PacketContext,
+  ): boolean {
+    const rule = context.matchedPolicy;
+    if (rule === undefined || rule.utmEnabled !== true || rule.inspectionMode !== 'proxy' || rule.webFilterProfile === undefined) return false;
+    const web = this.getUtmProfiles().getWebFilter(rule.webFilterProfile);
+    const restricts = (web?.youtubeRestrict ?? 'none') !== 'none' || (web?.vimeoRestrict ?? '') !== '';
+    if ((web?.safeSearch ?? []).length === 0 && !restricts) return false;
+    return this.clearHttpProxy.capture(portName, packet, {
+      name: web?.name ?? rule.webFilterProfile,
+      ports: [80],
+      inspect: (direction, payload) => this.scanDecrypted(rule, direction, payload, context),
+    });
   }
 
   private interceptForDeepInspection(
@@ -3692,6 +3725,10 @@ export class Firewall extends Equipment {
         addressName: entry.addressName,
       })),
     });
+  }
+
+  dosMeterCount(): number {
+    return this.vdoms.all().reduce((total, context) => total + context.dosSensor.meterCount() + context.dosSensor6.meterCount(), 0);
   }
 
   private logPipelineOutcome(context: PacketContext, accepted: boolean): void {

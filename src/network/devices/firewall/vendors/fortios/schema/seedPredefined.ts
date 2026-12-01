@@ -4,6 +4,8 @@ import type { FortiConfigTree } from '../runtime/FortiConfigTree';
 import { FIREWALL_ADDRESS, FIREWALL_ADDRESS6, FIREWALL_SERVICE_CUSTOM } from './firewallObjects';
 import { PREDEFINED_ADDRESSES, PREDEFINED_SERVICES } from './predefined';
 import { SYSTEM_SESSION_HELPER } from './system';
+import { WEBFILTER_SEARCH_ENGINE } from './utm';
+import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { FORTIOS_DEFAULT_SESSION_HELPERS } from '../sessionHelpers';
 
 function portRanges(entries: readonly ServiceEntry[], protocol: string): string[] {
@@ -53,6 +55,15 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
     const spec = address.family === 'ipv6' ? FIREWALL_ADDRESS6 : FIREWALL_ADDRESS;
     const object = tree.table(spec).ensure(address.name);
     for (const [name, values] of addressSettings(address)) object.set(name, values);
+  }
+
+  for (const entry of DEFAULT_SEARCH_ENGINES) {
+    const object = tree.table(WEBFILTER_SEARCH_ENGINE).ensure(entry.name);
+    if (entry.hostname !== undefined) object.set('hostname', [entry.hostname]);
+    if (entry.url !== undefined) object.set('url', [entry.url]);
+    if (entry.query !== undefined) object.set('query', [entry.query]);
+    if (entry.safesearch !== undefined) object.set('safesearch', [entry.safesearch]);
+    if (entry.safesearchStr !== undefined) object.set('safesearch-str', [entry.safesearchStr]);
   }
 
   for (const helper of FORTIOS_DEFAULT_SESSION_HELPERS) {

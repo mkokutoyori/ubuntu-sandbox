@@ -59,6 +59,7 @@ import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { implicitToDate } from '@/database/oracle/functions/valueUtils';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { unknownTargetFailure } from '../core/unknownTarget';
 
 export class RmanJobEngine implements IRmanJobEngine {
   private readonly _cancelled = new Set<string>();
@@ -77,7 +78,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     private readonly _ctx:     IRmanOracleContext,
     private readonly _retention: () => IRetentionPolicy | undefined = () => undefined,
     private readonly _snapshotControlfile: () => string | undefined = () => undefined,
+    private readonly _usesCatalog: () => boolean = () => false,
   ) {}
+
+  scriptName: string | null = null;
 
   run(job: RmanJob): Result<void, RmanError> {
     const start = rmanNowMs(this._ctx);
@@ -95,6 +99,13 @@ export class RmanJobEngine implements IRmanJobEngine {
       return ok(undefined);
     }
     const channel = chanResult.value;
+
+    const unknownTarget = this._unknownTarget(job);
+    if (unknownTarget !== null) {
+      this._pool.release(channel);
+      this._emitFailed(job, unknownTarget, start);
+      return ok(undefined);
+    }
 
     try {
       // 2. Stream the canned step messages
@@ -128,6 +139,14 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._emitFailed(job, { code: 'JOB_TIMEOUT', message: String(e), jobId: job.id }, start);
     }
     return ok(undefined);
+  }
+
+  private _unknownTarget(job: RmanJob): RmanError | null {
+    const scoped = job.operation === 'BACKUP_DATABASE' || job.operation === 'BACKUP_TABLESPACE' || job.operation === 'RESTORE_DATABASE'
+      || job.operation === 'RECOVER_DATABASE' || job.operation === 'VALIDATE';
+    const state = this._ctx.getInstanceState?.();
+    if (!scoped || state === 'SHUTDOWN' || state === 'NOMOUNT') return null;
+    return unknownTargetFailure(this._ctx.getDatafiles(), job.params ?? {}, [], this._usesCatalog());
   }
 
   cancel(jobId: string): void { this._cancelled.add(jobId); }
@@ -346,6 +365,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     const type = isControlfile  ? 'CONTROLFILE'
+              : isSpfile        ? 'SPFILE'
               : isArchivelog    ? 'ARCHIVELOG'
               : incLevel === 0  ? 'INCREMENTAL_0'
               : incLevel === 1  ? 'INCREMENTAL_1'
@@ -663,11 +683,6 @@ export class RmanJobEngine implements IRmanJobEngine {
         ? df.fileNo === Number(params.fileNo)
         : df.tablespace.toUpperCase() === params.tablespace!.toUpperCase())
       : null;
-    if (scopedFiles !== null && scopedFiles.length === 0) {
-      return err(params.fileNo !== undefined
-        ? rmanFailure(RMAN_ERRORS.RMAN_06010, params.fileNo)
-        : rmanFailure(RMAN_ERRORS.RMAN_06019, params.tablespace!.toUpperCase()));
-    }
     if (!lectureSeule && inst === 'OPEN') {
       const online = (scopedFiles ?? this._ctx.getDatafiles())
         .find(df => this._ctx.isDatafileOffline?.(df.fileNo) !== true);
@@ -1288,7 +1303,20 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
+    const fileNos = job?.params?.fileNos;
+    const tablespaces = job?.params?.tablespaces;
+    const known = this._ctx.getDatafiles();
+    const unknown = unknownTargetFailure(known, { fileNo: fileNos, tablespace: tablespaces }, [], this._usesCatalog());
+    if (unknown !== null) return err(unknown);
+    const wanted = fileNos !== undefined || tablespaces !== undefined
+      ? new Set(known.filter(file => (fileNos ?? '').split(',').some(part => Number(part.trim()) === file.fileNo)
+        || (tablespaces ?? '').toUpperCase().split(',').some(part => part.trim() === file.tablespace.toUpperCase())).map(file => file.fileNo))
+      : undefined;
+    const keptSets = wanted === undefined
+      ? undefined
+      : new Set(snap.value.sets.filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.datafiles.some(entry => wanted.has(entry.fileNo))).map(set => set.bsKey));
     for (const p of snap.value.pieces) {
+      if (keptSets !== undefined && !keptSets.has(p.bsKey)) continue;
       const intacte = validateBackupPiece(this._ctx.vfs, p.path).fault === null;
       if (intacte) available++;
       else { this._catalog.expirePiece(p.key); expired++; }
@@ -1310,6 +1338,13 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _doDeleteObsolete(job: RmanJob): Result<void, RmanError> {
     const keys = (job.params?.setKeys ?? '').split(',').filter(Boolean).map(Number);
+    if (job.params?.requireKeys === 'true') {
+      const snapshot = this._catalog.listAll();
+      if (snapshot.ok === false) return snapshot;
+      if (keys.some(key => !snapshot.value.sets.some(set => set.bsKey === key))) {
+        return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
+      }
+    }
     return this._deleteBackupSets(job, keys, job.params?.emptyMessage);
   }
 
@@ -1357,6 +1392,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     this._bus.emit({
       type: 'JOB_FAILED', jobId: job.id, operation: job.operation,
       error, elapsedMs: rmanNowMs(this._ctx) - start,
+      ...(this.scriptName === null ? {} : { scriptName: this.scriptName }),
     });
   }
 }

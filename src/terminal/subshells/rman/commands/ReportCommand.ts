@@ -37,7 +37,6 @@ export class ReportCommand implements IRmanCommand<string[]> {
       if (snap.ok === false) return snap;
       const obsolete = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
       const lines = [
-        '',
         'RMAN retention policy will be applied to the command',
         `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`,
         'Report of obsolete backups and copies',
@@ -57,7 +56,6 @@ export class ReportCommand implements IRmanCommand<string[]> {
     }
     if (this.mode === 'UNRECOVERABLE') {
       const lines = [
-        '',
         'Report of files that need backup due to unrecoverable operations',
         'File Type of Backup Required Name',
         '---- ----------------------- -----------------------------------',
@@ -66,15 +64,11 @@ export class ReportCommand implements IRmanCommand<string[]> {
       for (const df of touches) {
         lines.push(`${padToWidth(String(df.fileNo), 4)} full or incremental     ${df.path}`);
       }
-      if (touches.length === 0) {
-        lines.push('no files require backup due to unrecoverable operations');
-      }
       lines.push('');
       return ok(lines);
     }
     if (this.mode === 'SCHEMA') {
       const lines: string[] = [
-        '',
         `Report of database schema for database with db_unique_name ${ctx.dbName}`,
         '',
         'List of Permanent Datafiles',
@@ -117,7 +111,6 @@ export class ReportCommand implements IRmanCommand<string[]> {
     const seuil = activePolicy.value ?? 1;
     const bord = rmanNowMs(ctx) - seuil * 86_400_000;
     const lines = [
-      '',
       'RMAN retention policy will be applied to the command',
       `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`,
       fenetre

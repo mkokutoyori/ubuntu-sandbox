@@ -12,12 +12,13 @@ import { SYMANTEC_HEADER_BYTES, symantecParse } from './TcpdumpSymantec';
 import { IPNET_HEADER_BYTES, ipnetEtherType, ipnetParse } from './TcpdumpIpnet';
 import { ENC_HEADER_BYTES, encEtherType, encParse } from './TcpdumpEnc';
 import { C_PRINTER_LINK_TYPES, printedAs } from './TcpdumpPrinterTable';
+import { JUNIPER_LINK_TYPES } from './TcpdumpJuniper';
 import { pflogEtherType, pflogParse } from './TcpdumpPflog';
 import { AP1394_HEADER_BYTES, ap1394Parse } from './TcpdumpAp1394';
 import type { UsbFormat } from './TcpdumpUsb';
 import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
 import { ARISTA_ETHERTYPE, aristaParse, aristaRemovedBytes } from './TcpdumpArista';
-import { CHDLC_HEADER_BYTES, chdlcEtherType, chdlcParse } from './TcpdumpChdlc';
+import { chdlcParse, chdlcPayloadFrame } from './TcpdumpChdlc';
 import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
 import {
   SLL2_HEADER_LENGTH, SLL_HEADER_LENGTH, cookedInterfacesOf, cookedLength, cookedRecordBytes, type CookedInterfaces,
@@ -266,16 +267,7 @@ function chdlcFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
     cut.rawLinkOffset = 0;
     return cut;
   }
-  const network = record.data.subarray(CHDLC_HEADER_BYTES);
-  const etherType = chdlcEtherType(meta.protocol);
-  const ethernet = Uint8Array.from([...UNKNOWN_MAC, ...UNKNOWN_MAC, (etherType ?? NO_ETHERTYPE) >> 8, (etherType ?? NO_ETHERTYPE) & 0xff, ...network]);
-  const wireLength = Math.max(ETHERNET_HEADER_BYTES, record.originalLength - CHDLC_HEADER_BYTES + ETHERNET_HEADER_BYTES);
-  const frame = decodeCapturedBytes(ethernet, wireLength, '', 'in', instant.at, instant.atMicros);
-  if (frame === null) return null;
-  frame.linkType = 'C_HDLC';
-  frame.chdlc = meta;
-  frame.linkBytes = Array.from(record.data.subarray(0, CHDLC_HEADER_BYTES));
-  return frame;
+  return chdlcPayloadFrame(record.data, meta, instant.at, instant.atMicros);
 }
 
 function usbFrame(record: PcapRecord, instant: Instant, linkType: string, format: UsbFormat): CaptureFrame {
@@ -303,6 +295,53 @@ function unsupportedFrame(record: PcapRecord, instant: Instant, linkType: string
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = linkType;
   frame.unsupported = { bytes: Array.from(record.data) };
+  return frame;
+}
+
+function pppFrame(record: PcapRecord, instant: Instant, linkType: string, hdlc: boolean): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.ppp = { bytes: Array.from(record.data), originalLength: record.originalLength, hdlc };
+  return frame;
+}
+
+function juniperFrame(record: PcapRecord, instant: Instant, linkType: string, pictype: number): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.juniper = { bytes: Array.from(record.data), originalLength: record.originalLength, pictype };
+  return frame;
+}
+
+function encapFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'ppi' | 'pktap'): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.encap = { bytes: Array.from(record.data), originalLength: record.originalLength, kind };
+  return frame;
+}
+
+export function nestedLinkFrame(linkType: string, bytes: readonly number[], originalLength: number): CaptureFrame | null {
+  const record: PcapRecord = { seconds: 0, subsecond: 0, capturedLength: bytes.length, originalLength, data: Uint8Array.from(bytes) };
+  return frameOf(record, linkType, false, { interfaces: [] });
+}
+
+function frameRelayFrame(record: PcapRecord, instant: Instant, linkType: string, mfr: boolean): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.fr = { bytes: Array.from(record.data), originalLength: record.originalLength, mfr };
+  return frame;
+}
+
+function atmFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'rfc1483' | 'clip' | 'sun'): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.atm = { bytes: Array.from(record.data), originalLength: record.originalLength, kind };
+  return frame;
+}
+
+function lanFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk' | 'ipfc'): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.lan = { bytes: Array.from(record.data), originalLength: record.originalLength, kind };
   return frame;
 }
 
@@ -471,12 +510,31 @@ function frameOf(
   if (linkType === 'ENC') return stamped(encFrame(record, instant), instant);
   if (linkType === 'IPNET') return stamped(ipnetFrame(record, instant), instant);
   if (linkType === 'SYMANTEC_FIREWALL') return stamped(symantecFrame(record, instant), instant);
+  if (linkType === 'PPP' || linkType === 'PPP_PPPD') return stamped(pppFrame(record, instant, linkType, false), instant);
+  if (linkType === 'PPP_SERIAL') {
+    const ciscoFraming = record.data[0] === 0x0f || record.data[0] === 0x8f;
+    return stamped(ciscoFraming ? chdlcFrame(record, instant) : pppFrame(record, instant, linkType, true), instant);
+  }
   if (linkType === 'IEEE802_15_4' || linkType === 'IEEE802_15_4_NOFCS') return stamped(ieee802154Frame(record, instant, linkType, false), instant);
   if (linkType === 'IEEE802_15_4_TAP') return stamped(ieee802154Frame(record, instant, linkType, true), instant);
   if (linkType === 'BLUETOOTH_HCI_H4_WITH_PHDR') return stamped(bluetoothFrame(record, instant), instant);
   if (linkType === 'USB_LINUX') return stamped(usbFrame(record, instant, linkType, 'usb_linux_48_byte'), instant);
   if (linkType === 'USB_LINUX_MMAPPED') return stamped(usbFrame(record, instant, linkType, 'usb_linux_64_byte'), instant);
   if (linkType === 'VSOCK') return stamped(vsockFrame(record, instant), instant);
+  if (linkType === 'ATM_RFC1483') return stamped(atmFrame(record, instant, linkType, 'rfc1483'), instant);
+  if (linkType === 'ATM_CLIP') return stamped(atmFrame(record, instant, linkType, 'clip'), instant);
+  if (linkType === 'SUNATM') return stamped(atmFrame(record, instant, linkType, 'sun'), instant);
+  if (linkType === 'LTALK') return stamped(lanFrame(record, instant, linkType, 'ltalk'), instant);
+  if (linkType === 'FDDI') return stamped(lanFrame(record, instant, linkType, 'fddi'), instant);
+  if (linkType === 'IEEE802') return stamped(lanFrame(record, instant, linkType, 'token'), instant);
+  if (linkType === 'ARCNET') return stamped(lanFrame(record, instant, linkType, 'arcnet'), instant);
+  if (linkType === 'ARCNET_LINUX') return stamped(lanFrame(record, instant, linkType, 'arcnet-linux'), instant);
+  if (linkType !== null && linkType.startsWith('JUNIPER_') && JUNIPER_LINK_TYPES.has(linkTypeNumber(linkType) ?? -1)) return stamped(juniperFrame(record, instant, linkType, linkTypeNumber(linkType) ?? 0), instant);
+  if (linkType === 'IP_OVER_FC') return stamped(lanFrame(record, instant, linkType, 'ipfc'), instant);
+  if (linkType === 'PPI') return stamped(encapFrame(record, instant, linkType, 'ppi'), instant);
+  if (linkType === 'PKTAP') return stamped(encapFrame(record, instant, linkType, 'pktap'), instant);
+  if (linkType === 'FRELAY') return stamped(frameRelayFrame(record, instant, linkType, false), instant);
+  if (linkType === 'MFR') return stamped(frameRelayFrame(record, instant, linkType, true), instant);
   if (linkType === 'SLIP') return stamped(slipFrame(record, instant, false), instant);
   if (linkType === 'SLIP_BSDOS') return stamped(slipFrame(record, instant, true), instant);
   if (linkType === 'DSA_TAG_DSA') return stamped(switchTagFrame(record, 'dsa', instant), instant);

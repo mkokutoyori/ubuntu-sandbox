@@ -9,6 +9,10 @@
  * `STARTUP` / `SHUTDOWN` reactively.
  */
 
+import { parseTcpsEndpoint } from '@/database/oracle/listener/TcpsEndpoint';
+import { AUTO_LOGIN_FILE, parseWallet } from '@/network/oracle-net/OracleWallet';
+import { secureOracleNetSocket } from '@/network/oracle-net/OracleNetTls';
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { IPAddress, IPv6Address, type DeviceType, type EthernetFrame, type IPv4Packet } from '../core/types';
 import { LinuxMachine } from './LinuxMachine';
 import { LINUX_SERVER_PROFILE } from './linux/LinuxProfile';
@@ -166,6 +170,7 @@ export class LinuxServer extends LinuxMachine {
     this.executor._oracleListener = (args: string[]) => {
       const lines: string[] = [];
       handleLsnrctl(this as unknown as HostCapableDevice, args, (text) => lines.push(text));
+      this.syncTcpsListener();
       return lines.join('\n');
     };
     this.executor._oracleUtil = (cmd: string, args: string[], stdin?: string) => {
@@ -200,6 +205,36 @@ export class LinuxServer extends LinuxMachine {
       }
       return step.value;
     };
+  }
+
+  private tcpsPort: number | null = null;
+
+  syncTcpsListener(): void {
+    const stack = this.getTcpStack();
+    if (this.tcpsPort !== null) {
+      for (const address of ['0.0.0.0', '::']) { try { stack.closeListener(this.tcpsPort, address); } catch { /* idempotent */ } }
+      this.tcpsPort = null;
+    }
+    const text = this.executor.vfs.readFile(`${ORACLE_CONFIG.HOME}/network/admin/listener.ora`);
+    const endpoint = text === null ? null : parseTcpsEndpoint(text);
+    if (endpoint === null) return;
+    const wallet = parseWallet(this.executor.vfs.readFile(`${endpoint.walletDirectory}/${AUTO_LOGIN_FILE}`));
+    const credential = wallet?.userCertificates[0];
+    if (credential === undefined) return;
+    const sqlnet = this.executor.vfs.readFile(`${ORACLE_CONFIG.HOME}/network/admin/sqlnet.ora`) ?? '';
+    const clientAuthentication = /SSL_CLIENT_AUTHENTICATION\s*=\s*TRUE/i.test(sqlnet)
+      ? { trustAnchors: wallet?.trustedCertificates ?? [] } : undefined;
+    for (const address of ['0.0.0.0', '::']) {
+      stack.listen(endpoint.port, {
+        onAccept: (socket) => {
+          const secured = secureOracleNetSocket(socket, { certificate: credential.certificate, privateKey: credential.privateKey }, clientAuthentication);
+          if (!serveOracleNetConnection(this.id, secured)) secured.close();
+        },
+        identity: { pid: 2001, processName: 'tnslsnr' },
+      }, address);
+    }
+    this.tcpsPort = endpoint.port;
+    getOracleDatabase(this.id).instance.listener.tcpsPort = endpoint.port;
   }
 
   protected override acceptTnsConnection(socket: Parameters<typeof serveOracleNetConnection>[1] & { close(): void }): void {
@@ -244,7 +279,7 @@ export class LinuxServer extends LinuxMachine {
     }
     const { subShell, banner } = ReactiveRmanSubShell.create(this, args);
     const out = [...banner];
-    const script = source.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const script = source.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim() !== '');
     for (const line of script) {
       const res = subShell.processLine(line);
       for (const text of res.output) out.push(text);

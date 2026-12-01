@@ -50,6 +50,7 @@ const EXTENDED_SUBTYPE_ROUTE_ORIGIN = 0x03;
 const EXTENDED_LAYER2_INFO = 0x800a;
 const EXTENDED_ENCAPSULATION = 0x030c;
 const EXTENDED_ROUTER_MAC = 0x0603;
+const EXTENDED_MAC_MOBILITY = 0x0600;
 const ENCAPSULATION_VXLAN = 8;
 const EVPN_MAC_ADVERTISEMENT = 2;
 const EVPN_INCLUSIVE_MULTICAST = 3;
@@ -220,11 +221,12 @@ function evpnRoute(route: BgpEvpnRoute): number[] {
   return [EVPN_IP_PREFIX, body.length, ...body];
 }
 
-function evpnExtendedCommunities(routeTargets: readonly string[], routerMac: string | undefined): number[] {
+function evpnExtendedCommunities(routeTargets: readonly string[], routerMac: string | undefined, macMobilitySequence: number | undefined): number[] {
   return [
     ...routeTargets.flatMap((target) => extendedCommunity('RT', target)),
     ...u16(EXTENDED_ENCAPSULATION), 0, 0, 0, 0, 0, ENCAPSULATION_VXLAN,
     ...(routerMac === undefined ? [] : [...u16(EXTENDED_ROUTER_MAC), ...hexBytes(routerMac)]),
+    ...(macMobilitySequence === undefined ? [] : [...u16(EXTENDED_MAC_MOBILITY), 0, 0, ...u32(macMobilitySequence)]),
   ];
 }
 
@@ -266,7 +268,7 @@ function updateAttributes(update: BgpUpdateMessage): Array<[number, number[]]> {
   const evpn = update.evpnReach;
   if (evpn !== undefined) {
     entries.push(...commonAttributes(evpn.attributes.origin, evpn.attributes.asPath, undefined, evpn.attributes.localPref));
-    entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_EXTENDED_COMMUNITIES, evpnExtendedCommunities(evpn.attributes.routeTargets, evpn.attributes.routerMac)));
+    entries.push(attribute(FLAGS_OPTIONAL_TRANSITIVE, ATTR_EXTENDED_COMMUNITIES, evpnExtendedCommunities(evpn.attributes.routeTargets, evpn.attributes.routerMac, evpn.attributes.macMobilitySequence)));
     entries.push(mpReach(AFI_L2VPN, SAFI_EVPN, ipv4ToBytes(evpn.nextHop), evpn.routes.flatMap(evpnRoute)));
   }
   if (update.evpnUnreach !== undefined) entries.push(mpUnreach(AFI_L2VPN, SAFI_EVPN, update.evpnUnreach.routes.flatMap(evpnRoute)));
@@ -518,12 +520,14 @@ function decodeUpdate(body: readonly number[]): BgpUpdateMessage {
   }
   if (reach !== undefined && reach.afi === AFI_L2VPN && reach.safi === SAFI_EVPN) {
     const routerMac = attrs.extended.find((entry) => read16(entry, 0) === EXTENDED_ROUTER_MAC);
+    const mobility = attrs.extended.find((entry) => read16(entry, 0) === EXTENDED_MAC_MOBILITY);
     update.evpnReach = {
       nextHop: uint32ToIp(read32(reach.nextHop, 0)), routes: decodeEvpn(reach.nlri),
       attributes: {
         ...common,
         routeTargets: attrs.extended.map((entry) => extendedCommunityText(entry, 0)).filter((text): text is string => text !== null).map((text) => text.slice(3)),
         ...(routerMac === undefined ? {} : { routerMac: hexText(routerMac, 2, MAC_BYTES) }),
+        ...(mobility === undefined ? {} : { macMobilitySequence: read32(mobility, 4) }),
       },
     };
   }

@@ -100,6 +100,30 @@ export class VxlanAgent {
     });
   }
 
+  setVniMembers(ifaceName: string, localVtepIp: string | null, vnis: readonly number[]): void {
+    const iface = this.ensureInterface(ifaceName, localVtepIp);
+    iface.vnis = new Set(vnis.filter(isValidVni));
+  }
+
+  setRemoteVteps(vni: number, remoteVtepIps: readonly string[]): void {
+    const wanted = new Set(remoteVtepIps);
+    for (const known of this.listRemoteVteps(vni)) if (!wanted.has(known.remoteVtepIp)) this.removeRemoteVtep(vni, known.remoteVtepIp);
+    for (const ip of wanted) this.addRemoteVtep(vni, ip);
+  }
+
+  setControlPlaneMacs(vni: number, entries: ReadonlyArray<{ readonly mac: string; readonly remoteVtepIp: string }>): void {
+    for (const [key, value] of [...this.config.macTable]) {
+      if (value.vni === vni && value.controlPlane === true) this.config.macTable.delete(key);
+    }
+    for (const entry of entries) {
+      this.config.macTable.set(makeMacKey(vni, entry.mac), { vni, remoteVtepIp: entry.remoteVtepIp, lastSeenMs: simulationNowMs(), controlPlane: true });
+    }
+  }
+
+  hasRemoteMac(vni: number, mac: string): boolean {
+    return this.config.macTable.has(makeMacKey(vni, mac));
+  }
+
   listRemoteVteps(vni?: number): VxlanRemoteVtep[] {
     const all = Array.from(this.config.remoteVteps.values());
     return (vni === undefined ? all : all.filter((v) => v.vni === vni))

@@ -118,6 +118,7 @@ export class ListenerControl {
 
   get running(): boolean { return this._running; }
   get port(): number { return this._port; }
+  tcpsPort: number | null = null;
   setPort(p: number): void {
     if (Number.isFinite(p) && p > 0 && p < 65536) this._port = p;
   }

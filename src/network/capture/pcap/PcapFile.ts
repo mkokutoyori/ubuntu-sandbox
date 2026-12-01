@@ -1,4 +1,5 @@
 import { PCAP_LINK_TYPES } from './PcapLinkTypes';
+import { decodePcapng } from './PcapNgFile';
 
 export const PCAP_MAGIC = 0xa1b2c3d4;
 export const PCAP_MAGIC_NANOSECOND = 0xa1b23c4d;
@@ -147,6 +148,7 @@ export function decodePcap(bytes: Uint8Array): PcapRead {
   if (bytes.length < 4) {
     return unreadable(`truncated dump file; tried to read 4 file header bytes, only got ${bytes.length}`);
   }
+  if (bytes[0] === 0x0a && bytes[1] === 0x0d && bytes[2] === 0x0d && bytes[3] === 0x0a) return decodePcapng(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const opened = readHeader(view);
   if ('kind' in opened) return opened;

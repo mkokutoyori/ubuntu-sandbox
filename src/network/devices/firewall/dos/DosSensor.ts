@@ -46,6 +46,13 @@ export class DosSensor {
 
   reset(): void { this.buckets.clear(); }
 
+  meterCount(): number {
+    const at = this.deps.now();
+    let live = 0;
+    for (const bucket of this.buckets.values()) if (at - bucket.startedAt < DOS_DETECTION_WINDOW_MS) live += 1;
+    return live;
+  }
+
   evaluate(
     policyId: string, spec: AnomalySpec, setting: AnomalySetting, subject: DosSubject,
   ): DosFinding | null {
