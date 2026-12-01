@@ -151,6 +151,16 @@ export class InstanceAdminExecutor {
       this.instance.mountDatabase(stmt.details === 'STANDBY');
       return emptyResult('Database altered.');
     }
+    const defaultTablespace = /^\s*DEFAULT\s+(TEMPORARY\s+)?TABLESPACE\s+(\S+)\s*$/i.exec(stmt.action);
+    if (defaultTablespace) {
+      const kind = defaultTablespace[1] === undefined ? 'PERMANENT' : 'TEMPORARY';
+      const target = this.storage.getTablespace(defaultTablespace[2]);
+      if (!target) throw new OracleError(959, `tablespace '${defaultTablespace[2].toUpperCase()}' does not exist`);
+      if (kind === 'TEMPORARY' && target.type !== 'TEMPORARY') throw new OracleError(12902, 'default temporary tablespace must be of TEMPORARY type');
+      if (kind === 'PERMANENT' && target.type !== 'PERMANENT') throw new OracleError(12911, 'permanent tablespace cannot be temporary tablespace');
+      this.instance.setDefaultTablespace(kind, target.name);
+      return emptyResult('Database altered.');
+    }
     const rejected = (answer: string): ResultSet => {
       if (answer !== 'Database altered.') throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
       return emptyResult(answer);
@@ -345,6 +355,7 @@ export class InstanceAdminExecutor {
     const datafiles = [{
       path: stmt.datafile, size: stmt.size, autoextend: stmt.autoextend?.on ?? false,
       maxSize: stmt.autoextend?.maxSize,
+      nextSize: stmt.autoextend?.next,
     }];
     this.storage.createTablespace({
       name: stmt.name.toUpperCase(),
@@ -373,8 +384,14 @@ export class InstanceAdminExecutor {
 
   executeDropTablespace(stmt: DropTablespaceStatement): ResultSet {
     const ts = this.storage.getTablespace(stmt.name);
-    const datafiles = ts ? ts.datafiles.map(d => d.path) : [];
-    const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = ts?.type ?? 'PERMANENT';
+    if (!ts) throw new OracleError(959, `tablespace '${stmt.name.toUpperCase()}' does not exist`);
+    const datafiles = ts.datafiles.map(d => d.path);
+    const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = ts.type ?? 'PERMANENT';
+    const contents = this.storage.getAllTables().filter(t => this.storage.tablespaceOf(t) === ts.name);
+    if (contents.length > 0) {
+      if (!stmt.includeContents) throw new OracleError(1549, 'tablespace not empty, use INCLUDING CONTENTS option');
+      for (const table of contents) this.storage.dropTable(table.schema, table.name);
+    }
     this.storage.dropTablespace(stmt.name);
     this.bus.publish({
       topic: 'oracle.storage.tablespace-dropped',
@@ -407,7 +424,7 @@ export class InstanceAdminExecutor {
       });
     switch (action.kind) {
       case 'ADD_DATAFILE': {
-        const df = { path: action.path, size: action.size, autoextend: action.autoextend ?? false, maxSize: action.maxSize };
+        const df = { path: action.path, size: action.size, autoextend: action.autoextend ?? false, maxSize: action.maxSize, nextSize: action.nextSize };
         const updated = storage.addDatafileToTablespace(name, df);
         if (!updated) return;
         this.bus.publish({

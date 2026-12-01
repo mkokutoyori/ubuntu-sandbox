@@ -739,11 +739,12 @@ export class OracleParser extends BaseParser {
       const size = readSize();
       let autoextend: boolean | undefined;
       let maxSize: string | undefined;
+      let nextSize: string | undefined;
       if (this.matchKeyword('AUTOEXTEND')) {
         if (this.matchKeyword('ON')) autoextend = true;
         else if (this.matchKeyword('OFF')) autoextend = false;
         for (;;) {
-          if (this.matchKeyword('NEXT')) { readSize(); continue; }
+          if (this.matchKeyword('NEXT')) { nextSize = readSize(); continue; }
           if (this.matchKeyword('MAXSIZE')) {
             maxSize = this.matchKeyword('UNLIMITED') ? 'UNLIMITED' : readSize();
             continue;
@@ -751,7 +752,7 @@ export class OracleParser extends BaseParser {
           break;
         }
       }
-      return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize } as A;
+      return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize, nextSize } as A;
     }
     if (this.matchKeyword('ONLINE')) return { kind: 'ONLINE' };
     if (this.matchKeyword('OFFLINE')) {

@@ -1614,6 +1614,18 @@ export class OracleInstance {
 
   private _defaultParams: Map<string, string> = new Map();
 
+  private _defaultPermanentTablespace = 'USERS';
+  private _defaultTempTablespace = 'TEMP';
+
+  getDefaultTablespace(kind: 'PERMANENT' | 'TEMPORARY'): string {
+    return kind === 'PERMANENT' ? this._defaultPermanentTablespace : this._defaultTempTablespace;
+  }
+
+  setDefaultTablespace(kind: 'PERMANENT' | 'TEMPORARY', name: string): void {
+    if (kind === 'PERMANENT') this._defaultPermanentTablespace = name.toUpperCase();
+    else this._defaultTempTablespace = name.toUpperCase();
+  }
+
   hasParameter(name: string): boolean {
     const key = name.toLowerCase();
     return this._parameters.has(key) || KNOWN_PARAMETER_NAMES.has(key) || key.startsWith('_') || /^log_archive_dest_(?:state_)?\d+$/.test(key);

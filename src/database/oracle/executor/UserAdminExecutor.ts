@@ -92,8 +92,8 @@ export class UserAdminExecutor {
     catalog.createUser({
       username,
       userId: catalog.allocateUserId(),
-      defaultTablespace: stmt.defaultTablespace?.toUpperCase() || 'USERS',
-      temporaryTablespace: stmt.temporaryTablespace?.toUpperCase() || 'TEMP',
+      defaultTablespace: stmt.defaultTablespace?.toUpperCase() || this.deps.instance.getDefaultTablespace('PERMANENT'),
+      temporaryTablespace: stmt.temporaryTablespace?.toUpperCase() || this.deps.instance.getDefaultTablespace('TEMPORARY'),
       accountStatus: stmt.accountLocked ? 'LOCKED' : 'OPEN',
       lockDate: stmt.accountLocked ? hostNowDate() : null,
       expiryDate: null,

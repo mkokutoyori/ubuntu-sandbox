@@ -23,7 +23,7 @@ export interface TablespaceMeta {
   name: string;
   type: 'PERMANENT' | 'TEMPORARY' | 'UNDO';
   status: 'ONLINE' | 'OFFLINE' | 'READ ONLY';
-  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; offline?: boolean; needsRecovery?: boolean }[];
+  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; nextSize?: string; offline?: boolean; needsRecovery?: boolean }[];
   blockSize: number;
   /** LOGGING / NOLOGGING — decides whether DML against the tablespace generates redo. */
   logging: boolean;
@@ -261,7 +261,7 @@ export class OracleStorage extends BaseStorage {
   /** Append a datafile to an existing tablespace. */
   addDatafileToTablespace(
     tablespaceName: string,
-    datafile: { path: string; size: string; autoextend: boolean },
+    datafile: { path: string; size: string; autoextend: boolean; nextSize?: string },
   ): TablespaceMeta | null {
     const ts = this.tablespaces.get(tablespaceName.toUpperCase());
     if (!ts) return null;
