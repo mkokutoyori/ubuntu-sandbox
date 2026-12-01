@@ -14,8 +14,8 @@
  * le vrai refuse). Passent des deux cotes (31) : les 14 jeux d'affichage du fichier cooked et ses filtres que le simulateur evaluait deja bien (TEMOIN : le fichier, le
  * laboratoire et la lecture sont sains), et le temoin du fichier a deux paquets IPv4 de la famille 2.
  *
- * Non rejoue : les familles AF_ISO (7), AF_APPLETALK (16) et AF_IPX (23), que le vrai tcpdump imprime avec des imprimeurs que le simulateur n'a pas (il s'arrete avec
- * « this simulator has no AppleTalk printer » ; cas ecrit plus bas), et les paquets coupes dans l'en-tete IP ou dans celui de TCP (`IP  [|ip]`, `truncated-ip - N bytes missing!`),
+ * Non rejoue : les familles AF_ISO (7), AF_APPLETALK (16) et AF_IPX (23), que le vrai tcpdump imprime avec les imprimeurs isoclns, atalk et ipx (portes depuis ; le cas du
+ * fichier NULL aux familles 16 et 23 est ecrit plus bas), et les paquets coupes dans l'en-tete IP ou dans celui de TCP (`IP  [|ip]`, `truncated-ip - N bytes missing!`),
  * dont l'affichage est l'ecart deja consigne dans TODO.md.
  */
 import { describe, it, expect } from 'vitest';
@@ -80,10 +80,10 @@ describe('a family tcpdump prints with a printer the simulator does not have', (
     return ['d4c3b2a1', '0200', '0400', '00000000', '00000000', '00000400', '00000000', ...records].join('');
   };
 
-  it('stops with its own sentence after the packets it can print', async () => {
+  it('hands an AppleTalk or IPX family to the printer of print-null.c instead of stopping', async () => {
     const output = await machineHolding(savefile(['02000000', '10000000', '02000000'])).executeCommand('sudo tcpdump -nn -r /tmp/capture.pcap');
-    expect(output.split('\n').filter((line) => line.includes('Flags [S]'))).toHaveLength(1);
-    expect(output).toContain('tcpdump: NULL: this simulator has no AppleTalk printer');
+    expect(output.split('\n').filter((line) => line.includes('Flags [S]'))).toHaveLength(2);
+    expect(output).not.toContain('this simulator has no');
   });
 
   it('temoin : le meme fichier sans la famille inconnue imprime ses deux paquets', async () => {

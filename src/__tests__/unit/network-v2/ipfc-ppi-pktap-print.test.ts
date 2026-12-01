@@ -4,7 +4,7 @@
  * Network_Header whose low 48 bits are the MAC addresses and the LLC that follows, the PPI header length window (8 to 65532, `[length N < 8 or > 65532] (invalid)`), the PKTAP size checks
  * (`packet too short`, `pkt_len too small`, `pkt_len too big`), `no data` for a record type 0, the header line of -e (`V.0 DLT EN10MB (1) len 8, length 42: `, name only under -q) printed
  * before the inner printer under -e and before the hex dump when the inner link type has no printer.
- * Measured with git stash on src/network: the 11 cases that print fall (the three link types were refused as "has no ... printer"); the witness (a link type tcpdump prints and the simulator
+ * Measured with git stash on src/network: the 11 cases that print and the 3 NULL-family cases fall (the changes of the two commits measured separately) (the link types and the families were refused as "has no ... printer"); the witness (a link type tcpdump prints and the simulator
  * does not) passes either way.
  */
 import { describe, expect, it } from 'vitest';
@@ -101,5 +101,24 @@ describe('IP-over-Fibre Channel, PPI and PKTAP link types', () => {
 
   it('witness: a link type tcpdump prints and the simulator still refuses stays refused', async () => {
     expect(await runRaw(savefile(105, [1, 2, 3, 4]), '')).toContain('this simulator has no');
+  });
+});
+
+describe('NULL and LOOP records of the AppleTalk and IPX families (print-null.c)', () => {
+  const family = (value: number, body: number[]): number[] => [...le(value, 4), ...body];
+  const ddpEcho = [0x00, 0x11, 0, 0, 0, 1, 0, 2, 5, 6, 4, 4, 4, 1, 2, 3, 4];
+
+  it('hand-built: AF_APPLETALK reaches the AppleTalk printer', async () => {
+    expect(await first(0, family(16, ddpEcho))).toBe('AT 2.6.4 > 1.5.4:  at-echo 4');
+  });
+
+  it('hand-built: -e prints the family header before the AppleTalk line', async () => {
+    expect(await first(0, family(16, ddpEcho), '-e')).toBe('AF Appletalk (16), length 21: 2.6.4 > 1.5.4:  at-echo 4');
+  });
+
+  it('hand-built: AF_IPX reaches the IPX printer', async () => {
+    const ipx = new Array<number>(30).fill(0);
+    ipx[0] = 0xff; ipx[1] = 0xff; ipx[3] = 30; ipx[5] = 4;
+    expect(await first(0, family(23, ipx))).toBe('IPX 00000000.00:00:00:00:00:00.0000 > 00000000.00:00:00:00:00:00.0000: ipx-#0 0');
   });
 });

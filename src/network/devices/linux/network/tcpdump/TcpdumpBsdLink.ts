@@ -24,10 +24,6 @@ const AF_NAMES: ReadonlyMap<number, string> = new Map([
   ...BSD_AF_INET6.map((family): [number, string] => [family, 'IPv6']),
 ]);
 
-const UNSUPPORTED_PRINTERS: ReadonlyMap<number, string> = new Map([
-  [BSD_AF_APPLETALK, 'AppleTalk'], [BSD_AF_IPX, 'IPX'],
-]);
-
 const FAMILY_HEADER_BYTES = 4;
 const RAW_IP_VERSION_4 = 4;
 const RAW_IP_VERSION_6 = 6;
@@ -63,10 +59,6 @@ export function bsdEtherTypeOf(linkType: BsdLinkType, family: number, firstByte:
   return (BSD_AF_INET6 as readonly number[]).includes(family) ? IPV6_ETHERTYPE : null;
 }
 
-export function unsupportedBsdPrinter(family: number): string | null {
-  return UNSUPPORTED_PRINTERS.get(family) ?? null;
-}
-
 export function bsdOriginalLength(frame: CaptureFrame): number {
   return frame.length - 14 + (frame.linkBytes?.length ?? 0);
 }
@@ -91,7 +83,7 @@ export function bsdLinkPrefix(frame: CaptureFrame, opt: TcpdumpOptions): string 
   return frame.linkType === 'RAW' ? 'ip: ' : familyHeader(frame, opt);
 }
 
-export function bsdUnknownLine(frame: CaptureFrame, opt: TcpdumpOptions, iso?: IsisOptions): string {
+export function bsdUnknownLine(frame: CaptureFrame, opt: TcpdumpOptions, iso?: IsisOptions, network?: (family: number, bytes: readonly number[], length: number) => string | null): string {
   if (frame.ipoib !== undefined) return ipoibUnknownLine(frame.ipoib, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.symantec !== undefined) return symantecUnknownLine(frame.symantec, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.ipnet !== undefined) return ipnetUnknownLine(frame.ipnet, opt, frame.raw.slice(frame.rawLinkOffset));
@@ -102,6 +94,8 @@ export function bsdUnknownLine(frame: CaptureFrame, opt: TcpdumpOptions, iso?: I
   if (frame.nflog !== undefined) return nflogUnknownLine(frame.nflog, opt, frame.raw.slice(frame.rawLinkOffset));
   if (frame.linkType === 'RAW') return `${opt.linkLevel ? 'ip: ' : ''}unknown ip ${frame.rawIpVersion ?? 0}`;
   if (frame.bsdFamily === BSD_AF_ISO && iso !== undefined) return `${opt.linkLevel ? familyHeader(frame, opt) : ''}${isoclnsText(frame.raw.slice(frame.rawLinkOffset), bsdOriginalLength(frame) - FAMILY_HEADER_BYTES, iso)}`;
+  const bodyText = frame.bsdFamily === undefined || network === undefined ? null : network(frame.bsdFamily, Array.from(frame.raw.slice(frame.rawLinkOffset)), bsdOriginalLength(frame) - FAMILY_HEADER_BYTES);
+  if (bodyText !== null) return `${opt.linkLevel ? familyHeader(frame, opt) : ''}${bodyText}`;
   const header = familyHeader(frame, opt);
   const suppressed = opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii';
   if (suppressed) return header;

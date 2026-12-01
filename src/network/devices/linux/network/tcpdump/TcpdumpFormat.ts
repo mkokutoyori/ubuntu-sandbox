@@ -1728,7 +1728,11 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   } else if (state.bsd !== null && wrongIpVersion(frame) !== null) {
     body = `${link}${wrongIpVersion(frame) === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${wrongIpVersion(frame)}`} (invalid)`;
   } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6' && !((frame.ipoib !== undefined || frame.symantec !== undefined || frame.ap1394 !== undefined) && frame.etherType === ETHERTYPE_ARP_VALUE)) {
-    body = bsdUnknownLine(frame, opt, isoclnsOptionsOf(pppContext(opt, state), opt.quiet));
+    body = bsdUnknownLine(frame, opt, isoclnsOptionsOf(pppContext(opt, state), opt.quiet), (family, bytes, length) => {
+      if (family === 16) return atalkText(bytes, length, atalkContext(opt, state));
+      if (family === 23) return ipxText(bytes, { linkLevel: opt.linkLevel, verbose: opt.verbose, host: (address: string) => state.host(address) });
+      return null;
+    });
   } else if (linkPayloadCut(frame, opt) !== null) {
     body = `${link}${linkPayloadCut(frame, opt)}`;
   } else if (frame.l3 === 'arp' || (frame.l3 === 'other' && frame.etherType === ETHERTYPE_ARP_VALUE && frame.raw.length > frame.rawLinkOffset)) {
