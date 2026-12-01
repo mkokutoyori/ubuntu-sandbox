@@ -86,7 +86,7 @@ import type {
   IIisProvider, IisOpResult, WebsiteInfo, AppPoolInfo, NewAppPoolOptions, WebModuleInfo,
   IExchangeProvider, ExchangeOpResult, ExchangeServerInfo,
   MailboxOpResult, MailboxInfo, MailboxStatisticsInfo, MailFolderName,
-  DistributionGroupInfo, GalEntryInfo, ReceiveConnectorInfo, SendConnectorInfo, TransportRuleInfo, QueueInfo, MailboxDatabaseCopyInfo,
+  DistributionGroupInfo, GalEntryInfo, ReceiveConnectorInfo, SendConnectorInfo, TransportRuleInfo, QueueInfo, MailboxDatabaseCopyInfo, TransportServiceInfo, TransportServiceChange, MessageTrackingFilterInfo, MessageTrackingEntryInfo,
   ServiceHealthCheckInfo, MailflowTestResultInfo,
   IAdcsProvider, AdcsOpResult, CaTemplateInfo, CertificateRequestResultInfo,
   IPkiProvider, IssuedCertInfo,
@@ -3453,6 +3453,33 @@ class WindowsExchangeAdapter implements IExchangeProvider {
   listTransportRules(): TransportRuleInfo[] {
     this.requireOrg('Get-TransportRule');
     return this.pc.listTransportRules();
+  }
+
+  getTransportService(): TransportServiceInfo {
+    this.requireOrg('Get-TransportService');
+    const s = this.pc.getMessageTrackingLog()!.settings;
+    return {
+      name: this.pc.getHostname(), messageTrackingLogEnabled: s.enabled, messageTrackingLogPath: s.path,
+      messageTrackingLogMaxFileSizeBytes: s.maxFileSizeBytes, messageTrackingLogMaxDirectorySizeBytes: s.maxDirectorySizeBytes,
+      messageTrackingLogMaxAgeMs: s.maxAgeMs, messageTrackingLogSubjectLoggingEnabled: s.subjectLoggingEnabled,
+    };
+  }
+
+  setTransportService(change: TransportServiceChange): ExchangeOpResult {
+    this.requireOrg('Set-TransportService');
+    const s = this.pc.getMessageTrackingLog()!.settings;
+    if (change.messageTrackingLogEnabled !== undefined) s.enabled = change.messageTrackingLogEnabled;
+    if (change.messageTrackingLogPath !== undefined) s.path = change.messageTrackingLogPath;
+    if (change.messageTrackingLogMaxFileSizeBytes !== undefined) s.maxFileSizeBytes = change.messageTrackingLogMaxFileSizeBytes;
+    if (change.messageTrackingLogMaxDirectorySizeBytes !== undefined) s.maxDirectorySizeBytes = change.messageTrackingLogMaxDirectorySizeBytes;
+    if (change.messageTrackingLogMaxAgeMs !== undefined) s.maxAgeMs = change.messageTrackingLogMaxAgeMs;
+    if (change.messageTrackingLogSubjectLoggingEnabled !== undefined) s.subjectLoggingEnabled = change.messageTrackingLogSubjectLoggingEnabled;
+    return { ok: true, message: '' };
+  }
+
+  getMessageTrackingLog(filter: MessageTrackingFilterInfo): MessageTrackingEntryInfo[] {
+    this.requireOrg('Get-MessageTrackingLog');
+    return this.pc.queryMessageTracking(filter);
   }
 
   listQueues(): QueueInfo[] {

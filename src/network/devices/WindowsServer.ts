@@ -50,6 +50,7 @@ import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMail
 import { DistributionGroupStore, deliverExpanded, type DistributionGroupOpResult, type DistributionGroupType } from './windows/server/exchange/DistributionGroupStore';
 import { buildGlobalAddressList, resolveGalRecipient, type GalEntry } from './windows/server/exchange/GlobalAddressList';
 import { parseBinding, ipAllowedByRanges, selectSendConnector, type ReceiveConnectorDef, type SendConnectorDef } from './windows/server/exchange/TransportConnector';
+import { MessageTrackingLog, type TrackingFileSink, type TrackingEntry, type TrackingFilter } from './windows/server/exchange/MessageTrackingLog';
 import { TransportRuleStore, evaluateTransportRules, type TransportRule, type EvaluatedMessage, type TransportRuleOutcome } from './windows/server/exchange/TransportRuleEngine';
 import { createDnsLookupAdapter } from './windows/server/exchange/DnsLookupAdapter';
 import { parseAutodiscoverRequestXml, renderAutodiscoverSuccessXml, renderAutodiscoverErrorXml, type AutodiscoverResponse } from './windows/server/exchange/Autodiscover';
@@ -122,6 +123,7 @@ export class WindowsServer extends WindowsPC {
   private wsusRoleInstance: WindowsWsusRole | null = null;
   private printServerRoleInstance: WindowsPrintServerRole | null = null;
   private exchangeOrgName: string | null = null;
+  private messageTracking: MessageTrackingLog | null = null;
   private readonly receiveConnectors = new Map<string, { def: ReceiveConnectorDef; servers: SmtpServer[] }>();
   private readonly sendConnectors = new Map<string, SendConnectorDef>();
   private deliveryQueue: DeliveryQueue | null = null;
@@ -642,6 +644,7 @@ export class WindowsServer extends WindowsPC {
     const org = getOrCreateExchangeOrganization(organizationName);
     org.servers.set(this.getHostname(), { hostname: this.getHostname(), roles: new Set(roles), installedAt: simulationNowMs() });
     this.exchangeOrgName = organizationName;
+    this.messageTracking = new MessageTrackingLog(this.trackingFileSink());
     this.startAutodiscoverService();
     this.startExchangeRoleServices(roles);
     if (roles.includes('Mailbox')) this.createDefaultReceiveConnectors();
@@ -1050,7 +1053,7 @@ export class WindowsServer extends WindowsPC {
             const outcome = this.evaluateForTransportRules(delivered);
             return outcome.reject ? { reject: outcome.reject.message } : undefined;
           },
-          onMessageAccepted: (delivered) => this.handleAcceptedMessage(delivered),
+          onMessageAccepted: (delivered) => this.handleAcceptedMessage(delivered, def.name),
         },
       );
       servers.push(server);
@@ -1169,18 +1172,69 @@ export class WindowsServer extends WindowsPC {
     return evaluateTransportRules(rules, message);
   }
 
-  private handleAcceptedMessage(delivered: SmtpAcceptedMessage): void {
+  private handleAcceptedMessage(delivered: SmtpAcceptedMessage, connectorName: string): void {
     const outcome = this.evaluateForTransportRules(delivered);
     if (outcome.reject) return;
     const subject = delivered.message.headers.get('Subject') ?? '';
     const recipients = outcome.redirectTo ? [outcome.redirectTo] : delivered.envelope.to;
+    const tracking = this.trackedMessage(delivered, connectorName, outcome.finalBody.length);
+    tracking?.received(delivered.envelope.to);
     for (const recipient of recipients) {
-      this.deliverToRecipient(recipient, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
+      const results = this.deliverToRecipient(recipient, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
+      if (results.length === 1 && results[0].delivered && !this.isExternalAddress(recipient)) tracking?.delivered(recipient);
     }
     for (const bcc of outcome.blindCopyTo) {
-      this.deliverToRecipient(bcc, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
+      const results = this.deliverToRecipient(bcc, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
+      if (results.length === 1 && results[0].delivered && !this.isExternalAddress(bcc)) tracking?.delivered(bcc);
     }
     this.recordDagChanges();
+  }
+
+  private trackingFileSink(): TrackingFileSink {
+    const fs = () => this.getFileSystem();
+    return {
+      list: (directory) => fs().listDirectory(directory).map(entry => entry.name),
+      size: (path) => {
+        const file = fs().readFile(path);
+        return file.ok ? (file.content ?? '').length : null;
+      },
+      append: (path, text) => { fs().appendFile(path, text); },
+      create: (path, text) => { fs().createFile(path, text); },
+      remove: (path) => { fs().deleteFile(path); },
+      ensureDirectory: (directory) => { fs().mkdirp(directory); },
+    };
+  }
+
+  getMessageTrackingLog(): MessageTrackingLog | null { return this.messageTracking; }
+
+  queryMessageTracking(filter: TrackingFilter): TrackingEntry[] { return this.messageTracking?.query(filter) ?? []; }
+
+  private trackedMessage(delivered: SmtpAcceptedMessage, connectorName: string, totalBytes: number) {
+    const log = this.messageTracking;
+    if (!log) return null;
+    const host = this.getHostname();
+    const domain = this.directoryStore?.dnsName ?? '';
+    const sender = delivered.envelope.from;
+    const internalId = String(log.newInternalMessageId());
+    const networkId = Number(internalId).toString(16).padStart(32, '0');
+    const messageId = delivered.message.headers.get('Message-ID') ?? delivered.message.headers.get('Message-Id') ?? `<${networkId}@${host}${domain ? `.${domain}` : ''}>`;
+    const serverIp = this.getPorts().map(port => port.getIPAddress()?.toString()).find((address): address is string => !!address) ?? '';
+    const subject = delivered.message.headers.get('Subject') ?? '';
+    const directionality = domainOf(sender).toLowerCase() === domain.toLowerCase() ? 'Originating' : 'Incoming';
+    const base = {
+      clientIp: delivered.clientIp, clientHostname: '', serverIp, serverHostname: host, connectorId: `${host}\\${connectorName}`,
+      internalMessageId: internalId, messageId, networkMessageId: networkId, totalBytes, relatedRecipientAddress: '', reference: '',
+      messageSubject: subject, sender, returnPath: sender, messageInfo: '', directionality, originalClientIp: '', originalServerIp: '', customData: '',
+      transportTrafficType: 'Email',
+    };
+    return {
+      received: (to: readonly string[]) => log.record({
+        ...base, timestamp: simulationNowMs(), sourceContext: '', source: 'SMTP', eventId: 'RECEIVE', recipients: to, recipientStatus: to.map(() => '250 2.1.5 Recipient OK'),
+      }),
+      delivered: (to: string) => log.record({
+        ...base, timestamp: simulationNowMs(), sourceContext: '', source: 'STOREDRIVER', eventId: 'DELIVER', recipients: [to], recipientStatus: [],
+      }),
+    };
   }
 
   /**

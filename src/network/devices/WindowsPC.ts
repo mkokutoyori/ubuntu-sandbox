@@ -6438,6 +6438,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   listTransportRules(): import('./windows/server/exchange/TransportRuleEngine').TransportRule[] { return []; }
 
+  getMessageTrackingLog(): import('./windows/server/exchange/MessageTrackingLog').MessageTrackingLog | null { return null; }
+
+  queryMessageTracking(_filter: import('./windows/server/exchange/MessageTrackingLog').TrackingFilter): import('./windows/server/exchange/MessageTrackingLog').TrackingEntry[] { return []; }
+
   getDeliveryQueue(): import('@/network/smtp/queue').DeliveryQueue | null { return null; }
 
   getAutodiscoverResponse(_emailAddress: string): import('./windows/server/exchange/Autodiscover').AutodiscoverResponse | null { return null; }

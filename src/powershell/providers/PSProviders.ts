@@ -722,6 +722,10 @@ export interface IExchangeProvider {
   getTransportRule(name: string): TransportRuleInfo | null;
   listTransportRules(): TransportRuleInfo[];
 
+  getTransportService(): TransportServiceInfo;
+  setTransportService(change: TransportServiceChange): ExchangeOpResult;
+  getMessageTrackingLog(filter: MessageTrackingFilterInfo): MessageTrackingEntryInfo[];
+
   listQueues(): QueueInfo[];
   retryQueue(identity: string): ExchangeOpResult;
   suspendQueue(identity: string): ExchangeOpResult;
@@ -789,6 +793,66 @@ export interface TransportRuleInfo {
   readonly conditions: readonly TransportRuleConditionInfo[];
   readonly actions: readonly TransportRuleActionInfo[];
   readonly enabled: boolean;
+}
+
+export interface TransportServiceInfo {
+  readonly name: string;
+  readonly messageTrackingLogEnabled: boolean;
+  readonly messageTrackingLogPath: string | null;
+  readonly messageTrackingLogMaxFileSizeBytes: number;
+  readonly messageTrackingLogMaxDirectorySizeBytes: number;
+  readonly messageTrackingLogMaxAgeMs: number;
+  readonly messageTrackingLogSubjectLoggingEnabled: boolean;
+}
+export interface TransportServiceChange {
+  messageTrackingLogEnabled?: boolean;
+  messageTrackingLogPath?: string | null;
+  messageTrackingLogMaxFileSizeBytes?: number;
+  messageTrackingLogMaxDirectorySizeBytes?: number;
+  messageTrackingLogMaxAgeMs?: number;
+  messageTrackingLogSubjectLoggingEnabled?: boolean;
+}
+export interface MessageTrackingFilterInfo {
+  readonly start?: number;
+  readonly end?: number;
+  readonly eventId?: string;
+  readonly internalMessageId?: string;
+  readonly messageId?: string;
+  readonly messageSubject?: string;
+  readonly recipients?: readonly string[];
+  readonly reference?: string;
+  readonly sender?: string;
+  readonly networkMessageId?: string;
+  readonly source?: string;
+  readonly transportTrafficType?: string;
+}
+export interface MessageTrackingEntryInfo {
+  readonly timestamp: number;
+  readonly clientIp: string;
+  readonly clientHostname: string;
+  readonly serverIp: string;
+  readonly serverHostname: string;
+  readonly sourceContext: string;
+  readonly connectorId: string;
+  readonly source: string;
+  readonly eventId: string;
+  readonly internalMessageId: string;
+  readonly messageId: string;
+  readonly networkMessageId: string;
+  readonly recipients: readonly string[];
+  readonly recipientStatus: readonly string[];
+  readonly totalBytes: number;
+  readonly relatedRecipientAddress: string;
+  readonly reference: string;
+  readonly messageSubject: string;
+  readonly sender: string;
+  readonly returnPath: string;
+  readonly messageInfo: string;
+  readonly directionality: string;
+  readonly originalClientIp: string;
+  readonly originalServerIp: string;
+  readonly customData: string;
+  readonly transportTrafficType: string;
 }
 
 export interface ReceiveConnectorInfo {
