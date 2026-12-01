@@ -279,9 +279,7 @@ export const JobBuilder = {
   },
 
   deleteExpired(): RmanJob {
-    return _make('DELETE_EXPIRED', [
-      { name: 'using_channel', pct: 50, message: 'using channel ORA_DISK_1' },
-    ]);
+    return _make('DELETE_EXPIRED', []);
   },
 
   /**
