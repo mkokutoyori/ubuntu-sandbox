@@ -63,6 +63,32 @@ test.describe('RMAN : SHOW, LIST INCARNATION et erreurs d analyse mesures sur RM
     await typeCmd(page, 'exit');
   });
 
+  test('SWITCH, CROSSCHECK et DELETE d une cible inconnue donnent les piles mesurees sur RMAN 23.26', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+
+    await typeCmd(page, 'switch datafile 999 to copy;');
+    const switched = await modalText(page);
+    expect(switched).toContain('using target database control file instead of recovery catalog');
+    expect(switched).toContain('RMAN-03002: failure of switch to copy command at');
+    expect(switched).toContain('RMAN-20201: datafile not found in the recovery catalog');
+    expect(switched).toContain('RMAN-06010: error while looking up datafile: 999');
+
+    await typeCmd(page, 'crosscheck backup of tablespace nosuch;');
+    const crosscheck = await modalText(page);
+    expect(crosscheck).toContain('RMAN-03002: failure of crosscheck command at');
+    expect(crosscheck).toContain('RMAN-06019: could not translate tablespace name "NOSUCH"');
+
+    await typeCmd(page, 'delete backupset 999;');
+    const deleted = await modalText(page);
+    expect(deleted).toContain('RMAN-20215: backup set not found');
+    expect(deleted).toContain('RMAN-06159: error while looking up backup set');
+    expect(deleted).not.toContain('Starting delete');
+    await typeCmd(page, 'exit');
+  });
+
   test('une commande inconnue de l analyseur donne la pile de RMAN : EXECUTE hors RUN, --, fichier inconnu', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);
