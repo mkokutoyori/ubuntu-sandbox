@@ -5,6 +5,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { unknownTargetFailure } from '../core/unknownTarget';
 
 export type SwitchScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE';
 
@@ -16,11 +17,14 @@ export class SwitchCommand implements IRmanCommand<string[]> {
     if (ctx.runSqlStatement === undefined) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SWITCH_HOST));
     }
-    const files = this.targets(args[0], ctx.getDatafiles());
+    const failureLine = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'switch to copy', formatFailureTime(rmanWall(ctx)));
+    const known = ctx.getDatafiles();
+    const unknown = unknownTargetFailure(known, this.scope === 'DATAFILE' ? { fileNo: args[0] } : this.scope === 'TABLESPACE' ? { tablespace: args[0] } : {}, [failureLine]);
+    if (unknown !== null) return err(unknown);
+    const files = this.targets(args[0], known);
     if (files.length === 0) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SWITCH_NO_DATAFILE, this.scope));
     }
-    const failureLine = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'switch to copy', formatFailureTime(rmanWall(ctx)));
     const instance = ctx.getInstanceState?.();
     if (instance === 'NOMOUNT') {
       return err(rmanStack(failureLine, ORACLE_ERRORS.ORA_01507));

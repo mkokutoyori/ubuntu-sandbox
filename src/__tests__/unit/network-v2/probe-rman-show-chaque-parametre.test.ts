@@ -11,6 +11,13 @@
  *
  * Discrimine par `git stash` sur src/terminal : 12 des 15 cas tombent avant. TEMOINS : SHOW RETENTION POLICY, SHOW
  * DEFAULT DEVICE TYPE et SHOW CONTROLFILE AUTOBACKUP, deja supportes.
+ *
+ * Mesure sur RMAN 23.26.4 (docker exec ora, rman target /) : chaque SHOW <parametre> imprime l'en-tete « RMAN
+ * configuration parameters for database with db_unique_name <NAME> are: » ; une valeur par defaut se termine par
+ * « ; # default » ; SHOW EXCLUDE et SHOW CHANNEL sans rien de stocke impriment « RMAN configuration has no stored or
+ * default parameters » (le simulateur inventait « CONFIGURE EXCLUDE FOR TABLESPACE TEMP; # default, cleared if
+ * explicit »). Discrimine par `git stash push -- src/terminal` : les 5 cas de la section « mesure sur RMAN reel »
+ * tombent ; TEMOIN : le CONFIGURE explicite d'un parametre n'a pas de marque default.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -41,7 +48,6 @@ const PARAMETERS: ReadonlyArray<readonly [string, string]> = [
   ['ENCRYPTION FOR DATABASE', 'CONFIGURE ENCRYPTION FOR DATABASE'],
   ['ENCRYPTION ALGORITHM', 'CONFIGURE ENCRYPTION ALGORITHM'],
   ['COMPRESSION ALGORITHM', 'CONFIGURE COMPRESSION ALGORITHM'],
-  ['EXCLUDE', 'CONFIGURE EXCLUDE FOR TABLESPACE'],
   ['ARCHIVELOG DELETION POLICY', 'CONFIGURE ARCHIVELOG DELETION POLICY'],
 ];
 
@@ -62,5 +68,39 @@ describe('SHOW <parameter>', () => {
     const shown = configureLines(out).filter((line) => line.includes('COMPRESSION ALGORITHM') && line.includes('AS OF RELEASE'));
     expect(shown.length).toBe(2);
     expect(shown.every((line) => line.includes("'MEDIUM'"))).toBe(true);
+  });
+
+  describe('mesure sur RMAN reel', () => {
+    const header = /^RMAN configuration parameters for database with db_unique_name \w+ are:$/m;
+
+    it('a single-parameter SHOW prints the header before its line', () => {
+      expect(rman('SHOW RETENTION POLICY;')).toMatch(header);
+    });
+
+    it('a default value ends with the default mark', () => {
+      expect(rman('SHOW RETENTION POLICY;')).toContain('CONFIGURE RETENTION POLICY TO REDUNDANCY 1; # default');
+      expect(rman('SHOW MAXSETSIZE;')).toContain('CONFIGURE MAXSETSIZE TO UNLIMITED; # default');
+      expect(rman('SHOW BACKUP OPTIMIZATION;')).toContain('CONFIGURE BACKUP OPTIMIZATION OFF; # default');
+    });
+
+    it('witness: a value set by CONFIGURE carries no default mark', () => {
+      const out = rman('CONFIGURE RETENTION POLICY TO REDUNDANCY 3;', 'SHOW RETENTION POLICY;');
+      expect(out).toContain('CONFIGURE RETENTION POLICY TO REDUNDANCY 3;');
+      expect(out).not.toContain('REDUNDANCY 3; # default');
+    });
+
+    it('SHOW EXCLUDE with nothing stored says so and invents no line', () => {
+      const out = rman('SHOW EXCLUDE;');
+      expect(out).toContain('RMAN configuration has no stored or default parameters');
+      expect(out).not.toContain('CONFIGURE EXCLUDE');
+    });
+
+    it('SHOW CHANNEL with nothing stored says so', () => {
+      expect(rman('SHOW CHANNEL;')).toContain('RMAN configuration has no stored or default parameters');
+    });
+
+    it('witness: SHOW EXCLUDE prints a tablespace stored by CONFIGURE EXCLUDE', () => {
+      expect(rman('CONFIGURE EXCLUDE FOR TABLESPACE users;', 'SHOW EXCLUDE;')).toMatch(/CONFIGURE EXCLUDE FOR TABLESPACE (users|USERS);/);
+    });
   });
 });

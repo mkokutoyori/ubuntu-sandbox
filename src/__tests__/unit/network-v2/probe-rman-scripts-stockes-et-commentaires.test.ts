@@ -61,7 +61,7 @@ describe('scripts stockes', () => {
   });
 
   it('EXECUTE rejoue vraiment le corps', () => {
-    const out = rman('CREATE SCRIPT nightly { BACKUP DATABASE; }', 'EXECUTE SCRIPT nightly;');
+    const out = rman('CREATE SCRIPT nightly { BACKUP DATABASE; }', 'RUN { EXECUTE SCRIPT nightly; }');
     expect(out).toContain('executing script: nightly');
     expect(out).toContain('Finished backup');
   });
@@ -85,7 +85,7 @@ describe('scripts stockes', () => {
   });
 
   it('sans catalogue de recuperation connecte, tout ordre de script est refuse (RMAN-06002)', () => {
-    for (const command of ['CREATE SCRIPT a { BACKUP DATABASE; }', 'LIST SCRIPT NAMES;', 'PRINT SCRIPT a;', 'EXECUTE SCRIPT a;', 'DELETE SCRIPT a;']) {
+    for (const command of ['CREATE SCRIPT a { BACKUP DATABASE; }', 'LIST SCRIPT NAMES;', 'PRINT SCRIPT a;', 'RUN { EXECUTE SCRIPT a; }', 'DELETE SCRIPT a;']) {
       expect(rmanWithoutCatalog(command)).toContain('RMAN-06002: command not allowed when not connected to a recovery catalog');
     }
   });

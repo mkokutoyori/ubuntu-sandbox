@@ -23,6 +23,8 @@ export interface IpxContext {
   readonly linkLevel: boolean;
   readonly verbose: number;
   readonly host: (address: string) => string;
+  readonly numeric?: boolean;
+  readonly netbios?: (bytes: readonly number[], length: number) => string;
 }
 
 class Truncated extends Error {}
@@ -96,12 +98,14 @@ class Printer {
         break;
       case SOCKET_NETBIOS:
         this.out += `ipx-netbios ${length}`;
+        this.out += this.context.netbios?.(this.bytes.slice(at), length) ?? '';
         break;
       case SOCKET_DIAGNOSTICS:
         this.out += `ipx-diags ${length}`;
         break;
       case SOCKET_NWLINK_DATAGRAM:
         this.out += `ipx-nwlink-dgm ${length}`;
+        this.out += this.context.netbios?.(this.bytes.slice(at), length) ?? '';
         break;
       case SOCKET_EIGRP:
         this.out += eigrpText(this.bytes.slice(at), length, this.context.verbose, this.context.host);
@@ -127,13 +131,13 @@ class Printer {
     length -= 2;
     if (command === 1 || command === 3) {
       this.out += command === 1 ? 'ipx-sap-req' : 'ipx-sap-nearest-req';
-      this.out += ` ${ipxSapName(this.u16(at))}`;
+      this.out += ` ${ipxSapName(this.u16(at), this.context.numeric === true)}`;
     } else if (command === 2 || command === 4) {
       this.out += command === 2 ? 'ipx-sap-resp' : 'ipx-sap-nearest-resp';
       for (let i = 0; i < MAXIMUM_SAP_ENTRIES && length !== 0; i++) {
         this.need(at, 2);
         if (length < 2) throw new Invalid();
-        this.out += ` ${ipxSapName(this.u16(at))} '`;
+        this.out += ` ${ipxSapName(this.u16(at), this.context.numeric === true)} '`;
         at += 2;
         length -= 2;
         if (length < SAP_NAME_BYTES) {

@@ -35,9 +35,16 @@ export interface VxlanVtepChangedPayload extends VxlanDeviceRef {
   added: boolean;
 }
 
+export interface EvpnMacDuplicatePayload extends VxlanDeviceRef {
+  vni: number;
+  mac: string;
+  moves: number;
+}
+
 export type VxlanDomainEvent =
   | { topic: 'vxlan.packet.encapsulated'; payload: VxlanPacketEncapsulatedPayload }
   | { topic: 'vxlan.packet.decapsulated'; payload: VxlanPacketDecapsulatedPayload }
   | { topic: 'vxlan.packet.dropped'; payload: VxlanPacketDroppedPayload }
   | { topic: 'vxlan.mac.learned'; payload: VxlanMacLearnedPayload }
-  | { topic: 'vxlan.vtep.changed'; payload: VxlanVtepChangedPayload };
+  | { topic: 'vxlan.vtep.changed'; payload: VxlanVtepChangedPayload }
+  | { topic: 'evpn.mac.duplicate'; payload: EvpnMacDuplicatePayload };

@@ -4,6 +4,7 @@ export interface EvpnLocalRoute {
   readonly route: BgpEvpnRoute;
   readonly routeTargets: readonly string[];
   readonly routerMac?: string;
+  readonly macMobilitySequence?: number;
 }
 
 export interface EvpnPeer {
@@ -19,6 +20,7 @@ export interface EvpnRemoteRoute {
   readonly nextHop: string;
   readonly routeTargets: readonly string[];
   readonly routerMac?: string;
+  readonly macMobilitySequence?: number;
   readonly imported: boolean;
 }
 
@@ -38,17 +40,18 @@ export function evpnRouteKey(route: BgpEvpnRoute): string {
 }
 
 function advertisementKey(local: EvpnLocalRoute): string {
-  return `${evpnRouteKey(local.route)}|${local.routeTargets.join(',')}|${local.routerMac ?? ''}|${local.route.routeType === 2 ? local.route.labels.join(',') : local.route.routeType === 5 ? local.route.label : ''}`;
+  return `${evpnRouteKey(local.route)}|${local.routeTargets.join(',')}|${local.routerMac ?? ''}|${local.macMobilitySequence ?? ''}|${local.route.routeType === 2 ? local.route.labels.join(',') : local.route.routeType === 5 ? local.route.label : ''}`;
 }
 
 export class EvpnBgpSpeaker {
   private readonly received = new Map<string, Map<string, EvpnRemoteRoute>>();
   private readonly advertised = new Map<string, Map<string, { key: string; route: BgpEvpnRoute }>>();
+  private readonly heardFrom = new Set<string>();
 
   constructor(private readonly host: EvpnBgpHost) {}
 
   peerUp(peerIp: string): void {
-    this.received.set(peerIp, new Map());
+    if (!this.received.has(peerIp)) this.received.set(peerIp, new Map());
     this.advertised.set(peerIp, new Map());
     this.sync();
   }
@@ -57,6 +60,7 @@ export class EvpnBgpSpeaker {
     const had = this.received.get(peerIp)?.size ?? 0;
     this.received.delete(peerIp);
     this.advertised.delete(peerIp);
+    this.heardFrom.delete(peerIp);
     if (had > 0) this.host.changed();
   }
 
@@ -69,8 +73,13 @@ export class EvpnBgpSpeaker {
   }
 
   onUpdate(peer: EvpnPeer, update: BgpUpdateMessage): void {
-    const table = this.received.get(peer.ip);
-    if (table === undefined) return;
+    let table = this.received.get(peer.ip);
+    if (table === undefined) { table = new Map(); this.received.set(peer.ip, table); }
+    if (!this.heardFrom.has(peer.ip)) {
+      this.heardFrom.add(peer.ip);
+      this.advertised.set(peer.ip, new Map());
+      this.sync();
+    }
     let changed = false;
     for (const withdrawn of update.evpnUnreach?.routes ?? []) {
       if (table.delete(evpnRouteKey(withdrawn))) changed = true;
@@ -83,7 +92,8 @@ export class EvpnBgpSpeaker {
         for (const route of reach.routes) {
           table.set(evpnRouteKey(route), {
             peerIp: peer.ip, route, nextHop: reach.nextHop, routeTargets: reach.attributes.routeTargets,
-            ...(reach.attributes.routerMac === undefined ? {} : { routerMac: reach.attributes.routerMac }), imported,
+            ...(reach.attributes.routerMac === undefined ? {} : { routerMac: reach.attributes.routerMac }),
+            ...(reach.attributes.macMobilitySequence === undefined ? {} : { macMobilitySequence: reach.attributes.macMobilitySequence }), imported,
           });
           changed = true;
         }
@@ -95,8 +105,8 @@ export class EvpnBgpSpeaker {
   sync(): void {
     const locals = this.host.localRoutes();
     for (const peer of this.host.peers()) {
-      const sent = this.advertised.get(peer.ip);
-      if (sent === undefined) continue;
+      let sent = this.advertised.get(peer.ip);
+      if (sent === undefined) { sent = new Map(); this.advertised.set(peer.ip, sent); }
       const ibgp = peer.remoteAsn === this.host.localAsn();
       const desired = new Map(locals.map((local) => [advertisementKey(local), local]));
       const withdrawn: BgpEvpnRoute[] = [];
@@ -118,6 +128,7 @@ export class EvpnBgpSpeaker {
             attributes: {
               origin: 'igp', asPath: ibgp ? [] : [this.host.localAsn()], ...(ibgp ? { localPref: 100 } : {}),
               routeTargets: local.routeTargets, ...(local.routerMac === undefined ? {} : { routerMac: local.routerMac }),
+              ...(local.macMobilitySequence === undefined ? {} : { macMobilitySequence: local.macMobilitySequence }),
             },
           },
         });

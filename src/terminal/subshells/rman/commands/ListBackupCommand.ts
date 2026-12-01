@@ -12,10 +12,11 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
-import { formatOracleDate, rmanNowMs, rmanWall, rmanWallDay } from '../core/pureUtils';
+import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { unknownTargetFailure } from '../core/unknownTarget';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
@@ -27,11 +28,12 @@ function lvCode(s: BackupSet): string {
     case 'INCREMENTAL_1':  return '1';
     case 'ARCHIVELOG':     return 'A';
     case 'CONTROLFILE':    return 'F';
+    case 'SPFILE':         return 'F';
     case 'DATAFILECOPY':   return 'F';
   }
 }
 
-export type ListVariant = 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'OBSOLETE' | 'COPY' | 'INCARNATION';
+export type ListVariant = 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'OBSOLETE' | 'COPY' | 'INCARNATION' | 'TAG' | 'BACKUPSET';
 
 function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+$/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
@@ -45,26 +47,19 @@ function backsUp(set: BackupSet, specification: string, tablespaceFiles: Readonl
   }
 }
 
+const INCARNATION_RULE = '------- ------- -------- ---------------- --- ---------- ----------';
+
 export class ListBackupCommand implements IRmanCommand<string[]> {
   readonly name = 'LIST BACKUP';
   constructor(private readonly variant: ListVariant = 'DETAIL') {}
 
-  execute(args: string[], { catalog, policy, ctx }: RmanCommandContext): Result<string[], RmanError> {
+  execute(args: string[], { catalog, policy, ctx, recoveryCatalog }: RmanCommandContext): Result<string[], RmanError> {
     if (this.variant === 'INCARNATION') {
       const known = ctx.getIncarnations?.() ?? [];
-      const rows = known.length > 0 ? known.map(inc => ({
+      const rows = (known.length > 0 ? known : [{ key: 1, status: 'CURRENT' as const, resetScn: 1, resetTime: new Date(rmanNowMs(ctx)) }]).map(inc => ({
         incKey: inc.key, status: inc.status, resetScn: inc.resetScn,
-        resetTime: rmanWallDay(rmanWall(ctx, inc.resetTime.getTime())),
-      })) : [
-        {
-          incKey: 1, status: 'PARENT', resetScn: 1,
-          resetTime: rmanWallDay(rmanWall(ctx, rmanNowMs(ctx) - 86_400_000)),
-        },
-        {
-          incKey: 2, status: 'CURRENT', resetScn: 1_892_354,
-          resetTime: rmanWallDay(rmanWall(ctx)),
-        },
-      ];
+        resetTime: formatOracleDate(rmanWall(ctx, inc.resetTime.getTime())),
+      }));
       const columns: ReadonlyArray<TableColumn<typeof rows[number]>> = [
         { header: 'DB Key',     width: 7,  value: () => '1' },
         { header: 'Inc Key',    width: 7,  value: row => String(row.incKey) },
@@ -74,8 +69,8 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: 'Reset SCN',  width: 10, value: row => String(row.resetScn) },
         { header: 'Reset Time',            value: row => row.resetTime },
       ];
-      return ok(['', 'List of Database Incarnations',
-        ...renderTable(rows, columns, RMAN_TABLE), '']);
+      const [header, ...body] = renderTable(rows, columns, { gap: 1, rule: false });
+      return ok(['', 'List of Database Incarnations', header, INCARNATION_RULE, ...body, '']);
     }
     const snap = catalog.listAll();
     if (snap.ok === false) return snap;
@@ -85,12 +80,12 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     }
     if (this.variant === 'ARCHIVELOG') {
       const arc = snap.value.sets.filter(s => s.type === 'ARCHIVELOG');
-      if (arc.length === 0) return ok(['', 'specification does not match any archived log in the repository', '']);
+      if (arc.length === 0) return ok(['specification does not match any archived log in the repository', '']);
       return ok(this._detail(arc, ctx));
     }
     if (this.variant === 'EXPIRED') {
       const expired = snap.value.pieces.filter(p => p.status === 'EXPIRED');
-      if (expired.length === 0) return ok(['', 'specification does not match any backup in the repository', '']);
+      if (expired.length === 0) return ok(['specification does not match any backup in the repository', '']);
       const lines = ['', 'List of Expired Backups', '======================='];
       for (const p of expired) lines.push(`  BP Key: ${p.key.bpKey}  Piece: ${p.path}`);
       lines.push('');
@@ -101,15 +96,17 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       if (obsolete.length === 0) return ok(['', 'no obsolete backups found', '']);
       return ok(this._detail(obsolete, ctx));
     }
-    if (this.variant === 'COPY') {
-      const copies = snap.value.sets.filter(s => s.type === 'DATAFILECOPY');
-      if (copies.length === 0) return ok(['', 'specification does not match any datafile copy in the repository', 'specification does not match any control file copy in the repository', 'specification does not match any archived log in the repository', '']);
-      const lines = ['', 'List of Datafile Copies', '======================='];
-      for (const s of copies) {
-        for (const p of s.pieces) lines.push(`  Key: ${s.bsKey}  Name: ${p.path}`);
+    if (this.variant === 'COPY') return this._copies(snap.value.sets, args[0], ctx, Boolean(recoveryCatalog));
+    if (this.variant === 'TAG') {
+      const tagged = snap.value.sets.filter(set => set.tag.label.toUpperCase() === (args[0] ?? '').toUpperCase());
+      return ok(tagged.length === 0 ? ['specification does not match any backup in the repository', ''] : this._detail(tagged, ctx));
+    }
+    if (this.variant === 'BACKUPSET') {
+      const keys = (args[0] ?? '').split(',').map(part => Number(part.trim()));
+      if (keys.some(key => !snap.value.sets.some(set => set.bsKey === key))) {
+        return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
       }
-      lines.push('');
-      return ok(lines);
+      return ok(this._detail(keys.map(key => snap.value.sets.find(set => set.bsKey === key) as BackupSet), ctx));
     }
 
     let { sets } = snap.value;
@@ -117,10 +114,14 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'OF') {
       const specification = args[0] ?? '';
       const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification)?.[1]?.toUpperCase();
+      const unknownTarget = unknownTargetFailure(ctx.getDatafiles(), {
+        fileNo: /^DATAFILE\s+(\d+)$/i.exec(specification)?.[1], tablespace,
+      }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))], Boolean(recoveryCatalog));
+      if (unknownTarget !== null) return err(unknownTarget);
       const tablespaceFiles = new Set(
         ctx.getDatafiles().filter(file => file.tablespace.toUpperCase() === tablespace).map(file => file.fileNo));
       sets = sets.filter(set => backsUp(set, specification, tablespaceFiles));
-      if (sets.length === 0) return ok(['', 'specification does not match any backup in the repository', '']);
+      if (sets.length === 0) return ok(['specification does not match any backup in the repository', '']);
       return ok(this._detail(sets, ctx));
     }
     if (args[0] !== undefined) {
@@ -129,10 +130,10 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         return err(rmanFailure(RMAN_ERRORS.RMAN_01009_LIST_BACKUP_DATE, args[0]));
       }
       sets = sets.filter(set => completedWithin(window, set.completionTime));
-      if (sets.length === 0) return ok(['', 'specification does not match any backup in the repository', '']);
+      if (sets.length === 0) return ok(['specification does not match any backup in the repository', '']);
     }
     if (sets.length === 0) {
-      return ok(['', 'specification does not match any backup in the repository', '']);
+      return ok(['specification does not match any backup in the repository', '']);
     }
     return ok(this.variant === 'SUMMARY' ? this._summary(sets, ctx) : this._detail(sets, ctx));
   }
@@ -148,28 +149,69 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       { header: '#Pieces',         width: 7,  value: set => String(set.pieces.length) },
       { header: '#Copies',         width: 7,  value: () => '1' },
       { header: 'Compressed',      width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
-      { header: 'Tag',                        value: set => set.tag.label },
+      { header: 'Tag', ruleWidth: 3,           value: set => set.tag.label },
     ];
     return ['', 'List of Backups', '===============',
       ...renderTable(sets, columns, RMAN_TABLE), ''];
   }
 
+  private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean): Result<string[], RmanError> {
+    const NO_DATAFILE = 'specification does not match any datafile copy in the repository';
+    const NO_CONTROLFILE = 'specification does not match any control file copy in the repository';
+    const NO_ARCHIVELOG = 'specification does not match any archived log in the repository';
+    const wanted = specification?.toUpperCase();
+    if (wanted === 'CONTROLFILE') return ok([NO_CONTROLFILE, '']);
+    if (wanted === 'ARCHIVELOG ALL') return ok([NO_ARCHIVELOG, '']);
+    const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification ?? '')?.[1]?.toUpperCase();
+    const fileNo = /^DATAFILE\s+(\d+)$/i.exec(specification ?? '')?.[1];
+    const unknown = unknownTargetFailure(ctx.getDatafiles(), { fileNo, tablespace },
+      [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))], viaCatalog);
+    if (unknown !== null) return err(unknown);
+    const tablespaceFiles = new Set(ctx.getDatafiles().filter(file => file.tablespace.toUpperCase() === tablespace).map(file => file.fileNo));
+    const copies = sets.filter(set => set.type === 'DATAFILECOPY'
+      && (fileNo === undefined || set.datafiles.some(entry => entry.fileNo === Number(fileNo)))
+      && (tablespace === undefined || set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo))));
+    const lines: string[] = [];
+    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE] : []), NO_CONTROLFILE, NO_ARCHIVELOG);
+    else if (copies.length === 0) return ok([NO_DATAFILE, '']);
+    const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
+    const statusCode = (set: BackupSet): string => ({ AVAILABLE: 'A', EXPIRED: 'X', UNAVAILABLE: 'U', DELETED: 'D' } as const)[set.pieces[0]?.status ?? 'AVAILABLE'];
+    const columns: ReadonlyArray<TableColumn<BackupSet>> = [
+      { header: 'Key',             width: 7,  value: set => String(set.bsKey) },
+      { header: 'File',            width: 4,  value: set => String(set.datafiles[0]?.fileNo ?? 0) },
+      { header: 'S',               width: 1,  value: statusCode },
+      { header: 'Completion Time', width: 15, value: set => shortDate(set.completionTime) },
+      { header: 'Ckp SCN',         width: 10, value: set => String(set.datafiles[0]?.ckpScn.value ?? 0) },
+      { header: 'Ckp Time',        width: 15, value: set => shortDate(set.datafiles[0]?.ckpTime ?? set.completionTime) },
+      { header: 'Sparse',          width: 6,  value: () => 'NO' },
+    ];
+    const rows = copies.flatMap(set => [
+      ...renderTable([set], columns, { gap: 1, rule: false, header: false, padTrailing: true }),
+      `        Name: ${set.pieces[0].path}`,
+      `        Tag: ${set.tag.label}`,
+    ]);
+    const [header, rule] = renderTable([], columns, { gap: 1, rule: true, padTrailing: false });
+    lines.push('List of Datafile Copies', '=======================', '', header, rule, ...rows, '');
+    return ok(lines);
+  }
+
   private _byFile(sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext): string[] {
     const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
     const datafileRows = sets
-      .filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.type !== 'DATAFILECOPY')
+      .filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.type !== 'SPFILE' && set.type !== 'DATAFILECOPY')
       .flatMap(set => set.datafiles.map(entry => ({ set, entry })))
       .sort((a, b) => a.entry.fileNo - b.entry.fileNo || a.set.bsKey - b.set.bsKey);
     const controlfileSets = sets.filter(set => set.type === 'CONTROLFILE');
-    if (datafileRows.length === 0 && controlfileSets.length === 0) {
-      return ['', 'specification does not match any backup in the repository', ''];
+    const spfileSets = sets.filter(set => set.type === 'SPFILE');
+    if (datafileRows.length === 0 && controlfileSets.length === 0 && spfileSets.length === 0) {
+      return ['specification does not match any backup in the repository', ''];
     }
     const lines: string[] = [''];
     if (datafileRows.length > 0) {
       const columns: ReadonlyArray<TableColumn<typeof datafileRows[number]>> = [
         { header: 'File',  width: 4,  value: row => String(row.entry.fileNo) },
         { header: 'Key',   width: 7,  value: row => String(row.set.bsKey) },
-        { header: 'TY',    width: 2,  value: () => 'B' },
+        { header: 'TY',    width: 2,  ruleWidth: 1, value: () => 'B' },
         { header: 'LV',    width: 2,  value: row => lvCode(row.set) },
         { header: 'S',     width: 1,  value: () => 'A' },
         { header: 'Ckp SCN',  width: 10, value: row => String(row.entry.ckpScn.value) },
@@ -177,7 +219,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: '#Pieces',  width: 7,  value: row => String(row.set.pieces.length) },
         { header: '#Copies',  width: 7,  value: () => '1' },
         { header: 'Compressed', width: 10, value: row => row.set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
-        { header: 'Tag',                  value: row => row.set.tag.label },
+        { header: 'Tag', ruleWidth: 3,            value: row => row.set.tag.label },
       ];
       lines.push('List of Datafile Backups', '========================', '', ...renderTable(datafileRows, columns, RMAN_TABLE), '');
     }
@@ -190,9 +232,21 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: '#Pieces',    width: 7,  value: set => String(set.pieces.length) },
         { header: '#Copies',    width: 7,  value: () => '1' },
         { header: 'Compressed', width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
-        { header: 'Tag',                    value: set => set.tag.label },
+        { header: 'Tag', ruleWidth: 3,              value: set => set.tag.label },
       ];
       lines.push('List of Control File Backups', '============================', '', ...renderTable(controlfileSets, columns, RMAN_TABLE), '');
+    }
+    if (spfileSets.length > 0) {
+      const columns: ReadonlyArray<TableColumn<BackupSet>> = [
+        { header: 'Modification Time', width: 17, value: set => shortDate(set.completionTime) },
+        { header: 'BS Key',            width: 7,  value: set => String(set.bsKey) },
+        { header: 'S',                 width: 1,  value: () => 'A' },
+        { header: '#Pieces',           width: 7,  value: set => String(set.pieces.length) },
+        { header: '#Copies',           width: 7,  value: () => '1' },
+        { header: 'Compressed',        width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
+        { header: 'Tag', ruleWidth: 3,             value: set => set.tag.label },
+      ];
+      lines.push('List of SPFILE Backups', '======================', '', ...renderTable(spfileSets, columns, RMAN_TABLE), '');
     }
     return lines;
   }

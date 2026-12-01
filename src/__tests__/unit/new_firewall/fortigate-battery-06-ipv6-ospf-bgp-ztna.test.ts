@@ -332,16 +332,22 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
   // 39. ZERO TRUST NETWORK ACCESS (ZTNA), PROXY D'ACCÈS & SÉCURITÉ WEB (Tests 271 à 278)
   // =========================================================================
   describe('Zero Trust (ZTNA), Proxy d\'Accès & Filtrage DNS/Web', () => {
-    it('271. ZTNA TCP Forwarding Access Proxy : Accès sécurisé vers Oracle DB avec validation de certificat client', async () => {
+    it('271. ZTNA Access Proxy : Acces securise vers un serveur d\'application avec validation de certificat client (grammaire FortiOS 7.6.2 reelle ; tcp-forwarding exige FortiClient)', async () => {
       const { fw } = await creerLaboNextGen();
       await taper(fw, [
-        'config firewall access-proxy', 'edit "ZTNA_ORACLE"',
-        'set vip "wan1"',
-        'config api-gateway', 'edit 1', 'set service tcp-forwarding', 'set port 1521', 'next', 'end',
-        'next', 'end',
+          'config firewall vip', 'edit "ZTNA_VIP"', 'set type access-proxy', 'set server-type https', 'set extip 203.0.113.50',
+          'set extintf "wan1"', 'set extport 8443', 'set ssl-certificate "Fortinet_Factory"', 'next', 'end',
+          'config firewall access-proxy-virtual-host', 'edit "ORA_VH"', 'set client-cert enable', 'next', 'end',
+          'config firewall access-proxy', 'edit "ZTNA_ORACLE"', 'set vip "ZTNA_VIP"',
+          'config api-gateway', 'edit 1', 'set service http', 'set virtual-host "ORA_VH"',
+          'config realservers', 'edit 1', 'set ip 10.50.0.50', 'set port 1521', 'next', 'end', 'next', 'end', 'next', 'end',
       ]);
       const ztna = await fw.executeCommand('show firewall access-proxy ZTNA_ORACLE');
-      expect(ztna).toContain('tcp-forwarding');
+      expect(ztna).toContain('set service http');
+      expect(ztna).toContain('set ip 10.50.0.50');
+      const forwarding: string[] = [];
+      for (const line of ['config firewall access-proxy', 'edit "TCP"', 'set vip "ZTNA_VIP"', 'config api-gateway', 'edit 1', 'set service tcp-forwarding']) forwarding.push(await fw.executeCommand(line));
+      expect(forwarding.join('\n')).toContain('FortiClient');
     });
 
     it('272. Forward Proxy Explicite (Port 8080) : Le client transite obligatoirement par le mandataire HTTP', async () => {
@@ -621,7 +627,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
       // 5. Journalisation d\'audit finale Syslog sécurisée
       await srvCluster.executeCommand('logger -p local0.info "END_TO_END_RUN_300_SUCCESS"');
       const sessionList = await fw.executeCommand('diagnose sys session list');
-      expect(sessionList).toMatch(/dport=1521|dport=80/);
+      expect(sessionList).toMatch(/->10\.50\.0\.50:1521\(/);
     });
   });
 

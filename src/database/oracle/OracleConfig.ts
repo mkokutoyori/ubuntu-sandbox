@@ -210,6 +210,8 @@ export const ORACLE_ERRORS = {
   ORA_12154: 'ORA-12154: TNS:could not resolve the connect identifier specified',
   /** TNS: connect timeout */
   ORA_12170: 'ORA-12170: TNS:Connect timeout occurred',
+  ORA_28759: 'ORA-28759: failure to open file',
+  ORA_29024: 'ORA-29024: Certificate validation failure',
   /** TNS: connect failed */
   ORA_12545: 'ORA-12545: Connect failed because target host or object does not exist',
 

@@ -109,7 +109,7 @@ import type { RadiusPacket } from '@/network/radius/types';
 import { icmpWireBytes, icmpv6WireBytes, tcpWireBytes, transportChecksum, udpWireBytes, u16, u32, WIRE_PROTOCOLS } from './CaptureWire';
 
 export type CaptureDirection = 'in' | 'out';
-export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx' | 'other';
+export type CaptureL3 = 'arp' | 'ipv4' | 'ipv6' | 'cdp' | 'lldp' | 'stp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx' | 'mpcp' | 'realtek' | 'isoclns' | 'atalk' | 'aarp' | 'decnet' | 'eapol' | 'other';
 export type CaptureL4 = 'icmp' | 'icmp6' | 'tcp' | 'udp' | 'other' | 'none';
 
 export interface CaptureTcpFlags {
@@ -211,6 +211,14 @@ export interface CaptureFrame {
   usb?: UsbMeta;
   bluetooth?: BluetoothMeta;
   ieee802154?: Ieee802154Meta;
+  unsupported?: { readonly bytes: readonly number[] };
+  noLinkSource?: boolean;
+  lan?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk' | 'ipfc' };
+  atm?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'rfc1483' | 'clip' | 'sun' };
+  fr?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly mfr: boolean };
+  ppp?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly hdlc: boolean };
+  encap?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'ppi' | 'pktap' };
+  juniper?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly pictype: number };
   slip?: SlipMeta;
   switchTag?: SwitchTag;
   arista?: AristaMeta;

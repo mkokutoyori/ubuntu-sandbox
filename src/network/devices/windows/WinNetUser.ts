@@ -18,6 +18,7 @@
  *   - net localgroup <name> <user> /delete → remove member
  */
 
+import { netErrorWithHelp, systemError } from './WinNetMessages';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
 import { describeCountryCode, type WindowsUserManager } from './WindowsUserManager';
@@ -26,7 +27,7 @@ import type { RegionalFormats } from './WindowsRegionalSettings';
 import { renderGrid, renderKeyValue } from '../shells/cli/TextTable';
 import type { DirectoryStore } from './server/ad/DirectoryStore';
 
-const ACCESS_DENIED = 'System error 5 has occurred.\n\nAccess is denied.';
+const ACCESS_DENIED = systemError(5);
 
 const NET_MESSAGE_CODES: ReadonlyMap<string, number> = new Map([
   ['The user name could not be found.', 2221],
@@ -72,7 +73,7 @@ export interface NetUserContext {
 // ─── net user ─────────────────────────────────────────────────────
 
 export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
-  const domainErr = 'System error 1355 has occurred.\n\nThe specified domain either does not exist or could not be contacted.';
+  const domainErr = systemError(1355);
 
   if (args.length === 0) {
     return formatUserList(ctx);
@@ -152,12 +153,12 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
 }
 
 const NET_GROUP_SYNTAX = 'The syntax of this command is:\n\nNET GROUP [groupname [/COMMENT:"text"]] [/DOMAIN]\n          groupname {/ADD [/COMMENT:"text"] | /DELETE}  [/DOMAIN]\n          groupname username [...] {/ADD | /DELETE} [/DOMAIN]';
-const NET_GROUP_NOT_ON_DC = 'This command can be used only on a Windows Domain Controller.\n\nMore help is available by typing NET HELPMSG 3515.';
-const NET_GROUP_NOT_FOUND = 'The specified group does not exist.\n\nMore help is available by typing NET HELPMSG 2220.';
-const NET_GROUP_EXISTS = 'The group already exists.\n\nMore help is available by typing NET HELPMSG 2223.';
-const NET_GROUP_USER_NOT_FOUND = 'The user name could not be found.\n\nMore help is available by typing NET HELPMSG 2221.';
-const NET_GROUP_ALREADY_MEMBER = 'The user already belongs to this group.\n\nMore help is available by typing NET HELPMSG 2236.';
-const NET_GROUP_NOT_MEMBER = 'The user does not belong to this group.\n\nMore help is available by typing NET HELPMSG 2237.';
+const NET_GROUP_NOT_ON_DC = netErrorWithHelp(3515);
+const NET_GROUP_NOT_FOUND = netErrorWithHelp(2220);
+const NET_GROUP_EXISTS = netErrorWithHelp(2223);
+const NET_GROUP_USER_NOT_FOUND = netErrorWithHelp(2221);
+const NET_GROUP_ALREADY_MEMBER = netErrorWithHelp(2236);
+const NET_GROUP_NOT_MEMBER = netErrorWithHelp(2237);
 const NET_GROUP_DONE = 'The command completed successfully.';
 
 export function cmdNetGroup(ctx: NetUserContext, args: string[]): string {
@@ -173,7 +174,7 @@ export function cmdNetGroup(ctx: NetUserContext, args: string[]): string {
     else positional.push(arg);
   }
   if (flags.has('add') && flags.has('delete')) return netError('The command syntax is invalid.');
-  if (!store) return flags.has('domain') ? 'System error 1355 has occurred.\n\nThe specified domain either does not exist or could not be contacted.' : NET_GROUP_NOT_ON_DC;
+  if (!store) return flags.has('domain') ? systemError(1355) : NET_GROUP_NOT_ON_DC;
 
   const [groupName, ...memberNames] = positional;
   const mutating = flags.has('add') || flags.has('delete') || comment !== null;

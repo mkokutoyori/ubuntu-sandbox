@@ -392,6 +392,25 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   /**
+   * A capability change (an address family activated on a live peering)
+   * restarts the session at once: the OPEN must carry the new capability, and
+   * the operator did not ask for a retry delay, unlike a transport failure.
+   */
+  renegotiatePeers(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): readonly string[] {
+    const renegotiated: string[] = [];
+    for (const [ip, ps] of [...this.peers]) {
+      const cfg = this.config.neighbors.get(ip);
+      if (!cfg || !matches(ip, cfg)) continue;
+      ps.session.close(CEASE_SUBCODE.ADMINISTRATIVE_RESET);
+      this.peers.delete(ip);
+      this.clearConnectRetry(ip);
+      renegotiated.push(ip);
+    }
+    if (renegotiated.length > 0) this.converge();
+    return renegotiated;
+  }
+
+  /**
    * Release every ConnectRetryTimer. The device calls it when the router
    * is powered off: a retry clock outliving its chassis would go on
    * dialling from a machine that is not there.

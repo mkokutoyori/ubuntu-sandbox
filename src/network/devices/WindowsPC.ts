@@ -185,6 +185,7 @@ import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracer
 import { cmdRoute } from './windows/WinRoute';
 import { cmdWevtutil } from './windows/WinWevtutil';
 import { cmdWhoami } from './windows/WinWhoami';
+import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
 import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
 import { renderTaskDefinition } from './windows/ScheduledTaskDefinition';
 import type { DirectoryAuditPort } from './windows/DirectoryAuditPort';
@@ -344,6 +345,7 @@ import {
 } from './windows/WinFileCommands';
 import { directoryOfDrive, driveLetterOf, uncRootOf } from './windows/windowsPath';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
+import { runOrapki } from '../oracle-net/orapki';
 import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
 import type { HostCapableDevice } from '@/network';
 import { ERROR_BAD_NETPATH, ERROR_PATH_NOT_FOUND } from './windows/win32ErrorText';
@@ -2836,7 +2838,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   /** `net session` — inbound SMB sessions from other computers connected to shares on THIS device. */
   private cmdNetSession(args: string[]): string {
-    if (!this.userMgr.isCurrentUserAdmin()) return 'System error 5 has occurred.\n\nAccess is denied.';
+    if (!this.userMgr.isCurrentUserAdmin()) return systemError(5);
     if (args.some(a => a.toLowerCase() === '/delete')) {
       const target = args.find(a => a.startsWith('\\\\'));
       const before = this.smbSessions.list();
@@ -4274,11 +4276,41 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   _oracleBootstrap: ((args: string[], stdin?: string) => string | null) | null = null;
   _oracleTnsping: ((args: string[]) => string) | null = null;
 
-  installOracleInstantClient(directory = 'C:\\oracle\\instantclient_19_23'): void {
+  installOracleInstantClient(directory = 'C:\\oracle\\instantclient_19_23', options: { administrator?: boolean } = {}): void {
     this.fs.mkdirp(directory);
-    for (const program of ['sqlplus.exe', 'tnsping.exe']) this.fs.createFile(`${directory}\\${program}`, 'MZ');
+    const programs = options.administrator === true ? ['sqlplus.exe', 'tnsping.exe', 'orapki.exe'] : ['sqlplus.exe', 'tnsping.exe'];
+    for (const program of programs) this.fs.createFile(`${directory}\\${program}`, 'MZ');
     const path = this.getEnvVars().get('PATH') ?? '';
     if (!path.split(';').some((entry) => entry.trim().toLowerCase() === directory.toLowerCase())) this.setEnvVar('PATH', `${path};${directory}`);
+  }
+
+  readOracleClientPath(path: string): string | null {
+    const read = this.fs.readFile(this.fs.normalizePath(path.replace(/\//g, '\\'), this.cwd));
+    return read.ok ? read.content ?? null : null;
+  }
+
+  oracleClientFile(name: string): string | null {
+    const explicit = this.getEnvVars().get('TNS_ADMIN');
+    const directories = explicit !== undefined && explicit !== ''
+      ? [explicit]
+      : (this.getEnvVars().get('PATH') ?? '').split(';').map((entry) => entry.trim()).filter((entry) => entry !== '').map((entry) => `${entry.replace(/\\$/, '')}\\network\\admin`);
+    for (const directory of directories) {
+      const content = this.readOracleClientPath(`${directory}\\${name}`);
+      if (content !== null) return content;
+    }
+    return null;
+  }
+
+  private runOrapkiProgram(args: string[]): string {
+    if (!this.oracleClientProgramPresent('orapki')) return `'orapki' is not recognized as an internal or external command,\noperable program or batch file.`;
+    const windowsPath = (path: string): string => this.fs.normalizePath(path.replace(/\//g, '\\'), this.cwd);
+    const result = runOrapki(args, {
+      read: (path) => this.readOracleClientPath(path),
+      write: (path, content) => this.fs.createFile(windowsPath(path), content).ok,
+      makeDirectory: (path) => { this.fs.mkdirp(windowsPath(path)); },
+      nowMs: () => simulationNowMs(),
+    });
+    return result.output;
   }
 
   private oracleClientProgramPresent(name: string): boolean {
@@ -4581,6 +4613,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       if (subCmd === 'user') return cmdNetUser(netCtx2, subArgs);
       if (subCmd === 'localgroup') return cmdNetLocalgroup(netCtx2, subArgs);
       if (subCmd === 'group') return cmdNetGroup(netCtx2, subArgs);
+      if (subCmd === 'helpmsg') return cmdNetHelpmsg(subArgs);
       const netSvcCtx = { serviceManager: this.svcMgr, isAdmin: this.userMgr.isCurrentUserAdmin() };
       if (subCmd === 'start') return cmdNetStart(netSvcCtx, subArgs);
       if (subCmd === 'stop') return cmdNetStop(netSvcCtx, subArgs);
@@ -4644,6 +4677,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'sftp':     return this.cmdSftp(args);
       case 'scp':      return this.cmdScp(args);
       case 'telnet':   return this.cmdTelnet(args);
+      case 'orapki':   return this.runOrapkiProgram(args);
       case 'sqlplus':
       case 'tnsping':  return this.runOracleClient(cmd, args, stdin ?? this._scenarioStdin);
       default:
@@ -5236,6 +5270,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       if (subCmd === 'user')        return cmdNetUser(netUserCtx, subArgs);
       if (subCmd === 'localgroup')  return cmdNetLocalgroup(netUserCtx, subArgs);
       if (subCmd === 'group')       return cmdNetGroup(netUserCtx, subArgs);
+      if (subCmd === 'helpmsg')     return cmdNetHelpmsg(subArgs);
       const netSvcCtx = { serviceManager: this.svcMgr, isAdmin: this.userMgr.isCurrentUserAdmin() };
       if (subCmd === 'start')       return cmdNetStart(netSvcCtx, subArgs);
       if (subCmd === 'stop')        return cmdNetStop(netSvcCtx, subArgs);

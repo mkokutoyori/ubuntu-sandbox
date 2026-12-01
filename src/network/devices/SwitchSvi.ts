@@ -72,6 +72,7 @@ export interface SviHost {
   getHostname(): string;
   msOfDay(): number;
   bus(): IEventBus;
+  overlayForward?(vrf: string, packet: IPv4Packet): boolean;
   /** Bridge base MAC — every SVI shares it, like real IOS. */
   getBridgeMac(): MACAddress;
   /** Inject a frame into L2 forwarding on `vlan` (flood/unicast decision). */
@@ -607,7 +608,15 @@ export class SwitchSvi {
     });
   }
 
-  private forwardIpPacket(ingressVlan: number, ip: IPv4Packet, originalPkt: IPv4Packet = ip): void {
+  routeFromOverlay(vrf: string, ip: IPv4Packet): void {
+    this.forwardIpPacket(0, ip, ip, vrf);
+  }
+
+  hasVrfSvi(vrf: string): boolean {
+    return [...this.svis.values()].some((svi) => svi.vrf === vrf);
+  }
+
+  private forwardIpPacket(ingressVlan: number, ip: IPv4Packet, originalPkt: IPv4Packet = ip, ingressVrf?: string): void {
     const sourceRoute = sourceRouteState(ip, a => this.isOwnAddress(a));
     const decision = decrementForForwarding(ip);
     if (decision.kind === 'expired') {
@@ -617,7 +626,9 @@ export class SwitchSvi {
     }
     const lookupTarget = sourceRoute.kind === 'pending'
       ? sourceRoute.nextHop : ip.destinationIP;
-    const route = this.lookupRoute(lookupTarget, this.svis.get(ingressVlan)?.vrf);
+    const routedVrf = ingressVrf ?? this.svis.get(ingressVlan)?.vrf;
+    const route = this.lookupRoute(lookupTarget, routedVrf);
+    if (!route && routedVrf !== undefined && this.host.overlayForward?.(routedVrf, decision.packet) === true) return;
     if (!route) {
       const ingressSvi = this.svis.get(ingressVlan);
       if (ingressSvi?.ip) this.sendIcmpError(ip, 'destination-unreachable', 0, ingressVlan);

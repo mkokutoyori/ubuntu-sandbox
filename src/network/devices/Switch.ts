@@ -98,6 +98,7 @@ import { isReservedBridgeAddress } from '../layers/link/vlan/ReservedAddresses';
 import { makeSwitchVrrpHost, makeSwitchNtpHost } from './switch/SwitchVrrpAdapter';
 import { NtpAgent } from '../ntp/NtpAgent';
 import { UDP_PORT_NTP } from '../ntp/types';
+import { UDP_PORT_VXLAN } from '../vxlan/types';
 import { SnmpAgent } from '../snmp/SnmpAgent';
 import { UDP_PORT_SNMP, v as snmpValue, vb as snmpBinding } from '../snmp/types';
 import type { CiscoPingRow } from './shells/cisco/ciscoPing';
@@ -595,6 +596,7 @@ export abstract class Switch extends Equipment {
     msOfDay: () => millisecondsSinceUtcMidnight(this.getSystemClockMs()),
     bus: () => this.getBus(),
     getBridgeMac: () => this.getBridgeMac(),
+    overlayForward: (vrf, packet) => this.overlayRouteOut(vrf, packet),
     egressOnVlan: (vlan, frame) => this.egressOnVlan(vlan, frame),
     vlanHasActivePort: (vlan) => this.vlanHasActivePort(vlan),
     defaultGateway: () => IPAddress.tryParse(this._ipDefaultGateway),
@@ -653,6 +655,10 @@ export abstract class Switch extends Equipment {
           } as UDPPacket);
           return true;
         }
+      }
+      if (destinationPort === UDP_PORT_VXLAN
+        && this.overlayReceive(sourceIP, { type: 'udp', sourcePort, destinationPort, length: 8, checksum: 0, payload } as UDPPacket)) {
+        return true;
       }
       if (destinationPort === UDP_PORT_SNMP && this._snmpAgent) {
         const svi = this.getSvis().find((s) => s.ip);
@@ -2731,6 +2737,8 @@ export abstract class Switch extends Equipment {
       }
     }
 
+    this.overlayObserve(ingressVlan, frame);
+
     // ─── Step 2.5: Management plane (SVI) intercept ─────────────
     // A frame addressed to one of our SVIs is consumed here (the box is the
     // destination, not a transit bridge). Broadcast ARP for an SVI is answered
@@ -2803,7 +2811,15 @@ export abstract class Switch extends Equipment {
 
     if (this.stormControlDrops(portName, frame, ingressVlan, isMulticast)) return;
 
+    if (this.overlayIntercept(ingressVlan, portName, frame)) return;
+
+    if (!isMulticast && !this.macTable.has(`${ingressVlan}:${dstMAC}`) && this.overlayKnows(ingressVlan, dstMAC)) {
+      this.overlayEmit(ingressVlan, frame);
+      return;
+    }
+
     if (isMulticast || !this.macTable.has(`${ingressVlan}:${dstMAC}`)) {
+      this.overlayEmit(ingressVlan, frame);
       const staticGroup = isMulticast ? this.macTable.get(`${ingressVlan}:${dstMAC}`) : undefined;
       if (staticGroup?.type === 'static' && staticGroup.ports !== undefined) {
         for (const egressPort of staticGroup.ports) {
@@ -3693,6 +3709,16 @@ export abstract class Switch extends Equipment {
     if (requiresNamedInterface(destination)) return null;
     return this.svi.sourceAddressFor(destination);
   }
+
+  protected overlayObserve(_vlan: number, _frame: EthernetFrame): void { /* no overlay */ }
+  protected overlayIntercept(_vlan: number, _ingressPort: string, _frame: EthernetFrame): boolean { return false; }
+  protected overlayReply(port: string, vlan: number, frame: EthernetFrame): void { this.forwardToPort(port, frame, vlan); }
+  protected overlayKnows(_vlan: number, _mac: string): boolean { return false; }
+  protected overlayEmit(_vlan: number, _frame: EthernetFrame): void { /* no overlay */ }
+  protected overlayReceive(_source: IPAddress, _udp: UDPPacket): boolean { return false; }
+  protected overlayRouteOut(_vrf: string, _packet: IPv4Packet): boolean { return false; }
+  protected routeFromOverlay(vrf: string, packet: IPv4Packet): void { this.svi.routeFromOverlay(vrf, packet); }
+  protected overlayDeliver(vlan: number, frame: EthernetFrame): void { this.egressOnVlan(vlan, frame); }
 
   sendIpv4Packet(request: Ipv4SendRequest): boolean {
     if (!requiresNamedInterface(request.destination)) return false;

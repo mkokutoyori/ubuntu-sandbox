@@ -37,7 +37,7 @@ export interface VxlanConfig {
   enabled: boolean;
   interfaces: Map<string, VxlanInterface>;
   remoteVteps: Map<string, VxlanRemoteVtep>;
-  macTable: Map<string, { vni: number; remoteVtepIp: string; lastSeenMs: number }>;
+  macTable: Map<string, { vni: number; remoteVtepIp: string; lastSeenMs: number; controlPlane?: boolean }>;
   learning: boolean;
   port: number;
 }

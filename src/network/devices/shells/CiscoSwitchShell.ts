@@ -114,6 +114,7 @@ import { IOS_ACL_NUMBERING } from '../router/ACLEngine';
 import { aclHeadSpecs, type AclHeadHost, type AclKind } from './cisco/aclHeadSpecs';
 import { macAclSpecs, type MacAclHost } from './cisco/macAclSpecs';
 import type { BgpEvpnHost } from '@/cli/commands/bgp/bgpEvpnFamily';
+import { evpnFabricFamily, type EvpnFabricHost } from '@/cli/commands/evpn/evpnFabricFamily';
 import { bgpEvpnFamily } from '@/cli/commands/bgp/bgpEvpnFamily';
 import { bgpSummaryText } from './cisco/CiscoRoutingProtoCommands';
 import { errdisableFamily } from '@/cli/commands/errdisable/errdisableFamily';
@@ -209,7 +210,8 @@ export type CLIMode =
   | 'config-ssh-pubkey' | 'config-ssh-pubkey-user' | 'config-ssh-pubkey-server' | 'config-ssh-pubkey-data'
   | 'config-pubkey-chain' | 'config-pubkey-key' | 'config-pubkey-data'
   | 'config-cmap' | 'config-pmap' | 'config-pmap-c'
-  | 'config-router' | 'config-router-af';
+  | 'config-router' | 'config-router-af'
+  | 'config-evpn-evi' | 'config-vlan-config' | 'config-if-nve';
 
 /**
  * Raised when a command needs a protocol this switch does not run.
@@ -1054,7 +1056,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'config-aaa-group':     return this.configAaaGroupTrie;
       case 'config-cmap':          return this.configCmapTrie;
       case 'config-router':
-      case 'config-router-af':     return this.configRouterTrie;
+      case 'config-router-af':
+      case 'config-evpn-evi':
+      case 'config-vlan-config':
+      case 'config-if-nve':        return this.configRouterTrie;
       case 'config-pmap':          return this.configPmapTrie;
       case 'config-pmap-c':        return this.configPmapClassTrie;
       default:            return this.userTrie;
@@ -1278,22 +1283,55 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       },
       setNeighborShutdown: (address, shutdown) => { neighborConfig(address).shutdown = shutdown; return converge(); },
       removeNeighbor: (address) => { config().neighbors.delete(address); return converge(); },
-      openEvpnFamily: () => { this.mode = 'config-router-af'; return ''; },
-      closeEvpnFamily: () => { this.mode = 'config-router'; return ''; },
+      openEvpnFamily: () => { this.bgpFamilyVrf = null; this.mode = 'config-router-af'; return ''; },
+      openVrfFamily: (vrf) => {
+        if (!vrfStoreOf(this.d() as unknown as VrfHost).has(vrf)) return `% VRF ${vrf} is not configured`;
+        this.bgpFamilyVrf = vrf;
+        this.mode = 'config-router-af';
+        return '';
+      },
+      setVrfAdvertisesEvpn: (on) => {
+        if (this.bgpFamilyVrf === null) return '% Invalid input detected at \'^\' marker.';
+        this.d().evpnFabric.setVrfAdvertising(this.bgpFamilyVrf, on);
+        this.resyncEvpn();
+        return '';
+      },
+      closeEvpnFamily: () => { this.bgpFamilyVrf = null; this.mode = 'config-router'; return ''; },
       activateNeighbor: (address, active) => {
         const entry = neighborConfig(address);
+        const changed = entry.evpn !== active;
         entry.evpn = active;
         entry.activated = active || entry.activated;
+        if (changed) bgp().engine.renegotiatePeers((ip) => ip === address);
         return converge();
       },
       setRetainRouteTargetAll: (on) => { bgp().setRetainRouteTargetAll(on); return ''; },
-      showEvpnSummary: () => this.d().hasSwitchBgp() && (bgp().engine.converge(), true)
+      showEvpnSummary: () => this.d().hasSwitchBgp() && (bgp().settle(), true)
         ? bgpSummaryText(bgp().engine as never, (entry) => entry.evpn === true,
           (ip) => bgp().engine.evpnBgpSpeaker()?.receivedCount(ip) ?? 0)
         : '',
       showEvpnRoutes: (routeType) => this.renderEvpnRoutes(routeType),
       showEvpnNeighbors: (address) => withProcess(() => this.renderEvpnNeighbors(address)),
     };
+  }
+
+  private evpnFabricRunningConfigLines(sw: CiscoSwitch): string[] {
+    const fabric = sw.evpnFabric;
+    if (fabric === undefined) return [];
+    const lines: string[] = [];
+    for (const instance of fabric.instanceList()) {
+      lines.push('!', `l2vpn evpn instance ${instance.id} vlan-based`);
+      if (instance.encapsulation === 'vxlan') lines.push(' encapsulation vxlan');
+    }
+    for (const binding of fabric.bindingList()) lines.push('!', `vlan configuration ${binding.vlan}`, ` member evpn-instance ${binding.evi} vni ${binding.vni}`);
+    if (fabric.isNveDefined()) {
+      lines.push('!', 'interface nve1');
+      if (fabric.nveSource() !== null) lines.push(` source-interface ${fabric.nveSource()}`);
+      if (fabric.hostReachabilityBgp()) lines.push(' host-reachability protocol bgp');
+      for (const member of fabric.memberList()) lines.push(` member vni ${member.vni} ingress-replication`);
+      for (const member of fabric.l3MemberList()) lines.push(` member vni ${member.vni} vrf ${member.vrf}`);
+    }
+    return lines;
   }
 
   private bgpRunningConfigLines(sw: CiscoSwitch): string[] {
@@ -1314,13 +1352,106 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (bgp.retainsAllRouteTargets()) lines.push('  retain route-target all');
       lines.push(' exit-address-family');
     }
+    for (const vrf of sw.evpnFabric.advertisingVrfList()) lines.push(' !', ` address-family ipv4 vrf ${vrf}`, '  advertise l2vpn evpn', ' exit-address-family');
     return lines;
+  }
+
+  private selectedVlanConfiguration: number | null = null;
+  private selectedEvpnInstance: number | null = null;
+
+  private evpnFabricHost(): EvpnFabricHost {
+    const fabric = () => this.d().evpnFabric;
+    return {
+      openInstance: (id) => { fabric().ensureInstance(id); this.selectedEvpnInstance = id; this.mode = 'config-evpn-evi'; return ''; },
+      removeInstance: (id) => { fabric().removeInstance(id); return ''; },
+      setEncapsulationVxlan: () => {
+        if (this.selectedEvpnInstance !== null) fabric().ensureInstance(this.selectedEvpnInstance).encapsulation = 'vxlan';
+        return '';
+      },
+      openVlanConfiguration: (vlan) => { this.selectedVlanConfiguration = vlan; this.mode = 'config-vlan-config'; return ''; },
+      bindEvpnInstance: (evi, vni) => {
+        if (!fabric().hasInstance(evi)) return `% EVPN instance ${evi} is not configured`;
+        if (this.selectedVlanConfiguration !== null) fabric().bind(this.selectedVlanConfiguration, evi, vni);
+        this.resyncEvpn();
+        return '';
+      },
+      unbindEvpnInstance: () => { if (this.selectedVlanConfiguration !== null) fabric().unbind(this.selectedVlanConfiguration); this.resyncEvpn(); return ''; },
+      openNve: () => { fabric().defineNve(); this.mode = 'config-if-nve'; return ''; },
+      removeNve: () => { fabric().removeNve(); this.resyncEvpn(); return ''; },
+      setNveSource: (interfaceName) => {
+        const typed = interfaceName.replace(/\s+/g, '').toLowerCase();
+        const resolved = this.d().l3AddressPorts().map(([name]) => name).find((name) => name.toLowerCase() === typed) ?? this.resolveInterfaceName(interfaceName);
+        if (!resolved) return CISCO_ERRORS.INVALID_INPUT;
+        fabric().setNveSource(resolved);
+        this.resyncEvpn();
+        return '';
+      },
+      setHostReachabilityBgp: (on) => { fabric().setHostReachabilityBgp(on); this.resyncEvpn(); return ''; },
+      addNveMember: (vni) => { fabric().addMember(vni); this.resyncEvpn(); return ''; },
+      addNveVrfMember: (vni, vrf) => {
+        if (!vrfStoreOf(this.d() as unknown as VrfHost).has(vrf)) return `% VRF ${vrf} is not configured`;
+        fabric().addL3Member(vni, vrf); this.resyncEvpn(); return '';
+      },
+      removeNveVrfMember: (vni) => { fabric().removeL3Member(vni); this.resyncEvpn(); return ''; },
+      removeNveMember: (vni) => { fabric().removeMember(vni); this.resyncEvpn(); return ''; },
+      showNveVni: () => this.renderNveVni(),
+      showNvePeers: () => this.renderNvePeers(),
+      showNveInterface: (detail) => this.renderNveInterface(detail),
+    };
+  }
+
+  private bgpFamilyVrf: string | null = null;
+
+  private resyncEvpn(): void {
+    this.d().markOverlayDirty?.();
+    if (this.d().hasSwitchBgp()) this.d().getSwitchBgp().resyncEvpn();
+  }
+
+  private renderNveInterface(detail: boolean): string {
+    const fabric = this.d().evpnFabric;
+    if (!fabric.isNveDefined()) return '';
+    const address = this.d().evpnVtepAddress();
+    const source = fabric.nveSource();
+    const lines = [
+      `Interface: nve1, State: Admin Up, Oper ${address === null ? 'Down' : 'Up'}`,
+      'Encapsulation: Vxlan',
+      `source-interface: ${source ?? 'not configured'}${address === null ? '' : ` (primary:${address} vrf:0)`}`,
+    ];
+    if (detail) lines.push('Pkts In   Bytes In   Pkts Out  Bytes Out', '0         0          0         0');
+    return lines.join('\n');
+  }
+
+  private renderNveVni(): string {
+    const fabric = this.d().evpnFabric;
+    if (!fabric.isNveDefined()) return '';
+    const up = this.d().evpnVtepAddress() !== null;
+    const rows = ['Interface  VNI        Multicast-group VNI state  Mode  VLAN  cfg vrf'];
+    for (const binding of fabric.bindingList()) {
+      if (!fabric.memberList().some((member) => member.vni === binding.vni)) continue;
+      rows.push(`${'nve1'.padEnd(11)}${String(binding.vni).padEnd(11)}${'N/A'.padEnd(16)}${(up ? 'Up' : 'Down').padEnd(11)}${'L2CP'.padEnd(6)}${String(binding.vlan).padEnd(6)}${'CLI'.padEnd(4)}N/A`);
+    }
+    return rows.join('\n');
+  }
+
+  private renderNvePeers(): string {
+    if (!this.d().hasSwitchBgp()) return '';
+    const bgp = this.d().getSwitchBgp();
+    bgp.settle();
+    const fabric = this.d().evpnFabric;
+    const rows = ['Interface  VNI        Type Peer-IP          RMAC/Num_RTs   eVNI     state flags UP time'];
+    for (const remote of bgp.evpnRoutes()) {
+      if (remote.route.routeType !== 3 || !remote.imported) continue;
+      const binding = fabric.bindingList().find((candidate) => remote.routeTargets.includes(fabric.routeTargetOf(bgp.engine.asn, candidate.evi)));
+      if (binding === undefined) continue;
+      rows.push(`${'nve1'.padEnd(11)}${String(binding.vni).padEnd(11)}${'L2CP'.padEnd(5)}${remote.route.originatorIp.padEnd(17)}${'1'.padEnd(15)}${String(binding.vni).padEnd(9)}${'UP'.padEnd(6)}${'N/A'.padEnd(6)}N/A`);
+    }
+    return rows.join('\n');
   }
 
   private renderEvpnRoutes(routeType: number | null): string {
     if (!this.d().hasSwitchBgp()) return '';
     const bgp = this.d().getSwitchBgp();
-    bgp.engine.converge();
+    bgp.settle();
     const rows = [
       ...bgp.localEvpn().map((local) => ({ route: local.route, nextHop: '0.0.0.0', origin: 'local' })),
       ...bgp.evpnRoutes().map((remote) => ({ route: remote.route, nextHop: remote.nextHop, origin: remote.peerIp })),
@@ -1351,7 +1482,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   private renderEvpnNeighbors(address: string | null): string {
     const bgp = this.d().getSwitchBgp();
-    bgp.engine.converge();
+    bgp.settle();
     const lines: string[] = [];
     for (const view of bgp.engine.getNeighbors()) {
       if (address !== null && view.id !== address) continue;
@@ -2801,6 +2932,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         showDetect: () => this.d().errdisableAgent?.detectionLines().join('\n') ?? CISCO_ERRORS.INVALID_INPUT,
       })),
       ...bgpEvpnFamily(() => this.bgpEvpnHost()),
+      ...evpnFabricFamily(() => this.evpnFabricHost()),
       ...arpAclSpecs(() => this.arpAclHost()),
       ...vlanAccessMapSpecs(() => this.vlanAccessMapHost()),
       ...this.qosSpecs(),
@@ -4842,6 +4974,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const httpLines = sw.getHttpService().runningConfigLines();
     if (httpLines.length > 0) lines.push(...httpLines);
 
+    lines.push(...this.evpnFabricRunningConfigLines(sw));
     lines.push(...this.bgpRunningConfigLines(sw));
 
     lines.push(...iosClockConfigLines(sw.getDeviceClock().get()));

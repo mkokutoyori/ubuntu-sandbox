@@ -1,3 +1,4 @@
+import type { AccessProxyVip, AccessProxyDefinition, AccessProxyVirtualHost } from '../../../ztna/AccessProxyRegistry';
 import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
 import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
@@ -345,6 +346,7 @@ export interface FortiBalancedVipPatch {
   readonly monitors: readonly string[];
   readonly servers: readonly FortiRealServerPatch[];
   readonly sslOffload?: { readonly mode: 'half' | 'full'; readonly certificate: string };
+  readonly clientCertificate?: { readonly emptyAction: 'accept' | 'block' };
   readonly comment?: string;
 }
 
@@ -428,6 +430,12 @@ export interface FortiCommitDevice {
   applyLinkMonitor(monitor: FortiLinkMonitorPatch): void;
   removeLinkMonitor(name: string): void;
   applyBalancedVip(vip: FortiBalancedVipPatch): string | void;
+  applyAccessProxyVip(vip: AccessProxyVip): string | void;
+  removeAccessProxyVip(name: string): void;
+  applyAccessProxy(proxy: AccessProxyDefinition): string | void;
+  removeAccessProxy(name: string): void;
+  applyAccessProxyVirtualHost(host: AccessProxyVirtualHost): string | void;
+  removeAccessProxyVirtualHost(name: string): void;
   applyReplacementMessage(message: string, buffer: string): void;
   applyConsoleSettings(settings: ConsoleSettingsPatch): void;
   applyDnsSettings(settings: FirewallDnsSettings): void;
@@ -506,6 +514,8 @@ export interface FortiCommitDevice {
   applyWebFilterProfile(profile: FortiWebFilterPatch): void;
   webFilterFeatureSet(name: string): string | undefined;
   removeWebFilterProfile(name: string): void;
+  applySearchEngine(engine: FortiSearchEnginePatch): void;
+  removeSearchEngine(name: string): void;
   applyDnsFilterProfile(profile: FortiDnsFilterPatch): void;
   removeDnsFilterProfile(name: string): void;
   applyFileFilterProfile(profile: FortiFileFilterPatch): void;
@@ -782,7 +792,19 @@ export interface FortiWebFilterPatch {
   readonly unclassifiedAction: string;
   readonly logAllUrl: boolean;
   readonly featureSet: string;
+  readonly safeSearch: readonly string[];
+  readonly youtubeRestrict: string;
+  readonly vimeoRestrict: string;
   readonly comment?: string;
+}
+
+export interface FortiSearchEnginePatch {
+  readonly name: string;
+  readonly hostname: string;
+  readonly url: string;
+  readonly query: string;
+  readonly safesearch: string;
+  readonly safesearchStr: string;
 }
 
 export interface FortiDnsFilterPatch {
