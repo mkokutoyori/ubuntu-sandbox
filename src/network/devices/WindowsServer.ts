@@ -110,6 +110,8 @@ interface TrackedMessage {
   received(to: readonly string[]): void;
   delivered(to: string): void;
   sent(to: string): void;
+  deferred(to: string, detail: string, source: TrackingSource): void;
+  expanded(group: string, members: readonly string[]): void;
   failed(to: string, source: TrackingSource, dsnMessageId: string): void;
   dsn(to: string, dsnMessageId: string, bytes: number): void;
   dsnDelivered(to: string, dsnMessageId: string, bytes: number): void;
@@ -1023,6 +1025,7 @@ export class WindowsServer extends WindowsPC {
         scheduler: this.getScheduler(),
         eventBus: this.getBus(),
         onDelivered: (entry) => this.trackedByRaw.get(entry.rawMessage)?.sent(entry.recipient),
+        onDeferred: (entry) => this.trackedByRaw.get(entry.rawMessage)?.deferred(entry.recipient, entry.lastError ?? '', /^(No MX|Could not resolve)/.test(entry.lastError ?? '') ? 'DNS' : 'SMTP'),
         onExpired: (entry, reason) => this.failDelivery(entry.rawMessage, entry.envelopeFrom, entry.recipient, entry.lastError ?? 'Message expired in the queue', reason === 'bounced' ? 'SMTP' : 'QUEUE', '5.4.7'),
       });
     }
@@ -1195,7 +1198,20 @@ export class WindowsServer extends WindowsPC {
     tracking?.received(delivered.envelope.to);
     if (tracking) this.trackedByRaw.set(outcome.finalBody, tracking);
     for (const recipient of [...recipients, ...outcome.blindCopyTo]) {
+      const resolved = this.resolveRecipientAddress(recipient);
+      const isGroup = resolved !== null && !!this.getDistributionGroupStore()?.getByAddress(resolved);
       const results = this.deliverToRecipient(recipient, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
+      if (isGroup && resolved !== null) {
+        tracking?.expanded(resolved, results.flatMap(r => r.address === undefined ? [] : [r.address]));
+        for (const result of results) {
+          if (result.address === undefined) continue;
+          if (result.delivered) tracking?.delivered(result.address);
+          else this.failDelivery(outcome.finalBody, delivered.envelope.from, result.address,
+            result.reason === 'quota-exceeded' ? 'The recipient mailbox is full' : 'The recipient address was not found',
+            result.reason === 'quota-exceeded' ? 'STOREDRIVER' : 'RESOLVER', result.reason === 'quota-exceeded' ? '5.2.2' : '5.1.1');
+        }
+        continue;
+      }
       const external = this.isExternalAddress(recipient);
       if (results.length === 1 && results[0].delivered && !external) tracking?.delivered(recipient);
       if (results.length === 1 && !results[0].delivered) {
@@ -1265,6 +1281,10 @@ export class WindowsServer extends WindowsPC {
         return `<${id}@${host}${domain ? `.${domain}` : ''}>`;
       },
       sent: (to: string) => record({ source: 'SMTP', eventId: 'SEND', recipients: [to] }),
+      deferred: (to: string, detail: string, source: TrackingSource) => record({ source, eventId: 'DEFER', recipients: [to], recipientStatus: detail ? [detail] : [] }),
+      expanded: (group: string, members: readonly string[]) => record({
+        source: 'RESOLVER', eventId: 'EXPAND', recipients: [group], relatedRecipientAddress: members.join(';'), reference: members.join(';'),
+      }),
       failed: (to: string, source: TrackingSource, dsnMessageId: string) => record({ source, eventId: 'FAIL', recipients: [to], reference: dsnMessageId }),
       dsn: (to: string, dsnMessageId: string, bytes: number) => record({
         source: 'DSN', eventId: 'DSN', recipients: [to], messageId: dsnMessageId, internalMessageId: String(log.newInternalMessageId()), totalBytes: bytes,

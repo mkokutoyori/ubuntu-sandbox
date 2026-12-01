@@ -42,6 +42,7 @@ export interface DeliveryQueueDeps {
   readonly scheduler: IScheduler;
   readonly schedule?: RetrySchedule;
   readonly onDelivered?: (entry: QueuedDelivery) => void;
+  readonly onDeferred?: (entry: QueuedDelivery) => void;
   readonly onExpired?: (entry: QueuedDelivery, reason: 'expired' | 'bounced') => void;
   readonly eventBus?: IEventBus;
 }
@@ -162,6 +163,8 @@ export class DeliveryQueue {
         this.remove(entry);
         this.deps.onExpired?.(entry, 'expired');
         this.deps.eventBus?.publish({ topic: 'smtp.queue.expired', payload: { recipient: entry.recipient } });
+      } else {
+        this.deps.onDeferred?.(entry);
       }
     }
 
