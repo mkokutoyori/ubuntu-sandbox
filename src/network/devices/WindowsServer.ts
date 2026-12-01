@@ -50,7 +50,7 @@ import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMail
 import { DistributionGroupStore, deliverExpanded, type DistributionGroupOpResult, type DistributionGroupType } from './windows/server/exchange/DistributionGroupStore';
 import { buildGlobalAddressList, resolveGalRecipient, type GalEntry } from './windows/server/exchange/GlobalAddressList';
 import { parseBinding, ipAllowedByRanges, selectSendConnector, type ReceiveConnectorDef, type SendConnectorDef } from './windows/server/exchange/TransportConnector';
-import { MessageTrackingLog, type TrackingFileSink, type TrackingEntry, type TrackingFilter } from './windows/server/exchange/MessageTrackingLog';
+import { MessageTrackingLog, type TrackingFileSink, type TrackingEntry, type TrackingFilter, type TrackingSource } from './windows/server/exchange/MessageTrackingLog';
 import { TransportRuleStore, evaluateTransportRules, type TransportRule, type EvaluatedMessage, type TransportRuleOutcome } from './windows/server/exchange/TransportRuleEngine';
 import { createDnsLookupAdapter } from './windows/server/exchange/DnsLookupAdapter';
 import { parseAutodiscoverRequestXml, renderAutodiscoverSuccessXml, renderAutodiscoverErrorXml, type AutodiscoverResponse } from './windows/server/exchange/Autodiscover';
@@ -58,6 +58,7 @@ import { DatabaseAvailabilityGroup, type MailboxDatabaseCopy } from './windows/s
 import { SmtpServer, type SmtpAcceptedMessage } from '@/network/smtp/SmtpServer';
 import { DeliveryQueue } from '@/network/smtp/queue';
 import { domainOf } from '@/network/smtp/relay';
+import { buildDsnForFailedDelivery } from '@/network/smtp/dsn';
 import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
 import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
 import { IPAddress } from '@/network/core/types';
@@ -104,6 +105,16 @@ const DEFAULT_SITE_NAME = 'Default-First-Site-Name';
 /** MS-OXDSCLI Autodiscover well-known virtual directory port (docs/PRD-Exchange.md §2.1 P8) — HTTP form, see §0.2 scoping note. */
 const AUTODISCOVER_PORT = 80;
 
+interface TrackedMessage {
+  newMessageId(): string;
+  received(to: readonly string[]): void;
+  delivered(to: string): void;
+  sent(to: string): void;
+  failed(to: string, source: TrackingSource, dsnMessageId: string): void;
+  dsn(to: string, dsnMessageId: string, bytes: number): void;
+  dsnDelivered(to: string, dsnMessageId: string, bytes: number): void;
+}
+
 export class WindowsServer extends WindowsPC {
   private readonly roleManager: RoleManager = new RoleManager(this.getServiceManager());
   private directoryStore: DirectoryStore | null = null;
@@ -124,6 +135,7 @@ export class WindowsServer extends WindowsPC {
   private printServerRoleInstance: WindowsPrintServerRole | null = null;
   private exchangeOrgName: string | null = null;
   private messageTracking: MessageTrackingLog | null = null;
+  private readonly trackedByRaw = new Map<string, TrackedMessage>();
   private readonly receiveConnectors = new Map<string, { def: ReceiveConnectorDef; servers: SmtpServer[] }>();
   private readonly sendConnectors = new Map<string, SendConnectorDef>();
   private deliveryQueue: DeliveryQueue | null = null;
@@ -1010,6 +1022,8 @@ export class WindowsServer extends WindowsPC {
         lookup,
         scheduler: this.getScheduler(),
         eventBus: this.getBus(),
+        onDelivered: (entry) => this.trackedByRaw.get(entry.rawMessage)?.sent(entry.recipient),
+        onExpired: (entry, reason) => this.failDelivery(entry.rawMessage, entry.envelopeFrom, entry.recipient, entry.lastError ?? 'Message expired in the queue', reason === 'bounced' ? 'SMTP' : 'QUEUE', '5.4.7'),
       });
     }
     return this.deliveryQueue;
@@ -1179,15 +1193,30 @@ export class WindowsServer extends WindowsPC {
     const recipients = outcome.redirectTo ? [outcome.redirectTo] : delivered.envelope.to;
     const tracking = this.trackedMessage(delivered, connectorName, outcome.finalBody.length);
     tracking?.received(delivered.envelope.to);
-    for (const recipient of recipients) {
+    if (tracking) this.trackedByRaw.set(outcome.finalBody, tracking);
+    for (const recipient of [...recipients, ...outcome.blindCopyTo]) {
       const results = this.deliverToRecipient(recipient, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
-      if (results.length === 1 && results[0].delivered && !this.isExternalAddress(recipient)) tracking?.delivered(recipient);
-    }
-    for (const bcc of outcome.blindCopyTo) {
-      const results = this.deliverToRecipient(bcc, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
-      if (results.length === 1 && results[0].delivered && !this.isExternalAddress(bcc)) tracking?.delivered(bcc);
+      const external = this.isExternalAddress(recipient);
+      if (results.length === 1 && results[0].delivered && !external) tracking?.delivered(recipient);
+      if (results.length === 1 && !results[0].delivered) {
+        const quota = results[0].reason === 'quota-exceeded';
+        this.failDelivery(outcome.finalBody, delivered.envelope.from, recipient,
+          quota ? 'The recipient mailbox is full' : 'The recipient address was not found', quota ? 'STOREDRIVER' : 'RESOLVER', quota ? '5.2.2' : '5.1.1');
+      }
     }
     this.recordDagChanges();
+  }
+
+  private failDelivery(rawMessage: string, envelopeFrom: string, recipient: string, reason: string, source: TrackingSource, status: string): void {
+    const tracking = this.trackedByRaw.get(rawMessage);
+    const dsn = buildDsnForFailedDelivery(envelopeFrom, recipient, reason, { notify: [] }, rawMessage.split(/\r?\n\r?\n/)[0], this.getBus(), status);
+    const dsnMessageId = dsn && tracking ? tracking.newMessageId() : '';
+    tracking?.failed(recipient, source, dsnMessageId);
+    if (!dsn) return;
+    const stamped = `Message-ID: ${dsnMessageId}\r\nFrom: postmaster@${this.directoryStore?.dnsName ?? this.getHostname()}\r\nTo: ${dsn.envelopeTo}\r\n${dsn.message}`;
+    tracking?.dsn(dsn.envelopeTo, dsnMessageId, stamped.length);
+    const results = this.deliverToRecipient(dsn.envelopeTo, '', 'Delivery Status Notification (Failure)', stamped, simulationNowMs());
+    if (results.length === 1 && results[0].delivered && !this.isExternalAddress(dsn.envelopeTo)) tracking?.dsnDelivered(dsn.envelopeTo, dsnMessageId, stamped.length);
   }
 
   private trackingFileSink(): TrackingFileSink {
@@ -1209,7 +1238,7 @@ export class WindowsServer extends WindowsPC {
 
   queryMessageTracking(filter: TrackingFilter): TrackingEntry[] { return this.messageTracking?.query(filter) ?? []; }
 
-  private trackedMessage(delivered: SmtpAcceptedMessage, connectorName: string, totalBytes: number) {
+  private trackedMessage(delivered: SmtpAcceptedMessage, connectorName: string, totalBytes: number): TrackedMessage | null {
     const log = this.messageTracking;
     if (!log) return null;
     const host = this.getHostname();
@@ -1227,7 +1256,24 @@ export class WindowsServer extends WindowsPC {
       messageSubject: subject, sender, returnPath: sender, messageInfo: '', directionality, originalClientIp: '', originalServerIp: '', customData: '',
       transportTrafficType: 'Email',
     };
+    const record = (fields: Partial<TrackingEntry> & Pick<TrackingEntry, 'source' | 'eventId' | 'recipients'>): void => log.record({
+      ...base, timestamp: simulationNowMs(), sourceContext: '', recipientStatus: [], ...fields,
+    });
     return {
+      newMessageId: () => {
+        const id = Number(log.newInternalMessageId()).toString(16).padStart(32, '0');
+        return `<${id}@${host}${domain ? `.${domain}` : ''}>`;
+      },
+      sent: (to: string) => record({ source: 'SMTP', eventId: 'SEND', recipients: [to] }),
+      failed: (to: string, source: TrackingSource, dsnMessageId: string) => record({ source, eventId: 'FAIL', recipients: [to], reference: dsnMessageId }),
+      dsn: (to: string, dsnMessageId: string, bytes: number) => record({
+        source: 'DSN', eventId: 'DSN', recipients: [to], messageId: dsnMessageId, internalMessageId: String(log.newInternalMessageId()), totalBytes: bytes,
+        returnPath: '<>', sender: `postmaster@${domain || host}`, reference: messageId, messageSubject: 'Delivery Status Notification (Failure)',
+      }),
+      dsnDelivered: (to: string, dsnMessageId: string, bytes: number) => record({
+        source: 'STOREDRIVER', eventId: 'DELIVER', recipients: [to], messageId: dsnMessageId, totalBytes: bytes, returnPath: '<>',
+        sender: `postmaster@${domain || host}`, reference: messageId, messageSubject: 'Delivery Status Notification (Failure)',
+      }),
       received: (to: readonly string[]) => log.record({
         ...base, timestamp: simulationNowMs(), sourceContext: '', source: 'SMTP', eventId: 'RECEIVE', recipients: to, recipientStatus: to.map(() => '250 2.1.5 Recipient OK'),
       }),
