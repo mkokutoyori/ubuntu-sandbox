@@ -135,6 +135,7 @@ export class QueryResultRenderer {
     if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
       return this.applyNumericMask(value, format);
     }
+    if (typeof value === 'number' && value !== 0 && Math.abs(value) < 1) return String(value).replace(/^(-?)0\./, '$1.');
     return String(value);
   }
 

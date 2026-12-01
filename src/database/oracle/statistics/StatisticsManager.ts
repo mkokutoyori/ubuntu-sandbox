@@ -4,7 +4,7 @@
  * Backed by concrete classes for each kind. Populated by
  * `DBMS_STATS` package routines (GATHER_TABLE_STATS / GATHER_SCHEMA_STATS).
  *
- * The classes hold every column DBA_TAB_STATISTICS / DBA_COL_STATISTICS /
+ * The classes hold every column DBA_TAB_STATISTICS / DBA_TAB_COL_STATISTICS /
  * DBA_TAB_HISTOGRAMS surface, even when the simulator does not compute
  * them yet (e.g. CLUSTER_FACTOR, BLEVEL) — defaults match Oracle's
  * "freshly gathered" appearance.
@@ -83,11 +83,19 @@ export class IndexStatistics {
   ) {}
 }
 
+export interface TableModifications {
+  inserts: number;
+  updates: number;
+  deletes: number;
+  timestamp: Date;
+}
+
 export class StatisticsManager {
   private tableStats = new Map<string, TableStatistics>();
   private columnStats = new Map<string, ColumnStatistics>();
   private histogramBuckets: HistogramBucket[] = [];
   private indexStats = new Map<string, IndexStatistics>();
+  private modifications = new Map<string, TableModifications>();
 
   constructor(private readonly storage: OracleStorage) {}
 
@@ -103,11 +111,8 @@ export class StatisticsManager {
     const rows = this.storage.getRows(owner, tableName);
     const now = hostNowDate();
     const blocks = blocksOfRows(rows.length);
-    const avgRowLen = meta.columns.reduce((s, c) => s + (c.dataType.precision ?? 4), 0);
-    this.tableStats.set(`${owner}.${tableName}`, new TableStatistics(
-      owner, tableName, rows.length, blocks, Math.floor(blocks * 0.1), 0, 0,
-      avgRowLen, Math.max(1, Math.floor(rows.length * sampleRatio)), now, false,
-    ));
+    this.modifications.delete(`${owner}.${tableName}`);
+    let avgRowLen = 0;
 
     // Per-column stats.
     for (let ci = 0; ci < meta.columns.length; ci++) {
@@ -119,28 +124,36 @@ export class StatisticsManager {
       const sorted = [...non].map(v => String(v ?? '')).sort();
       const low = sorted[0] ?? '';
       const high = sorted[sorted.length - 1] ?? '';
-      const avgColLen = non.length === 0 ? (c.dataType.precision ?? 4)
-        : Math.max(1, Math.round(non.reduce<number>((s, v) => s + String(v).length, 0) / non.length));
+      const storedLength = (v: unknown): number => {
+        if (v instanceof Date || c.dataType.baseType === 'DATE') return 8;
+        if (typeof v === 'number') return Math.ceil(String(Math.abs(v)).replace(/[.\-e+]/g, '').replace(/0+$/, '').length / 2) + 2;
+        return String(v).length + 1;
+      };
+      const avgColLen = non.length === 0 ? 0
+        : Math.max(1, Math.round(non.reduce<number>((s, v) => s + storedLength(v), 0) / non.length));
+      avgRowLen += avgColLen;
       this.columnStats.set(
         `${owner}.${tableName}.${c.name}`,
         new ColumnStatistics(
           owner, tableName, c.name.toUpperCase(),
-          distinct, numNulls, distinct <= 254 ? distinct : 254,
-          distinct === 0 ? 0 : 1 / distinct, avgColLen,
-          low, high, distinct <= 254 ? 'FREQUENCY' : 'HEIGHT BALANCED',
-          now, Math.max(1, Math.floor(values.length * sampleRatio)),
+          distinct, numNulls, 1,
+          distinct === 0 ? 0 : Math.round(1e9 / distinct) / 1e9, avgColLen,
+          low, high, 'NONE',
+          now, Math.max(1, Math.floor(non.length * sampleRatio)),
         ),
       );
       // Drop stale histogram buckets for this column, then re-fill.
       this.histogramBuckets = this.histogramBuckets.filter(b =>
         !(b.owner === owner && b.tableName === tableName && b.columnName === c.name.toUpperCase()));
-      const sortedNum = sorted.slice(0, 254);
-      sortedNum.forEach((v, i) => {
-        this.histogramBuckets.push(new HistogramBucket(
-          owner, tableName, c.name.toUpperCase(), i + 1, v, v,
-        ));
-      });
+      if (sorted.length > 0) {
+        this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 0, low, low));
+        this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 1, high, high));
+      }
     }
+    this.tableStats.set(`${owner}.${tableName}`, new TableStatistics(
+      owner, tableName, rows.length, blocks, 0, 0, 0,
+      avgRowLen, Math.max(1, Math.floor(rows.length * sampleRatio)), now, false,
+    ));
 
     // Per-index stats — real cost-model heuristics rather than constants.
     for (const idx of this.storage.getIndexes(owner)) {
@@ -156,13 +169,18 @@ export class StatisticsManager {
       // matching Oracle's B-tree default. Bounded at 0 for leaf-only trees.
       const bLevel = leafBlocks <= 1 ? 0 : Math.ceil(Math.log(leafBlocks) / Math.log(320));
       const avgLeafBlocksPerKey = Math.max(1, Math.round(leafBlocks / distinctKeys));
-      const avgDataBlocksPerKey = Math.max(1, Math.round(blocks / distinctKeys));
+      const rowsPerBlock = Math.max(1, Math.floor(7372 / (avgRowLen + 11)));
+      const dataBlocks = Math.max(1, Math.ceil(rows.length / rowsPerBlock));
+      const avgDataBlocksPerKey = Math.max(1, Math.round(dataBlocks / distinctKeys));
       // CLUSTERING_FACTOR: count adjacent rows (in index order) that
       // would land in a different data block. Best-case = blocks, worst
       // case = numRows.
       const indexed = keyTuples
-        .map((k, i) => ({ k, block: Math.floor(i / 8) }))
-        .sort((a, b) => a.k.localeCompare(b.k));
+        .map((k, i) => ({ k, block: Math.floor(i / rowsPerBlock) }))
+        .sort((a, b) => {
+          const na = Number(a.k), nb = Number(b.k);
+          return Number.isNaN(na) || Number.isNaN(nb) ? a.k.localeCompare(b.k) : na - nb;
+        });
       let clusterFactor = indexed.length > 0 ? 1 : 0;
       for (let i = 1; i < indexed.length; i++) {
         if (indexed[i].block !== indexed[i - 1].block) clusterFactor++;
@@ -207,6 +225,27 @@ export class StatisticsManager {
   deleteIndexStats(owner: string, indexName: string): void {
     const o = owner.toUpperCase(), i = indexName.toUpperCase();
     this.indexStats.delete(`${o}.${i}`);
+  }
+
+  recordModification(owner: string, table: string, operation: 'INSERT' | 'UPDATE' | 'DELETE', rows: number): void {
+    if (rows <= 0) return;
+    const key = `${owner.toUpperCase()}.${table.toUpperCase()}`;
+    const entry = this.modifications.get(key) ?? { inserts: 0, updates: 0, deletes: 0, timestamp: hostNowDate() };
+    if (operation === 'INSERT') entry.inserts += rows;
+    else if (operation === 'UPDATE') entry.updates += rows;
+    else entry.deletes += rows;
+    entry.timestamp = hostNowDate();
+    this.modifications.set(key, entry);
+  }
+
+  getModifications(): ReadonlyMap<string, TableModifications> { return this.modifications; }
+
+  isStale(owner: string, table: string): boolean {
+    const key = `${owner.toUpperCase()}.${table.toUpperCase()}`;
+    const stats = this.tableStats.get(key);
+    const changed = this.modifications.get(key);
+    if (!stats || !changed) return false;
+    return (changed.inserts + changed.updates + changed.deletes) > stats.numRows * 0.1;
   }
 
   // ── Read APIs (consumed by views) ────────────────────────────────

@@ -462,6 +462,10 @@ export class OracleExecutor extends BaseExecutor {
     if (table && rowsAffected > 0) {
       this.catalog.markMaterializedViewsStale(tableSchema, table);
     }
+    if (table && (kind === 'InsertStatement' || kind === 'UpdateStatement' || kind === 'DeleteStatement')) {
+      const operation = kind === 'InsertStatement' ? 'INSERT' : kind === 'UpdateStatement' ? 'UPDATE' : 'DELETE';
+      this.instance.statistics?.recordModification(this.resolveSchema(tableSchema), table, operation, rowsAffected);
+    }
     this.bus.publish({
       topic: 'oracle.dml.executed',
       payload: {
@@ -1231,12 +1235,9 @@ export class OracleExecutor extends BaseExecutor {
             throw new OracleError(942, `table or view does not exist`);
           }
           if (s.action === 'COMPUTE_STATISTICS' || s.action === 'ESTIMATE_STATISTICS') {
-            // Stamp the table with a real LAST_ANALYZED timestamp.
-            const meta = this.storage.getTableMeta(schema, name)!;
-            meta.lastAnalyzed = hostNowDate();
+            this.instance.attachStatistics(this.storage).gatherTableStats(schema, name);
           } else if (s.action === 'DELETE_STATISTICS') {
-            const meta = this.storage.getTableMeta(schema, name)!;
-            meta.lastAnalyzed = null;
+            this.instance.attachStatistics(this.storage).deleteTableStats(schema, name);
           }
         }
         return emptyResult(`${s.target === 'TABLE' ? 'Table' : s.target === 'INDEX' ? 'Index' : 'Cluster'} analyzed.`);

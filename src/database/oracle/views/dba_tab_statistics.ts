@@ -1,10 +1,6 @@
 /**
- * DBA_TAB_STATISTICS — table optimizer statistics.
- *
- * Backed by StatisticsManager when DBMS_STATS has been run; falls back
- * to a row-count-driven estimate so the view is never empty on a
- * fresh database (matches Oracle behaviour: tables that have never
- * been analyzed still appear with default values).
+ * DBA_TAB_STATISTICS — table optimizer statistics, the 29 columns of Oracle Database Free 23.26.4.
+ * A table never analyzed has a row with empty statistics.
  */
 
 import { col } from './_columns';
@@ -19,32 +15,46 @@ registerView({
     const rows: (string | number | null)[][] = [];
     for (const t of storage.getAllTables()) {
       const s = stats?.getTableStats(t.schema, t.name);
-      if (s) {
-        rows.push([
-          s.owner, s.tableName, s.numRows, s.blocks, s.avgRowLen,
-          s.lastAnalyzed.toISOString(), s.stale ? 'YES' : 'NO',
-          s.statType, s.sampleSize, s.emptyBlocks, s.chainCount,
-        ]);
-      } else {
-        rows.push([
-          t.schema, t.name, t.rowCount, Math.ceil(t.rowCount * 200 / 8192),
-          200, null, 'NO', 'GLOBAL', null, null, null,
-        ]);
-      }
+      const stale = s ? (stats?.isStale(t.schema, t.name) ? 'YES' : 'NO') : null;
+      rows.push([
+        t.schema, t.name, null, null, null, null, 'TABLE',
+        s?.numRows ?? null, s?.blocks ?? null, s?.emptyBlocks ?? null, s?.avgSpace ?? null, s?.chainCount ?? null, s?.avgRowLen ?? null,
+        null, null, null, null, null, null, null, null,
+        s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,
+        s ? 'YES' : 'NO', 'NO', null, stale, '', 'SHARED',
+      ]);
     }
     return queryResult(
       [
         col.str('OWNER', 128),
         col.str('TABLE_NAME', 128),
+        col.str('PARTITION_NAME', 128),
+        col.num('PARTITION_POSITION'),
+        col.str('SUBPARTITION_NAME', 128),
+        col.num('SUBPARTITION_POSITION'),
+        col.str('OBJECT_TYPE', 12),
         col.num('NUM_ROWS'),
         col.num('BLOCKS'),
-        col.num('AVG_ROW_LEN'),
-        col.date('LAST_ANALYZED'),
-        col.str('STALE_STATS', 3),
-        col.str('STATTYPE_LOCKED', 15),
-        col.num('SAMPLE_SIZE'),
         col.num('EMPTY_BLOCKS'),
+        col.num('AVG_SPACE'),
         col.num('CHAIN_CNT'),
+        col.num('AVG_ROW_LEN'),
+        col.num('AVG_SPACE_FREELIST_BLOCKS'),
+        col.num('NUM_FREELIST_BLOCKS'),
+        col.num('AVG_CACHED_BLOCKS'),
+        col.num('AVG_CACHE_HIT_RATIO'),
+        col.num('IM_IMCU_COUNT'),
+        col.num('IM_BLOCK_COUNT'),
+        col.date('IM_STAT_UPDATE_TIME'),
+        col.num('SCAN_RATE'),
+        col.num('SAMPLE_SIZE'),
+        col.date('LAST_ANALYZED'),
+        col.str('GLOBAL_STATS', 3),
+        col.str('USER_STATS', 3),
+        col.str('STATTYPE_LOCKED', 5),
+        col.str('STALE_STATS', 7),
+        col.str('NOTES', 25),
+        col.str('SCOPE', 7),
       ],
       rows,
     );

@@ -11,7 +11,7 @@ import { registerView } from './registry';
 registerView({
   name: 'DBA_TABLES',
   comment: 'Database tables',
-  query({ storage }) {
+  query({ storage, instance }) {
     return queryResult(
       [
         { name: 'OWNER', dataType: oracleVarchar2(30) },
@@ -30,22 +30,27 @@ registerView({
         { name: 'COMPRESSION', dataType: oracleVarchar2(8) },
         { name: 'COMPRESS_FOR', dataType: oracleVarchar2(30) },
         { name: 'STATUS', dataType: oracleVarchar2(8) },
+        { name: 'SAMPLE_SIZE', dataType: oracleNumber(20) },
+        { name: 'GLOBAL_STATS', dataType: oracleVarchar2(3) },
+        { name: 'USER_STATS', dataType: oracleVarchar2(3) },
+        { name: 'MONITORING', dataType: oracleVarchar2(3) },
       ],
       storage.getAllTables().map(t => {
-        const blocks = Math.max(1, Math.ceil(t.rowCount * 200 / 8192));
+        const s = instance.statistics?.getTableStats(t.schema, t.name);
         const comp = t.compression ?? { enabled: false };
         return [
-          t.schema, t.name, t.tablespace ?? 'USERS', t.rowCount,
-          blocks, Math.max(0, blocks - 1),
-          1000, 200,
-          0,                                              // CHAIN_CNT
-          t.lastAnalyzed ?? null,
+          t.schema, t.name, t.tablespace ?? 'USERS', s?.numRows ?? null,
+          s?.blocks ?? null, s?.emptyBlocks ?? null,
+          s?.avgSpace ?? null, s?.avgRowLen ?? null,
+          s?.chainCount ?? null,
+          s ? s.lastAnalyzed.toISOString() : null,
           'YES',
           t.partitioning ? 'YES' : 'NO',
           t.temporary ? 'Y' : 'N',
           comp.enabled ? 'ENABLED' : 'DISABLED',
           comp.for ?? null,
           'VALID',
+          s?.sampleSize ?? null, s ? 'YES' : 'NO', 'NO', 'YES',
         ];
       })
     );
