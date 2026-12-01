@@ -789,7 +789,9 @@ export interface FlashbackStatement extends ASTNode {
   name?: string;
   /** Raw SCN / TIMESTAMP / RESTORE POINT / BEFORE DROP clause. */
   to: string;
-  toKind?: 'SCN' | 'TIMESTAMP' | 'BEFORE_DROP' | 'RESETLOGS' | 'RAW';
+  toKind?: 'SCN' | 'TIMESTAMP' | 'BEFORE_DROP' | 'RESETLOGS' | 'RESTORE_POINT' | 'RAW';
+  restorePoint?: string;
+  renameTo?: string;
   toExpr?: Expression;
   before?: boolean;
   standby?: boolean;
@@ -1102,6 +1104,17 @@ export interface LockTableStatement extends ASTNode {
   nowait: boolean;
 }
 
+export interface CreateRestorePointStatement extends ASTNode {
+  type: 'CreateRestorePointStatement';
+  name: string;
+  guarantee: boolean;
+}
+
+export interface DropRestorePointStatement extends ASTNode {
+  type: 'DropRestorePointStatement';
+  name: string;
+}
+
 /** `CREATE FLASHBACK ARCHIVE [DEFAULT] name TABLESPACE ts [QUOTA n M] RETENTION n {DAY|MONTH|YEAR}`. */
 export interface CreateFlashbackArchiveStatement extends ASTNode {
   type: 'CreateFlashbackArchiveStatement';
@@ -1272,6 +1285,7 @@ export type Statement =
   | AdministerKeyManagementStatement
   | LockTableStatement
   | CreateFlashbackArchiveStatement | DropFlashbackArchiveStatement
+  | CreateRestorePointStatement | DropRestorePointStatement
   | PluggableDatabaseStatement
   | CreateTypeStatement
   | AlterSessionStatement | AlterCompileStatement

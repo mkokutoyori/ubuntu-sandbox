@@ -5013,3 +5013,7 @@ Measured against Oracle Database Free 23.26.4 with one script on both sides, not
 - `DROP TABLE` does not go through the recycle bin the way Oracle does (BIN$ names, `DBA_RECYCLEBIN`).
 - `ALTER SESSION SET` of an NLS parameter other than `NLS_DATE_FORMAT` answers "Session altered." and changes nothing.
 - `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously; Oracle starts the job in the background (a following `DROP_JOB` fails with ORA-27478 while it runs).
+
+## [oracle-flashback-gaps]
+
+Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error; `DROP TABLE` puts the table in the recycle bin but not its indexes (real Oracle lists each index as a `BIN$` object of type INDEX); `ORA-01466` is never raised when a table definition changed after the requested SCN (the simulator flashes back across the DDL); `FLASHBACK DATABASE TO RESTORE POINT` is mapped to its SCN but a guaranteed restore point does not yet pin the flashback logs against the retention target.

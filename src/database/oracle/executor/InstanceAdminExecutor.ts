@@ -18,7 +18,7 @@ import type { ProtectionMode } from '../dataguard/DataGuardConfiguration';
 import { parseOracleTimeZone } from '../time/OracleTimeZone';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
-  StartupStatement, ShutdownStatement, FlashbackStatement, AlterSystemStatement,
+  StartupStatement, ShutdownStatement, FlashbackStatement, CreateRestorePointStatement, DropRestorePointStatement, AlterSystemStatement,
   AlterDatabaseStatement, CreateTablespaceStatement, DropTablespaceStatement,
   AlterTablespaceStatement, AlterTablespaceAction, CreatePfileSpfileStatement,
   CreateDiskgroupStatement, DropDiskgroupStatement, AlterDiskgroupStatement,
@@ -61,8 +61,24 @@ export class InstanceAdminExecutor {
     return emptyResult(output.join('\n'));
   }
 
+  executeRestorePoint(stmt: CreateRestorePointStatement | DropRestorePointStatement): ResultSet {
+    this.deps.privileges.requireSystemPrivilege(stmt.type === 'CreateRestorePointStatement' ? 'CREATE ANY RESTORE POINT' : 'DROP ANY RESTORE POINT');
+    const answer = stmt.type === 'CreateRestorePointStatement'
+      ? this.instance.createRestorePoint(stmt.name, stmt.guarantee)
+      : this.instance.dropRestorePoint(stmt.name);
+    if (!/^Restore point (created|dropped)\.$/.test(answer)) throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
+    return emptyResult(answer);
+  }
+
   executeFlashbackDatabase(stmt: FlashbackStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('ALTER DATABASE');
+    if (stmt.toKind === 'RESTORE_POINT') {
+      const point = this.instance.getRestorePoints().find(p => p.name === stmt.restorePoint);
+      if (!point) throw new OracleError(38780, `Restore point '${stmt.restorePoint}' does not exist.`);
+      const restored = this.instance.flashbackDatabase({ kind: 'SCN', value: point.scn, before: false });
+      if (restored !== 'Flashback complete.') throw new OracleError(oracleErrorCode(restored), restored.replace(/^ORA-\d+:\s*/, ''));
+      return emptyResult(restored);
+    }
     if ((stmt.toKind !== 'SCN' && stmt.toKind !== 'TIMESTAMP') || stmt.toExpr === undefined) {
       throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_38724), ORACLE_ERRORS.ORA_38724);
     }

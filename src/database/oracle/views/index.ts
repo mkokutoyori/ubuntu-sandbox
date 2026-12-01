@@ -81,6 +81,7 @@ import './dba_hist_wr_control';
 import './dba_hist_baseline';
 import './nls_database_parameters';
 import './database_properties';
+import './v_restore_point';
 import './dba_datapump_jobs';
 import './nls_instance_parameters';
 import './nls_session_parameters';

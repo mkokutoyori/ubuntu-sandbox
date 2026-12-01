@@ -1055,7 +1055,18 @@ export class SQLPlusSession {
       },
       this.columnFormats,
     );
+    this.storeNewValues(result);
     return renderer.render(result);
+  }
+
+  private storeNewValues(result: ResultSet): void {
+    for (const [name, fmt] of this.columnFormats) {
+      if (fmt.newValue === undefined) continue;
+      const index = result.columns.findIndex(c => c.name.toUpperCase() === name.toUpperCase());
+      if (index < 0 || result.rows.length === 0) continue;
+      const value = result.rows[result.rows.length - 1][index];
+      this.defines.set(fmt.newValue, value === null || value === undefined ? '' : String(value));
+    }
   }
 
 
@@ -1880,6 +1891,8 @@ export class SQLPlusSession {
     const headMatch = args.match(/HEADING\s+'([^']+)'/i) || args.match(/HEADING\s+"([^"]+)"/i) || args.match(/HEADING\s+(\S+)/i);
     if (headMatch) fmt.heading = headMatch[1];
 
+    const newValueMatch = args.match(/(?:^|\s)NEW_VALUE\s+(\S+)/i);
+    if (newValueMatch) fmt.newValue = newValueMatch[1].toUpperCase();
     if (/(^|\s)NOPRINT(\s|$)/i.test(args)) fmt.noprint = true;
     if (/(^|\s)PRINT(\s|$)/i.test(args)) fmt.noprint = false;
 

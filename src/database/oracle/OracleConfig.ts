@@ -259,6 +259,8 @@ export const ORACLE_ERRORS = {
   ORA_01184: 'ORA-01184: logfile group %s already exists',
   ORA_01185: 'ORA-01185: logfile group number %s is invalid',
   ORA_38707: 'ORA-38707: Media recovery is not enabled.',
+  ORA_38778: "ORA-38778: Restore point '%s' already exists.",
+  ORA_38780: "ORA-38780: Restore point '%s' does not exist.",
   ORA_38757: 'ORA-38757: Database must be mounted and not open to FLASHBACK.',
   ORA_38729: 'ORA-38729: Not enough flashback database log data to do FLASHBACK.',
   ORA_38754: 'ORA-38754: FLASHBACK DATABASE not started; required redo log is not available',

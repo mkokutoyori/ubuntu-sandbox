@@ -9,6 +9,7 @@ export interface ColumnFormat {
   heading?: string;
   width?: number;
   noprint?: boolean;
+  newValue?: string;
 }
 
 export interface RenderSettings {

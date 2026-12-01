@@ -1817,14 +1817,25 @@ export abstract class BaseParser {
       this.matchKeyword('DATABASE');
       if (this.check(TokenType.IDENTIFIER) && this.current().value.toUpperCase() !== 'TO') this.advance();
     }
-    let toKind: 'SCN' | 'TIMESTAMP' | 'BEFORE_DROP' | 'RESETLOGS' | 'RAW' = 'RAW';
+    let toKind: 'SCN' | 'TIMESTAMP' | 'BEFORE_DROP' | 'RESETLOGS' | 'RESTORE_POINT' | 'RAW' = 'RAW';
     let toExpr: import('./ASTNode').Expression | undefined;
+    let restorePoint: string | undefined;
+    let renameTo: string | undefined;
     let before = false;
     if (this.matchKeyword('TO')) {
       before = this.matchKeyword('BEFORE');
       if (before && this.matchKeyword('DROP')) {
         toKind = 'BEFORE_DROP';
         before = false;
+        if (this.checkIdentifierOrKeyword('RENAME')) {
+          this.advance();
+          this.expectKeyword('TO');
+          renameTo = this.expectIdentifier();
+        }
+      } else if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
+        this.advance(); this.advance();
+        toKind = 'RESTORE_POINT';
+        restorePoint = this.expectIdentifier().toUpperCase();
       } else if (before && this.matchKeyword('RESETLOGS')) {
         toKind = 'RESETLOGS';
       } else if (this.matchKeyword('SCN')) {
@@ -1842,7 +1853,7 @@ export abstract class BaseParser {
     const toText = toKind === 'RAW'
       ? `TO ${parts.join(' ')}`.trim()
       : `TO ${toKind.replace('_', ' ')}${toExpr ? ' …' : ''}`;
-    return { type: 'FlashbackStatement', position: pos, target, schema, name, to: toText, toKind, toExpr, before, standby };
+    return { type: 'FlashbackStatement', position: pos, target, schema, name, to: toText, toKind, toExpr, before, standby, restorePoint, renameTo };
   }
 
   protected parsePurge(): import('./ASTNode').PurgeStatement {

@@ -1807,6 +1807,27 @@ export class OracleInstance {
     return 'Database altered.';
   }
 
+  private _restorePoints: { name: string; scn: number; time: Date; guarantee: boolean }[] = [];
+
+  getRestorePoints(): readonly { name: string; scn: number; time: Date; guarantee: boolean }[] {
+    return this._restorePoints;
+  }
+
+  createRestorePoint(name: string, guarantee: boolean): string {
+    const upper = name.toUpperCase();
+    if (this._restorePoints.some(p => p.name === upper)) return oracleError(ORACLE_ERRORS.ORA_38778, upper);
+    this._restorePoints.push({ name: upper, scn: this.getCurrentScn(), time: hostNowDate(), guarantee });
+    this.logAlert(`Created ${guarantee ? 'guaranteed ' : ''}restore point ${upper}`);
+    return 'Restore point created.';
+  }
+
+  dropRestorePoint(name: string): string {
+    const upper = name.toUpperCase();
+    if (!this._restorePoints.some(p => p.name === upper)) return oracleError(ORACLE_ERRORS.ORA_38780, upper);
+    this._restorePoints = this._restorePoints.filter(p => p.name !== upper);
+    return 'Restore point dropped.';
+  }
+
   flashbackDatabase(target: FlashbackTarget): string {
     if (this._state !== 'MOUNT') return `${ORACLE_ERRORS.ORA_38757}`;
     if (!this._archiveLogMode) return `${ORACLE_ERRORS.ORA_38707}`;

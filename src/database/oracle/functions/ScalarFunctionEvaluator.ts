@@ -40,6 +40,7 @@ export interface ScalarFunctionHost {
   callStoredFunction?(qualifiedName: string, args: CellValue[]): { handled: boolean; value: CellValue };
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
+  currentScn(): number;
 }
 
 function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
@@ -64,7 +65,7 @@ function padOracle(str: string, targetLength: number, padText: string, left: boo
 /** Built-in packages whose members this evaluator implements inline. */
 const BUILTIN_PACKAGES = new Set([
   'DBMS_RANDOM', 'DBMS_LOCK', 'DBMS_UTILITY', 'DBMS_METADATA',
-  'DBMS_STATS', 'DBMS_LOB',
+  'DBMS_STATS', 'DBMS_LOB', 'DBMS_FLASHBACK',
 ]);
 
 export class ScalarFunctionEvaluator {
@@ -397,6 +398,11 @@ export class ScalarFunctionEvaluator {
       // DBMS_LOCK.SLEEP (as function call — returns immediately in simulator)
       case 'SLEEP': {
         if (expr.schema?.toUpperCase() === 'DBMS_LOCK') return null;
+        return null;
+      }
+
+      case 'GET_SYSTEM_CHANGE_NUMBER': {
+        if (expr.schema?.toUpperCase() === 'DBMS_FLASHBACK') return this.host.currentScn();
         return null;
       }
 

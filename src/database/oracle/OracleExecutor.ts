@@ -90,7 +90,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateDbLinkStatement', 'DropDbLinkStatement',
   'CreateDirectoryStatement', 'DropDirectoryStatement',
   'CreateTypeStatement', 'AlterCompileStatement',
-  'CreateFlashbackArchiveStatement', 'DropFlashbackArchiveStatement',
+  'CreateFlashbackArchiveStatement', 'DropFlashbackArchiveStatement', 'CreateRestorePointStatement', 'DropRestorePointStatement',
   'CreateAuditPolicyStatement', 'AlterAuditPolicyStatement', 'AuditContextStatement', 'DropAuditPolicyStatement', 'AuditPolicyStatement',
   'AuditStatement', 'NoauditStatement', 'RenameStatement',
   'CommentStatement', 'AnalyzeStatement',
@@ -244,6 +244,7 @@ export class OracleExecutor extends BaseExecutor {
     callStoredFunction: (n, a) =>
       this.commandHost ? this.commandHost.execScalarFunctionCall(this, n, a) : { handled: false, value: null },
     readBfile: (dir, file) => this.readBfileContent(dir, file),
+    currentScn: () => this.instance.getCurrentScn(),
   });
   private _currentRowNum: number = 0;
 
@@ -1247,6 +1248,20 @@ export class OracleExecutor extends BaseExecutor {
         // real state (the recyclebin). DATABASE / TO TIMESTAMP / SCN
         // are accepted but logical no-ops — the simulator has no
         // undo/redo time machine.
+        if (s.target === 'TABLE' && s.toKind === 'RESTORE_POINT') {
+          const point = this.instance.getRestorePoints().find(p => p.name === s.restorePoint);
+          if (!point) throw new OracleError(38780, `Restore point '${s.restorePoint}' does not exist.`);
+          const owner = this.resolveSchema(s.schema);
+          const name = s.name!.toUpperCase();
+          this.requireTableMeta(owner, name);
+          const past = this.flashbackRowsAt(owner, name, { kind: 'SCN', expr: { type: 'Literal', dataType: 'number', value: point.scn } as unknown as Expression });
+          if (past) {
+            this.captureFlashbackImage(owner, name);
+            this.storage.deleteRows(owner, name, () => true);
+            for (const row of past) this.storage.insertRow(owner, name, row);
+          }
+          return emptyResult('Flashback complete.');
+        }
         if (s.target === 'TABLE' && (s.toKind === 'SCN' || s.toKind === 'TIMESTAMP') && s.toExpr) {
           const owner = this.resolveSchema(s.schema);
           const name = s.name!.toUpperCase();
@@ -1270,10 +1285,14 @@ export class OracleExecutor extends BaseExecutor {
           }
           const payload = entry.payload as { meta: import('../engine/storage/BaseStorage').TableMeta; rows: StorageRow[] };
           this.storage.ensureSchema(owner);
+          const restoredName = s.renameTo?.toUpperCase() ?? name;
+          if (this.storage.tableExists(owner, restoredName)) {
+            throw new OracleError(38312, `original name is used by an existing object`);
+          }
           this.storage.createTable({
-            ...payload.meta, schema: owner, name, rowCount: payload.rows.length,
+            ...payload.meta, schema: owner, name: restoredName, rowCount: payload.rows.length,
           });
-          this.storage.insertRows(owner, name, payload.rows);
+          this.storage.insertRows(owner, restoredName, payload.rows);
           catalog.recyclebinRemove(entry.objectName);
         }
         this.instance.logAlertEvent(`FLASHBACK ${s.target}${s.name ? ' ' + (s.schema ? s.schema + '.' : '') + s.name : ''} ${s.to}`);
@@ -1335,6 +1354,8 @@ export class OracleExecutor extends BaseExecutor {
       }
       case 'CreateFlashbackArchiveStatement': return this.requireCommandHost().execCreateFlashbackArchive(statement, this.context);
       case 'DropFlashbackArchiveStatement': return this.requireCommandHost().execDropFlashbackArchive(statement, this.context);
+      case 'CreateRestorePointStatement':
+      case 'DropRestorePointStatement': return this.instanceAdmin.executeRestorePoint(statement);
       case 'PluggableDatabaseStatement': return this.requireCommandHost().execPluggableDatabase(statement, this.context);
       case 'CreateTypeStatement': {
         const type = statement as import('../engine/parser/ASTNode').CreateTypeStatement;
@@ -4946,6 +4967,7 @@ export class OracleExecutor extends BaseExecutor {
           if (fn === 'GET_TIME') return hostNowMs() % 2147483647;
           if (fn === 'FORMAT_ERROR_BACKTRACE' || fn === 'FORMAT_ERROR_STACK') return '';
         }
+        if (pkgName === 'DBMS_FLASHBACK' && idName === 'GET_SYSTEM_CHANGE_NUMBER') return this.instance.getCurrentScn();
         // DBMS_LOB (no-parens access)
         if (pkgName === 'DBMS_LOB') {
           const fn = expr.name.toUpperCase();
