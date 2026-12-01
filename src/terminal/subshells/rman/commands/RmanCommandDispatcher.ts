@@ -181,6 +181,7 @@ export class RmanCommandDispatcher {
       { pattern: /^REPORT OBSOLETE(?:\s+(.+))?$/i,                                    command: new ReportCommand('OBSOLETE') },
       { pattern: /^REPORT UNRECOVERABLE$/i,      command: new ReportCommand('UNRECOVERABLE') },
       { pattern: /^CROSSCHECK BACKUP$/i,         command: new CrosscheckCommand() },
+      { pattern: /^CROSSCHECK BACKUP OF (DATAFILE|TABLESPACE) (.+)$/i, command: new CrosscheckCommand() },
       { pattern: /^DELETE (?:NOPROMPT )?EXPIRED BACKUP$/i,           command: new DeleteCommand('EXPIRED') },
       { pattern: /^DELETE (?:NOPROMPT )?OBSOLETE(?:\s+(.+))?$/i,     command: new DeleteCommand('OBSOLETE') },
       { pattern: /^DELETE (?:NOPROMPT )?BACKUP TAG '([^']+)'$/i,     command: new DeleteCommand('BY_TAG') },

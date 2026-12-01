@@ -4389,15 +4389,13 @@ et `exit` ramene au `RMAN>` de la meme session (sonde `probe-rman-host-sans-comm
 source ; `CONFIGURE|SHOW SNAPSHOT CONTROLFILE NAME` (defaut `$ORACLE_HOME/dbs/snapcf_<SID>.f`, `# default`, `CLEAR`) : la
 sauvegarde du fichier de controle cree le snapshot a ce chemin (sonde `probe-rman-snapshot-controlfile` ; la creation par
 `RESYNC CATALOG` n'est pas faite, le catalogue de recuperation etant un autre sous-systeme) ; `LIST BACKUP BY FILE` regroupe par fichier : « List of Datafile Backups » puis « List of Control File Backups »
-(sonde `probe-rman-list-backup-by-file`). A VERIFIER : les titres, l'ordre et les noms de colonnes viennent de la memoire ;
-« List of Archived Log Backups » (Thrd, Seq, Low SCN...) et SPFILE manquent, le catalogue ne gardant ni thread ni sequence
-par jeu. `LIST FAILURE` liste les fichiers de donnees dont le fichier a disparu de la machine (SYSTEM : CRITICAL ; les autres :
+(sonde `probe-rman-list-backup-by-file`). MESURE sur RMAN 23.26 (conteneur `ora`, sonde `probe-rman-switch-delete-crosscheck-measured-on-rman-23`) : les titres, l'ordre, les noms de colonnes et les traits (`TY` un seul tiret, `Tag` trois) sont ceux de la vraie sortie, avec les sections Datafile, Control File puis SPFILE (`Modification Time BS Key  S #Pieces #Copies Compressed Tag`) ; RESTE : la section SPFILE (le catalogue n'a pas de type de jeu SPFILE : `BACKUP SPFILE` s'enregistre en FULL sans fichier) et « List of Archived Log Backups » (le catalogue ne garde ni thread ni sequence par jeu ; non mesuree, la base du conteneur est en NOARCHIVELOG). `LIST FAILURE` liste les fichiers de donnees dont le fichier a disparu de la machine (SYSTEM : CRITICAL ; les autres :
 une defaillance HIGH) ou « no failures found that match specification » (sonde `probe-rman-list-failure`). A VERIFIER :
 les libelles, les priorites, l'en-tete du tableau et `DD-MON-YY` viennent de la memoire ; le numero (100 + le plus petit
 numero de fichier) et la date (celle de l'appel) sont des choix du simulateur ; `ADVISE FAILURE`, `REPAIR FAILURE` et
-`LIST FAILURE <n> DETAIL` ne sont pas faits. `SWITCH DATABASE|TABLESPACE t|DATAFILE n TO COPY` renomme le fichier dans la base (`ALTER DATABASE RENAME FILE`), retire
+`LIST FAILURE <n> DETAIL` ne sont pas faits. MESURE sur RMAN 23.26 : `LIST FAILURE` y est une erreur de syntaxe (RMAN-01009 `found "failure"`, le Data Recovery Advisor n'existe plus en 23ai) ; le simulateur annonce 19c et le garde, donc ces libelles restent non sources. `SWITCH DATABASE|TABLESPACE t|DATAFILE n TO COPY` renomme le fichier dans la base (`ALTER DATABASE RENAME FILE`), retire
 la copie du catalogue et ecrit `datafile N switched to datafile copy "p"` (sonde `probe-rman-switch-to-copy`). A VERIFIER :
-ce texte et `RMAN-06571: datafile N does not have recoverable copy` viennent de la memoire, pas de la documentation (le refus sur base ouverte, lui, est mesure : RMAN-06572) ; `SWITCH DATAFILE ALL` (avec
+ce texte et `RMAN-06571: datafile N does not have recoverable copy` viennent de la memoire, pas de la documentation (le refus sur base ouverte est mesure sur 23.26 : RMAN-06572 pour le premier fichier concerne, un fichier ou un tablespace inconnu s'arrete en RMAN-20201/06010 ou 20202/06019 ; `SWITCH ... TO COPY` sur un fichier hors ligne avec copie n'a pas ete mesure) ; `SWITCH DATAFILE ALL` (avec
 `SET NEWNAME`) ne sont pas faits. `SET DBID n` borne la recherche d'autosauvegarde de `RESTORE CONTROLFILE|SPFILE FROM
 AUTOBACKUP` a ce DBID (sonde `probe-rman-set-dbid` ; le controle de RMAN quand une cible est deja connectee n'est pas source).
 Refuses en RMAN-01009 faute de source : `docs.oracle.com` n'est pas dans les domaines autorises de la session (WebFetch :

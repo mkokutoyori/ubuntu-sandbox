@@ -146,7 +146,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       { header: '#Pieces',         width: 7,  value: set => String(set.pieces.length) },
       { header: '#Copies',         width: 7,  value: () => '1' },
       { header: 'Compressed',      width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
-      { header: 'Tag',                        value: set => set.tag.label },
+      { header: 'Tag', ruleWidth: 3,           value: set => set.tag.label },
     ];
     return ['', 'List of Backups', '===============',
       ...renderTable(sets, columns, RMAN_TABLE), ''];
@@ -167,7 +167,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const columns: ReadonlyArray<TableColumn<typeof datafileRows[number]>> = [
         { header: 'File',  width: 4,  value: row => String(row.entry.fileNo) },
         { header: 'Key',   width: 7,  value: row => String(row.set.bsKey) },
-        { header: 'TY',    width: 2,  value: () => 'B' },
+        { header: 'TY',    width: 2,  ruleWidth: 1, value: () => 'B' },
         { header: 'LV',    width: 2,  value: row => lvCode(row.set) },
         { header: 'S',     width: 1,  value: () => 'A' },
         { header: 'Ckp SCN',  width: 10, value: row => String(row.entry.ckpScn.value) },
@@ -175,7 +175,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: '#Pieces',  width: 7,  value: row => String(row.set.pieces.length) },
         { header: '#Copies',  width: 7,  value: () => '1' },
         { header: 'Compressed', width: 10, value: row => row.set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
-        { header: 'Tag',                  value: row => row.set.tag.label },
+        { header: 'Tag', ruleWidth: 3,            value: row => row.set.tag.label },
       ];
       lines.push('List of Datafile Backups', '========================', '', ...renderTable(datafileRows, columns, RMAN_TABLE), '');
     }
@@ -188,7 +188,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: '#Pieces',    width: 7,  value: set => String(set.pieces.length) },
         { header: '#Copies',    width: 7,  value: () => '1' },
         { header: 'Compressed', width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
-        { header: 'Tag',                    value: set => set.tag.label },
+        { header: 'Tag', ruleWidth: 3,              value: set => set.tag.label },
       ];
       lines.push('List of Control File Backups', '============================', '', ...renderTable(controlfileSets, columns, RMAN_TABLE), '');
     }

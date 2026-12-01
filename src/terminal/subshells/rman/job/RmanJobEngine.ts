@@ -1302,7 +1302,20 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     const snap = this._catalog.listAll();
     if (snap.ok === false) return snap;
+    const fileNos = job?.params?.fileNos;
+    const tablespaces = job?.params?.tablespaces;
+    const known = this._ctx.getDatafiles();
+    const unknown = unknownTargetFailure(known, { fileNo: fileNos, tablespace: tablespaces }, [], this._usesCatalog());
+    if (unknown !== null) return err(unknown);
+    const wanted = fileNos !== undefined || tablespaces !== undefined
+      ? new Set(known.filter(file => (fileNos ?? '').split(',').some(part => Number(part.trim()) === file.fileNo)
+        || (tablespaces ?? '').toUpperCase().split(',').some(part => part.trim() === file.tablespace.toUpperCase())).map(file => file.fileNo))
+      : undefined;
+    const keptSets = wanted === undefined
+      ? undefined
+      : new Set(snap.value.sets.filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.datafiles.some(entry => wanted.has(entry.fileNo))).map(set => set.bsKey));
     for (const p of snap.value.pieces) {
+      if (keptSets !== undefined && !keptSets.has(p.bsKey)) continue;
       const intacte = validateBackupPiece(this._ctx.vfs, p.path).fault === null;
       if (intacte) available++;
       else { this._catalog.expirePiece(p.key); expired++; }
@@ -1324,6 +1337,13 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _doDeleteObsolete(job: RmanJob): Result<void, RmanError> {
     const keys = (job.params?.setKeys ?? '').split(',').filter(Boolean).map(Number);
+    if (job.params?.requireKeys === 'true') {
+      const snapshot = this._catalog.listAll();
+      if (snapshot.ok === false) return snapshot;
+      if (keys.some(key => !snapshot.value.sets.some(set => set.bsKey === key))) {
+        return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
+      }
+    }
     return this._deleteBackupSets(job, keys, job.params?.emptyMessage);
   }
 

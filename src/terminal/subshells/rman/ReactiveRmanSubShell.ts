@@ -34,7 +34,8 @@ import { RmanSpool } from './RmanSpool';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from './core/RmanMessages';
 
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT)\b/i;
+const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -158,7 +159,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     const result = this._session.processLine(line);
 
     if (result.ok === false) {
-      const failed = this._formatRmanError(result.error);
+      const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558';
+      const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
+      if (failureNotice) this._repositoryNoticePrinted = true;
+      const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...this._formatRmanError(result.error)];
       this._spool.record(failed);
       return {
         output: failed,
@@ -202,8 +206,10 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._hostShellRequested = true;
         break;
       case 'JOB_STARTED':
-        this._push('');
-        this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
+        if (!SILENT_OPERATIONS.has(e.operation)) {
+          this._push('');
+          this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
+        }
         if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
           this._repositoryNoticePrinted = true;
           this._push(REPOSITORY_NOTICE);
@@ -313,7 +319,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (e.expired > 0) this._push(`${e.expired} piece(s) marked EXPIRED`);
         break;
       case 'JOB_COMPLETED':
-        this._push(`Finished ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
+        if (!SILENT_OPERATIONS.has(e.operation)) this._push(`Finished ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push('');
         break;
       case 'JOB_FAILED':

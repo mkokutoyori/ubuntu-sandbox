@@ -251,8 +251,8 @@ export const JobBuilder = {
     ], params);
   },
 
-  crosscheck(scope: 'BACKUP' | 'ARCHIVELOG' = 'BACKUP'): RmanJob {
-    return _make('CROSSCHECK', [], { scope });
+  crosscheck(scope: 'BACKUP' | 'ARCHIVELOG' = 'BACKUP', of: { fileNos?: string; tablespaces?: string } = {}): RmanJob {
+    return _make('CROSSCHECK', [], { scope, ...(of.fileNos ? { fileNos: of.fileNos } : {}), ...(of.tablespaces ? { tablespaces: of.tablespaces } : {}) });
   },
 
   blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; block?: number }): RmanJob {
@@ -288,13 +288,14 @@ export const JobBuilder = {
    * deleteObsolete with an explicit set of bsKeys to delete. Callers
    * (DeleteCommand) compute the list via the active IRetentionPolicy.
    */
-  deleteObsolete(setKeys: number[] = [], emptyMessage?: string): RmanJob {
+  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; requireKeys?: boolean } = {}): RmanJob {
     const params: Record<string, string> = { setKeys: setKeys.join(',') };
     if (emptyMessage) params.emptyMessage = emptyMessage;
-    return _make('DELETE_OBSOLETE', [
+    if (mode.requireKeys) params.requireKeys = 'true';
+    return _make('DELETE_OBSOLETE', mode.retention ? [
       { name: 'retention_policy', pct: 30, message: 'RMAN retention policy will be applied to the command' },
       { name: 'using_channel',    pct: 60, message: 'using channel ORA_DISK_1' },
-    ], params);
+    ] : [], params);
   },
 };
 

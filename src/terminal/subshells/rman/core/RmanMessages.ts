@@ -88,6 +88,8 @@ export const RMAN_ERRORS = {
   RMAN_06010: 'RMAN-06010: error while looking up datafile: %s',
   RMAN_20201: 'RMAN-20201: datafile not found in the recovery catalog',
   RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
+  RMAN_20215: 'RMAN-20215: backup set not found',
+  RMAN_06159: 'RMAN-06159: error while looking up backup set',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
   RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',
   RMAN_06053: 'RMAN-06053: unable to perform media recovery because of missing log',
