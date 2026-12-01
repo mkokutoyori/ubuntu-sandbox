@@ -277,6 +277,8 @@ export interface RecyclebinEntry {
   space: number;
   /** Drop timestamp. */
   droptime: Date;
+  parent?: string;
+  segmentBlocks?: number;
   /**
    * Snapshot needed to restore the object via FLASHBACK …
    * TO BEFORE DROP. Opaque to consumers other than the executor.
@@ -1191,6 +1193,7 @@ export class OracleCatalog extends BaseCatalog {
     const idx = this.recyclebin.findIndex(e => e.objectName === objectName);
     if (idx < 0) return false;
     this.recyclebin.splice(idx, 1);
+    this.recyclebin = this.recyclebin.filter(e => e.parent !== objectName);
     return true;
   }
 

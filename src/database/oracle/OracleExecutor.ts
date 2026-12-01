@@ -61,6 +61,7 @@ import { InstanceAdminExecutor } from './executor/InstanceAdminExecutor';
 import { ROW_FOOTPRINT_BYTES } from './views/_fileSize';
 import { CallResourceBudget, SessionResourceMeter, type ResourceLimits } from './executor/CallResourceBudget';
 import { blocksOfRows } from './storage/BlockModel';
+import { describeSegments } from './storage/SegmentCatalog';
 
 /**
  * Statement types Oracle classifies as DDL (SQL Language Reference,
@@ -1284,7 +1285,7 @@ export class OracleExecutor extends BaseExecutor {
           if (!entry || !entry.payload) {
             throw new OracleError(38305, `object not in RECYCLE BIN`);
           }
-          const payload = entry.payload as { meta: import('../engine/storage/BaseStorage').TableMeta; rows: StorageRow[] };
+          const payload = entry.payload as { meta: import('../engine/storage/BaseStorage').TableMeta; rows: StorageRow[]; indexes?: import('../engine/storage/BaseStorage').IndexMeta[] };
           this.storage.ensureSchema(owner);
           const restoredName = s.renameTo?.toUpperCase() ?? name;
           if (this.storage.tableExists(owner, restoredName)) {
@@ -1294,6 +1295,11 @@ export class OracleExecutor extends BaseExecutor {
             ...payload.meta, schema: owner, name: restoredName, rowCount: payload.rows.length,
           });
           this.storage.insertRows(owner, restoredName, payload.rows);
+          for (const index of payload.indexes ?? []) {
+            if (!this.storage.getIndexes(owner).some(existing => existing.name === index.name)) {
+              this.storage.createIndex(owner, { ...index, tableName: restoredName });
+            }
+          }
           catalog.recyclebinRemove(entry.objectName);
         }
         this.instance.logAlertEvent(`FLASHBACK ${s.target}${s.name ? ' ' + (s.schema ? s.schema + '.' : '') + s.name : ''} ${s.to}`);
@@ -4069,6 +4075,7 @@ export class OracleExecutor extends BaseExecutor {
       tablespace: stmt.tablespace?.toUpperCase() || 'USERS',
       temporary: stmt.temporary,
       rowCount: 0,
+      segmentCreated: this.instance.getAllParameters().get('deferred_segment_creation')?.toUpperCase() === 'FALSE',
       partitioning: stmt.partitioning ? {
         type: stmt.partitioning.strategy === 'REFERENCE' ? 'REFERENCE'
             : stmt.partitioning.strategy === 'SYSTEM' ? 'SYSTEM'
@@ -4143,14 +4150,29 @@ export class OracleExecutor extends BaseExecutor {
       const meta = this.storage.getTableMeta(schema, tableName)!;
       const rows = this.storage.getRows(schema, tableName);
       const catalog = this.catalog as OracleCatalog;
-      catalog.recyclebinAdd({
+      const blocksOf = new Map(describeSegments(this.storage).filter(s => s.owner === schema).map(s => [`${s.type}.${s.name}`, s.usedBlocks]));
+      const indexes = this.storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === tableName).map(i => ({ ...i }));
+      const tableEntry = catalog.recyclebinAdd({
         owner: schema,
         originalName: tableName,
         type: 'TABLE',
         tsName: meta.tablespace ?? 'USERS',
         space: Math.ceil((rows.length * 200) / 512),
-        payload: { meta, rows },
+        segmentBlocks: blocksOf.get(`TABLE.${tableName}`),
+        payload: { meta, rows, indexes },
       });
+      for (const index of indexes) {
+        catalog.recyclebinAdd({
+          owner: schema,
+          originalName: index.name,
+          type: 'INDEX',
+          tsName: index.tablespace ?? meta.tablespace ?? 'USERS',
+          space: 0,
+          parent: tableEntry.objectName,
+          segmentBlocks: blocksOf.get(`INDEX.${index.name}`),
+          payload: null,
+        });
+      }
     }
     this.storage.dropTable(schema, tableName);
     // Drop any external-table metadata so DBA_EXTERNAL_TABLES/LOCATIONS

@@ -34,6 +34,7 @@ registerView({
         { name: 'GLOBAL_STATS', dataType: oracleVarchar2(3) },
         { name: 'USER_STATS', dataType: oracleVarchar2(3) },
         { name: 'MONITORING', dataType: oracleVarchar2(3) },
+        { name: 'SEGMENT_CREATED', dataType: oracleVarchar2(3) },
       ],
       storage.getAllTables().map(t => {
         const s = instance.statistics?.getTableStats(t.schema, t.name);
@@ -50,7 +51,7 @@ registerView({
           comp.enabled ? 'ENABLED' : 'DISABLED',
           comp.for ?? null,
           'VALID',
-          s?.sampleSize ?? null, s ? 'YES' : 'NO', 'NO', 'YES',
+          s?.sampleSize ?? null, s ? 'YES' : 'NO', 'NO', 'YES', t.segmentCreated === true || t.rowCount > 0 ? 'YES' : 'NO',
         ];
       })
     );

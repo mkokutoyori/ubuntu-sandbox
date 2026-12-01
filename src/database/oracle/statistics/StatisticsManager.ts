@@ -14,7 +14,7 @@
 
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
-import { blocksOfRows } from '../storage/BlockModel';
+import { indexLeafBlocks, rowsPerBlock, storedValueLength, tableHighWaterBlocks } from '../storage/BlockModel';
 
 export type HistogramKind = 'NONE' | 'FREQUENCY' | 'HEIGHT BALANCED' | 'HYBRID' | 'TOP-FREQUENCY';
 
@@ -110,7 +110,6 @@ export class StatisticsManager {
     if (!meta) return false;
     const rows = this.storage.getRows(owner, tableName);
     const now = hostNowDate();
-    const blocks = blocksOfRows(rows.length);
     this.modifications.delete(`${owner}.${tableName}`);
     let avgRowLen = 0;
 
@@ -124,13 +123,8 @@ export class StatisticsManager {
       const sorted = [...non].map(v => String(v ?? '')).sort();
       const low = sorted[0] ?? '';
       const high = sorted[sorted.length - 1] ?? '';
-      const storedLength = (v: unknown): number => {
-        if (v instanceof Date || c.dataType.baseType === 'DATE') return 8;
-        if (typeof v === 'number') return Math.ceil(String(Math.abs(v)).replace(/[.\-e+]/g, '').replace(/0+$/, '').length / 2) + 2;
-        return String(v).length + 1;
-      };
       const avgColLen = non.length === 0 ? 0
-        : Math.max(1, Math.round(non.reduce<number>((s, v) => s + storedLength(v), 0) / non.length));
+        : Math.max(1, Math.round(non.reduce<number>((s, v) => s + storedValueLength(v, c.dataType.baseType === 'DATE'), 0) / non.length));
       avgRowLen += avgColLen;
       this.columnStats.set(
         `${owner}.${tableName}.${c.name}`,
@@ -150,6 +144,7 @@ export class StatisticsManager {
         this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 1, high, high));
       }
     }
+    const blocks = tableHighWaterBlocks(Math.max(meta.peakRowCount ?? 0, rows.length), avgRowLen);
     this.tableStats.set(`${owner}.${tableName}`, new TableStatistics(
       owner, tableName, rows.length, blocks, 0, 0, 0,
       avgRowLen, Math.max(1, Math.floor(rows.length * sampleRatio)), now, false,
@@ -164,19 +159,20 @@ export class StatisticsManager {
       const distinctKeys = idx.unique
         ? rows.length
         : Math.max(1, new Set(keyTuples).size);
-      const leafBlocks = Math.max(1, Math.ceil(rows.length / 100));
+      const keyLength = rows.length === 0 ? 0 : Math.round(rows.slice(0, 500).reduce((sum, r) => sum + colIndices.reduce((inner, ci) => inner + (ci >= 0 ? storedValueLength(r[ci], meta.columns[ci].dataType.baseType === 'DATE') : 0), 0), 0) / Math.min(rows.length, 500));
+      const leafBlocks = indexLeafBlocks(rows.length, keyLength);
       // BLEVEL ~= ceil(log_branching(leafBlocks)) with branching ≈ 320,
       // matching Oracle's B-tree default. Bounded at 0 for leaf-only trees.
       const bLevel = leafBlocks <= 1 ? 0 : Math.ceil(Math.log(leafBlocks) / Math.log(320));
       const avgLeafBlocksPerKey = Math.max(1, Math.round(leafBlocks / distinctKeys));
-      const rowsPerBlock = Math.max(1, Math.floor(7372 / (avgRowLen + 11)));
-      const dataBlocks = Math.max(1, Math.ceil(rows.length / rowsPerBlock));
+      const perBlock = rowsPerBlock(avgRowLen);
+      const dataBlocks = Math.max(1, Math.ceil(rows.length / perBlock));
       const avgDataBlocksPerKey = Math.max(1, Math.round(dataBlocks / distinctKeys));
       // CLUSTERING_FACTOR: count adjacent rows (in index order) that
       // would land in a different data block. Best-case = blocks, worst
       // case = numRows.
       const indexed = keyTuples
-        .map((k, i) => ({ k, block: Math.floor(i / rowsPerBlock) }))
+        .map((k, i) => ({ k, block: Math.floor(i / perBlock) }))
         .sort((a, b) => {
           const na = Number(a.k), nb = Number(b.k);
           return Number.isNaN(na) || Number.isNaN(nb) ? a.k.localeCompare(b.k) : na - nb;

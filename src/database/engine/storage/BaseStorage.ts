@@ -114,6 +114,10 @@ export interface TableMeta {
   tablespace?: string;
   temporary?: boolean;
   rowCount: number;
+  peakRowCount?: number;
+  segmentCreated?: boolean;
+  rowLengthSamples?: number;
+  rowLengthTotal?: number;
   /** Partitioning configuration, populated by CREATE TABLE … PARTITION BY. */
   partitioning?: PartitioningMeta;
   /** Compression state mutated by ALTER TABLE … MOVE COMPRESS / NOCOMPRESS. */
@@ -300,17 +304,24 @@ export abstract class BaseStorage {
     return prev;
   }
 
+  private static syncRowCount(meta: TableMeta, rowCount: number): void {
+    meta.rowCount = rowCount;
+    meta.peakRowCount = Math.max(meta.peakRowCount ?? 0, rowCount);
+  }
+
   insertRow(schema: string, tableName: string, row: StorageRow): void {
     const table = this.getTableData(schema, tableName);
     table.rows.push(row);
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
+    table.meta.segmentCreated = true;
     this.undoSink?.recordInsert(schema, tableName, row);
   }
 
   insertRows(schema: string, tableName: string, rows: StorageRow[]): number {
     const table = this.getTableData(schema, tableName);
     for (const row of rows) table.rows.push(row);
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
+    if (rows.length > 0) table.meta.segmentCreated = true;
     if (this.undoSink) {
       for (const row of rows) this.undoSink.recordInsert(schema, tableName, row);
     }
@@ -349,7 +360,7 @@ export abstract class BaseStorage {
     if (table.rows !== scan.source) throw scanConflict();
     for (let i = scan.limit; i < table.rows.length; i++) scan.kept.push(table.rows[i]);
     table.rows = scan.kept;
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
     const removed = scan.removed.length;
     if (removed > 0) table.epoch = BaseStorage.epochSource++;
     if (this.undoSink) {
@@ -395,7 +406,7 @@ export abstract class BaseStorage {
   rewriteRows(schema: string, tableName: string, apply: (rows: StorageRow[]) => void): void {
     const table = this.getTableData(schema, tableName);
     apply(table.rows);
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
     table.epoch = BaseStorage.epochSource++;
   }
 
@@ -406,6 +417,7 @@ export abstract class BaseStorage {
     }
     table.rows = [];
     table.meta.rowCount = 0;
+    table.meta.peakRowCount = 0;
     table.epoch = BaseStorage.epochSource++;
   }
 
