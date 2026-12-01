@@ -1,47 +1,59 @@
-/**
- * V$BACKUP_SET — RMAN backup sets recorded against the instance.
- *
- * Snapshots `runtime.backups`, which is populated by `oracle.backup.recorded`.
- * One row per distinct set_id; multiple pieces per set are projected via
- * V$BACKUP_PIECE.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
+import type { RuntimeBackupRecord } from './OracleRuntimeState';
+
+export function backupSetTypeCode(type: string): 'D' | 'I' | 'L' {
+  return type === 'ARCHIVELOG' ? 'L' : type === 'INCREMENTAL' ? 'I' : 'D';
+}
+
+export function backupSets(backups: readonly RuntimeBackupRecord[]): RuntimeBackupRecord[] {
+  const bySet = new Map<number, RuntimeBackupRecord>();
+  for (const backup of backups) if (!bySet.has(backup.setId)) bySet.set(backup.setId, backup);
+  return [...bySet.values()];
+}
 
 registerView({
   name: 'V$BACKUP_SET',
   comment: 'RMAN backup sets',
   query({ runtime }) {
-    const bySet = new Map<number, typeof runtime.backups[number]>();
-    for (const b of runtime.backups) {
-      if (!bySet.has(b.setId)) bySet.set(b.setId, b);
-    }
     return queryResult(
       [
+        col.num('RECID'),
+        col.num('STAMP'),
         col.num('SET_STAMP'),
         col.num('SET_COUNT'),
-        col.num('BACKUP_TYPE'),
-        col.str('CONTROLFILE_INCLUDED', 8),
+        col.str('BACKUP_TYPE', 1),
+        col.str('CONTROLFILE_INCLUDED', 3),
         col.num('INCREMENTAL_LEVEL'),
         col.num('PIECES'),
         col.date('START_TIME'),
         col.date('COMPLETION_TIME'),
+        col.num('ELAPSED_SECONDS'),
         col.num('BLOCK_SIZE'),
-        col.str('STATUS', 1),
+        col.str('INPUT_FILE_SCAN_ONLY', 3),
+        col.str('KEEP', 3),
+        col.date('KEEP_UNTIL'),
+        col.str('KEEP_OPTIONS', 11),
+        col.str('MULTI_SECTION', 3),
+        col.str('FOR_XTTS', 3),
+        col.str('SAME_ENDIAN', 3),
+        col.str('INC_DMPFILE', 3),
+        col.str('GUID', 32),
+        col.num('CON_ID'),
       ],
-      [...bySet.values()].map(b => [
-        b.setId, 1,
-        b.type === 'INCREMENTAL' ? 2 : b.type === 'ARCHIVELOG' ? 4 : 1,
-        b.type === 'CONTROLFILE' ? 'YES' : 'NO',
-        b.type === 'INCREMENTAL' ? 1 : 0,
+      backupSets(runtime.backups).map(b => [
+        b.setId, Math.floor(b.completedAt / 1000), Math.floor(b.startedAt / 1000), b.setId,
+        backupSetTypeCode(b.type),
+        b.controlfileIncluded ? 'YES' : 'NO',
+        b.type === 'INCREMENTAL' ? b.incrementalLevel : null,
         runtime.backups.filter(x => x.setId === b.setId).length,
         new Date(b.startedAt).toISOString(),
         new Date(b.completedAt).toISOString(),
-        8192,
-        b.status === 'COMPLETED' ? 'A' : 'X',
-      ])
+        Math.max(1, Math.round((b.completedAt - b.startedAt) / 1000)),
+        b.type === 'ARCHIVELOG' ? 512 : b.controlfileIncluded ? 16384 : 8192,
+        'NO', 'NO', null, 'NOKEEP', 'NO', 'NO', 'YES', 'NO', null, 0,
+      ]),
     );
   },
 });

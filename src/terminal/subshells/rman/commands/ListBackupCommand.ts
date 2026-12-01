@@ -84,12 +84,10 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       return ok(this._detail(arc, ctx));
     }
     if (this.variant === 'EXPIRED') {
-      const expired = snap.value.pieces.filter(p => p.status === 'EXPIRED');
-      if (expired.length === 0) return ok(['specification does not match any backup in the repository', '']);
-      const lines = ['', 'List of Expired Backups', '======================='];
-      for (const p of expired) lines.push(`  BP Key: ${p.key.bpKey}  Piece: ${p.path}`);
-      lines.push('');
-      return ok(lines);
+      const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
+      const expiredSets = snap.value.sets.filter(set => expiredKeys.has(set.bsKey));
+      if (expiredSets.length === 0) return ok(['specification does not match any backup in the repository', '']);
+      return ok((args[0] ?? '').toUpperCase() === 'SUMMARY' ? this._summary(expiredSets, ctx) : this._detail(expiredSets, ctx));
     }
     if (this.variant === 'OBSOLETE') {
       const obsolete = policy.findObsolete(snap.value.sets, rmanNowMs(ctx));

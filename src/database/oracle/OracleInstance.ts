@@ -6,6 +6,7 @@
  */
 
 
+import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
 
@@ -1378,8 +1379,9 @@ export class OracleInstance {
       }
       this._redoSequence++;
       const oldGroupNum = this._currentRedoGroup;
-      this._currentRedoGroup = (this._currentRedoGroup % this._redoLogGroups.length) + 1;
-      const nextGroup = this._redoLogGroups[this._currentRedoGroup - 1];
+      const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
+      const nextGroup = this._redoLogGroups[(position + 1) % this._redoLogGroups.length];
+      this._currentRedoGroup = nextGroup.group;
       nextGroup.status = 'CURRENT';
       nextGroup.sequence = this._redoSequence;
       this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
@@ -1408,6 +1410,58 @@ export class OracleInstance {
 
   getRedoLogGroups(): RedoLogGroup[] {
     return [...this._redoLogGroups];
+  }
+
+  addRedoLogGroup(group: number | null, members: readonly string[], sizeBytes: number): string {
+    const number = group ?? Math.max(0, ...this._standbyLogs.map((g) => g.group), ...this._redoLogGroups.map((g) => g.group)) + 1;
+    if (this._standbyLogs.some((g) => g.group === number) || this._redoLogGroups.some((g) => g.group === number)) {
+      return oracleError(ORACLE_ERRORS.ORA_01184, number);
+    }
+    this._redoLogGroups.push({ group: number, status: 'UNUSED', members: [...members], sizeBytes, sequence: 0 });
+    this.getBus().publish({
+      topic: 'oracle.redo.online-log-changed',
+      payload: { ...this.ref(), group: number, members: [...members], sizeBytes, dropped: false },
+    });
+    this.logAlert(`alter database add logfile group ${number}`);
+    return 'Database altered.';
+  }
+
+  private _redoGroupFailure(code: string, group: RedoLogGroup): string {
+    const sid = this.config.sid;
+    return `${oracleError(code, group.group, sid, 1)}\n${oracleError(ORACLE_ERRORS.ORA_00312, group.group, 1, group.members[0])}`;
+  }
+
+  dropRedoLogGroup(group: number): string {
+    const found = this._redoLogGroups.find((g) => g.group === group);
+    if (found === undefined) return oracleError(ORACLE_ERRORS.ORA_00359, group);
+    if (found.status === 'CURRENT') return this._redoGroupFailure(ORACLE_ERRORS.ORA_01623, found);
+    if (found.status === 'ACTIVE') return this._redoGroupFailure(ORACLE_ERRORS.ORA_01624, found);
+    this._redoLogGroups = this._redoLogGroups.filter((g) => g.group !== group);
+    this.getBus().publish({
+      topic: 'oracle.redo.online-log-changed',
+      payload: { ...this.ref(), group, members: found.members, sizeBytes: found.sizeBytes, dropped: true },
+    });
+    this.logAlert(`alter database drop logfile group ${group}`);
+    return 'Database altered.';
+  }
+
+  addRedoMember(group: number, member: string): string {
+    const found = this._redoLogGroups.find((g) => g.group === group);
+    if (found === undefined) return oracleError(ORACLE_ERRORS.ORA_00359, group);
+    found.members.push(member);
+    this.getBus().publish({
+      topic: 'oracle.redo.online-log-changed',
+      payload: { ...this.ref(), group, members: [member], sizeBytes: found.sizeBytes, dropped: false },
+    });
+    return 'Database altered.';
+  }
+
+  dropRedoMember(member: string): string {
+    const found = this._redoLogGroups.find((g) => g.members.includes(member));
+    if (found === undefined) return oracleError(ORACLE_ERRORS.ORA_00360, member);
+    if (found.members.length === 1) return oracleError(ORACLE_ERRORS.ORA_00361, member, found.group);
+    found.members = found.members.filter((m) => m !== member);
+    return 'Database altered.';
   }
 
   private _standbyLogs: StandbyLogGroup[] = [];
@@ -1554,7 +1608,47 @@ export class OracleInstance {
     // Copy initial params as spfile baseline
     for (const [k, v] of p) {
       this._spfileParams.set(k, v);
+      this._defaultParams.set(k, v);
     }
+  }
+
+  private _defaultParams: Map<string, string> = new Map();
+
+  private _defaultPermanentTablespace = 'USERS';
+  private _defaultTempTablespace = 'TEMP';
+
+  getDefaultTablespace(kind: 'PERMANENT' | 'TEMPORARY'): string {
+    return kind === 'PERMANENT' ? this._defaultPermanentTablespace : this._defaultTempTablespace;
+  }
+
+  setDefaultTablespace(kind: 'PERMANENT' | 'TEMPORARY', name: string): void {
+    if (kind === 'PERMANENT') this._defaultPermanentTablespace = name.toUpperCase();
+    else this._defaultTempTablespace = name.toUpperCase();
+  }
+
+  hasParameter(name: string): boolean {
+    const key = name.toLowerCase();
+    return this._parameters.has(key) || KNOWN_PARAMETER_NAMES.has(key) || key.startsWith('_') || /^log_archive_dest_(?:state_)?\d+$/.test(key);
+  }
+
+  resetParameter(name: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH'): void {
+    this.atHostTime(() => {
+      const key = name.toLowerCase();
+      const effectiveScope = scope ?? 'BOTH';
+      const oldValue = this._parameters.get(key);
+      const baseline = this._defaultParams.get(key);
+      if ((effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') && baseline !== undefined) {
+        this._parameters.set(key, baseline);
+      }
+      if (effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') {
+        this._spfileParams.delete(key);
+      }
+      this._modifiedParams.delete(key);
+      this.getBus().publish({
+        topic: 'oracle.instance.parameter-changed',
+        payload: { ...this.ref(), key, oldValue, newValue: this._parameters.get(key) ?? '', scope: effectiveScope },
+      });
+    });
   }
 
   getParameter(name: string): string | undefined {

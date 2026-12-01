@@ -33,7 +33,7 @@ class CreateJob implements IPackageRoutine {
     const endDate = m.instantOf(args[5]);
     const enabled = args[6] === 'TRUE' || args[6] === 'true';
     const comments = args[7] ?? '';
-    m.createJob({ owner, jobName, jobType, jobAction, startDate, repeatInterval, endDate, enabled, comments });
+    m.createJob({ owner, creator: ctx.session.sessionUser, jobName, jobType, jobAction, startDate, repeatInterval, endDate, enabled, comments });
     return `Job ${owner}.${jobName} created`;
   }
 }

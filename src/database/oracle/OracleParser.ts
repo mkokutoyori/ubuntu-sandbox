@@ -471,7 +471,7 @@ export class OracleParser extends BaseParser {
 
   private parseSchemaPrefix(): string | undefined {
     // Look ahead for schema.name pattern
-    if ((this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER))
+    if ((this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER) || this.check(TokenType.KEYWORD))
         && this.peekNext()?.type === TokenType.DOT) {
       const schema = this.expectIdentifier();
       this.advance(); // consume .
@@ -739,11 +739,12 @@ export class OracleParser extends BaseParser {
       const size = readSize();
       let autoextend: boolean | undefined;
       let maxSize: string | undefined;
+      let nextSize: string | undefined;
       if (this.matchKeyword('AUTOEXTEND')) {
         if (this.matchKeyword('ON')) autoextend = true;
         else if (this.matchKeyword('OFF')) autoextend = false;
         for (;;) {
-          if (this.matchKeyword('NEXT')) { readSize(); continue; }
+          if (this.matchKeyword('NEXT')) { nextSize = readSize(); continue; }
           if (this.matchKeyword('MAXSIZE')) {
             maxSize = this.matchKeyword('UNLIMITED') ? 'UNLIMITED' : readSize();
             continue;
@@ -751,7 +752,7 @@ export class OracleParser extends BaseParser {
           break;
         }
       }
-      return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize } as A;
+      return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize, nextSize } as A;
     }
     if (this.matchKeyword('ONLINE')) return { kind: 'ONLINE' };
     if (this.matchKeyword('OFFLINE')) {
@@ -1307,7 +1308,7 @@ export class OracleParser extends BaseParser {
       while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };
     }
-    if (this.matchKeyword('RENAME')) {
+    if (this.matchWord('RENAME')) {
       this.expectKeyword('TO');
       const newName = this.expectIdentifier();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'RENAME', newName };
@@ -1324,10 +1325,14 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterIndexStatement', position: pos, schema, name,
                action: 'NOMONITORING_USAGE' };
     }
+    if (this.matchWord('UNUSABLE')) {
+      this.consumeRestOfStatement();
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'UNUSABLE' };
+    }
     if (this.matchKeyword('LOGGING') || this.matchKeyword('NOLOGGING')
         || this.matchKeyword('PARALLEL') || this.matchKeyword('NOPARALLEL')
         || this.matchKeyword('COALESCE')
-        || this.matchKeyword('UNUSABLE') || this.matchKeyword('USABLE')) {
+        || this.matchWord('USABLE')) {
       // Metadata flips that the simulator does not persist yet — swallow.
       this.consumeRestOfStatement();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };

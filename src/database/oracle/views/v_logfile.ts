@@ -10,10 +10,10 @@ registerView({
   name: 'V$LOGFILE',
   comment: 'Redo log members',
   query({ instance }) {
-    const rows: (string | number)[][] = [];
+    const rows: (string | number | null)[][] = [];
     for (const g of instance.getRedoLogGroups()) {
       for (const m of g.members) {
-        rows.push([g.group, m, 'ONLINE', g.status]);
+        rows.push([g.group, m, 'ONLINE', null]);
       }
     }
     return queryResult(

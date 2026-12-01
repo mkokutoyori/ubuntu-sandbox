@@ -4,7 +4,8 @@
  * Synchronous read from IRmanOracleContext (datafile list) and catalog.
  */
 
-import { formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { rmanNowMs } from '../core/pureUtils';
+import { obsoleteTableLines } from '../core/obsoleteTable';
 
 import { ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
@@ -40,16 +41,8 @@ export class ReportCommand implements IRmanCommand<string[]> {
         'RMAN retention policy will be applied to the command',
         `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`,
         'Report of obsolete backups and copies',
-        'Type                 Key    Completion Time    Filename/Handle',
-        '-------------------- ------ ------------------ --------------------',
+        ...obsoleteTableLines(obsolete, ctx),
       ];
-      for (const s of obsolete) {
-        const ts = formatOracleDate(rmanWall(ctx, s.completionTime));
-        lines.push(`${padToWidth('Backup Set', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)}`);
-        for (const p of s.pieces) {
-          lines.push(`${padToWidth('  Backup Piece', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)} ${p.path}`);
-        }
-      }
       if (obsolete.length === 0) lines.push('no obsolete backups found');
       lines.push('');
       return ok(lines);

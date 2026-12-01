@@ -23,7 +23,7 @@ registerView({
         const deleteRule = c.type === 'FOREIGN_KEY'
           ? (c.onDelete === 'CASCADE' ? 'CASCADE' : c.onDelete === 'SET_NULL' ? 'SET NULL' : 'NO ACTION')
           : null;
-        rows.push([t.schema, c.name, typeCode, t.name, searchCondition, deleteRule, 'ENABLED']);
+        rows.push([t.schema, c.name, typeCode, t.name, searchCondition, deleteRule, c.enabled === false ? 'DISABLED' : 'ENABLED']);
       }
     }
     return queryResult(

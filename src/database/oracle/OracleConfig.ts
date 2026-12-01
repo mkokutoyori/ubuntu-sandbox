@@ -251,6 +251,11 @@ export const ORACLE_ERRORS = {
   ORA_00604: 'ORA-00604: error occurred at recursive SQL level %s',
 
   // ── Flashback, standby redo logs and Data Guard broker ──
+  ORA_00360: 'ORA-00360: not a logfile member: %s',
+  ORA_00359: 'ORA-00359: logfile group %s does not exist',
+  ORA_00361: 'ORA-00361: cannot remove last log member %s for group %s',
+  ORA_01623: 'ORA-01623: log %s is current log for instance %s (thread %s)',
+  ORA_01624: 'ORA-01624: log %s needed for crash recovery of instance %s (thread %s)',
   ORA_01184: 'ORA-01184: logfile group %s already exists',
   ORA_01185: 'ORA-01185: logfile group number %s is invalid',
   ORA_38707: 'ORA-38707: Media recovery is not enabled.',

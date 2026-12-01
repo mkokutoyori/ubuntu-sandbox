@@ -2320,9 +2320,9 @@ export class OracleExecutor extends BaseExecutor {
     // them exactly like a real table.
     const catalogName = ref.schema?.toUpperCase() === 'SYS' ? `SYS.${tableName}` : tableName;
     const session = this.context.session as
-      { getEnabledRoles?: () => ReadonlySet<string> | null } | undefined;
-    const catalogResult = (this.catalog as OracleCatalog).queryCatalogView(
-      catalogName, this.context.currentUser, session?.getEnabledRoles?.() ?? null, this.instance);
+      { getEnabledRoles?: () => ReadonlySet<string> | null; nlsDateFormat?: string } | undefined;
+    const catalogResult = (this.catalog as OracleCatalog).withQuerySession(session?.nlsDateFormat, () => (this.catalog as OracleCatalog).queryCatalogView(
+      catalogName, this.context.currentUser, session?.getEnabledRoles?.() ?? null, this.instance));
     if (catalogResult && catalogResult.isQuery) {
       const prefix = alias || tableName;
       const columns: StorageColMeta[] = catalogResult.columns.map((c, i) => ({
@@ -3429,6 +3429,7 @@ export class OracleExecutor extends BaseExecutor {
         this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE', null, row);
         requireWritable(row);
         this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
+        this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
         this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
         this.insertRowChecked(schema, tableName, tableMeta, row);
         this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
@@ -3470,6 +3471,7 @@ export class OracleExecutor extends BaseExecutor {
             this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE', null, row);
             requireWritable(row);
             this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
+        this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
             this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
             this.insertRowChecked(schema, tableName, tableMeta, row);
             this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
@@ -3620,6 +3622,7 @@ export class OracleExecutor extends BaseExecutor {
       // from the existing-row set (otherwise an UPDATE that leaves
       // the PK column unchanged would self-conflict).
       this.constraints.validateConstraints(schema, tableName, tableMeta, newRow, row, this.deferredConstraintPredicate);
+      this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
       this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
       this.fireRowTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', row, newRow, updatedColumns);
       return newRow;
@@ -3973,6 +3976,7 @@ export class OracleExecutor extends BaseExecutor {
         this.storage.createSequence(schema, {
           name: seq,
           currentValue: (col.identity.startWith ?? 1) - inc,
+          startWith: col.identity.startWith ?? 1,
           incrementBy: inc,
           minValue: 1,
           maxValue: Number.MAX_SAFE_INTEGER,
@@ -4311,6 +4315,27 @@ export class OracleExecutor extends BaseExecutor {
         if (removed.type === 'PRIMARY_KEY' || removed.type === 'UNIQUE') {
           this.storage.dropIndex(schema, cname);
         }
+      } else if (action.action === 'SET_CONSTRAINT_STATE') {
+        const meta = this.requireTableMeta(schema, tableName);
+        const target = meta.constraints.find(c => c.name === action.constraintName.toUpperCase());
+        if (!target) throw new OracleError(2431, `cannot ${action.enabled ? 'enable' : 'disable'} constraint (${action.constraintName.toUpperCase()}) - no such constraint`);
+        if (action.enabled && action.validate && target.enabled === false) {
+          const probeMeta: TableMeta = { ...meta, constraints: [{ ...target, enabled: true }] };
+          const label = `${schema}.${target.name}`;
+          for (const row of this.storage.getRows(schema, tableName)) {
+            try {
+              this.constraints.validateConstraints(schema, tableName, probeMeta, row, row);
+            } catch (e) {
+              if (!(e instanceof OracleError)) throw e;
+              if (e.code === 'ORA-02290') throw new OracleError(2293, `cannot validate (${label}) - check constraint violated`);
+              if (e.code === 'ORA-00001') throw new OracleError(2299, `cannot validate (${label}) - duplicate keys found`);
+              if (e.code === 'ORA-02291') throw new OracleError(2298, `cannot validate (${label}) - parent keys not found`);
+              if (e.code === 'ORA-01400') throw new OracleError(2296, `cannot enable (${label}) - null values found`);
+              throw e;
+            }
+          }
+        }
+        target.enabled = action.enabled;
       } else if (
         action.action === 'FLASHBACK_ARCHIVE' || action.action === 'NO_FLASHBACK_ARCHIVE'
         || action.action === 'INMEMORY' || action.action === 'NO_INMEMORY'
@@ -4426,6 +4451,7 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.createSequence(schema, {
       name: stmt.name.toUpperCase(),
       currentValue: (stmt.startWith ?? 1) - (stmt.incrementBy ?? 1),
+      startWith: stmt.startWith ?? 1,
       incrementBy: stmt.incrementBy ?? 1,
       minValue: typeof stmt.minValue === 'number' ? stmt.minValue : 1,
       maxValue: stmt.maxValue === 'NOMAXVALUE' ? Number.MAX_SAFE_INTEGER : (typeof stmt.maxValue === 'number' ? stmt.maxValue : 999999999),
@@ -4750,15 +4776,22 @@ export class OracleExecutor extends BaseExecutor {
 
   private executeAlterIndex(stmt: AlterIndexStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
+    const target = this.storage.getIndexes(schema).find(i => i.name === stmt.name.toUpperCase());
+    if (!target) throw new OracleError(1418, 'specified index does not exist');
     if (stmt.action === 'REBUILD') {
-      // In a simulator, REBUILD is a no-op (the index is already in memory)
-      const indexes = this.storage.getIndexes(schema);
-      const idx = indexes.find(i => i.name === stmt.name.toUpperCase());
-      if (!idx) throw new OracleError(1418, `specified index does not exist`);
+      target.unusable = false;
+      return emptyResult('Index altered.');
+    }
+    if (stmt.action === 'UNUSABLE') {
+      target.unusable = true;
       return emptyResult('Index altered.');
     }
     if (stmt.action === 'RENAME' && stmt.newName) {
-      // Rename index — for simplicity, return success
+      const newName = stmt.newName.toUpperCase();
+      if (this.storage.getIndexes(schema).some(i => i.name === newName) || this.storage.getTableNames(schema).includes(newName)) {
+        throw new OracleError(955, 'name is already used by an existing object');
+      }
+      this.storage.renameIndex(schema, target.name, newName);
       return emptyResult('Index altered.');
     }
     if (stmt.action === 'MONITORING_USAGE') {

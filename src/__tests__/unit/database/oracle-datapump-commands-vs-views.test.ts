@@ -1,0 +1,99 @@
+/**
+ * Coherence of Data Pump with the dictionary and the host, measured on Oracle Database Free 23.26.4 (docker) with expdp/impdp run on the real database and on the simulator: SYSTEM
+ * (role DBA) was refused ORA-29289 on DATA_PUMP_DIR because the DBA role did not inherit EXP_FULL_DATABASE/IMP_FULL_DATABASE and those roles held no READ/WRITE on the directory; the
+ * job was named after the exported schema (and "HR" by default) instead of the connecting user; expdp with no SCHEMAS exported HR instead of the connecting user's schema; the dump
+ * and log files belonged to root instead of oracle; impdp ignored SCHEMAS/TABLES and could not create the remapped target user (real impdp does, from the USER metadata of the dump,
+ * when the importer holds CREATE USER); DBA_DATAPUMP_JOBS did not exist (no row once the job is done). Discrimination (git stash of the tracked sources, 8 cases): 7 fall before the fix; the witness is the ORA-29289 refusal of a user holding no access to the directory.
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { LinuxServer } from '@/network/devices/LinuxServer';
+import { resetCounters, MACAddress } from '@/network/core/types';
+import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
+import { Logger } from '@/network/core/Logger';
+import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { resetAllOracleInstances } from '@/terminal/commands/database';
+import { __setSuperuserIsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
+
+let server: LinuxServer;
+const DPDUMP = '/u01/app/oracle/admin/ORCL/dpdump';
+
+beforeEach(() => {
+  __setSuperuserIsOsdba(true);
+  EquipmentRegistry.getInstance().clear(); resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset();
+  server = new LinuxServer('linux-server', 'ORA');
+});
+
+const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
+const sh = (command: string) => server.executeCommand(command);
+const flat = (text: string) => text.replace(/\s+/g, ' ');
+const lab = () => sql('CREATE USER zqp IDENTIFIED BY "Pw_12345" QUOTA UNLIMITED ON users;', 'GRANT CREATE SESSION, CREATE TABLE TO zqp;', 'CREATE TABLE zqp.t (a NUMBER PRIMARY KEY, b VARCHAR2(10));', "INSERT INTO zqp.t VALUES (1, 'one');", "INSERT INTO zqp.t VALUES (2, 'two');", 'COMMIT;');
+
+describe('directory access of DBA', () => {
+  it('DBA inherits the export and import roles, which hold READ and WRITE on DATA_PUMP_DIR', async () => {
+    expect(flat(await sql("SELECT granted_role FROM dba_role_privs WHERE grantee = 'DBA' AND granted_role LIKE '%FULL_DATABASE' ORDER BY 1;"))).toMatch(/DATAPUMP_EXP_FULL_DATABASE DATAPUMP_IMP_FULL_DATABASE EXP_FULL_DATABASE IMP_FULL_DATABASE/);
+    expect(flat(await sql("SELECT grantee, privilege FROM dba_tab_privs WHERE table_name = 'DATA_PUMP_DIR' ORDER BY 1, 2;"))).toMatch(/EXP_FULL_DATABASE READ EXP_FULL_DATABASE WRITE IMP_FULL_DATABASE READ IMP_FULL_DATABASE WRITE/);
+  });
+});
+
+describe('expdp', () => {
+  it('SYSTEM exports a schema: job owned by the connecting user, files owned by oracle', async () => {
+    await lab();
+    const output = await sh('expdp system/oracle schemas=zqp directory=DATA_PUMP_DIR dumpfile=zqp.dmp logfile=zqp.log');
+    expect(output).toContain('Starting "SYSTEM"."SYS_EXPORT_SCHEMA_01":');
+    expect(output).toContain('. . exported "ZQP"."T"');
+    expect(output).toContain('Job "SYSTEM"."SYS_EXPORT_SCHEMA_01" successfully completed');
+    expect(output).not.toMatch(/19cc/);
+    expect(await sh(`ls -l ${DPDUMP}`)).toMatch(/oracle\s+oinstall.*zqp\.dmp/);
+  });
+
+  it('with no SCHEMAS it exports the schema of the connecting user', async () => {
+    await lab();
+    await sql('GRANT READ, WRITE ON DIRECTORY data_pump_dir TO zqp;');
+    const output = await sh('expdp zqp/Pw_12345 directory=DATA_PUMP_DIR dumpfile=own.dmp');
+    expect(output).toContain('. . exported "ZQP"."T"');
+    expect(output).not.toContain('"HR"');
+  });
+
+  it('a user without access to the directory is refused with ORA-29289 (witness)', async () => {
+    await lab();
+    expect(await sh('expdp zqp/Pw_12345 directory=DATA_PUMP_DIR dumpfile=own.dmp')).toMatch(/ORA-29289/);
+  });
+});
+
+describe('impdp', () => {
+  const exported = async () => { await lab(); await sh('expdp system/oracle schemas=zqp directory=DATA_PUMP_DIR dumpfile=zqp.dmp'); };
+
+  it('with REMAP_SCHEMA creates the target user and its table, rows and primary key', async () => {
+    await exported();
+    const output = await sh('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=zqp.dmp remap_schema=zqp:zqq');
+    expect(output).toContain('Starting "SYSTEM"."SYS_IMPORT_FULL_01":');
+    expect(output).toContain('. . imported "ZQQ"."T"');
+    expect(flat(await sql("SELECT username FROM dba_users WHERE username = 'ZQQ';"))).toContain('ZQQ');
+    expect(flat(await sql('SELECT COUNT(*) FROM zqq.t;'))).toMatch(/\b2\b/);
+    expect(flat(await sql("SELECT constraint_type FROM dba_constraints WHERE owner = 'ZQQ' AND constraint_type = 'P';"))).toContain('P');
+    expect(flat(await sql("SELECT privilege FROM dba_sys_privs WHERE grantee = 'ZQQ' ORDER BY 1;"))).toMatch(/CREATE SESSION CREATE TABLE/);
+  });
+
+  it('SCHEMAS names the mode SCHEMA and filters what is imported', async () => {
+    await exported();
+    await sql('CREATE USER zqq IDENTIFIED BY "Pw_12345" QUOTA UNLIMITED ON users;');
+    const output = await sh('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=zqp.dmp schemas=other remap_schema=zqp:zqq');
+    expect(output).toContain('"SYS_IMPORT_SCHEMA_01"');
+    expect(output).not.toContain('. . imported');
+  });
+
+  it('an importer that cannot create users still gets ORA-01918 for a missing target (witness)', async () => {
+    await exported();
+    await sql('GRANT CREATE SESSION TO zqp;', "GRANT READ, WRITE ON DIRECTORY data_pump_dir TO zqp;");
+    const output = await sh('impdp zqp/Pw_12345 directory=DATA_PUMP_DIR dumpfile=zqp.dmp remap_schema=zqp:zqq');
+    expect(output).toMatch(/ORA-01918: user 'ZQQ' does not exist/);
+  });
+});
+
+describe('DBA_DATAPUMP_JOBS', () => {
+  it('exists and lists nothing once the jobs are done', async () => {
+    await lab();
+    await sh('expdp system/oracle schemas=zqp directory=DATA_PUMP_DIR dumpfile=zqp.dmp');
+    expect(await sql('SELECT owner_name, job_name FROM dba_datapump_jobs;')).toContain('no rows selected');
+  });
+});

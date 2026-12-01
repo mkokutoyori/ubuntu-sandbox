@@ -92,8 +92,8 @@ export class UserAdminExecutor {
     catalog.createUser({
       username,
       userId: catalog.allocateUserId(),
-      defaultTablespace: stmt.defaultTablespace?.toUpperCase() || 'USERS',
-      temporaryTablespace: stmt.temporaryTablespace?.toUpperCase() || 'TEMP',
+      defaultTablespace: stmt.defaultTablespace?.toUpperCase() || this.deps.instance.getDefaultTablespace('PERMANENT'),
+      temporaryTablespace: stmt.temporaryTablespace?.toUpperCase() || this.deps.instance.getDefaultTablespace('TEMPORARY'),
       accountStatus: stmt.accountLocked ? 'LOCKED' : 'OPEN',
       lockDate: stmt.accountLocked ? hostNowDate() : null,
       expiryDate: null,
@@ -257,6 +257,8 @@ export class UserAdminExecutor {
     for (const name of tables) storage.dropTable(username, name);
     for (const name of views) storage.dropView(username, name);
     for (const name of sequences) storage.dropSequence(username, name);
+    for (const synonym of storage.getAllSynonyms().filter(s => !s.isPublic && s.owner === username)) storage.dropSynonym(synonym.owner, synonym.name);
+    catalog.dropStoredUnitsOf(username);
     const killedSids = catalog.getSecurityEngine()?.dropUserCleanup(username) ?? [];
     for (const sid of killedSids) this.deps.instance.releaseServerProcess(sid);
     catalog.dropUser(username);

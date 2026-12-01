@@ -60,7 +60,7 @@ function catalogAutobackup(cmdCtx: RmanCommandContext): string {
   const snap = cmdCtx.catalog.listAll();
   if (snap.ok === false) return '';
   const set = snap.value.sets.find(
-    s => s.type === 'CONTROLFILE' && s.tag.label.toUpperCase() === 'AUTOBACKUP' && s.dbId.value === searchedDbid(cmdCtx),
+    s => s.type === 'CONTROLFILE' && s.autobackup === true && s.dbId.value === searchedDbid(cmdCtx),
   );
   const path = set?.pieces[0]?.path ?? '';
   return path && cmdCtx.ctx.vfs.fileExists(path) ? path : '';

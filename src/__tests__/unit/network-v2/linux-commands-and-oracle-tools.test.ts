@@ -562,7 +562,7 @@ describe('Oracle impdp', () => {
       .toBe(db.storage.getRows('HR', 'EMPLOYEES').length);
   });
 
-  it('REMAP_SCHEMA into a missing user fails with ORA-01918', async () => {
+  it('REMAP_SCHEMA into a missing user creates it for an importer holding CREATE USER (measured on Oracle Free 23.26.4)', async () => {
     const { handleExpdp, handleImpdp } = await import('@/terminal/commands/OracleCommands');
 
     handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=miss.dmp'], () => {});
@@ -570,8 +570,8 @@ describe('Oracle impdp', () => {
     handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=miss.dmp', 'REMAP_SCHEMA=HR:NOBODY'], (text) => impLines.push(text));
 
     const output = impLines.join('\n');
-    expect(output).toContain('ORA-39083');
-    expect(output).toContain("ORA-01918: user 'NOBODY' does not exist");
+    expect(output).toContain('. . imported "NOBODY"."EMPLOYEES"');
+    expect(output).not.toContain('ORA-01918');
   });
 
   it('impdp rejects a dump file with foreign content', async () => {

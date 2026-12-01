@@ -208,6 +208,11 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   startedAt: number;
   completedAt: number;
   status: 'COMPLETED' | 'FAILED';
+  tag?: string;
+  incrementalLevel?: 0 | 1 | null;
+  controlfileIncluded?: boolean;
+  datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }
 
 export interface OracleBackupDeletedPayload extends OracleDeviceRef {
@@ -370,6 +375,13 @@ export interface OracleFlashbackModeChangedPayload extends OracleDeviceRef {
 export interface OracleFlashbackRestoreRequestedPayload extends OracleDeviceRef {
   file: string;
   accept(ok: boolean): void;
+}
+
+export interface OracleOnlineLogChangedPayload extends OracleDeviceRef {
+  group: number;
+  members: readonly string[];
+  sizeBytes: number;
+  dropped: boolean;
 }
 
 export interface OracleStandbyLogChangedPayload extends OracleDeviceRef {
@@ -681,6 +693,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.storage.datafile-added';            payload: OracleDatafileAddedPayload }
   | { topic: 'oracle.storage.tablespace-status-changed'; payload: OracleTablespaceStatusChangedPayload }
   | { topic: 'oracle.redo.standby-log-changed';          payload: OracleStandbyLogChangedPayload }
+  | { topic: 'oracle.redo.online-log-changed';           payload: OracleOnlineLogChangedPayload }
   | { topic: 'oracle.flashback.mode-changed';            payload: OracleFlashbackModeChangedPayload }
   | { topic: 'oracle.flashback.restore-requested';       payload: OracleFlashbackRestoreRequestedPayload }
   | { topic: 'oracle.storage.checkpoint-completed';      payload: OracleCheckpointCompletedPayload }

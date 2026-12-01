@@ -196,6 +196,8 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   // ── Event → text ────────────────────────────────────────────────
 
+  private _autobackupRunning = false;
+
   private _wireEvents(): void {
     this._unsubs.push(this._session.events$.subscribe(e => this._handleEvent(e)));
   }
@@ -206,6 +208,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._hostShellRequested = true;
         break;
       case 'JOB_STARTED':
+        this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
         if (!SILENT_OPERATIONS.has(e.operation)) {
           this._push('');
           this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
@@ -216,6 +219,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'CHANNEL_ALLOCATED':
+        if (this._autobackupRunning) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
           break;
@@ -229,6 +233,10 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'BACKUP_PIECE_CREATED':
         this._lastPieceWasCopy = e.copy !== undefined;
+        if (this._autobackupRunning) {
+          this._push(`piece handle=${e.piece.path} comment=NO COMMENT`);
+          break;
+        }
         if (e.copy !== undefined) {
           this._push(`output file name=${e.piece.path} tag=${e.piece.tag.label} RECID=${e.copy.recid} STAMP=${e.copy.stamp}`);
           break;
@@ -238,6 +246,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label} comment=NONE`);
         break;
       case 'BACKUP_SET_COMPLETE':
+        if (this._autobackupRunning) break;
         this._push(`channel ORA_DISK_1: ${this._lastPieceWasCopy ? 'datafile copy' : 'backup set'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'RESTORE_DATAFILE_STARTED':
@@ -341,6 +350,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BACKUP_DATABASE':
       case 'BACKUP_ARCHIVELOG':
       case 'BACKUP_TABLESPACE':    return 'backup';
+      case 'AUTOBACKUP_CONTROLFILE': return 'Control File and SPFILE Autobackup';
       case 'RESTORE_DATABASE':     return 'restore';
       case 'VALIDATE':             return 'validate';
       case 'BLOCK_RECOVER':        return 'recover';

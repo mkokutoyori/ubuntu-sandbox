@@ -154,6 +154,11 @@ export interface RuntimeBackupRecord {
   startedAt: number;
   completedAt: number;
   status: string;
+  tag: string;
+  incrementalLevel: 0 | 1 | null;
+  controlfileIncluded: boolean;
+  datafiles: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  archivedLogs: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }
 
 export interface RuntimeServiceRecord {

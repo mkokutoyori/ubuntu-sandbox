@@ -472,6 +472,7 @@ export class OracleDatabase implements SqlCommandHost {
     this.securityEngine = new SecurityEngine(this.catalog);
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
+      this.catalog.setStoredUnitsDropper(schema => this.dropUnitsOfSchema(schema));
       this.catalog.setPackageMembersProvider(() => this.getPackageMembers());
       this.catalog.setSecurityEngine(this.securityEngine);
     }
@@ -2142,6 +2143,12 @@ export class OracleDatabase implements SqlCommandHost {
     this.storedUnits.delete(key);
     const typeLabel = type === 'PROCEDURE' ? 'Procedure' : 'Function';
     return emptyResult(`${typeLabel} dropped.`);
+  }
+
+  private dropUnitsOfSchema(schema: string): void {
+    const prefix = `${schema}.`;
+    for (const key of [...this.storedUnits.keys()]) if (key.startsWith(prefix)) this.storedUnits.delete(key);
+    for (const key of [...this.userPackages.keys()]) if (key.startsWith(prefix)) this.userPackages.delete(key);
   }
 
   /** Get all stored PL/SQL units (for DBA_SOURCE, DBA_PROCEDURES, DBA_OBJECTS) */

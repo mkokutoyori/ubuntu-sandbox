@@ -1,10 +1,36 @@
-/**
- * DBA_TAB_COLUMNS — table column metadata, from real storage.
- */
-
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
+import type { ColumnDataType } from '../../engine/catalog/DataType';
+import { col } from './_columns';
 import { registerView } from './registry';
+
+const FIXED_LENGTHS: Record<string, number> = {
+  NUMBER: 22, FLOAT: 22, BINARY_INTEGER: 22, DATE: 7, TIMESTAMP: 11, CLOB: 4000, NCLOB: 4000, BLOB: 4000, LONG: 0, ROWID: 10,
+};
+
+function dataLengthOf(type: ColumnDataType): number | null {
+  const name = type.name.toUpperCase();
+  if (name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR' || name === 'RAW') return type.precision ?? null;
+  return FIXED_LENGTHS[name] ?? null;
+}
+
+function defaultTextOf(expr: object | undefined, value: unknown): string | null {
+  const node = expr as { type?: string; value?: unknown; name?: string } | undefined;
+  if (node?.type === 'Literal') return typeof node.value === 'string' ? `'${node.value}'` : String(node.value ?? 'NULL');
+  if (node?.type === 'Identifier' && node.name) return node.name;
+  if (value === undefined || value === null) return null;
+  return typeof value === 'string' ? `'${value}'` : String(value);
+}
+
+const COLUMNS = [
+  col.str('OWNER', 128), col.str('TABLE_NAME', 128), col.str('COLUMN_NAME', 128), col.str('DATA_TYPE', 128), col.str('DATA_TYPE_MOD', 3), col.str('DATA_TYPE_OWNER', 128),
+  col.num('DATA_LENGTH'), col.num('DATA_PRECISION'), col.num('DATA_SCALE'), col.str('NULLABLE', 1), col.num('COLUMN_ID'), col.num('DEFAULT_LENGTH'), col.str('DATA_DEFAULT', 4000),
+  col.str('DATA_DEFAULT_VC', 4000), col.num('NUM_DISTINCT'), col.str('LOW_VALUE', 1000), col.str('HIGH_VALUE', 1000), col.num('DENSITY'), col.num('NUM_NULLS'), col.num('NUM_BUCKETS'),
+  col.date('LAST_ANALYZED'), col.num('SAMPLE_SIZE'), col.str('CHARACTER_SET_NAME', 44), col.num('CHAR_COL_DECL_LENGTH'), col.str('GLOBAL_STATS', 3), col.str('USER_STATS', 3),
+  col.num('AVG_COL_LEN'), col.num('CHAR_LENGTH'), col.str('CHAR_USED', 1), col.str('V80_FMT_IMAGE', 3), col.str('DATA_UPGRADED', 3), col.str('HISTOGRAM', 15), col.str('DEFAULT_ON_NULL', 3),
+  col.str('DEFAULT_ON_NULL_UPD', 3), col.str('RESERVABLE_COLUMN', 3), col.str('IDENTITY_COLUMN', 3), col.str('SENSITIVE_COLUMN', 3), col.str('EVALUATION_EDITION', 128),
+  col.str('UNUSABLE_BEFORE', 128), col.str('UNUSABLE_BEGINNING', 128), col.str('COLLATION', 100), col.str('DOMAIN_OWNER', 128), col.str('DOMAIN_NAME', 128),
+  col.str('DOMAIN_COLUMN_NAME', 128), col.num('DOMAIN_ASSOCIATION_ID'), col.str('JSON_MODIFIER', 3), col.str('VECTOR_INFO', 3),
+];
 
 registerView({
   name: 'DBA_TAB_COLUMNS',
@@ -13,21 +39,23 @@ registerView({
     const rows: (string | number | null)[][] = [];
     for (const t of storage.getAllTables()) {
       for (const c of t.columns) {
-        rows.push([t.schema, t.name, c.name, c.dataType.name, c.dataType.precision ?? null, c.dataType.scale ?? null, c.dataType.nullable ? 'Y' : 'N', c.ordinalPosition + 1]);
+        const notNull = !c.dataType.nullable || t.constraints.some(k =>
+          (k.type === 'NOT_NULL' && k.columns.length === 1 && k.columns[0] === c.name)
+          || (k.type === 'PRIMARY_KEY' && k.columns.includes(c.name)));
+        const name = c.dataType.name.toUpperCase();
+        const isNumber = name === 'NUMBER' || name === 'FLOAT';
+        const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
+        const defaultText = defaultTextOf(c.defaultExpr, c.defaultValue);
+        rows.push([
+          t.schema, t.name, c.name, c.dataType.name, null, null,
+          dataLengthOf(c.dataType), isNumber ? c.dataType.precision ?? null : null, isNumber ? c.dataType.scale ?? null : null,
+          notNull ? 'N' : 'Y', c.ordinalPosition + 1, defaultText === null ? null : defaultText.length, defaultText, defaultText,
+          null, null, null, null, null, null, null, null,
+          isChar ? 'CHAR_CS' : null, isChar ? c.dataType.precision ?? null : null, 'NO', 'NO', null, isChar ? c.dataType.precision ?? null : 0, isChar ? 'B' : null,
+          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', c.identity ? 'YES' : 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+        ]);
       }
     }
-    return queryResult(
-      [
-        { name: 'OWNER', dataType: oracleVarchar2(30) },
-        { name: 'TABLE_NAME', dataType: oracleVarchar2(30) },
-        { name: 'COLUMN_NAME', dataType: oracleVarchar2(30) },
-        { name: 'DATA_TYPE', dataType: oracleVarchar2(30) },
-        { name: 'DATA_LENGTH', dataType: oracleNumber(10) },
-        { name: 'DATA_SCALE', dataType: oracleNumber(10) },
-        { name: 'NULLABLE', dataType: oracleVarchar2(1) },
-        { name: 'COLUMN_ID', dataType: oracleNumber(10) },
-      ],
-      rows
-    );
+    return queryResult(COLUMNS, rows);
   },
 });

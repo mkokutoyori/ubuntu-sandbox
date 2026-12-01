@@ -21,7 +21,7 @@ registerView({
         const blockSize = ts.blockSize || DEFAULT_BLOCK_SIZE;
         const bytes = parseSize(df.size);
         const blocks = bytesToBlocks(bytes, blockSize);
-        const maxBytes = df.autoextend ? UNLIMITED_BYTES : bytes;
+        const maxBytes = df.autoextend ? (df.maxSize && df.maxSize.toUpperCase() !== 'UNLIMITED' ? parseSize(df.maxSize) : UNLIMITED_BYTES) : 0;
         const userBytes = Math.max(bytes - 65536, 0);
         rows.push([
           fileId++,
@@ -29,12 +29,12 @@ registerView({
           ts.name,
           bytes,
           blocks,
-          'AVAILABLE',
+          'ONLINE',
           1,
           df.autoextend ? 'YES' : 'NO',
           maxBytes,
           bytesToBlocks(maxBytes, blockSize),
-          df.autoextend ? bytesToBlocks(8 * 1024 * 1024, blockSize) : 0,
+          df.autoextend ? bytesToBlocks(df.nextSize ? parseSize(df.nextSize) : 8 * 1024 * 1024, blockSize) : 0,
           userBytes,
           bytesToBlocks(userBytes, blockSize),
         ]);

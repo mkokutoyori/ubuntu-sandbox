@@ -258,7 +258,7 @@ describe('V$PARAMETER', () => {
     const defaultIdx = result.columns.findIndex(c => c.name === 'ISDEFAULT');
     const modifiedIdx = result.columns.findIndex(c => c.name === 'ISMODIFIED');
     expect(result.rows[0][defaultIdx]).toBe('FALSE');
-    expect(result.rows[0][modifiedIdx]).toBe('MODIFIED');
+    expect(result.rows[0][modifiedIdx]).toBe('SYSTEM_MOD');
   });
 
   test('V$PARAMETER includes NUM column', () => {

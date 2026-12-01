@@ -1185,6 +1185,13 @@ export abstract class BaseParser {
     return null;
   }
 
+  private constraintStateAhead(): boolean {
+    for (let i = this.pos + 1; i < this.pos + 3 && i < this.tokens.length; i++) {
+      if (this.tokens[i].value.toUpperCase() === 'CONSTRAINT') return true;
+    }
+    return false;
+  }
+
   protected parseAlterTable(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').AlterTableStatement {
     this.expectKeyword('TABLE');
     let schema: string | undefined;
@@ -1322,6 +1329,15 @@ export abstract class BaseParser {
         if (this.tokens[this.pos - 1]?.value.toUpperCase() === 'CASCADE') cascade = true;
       }
       actions.push({ action: 'SHRINK_SPACE', compact: compact || undefined, cascade: cascade || undefined });
+    } else if ((this.checkKeyword('ENABLE') || this.checkKeyword('DISABLE'))
+      && this.constraintStateAhead()) {
+      const enabled = this.matchKeyword('ENABLE');
+      if (!enabled) this.matchKeyword('DISABLE');
+      let validate = enabled;
+      if (this.matchKeyword('NOVALIDATE')) validate = false;
+      else if (this.matchKeyword('VALIDATE')) validate = true;
+      this.expectKeyword('CONSTRAINT');
+      actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName: this.expectIdentifier(), enabled, validate });
     } else if (this.matchKeyword('ENABLE')) {
       if (this.matchKeyword('ALL')) { this.expectKeyword('TRIGGERS'); actions.push({ action: 'ALL_TRIGGERS', enabled: true }); }
       else { this.expectKeyword('ROW'); this.expectKeyword('MOVEMENT'); actions.push({ action: 'ROW_MOVEMENT', enabled: true }); }

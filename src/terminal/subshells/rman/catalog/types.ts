@@ -48,6 +48,9 @@ export interface BackupSet {
   readonly datafiles:      readonly DatafileEntry[];
   /** Optional human-readable note rendered by LIST BACKUP (KEEP FOREVER, KEEP UNTIL …). */
   readonly keepNote?:      string;
+  readonly autobackup?:    boolean;
+  readonly keepForever?:   boolean;
+  readonly keepUntilMs?:   number;
 }
 
 export interface CatalogSnapshot {
