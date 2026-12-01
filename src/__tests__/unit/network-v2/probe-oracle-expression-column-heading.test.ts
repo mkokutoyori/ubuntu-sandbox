@@ -44,10 +44,10 @@ describe('the heading of an unaliased expression is the expression', () => {
     expect(await sql(server, 'SELECT count(distinct id) FROM t2;')).toContain('COUNT(DISTINCT ID)');
   });
 
-  it('SELECT * FROM dual answers DUMMY and X', async () => {
+  it('SELECT * FROM dual answers D (header cut to the one-character column) and X', async () => {
     const server = new LinuxServer('linux-server', 'DB');
     const output = await sql(server, 'SELECT * FROM dual;');
-    expect(output).toMatch(/DUMMY/);
+    expect(output).toMatch(/^D\s*$/m);
     expect(output).toMatch(/^X\s*$/m);
   });
 

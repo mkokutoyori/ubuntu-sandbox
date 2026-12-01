@@ -459,6 +459,7 @@ export class OracleDatabase implements SqlCommandHost {
       this.storage.setAlertSink((message) => this.instance.logAlertEvent(message));
     }
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
+    this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));
     // UTL_FILE resolves directory objects from the catalog and reads/writes
     // through the instance's host-VFS hooks (wired by the terminal layer).
     this.utlFile = new UtlFileEngine(

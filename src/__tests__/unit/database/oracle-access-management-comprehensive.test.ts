@@ -1320,7 +1320,7 @@ describe('23. Cross-cutting metadata views', () => {
     { sql: 'SELECT db_link, username FROM dba_db_links FETCH FIRST 5 ROWS ONLY;',                                            want: /(?:\bDB_LINK\b)|no rows selected/i },
     { sql: "SELECT synonym_name FROM dba_synonyms WHERE owner = 'PUBLIC' FETCH FIRST 10 ROWS ONLY;",                         want: /(?:\bSYNONYM_NAME\b)|no rows selected/i },
     { sql: "SELECT name, referenced_name FROM dba_dependencies WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",                want: /(?:\bREFERENCED_NAME\b)|no rows selected/i },
-    { sql: "SELECT constraint_name, constraint_type FROM dba_constraints WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",     want: /\bCONSTRAINT_TYPE\b/i },
+    { sql: "SELECT constraint_name, constraint_type FROM dba_constraints WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",     want: /^CONSTRAINT_NAME\s+C\s*$/m },
     { sql: "SELECT constraint_name, column_name FROM dba_cons_columns WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",        want: /\bCOLUMN_NAME\b/i },
     { sql: "SELECT index_name, index_type FROM dba_indexes WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",                    want: /\bINDEX_TYPE\b/i },
     { sql: "SELECT index_name, column_name FROM dba_ind_columns WHERE table_owner = 'HR' FETCH FIRST 10 ROWS ONLY;",         want: /\bCOLUMN_NAME\b/i },

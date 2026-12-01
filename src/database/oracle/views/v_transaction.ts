@@ -9,18 +9,20 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
+export function transactionXid(txId: number): { usn: number; slot: number; sqn: number } {
+  return { usn: 1 + (txId % 30), slot: Math.floor(txId / 30) % 1024, sqn: txId };
+}
+
 registerView({
   name: 'V$TRANSACTION',
   comment: 'Active transactions',
   query({ runtime }) {
     const rows: (string | number)[][] = [];
     for (const t of runtime.transactions.values()) {
-      if (t.status !== 'ACTIVE') continue;
+      if (t.status !== 'ACTIVE' || t.readOnly) continue;
       // Synthesise plausible XID parts from txId so DBA queries that
       // filter on XIDUSN / XIDSLOT / XIDSQN still find rows.
-      const xidusn = 1 + (t.txId % 30);
-      const xidslot = Math.floor(t.txId / 30) % 1024;
-      const xidsqn = t.txId;
+      const { usn: xidusn, slot: xidslot, sqn: xidsqn } = transactionXid(t.txId);
       rows.push([
         `0x${t.txId.toString(16).padStart(12, '0').toUpperCase()}`,
         xidusn, xidslot, xidsqn,

@@ -1,6 +1,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { transactionXid } from './v_transaction';
 
 registerView({
   name: 'V$LOCK',
@@ -17,17 +18,16 @@ registerView({
       { name: 'BLOCK', dataType: oracleNumber(10) },
     ];
     const lmLocks = instance.lockManager.getHeldLocks();
-    if (lmLocks.length > 0) {
-      const blockers = new Set(instance.lockManager.getBlockers().map(b => b.holderSession));
-      return queryResult(cols, lmLocks.map((l, i) => [
-        `0x${(0x4000 + i).toString(16).toUpperCase()}`,
-        l.sid, l.type, l.id1, l.id2, l.lmode, l.request,
-        blockers.has(l.sessionId) ? 1 : 0,
-      ]));
+    const blockers = new Set(instance.lockManager.getBlockers().map(b => b.holderSession));
+    const rows: (string | number)[][] = lmLocks.length > 0
+      ? lmLocks.map(l => [l.sid, l.type, l.id1, l.id2, l.lmode, l.request, blockers.has(l.sessionId) ? 1 : 0])
+      : runtime.locks.map(l => [l.sid, l.type, l.id1, l.id2, l.lmode, l.request, l.block]);
+    for (const t of runtime.transactions.values()) {
+      if (t.status !== 'ACTIVE' || t.readOnly) continue;
+      const xid = transactionXid(t.txId);
+      const hasTx = rows.some(r => r[1] === 'TX' && r[0] === (parseInt(t.sessionId, 10) || 0) && r[4] === 6);
+      if (!hasTx) rows.push([parseInt(t.sessionId, 10) || 0, 'TX', xid.usn * 65536 + xid.slot, xid.sqn, 6, 0, 0]);
     }
-    return queryResult(cols, runtime.locks.map((l, i) => [
-      `0x${(0x4000 + i).toString(16).toUpperCase()}`,
-      l.sid, l.type, l.id1, l.id2, l.lmode, l.request, l.block,
-    ]));
+    return queryResult(cols, rows.map((r, i) => [`0x${(0x4000 + i).toString(16).toUpperCase()}`, ...r]));
   },
 });

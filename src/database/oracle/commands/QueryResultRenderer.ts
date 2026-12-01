@@ -75,7 +75,8 @@ export class QueryResultRenderer {
 
       let width = fmt?.width ?? 0;
       if (!width) {
-        width = header.length;
+        const declared = col.dataType?.baseType === 'VARCHAR' && !fmt?.heading ? col.dataType.precision : undefined;
+        width = declared !== undefined && declared < header.length ? declared : header.length;
         for (const row of result.rows) {
           const len = this.renderValue(row[i], fmt?.format, numeric, isDate).length;
           if (len > width) width = len;

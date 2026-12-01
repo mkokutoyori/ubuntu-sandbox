@@ -483,7 +483,7 @@ export class OracleExecutor extends BaseExecutor {
   private emitTxnStarted(txId: number): void {
     this.bus.publish({
       topic: 'oracle.transaction.started',
-      payload: { ...this.ref(), txId },
+      payload: { ...this.ref(), txId, readOnly: this.readOnlyTransaction },
     });
   }
 
@@ -2342,7 +2342,7 @@ export class OracleExecutor extends BaseExecutor {
     const catalogName = ref.schema?.toUpperCase() === 'SYS' ? `SYS.${tableName}` : tableName;
     const session = this.context.session as
       { getEnabledRoles?: () => ReadonlySet<string> | null; nlsDateFormat?: string } | undefined;
-    const catalogResult = (this.catalog as OracleCatalog).withQuerySession(session?.nlsDateFormat, () => (this.catalog as OracleCatalog).queryCatalogView(
+    const catalogResult = (this.catalog as OracleCatalog).withQuerySession({ nlsDateFormat: session?.nlsDateFormat, sid: this.boundSid || undefined }, () => (this.catalog as OracleCatalog).queryCatalogView(
       catalogName, this.context.currentUser, session?.getEnabledRoles?.() ?? null, this.instance));
     if (catalogResult && catalogResult.isQuery) {
       const prefix = alias || tableName;
