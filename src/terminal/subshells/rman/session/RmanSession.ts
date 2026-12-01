@@ -146,7 +146,8 @@ export class RmanSession implements IRmanSession {
       this._ownsCatalog = true;
     }
     this._engine     = new RmanJobEngine(this._bus, this._pool, this._catalog, _ctx,
-      () => this._config.snapshot().retentionPolicy, () => this._config.snapshot().snapshotControlfile);
+      () => this._config.snapshot().retentionPolicy, () => this._config.snapshot().snapshotControlfile,
+      () => this._recoveryCatalog !== null);
     this._dispatcher = new RmanCommandDispatcher();
     // External config (device-scoped) wins over a fresh-per-session one.
     this._config     = _options.config
@@ -375,7 +376,7 @@ export class RmanSession implements IRmanSession {
       setAutobackupFormat: this._setAutobackupFormat,
       setUntil:     this._setUntil,
       scripts:      this._catalog.scripts,
-      runBlock:     (lines: string[]) => this._runBlock(lines),
+      runBlock:     (lines: string[], scriptName?: string) => this._runBlock(lines, scriptName),
     };
   }
 
@@ -403,11 +404,12 @@ export class RmanSession implements IRmanSession {
   }
 
   /** Execute every accumulated line of a RUN { ... } block in order. */
-  private _runBlock(lines: string[]): Result<string[], RmanError> {
+  private _runBlock(lines: string[], scriptName?: string): Result<string[], RmanError> {
     if (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') {
       return err(rmanFailure(RMAN_ERRORS.RMAN_03002_NO_TARGET));
     }
     const output: string[] = [];
+    this._engine.scriptName = scriptName ?? null;
     try {
       for (const cmd of lines) {
         const r = this._dispatchAudited(cmd);
@@ -416,6 +418,7 @@ export class RmanSession implements IRmanSession {
       }
       return ok(output);
     } finally {
+      this._engine.scriptName = null;
       // RUN-block-scoped bindings die with the block, like Oracle's RMAN.
       this._setNewname.clear();
       this._setMaxCorrupt.clear();

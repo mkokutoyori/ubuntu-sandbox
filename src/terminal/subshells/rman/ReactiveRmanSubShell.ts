@@ -319,6 +319,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'JOB_FAILED':
         this._push('');
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
+        if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));
         this._push(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
         for (const ligne of rmanErrorMessage(e.error).split('\n')) this._push(ligne);
         break;

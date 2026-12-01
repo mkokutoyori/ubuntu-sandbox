@@ -36,7 +36,7 @@ export interface RmanCommandContext {
   readonly setDbid?:     { value?: number };
   readonly setAutobackupFormat?: { value?: string };
   readonly scripts?: StoredScripts;
-  readonly runBlock?: (lines: string[]) => Result<string[], RmanError>;
+  readonly runBlock?: (lines: string[], scriptName?: string) => Result<string[], RmanError>;
   readonly recoveryCatalog?: RemoteRecoveryCatalog | null;
   readonly auxiliary?: IRmanOracleContext | null;
 }

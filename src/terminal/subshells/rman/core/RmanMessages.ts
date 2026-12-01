@@ -54,6 +54,7 @@ export const RMAN_ERRORS = {
   RMAN_03002: 'RMAN-03002: %s',
   RMAN_03002_NO_TARGET: 'RMAN-03002: target database is not connected',
   RMAN_03002_COMPILATION: 'RMAN-03002: failure during compilation of command',
+  RMAN_03015: 'RMAN-03015: error occurred in stored script %s',
   RMAN_03002_FAILURE_AT: 'RMAN-03002: failure of %s command at %s',
   RMAN_03002_RESTORE_FAILURE: 'RMAN-03002: failure of restore command',
   RMAN_06002: 'RMAN-06002: command not allowed when not connected to a recovery catalog',

@@ -52,7 +52,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
   readonly name = 'LIST BACKUP';
   constructor(private readonly variant: ListVariant = 'DETAIL') {}
 
-  execute(args: string[], { catalog, policy, ctx }: RmanCommandContext): Result<string[], RmanError> {
+  execute(args: string[], { catalog, policy, ctx, recoveryCatalog }: RmanCommandContext): Result<string[], RmanError> {
     if (this.variant === 'INCARNATION') {
       const known = ctx.getIncarnations?.() ?? [];
       const rows = (known.length > 0 ? known : [{ key: 1, status: 'CURRENT' as const, resetScn: 1, resetTime: new Date(rmanNowMs(ctx)) }]).map(inc => ({
@@ -113,7 +113,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification)?.[1]?.toUpperCase();
       const unknownTarget = unknownTargetFailure(ctx.getDatafiles(), {
         fileNo: /^DATAFILE\s+(\d+)$/i.exec(specification)?.[1], tablespace,
-      }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))]);
+      }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))], Boolean(recoveryCatalog));
       if (unknownTarget !== null) return err(unknownTarget);
       const tablespaceFiles = new Set(
         ctx.getDatafiles().filter(file => file.tablespace.toUpperCase() === tablespace).map(file => file.fileNo));

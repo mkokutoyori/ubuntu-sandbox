@@ -78,7 +78,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     private readonly _ctx:     IRmanOracleContext,
     private readonly _retention: () => IRetentionPolicy | undefined = () => undefined,
     private readonly _snapshotControlfile: () => string | undefined = () => undefined,
+    private readonly _usesCatalog: () => boolean = () => false,
   ) {}
+
+  scriptName: string | null = null;
 
   run(job: RmanJob): Result<void, RmanError> {
     const start = rmanNowMs(this._ctx);
@@ -96,6 +99,13 @@ export class RmanJobEngine implements IRmanJobEngine {
       return ok(undefined);
     }
     const channel = chanResult.value;
+
+    const unknownTarget = this._unknownTarget(job);
+    if (unknownTarget !== null) {
+      this._pool.release(channel);
+      this._emitFailed(job, unknownTarget, start);
+      return ok(undefined);
+    }
 
     try {
       // 2. Stream the canned step messages
@@ -129,6 +139,14 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._emitFailed(job, { code: 'JOB_TIMEOUT', message: String(e), jobId: job.id }, start);
     }
     return ok(undefined);
+  }
+
+  private _unknownTarget(job: RmanJob): RmanError | null {
+    const scoped = job.operation === 'BACKUP_DATABASE' || job.operation === 'BACKUP_TABLESPACE' || job.operation === 'RESTORE_DATABASE'
+      || job.operation === 'RECOVER_DATABASE' || job.operation === 'VALIDATE';
+    const state = this._ctx.getInstanceState?.();
+    if (!scoped || state === 'SHUTDOWN' || state === 'NOMOUNT') return null;
+    return unknownTargetFailure(this._ctx.getDatafiles(), job.params ?? {}, [], this._usesCatalog());
   }
 
   cancel(jobId: string): void { this._cancelled.add(jobId); }
@@ -174,8 +192,6 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (!isSpfile && instanceState === 'NOMOUNT') {
       return err(rmanDatabaseNotMounted());
     }
-    const unknownTarget = unknownTargetFailure(this._ctx.getDatafiles(), params);
-    if (unknownTarget !== null) return err(unknownTarget);
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)
       : undefined;
@@ -666,8 +682,6 @@ export class RmanJobEngine implements IRmanJobEngine {
         ? df.fileNo === Number(params.fileNo)
         : df.tablespace.toUpperCase() === params.tablespace!.toUpperCase())
       : null;
-    const unknownTarget = unknownTargetFailure(this._ctx.getDatafiles(), params);
-    if (unknownTarget !== null) return err(unknownTarget);
     if (!lectureSeule && inst === 'OPEN') {
       const online = (scopedFiles ?? this._ctx.getDatafiles())
         .find(df => this._ctx.isDatafileOffline?.(df.fileNo) !== true);
@@ -949,8 +963,6 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (inst === 'SHUTDOWN') return err(rmanInstanceDown(false));
     if (inst === 'NOMOUNT') return err(rmanDatabaseNotMounted());
     const params = job.params ?? {};
-    const unknownTarget = unknownTargetFailure(this._ctx.getDatafiles(), params);
-    if (unknownTarget !== null) return err(unknownTarget);
     let fromValue = rmanCurrentScn(this._ctx);
     let toValue = fromValue;
     if (params.untilScn !== undefined) {
@@ -1089,8 +1101,6 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (tsFilter !== undefined)   return df.tablespace.toUpperCase() === tsFilter;
       return true;
     });
-    const unknownTarget = unknownTargetFailure(this._ctx.getDatafiles(), params);
-    if (unknownTarget !== null) return err(unknownTarget);
     if (datafiles.length === 0) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_06023_VALIDATE_SCOPE));
     }
@@ -1361,6 +1371,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     this._bus.emit({
       type: 'JOB_FAILED', jobId: job.id, operation: job.operation,
       error, elapsedMs: rmanNowMs(this._ctx) - start,
+      ...(this.scriptName === null ? {} : { scriptName: this.scriptName }),
     });
   }
 }

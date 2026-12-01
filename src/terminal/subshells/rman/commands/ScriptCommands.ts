@@ -116,7 +116,7 @@ export class ExecuteScriptCommand implements IRmanCommand<string[]> {
     const name = args[0].replace(/^'|'$/g, '');
     const found = cmdCtx.scripts.read(name, this.scope);
     if (!found.ok) return found as Result<never, RmanError>;
-    const ran = cmdCtx.runBlock([...found.value.script.lines]);
+    const ran = cmdCtx.runBlock([...found.value.script.lines], name);
     if (!ran.ok) return ran;
     return ok([`executing ${found.value.scope === 'global' ? 'global ' : ''}script: ${name}`, '', ...ran.value]);
   }
