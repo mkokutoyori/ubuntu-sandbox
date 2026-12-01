@@ -4262,7 +4262,13 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'DECRYPT_COLUMN') {
         (this.catalog as OracleCatalog).clearColumnEncryption(schema, tableName, action.columnName);
       } else if (action.action === 'DROP_COLUMN') {
-        this.storage.dropColumn(schema, tableName, action.columnName.toUpperCase());
+        this.dropColumnChecked(schema, tableName, action.columnName.toUpperCase());
+      } else if (action.action === 'SET_UNUSED') {
+        const meta = this.requireTableMeta(schema, tableName);
+        for (const columnName of action.columnNames) this.dropColumnChecked(schema, tableName, columnName);
+        meta.unusedColumns = (meta.unusedColumns ?? 0) + action.columnNames.length;
+      } else if (action.action === 'DROP_UNUSED_COLUMNS') {
+        this.requireTableMeta(schema, tableName).unusedColumns = 0;
       } else if (action.action === 'RENAME_COLUMN') {
         const meta = this.requireTableMeta(schema, tableName);
         const oldUpper = action.oldName.toUpperCase();
@@ -4382,6 +4388,15 @@ export class OracleExecutor extends BaseExecutor {
    * it never enforced anything). Validates the existing rows before
    * enabling it and creates the PK/UNIQUE backing index.
    */
+  private dropColumnChecked(schema: string, tableName: string, columnName: string): void {
+    const meta = this.requireTableMeta(schema, tableName);
+    if (!meta.columns.some(c => c.name.toUpperCase() === columnName)) {
+      throw new OracleError(904, `"${columnName}": invalid identifier`);
+    }
+    if (meta.columns.length === 1) throw new OracleError(12983, 'cannot drop all columns in a table');
+    this.storage.dropColumn(schema, tableName, columnName);
+  }
+
   private addTableConstraint(schema: string, tableName: string, tc: import('../engine/parser/ASTNode').TableConstraint): void {
     const meta = this.requireTableMeta(schema, tableName);
     const cname = (tc.constraintName

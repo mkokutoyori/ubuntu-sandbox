@@ -389,6 +389,8 @@ export type AlterTableAction =
   | { action: 'ADD_COLUMN'; column: ColumnDefinition }
   | { action: 'MODIFY_COLUMN'; column: ColumnDefinition }
   | { action: 'DROP_COLUMN'; columnName: string }
+  | { action: 'SET_UNUSED'; columnNames: string[] }
+  | { action: 'DROP_UNUSED_COLUMNS' }
   | { action: 'ADD_CONSTRAINT'; constraint: TableConstraint }
   | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean }
   | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled: boolean; validate: boolean }

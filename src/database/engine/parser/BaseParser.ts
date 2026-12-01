@@ -1268,8 +1268,25 @@ export abstract class BaseParser {
       } else {
         actions.push({ action: 'MODIFY_COLUMN', column: this.parseColumnDefinition() });
       }
+    } else if (this.checkKeyword('SET') && this.peekNext()?.value.toUpperCase() === 'UNUSED') {
+      this.advance(); this.advance();
+      this.matchKeyword('COLUMN');
+      const columnNames: string[] = [];
+      if (this.match(TokenType.LPAREN)) {
+        do { columnNames.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+        this.expect(TokenType.RPAREN);
+      } else {
+        columnNames.push(this.expectIdentifier().toUpperCase());
+      }
+      this.consumeRestOfStatement();
+      actions.push({ action: 'SET_UNUSED', columnNames });
     } else if (this.matchKeyword('DROP')) {
-      if (this.matchKeyword('COLUMN')) {
+      if (this.checkIdentifierOrKeyword('UNUSED')) {
+        this.advance();
+        if (this.checkIdentifierOrKeyword('COLUMNS')) this.advance(); else this.expectKeyword('COLUMN');
+        this.consumeRestOfStatement();
+        actions.push({ action: 'DROP_UNUSED_COLUMNS' });
+      } else if (this.matchKeyword('COLUMN')) {
         actions.push({ action: 'DROP_COLUMN', columnName: this.expectIdentifier() });
       } else if (this.matchKeyword('CONSTRAINT')) {
         const constraintName = this.expectIdentifier();

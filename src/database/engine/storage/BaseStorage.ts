@@ -120,6 +120,8 @@ export interface TableMeta {
   lastAnalyzed?: Date | null;
   /** Compression state mutated by ALTER TABLE … MOVE COMPRESS / NOCOMPRESS. */
   compression?: { enabled: boolean; for?: string };
+  /** Columns marked unused (ALTER TABLE ... SET UNUSED) and not yet dropped. */
+  unusedColumns?: number;
 }
 
 export interface PartitioningMeta {
