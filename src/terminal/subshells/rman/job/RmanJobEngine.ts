@@ -59,6 +59,7 @@ import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { implicitToDate } from '@/database/oracle/functions/valueUtils';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { unknownTargetFailure } from '../core/unknownTarget';
 
 export class RmanJobEngine implements IRmanJobEngine {
   private readonly _cancelled = new Set<string>();
@@ -192,6 +193,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     const allDatafiles = this._ctx.getDatafiles();
+    const unknownTarget = unknownTargetFailure(allDatafiles, params);
+    if (unknownTarget !== null) return err(unknownTarget);
     // Multi-fileNo : params.fileNo peut contenir "4" ou "1,2,3"
     const fileFilters = params.fileNo
       ? new Set(params.fileNo.split(',').map(s => Number(s.trim())).filter(Number.isFinite))
@@ -663,11 +666,8 @@ export class RmanJobEngine implements IRmanJobEngine {
         ? df.fileNo === Number(params.fileNo)
         : df.tablespace.toUpperCase() === params.tablespace!.toUpperCase())
       : null;
-    if (scopedFiles !== null && scopedFiles.length === 0) {
-      return err(params.fileNo !== undefined
-        ? rmanFailure(RMAN_ERRORS.RMAN_06010, params.fileNo)
-        : rmanFailure(RMAN_ERRORS.RMAN_06019, params.tablespace!.toUpperCase()));
-    }
+    const unknownTarget = unknownTargetFailure(this._ctx.getDatafiles(), params);
+    if (unknownTarget !== null) return err(unknownTarget);
     if (!lectureSeule && inst === 'OPEN') {
       const online = (scopedFiles ?? this._ctx.getDatafiles())
         .find(df => this._ctx.isDatafileOffline?.(df.fileNo) !== true);
@@ -949,6 +949,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (inst === 'SHUTDOWN') return err(rmanInstanceDown(false));
     if (inst === 'NOMOUNT') return err(rmanDatabaseNotMounted());
     const params = job.params ?? {};
+    const unknownTarget = unknownTargetFailure(this._ctx.getDatafiles(), params);
+    if (unknownTarget !== null) return err(unknownTarget);
     let fromValue = rmanCurrentScn(this._ctx);
     let toValue = fromValue;
     if (params.untilScn !== undefined) {
@@ -1087,6 +1089,8 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (tsFilter !== undefined)   return df.tablespace.toUpperCase() === tsFilter;
       return true;
     });
+    const unknownTarget = unknownTargetFailure(this._ctx.getDatafiles(), params);
+    if (unknownTarget !== null) return err(unknownTarget);
     if (datafiles.length === 0) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_06023_VALIDATE_SCOPE));
     }

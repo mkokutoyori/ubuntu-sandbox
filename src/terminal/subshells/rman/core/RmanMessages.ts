@@ -85,6 +85,8 @@ export const RMAN_ERRORS = {
   RMAN_06025: 'RMAN-06025: no backup of archived log for thread %s with sequence %s and starting SCN of %s found to restore',
   RMAN_06026: 'RMAN-06026: no backup or copy of the database is available to satisfy the requested SET UNTIL bound',
   RMAN_06010: 'RMAN-06010: error while looking up datafile: %s',
+  RMAN_20201: 'RMAN-20201: datafile not found in the recovery catalog',
+  RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
   RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',
   RMAN_06053: 'RMAN-06053: unable to perform media recovery because of missing log',

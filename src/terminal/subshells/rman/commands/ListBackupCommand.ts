@@ -12,10 +12,11 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
-import { formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanFailure, rmanMessage } from '../core/RmanMessages';
+import { unknownTargetFailure } from '../core/unknownTarget';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
@@ -110,6 +111,10 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'OF') {
       const specification = args[0] ?? '';
       const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification)?.[1]?.toUpperCase();
+      const unknownTarget = unknownTargetFailure(ctx.getDatafiles(), {
+        fileNo: /^DATAFILE\s+(\d+)$/i.exec(specification)?.[1], tablespace,
+      }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))]);
+      if (unknownTarget !== null) return err(unknownTarget);
       const tablespaceFiles = new Set(
         ctx.getDatafiles().filter(file => file.tablespace.toUpperCase() === tablespace).map(file => file.fileNo));
       sets = sets.filter(set => backsUp(set, specification, tablespaceFiles));
