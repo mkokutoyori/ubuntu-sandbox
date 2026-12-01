@@ -5019,3 +5019,6 @@ Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSI
 ## [oracle-scheduler-gaps]
 
 Measured against Oracle Database Free 23.26.4, not closed yet: a job enabled with a calendar repeat interval and no start date runs once immediately on the real database (first run at enable time, `RUN_COUNT` 1), the simulator waits for the next calendar boundary; `MAX_RUNS` reached leaves the job SCHEDULED/DISABLED on the real database where the simulator says COMPLETED; the failed `RUN_JOB(…, use_current_session => TRUE)` leaves `STATE` DISABLED and `FAILURE_COUNT` 0 on the real database, the simulator says FAILED and counts it; `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously.
+
+### [oracle] V$MANAGED_STANDBY lists no ARCH rows, V$DATAGUARD_STATUS has one message
+Measured against Oracle Free 23.26.4: a real primary lists the ARCn and DGRD processes in `V$MANAGED_STANDBY` (7 rows) and 13 messages in `V$DATAGUARD_STATUS` ("Beginning to archive T-1.S-5", "Completed archiving"); the simulator starts no ARCn background process and emits one configuration message. The columns now match; the rows come from events nobody publishes yet (archiver start/finish).
