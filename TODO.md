@@ -5017,3 +5017,7 @@ Measured against Oracle Database Free 23.26.4 with one script on both sides, not
 ## [oracle-flashback-gaps]
 
 Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error; `DROP TABLE` puts the table in the recycle bin but not its indexes (real Oracle lists each index as a `BIN$` object of type INDEX); `ORA-01466` is never raised when a table definition changed after the requested SCN (the simulator flashes back across the DDL); `FLASHBACK DATABASE TO RESTORE POINT` is mapped to its SCN but a guaranteed restore point does not yet pin the flashback logs against the retention target.
+
+## [oracle-scheduler-gaps]
+
+Measured against Oracle Database Free 23.26.4, not closed yet: a job enabled with a calendar repeat interval and no start date runs once immediately on the real database (first run at enable time, `RUN_COUNT` 1), the simulator waits for the next calendar boundary; `MAX_RUNS` reached leaves the job SCHEDULED/DISABLED on the real database where the simulator says COMPLETED; the failed `RUN_JOB(…, use_current_session => TRUE)` leaves `STATE` DISABLED and `FAILURE_COUNT` 0 on the real database, the simulator says FAILED and counts it; `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously.

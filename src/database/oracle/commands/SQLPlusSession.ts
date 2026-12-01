@@ -532,8 +532,13 @@ export class SQLPlusSession {
     }
   }
 
+  private blockRanAtItsEnd = false;
+
   private dispatchLine(line: string): SQLPlusResult {
     const trimmed = line.trim();
+    const slashAfterAutoRun = this.blockRanAtItsEnd && trimmed === '/';
+    this.blockRanAtItsEnd = false;
+    if (slashAfterAutoRun) return this.ok();
 
     // If we're accumulating a PL/SQL block
     if (this.plsqlMode) {
@@ -582,6 +587,7 @@ export class SQLPlusSession {
     if (this.isPlsqlUnitStart(upper)) {
       // A complete one-line unit (`… END;` / `… END name;`) runs now.
       if (/\bEND(\s+\w+)?\s*;$/i.test(trimmed)) {
+        this.blockRanAtItsEnd = true;
         return this.executeSql(trimmed.replace(/;\s*$/, ''));
       }
       this.plsqlMode = true;
@@ -805,6 +811,7 @@ export class SQLPlusSession {
     if (upper.endsWith('END;') || upper.match(/\bEND\s+\w+\s*;$/i)) {
       // Check if depth is back to 0
       if (this.plsqlDepth <= 0) {
+        this.blockRanAtItsEnd = true;
         return this.executePLSQLBuffer();
       }
     }
@@ -832,6 +839,7 @@ export class SQLPlusSession {
     // behaviour.
     const upper = trimmed.toUpperCase().replace(/\s+/g, ' ').trim();
     if (!this.plsqlUnitMode && (upper === 'END;' || upper.match(/^END\s+\w+\s*;$/i)) && this.plsqlDepth <= 0) {
+      this.blockRanAtItsEnd = true;
       return this.executePLSQLBuffer();
     }
 
