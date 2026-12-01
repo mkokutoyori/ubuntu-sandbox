@@ -131,9 +131,8 @@ describe('Multitenant (CDB / PDB)', () => {
 describe('Data Guard', () => {
   it('V$DATAGUARD_CONFIG is empty until a standby is added', () => {
     const { sh } = newSession('dg-1');
-    const out = run(sh, 'SELECT DB_UNIQUE_NAME, PROTECTION_MODE FROM V$DATAGUARD_CONFIG;');
-    expect(out).toMatch(/ORCL/);
-    expect(out).toMatch(/MAXIMUM PERFORMANCE/);
+    const out = run(sh, 'SELECT DB_UNIQUE_NAME, DEST_ROLE FROM V$DATAGUARD_CONFIG;');
+    expect(out).toMatch(/no rows selected/);
     sh.dispose();
   });
 
@@ -144,8 +143,9 @@ describe('Data Guard', () => {
       dbUniqueName: 'ORCL_STBY', host: 'dr-host', role: 'PHYSICAL STANDBY',
       applyLagSeconds: 5, transportLagSeconds: 2, applyMode: 'APPLYING',
     }));
-    const cfg = run(sh, 'SELECT DB_UNIQUE_NAME, PROTECTION_MODE FROM V$DATAGUARD_CONFIG;');
-    expect(cfg).toMatch(/ORCL_STBY/);
+    const cfg = run(sh, 'SELECT DB_UNIQUE_NAME, DEST_ROLE FROM V$DATAGUARD_CONFIG;');
+    expect(cfg).toMatch(/ORCL_STBY\s+PHYSICAL STANDBY/);
+    expect(cfg).toMatch(/ORCL\s+PRIMARY DATABASE/);
     const stats = run(sh, "SELECT NAME, VALUE FROM V$DATAGUARD_STATS WHERE SOURCE_DB_UNIQUE_NAME='ORCL_STBY';");
     expect(stats).toMatch(/apply lag/);
     expect(stats).toMatch(/transport lag/);

@@ -473,6 +473,7 @@ import './v_dataguard_config';
 import './v_dataguard_stats';
 import './v_dataguard_status';
 import './v_standby_log';
+import './v_managed_standby';
 import './dba_capture';
 import './dba_apply';
 import './dba_propagation';
