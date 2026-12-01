@@ -12,6 +12,7 @@ import type { HostCapableDevice } from '@/network';
 import { getOracleDatabase, initOracleFilesystem } from './database';
 import { parseConnectIdentifier, resolveOracleConnectTarget } from './oracleNet';
 import { ORACLE_CONFIG, ORACLE_BANNER, TNS_ERRORS } from '@/database/oracle/OracleConfig';
+import { parseNameFilter, parseTableQuery } from '@/database/oracle/datapump/DataPumpFilters';
 import { DataPumpEngine, type TableExistsAction } from '@/database/oracle/datapump/DataPumpEngine';
 import { getDefaultScheduler } from '@/events/Scheduler';
 
@@ -392,6 +393,13 @@ export function handleExpdp(
   }
   const dumpPath = joinDirectoryPath(dir.path, dumpfile);
   const logPath = joinDirectoryPath(dir.path, logfile);
+  if (device.readFileForEditor?.(dumpPath) != null && params.get('REUSE_DUMPFILES')?.toUpperCase() !== 'Y') {
+    addLine('ORA-39001: invalid argument value');
+    addLine('ORA-39000: bad dump file specification');
+    addLine(`ORA-31641: unable to create dump file "${dumpPath}"`);
+    addLine('ORA-27038: created file already exists');
+    return;
+  }
 
   const jobName = `SYS_EXPORT_${full ? 'FULL' : tables ? 'TABLE' : 'SCHEMA'}_01`;
   addLine(`Connected to: Oracle Database ${ORACLE_CONFIG.VERSION} Enterprise Edition`);
@@ -403,7 +411,7 @@ export function handleExpdp(
     dpBooleanParameters: `METADATA_ONLY=${params.get('CONTENT')?.toUpperCase() === 'METADATA_ONLY' ? 'Y' : 'N'}`,
   });
   const engine = new DataPumpEngine(db);
-  const { dump, report } = engine.export({ schemas, tables, full });
+  const { dump, report } = engine.export({ schemas, tables, full, ...transferFilters(params) });
   for (const line of report.lines) addLine(line);
 
   addLine('');
@@ -522,13 +530,15 @@ export function handleImpdp(
   });
   const engine = new DataPumpEngine(db);
   const report = engine.import(dump, {
-    remapSchema: remapOption, tableExistsAction: existsAction, schemas, tables,
+    remapSchema: remapOption, tableExistsAction: existsAction, schemas, tables, ...transferFilters(params),
     createUsers: db.catalog.hasSystemPrivilege(jobUser, 'CREATE USER'),
   });
   for (const line of report.lines) addLine(line);
 
   addLine('');
-  addLine(`Job "${jobUser}"."${jobName}" successfully completed at ${hostWallTime(db.instance.hostClock())}`);
+  addLine(report.errors
+    ? `Job "${jobUser}"."${jobName}" completed with ${report.errors} error(s) at ${hostWallTime(db.instance.hostClock())}`
+    : `Job "${jobUser}"."${jobName}" successfully completed at ${hostWallTime(db.instance.hostClock())}`);
 
   const logPath = joinDirectoryPath(dir.path, logfile);
   writeAsOracle(device, logPath, [
@@ -538,6 +548,18 @@ export function handleImpdp(
     `Rows: ${report.rows}`,
     `Completed at ${hostWallIso(db.instance.hostClock())}`,
   ].join('\n'));
+}
+
+function transferFilters(params: Map<string, string>): {
+  content: 'ALL' | 'DATA_ONLY' | 'METADATA_ONLY'; includeTable: ReturnType<typeof parseNameFilter>; excludeTable: ReturnType<typeof parseNameFilter>; query: ReturnType<typeof parseTableQuery>;
+} {
+  const content = (params.get('CONTENT') ?? 'ALL').toUpperCase();
+  return {
+    content: content === 'DATA_ONLY' || content === 'METADATA_ONLY' ? content : 'ALL',
+    includeTable: parseNameFilter(params.get('INCLUDE'), 'TABLE'),
+    excludeTable: parseNameFilter(params.get('EXCLUDE'), 'TABLE'),
+    query: parseTableQuery(params.get('QUERY')),
+  };
 }
 
 function writeAsOracle(device: HostCapableDevice, path: string, content: string): void {

@@ -510,7 +510,7 @@ describe('Oracle impdp', () => {
     expect(db.storage.getRows('HR', 'EMPLOYEES').length).toBe(originalRows);
   });
 
-  it('TABLE_EXISTS_ACTION defaults to SKIP with ORA-31684 on existing tables', async () => {
+  it('TABLE_EXISTS_ACTION defaults to SKIP with ORA-39151 on existing tables', async () => {
     const { handleExpdp, handleImpdp } = await import('@/terminal/commands/OracleCommands');
     const db = getOracleDatabase(server.getId());
     const before = db.storage.getRows('HR', 'EMPLOYEES').length;
@@ -519,7 +519,7 @@ describe('Oracle impdp', () => {
     const impLines: string[] = [];
     handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=skip.dmp'], (text) => impLines.push(text));
 
-    expect(impLines.join('\n')).toContain('ORA-31684');
+    expect(impLines.join('\n')).toContain('ORA-39151');
     expect(db.storage.getRows('HR', 'EMPLOYEES').length).toBe(before);
   });
 
