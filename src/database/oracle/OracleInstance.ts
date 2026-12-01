@@ -6,6 +6,7 @@
  */
 
 
+import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
 
@@ -1607,7 +1608,35 @@ export class OracleInstance {
     // Copy initial params as spfile baseline
     for (const [k, v] of p) {
       this._spfileParams.set(k, v);
+      this._defaultParams.set(k, v);
     }
+  }
+
+  private _defaultParams: Map<string, string> = new Map();
+
+  hasParameter(name: string): boolean {
+    const key = name.toLowerCase();
+    return this._parameters.has(key) || KNOWN_PARAMETER_NAMES.has(key) || key.startsWith('_') || /^log_archive_dest_(?:state_)?\d+$/.test(key);
+  }
+
+  resetParameter(name: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH'): void {
+    this.atHostTime(() => {
+      const key = name.toLowerCase();
+      const effectiveScope = scope ?? 'BOTH';
+      const oldValue = this._parameters.get(key);
+      const baseline = this._defaultParams.get(key);
+      if ((effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') && baseline !== undefined) {
+        this._parameters.set(key, baseline);
+      }
+      if (effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') {
+        this._spfileParams.delete(key);
+      }
+      this._modifiedParams.delete(key);
+      this.getBus().publish({
+        topic: 'oracle.instance.parameter-changed',
+        payload: { ...this.ref(), key, oldValue, newValue: this._parameters.get(key) ?? '', scope: effectiveScope },
+      });
+    });
   }
 
   getParameter(name: string): string | undefined {

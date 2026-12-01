@@ -385,6 +385,24 @@ export class OracleCatalog extends BaseCatalog {
     this.storedUnitsProvider = provider;
   }
 
+  private queryingSessionNlsDateFormat: string | undefined;
+
+  withQuerySession<T>(nlsDateFormat: string | undefined, run: () => T): T {
+    const previous = this.queryingSessionNlsDateFormat;
+    this.queryingSessionNlsDateFormat = nlsDateFormat;
+    try { return run(); } finally { this.queryingSessionNlsDateFormat = previous; }
+  }
+
+  private storedUnitsDropper: ((schema: string) => void) | null = null;
+
+  setStoredUnitsDropper(dropper: (schema: string) => void): void {
+    this.storedUnitsDropper = dropper;
+  }
+
+  dropStoredUnitsOf(schema: string): void {
+    this.storedUnitsDropper?.(schema.toUpperCase());
+  }
+
   /** Set the provider for user-defined package members */
   setPackageMembersProvider(provider: () => PackageMemberRow[]): void {
     this.packageMembersProvider = provider;
@@ -1665,6 +1683,7 @@ export class OracleCatalog extends BaseCatalog {
       catalog: this,
       currentUser,
       enabledRoles,
+      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
     });
     if (fromRegistry) return fromRegistry;
 
@@ -1690,6 +1709,7 @@ export class OracleCatalog extends BaseCatalog {
       runtime: inst.getRuntimeState(),
       catalog: this,
       currentUser: _currentUser,
+      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
     });
     if (fromRegistry) return fromRegistry;
     // Unknown V$/GV$ view → let the executor raise ORA-00942 (table or
@@ -1711,6 +1731,7 @@ export class OracleCatalog extends BaseCatalog {
       runtime: this.instance.getRuntimeState(),
       catalog: this,
       currentUser,
+      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
     });
     return fromRegistry ?? null; // Unknown view — fall through to table lookup
   }

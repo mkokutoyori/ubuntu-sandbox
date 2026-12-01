@@ -89,6 +89,9 @@ export class InstanceAdminExecutor {
       if (stmt.parameter.replace(/"/g, '').toLowerCase() === BROKER_COMMAND_PARAMETER) {
         return emptyResult(this.instance.requestBrokerCommand(decodeBrokerCommand(stmt.value)));
       }
+      if (!this.instance.hasParameter(stmt.parameter.replace(/"/g, ''))) {
+        throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
+      }
       this.instance.setParameter(stmt.parameter, stmt.value, scope);
       return emptyResult('System altered.');
     }
@@ -124,6 +127,9 @@ export class InstanceAdminExecutor {
       return emptyResult('System altered.');
     }
     if (stmt.action === 'RESET') {
+      const name = (stmt.parameter ?? '').replace(/"/g, '');
+      if (!this.instance.hasParameter(name)) throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
+      this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
       return emptyResult('System altered.');
     }
     return emptyResult('System altered.');
