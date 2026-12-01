@@ -10,6 +10,7 @@ export interface LinkLayerContext {
 }
 
 const FDDI_HDRLEN = 13;
+const IPFC_HDRLEN = 16;
 const TOKEN_HDRLEN = 14;
 const FDDIFC_CLFF = 0xf0;
 const FDDIFC_LLC_ASYNC = 0x50;
@@ -74,6 +75,14 @@ export function fddiIfText(bytes: readonly number[], length: number, context: Li
   if ((fc & FDDIFC_CLFF) === FDDIFC_SMT) return `${text}<SMT printer not yet implemented>`;
   if (!context.linkLevel) text += header(bodyLength + FDDI_HDRLEN);
   return withDump(text, body, context);
+}
+
+export function ipfcIfText(bytes: readonly number[], length: number, context: LinkLayerContext): string {
+  if (bytes.length < IPFC_HDRLEN) return ' [|ipfc]';
+  const destination = context.ether(macText(bytes, 2));
+  const source = context.ether(macText(bytes, 10));
+  const header = context.linkLevel ? `${source} > ${destination}, length ${length}: ` : '';
+  return header + context.llc(bytes.slice(IPFC_HDRLEN), length - IPFC_HDRLEN, source, destination);
 }
 
 export function tokenIfText(bytes: readonly number[], length: number, context: LinkLayerContext): string {

@@ -4,7 +4,6 @@ import type { RmanError } from './RmanError';
 export const RMAN_ERRORS = {
   RMAN_00554: 'RMAN-00554: initialization of internal recovery manager package failed',
   RMAN_00558: 'RMAN-00558: error encountered while parsing input commands',
-  RMAN_00558_UNEXPECTED_BRACE: 'RMAN-00558: syntax error: unexpected "}" outside RUN block',
   RMAN_00558_CONFIGURE_SCOPE: 'RMAN-00558: CONFIGURE requires a session-scoped config',
   RMAN_00558_REDUNDANCY: 'RMAN-00558: invalid REDUNDANCY %s',
   RMAN_00558_RECOVERY_WINDOW: 'RMAN-00558: invalid RECOVERY WINDOW %s',
@@ -15,8 +14,12 @@ export const RMAN_ERRORS = {
   RMAN_00558_ALLOCATE_POOL: 'RMAN-00558: ALLOCATE CHANNEL requires a session pool',
   RMAN_00569: 'RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============',
   RMAN_00571: 'RMAN-00571: ===========================================================',
+  RMAN_01006: 'RMAN-01006: error signaled during parse',
   RMAN_01007: 'RMAN-01007: at line 1 column 1 file: standard input',
+  RMAN_02001: 'RMAN-02001: unrecognized punctuation symbol "%s"',
   RMAN_01009: 'RMAN-01009: %s',
+  RMAN_01009_FOUND_KEYWORD: 'RMAN-01009: syntax error: found "%s": expecting one of: "%s"',
+  RMAN_01007_AT: 'RMAN-01007: at line %s column %s file: standard input',
   RMAN_01009_CONNECT_CATALOG: 'RMAN-01009: CONNECT CATALOG requires a connect identifier',
   RMAN_01009_VALIDATE_TABLESPACE: 'RMAN-01009: VALIDATE TABLESPACE requires a name',
   RMAN_01009_VALIDATE_DATAFILE: 'RMAN-01009: VALIDATE DATAFILE requires a file number',
@@ -51,6 +54,7 @@ export const RMAN_ERRORS = {
   RMAN_03002: 'RMAN-03002: %s',
   RMAN_03002_NO_TARGET: 'RMAN-03002: target database is not connected',
   RMAN_03002_COMPILATION: 'RMAN-03002: failure during compilation of command',
+  RMAN_03015: 'RMAN-03015: error occurred in stored script %s',
   RMAN_03002_FAILURE_AT: 'RMAN-03002: failure of %s command at %s',
   RMAN_03002_RESTORE_FAILURE: 'RMAN-03002: failure of restore command',
   RMAN_06002: 'RMAN-06002: command not allowed when not connected to a recovery catalog',
@@ -82,6 +86,10 @@ export const RMAN_ERRORS = {
   RMAN_06025: 'RMAN-06025: no backup of archived log for thread %s with sequence %s and starting SCN of %s found to restore',
   RMAN_06026: 'RMAN-06026: no backup or copy of the database is available to satisfy the requested SET UNTIL bound',
   RMAN_06010: 'RMAN-06010: error while looking up datafile: %s',
+  RMAN_20201: 'RMAN-20201: datafile not found in the recovery catalog',
+  RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
+  RMAN_20215: 'RMAN-20215: backup set not found',
+  RMAN_06159: 'RMAN-06159: error while looking up backup set',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
   RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',
   RMAN_06053: 'RMAN-06053: unable to perform media recovery because of missing log',
@@ -104,6 +112,10 @@ export const RMAN_ERRORS = {
 } as const;
 
 export type RmanErrorKey = keyof typeof RMAN_ERRORS;
+
+export const RMAN_TOP_LEVEL_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release, rename';
+
+export const RMAN_SCRIPT_BODY_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, convert, copy, create, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop database, duplicate, execute, explain plan, flashback, flashback table, grant, host, insert, lock, merge, mount, noaudit, open, purge, recover, release, rename, report, reset, restore, resync, revoke, rollback, savepoint, select, send, set, set constraint, set role, set transaction, show, shutdown, sql, startup, switch, transport, truncate, ';
 
 export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
   RMAN_ERRORS.RMAN_00571,

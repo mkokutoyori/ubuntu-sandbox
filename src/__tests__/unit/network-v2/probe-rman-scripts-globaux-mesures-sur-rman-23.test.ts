@@ -87,7 +87,7 @@ describe('printing and executing', () => {
   });
 
   it('EXECUTE GLOBAL SCRIPT, and EXECUTE SCRIPT of a global name, announce a global script', () => {
-    const output = rman('CREATE GLOBAL SCRIPT g2 { LIST BACKUP SUMMARY; }', 'RUN { EXECUTE GLOBAL SCRIPT g2; }', 'RUN { EXECUTE SCRIPT g2; }');
+    const output = rman('CREATE GLOBAL SCRIPT g2 { SHOW ALL; }', 'RUN { EXECUTE GLOBAL SCRIPT g2; }', 'RUN { EXECUTE SCRIPT g2; }');
     expect(output.match(/executing global script: g2/g)).toHaveLength(2);
   });
 });

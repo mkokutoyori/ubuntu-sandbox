@@ -19,7 +19,7 @@ function ctxOpen(): IRmanOracleContext {
       writeFile: () => ok(undefined), readFile: () => ok(new Uint8Array(0)),
       fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
     },
-    getDatafiles: () => [],
+    getDatafiles: () => [{ fileNo: 4, tablespace: 'USERS', path: '/u01/users01.dbf', sizeBytes: 1_000_000 }],
     getSpfileParam: () => undefined,
     getInstanceState: () => 'OPEN',
   } as unknown as IRmanOracleContext;

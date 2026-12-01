@@ -165,7 +165,9 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST ARCHIVELOG ALL$/i,       command: new ListBackupCommand('ARCHIVELOG') },
       { pattern: /^LIST EXPIRED BACKUP$/i,       command: new ListBackupCommand('EXPIRED') },
       { pattern: /^LIST OBSOLETE$/i,             command: new ListBackupCommand('OBSOLETE') },
-      { pattern: /^LIST COPY(?:\s+.*)?$/i,       command: new ListBackupCommand('COPY') },
+      { pattern: /^LIST COPY(?:\s+OF\s+(DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|CONTROLFILE|ARCHIVELOG ALL))?$/i, command: new ListBackupCommand('COPY') },
+      { pattern: /^LIST BACKUP TAG '?([^'\s]+)'?$/i, command: new ListBackupCommand('TAG') },
+      { pattern: /^LIST BACKUPSET (\d+(?:\s*,\s*\d+)*)$/i, command: new ListBackupCommand('BACKUPSET') },
       { pattern: /^LIST INCARNATION(?:\s+OF DATABASE)?$/i, command: new ListBackupCommand('INCARNATION') },
       // VALIDATE (12c+) — distinct from BACKUP VALIDATE
       { pattern: /^VALIDATE CHECK LOGICAL DATABASE$/i,     command: new ValidateCommand('DATABASE', true) },
@@ -181,6 +183,7 @@ export class RmanCommandDispatcher {
       { pattern: /^REPORT OBSOLETE(?:\s+(.+))?$/i,                                    command: new ReportCommand('OBSOLETE') },
       { pattern: /^REPORT UNRECOVERABLE$/i,      command: new ReportCommand('UNRECOVERABLE') },
       { pattern: /^CROSSCHECK BACKUP$/i,         command: new CrosscheckCommand() },
+      { pattern: /^CROSSCHECK BACKUP OF (DATAFILE|TABLESPACE) (.+)$/i, command: new CrosscheckCommand() },
       { pattern: /^DELETE (?:NOPROMPT )?EXPIRED BACKUP$/i,           command: new DeleteCommand('EXPIRED') },
       { pattern: /^DELETE (?:NOPROMPT )?OBSOLETE(?:\s+(.+))?$/i,     command: new DeleteCommand('OBSOLETE') },
       { pattern: /^DELETE (?:NOPROMPT )?BACKUP TAG '([^']+)'$/i,     command: new DeleteCommand('BY_TAG') },

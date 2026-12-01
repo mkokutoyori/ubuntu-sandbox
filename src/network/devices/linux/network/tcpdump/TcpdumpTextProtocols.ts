@@ -157,11 +157,14 @@ export function tcpApplicationText(
   sourcePort: number, destinationPort: number, bytes: readonly number[], length: number, verbose: number, name: (address: string) => string,
   printPacket: (packet: readonly number[], packetLength: number) => string,
   printOpenflow: (packet: readonly number[], packetLength: number) => string,
+  printNetbios: (kind: 'nbt' | 'smb', packet: readonly number[], packetLength: number) => string,
 ): string | null {
   const on = (port: number): boolean => sourcePort === port || destinationPort === port;
   if (on(25)) return `: ${textProtocol('SMTP', bytes, length, null, verbose)}`;
   if (on(REDIS_PORT)) return respText(bytes, length);
   if (on(22)) return sshVersion(bytes, length);
+  if (on(139)) return printNetbios('nbt', bytes, length);
+  if (on(445)) return printNetbios('smb', bytes, length);
   if (on(BEEP_PORT)) return beepText(bytes, length);
   if (on(OPENFLOW_PORT_OLD) || on(OPENFLOW_PORT_IANA)) return printOpenflow(bytes, length);
   if (on(21)) return `: ${textProtocol('FTP', bytes, length, null, verbose)}`;

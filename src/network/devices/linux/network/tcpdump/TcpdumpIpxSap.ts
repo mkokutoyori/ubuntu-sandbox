@@ -216,6 +216,6 @@ const SAP_NAMES: readonly (readonly [number, string])[] = [
 
 const BY_VALUE: ReadonlyMap<number, string> = new Map(SAP_NAMES);
 
-export function ipxSapName(value: number): string {
-  return BY_VALUE.get(value) ?? value.toString(16).padStart(4, '0');
+export function ipxSapName(value: number, numeric = false): string {
+  return (numeric ? undefined : BY_VALUE.get(value)) ?? value.toString(16).padStart(4, '0');
 }

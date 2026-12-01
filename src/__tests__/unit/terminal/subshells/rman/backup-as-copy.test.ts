@@ -94,7 +94,7 @@ describe('BACKUP AS COPY', () => {
       const txt = r.value.join('\n');
       expect(txt).toContain('Datafile Copies');
       // 2 lignes de copy attendues
-      expect(txt.split('Key:').length - 1).toBeGreaterThanOrEqual(2);
+      expect(txt.split('Name:').length - 1).toBeGreaterThanOrEqual(2);
     }
   });
 });

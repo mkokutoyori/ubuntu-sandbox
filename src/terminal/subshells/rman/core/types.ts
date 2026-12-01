@@ -60,7 +60,7 @@ export type RmanEvent =
   // Job lifecycle
   | { type: 'JOB_STARTED';    jobId: string; operation: RmanOperation; startedAt: number }
   | { type: 'JOB_COMPLETED';  jobId: string; operation: RmanOperation; elapsedMs: number }
-  | { type: 'JOB_FAILED';     jobId: string; operation: RmanOperation; error: RmanError; elapsedMs: number }
+  | { type: 'JOB_FAILED';     jobId: string; operation: RmanOperation; error: RmanError; elapsedMs: number; scriptName?: string }
   | { type: 'JOB_CANCELLED';  jobId: string; operation: RmanOperation }
   // Progress
   | { type: 'PROGRESS_UPDATED'; jobId: string; stepName: string; pct: number; message: string }

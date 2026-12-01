@@ -24,8 +24,14 @@ import { ospf6Text } from './TcpdumpOspf6';
 import { isoclnsText } from './TcpdumpIsis';
 import { aarpText, atalkText, llapIfText, type AtalkContext } from './TcpdumpAtalk';
 import { decnetText } from './TcpdumpDecnet';
-import { arcnetIfText, arcnetLinuxIfText, fddiIfText, tokenIfText, type LinkLayerContext } from './TcpdumpLanLinks';
-import { atmIfText, cipIfText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
+import { juniperIfText, type JuniperContext } from './TcpdumpJuniper';
+import { SmbState, ipxNetbiosText, nbtTcpText, nbtUdp137Text, nbtUdp138Text, netbeuiText, smbTcpText } from './TcpdumpSmb';
+import { pktapIfText, ppiIfText, type EncapLinkContext } from './TcpdumpEncapLinks';
+import { PRINTED_LINK_TYPES } from './TcpdumpPrinterTable';
+import { linkTypeName } from '@/network/capture/pcap/PcapFile';
+import { chdlcLine, chdlcParse, chdlcPayloadFrame } from './TcpdumpChdlc';
+import { arcnetIfText, arcnetLinuxIfText, fddiIfText, ipfcIfText, tokenIfText, type LinkLayerContext } from './TcpdumpLanLinks';
+import { atmIfText, cipIfText, oamText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
 import { frIfText, mfrIfText, type FrContext } from './TcpdumpFr';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
@@ -42,7 +48,8 @@ import { calmFastText, geonetText } from './TcpdumpGeonet';
 import { cfmText } from './TcpdumpCfm';
 import { forcesText } from './TcpdumpForces';
 import { RX_PORT_HIGH, RX_PORT_LOW, RxCache, rxText, type RxContext } from './TcpdumpRx';
-import { ipxText } from './TcpdumpIpx';
+import { eapolText } from './TcpdumpEap';
+import { ipxText, type IpxContext } from './TcpdumpIpx';
 import { openflowText } from './TcpdumpOpenflow';
 import type { OfContext } from './TcpdumpOpenflow10';
 import { macsecParse } from './TcpdumpMacsec';
@@ -145,6 +152,8 @@ export class TcpdumpRenderState {
   first: CaptureFrame | null = null;
   count = 0;
   readonly slip = new SlipHistory();
+  smb = new SmbState();
+  nestedLink: ((linkType: string, bytes: readonly number[], originalLength: number) => CaptureFrame | null) | null = null;
 
   constructor(
     readonly names: AddressNames | null = null,
@@ -157,7 +166,17 @@ export class TcpdumpRenderState {
   ) {}
 
   nested(): TcpdumpRenderState {
-    return new TcpdumpRenderState(this.names, null, null, this.conversations, this.nfsXids, this.isakmpCookies, this.rxCache);
+    const state = new TcpdumpRenderState(this.names, null, null, this.conversations, this.nfsXids, this.isakmpCookies, this.rxCache);
+    state.nestedLink = this.nestedLink;
+    state.smb = this.smb;
+    return state;
+  }
+
+  forLink(linkType: string): TcpdumpRenderState {
+    const state = new TcpdumpRenderState(this.names, cookedInterfacesOf(linkType, []), isBsdLink(linkType) ? linkType : null, this.conversations, this.nfsXids, this.isakmpCookies, this.rxCache);
+    state.nestedLink = this.nestedLink;
+    state.smb = this.smb;
+    return state;
   }
 
   host(ip: string): string {
@@ -709,7 +728,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const nfs = nfsTcpText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, nfsContext(frame, opt, state));
       if (nfs !== null) return base + nfs;
     }
-    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address), (packet, packetLength) => innerEncapsulatedText(0x0800, packet, packetLength, opt, state, ''), (packet, packetLength) => openflowText(packet, packetLength, openflowContext(opt, state))) ?? '');
+    return base + (tcpApplicationText(frame.srcPort ?? 0, frame.dstPort ?? 0, payload, length, opt.verbose, (address) => state.host(address), (packet, packetLength) => innerEncapsulatedText(0x0800, packet, packetLength, opt, state, ''), (packet, packetLength) => openflowText(packet, packetLength, openflowContext(opt, state)), (kind, packet, packetLength) => (kind === 'nbt' ? nbtTcpText : smbTcpText)(packet, packetLength, { verbose: opt.verbose, state: state.smb })) ?? '');
   }
   if (frame.l4 === 'udp' && opt.packetType !== null) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES;
@@ -770,6 +789,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     if (!opt.quiet && frame.appPayload && eitherPort(isL2tpPort)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${l2tpText(frame.appPayload, datagramDataLength(frame), pppContext(opt, state))}`;
+    }
+    if (!opt.quiet && frame.appPayload && eitherPort((port) => port === 137 || port === 138)) {
+      const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
+      const text = eitherPort((port) => port === 137) ? nbtUdp137Text : nbtUdp138Text;
+      return `${cksum}${text(frame.appPayload, datagramDataLength(frame), { verbose: opt.verbose, state: state.smb })}`;
     }
     if (!opt.quiet && frame.appPayload && eitherPort((port) => port === ZEPHYR_SERVER_PORT || port === ZEPHYR_CLIENT_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
@@ -1239,7 +1263,7 @@ function etherTypeOf(frame: CaptureFrame): { name: string; hex: string; value: n
   if (frame.l3 === 'slow') return { name: 'Slow Protocols', hex: '0x8809', value: 0x8809 };
   if (frame.l3 === 'nsh') return { name: 'NSH', hex: '0x894f', value: 0x894f };
   if (frame.l3 === 'ptp') return { name: 'PTP', hex: '0x88f7', value: 0x88f7 };
-  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec' || frame.l3 === 'mpcp' || frame.l3 === 'realtek' || frame.l3 === 'atalk' || frame.l3 === 'aarp' || frame.l3 === 'decnet' || ((frame.l3 === 'ipx' || frame.l3 === 'isoclns') && frame.etherType >= 0x600)) {
+  if (frame.l3 === 'ppp' || frame.l3 === 'pppoe' || frame.l3 === 'msnlb' || frame.l3 === 'loopback' || frame.l3 === 'aoe' || frame.l3 === 'geonet' || frame.l3 === 'calmfast' || frame.l3 === 'tipc' || frame.l3 === 'cfm' || frame.l3 === 'macsec' || frame.l3 === 'mpcp' || frame.l3 === 'realtek' || frame.l3 === 'atalk' || frame.l3 === 'aarp' || frame.l3 === 'decnet' || frame.l3 === 'eapol' || ((frame.l3 === 'ipx' || frame.l3 === 'isoclns') && frame.etherType >= 0x600)) {
     return { name: ETHERTYPE_NAMES[frame.etherType] ?? 'Unknown', hex: `0x${frame.etherType.toString(16).padStart(4, '0')}`, value: frame.etherType };
   }
   return { name: 'IPv4', hex: '0x0800', value: 0x0800 };
@@ -1422,7 +1446,7 @@ function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: T
 }
 
 function ipxLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
-  const context = { linkLevel: opt.linkLevel, verbose: opt.verbose, host: (address: string) => state.host(address) };
+  const context = ipxContextOf(opt, state);
   const available = frame.raw.slice(frame.rawLinkOffset);
   if (frame.etherType >= 0x600) return `${opt.linkLevel ? ethPrefix(frame, opt, state) : ''}${ipxText(Array.from(available), context)}`;
   const llc = frame.raw[frame.rawLinkOffset - 3] === 0xe0 && frame.raw[frame.rawLinkOffset - 2] === 0xe0 && frame.raw[frame.rawLinkOffset - 1] === 0x03;
@@ -1506,8 +1530,15 @@ function ethertypePrinter(opt: TcpdumpOptions, state: TcpdumpRenderState): (type
   };
 }
 
+function ipxContextOf(opt: TcpdumpOptions, state: TcpdumpRenderState): IpxContext {
+  return {
+    linkLevel: opt.linkLevel, verbose: opt.verbose, numeric: opt.numeric, host: (address: string) => state.host(address),
+    netbios: (bytes, length) => ipxNetbiosText(bytes, length, { verbose: opt.verbose, state: state.smb }),
+  };
+}
+
 function llcContext(opt: TcpdumpOptions, state: TcpdumpRenderState, source: string | null, destination: string | null): LlcContext {
-  const ipxContext = { linkLevel: opt.linkLevel, verbose: opt.verbose, host: (address: string) => state.host(address) };
+  const ipxContext = ipxContextOf(opt, state);
   const iso = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
   const ethertype = ethertypePrinter(opt, state);
   return {
@@ -1517,6 +1548,7 @@ function llcContext(opt: TcpdumpOptions, state: TcpdumpRenderState, source: stri
     stp: (bytes, length) => stpText(bytes, length, opt.verbose),
     ipx: (bytes) => ipxText(bytes, ipxContext),
     iso: (bytes, length) => isoclnsText(bytes, length, iso),
+    netbeui: (control, bytes, length) => netbeuiText(control, bytes, length, { verbose: opt.verbose, state: state.smb }),
     cisco: (pid, bytes, length) => {
       if (pid === 0x2000) return cdpText(bytes, opt.verbose, (address) => state.host(address));
       if (pid === 0x2004) return dtpText(bytes, length, opt.verbose, (mac) => state.ether(mac));
@@ -1577,9 +1609,61 @@ function lanLine(meta: NonNullable<CaptureFrame['lan']>, opt: TcpdumpOptions, st
     ether: (mac) => state.ether(mac), llc, encapsulated: ethertypePrinter(opt, state), defaultPrint: (bytes) => hexAndAsciiLines(bytes, '\n\t'),
   };
   if (meta.kind === 'ltalk') return llapIfText(meta.bytes, meta.originalLength, atalkContext(opt, state));
+  if (meta.kind === 'ipfc') return ipfcIfText(meta.bytes, meta.originalLength, context);
   if (meta.kind === 'fddi') return fddiIfText(meta.bytes, meta.originalLength, context);
   if (meta.kind === 'token') return tokenIfText(meta.bytes, meta.originalLength, context);
   return meta.kind === 'arcnet' ? arcnetIfText(meta.bytes, meta.originalLength, context) : arcnetLinuxIfText(meta.bytes, meta.originalLength, context);
+}
+
+function chdlcNestedText(bytes: readonly number[], length: number, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const meta = chdlcParse(Uint8Array.from(bytes), length);
+  if (meta.cut) return chdlcLine(meta, opt, []);
+  const inner = chdlcPayloadFrame(Uint8Array.from(bytes), meta, new Date(0), 0);
+  return inner === null ? '' : frameBody(inner, opt, state.nested());
+}
+
+function juniperContext(opt: TcpdumpOptions, state: TcpdumpRenderState): JuniperContext {
+  const llc = llcContext(opt, state, null, null);
+  const iso = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
+  const frame = frameRelayContext(opt, state);
+  return {
+    verbose: opt.verbose, linkLevel: opt.linkLevel, host: (address) => state.host(address),
+    ether: (bytes, length) => innerEthernetText(bytes, length, opt, state),
+    chdlc: (bytes, length) => chdlcNestedText(bytes, length, opt, state),
+    ppp: (bytes, length) => pppText(bytes, length, pppContext(opt, state)),
+    fr: (bytes, length) => frIfText(bytes, length, frame),
+    mfr: (bytes, length) => mfrIfText(bytes, length, frame),
+    ip: (bytes, length) => innerEncapsulatedText(0x0800, bytes, length, opt, state, ''),
+    ip6: (bytes, length) => innerEncapsulatedText(0x86dd, bytes, length, opt, state, ''),
+    mpls: (bytes, length) => innerEncapsulatedText(0x8847, bytes, length, opt, state, ''),
+    isoclns: (bytes, length) => isoclnsText(bytes, length, iso),
+    llc: (bytes, length) => {
+      const printed = llcPrint(bytes, length, llc);
+      const dump = printed.headerLength < 0 && !llc.hexSuppressed && bytes.length > 0 ? hexAndAsciiLines(bytes, '\n\t') : '';
+      return { text: `${printed.text}${dump}`, handled: printed.headerLength > 0 };
+    },
+    oam: (bytes, length) => oamText(bytes, length, 0, opt.verbose),
+    ethertype: ethertypePrinter(opt, state),
+  };
+}
+
+function encapContext(opt: TcpdumpOptions, state: TcpdumpRenderState): EncapLinkContext {
+  return {
+    linkLevel: opt.linkLevel, quiet: opt.quiet, hexSuppressed: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii',
+    linkName: (linkType) => linkTypeName(linkType),
+    inner: (linkType, bytes, length) => {
+      const name = linkTypeName(linkType);
+      if (name === null || !PRINTED_LINK_TYPES.has(name) || state.nestedLink === null) return null;
+      const frame = state.nestedLink(name, bytes, length);
+      return frame === null ? null : frameBody(frame, opt, state.forLink(name));
+    },
+    defaultPrint: (bytes) => hexAndAsciiLines(bytes, '\n\t'),
+  };
+}
+
+function encapLine(meta: NonNullable<CaptureFrame['encap']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const context = encapContext(opt, state);
+  return meta.kind === 'ppi' ? ppiIfText(meta.bytes, meta.originalLength, context) : pktapIfText(meta.bytes, meta.originalLength, context);
 }
 
 function atmLine(meta: NonNullable<CaptureFrame['atm']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
@@ -1639,6 +1723,8 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
   if (frame.fr !== undefined) return frameRelayLine(frame.fr, opt, state);
   if (frame.atm !== undefined) return atmLine(frame.atm, opt, state);
+  if (frame.encap !== undefined) return encapLine(frame.encap, opt, state);
+  if (frame.juniper !== undefined) return juniperIfText(frame.juniper.pictype, frame.juniper.bytes, frame.juniper.originalLength, juniperContext(opt, state));
   if (frame.lan !== undefined) return lanLine(frame.lan, opt, state);
   if (frame.ppp !== undefined) return frame.ppp.hdlc ? (pppHdlcIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state)) ?? '') : pppIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state));
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
@@ -1660,7 +1746,11 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   } else if (state.bsd !== null && wrongIpVersion(frame) !== null) {
     body = `${link}${wrongIpVersion(frame) === 6 ? 'IP6, wrong link-layer encapsulation' : `IP${wrongIpVersion(frame)}`} (invalid)`;
   } else if (state.bsd !== null && frame.l3 !== 'ipv4' && frame.l3 !== 'ipv6' && !((frame.ipoib !== undefined || frame.symantec !== undefined || frame.ap1394 !== undefined) && frame.etherType === ETHERTYPE_ARP_VALUE)) {
-    body = bsdUnknownLine(frame, opt, isoclnsOptionsOf(pppContext(opt, state), opt.quiet));
+    body = bsdUnknownLine(frame, opt, isoclnsOptionsOf(pppContext(opt, state), opt.quiet), (family, bytes, length) => {
+      if (family === 16) return atalkText(bytes, length, atalkContext(opt, state));
+      if (family === 23) return ipxText(bytes, ipxContextOf(opt, state));
+      return null;
+    });
   } else if (linkPayloadCut(frame, opt) !== null) {
     body = `${link}${linkPayloadCut(frame, opt)}`;
   } else if (frame.l3 === 'arp' || (frame.l3 === 'other' && frame.etherType === ETHERTYPE_ARP_VALUE && frame.raw.length > frame.rawLinkOffset)) {
@@ -1694,6 +1784,8 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
     body = `${link}${geonetText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose, state.ether(frame.srcMac))}`;
   } else if (frame.l3 === 'macsec') {
     body = macsecLine(frame, opt, state);
+  } else if (frame.l3 === 'eapol') {
+    body = `${link}${eapolText(Array.from(frame.raw.slice(frame.rawLinkOffset)), opt.verbose)}`;
   } else if (frame.l3 === 'mpcp') {
     body = `${link}${mpcpText(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, opt.verbose)}`;
   } else if (frame.l3 === 'realtek') {
