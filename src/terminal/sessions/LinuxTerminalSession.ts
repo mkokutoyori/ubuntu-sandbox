@@ -290,6 +290,12 @@ export class LinuxTerminalSession extends TerminalSession {
    * sub-shell history) keep working unchanged.
    */
   private pushIShellAsSubShell(child: import('@/shell').IShell): void {
+    if (child.exitedAtLaunch === true) {
+      for (const line of child.getActivationBanner()) this.addLine(line);
+      child.dispose();
+      this.notify();
+      return;
+    }
     if (typeof child.setInputHost === 'function') child.setInputHost(this.getInputHost());
     const adapter = new ShellSubShellAdapter(child);
     if (this.activeSubShell) this.iShellSubStack.push(this.activeSubShell);
@@ -1846,6 +1852,12 @@ export class LinuxTerminalSession extends TerminalSession {
       }) as SqlPlusShell;
       if (!shell.isReady) {
         this.addLine('bash: sqlplus: command not found', 'error');
+        this.notify();
+        return;
+      }
+      if (shell.exitedAtLaunch === true) {
+        for (const line of shell.getActivationBanner()) this.addLine(line);
+        shell.dispose();
         this.notify();
         return;
       }

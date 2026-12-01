@@ -129,6 +129,7 @@ export interface OracleDdlExecutedPayload extends OracleSessionRef {
   schema: string;
   kind: string;
   name: string;
+  owner?: string | null;
 }
 
 export interface OracleErrorRaisedPayload extends OracleSessionRef {

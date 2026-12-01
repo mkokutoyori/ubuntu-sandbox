@@ -102,6 +102,11 @@ export class SubShellStack {
   }
 
   push(child: IShell): string[] {
+    if (child.exitedAtLaunch === true) {
+      const banner = [...child.getActivationBanner()];
+      child.dispose();
+      return banner;
+    }
     if (this.active) this.top.pause();
     child.activate();
     this.stack.push(child);

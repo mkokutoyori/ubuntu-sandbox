@@ -42,7 +42,7 @@ export interface DeliveryQueueDeps {
   readonly scheduler: IScheduler;
   readonly schedule?: RetrySchedule;
   readonly onDelivered?: (entry: QueuedDelivery) => void;
-  readonly onExpired?: (entry: QueuedDelivery) => void;
+  readonly onExpired?: (entry: QueuedDelivery, reason: 'expired' | 'bounced') => void;
   readonly eventBus?: IEventBus;
 }
 
@@ -131,7 +131,7 @@ export class DeliveryQueue {
     for (const entry of due) {
       if (hasExpired(entry, now)) {
         this.remove(entry);
-        this.deps.onExpired?.(entry);
+        this.deps.onExpired?.(entry, 'expired');
         this.deps.eventBus?.publish({ topic: 'smtp.queue.expired', payload: { recipient: entry.recipient } });
         continue;
       }
@@ -147,8 +147,9 @@ export class DeliveryQueue {
         continue;
       }
       if (attempt.outcome === 'bounced') {
+        entry.lastError = attempt.detail;
         this.remove(entry);
-        this.deps.onExpired?.(entry);
+        this.deps.onExpired?.(entry, 'bounced');
         this.deps.eventBus?.publish({ topic: 'smtp.queue.expired', payload: { recipient: entry.recipient } });
         continue;
       }
@@ -159,7 +160,7 @@ export class DeliveryQueue {
       this.deps.eventBus?.publish({ topic: 'smtp.queue.retried', payload: { recipient: entry.recipient, attempt: entry.attempts } });
       if (hasExpired(entry, entry.nextAttemptAt)) {
         this.remove(entry);
-        this.deps.onExpired?.(entry);
+        this.deps.onExpired?.(entry, 'expired');
         this.deps.eventBus?.publish({ topic: 'smtp.queue.expired', payload: { recipient: entry.recipient } });
       }
     }

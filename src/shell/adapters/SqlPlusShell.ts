@@ -19,6 +19,7 @@ export class SqlPlusShell extends AbstractShell {
 
   private subShell: SqlPlusSubShell | null = null;
   private banner: readonly string[] = [];
+  private launchExited = false;
 
   constructor(opts: AbstractShellOptions & { launchLine?: string }) {
     super(opts);
@@ -28,11 +29,16 @@ export class SqlPlusShell extends AbstractShell {
     try {
       const created = SqlPlusSubShell.create(opts.device, args, opts.user);
       this.subShell = created.subShell;
-      this.banner = isSilentSqlPlus(args) ? created.loginOutput.filter((line) => line !== 'Connected.') : [...created.banner, ...created.loginOutput];
+      this.banner = isSilentSqlPlus(args)
+        ? [...created.loginOutput.filter((line) => line !== 'Connected.'), ...created.startupOutput]
+        : [...created.banner, ...created.loginOutput, ...created.startupOutput];
+      this.launchExited = created.exited;
     } catch {
       // Oracle FS not provisioned on this device — leave isReady false.
     }
   }
+
+  get exitedAtLaunch(): boolean { return this.launchExited; }
 
   /** True when the underlying engine accepted the launch (Oracle present). */
   get isReady(): boolean { return this.subShell !== null; }

@@ -472,10 +472,10 @@ export class OracleExecutor extends BaseExecutor {
     });
   }
 
-  private emitDdl(kind: string, name: string): void {
+  private emitDdl(kind: string, name: string, owner?: string | null): void {
     this.bus.publish({
       topic: 'oracle.ddl.executed',
-      payload: { ...this.ref(), schema: this.context.currentSchema, kind, name },
+      payload: { ...this.ref(), schema: this.context.currentSchema, kind, name, ...(owner === undefined ? {} : { owner }) },
     });
   }
 
@@ -641,7 +641,9 @@ export class OracleExecutor extends BaseExecutor {
     if (ddlKind && t !== 'GrantStatement' && t !== 'RevokeStatement'
         && t !== 'AlterSystemStatement' && t !== 'AlterDatabaseStatement') {
       const obj = this.getObjInfo(statement);
-      this.emitDdl(ddlKind, obj.name ?? '');
+      const fields = statement as unknown as Record<string, unknown>;
+      const outsideSchemas = fields['username'] !== undefined || fields['roleName'] !== undefined || fields['profileName'] !== undefined;
+      this.emitDdl(ddlKind, obj.name ?? '', outsideSchemas ? null : obj.owner);
     }
   }
 

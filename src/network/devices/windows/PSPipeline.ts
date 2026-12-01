@@ -982,7 +982,7 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   }
   // LocalGroup: Name, Description (real PS hides SID/Members in the default
   // table, surfacing them only on Format-List or property access).
-  if (lower.has('sid') && lower.has('members') && lower.has('name') && lower.has('description')) {
+  if (lower.has('sid') && lower.has('members') && lower.has('name') && lower.has('description') && !lower.has('distinguishedname')) {
     return ['Name', 'Description'];
   }
   // PSDrive: Name, Used (GB), Free (GB), Provider, Root

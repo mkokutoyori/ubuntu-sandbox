@@ -1,0 +1,303 @@
+config system console
+set output standard
+end
+bogus
+get
+get bogus
+get system
+get system bogus
+get system status extra
+show bogus
+show system bogus
+config
+config bogus
+config system
+config system bogus
+config system interface extra
+config system global
+set bogus 1
+set hostname
+set hostname a b
+set admintimeout 0
+set admintimeout 100000
+set admintimeout abc
+set admintimeout -1
+set gui-theme bogus
+set admin-sport 99999
+set admin-sport 0
+unset bogus
+unset hostname extra
+get
+show
+show full-configuration
+next
+end
+config firewall address
+edit
+edit ""
+edit "a b"
+set bogus x
+set subnet
+set subnet 1.2.3.4
+set subnet 1.2.3.4 255.255.255.0 extra
+set subnet 999.1.1.1 255.255.255.0
+set subnet 10.0.0.0 255.255.0.255
+set subnet 10.0.0.0/24
+set type bogus
+set type ipmask
+set type fqdn
+set fqdn
+set fqdn "bad host name"
+set type iprange
+set start-ip 10.0.0.5
+set end-ip 10.0.0.1
+set end-ip 10.0.0.9
+set start-ip 10.0.0.1
+set comment "x"
+set comment x y z
+set color 99
+set color abc
+set color 5
+show
+get
+next
+edit "DIFF_A"
+set subnet 10.99.0.0 255.255.255.0
+set comment "differential"
+next
+edit "DIFF_A"
+get
+show
+next
+end
+show firewall address DIFF_A
+show firewall address NOPE
+get firewall address DIFF_A
+get firewall address NOPE
+show full-configuration firewall address DIFF_A
+config firewall address
+delete NOPE
+delete DIFF_A
+end
+config firewall address
+edit "DIFF_B"
+set subnet 10.98.0.0 255.255.255.0
+abort
+end
+show firewall address DIFF_B
+config firewall service custom
+edit "DIFF_SVC"
+set tcp-portrange 80
+set tcp-portrange 0
+set tcp-portrange 70000
+set tcp-portrange 80-70
+set tcp-portrange abc
+set tcp-portrange 80:1024
+set tcp-portrange 80-90:1024-2000
+set udp-portrange 53
+set protocol bogus
+set protocol IP
+set protocol-number 300
+set protocol-number 6
+next
+end
+show firewall service custom DIFF_SVC
+config firewall policy
+edit 0
+next
+edit abc
+edit -1
+edit 4294967296
+edit 99
+set srcintf
+set srcintf "nope"
+set dstintf "nope"
+set srcaddr "nope"
+set action bogus
+set action accept
+set status bogus
+set status disable
+set schedule "nope"
+set service "nope"
+set logtraffic bogus
+set nat bogus
+set comments "x"
+next
+end
+config firewall policy
+delete 99
+delete 12345
+end
+config system interface
+edit "nope"
+set ip 1.2.3.4
+set ip 1.2.3.4 255.255.255.0
+set ip 1.2.3.4 255.255.255.300
+set ip 0.0.0.0 0.0.0.0
+set ip 999.1.1.1 255.255.255.0
+set mtu 10
+set mtu 99999
+set mtu abc
+set allowaccess bogus
+set allowaccess ping bogus
+set allowaccess ping https
+set alias "abcdefghijklmnopqrstuvwxyzabcdefghijklmn"
+set vdom nope
+set mode bogus
+set status bogus
+set role bogus
+set type bogus
+set vlanid 5000
+next
+end
+config system interface
+edit "port1"
+set bogus 1
+set mtu-override enable
+set mtu 1400
+set mtu 68
+set mtu 67
+set mtu 9216
+set mtu 9217
+unset mtu
+unset mtu-override
+next
+end
+config router static
+edit 0
+next
+edit 99
+set dst 10.50.0.0
+set dst 10.50.0.0 255.255.255.0
+set dst 10.50.0.0/24
+set gateway 10.0.0.1
+set gateway bogus
+set distance 0
+set distance 256
+set distance abc
+set priority 5
+set priority 99999999999
+set device "nope"
+set device "port1"
+next
+end
+config router static
+delete 99
+delete 98765
+end
+end
+next
+abort
+purge
+rename a b
+clone a b
+move a before b
+select
+append
+config firewall vip
+edit "DIFF_VIP"
+set extip 203.0.113.10
+set mappedip 192.168.1.10
+set mappedip "bogus"
+set extintf "nope"
+set extintf "any"
+set portforward enable
+set extport 80
+set mappedport 8080
+set protocol bogus
+set protocol tcp
+set extport 70000
+set extport 90-10
+next
+end
+config firewall ippool
+edit "DIFF_POOL"
+set startip 10.1.1.1
+set endip 10.1.1.9
+set endip 10.1.0.1
+set type bogus
+set type overload
+set type one-to-one
+next
+end
+config system dns
+set primary 8.8.8.8
+set primary bogus
+set secondary 999.9.9.9
+set domain
+set domain "a b"
+end
+show system dns
+config system ntp
+set ntpsync enable
+set type bogus
+set syncinterval 0
+set syncinterval 99999
+set syncinterval 5
+end
+config system admin
+edit "diffadm"
+set password "x"
+set accprofile "nope"
+set accprofile "prof_admin"
+set trusthost1 1.2.3.4
+set trusthost1 1.2.3.4 255.255.255.0
+set trusthost1 bogus
+set vdom "nope"
+set email-to bad
+next
+end
+config system admin
+delete diffadm
+end
+diagnose
+diagnose bogus
+diagnose sys
+diagnose sys bogus
+diagnose ip
+diagnose ip route
+diagnose ip route list
+diagnose ip route list extra
+execute
+execute bogus
+execute ping
+execute ping 999.1.1.1
+execute ping bogus.invalid
+execute ping 127.0.0.1
+execute date
+execute date 2020-13-45
+execute time 25:61:61
+get router info routing-table all
+get router info routing-table bogus
+get router info bogus
+get system interface
+get system interface bogus
+get system interface physical
+get system performance status
+get system performance bogus
+get hardware status
+get hardware bogus
+get sys status
+g sys stat
+sh sys glo
+conf sys glo
+get system  status
+GET SYSTEM STATUS
+Get System Status
+get system status | grep Version
+get system status | grep
+get system status | bogus
+get system status | grep -z
+get system status | grep -i VERSION
+get system status | grep -v Version | grep -c .
+show | grep config
+show system global | grep hostname
+show system global | grep hostname | grep -v xyz
+show system interface | grep -f port1
+config system global
+set hostname DIFFHOST
+end
+get system status | grep Hostname
+config system global
+set hostname vr-fortinet
+end
