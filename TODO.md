@@ -5002,3 +5002,14 @@ A real Oracle Database Free 23.26.4 lists 24 jobs of SYS (PURGE_LOG, FILE_WATCHE
 ## [tests-red-on-base-dec-2026]
 
 Measured red on the base (git stash) while running the Oracle constraint/index/sequence set: `other-commands.test.ts` case 154 (Cisco L2 switch `router bgp 65000` expects a `%` refusal and gets an empty answer) and `tuto-dns-zero-a-heros.test.ts` groups H and J (Get-DnsServerResourceRecord and Get-DhcpServerv4Lease transcripts differ from the tutorial). Not touched by the Oracle work; not diagnosed yet.
+
+## [oracle-ddl-coherence-gaps]
+
+Measured against Oracle Database Free 23.26.4 with one script on both sides, not closed yet:
+- `ALTER TABLE … SET UNUSED COLUMN` and `DROP UNUSED COLUMNS` are syntax errors; `DBA_UNUSED_COL_TABS` does not exist.
+- `DBA_TAB_COLUMNS` lists no row for the columns of a view (real Oracle lists them); `CREATE OR REPLACE VIEW` is not reflected in column lists for that reason.
+- `DBA_SOURCE.TEXT` stores the whole statement (`create or replace procedure owner.p …`) where Oracle stores the body from the unit keyword (`procedure p as …`).
+- A view or procedure depending on a dropped table stays VALID in `DBA_OBJECTS`; Oracle marks it INVALID.
+- `DROP TABLE` does not go through the recycle bin the way Oracle does (BIN$ names, `DBA_RECYCLEBIN`).
+- `ALTER SESSION SET` of an NLS parameter other than `NLS_DATE_FORMAT` answers "Session altered." and changes nothing.
+- `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously; Oracle starts the job in the background (a following `DROP_JOB` fails with ORA-27478 while it runs).
