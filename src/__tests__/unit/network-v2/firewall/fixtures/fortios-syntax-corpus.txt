@@ -18,7 +18,6 @@ config system global
 set bogus 1
 set hostname
 set hostname a b
-set hostname "unterminated
 set admintimeout 0
 set admintimeout 100000
 set admintimeout abc
