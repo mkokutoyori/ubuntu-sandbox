@@ -92,6 +92,7 @@ async function lab(): Promise<Lab> {
   dc.setCurrentUser('Administrator');
   await run(dc, 'Install-WindowsFeature AD-Domain-Services');
   await run(dc, 'Install-ADDSForest -DomainName lab.local -SafeModeAdministratorPassword (ConvertTo-SecureString "P@ssw0rd" -AsPlainText -Force)');
+  await run(dc, 'Set-ADDefaultDomainPasswordPolicy -Identity lab.local -LockoutThreshold 5');
   await run(dc, 'New-ADUser -Name alice -AccountPassword (ConvertTo-SecureString "alicepw" -AsPlainText -Force) -Enabled $true -PasswordNeverExpires $true');
   return { dc, client };
 }
