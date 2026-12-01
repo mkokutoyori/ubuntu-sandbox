@@ -365,6 +365,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     const type = isControlfile  ? 'CONTROLFILE'
+              : isSpfile        ? 'SPFILE'
               : isArchivelog    ? 'ARCHIVELOG'
               : incLevel === 0  ? 'INCREMENTAL_0'
               : incLevel === 1  ? 'INCREMENTAL_1'

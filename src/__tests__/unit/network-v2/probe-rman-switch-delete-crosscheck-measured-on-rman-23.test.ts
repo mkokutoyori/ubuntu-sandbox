@@ -5,7 +5,7 @@
  * DELETE of a set prints no "RMAN retention policy" lines (only DELETE OBSOLETE does); the repository notice precedes the stack of a failed LIST or SWITCH (it was missing);
  * LIST BACKUP BY FILE rules the TY column with one dash and the Tag column with three (`-  --`, `---`), as LIST BACKUP SUMMARY does for Tag.
  * CROSSCHECK BACKUP OF DATAFILE n | TABLESPACE t was refused as an unknown command; it now checks only the sets that hold those files.
- * Not reproduced, measured: the real SPFILE section of LIST BACKUP BY FILE (the catalog keeps no SPFILE set type), LIST FAILURE (a parse error on 23.26 where Data Recovery Advisor is gone, while the simulator announces 19c and keeps it), the CROSSCHECK of backup copies.
+ * Not reproduced, measured: LIST FAILURE (a parse error on 23.26 where Data Recovery Advisor is gone, while the simulator announces 19c and keeps it), the CROSSCHECK of backup copies.
  * Discriminated with git stash on src: 10 of the 11 cases fall; the one that passes either way is the TEMOIN, CROSSCHECK BACKUP still lists the pieces.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

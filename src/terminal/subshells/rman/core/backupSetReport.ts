@@ -12,6 +12,7 @@ function typeOf(set: BackupSet): string {
     case 'INCREMENTAL_1':  return 'Incr';
     case 'ARCHIVELOG':     return 'ArchLog';
     case 'CONTROLFILE':    return 'Full';
+    case 'SPFILE':         return 'Full';
     case 'DATAFILECOPY':   return 'DFCopy';
   }
 }
@@ -73,7 +74,7 @@ const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
 
 export type WallOf = (atMs: number) => Date;
 
-export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneName?(): string }): string[] {
+export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneName?(): string; dbName?: string }): string[] {
   const wall: WallOf = (atMs) => rmanWall(ctx, atMs);
   const lines: string[] = ['', 'List of Backup Sets', '===================', ''];
   sets.forEach(set => {
@@ -87,6 +88,10 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
     if (set.type === 'CONTROLFILE') {
       lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: `
         + formatOracleDate(wall(set.completionTime)));
+    }
+    if (set.type === 'SPFILE') {
+      lines.push(`  SPFILE Included: Modification time: ${formatOracleDate(wall(set.completionTime))}`);
+      lines.push(`  SPFILE db_unique_name: ${ctx?.dbName ?? ''}`);
     }
     if (set.datafiles.length > 0) {
       lines.push(`  List of Datafiles in backup set ${set.bsKey}`);

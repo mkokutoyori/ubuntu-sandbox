@@ -28,6 +28,7 @@ function lvCode(s: BackupSet): string {
     case 'INCREMENTAL_1':  return '1';
     case 'ARCHIVELOG':     return 'A';
     case 'CONTROLFILE':    return 'F';
+    case 'SPFILE':         return 'F';
     case 'DATAFILECOPY':   return 'F';
   }
 }
@@ -197,11 +198,12 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
   private _byFile(sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext): string[] {
     const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
     const datafileRows = sets
-      .filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.type !== 'DATAFILECOPY')
+      .filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.type !== 'SPFILE' && set.type !== 'DATAFILECOPY')
       .flatMap(set => set.datafiles.map(entry => ({ set, entry })))
       .sort((a, b) => a.entry.fileNo - b.entry.fileNo || a.set.bsKey - b.set.bsKey);
     const controlfileSets = sets.filter(set => set.type === 'CONTROLFILE');
-    if (datafileRows.length === 0 && controlfileSets.length === 0) {
+    const spfileSets = sets.filter(set => set.type === 'SPFILE');
+    if (datafileRows.length === 0 && controlfileSets.length === 0 && spfileSets.length === 0) {
       return ['specification does not match any backup in the repository', ''];
     }
     const lines: string[] = [''];
@@ -233,6 +235,18 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: 'Tag', ruleWidth: 3,              value: set => set.tag.label },
       ];
       lines.push('List of Control File Backups', '============================', '', ...renderTable(controlfileSets, columns, RMAN_TABLE), '');
+    }
+    if (spfileSets.length > 0) {
+      const columns: ReadonlyArray<TableColumn<BackupSet>> = [
+        { header: 'Modification Time', width: 17, value: set => shortDate(set.completionTime) },
+        { header: 'BS Key',            width: 7,  value: set => String(set.bsKey) },
+        { header: 'S',                 width: 1,  value: () => 'A' },
+        { header: '#Pieces',           width: 7,  value: set => String(set.pieces.length) },
+        { header: '#Copies',           width: 7,  value: () => '1' },
+        { header: 'Compressed',        width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
+        { header: 'Tag', ruleWidth: 3,             value: set => set.tag.label },
+      ];
+      lines.push('List of SPFILE Backups', '======================', '', ...renderTable(spfileSets, columns, RMAN_TABLE), '');
     }
     return lines;
   }
