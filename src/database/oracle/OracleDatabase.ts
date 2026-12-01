@@ -1929,7 +1929,8 @@ export class OracleDatabase implements SqlCommandHost {
    * produced on failure, like real Oracle (SHOW ERRORS reads them back).
    */
   private storeCompiledUnit(key: string, unit: StoredPLSQLUnit): ResultSet {
-    const compilation = compileStoredUnit(unit);
+    const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
+    const compilation = compileStoredUnit(unit, unit.sourceLines, known);
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.storedUnits.set(key, unit);
     this.lastCompiledUnit = { schema: unit.schema, name: unit.name, type: unit.type };
