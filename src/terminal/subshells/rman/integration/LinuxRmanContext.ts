@@ -424,6 +424,11 @@ export class LinuxRmanContext implements IRmanOracleContext {
         startedAt:   piece.startedAt,
         completedAt: piece.completedAt,
         status:      'COMPLETED',
+        tag:         piece.tag,
+        incrementalLevel: piece.incrementalLevel,
+        controlfileIncluded: piece.controlfileIncluded,
+        datafiles:   piece.datafiles,
+        archivedLogs: piece.archivedLogs,
       },
     });
   }
@@ -565,7 +570,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     if (enregistres.length > 0) {
       return enregistres.map(l => ({
         thread: l.thread, sequence: l.sequence, path: l.name,
-        firstScn: l.firstScn, nextScn: l.nextScn,
+        firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime,
       }));
     }
     const onDisk = this.vfs.listFilesRecursively?.(ORACLE_CONFIG.ARCHIVELOG_DIR)

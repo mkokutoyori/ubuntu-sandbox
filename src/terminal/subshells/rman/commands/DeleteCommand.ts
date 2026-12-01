@@ -10,6 +10,7 @@
  *   - 'ARCHIVELOG' : remove every archived log via VFS (no-op when empty)
  */
 
+import { obsoleteTableLines } from '../core/obsoleteTable';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -50,8 +51,10 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         })();
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
-        const obsolete = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx)).map(s => s.bsKey);
-        return engine.run(JobBuilder.deleteObsolete(obsolete, NO_OBSOLETE_BACKUP, { retention: true }));
+        const obsoleteSets = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
+        return engine.run(JobBuilder.deleteObsolete(obsoleteSets.map(s => s.bsKey), NO_OBSOLETE_BACKUP, {
+          retention: true, policyDescription: activePolicy.describe().toLowerCase(), listing: obsoleteTableLines(obsoleteSets, ctx),
+        }));
       }
 
       case 'BY_TAG': {

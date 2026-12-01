@@ -25,6 +25,9 @@ export interface BackupSetSpec {
   readonly encrypted?:  boolean;
   readonly deviceType?: DeviceType;
   readonly keepNote?:   string;
+  readonly autobackup?: boolean;
+  readonly keepForever?: boolean;
+  readonly keepUntilMs?: number;
   readonly nowMs?:      number;
   readonly scn?:        number;
   readonly elapsedMs?:  number;
@@ -65,6 +68,9 @@ export const BackupSetFactory = {
       sizeBytes:      spec.sizeBytes,
       datafiles:      Object.freeze([...spec.datafiles]),
       keepNote:       spec.keepNote,
+      autobackup:     spec.autobackup,
+      keepForever:    spec.keepForever,
+      keepUntilMs:    spec.keepUntilMs,
     });
   },
 };

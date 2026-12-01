@@ -208,6 +208,11 @@ export interface OracleBackupRecordedPayload extends OracleDeviceRef {
   startedAt: number;
   completedAt: number;
   status: 'COMPLETED' | 'FAILED';
+  tag?: string;
+  incrementalLevel?: 0 | 1 | null;
+  controlfileIncluded?: boolean;
+  datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }
 
 export interface OracleBackupDeletedPayload extends OracleDeviceRef {

@@ -15,12 +15,13 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
+import { parseUntilClause } from './untilClause';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export class RestoreCommand implements IRmanCommand<void> {
   readonly name = 'RESTORE';
 
-  execute(args: string[], { engine, setUntil }: RmanCommandContext): Result<void, RmanError> {
+  execute(args: string[], { engine, setUntil, ctx }: RmanCommandContext): Result<void, RmanError> {
     const scope = (args[0] ?? 'DATABASE').toUpperCase();
     const trailing = (scope === 'DATABASE' ? args[1] : args[2]) ?? '';
     const tagMatch = trailing.match(/\bFROM\s+TAG\s+'([^']+)'/i);
@@ -32,6 +33,12 @@ export class RestoreCommand implements IRmanCommand<void> {
     };
     if (setUntil?.untilScn !== undefined) opts.untilScn = setUntil.untilScn;
     if (setUntil?.untilTime) opts.untilTime = setUntil.untilTime;
+    const until = parseUntilClause(trailing.replace(/\b(?:FROM\s+TAG\s+'[^']*'|PREVIEW|VALIDATE)\b/gi, '').trim(), ctx);
+    if (until.ok === false) return until;
+    if (until.value !== null) {
+      if (until.value.untilScn !== undefined) opts.untilScn = until.value.untilScn;
+      if (until.value.untilTime !== undefined) opts.untilTime = until.value.untilTime;
+    }
 
     if (scope === 'DATABASE') {
       return engine.run(JobBuilder.restoreDatabase(opts));
