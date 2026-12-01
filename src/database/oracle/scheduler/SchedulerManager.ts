@@ -90,6 +90,12 @@ export class SchedulerManager {
       case 'END_DATE':         j.endDate = value instanceof Date ? value : this.instantOf(String(value)); break;
       case 'ENABLED':          if (value) j.enable(); else j.disable(); break;
       case 'COMMENTS':         j.comments = String(value); break;
+      case 'DATABASE_ROLE': {
+        const role = String(value).toUpperCase();
+        if (role !== 'PRIMARY' && role !== 'LOGICAL STANDBY') return false;
+        j.databaseRole = role;
+        break;
+      }
       case 'MAX_RUN_DURATION': j.maxRunDuration = Number(value); break;
       case 'MAX_RUNS':         j.maxRuns = Number(value); break;
       case 'MAX_FAILURES':     j.maxFailures = Number(value); break;
@@ -190,10 +196,15 @@ export class SchedulerManager {
       if (j.nextRunDate.getTime() > now.getTime()) continue;
       if (j.endDate && j.endDate.getTime() < now.getTime()) continue;
       if (j.maxRuns && j.runCount >= j.maxRuns) continue;
+      if (!this.runsInCurrentRole(j)) continue;
       this.runJob(j.owner, j.jobName);
       executed++;
     }
     return executed;
+  }
+
+  private runsInCurrentRole(job: SchedulerJob): boolean {
+    return job.databaseRole === 'ALL' || (job.databaseRole === 'PRIMARY' && this.db.instance.databaseRole === 'PRIMARY');
   }
 
   getJob(owner: string, jobName: string): SchedulerJob | undefined { return this.lookup(owner, jobName); }

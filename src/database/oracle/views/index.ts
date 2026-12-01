@@ -337,6 +337,8 @@ import './dba_schema_privs';
 import './dba_connect_role_grantees';
 import './security_feature_views';
 import './dba_sys_privs';
+import './dba_java_policy';
+import './dba_scheduler_job_roles';
 import './dba_tables';
 import './dba_tab_columns';
 import './dba_objects';

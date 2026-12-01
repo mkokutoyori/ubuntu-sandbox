@@ -4992,3 +4992,9 @@ Mesure (base Oracle Free 23.26.4, comparaison par nom de vue) : `DBA_JAVA_POLICY
 
 ### [rman-event-loop-probe] a timing probe that is red on the base
 `probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts` ("60 sauvegardes de suite laissent la boucle d'evenements respirer") expects the longest gap of the event loop under 150 ms; on this machine it measures 459 to 646 ms with no change of mine (stash of everything gives 459 ms), alone or in a batch. Either the threshold is tied to a faster machine or the RMAN loop yields less than the probe assumes; not measured further.
+
+### [chrony-reselect-red] a probe that is red on the base
+`chrony-selection.test.ts` ("[fails before] chronyc reselect forgets the selected source until the next sample (U)") expects a source in state `U` right after `chronyc reselect` and reads `+ * +`; it fails with and without the Oracle views work (stash of everything gives the same), alone or in a batch. Not measured further.
+
+### [oracle-supplied-scheduler-jobs] DBA_SCHEDULER_JOBS has none of the 24 jobs Oracle supplies
+A real Oracle Database Free 23.26.4 lists 24 jobs of SYS (PURGE_LOG, FILE_WATCHER, CLEANUP_NON_EXIST_OBJ, BSLN_MAINTAIN_STATS_JOB, ...) with DATABASE_ROLE ALL in DBA_SCHEDULER_JOBS and DBA_SCHEDULER_JOB_ROLES; the simulator lists only the jobs a user created. Seeding them needs their actions (DBMS_PDB, DBMS_CACHE, the autotask windows) or a marker that keeps the sweeper from running a job whose package does not exist; neither is built.
