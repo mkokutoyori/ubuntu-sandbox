@@ -4989,3 +4989,6 @@ Mesure (base Oracle Free 23.26.4, comparaison par nom de vue) : `DBA_JAVA_POLICY
 
 ### [tests-red-before-this-work] two audit cases fail on the base
 `src/__tests__/audit/cmdlet-parametres-completes.test.ts` fails two cases without any change of mine (`new-netfirewallrule` and six sibling cmdlets read `-WhatIf`/`-PassThru` they do not declare; `limit-eventlog` is missing from the alias table). Seen while checking the Exchange change; not mine to close here.
+
+### [rman-event-loop-probe] a timing probe that is red on the base
+`probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts` ("60 sauvegardes de suite laissent la boucle d'evenements respirer") expects the longest gap of the event loop under 150 ms; on this machine it measures 459 to 646 ms with no change of mine (stash of everything gives 459 ms), alone or in a batch. Either the threshold is tied to a faster machine or the RMAN loop yields less than the probe assumes; not measured further.

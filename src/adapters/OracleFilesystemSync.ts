@@ -580,6 +580,11 @@ export class OracleFilesystemSync {
     writeAsOracle(dev, `${ORACLE_CONFIG.HOME}/dbs/spfile${sid}.ora`, lines.join('\n') + '\n');
   }
 
+  materializeRestoredStorage(deviceId: string): void {
+    this.syncDatafiles(deviceId);
+    this.writeSegmentImages(deviceId);
+  }
+
   /** Remember that a datafile path has been written once on a device. */
   private markDatafileMaterialized(deviceId: string, path: string): void {
     const seen = this.materializedDatafiles.get(deviceId) ?? new Set<string>();

@@ -1015,6 +1015,10 @@ Trois réflexes qui sauvent : **noter le DBID hors de la base**, **activer l'aut
 
 ### Un compte ordinaire essaie
 
+🔧 **Manipuler.** Avant l'essai, demande à la base de garder une trace des connexions **refusées**. L'audit traditionnel n'enregistre que ce qu'une instruction `AUDIT` lui demande : sans elle, `DBA_AUDIT_TRAIL` resterait vide.
+
+{{step:audit-echecs}}
+
 🔧 **Manipuler.** Un stagiaire (compte `stagiaire`, simple utilisateur, **hors du groupe `dba`**) tente de lancer RMAN :
 
 {{step:acces-intrus}}

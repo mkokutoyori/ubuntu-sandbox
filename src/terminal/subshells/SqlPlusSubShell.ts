@@ -11,7 +11,7 @@ import type { ISubShell, SubShellResult } from './ISubShell';
 import type { SQLPlusSession, SQLPlusResult } from '@/database/oracle/commands/SQLPlusSession';
 import { yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
-import { createSQLPlusSession, initOracleFilesystem } from '@/terminal/commands/database';
+import { createSQLPlusSession, initOracleFilesystem, parseSqlPlusInvocation } from '@/terminal/commands/database';
 import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/terminal/commands/sqlPlusWiring';
 
 /**
@@ -83,7 +83,7 @@ export class SqlPlusSubShell implements ISubShell {
     device: Equipment,
     args: string[],
     launchingUser?: string,
-  ): { subShell: SqlPlusSubShell; banner: string[]; loginOutput: string[] } {
+  ): { subShell: SqlPlusSubShell; banner: string[]; loginOutput: string[]; startupOutput: string[]; exited: boolean } {
     initOracleFilesystem(device);
     const deviceId = device.getId();
     const host = syncShellHostOf(device);
@@ -91,10 +91,16 @@ export class SqlPlusSubShell implements ISubShell {
     const { session, banner, loginOutput } = createSQLPlusSession(deviceId, args, osCtx);
     wireSqlPlusSession(device, session, launchingUser);
 
+    const subShell = new SqlPlusSubShell(session, session.getPrompt());
+    const { startScript } = parseSqlPlusInvocation(args);
+    const loggedIn = !loginOutput.some(line => /^ERROR|ORA-\d/.test(line));
+    const startup = startScript !== null && loggedIn ? subShell.processLine(`@${startScript}`) : null;
     return {
-      subShell: new SqlPlusSubShell(session, session.getPrompt()),
+      subShell,
       banner,
       loginOutput,
+      startupOutput: startup?.output ?? [],
+      exited: startup?.exit === true,
     };
   }
 

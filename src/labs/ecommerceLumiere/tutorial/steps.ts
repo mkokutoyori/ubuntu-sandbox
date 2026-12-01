@@ -123,6 +123,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   rman('sp-restauration', 'RESTORE DATABASE;', [/Finished restore/], { forbids: [/RMAN-06023/], head: 6, tail: 4 }),
   sql('sp-recover', "RECOVER DATABASE UNTIL CANCEL;\nALTER DATABASE OPEN;\nALTER DATABASE OPEN RESETLOGS;\nSELECT COUNT(*) AS commandes FROM shop.orders;", [/Media recovery complete\./, /ORA-01589/, /Database altered/, /COMMANDES/]),
 
+  sql('audit-echecs', 'AUDIT SESSION WHENEVER NOT SUCCESSFUL;', [/Audit succeeded\./]),
   root('acces-intrus', PRD, 'useradd -m stagiaire\nsudo -u stagiaire rman target /', [/RMAN-04005/, /ORA-01031/], { forbids: [/connected to target database/] }),
   sql('acces-audit', 'SELECT os_username, returncode FROM dba_audit_trail WHERE returncode = 1031;', [/stagiaire/, /1031/]),
   oracle('journal-alerte', PRD, `grep -i "failed sysdba logon" ${ALERT_LOG} | tail -2`, [/stagiaire/]),

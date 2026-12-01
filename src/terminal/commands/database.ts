@@ -510,6 +510,7 @@ export function captureOracleState(deviceId: string): OracleTopologyState | null
 /** Rebuild the database a topology file describes, accounts first. */
 export function restoreOracleState(deviceId: string, state: OracleTopologyState): void {
   restoreOracleDelta(getOracleDatabase(deviceId), state);
+  oracleFsSyncs.get(deviceId)?.materializeRestoredStorage(deviceId);
 }
 
 export function removeOracleDatabase(deviceId: string): void {

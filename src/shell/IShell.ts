@@ -114,6 +114,9 @@ export interface IShell extends IShellBase {
   /** The welcome / banner lines to print when this shell is activated. */
   getActivationBanner(): readonly string[];
 
+  /** True when the launch line itself ended the session (a start script that ran EXIT): the banner is printed and the shell is never pushed. */
+  readonly exitedAtLaunch?: boolean;
+
   /** Lines printed when this shell is deactivated (e.g. `logout`). */
   getDeactivationBanner(): readonly string[];
 
