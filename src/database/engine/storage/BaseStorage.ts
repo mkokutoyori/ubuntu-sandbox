@@ -79,6 +79,7 @@ export interface ConstraintMeta {
   onDelete?: 'CASCADE' | 'SET_NULL';
   deferrable?: boolean;
   initiallyDeferred?: boolean;
+  enabled?: boolean;
 }
 
 export interface IndexMeta {
@@ -88,6 +89,7 @@ export interface IndexMeta {
   unique: boolean;
   bitmap?: boolean;
   expressions?: (string | null)[];
+  unusable?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */
   tablespace?: string;
 }
@@ -95,6 +97,8 @@ export interface IndexMeta {
 export interface SequenceMeta {
   name: string;
   currentValue: number;
+  startWith?: number;
+  issued?: number;
   incrementBy: number;
   minValue: number;
   maxValue: number;
@@ -410,6 +414,7 @@ export abstract class BaseStorage {
     const seq = this.sequences.get(schema.toUpperCase())?.get(seqName.toUpperCase());
     if (!seq) throw new Error(`Sequence ${schema}.${seqName} does not exist`);
     seq.currentValue += seq.incrementBy;
+    seq.issued = (seq.issued ?? 0) + 1;
     if (seq.currentValue > seq.maxValue) {
       if (seq.cycle) seq.currentValue = seq.minValue;
       else throw new Error(`Sequence ${seqName} exceeded MAXVALUE`);
@@ -450,6 +455,15 @@ export abstract class BaseStorage {
     const s = schema.toUpperCase();
     this.ensureSchema(s);
     this.indexes.get(s)!.set(idx.name.toUpperCase(), { ...idx, tableName: idx.tableName.toUpperCase() });
+  }
+
+  renameIndex(schema: string, oldName: string, newName: string): void {
+    const map = this.indexes.get(schema.toUpperCase());
+    const index = map?.get(oldName.toUpperCase());
+    if (!map || !index) return;
+    map.delete(oldName.toUpperCase());
+    index.name = newName.toUpperCase();
+    map.set(index.name, index);
   }
 
   dropIndex(schema: string, name: string): void {

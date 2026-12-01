@@ -7,6 +7,14 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
+function lastNumberOf(s: { currentValue: number; startWith?: number; issued?: number; incrementBy: number; cache: number }): number {
+  const start = s.startWith ?? s.currentValue + s.incrementBy;
+  const issued = s.issued ?? 0;
+  if (issued === 0) return start;
+  const reserved = s.cache > 1 ? Math.ceil(issued / s.cache) * s.cache : issued;
+  return start + reserved * s.incrementBy;
+}
+
 registerView({
   name: 'DBA_SEQUENCES',
   comment: 'Sequences',
@@ -32,7 +40,7 @@ registerView({
         s.cycle ? 'Y' : 'N',
         'N',
         s.cache,
-        s.currentValue,
+        lastNumberOf(s),
       ]),
     );
   },

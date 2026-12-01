@@ -18,7 +18,7 @@ registerView({
         const indexType = idx.bitmap
           ? (isFunctionBased ? 'FUNCTION-BASED BITMAP' : 'BITMAP')
           : (isFunctionBased ? 'FUNCTION-BASED NORMAL' : 'NORMAL');
-        rows.push([schema, idx.name, idx.tableName, idx.unique ? 'UNIQUE' : 'NONUNIQUE', 'VALID', indexType]);
+        rows.push([schema, idx.name, idx.tableName, idx.unique ? 'UNIQUE' : 'NONUNIQUE', idx.unusable === true ? 'UNUSABLE' : 'VALID', indexType]);
       }
     }
     return queryResult(

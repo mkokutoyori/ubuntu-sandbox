@@ -4998,3 +4998,7 @@ Mesure (base Oracle Free 23.26.4, comparaison par nom de vue) : `DBA_JAVA_POLICY
 
 ### [oracle-supplied-scheduler-jobs] DBA_SCHEDULER_JOBS has none of the 24 jobs Oracle supplies
 A real Oracle Database Free 23.26.4 lists 24 jobs of SYS (PURGE_LOG, FILE_WATCHER, CLEANUP_NON_EXIST_OBJ, BSLN_MAINTAIN_STATS_JOB, ...) with DATABASE_ROLE ALL in DBA_SCHEDULER_JOBS and DBA_SCHEDULER_JOB_ROLES; the simulator lists only the jobs a user created. Seeding them needs their actions (DBMS_PDB, DBMS_CACHE, the autotask windows) or a marker that keeps the sweeper from running a job whose package does not exist; neither is built.
+
+## [tests-red-on-base-dec-2026]
+
+Measured red on the base (git stash) while running the Oracle constraint/index/sequence set: `other-commands.test.ts` case 154 (Cisco L2 switch `router bgp 65000` expects a `%` refusal and gets an empty answer) and `tuto-dns-zero-a-heros.test.ts` groups H and J (Get-DnsServerResourceRecord and Get-DhcpServerv4Lease transcripts differ from the tutorial). Not touched by the Oracle work; not diagnosed yet.
