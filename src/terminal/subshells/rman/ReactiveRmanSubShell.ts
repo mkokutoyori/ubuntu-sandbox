@@ -362,7 +362,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       banner.push(RMAN_ERRORS.RMAN_01007);
       return banner;
     }
-    banner.push(rmanErrorMessage(e));
+    banner.push(...rmanErrorMessage(e).split('\n'));
     return banner;
   }
 }

@@ -174,6 +174,8 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (!isSpfile && instanceState === 'NOMOUNT') {
       return err(rmanDatabaseNotMounted());
     }
+    const unknownTarget = unknownTargetFailure(this._ctx.getDatafiles(), params);
+    if (unknownTarget !== null) return err(unknownTarget);
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)
       : undefined;
@@ -193,8 +195,6 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     const allDatafiles = this._ctx.getDatafiles();
-    const unknownTarget = unknownTargetFailure(allDatafiles, params);
-    if (unknownTarget !== null) return err(unknownTarget);
     // Multi-fileNo : params.fileNo peut contenir "4" ou "1,2,3"
     const fileFilters = params.fileNo
       ? new Set(params.fileNo.split(',').map(s => Number(s.trim())).filter(Number.isFinite))
