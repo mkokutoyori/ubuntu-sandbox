@@ -145,6 +145,22 @@ export class InstanceAdminExecutor {
       this.instance.mountDatabase(stmt.details === 'STANDBY');
       return emptyResult('Database altered.');
     }
+    const rejected = (answer: string): ResultSet => {
+      if (answer !== 'Database altered.') throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
+      return emptyResult(answer);
+    };
+    const addOnlineLog = /^\s*ADD\s+LOGFILE\s+(?:THREAD\s+(\d+)\s+)?(?:GROUP\s+(\d+)\s+)?\(?\s*((?:'[^']*'\s*,?\s*)+)\)?\s*SIZE\s+(\d+)\s*([KMG])?\s*$/i.exec(stmt.action);
+    if (addOnlineLog) {
+      const members = [...addOnlineLog[3].matchAll(/'([^']*)'/g)].map((match) => match[1]);
+      const unit = { K: 1024, M: 1048576, G: 1073741824 }[(addOnlineLog[5] ?? '').toUpperCase() as 'K' | 'M' | 'G'] ?? 1;
+      return rejected(this.instance.addRedoLogGroup(addOnlineLog[2] === undefined ? null : Number(addOnlineLog[2]), members, Number(addOnlineLog[4]) * unit));
+    }
+    const addOnlineMember = /^\s*ADD\s+LOGFILE\s+MEMBER\s+'([^']*)'\s+TO\s+GROUP\s+(\d+)\s*$/i.exec(stmt.action);
+    if (addOnlineMember) return rejected(this.instance.addRedoMember(Number(addOnlineMember[2]), addOnlineMember[1]));
+    const dropOnlineMember = /^\s*DROP\s+LOGFILE\s+MEMBER\s+'([^']*)'\s*$/i.exec(stmt.action);
+    if (dropOnlineMember) return rejected(this.instance.dropRedoMember(dropOnlineMember[1]));
+    const dropOnlineLog = /^\s*DROP\s+LOGFILE\s+GROUP\s+(\d+)\s*$/i.exec(stmt.action);
+    if (dropOnlineLog) return rejected(this.instance.dropRedoLogGroup(Number(dropOnlineLog[1])));
     const addStandbyLog = /^\s*ADD\s+STANDBY\s+LOGFILE\s+(?:THREAD\s+(\d+)\s+)?(?:GROUP\s+(\d+)\s+)?\(?\s*((?:'[^']*'\s*,?\s*)+)\)?\s*SIZE\s+(\d+)\s*([KMG])?\s*$/i.exec(stmt.action);
     if (addStandbyLog) {
       const members = [...addStandbyLog[3].matchAll(/'([^']*)'/g)].map((match) => match[1]);

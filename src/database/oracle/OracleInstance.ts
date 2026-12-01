@@ -1378,8 +1378,9 @@ export class OracleInstance {
       }
       this._redoSequence++;
       const oldGroupNum = this._currentRedoGroup;
-      this._currentRedoGroup = (this._currentRedoGroup % this._redoLogGroups.length) + 1;
-      const nextGroup = this._redoLogGroups[this._currentRedoGroup - 1];
+      const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
+      const nextGroup = this._redoLogGroups[(position + 1) % this._redoLogGroups.length];
+      this._currentRedoGroup = nextGroup.group;
       nextGroup.status = 'CURRENT';
       nextGroup.sequence = this._redoSequence;
       this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
@@ -1408,6 +1409,58 @@ export class OracleInstance {
 
   getRedoLogGroups(): RedoLogGroup[] {
     return [...this._redoLogGroups];
+  }
+
+  addRedoLogGroup(group: number | null, members: readonly string[], sizeBytes: number): string {
+    const number = group ?? Math.max(0, ...this._standbyLogs.map((g) => g.group), ...this._redoLogGroups.map((g) => g.group)) + 1;
+    if (this._standbyLogs.some((g) => g.group === number) || this._redoLogGroups.some((g) => g.group === number)) {
+      return oracleError(ORACLE_ERRORS.ORA_01184, number);
+    }
+    this._redoLogGroups.push({ group: number, status: 'UNUSED', members: [...members], sizeBytes, sequence: 0 });
+    this.getBus().publish({
+      topic: 'oracle.redo.online-log-changed',
+      payload: { ...this.ref(), group: number, members: [...members], sizeBytes, dropped: false },
+    });
+    this.logAlert(`alter database add logfile group ${number}`);
+    return 'Database altered.';
+  }
+
+  private _redoGroupFailure(code: string, group: RedoLogGroup): string {
+    const sid = this.config.sid;
+    return `${oracleError(code, group.group, sid, 1)}\n${oracleError(ORACLE_ERRORS.ORA_00312, group.group, 1, group.members[0])}`;
+  }
+
+  dropRedoLogGroup(group: number): string {
+    const found = this._redoLogGroups.find((g) => g.group === group);
+    if (found === undefined) return oracleError(ORACLE_ERRORS.ORA_00359, group);
+    if (found.status === 'CURRENT') return this._redoGroupFailure(ORACLE_ERRORS.ORA_01623, found);
+    if (found.status === 'ACTIVE') return this._redoGroupFailure(ORACLE_ERRORS.ORA_01624, found);
+    this._redoLogGroups = this._redoLogGroups.filter((g) => g.group !== group);
+    this.getBus().publish({
+      topic: 'oracle.redo.online-log-changed',
+      payload: { ...this.ref(), group, members: found.members, sizeBytes: found.sizeBytes, dropped: true },
+    });
+    this.logAlert(`alter database drop logfile group ${group}`);
+    return 'Database altered.';
+  }
+
+  addRedoMember(group: number, member: string): string {
+    const found = this._redoLogGroups.find((g) => g.group === group);
+    if (found === undefined) return oracleError(ORACLE_ERRORS.ORA_00359, group);
+    found.members.push(member);
+    this.getBus().publish({
+      topic: 'oracle.redo.online-log-changed',
+      payload: { ...this.ref(), group, members: [member], sizeBytes: found.sizeBytes, dropped: false },
+    });
+    return 'Database altered.';
+  }
+
+  dropRedoMember(member: string): string {
+    const found = this._redoLogGroups.find((g) => g.members.includes(member));
+    if (found === undefined) return oracleError(ORACLE_ERRORS.ORA_00360, member);
+    if (found.members.length === 1) return oracleError(ORACLE_ERRORS.ORA_00361, member, found.group);
+    found.members = found.members.filter((m) => m !== member);
+    return 'Database altered.';
   }
 
   private _standbyLogs: StandbyLogGroup[] = [];
