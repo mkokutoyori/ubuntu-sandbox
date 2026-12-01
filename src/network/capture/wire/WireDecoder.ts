@@ -109,7 +109,7 @@ export function decodeEthernetBytes(bytes: Uint8Array): EthernetFrame | null {
   return frame;
 }
 
-export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx' | 'mpcp' | 'realtek' | 'isoclns' | 'atalk' | 'aarp' | 'decnet';
+export type LinkControlProtocol = 'stp' | 'cdp' | 'lldp' | 'dtp' | 'vtp' | 'udld' | 'slow' | 'nsh' | 'ptp' | 'ppp' | 'pppoe' | 'msnlb' | 'loopback' | 'aoe' | 'geonet' | 'calmfast' | 'tipc' | 'cfm' | 'macsec' | 'ipx' | 'mpcp' | 'realtek' | 'isoclns' | 'atalk' | 'aarp' | 'decnet' | 'eapol';
 
 const ETHERTYPE_NSH = 0x894f;
 const ETHERTYPE_PTP = 0x88f7;
@@ -123,6 +123,7 @@ const ETHERTYPE_CALM_FAST = 0x1111;
 const ETHERTYPE_TIPC = 0x88ca;
 const ETHERTYPE_CFM = 0x8902;
 const ETHERTYPE_MACSEC = 0x88e5;
+const ETHERTYPE_EAPOL = 0x888e;
 const ETHERTYPE_IPX = 0x8137;
 const ETHERTYPE_MPCP = 0x8808;
 const ETHERTYPE_REALTEK = 0x8899;
@@ -177,6 +178,7 @@ export function decodeLinkControl(bytes: Uint8Array): LinkControlFrame | null {
   if (etherType === ETHERTYPE_TIPC) return { protocol: 'tipc', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_IPX) return { protocol: 'ipx', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_MACSEC) return { protocol: 'macsec', etherType, payloadAt: at };
+  if (etherType === ETHERTYPE_EAPOL) return { protocol: 'eapol', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_MPCP) return { protocol: 'mpcp', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_ISO_CHDLC) return { protocol: 'isoclns', etherType, payloadAt: at };
   if (etherType === ETHERTYPE_ATALK) return { protocol: 'atalk', etherType, payloadAt: at };

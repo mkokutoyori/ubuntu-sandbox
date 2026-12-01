@@ -56,6 +56,7 @@ export interface LlcContext {
   stp(bytes: readonly number[], length: number): string;
   ipx(bytes: readonly number[], length: number): string;
   iso(bytes: readonly number[], length: number): string;
+  netbeui(control: number, bytes: readonly number[], length: number): string;
   cisco(pid: number, bytes: readonly number[], length: number): string | null;
   bridgedEthernet(bytes: readonly number[], length: number): string;
 }
@@ -65,6 +66,7 @@ export interface LlcResult {
   readonly headerLength: number;
 }
 
+const SAP_NETBEUI = 0xf0;
 const LLC_IG = 0x01;
 const LLC_GSAP = 0x01;
 const LLC_U_FMT = 0x03;
@@ -184,6 +186,7 @@ export function llcPrint(bytes: readonly number[], length: number, context: LlcC
   if (ssap === SAP_8021D && dsap === SAP_8021D && control === LLC_UI) return { text: text + context.stp(body, bodyLength), headerLength };
   if (ssap === SAP_IP && dsap === SAP_IP && control === LLC_UI) return { text: text + context.ip(body, bodyLength), headerLength };
   if (ssap === SAP_IPX && dsap === SAP_IPX && control === LLC_UI) return { text: text + (context.linkLevel ? 'IPX 802.2: ' : '') + context.ipx(body, bodyLength), headerLength };
+  if (ssap === SAP_NETBEUI && dsap === SAP_NETBEUI && ((control & LLC_S_FMT) === 0 || control === LLC_U_FMT)) return { text: text + context.netbeui(control, body, bodyLength), headerLength };
   if (ssap === SAP_ISONS && dsap === SAP_ISONS && control === LLC_UI) return { text: text + context.iso(body, bodyLength), headerLength };
   if (!context.linkLevel) {
     const dsapName = LLC_SAP_NAMES[dsap] ?? `Unknown DSAP 0x${dsap.toString(16)}`;
