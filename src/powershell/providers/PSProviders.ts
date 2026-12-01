@@ -270,7 +270,7 @@ export interface AdAccessRuleInfo {
   inheritedObjectType: string;
 }
 export interface AdGroupInfo {
-  sam: string; dn: string; name: string;
+  sam: string; dn: string; name: string; sid: string;
   scope: 'DomainLocal' | 'Global' | 'Universal'; category: 'Security' | 'Distribution';
   properties: Record<string, string>; members: string[];
 }

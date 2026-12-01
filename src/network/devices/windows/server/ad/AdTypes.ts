@@ -68,6 +68,7 @@ export interface AdGroup {
   readonly sam: string;
   readonly dn: string;
   readonly name: string;
+  readonly sid: string;
   scope: 'DomainLocal' | 'Global' | 'Universal';
   category: 'Security' | 'Distribution';
   properties: Record<string, string>;

@@ -144,7 +144,7 @@ function defaultNamingContextOf(client: LdapClient): string | null {
 
 function groupInfoOf(g: AdGroup): AdGroupInfo {
   return {
-    sam: g.sam, dn: g.dn, name: g.name, scope: g.scope, category: g.category,
+    sam: g.sam, dn: g.dn, name: g.name, sid: g.sid, scope: g.scope, category: g.category,
     properties: { ...g.properties }, members: [...g.members],
   };
 }
