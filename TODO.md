@@ -5014,7 +5014,7 @@ Measured against Oracle Database Free 23.26.4 with one script on both sides, not
 
 ## [oracle-flashback-gaps]
 
-Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error; `DROP TABLE` puts the table in the recycle bin but not its indexes (real Oracle lists each index as a `BIN$` object of type INDEX); `ORA-01466` is never raised when a table definition changed after the requested SCN (the simulator flashes back across the DDL); `FLASHBACK DATABASE TO RESTORE POINT` is mapped to its SCN but a guaranteed restore point does not yet pin the flashback logs against the retention target.
+Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error; `ORA-01466` is never raised when a table definition changed after the requested SCN (the simulator flashes back across the DDL); `FLASHBACK DATABASE TO RESTORE POINT` is mapped to its SCN but a guaranteed restore point does not yet pin the flashback logs against the retention target.
 
 ## [oracle-scheduler-gaps]
 
@@ -5023,5 +5023,5 @@ Measured against Oracle Database Free 23.26.4, not closed yet: a job enabled wit
 ### [oracle] V$MANAGED_STANDBY lists no ARCH rows, V$DATAGUARD_STATUS has one message
 Measured against Oracle Free 23.26.4: a real primary lists the ARCn and DGRD processes in `V$MANAGED_STANDBY` (7 rows) and 13 messages in `V$DATAGUARD_STATUS` ("Beginning to archive T-1.S-5", "Completed archiving"); the simulator starts no ARCn background process and emits one configuration message. The columns now match; the rows come from events nobody publishes yet (archiver start/finish).
 
-### [oracle] BLOCKS of a small table is 7 where Oracle says 5; SQL*Plus numeric column width and expression headers
-Measured on Oracle Free 23.26.4 after `DBMS_STATS.GATHER_TABLE_STATS` on a 50-row table of three columns: `DBA_TABLES.BLOCKS` is 5, the simulator's `blocksOfRows` gives 7 (the rule is shared with `DBA_SEGMENTS`, so changing it needs a measurement of segment sizes too). Also seen: `SELECT -0.25 FROM dual` heads its column `EXPR` where SQL*Plus prints the expression text, and a NUMBER column is as wide as its data where SQL*Plus uses the default numeric width.
+### [oracle] Tablespace usage and quotas count rows*200 bytes, not the segments; expression headers and numeric widths
+`OracleStorage` still charges a tablespace quota and fills `DBA_FREE_SPACE`/`DBA_DATA_FILES` usage with `ROW_FOOTPRINT_BYTES` per row, while `DBA_SEGMENTS`/`DBA_EXTENTS` now follow the autoallocate extent rules (`storage/SegmentCatalog.ts`): the two disagree for a table of 200000 rows (40 MB charged, 25 MB segment). Also measured: `SELECT -0.25 FROM dual` heads its column `EXPR` where SQL*Plus prints the expression text, and a NUMBER column is as wide as its data where SQL*Plus uses the default numeric width. Index segment sizes are fitted to three reference sizes (2000, 20000, 200000 rows) and are approximate in between.
