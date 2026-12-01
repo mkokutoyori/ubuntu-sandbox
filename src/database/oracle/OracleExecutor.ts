@@ -4512,8 +4512,9 @@ export class OracleExecutor extends BaseExecutor {
     }
     const queryText = this.serializeSelect(stmt.query);
     let compilationFailed = false;
+    let described: ResultSet | undefined;
     try {
-      this.executeSelect(stmt.query);
+      described = this.executeSelect(stmt.query);
     } catch (failure) {
       const unresolved = failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904');
       if (!unresolved) throw failure;
@@ -4522,7 +4523,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     this.storage.createView({
       schema, name,
-      columns: stmt.columns,
+      columns: stmt.columns ?? described?.columns.map(c => c.name),
+      columnTypes: described?.columns.map(c => c.dataType),
       queryText,
       queryAST: stmt.query,
       withCheckOption: stmt.withCheckOption,

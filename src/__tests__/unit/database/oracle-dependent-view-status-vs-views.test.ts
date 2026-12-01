@@ -49,3 +49,12 @@ describe('reading an invalid view', () => {
     expect(await sql('SELECT * FROM zzd.v1;')).toMatch(/ORA-04063: view "ZZD\.V1" has errors/);
   });
 });
+
+describe('columns of a view', () => {
+  it('DBA_TAB_COLUMNS lists the columns of a view with their types, and CREATE OR REPLACE VIEW replaces them', async () => {
+    const columns = async () => flat(await sql("SELECT column_name, data_type, column_id FROM dba_tab_columns WHERE owner = 'ZZD' AND table_name = 'V1' ORDER BY column_id;"));
+    expect(await columns()).toMatch(/A NUMBER 1/);
+    await sql('CREATE OR REPLACE VIEW zzd.v1 AS SELECT a, b AS bee FROM zzd.t;');
+    expect(await columns()).toMatch(/A NUMBER 1 BEE NUMBER 2/);
+  });
+});

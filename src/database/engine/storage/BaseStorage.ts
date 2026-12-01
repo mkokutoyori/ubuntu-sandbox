@@ -158,6 +158,7 @@ export interface ViewMeta {
   schema: string;
   name: string;
   columns?: string[];
+  columnTypes?: ColumnDataType[];
   queryText: string;
   /** Parsed SELECT behind the view; typed loosely to avoid a parser->storage dependency. */
   queryAST?: object;
