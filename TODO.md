@@ -5022,3 +5022,6 @@ Measured against Oracle Database Free 23.26.4, not closed yet: a job enabled wit
 
 ### [oracle] V$MANAGED_STANDBY lists no ARCH rows, V$DATAGUARD_STATUS has one message
 Measured against Oracle Free 23.26.4: a real primary lists the ARCn and DGRD processes in `V$MANAGED_STANDBY` (7 rows) and 13 messages in `V$DATAGUARD_STATUS` ("Beginning to archive T-1.S-5", "Completed archiving"); the simulator starts no ARCn background process and emits one configuration message. The columns now match; the rows come from events nobody publishes yet (archiver start/finish).
+
+### [oracle] BLOCKS of a small table is 7 where Oracle says 5; SQL*Plus numeric column width and expression headers
+Measured on Oracle Free 23.26.4 after `DBMS_STATS.GATHER_TABLE_STATS` on a 50-row table of three columns: `DBA_TABLES.BLOCKS` is 5, the simulator's `blocksOfRows` gives 7 (the rule is shared with `DBA_SEGMENTS`, so changing it needs a measurement of segment sizes too). Also seen: `SELECT -0.25 FROM dual` heads its column `EXPR` where SQL*Plus prints the expression text, and a NUMBER column is as wide as its data where SQL*Plus uses the default numeric width.
