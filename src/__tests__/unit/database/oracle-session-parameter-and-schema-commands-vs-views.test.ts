@@ -51,16 +51,16 @@ describe('ALTER SYSTEM parameters', () => {
 
   it('SET of a parameter that does not exist is ORA-02065 and creates nothing', async () => {
     expect(await sql('ALTER SYSTEM SET nosuchparam = 1;')).toMatch(/ORA-02065: illegal option for ALTER SYSTEM/);
-    expect(flat(await sql("SELECT COUNT(*) FROM v$parameter WHERE name = 'nosuchparam';"))).toMatch(/\b0\b/);
+    expect(flat(await sql("SELECT COUNT(*) FROM v$parameter WHERE name = 'nosuchparam';"))).toMatch(/COUNT\(\*\) -+ 0\b/);
   });
 });
 
 describe('DROP USER CASCADE', () => {
   it('drops the stored procedures of the user as well as its tables', async () => {
     await sql('CREATE USER zzd IDENTIFIED BY "Pw_12345" QUOTA UNLIMITED ON users;', 'CREATE TABLE zzd.t (a NUMBER);', 'CREATE PROCEDURE zzd.p AS BEGIN NULL; END;', '/');
-    expect(flat(await sql("SELECT COUNT(*) FROM dba_objects WHERE owner = 'ZZD';"))).toMatch(/\b2\b/);
+    expect(flat(await sql("SELECT COUNT(*) FROM dba_objects WHERE owner = 'ZZD';"))).toMatch(/COUNT\(\*\) -+ 2\b/);
     await sql('DROP USER zzd CASCADE;');
-    expect(flat(await sql("SELECT COUNT(*) FROM dba_objects WHERE owner = 'ZZD';"))).toMatch(/\b0\b/);
+    expect(flat(await sql("SELECT COUNT(*) FROM dba_objects WHERE owner = 'ZZD';"))).toMatch(/COUNT\(\*\) -+ 0\b/);
   });
 });
 

@@ -21,13 +21,18 @@ export function dictionarySourceLines(sourceLines: readonly string[]): string[] 
 registerView({
   name: 'DBA_SOURCE',
   comment: 'PL/SQL source code',
-  query({ catalog }) {
+  query({ catalog, storage }) {
     const rows: (string | number)[][] = [];
     for (const u of catalog.getStoredUnits()) {
       const lines = dictionarySourceLines(u.sourceLines);
       for (let i = 0; i < lines.length; i++) {
         rows.push([u.schema, u.name, u.type, i + 1, lines[i]]);
       }
+    }
+    for (const trigger of storage.getAllTriggers()) {
+      if (!trigger.sourceText) continue;
+      const lines = dictionarySourceLines(trigger.sourceText.replace(/;\s*$/, '').split('\n'));
+      for (let i = 0; i < lines.length; i++) rows.push([trigger.schema, trigger.name, 'TRIGGER', i + 1, lines[i]]);
     }
     return queryResult(
       [

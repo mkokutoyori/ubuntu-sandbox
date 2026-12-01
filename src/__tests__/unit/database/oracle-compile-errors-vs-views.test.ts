@@ -54,6 +54,6 @@ describe('undeclared identifiers', () => {
     await sql('CREATE OR REPLACE PROCEDURE system.fix AS', 'BEGIN', '  xxx;', 'END;', '/');
     await sql('CREATE OR REPLACE PROCEDURE system.fix AS', 'BEGIN', '  NULL;', 'END;', '/');
     expect(flat(await sql("SELECT status FROM dba_objects WHERE owner = 'SYSTEM' AND object_name = 'FIX';"))).toContain('VALID');
-    expect(flat(await sql("SELECT COUNT(*) FROM dba_errors WHERE owner = 'SYSTEM' AND name = 'FIX';"))).toMatch(/\b0\b/);
+    expect(flat(await sql("SELECT COUNT(*) FROM dba_errors WHERE owner = 'SYSTEM' AND name = 'FIX';"))).toMatch(/COUNT\(\*\) -+ 0\b/);
   });
 });

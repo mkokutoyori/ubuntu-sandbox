@@ -153,6 +153,7 @@ export interface TriggerMeta {
   whenCondition?: string;
   updateColumns?: string[];
   body: string;
+  sourceText?: string;
   enabled: boolean;
 }
 
@@ -235,6 +236,11 @@ export abstract class BaseStorage {
     if (!schemaTables?.has(n)) throw new Error(`Table ${s}.${n} does not exist`);
     schemaTables.delete(n);
     this.rowIndexes.forgetTable(`${s}.${n}`);
+    for (const schemaTriggers of this.triggers.values()) {
+      for (const [triggerName, trigger] of schemaTriggers) {
+        if (trigger.tableSchema.toUpperCase() === s && trigger.tableName.toUpperCase() === n) schemaTriggers.delete(triggerName);
+      }
+    }
     // Drop associated indexes
     const schemaIndexes = this.indexes.get(s);
     if (schemaIndexes) {

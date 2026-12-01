@@ -5006,7 +5006,7 @@ Measured red on the base (git stash) while running the Oracle constraint/index/s
 ## [oracle-ddl-coherence-gaps]
 
 Measured against Oracle Database Free 23.26.4 with one script on both sides, not closed yet:
-- Triggers are not listed in `DBA_SOURCE` (Oracle lists their body from the `trigger` keyword); only statement-level calls and assignments to undeclared names are PLS-00201 errors (no check of undeclared names inside expressions, SQL statements or package bodies).
+- Only statement-level calls and assignments to undeclared names are PLS-00201 errors (no check of undeclared names inside expressions, SQL statements or package bodies).
 - A procedure, function or package depending on a dropped table stays VALID in `DBA_OBJECTS` (views are derived at query time now); `DBA_OBJECTS.CREATED` of a view is the time of the query, not of its creation.
 - `DROP TABLE` does not go through the recycle bin the way Oracle does (BIN$ names, `DBA_RECYCLEBIN`).
 - `ALTER SESSION SET` of an NLS parameter other than `NLS_DATE_FORMAT` answers "Session altered." and changes nothing.

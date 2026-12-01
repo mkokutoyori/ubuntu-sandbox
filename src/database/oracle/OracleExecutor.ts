@@ -4716,6 +4716,7 @@ export class OracleExecutor extends BaseExecutor {
       forEachRow: stmt.forEachRow || false,
       whenCondition: stmt.whenCondition,
       body: stmt.body,
+      sourceText: (stmt as { sourceText?: string }).sourceText,
       enabled: true,
     });
 

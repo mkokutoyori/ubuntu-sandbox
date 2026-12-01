@@ -2381,6 +2381,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Parse and execute CREATE [OR REPLACE] TRIGGER using regex (body may contain semicolons) */
   private executeCreateTrigger(executor: OracleExecutor, sql: string): ResultSet {
+    const sourceText = sql;
     // System-level event triggers come first so the DML-trigger regex
     // does not steal them.
     const sys = sql.match(
@@ -2422,6 +2423,9 @@ export class OracleDatabase implements SqlCommandHost {
     const tableName = match[9].toUpperCase();
     const forEachRow = /FOR\s+EACH\s+ROW/i.test(sql);
     const body = (match[10] || '').trim();
+    let whenCondition: string | undefined;
+    const when = /^WHEN\s*\(([\s\S]*?)\)\s*(?=BEGIN\b|DECLARE\b|CALL\b)/i.exec(body);
+    if (when) whenCondition = when[1].trim();
 
     if (orReplace) {
       try { this.storage.dropTrigger(schema, name); } catch { /* ignore */ }
@@ -2430,7 +2434,7 @@ export class OracleDatabase implements SqlCommandHost {
     this.storage.createTrigger({
       schema, name, timing, events,
       tableName, tableSchema,
-      forEachRow, body, enabled: true, updateColumns,
+      forEachRow, body, enabled: true, updateColumns, whenCondition, sourceText,
     });
 
     return emptyResult('Trigger created.');
