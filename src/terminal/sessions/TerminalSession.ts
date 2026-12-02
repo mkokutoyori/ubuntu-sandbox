@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * TerminalSession — Abstract base class for all terminal sessions.
  *
@@ -246,6 +247,12 @@ export class DeviceOfflineError extends Error {
 }
 
 // ─── Abstract Base Class ──────────────────────────────────────────
+
+export interface CompletionPopup {
+  readonly items: readonly CompletionItem[];
+  readonly selected: number;
+  readonly start: number;
+}
 
 export abstract class TerminalSession {
   readonly id: string;
@@ -1827,6 +1834,56 @@ export abstract class TerminalSession {
    */
   protected computeGhostSuggestion(): string | null {
     return null;
+  }
+
+  private popupIndex = -1;
+  private popupLine = '';
+  private popupDismissed = false;
+  private popupForced = false;
+
+  protected popupSource(): { readonly line: string; readonly items: readonly CompletionItem[]; readonly start: number } | null {
+    return null;
+  }
+
+  protected writePopupLine(_text: string): void {}
+
+  getCompletionPopup(): CompletionPopup | null {
+    if (!this._ghostTextEnabled) return null;
+    const source = this.popupSource();
+    if (source === null) return null;
+    if (source.line !== this.popupLine) {
+      this.popupLine = source.line;
+      this.popupIndex = -1;
+      this.popupDismissed = false;
+      this.popupForced = false;
+    }
+    if (this.popupDismissed || source.items.length === 0) return null;
+    const typed = source.line.slice(source.start);
+    if (typed === '' && !this.popupForced && !source.line.endsWith('.')) return null;
+    if (source.items.length === 1 && source.items[0].text === typed) return null;
+    return { items: source.items.slice(0, 60), selected: this.popupIndex, start: source.start };
+  }
+
+  protected handlePopupKey(e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
+    if (this._ghostTextEnabled && e.ctrlKey && e.key === ' ') {
+      this.popupForced = true;
+      this.popupDismissed = false;
+      this.notify();
+      return true;
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey) return false;
+    const popup = this.getCompletionPopup();
+    if (popup === null) return false;
+    const last = popup.items.length - 1;
+    if (e.key === 'ArrowDown') { this.popupIndex = Math.min(popup.selected + 1, last); this.notify(); return true; }
+    if (e.key === 'ArrowUp' && popup.selected >= 0) { this.popupIndex = popup.selected - 1; this.notify(); return true; }
+    if (e.key === 'Escape') { this.popupDismissed = true; this.notify(); return true; }
+    const accepts = e.key === 'Tab' || (e.key === 'Enter' && popup.selected >= 0);
+    if (!accepts) return false;
+    const chosen = popup.items[Math.max(popup.selected, 0)];
+    this.writePopupLine(this.popupLine.slice(0, popup.start) + chosen.text);
+    this.notify();
+    return true;
   }
 
   /** Accept the current ghost suggestion into the input buffer. */

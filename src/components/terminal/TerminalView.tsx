@@ -49,6 +49,47 @@ interface TerminalViewProps {
   session: TerminalSession;
 }
 
+const KIND_BADGE: Readonly<Record<string, string>> = {
+  column: 'c', table: 'T', view: 'V', synonym: 'S', schema: 'U', alias: 'a', cte: 'W', function: 'ƒ', keyword: 'k', snippet: '⇄',
+  type: 't', user: 'u', role: 'r', tablespace: 'ts', parameter: 'p', sequence: '#', directory: 'd', value: 'v',
+};
+
+function CompletionPopupView({ session, theme }: { session: TerminalSession; theme: TerminalTheme }): React.ReactElement | null {
+  const popup = session.getCompletionPopup();
+  if (popup === null) return null;
+  const windowSize = 8;
+  const first = Math.min(Math.max(popup.selected - windowSize + 1, 0), Math.max(popup.items.length - windowSize, 0));
+  const visible = popup.items.slice(first, first + windowSize);
+  const active = popup.selected >= 0 ? popup.items[popup.selected] : null;
+  return (
+    <div
+      data-testid="completion-popup"
+      className="absolute left-0 z-20 shadow-lg"
+      style={{ top: '100%', minWidth: '28em', maxWidth: '60em', background: '#1f2430', color: theme.textColor, border: '1px solid #3b4252', fontSize: '0.9em' }}
+    >
+      {visible.map((item, offset) => {
+        const index = first + offset;
+        return (
+          <div
+            key={`${item.kind}:${item.text}`}
+            data-testid="completion-item"
+            data-selected={index === popup.selected ? 'true' : 'false'}
+            className="flex gap-2 px-2 whitespace-pre"
+            style={{ background: index === popup.selected ? '#3b4a6b' : 'transparent' }}
+          >
+            <span style={{ width: '1.6em', color: '#88c0d0', textAlign: 'center' }}>{KIND_BADGE[item.kind] ?? '·'}</span>
+            <span style={{ flex: 1 }}>{item.text}</span>
+            <span style={{ color: '#6b7280' }}>{item.detail ?? ''}</span>
+          </div>
+        );
+      })}
+      {active?.documentation !== undefined && (
+        <div data-testid="completion-doc" className="px-2" style={{ borderTop: '1px solid #3b4252', color: '#9aa5b1' }}>{active.documentation}</div>
+      )}
+    </div>
+  );
+}
+
 export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
   // Subscribe to session changes — triggers re-render on every notify()
   useTerminalSession(session);
@@ -459,6 +500,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                   </span>
                 </div>
               )}
+              <CompletionPopupView session={session} theme={theme} />
               <input
                 ref={interactiveInputRef}
                 name="terminalPrompt"
@@ -527,6 +569,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                   </span>
                 </div>
               )}
+              <CompletionPopupView session={session} theme={theme} />
               <input
                 ref={inputRef}
                 name="terminalInput"

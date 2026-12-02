@@ -13,6 +13,7 @@ import { yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { createSQLPlusSession, initOracleFilesystem, parseSqlPlusInvocation } from '@/terminal/commands/database';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { SqlPlusLoginDialog } from './sqlplus/SqlPlusLoginDialog';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
 import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
@@ -222,7 +223,7 @@ export class SqlPlusSubShell implements ISubShell {
     return this.completer.complete(line).candidates;
   }
 
-  getCompletionItems(line: string): readonly import('@/terminal/completion/sql/types').CompletionItem[] {
+  getCompletionItems(line: string): readonly CompletionItem[] {
     return this.completer.completeItems(line)?.items ?? [];
   }
 

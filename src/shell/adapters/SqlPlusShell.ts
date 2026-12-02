@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * SqlPlusShell — concrete shell for the Oracle SQL*Plus REPL.
  *
@@ -53,6 +54,10 @@ export class SqlPlusShell extends AbstractShell {
 
   override getCompletions(line: string): readonly string[] {
     return this.subShell?.getCompletions(line) ?? [];
+  }
+
+  completionItems(line: string): readonly CompletionItem[] {
+    return this.subShell?.getCompletionItems(line) ?? [];
   }
 
   completionStart(line: string): number | null {

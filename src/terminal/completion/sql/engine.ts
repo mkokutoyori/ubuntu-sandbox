@@ -61,9 +61,9 @@ export class SqlCompletionEngine {
   }
 
   private relationColumns(relation: RelationRef): readonly { name: string; detail: string }[] {
-    if (relation.virtualColumns !== null) return relation.virtualColumns.map((name) => ({ name, detail: relation.alias ?? relation.name }));
+    if (relation.virtualColumns !== null) return relation.virtualColumns.map((name) => ({ name, detail: relation.label }));
     const columns = this.columnsOf(relation.schema, relation.name) ?? [];
-    return columns.map((column) => ({ name: column.name, detail: `${dataType(column)} — ${relation.alias ?? relation.name}${column.primaryKey ? ' · PK' : ''}` }));
+    return columns.map((column) => ({ name: column.name, detail: `${dataType(column)} — ${relation.label}${column.primaryKey ? ' · PK' : ''}` }));
   }
 
   private fill(ctx: SqlCursorContext, out: Collector): void {

@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * WindowsTerminalSession — Windows CMD + PowerShell terminal model.
  *
@@ -1365,6 +1366,7 @@ export class WindowsTerminalSession extends TerminalSession {
    */
   private handleSubShellKey(e: KeyEvent): boolean {
     if (!this.activeSubShell) return false;
+    if (this.handlePopupKey(e)) return true;
 
     if (e.key === 'Enter') {
       const typed = this._inputBuf;
@@ -1698,6 +1700,19 @@ export class WindowsTerminalSession extends TerminalSession {
   protected override appendAcceptedGhost(ghost: string): void {
     if (this.activeSubShell) this.subShellLine.write(this.subShellLine.read() + ghost);
     else this.input += ghost;
+  }
+
+  protected override popupSource(): { readonly line: string; readonly items: readonly CompletionItem[]; readonly start: number } | null {
+    const shell = this.activeSubShell;
+    if (shell === null || shell.getCompletionItems === undefined) return null;
+    const line = this.subShellLine.read();
+    const start = shell.completionStart?.(line);
+    if (start === null || start === undefined) return null;
+    return { line, items: shell.getCompletionItems(line), start };
+  }
+
+  protected override writePopupLine(text: string): void {
+    this.subShellLine.write(text);
   }
 
   protected override computeGhostSuggestion(): string | null {
