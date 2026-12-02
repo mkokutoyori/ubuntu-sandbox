@@ -138,6 +138,13 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await setLine(page, 'RESTORE DATABASE ');
     expect(await tab(page)).toBe('RESTORE DATABASE ');
     expect(await termText(page)).toMatch(/FROM\s+PREVIEW\s+VALIDATE/);
+    await page.locator('[data-testid="ghost-text-toggle"]').click();
+    const items = modal(page).locator('[data-testid="completion-item"]');
+    await setLine(page, 'BACKUP TABLESPACE us');
+    await expect(items.first()).toContainText('USERS', { timeout: 8_000 });
+    await expect(items.first()).toContainText('tablespace');
+    await promptInput(page).press('Tab');
+    await expect(promptInput(page)).toHaveValue('BACKUP TABLESPACE USERS');
     await page.screenshot({ path: 'e2e/__shots__/oracle-completion-windows-rman.png' });
   });
 });
