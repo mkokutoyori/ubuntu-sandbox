@@ -72,6 +72,10 @@ export class SubShellStack {
     return this.active ? this.top.getPrompt() : null;
   }
 
+  completionStyle(): 'readline' | 'cycling' | null {
+    return this.active ? this.top.completionStyle?.() ?? 'cycling' : null;
+  }
+
   getCompletions(line: string): readonly string[] | null {
     return this.active ? this.top.getCompletions(line) : null;
   }

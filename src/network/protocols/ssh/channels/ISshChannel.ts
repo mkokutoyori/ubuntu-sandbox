@@ -40,6 +40,7 @@ export interface ExecResult {
    * (docs/PRD-SSH-Unification.md §4bis B2).
    */
   readonly nested?: boolean;
+  readonly nestedCompletion?: 'readline' | 'cycling' | null;
   /** The remote asked the client to wipe the screen (`cls`, `clear`). */
   readonly clearScreen?: boolean;
   /**

@@ -305,6 +305,7 @@ export class SshShellChannel
       stdout, stderr, exitCode: summary.exitCode,
       prompt: summary.prompt ?? undefined,
       nested: summary.nested,
+      nestedCompletion: summary.nestedCompletion ?? null,
       clearScreen: summary.clearScreen,
       pendingInput: summary.pendingInput ?? undefined,
       sessionEnded: summary.sessionEnded,

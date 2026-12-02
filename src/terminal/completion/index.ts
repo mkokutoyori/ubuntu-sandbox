@@ -15,7 +15,7 @@ export type { WordScan, ScannedWords } from './words';
 export { ghostRemainder } from './ghost';
 export type { UniqueSpaceMode } from './sources';
 export {
-  driveSubShellTab, hasSubShellCompletion, subShellCompletionSource, subShellGhostRemainder, SubShellCompletionControllers,
+  driveSubShellTab, hasSubShellCompletion, subShellCompletionSource, subShellGhostRemainder, SubShellCompletionControllers, SubShellLineBuffer, RemoteGhost,
 } from './subShellTab';
 export type { SubShellCompletionTarget, SubShellTabHost } from './subShellTab';
 export { GrammarCompleter } from './grammar/GrammarCompleter';

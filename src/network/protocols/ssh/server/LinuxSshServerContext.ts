@@ -68,6 +68,7 @@ import { openFullScreenProgram } from '@/network/devices/linux/editors/FullScree
 import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
 import { SSHD_LISTEN_BACKLOG } from '@/network/devices/linux/ports/ListenBacklogs';
 import { formatLoginDate } from '../loginBanner';
+import { installDefaultShells } from '@/shell/registerDefaults';
 
 const AUTHORIZED_KEYS_PATH = (home: string): string =>
   `${home.replace(/\/$/, '')}/.ssh/authorized_keys`;
@@ -630,6 +631,7 @@ export class LinuxSshServerContext implements ISshServerContext {
       // `sqlplus` / `rman` typed over SSH must push their REPL on this
       // side of the wire — the client only exchanges lines and a prompt,
       // so a client-side sub-shell stack would never see them.
+      installDefaultShells();
       const subShells = new SubShellStack({
         device: device as unknown as Equipment,
         user: userCtx.username,
@@ -698,6 +700,7 @@ export class LinuxSshServerContext implements ISshServerContext {
         interrupt: () => subShells.interruptForeground(),
         editorRelay: () => subShells.editorRelay(),
         isNested: () => subShells.active,
+        nestedCompletionStyle: () => subShells.completionStyle(),
         // The engine runs here, on this channel's own session: the file
         // it opens, the permissions it obeys and the swap file it drops
         // are the remote's, not the client's.
