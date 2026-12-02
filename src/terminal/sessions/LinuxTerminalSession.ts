@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * LinuxTerminalSession — Ubuntu terminal emulation model.
  *
@@ -1174,6 +1175,19 @@ export class LinuxTerminalSession extends TerminalSession {
     this.input = out.input;
     this.tabSuggestions = out.suggestions ? [...out.suggestions] : null;
     this.notify();
+  }
+
+  protected override popupSource(): { readonly line: string; readonly items: readonly CompletionItem[]; readonly start: number } | null {
+    const shell = this.activeSubShell;
+    if (shell === null || this.subShellPendingInput !== null || shell.getCompletionItems === undefined) return null;
+    const line = this.subShellLine.read();
+    const start = shell.completionStart?.(line);
+    if (start === null || start === undefined) return null;
+    return { line, items: shell.getCompletionItems(line), start };
+  }
+
+  protected override writePopupLine(text: string): void {
+    this.subShellLine.write(text);
   }
 
   protected override computeGhostSuggestion(): string | null {
@@ -2731,6 +2745,7 @@ export class LinuxTerminalSession extends TerminalSession {
    */
   private handleSubShellKey(e: KeyEvent): boolean {
     if (!this.activeSubShell) return false;
+    if (this.handlePopupKey(e)) return true;
 
     const intercepted = this.activeSubShell.interceptKey?.(e, this._inputBuf);
     if (intercepted) {

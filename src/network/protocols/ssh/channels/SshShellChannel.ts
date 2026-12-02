@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { bytesToUtf8 } from '@/crypto/encoding';
 import { AGENT_FORWARDING_REQUEST } from '../agent/AgentWire';
 import type { EditorKeyInput } from '@/network/devices/linux/editors/EditorKeyInput';
@@ -132,6 +133,12 @@ export class SshShellChannel
 
   provideInput(value: string): Promise<ExecResult> {
     return this.runLine(value);
+  }
+
+  private completionDetail: { readonly items: readonly CompletionItem[]; readonly start: number } | null = null;
+
+  lastCompletionDetail(): { readonly items: readonly CompletionItem[]; readonly start: number } | null {
+    return this.completionDetail;
   }
 
   complete(line: string): Promise<string[]> {
@@ -269,8 +276,10 @@ export class SshShellChannel
         this.finishLine(JSON.parse(text ?? '{}') as LineResultPayload);
         return;
       case COMPLETE_RESULT_REQUEST: {
-        const parsed = JSON.parse(text ?? '[]') as unknown[];
-        this.pendingComplete?.(parsed.filter((c): c is string => typeof c === 'string'));
+        const raw = JSON.parse(text ?? '[]') as unknown;
+        const reply = Array.isArray(raw) ? { c: raw as unknown[], i: undefined, s: undefined } : raw as { c?: unknown[]; i?: CompletionItem[]; s?: number };
+        this.completionDetail = reply.i !== undefined && typeof reply.s === 'number' ? { items: reply.i, start: reply.s } : null;
+        this.pendingComplete?.((reply.c ?? []).filter((c): c is string => typeof c === 'string'));
         this.pendingComplete = null;
         return;
       }

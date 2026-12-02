@@ -13,9 +13,10 @@ import { yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { createSQLPlusSession, initOracleFilesystem, parseSqlPlusInvocation } from '@/terminal/commands/database';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { SqlPlusLoginDialog } from './sqlplus/SqlPlusLoginDialog';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
-import { sqlPlusCompletionSources } from './sqlplus/SqlPlusSources';
+import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
 import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/terminal/commands/sqlPlusWiring';
 
 /**
@@ -60,7 +61,7 @@ export class SqlPlusSubShell implements ISubShell {
   private constructor(session: SQLPlusSession, prompt: string, paths: (prefix: string) => readonly string[]) {
     this.session = session;
     this.prompt = prompt;
-    this.completer = new SqlPlusCompleter(sqlPlusCompletionSources(() => this.session, paths));
+    this.completer = new SqlPlusCompleter(sqlPlusCompletionSources(() => this.session, paths), sqlPlusMetadata(() => this.session), () => this.session.pendingStatement());
   }
 
   get pendingLoginInput(): { readonly kind: 'password'; readonly promptText: string } | null {
@@ -219,10 +220,17 @@ export class SqlPlusSubShell implements ISubShell {
   }
 
   getCompletions(line: string): string[] {
+    if (this.dialog !== null) return [];
     return this.completer.complete(line).candidates;
   }
 
+  getCompletionItems(line: string): readonly CompletionItem[] {
+    if (this.dialog !== null) return [];
+    return this.completer.completeItems(line)?.items ?? [];
+  }
+
   completionStart(line: string): number | null {
+    if (this.dialog !== null) return null;
     return this.completer.complete(line).start;
   }
 

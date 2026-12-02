@@ -103,7 +103,7 @@ export interface SqlPlusFileIO {
 export const SQLPLUS_RELEASE_LINE = 'SQL*Plus: Release 19.0.0.0.0 - Production';
 export const SQLPLUS_VERSION_LINE = 'Version 19.3.0.0.0';
 
-interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number }
+export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number }
 
 export class SQLPlusSession {
   private db: OracleDatabase;
@@ -1445,7 +1445,7 @@ export class SQLPlusSession {
         scale: c.dataType.scale,
       }));
     }
-    if (!this.db.storage.getViewMeta(schema, name)) return null;
+    if (!this.db.storage.getViewMeta(schema, name) || this.executor === null) return null;
     try {
       const rs = this.db.executeSql(this.executor, `SELECT * FROM ${schema}.${name} WHERE 1=0`);
       if (rs.isQuery && rs.columns.length) {
@@ -1462,7 +1462,7 @@ export class SQLPlusSession {
   }
 
   private dictionaryColumns(schema: string, name: string): DescribedColumn[] | null {
-    const currentSchema = this.executor.getContext().currentSchema;
+    const currentSchema = this.executor?.getContext().currentSchema ?? this.currentUser.toUpperCase();
     const columns = (schema === 'SYS'
       ? this.db.catalog.describeCatalogView(`SYS.${name}`, currentSchema)
       : null)
@@ -1470,8 +1470,17 @@ export class SQLPlusSession {
     return columns && columns.length ? columns : null;
   }
 
+  pendingStatement(): string {
+    return this.sqlBuffer;
+  }
+
+  describedColumnsOf(schema: string, name: string): readonly DescribedColumn[] {
+    if (!this.connected) return [];
+    return this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase()) ?? [];
+  }
+
   columnNamesOf(schema: string, name: string): string[] {
-    if (!this.connected || !this.executor) return [];
+    if (!this.connected) return [];
     const columns = this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase());
     return columns?.map((column) => column.name) ?? [];
   }

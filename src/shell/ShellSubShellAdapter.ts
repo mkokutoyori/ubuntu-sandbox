@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ShellSubShellAdapter — bridges the new `IShell` contract to the
  * legacy `ISubShell` contract that TerminalSession's stack still
@@ -76,6 +77,10 @@ export class ShellSubShellAdapter implements ISubShell {
 
   getCompletions(line: string): string[] {
     return [...this.shell.getCompletions(line)];
+  }
+
+  getCompletionItems(line: string): readonly CompletionItem[] {
+    return this.shell.completionItems?.(line) ?? [];
   }
 
   completionStart(line: string): number | null {

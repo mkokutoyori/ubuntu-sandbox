@@ -76,6 +76,40 @@ test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
     await expect(promptInput(page)).toHaveValue('SELECT * FROM employEES');
   });
 
+  test('SQL*Plus : la fenêtre de complétion montre colonnes typées, jointure par clé étrangère et sous-requêtes', async ({ page }) => {
+    test.slow();
+    const id = await addLinuxServer(page);
+    await openTerminal(page, id);
+    await launchSqlplus(page);
+    await typeLine(page, 'CREATE TABLE departments (dept_id NUMBER PRIMARY KEY, dept_name VARCHAR2(30));');
+    await typeLine(page, 'CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER(8,2), dept_id NUMBER REFERENCES departments(dept_id));');
+    await page.waitForTimeout(500);
+    await page.locator('[data-testid="ghost-text-toggle"]').click();
+
+    const popup = modal(page).locator('[data-testid="completion-popup"]');
+    const items = modal(page).locator('[data-testid="completion-item"]');
+
+    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await expect(popup).toBeVisible();
+    await expect(items.first()).toContainText('SALARY');
+    await expect(items.first()).toContainText('NUMBER(8,2)');
+
+    await setLine(page, 'SELECT * FROM employees e JOIN departments d ON ');
+    await promptInput(page).press('Control+Space');
+    await expect(items.first()).toContainText('e.DEPT_ID = d.DEPT_ID');
+    await page.screenshot({ path: 'e2e/__shots__/oracle-completion-popup.png' });
+
+    await promptInput(page).press('ArrowDown');
+    await expect(items.first()).toHaveAttribute('data-selected', 'true');
+    await promptInput(page).press('Enter');
+    await expect(promptInput(page)).toHaveValue('SELECT * FROM employees e JOIN departments d ON e.DEPT_ID = d.DEPT_ID');
+
+    await setLine(page, 'SELECT * FROM (SELECT salary AS pay FROM employees) x WHERE x.p');
+    await expect(items.first()).toContainText('PAY');
+    await promptInput(page).press('Escape');
+    await expect(popup).toHaveCount(0);
+  });
+
   test('RMAN : Tab complète les commandes, les tablespaces et les tags du catalogue', async ({ page }) => {
     test.slow();
     const id = await addLinuxServer(page);

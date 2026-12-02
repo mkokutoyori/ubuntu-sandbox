@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * IShell — the contract every interactive shell must satisfy.
  *
@@ -143,6 +144,8 @@ export interface IShell extends IShellBase {
   getCompletionsAsync?(line: string): Promise<readonly string[]>;
 
   completionStart?(line: string): number | null;
+
+  completionItems?(line: string): readonly CompletionItem[];
 
   completionStyle?(): 'readline' | 'cycling';
 

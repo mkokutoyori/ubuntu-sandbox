@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ISubShell — Interface for interactive sub-shells that run inside
  * a terminal session (e.g. SQL*Plus, PowerShell, psql, python REPL).
@@ -143,6 +144,8 @@ export interface ISubShell extends IShellBase {
   completionStyle?(): 'readline' | 'cycling';
 
   completionStart?(line: string): number | null;
+
+  getCompletionItems?(line: string): readonly CompletionItem[];
 
   /**
    * Continuation hook: after the host terminal collects the value

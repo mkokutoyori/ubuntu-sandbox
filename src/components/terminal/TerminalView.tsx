@@ -49,6 +49,45 @@ interface TerminalViewProps {
   session: TerminalSession;
 }
 
+function CompletionPopupView({ session, theme }: { session: TerminalSession; theme: TerminalTheme }): React.ReactElement | null {
+  const popup = session.getCompletionPopup();
+  if (popup === null) return null;
+  const windowSize = 8;
+  const first = Math.min(Math.max(popup.selected - windowSize + 1, 0), Math.max(popup.items.length - windowSize, 0));
+  const visible = popup.items.slice(first, first + windowSize);
+  const active = popup.selected >= 0 ? popup.items[popup.selected] : null;
+  const width = Math.max(...visible.map((item) => item.text.length)) + 2;
+  return (
+    <div
+      data-testid="completion-popup"
+      className="absolute left-0 z-20 whitespace-pre"
+      style={{ top: '100%', background: theme.backgroundColor, color: theme.textColor, fontFamily: 'inherit', fontSize: 'inherit' }}
+    >
+      {visible.map((item, offset) => {
+        const index = first + offset;
+        const selected = index === popup.selected;
+        return (
+          <div
+            key={`${item.kind}:${item.text}`}
+            data-testid="completion-item"
+            data-selected={selected ? 'true' : 'false'}
+            style={selected ? { background: theme.textColor, color: theme.backgroundColor } : undefined}
+          >
+            {item.text.padEnd(width)}
+            <span style={{ opacity: 0.55 }}>{item.detail ?? item.kind}</span>
+          </div>
+        );
+      })}
+      {popup.items.length > windowSize && popup.selected >= 0 && (
+        <div style={{ opacity: 0.55 }}>{`(${popup.selected + 1}/${popup.items.length})`}</div>
+      )}
+      {active?.documentation !== undefined && (
+        <div data-testid="completion-doc" style={{ opacity: 0.55 }}>{active.documentation}</div>
+      )}
+    </div>
+  );
+}
+
 export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
   // Subscribe to session changes — triggers re-render on every notify()
   useTerminalSession(session);
@@ -459,6 +498,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                   </span>
                 </div>
               )}
+              <CompletionPopupView session={session} theme={theme} />
               <input
                 ref={interactiveInputRef}
                 name="terminalPrompt"
@@ -527,6 +567,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                   </span>
                 </div>
               )}
+              <CompletionPopupView session={session} theme={theme} />
               <input
                 ref={inputRef}
                 name="terminalInput"

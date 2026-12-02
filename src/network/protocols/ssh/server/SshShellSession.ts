@@ -130,7 +130,8 @@ export class SshShellSession {
         const shell = this.services.shell;
         void (async () => {
           const candidates = (await shell.getCompletionsAsync?.(line)) ?? shell.getCompletions?.(line) ?? [];
-          void this.channel.request(COMPLETE_RESULT_REQUEST, encodeStringPayload(JSON.stringify(candidates)), false);
+          const detail = shell.completionDetail?.(line) ?? null;
+          void this.channel.request(COMPLETE_RESULT_REQUEST, encodeStringPayload(JSON.stringify({ c: candidates, i: detail?.items, s: detail?.start })), false);
         })();
         reply(true);
         return;

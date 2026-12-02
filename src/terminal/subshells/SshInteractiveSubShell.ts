@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * SshInteractiveSubShell — real-wire interactive shell sub-shell for
  * Linux↔Linux SSH sessions.
@@ -218,7 +219,20 @@ export class SshInteractiveSubShell implements ISubShell {
    */
   async getCompletionsAsync(line: string): Promise<string[]> {
     if (this.inFlight) return [];
-    return this.channel.complete(line);
+    const candidates = await this.channel.complete(line);
+    const detail = this.channel.lastCompletionDetail?.() ?? null;
+    this.detailed = detail === null ? null : { line, ...detail };
+    return candidates;
+  }
+
+  private detailed: { readonly line: string; readonly items: readonly CompletionItem[]; readonly start: number } | null = null;
+
+  getCompletionItems(line: string): readonly CompletionItem[] {
+    return this.detailed !== null && this.detailed.line === line ? this.detailed.items : [];
+  }
+
+  completionStart(line: string): number | null {
+    return this.detailed !== null && this.detailed.line === line ? this.detailed.start : null;
   }
 
   /** True when `?` is a help key on this remote rather than a plain character. */

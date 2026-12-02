@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * SubShellStack — the sub-shell composite an SSH *server* keeps for one
  * shell channel.
@@ -74,6 +75,13 @@ export class SubShellStack {
 
   completionStyle(): 'readline' | 'cycling' | null {
     return this.active ? this.top.completionStyle?.() ?? 'cycling' : null;
+  }
+
+  completionDetail(line: string): { readonly items: readonly CompletionItem[]; readonly start: number } | null {
+    if (!this.active) return null;
+    const items = this.top.completionItems?.(line);
+    const start = this.top.completionStart?.(line);
+    return items === undefined || start === null || start === undefined ? null : { items, start };
   }
 
   getCompletions(line: string): readonly string[] | null {

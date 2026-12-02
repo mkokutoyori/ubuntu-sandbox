@@ -1,4 +1,6 @@
 import { GrammarCompleter, scanWords, type GrammarCompletion, type GrammarContext } from '@/terminal/completion';
+import { SqlCompletionEngine } from '@/terminal/completion/sql/engine';
+import type { CompletionItem, SqlMetadata } from '@/terminal/completion/sql/types';
 import { SQLPLUS_COMMAND_TEMPLATES, SQLPLUS_SQL_TEMPLATES } from './SqlPlusGrammar';
 
 export interface SqlPlusCompletionSources {
@@ -43,10 +45,17 @@ interface RelationRef {
   readonly alias: string | null;
 }
 
+export interface SqlPlusItemCompletion {
+  readonly items: readonly CompletionItem[];
+  readonly start: number;
+}
+
 export class SqlPlusCompleter {
   private readonly grammar: GrammarCompleter;
+  private readonly engine: SqlCompletionEngine | null;
 
-  constructor(private readonly sources: SqlPlusCompletionSources) {
+  constructor(private readonly sources: SqlPlusCompletionSources, metadata: SqlMetadata | null = null, private readonly pending: () => string = () => '') {
+    this.engine = metadata === null ? null : new SqlCompletionEngine(metadata);
     this.grammar = new GrammarCompleter([
       ...SQLPLUS_COMMAND_TEMPLATES,
       ...SQLPLUS_SQL_TEMPLATES,
@@ -75,13 +84,27 @@ export class SqlPlusCompleter {
     });
   }
 
+  completeItems(line: string): SqlPlusItemCompletion | null {
+    const buffered = this.pending();
+    const first = (line.trimStart().split(/\s+/)[0] ?? '').toUpperCase();
+    if (this.engine === null || (buffered === '' && (!QUERY_VERBS.has(first) || !/\s/.test(line.trimStart())))) return null;
+    const joined = buffered === '' ? line : `${buffered}\n${line}`;
+    const result = this.engine.complete(joined);
+    if (result === null) return null;
+    return { items: result.items, start: result.start - (joined.length - line.length) };
+  }
+
   complete(line: string): GrammarCompletion {
+    const rich = this.completeItems(line);
+    if (rich !== null) {
+      const typed = line.slice(rich.start).toLowerCase();
+      return { candidates: unique(rich.items.map((item) => item.text).filter((text) => text.toLowerCase().startsWith(typed))), start: rich.start };
+    }
     const scanned = scanWords(line, { quotes: ["'", '"'], breakers: ';', separators: '', escape: null });
     const first = (scanned.done[0] ?? '').toUpperCase();
     if (scanned.done.length === 0 && scanned.typing.startsWith('@')) {
       return { candidates: unique(this.sources.paths(scanned.typing.slice(1)).map((path) => `@${path}`)), start: scanned.typingStart };
     }
-    if (QUERY_VERBS.has(first) && scanned.done.length > 0) return this.completeQuery(line, scanned.done, scanned.typing, scanned.typingStart);
     return this.grammar.complete(line);
   }
 
@@ -107,78 +130,4 @@ export class SqlPlusCompleter {
     const [schema, name] = target.includes('.') ? target.split('.') : [this.sources.currentUser(), target];
     return [...this.sources.columns(schema.toUpperCase(), name.toUpperCase())];
   }
-
-  private referencedRelations(line: string): RelationRef[] {
-    const user = this.sources.currentUser();
-    const refs: RelationRef[] = [];
-    const add = (text: string): void => {
-      const words = text.trim().split(/\s+/).filter((word) => word !== '' && !/^(AS|INNER|LEFT|RIGHT|FULL|OUTER|CROSS|NATURAL)$/i.test(word));
-      const name = words[0];
-      if (name === undefined || name.startsWith('(') || /^(ON|SET|WHERE|VALUES|SELECT)$/i.test(name)) return;
-      const alias = words[1] !== undefined && !/^(ON|SET|WHERE|USING|VALUES|SELECT)$/i.test(words[1]) ? words[1] : null;
-      const [schema, relation] = name.includes('.') ? name.split('.') : [user, name];
-      refs.push({ schema: schema.toUpperCase(), name: relation.toUpperCase().replace(/\(.*$/, ''), alias });
-    };
-    for (const match of line.matchAll(/\b(?:FROM|UPDATE|INTO)\b([^;]*)/gi)) {
-      const body = match[1]
-        .split(/\b(?:WHERE|GROUP\s+BY|ORDER\s+BY|HAVING|UNION|INTERSECT|MINUS|SET|VALUES)\b/i)[0]
-        .replace(/\bON\b.*?(?=\b(?:JOIN|INNER|LEFT|RIGHT|FULL|CROSS)\b|$)/gis, ' ');
-      for (const piece of body.split(/\bJOIN\b|,/i)) add(piece);
-    }
-    return refs;
-  }
-
-  private completeQuery(line: string, done: readonly string[], typing: string, start: number): GrammarCompletion {
-    const upper = done.map((word) => word.toUpperCase());
-    const previous = upper[upper.length - 1] ?? '';
-    const refs = this.referencedRelations(line);
-    const offer = (values: readonly string[]): GrammarCompletion => ({ candidates: filterByPrefix(values, typing), start });
-    const keywords = (words: readonly string[]): string[] => [...words];
-
-    const lastWordEndsComma = (done[done.length - 1] ?? '').endsWith(',');
-    const clause = [...upper].reverse().find((word) => CLAUSE_WORDS.has(word.replace(/,$/, ''))) ?? '';
-    const inFrom = clause === 'FROM' || clause === 'USING';
-    const wantsRelation = RELATION_WORDS.has(previous) || ((inFrom || upper.includes('JOIN')) && lastWordEndsComma && clause !== 'WHERE');
-    const isDeleteTarget = previous === 'DELETE' && typing !== '';
-
-    if (wantsRelation) return offer(this.relationNames(typing, (schema) => this.sources.relations(schema), true));
-    if (previous === 'DELETE' && !isDeleteTarget) return offer(keywords(['FROM']));
-    if (typing.includes('.')) {
-      const dot = typing.lastIndexOf('.');
-      const qualifier = typing.slice(0, dot);
-      const matched = refs.find((ref) => ref.alias?.toUpperCase() === qualifier.toUpperCase() || ref.name === qualifier.toUpperCase());
-      if (matched !== undefined) {
-        return offer(this.sources.columns(matched.schema, matched.name).map((column) => `${qualifier}.${column}`));
-      }
-    }
-    const columns = unique(refs.flatMap((ref) => this.sources.columns(ref.schema, ref.name)));
-    const aliases = unique(refs.flatMap((ref) => [ref.alias ?? '', ref.name]).filter((name) => name !== '')).map((name) => `${name}.`);
-    switch (clause) {
-      case 'SELECT': return offer([...columns, ...keywords(SELECT_KEYWORDS), ...aliases]);
-      case 'FROM': case 'USING':
-        return offer(keywords(AFTER_RELATION_KEYWORDS));
-      case 'WHERE': case 'ON': case 'HAVING':
-        return offer([...columns, ...aliases, ...keywords(CONDITION_KEYWORDS)]);
-      case 'SET': return offer([...columns, ...keywords(['WHERE'])]);
-      case 'GROUP': case 'ORDER':
-        return offer(previous === 'GROUP' || previous === 'ORDER' ? keywords(ORDER_KEYWORDS.slice(0, 1)) : [...columns, ...keywords(ORDER_KEYWORDS.slice(1)), ...keywords(['HAVING', 'ORDER'])]);
-      case 'INTO': return offer(keywords(['VALUES', 'SELECT']));
-      case 'UPDATE': return offer(keywords(['SET']));
-      case 'VALUES': return offer([]);
-      default: return offer([...columns, ...keywords(AFTER_RELATION_KEYWORDS)]);
-    }
-  }
-}
-
-function filterByPrefix(candidates: readonly string[], typing: string): string[] {
-  const lower = typing.toLowerCase();
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const candidate of candidates) {
-    const key = candidate.toLowerCase();
-    if (!key.startsWith(lower) || seen.has(key)) continue;
-    seen.add(key);
-    out.push(candidate);
-  }
-  return out;
 }

@@ -697,6 +697,7 @@ export class LinuxSshServerContext implements ISshServerContext {
         getCompletions: (line: string) =>
           [...(subShells.getCompletions(line) ?? device.getCompletionsForSession(line, session))],
         getCompletionsAsync: (line: string) => subShells.getCompletionsAsync(line),
+        completionDetail: (line: string) => subShells.completionDetail(line),
         interrupt: () => subShells.interruptForeground(),
         editorRelay: () => subShells.editorRelay(),
         isNested: () => subShells.active,
