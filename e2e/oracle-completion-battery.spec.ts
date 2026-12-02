@@ -64,6 +64,25 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await expect(promptInput(page)).toHaveValue('SELECT * FROM emp');
   });
 
+  test('service Oracle inexistant : ORA-12514, aucune complétion, puis connexion valide possible', async ({ page }) => {
+    const l = await lab(page);
+    await openTerminal(page, l.win);
+    await page.locator('[data-testid="ghost-text-toggle"]').click();
+    await typeCommand(page, 'sqlplus system/oracle@10.0.0.2:1521/NOSUCH');
+    await expect(modal(page).getByText('ORA-12514', { exact: false }).first()).toBeVisible({ timeout: 30_000 });
+    await setLine(page, 'SELECT * FROM emp');
+    await page.waitForTimeout(400);
+    await expect(popup(page)).toHaveCount(0);
+    await promptInput(page).press('Tab');
+    await expect(promptInput(page)).toHaveValue('SELECT * FROM emp');
+    await setLine(page, '');
+    await typeCommand(page, 'system/oracle@10.0.0.2:1521/ORCL');
+    await expect(modal(page).getByText('Connected', { exact: false }).last()).toBeVisible({ timeout: 20_000 });
+    await typeCommand(page, 'CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER);');
+    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await expect(items(page).first()).toContainText('SALARY');
+  });
+
   test('instruction sur plusieurs lignes : le menu voit le FROM de la ligne précédente', async ({ page }) => {
     await connect(page, true);
     await typeCommand(page, 'SELECT e.first_name');
