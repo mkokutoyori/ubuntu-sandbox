@@ -152,8 +152,14 @@ export class UserAdminExecutor {
       const profileName = user?.profile ?? 'DEFAULT';
       // IDENTIFIED BY VALUES '<hash>' bypasses password verification —
       // the value is an opaque verifier already produced by Oracle.
-      if (engine && !stmt.passwordByHash) {
-        const result = engine.changePassword(username, stmt.password, profileName);
+      if (stmt.passwordByHash) {
+        catalog.setPassword(username, stmt.password);
+        if (user) {
+          user.authenticationType = 'PASSWORD';
+          user.externalName = undefined;
+        }
+      } else {
+        const result = catalog.changeUserPassword(username, stmt.password);
         if (!result.ok) {
           // Surface the verifier's own code (ORA-28003) or the reuse code
           // (ORA-28007) — never a hardcoded mismatch. OracleError keeps a
@@ -162,11 +168,6 @@ export class UserAdminExecutor {
           const msg = (result.error ?? 'password change failed').replace(/^ORA-\d+:\s*/, '');
           throw new OracleError(code, msg);
         }
-      }
-      catalog.setPassword(username, stmt.password);
-      if (user) {
-        user.authenticationType = 'PASSWORD';
-        user.externalName = undefined;
       }
       this.emitUserActivity(username, 'PASSWORD_CHANGED', { profile: profileName });
     } else if (stmt.authenticationKind && user) {

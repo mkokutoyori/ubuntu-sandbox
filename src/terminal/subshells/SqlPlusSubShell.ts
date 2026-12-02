@@ -65,7 +65,8 @@ export class SqlPlusSubShell implements ISubShell {
   }
 
   get pendingLoginInput(): { readonly kind: 'password'; readonly promptText: string } | null {
-    return this.dialog?.askingPassword() === true ? { kind: 'password', promptText: this.dialog.prompt() } : null;
+    if (this.dialog?.askingPassword() === true) return { kind: 'password', promptText: this.dialog.prompt() };
+    return this.dialog === null ? this.session.pendingPasswordPrompt() : null;
   }
 
   static createClient(
@@ -88,6 +89,10 @@ export class SqlPlusSubShell implements ISubShell {
     const subShell = new SqlPlusSubShell(session, session.getPrompt(), paths);
     subShell.clientLink = { deviceId, osCtx, bind };
     const failed = loginOutput.some((line) => /^ERROR|ORA-\d/.test(line));
+    if (session.passwordChangeOffered) {
+      subShell.prompt = session.getPrompt();
+      return { subShell, banner, loginOutput: [...loginOutput, ...session.passwordChangeHeader()], startupOutput: [], exited: false };
+    }
     if (!noLogon && (askPassword || logon === null)) {
       const at = askPassword ? logon![0].indexOf('@') : -1;
       subShell.dialog = new SqlPlusLoginDialog(askPassword
@@ -114,6 +119,13 @@ export class SqlPlusSubShell implements ISubShell {
     }
     const link = this.clientLink!;
     const attempt = createSQLPlusSession(link.deviceId, reply.args, link.osCtx, { clientOnly: true });
+    if (attempt.session.passwordChangeOffered) {
+      link.bind(attempt.session);
+      this.session = attempt.session;
+      this.dialog = null;
+      this.prompt = attempt.session.getPrompt();
+      return { output: [...attempt.loginOutput, ...attempt.session.passwordChangeHeader()], exit: false, prompt: this.prompt, pendingInput: attempt.session.pendingPasswordPrompt()! };
+    }
     if (!attempt.loginOutput.some((entry) => /^ERROR|ORA-\d/.test(entry))) {
       attempt.session.setClientOnly(true);
       link.bind(attempt.session);
@@ -203,6 +215,11 @@ export class SqlPlusSubShell implements ISubShell {
 
   private subShellResult(line: string, result: SQLPlusResult): SubShellResult {
     this.prompt = result.prompt;
+    if (result.logonFailed === true && this.clientLink !== null) {
+      this.dialog = new SqlPlusLoginDialog(null);
+      this.dialog.failed();
+      this.prompt = this.dialog.prompt();
+    }
 
     // Phase 7c: the OracleFilesystemSync adapter (auto-attached by
     // getOracleDatabase) now materialises alert log, spfile, datafiles
@@ -213,7 +230,8 @@ export class SqlPlusSubShell implements ISubShell {
     return {
       output: result.output,
       exit: result.exit,
-      prompt: result.prompt,
+      prompt: this.prompt,
+      ...(result.pendingInput !== undefined ? { pendingInput: result.pendingInput } : {}),
       clearScreen: isClear,
       ...(result.hostShell === true ? { hostShell: true, ...(result.hostShellCommand !== undefined ? { hostShellCommand: result.hostShellCommand } : {}) } : {}),
     };

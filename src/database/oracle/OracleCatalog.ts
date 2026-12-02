@@ -620,6 +620,22 @@ export class OracleCatalog extends BaseCatalog {
     this.storedVerifiers.delete(upper);
   }
 
+  changeUserPassword(username: string, password: string): { ok: boolean; error?: string; errorCode?: number } {
+    const upper = username.toUpperCase();
+    const user = this.getUser(upper);
+    const engine = this.getSecurityEngine();
+    if (engine) {
+      const result = engine.changePassword(upper, password, user?.profile ?? 'DEFAULT');
+      if (!result.ok) return result;
+    }
+    this.setPassword(upper, password);
+    if (user) {
+      user.authenticationType = 'PASSWORD';
+      user.externalName = undefined;
+    }
+    return { ok: true };
+  }
+
   getStoredVerifiers(username: string): OracleStoredVerifiers | undefined {
     const upper = username.toUpperCase();
     const stored = this.storedVerifiers.get(upper);

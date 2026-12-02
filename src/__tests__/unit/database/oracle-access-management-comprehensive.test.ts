@@ -702,6 +702,8 @@ describe('11. Connection attempts under different identities', () => {
     // permits the connection if grace period applies.
     { sql: 'CONNECT / AS SYSDBA',                                             want: /\bConnected\b/i },
     { sql: 'CONNECT expired_user/Expired1#@orcl',                             want: /(ORA-(28001|28002)|\bConnected\b)/i },
+    { sql: '',                                                                want: /^$/ },
+    { sql: '',                                                                want: /ORA-00988/ },
     // Unknown user — ORA-01017 (never reveal "user does not exist").
     { sql: 'CONNECT phantom/anything@orcl',                                   want: /ORA-01017/ },
     // Switch back to SYSDBA before continuing the suite.
