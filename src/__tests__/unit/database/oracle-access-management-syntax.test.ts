@@ -224,7 +224,7 @@ describe('GRANT / REVOKE — column-level privileges', () => {
 
   test('REVOKE UPDATE (col) ON tbl FROM user removes the column grant', () => {
     exec("GRANT UPDATE (salary) ON sys.employees TO eve");
-    exec("REVOKE UPDATE (salary) ON sys.employees FROM eve");
+    exec("REVOKE UPDATE ON sys.employees FROM eve");
     const r = exec("SELECT COUNT(*) FROM dba_col_privs WHERE grantee = 'EVE'");
     expect(r.rows[0][0]).toBe(0);
   });

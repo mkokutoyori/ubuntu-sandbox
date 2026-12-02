@@ -202,7 +202,7 @@ describe('DBA_COL_PRIVS reste cohérent avec le comportement', () => {
   it('un REVOKE de la colonne retire aussi l’accès', () => {
     const sh = lab('cp17');
     run(sh, 'GRANT UPDATE (salary) ON SYS.emp TO alice;');
-    run(sh, 'REVOKE UPDATE (salary) ON SYS.emp FROM alice;');
+    run(sh, 'REVOKE UPDATE ON SYS.emp FROM alice;');
     run(sh, 'CONNECT alice/Aa1234');
     expect(run(sh, 'UPDATE SYS.emp SET salary = 200;')).toMatch(/ORA-00942|ORA-01031/);
     sh.dispose();

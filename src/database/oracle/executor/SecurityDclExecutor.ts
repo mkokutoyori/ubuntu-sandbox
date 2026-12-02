@@ -330,7 +330,8 @@ export class SecurityDclExecutor {
         const columns = privilegeColumns?.[p];
         const held = columns && columns.length > 0
           ? columns.every(c => columnGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj && r.columnName.toUpperCase() === c.toUpperCase()))
-          : tableGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj);
+          : tableGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj)
+            || columnGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj);
         if (!held) throw new OracleError(1927, 'cannot REVOKE privileges you did not grant');
       }
     }
@@ -373,6 +374,13 @@ export class SecurityDclExecutor {
       const schema = stmt.objectSchema || this.context.currentSchema;
       this.privileges.requireRevokableObjectPrivileges(
         schema, stmt.objectName, stmt.privileges, grantees);
+      for (const priv of stmt.privileges) {
+        const named = stmt.privilegeColumns?.[priv.toUpperCase()];
+        if (named && named.length > 0 && ['UPDATE', 'REFERENCES'].includes(priv.toUpperCase())) {
+          const message = oracleError(ORACLE_ERRORS.ORA_01750);
+          throw new OracleError(oracleErrorCode(message), message);
+        }
+      }
       this.assertObjectPrivilegesGranted(schema, stmt.objectName, stmt.privileges, stmt.privilegeColumns, grantees);
       for (const grantee of grantees) {
         for (const priv of stmt.privileges) {
@@ -381,6 +389,9 @@ export class SecurityDclExecutor {
             for (const c of cols) catalog.revokeColumnPrivilege(grantee, priv, schema, stmt.objectName, c);
           } else {
             catalog.revokeTablePrivilege(grantee, priv, schema, stmt.objectName);
+            for (const held of catalog.getColumnPrivileges().filter(r => r.grantee === grantee.toUpperCase() && r.privilege === priv.toUpperCase() && r.objectSchema === schema.toUpperCase() && r.objectName === stmt.objectName!.toUpperCase())) {
+              catalog.revokeColumnPrivilege(grantee, priv, schema, stmt.objectName, held.columnName);
+            }
           }
         }
       }
