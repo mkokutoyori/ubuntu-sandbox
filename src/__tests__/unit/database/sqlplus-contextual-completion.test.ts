@@ -81,14 +81,14 @@ describe('SQL*Plus contextual completion', () => {
     const select = at(shell, 'SELECT FROM employees e, departments d'.replace(' FROM employees e, departments d', ' '));
     expect(select).toEqual(expect.arrayContaining(['DISTINCT', 'FROM']));
     const where = at(shell, 'SELECT * FROM employees e JOIN departments d ON e.dept_id = d.dept_id WHERE ');
-    expect(where).toEqual(expect.arrayContaining(['ID', 'FIRST_NAME', 'SALARY', 'DEPT_ID', 'DEPT_NAME', 'e.', 'd.']));
-    expect(at(shell, 'SELECT * FROM employees e WHERE e.')).toEqual(['e.ID', 'e.FIRST_NAME', 'e.SALARY', 'e.DEPT_ID']);
-    expect(at(shell, 'SELECT * FROM employees e WHERE e.sal')).toEqual(['e.SALARY']);
+    expect(where).toEqual(expect.arrayContaining(['ID', 'FIRST_NAME', 'SALARY', 'DEPT_NAME', 'e.DEPT_ID', 'd.DEPT_ID', 'e.', 'd.']));
+    expect(at(shell, 'SELECT * FROM employees e WHERE e.')).toEqual(['DEPT_ID', 'FIRST_NAME', 'ID', 'SALARY', '*']);
+    expect(at(shell, 'SELECT * FROM employees e WHERE e.sal')).toEqual(['SALARY']);
   });
 
   it('completes the clauses that follow a relation, and ORDER BY', () => {
     const { shell } = connected();
-    expect(at(shell, 'SELECT * FROM employees ')).toEqual(expect.arrayContaining(['WHERE', 'JOIN', 'ORDER', 'GROUP']));
+    expect(at(shell, 'SELECT * FROM employees ')).toEqual(expect.arrayContaining(['WHERE', 'JOIN', 'ORDER BY', 'GROUP BY']));
     expect(at(shell, 'SELECT * FROM employees ORDER ')).toEqual(['BY']);
     expect(at(shell, 'SELECT * FROM employees ORDER BY ')).toEqual(expect.arrayContaining(['SALARY', 'ASC', 'DESC']));
   });
@@ -96,9 +96,9 @@ describe('SQL*Plus contextual completion', () => {
   it('completes the targets of INSERT, UPDATE and DELETE', () => {
     const { shell } = connected();
     expect(at(shell, 'INSERT INTO ')).toEqual(expect.arrayContaining(['EMPLOYEES', 'DEPARTMENTS']));
-    expect(at(shell, 'INSERT INTO employees ')).toEqual(['VALUES', 'SELECT']);
+    expect(at(shell, 'INSERT INTO employees ')).toEqual(['SELECT', 'VALUES']);
     expect(at(shell, 'UPDATE employees ')).toEqual(['SET']);
-    expect(at(shell, 'UPDATE employees SET ')).toEqual(expect.arrayContaining(['SALARY', 'WHERE']));
+    expect(at(shell, 'UPDATE employees SET ')).toEqual(expect.arrayContaining(['SALARY']));
     expect(at(shell, 'DELETE ')).toEqual(['FROM']);
     expect(at(shell, 'DELETE FROM ')).toEqual(expect.arrayContaining(['EMPLOYEES']));
   });

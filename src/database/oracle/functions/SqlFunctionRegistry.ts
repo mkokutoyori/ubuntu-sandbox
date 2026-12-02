@@ -20,6 +20,10 @@ export class SqlFunctionRegistry {
     return this.implementations.get(key);
   }
 
+  names(): string[] {
+    return [...this.implementations.keys()].filter((name) => !name.includes('.'));
+  }
+
   has(name: string, packageName?: string | null): boolean {
     return this.resolve(name, packageName) !== undefined;
   }

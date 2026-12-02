@@ -15,7 +15,7 @@ import { createSQLPlusSession, initOracleFilesystem, parseSqlPlusInvocation } fr
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { SqlPlusLoginDialog } from './sqlplus/SqlPlusLoginDialog';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
-import { sqlPlusCompletionSources } from './sqlplus/SqlPlusSources';
+import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
 import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/terminal/commands/sqlPlusWiring';
 
 /**
@@ -60,7 +60,7 @@ export class SqlPlusSubShell implements ISubShell {
   private constructor(session: SQLPlusSession, prompt: string, paths: (prefix: string) => readonly string[]) {
     this.session = session;
     this.prompt = prompt;
-    this.completer = new SqlPlusCompleter(sqlPlusCompletionSources(() => this.session, paths));
+    this.completer = new SqlPlusCompleter(sqlPlusCompletionSources(() => this.session, paths), sqlPlusMetadata(() => this.session), () => this.session.pendingStatement());
   }
 
   get pendingLoginInput(): { readonly kind: 'password'; readonly promptText: string } | null {
@@ -220,6 +220,10 @@ export class SqlPlusSubShell implements ISubShell {
 
   getCompletions(line: string): string[] {
     return this.completer.complete(line).candidates;
+  }
+
+  getCompletionItems(line: string): readonly import('@/terminal/completion/sql/types').CompletionItem[] {
+    return this.completer.completeItems(line)?.items ?? [];
   }
 
   completionStart(line: string): number | null {
