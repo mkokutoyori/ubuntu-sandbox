@@ -200,4 +200,19 @@ describe('sqlplus on a Windows PC', () => {
     expect(sub.getCompletions('SELECT * FROM employees WHERE sal')).toEqual(['SALARY']);
     expect(sub.getCompletionItems('SELECT * FROM employees e WHERE e.sa').find((item) => item.text === 'SALARY')?.detail).toContain('NUMBER(8,2)');
   });
+
+  test('an expired password is refused with ORA-28001, nothing is completed, and the session stays unconnected', async () => {
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    await send('CREATE USER hr IDENTIFIED BY hr;');
+    await send('GRANT CREATE SESSION TO hr;');
+    await send('ALTER USER hr PASSWORD EXPIRE;');
+    await send('exit');
+    await send('sqlplus hr/hr@10.20.0.20:1521/ORCL');
+    expect(screen()).toContain('ORA-28001: the password has expired');
+    expect(screen()).not.toContain('Connected.\n\nSQL>');
+    const sub = (term as unknown as { activeSubShell: { getCompletions(l: string): string[]; getCompletionItems(l: string): unknown[]; completionStart(l: string): number | null } }).activeSubShell;
+    expect(sub.getCompletions('SELECT * FROM employ')).toEqual([]);
+    expect(sub.getCompletionItems('SELECT * FROM employ')).toEqual([]);
+    expect(sub.completionStart('SELECT * FROM employ')).toBeNull();
+  });
 });

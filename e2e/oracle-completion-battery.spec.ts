@@ -83,6 +83,25 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await expect(items(page).first()).toContainText('SALARY');
   });
 
+  test('mot de passe expiré : ORA-28001, aucune complétion pendant l’invite', async ({ page }) => {
+    const l = await lab(page);
+    await openTerminal(page, l.win);
+    await typeCommand(page, 'sqlplus system/oracle@10.0.0.2:1521/ORCL');
+    await expect(modal(page).getByText('Connected', { exact: false })).toBeVisible({ timeout: 20_000 });
+    await typeCommand(page, 'CREATE USER hr IDENTIFIED BY hr;');
+    await typeCommand(page, 'GRANT CREATE SESSION TO hr;');
+    await typeCommand(page, 'ALTER USER hr PASSWORD EXPIRE;');
+    await typeCommand(page, 'exit');
+    await page.locator('[data-testid="ghost-text-toggle"]').click();
+    await typeCommand(page, 'sqlplus hr/hr@10.0.0.2:1521/ORCL');
+    await expect(modal(page).getByText('ORA-28001', { exact: false }).first()).toBeVisible({ timeout: 20_000 });
+    await setLine(page, 'SELECT * FROM emp');
+    await page.waitForTimeout(400);
+    await expect(popup(page)).toHaveCount(0);
+    await promptInput(page).press('Tab');
+    await expect(promptInput(page)).toHaveValue('SELECT * FROM emp');
+  });
+
   test('instruction sur plusieurs lignes : le menu voit le FROM de la ligne précédente', async ({ page }) => {
     await connect(page, true);
     await typeCommand(page, 'SELECT e.first_name');
