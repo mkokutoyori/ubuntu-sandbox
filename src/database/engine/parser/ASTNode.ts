@@ -168,6 +168,7 @@ export interface SelectItem extends ASTNode {
   type: 'SelectItem';
   expr: Expression;
   alias?: string;
+  sourceText?: string;
 }
 
 export interface OrderByItem extends ASTNode {

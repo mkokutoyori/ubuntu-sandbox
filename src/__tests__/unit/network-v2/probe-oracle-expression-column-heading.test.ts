@@ -38,10 +38,10 @@ describe('the heading of an unaliased expression is the expression', () => {
     expect(await sql(server, 'SELECT SUM(total) FROM t1;')).toContain('SUM(TOTAL)');
   });
 
-  it('a function with a lower-case name and DISTINCT is headed in upper case', async () => {
+  it('a function with a lower-case name and DISTINCT is headed in upper case without blanks', async () => {
     const server = new LinuxServer('linux-server', 'DB');
     await sql(server, 'CREATE TABLE t2 (id NUMBER);\nINSERT INTO t2 VALUES (1);\nCOMMIT;');
-    expect(await sql(server, 'SELECT count(distinct id) FROM t2;')).toContain('COUNT(DISTINCT ID)');
+    expect(await sql(server, 'SELECT count(distinct id) FROM t2;')).toContain('COUNT(DISTINCTID)');
   });
 
   it('SELECT * FROM dual answers D (header cut to the one-character column) and X', async () => {

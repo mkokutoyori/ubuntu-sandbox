@@ -242,7 +242,11 @@ export abstract class BaseParser {
       return { type: 'SelectItem', position: pos, expr: star };
     }
 
+    const textStart = this.pos;
     const expr = this.parseExpression();
+    const sourceText = this.tokens.slice(textStart, this.pos)
+      .map(t => (t.type === TokenType.STRING_LITERAL && !t.value.startsWith("'") ? `'${t.value.replace(/'/g, "''")}'` : t.value))
+      .join('').replace(/\s+/g, '').toUpperCase();
     let alias: string | undefined;
     if (this.matchKeyword('AS')) {
       const unquoted = this.check(TokenType.IDENTIFIER);
@@ -253,7 +257,7 @@ export abstract class BaseParser {
     } else if (this.check(TokenType.QUOTED_IDENTIFIER)) {
       alias = this.advance().value.slice(1, -1); // Remove quotes
     }
-    return { type: 'SelectItem', position: pos, expr, alias };
+    return { type: 'SelectItem', position: pos, expr, alias, sourceText };
   }
 
   protected foldUnquotedAlias(alias: string): string { return alias; }
