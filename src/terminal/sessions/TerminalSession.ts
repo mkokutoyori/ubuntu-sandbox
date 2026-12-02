@@ -1847,16 +1847,19 @@ export abstract class TerminalSession {
 
   protected writePopupLine(_text: string): void {}
 
+  private syncPopupLine(line: string): void {
+    if (line === this.popupLine) return;
+    this.popupLine = line;
+    this.popupIndex = -1;
+    this.popupDismissed = false;
+    this.popupForced = false;
+  }
+
   getCompletionPopup(): CompletionPopup | null {
     if (!this._ghostTextEnabled) return null;
     const source = this.popupSource();
     if (source === null) return null;
-    if (source.line !== this.popupLine) {
-      this.popupLine = source.line;
-      this.popupIndex = -1;
-      this.popupDismissed = false;
-      this.popupForced = false;
-    }
+    this.syncPopupLine(source.line);
     if (this.popupDismissed || source.items.length === 0) return null;
     const typed = source.line.slice(source.start);
     if (typed === '' && !this.popupForced && !source.line.endsWith('.')) return null;
@@ -1866,6 +1869,9 @@ export abstract class TerminalSession {
 
   protected handlePopupKey(e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
     if (this._ghostTextEnabled && e.ctrlKey && e.key === ' ') {
+      const source = this.popupSource();
+      if (source === null) return false;
+      this.syncPopupLine(source.line);
       this.popupForced = true;
       this.popupDismissed = false;
       this.notify();

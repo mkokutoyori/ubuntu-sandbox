@@ -324,10 +324,28 @@ export function analyseCursor(text: string, options: ScopeOptions): SqlCursorCon
   return finish(analyzer, inBlock, outerRelations, typing, typingStart, qualifier, open.length > 0 && frames.length === 0 ? tokens.slice(open[open.length - 1] + 1) : null, tokens);
 }
 
+const SET_OPERATORS: ReadonlySet<string> = new Set(['UNION', 'INTERSECT', 'MINUS']);
+
+function innermostSelect(analyzer: Analyzer, raw: readonly Tok[]): readonly Tok[] {
+  const probe: Analyzer = { ...analyzer, tokens: raw, match: matchParens(raw) };
+  let from = 0;
+  let selectAt = -1;
+  let index = 0;
+  while (index < raw.length) {
+    if (raw[index].type === TokenType.LPAREN) { index = skipGroup(probe, index); continue; }
+    if (SET_OPERATORS.has(raw[index].upper)) from = index + 1;
+    if (raw[index].upper === 'SELECT' && raw[0].upper === 'INSERT') selectAt = index;
+    index++;
+  }
+  if (selectAt >= 0 && selectAt >= from) from = selectAt;
+  return from === 0 ? raw : raw.slice(from);
+}
+
 function finish(
-  analyzer: Analyzer, block: readonly Tok[], outer: RelationRef[], typing: string, typingStart: number, qualifier: string[],
+  analyzer: Analyzer, rawBlock: readonly Tok[], outer: RelationRef[], typing: string, typingStart: number, qualifier: string[],
   parenTail: readonly Tok[] | null, whole: readonly Tok[],
 ): SqlCursorContext {
+  const block = innermostSelect(analyzer, rawBlock);
   const sub: Analyzer = { ...analyzer, tokens: block, match: matchParens(block) };
   const kind = block.find((token) => ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE'].includes(token.upper))?.upper ?? (block[0]?.upper ?? '');
   const base: Pick<SqlCursorContext, 'typing' | 'typingStart' | 'qualifier' | 'statementKind'> = { typing, typingStart, qualifier, statementKind: kind };
@@ -385,7 +403,13 @@ function finish(
   if (kind === 'UPDATE' && relations.length > 0) target = relations[0];
   if (kind === 'MERGE') {
     const into = block.findIndex((token) => token.upper === 'INTO');
-    if (into >= 0) { const parsed = parseRelations(sub, into + 1, block.length); if (parsed.relations.length > 0) { target = parsed.relations[0]; relations.push(...parsed.relations); } }
+    const using = block.findIndex((token, position) => position > into && token.upper === 'USING' && !isNested(sub, position));
+    const stop = using >= 0 ? using : block.length;
+    if (into >= 0) { const parsed = parseRelations(sub, into + 1, stop); if (parsed.relations.length > 0) { target = parsed.relations[0]; relations.push(...parsed.relations); } }
+    if (using >= 0) {
+      const on = block.findIndex((token, position) => position > using && token.upper === 'ON' && !isNested(sub, position));
+      relations.push(...parseRelations(sub, using + 1, on >= 0 ? on : block.length).relations);
+    }
   }
   const selectAliases: string[] = [];
   if (kind === 'SELECT') {

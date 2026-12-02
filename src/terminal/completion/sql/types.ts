@@ -44,6 +44,7 @@ export interface SqlMetadata {
   dictionaryViews(): readonly string[];
   columns(schema: string, name: string): readonly ColumnInfo[];
   foreignKeys(schema: string, name: string): readonly ForeignKeyInfo[];
+  synonymTarget(schema: string, name: string): { readonly schema: string; readonly name: string } | null;
   functions(): readonly FunctionInfo[];
   sequences(schema: string): readonly string[];
 }

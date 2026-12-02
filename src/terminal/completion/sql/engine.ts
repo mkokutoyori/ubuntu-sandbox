@@ -50,6 +50,11 @@ export class SqlCompletionEngine {
     const owner = schema ?? this.metadata.currentSchema();
     const direct = this.metadata.columns(owner, name);
     if (direct.length > 0) return direct;
+    const target = this.metadata.synonymTarget(owner, name);
+    if (target !== null) {
+      const viaSynonym = this.metadata.columns(target.schema, target.name);
+      if (viaSynonym.length > 0) return viaSynonym;
+    }
     if (schema === null) {
       for (const other of this.metadata.schemas()) {
         if (other === owner) continue;
@@ -134,8 +139,9 @@ export class SqlCompletionEngine {
     if (ctx.qualifier.length === 1) {
       const scoped = ctx.relations.find((relation) => (relation.alias ?? relation.name) === key) ?? ctx.relations.find((relation) => relation.name === key);
       if (scoped !== undefined) {
-        this.relationColumns(scoped).forEach(({ name, detail }) => out.add({ text: name, kind: 'column', detail, tier: 1 }));
-        out.add({ text: '*', kind: 'keyword', tier: 2, detail: 'all columns' });
+        const scopedColumns = this.relationColumns(scoped);
+        scopedColumns.forEach(({ name, detail }) => out.add({ text: name, kind: 'column', detail, tier: 1 }));
+        if (scopedColumns.length > 0) out.add({ text: '*', kind: 'keyword', tier: 2, detail: 'all columns' });
         return;
       }
       if (this.metadata.schemas().includes(key)) {

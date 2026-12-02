@@ -23,6 +23,7 @@ const metadata: SqlMetadata = {
   columns: (schema, name) => (schema === 'HR' ? TABLES[name] ?? [] : []),
   foreignKeys: (schema, name) => (schema === 'HR' && name === 'EMPLOYEES' ? [{ columns: ['DEPT_ID'], refSchema: 'HR', refTable: 'DEPARTMENTS', refColumns: ['DEPT_ID'] }] : []),
   functions: () => [{ name: 'COUNT', description: 'Count', returns: 'NUMBER', kind: 'AGGREGATE' as const }, { name: 'NVL', description: 'Null replacement', returns: 'ANY', kind: 'NORMAL' as const }],
+  synonymTarget: () => null,
   sequences: () => ['EMP_SEQ'],
 };
 const engine = new SqlCompletionEngine(metadata);

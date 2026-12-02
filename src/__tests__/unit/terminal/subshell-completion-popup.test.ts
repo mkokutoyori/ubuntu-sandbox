@@ -96,3 +96,68 @@ describe('completion popup in a sub-shell', () => {
     expect(s.getCompletionPopup()?.items.length).toBe(2);
   });
 });
+
+describe('completion popup — edge cases', () => {
+  it('ArrowUp with no selection is not consumed (history keeps working)', () => {
+    const s = session();
+    s.setInputBuf('SELECT sa');
+    s.handleKey(key('ArrowUp'));
+    expect(s.getCompletionPopup()?.selected ?? -1).toBe(-1);
+  });
+  it('ArrowDown never goes past the last item, ArrowUp walks back to no selection', () => {
+    const s = session();
+    s.setInputBuf('SELECT sa');
+    for (let i = 0; i < 5; i++) s.handleKey(key('ArrowDown'));
+    expect(s.getCompletionPopup()?.selected).toBe(1);
+    s.handleKey(key('ArrowUp'));
+    s.handleKey(key('ArrowUp'));
+    expect(s.getCompletionPopup()?.selected).toBe(-1);
+  });
+  it('Enter without navigation is not consumed, so the line runs', () => {
+    const s = session();
+    s.setInputBuf('SELECT sa');
+    s.handleKey(key('Enter'));
+    expect(s.getInputBuf()).toBe('');
+  });
+  it('typing again resets the selection and re-opens a dismissed popup', () => {
+    const s = session();
+    s.setInputBuf('SELECT sa');
+    s.handleKey(key('ArrowDown'));
+    s.handleKey(key('Escape'));
+    s.setInputBuf('SELECT sal');
+    expect(s.getCompletionPopup()?.selected).toBe(-1);
+  });
+  it('a single item equal to the typed word closes the popup', () => {
+    const s = session();
+    (s.activeSubShell as unknown as { getCompletionItems: () => CompletionItem[] }).getCompletionItems = () => [{ text: 'sa', kind: 'column' }];
+    s.setInputBuf('SELECT sa');
+    expect(s.getCompletionPopup()).toBeNull();
+  });
+  it('no popup while the sub-shell has no items or no start', () => {
+    const s = session();
+    (s.activeSubShell as unknown as { completionStart: () => null }).completionStart = () => null;
+    s.setInputBuf('SELECT sa');
+    expect(s.getCompletionPopup()).toBeNull();
+  });
+  it('Tab with the opt-in off is not taken by the popup', () => {
+    const s = session(false);
+    s.setInputBuf('SELECT sa');
+    expect(s.getCompletionPopup()).toBeNull();
+    s.handleKey(key('ArrowDown'));
+    expect(s.getInputBuf()).toBe('SELECT sa');
+  });
+  it('Alt/Meta/Ctrl combinations pass through', () => {
+    const s = session();
+    s.setInputBuf('SELECT sa');
+    s.handleKey(key('ArrowDown', { altKey: true }));
+    expect(s.getCompletionPopup()?.selected).toBe(-1);
+    expect(s.getInputBuf()).toBe('SELECT sa');
+  });
+  it('caps the list at 60 items', () => {
+    const s = session();
+    const many = Array.from({ length: 200 }, (_, i) => ({ text: `SA${i}`, kind: 'column' as const }));
+    (s.activeSubShell as unknown as { getCompletionItems: () => CompletionItem[] }).getCompletionItems = () => many;
+    s.setInputBuf('SELECT sa');
+    expect(s.getCompletionPopup()?.items.length).toBe(60);
+  });
+});

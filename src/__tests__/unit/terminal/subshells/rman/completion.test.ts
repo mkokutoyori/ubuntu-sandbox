@@ -184,3 +184,26 @@ describe('RMAN completion items carry what they are', () => {
     expect(shell.getCompletionItems('BACK').find((item) => item.text === 'BACKUP')?.kind).toBe('keyword');
   });
 });
+
+describe('RMAN completion never throws', () => {
+  it('fuzz', () => {
+    const shell = open();
+    const words = ['BACKUP', 'DATABASE', 'TABLESPACE', 'USERS', 'RESTORE', 'LIST', 'REPORT', 'CONFIGURE', '(', ')', "'", ';', '', '  ', 'FORMAT', '%U', 'TAG', 'x', 'RUN', '{', '}'];
+    let seed = 99;
+    const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+    for (let i = 0; i < 800; i++) {
+      let line = '';
+      for (let j = 0; j < 1 + (rand() % 8); j++) line += words[rand() % words.length] + (rand() % 4 === 0 ? '' : ' ');
+      expect(() => shell.getCompletionItems(line), JSON.stringify(line)).not.toThrow();
+      expect(() => shell.getCompletions(line), JSON.stringify(line)).not.toThrow();
+      const start = shell.completionStart(line);
+      if (start !== null) expect(start, JSON.stringify(line)).toBeLessThanOrEqual(line.length);
+    }
+  });
+  it('items and candidates agree', () => {
+    const shell = open();
+    for (const line of ['', 'B', 'BACKUP ', 'BACKUP TABLESPACE ', 'LIST ', 'RESTORE DATABASE ']) {
+      expect(shell.getCompletionItems(line).map((item) => item.text)).toEqual(shell.getCompletions(line));
+    }
+  });
+});

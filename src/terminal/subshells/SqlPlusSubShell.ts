@@ -220,14 +220,17 @@ export class SqlPlusSubShell implements ISubShell {
   }
 
   getCompletions(line: string): string[] {
+    if (this.dialog !== null) return [];
     return this.completer.complete(line).candidates;
   }
 
   getCompletionItems(line: string): readonly CompletionItem[] {
+    if (this.dialog !== null) return [];
     return this.completer.completeItems(line)?.items ?? [];
   }
 
   completionStart(line: string): number | null {
+    if (this.dialog !== null) return null;
     return this.completer.complete(line).start;
   }
 

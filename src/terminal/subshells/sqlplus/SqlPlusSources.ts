@@ -42,6 +42,10 @@ export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
         const target = constraint.refTable!.split('.');
         return { columns: constraint.columns, refSchema: target.length > 1 ? target[0] : schema, refTable: target[target.length - 1], refColumns: constraint.refColumns ?? [] };
       }),
+    synonymTarget: (schema, name) => {
+      const found = storage()?.getAllSynonyms().find((synonym) => synonym.name === name && (synonym.owner === schema || synonym.isPublic) && synonym.dbLink === undefined);
+      return found === undefined ? null : { schema: found.tableOwner, name: found.tableName };
+    },
     functions: () => FUNCTIONS,
     sequences: (schema) => (storage()?.getAllSequences() ?? []).filter((entry) => entry.schema === schema).map((entry) => entry.sequence.name),
   };
