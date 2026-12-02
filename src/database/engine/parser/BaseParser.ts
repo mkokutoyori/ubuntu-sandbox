@@ -1092,20 +1092,31 @@ export abstract class BaseParser {
     this.expect(TokenType.RPAREN);
     let tablespace: string | undefined;
     let local = false;
-    if (this.checkIdentifierOrKeyword('LOCAL')) {
-      this.advance();
-      local = true;
-      if (this.check(TokenType.LPAREN)) {
-        let depth = 0;
-        do {
-          if (this.check(TokenType.LPAREN)) depth++;
-          else if (this.check(TokenType.RPAREN)) depth--;
-          this.advance();
-        } while (depth > 0 && !this.check(TokenType.EOF));
+    let visible: boolean | undefined;
+    let reverse: boolean | undefined;
+    let compress: number | 'ALL' | undefined;
+    for (;;) {
+      if (this.checkIdentifierOrKeyword('LOCAL')) {
+        this.advance();
+        local = true;
+        if (this.check(TokenType.LPAREN)) {
+          let depth = 0;
+          do {
+            if (this.check(TokenType.LPAREN)) depth++;
+            else if (this.check(TokenType.RPAREN)) depth--;
+            this.advance();
+          } while (depth > 0 && !this.check(TokenType.EOF));
+        }
       }
+      else if (this.matchKeyword('TABLESPACE')) tablespace = this.expectIdentifier();
+      else if (this.matchKeyword('INVISIBLE')) visible = false;
+      else if (this.matchKeyword('VISIBLE')) visible = true;
+      else if (this.matchKeyword('REVERSE')) reverse = true;
+      else if (this.matchKeyword('NOCOMPRESS')) compress = undefined;
+      else if (this.matchKeyword('COMPRESS')) compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
+      else break;
     }
-    if (this.matchKeyword('TABLESPACE')) tablespace = this.expectIdentifier();
-    return { type: 'CreateIndexStatement', position: pos, unique: unique || undefined, bitmap: bitmap || undefined, schema, name, table: tableName, tableSchema, columns, tablespace, local: local || undefined };
+    return { type: 'CreateIndexStatement', position: pos, unique: unique || undefined, bitmap: bitmap || undefined, schema, name, table: tableName, tableSchema, columns, tablespace, local: local || undefined, visible, reverse, compress };
   }
 
   protected parseCreateSequence(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateSequenceStatement {

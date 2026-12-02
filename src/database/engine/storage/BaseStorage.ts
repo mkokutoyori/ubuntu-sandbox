@@ -93,6 +93,12 @@ export interface IndexMeta {
   unique: boolean;
   bitmap?: boolean;
   expressions?: (string | null)[];
+  descending?: boolean[];
+  hiddenColumns?: (string | null)[];
+  visible?: boolean;
+  reverse?: boolean;
+  compressPrefix?: number;
+  logging?: boolean;
   unusable?: boolean;
   local?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */

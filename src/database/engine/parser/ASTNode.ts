@@ -463,6 +463,9 @@ export interface CreateIndexStatement extends ASTNode {
   columns: { name: string; expr?: Expression; direction?: 'ASC' | 'DESC'; expression?: string }[];
   tablespace?: string;
   local?: boolean;
+  visible?: boolean;
+  reverse?: boolean;
+  compress?: number | 'ALL';
 }
 
 export interface DropIndexStatement extends ASTNode {
@@ -956,8 +959,10 @@ export interface AlterIndexStatement extends ASTNode {
   type: 'AlterIndexStatement';
   schema?: string;
   name: string;
-  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE';
+  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'INVALID_OPTION';
   newName?: string;
+  compress?: number | 'ALL' | 'NONE';
+  reverse?: boolean;
 }
 
 // ── Profile management ──────────────────────────────────────────────

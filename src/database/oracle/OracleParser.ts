@@ -1306,10 +1306,16 @@ export class OracleParser extends BaseParser {
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
     if (this.matchKeyword('REBUILD')) {
-      // Swallow optional ONLINE / TABLESPACE x / PARALLEL n / NOLOGGING — the
-      // simulator doesn't track index storage attributes yet.
-      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };
+      let compress: number | 'ALL' | 'NONE' | undefined;
+      let reverse: boolean | undefined;
+      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+        if (this.matchKeyword('NOCOMPRESS')) compress = 'NONE';
+        else if (this.matchKeyword('COMPRESS')) compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
+        else if (this.matchKeyword('REVERSE')) reverse = true;
+        else if (this.matchKeyword('NOREVERSE')) reverse = false;
+        else this.advance();
+      }
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD', compress, reverse };
     }
     if (this.matchWord('RENAME')) {
       this.expectKeyword('TO');
@@ -1332,13 +1338,18 @@ export class OracleParser extends BaseParser {
       this.consumeRestOfStatement();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'UNUSABLE' };
     }
-    if (this.matchKeyword('LOGGING') || this.matchKeyword('NOLOGGING')
-        || this.matchKeyword('PARALLEL') || this.matchKeyword('NOPARALLEL')
-        || this.matchKeyword('COALESCE')
-        || this.matchWord('USABLE')) {
-      // Metadata flips that the simulator does not persist yet — swallow.
+    if (this.matchKeyword('VISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'VISIBLE' };
+    if (this.matchKeyword('INVISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVISIBLE' };
+    if (this.matchKeyword('COALESCE')) { this.consumeRestOfStatement(); return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'COALESCE' }; }
+    if (this.matchKeyword('LOGGING')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'LOGGING' };
+    if (this.matchKeyword('NOLOGGING')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'NOLOGGING' };
+    if (this.matchKeyword('PARALLEL') || this.matchKeyword('NOPARALLEL') || this.matchWord('USABLE')) {
       this.consumeRestOfStatement();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };
+    }
+    if (!this.check(TokenType.EOF) && !this.check(TokenType.SEMICOLON)) {
+      this.consumeRestOfStatement();
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVALID_OPTION' };
     }
     throw this.error('Expected REBUILD or RENAME after ALTER INDEX');
   }

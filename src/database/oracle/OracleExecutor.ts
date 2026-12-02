@@ -37,10 +37,12 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
 import type { OracleStorage } from './OracleStorage';
 import type { OracleCatalog } from './OracleCatalog';
 import type { OracleInstance } from './OracleInstance';
+import { hiddenColumnNamesFor } from './indexes/IndexColumns';
+import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
 import { columnsReferencedBy } from './security/SelectColumnUsage';
 import { SequenceExhausted } from '../engine/storage/BaseStorage';
 import { createSequenceMeta, alterSequenceMeta } from './sequences/SequenceRules';
-import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type TableMeta } from '../engine/storage/BaseStorage';
+import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type TableMeta } from '../engine/storage/BaseStorage';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
@@ -4566,6 +4568,25 @@ export class OracleExecutor extends BaseExecutor {
     }
     const expressions = stmt.columns.map(c => c.expression ? c.expression.toUpperCase() : null);
     const hasExpressions = expressions.some(e => e !== null);
+    const created: IndexMeta = {
+      name: indexName,
+      tableName,
+      columns: stmt.columns.map(c => c.name.toUpperCase()),
+      unique: !!stmt.unique,
+      bitmap: stmt.bitmap,
+      local: stmt.local,
+      ...(hasExpressions ? { expressions } : {}),
+      ...(stmt.columns.some(c => c.direction === 'DESC') ? { descending: stmt.columns.map(c => c.direction === 'DESC') } : {}),
+      ...(stmt.visible === false ? { visible: false } : {}),
+      ...(stmt.reverse ? { reverse: true } : {}),
+      ...(stmt.tablespace ? { tablespace: stmt.tablespace.toUpperCase() } : {}),
+    };
+    const prefix = resolveCompressPrefix(stmt.compress, created.columns.length, created.unique);
+    if (prefix !== undefined) created.compressPrefix = prefix;
+    const siblings = this.storage.getIndexes(schema).filter(i => i.tableName === tableName);
+    assertColumnListAvailable(created, siblings);
+    const hidden = hiddenColumnNamesFor(created, meta, siblings);
+    if (hidden.some(h => h !== null)) created.hiddenColumns = hidden;
     if (stmt.unique && !hasExpressions) {
       // ORA-01452: a unique index cannot be built over duplicate keys.
       // Entirely-NULL keys are not indexed by Oracle, so they never collide.
@@ -4592,15 +4613,7 @@ export class OracleExecutor extends BaseExecutor {
         throw new OracleError(14039, 'partitioning columns must form a subset of key columns of a UNIQUE index');
       }
     }
-    this.storage.createIndex(schema, {
-      name: indexName,
-      tableName,
-      columns: stmt.columns.map(c => c.name.toUpperCase()),
-      unique: !!stmt.unique,
-      bitmap: stmt.bitmap,
-      local: stmt.local,
-      ...(hasExpressions ? { expressions } : {}),
-    });
+    this.storage.createIndex(schema, created);
     return emptyResult('Index created.');
   }
 
@@ -4941,8 +4954,28 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const target = this.storage.getIndexes(schema).find(i => i.name === stmt.name.toUpperCase());
     if (!target) throw new OracleError(1418, 'specified index does not exist');
+    if (stmt.action === 'INVALID_OPTION') refuseIndex(ORACLE_ERRORS.ORA_02243);
     if (stmt.action === 'REBUILD') {
+      if (stmt.compress !== undefined) {
+        const prefix = stmt.compress === 'NONE' ? undefined : resolveCompressPrefix(stmt.compress, target.columns.length, target.unique);
+        if (prefix === undefined) delete target.compressPrefix; else target.compressPrefix = prefix;
+      }
+      if (stmt.reverse !== undefined) target.reverse = stmt.reverse;
       target.unusable = false;
+      return emptyResult('Index altered.');
+    }
+    if (stmt.action === 'VISIBLE') {
+      assertCanBecomeVisible(target, this.storage.getIndexes(schema).filter(i => i.tableName === target.tableName));
+      delete target.visible;
+      return emptyResult('Index altered.');
+    }
+    if (stmt.action === 'INVISIBLE') {
+      target.visible = false;
+      return emptyResult('Index altered.');
+    }
+    if (stmt.action === 'COALESCE') return emptyResult('Index altered.');
+    if (stmt.action === 'LOGGING' || stmt.action === 'NOLOGGING') {
+      if (stmt.action === 'NOLOGGING') target.logging = false; else delete target.logging;
       return emptyResult('Index altered.');
     }
     if (stmt.action === 'UNUSABLE') {

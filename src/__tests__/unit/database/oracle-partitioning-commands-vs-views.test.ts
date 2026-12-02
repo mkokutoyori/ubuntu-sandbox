@@ -166,7 +166,7 @@ describe('segments', () => {
 
 describe('Data Pump keeps the partitioning and the indexes', () => {
   it('expdp then impdp with REMAP_SCHEMA rebuilds the partitions, the local index and the primary key', async () => {
-    await sql('ALTER TABLE zzp.n ADD CONSTRAINT n_pk PRIMARY KEY (id);', 'CREATE INDEX zzp.ni ON zzp.n (id) LOCAL;', 'INSERT INTO zzp.n VALUES (5);', 'INSERT INTO zzp.n VALUES (15);', 'COMMIT;');
+    await sql('ALTER TABLE zzp.n ADD CONSTRAINT n_pk PRIMARY KEY (id);', 'CREATE INDEX zzp.ni ON zzp.n (id) LOCAL INVISIBLE;', 'INSERT INTO zzp.n VALUES (5);', 'INSERT INTO zzp.n VALUES (15);', 'COMMIT;');
     await server.executeCommand('expdp system/oracle schemas=zzp directory=DATA_PUMP_DIR dumpfile=zzp.dmp');
     const output = await server.executeCommand('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=zzp.dmp remap_schema=zzp:zzq');
     expect(output).toContain('. . imported "ZZQ"."N"');

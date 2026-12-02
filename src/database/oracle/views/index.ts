@@ -355,6 +355,7 @@ import './dba_constraints';
 import './dba_sequences';
 import './dba_views';
 import './dba_ind_columns';
+import './dba_ind_expressions';
 import './dba_cons_columns';
 import './dba_tab_privs';
 import './dba_source';

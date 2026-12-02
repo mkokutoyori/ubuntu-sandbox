@@ -188,7 +188,7 @@ export const ORACLE_ERRORS = {
   ORA_46369: 'ORA-46369: An error occurred while evaluating unified audit policy condition.',
   /** Sequence does not exist */
   ORA_04002: 'ORA-04002: INCREMENT is not a positive integer.',
-  ORA_04004: 'ORA-04004: The MINVALUE integer value is not less than the MAXVALUE integer value.',
+  ORA_04004: 'ORA-04004: The MINVALUE integer value is not less than the MAXVALUE integer\nvalue.',
   ORA_04005: 'ORA-04005: The INCREMENT must be less than the MAXVALUE minus MINVALUE.',
   ORA_04006: 'ORA-04006: START WITH cannot be less than MINVALUE',
   ORA_04007: 'ORA-04007: MINVALUE cannot exceed the current value',
@@ -202,6 +202,10 @@ export const ORACLE_ERRORS = {
   ORA_02442: 'ORA-02442: Cannot drop nonexistent unique key',
   ORA_02443: 'ORA-02443: Cannot drop constraint  - nonexistent constraint',
   ORA_23292: 'ORA-23292: The constraint does not exist',
+  ORA_01408: 'ORA-01408: such column list already indexed',
+  ORA_14147: 'ORA-14147: There is an existing VISIBLE index defined on the same set of\ncolumns.',
+  ORA_25194: 'ORA-25194: invalid COMPRESS prefix length value',
+  ORA_02243: 'ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option',
   ORA_02289: 'ORA-02289: sequence does not exist',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',
