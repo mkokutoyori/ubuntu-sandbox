@@ -87,6 +87,12 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     await setLine(page, 'SELECT * FROM employ');
     await expect(modal(page).locator('[data-testid="ghost-suggestion"]')).toHaveText('EES', { timeout: 8_000 });
+    const items = modal(page).locator('[data-testid="completion-item"]');
+    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await expect(items.first()).toContainText('SALARY', { timeout: 8_000 });
+    await expect(items.first()).toContainText('NUMBER');
+    await promptInput(page).press('Tab');
+    await expect(promptInput(page)).toHaveValue('SELECT * FROM employees e WHERE e.SALARY');
     await page.screenshot({ path: 'e2e/__shots__/oracle-completion-windows-sqlplus.png' });
   });
 
