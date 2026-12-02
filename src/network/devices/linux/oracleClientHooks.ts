@@ -8,7 +8,7 @@ interface OracleClientExecutor {
 }
 
 export function installOracleClientHooks(
-  device: HostCapableDevice, deviceId: string, executor: OracleClientExecutor,
+  device: HostCapableDevice, deviceId: string, executor: OracleClientExecutor, options: { readonly clientOnly?: boolean } = {},
 ): void {
   executor._oracleTnsping = (args) => {
     const lines: string[] = [];
@@ -18,6 +18,6 @@ export function installOracleClientHooks(
   executor._oracleBootstrap = (args, stdin) => {
     const { connArgs, sqlSource, startScript } = parseSqlPlusInvocation(args, stdin);
     if (!connArgs || !connArgs[0].includes('@')) return null;
-    return runSqlPlusScript(deviceId, connArgs, sqlSource, startScript);
+    return runSqlPlusScript(deviceId, connArgs, sqlSource, startScript, undefined, options);
   };
 }

@@ -2,8 +2,9 @@ import type { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
 import { listRegisteredViews } from '@/database/oracle/views/registry';
 import type { SqlPlusCompletionSources } from './SqlPlusCompleter';
 
-export function sqlPlusCompletionSources(session: SQLPlusSession, paths: (prefix: string) => readonly string[]): SqlPlusCompletionSources {
-  const database = () => session.getDatabase();
+export function sqlPlusCompletionSources(sessionOf: () => SQLPlusSession, paths: (prefix: string) => readonly string[]): SqlPlusCompletionSources {
+  const database = () => sessionOf().getDatabase();
+  const session = { getCurrentUser: () => sessionOf().getCurrentUser(), columnNamesOf: (schema: string, name: string) => sessionOf().columnNamesOf(schema, name) };
   const names = (values: readonly { schema: string; name: string }[], schema: string): string[] =>
     values.filter((value) => value.schema === schema).map((value) => value.name);
   return {
