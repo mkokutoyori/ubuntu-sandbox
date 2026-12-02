@@ -125,6 +125,25 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await page.screenshot({ path: 'e2e/__shots__/oracle-completion-windows-client-popup.png' });
   });
 
+  test('client SQL*Plus de Windows (cmd) sans ampoule : Tab fonctionne, ni menu ni aperçu grisé', async ({ page }) => {
+    const lab = await buildWindowsOracleLab(page);
+    await openTerminal(page, lab.win);
+    await typeCommand(page, 'sqlplus system/oracle@10.0.0.2:1521/ORCL');
+    await expect(modal(page).getByText('Connected', { exact: false })).toBeVisible({ timeout: 20_000 });
+    await typeCommand(page, 'CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER(8,2));');
+    await page.waitForTimeout(600);
+
+    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await page.waitForTimeout(500);
+    await expect(modal(page).locator('[data-testid="completion-popup"]')).toHaveCount(0);
+    await expect(modal(page).locator('[data-testid="ghost-suggestion"]')).toHaveCount(0);
+    await promptInput(page).press('Control+Space');
+    await page.waitForTimeout(300);
+    await expect(modal(page).locator('[data-testid="completion-popup"]')).toHaveCount(0);
+
+    expect(await tab(page)).toBe('SELECT * FROM employees e WHERE e.SALARY');
+  });
+
   test('client SQL*Plus lancé depuis PowerShell : Tab et menu de colonnes', async ({ page }) => {
     const lab = await buildWindowsOracleLab(page);
     await openTerminal(page, lab.win);
