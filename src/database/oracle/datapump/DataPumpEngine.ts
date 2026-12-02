@@ -152,6 +152,19 @@ export class DataPumpEngine {
   }
 
   /** Parse a dump file's content; null when it is not a valid dump. */
+  static split(dump: DataPumpDump, files: number): DataPumpDump[] {
+    return Array.from({ length: Math.max(1, files) }, (_, index) => ({
+      ...dump,
+      tables: dump.tables.filter((_table, position) => position % Math.max(1, files) === index),
+      users: index === 0 ? dump.users : undefined,
+    }));
+  }
+
+  static merge(dumps: readonly DataPumpDump[]): DataPumpDump {
+    const [first, ...others] = dumps;
+    return { ...first, tables: dumps.flatMap(d => d.tables), users: first.users ?? others.find(d => d.users)?.users };
+  }
+
   static parse(content: string): DataPumpDump | null {
     try {
       const parsed = JSON.parse(content) as DataPumpDump;
