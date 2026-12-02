@@ -311,13 +311,7 @@ export abstract class BaseParser {
       dbLink = this.expectIdentifier();
     }
 
-    let partition: string | undefined;
-    if (this.checkIdentifierOrKeyword('PARTITION') && this.peekNext()?.type === TokenType.LPAREN) {
-      this.advance();
-      this.expect(TokenType.LPAREN);
-      partition = this.expectIdentifier();
-      this.expect(TokenType.RPAREN);
-    }
+    const { partition, partitionFor, subpartition } = this.parsePartitionExtension();
 
     let asOf: import('./ASTNode').TableRef['asOf'];
     if (this.checkKeyword('AS') && this.peekNext()?.value?.toUpperCase() === 'OF') {
@@ -328,7 +322,7 @@ export abstract class BaseParser {
     }
 
     const alias = this.parseOptionalAlias();
-    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, asOf };
+    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition, asOf };
   }
 
   protected tryParseJoin(): JoinClause | null {
@@ -698,6 +692,30 @@ export abstract class BaseParser {
       this.match(TokenType.RPAREN);
     }
     return { type: 'PartitioningClause', strategy, columns, interval, partitionCount, partitions };
+  }
+
+  protected parsePartitionExtension(): { partition?: string; partitionFor?: Expression[]; subpartition?: string } {
+    const next = this.peekNext();
+    if (this.checkIdentifierOrKeyword('SUBPARTITION') && next?.type === TokenType.LPAREN) {
+      this.advance();
+      this.expect(TokenType.LPAREN);
+      const subpartition = this.expectIdentifier();
+      this.expect(TokenType.RPAREN);
+      return { subpartition };
+    }
+    if (!this.checkIdentifierOrKeyword('PARTITION') || !next) return {};
+    if (next.type === TokenType.LPAREN) {
+      this.advance();
+      this.expect(TokenType.LPAREN);
+      const partition = this.expectIdentifier();
+      this.expect(TokenType.RPAREN);
+      return { partition };
+    }
+    if (next.value.toUpperCase() === 'FOR') {
+      this.advance(); this.advance();
+      return { partitionFor: this.parsePartitionBound() };
+    }
+    return {};
   }
 
   protected parsePartitionTarget(): { name?: string; forExprs?: Expression[] } {
@@ -2685,8 +2703,9 @@ export abstract class BaseParser {
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
     let dbLink: string | undefined;
     if (this.match(TokenType.AT)) dbLink = this.expectIdentifier();
+    const { partition, partitionFor, subpartition } = this.parsePartitionExtension();
     const alias = this.parseOptionalAlias();
-    return { type: 'TableRef', position: pos, schema, name, alias, dbLink };
+    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition };
   }
 
   protected parseOptionalAlias(): string | undefined {

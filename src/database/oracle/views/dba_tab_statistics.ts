@@ -16,6 +16,7 @@ registerView({
     for (const t of storage.getAllTables()) {
       const s = stats?.getTableStats(t.schema, t.name);
       const stale = s ? (stats?.isStale(t.schema, t.name) ? 'YES' : 'NO') : null;
+      const partitions = s ? stats?.getPartitionStats(t.schema, t.name) ?? [] : [];
       rows.push([
         t.schema, t.name, null, null, null, null, 'TABLE',
         s?.numRows ?? null, s?.blocks ?? null, s?.emptyBlocks ?? null, s?.avgSpace ?? null, s?.chainCount ?? null, s?.avgRowLen ?? null,
@@ -23,6 +24,15 @@ registerView({
         s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,
         s ? 'YES' : 'NO', 'NO', null, stale, '', 'SHARED',
       ]);
+      for (const p of partitions) {
+        rows.push([
+          t.schema, t.name, p.partitionName, p.position, null, null, 'PARTITION',
+          p.numRows, p.blocks, 0, 0, 0, p.avgRowLen,
+          null, null, null, null, null, null, null, null,
+          p.sampleSize, p.lastAnalyzed.toISOString(),
+          'YES', 'NO', null, stale, '', 'SHARED',
+        ]);
+      }
     }
     return queryResult(
       [

@@ -2076,7 +2076,7 @@ export class OracleExecutor extends BaseExecutor {
     where: Expression,
     loadedRows: StorageRow[],
   ): StorageRow[] | null {
-    if (ref.type !== 'TableRef' || ref.dbLink || ref.asOf || ref.partition) return null;
+    if (ref.type !== 'TableRef' || ref.dbLink || ref.asOf || ref.partition || ref.partitionFor || ref.subpartition) return null;
     const schema = this.resolveSchema(ref.schema);
     const tableName = ref.name.toUpperCase();
     if (!this.storage.tableExists(schema, tableName)) return null;
@@ -2382,10 +2382,8 @@ export class OracleExecutor extends BaseExecutor {
     if (ref.asOf) {
       storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf) ?? storageRows;
     }
-    if (ref.partition) {
-      const partitionIndex = this.partitions.partitionIndex(meta, ref.partition);
-      storageRows = storageRows.filter(row => locatePartition(meta, row) === partitionIndex);
-    }
+    const partitionIndex = this.partitions.targetIndex(meta, ref.partition, ref.partitionFor, ref.subpartition);
+    if (partitionIndex !== null) storageRows = storageRows.filter(row => locatePartition(meta, row) === partitionIndex);
     storageRows = this.applyRlsPredicate(
       schema, tableName, 'SELECT', storageRows, meta.columns, this.selectColumnScope.get(ref));
     const rows = this.maybeRedactRows(schema, tableName, meta.columns, storageRows);
@@ -3409,8 +3407,9 @@ export class OracleExecutor extends BaseExecutor {
     return meta;
   }
 
-  private insertRowChecked(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow): void {
+  private insertRowChecked(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: number | null = null): void {
     this.partitions.routeInsert(tableMeta, schema, tableName, row);
+    if (targetPartition !== null) this.partitions.requireInTarget(tableMeta, schema, tableName, row, targetPartition);
     const tsName = tableMeta.tablespace ?? 'USERS';
     const capacity = this.storage.reserveTablespaceSpace(tsName, ROW_FOOTPRINT_BYTES);
     if (!capacity.ok) {
@@ -3473,6 +3472,7 @@ export class OracleExecutor extends BaseExecutor {
       }
     };
     let insertedCount = 0;
+    const targetPartition = this.partitions.targetIndex(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     this.fireStatementTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE');
 
     if (stmt.values) {
@@ -3483,7 +3483,7 @@ export class OracleExecutor extends BaseExecutor {
         this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
         this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
         this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
-        this.insertRowChecked(schema, tableName, tableMeta, row);
+        this.insertRowChecked(schema, tableName, tableMeta, row, targetPartition);
         this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
         insertedCount++;
       }
@@ -3525,7 +3525,7 @@ export class OracleExecutor extends BaseExecutor {
             this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
         this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
             this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
-            this.insertRowChecked(schema, tableName, tableMeta, row);
+            this.insertRowChecked(schema, tableName, tableMeta, row, targetPartition);
             this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
             job.inserted++;
           }
@@ -3652,8 +3652,10 @@ export class OracleExecutor extends BaseExecutor {
     const updatedColumns = stmt.assignments.map((a) => a.column.toUpperCase());
     this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'BEFORE', updatedColumns);
     const scan = this.storage.beginUpdateScan(schema, tableName);
+    const targetPartition = this.partitions.targetIndex(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const predicate = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
+      && (targetPartition === null || locatePartition(tableMeta, row) === targetPartition)
       && (!stmt.where || this.evaluateCondition(stmt.where, row, tableMeta.columns));
     const updater = (row: StorageRow): StorageRow => {
       const newRow = [...row];
@@ -3715,8 +3717,10 @@ export class OracleExecutor extends BaseExecutor {
     const visible = this.rlsRowGuard(schema, tableName, 'DELETE', tableMeta.columns);
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
     this.noteLogicalReads(indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size);
+    const targetPartition = this.partitions.targetIndex(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const deletable = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
+      && (targetPartition === null || locatePartition(tableMeta, row) === targetPartition)
       && (!stmt.where || this.evaluateCondition(stmt.where, row, tableMeta.columns));
 
     this.fireStatementTriggers(schema, tableName, tableMeta, 'DELETE', 'BEFORE');

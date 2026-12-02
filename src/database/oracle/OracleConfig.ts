@@ -318,6 +318,8 @@ export const ORACLE_ERRORS = {
   ORA_14501: 'ORA-14501: object is not partitioned',
   ORA_14037: 'ORA-14037: partition bound of partition "%s" is too high',
   ORA_14760: 'ORA-14760: ADD PARTITION is not permitted on Interval partitioned objects',
+  ORA_14251: 'ORA-14251: Specified subpartition does not exist',
+  ORA_14401: 'ORA-14401: inserted partition key %s does not map to the specified partition of %s',
   ORA_14702: 'ORA-14702: The partition number is invalid or out-of-range',
   ORA_14016: 'ORA-14016: underlying table of a LOCAL partitioned index must be partitioned',
   ORA_14039: 'ORA-14039: partitioning columns must form a subset of key columns of a UNIQUE index',

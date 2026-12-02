@@ -51,6 +51,19 @@ export class PartitionAdmin {
     return this.indexOf(meta, name);
   }
 
+  targetIndex(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, subpartition?: string): number | null {
+    if (subpartition !== undefined) fail(ORACLE_ERRORS.ORA_14251);
+    if (name === undefined && forExprs === undefined) return null;
+    if (!meta.partitioning) fail(ORACLE_ERRORS.ORA_02149);
+    return this.resolve(meta, name, forExprs);
+  }
+
+  requireInTarget(meta: TableMeta, schema: string, table: string, row: StorageRow, target: number): void {
+    if (locatePartition(meta, row) !== target) {
+      fail(ORACLE_ERRORS.ORA_14401, renderKey(keyOf(meta, row)[0] ?? null), `${schema}.${table}`);
+    }
+  }
+
   private indexOf(meta: TableMeta, name: string): number {
     const found = meta.partitioning!.partitions.findIndex(p => p.name.toUpperCase() === name.toUpperCase());
     if (found < 0) fail(ORACLE_ERRORS.ORA_02149);

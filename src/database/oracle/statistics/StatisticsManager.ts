@@ -14,7 +14,10 @@
 
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
-import { indexLeafBlocks, rowsPerBlock, storedValueLength, tableHighWaterBlocks } from '../storage/BlockModel';
+import { allocatePartitionExtents, indexLeafBlocks, rowsPerBlock, storedValueLength, tableHighWaterBlocks } from '../storage/BlockModel';
+import { locatePartition } from '../partitioning/PartitionRouter';
+
+const PARTITION_EXTENT_OVERHEAD_BLOCKS = 18;
 
 export type HistogramKind = 'NONE' | 'FREQUENCY' | 'HEIGHT BALANCED' | 'HYBRID' | 'TOP-FREQUENCY';
 
@@ -83,6 +86,18 @@ export class IndexStatistics {
   ) {}
 }
 
+export interface PartitionStatistics {
+  readonly owner: string;
+  readonly tableName: string;
+  readonly partitionName: string;
+  readonly position: number;
+  readonly numRows: number;
+  readonly blocks: number;
+  readonly avgRowLen: number;
+  readonly sampleSize: number;
+  readonly lastAnalyzed: Date;
+}
+
 export interface TableModifications {
   inserts: number;
   updates: number;
@@ -96,6 +111,7 @@ export class StatisticsManager {
   private histogramBuckets: HistogramBucket[] = [];
   private indexStats = new Map<string, IndexStatistics>();
   private modifications = new Map<string, TableModifications>();
+  private partitionStats = new Map<string, PartitionStatistics[]>();
 
   constructor(private readonly storage: OracleStorage) {}
 
@@ -145,6 +161,24 @@ export class StatisticsManager {
       }
     }
     const blocks = tableHighWaterBlocks(Math.max(meta.peakRowCount ?? 0, rows.length), avgRowLen);
+    this.partitionStats.delete(`${owner}.${tableName}`);
+    if (meta.partitioning) {
+      const counts = new Map<number, number>();
+      for (const row of rows) {
+        const position = locatePartition(meta, row);
+        counts.set(position, (counts.get(position) ?? 0) + 1);
+      }
+      this.partitionStats.set(`${owner}.${tableName}`, meta.partitioning.partitions.map((partition, position) => {
+        const count = counts.get(position) ?? 0;
+        const created = count > 0 || partition.segmentCreated === true;
+        const extents = created ? allocatePartitionExtents(tableHighWaterBlocks(count, avgRowLen)) : [];
+        return {
+          owner, tableName, partitionName: partition.name, position: position + 1, numRows: count,
+          blocks: extents.reduce((sum, b) => sum + b, 0) - extents.length * PARTITION_EXTENT_OVERHEAD_BLOCKS,
+          avgRowLen: count > 0 ? avgRowLen : 0, sampleSize: count, lastAnalyzed: now,
+        };
+      }));
+    }
     this.tableStats.set(`${owner}.${tableName}`, new TableStatistics(
       owner, tableName, rows.length, blocks, 0, 0, 0,
       avgRowLen, Math.max(1, Math.floor(rows.length * sampleRatio)), now, false,
@@ -206,6 +240,7 @@ export class StatisticsManager {
   deleteTableStats(owner: string, tableName: string): void {
     const o = owner.toUpperCase(), t = tableName.toUpperCase();
     this.tableStats.delete(`${o}.${t}`);
+    this.partitionStats.delete(`${o}.${t}`);
     for (const k of [...this.columnStats.keys()]) {
       if (k.startsWith(`${o}.${t}.`)) this.columnStats.delete(k);
     }
@@ -245,6 +280,10 @@ export class StatisticsManager {
   }
 
   // ── Read APIs (consumed by views) ────────────────────────────────
+
+  getPartitionStats(owner: string, table: string): readonly PartitionStatistics[] {
+    return this.partitionStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}`) ?? [];
+  }
 
   getTableStats(owner: string, table: string): TableStatistics | undefined {
     return this.tableStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}`);

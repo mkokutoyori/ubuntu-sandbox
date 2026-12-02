@@ -183,3 +183,37 @@ describe('Data Pump keeps the partitioning and the indexes', () => {
     expect(await sql('INSERT INTO zzq.n VALUES (99);')).toContain('ORA-14400');
   });
 });
+
+describe('the PARTITION clause of DML and the partition statistics', () => {
+  it('INSERT ... PARTITION (p) refuses a row of another partition (ORA-14401), an unknown one is ORA-02149', async () => {
+    expect(await sql('INSERT INTO zzp.n PARTITION (p1) VALUES (5);')).toContain('1 row created.');
+    expect(await sql('INSERT INTO zzp.n PARTITION (p1) VALUES (15);')).toContain('ORA-14401: inserted partition key 15 does not map to the specified partition of ZZP.N');
+    expect(await sql('INSERT INTO zzp.n PARTITION (p2) SELECT 5 FROM dual;')).toContain('ORA-14401: inserted partition key 5');
+    expect(await sql('INSERT INTO zzp.n PARTITION (nosuch) VALUES (5);')).toContain('ORA-02149');
+  });
+
+  it('UPDATE and DELETE ... PARTITION (p) touch only that partition', async () => {
+    await sql('INSERT INTO zzp.n VALUES (5);', 'INSERT INTO zzp.n VALUES (15);', 'COMMIT;');
+    expect(await sql('UPDATE zzp.n PARTITION (p1) SET id = 6;')).toContain('1 row updated.');
+    expect(await sql('DELETE FROM zzp.n PARTITION (p2);')).toContain('1 row deleted.');
+    expect(flat(await sql('SELECT id FROM zzp.n;'))).toMatch(/ID -+ 6 /);
+    expect(await sql('DELETE FROM zzp.n PARTITION (nosuch);')).toContain('ORA-02149');
+  });
+
+  it('SELECT ... PARTITION FOR (value) reads the partition holding the value; a subpartition does not exist (ORA-14251)', async () => {
+    await sql('INSERT INTO zzp.n VALUES (5);', 'INSERT INTO zzp.n VALUES (15);', 'INSERT INTO zzp.n VALUES (16);', 'COMMIT;');
+    expect(count(await sql('SELECT COUNT(*) FROM zzp.n PARTITION FOR (15);'))).toBe(2);
+    expect(await sql('SELECT COUNT(*) FROM zzp.n SUBPARTITION (p1);')).toContain('ORA-14251: Specified subpartition does not exist');
+  });
+
+  it('DBMS_STATS fills the partition rows of DBA_TAB_PARTITIONS and DBA_TAB_STATISTICS', async () => {
+    await sql('INSERT INTO zzp.n VALUES (5);', 'INSERT INTO zzp.n VALUES (15);', 'INSERT INTO zzp.n VALUES (16);', 'COMMIT;', "EXEC dbms_stats.gather_table_stats('ZZP', 'N');");
+    expect(flat(await sql("SELECT partition_name, num_rows, blocks FROM dba_tab_partitions WHERE table_owner = 'ZZP' AND table_name = 'N' ORDER BY partition_position;"))).toMatch(/P1 1 1006 P2 2 1006/);
+    expect(flat(await sql("SELECT object_type, partition_name, num_rows FROM dba_tab_statistics WHERE owner = 'ZZP' AND table_name = 'N' ORDER BY object_type DESC, partition_position;"))).toMatch(/TABLE 3 PARTITION P1 1 PARTITION P2 2/);
+  });
+
+  it('before any gather the partition statistics are empty (witness)', async () => {
+    await sql('INSERT INTO zzp.n VALUES (5);', 'COMMIT;');
+    expect(count(await sql("SELECT COUNT(*) FROM dba_tab_partitions WHERE table_owner = 'ZZP' AND table_name = 'N' AND num_rows IS NOT NULL;"))).toBe(0);
+  });
+});

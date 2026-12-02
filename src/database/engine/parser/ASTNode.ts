@@ -187,6 +187,8 @@ export interface TableRef extends ASTNode {
   alias?: string;
   dbLink?: string;
   partition?: string;
+  partitionFor?: Expression[];
+  subpartition?: string;
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
 }
 

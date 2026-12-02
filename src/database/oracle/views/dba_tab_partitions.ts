@@ -18,14 +18,16 @@ const SPEC: readonly ColumnSpec[] = [
 registerView({
   name: 'DBA_TAB_PARTITIONS',
   comment: 'Table partitions',
-  query({ storage }) {
+  query({ storage, instance }) {
     const objects: Record<string, string | number | null>[] = [];
     for (const table of storage.getAllTables()) {
       const partitioning = table.partitioning;
       if (!partitioning) continue;
       const populated = new Set<number>();
       for (const row of storage.getRows(table.schema, table.name)) populated.add(locatePartition(table, row));
+      const gathered = instance.statistics?.getPartitionStats(table.schema, table.name) ?? [];
       partitioning.partitions.forEach((partition, index) => {
+        const stats = gathered[index];
         const created = partition.segmentCreated === true || populated.has(index);
         objects.push({
           TABLE_OWNER: table.schema, TABLE_NAME: table.name, COMPOSITE: 'NO', PARTITION_NAME: partition.name, SUBPARTITION_COUNT: 0,
@@ -34,7 +36,9 @@ registerView({
           INITIAL_EXTENT: created ? 8388608 : null, NEXT_EXTENT: created ? 1048576 : null, MIN_EXTENT: created ? 1 : null,
           MAX_EXTENT: created ? 2147483645 : null, MAX_SIZE: created ? 2147483645 : null,
           LOGGING: 'YES', COMPRESSION: 'DISABLED', BUFFER_POOL: 'DEFAULT', FLASH_CACHE: 'DEFAULT', CELL_FLASH_CACHE: 'DEFAULT',
-          GLOBAL_STATS: 'NO', USER_STATS: 'NO', IS_NESTED: 'NO', INTERVAL: partition.interval ? 'YES' : 'NO',
+          NUM_ROWS: stats?.numRows ?? null, BLOCKS: stats?.blocks ?? null, EMPTY_BLOCKS: stats ? 0 : null, AVG_SPACE: stats ? 0 : null, CHAIN_CNT: stats ? 0 : null,
+          AVG_ROW_LEN: stats?.avgRowLen ?? null, SAMPLE_SIZE: stats?.sampleSize ?? null, LAST_ANALYZED: stats ? stats.lastAnalyzed.toISOString() : null,
+          GLOBAL_STATS: stats ? 'YES' : 'NO', USER_STATS: 'NO', IS_NESTED: 'NO', INTERVAL: partition.interval ? 'YES' : 'NO',
           SEGMENT_CREATED: created ? 'YES' : 'NO', INDEXING: 'ON', READ_ONLY: 'NO', INMEMORY: 'DISABLED',
           MEMOPTIMIZE_READ: 'DISABLED', MEMOPTIMIZE_WRITE: 'DISABLED',
         });
