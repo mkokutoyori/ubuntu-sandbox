@@ -20,6 +20,7 @@ import './dba_tab_partitions';
 import './dba_tab_subpartitions';
 import './dba_part_tables';
 import './dba_part_indexes';
+import './dba_part_col_statistics';
 import './dba_ind_partitions';
 import './dba_ind_subpartitions';
 import './dba_subpart_key_columns';

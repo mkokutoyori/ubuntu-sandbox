@@ -12,6 +12,7 @@
 
 
 
+import type { CellValue } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
 import { allocatePartitionExtents, indexLeafBlocks, rowsPerBlock, storedValueLength, tableHighWaterBlocks } from '../storage/BlockModel';
@@ -112,10 +113,26 @@ export class StatisticsManager {
   private indexStats = new Map<string, IndexStatistics>();
   private modifications = new Map<string, TableModifications>();
   private partitionStats = new Map<string, PartitionStatistics[]>();
+  private partitionColumnStats = new Map<string, { partitionName: string; position: number; stats: ColumnStatistics }[]>();
 
   constructor(private readonly storage: OracleStorage) {}
 
   // ── DBMS_STATS surface ─────────────────────────────────────────
+
+  private columnStatisticsOf(
+    owner: string, tableName: string, c: { name: string; dataType: { baseType: string } }, values: readonly CellValue[], now: Date, sampleRatio: number,
+  ): ColumnStatistics {
+    const non = values.filter(v => v !== null && v !== undefined);
+    const distinct = new Set(non.map(v => String(v))).size;
+    const sorted = non.map(v => String(v)).sort();
+    const avgColLen = non.length === 0 ? 0
+      : Math.max(1, Math.round(non.reduce<number>((sum, v) => sum + storedValueLength(v, c.dataType.baseType === 'DATE'), 0) / non.length));
+    return new ColumnStatistics(
+      owner, tableName, c.name.toUpperCase(), distinct, values.length - non.length, 1,
+      distinct === 0 ? 0 : Math.round(1e9 / distinct) / 1e9, avgColLen,
+      sorted[0] ?? '', sorted[sorted.length - 1] ?? '', 'NONE', now, Math.max(1, Math.floor(non.length * sampleRatio)),
+    );
+  }
 
   /** Gather stats for one table. Walks the row set + columns to
    *  compute NUM_ROWS / NUM_DISTINCT / NUM_NULLS / AVG_COL_LEN. */
@@ -133,41 +150,35 @@ export class StatisticsManager {
     for (let ci = 0; ci < meta.columns.length; ci++) {
       const c = meta.columns[ci];
       const values = rows.map(r => r[ci]);
-      const non = values.filter(v => v !== null && v !== undefined);
-      const distinct = new Set(non.map(v => String(v))).size;
-      const numNulls = values.length - non.length;
-      const sorted = [...non].map(v => String(v ?? '')).sort();
-      const low = sorted[0] ?? '';
-      const high = sorted[sorted.length - 1] ?? '';
-      const avgColLen = non.length === 0 ? 0
-        : Math.max(1, Math.round(non.reduce<number>((s, v) => s + storedValueLength(v, c.dataType.baseType === 'DATE'), 0) / non.length));
-      avgRowLen += avgColLen;
-      this.columnStats.set(
-        `${owner}.${tableName}.${c.name}`,
-        new ColumnStatistics(
-          owner, tableName, c.name.toUpperCase(),
-          distinct, numNulls, 1,
-          distinct === 0 ? 0 : Math.round(1e9 / distinct) / 1e9, avgColLen,
-          low, high, 'NONE',
-          now, Math.max(1, Math.floor(non.length * sampleRatio)),
-        ),
-      );
+      const stats = this.columnStatisticsOf(owner, tableName, c, values, now, sampleRatio);
+      avgRowLen += stats.avgColLen;
+      const low = stats.lowValue;
+      const high = stats.highValue;
+      this.columnStats.set(`${owner}.${tableName}.${c.name}`, stats);
       // Drop stale histogram buckets for this column, then re-fill.
       this.histogramBuckets = this.histogramBuckets.filter(b =>
         !(b.owner === owner && b.tableName === tableName && b.columnName === c.name.toUpperCase()));
-      if (sorted.length > 0) {
+      if (stats.numNulls < values.length) {
         this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 0, low, low));
         this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 1, high, high));
       }
     }
     const blocks = tableHighWaterBlocks(Math.max(meta.peakRowCount ?? 0, rows.length), avgRowLen);
     this.partitionStats.delete(`${owner}.${tableName}`);
+    this.partitionColumnStats.delete(`${owner}.${tableName}`);
     if (meta.partitioning) {
       const counts = new Map<number, number>();
       for (const row of rows) {
         const position = locatePartition(meta, row);
         counts.set(position, (counts.get(position) ?? 0) + 1);
       }
+      this.partitionColumnStats.set(`${owner}.${tableName}`, meta.partitioning.partitions.flatMap((partition, position) => {
+        const inPartition = rows.filter(row => locatePartition(meta, row) === position);
+        return meta.columns.map((c, ci) => ({
+          partitionName: partition.name, position: position + 1,
+          stats: this.columnStatisticsOf(owner, tableName, c, inPartition.map(r => r[ci]), now, sampleRatio),
+        }));
+      }));
       this.partitionStats.set(`${owner}.${tableName}`, meta.partitioning.partitions.map((partition, position) => {
         const count = counts.get(position) ?? 0;
         const created = count > 0 || partition.segmentCreated === true;
@@ -241,6 +252,7 @@ export class StatisticsManager {
     const o = owner.toUpperCase(), t = tableName.toUpperCase();
     this.tableStats.delete(`${o}.${t}`);
     this.partitionStats.delete(`${o}.${t}`);
+    this.partitionColumnStats.delete(`${o}.${t}`);
     for (const k of [...this.columnStats.keys()]) {
       if (k.startsWith(`${o}.${t}.`)) this.columnStats.delete(k);
     }
@@ -280,6 +292,10 @@ export class StatisticsManager {
   }
 
   // ── Read APIs (consumed by views) ────────────────────────────────
+
+  getPartitionColumnStats(owner: string, table: string): readonly { partitionName: string; position: number; stats: ColumnStatistics }[] {
+    return this.partitionColumnStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}`) ?? [];
+  }
 
   getPartitionStats(owner: string, table: string): readonly PartitionStatistics[] {
     return this.partitionStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}`) ?? [];

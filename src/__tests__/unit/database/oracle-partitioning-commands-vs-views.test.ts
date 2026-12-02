@@ -217,3 +217,16 @@ describe('the PARTITION clause of DML and the partition statistics', () => {
     expect(count(await sql("SELECT COUNT(*) FROM dba_tab_partitions WHERE table_owner = 'ZZP' AND table_name = 'N' AND num_rows IS NOT NULL;"))).toBe(0);
   });
 });
+
+describe('DBA_PART_COL_STATISTICS', () => {
+  it('has one row per partition and column after a gather, with the figures of the partition', async () => {
+    await sql('CREATE TABLE zzp.pc (id NUMBER, s VARCHAR2(5)) PARTITION BY RANGE (id) (PARTITION p1 VALUES LESS THAN (10), PARTITION p2 VALUES LESS THAN (20));',
+      "INSERT INTO zzp.pc VALUES (5, 'a');", "INSERT INTO zzp.pc VALUES (15, 'bb');", "INSERT INTO zzp.pc VALUES (16, 'bb');", 'COMMIT;', "EXEC dbms_stats.gather_table_stats('ZZP', 'PC');");
+    const out = flat(await sql("SELECT partition_name, column_name, num_distinct, density, sample_size, avg_col_len, histogram FROM dba_part_col_statistics WHERE owner = 'ZZP' AND table_name = 'PC' ORDER BY 1, 2;"));
+    expect(out).toContain('P1 ID 1 1 1 3 NONE P1 S 1 1 1 2 NONE P2 ID 2 .5 2 3 NONE P2 S 1 1 2 3 NONE');
+  });
+
+  it('is empty before a gather (witness)', async () => {
+    expect(count(await sql("SELECT COUNT(*) FROM dba_part_col_statistics WHERE owner = 'ZZP';"))).toBe(0);
+  });
+});
