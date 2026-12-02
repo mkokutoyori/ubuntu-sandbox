@@ -140,6 +140,7 @@ export class QueryResultRenderer {
       return this.applyNumericMask(value, format);
     }
     if (typeof value === 'number' && value !== 0 && Math.abs(value) < 1) return String(value).replace(/^(-?)0\./, '$1.');
+    if (typeof value === 'number' && /e/.test(String(value))) return value.toExponential(4).toUpperCase().replace(/E([+-])(\d)$/, 'E$10$2');
     return String(value);
   }
 

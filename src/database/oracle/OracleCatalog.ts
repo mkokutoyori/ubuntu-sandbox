@@ -1886,13 +1886,17 @@ export class OracleCatalog extends BaseCatalog {
     }
 
     // Synonyms.
-    for (const s of this.storage.getAllSynonyms()) {
+    const synonyms = this.storage.getAllSynonyms();
+    const listed = new Set(out.map(o => `${o.owner}.${o.name}`));
+    for (const s of synonyms) listed.add(`${s.owner}.${s.name}`);
+    for (const s of synonyms) {
       const created = hostNowDate();
+      const resolvable = s.dbLink !== undefined || listed.has(`${s.tableOwner.toUpperCase()}.${s.tableName.toUpperCase()}`);
       out.push({
         owner: s.owner, name: s.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'SYNONYM', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        timestamp: ts(created), status: resolvable ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: s.owner === 'PUBLIC' || SYS_SCHEMAS.has(s.owner) ? 'Y' : 'N',
       });

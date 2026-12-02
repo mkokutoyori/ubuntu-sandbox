@@ -37,6 +37,8 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
 import type { OracleStorage } from './OracleStorage';
 import type { OracleCatalog } from './OracleCatalog';
 import type { OracleInstance } from './OracleInstance';
+import { SequenceExhausted } from '../engine/storage/BaseStorage';
+import { createSequenceMeta, alterSequenceMeta } from './sequences/SequenceRules';
 import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type TableMeta } from '../engine/storage/BaseStorage';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
@@ -340,6 +342,7 @@ export class OracleExecutor extends BaseExecutor {
    *  session-scoped value in Oracle: another session's NEXTVAL must not
    *  change what this session sees. */
   private _sessionCurrval: Map<string, number> = new Map();
+  private rowSequenceValues = new WeakMap<object, Map<string, number>>();
 
   /** SQL*Plus / database session id (set by SQLPlusSession). */
   private _sessionId: string = '0';
@@ -1178,6 +1181,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private dispatchStatement(statement: Statement): ResultSet {
+    this.rowSequenceValues = new WeakMap();
     switch (statement.type) {
       case 'SelectStatement': return this.driveSliced(this.selectSteps(statement));
       case 'InsertStatement':
@@ -1852,6 +1856,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeSelectFromDual(stmt: SelectStatement): ResultSet {
     const columns: ColumnMeta[] = [];
     const row: CellValue[] = [];
+    const dualRow: StorageRow = ['X'];
 
     for (const item of stmt.columns) {
       if (item.expr.type === 'Star') {
@@ -1866,7 +1871,7 @@ export class OracleExecutor extends BaseExecutor {
         name: 'DUMMY', dataType: parseOracleType('VARCHAR2', 1), ordinalPosition: 0,
         _qualifiedNames: ['DUMMY', 'DUAL.DUMMY', ...(dualAlias ? [`${dualAlias}.DUMMY`] : [])],
       }] as unknown as StorageColMeta[];
-      const value = item.expr.type === 'Identifier' && item.expr.name.toUpperCase() === 'DUMMY' ? 'X' : this.projectExpression(item.expr, ['X'], dualColumns);
+      const value = item.expr.type === 'Identifier' && item.expr.name.toUpperCase() === 'DUMMY' ? 'X' : this.projectExpression(item.expr, dualRow, dualColumns);
       // SYSDATE/CURRENT_DATE bare (no TO_CHAR) must render via
       // NLS_DATE_FORMAT, not the internal storage string — same pseudo-
       // column type tagging as expandSelectItems() for table-based SELECTs.
@@ -3592,7 +3597,7 @@ export class OracleExecutor extends BaseExecutor {
           }
           continue;
         }
-        row[i] = this.sequenceNextVal(tableMeta.schema, col.identity.sequence);
+        row[i] = this.sequenceNextVal(tableMeta.schema, col.identity.sequence, false, []);
         continue;
       }
       if (provided.has(i)) continue;
@@ -3609,7 +3614,7 @@ export class OracleExecutor extends BaseExecutor {
     index: number,
   ): CellValue {
     const col = tableMeta.columns[index];
-    if (col.identity) return this.sequenceNextVal(tableMeta.schema, col.identity.sequence);
+    if (col.identity) return this.sequenceNextVal(tableMeta.schema, col.identity.sequence, false, []);
     if (col.defaultExpr) return this.evaluateExpression(col.defaultExpr as Expression, [], []);
     return col.defaultValue !== undefined ? col.defaultValue : null;
   }
@@ -4570,16 +4575,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeCreateSequence(stmt: CreateSequenceStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     this.privileges.requireCreatePrivilege(schema, 'CREATE SEQUENCE', 'CREATE ANY SEQUENCE');
-    this.storage.createSequence(schema, {
-      name: stmt.name.toUpperCase(),
-      currentValue: (stmt.startWith ?? 1) - (stmt.incrementBy ?? 1),
-      startWith: stmt.startWith ?? 1,
-      incrementBy: stmt.incrementBy ?? 1,
-      minValue: typeof stmt.minValue === 'number' ? stmt.minValue : 1,
-      maxValue: stmt.maxValue === 'NOMAXVALUE' ? Number.MAX_SAFE_INTEGER : (typeof stmt.maxValue === 'number' ? stmt.maxValue : 999999999),
-      cache: stmt.cache === 'NOCACHE' ? 0 : (typeof stmt.cache === 'number' ? stmt.cache : 20),
-      cycle: stmt.cycle ?? false,
-    });
+    this.storage.createSequence(schema, createSequenceMeta(stmt.name, stmt));
     return emptyResult('Sequence created.');
   }
 
@@ -4889,11 +4885,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const seq = this.storage.getSequence(schema, stmt.name.toUpperCase());
     if (!seq) throw new OracleError(2289, `sequence ${stmt.name} does not exist`);
-    if (stmt.incrementBy !== undefined) seq.incrementBy = stmt.incrementBy;
-    if (stmt.minValue !== undefined) seq.minValue = stmt.minValue;
-    if (stmt.maxValue !== undefined) seq.maxValue = stmt.maxValue;
-    if (stmt.cache !== undefined) seq.cache = stmt.cache;
-    if (stmt.cycle !== undefined) seq.cycle = stmt.cycle;
+    alterSequenceMeta(seq, stmt);
     return emptyResult('Sequence altered.');
   }
 
@@ -5052,7 +5044,7 @@ export class OracleExecutor extends BaseExecutor {
         if ((idName === 'NEXTVAL' || idName === 'CURRVAL') && idTable) {
           const seqSchema = idSchema || this.context.currentSchema;
           return idName === 'NEXTVAL'
-            ? this.sequenceNextVal(seqSchema, idTable, idSchema !== undefined)
+            ? this.sequenceNextVal(seqSchema, idTable, idSchema !== undefined, row)
             : this.sequenceCurrVal(seqSchema, idTable, idSchema !== undefined);
         }
         // DBMS_RANDOM.VALUE / DBMS_RANDOM.NORMAL (no-parens access)
@@ -5140,7 +5132,7 @@ export class OracleExecutor extends BaseExecutor {
         const target = this.resolveSequenceTarget(seqSchema, expr.sequenceName, expr.schema !== undefined);
         this.auditObjectAction('SELECT SEQUENCE', target.schema, target.name);
         return expr.operation === 'NEXTVAL'
-          ? this.sequenceNextVal(seqSchema, expr.sequenceName, expr.schema !== undefined)
+          ? this.sequenceNextVal(seqSchema, expr.sequenceName, expr.schema !== undefined, row)
           : this.sequenceCurrVal(seqSchema, expr.sequenceName, expr.schema !== undefined);
       }
 
@@ -5157,13 +5149,26 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   /** NEXTVAL: advance the global counter, remember the value per session. */
-  private sequenceNextVal(schema: string, name: string, qualified = false): number {
+  private sequenceNextVal(schema: string, name: string, qualified: boolean, row: StorageRow): number {
     const { schema: s, name: n } = this.resolveSequenceTarget(schema, name, qualified);
     if (!this.storage.sequenceExists(s, n)) {
       throw new OracleError(2289, 'sequence does not exist');
     }
-    const val = this.storage.nextVal(s, n) as number;
-    this._sessionCurrval.set(`${s}.${n}`, val);
+    let rowMemo = this.rowSequenceValues.get(row);
+    if (!rowMemo) { rowMemo = new Map(); this.rowSequenceValues.set(row, rowMemo); }
+    const key = `${s}.${n}`;
+    const memoized = rowMemo.get(key);
+    if (memoized !== undefined) return memoized;
+    let val: number;
+    try {
+      val = this.storage.nextVal(s, n);
+    } catch (failure) {
+      if (!(failure instanceof SequenceExhausted)) throw failure;
+      const message = oracleError(ORACLE_ERRORS.ORA_08004, key);
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+    }
+    this._sessionCurrval.set(key, val);
+    rowMemo.set(key, val);
     return val;
   }
 

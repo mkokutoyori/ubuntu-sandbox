@@ -95,6 +95,10 @@ export interface IndexMeta {
   tablespace?: string;
 }
 
+export class SequenceExhausted extends Error {
+  constructor(readonly sequenceName: string) { super(`Sequence ${sequenceName} exceeded MAXVALUE`); }
+}
+
 export interface SequenceMeta {
   name: string;
   currentValue: number;
@@ -105,6 +109,7 @@ export interface SequenceMeta {
   maxValue: number;
   cache: number;
   cycle: boolean;
+  order?: boolean;
 }
 
 export interface TableMeta {
@@ -440,12 +445,15 @@ export abstract class BaseStorage {
   nextVal(schema: string, seqName: string): number {
     const seq = this.sequences.get(schema.toUpperCase())?.get(seqName.toUpperCase());
     if (!seq) throw new Error(`Sequence ${schema}.${seqName} does not exist`);
-    seq.currentValue += seq.incrementBy;
-    seq.issued = (seq.issued ?? 0) + 1;
-    if (seq.currentValue > seq.maxValue) {
-      if (seq.cycle) seq.currentValue = seq.minValue;
-      else throw new Error(`Sequence ${seqName} exceeded MAXVALUE`);
+    const candidate = seq.currentValue + seq.incrementBy;
+    const exceeded = seq.incrementBy > 0 ? candidate > seq.maxValue : candidate < seq.minValue;
+    if (exceeded) {
+      if (!seq.cycle) throw new SequenceExhausted(seq.name);
+      seq.currentValue = seq.incrementBy > 0 ? seq.minValue : seq.maxValue;
+    } else {
+      seq.currentValue = candidate;
     }
+    seq.issued = (seq.issued ?? 0) + 1;
     return seq.currentValue;
   }
 

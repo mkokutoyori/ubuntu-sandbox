@@ -928,11 +928,13 @@ export interface AlterSequenceStatement extends ASTNode {
   type: 'AlterSequenceStatement';
   schema?: string;
   name: string;
+  startWith?: number;
   incrementBy?: number;
-  minValue?: number;
-  maxValue?: number;
-  cache?: number;
+  minValue?: number | 'NOMINVALUE';
+  maxValue?: number | 'NOMAXVALUE';
+  cache?: number | 'NOCACHE';
   cycle?: boolean;
+  order?: boolean;
 }
 
 // ── ALTER INDEX ─────────────────────────────────────────────────────

@@ -187,6 +187,16 @@ export const ORACLE_ERRORS = {
   ORA_46368: 'ORA-46368: The unified audit policy does not have a simple rule condition.',
   ORA_46369: 'ORA-46369: An error occurred while evaluating unified audit policy condition.',
   /** Sequence does not exist */
+  ORA_04002: 'ORA-04002: INCREMENT is not a positive integer.',
+  ORA_04004: 'ORA-04004: The MINVALUE integer value is not less than the MAXVALUE integer value.',
+  ORA_04005: 'ORA-04005: The INCREMENT must be less than the MAXVALUE minus MINVALUE.',
+  ORA_04006: 'ORA-04006: START WITH cannot be less than MINVALUE',
+  ORA_04007: 'ORA-04007: MINVALUE cannot exceed the current value',
+  ORA_04008: 'ORA-04008: START WITH cannot be greater than MAXVALUE',
+  ORA_04009: 'ORA-04009: MAXVALUE cannot be made to be less than the current value',
+  ORA_04010: 'ORA-04010: the number of values to CACHE must be greater than 1',
+  ORA_02283: 'ORA-02283: cannot alter starting sequence number',
+  ORA_08004: 'ORA-08004: Sequence %s.NEXTVAL exceeds MAXVALUE and cannot be instantiated.',
   ORA_02289: 'ORA-02289: sequence does not exist',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',

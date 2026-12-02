@@ -244,9 +244,10 @@ export abstract class BaseParser {
 
     const textStart = this.pos;
     const expr = this.parseExpression();
-    const sourceText = this.tokens.slice(textStart, this.pos)
+    const writtenText = this.tokens.slice(textStart, this.pos)
       .map(t => (t.type === TokenType.STRING_LITERAL && !t.value.startsWith("'") ? `'${t.value.replace(/'/g, "''")}'` : t.value))
       .join('').replace(/\s+/g, '').toUpperCase();
+    const sourceText = expr.type === 'SequenceExpr' ? expr.operation : writtenText;
     let alias: string | undefined;
     if (this.matchKeyword('AS')) {
       const unquoted = this.check(TokenType.IDENTIFIER);
@@ -1095,6 +1096,10 @@ export abstract class BaseParser {
     let schema: string | undefined;
     let name = this.expectIdentifier();
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    return { type: 'CreateSequenceStatement', position: pos, schema, name, ...this.parseSequenceOptions() };
+  }
+
+  protected parseSequenceOptions(): Omit<import('./ASTNode').AlterSequenceStatement, 'type' | 'position' | 'schema' | 'name'> {
     let startWith: number | undefined, incrementBy: number | undefined;
     let minValue: number | 'NOMINVALUE' | undefined, maxValue: number | 'NOMAXVALUE' | undefined;
     let cache: number | 'NOCACHE' | undefined;
@@ -1120,7 +1125,7 @@ export abstract class BaseParser {
       else if (this.matchKeyword('NOCYCLE')) { cycle = false; }
       else break;
     }
-    return { type: 'CreateSequenceStatement', position: pos, schema, name, startWith, incrementBy, minValue, maxValue, cache, cycle, order };
+    return { startWith, incrementBy, minValue, maxValue, cache, cycle, order };
   }
 
   protected parseCreateUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateUserStatement {

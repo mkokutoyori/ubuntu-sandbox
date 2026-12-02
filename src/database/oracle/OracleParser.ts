@@ -1297,19 +1297,7 @@ export class OracleParser extends BaseParser {
   private parseAlterSequence(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSequenceStatement {
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
-    const result: import('../engine/parser/ASTNode').AlterSequenceStatement = { type: 'AlterSequenceStatement', position: pos, schema, name };
-
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-      if (this.matchKeyword('INCREMENT')) { this.expectKeyword('BY'); result.incrementBy = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('MINVALUE')) { result.minValue = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('MAXVALUE')) { result.maxValue = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('CACHE')) { result.cache = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('NOCACHE')) { result.cache = 0; }
-      else if (this.matchKeyword('CYCLE')) { result.cycle = true; }
-      else if (this.matchKeyword('NOCYCLE')) { result.cycle = false; }
-      else break;
-    }
-    return result;
+    return { type: 'AlterSequenceStatement', position: pos, schema, name, ...this.parseSequenceOptions() };
   }
 
   // ── ALTER INDEX ────────────────────────────────────────────────────
