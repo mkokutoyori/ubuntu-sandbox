@@ -1114,7 +1114,41 @@ export class SQLPlusSession {
 
   // ── SET command ──────────────────────────────────────────────────
 
+  private static readonly SET_OPTIONS_WITH_ONE_VALUE = new Set([
+    'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
+    'TRIMOUT', 'TRIM', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
+    'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'PAUSE', 'ESCAPE', 'ESC',
+  ]);
+
   private handleSet(args: string): SQLPlusResult {
+    const tokens = args.split(/\s+/).filter(token => token.length > 0);
+    const known = SQLPlusSession.SET_OPTIONS_WITH_ONE_VALUE;
+    if (tokens.length > 2 && known.has(tokens[0].toUpperCase())) {
+      const groups: string[][] = [];
+      for (let i = 0; i < tokens.length;) {
+        const option = tokens[i].toUpperCase();
+        if (!known.has(option) || i + 1 >= tokens.length) { groups.length = 0; break; }
+        let end = i + 2;
+        if (option === 'SERVEROUTPUT' || option === 'SERVEROUT') {
+          while (end < tokens.length && ['SIZE', 'FORMAT', 'UNLIMITED'].includes(tokens[end].toUpperCase())) end += tokens[end].toUpperCase() === 'UNLIMITED' ? 1 : 2;
+        }
+        groups.push(tokens.slice(i, end));
+        i = end;
+      }
+      if (groups.length > 1) {
+        let last: SQLPlusResult | null = null;
+        const output: string[] = [];
+        for (const group of groups) {
+          last = this.handleSetOne(group.join(' '));
+          output.push(...last.output);
+        }
+        return { ...last!, output };
+      }
+    }
+    return this.handleSetOne(args);
+  }
+
+  private handleSetOne(args: string): SQLPlusResult {
     const parts = args.split(/\s+/);
     const option = parts[0]?.toUpperCase();
     const value = parts.slice(1).join(' ');
@@ -1293,13 +1327,12 @@ export class SQLPlusSession {
           const search = option.replace(/^PARAMETERS?\s*/, '').toLowerCase();
           if (this.connected) {
             const params = this.db.instance.getAllParameters();
-            output.push('');
-            output.push(padToWidth('NAME', 44) + padToWidth('TYPE', 12) + 'VALUE');
-            output.push('-'.repeat(44) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
-            for (const [name, value] of params) {
-              if (!search || name.includes(search)) {
-                const type = this.getParamTypeStr(value);
-                output.push(padToWidth(name, 44) + padToWidth(type, 12) + value);
+            const matching = [...params].filter(([name]) => !search || name.includes(search));
+            if (matching.length > 0) {
+              output.push(padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE');
+              output.push('-'.repeat(36) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
+              for (const [name, value] of matching) {
+                output.push(padToWidth(name, 37) + padToWidth(this.getParamTypeStr(value), 12) + value);
               }
             }
           } else {
@@ -1395,7 +1428,7 @@ export class SQLPlusSession {
         const members = this.db.describePackage(unit.schema, unit.name);
         if (members) return this.formatPackageDescribe(members);
       }
-      return this.formatStoredUnitDescribe(unit);
+      return this.formatStoredUnitDescribe(unit, objectName.trim().replace(/;$/, ''));
     }
 
     // 4. Dictionary view (DBA_*/ALL_*/USER_*/V$*/UNIFIED_AUDIT_TRAIL …).
@@ -1410,8 +1443,16 @@ export class SQLPlusSession {
       return this.formatDescribe(dictCols);
     }
 
+    if (this.db.storage.getSequence(schema, name)) {
+      return { output: ['SP2-0381: DESCRIBE sequence is not available'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    }
+    const synonym = this.db.storage.getAllSynonyms().find(s => s.name.toUpperCase() === name && (s.isPublic || s.owner.toUpperCase() === schema));
+    if (synonym && synonym.dbLink === undefined) {
+      return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`);
+    }
+
     return {
-      output: [`ERROR:`, ORACLE_ERRORS.ORA_04043.replace('%s', upper)],
+      output: [`ERROR:`, `ORA-04043: Object ${objectName.trim().replace(/;$/, '')} does not exist.`],
       exit: false, needsMoreInput: false, prompt: this.getPrompt(),
     };
   }
@@ -1424,7 +1465,7 @@ export class SQLPlusSession {
     members: NonNullable<ReturnType<import('../OracleDatabase').OracleDatabase['describePackage']>>,
   ): SQLPlusResult {
     const output: string[] = [];
-    for (const m of members) {
+    for (const m of [...members].sort((a, b) => a.name.localeCompare(b.name))) {
       output.push(m.kind === 'FUNCTION'
         ? `FUNCTION ${m.name} RETURNS ${m.returnType ?? 'VARCHAR2'}`
         : `PROCEDURE ${m.name}`);
@@ -1432,7 +1473,7 @@ export class SQLPlusSession {
         output.push(' Argument Name                  Type                    In/Out Default?');
         output.push(' ------------------------------ ----------------------- ------ --------');
         for (const p of m.parameters) {
-          output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode, 7)}${p.hasDefault ? 'DEFAULT' : ''}`);
+          output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 7)}${p.hasDefault ? 'DEFAULT' : ''}`);
         }
       }
     }
@@ -1440,12 +1481,12 @@ export class SQLPlusSession {
   }
 
   /** Render the procedure/function/package spec in SQL*Plus DESC format. */
-  private formatStoredUnitDescribe(unit: import('../OracleDatabase').StoredPLSQLUnit): SQLPlusResult {
+  private formatStoredUnitDescribe(unit: import('../OracleDatabase').StoredPLSQLUnit, typed: string): SQLPlusResult {
     const output: string[] = [];
     if (unit.type === 'FUNCTION') {
-      output.push(`FUNCTION ${unit.name} RETURNS ${unit.returnType ?? 'VARCHAR2'}`);
+      output.push(`FUNCTION ${typed} RETURNS ${unit.returnType ?? 'VARCHAR2'}`);
     } else if (unit.type === 'PROCEDURE') {
-      output.push(`PROCEDURE ${unit.name}`);
+      output.push(`PROCEDURE ${typed}`);
     } else if (unit.type === 'PACKAGE') {
       output.push(`PACKAGE ${unit.name}`);
     } else {
@@ -1456,7 +1497,7 @@ export class SQLPlusSession {
       output.push(` ------------------------------ ----------------------- ------ --------`);
       for (const p of unit.parameters) {
         const dflt = p.defaultValue ? 'DEFAULT' : '';
-        output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode, 7)}${dflt}`);
+        output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 7)}${dflt}`);
       }
     }
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -1470,7 +1511,11 @@ export class SQLPlusSession {
     for (const col of cols) {
       const nullable = col.nullable ? '' : 'NOT NULL';
       let typeStr = col.type;
-      if (col.precision !== undefined) {
+      if (col.type.startsWith('INTERVAL')) {
+        typeStr = col.type;
+      } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
+        typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
+      } else if (col.precision !== undefined) {
         if (col.scale !== undefined && col.scale > 0) typeStr += `(${col.precision},${col.scale})`;
         else typeStr += `(${col.precision})`;
       }
