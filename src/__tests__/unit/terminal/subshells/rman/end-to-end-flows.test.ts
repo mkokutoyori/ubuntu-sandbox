@@ -53,7 +53,7 @@ describe('§10.1 Flux 1 — BACKUP DATABASE (full)', () => {
     expect(txt).toMatch(/channel ORA_DISK.*: SID=\d+ device type=DISK/);
     expect(txt).toMatch(/channel ORA_DISK.*: starting full datafile backup set/);
     expect(txt).toMatch(/channel ORA_DISK.*: specifying datafile\(s\) in backup set/);
-    expect(txt).toMatch(/channel ORA_DISK.*: backing up database/);
+    expect(txt).toMatch(/input datafile file number=\d{5} name=/);
     expect(txt).toMatch(/piece handle=.+tag=TAG/);
     expect(txt).toMatch(/channel ORA_DISK.*: backup set complete/);
     expect(txt).toMatch(/Finished backup at /);

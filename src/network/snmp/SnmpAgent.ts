@@ -1,4 +1,5 @@
 import { oidInMibView, type MibViewEntry } from './mibView';
+import { snmpDatagramBytes } from './SnmpWire';
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler } from '@/events/Scheduler';
 import {
@@ -11,6 +12,9 @@ import {
   OID_IF_NUMBER, OID_IF_INDEX_PREFIX, OID_IF_DESCR_PREFIX,
   OID_IF_TYPE_PREFIX, OID_IF_MTU_PREFIX, OID_IF_PHYS_ADDR_PREFIX,
   OID_IF_ADMIN_STATUS_PREFIX, OID_IF_OPER_STATUS_PREFIX, OID_IF_NAME_PREFIX,
+  OID_IF_IN_OCTETS_PREFIX, OID_IF_IN_UCAST_PKTS_PREFIX, OID_IF_IN_NUCAST_PKTS_PREFIX, OID_IF_IN_DISCARDS_PREFIX,
+  OID_IF_IN_ERRORS_PREFIX, OID_IF_OUT_OCTETS_PREFIX, OID_IF_OUT_UCAST_PKTS_PREFIX, OID_IF_OUT_NUCAST_PKTS_PREFIX,
+  OID_IF_OUT_DISCARDS_PREFIX, OID_IF_OUT_ERRORS_PREFIX, OID_IP_IN_RECEIVES, OID_IP_OUT_REQUESTS,
   type SnmpVersion,
 } from './types';
 import {
@@ -42,6 +46,7 @@ export interface SnmpHost {
   evaluateAclPermit?(aclName: string, sourceIp: string, inPort: string): boolean;
   describeInterface?(port: Port): SnmpInterfaceRow;
   sourceAddressFor?(destination: IPAddress, iface?: string): IPAddress | null;
+  ipCounters?(): { readonly inReceives: number; readonly outRequests: number };
 }
 
 export interface SnmpInterfaceRow {
@@ -81,7 +86,37 @@ const INTERFACE_COLUMNS: readonly InterfaceColumn[] = [
     prefix: OID_IF_NAME_PREFIX,
     value: (entry) => (entry.row.name === undefined ? null : v('octet-string', entry.row.name)),
   },
+  { prefix: OID_IF_IN_OCTETS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().bytesIn) },
+  { prefix: OID_IF_IN_UCAST_PKTS_PREFIX, value: (entry) => v('counter32', unicastIn(entry.port)) },
+  { prefix: OID_IF_IN_NUCAST_PKTS_PREFIX, value: (entry) => v('counter32', nonUnicastIn(entry.port)) },
+  { prefix: OID_IF_IN_DISCARDS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().dropsIn) },
+  { prefix: OID_IF_IN_ERRORS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().errorsIn) },
+  { prefix: OID_IF_OUT_OCTETS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().bytesOut) },
+  { prefix: OID_IF_OUT_UCAST_PKTS_PREFIX, value: (entry) => v('counter32', unicastOut(entry.port)) },
+  { prefix: OID_IF_OUT_NUCAST_PKTS_PREFIX, value: (entry) => v('counter32', nonUnicastOut(entry.port)) },
+  { prefix: OID_IF_OUT_DISCARDS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().dropsOut) },
+  { prefix: OID_IF_OUT_ERRORS_PREFIX, value: (entry) => v('counter32', entry.port.getCounters().errorsOut) },
 ];
+
+function unicastIn(port: Port): number {
+  const counters = port.getCounters();
+  return Math.max(0, counters.framesIn - counters.broadcastIn - counters.multicastIn);
+}
+
+function nonUnicastIn(port: Port): number {
+  const counters = port.getCounters();
+  return counters.broadcastIn + counters.multicastIn;
+}
+
+function unicastOut(port: Port): number {
+  const counters = port.getCounters();
+  return Math.max(0, counters.framesOut - counters.broadcastOut - counters.multicastOut);
+}
+
+function nonUnicastOut(port: Port): number {
+  const counters = port.getCounters();
+  return counters.broadcastOut + counters.multicastOut;
+}
 
 interface SnmpAnswer {
   readonly errorStatus: SnmpErrorStatus;
@@ -91,6 +126,14 @@ interface SnmpAnswer {
 
 const NMS_QUERY_TIMEOUT_MS = 5000;
 
+export interface SnmpWritable {
+  check(value: SnmpValue): SnmpErrorStatus;
+  commit(value: SnmpValue): void;
+}
+
+const MAX_BULK_RESPONSES = 100;
+const SNMP_V2_ONLY_ERRORS: ReadonlySet<SnmpErrorStatus> = new Set(['no-access', 'not-writable', 'no-creation', 'inconsistent-name', 'authorization-error']);
+
 export class SnmpAgent {
   private config: SnmpAgentConfig = createDefaultAgentConfig();
   private startedAtMs = 0;
@@ -98,6 +141,7 @@ export class SnmpAgent {
   private running = false;
   private customMib = new Map<string, () => SnmpValue>();
   private readonly subtrees: Array<() => ReadonlyMap<string, () => SnmpValue>> = [];
+  private readonly writables = new Map<string, SnmpWritable>();
   private readonly manager: SnmpManager;
 
   constructor(
@@ -136,6 +180,8 @@ export class SnmpAgent {
 
   setContact(s: string): void { this.config.contact = s; }
   setLocation(s: string): void { this.config.location = s; }
+  setSystemName(name: string | null): void { this.config.systemName = name; }
+  setServices(services: number): void { this.config.services = services; }
   setTrapSourceInterface(iface: string | null): void { this.config.trapSourceInterface = iface; }
 
   /**
@@ -193,6 +239,7 @@ export class SnmpAgent {
   }
 
   private communityAdmits(entry: SnmpCommunityAcl, srcIp: IPAddress, inPort: string): boolean {
+    if (entry.source && ((srcIp.toUint32() & entry.source.mask) >>> 0) !== entry.source.network) return false;
     if (!entry.aclName) return true;
     return this.host.evaluateAclPermit?.(entry.aclName, srcIp.toString(), inPort) ?? false;
   }
@@ -213,6 +260,10 @@ export class SnmpAgent {
 
   registerSubtree(rows: () => ReadonlyMap<string, () => SnmpValue>): void {
     this.subtrees.push(rows);
+  }
+
+  registerWritable(oid: string, writable: SnmpWritable): void {
+    this.writables.set(oid, writable);
   }
 
   registerMib(oid: string, fn: () => SnmpValue): void {
@@ -238,7 +289,8 @@ export class SnmpAgent {
       this.manager.accept(srcIp, PortNumber.of(udp.sourcePort), payload);
       return;
     }
-    if (payload.pduType === 'get-request' || payload.pduType === 'get-next-request') {
+    if (payload.pduType === 'get-request' || payload.pduType === 'get-next-request'
+      || payload.pduType === 'set-request' || (payload.pduType === 'get-bulk-request' && payload.version === 'v2c')) {
       this.serveQuery(inPort, srcIp, udp.sourcePort, destinationIp, PortNumber.of(udp.destinationPort), payload);
     }
   }
@@ -339,9 +391,9 @@ export class SnmpAgent {
       return;
     }
 
-    const answer = request.version === 'v1'
-      ? this.answerV1(request, acl)
-      : this.answerV2c(request, acl);
+    const answer = request.pduType === 'set-request' ? this.answerSet(request, acl)
+      : request.pduType === 'get-bulk-request' ? this.answerBulk(request, acl)
+        : request.version === 'v1' ? this.answerV1(request, acl) : this.answerV2c(request, acl);
     const reply: SnmpPacket = {
       type: 'snmp', version: request.version, community: request.community,
       pduType: 'get-response',
@@ -376,6 +428,48 @@ export class SnmpAgent {
         ?? vb(requested.oid, v(this.absenceOf(requested.oid, visible), null));
     });
     return { errorStatus: 'no-error', errorIndex: 0, varBindings };
+  }
+
+  private answerBulk(request: SnmpPacket, acl: SnmpCommunityAcl): SnmpAnswer {
+    const visible = (oid: string): boolean => this.communitySees(acl, oid);
+    const nextOf = (oid: string): SnmpVarBinding =>
+      this.resolveOidNext(oid, (found) => visible(found.oid)) ?? vb(oid, v('end-of-mib-view', null));
+    const requested = request.varBindings;
+    const nonRepeaters = Math.min(Math.max(request.nonRepeaters ?? 0, 0), requested.length);
+    const repeaters = requested.slice(nonRepeaters);
+    const varBindings = requested.slice(0, nonRepeaters).map((binding) => nextOf(binding.oid));
+    if (repeaters.length > 0) {
+      const repetitions = Math.min(Math.max(request.maxRepetitions ?? 0, 0), Math.floor(MAX_BULK_RESPONSES / repeaters.length));
+      let cursor = repeaters.map((binding) => binding.oid);
+      for (let round = 0; round < repetitions; round++) {
+        const row = cursor.map(nextOf);
+        varBindings.push(...row);
+        if (row.every((binding) => binding.value.type === 'end-of-mib-view')) break;
+        cursor = row.map((binding) => binding.oid);
+      }
+    }
+    return { errorStatus: 'no-error', errorIndex: 0, varBindings };
+  }
+
+  private answerSet(request: SnmpPacket, acl: SnmpCommunityAcl): SnmpAnswer {
+    const failed = (errorStatus: SnmpErrorStatus, index: number): SnmpAnswer => ({
+      errorStatus: request.version === 'v1' && SNMP_V2_ONLY_ERRORS.has(errorStatus) ? 'no-such-name' : errorStatus,
+      errorIndex: index + 1, varBindings: request.varBindings.slice(),
+    });
+    const writes: Array<() => void> = [];
+    for (let i = 0; i < request.varBindings.length; i++) {
+      const binding = request.varBindings[i];
+      if (acl.access !== 'rw' || !this.communitySees(acl, binding.oid)) return failed('no-access', i);
+      const known = this.resolveOid(binding.oid) !== null;
+      if (!known) return failed('no-creation', i);
+      const writable = this.writables.get(binding.oid);
+      if (writable === undefined) return failed('not-writable', i);
+      const verdict = writable.check(binding.value);
+      if (verdict !== 'no-error') return failed(verdict, i);
+      writes.push(() => writable.commit(binding.value));
+    }
+    for (const commit of writes) commit();
+    return { errorStatus: 'no-error', errorIndex: 0, varBindings: request.varBindings.slice() };
   }
 
   private answerV1(request: SnmpPacket, acl: SnmpCommunityAcl): SnmpAnswer {
@@ -463,10 +557,15 @@ export class SnmpAgent {
     m.set(OID_SYS_OBJECT_ID, () => v('object-id', this.host.getSysObjectId()));
     m.set(OID_SYS_UPTIME, () => v('timeticks', this.uptimeTicks()));
     m.set(OID_SYS_CONTACT, () => v('octet-string', this.config.contact));
-    m.set(OID_SYS_NAME, () => v('octet-string', this.host.getHostname()));
+    m.set(OID_SYS_NAME, () => v('octet-string', this.config.systemName ?? this.host.getHostname()));
     m.set(OID_SYS_LOCATION, () => v('octet-string', this.config.location));
-    m.set(OID_SYS_SERVICES, () => v('integer', 78));
+    m.set(OID_SYS_SERVICES, () => v('integer', this.config.services));
     m.set(OID_IF_NUMBER, () => v('integer', this.host.getPorts().length));
+    const ip = this.host.ipCounters;
+    if (ip !== undefined) {
+      m.set(OID_IP_IN_RECEIVES, () => v('counter32', ip.call(this.host).inReceives));
+      m.set(OID_IP_OUT_REQUESTS, () => v('counter32', ip.call(this.host).outRequests));
+    }
     return m;
   }
 
@@ -481,7 +580,7 @@ export class SnmpAgent {
       destinationPort: dstPort,
       sourcePort: srcPort,
       payload,
-      payloadBytes: 48 + payload.varBindings.length * 16,
+      payloadBytes: snmpDatagramBytes(payload),
       ...(srcIp ? { source: srcIp } : {}),
       ...(iface ? { iface } : {}),
     };

@@ -296,14 +296,21 @@ describe('DBA_AUDIT_TRAIL', () => {
     expect(colNames).toContain('ACTION_NAME');
     expect(colNames).toContain('OBJ_NAME');
     expect(colNames).toContain('RETURNCODE');
-    expect(colNames).toContain('OBJ_OWNER');
+    expect(colNames).toContain('OWNER');
+    expect(colNames).toContain('ACTION');
+    expect(colNames).toContain('ENTRYID');
+    expect(colNames).toContain('STATEMENTID');
+    expect(colNames).toContain('SCN');
+    expect(colNames).toContain('DBID');
+    expect(colNames).not.toContain('OBJ_OWNER');
     expect(colNames).toContain('SESSIONID');
     expect(colNames).toContain('PRIV_USED');
     expect(colNames).toContain('SQL_TEXT');
-    expect(colNames).toContain('STATEMENT_TYPE');
+    expect(colNames).not.toContain('STATEMENT_TYPE');
   });
 
   test('DDL actions are recorded in audit trail', () => {
+    exec('AUDIT TABLE');
     exec('CREATE TABLE audit_test (id NUMBER)');
     const result = exec(
       "SELECT ACTION_NAME, OBJ_NAME FROM DBA_AUDIT_TRAIL WHERE OBJ_NAME = 'AUDIT_TEST'"
@@ -313,6 +320,7 @@ describe('DBA_AUDIT_TRAIL', () => {
   });
 
   test('user creation is audited', () => {
+    exec('AUDIT USER');
     exec('CREATE USER audited_user IDENTIFIED BY pass');
     const result = exec(
       "SELECT ACTION_NAME, OBJ_NAME FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'CREATE USER'"
@@ -321,10 +329,11 @@ describe('DBA_AUDIT_TRAIL', () => {
   });
 
   test('GRANT is audited', () => {
+    exec('AUDIT SYSTEM GRANT');
     exec('CREATE USER grant_target IDENTIFIED BY pass');
     exec('GRANT CREATE SESSION TO grant_target');
     const result = exec(
-      "SELECT ACTION_NAME FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'GRANT'"
+      "SELECT ACTION_NAME FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'SYSTEM GRANT'"
     );
     expect(result.rows.length).toBeGreaterThan(0);
   });
@@ -482,7 +491,7 @@ describe('AUDIT / NOAUDIT', () => {
   test('AUDIT BY ACCESS vs BY SESSION', () => {
     const r1 = exec('AUDIT CREATE TABLE BY ACCESS');
     expect(r1.message).toContain('Audit succeeded');
-    const r2 = exec('AUDIT DROP TABLE BY SESSION');
+    const r2 = exec('AUDIT DROP ANY TABLE BY SESSION');
     expect(r2.message).toContain('Audit succeeded');
   });
 });

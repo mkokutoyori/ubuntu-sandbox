@@ -5,12 +5,14 @@
  */
 
 import {
-  BaseStorage, type TableMeta, type ColumnMeta, type CellValue,
+  BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow,
 } from '../engine/storage/BaseStorage';
 import type { IndexValueSemantics } from '../engine/storage/RowIndexCache';
 import { oracleVarchar2 } from '../engine/catalog/DataType';
 import { ORACLE_CONFIG } from './OracleConfig';
 import { TransactionCoordinator } from './transaction/TransactionCoordinator';
+import { storedValueLength } from './storage/BlockModel';
+import { estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
 import { parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
 import { implicitToDate } from './functions/valueUtils';
 
@@ -23,7 +25,7 @@ export interface TablespaceMeta {
   name: string;
   type: 'PERMANENT' | 'TEMPORARY' | 'UNDO';
   status: 'ONLINE' | 'OFFLINE' | 'READ ONLY';
-  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; offline?: boolean; needsRecovery?: boolean }[];
+  datafiles: { path: string; size: string; autoextend: boolean; maxSize?: string; nextSize?: string; offline?: boolean; needsRecovery?: boolean }[];
   blockSize: number;
   /** LOGGING / NOLOGGING — decides whether DML against the tablespace generates redo. */
   logging: boolean;
@@ -92,6 +94,26 @@ export interface TablespacePayload {
 }
 
 export class OracleStorage extends BaseStorage {
+  override insertRow(schema: string, tableName: string, row: StorageRow): void {
+    super.insertRow(schema, tableName, row);
+    this.noteRowLengths(schema, tableName, [row]);
+  }
+
+  override insertRows(schema: string, tableName: string, rows: StorageRow[]): number {
+    const inserted = super.insertRows(schema, tableName, rows);
+    this.noteRowLengths(schema, tableName, rows.slice(0, 20));
+    return inserted;
+  }
+
+  private noteRowLengths(schema: string, tableName: string, rows: readonly StorageRow[]): void {
+    const meta = this.getTableMeta(schema, tableName);
+    if (!meta || rows.length === 0 || (meta.rowLengthSamples ?? 0) >= 2000) return;
+    for (const row of rows) {
+      meta.rowLengthTotal = (meta.rowLengthTotal ?? 0) + meta.columns.reduce((sum, c, i) => sum + storedValueLength(row[i], c.dataType.baseType === 'DATE'), 0);
+      meta.rowLengthSamples = (meta.rowLengthSamples ?? 0) + 1;
+    }
+  }
+
   private tablespaces: Map<string, TablespaceMeta> = new Map();
   private readonly txnCoordinator = new TransactionCoordinator();
   private alertSink: ((message: string) => void) | null = null;
@@ -249,6 +271,8 @@ export class OracleStorage extends BaseStorage {
       }
       target.rows.splice(0, target.rows.length, ...held.rows.map((row) => [...row]));
       target.meta.rowCount = target.rows.length;
+      target.meta.peakRowCount = Math.max(target.meta.peakRowCount ?? 0, target.rows.length);
+      if (target.rows.length > 0) target.meta.segmentCreated = true;
       restored++;
     }
     return restored;
@@ -261,7 +285,7 @@ export class OracleStorage extends BaseStorage {
   /** Append a datafile to an existing tablespace. */
   addDatafileToTablespace(
     tablespaceName: string,
-    datafile: { path: string; size: string; autoextend: boolean },
+    datafile: { path: string; size: string; autoextend: boolean; nextSize?: string },
   ): TablespaceMeta | null {
     const ts = this.tablespaces.get(tablespaceName.toUpperCase());
     if (!ts) return null;
@@ -347,13 +371,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   getTablespaceUsedBytes(name: string): number {
-    const target = name.toUpperCase();
-    let used = 0;
-    for (const meta of this.getAllTables()) {
-      const owner = (meta.tablespace ?? 'USERS').toUpperCase();
-      if (owner === target) used += meta.rowCount * ROW_FOOTPRINT_BYTES;
-    }
-    return used;
+    return estimateTablespaceUsedBytes(this, name);
   }
 
   getTablespaceFreeBytes(name: string): number {

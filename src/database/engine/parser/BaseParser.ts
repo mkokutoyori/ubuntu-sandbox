@@ -242,17 +242,26 @@ export abstract class BaseParser {
       return { type: 'SelectItem', position: pos, expr: star };
     }
 
+    const textStart = this.pos;
     const expr = this.parseExpression();
+    const writtenText = this.tokens.slice(textStart, this.pos)
+      .map(t => (t.type === TokenType.STRING_LITERAL && !t.value.startsWith("'") ? `'${t.value.replace(/'/g, "''")}'` : t.value))
+      .join('').replace(/\s+/g, '').toUpperCase();
+    const sourceText = expr.type === 'SequenceExpr' ? expr.operation : writtenText;
     let alias: string | undefined;
     if (this.matchKeyword('AS')) {
+      const unquoted = this.check(TokenType.IDENTIFIER);
       alias = this.expectIdentifierOrString();
+      if (unquoted) alias = this.foldUnquotedAlias(alias);
     } else if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) {
-      alias = this.advance().value;
+      alias = this.foldUnquotedAlias(this.advance().value);
     } else if (this.check(TokenType.QUOTED_IDENTIFIER)) {
       alias = this.advance().value.slice(1, -1); // Remove quotes
     }
-    return { type: 'SelectItem', position: pos, expr, alias };
+    return { type: 'SelectItem', position: pos, expr, alias, sourceText };
   }
+
+  protected foldUnquotedAlias(alias: string): string { return alias; }
 
   protected parseFromClause(): { tables: TableReference[]; joins: JoinClause[] } {
     const tables: TableReference[] = [];
@@ -303,6 +312,8 @@ export abstract class BaseParser {
       dbLink = this.expectIdentifier();
     }
 
+    const { partition, partitionFor, subpartition } = this.parsePartitionExtension();
+
     let asOf: import('./ASTNode').TableRef['asOf'];
     if (this.checkKeyword('AS') && this.peekNext()?.value?.toUpperCase() === 'OF') {
       this.advance();
@@ -312,7 +323,7 @@ export abstract class BaseParser {
     }
 
     const alias = this.parseOptionalAlias();
-    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, asOf };
+    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition, asOf };
   }
 
   protected tryParseJoin(): JoinClause | null {
@@ -655,8 +666,9 @@ export abstract class BaseParser {
       interval = parts.join(' ');
     }
     // PARTITIONS n (HASH default)
+    let partitionCount: number | undefined;
     if (this.matchKeyword('PARTITIONS')) {
-      if (this.check(TokenType.NUMBER_LITERAL)) this.advance();
+      if (this.check(TokenType.NUMBER_LITERAL)) partitionCount = Number(this.advance().value);
     }
     const partitions: import('./ASTNode').PartitionSpec[] = [];
     if (this.match(TokenType.LPAREN)) {
@@ -664,20 +676,11 @@ export abstract class BaseParser {
         if (!this.matchKeyword('PARTITION')) break;
         const name = this.expectIdentifier();
         let highValue: string | undefined;
+        let boundExprs: Expression[] | undefined;
         if (this.matchKeyword('VALUES')) {
           // VALUES LESS THAN (…) | VALUES (…) | VALUES (DEFAULT)
           this.matchKeyword('LESS'); this.matchKeyword('THAN');
-          const parts: string[] = [];
-          if (this.match(TokenType.LPAREN)) {
-            let depth = 1;
-            while (depth > 0 && !this.check(TokenType.EOF)) {
-              const t = this.advance();
-              if (t.type === TokenType.LPAREN) depth++;
-              else if (t.type === TokenType.RPAREN) { depth--; if (depth === 0) break; }
-              parts.push(t.value);
-            }
-          }
-          highValue = parts.join(' ');
+          boundExprs = this.parsePartitionBound();
         }
         let psTablespace: string | undefined;
         if (this.matchKeyword('TABLESPACE')) psTablespace = this.expectIdentifier();
@@ -685,11 +688,55 @@ export abstract class BaseParser {
         while (!this.check(TokenType.COMMA) && !this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) {
           this.advance();
         }
-        partitions.push({ name, highValue, tablespace: psTablespace });
+        partitions.push({ name, highValue, boundExprs, tablespace: psTablespace });
       } while (this.match(TokenType.COMMA));
       this.match(TokenType.RPAREN);
     }
-    return { type: 'PartitioningClause', strategy, columns, interval, partitions };
+    return { type: 'PartitioningClause', strategy, columns, interval, partitionCount, partitions };
+  }
+
+  protected parsePartitionExtension(): { partition?: string; partitionFor?: Expression[]; subpartition?: string } {
+    const next = this.peekNext();
+    if (this.checkIdentifierOrKeyword('SUBPARTITION') && next?.type === TokenType.LPAREN) {
+      this.advance();
+      this.expect(TokenType.LPAREN);
+      const subpartition = this.expectIdentifier();
+      this.expect(TokenType.RPAREN);
+      return { subpartition };
+    }
+    if (!this.checkIdentifierOrKeyword('PARTITION') || !next) return {};
+    if (next.type === TokenType.LPAREN) {
+      this.advance();
+      this.expect(TokenType.LPAREN);
+      const partition = this.expectIdentifier();
+      this.expect(TokenType.RPAREN);
+      return { partition };
+    }
+    if (next.value.toUpperCase() === 'FOR') {
+      this.advance(); this.advance();
+      return { partitionFor: this.parsePartitionBound() };
+    }
+    return {};
+  }
+
+  protected parsePartitionTarget(): { name?: string; forExprs?: Expression[] } {
+    if (this.matchKeyword('FOR')) return { forExprs: this.parsePartitionBound() };
+    return { name: this.expectIdentifier() };
+  }
+
+  protected parsePartitionBound(): Expression[] {
+    const bound: Expression[] = [];
+    this.expect(TokenType.LPAREN);
+    do {
+      if (this.checkIdentifierOrKeyword('MAXVALUE') || this.checkIdentifierOrKeyword('DEFAULT')) {
+        const word = this.advance();
+        bound.push({ type: 'Identifier', position: word.position, name: word.value.toUpperCase() } as Expression);
+      } else {
+        bound.push(this.parseExpression());
+      }
+    } while (this.match(TokenType.COMMA));
+    this.expect(TokenType.RPAREN);
+    return bound;
   }
 
   protected parseColumnDefinition(): ColumnDefinition {
@@ -830,24 +877,24 @@ export abstract class BaseParser {
 
     if (this.matchKeyword('NOT')) {
       this.expectKeyword('NULL');
-      return { type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'NOT_NULL' };
+      return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'NOT_NULL' });
     }
     if (this.checkKeyword('NULL') && !constraintName) {
       this.advance();
       return { type: 'ColumnConstraint', position: pos, constraintType: 'NULL' };
     }
     if (this.matchKeyword('UNIQUE')) {
-      return { type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'UNIQUE' };
+      return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'UNIQUE' });
     }
     if (this.matchKeyword('PRIMARY')) {
       this.expectKeyword('KEY');
-      return { type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'PRIMARY_KEY' };
+      return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'PRIMARY_KEY' });
     }
     if (this.matchKeyword('CHECK')) {
       this.expect(TokenType.LPAREN);
       const checkExpr = this.parseExpression();
       this.expect(TokenType.RPAREN);
-      return { type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'CHECK', checkExpr };
+      return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'CHECK', checkExpr });
     }
     if (this.matchKeyword('REFERENCES')) {
       let refTable = this.expectIdentifier();
@@ -924,29 +971,45 @@ export abstract class BaseParser {
     throw this.error('Expected constraint type (PRIMARY KEY, UNIQUE, FOREIGN KEY, CHECK)');
   }
 
-  protected parseDeferrableClause(): { deferrable?: boolean; initiallyDeferred?: boolean } {
-    let deferrable: boolean | undefined;
-    let initiallyDeferred: boolean | undefined;
-    if (this.checkKeyword('DEFERRABLE')) {
-      this.advance();
-      deferrable = true;
-    } else if (this.checkKeyword('NOT') && this.peekNext()?.value?.toUpperCase() === 'DEFERRABLE') {
-      this.advance(); this.advance();
-      deferrable = false;
+  protected parseConstraintIndexClause(): import('./ASTNode').ConstraintIndexClause {
+    const clause: import('./ASTNode').ConstraintIndexClause = {};
+    if (this.match(TokenType.LPAREN)) {
+      const pos = this.current().position;
+      this.expectKeyword('CREATE');
+      const unique = this.matchKeyword('UNIQUE');
+      this.expectKeyword('INDEX');
+      clause.create = this.parseCreateIndex(pos, unique, false);
+      this.expect(TokenType.RPAREN);
+    } else if (this.matchKeyword('TABLESPACE')) {
+      clause.tablespace = this.expectIdentifier();
+    } else if (this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER)) {
+      clause.name = this.expectIdentifier();
     }
-    if (this.checkKeyword('INITIALLY')) {
-      this.advance();
-      if (this.matchKeyword('DEFERRED')) initiallyDeferred = true;
-      else { this.matchKeyword('IMMEDIATE'); initiallyDeferred = false; }
-    }
-    return { deferrable, initiallyDeferred };
+    return clause;
   }
 
-  protected applyDeferrable<T extends { deferrable?: boolean; initiallyDeferred?: boolean }>(c: T): T {
-    const d = this.parseDeferrableClause();
-    if (d.deferrable !== undefined) c.deferrable = d.deferrable;
-    if (d.initiallyDeferred !== undefined) c.initiallyDeferred = d.initiallyDeferred;
-    return c;
+  protected parseDeferrableClause(): { deferrable?: boolean; initiallyDeferred?: boolean; enabled?: boolean; validated?: boolean; usingIndex?: import('./ASTNode').ConstraintIndexClause } {
+    const state: { deferrable?: boolean; initiallyDeferred?: boolean; enabled?: boolean; validated?: boolean; usingIndex?: import('./ASTNode').ConstraintIndexClause } = {};
+    for (;;) {
+      if (this.checkKeyword('USING') && this.peekNext()?.value?.toUpperCase() === 'INDEX') { this.advance(); this.advance(); state.usingIndex = this.parseConstraintIndexClause(); continue; }
+      if (this.checkKeyword('DEFERRABLE')) { this.advance(); state.deferrable = true; }
+      else if (this.checkKeyword('NOT') && this.peekNext()?.value?.toUpperCase() === 'DEFERRABLE') { this.advance(); this.advance(); state.deferrable = false; }
+      else if (this.checkKeyword('INITIALLY')) {
+        this.advance();
+        if (this.matchKeyword('DEFERRED')) state.initiallyDeferred = true;
+        else { this.matchKeyword('IMMEDIATE'); state.initiallyDeferred = false; }
+      }
+      else if (this.matchKeyword('ENABLE')) state.enabled = true;
+      else if (this.matchKeyword('DISABLE')) state.enabled = false;
+      else if (this.matchKeyword('VALIDATE')) state.validated = true;
+      else if (this.matchKeyword('NOVALIDATE')) state.validated = false;
+      else break;
+    }
+    return state;
+  }
+
+  protected applyDeferrable<T extends { deferrable?: boolean; initiallyDeferred?: boolean; enabled?: boolean; validated?: boolean; usingIndex?: import('./ASTNode').ConstraintIndexClause }>(c: T): T {
+    return Object.assign(c, this.parseDeferrableClause());
   }
 
   protected parseCreateView(pos: import('../lexer/Token').SourcePosition, orReplace: boolean, force = false): import('./ASTNode').CreateViewStatement {
@@ -1028,14 +1091,42 @@ export abstract class BaseParser {
     } while (this.match(TokenType.COMMA));
     this.expect(TokenType.RPAREN);
     let tablespace: string | undefined;
-    if (this.matchKeyword('TABLESPACE')) tablespace = this.expectIdentifier();
-    return { type: 'CreateIndexStatement', position: pos, unique: unique || undefined, bitmap: bitmap || undefined, schema, name, table: tableName, tableSchema, columns, tablespace };
+    let local = false;
+    let visible: boolean | undefined;
+    let reverse: boolean | undefined;
+    let compress: number | 'ALL' | undefined;
+    for (;;) {
+      if (this.checkIdentifierOrKeyword('LOCAL')) {
+        this.advance();
+        local = true;
+        if (this.check(TokenType.LPAREN)) {
+          let depth = 0;
+          do {
+            if (this.check(TokenType.LPAREN)) depth++;
+            else if (this.check(TokenType.RPAREN)) depth--;
+            this.advance();
+          } while (depth > 0 && !this.check(TokenType.EOF));
+        }
+      }
+      else if (this.matchKeyword('TABLESPACE')) tablespace = this.expectIdentifier();
+      else if (this.matchKeyword('INVISIBLE')) visible = false;
+      else if (this.matchKeyword('VISIBLE')) visible = true;
+      else if (this.matchKeyword('REVERSE')) reverse = true;
+      else if (this.matchKeyword('NOCOMPRESS')) compress = undefined;
+      else if (this.matchKeyword('COMPRESS')) compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
+      else break;
+    }
+    return { type: 'CreateIndexStatement', position: pos, unique: unique || undefined, bitmap: bitmap || undefined, schema, name, table: tableName, tableSchema, columns, tablespace, local: local || undefined, visible, reverse, compress };
   }
 
   protected parseCreateSequence(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateSequenceStatement {
     let schema: string | undefined;
     let name = this.expectIdentifier();
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    return { type: 'CreateSequenceStatement', position: pos, schema, name, ...this.parseSequenceOptions() };
+  }
+
+  protected parseSequenceOptions(): Omit<import('./ASTNode').AlterSequenceStatement, 'type' | 'position' | 'schema' | 'name'> {
     let startWith: number | undefined, incrementBy: number | undefined;
     let minValue: number | 'NOMINVALUE' | undefined, maxValue: number | 'NOMAXVALUE' | undefined;
     let cache: number | 'NOCACHE' | undefined;
@@ -1061,15 +1152,18 @@ export abstract class BaseParser {
       else if (this.matchKeyword('NOCYCLE')) { cycle = false; }
       else break;
     }
-    return { type: 'CreateSequenceStatement', position: pos, schema, name, startWith, incrementBy, minValue, maxValue, cache, cycle, order };
+    return { startWith, incrementBy, minValue, maxValue, cache, cycle, order };
   }
 
   protected parseCreateUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateUserStatement {
     const username = this.expectIdentifier();
     let password: string | undefined;
-    let authenticationKind: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
+    let authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
     let externalName: string | undefined;
-    if (this.matchKeyword('IDENTIFIED')) {
+    if (this.matchKeyword('NO')) {
+      this.expectKeyword('AUTHENTICATION');
+      authenticationKind = 'NONE';
+    } else if (this.matchKeyword('IDENTIFIED')) {
       if (this.matchKeyword('BY')) {
         authenticationKind = 'PASSWORD';
         password = this.expectIdentifierOrString();
@@ -1130,24 +1224,32 @@ export abstract class BaseParser {
 
   protected parseCreateRole(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateRoleStatement {
     const name = this.expectIdentifier();
-    let authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
-    let password: string | undefined;
+    return { type: 'CreateRoleStatement', position: pos, name, ...this.parseRoleAuthentication() };
+  }
+
+  protected parseRoleAuthentication(): { authenticationKind?: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | 'APPLICATION'; password?: string; applicationSchema?: string; applicationPackage?: string } {
     if (this.matchKeyword('NOT')) {
       this.expectKeyword('IDENTIFIED');
-      authenticationKind = 'NONE';
-    } else if (this.matchKeyword('IDENTIFIED')) {
-      if (this.matchKeyword('BY')) {
-        authenticationKind = 'PASSWORD';
-        password = this.expectIdentifierOrString();
-      } else if (this.matchKeyword('EXTERNALLY')) {
-        authenticationKind = 'EXTERNAL';
-      } else if (this.matchKeyword('GLOBALLY')) {
-        authenticationKind = 'GLOBAL';
-      } else {
-        throw this.error('Expected BY, EXTERNALLY or GLOBALLY after IDENTIFIED');
-      }
+      return { authenticationKind: 'NONE' };
     }
-    return { type: 'CreateRoleStatement', position: pos, name, authenticationKind, password };
+    if (!this.matchKeyword('IDENTIFIED')) return {};
+    if (this.matchKeyword('BY')) return { authenticationKind: 'PASSWORD', password: this.expectIdentifierOrString() };
+    if (this.matchKeyword('EXTERNALLY')) return { authenticationKind: 'EXTERNAL' };
+    if (this.matchKeyword('GLOBALLY')) return { authenticationKind: 'GLOBAL' };
+    if (this.matchKeyword('USING')) {
+      let applicationPackage = this.expectIdentifier();
+      let applicationSchema: string | undefined;
+      if (this.match(TokenType.DOT)) { applicationSchema = applicationPackage; applicationPackage = this.expectIdentifier(); }
+      return { authenticationKind: 'APPLICATION', applicationSchema, applicationPackage };
+    }
+    throw this.error('Expected BY, EXTERNALLY, GLOBALLY or USING after IDENTIFIED');
+  }
+
+  protected parseAlterRole(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').AlterRoleStatement {
+    const name = this.expectIdentifier();
+    const authentication = this.parseRoleAuthentication();
+    if (!authentication.authenticationKind) throw this.error('Expected NOT IDENTIFIED or IDENTIFIED after the role name');
+    return { type: 'AlterRoleStatement', position: pos, name, ...authentication, authenticationKind: authentication.authenticationKind };
   }
 
   // ── ALTER ─────────────────────────────────────────────────────────
@@ -1158,6 +1260,7 @@ export abstract class BaseParser {
     if (this.checkKeyword('TABLE')) return this.parseAlterTable(pos);
     if (this.checkKeyword('USER')) return this.parseAlterUser(pos);
     if (this.matchKeyword('PROFILE')) return this.parseAlterProfile(pos);
+    if (this.matchKeyword('ROLE')) return this.parseAlterRole(pos);
     if (this.check(TokenType.IDENTIFIER) && this.current().value.toUpperCase() === 'RESOURCE') return this.parseAlterResourceCost(pos);
     // Delegate to dialect
     const dialectResult = this.parseDialectAlter(pos);
@@ -1169,6 +1272,13 @@ export abstract class BaseParser {
     return null;
   }
 
+  private constraintStateAhead(): boolean {
+    for (let i = this.pos + 1; i < this.pos + 3 && i < this.tokens.length; i++) {
+      if (this.tokens[i].value.toUpperCase() === 'CONSTRAINT') return true;
+    }
+    return false;
+  }
+
   protected parseAlterTable(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').AlterTableStatement {
     this.expectKeyword('TABLE');
     let schema: string | undefined;
@@ -1177,7 +1287,16 @@ export abstract class BaseParser {
     const actions: import('./ASTNode').AlterTableAction[] = [];
 
     if (this.matchKeyword('ADD')) {
-      if (this.checkIdentifierOrKeyword('SUPPLEMENTAL')) {
+      if (this.checkIdentifierOrKeyword('PARTITION')) {
+        this.advance();
+        const partitionName = this.checkKeyword('VALUES') ? undefined : this.expectIdentifier();
+        this.expectKeyword('VALUES');
+        this.matchKeyword('LESS'); this.matchKeyword('THAN');
+        const boundExprs = this.parsePartitionBound();
+        const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
+        this.consumeRestOfStatement();
+        actions.push({ action: 'ADD_PARTITION', name: partitionName, boundExprs, tablespace });
+      } else if (this.checkIdentifierOrKeyword('SUPPLEMENTAL')) {
         actions.push(this.parseAddSupplemental());
       } else if (this.checkKeyword('CONSTRAINT') || this.checkKeyword('PRIMARY') || this.checkKeyword('UNIQUE') || this.checkKeyword('FOREIGN') || this.checkKeyword('CHECK')) {
         // Bare table-level constraint (no parens).
@@ -1208,7 +1327,11 @@ export abstract class BaseParser {
       // clauses not modeled, swallowed as a no-op. Otherwise it's a
       // standard MODIFY column, optionally wrapped in parens and with
       // an ENCRYPT/DECRYPT clause instead of a type spec.
-      if (this.checkIdentifierOrKeyword('PARTITION')
+      if (this.matchKeyword('CONSTRAINT')) {
+        const constraintName = this.expectIdentifier();
+        const state = this.parseDeferrableClause();
+        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName, enabled: state.enabled, validate: state.validated });
+      } else if (this.checkIdentifierOrKeyword('PARTITION')
           || this.checkIdentifierOrKeyword('SUBPARTITION')
           || this.checkIdentifierOrKeyword('LOB')) {
         this.consumeRestOfStatement();
@@ -1245,15 +1368,45 @@ export abstract class BaseParser {
       } else {
         actions.push({ action: 'MODIFY_COLUMN', column: this.parseColumnDefinition() });
       }
+    } else if (this.checkKeyword('SET') && this.peekNext()?.value.toUpperCase() === 'UNUSED') {
+      this.advance(); this.advance();
+      this.matchKeyword('COLUMN');
+      const columnNames: string[] = [];
+      if (this.match(TokenType.LPAREN)) {
+        do { columnNames.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+        this.expect(TokenType.RPAREN);
+      } else {
+        columnNames.push(this.expectIdentifier().toUpperCase());
+      }
+      this.consumeRestOfStatement();
+      actions.push({ action: 'SET_UNUSED', columnNames });
     } else if (this.matchKeyword('DROP')) {
-      if (this.matchKeyword('COLUMN')) {
+      if (this.checkIdentifierOrKeyword('UNUSED')) {
+        this.advance();
+        if (this.checkIdentifierOrKeyword('COLUMNS')) this.advance(); else this.expectKeyword('COLUMN');
+        this.consumeRestOfStatement();
+        actions.push({ action: 'DROP_UNUSED_COLUMNS' });
+      } else if (this.matchKeyword('COLUMN')) {
         actions.push({ action: 'DROP_COLUMN', columnName: this.expectIdentifier() });
       } else if (this.matchKeyword('CONSTRAINT')) {
         const constraintName = this.expectIdentifier();
         const cascade = this.matchKeyword('CASCADE');
         actions.push({ action: 'DROP_CONSTRAINT', constraintName, cascade: cascade || undefined });
-      } else if (this.matchKeyword('PARTITION') || this.matchKeyword('SUBPARTITION')) {
-        // DROP [SUB]PARTITION p0 [UPDATE INDEXES] — metadata-only no-op.
+      } else if (this.matchKeyword('PRIMARY')) {
+        this.expectKeyword('KEY');
+        actions.push({ action: 'DROP_KEY', key: 'PRIMARY', cascade: this.matchKeyword('CASCADE') || undefined });
+      } else if (this.matchKeyword('UNIQUE')) {
+        this.expect(TokenType.LPAREN);
+        const columns = this.parseIdentifierList();
+        this.expect(TokenType.RPAREN);
+        actions.push({ action: 'DROP_KEY', key: 'UNIQUE', columns, cascade: this.matchKeyword('CASCADE') || undefined });
+      } else if (this.matchKeyword('PARTITION')) {
+        const target = this.parsePartitionTarget();
+        const names = target.name ? [target.name] : [];
+        while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
+        this.consumeRestOfStatement();
+        actions.push({ action: 'DROP_PARTITION', names, forExprs: target.forExprs });
+      } else if (this.matchKeyword('SUBPARTITION')) {
         this.consumeRestOfStatement();
         actions.push({ action: 'SHRINK_SPACE' });
       } else if (this.checkIdentifierOrKeyword('SUPPLEMENTAL')) {
@@ -1265,7 +1418,16 @@ export abstract class BaseParser {
         actions.push({ action: 'DROP_SUPPLEMENTAL_LOG_GROUP', logGroupName: name });
       }
     } else if (this.matchKeyword('RENAME')) {
-      if (this.matchKeyword('COLUMN')) {
+      if (this.checkIdentifierOrKeyword('PARTITION')) {
+        this.advance();
+        const target = this.parsePartitionTarget();
+        this.expectKeyword('TO');
+        actions.push({ action: 'RENAME_PARTITION', oldName: target.name, forExprs: target.forExprs, newName: this.expectIdentifier() });
+      } else if (this.matchKeyword('CONSTRAINT')) {
+        const oldName = this.expectIdentifier();
+        this.expectKeyword('TO');
+        actions.push({ action: 'RENAME_CONSTRAINT', oldName, newName: this.expectIdentifier() });
+      } else if (this.matchKeyword('COLUMN')) {
         const oldName = this.expectIdentifier();
         this.expectKeyword('TO');
         const newName = this.expectIdentifier();
@@ -1278,8 +1440,13 @@ export abstract class BaseParser {
     } else if (this.matchKeyword('MOVE')) {
       // MOVE TABLESPACE x | MOVE COMPRESS [FOR QUERY|ARCHIVE LOW|HIGH]
       // MOVE PARTITION … / MOVE LOB (…) — metadata-only no-op.
-      if (this.checkIdentifierOrKeyword('PARTITION')
-          || this.checkIdentifierOrKeyword('LOB')
+      if (this.checkIdentifierOrKeyword('PARTITION')) {
+        this.advance();
+        const target = this.parsePartitionTarget();
+        const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
+        this.consumeRestOfStatement();
+        actions.push({ action: 'MOVE_PARTITION', name: target.name, forExprs: target.forExprs, tablespace });
+      } else if (this.checkIdentifierOrKeyword('LOB')
           || this.checkIdentifierOrKeyword('SUBPARTITION')) {
         this.consumeRestOfStatement();
         actions.push({ action: 'SHRINK_SPACE' });
@@ -1306,6 +1473,16 @@ export abstract class BaseParser {
         if (this.tokens[this.pos - 1]?.value.toUpperCase() === 'CASCADE') cascade = true;
       }
       actions.push({ action: 'SHRINK_SPACE', compact: compact || undefined, cascade: cascade || undefined });
+    } else if ((this.checkKeyword('ENABLE') || this.checkKeyword('DISABLE'))
+      && this.constraintStateAhead()) {
+      const enabled = this.matchKeyword('ENABLE');
+      if (!enabled) this.matchKeyword('DISABLE');
+      let validate = enabled;
+      if (this.matchKeyword('NOVALIDATE')) validate = false;
+      else if (this.matchKeyword('VALIDATE')) validate = true;
+      this.expectKeyword('CONSTRAINT');
+      actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName: this.expectIdentifier(), enabled, validate });
+
     } else if (this.matchKeyword('ENABLE')) {
       if (this.matchKeyword('ALL')) { this.expectKeyword('TRIGGERS'); actions.push({ action: 'ALL_TRIGGERS', enabled: true }); }
       else { this.expectKeyword('ROW'); this.expectKeyword('MOVEMENT'); actions.push({ action: 'ROW_MOVEMENT', enabled: true }); }
@@ -1324,6 +1501,40 @@ export abstract class BaseParser {
       const parts: string[] = [];
       while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) parts.push(this.advance().value);
       actions.push({ action: 'MOVE_COMPRESS', compressionLevel: parts.join(' ') || undefined });
+    } else if (this.checkIdentifierOrKeyword('TRUNCATE') && this.peekNext()?.value?.toUpperCase() === 'PARTITION') {
+      this.advance(); this.advance();
+      const target = this.parsePartitionTarget();
+      const names = target.name ? [target.name] : [];
+      while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
+      this.consumeRestOfStatement();
+      actions.push({ action: 'TRUNCATE_PARTITION', names, forExprs: target.forExprs });
+    } else if (this.checkIdentifierOrKeyword('SPLIT') && this.peekNext()?.value?.toUpperCase() === 'PARTITION') {
+      this.advance(); this.advance();
+      const splitTarget = this.parsePartitionTarget();
+      if (!this.matchKeyword('AT')) this.expectKeyword('VALUES');
+      const boundExprs = this.parsePartitionBound();
+      this.expectKeyword('INTO');
+      this.expect(TokenType.LPAREN);
+      const into: { name?: string; tablespace?: string }[] = [];
+      do {
+        this.expectKeyword('PARTITION');
+        const intoName = this.check(TokenType.COMMA) || this.check(TokenType.RPAREN) || this.checkKeyword('TABLESPACE') ? undefined : this.expectIdentifier();
+        const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
+        into.push({ name: intoName, tablespace });
+      } while (this.match(TokenType.COMMA));
+      this.expect(TokenType.RPAREN);
+      this.consumeRestOfStatement();
+      actions.push({ action: 'SPLIT_PARTITION', name: splitTarget.name, forExprs: splitTarget.forExprs, boundExprs, into });
+    } else if (this.checkIdentifierOrKeyword('MERGE') && this.peekNext()?.value?.toUpperCase() === 'PARTITIONS') {
+      this.advance(); this.advance();
+      const names = [this.expectIdentifier()];
+      while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
+      this.expectKeyword('INTO');
+      this.expectKeyword('PARTITION');
+      const intoName = this.checkKeyword('TABLESPACE') ? undefined : this.expectIdentifier();
+      const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
+      this.consumeRestOfStatement();
+      actions.push({ action: 'MERGE_PARTITIONS', names, into: { name: intoName, tablespace } });
     } else if (
       this.matchKeyword('TRUNCATE') ||
       this.matchKeyword('SPLIT')    || this.matchKeyword('MERGE') ||
@@ -1380,12 +1591,13 @@ export abstract class BaseParser {
     let defaultTablespace: string | undefined;
     let temporaryTablespace: string | undefined;
     let profile: string | undefined;
-    let authenticationKind: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
+    let authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
     let externalName: string | undefined;
+    let proxyOnlyConnect: boolean | undefined;
     let defaultRoleSpec: { mode: 'ALL' | 'NONE' | 'LIST' | 'EXCEPT'; roles: string[] } | undefined;
     let passwordByHash: boolean | undefined;
     let replacePassword: string | undefined;
-    let proxy: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string } | undefined;
+    let proxy: { mode: 'GRANT' | 'REVOKE'; proxy: string; role?: string; noRoles?: boolean; authenticationRequired?: boolean } | undefined;
     const quota: { size: string; tablespace: string }[] = [];
 
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
@@ -1440,11 +1652,23 @@ export abstract class BaseParser {
         this.expectKeyword('THROUGH');
         const proxyName = this.expectIdentifier();
         let proxyRole: string | undefined;
-        if (this.matchKeyword('WITH')) {
-          this.expectKeyword('ROLE');
-          proxyRole = this.expectIdentifier();
+        let noRoles = false;
+        let authenticationRequired = false;
+        for (;;) {
+          if (this.matchKeyword('WITH')) {
+            if (this.matchKeyword('NO')) { this.expectKeyword('ROLES'); noRoles = true; }
+            else { this.expectKeyword('ROLE'); proxyRole = this.expectIdentifier(); }
+          } else if (this.matchKeyword('AUTHENTICATION')) {
+            this.expectKeyword('REQUIRED');
+            authenticationRequired = true;
+          } else break;
         }
-        proxy = { mode: 'GRANT', proxy: proxyName, role: proxyRole };
+        proxy = { mode: 'GRANT', proxy: proxyName, role: proxyRole, noRoles: noRoles || undefined, authenticationRequired: authenticationRequired || undefined };
+      }
+      else if (this.matchKeyword('PROXY')) {
+        this.expectKeyword('ONLY');
+        this.expectKeyword('CONNECT');
+        proxyOnlyConnect = true;
       }
       else if (this.matchKeyword('REVOKE')) {
         // REVOKE CONNECT THROUGH <proxy>
@@ -1454,7 +1678,7 @@ export abstract class BaseParser {
       }
       else break;
     }
-    return { type: 'AlterUserStatement', position: pos, username, password, authenticationKind, externalName, accountLock, accountUnlock, passwordExpire, defaultTablespace, temporaryTablespace, profile, quota: quota.length > 0 ? quota : undefined, defaultRoleSpec, passwordByHash, replacePassword, proxy };
+    return { type: 'AlterUserStatement', position: pos, username, password, authenticationKind, externalName, accountLock, accountUnlock, passwordExpire, defaultTablespace, temporaryTablespace, profile, quota: quota.length > 0 ? quota : undefined, defaultRoleSpec, passwordByHash, replacePassword, proxy, proxyOnlyConnect };
   }
 
   /**
@@ -1772,14 +1996,25 @@ export abstract class BaseParser {
       this.matchKeyword('DATABASE');
       if (this.check(TokenType.IDENTIFIER) && this.current().value.toUpperCase() !== 'TO') this.advance();
     }
-    let toKind: 'SCN' | 'TIMESTAMP' | 'BEFORE_DROP' | 'RESETLOGS' | 'RAW' = 'RAW';
+    let toKind: 'SCN' | 'TIMESTAMP' | 'BEFORE_DROP' | 'RESETLOGS' | 'RESTORE_POINT' | 'RAW' = 'RAW';
     let toExpr: import('./ASTNode').Expression | undefined;
+    let restorePoint: string | undefined;
+    let renameTo: string | undefined;
     let before = false;
     if (this.matchKeyword('TO')) {
       before = this.matchKeyword('BEFORE');
       if (before && this.matchKeyword('DROP')) {
         toKind = 'BEFORE_DROP';
         before = false;
+        if (this.checkIdentifierOrKeyword('RENAME')) {
+          this.advance();
+          this.expectKeyword('TO');
+          renameTo = this.expectIdentifier();
+        }
+      } else if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
+        this.advance(); this.advance();
+        toKind = 'RESTORE_POINT';
+        restorePoint = this.expectIdentifier().toUpperCase();
       } else if (before && this.matchKeyword('RESETLOGS')) {
         toKind = 'RESETLOGS';
       } else if (this.matchKeyword('SCN')) {
@@ -1797,7 +2032,7 @@ export abstract class BaseParser {
     const toText = toKind === 'RAW'
       ? `TO ${parts.join(' ')}`.trim()
       : `TO ${toKind.replace('_', ' ')}${toExpr ? ' …' : ''}`;
-    return { type: 'FlashbackStatement', position: pos, target, schema, name, to: toText, toKind, toExpr, before, standby };
+    return { type: 'FlashbackStatement', position: pos, target, schema, name, to: toText, toKind, toExpr, before, standby, restorePoint, renameTo };
   }
 
   protected parsePurge(): import('./ASTNode').PurgeStatement {
@@ -1854,8 +2089,11 @@ export abstract class BaseParser {
     let objectName: string | undefined;
     let objectSchema: string | undefined;
     let objectType: string | undefined;
+    let onSchema: string | undefined;
     if (this.matchKeyword('ON')) {
-      if (this.matchKeyword('DIRECTORY')) {
+      if (this.matchKeyword('SCHEMA')) {
+        onSchema = this.expectIdentifier();
+      } else if (this.matchKeyword('DIRECTORY')) {
         objectType = 'DIRECTORY';
         objectName = this.expectIdentifier();
       } else {
@@ -1864,7 +2102,8 @@ export abstract class BaseParser {
       }
     }
     this.expectKeyword('TO');
-    const grantees = this.parseIdentifierList();
+    const codeGrantee = this.parseCodeGrantee();
+    const grantees = codeGrantee ? [codeGrantee.name] : this.parseIdentifierList();
     let withGrantOption = false;
     let withAdminOption = false;
     // Role activation password — `GRANT <role> TO <user> IDENTIFIED BY <pwd>`.
@@ -1888,7 +2127,7 @@ export abstract class BaseParser {
         withAdminOption = true;
       }
     }
-    return { type: 'GrantStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], withGrantOption: withGrantOption || undefined, withAdminOption: withAdminOption || undefined };
+    return { type: 'GrantStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], withGrantOption: withGrantOption || undefined, withAdminOption: withAdminOption || undefined, codeGrantee, onSchema };
   }
 
   protected parseRevoke(): import('./ASTNode').RevokeStatement {
@@ -1911,8 +2150,11 @@ export abstract class BaseParser {
     let objectName: string | undefined;
     let objectSchema: string | undefined;
     let objectType: string | undefined;
+    let onSchema: string | undefined;
     if (this.matchKeyword('ON')) {
-      if (this.matchKeyword('DIRECTORY')) {
+      if (this.matchKeyword('SCHEMA')) {
+        onSchema = this.expectIdentifier();
+      } else if (this.matchKeyword('DIRECTORY')) {
         objectType = 'DIRECTORY';
         objectName = this.expectIdentifier();
       } else {
@@ -1921,8 +2163,19 @@ export abstract class BaseParser {
       }
     }
     this.expectKeyword('FROM');
-    const grantees = this.parseIdentifierList();
-    return { type: 'RevokeStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], strippingOption };
+    const codeGrantee = this.parseCodeGrantee();
+    const grantees = codeGrantee ? [codeGrantee.name] : this.parseIdentifierList();
+    return { type: 'RevokeStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], strippingOption, codeGrantee, onSchema };
+  }
+
+  protected parseCodeGrantee(): { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string } | undefined {
+    const word = this.current().value.toUpperCase();
+    if (word !== 'PACKAGE' && word !== 'FUNCTION' && word !== 'PROCEDURE') return undefined;
+    this.advance();
+    let name = this.expectIdentifier();
+    let schema: string | undefined;
+    if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    return { kind: word, schema, name };
   }
 
   /**
@@ -2499,8 +2752,9 @@ export abstract class BaseParser {
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
     let dbLink: string | undefined;
     if (this.match(TokenType.AT)) dbLink = this.expectIdentifier();
+    const { partition, partitionFor, subpartition } = this.parsePartitionExtension();
     const alias = this.parseOptionalAlias();
-    return { type: 'TableRef', position: pos, schema, name, alias, dbLink };
+    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition };
   }
 
   protected parseOptionalAlias(): string | undefined {

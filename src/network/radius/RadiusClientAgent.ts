@@ -5,7 +5,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
 import { hexToBytes, bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
-import { encodeRadiusPacket } from './codec';
+import { encodeRadiusPacket, radiusDatagramBytes } from './codec';
 import {
   type RadiusClientConfig, type RadiusServerConfig, type RadiusPacket,
   type RadiusAttribute, type RadiusAttributePolicy, defaultAttributePolicy,
@@ -439,7 +439,7 @@ export class RadiusClientAgent {
       },
     });
     this.recordRequest(payload, server, datagramSourcePort);
-    this.sendToServer(server, srcIp, datagramSourcePort, payload, 12);
+    this.sendToServer(server, srcIp, datagramSourcePort, payload, radiusDatagramBytes(payload));
   }
 
   private armEapTimeout(server: RadiusServerConfig, pending: PendingEapRound): void {
@@ -530,7 +530,7 @@ export class RadiusClientAgent {
       },
     });
     this.recordRequest(payload, server, datagramSourcePort);
-    this.sendToServer(server, srcIp, datagramSourcePort, payload, 12);
+    this.sendToServer(server, srcIp, datagramSourcePort, payload, radiusDatagramBytes(payload));
   }
 
   private armMsChapTimeout(server: RadiusServerConfig, pending: PendingMsChapRound): void {
@@ -855,7 +855,6 @@ export class RadiusClientAgent {
     };
     payload = withMessageAuthenticator(payload, pending.authenticator, server.sharedSecret);
     const datagramSourcePort = this.fixedSourcePort ?? (49152 + (pending.identifier & 0x3fff));
-    const datagramBytes = 20 + 32 + pending.username.length + pending.password.length - 8;
     // Published before the actual send: delivery is synchronous, so a
     // multi-round exchange (e.g. an Access-Challenge round-trip) can run to
     // completion *inside* this call — publishing after would report this
@@ -874,7 +873,7 @@ export class RadiusClientAgent {
     pending.transmissions++;
     pending.sentAtMs = PathClock.now();
     this.recordRequest(payload, server, datagramSourcePort);
-    this.sendToServer(server, srcIp, datagramSourcePort, payload, datagramBytes);
+    this.sendToServer(server, srcIp, datagramSourcePort, payload, radiusDatagramBytes(payload));
   }
 
 }

@@ -85,6 +85,8 @@ export interface SnmpPacket extends SnmpMessageHeader {
   requestId: number;
   errorStatus: SnmpErrorStatus;
   errorIndex: number;
+  nonRepeaters?: number;
+  maxRepetitions?: number;
 }
 
 export interface SnmpTrapV1Packet extends SnmpMessageHeader {
@@ -105,6 +107,7 @@ export interface SnmpCommunityAcl {
   viewName?: string;
   queryPorts?: Partial<Record<SnmpVersion, PortNumber>>;
   interfaceNames?: readonly string[];
+  source?: { readonly network: number; readonly mask: number };
 }
 
 export interface SnmpTrapHost {
@@ -122,6 +125,8 @@ export interface SnmpAgentConfig {
   /** `snmp-server trap-source <iface>` — the address traps carry. */
   trapSourceInterface: string | null;
   location: string;
+  systemName: string | null;
+  services: number;
   trapHosts: SnmpTrapHost[];
 }
 
@@ -130,7 +135,7 @@ export function createDefaultAgentConfig(): SnmpAgentConfig {
     enabled: true, port: UDP_PORT_SNMP,
     communities: [],
     mibViews: new Map(),
-    contact: '', location: '', trapSourceInterface: null,
+    contact: '', location: '', systemName: null, services: 78, trapSourceInterface: null,
     trapHosts: [],
   };
 }
@@ -172,3 +177,15 @@ export const OID_IF_PHYS_ADDR_PREFIX = '1.3.6.1.2.1.2.2.1.6';
 export const OID_IF_ADMIN_STATUS_PREFIX = '1.3.6.1.2.1.2.2.1.7';
 export const OID_IF_OPER_STATUS_PREFIX = '1.3.6.1.2.1.2.2.1.8';
 export const OID_IF_NAME_PREFIX = '1.3.6.1.2.1.31.1.1.1.1';
+export const OID_IF_IN_OCTETS_PREFIX = '1.3.6.1.2.1.2.2.1.10';
+export const OID_IF_IN_UCAST_PKTS_PREFIX = '1.3.6.1.2.1.2.2.1.11';
+export const OID_IF_IN_NUCAST_PKTS_PREFIX = '1.3.6.1.2.1.2.2.1.12';
+export const OID_IF_IN_DISCARDS_PREFIX = '1.3.6.1.2.1.2.2.1.13';
+export const OID_IF_IN_ERRORS_PREFIX = '1.3.6.1.2.1.2.2.1.14';
+export const OID_IF_OUT_OCTETS_PREFIX = '1.3.6.1.2.1.2.2.1.16';
+export const OID_IF_OUT_UCAST_PKTS_PREFIX = '1.3.6.1.2.1.2.2.1.17';
+export const OID_IF_OUT_NUCAST_PKTS_PREFIX = '1.3.6.1.2.1.2.2.1.18';
+export const OID_IF_OUT_DISCARDS_PREFIX = '1.3.6.1.2.1.2.2.1.19';
+export const OID_IF_OUT_ERRORS_PREFIX = '1.3.6.1.2.1.2.2.1.20';
+export const OID_IP_IN_RECEIVES = '1.3.6.1.2.1.4.3.0';
+export const OID_IP_OUT_REQUESTS = '1.3.6.1.2.1.4.10.0';

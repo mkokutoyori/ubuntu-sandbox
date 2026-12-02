@@ -16,9 +16,12 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
   CreateUserStatement, AlterUserStatement, DropUserStatement,
-  CreateRoleStatement, DropRoleStatement,
+  CreateRoleStatement, AlterRoleStatement, DropRoleStatement,
   CreateProfileStatement, AlterProfileStatement, AlterResourceCostStatement, DropProfileStatement,
 } from '../../engine/parser/ASTNode';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { ORACLE_MAINTAINED_USERS, ORACLE_MAINTAINED_ROLES } from '../security/OracleMaintainedAccounts';
+import { validateProfileLimits } from '../security/ProfileLimitValidator';
 import { OracleError } from '../../engine/types/DatabaseError';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
@@ -27,11 +30,6 @@ import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import type { UserActivityKind } from '../events';
 import { hostNowDate } from '../time/OracleHostClock';
 
-/** SYS-supplied schemas that can never be dropped (ORA-28009). */
-const PROTECTED_SCHEMAS: ReadonlySet<string> = new Set([
-  'SYS', 'SYSTEM', 'PUBLIC', 'XDB', 'OUTLN', 'AUDSYS', 'DBSNMP',
-  'CTXSYS', 'MDSYS', 'WMSYS',
-]);
 
 export interface UserAdminDeps {
   storage: OracleStorage;
@@ -52,12 +50,32 @@ export class UserAdminExecutor {
 
   // ── Users ─────────────────────────────────────────────────────────
 
+  private assertTablespaces(
+    defaultTablespace: string | undefined, temporaryTablespace: string | undefined, quotas: ReadonlyArray<{ tablespace: string }> | undefined,
+  ): void {
+    const storage = this.deps.storage;
+    const requireExisting = (name: string): void => {
+      if (!storage.tablespaceExists(name.toUpperCase())) throw new OracleError(959, `tablespace '${name.toUpperCase()}' does not exist`);
+    };
+    if (defaultTablespace) requireExisting(defaultTablespace);
+    if (temporaryTablespace) {
+      requireExisting(temporaryTablespace);
+      if (storage.getTablespace(temporaryTablespace.toUpperCase())?.type !== 'TEMPORARY') {
+        throw new OracleError(10615, 'Invalid tablespace type for temporary tablespace');
+      }
+    }
+    for (const quota of quotas ?? []) requireExisting(quota.tablespace);
+  }
+
   executeCreateUser(stmt: CreateUserStatement): ResultSet {
     this.privileges.requireSystemPrivilege('CREATE USER');
     const catalog = this.catalog;
-    if (catalog.userExists(stmt.username)) {
+    if (stmt.username.toUpperCase() === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
+    if (stmt.password === '') throw new OracleError(1741, 'illegal zero-length identifier');
+    if (catalog.userExists(stmt.username) || catalog.roleExists(stmt.username)) {
       throw new OracleError(1920, `user name '${stmt.username.toUpperCase()}' conflicts with another user or role name`);
     }
+    this.assertTablespaces(stmt.defaultTablespace, stmt.temporaryTablespace, stmt.quota);
     const profileName = (stmt.profile || 'DEFAULT').toUpperCase();
     if (stmt.profile && !catalog.profileExists(profileName)) {
       throw new OracleError(2380, `profile ${profileName} does not exist`);
@@ -74,8 +92,8 @@ export class UserAdminExecutor {
     catalog.createUser({
       username,
       userId: catalog.allocateUserId(),
-      defaultTablespace: stmt.defaultTablespace?.toUpperCase() || 'USERS',
-      temporaryTablespace: stmt.temporaryTablespace?.toUpperCase() || 'TEMP',
+      defaultTablespace: stmt.defaultTablespace?.toUpperCase() || this.deps.instance.getDefaultTablespace('PERMANENT'),
+      temporaryTablespace: stmt.temporaryTablespace?.toUpperCase() || this.deps.instance.getDefaultTablespace('TEMPORARY'),
       accountStatus: stmt.accountLocked ? 'LOCKED' : 'OPEN',
       lockDate: stmt.accountLocked ? hostNowDate() : null,
       expiryDate: null,
@@ -123,6 +141,10 @@ export class UserAdminExecutor {
       this.privileges.requireSystemPrivilege('ALTER USER');
     }
 
+    this.assertTablespaces(stmt.defaultTablespace, stmt.temporaryTablespace, stmt.quota);
+    if (stmt.accountLock && username === 'SYS') {
+      throw new OracleError(40365, 'cannot lock SYS user in current password file format');
+    }
     const engine = catalog.getSecurityEngine();
     const user = catalog.getUser(username);
 
@@ -196,14 +218,21 @@ export class UserAdminExecutor {
     if (stmt.proxy) {
       const proxyName = stmt.proxy.proxy.toUpperCase();
       if (!catalog.userExists(proxyName)) {
-        throw new OracleError(1917, `user or role '${proxyName}' does not exist`);
+        throw new OracleError(1918, `user '${proxyName}' does not exist`);
       }
       if (stmt.proxy.mode === 'GRANT') {
-        catalog.grantProxy(username, proxyName, stmt.proxy.role);
-      } else {
-        catalog.revokeProxy(username, proxyName);
+        const proxyRole = stmt.proxy.role?.toUpperCase();
+        if (proxyRole && !catalog.getRoleGrants().some(g => g.grantee === username && g.role === proxyRole)) {
+          throw new OracleError(1924, `Role "${proxyRole}" not granted or does not exist.`);
+        }
+        catalog.grantProxy(username, proxyName, stmt.proxy.role, {
+          noRoles: stmt.proxy.noRoles, authenticationRequired: stmt.proxy.authenticationRequired,
+        });
+      } else if (!catalog.revokeProxy(username, proxyName)) {
+        throw new OracleError(38470, 'A proxy connection cannot be revoked if it was not granted first.');
       }
     }
+    if (stmt.proxyOnlyConnect) catalog.setProxyOnlyConnect(username);
     return emptyResult('User altered.');
   }
 
@@ -211,15 +240,29 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('DROP USER');
     const catalog = this.catalog;
     const username = stmt.username.toUpperCase();
-    if (PROTECTED_SCHEMAS.has(username)) {
-      throw new OracleError(28009, `cannot drop user '${username}': protected schema`);
+    if (username === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
+    if (ORACLE_MAINTAINED_USERS.has(username)) {
+      throw new OracleError(28050, 'The specified database user or role cannot be dropped.');
     }
     if (!catalog.userExists(username)) {
       throw new OracleError(1918, `user '${username}' does not exist`);
     }
+    const storage = this.deps.storage;
+    const tables = storage.getTableNames(username);
+    const views = storage.getAllViews().filter(v => v.schema === username).map(v => v.name);
+    const sequences = storage.getAllSequences().filter(q => q.schema === username).map(q => q.sequence.name);
+    const units = catalog.getStoredUnits().filter(u => u.schema === username);
+    const owned = tables.length + views.length + sequences.length + units.length;
+    if (owned > 0 && !stmt.cascade) throw new OracleError(1922, oracleError(ORACLE_ERRORS.ORA_01922, username).replace(/^ORA-\d+: /, ''));
+    for (const name of tables) storage.dropTable(username, name);
+    for (const name of views) storage.dropView(username, name);
+    for (const name of sequences) storage.dropSequence(username, name);
+    for (const synonym of storage.getAllSynonyms().filter(s => !s.isPublic && s.owner === username)) storage.dropSynonym(synonym.owner, synonym.name);
+    catalog.dropStoredUnitsOf(username);
     const killedSids = catalog.getSecurityEngine()?.dropUserCleanup(username) ?? [];
     for (const sid of killedSids) this.deps.instance.releaseServerProcess(sid);
     catalog.dropUser(username);
+    this.deps.instance.networkAcls.removePrincipal(username);
     this.emitUserActivity(username, 'DROPPED', {});
     return emptyResult('User dropped.');
   }
@@ -230,22 +273,38 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('CREATE ROLE');
     const catalog = this.catalog;
     const upper = stmt.name.toUpperCase();
-    if (catalog.roleExists(upper) || catalog.userExists(upper)) {
+    if (upper === 'PUBLIC' || catalog.roleExists(upper) || catalog.userExists(upper)) {
       throw new OracleError(1921, `role name '${upper}' conflicts with another user or role name`);
     }
     const authKind = stmt.authenticationKind ?? 'NONE';
-    catalog.createRole(stmt.name, authKind);
+    catalog.createRole(stmt.name, authKind, stmt.applicationPackage ? { schema: stmt.applicationSchema ?? this.context.currentSchema ?? this.context.currentUser, package: stmt.applicationPackage } : undefined);
     if (authKind === 'PASSWORD' && stmt.password) {
       catalog.setRolePassword(stmt.name, stmt.password);
     }
     return emptyResult('Role created.');
   }
 
+  executeAlterRole(stmt: AlterRoleStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('ALTER ANY ROLE');
+    const catalog = this.catalog;
+    const upper = stmt.name.toUpperCase();
+    if (!catalog.roleExists(upper)) throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, upper).replace(/^ORA-\d+: /, ''));
+    catalog.createRole(upper, stmt.authenticationKind, stmt.applicationPackage ? { schema: stmt.applicationSchema ?? this.context.currentSchema ?? this.context.currentUser, package: stmt.applicationPackage } : undefined);
+    if (stmt.authenticationKind === 'PASSWORD' && stmt.password) catalog.setRolePassword(upper, stmt.password);
+    else catalog.clearRolePassword(upper);
+    return emptyResult('Role altered.');
+  }
+
   executeDropRole(stmt: DropRoleStatement): ResultSet {
     this.privileges.requireSystemPrivilege('DROP ANY ROLE');
     const catalog = this.catalog;
+    const upperName = stmt.name.toUpperCase();
+    if (upperName === 'PUBLIC') throw new OracleError(1937, 'missing or invalid role name');
     if (!catalog.roleExists(stmt.name)) {
-      throw new OracleError(1919, `role '${stmt.name.toUpperCase()}' does not exist`);
+      throw new OracleError(1919, `role '${upperName}' does not exist`);
+    }
+    if (ORACLE_MAINTAINED_ROLES.has(upperName)) {
+      throw new OracleError(28014, 'cannot drop administrative user or role');
     }
     catalog.dropRole(stmt.name);
     return emptyResult('Role dropped.');
@@ -258,6 +317,7 @@ export class UserAdminExecutor {
     if (this.catalog.profileExists(stmt.profileName)) {
       throw new OracleError(2379, `profile ${stmt.profileName.toUpperCase()} already exists`);
     }
+    validateProfileLimits(stmt.limits);
     this.catalog.createProfile(stmt.profileName, stmt.limits);
     return emptyResult('Profile created.');
   }
@@ -267,6 +327,7 @@ export class UserAdminExecutor {
     if (!this.catalog.profileExists(stmt.profileName)) {
       throw new OracleError(2380, `profile ${stmt.profileName.toUpperCase()} does not exist`);
     }
+    validateProfileLimits(stmt.limits);
     this.catalog.alterProfile(stmt.profileName, stmt.limits);
     return emptyResult('Profile altered.');
   }
@@ -287,6 +348,7 @@ export class UserAdminExecutor {
 
   executeDropProfile(stmt: DropProfileStatement): ResultSet {
     this.privileges.requireSystemPrivilege('DROP PROFILE');
+    if (stmt.profileName.toUpperCase() === 'DEFAULT') throw new OracleError(931, 'missing identifier');
     if (!this.catalog.profileExists(stmt.profileName)) {
       throw new OracleError(2380, `profile ${stmt.profileName.toUpperCase()} does not exist`);
     }

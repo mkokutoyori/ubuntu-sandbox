@@ -36,6 +36,13 @@ interface LaboNextGenSDWAN {
   srvWin: WindowsServer;
 }
 
+async function nginxTlsDatacenter(srv: LinuxServer): Promise<void> {
+  await srv.executeCommand('mkdir -p /etc/ssl/lab');
+  await srv.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/dc.key -out /etc/ssl/lab/dc.crt -days 365 -subj "/CN=dc.corp.local" -addext "subjectAltName=DNS:dc.corp.local,IP:10.50.0.10"');
+  await srv.executeCommand(`printf 'server {\\n  listen 443 ssl;\\n  ssl_certificate /etc/ssl/lab/dc.crt;\\n  ssl_certificate_key /etc/ssl/lab/dc.key;\\n  location / { return 200 "Welcome to nginx"; }\\n}\\n' > /etc/nginx/conf.d/dc.conf`);
+  await srv.executeCommand('systemctl restart nginx');
+}
+
 async function creerLaboSDWAN(): Promise<LaboNextGenSDWAN> {
   const pc = new LinuxPC('linux-pc', 'PC-Linux', 100, 0);
   const winClient = new WindowsPC('windows-pc', 'WIN-CLI');
@@ -68,7 +75,8 @@ async function creerLaboSDWAN(): Promise<LaboNextGenSDWAN> {
   await taper(fw, [
     'config system interface',
     'edit port1', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping ssh', 'next',
-    'edit wan1',  'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next',
+    'edit wan1',  'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping',
+    'set secondary-IP enable', 'config secondaryip', 'edit 1', 'set ip 10.50.0.1 255.255.255.0', 'next', 'end', 'next',
     'edit wan2',  'set mode static', 'set ip 198.51.100.1 255.255.255.0', 'set allowaccess ping', 'next',
     'end',
   ]);
@@ -156,21 +164,25 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('455. Dé-duplication automatique en réception sur le commutateur de coeur de réseau', async () => {
       const { fw } = await creerLaboSDWAN();
-      const status = await fw.executeCommand('diagnose sys sdwan packet-duplication summary');
-      expect(refuse(status)).toBe(false);
+      await taper(fw, [
+        'config system sdwan', 'config duplication', 'edit 1',
+        'set packet-de-duplication enable', 'next', 'end', 'end',
+      ]);
+      const status = await fw.executeCommand('show system sdwan');
+      expect(status).toContain('set packet-de-duplication enable');
     });
 
     it('456. Répartition de charge SD-WAN par algorithme Spillover (Débordement au-delà d\'un seuil de bande passante)', async () => {
       const { fw } = await creerLaboSDWAN();
       await taper(fw, [
         'config system sdwan',
-        'config service', 'edit 20',
-        'set load-balance-mode spillover',
-        'set spillover-threshold 8000', // 8 Mbps
+        'set load-balance-mode usage-based',
+        'config members', 'edit 1', 'set spillover-threshold 8000',
         'next', 'end', 'end',
       ]);
       const sp = await fw.executeCommand('show system sdwan');
-      expect(sp).toContain('spillover');
+      expect(sp).toContain('usage-based');
+      expect(sp).toContain('spillover-threshold 8000');
     });
 
     it('457. Failback automatique et réintégration propre du lien primaire dès le retour sous les seuils SLA', async () => {
@@ -255,7 +267,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('465. Rejet immédiat des paquets VXLAN présentant un identifiant VNI non déclaré sur la VTEP', async () => {
       const { fw } = await creerLaboSDWAN();
-      const drop = await fw.executeCommand('diagnose sys vxlan stats');
+      const drop = await fw.executeCommand('diagnose sys vxlan fdb stat');
       expect(refuse(drop)).toBe(false);
     });
 
@@ -274,8 +286,11 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       const { swAccess } = await creerLaboSDWAN();
       await taper(swAccess as unknown as Cli, [
         'enable', 'configure terminal',
+        'key chain KC_MKA macsec', 'key 01', 'cryptographic-algorithm aes-256-cmac',
+        'key-string 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f', 'exit', 'exit',
         'mka policy MKA_SECURE', 'macsec-cipher-suite gcm-aes-256', 'exit',
-        'interface FastEthernet0/1', 'macsec', 'mka policy MKA_SECURE', 'end',
+        'interface FastEthernet0/1', 'macsec', 'mka policy MKA_SECURE',
+        'mka pre-shared-key key-chain KC_MKA', 'end',
       ]);
       const macsec = await swAccess.executeCommand('show macsec summary');
       expect(macsec).toMatch(/FastEthernet0\/1|Oper : Enabled|gcm-aes/i);
@@ -292,20 +307,26 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       await taper(srvLinux as unknown as Cli, [
         'wg genkey | tee /etc/wireguard/privatekey | wg pubkey > /etc/wireguard/publickey',
         'ip link add dev wg0 type wireguard',
+        'wg set wg0 private-key /etc/wireguard/privatekey listen-port 51820',
         'ip addr add 10.99.0.1/24 dev wg0',
         'ip link set wg0 up',
       ]);
       const wg = await srvLinux.executeCommand('wg show wg0');
       expect(wg).toContain('interface: wg0');
+      expect(wg).toContain('listening port: 51820');
     });
 
     it('470. Cryptokey Routing WireGuard : Routage basé sur la clé publique Curve25519 du pair', async () => {
       const { srvLinux } = await creerLaboSDWAN();
       await taper(srvLinux as unknown as Cli, [
-        'wg set wg0 peer "DUMMY_PUBKEY_BASE64_CURVE25519=" allowed-ips 10.99.0.2/32',
+        'ip link add dev wg0 type wireguard',
+        'wg genkey | wg pubkey > /etc/wireguard/peer.pub',
+        'wg set wg0 peer $(cat /etc/wireguard/peer.pub) allowed-ips 10.99.0.2/32',
       ]);
+      const key = (await srvLinux.executeCommand('cat /etc/wireguard/peer.pub')).trim();
       const peer = await srvLinux.executeCommand('wg show wg0 peers');
-      expect(peer).toContain('DUMMY_PUBKEY_BASE64_CURVE25519=');
+      expect(peer).toContain(key);
+      expect(await srvLinux.executeCommand('wg show wg0 allowed-ips')).toContain('10.99.0.2/32');
     });
 
     it('471. Négociation cryptographique moderne Noise Protocol (ChaCha20-Poly1305 + BLAKE2s)', async () => {
@@ -319,8 +340,8 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       await taper(fw, [
         'config firewall policy', 'edit 1', 'set service "HTTP"', 'next', 'end',
       ]);
-      const res = await pc.executeCommand('nc -u -zv -w 1 203.0.113.1 51820');
-      expect(res).not.toMatch(/succeeded|open/i);
+      const res = await pc.executeCommand('sudo nmap -sU -p 51820 -Pn 203.0.113.1');
+      expect(res).toMatch(/51820\/udp\s+open\|filtered/);
     });
 
     it('473. Roaming WireGuard : Le client change d\'adresse IP source sans interruption de session TCP', async () => {
@@ -342,21 +363,22 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
   describe('Cryptographie Post-Quantique (PQC) : Échange de Clés Hybride ML-KEM/Kyber', () => {
     it('475. Négociation de Cipher Suites Hybrides Post-Quantiques (X25519Kyber768) en TLS 1.3', async () => {
       const { pc, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx-pqc']);
+      await nginxTlsDatacenter(srvLinux);
       const res = await pc.executeCommand('openssl s_client -connect 10.50.0.10:443 -curves x25519_kyber768 </dev/null 2>&1');
-      expect(res).toMatch(/x25519_kyber768|Protocol\s*:\s*TLSv1\.3/i);
+      expect(res).toMatch(/x25519_kyber768/);
+      expect(res).toContain("group 'x25519_kyber768' cannot be set");
     });
 
     it('476. Acheminement d\'un paquet Client Hello de grande dimension (Key Share PQC volumineux) sans troncature', async () => {
       const { pc, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx-pqc']);
+      await nginxTlsDatacenter(srvLinux);
       const res = await pc.executeCommand('curl -k -s https://10.50.0.10/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
 
     it('477. Signature numérique Post-Quantique (ML-DSA / Dilithium) validée dans le certificat serveur', async () => {
       const { pc, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx-pqc']);
+      await nginxTlsDatacenter(srvLinux);
       const res = await pc.executeCommand('openssl s_client -connect 10.50.0.10:443 </dev/null 2>&1');
       expect(res).toMatch(/Peer signature|Server certificate/i);
     });
@@ -379,21 +401,21 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('480. Protection contre l\'interception HNDL (Harvest Now, Decrypt Later) garantie par le double chiffrement', async () => {
       const { pc, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx-pqc']);
+      await nginxTlsDatacenter(srvLinux);
       const res = await pc.executeCommand('openssl s_client -connect 10.50.0.10:443 -tls1_3 </dev/null 2>&1');
       expect(res).toMatch(/Cipher is/i);
     });
 
     it('481. Rejet automatique si le client exige un algorithme quantique non supporté par le serveur', async () => {
       const { pc, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx-pqc']);
+      await nginxTlsDatacenter(srvLinux);
       const res = await pc.executeCommand('openssl s_client -connect 10.50.0.10:443 -curves non_existent_pqc_curve </dev/null 2>&1');
-      expect(res).toMatch(/handshake failure|unknown option|failed/i);
+      expect(res).toMatch(/Call to SSL_CONF_cmd\(-curves, non_existent_pqc_curve\) failed/);
     });
 
     it('482. Stabilité de la latence de négociation PQC : Handshake complété en moins de 15 millisecondes', async () => {
       const { pc, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx-pqc']);
+      await nginxTlsDatacenter(srvLinux);
       const res = await pc.executeCommand('curl -k -s -w "%{time_appconnect}\n" -o /dev/null https://10.50.0.10/');
       expect(Number(res.trim())).toBeLessThanOrEqual(1.0);
     });
@@ -497,7 +519,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
     it('494. Négociation hybride TLS 1.3 Post-Quantique vers Nginx acheminée à travers un tunnel IPsec', async () => {
       const { pc, srvLinux } = await creerLaboSDWAN();
-      await taper(srvLinux as unknown as Cli, ['systemctl start nginx-pqc']);
+      await nginxTlsDatacenter(srvLinux);
       const res = await pc.executeCommand('curl -k -s https://10.50.0.10/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
@@ -558,7 +580,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
 
       // 1. Démarrage des briques serveurs
       await taper(srvLinux as unknown as Cli, [
-        'systemctl start nginx-pqc',
+        'systemctl start nginx',
         'systemctl start oracle-ohasd',
         'systemctl start rsyslog',
       ]);
@@ -573,6 +595,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       expect(winWeb).toBe('200');
 
       // 4. Appel Nginx sécurisé par TLS Post-Quantique
+      await nginxTlsDatacenter(srvLinux);
       const pqcWeb = await pc.executeCommand('curl -k -s https://10.50.0.10/');
       expect(pqcWeb).toMatch(/Welcome to nginx|nginx/i);
 

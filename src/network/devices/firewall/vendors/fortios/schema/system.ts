@@ -209,10 +209,7 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
     count('tcp-timewait-timer', 'Length of the TCP TIME-WAIT state in seconds.', 1, 300, 1),
     count('tcp-rst-timer', 'Length of the TCP CLOSE state in seconds.', 5, 300, 5),
     count('udp-idle-timer', 'UDP connection session timeout.', 1, 86400, 180),
-    {
-      ...enable('auto-asic-offload', 'Enable/disable ASIC offloading.'),
-      unimplemented: 'this simulator has no hardware acceleration model.',
-    },
+    enable('auto-asic-offload', 'Enable/disable ASIC offloading.'),
   ],
   onCommit(object, context) {
     const number = (name: string, fallback: number) =>
@@ -364,6 +361,24 @@ export const SYSTEM_PASSWORD_POLICY: FortiTableSpec = {
     const limit = Number.parseInt(object.effective('reuse-password-limit')[0] ?? '', 10);
     if (Number.isNaN(limit)) return;
     return context.device.refuseReuseLimit(limit) ?? undefined;
+  },
+};
+
+export const SYSTEM_EMAIL_SERVER: FortiTableSpec = {
+  path: ['system', 'email-server'],
+  kind: 'object',
+  scope: 'global',
+  accessGroup: 'sysgrp',
+  renderOrder: 16,
+  help: 'Configure the email server used by the FortiGate.',
+  attributes: [
+    text('server', 'SMTP server IPv4 address.'),
+    text('reply-to', 'Reply-To email address.'),
+  ],
+  onCommit(object, context) {
+    context.device.applyEmailServer({
+      server: object.effective('server')[0] ?? '', replyTo: object.effective('reply-to')[0] ?? '',
+    });
   },
 };
 
@@ -1899,6 +1914,7 @@ export const SYSTEM_SPECS: readonly FortiTableSpec[] = Object.freeze([
   SYSTEM_PASSWORD_POLICY,
   SYSTEM_REPLACEMSG_ADMIN,
   SYSTEM_CONSOLE,
+  SYSTEM_EMAIL_SERVER,
   SYSTEM_SETTINGS,
   SYSTEM_INTERFACE,
   SYSTEM_VXLAN,

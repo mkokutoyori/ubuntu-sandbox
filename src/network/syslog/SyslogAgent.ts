@@ -8,7 +8,7 @@ import {
   type SyslogSeverityName, type SyslogFacilityName,
   createDefaultSyslogConfig, defaultServer,
   shouldForward, bsdTimestamp, syslogSeverityFromNum,
-  SYSLOG_SEVERITY, SYSLOG_FACILITY, syslogTagOf,
+  SYSLOG_SEVERITY, SYSLOG_FACILITY, syslogTagOf, formatBsdSyslog,
 } from './types';
 import {
   IPAddress,
@@ -293,7 +293,7 @@ export class SyslogAgent {
       destinationPort: s.port,
       sourcePort: 49152 + ((s.count + 1) & 0x3fff),
       payload,
-      payloadBytes: payload.message.length + payload.tag.length + 32,
+      payloadBytes: formatBsdSyslog(payload).length,
       ...(srcIp ? { source: srcIp } : {}),
     };
     if (this.host.sendUdpDatagram) {
@@ -361,7 +361,24 @@ export class SyslogAgent {
       lien.attente.shift();
       this.dropped(s.ip, 'queue-full');
     }
-    if (lien.ouverture) return;
+    this.ouvrirLien(s, lien);
+    this.compter(s, severity, tag, message);
+  }
+
+  openConnection(ip: string): void {
+    const s = this.config.servers.get(ip);
+    if (!s || s.transport !== 'tcp' || !this.host.openTcpStream) return;
+    let lien = this.liens.get(ip);
+    if (!lien) {
+      lien = { socket: null, attente: [], ouverture: false, enPanne: false, retente: null };
+      this.liens.set(ip, lien);
+    }
+    if (lien.socket || lien.enPanne) return;
+    this.ouvrirLien(s, lien);
+  }
+
+  private ouvrirLien(s: SyslogServer, lien: TcpLien): void {
+    if (!this.host.openTcpStream || lien.ouverture) return;
     lien.ouverture = true;
     const socket = this.host.openTcpStream(s.ip, s.port, {
       onOpen: () => {
@@ -393,7 +410,6 @@ export class SyslogAgent {
       for (const l of lien.attente) socket.send(l);
       lien.attente.length = 0;
     }
-    this.compter(s, severity, tag, message);
   }
 
   private fermerLien(ip: string): void {

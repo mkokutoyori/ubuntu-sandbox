@@ -16,6 +16,7 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import type { Port } from '../../../../hardware/Port';
+import { e1000FeatureState, renderNetdevFeatures } from '../../net/NetdevFeatures';
 
 const HELP =
   'ethtool - query or control network driver and hardware settings\n\n'
@@ -25,6 +26,7 @@ const HELP =
 const OPTIONS = [
   { flag: '-i', description: 'Show driver information', aliases: ['--driver'] },
   { flag: '-S', description: 'Show NIC statistics', aliases: ['--statistics'] },
+  { flag: '-k', description: 'Show protocol offload and other features', aliases: ['--show-features', '--show-offload'] },
   { flag: '--help', description: 'Show this help' },
 ];
 
@@ -128,7 +130,7 @@ function execute(ctx: LinuxCommandContext, args: string[]): { output: string; ex
     return { output: `netlink error: No such device\nethtool: cannot get device settings: No such device`, exitCode: 1 };
   }
 
-  const unknown = flags.find(f => !['-i', '--driver', '-S', '--statistics'].includes(f));
+  const unknown = flags.find(f => !['-i', '--driver', '-S', '--statistics', '-k', '--show-features', '--show-offload'].includes(f));
   if (unknown) {
     // Les formes d'écriture (`-s`, `-K`, `-G`…) changeraient un matériel
     // que ce simulateur ne modélise pas ; les refuser vaut mieux que
@@ -140,6 +142,9 @@ function execute(ctx: LinuxCommandContext, args: string[]): { output: string; ex
     };
   }
 
+  if (flags.includes('-k') || flags.includes('--show-features') || flags.includes('--show-offload')) {
+    return { output: renderNetdevFeatures(name, e1000FeatureState()), exitCode: 0 };
+  }
   if (flags.includes('-i') || flags.includes('--driver')) {
     return { output: driverInfo(name, port), exitCode: 0 };
   }
@@ -156,12 +161,12 @@ export const ethtoolCommand: LinuxCommand = {
   complete: (ctx, args) => {
     const partial = args[args.length - 1] ?? '';
     if (partial.startsWith('-')) {
-      return ['-i', '-S', '--driver', '--statistics', '--help'].filter(f => f.startsWith(partial));
+      return ['-i', '-S', '-k', '--driver', '--statistics', '--show-features', '--help'].filter(f => f.startsWith(partial));
     }
     return Array.from(ctx.net.getPorts().keys()).filter(n => n.startsWith(partial));
   },
   manSection: 8,
-  usage: 'ethtool [-i|-S] DEVNAME',
+  usage: 'ethtool [-i|-S|-k] DEVNAME',
   help: HELP,
   options: OPTIONS,
   run(ctx: LinuxCommandContext, args: string[]): string {

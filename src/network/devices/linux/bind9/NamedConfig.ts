@@ -93,6 +93,13 @@ export interface NamedZone {
   readonly forwarders: readonly string[];
   readonly forward: ForwardMode | null;
   readonly declaredAt: { readonly file: string; readonly line: number };
+  readonly view: string | null;
+}
+
+export interface NamedView {
+  readonly name: string;
+  readonly matchClients: AddressMatchList;
+  readonly zones: readonly NamedZone[];
 }
 
 export interface NamedTcpTimeouts {
@@ -131,6 +138,7 @@ export interface NamedControls {
 export interface NamedConfig {
   readonly options: NamedOptions;
   readonly zones: readonly NamedZone[];
+  readonly views: readonly NamedView[];
   readonly acls: ReadonlyMap<string, AddressMatchList>;
   readonly logging: NamedLogging;
   readonly keys: ReadonlyMap<string, NamedKey>;
@@ -646,6 +654,7 @@ function parseZone(
   acls: ReadonlyMap<string, AddressMatchList>,
   seen: Map<string, NamedZone>,
   tlsNames: ReadonlySet<string>,
+  view: string | null = null,
 ): NamedZone {
   const nameValue = statement.values[1];
   if (!nameValue) fail(statement, "expected zone name after 'zone'");
@@ -674,7 +683,33 @@ function parseZone(
     forwarders: draft.forwarders,
     forward: draft.forward,
     declaredAt: { file: statement.file, line: statement.line },
+    view,
   };
+}
+
+function parseView(
+  statement: NamedConfStatement,
+  directory: string,
+  acls: ReadonlyMap<string, AddressMatchList>,
+  tlsNames: ReadonlySet<string>,
+): NamedView {
+  const name = statement.values[1]?.text;
+  if (!name) fail(statement, "expected view name after 'view'");
+  const rest = statement.values.slice(2).map((v) => v.text);
+  if (rest.length > 0 && rest[0].toUpperCase() !== 'IN') fail(statement, `unknown class '${rest[0]}' for view '${name}'`);
+  let matchClients: AddressMatchList = AddressMatchList.any();
+  const zones: NamedZone[] = [];
+  const seen = new Map<string, NamedZone>();
+  for (const entry of requireBlock(statement)) {
+    const keyword = keywordOf(entry);
+    if (keyword === 'match-clients') matchClients = AddressMatchList.fromStatements(requireBlock(entry), acls);
+    else if (keyword === 'zone') {
+      const zone = parseZone(entry, directory, acls, seen, tlsNames, name);
+      seen.set(zone.name, zone);
+      zones.push(zone);
+    } else fail(entry, `'${keyword}' is not simulated inside a view: only match-clients and zone are`);
+  }
+  return { name, matchClients, zones };
 }
 
 function parseLogging(
@@ -845,6 +880,7 @@ export function buildNamedConfig(statements: readonly NamedConfStatement[]): Nam
   const categories = new Map<string, readonly string[]>();
   const keys = new Map<string, NamedKey>();
   const zoneStatements: NamedConfStatement[] = [];
+  const viewStatements: NamedConfStatement[] = [];
   const controlsStatements: NamedConfStatement[] = [];
   const trustAnchors: ResourceRecord<DsRecordData>[] = [];
   const tlsProfiles = new Map<string, NamedTlsProfile>();
@@ -877,6 +913,9 @@ export function buildNamedConfig(statements: readonly NamedConfStatement[]): Nam
         break;
       case 'zone':
         zoneStatements.push(statement);
+        break;
+      case 'view':
+        viewStatements.push(statement);
         break;
       case 'logging':
         parseLogging(statement, channels, categories);
@@ -918,6 +957,15 @@ export function buildNamedConfig(statements: readonly NamedConfStatement[]): Nam
     zones.push(zone);
   }
 
+  const views: NamedView[] = [];
+  for (const statement of viewStatements) {
+    if (zoneStatements.length > 0) fail(zoneStatements[0], "when using 'view' statements, all zones must be in views");
+    const view = parseView(statement, options.directory, acls, tlsNames);
+    if (views.some((other) => other.name === view.name)) fail(statement, `view '${view.name}': already exists`);
+    views.push(view);
+    zones.push(...view.zones);
+  }
+
   const controls: NamedControls[] = [];
   for (const statement of controlsStatements) {
     controls.push(...parseControls(statement, acls, keys));
@@ -926,6 +974,7 @@ export function buildNamedConfig(statements: readonly NamedConfStatement[]): Nam
   return {
     options,
     zones,
+    views,
     acls,
     logging: { channels, categories },
     keys,

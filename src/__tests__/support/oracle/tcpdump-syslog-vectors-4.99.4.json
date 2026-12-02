@@ -1,0 +1,30 @@
+[
+ {
+  "capture": "syslog",
+  "sourcePort": 47565,
+  "destinationPort": 514,
+  "hex": "3c353e5365702031322031393a31363a3132207468726f756768206c6f676765723a2074657374206d65737361676520323100",
+  "text": "SYSLOG, length: 51\n\tFacility kernel (0), Severity notice (5)\n\tMsg: Sep 12 19:16:12 through logger: test message 21^@"
+ },
+ {
+  "capture": "syslog",
+  "sourcePort": 33884,
+  "destinationPort": 514,
+  "hex": "3c393e5365702031322031393a31363a3138207468726f756768206c6f676765723a2074657374206d65737361676520323200",
+  "text": "SYSLOG, length: 51\n\tFacility user (1), Severity alert (1)\n\tMsg: Sep 12 19:16:18 through logger: test message 22^@"
+ },
+ {
+  "capture": "syslog",
+  "sourcePort": 52693,
+  "destinationPort": 514,
+  "hex": "3c31333e323031332d30392d31325431393a31363a33342e3435373834392b30343a3030206c6f63616c686f7374207468726f75676820727379736c6f673a2074657374206d657373616765203233",
+  "text": "SYSLOG, length: 79\n\tFacility user (1), Severity notice (5)\n\tMsg: 2013-09-12T19:16:34.457849+04:00 localhost through rsyslog: test message 23"
+ },
+ {
+  "capture": "syslog",
+  "sourcePort": 52693,
+  "destinationPort": 514,
+  "hex": "3c393e323031332d30392d31325431393a31363a34332e3531333734362b30343a3030206c6f63616c686f7374207468726f75676820727379736c6f673a2074657374206d657373616765203234",
+  "text": "SYSLOG, length: 78\n\tFacility user (1), Severity alert (1)\n\tMsg: 2013-09-12T19:16:43.513746+04:00 localhost through rsyslog: test message 24"
+ }
+]

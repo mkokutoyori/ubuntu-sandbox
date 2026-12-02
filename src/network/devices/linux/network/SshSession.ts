@@ -36,6 +36,7 @@ export interface SshSessionInit {
   transport?: SessionTransport;
   /** Auto-set to `new Date()`; expose as override for tests. */
   loginAt?: Date;
+  auditId?: number;
 }
 
 export class SshSession {
@@ -57,8 +58,7 @@ export class SshSession {
   currentCommand: string = '-bash';
   /** Login class (POSIX) — informational. */
   loginClass: string = 'user';
-  /** systemd session/user slice ID (loginctl). */
-  systemdSessionId: string;
+  auditId: number;
 
   // ─── flags ─────────────────────────────────────────────────────────
   /** True after `loginctl terminate-session` or remote logout. */
@@ -80,8 +80,7 @@ export class SshSession {
     this.transport = init.transport ?? 'ssh';
     this.loginAt = init.loginAt ?? simulationDate();
     this.lastActivityAt = this.loginAt;
-    // Real Linux uses c1, c2… but ssh sessions number from 1.
-    this.systemdSessionId = String(init.sshdPid);
+    this.auditId = init.auditId ?? 0;
   }
 
   isActive(): boolean { return !this.closed; }

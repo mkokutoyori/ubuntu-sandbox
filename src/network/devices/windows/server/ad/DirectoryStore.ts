@@ -21,6 +21,7 @@ import { DirectoryTree, type DirectoryEntry, type EntryReplMeta, type Modificati
 import { parseDN, formatDN, leafValue, type DistinguishedName } from './ldap/LdapDN';
 import type { LdapBindCheck } from './ldap/LdapServer';
 import type { AdUser, AdGroup, AdComputer, AdOrgUnit, Gpo, GpoSettings, GpoAccountPolicy, GpoRegistryValue, GpoLinkInfo, AdFineGrainedPasswordPolicy, AdAccessRule, AdGenericObject, AdServiceAccount } from './AdTypes';
+import { DEFAULT_CONTAINERS, DEFAULT_GROUPS } from './adDefaultObjects';
 import { DEFAULT_LOCKOUT_POLICY, canonicalGpRegistryType, decodeGpLink, encodeGpLink, gpRegistryValueProblem, normalisedPolicyKey } from './AdTypes';
 import { containerChain, resolveGroupPolicy, type GpoContainerReader, type GroupPolicyResult } from './GpoResolution';
 import { generateId } from '@/network/core/types';
@@ -211,7 +212,7 @@ export class DirectoryStore {
       objectClass: ['top', 'domain', 'domainDNS'],
       ...(opts.skipSeed ? {} : { [DirectoryStore.BEHAVIOR_VERSION]: [String(DEFAULT_AD_FUNCTIONAL_LEVEL.rank)] }),
     }, {
-      invocationId: this.invocationId, nextUsn: () => ++this.localUsn, nextGuid: () => this.nextObjectGuid(),
+      invocationId: this.invocationId, nextUsn: () => this.takeLocalUsn(), nextGuid: () => this.nextObjectGuid(),
     }, this.schemaValidator, this.now);
     this.domainSidPrefix = `S-1-5-21-${hash32(this.dnsName, 1)}-${hash32(this.dnsName, 2)}-${hash32(this.dnsName, 3)}`;
     this.usersOuDn = [...parseDN('CN=Users'), ...rootDn];
@@ -297,6 +298,19 @@ export class DirectoryStore {
     }
     return res;
   }
+  private readonly localWriteListeners = new Set<() => void>();
+
+  private takeLocalUsn(): number {
+    const usn = ++this.localUsn;
+    for (const listener of this.localWriteListeners) listener();
+    return usn;
+  }
+
+  onLocalWrite(listener: () => void): () => void {
+    this.localWriteListeners.add(listener);
+    return () => { this.localWriteListeners.delete(listener); };
+  }
+
   listSites(): SiteInfo[] { return this.sites.listSites(); }
   getSite(name: string): SiteInfo | null { return this.sites.getSite(name); }
   newSubnet(cidr: string, siteName: string, description = ''): SiteOpResult { return this.sites.newSubnet(cidr, siteName, description); }
@@ -351,6 +365,27 @@ export class DirectoryStore {
   /** The IP address recorded for `dcName` at its last `assignServerToSite` call (§ above — a pragmatic stand-in for DNS, which isn't replicated between DCs here), or `null`. */
   ipForDc(dcName: string): string | null {
     return firstOf(this.findComputerEntry(dcName)?.attributes.get('ipaddress')) || null;
+  }
+
+  setComputerAddress(name: string, ipAddress: string): boolean {
+    const entry = this.findComputerEntry(name);
+    if (!entry || firstOf(entry.attributes.get('ipaddress')) === ipAddress) return false;
+    this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'ipAddress', values: [ipAddress] }]);
+    return true;
+  }
+
+  clearComputerAddress(name: string): boolean {
+    const entry = this.findComputerEntry(name);
+    if (!entry || firstOf(entry.attributes.get('ipaddress')) === '') return false;
+    this.tree.modifyEntry(entry.dn, [{ op: 'delete', type: 'ipAddress', values: [] }]);
+    return true;
+  }
+
+  listComputerAddresses(): Array<{ name: string; ipAddress: string }> {
+    return this.listComputers().flatMap((computer) => {
+      const ipAddress = this.ipForDc(computer.name);
+      return ipAddress === null ? [] : [{ name: computer.name, ipAddress }];
+    });
   }
 
   /** The DC name whose recorded address is `ip`, or `null`. */
@@ -477,19 +512,27 @@ export class DirectoryStore {
     // only needs to flip the feature flag, not lazily create it.
     this.tree.addEntry(this.deletedObjectsDn, { objectClass: ['top', 'container'], cn: ['Deleted Objects'] });
 
-    this.createGroupEntry('Domain Admins', 'Global', this.usersOuDn);
-    this.createGroupEntry('Domain Users', 'Global', this.usersOuDn);
-    this.createGroupEntry('Domain Computers', 'Global', this.usersOuDn);
-    // Built-in group backing WEF/WEC (PRD-Wecutil.md §2.1 P2) — a
-    // collector's machine account must be a member so it can read the
-    // event logs of the sources it forwards from. Distinct from the
-    // same-named *local* group already seeded by WindowsUserManager
-    // (S-1-5-32-573) — `Add-ADGroupMember`/`Get-ADGroupMember` only ever
-    // consult this directory-backed one.
-    this.createGroupEntry('Event Log Readers', 'Global', this.usersOuDn);
+    for (const spec of DEFAULT_CONTAINERS) {
+      this.tree.addEntry(this.cnDn(spec.cn, this.tree.getRootDn()), {
+        objectClass: ['top', spec.objectClass], cn: [spec.cn], ...(spec.description ? { description: [spec.description] } : {}),
+      });
+    }
+    for (const spec of DEFAULT_GROUPS) {
+      const containerDn = spec.container === 'Builtin' ? this.cnDn('Builtin', this.tree.getRootDn()) : this.usersOuDn;
+      const sid = spec.sid.startsWith('S-') ? spec.sid : `${this.domainSidPrefix}-${spec.sid}`;
+      this.createGroupEntry(spec.cn, 'Global', containerDn, 'Security', {
+        attributes: { groupType: String(spec.groupType), objectSid: sid, description: spec.description },
+      });
+    }
 
-    this.createUserEntry('Administrator', { password: adminPassword, fullName: 'Administrator', containerDn: this.usersOuDn });
-    this.addGroupMember('Domain Admins', 'Administrator');
+    this.createUserEntry('Administrator', { password: adminPassword, fullName: 'Administrator', containerDn: this.usersOuDn, attributes: { description: 'Built-in account for administering the computer/domain' } });
+    this.createUserEntry('Guest', {
+      password: '', fullName: 'Guest', containerDn: this.usersOuDn, enabled: false,
+      attributes: { description: 'Built-in account for guest access to the computer/domain' },
+    });
+    for (const spec of DEFAULT_GROUPS) {
+      for (const member of spec.members) this.addGroupMember(spec.cn, member);
+    }
     this.addGroupMember('Domain Users', 'Administrator');
   }
 
@@ -1283,6 +1326,17 @@ export class DirectoryStore {
       }));
   }
 
+  lockoutState(sam: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+    const entry = this.findUserEntry(sam);
+    if (!entry) return { lockedOut: false, badLogonCount: 0, lockoutTime: null };
+    const lockedAt = this.lockedAtMs(entry);
+    return {
+      lockedOut: this.lockoutActive(entry),
+      badLogonCount: Number(firstOf(entry.attributes.get('badpwdcount'))) || 0,
+      lockoutTime: lockedAt === 0 ? null : new Date(lockedAt),
+    };
+  }
+
   private listUserEntries(): DirectoryEntry[] {
     return this.tree.allDescendants(this.tree.getRootDn()).filter(e => hasObjectClass(e, 'user') && !hasObjectClass(e, 'computer') && !isSoftDeleted(e));
   }
@@ -1613,7 +1667,7 @@ export class DirectoryStore {
       name: [cn],
       sAMAccountName: [sam],
       groupType: [String(groupTypeValue(scope, category))],
-      objectSid: [this.nextObjectSid()],
+      objectSid: [opts.attributes?.objectSid || this.nextObjectSid()],
     };
     for (const [ldap, value] of Object.entries(opts.attributes ?? {})) {
       if (value !== '') attributes[ldap] = [value];
@@ -1666,6 +1720,7 @@ export class DirectoryStore {
       sam: firstOf(entry.attributes.get('samaccountname')),
       dn: formatDN(entry.dn),
       name: firstOf(entry.attributes.get('name')) || firstOf(entry.attributes.get('cn')),
+      sid: firstOf(entry.attributes.get('objectsid')),
       scope,
       category,
       properties,
@@ -2013,10 +2068,13 @@ export class DirectoryStore {
    */
   ensureKrbtgtPrincipal(secret: string): DirOpResult {
     if (this.findUserEntry('krbtgt')) return { ok: true, message: '' };
-    return this.createUserEntry('krbtgt', {
+    const created = this.createUserEntry('krbtgt', {
       password: secret, fullName: 'Key Distribution Center Service Account',
       containerDn: this.usersOuDn, enabled: false,
+      attributes: { description: 'Key Distribution Center Service Account' },
     });
+    if (created.ok) this.addGroupMember('Denied RODC Password Replication Group', 'krbtgt');
+    return created;
   }
 
   private resolveSidToSam(identity: string): string {

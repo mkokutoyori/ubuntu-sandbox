@@ -4,7 +4,8 @@
  * Synchronous read from IRmanOracleContext (datafile list) and catalog.
  */
 
-import { formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { rmanNowMs } from '../core/pureUtils';
+import { obsoleteTableLines } from '../core/obsoleteTable';
 
 import { ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
@@ -37,26 +38,17 @@ export class ReportCommand implements IRmanCommand<string[]> {
       if (snap.ok === false) return snap;
       const obsolete = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
       const lines = [
-        '',
         'RMAN retention policy will be applied to the command',
         `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`,
         'Report of obsolete backups and copies',
-        'Type                 Key    Completion Time    Filename/Handle',
-        '-------------------- ------ ------------------ --------------------',
+        ...obsoleteTableLines(obsolete, ctx),
       ];
-      for (const s of obsolete) {
-        const ts = formatOracleDate(rmanWall(ctx, s.completionTime));
-        for (const p of s.pieces) {
-          lines.push(`Backup Set           ${padToWidth(String(s.bsKey), 6)} ${ts}  ${p.path}`);
-        }
-      }
       if (obsolete.length === 0) lines.push('no obsolete backups found');
       lines.push('');
       return ok(lines);
     }
     if (this.mode === 'UNRECOVERABLE') {
       const lines = [
-        '',
         'Report of files that need backup due to unrecoverable operations',
         'File Type of Backup Required Name',
         '---- ----------------------- -----------------------------------',
@@ -65,15 +57,11 @@ export class ReportCommand implements IRmanCommand<string[]> {
       for (const df of touches) {
         lines.push(`${padToWidth(String(df.fileNo), 4)} full or incremental     ${df.path}`);
       }
-      if (touches.length === 0) {
-        lines.push('no files require backup due to unrecoverable operations');
-      }
       lines.push('');
       return ok(lines);
     }
     if (this.mode === 'SCHEMA') {
       const lines: string[] = [
-        '',
         `Report of database schema for database with db_unique_name ${ctx.dbName}`,
         '',
         'List of Permanent Datafiles',
@@ -116,7 +104,6 @@ export class ReportCommand implements IRmanCommand<string[]> {
     const seuil = activePolicy.value ?? 1;
     const bord = rmanNowMs(ctx) - seuil * 86_400_000;
     const lines = [
-      '',
       'RMAN retention policy will be applied to the command',
       `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`,
       fenetre

@@ -16,6 +16,7 @@ export type RmanOperation =
   | 'BACKUP_DATABASE'
   | 'BACKUP_ARCHIVELOG'
   | 'BACKUP_TABLESPACE'
+  | 'AUTOBACKUP_CONTROLFILE'
   | 'RESTORE_DATABASE'
   | 'RECOVER_DATABASE'
   | 'DUPLICATE_DATABASE'
@@ -60,7 +61,7 @@ export type RmanEvent =
   // Job lifecycle
   | { type: 'JOB_STARTED';    jobId: string; operation: RmanOperation; startedAt: number }
   | { type: 'JOB_COMPLETED';  jobId: string; operation: RmanOperation; elapsedMs: number }
-  | { type: 'JOB_FAILED';     jobId: string; operation: RmanOperation; error: RmanError; elapsedMs: number }
+  | { type: 'JOB_FAILED';     jobId: string; operation: RmanOperation; error: RmanError; elapsedMs: number; scriptName?: string }
   | { type: 'JOB_CANCELLED';  jobId: string; operation: RmanOperation }
   // Progress
   | { type: 'PROGRESS_UPDATED'; jobId: string; stepName: string; pct: number; message: string }
@@ -70,7 +71,7 @@ export type RmanEvent =
   | { type: 'CHANNEL_ERROR';     channelId: string; error: RmanError }
   // Backup
   | { type: 'BACKUP_PIECE_STARTED'; jobId: string; channelId: string; what: string }
-  | { type: 'BACKUP_PIECE_CREATED'; jobId: string; channelId: string; piece: BackupPieceInfo }
+  | { type: 'BACKUP_PIECE_CREATED'; jobId: string; channelId: string; piece: BackupPieceInfo; copy?: { recid: number; stamp: number } }
   | { type: 'BACKUP_SET_COMPLETE';  jobId: string; bsKey: number; tag: RmanTag; sizeBytes: number; elapsedMs: number }
   | { type: 'BACKUP_VALIDATED';     jobId: string; what: string }
   | { type: 'BLOCK_RESTORED';       jobId: string; fileNo: number; blocks: number; from: string }

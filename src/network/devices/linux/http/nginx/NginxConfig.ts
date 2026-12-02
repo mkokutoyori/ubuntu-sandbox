@@ -23,6 +23,14 @@ import {
   type NginxConditionalSettings,
 } from './NginxConditional';
 import {
+  NGINX_LIMIT_REQ_DIRECTIVES, DEFAULT_LIMIT_REQ_SETTINGS, checkLimitReqDirective, resolveLimitReqSettings,
+  extractLimitZones, undefinedLimitZone, type NginxLimitReqSettings, type LimitReqZone,
+} from './NginxLimitReq';
+import {
+  NGINX_AUTH_BASIC_DIRECTIVES, DEFAULT_AUTH_BASIC_SETTINGS, checkAuthBasicDirective, resolveAuthBasicSettings,
+  type NginxAuthBasicSettings,
+} from './NginxAuthBasic';
+import {
   NGINX_COOKIE_DIRECTIVES, DEFAULT_COOKIE_SETTINGS, checkCookieDirective, resolveCookieSettings,
   type NginxCookieSettings,
 } from './NginxCookie';
@@ -78,9 +86,9 @@ const UPSTREAM_METHODES_ABSENTES = new Set(['least_conn', 'hash', 'random', 'lea
 
 
 const APPLIED_DIRECTIVES = new Set([
-  ...NGINX_SSL_DIRECTIVES, ...NGINX_GZIP_DIRECTIVES, ...NGINX_REDIRECT_DIRECTIVES, ...NGINX_MIME_DIRECTIVES, ...NGINX_CONDITIONAL_DIRECTIVES, ...NGINX_COOKIE_DIRECTIVES,
+  ...NGINX_SSL_DIRECTIVES, ...NGINX_GZIP_DIRECTIVES, ...NGINX_REDIRECT_DIRECTIVES, ...NGINX_MIME_DIRECTIVES, ...NGINX_CONDITIONAL_DIRECTIVES, ...NGINX_COOKIE_DIRECTIVES, ...NGINX_AUTH_BASIC_DIRECTIVES, ...NGINX_LIMIT_REQ_DIRECTIVES,
   'listen', 'server_name', 'root', 'index', 'try_files', 'return', ...NGINX_REWRITE_DIRECTIVES,
-  'error_page', 'autoindex', 'access_log', 'error_log', 'include',
+  'error_page', 'autoindex', 'access_log', 'log_format', 'error_log', 'include',
   'add_header',
   // §P5 — these two DECIDE which certificate a `listen … ssl` port
   // presents, so they belong here and not in `ACCEPTED_INERT`.
@@ -105,7 +113,7 @@ const ACCEPTED_INERT = new Set([
   'keepalive_requests', 'types_hash_max_size', 'server_tokens', 'server_names_hash_bucket_size',
   'client_max_body_size', 'client_body_timeout', 'client_header_timeout', 'send_timeout',
   'gzip_buffers',
-  'log_format', 'charset', 'etag', 'expires', 'error_page_recursive',
+  'charset', 'etag', 'expires', 'error_page_recursive',
   'reset_timedout_connection', 'open_file_cache', 'aio', 'directio',
   // §P6 — réglages du mandataire sans effet observable ici : le temps
   // n'existe pas (la livraison des trames est synchrone), donc aucun
@@ -124,8 +132,7 @@ const KNOWN_UNSUPPORTED = new Set([
   // `proxy_pass`, `proxy_set_header` et le bloc `upstream` ont quitté
   // cette liste : docs/PRD-Nginx.md §P6 les IMPLÉMENTE.
   'fastcgi_pass', 'fastcgi_param', 'fastcgi_index', 'include_fastcgi',
-  'limit_req', 'limit_req_zone', 'limit_conn', 'limit_conn_zone',
-  'auth_basic', 'auth_basic_user_file',
+  'limit_conn', 'limit_conn_zone',
   'stub_status', 'sub_filter',
   'geo', 'map', 'split_clients', 'perl', 'lua_package_path',
 ]);
@@ -360,6 +367,16 @@ function parseBlock(
       if (problem) return { ok: false, error: emerg(problem, file, line) };
     }
 
+    if (NGINX_LIMIT_REQ_DIRECTIVES.has(name)) {
+      const problem = checkLimitReqDirective(name, args, out, parent);
+      if (problem) return { ok: false, error: emerg(problem, file, line) };
+    }
+
+    if (NGINX_AUTH_BASIC_DIRECTIVES.has(name)) {
+      const problem = checkAuthBasicDirective(name, args, out, parent);
+      if (problem) return { ok: false, error: emerg(problem, file, line) };
+    }
+
     if (NGINX_COOKIE_DIRECTIVES.has(name)) {
       const problem = checkCookieDirective(name, args, out, parent);
       if (problem) return { ok: false, error: emerg(problem, file, line) };
@@ -463,6 +480,8 @@ export function validateNginxConfig(
   }
   const syntax = validateProxyPass(tree);
   if (syntax) return syntax;
+  const unboundZone = undefinedLimitZone(tree, extractLimitZones(tree));
+  if (unboundZone !== null) return { message: `nginx: [emerg] zero size shared memory zone "${unboundZone}"` };
   const scriptOnly = serverLevelIfProblem(tree, path);
   if (scriptOnly) return scriptOnly;
   for (const server of extractServers(tree)) {
@@ -487,7 +506,7 @@ export function validateNginxConfig(
  * et que cette version ne sait pas produire, et le reste — qui n'existe
  * pas et reçoit le message de nginx pour un paramètre invalide.
  */
-const LISTEN_APPLIQUES = new Set(['default_server', 'ssl']);
+const LISTEN_APPLIQUES = new Set(['default_server', 'ssl', 'http2']);
 
 /**
  * Connus de nginx, réglages de socket sans effet observable ici : rien
@@ -510,7 +529,7 @@ const LISTEN_INERTES_AVEC_VALEUR = new Set([
  * HTTP/1.1 sans le détromper. `proxy_protocol` est du même ordre — il
  * change le format sur le fil et la provenance de l'adresse du client.
  */
-const LISTEN_NON_IMPLEMENTES = new Set(['http2', 'http3', 'quic', 'spdy', 'proxy_protocol']);
+const LISTEN_NON_IMPLEMENTES = new Set(['http3', 'quic', 'spdy', 'proxy_protocol']);
 
 function validateListenParams(node: NginxDirective): NginxConfigError | null {
   for (const arg of node.args.slice(1)) {
@@ -633,6 +652,8 @@ export interface NginxLocation {
   readonly gzip: NginxGzipSettings;
   readonly conditional: NginxConditionalSettings;
   readonly cookies: NginxCookieSettings;
+  readonly auth: NginxAuthBasicSettings;
+  readonly limit: NginxLimitReqSettings;
   readonly redirect: NginxRedirectSettings;
   readonly contentTypes: NginxContentTypes;
   readonly tryFiles?: NginxTryFiles;
@@ -640,12 +661,13 @@ export interface NginxLocation {
 }
 
 export interface NginxServerBlock {
-  readonly listen: readonly { port: number; defaultServer: boolean; ssl: boolean }[];
+  readonly listen: readonly { port: number; defaultServer: boolean; ssl: boolean; http2: boolean }[];
   readonly serverNames: readonly string[];
   readonly root: string;
   readonly index: readonly string[];
   readonly locations: readonly NginxLocation[];
   readonly accessLog: string | null;
+  readonly accessLogFormat: string | null;
   readonly errorLog: string | null;
   readonly addHeaders: readonly (readonly [string, string])[];
   readonly ssl: NginxSslSettings;
@@ -656,6 +678,8 @@ export interface NginxServerBlock {
   readonly gzip: NginxGzipSettings;
   readonly conditional: NginxConditionalSettings;
   readonly cookies: NginxCookieSettings;
+  readonly auth: NginxAuthBasicSettings;
+  readonly limit: NginxLimitReqSettings;
   readonly redirect: NginxRedirectSettings;
   readonly contentTypes: NginxContentTypes;
   readonly tryFiles?: NginxTryFiles;
@@ -664,7 +688,7 @@ export interface NginxServerBlock {
   readonly declaredVariables: ReadonlySet<string>;
 }
 
-function parseListen(args: readonly string[]): { port: number; defaultServer: boolean; ssl: boolean } | null {
+function parseListen(args: readonly string[]): { port: number; defaultServer: boolean; ssl: boolean; http2: boolean } | null {
   if (args.length === 0) return null;
   const first = args[0];
   const ipv6 = /^\[.*\]:(\d+)$/.exec(first);
@@ -676,6 +700,7 @@ function parseListen(args: readonly string[]): { port: number; defaultServer: bo
     port,
     defaultServer: args.includes('default_server'),
     ssl: args.includes('ssl'),
+    http2: args.includes('http2'),
   };
 }
 
@@ -764,6 +789,8 @@ interface InheritedSettings {
   readonly gzip: NginxGzipSettings;
   readonly conditional: NginxConditionalSettings;
   readonly cookies: NginxCookieSettings;
+  readonly auth: NginxAuthBasicSettings;
+  readonly limit: NginxLimitReqSettings;
   readonly redirect: NginxRedirectSettings;
   readonly contentTypes: NginxContentTypes;
   readonly tryFiles: NginxTryFiles | undefined;
@@ -774,6 +801,8 @@ const DEFAULT_INHERITED: InheritedSettings = Object.freeze({
   gzip: DEFAULT_GZIP_SETTINGS,
   conditional: DEFAULT_CONDITIONAL_SETTINGS,
   cookies: DEFAULT_COOKIE_SETTINGS,
+  auth: DEFAULT_AUTH_BASIC_SETTINGS,
+  limit: DEFAULT_LIMIT_REQ_SETTINGS,
   redirect: DEFAULT_REDIRECT_SETTINGS,
   contentTypes: DEFAULT_CONTENT_TYPES,
   tryFiles: undefined,
@@ -784,14 +813,16 @@ function resolveInherited(parent: InheritedSettings, block: readonly NginxDirect
   const gzip = resolveGzipSettings(parent.gzip, block.filter((d) => NGINX_GZIP_DIRECTIVES.has(d.name)));
   const conditional = resolveConditionalSettings(parent.conditional, block.filter((d) => NGINX_CONDITIONAL_DIRECTIVES.has(d.name)));
   const cookies = resolveCookieSettings(parent.cookies, block.filter((d) => NGINX_COOKIE_DIRECTIVES.has(d.name)));
+  const auth = resolveAuthBasicSettings(parent.auth, block.filter((d) => NGINX_AUTH_BASIC_DIRECTIVES.has(d.name)));
+  const limit = resolveLimitReqSettings(parent.limit, block.filter((d) => NGINX_LIMIT_REQ_DIRECTIVES.has(d.name)));
   const redirect = resolveRedirectSettings(parent.redirect, block.filter((d) => NGINX_REDIRECT_DIRECTIVES.has(d.name)));
   const contentTypes = resolveContentTypes(parent.contentTypes, block.filter((d) => NGINX_MIME_DIRECTIVES.has(d.name)));
   const tryFiles = resolveTryFiles(parent.tryFiles, block);
   const errorPages = resolveErrorPages(parent.errorPages, block);
-  return gzip === parent.gzip && conditional === parent.conditional && cookies === parent.cookies && redirect === parent.redirect && contentTypes === parent.contentTypes
+  return gzip === parent.gzip && conditional === parent.conditional && cookies === parent.cookies && auth === parent.auth && limit === parent.limit && redirect === parent.redirect && contentTypes === parent.contentTypes
     && tryFiles === parent.tryFiles && errorPages === parent.errorPages
     ? parent
-    : { gzip, conditional, cookies, redirect, contentTypes, tryFiles, errorPages };
+    : { gzip, conditional, cookies, auth, limit, redirect, contentTypes, tryFiles, errorPages };
 }
 
 function collectLocation(
@@ -806,6 +837,8 @@ function collectLocation(
     gzip: NginxGzipSettings;
     conditional: NginxConditionalSettings;
     cookies: NginxCookieSettings;
+    auth: NginxAuthBasicSettings;
+    limit: NginxLimitReqSettings;
     redirect: NginxRedirectSettings;
     contentTypes: NginxContentTypes;
     tryFiles: NginxTryFiles | undefined;
@@ -831,12 +864,19 @@ function collectLocation(
   return loc as NginxLocation;
 }
 
-function collectServer(node: NginxDirective, httpDefaults: { accessLog: string | null; errorLog: string | null; sslDirectives: readonly NginxSslDirective[]; inherited: InheritedSettings; declaredVariables: ReadonlySet<string> }): NginxServerBlock {
-  const listen: { port: number; defaultServer: boolean; ssl: boolean }[] = [];
+function accessLogFormatOf(args: readonly string[], logFormats: ReadonlyMap<string, string>): string | null {
+  const name = args[1];
+  if (name === undefined || /^(buffer|gzip|flush|if)=?/.test(name)) return null;
+  return logFormats.get(name) ?? null;
+}
+
+function collectServer(node: NginxDirective, httpDefaults: { accessLog: string | null; accessLogFormat: string | null; logFormats: ReadonlyMap<string, string>; errorLog: string | null; sslDirectives: readonly NginxSslDirective[]; inherited: InheritedSettings; declaredVariables: ReadonlySet<string> }): NginxServerBlock {
+  const listen: { port: number; defaultServer: boolean; ssl: boolean; http2: boolean }[] = [];
   let serverNames: string[] = [];
   let root = '/var/www/html';
   let index: string[] = ['index.html'];
   let accessLog = httpDefaults.accessLog;
+  let accessLogFormat = httpDefaults.accessLogFormat;
   let errorLog = httpDefaults.errorLog;
   const locations: NginxLocation[] = [];
   const addHeaders: (readonly [string, string])[] = [];
@@ -851,7 +891,10 @@ function collectServer(node: NginxDirective, httpDefaults: { accessLog: string |
     } else if (d.name === 'server_name') serverNames = [...d.args];
     else if (d.name === 'root') root = d.args[0] ?? root;
     else if (d.name === 'index') index = [...d.args];
-    else if (d.name === 'access_log') accessLog = d.args[0] === 'off' ? null : (d.args[0] ?? accessLog);
+    else if (d.name === 'access_log') {
+      accessLog = d.args[0] === 'off' ? null : (d.args[0] ?? accessLog);
+      accessLogFormat = accessLogFormatOf(d.args, httpDefaults.logFormats);
+    }
     else if (d.name === 'error_log') errorLog = d.args[0] ?? errorLog;
     else if (d.name === 'add_header' && d.args.length >= 2) addHeaders.push([d.args[0], d.args[1]]);
     else if (d.name === 'proxy_set_header' && d.args.length >= 2) {
@@ -864,7 +907,7 @@ function collectServer(node: NginxDirective, httpDefaults: { accessLog: string |
   }
 
   return {
-    listen, serverNames, root, index, locations, accessLog, errorLog, addHeaders,
+    listen, serverNames, root, index, locations, accessLog, accessLogFormat, errorLog, addHeaders,
     ssl: resolveSslSettings(httpDefaults.sslDirectives, serverSslDirectives),
     sslFile: node.file, sslLine: node.line, proxySetHeaders, ...inherited,
     rewrites: buildRewriteOps(node.block ?? [], parseProxyPass),
@@ -875,7 +918,8 @@ function collectServer(node: NginxDirective, httpDefaults: { accessLog: string |
 export function extractServers(tree: readonly NginxDirective[]): NginxServerBlock[] {
   const out: NginxServerBlock[] = [];
   const defaults = {
-    accessLog: null as string | null, errorLog: null as string | null,
+    accessLog: null as string | null, accessLogFormat: null as string | null, logFormats: new Map<string, string>(),
+    errorLog: null as string | null,
     sslDirectives: [] as NginxSslDirective[],
     inherited: DEFAULT_INHERITED,
     declaredVariables: declaredUserVariables(tree),
@@ -888,7 +932,14 @@ export function extractServers(tree: readonly NginxDirective[]): NginxServerBloc
       if (node.name === 'http') {
         defaults.inherited = resolveInherited(DEFAULT_INHERITED, node.block ?? []);
         for (const d of node.block ?? []) {
-          if (d.name === 'access_log') defaults.accessLog = d.args[0] === 'off' ? null : d.args[0];
+          if (d.name === 'log_format' && d.args[0] !== undefined) {
+            const text = d.args.slice(1).filter((word) => !word.startsWith('escape=')).join('');
+            (defaults.logFormats as Map<string, string>).set(d.args[0], text);
+          }
+          if (d.name === 'access_log') {
+            defaults.accessLog = d.args[0] === 'off' ? null : d.args[0];
+            defaults.accessLogFormat = accessLogFormatOf(d.args, defaults.logFormats);
+          }
           if (d.name === 'error_log') defaults.errorLog = d.args[0];
           if (NGINX_SSL_DIRECTIVES.has(d.name)) defaults.sslDirectives.push(d);
         }
@@ -902,3 +953,6 @@ export function extractServers(tree: readonly NginxDirective[]): NginxServerBloc
   walk(tree, false);
   return out;
 }
+
+export { extractLimitZones };
+export type { LimitReqZone };

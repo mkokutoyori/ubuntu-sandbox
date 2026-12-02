@@ -271,6 +271,11 @@ function checkIdentity(
   const identity = identities.lookup(source);
   if (!identity) return deny(context, 'auth-check', 'auth-required', rule?.id);
 
+  if (rule?.disclaimer === true && required.users.length === 0 && required.groups.length === 0) {
+    identities.touch(source, 'in', packet.totalLength);
+    return proceed(context, 'auth-check', 'disclaimer-accepted');
+  }
+
   if (required.users.length > 0 && required.users.includes(identity.user)) {
     context.authenticatedUser = identity.user;
     identities.touch(source, 'in', packet.totalLength);
@@ -291,7 +296,7 @@ function requiredIdentities(
 ): { groups: readonly string[]; users: readonly string[] } | undefined {
   const groups = rule?.authGroups ?? [];
   const users = rule?.authUsers ?? [];
-  if (groups.length === 0 && users.length === 0) return undefined;
+  if (groups.length === 0 && users.length === 0 && rule?.disclaimer !== true) return undefined;
   return { groups, users };
 }
 
@@ -360,7 +365,7 @@ const UTM_REASON: Readonly<Record<UtmVerdictKind, VerdictReason>> = Object.freez
   'ips-blocked': 'utm-ips',
 });
 
-function firstBlocking(
+export function firstBlocking(
   flow: InspectedFlow, rule: SecurityRule, profiles: UtmProfileStore,
   sni: string | undefined, transport: 'tcp' | 'udp' | undefined, fromClient: boolean,
 ): UtmVerdict | undefined {
@@ -968,6 +973,7 @@ function routeLookupStage(services: FirewallServices): PipelineStage {
       const resolved = vdom(services, context).routes.resolveNextHop(
         packet.destinationIP.toString(), services.interfaces.vrfOf(context.ingressPort));
       if (!resolved) return deny(context, 'route-lookup', 'no-route');
+      if (resolved.route.blackhole) return deny(context, 'route-lookup', 'blackhole-route');
 
       context.egressPort = resolved.iface;
       return proceed(context, 'route-lookup', resolved.iface);

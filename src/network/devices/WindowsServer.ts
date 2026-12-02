@@ -32,6 +32,7 @@ import { DNS_ANALYTICAL_LOG, DNS_SERVER_EVENT_SOURCE } from './windows/server/dn
 import { WindowsDhcpServerRole } from './windows/server/dhcp/WindowsDhcpServerRole';
 import { WindowsNpsRole } from './windows/server/nps/WindowsNpsRole';
 import { WindowsIisRole } from './windows/server/iis/WindowsIisRole';
+import { WindowsSnmpService, windowsSnmpHost } from './windows/server/snmp/WindowsSnmpService';
 import { WindowsAdcsRole } from './windows/server/adcs/CaRole';
 import { DfsNamespaceRegistry } from './windows/server/dfs/DfsNamespace';
 import { WindowsDfsrRole } from './windows/server/dfs/DfsReplicationGroup';
@@ -40,14 +41,16 @@ import { WindowsWsusRole } from './windows/server/wsus/WsusRole';
 import { WindowsPrintServerRole } from './windows/server/print/PrintServerRole';
 import { randomSecret } from '@/network/kerberos/crypto';
 import { dialLdap } from './windows/server/ad/ldap/LdapClient';
-import { locateDomainController } from './windows/domain/DcLocator';
 import { pullReplication, notifySyncNow } from './windows/server/ad/replication/ReplicationSession';
+import { ChangeNotificationReplicator, type ReplicationPeer } from './windows/server/ad/replication/ChangeNotificationReplicator';
+import { replicationPartners } from './windows/server/ad/replication/ReplicationTopology';
 import { createForest, joinForestAsChildDomain, getForestForDomain, getSchemaValidatorForDomain, type Forest } from './windows/server/ad/forest/Forest';
 import { getExchangeOrganization, getOrCreateExchangeOrganization, type ExchangeServerRecord } from './windows/server/exchange/ExchangeOrganization';
 import { MailboxStore, type MailboxOpResult, type DeliverResult, type StoredMailItem } from './windows/server/exchange/MailboxStore';
 import { DistributionGroupStore, deliverExpanded, type DistributionGroupOpResult, type DistributionGroupType } from './windows/server/exchange/DistributionGroupStore';
 import { buildGlobalAddressList, resolveGalRecipient, type GalEntry } from './windows/server/exchange/GlobalAddressList';
 import { parseBinding, ipAllowedByRanges, selectSendConnector, type ReceiveConnectorDef, type SendConnectorDef } from './windows/server/exchange/TransportConnector';
+import { MessageTrackingLog, type TrackingFileSink, type TrackingEntry, type TrackingFilter, type TrackingSource } from './windows/server/exchange/MessageTrackingLog';
 import { TransportRuleStore, evaluateTransportRules, type TransportRule, type EvaluatedMessage, type TransportRuleOutcome } from './windows/server/exchange/TransportRuleEngine';
 import { createDnsLookupAdapter } from './windows/server/exchange/DnsLookupAdapter';
 import { parseAutodiscoverRequestXml, renderAutodiscoverSuccessXml, renderAutodiscoverErrorXml, type AutodiscoverResponse } from './windows/server/exchange/Autodiscover';
@@ -55,6 +58,7 @@ import { DatabaseAvailabilityGroup, type MailboxDatabaseCopy } from './windows/s
 import { SmtpServer, type SmtpAcceptedMessage } from '@/network/smtp/SmtpServer';
 import { DeliveryQueue } from '@/network/smtp/queue';
 import { domainOf } from '@/network/smtp/relay';
+import { buildDsnForFailedDelivery } from '@/network/smtp/dsn';
 import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
 import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
 import { IPAddress } from '@/network/core/types';
@@ -101,15 +105,30 @@ const DEFAULT_SITE_NAME = 'Default-First-Site-Name';
 /** MS-OXDSCLI Autodiscover well-known virtual directory port (docs/PRD-Exchange.md §2.1 P8) — HTTP form, see §0.2 scoping note. */
 const AUTODISCOVER_PORT = 80;
 
+interface TrackedMessage {
+  newMessageId(): string;
+  received(to: readonly string[]): void;
+  delivered(to: string): void;
+  sent(to: string): void;
+  deferred(to: string, detail: string, source: TrackingSource): void;
+  expanded(group: string, members: readonly string[]): void;
+  failed(to: string, source: TrackingSource, dsnMessageId: string): void;
+  dsn(to: string, dsnMessageId: string, bytes: number): void;
+  dsnDelivered(to: string, dsnMessageId: string, bytes: number): void;
+}
+
 export class WindowsServer extends WindowsPC {
   private readonly roleManager: RoleManager = new RoleManager(this.getServiceManager());
   private directoryStore: DirectoryStore | null = null;
+  private changeNotifier: ChangeNotificationReplicator | null = null;
+  private changeNotificationOff: (() => void) | null = null;
   private directoryPromotion: DirectoryPromotion | null = null;
   private promotionClockMs: number | null = null;
   private dnsServerRoleInstance: WindowsDnsServerRole | null = null;
   private dhcpServerRoleInstance: WindowsDhcpServerRole | null = null;
   private npsRoleInstance: WindowsNpsRole | null = null;
   private iisRoleInstance: WindowsIisRole | null = null;
+  private snmpServiceInstance: WindowsSnmpService | null = null;
   private adcsRoleInstance: WindowsAdcsRole | null = null;
   private dfsNamespaceRoleInstance: DfsNamespaceRegistry | null = null;
   private dfsrRoleInstance: WindowsDfsrRole | null = null;
@@ -117,6 +136,8 @@ export class WindowsServer extends WindowsPC {
   private wsusRoleInstance: WindowsWsusRole | null = null;
   private printServerRoleInstance: WindowsPrintServerRole | null = null;
   private exchangeOrgName: string | null = null;
+  private messageTracking: MessageTrackingLog | null = null;
+  private readonly trackedByRaw = new Map<string, TrackedMessage>();
   private readonly receiveConnectors = new Map<string, { def: ReceiveConnectorDef; servers: SmtpServer[] }>();
   private readonly sendConnectors = new Map<string, SendConnectorDef>();
   private deliveryQueue: DeliveryQueue | null = null;
@@ -155,6 +176,11 @@ export class WindowsServer extends WindowsPC {
       owner: { image: 'System' },
       active: () => this.roleManager.isInstalled('Web-Server') && services.isStarted('W3SVC'),
       endpoint: { open: (identity) => this.getIisRole()?.start(identity), close: () => this.iisRoleInstance?.stop() },
+    });
+    this.declareEndpoint({
+      owner: { service: 'SNMP' },
+      active: () => this.roleManager.isInstalled('SNMP-Service') && services.isStarted('SNMP'),
+      endpoint: { open: (identity) => this.getSnmpService()?.start(identity), close: () => this.snmpServiceInstance?.stop() },
     });
     this.declareEndpoint({
       owner: { image: 'System' },
@@ -349,10 +375,41 @@ export class WindowsServer extends WindowsPC {
       return null;
     }
     if (!this.iisRoleInstance) {
-      this.iisRoleInstance = new WindowsIisRole(this, this.getFileSystem(), this.getCertStore());
+      this.iisRoleInstance = new WindowsIisRole(this, this.getFileSystem(), this.getCertStore(),
+        () => this.registry.getItemPropertyValues('HKLM\\SYSTEM\\CurrentControlSet\\Services\\HTTP\\Parameters') ?? {});
+      this.iisRoleInstance.verifyCredentials = (user, password) => this.resolveLocalOrDomainCredentials(user, password, 3, false).ok;
       this.reconcileListeners();
     }
     return this.iisRoleInstance;
+  }
+
+  getSnmpService(): WindowsSnmpService | null {
+    if (!this.roleManager.isInstalled('SNMP-Service')) {
+      if (this.snmpServiceInstance) { this.snmpServiceInstance.stop(); this.snmpServiceInstance = null; }
+      return null;
+    }
+    if (!this.snmpServiceInstance) {
+      this.snmpServiceInstance = new WindowsSnmpService({
+        registry: () => this.registry,
+        host: () => windowsSnmpHost({
+          id: this.id,
+          name: this.name,
+          getHostname: () => this.getHostname(),
+          getPort: (name) => this.getPort(name),
+          getPorts: () => Array.from(this.getPorts().values()),
+          sendFrame: (portName, frame) => { this.sendFrame(portName, frame); },
+          sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+          ipCounters: () => ({ inReceives: this.getProtocolCounters().ipInReceives, outRequests: this.getProtocolCounters().ipOutRequests }),
+        }, () => Number(this.registry.getItemPropertyValues('HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion')?.CurrentBuildNumber ?? 0)),
+        bus: () => this.getBus(),
+        scheduler: () => this.getScheduler(),
+        resolveHost: () => null,
+        udpBind: (port, listener, processName, owner) => this.udpBind(port, listener, processName, owner),
+        udpClose: (port) => this.udpClose(port),
+      });
+      this.reconcileListeners();
+    }
+    return this.snmpServiceInstance;
   }
 
   /**
@@ -518,6 +575,7 @@ export class WindowsServer extends WindowsPC {
     this.directoryStore.initializeDomainFsmoRoles(this.getHostname());
     this.provisionSysvol(domainName);
     this.registerDcServices();
+    this.armChangeNotificationReplication();
     if (opts.installDns !== false) {
       this.roleManager.install('DNS');
       this.pointDnsClientAtLoopback();
@@ -600,6 +658,7 @@ export class WindowsServer extends WindowsPC {
     const org = getOrCreateExchangeOrganization(organizationName);
     org.servers.set(this.getHostname(), { hostname: this.getHostname(), roles: new Set(roles), installedAt: simulationNowMs() });
     this.exchangeOrgName = organizationName;
+    this.messageTracking = new MessageTrackingLog(this.trackingFileSink());
     this.startAutodiscoverService();
     this.startExchangeRoleServices(roles);
     if (roles.includes('Mailbox')) this.createDefaultReceiveConnectors();
@@ -965,6 +1024,9 @@ export class WindowsServer extends WindowsPC {
         lookup,
         scheduler: this.getScheduler(),
         eventBus: this.getBus(),
+        onDelivered: (entry) => this.trackedByRaw.get(entry.rawMessage)?.sent(entry.recipient),
+        onDeferred: (entry) => this.trackedByRaw.get(entry.rawMessage)?.deferred(entry.recipient, entry.lastError ?? '', /^(No MX|Could not resolve)/.test(entry.lastError ?? '') ? 'DNS' : 'SMTP'),
+        onExpired: (entry, reason) => this.failDelivery(entry.rawMessage, entry.envelopeFrom, entry.recipient, entry.lastError ?? 'Message expired in the queue', reason === 'bounced' ? 'SMTP' : 'QUEUE', '5.4.7'),
       });
     }
     return this.deliveryQueue;
@@ -1008,7 +1070,7 @@ export class WindowsServer extends WindowsPC {
             const outcome = this.evaluateForTransportRules(delivered);
             return outcome.reject ? { reject: outcome.reject.message } : undefined;
           },
-          onMessageAccepted: (delivered) => this.handleAcceptedMessage(delivered),
+          onMessageAccepted: (delivered) => this.handleAcceptedMessage(delivered, def.name),
         },
       );
       servers.push(server);
@@ -1127,18 +1189,118 @@ export class WindowsServer extends WindowsPC {
     return evaluateTransportRules(rules, message);
   }
 
-  private handleAcceptedMessage(delivered: SmtpAcceptedMessage): void {
+  private handleAcceptedMessage(delivered: SmtpAcceptedMessage, connectorName: string): void {
     const outcome = this.evaluateForTransportRules(delivered);
     if (outcome.reject) return;
     const subject = delivered.message.headers.get('Subject') ?? '';
     const recipients = outcome.redirectTo ? [outcome.redirectTo] : delivered.envelope.to;
-    for (const recipient of recipients) {
-      this.deliverToRecipient(recipient, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
-    }
-    for (const bcc of outcome.blindCopyTo) {
-      this.deliverToRecipient(bcc, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
+    const tracking = this.trackedMessage(delivered, connectorName, outcome.finalBody.length);
+    tracking?.received(delivered.envelope.to);
+    if (tracking) this.trackedByRaw.set(outcome.finalBody, tracking);
+    for (const recipient of [...recipients, ...outcome.blindCopyTo]) {
+      const resolved = this.resolveRecipientAddress(recipient);
+      const isGroup = resolved !== null && !!this.getDistributionGroupStore()?.getByAddress(resolved);
+      const results = this.deliverToRecipient(recipient, delivered.envelope.from, subject, outcome.finalBody, simulationNowMs());
+      if (isGroup && resolved !== null) {
+        tracking?.expanded(resolved, results.flatMap(r => r.address === undefined ? [] : [r.address]));
+        for (const result of results) {
+          if (result.address === undefined) continue;
+          if (result.delivered) tracking?.delivered(result.address);
+          else this.failDelivery(outcome.finalBody, delivered.envelope.from, result.address,
+            result.reason === 'quota-exceeded' ? 'The recipient mailbox is full' : 'The recipient address was not found',
+            result.reason === 'quota-exceeded' ? 'STOREDRIVER' : 'RESOLVER', result.reason === 'quota-exceeded' ? '5.2.2' : '5.1.1');
+        }
+        continue;
+      }
+      const external = this.isExternalAddress(recipient);
+      if (results.length === 1 && results[0].delivered && !external) tracking?.delivered(recipient);
+      if (results.length === 1 && !results[0].delivered) {
+        const quota = results[0].reason === 'quota-exceeded';
+        this.failDelivery(outcome.finalBody, delivered.envelope.from, recipient,
+          quota ? 'The recipient mailbox is full' : 'The recipient address was not found', quota ? 'STOREDRIVER' : 'RESOLVER', quota ? '5.2.2' : '5.1.1');
+      }
     }
     this.recordDagChanges();
+  }
+
+  private failDelivery(rawMessage: string, envelopeFrom: string, recipient: string, reason: string, source: TrackingSource, status: string): void {
+    const tracking = this.trackedByRaw.get(rawMessage);
+    const dsn = buildDsnForFailedDelivery(envelopeFrom, recipient, reason, { notify: [] }, rawMessage.split(/\r?\n\r?\n/)[0], this.getBus(), status);
+    const dsnMessageId = dsn && tracking ? tracking.newMessageId() : '';
+    tracking?.failed(recipient, source, dsnMessageId);
+    if (!dsn) return;
+    const stamped = `Message-ID: ${dsnMessageId}\r\nFrom: postmaster@${this.directoryStore?.dnsName ?? this.getHostname()}\r\nTo: ${dsn.envelopeTo}\r\n${dsn.message}`;
+    tracking?.dsn(dsn.envelopeTo, dsnMessageId, stamped.length);
+    const results = this.deliverToRecipient(dsn.envelopeTo, '', 'Delivery Status Notification (Failure)', stamped, simulationNowMs());
+    if (results.length === 1 && results[0].delivered && !this.isExternalAddress(dsn.envelopeTo)) tracking?.dsnDelivered(dsn.envelopeTo, dsnMessageId, stamped.length);
+  }
+
+  private trackingFileSink(): TrackingFileSink {
+    const fs = () => this.getFileSystem();
+    return {
+      list: (directory) => fs().listDirectory(directory).map(entry => entry.name),
+      size: (path) => {
+        const file = fs().readFile(path);
+        return file.ok ? (file.content ?? '').length : null;
+      },
+      append: (path, text) => { fs().appendFile(path, text); },
+      create: (path, text) => { fs().createFile(path, text); },
+      remove: (path) => { fs().deleteFile(path); },
+      ensureDirectory: (directory) => { fs().mkdirp(directory); },
+    };
+  }
+
+  getMessageTrackingLog(): MessageTrackingLog | null { return this.messageTracking; }
+
+  queryMessageTracking(filter: TrackingFilter): TrackingEntry[] { return this.messageTracking?.query(filter) ?? []; }
+
+  private trackedMessage(delivered: SmtpAcceptedMessage, connectorName: string, totalBytes: number): TrackedMessage | null {
+    const log = this.messageTracking;
+    if (!log) return null;
+    const host = this.getHostname();
+    const domain = this.directoryStore?.dnsName ?? '';
+    const sender = delivered.envelope.from;
+    const internalId = String(log.newInternalMessageId());
+    const networkId = Number(internalId).toString(16).padStart(32, '0');
+    const messageId = delivered.message.headers.get('Message-ID') ?? delivered.message.headers.get('Message-Id') ?? `<${networkId}@${host}${domain ? `.${domain}` : ''}>`;
+    const serverIp = this.getPorts().map(port => port.getIPAddress()?.toString()).find((address): address is string => !!address) ?? '';
+    const subject = delivered.message.headers.get('Subject') ?? '';
+    const directionality = domainOf(sender).toLowerCase() === domain.toLowerCase() ? 'Originating' : 'Incoming';
+    const base = {
+      clientIp: delivered.clientIp, clientHostname: '', serverIp, serverHostname: host, connectorId: `${host}\\${connectorName}`,
+      internalMessageId: internalId, messageId, networkMessageId: networkId, totalBytes, relatedRecipientAddress: '', reference: '',
+      messageSubject: subject, sender, returnPath: sender, messageInfo: '', directionality, originalClientIp: '', originalServerIp: '', customData: '',
+      transportTrafficType: 'Email',
+    };
+    const record = (fields: Partial<TrackingEntry> & Pick<TrackingEntry, 'source' | 'eventId' | 'recipients'>): void => log.record({
+      ...base, timestamp: simulationNowMs(), sourceContext: '', recipientStatus: [], ...fields,
+    });
+    return {
+      newMessageId: () => {
+        const id = Number(log.newInternalMessageId()).toString(16).padStart(32, '0');
+        return `<${id}@${host}${domain ? `.${domain}` : ''}>`;
+      },
+      sent: (to: string) => record({ source: 'SMTP', eventId: 'SEND', recipients: [to] }),
+      deferred: (to: string, detail: string, source: TrackingSource) => record({ source, eventId: 'DEFER', recipients: [to], recipientStatus: detail ? [detail] : [] }),
+      expanded: (group: string, members: readonly string[]) => record({
+        source: 'RESOLVER', eventId: 'EXPAND', recipients: [group], relatedRecipientAddress: members.join(';'), reference: members.join(';'),
+      }),
+      failed: (to: string, source: TrackingSource, dsnMessageId: string) => record({ source, eventId: 'FAIL', recipients: [to], reference: dsnMessageId }),
+      dsn: (to: string, dsnMessageId: string, bytes: number) => record({
+        source: 'DSN', eventId: 'DSN', recipients: [to], messageId: dsnMessageId, internalMessageId: String(log.newInternalMessageId()), totalBytes: bytes,
+        returnPath: '<>', sender: `postmaster@${domain || host}`, reference: messageId, messageSubject: 'Delivery Status Notification (Failure)',
+      }),
+      dsnDelivered: (to: string, dsnMessageId: string, bytes: number) => record({
+        source: 'STOREDRIVER', eventId: 'DELIVER', recipients: [to], messageId: dsnMessageId, totalBytes: bytes, returnPath: '<>',
+        sender: `postmaster@${domain || host}`, reference: messageId, messageSubject: 'Delivery Status Notification (Failure)',
+      }),
+      received: (to: readonly string[]) => log.record({
+        ...base, timestamp: simulationNowMs(), sourceContext: '', source: 'SMTP', eventId: 'RECEIVE', recipients: to, recipientStatus: to.map(() => '250 2.1.5 Recipient OK'),
+      }),
+      delivered: (to: string) => log.record({
+        ...base, timestamp: simulationNowMs(), sourceContext: '', source: 'STOREDRIVER', eventId: 'DELIVER', recipients: [to], recipientStatus: [],
+      }),
+    };
   }
 
   /**
@@ -1307,6 +1469,7 @@ export class WindowsServer extends WindowsPC {
     this.directoryStore.assignServerToSite(this.getHostname(), DEFAULT_SITE_NAME, this.getInterfaces().find(p => p.getIPAddress() !== null)?.getIPAddress()?.toString());
     this.provisionSysvol(newDomainDnsName);
     this.registerDcServices();
+    this.armChangeNotificationReplication();
     if (promotion.installDns !== false) this.roleManager.install('DNS');
     this.provisionDomainDnsZone(newDomainDnsName);
     this.provisionDefaultDomainPolicy();
@@ -1512,7 +1675,7 @@ export class WindowsServer extends WindowsPC {
       return { ok: false, message: 'Install-ADDSDomainController : This computer is already configured as a domain controller.' };
     }
 
-    const located = sourceDcAddress || locateDomainController(this, domainName)?.address.toString();
+    const located = sourceDcAddress || this.locateDomainControllerFor(domainName).located?.address.toString();
     if (!located) {
       return { ok: false, message: 'Install-ADDSDomainController : The specified domain either does not exist or could not be contacted.' };
     }
@@ -1534,15 +1697,8 @@ export class WindowsServer extends WindowsPC {
     };
     const store = this.newReplicaStore(promotion);
     const sync = pullReplication(this.getTcpStack(), sourceDcAddress, store);
-    /**
-     * The initial sync (PRD-Windows-Server-Advanced.md §5 P12) has no
-     * site topology yet to classify intra-/inter-site (this DC isn't
-     * promoted until just below) — recorded as `intra-site`, matching
-     * real DCPromo's own initial-sync step, which always targets a
-     * source DC the installer explicitly chose as reachable.
-     */
-    this.recordReplicationCycle(sourceDcAddress, sync, store, 'intra-site');
     if (!sync.ok) {
+      this.recordReplicationCycle(sourceDcAddress, sync, store, 'intra-site');
       return { ok: false, message: `Install-ADDSDomainController : Initial synchronization with ${sourceDcAddress} failed: ${sync.error}` };
     }
     const promote = store.promoteDomainController(this.getHostname(), safeModeAdminPassword);
@@ -1550,6 +1706,7 @@ export class WindowsServer extends WindowsPC {
       return { ok: false, message: `Install-ADDSDomainController : ${promote.message}` };
     }
     const completed = this.completeReplicaPromotion(store, promotion);
+    this.recordReplicationCycle(sourceDcAddress, sync, store, this.siteRelationTo(store, sourceDcAddress));
     /**
      * Real DCPromo urgently replicates the new DC's own computer object
      * back out (a critical-object push, distinct from the initial sync
@@ -1590,6 +1747,7 @@ export class WindowsServer extends WindowsPC {
     this.directoryStore = store;
     this.provisionSysvol(domainName);
     this.registerDcServices();
+    this.armChangeNotificationReplication();
     if (promotion.installDns !== false) this.roleManager.install('DNS');
     this.provisionDomainDnsZone(domainName);
     this.logDirectoryServiceStartup();
@@ -1633,7 +1791,7 @@ export class WindowsServer extends WindowsPC {
       accountPolicy: {
         minPasswordLength: 7, passwordHistoryLength: 24,
         maxPasswordAge: 42, minPasswordAge: 1,
-        lockoutThreshold: 5, lockoutDurationMinutes: 30, lockoutWindowMinutes: 30,
+        lockoutThreshold: 0, lockoutDurationMinutes: 30, lockoutWindowMinutes: 30,
         complexityEnabled: true, reversibleEncryptionEnabled: false,
       },
     });
@@ -1655,18 +1813,9 @@ export class WindowsServer extends WindowsPC {
     const hostname = this.getHostname();
     const iface = this.getInterfaces().find(p => p.getIPAddress() !== null);
     const ownIp = iface?.getIPAddress() ?? null;
-    if (ownIp) {
-      dns.addARecord(domainName, hostname, ownIp.toString());
-      dns.addARecord(domainName, '@', ownIp.toString());
-    }
     const dcTarget = `${hostname}.${domainName}`;
-    dns.addSrvRecord(domainName, '_ldap._tcp.dc._msdcs', { priority: 0, weight: 100, port: 389, target: dcTarget });
-    dns.addSrvRecord(domainName, '_kerberos._tcp.dc._msdcs', { priority: 0, weight: 100, port: 88, target: dcTarget });
-    const ownSite = this.getDirectoryStore()?.siteForDc(hostname);
-    if (ownSite) {
-      dns.addSrvRecord(domainName, `_ldap._tcp.${ownSite}._sites.dc._msdcs`, { priority: 0, weight: 100, port: 389, target: dcTarget });
-      dns.addSrvRecord(domainName, `_kerberos._tcp.${ownSite}._sites.dc._msdcs`, { priority: 0, weight: 100, port: 88, target: dcTarget });
-    }
+    this.registerDcLocatorRecords();
+    dns.onZoneChanged = (zoneName) => this.projectDomainZoneToDirectory(zoneName);
     const mask = iface?.getSubnetMask() ?? null;
     if (ownIp && mask) {
       const octets = ownIp.getOctets();
@@ -1681,7 +1830,103 @@ export class WindowsServer extends WindowsPC {
     dns.sealProvisionedRecords();
   }
 
+  /**
+   * A DC's locator records (host A, apex A, `_ldap`/`_kerberos` SRV, per site) are written for EVERY domain controller the replicated directory
+   * knows, not only this one: in real AD the DS-integrated zone replicates with the directory, so each DC resolves and locates the others. The
+   * directory is the source of truth (computer object, `ipAddress`, `site`), the zone is its projection, and the call is idempotent.
+   */
+  protected registerDcLocatorRecords(): void {
+    const dns = this.getDnsServerRole();
+    const store = this.getDirectoryStore();
+    if (!dns || !store) return;
+    const domainName = store.dnsName;
+    if (!dns.getZone(domainName)) return;
+    const present = (name: string, type: string, match: (data: Record<string, string | number>) => boolean): boolean =>
+      (dns.getRecords(domainName, name, type) ?? []).some((record) => match(record.data));
+    const known = new Set<string>();
+    for (const computer of store.listComputerAddresses()) {
+      const host = computer.name.toLowerCase();
+      if (store.listDomainControllers().some((dc) => dc.name.toLowerCase() === host)) continue;
+      known.add(host);
+      this.hostsInDirectory.add(host);
+      if (!present(host, 'A', (data) => Object.values(data).includes(computer.ipAddress))) dns.applyDynamicARecord(domainName, `${host}.${domainName}`, computer.ipAddress);
+    }
+    for (const host of [...this.hostsInDirectory]) {
+      if (known.has(host)) continue;
+      this.hostsInDirectory.delete(host);
+      dns.removeDynamicRecord(domainName, `${host}.${domainName}`, 'A');
+    }
+    for (const dc of store.listDomainControllers()) {
+      const ip = store.ipForDc(dc.name);
+      if (ip === null) continue;
+      const host = dc.name.toLowerCase();
+      for (const name of [host, '@']) {
+        if (!present(name, 'A', (data) => Object.values(data).includes(ip))) dns.addARecord(domainName, name, ip);
+      }
+      const target = `${dc.name}.${domainName}`;
+      const site = store.siteForDc(dc.name);
+      const owners = ['_ldap._tcp.dc._msdcs', '_kerberos._tcp.dc._msdcs',
+        ...(site ? [`_ldap._tcp.${site}._sites.dc._msdcs`, `_kerberos._tcp.${site}._sites.dc._msdcs`] : [])];
+      for (const owner of owners) {
+        if (present(owner, 'SRV', (data) => String(data.target ?? '').toLowerCase() === target.toLowerCase())) continue;
+        dns.addSrvRecord(domainName, owner, { priority: 0, weight: 100, port: owner.startsWith('_ldap') ? 389 : 88, target });
+      }
+    }
+  }
+
+  private projectDomainZoneToDirectory(zoneName: string): void {
+    const dns = this.getDnsServerRole();
+    const store = this.getDirectoryStore();
+    if (!dns || !store || zoneName.replace(/\.$/, '').toLowerCase() !== store.dnsName.toLowerCase()) return;
+    const present = new Set<string>();
+    for (const record of dns.getRecords(store.dnsName, undefined, 'A') ?? []) {
+      const label = record.name.replace(/\.$/, '').toLowerCase().replace(`.${store.dnsName.toLowerCase()}`, '');
+      const address = Object.values(record.data).find((value) => typeof value === 'string' && /^\d+\.\d+\.\d+\.\d+$/.test(value));
+      if (label === store.dnsName.toLowerCase() || label === '@' || typeof address !== 'string') continue;
+      present.add(label);
+      if (store.setComputerAddress(label, address) || store.listComputerAddresses().some((c) => c.name.toLowerCase() === label)) this.hostsInDirectory.add(label);
+    }
+    for (const label of [...this.hostsInDirectory]) {
+      if (present.has(label)) continue;
+      store.clearComputerAddress(label);
+      this.hostsInDirectory.delete(label);
+    }
+  }
+
+  private readonly hostsInDirectory = new Set<string>();
+
+  protected override onDirectoryReplicated(fromPartner: string): void {
+    this.registerDcLocatorRecords();
+    this.changeNotifier?.changed(fromPartner);
+  }
+
   /** Real DC promotion registers `NTDS`/`Netlogon`/`Kdc`/`ADWS` with the SCM (PRD §5 P6) — `dcdiag`/`nltest` read their state. */
+  private armChangeNotificationReplication(): void {
+    const store = this.directoryStore;
+    if (store === null) return;
+    this.changeNotificationOff?.();
+    this.changeNotifier?.stop();
+    const notifier = new ChangeNotificationReplicator(() => this.getScheduler(), {
+      peers: () => this.replicationPeers(store),
+      notify: (address) => { notifySyncNow(this.getTcpStack(), address); },
+    });
+    this.changeNotifier = notifier;
+    this.changeNotificationOff = store.onLocalWrite(() => notifier.changed());
+  }
+
+  private replicationPeers(store: DirectoryStore): ReplicationPeer[] {
+    const controllers = store.listDomainControllers().flatMap((dc) => {
+      const address = store.ipForDc(dc.name);
+      return address === null ? [] : [{ name: dc.name, address, site: store.siteForDc(dc.name) }];
+    });
+    const own = controllers.find((dc) => dc.name.toLowerCase() === this.getHostname().toLowerCase());
+    if (!own) return [];
+    const links = store.listSiteLinks().map((link) => ({ sites: link.sitesIncluded, minutes: link.replicationFrequencyInMinutes }));
+    return replicationPartners(own, controllers, links).map((partner) => ({
+      address: partner.dc.address, sameSite: partner.sameSite, intervalMs: partner.minutes * 60_000,
+    }));
+  }
+
   private registerDcServices(): void {
     const svcMgr = this.getServiceManager();
     svcMgr.addService('NTDS', 'Active Directory Domain Services', 'AD DS Domain Controller service',

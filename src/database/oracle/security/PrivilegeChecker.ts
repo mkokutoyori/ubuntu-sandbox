@@ -88,6 +88,52 @@ export class PrivilegeChecker {
     return Array.from(visited);
   }
 
+  private pathToHolder(username: string, enabled: EnabledRoles, holds: (holder: string) => { adminOption: boolean } | null): { usedRole: string; path: string[]; adminOption: boolean } | null {
+    const upper = username.toUpperCase();
+    const direct = holds(upper);
+    if (direct) return { usedRole: upper, path: [upper], adminOption: direct.adminOption };
+    const allowed = new Set(this.getEffectiveRoles(upper, enabled));
+    const queue: string[][] = [[upper]];
+    const seen = new Set<string>([upper]);
+    while (queue.length > 0) {
+      const path = queue.shift()!;
+      const current = path[path.length - 1];
+      for (const grant of this.catalog.getRoleGrants()) {
+        if (grant.grantee !== current || seen.has(grant.role) || !allowed.has(grant.role)) continue;
+        seen.add(grant.role);
+        const next = [...path, grant.role];
+        const found = holds(grant.role);
+        if (found) return { usedRole: grant.role, path: next, adminOption: found.adminOption };
+        queue.push(next);
+      }
+    }
+    const viaPublic = holds('PUBLIC');
+    return viaPublic ? { usedRole: 'PUBLIC', path: ['PUBLIC'], adminOption: viaPublic.adminOption } : null;
+  }
+
+  systemPrivilegeSource(username: string, privilege: string, enabled: EnabledRoles = null): { usedRole: string; path: string[]; adminOption: boolean } | null {
+    const priv = privilege.toUpperCase();
+    return this.pathToHolder(username, enabled, holder => {
+      const grant = this.catalog.getSysPrivilegeGrants().find(p => p.grantee === holder && p.privilege === priv);
+      return grant ? { adminOption: grant.grantable } : null;
+    });
+  }
+
+  objectPrivilegeSource(username: string, privilege: string, objectSchema: string, objectName: string, enabled: EnabledRoles = null): { usedRole: string; path: string[]; adminOption: boolean } | null {
+    const priv = privilege.toUpperCase();
+    const schema = objectSchema.toUpperCase();
+    const obj = objectName.toUpperCase();
+    return this.pathToHolder(username, enabled, holder => {
+      const grant = this.catalog.getTablePrivilegeGrants().find(p => p.grantee === holder && p.privilege === priv && p.objectSchema === schema && p.objectName === obj);
+      return grant ? { adminOption: grant.grantable } : null;
+    });
+  }
+
+  anyPrivilegeCovers(username: string, anyPrivilege: string, objectSchema: string, enabled: EnabledRoles = null): boolean {
+    if (objectSchema.toUpperCase() !== 'SYS') return this.hasSystemPrivilege(username, anyPrivilege, enabled);
+    return anyPrivilege.toUpperCase() === 'SELECT ANY TABLE' && this.hasSystemPrivilege(username, 'SELECT ANY DICTIONARY', enabled);
+  }
+
   // ── Object privilege checks ───────────────────────────────────────
 
   hasObjectPrivilege(
@@ -110,7 +156,11 @@ export class PrivilegeChecker {
 
     // ANY privilege
     const anyPriv = `${priv} ANY TABLE`;
-    if (this.hasSystemPrivilege(upper, anyPriv, enabled)) return true;
+    if (this.anyPrivilegeCovers(upper, anyPriv, schema, enabled)) return true;
+
+    const schemaPriv = priv === 'EXECUTE' ? 'EXECUTE ANY PROCEDURE' : anyPriv;
+    const holders = new Set<string>([upper, ...this.getEffectiveRoles(upper, enabled), 'PUBLIC']);
+    if (this.catalog.getSchemaPrivileges().some(p => holders.has(p.grantee) && p.schema === schema && p.privilege === schemaPriv)) return true;
 
     // Direct grant OR object privilege inherited through any granted
     // role. DBA scripts routinely `GRANT SELECT ON x TO role` and rely
@@ -169,7 +219,7 @@ export class PrivilegeChecker {
 
     if (upper === schema) return null;
     if (this.hasSystemPrivilege(upper, 'DBA', enabled)) return null;
-    if (this.hasSystemPrivilege(upper, `${priv} ANY TABLE`, enabled)) return null;
+    if (this.anyPrivilegeCovers(upper, `${priv} ANY TABLE`, schema, enabled)) return null;
 
     const grantees = new Set<string>([upper, ...this.getEffectiveRoles(upper, enabled), 'PUBLIC']);
     const cat = this.catalog as unknown as {

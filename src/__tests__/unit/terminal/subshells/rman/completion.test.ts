@@ -22,6 +22,10 @@ import { ok } from '@/terminal/subshells/rman/core/Result';
 import { DbId } from '@/terminal/subshells/rman/values/DbId';
 import type { IRmanOracleContext } from '@/terminal/subshells/rman/integration/IRmanOracleContext';
 import { parseGrammarTemplate, type GrammarItem } from '@/terminal/completion';
+import { buildRmanLab } from '../../../../support/rmanLab';
+import { resetCounters, MACAddress } from '@/network/core/types';
+import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
+import { resetAllOracleInstances } from '@/terminal/commands/database';
 
 function ctx(): IRmanOracleContext {
   return {
@@ -49,7 +53,7 @@ const at = (shell: ReactiveRmanSubShell, line: string): string[] => shell.getCom
 const SAMPLES: Readonly<Record<string, string>> = {
   tablespace: 'USERS', datafile: '4', tag: 'T1', backupset: '1', number: '2', scn: '1000', size: '10M',
   time: '2024-01-01 00:00:00', file: '/tmp/x', format: '/tmp/%U', command: 'ls', statement: 'select 1 from dual',
-  name: 'c1', database: 'ORCL', user: 'scott', script: 'S1', algorithm: 'AES256', compression: 'LOW', connect_string: '/',
+  name: 'c1', database: 'ORCL', user: 'scott', script: 'S1', comment: 'nightly', algorithm: 'AES256', compression: 'LOW', connect_string: '/',
 };
 
 function expand(items: readonly GrammarItem[]): string[][] {
@@ -72,7 +76,7 @@ function expand(items: readonly GrammarItem[]): string[][] {
   return sentences;
 }
 
-const SESSION_LEVEL = /^(RUN|EXIT|QUIT|CONNECT|SPOOL|CREATE SCRIPT|REPLACE SCRIPT)\b/i;
+const SESSION_LEVEL = /^(RUN|EXIT|QUIT|CONNECT|SPOOL|CREATE (GLOBAL )?SCRIPT|REPLACE (GLOBAL )?SCRIPT)\b/i;
 
 describe('RMAN completion', () => {
   beforeEach(() => BackupKey._reset());
@@ -114,12 +118,6 @@ describe('RMAN completion', () => {
     expect(at(shell, 'CHANGE BACKUPSET 1 ')).toEqual(['AVAILABLE', 'UNAVAILABLE']);
   });
 
-  it('offers stored script names after EXECUTE SCRIPT', () => {
-    const shell = open();
-    shell.processLine('CREATE SCRIPT nightly { BACKUP DATABASE; }');
-    expect(at(shell, 'EXECUTE SCRIPT ')).toEqual(['nightly']);
-  });
-
   it('follows CONFIGURE down to its fixed value lists', () => {
     const shell = open();
     expect(at(shell, 'CONFIGURE RETENTION POLICY TO ')).toEqual(['REDUNDANCY', 'RECOVERY', 'NONE']);
@@ -158,4 +156,22 @@ describe('RMAN completion', () => {
     expect(at(subShell, 'BACKUP DATABASE TAG ')).toEqual([]);
     expect(at(subShell, 'SET DBID ')).toEqual([]);
   });
+});
+
+describe('RMAN completion — stored scripts need a recovery catalog', () => {
+  it('offers the names of the local and global scripts the recovery catalog holds', async () => {
+    resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances();
+    const lab = await buildRmanLab();
+    lab.sql(lab.prod, 'SELECT 1 FROM dual;');
+    lab.sql(lab.dr, 'CREATE USER rman IDENTIFIED BY rman;');
+    lab.sql(lab.dr, 'GRANT RECOVERY_CATALOG_OWNER TO rman;');
+    lab.sql(lab.dr, 'GRANT CONNECT, RESOURCE TO rman;');
+    const { subShell } = ReactiveRmanSubShell.create(lab.prod, ['target', '/']);
+    expect(at(subShell, 'EXECUTE SCRIPT ')).toEqual([]);
+    subShell.processLine(`CONNECT CATALOG rman/rman@${lab.drIp}:1521/ORCL`);
+    subShell.processLine('CREATE SCRIPT nightly { BACKUP DATABASE; }');
+    subShell.processLine('CREATE GLOBAL SCRIPT weekly { BACKUP DATABASE; }');
+    expect(at(subShell, 'EXECUTE SCRIPT ')).toEqual(['nightly', 'weekly']);
+    expect(at(subShell, 'EXECUTE GLOBAL SCRIPT we')).toEqual(['weekly']);
+  }, 60_000);
 });

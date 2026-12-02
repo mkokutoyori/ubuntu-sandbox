@@ -1,0 +1,34 @@
+/**
+ * DBA_IND_EXPRESSIONS — the expression behind every function-based or descending index column.
+ */
+
+import { queryResult } from '../../engine/executor/ResultSet';
+import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
+import { registerView } from './registry';
+import { indexColumnEntries } from '../indexes/IndexColumns';
+
+registerView({
+  name: 'DBA_IND_EXPRESSIONS',
+  comment: 'Index expressions',
+  query({ storage }) {
+    const rows: (string | number | null)[][] = [];
+    for (const schema of storage.getSchemas()) {
+      for (const idx of storage.getIndexes(schema)) {
+        for (const entry of indexColumnEntries(idx, storage.getTableMeta(schema, idx.tableName))) {
+          if (entry.expression !== null) rows.push([schema, idx.name, schema, idx.tableName, entry.expression, entry.position]);
+        }
+      }
+    }
+    return queryResult(
+      [
+        { name: 'INDEX_OWNER', dataType: oracleVarchar2(128) },
+        { name: 'INDEX_NAME', dataType: oracleVarchar2(128) },
+        { name: 'TABLE_OWNER', dataType: oracleVarchar2(128) },
+        { name: 'TABLE_NAME', dataType: oracleVarchar2(128) },
+        { name: 'COLUMN_EXPRESSION', dataType: oracleVarchar2(4000) },
+        { name: 'COLUMN_POSITION', dataType: oracleNumber() },
+      ],
+      rows
+    );
+  },
+});

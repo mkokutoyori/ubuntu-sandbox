@@ -1,4 +1,6 @@
 import { internetChecksum, onesComplement, pushBytesAsWords, pushPseudoHeader } from '@/network/layers/transport/L4Checksum';
+export { u16, u32 } from '@/network/core/WireBytes';
+import { u16, u32 } from '@/network/core/WireBytes';
 import type { TcpOption } from '@/network/tcp/types';
 
 const TCP_HEADER_BYTES = 20;
@@ -7,14 +9,6 @@ const IP_PROTO_ICMP = 1;
 const IP_PROTO_TCP = 6;
 const IP_PROTO_UDP = 17;
 const IP_PROTO_ICMPV6 = 58;
-
-export function u16(value: number): number[] {
-  return [(value >> 8) & 0xff, value & 0xff];
-}
-
-export function u32(value: number): number[] {
-  return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-}
 
 export function transportChecksum(
   sourceIp: string, destinationIp: string, protocol: number, segment: readonly number[],
@@ -113,6 +107,7 @@ export interface IcmpWireInput {
   readonly gateway?: readonly number[];
   readonly timestamps?: { readonly originate: number; readonly receive: number; readonly transmit: number };
   readonly quoted?: readonly number[];
+  readonly quotedWords?: number;
   readonly data?: readonly number[];
   readonly dataSize: number;
 }
@@ -122,9 +117,9 @@ const QUOTING_TYPES = new Set([3, 4, 5, 11, 12]);
 export function icmpWireBytes(input: IcmpWireInput): number[] {
   let rest: number[];
   if (input.type === 3 || input.type === 4 || input.type === 11) {
-    rest = [0, 0, ...u16(input.type === 3 && input.code === 4 ? (input.mtu ?? 0) & 0xffff : 0)];
+    rest = [0, (input.quotedWords ?? 0) & 0xff, ...u16(input.type === 3 && input.code === 4 ? (input.mtu ?? 0) & 0xffff : 0)];
   } else if (input.type === 12) {
-    rest = [(input.pointer ?? 0) & 0xff, 0, 0, 0];
+    rest = [(input.pointer ?? 0) & 0xff, (input.quotedWords ?? 0) & 0xff, 0, 0];
   } else if (input.type === 5) {
     rest = [...(input.gateway ?? [0, 0, 0, 0])];
   } else {

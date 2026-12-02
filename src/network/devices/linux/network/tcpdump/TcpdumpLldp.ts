@@ -1,3 +1,5 @@
+import { ouiName } from './TcpdumpOui';
+import { bitTokens, ipv6Text } from './TcpdumpTokens';
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
 
 const TLV_NAMES: Readonly<Record<number, string>> = {
@@ -19,10 +21,6 @@ const CAPABILITIES: ReadonlyArray<readonly [number, string]> = [
   [0x01, 'Other'], [0x02, 'Repeater'], [0x04, 'Bridge'], [0x08, 'WLAN AP'], [0x10, 'Router'],
   [0x20, 'Telephone'], [0x40, 'Docsis'], [0x80, 'Station Only'],
 ];
-
-const OUIS: Readonly<Record<number, string>> = {
-  0x0080c2: 'Ethernet bridged', 0x00120f: 'IEEE 802.3 Private',
-};
 
 const OUI_IEEE_8021 = 0x0080c2;
 const OUI_IEEE_8023 = 0x00120f;
@@ -49,21 +47,10 @@ function hex(value: number, width: number): string {
   return value.toString(16).padStart(width, '0');
 }
 
-function bitTokens(tokens: ReadonlyArray<readonly [number, string]>, value: number, none: string): string {
-  const found = tokens.filter(([bit]) => (value & bit) === bit).map(([, name]) => name);
-  return found.length === 0 ? none : found.join(', ');
-}
-
 type EtherName = (mac: string) => string;
 
 function macText(bytes: readonly number[], at: number, ether: EtherName): string {
   return ether(bytes.slice(at, at + 6).map((byte) => hex(byte, 2)).join(':'));
-}
-
-function ipv6Text(bytes: readonly number[], at: number): string {
-  const groups: string[] = [];
-  for (let i = 0; i < 16; i += 2) groups.push(u16(bytes, at + i).toString(16));
-  return groups.join(':');
 }
 
 function networkAddress(bytes: readonly number[], at: number, length: number, name: (a: string) => string, ether: EtherName): string | null {
@@ -107,7 +94,7 @@ function managementAddress(value: readonly number[], name: (a: string) => string
 function organizationSpecific(value: readonly number[]): { text: string; hexdump: boolean } | null {
   if (value.length < 3) return null;
   const oui = (value[0] << 16) | u16(value, 1);
-  let text = `: OUI ${OUIS[oui] ?? 'Unknown'} (0x${hex(oui, 6)})`;
+  let text = `: OUI ${ouiName(oui) ?? 'Unknown'} (0x${hex(oui, 6)})`;
   if ((oui !== OUI_IEEE_8021 && oui !== OUI_IEEE_8023) || value.length < 4) return { text, hexdump: true };
   const subtype = value[3];
   if (oui === OUI_IEEE_8021) {

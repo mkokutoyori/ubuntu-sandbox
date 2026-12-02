@@ -44,6 +44,7 @@ export interface Http2ConnectionOptions {
 export interface Http2RequestResult {
   headers: [string, string][];
   body: Uint8Array;
+  trailers?: [string, string][];
 }
 
 export interface Http2RequestHandler {
@@ -55,6 +56,8 @@ interface StreamState {
   headerFragments: Uint8Array[];
   headers: [string, string][] | null;
   bodyChunks: Uint8Array[];
+  trailers: [string, string][] | null;
+  pendingTrailers: [string, string][] | null;
   endStream: boolean;
   sendWindow: number;
   recvWindow: number;
@@ -141,7 +144,7 @@ export class Http2Connection {
 
   private createStream(id: number): StreamState {
     const stream: StreamState = {
-      id, headerFragments: [], headers: null, bodyChunks: [], endStream: false,
+      id, headerFragments: [], headers: null, bodyChunks: [], trailers: null, pendingTrailers: null, endStream: false,
       sendWindow: DEFAULT_INITIAL_WINDOW, recvWindow: DEFAULT_INITIAL_WINDOW,
       pendingSend: null, pendingEndStream: false,
     };
@@ -155,15 +158,31 @@ export class Http2Connection {
     this.eventBus?.publish({ topic: 'http2.stream.closed', payload: { connectionId: this.connectionId, streamId: id } });
   }
 
-  private sendHeadersAndData(stream: StreamState, headers: [string, string][], body: Uint8Array): void {
+  private sendHeadersAndData(
+    stream: StreamState, headers: [string, string][], body: Uint8Array, trailers?: [string, string][],
+  ): void {
     const headerBytes = encodeHeaderBlock(this.encoderCtx, headers);
     const hasBody = body.length > 0;
+    const hasTrailers = trailers !== undefined && trailers.length > 0;
     const headersFrame = encodeFrame({
       type: 'HEADERS', streamId: stream.id, payload: headerBytes,
-      flags: FLAG_END_HEADERS | (hasBody ? 0 : FLAG_END_STREAM),
+      flags: FLAG_END_HEADERS | (hasBody || hasTrailers ? 0 : FLAG_END_STREAM),
     });
     this.socket.write(bytesToBinaryString(headersFrame));
-    if (hasBody) this.sendDataRespectingWindow(stream, body, true);
+    if (hasBody) {
+      stream.pendingTrailers = hasTrailers ? trailers : null;
+      this.sendDataRespectingWindow(stream, body, !hasTrailers);
+    } else if (hasTrailers) {
+      this.sendTrailers(stream, trailers);
+    }
+  }
+
+  private sendTrailers(stream: StreamState, trailers: [string, string][]): void {
+    stream.pendingTrailers = null;
+    const block = encodeHeaderBlock(this.encoderCtx, trailers);
+    this.socket.write(bytesToBinaryString(encodeFrame({
+      type: 'HEADERS', streamId: stream.id, payload: block, flags: FLAG_END_HEADERS | FLAG_END_STREAM,
+    })));
   }
 
   /**
@@ -197,8 +216,10 @@ export class Http2Connection {
       stream.pendingEndStream = false;
     }
 
+    const trailers = remaining === null ? stream.pendingTrailers : null;
     const frame = encodeFrame({ type: 'DATA', flags: remaining === null && endStream ? FLAG_END_STREAM : 0, streamId: stream.id, payload: now });
     this.socket.write(bytesToBinaryString(frame));
+    if (trailers !== null && stream.pendingTrailers === trailers) this.sendTrailers(stream, trailers);
   }
 
   private flushPending(streamId: number): void {
@@ -270,7 +291,9 @@ export class Http2Connection {
         const stream = this.streams.get(frame.streamId) ?? this.createStream(frame.streamId);
         stream.headerFragments.push(frame.payload);
         if (frame.flags & FLAG_END_HEADERS) {
-          stream.headers = decodeHeaderBlock(this.decoderCtx, concatBytes(stream.headerFragments));
+          const decoded = decodeHeaderBlock(this.decoderCtx, concatBytes(stream.headerFragments));
+          if (stream.headers === null) stream.headers = decoded;
+          else stream.trailers = decoded;
           stream.headerFragments = [];
         }
         if (frame.flags & FLAG_END_STREAM) {
@@ -342,7 +365,7 @@ export class Http2Connection {
       }
       const produced = this.onRequest(stream.headers, body);
       const respond = (result: Http2RequestResult): void => {
-        this.sendHeadersAndData(stream, result.headers, result.body);
+        this.sendHeadersAndData(stream, result.headers, result.body, result.trailers);
         this.closeStream(stream.id);
       };
       if (produced instanceof Promise) void produced.then(respond, () => this.closeStream(stream.id));
@@ -352,7 +375,7 @@ export class Http2Connection {
       this.closeStream(stream.id);
       if (waiter) {
         this.responseWaiters.delete(stream.id);
-        waiter({ headers: stream.headers, body });
+        waiter({ headers: stream.headers, body, ...(stream.trailers === null ? {} : { trailers: stream.trailers }) });
       }
     }
   }

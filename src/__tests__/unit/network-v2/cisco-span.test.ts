@@ -135,9 +135,9 @@ describe('Cisco SPAN — port mirror config + forwarding', () => {
     await sw.executeCommand('end');
     const out = await sw.executeCommand('show monitor session 7');
     expect(out).toContain('Session 7');
-    expect(out).toMatch(/RX Only\s+:\s+FastEthernet0\/1/);
-    expect(out).toMatch(/TX Only\s+:\s+FastEthernet0\/2/);
-    expect(out).toMatch(/Destination Ports\s+:\s+FastEthernet0\/8/);
+    expect(out).toMatch(/RX Only\s+:\s+Fa0\/1/);
+    expect(out).toMatch(/TX Only\s+:\s+Fa0\/2/);
+    expect(out).toMatch(/Destination Ports\s+:\s+Fa0\/8/);
   });
 
   it('show monitor (no args) lists every session', async () => {

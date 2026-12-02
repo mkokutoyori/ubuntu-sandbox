@@ -36,8 +36,17 @@ import { namedCheckconfCommand } from './dns/NamedCheckconf';
 import { namedCheckzoneCommand } from './dns/NamedCheckzone';
 import { rndcCommand } from './dns/Rndc';
 import { nmapCommand } from './net/Nmap';
+import { npingCommand } from './net/Nping';
+import { smbclientCommand } from './net/Smbclient';
 import { hping3Command } from './net/Hping3';
 import { snmpwalkCommand } from './net/Snmpwalk';
+import { snmpgetCommand, snmpgetnextCommand } from './net/Snmpget';
+import { snmptrapCommand, snmpinformCommand } from './net/Snmptrap';
+import { snmptrapdCommand } from './net/Snmptrapd';
+import { snmpsetCommand, snmpbulkgetCommand, snmpbulkwalkCommand, snmpstatusCommand, snmptableCommand, snmpdeltaCommand } from './net/SnmpClients';
+import { snmpdCommand } from './net/Snmpd';
+import { macchangerCommand } from './net/Macchanger';
+import { wgCommand } from './net/Wg';
 import { ldapsearchCommand } from './net/Ldapsearch';
 import { kdestroyCommand, kinitCommand, klistCommand } from './net/Kinit';
 import { curlCommand } from './net/Curl';
@@ -200,8 +209,24 @@ export {
   readDhcpLeaseFile,
   isDhcpLeasePath,
   nmapCommand,
+  npingCommand,
+  smbclientCommand,
   hping3Command,
   snmpwalkCommand,
+  snmpgetCommand,
+  snmpgetnextCommand,
+  snmptrapCommand,
+  snmptrapdCommand,
+  snmpdCommand,
+  macchangerCommand,
+  wgCommand,
+  snmpsetCommand,
+  snmpbulkgetCommand,
+  snmpbulkwalkCommand,
+  snmpstatusCommand,
+  snmptableCommand,
+  snmpdeltaCommand,
+  snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,
   klistCommand,
@@ -387,8 +412,24 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   rndcCommand,
   dhclientCommand,
   nmapCommand,
+  npingCommand,
+  smbclientCommand,
   hping3Command,
   snmpwalkCommand,
+  snmpgetCommand,
+  snmpgetnextCommand,
+  snmptrapCommand,
+  snmptrapdCommand,
+  snmpdCommand,
+  macchangerCommand,
+  wgCommand,
+  snmpsetCommand,
+  snmpbulkgetCommand,
+  snmpbulkwalkCommand,
+  snmpstatusCommand,
+  snmptableCommand,
+  snmpdeltaCommand,
+  snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,
   klistCommand,

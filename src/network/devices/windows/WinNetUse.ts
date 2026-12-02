@@ -24,6 +24,7 @@
  *   net use /persistent:{yes | no}       — set the reconnect-at-logon default
  */
 
+import { systemError } from './WinNetMessages';
 import type { WinCommandContext } from './WinCommandExecutor';
 import { requireWindowsService } from './WinFeatureGate';
 import type { SmbConnection } from './server/smb/SmbClient';
@@ -53,9 +54,9 @@ const MAPPING_KEY = 'HKCU\\Network';
 
 const SYNTAX = `The syntax of this command is:\n\nNET USE\n[devicename | *] [\\\\computername\\sharename[\\volume] [password | *]]\n      [/USER:[domainname\\]username]\n      [/PERSISTENT:{YES | NO} | /DELETE]`;
 
-const ERROR_85 = 'System error 85 has occurred.\n\nThe local device name is already in use.';
-const ERROR_1219 = 'System error 1219 has occurred.\n\nMultiple connections to a server or shared resource by the same user, using more than one user name, are not allowed. Disconnect all previous connections to the server or shared resource and try again.';
-const ERROR_53 = 'System error 53 has occurred.\n\nThe network path was not found.';
+const ERROR_85 = systemError(85);
+const ERROR_1219 = systemError(1219);
+const ERROR_53 = systemError(53);
 
 function savesConnections(ctx: WinCommandContext): boolean {
   const stored = ctx.registry?.getItemPropertyValues(PERSISTENCE_KEY)?.[PERSISTENCE_VALUE];
@@ -333,8 +334,7 @@ export async function cmdNetUse(ctx: WinCommandContext, args: string[]): Promise
     // Named nobody, the connection carries the identity that is signed in,
     // as a real client does.
     const username = userArg ?? ctx.signedInIdentity?.() ?? 'Administrator';
-    const passwordArg = args[isUnc ? 1 : 2];
-    const typedPassword = passwordArg && !passwordArg.startsWith('/') ? passwordArg : '';
+    const typedPassword = args.slice(isUnc ? 1 : 2).find(arg => !arg.startsWith('/')) ?? '';
     const password = typedPassword || (ctx.secretFor?.(username) ?? '');
 
     const result = establishMapping(ctx, store, {

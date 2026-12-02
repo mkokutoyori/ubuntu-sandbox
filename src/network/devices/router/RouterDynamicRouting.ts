@@ -19,17 +19,15 @@ import {
 } from '../../core/types';
 import {
   ipv4MulticastToMac, isMulticastIpv4,
-  tryIpToUint32, ipToUint32, prefixLengthToMaskUint32,
 } from '../../core/ip';
 import { EIGRPEngine } from '../../eigrp/EIGRPEngine';
 import { eigrpWireLength } from '../../eigrp/EigrpPacketBytes';
 import {
   EIGRP_MULTICAST_IP, isEigrpPacket, type EigrpPacket,
 } from '../../eigrp/packets';
-import { BGPEngine, type BgpPeerLink } from '../../bgp/BGPEngine';
-import { BGP_PORT } from '../../bgp/messages';
-import { bgpTransport } from '../../bgp/bgpTransport';
-import type { TcpStack, TcpSocket } from '../../tcp/TcpStack';
+import { BGPEngine } from '../../bgp/BGPEngine';
+import { BgpTcpAttachment } from '../../bgp/BgpTcpAttachment';
+import type { TcpStack } from '../../tcp/TcpStack';
 import type { RibRoute } from '../../routing/types';
 import type {
   ConnectedNetwork,
@@ -102,7 +100,10 @@ export class RouterDynamicRouting {
     // BGP converses over real TCP/179 sessions on the cable (no god-mode):
     // outbound via connect(), inbound via the listener wired lazily once
     // the TCP stack exists (see ensureBgpListener).
-    this.bgp.setWire({ connect: (ip) => this.bgpConnect(ip) });
+    this.bgpTcp = new BgpTcpAttachment(this.bgp, {
+      ports: () => this.ctx.getPorts().entries(),
+      tcpStack: () => this.ctx.getTcpStack(),
+    });
     // An UPDATE that lands on a peer's converge must still reach our RIB.
     this.bgp.setOnRibChange(() => this.reflectRib());
     // Same seam for EIGRP: a neighbour lost to its hold timer happens on
@@ -115,62 +116,7 @@ export class RouterDynamicRouting {
     this.bgp.setScheduler(scheduler);
   }
 
-  // ── BGP wire transport (TCP/179) ───────────────────────────────────
-
-  private bgpListenerSet = false;
-
-  /** Install the TCP/179 listener once BGP is enabled (passive opens). */
-  private ensureBgpListener(): void {
-    if (this.bgpListenerSet) return;
-    this.bgpListenerSet = true;
-    this.ctx.getTcpStack().listen(BGP_PORT, {
-      onAccept: (socket) => {
-        const neighborIp = socket.remoteIp;
-        const egress = this.egressToward(neighborIp);
-        this.bgp.acceptInbound({
-          neighborIp,
-          localIp: egress?.localIp ?? socket.localIp,
-          localIface: egress?.localIface ?? '',
-          transport: bgpTransport(socket),
-        });
-      },
-    });
-  }
-
-  /** Open an outbound TCP/179 session to a configured neighbour. */
-  private bgpConnect(neighborIp: string): BgpPeerLink | null {
-    const egress = this.egressToward(neighborIp);
-    const updateSource = this.bgp.hasNeighbor(neighborIp)?.updateSource;
-    const sourcePort = updateSource === undefined ? undefined : this.ctx.getPorts().get(updateSource);
-    const sourceAddress = sourcePort?.getIPAddress()?.toString();
-    if (!egress && sourceAddress === undefined) return null;
-    const socket = this.ctx.getTcpStack().connect(
-      neighborIp, BGP_PORT, sourceAddress === undefined ? undefined : { localIp: sourceAddress });
-    // No listener yet (peer not running BGP) ⇒ RST during the synchronous
-    // handshake. Don't hand back a dead socket — stay Idle and retry later.
-    if (!socket || socket.state !== 'established') { socket?.close(); return null; }
-    return {
-      neighborIp,
-      localIp: sourceAddress ?? egress!.localIp, localIface: egress?.localIface ?? '',
-      transport: bgpTransport(socket),
-    };
-  }
-
-  /** The local IP/interface on the same subnet as a neighbour, if any. */
-  private egressToward(ip: string): { localIp: string; localIface: string } | null {
-    const target = tryIpToUint32(ip);
-    if (target === null) return null;
-    for (const [name, port] of this.ctx.getPorts()) {
-      const pip = port.getIPAddress();
-      const mask = port.getSubnetMask();
-      if (!pip || !mask || !port.getIsUp()) continue;
-      const m = prefixLengthToMaskUint32(mask.toCIDR());
-      if ((ipToUint32(pip.toString()) & m) === (target & m)) {
-        return { localIp: pip.toString(), localIface: name };
-      }
-    }
-    return null;
-  }
+  private readonly bgpTcp: BgpTcpAttachment;
 
   /** Every routing protocol, uniformly (full consistency). */
   allEngines(): IRoutingProtocolEngine<unknown>[] {
@@ -277,7 +223,7 @@ export class RouterDynamicRouting {
    */
   converge(): void {
     this.eigrp.converge();
-    if (this.bgp.isEnabled()) this.ensureBgpListener();
+    if (this.bgp.isEnabled()) this.bgpTcp.ensureListener();
     this.bgp.converge();
     this.reflectRib();
   }

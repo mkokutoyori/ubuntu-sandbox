@@ -11,14 +11,14 @@
  * Replays that wait (the original timing, -x, -p, -M, --maxsleep, --duration, --loopdelay-ms) are compared on the elapsed time to a hundredth of a second.
  * -v pipes every packet to a child tcpdump and reads its answer with a single poll(): the real tool loses or cuts the line of the last packet (the first recording kept
  * all four lines, the next ones three and a half), so the two verbose cases compare the banner and the three stable lines and require the fourth; and the replay of a snapshot-cut
- * file under -v (verbose-loop) prints `[|icmp]` in the real tool, which tcpdump does not yet (TODO.md, truncated snapshot): it is expected to fail until that is closed.
+ * file under -v (verbose-loop) prints `[|icmp]` in the real tool, as tcpdump now does for a header cut by the snapshot (it was pinned `it.fails` until that was closed).
  * Also in the corpus: the cache files that the real tcpprep wrote (-c, five modes, plus a cache shorter than the capture, cut, header-only, not a cache, missing), --save-opts (the file it writes is compared, the date line apart)
  * and --load-opts, and the flow classifier on a 20-frame capture (TCP, UDP, ICMP long and short, IPv4 options, 802.1Q, QinQ, MPLS, IPv6 with and without the first-byte test of flow_decode, hop-by-hop, ARP,
  * 802.3 and a raw IPv4 version 5, an SCTP-like protocol, truncated TCP and IP) with --flow-expiry, --preload-pcap, --unique-ip, two files and --dualfile.
  * Not compared byte for byte: --pktlen on a snapshot-cut record (the real tool sends heap garbage after the captured bytes; only the captured prefix is
  * compared), the lo loopback (the simulator has no host-stack injection on lo, TODO.md), and the interactive -o (stdin is not a terminal here).
  * Measured before the change (git stash push -- src/network): the tool does not exist, 152 of the 153 cases fall on `tcpreplay: command not found` (and the status 127); the 153rd,
- * verbose-loop, is expected to fail whatever the tool does (it waits on the truncated-snapshot printing of tcpdump); the WITNESS (the lab holds the files and the four interfaces)
+ * verbose-loop, fell on the truncated-snapshot printing of tcpdump until it was closed; the WITNESS (the lab holds the files and the four interfaces)
  * passes either way and proves the lab itself is sound.
  */
 import { describe, it, expect } from 'vitest';
@@ -118,8 +118,7 @@ describe('tcpreplay against the real tool', () => {
   });
 
   for (const testCase of fixture.cases) {
-    const run = testCase.name === 'verbose-loop' ? it.fails : it;
-    run(testCase.name, async () => {
+    it(testCase.name, async () => {
       const { pc, peers } = await labFor(testCase);
       const redirect = testCase.stdin === null || testCase.stdin === '' ? '' : ` < /work/${testCase.stdin}`;
       const privilege = testCase.user === null ? 'sudo ' : '';

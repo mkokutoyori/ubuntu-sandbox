@@ -11,7 +11,7 @@ import type { ISubShell, SubShellResult } from './ISubShell';
 import type { SQLPlusSession, SQLPlusResult } from '@/database/oracle/commands/SQLPlusSession';
 import { yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
-import { createSQLPlusSession, initOracleFilesystem } from '@/terminal/commands/database';
+import { createSQLPlusSession, initOracleFilesystem, parseSqlPlusInvocation } from '@/terminal/commands/database';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
 import { sqlPlusCompletionSources } from './sqlplus/SqlPlusSources';
 import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/terminal/commands/sqlPlusWiring';
@@ -70,18 +70,24 @@ export class SqlPlusSubShell implements ISubShell {
     device: Equipment,
     args: string[],
     launchingUser?: string,
-  ): { subShell: SqlPlusSubShell; banner: string[]; loginOutput: string[] } {
+  ): { subShell: SqlPlusSubShell; banner: string[]; loginOutput: string[]; startupOutput: string[]; exited: boolean } {
     initOracleFilesystem(device);
     const deviceId = device.getId();
     const host = syncShellHostOf(device);
     const osCtx = captureOsContext(device, host, launchingUser);
     const { session, banner, loginOutput } = createSQLPlusSession(deviceId, args, osCtx);
-    wireSqlPlusSession(device, session);
+    wireSqlPlusSession(device, session, launchingUser);
 
+    const subShell = new SqlPlusSubShell(session, session.getPrompt(), (prefix) => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? []);
+    const { startScript } = parseSqlPlusInvocation(args);
+    const loggedIn = !loginOutput.some(line => /^ERROR|ORA-\d/.test(line));
+    const startup = startScript !== null && loggedIn ? subShell.processLine(`@${startScript}`) : null;
     return {
-      subShell: new SqlPlusSubShell(session, session.getPrompt(), (prefix) => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? []),
+      subShell,
       banner,
       loginOutput,
+      startupOutput: startup?.output ?? [],
+      exited: startup?.exit === true,
     };
   }
 
@@ -131,7 +137,7 @@ export class SqlPlusSubShell implements ISubShell {
       exit: result.exit,
       prompt: result.prompt,
       clearScreen: isClear,
-      ...(result.hostShell === true ? { hostShell: true } : {}),
+      ...(result.hostShell === true ? { hostShell: true, ...(result.hostShellCommand !== undefined ? { hostShellCommand: result.hostShellCommand } : {}) } : {}),
     };
   }
 

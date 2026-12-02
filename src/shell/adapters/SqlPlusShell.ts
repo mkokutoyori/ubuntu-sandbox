@@ -11,6 +11,7 @@
 import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult } from '../IShell';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { isSilentSqlPlus } from '@/terminal/commands/database';
 import { processSubShellLine } from '@/terminal/subshells/ISubShell';
 
 export class SqlPlusShell extends AbstractShell {
@@ -18,6 +19,7 @@ export class SqlPlusShell extends AbstractShell {
 
   private subShell: SqlPlusSubShell | null = null;
   private banner: readonly string[] = [];
+  private launchExited = false;
 
   constructor(opts: AbstractShellOptions & { launchLine?: string }) {
     super(opts);
@@ -27,11 +29,16 @@ export class SqlPlusShell extends AbstractShell {
     try {
       const created = SqlPlusSubShell.create(opts.device, args, opts.user);
       this.subShell = created.subShell;
-      this.banner = [...created.banner, ...created.loginOutput];
+      this.banner = isSilentSqlPlus(args)
+        ? [...created.loginOutput.filter((line) => line !== 'Connected.'), ...created.startupOutput]
+        : [...created.banner, ...created.loginOutput, ...created.startupOutput];
+      this.launchExited = created.exited;
     } catch {
       // Oracle FS not provisioned on this device — leave isReady false.
     }
   }
+
+  get exitedAtLaunch(): boolean { return this.launchExited; }
 
   /** True when the underlying engine accepted the launch (Oracle present). */
   get isReady(): boolean { return this.subShell !== null; }
@@ -54,6 +61,18 @@ export class SqlPlusShell extends AbstractShell {
     }
     const r = await processSubShellLine(this.subShell, line);
     const hostShell = r.hostShell === true ? this.openOsShell() : null;
+    if (hostShell !== null && r.hostShellCommand !== undefined) {
+      const launched = await hostShell.processLine(r.hostShellCommand);
+      const refused = !launched.pendingInput && launched.output.some(line => /^(?:su|sudo|bash|sh): /.test(line));
+      const opened = launched.childShell ?? (refused ? undefined : hostShell);
+      if (opened === undefined) hostShell.dispose();
+      return {
+        output: [...(r.output ?? []), ...launched.output],
+        exit: r.exit,
+        ...(opened === undefined ? {} : { childShell: opened }),
+        ...(launched.pendingInput ? { pendingInput: launched.pendingInput } : {}),
+      };
+    }
     return {
       output: r.output ?? [],
       exit: r.exit,

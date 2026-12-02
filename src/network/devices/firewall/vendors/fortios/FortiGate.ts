@@ -137,7 +137,7 @@ export class FortiGate extends Firewall {
   }
 
   protected override managementRunningConfig(): string {
-    return new FortiShell(this).execute('show');
+    return new FortiShell(this).exportedConfiguration();
   }
 
   executeCommand(command: string): Promise<string> {

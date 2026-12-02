@@ -1,12 +1,12 @@
 ============================================================
 Oracle debug transcript — oracle-roles
-Generated: 2026-11-28T00:30:01.312Z
+Generated: 2026-12-01T22:33:50.971Z
 Topology:  LinuxServer ora-roles — Oracle ORCL OPEN
 Total commands: 287
 ============================================================
 
   
-  SQL*Plus: Release 19.0.0.0.0 - Production on Sat Nov 28 2026
+  SQL*Plus: Release 19.0.0.0.0 - Production on Tue Dec 01 2026
   Version 19.3.0.0.0
   
   Copyright (c) 1982, 2019, Oracle.  All rights reserved.
@@ -17,36 +17,36 @@ Total commands: 287
 --- [1] § role inventory ---
 SQL [1/287]> SELECT role, password_required, authentication_type FROM dba_roles ORDER BY role;
   
-  ROLE                       PASSWORD_REQUIRED AUTHENTICATION_TYPE
-  -------------------------- ----------------- -------------------
-  AQ_ADMINISTRATOR_ROLE      NO                NONE               
-  AQ_USER_ROLE               NO                NONE               
-  AUDIT_ADMIN                NO                NONE               
-  AUDIT_VIEWER               NO                NONE               
-  CONNECT                    NO                NONE               
-  DATAPUMP_EXP_FULL_DATABASE NO                NONE               
-  DATAPUMP_IMP_FULL_DATABASE NO                NONE               
-  DBA                        NO                NONE               
-  DELETE_CATALOG_ROLE        NO                NONE               
-  EXECUTE_CATALOG_ROLE       NO                NONE               
-  EXP_FULL_DATABASE          NO                NONE               
-  GATHER_SYSTEM_STATISTICS   NO                NONE               
-  HS_ADMIN_EXECUTE_ROLE      NO                NONE               
-  HS_ADMIN_ROLE              NO                NONE               
+  ROLE                       PASSWORD AUTHENTICAT
+  -------------------------- -------- -----------
+  AQ_ADMINISTRATOR_ROLE      NO       NONE       
+  AQ_USER_ROLE               NO       NONE       
+  AUDIT_ADMIN                NO       NONE       
+  AUDIT_VIEWER               NO       NONE       
+  CONNECT                    NO       NONE       
+  DATAPUMP_EXP_FULL_DATABASE NO       NONE       
+  DATAPUMP_IMP_FULL_DATABASE NO       NONE       
+  DBA                        NO       NONE       
+  DELETE_CATALOG_ROLE        NO       NONE       
+  EXECUTE_CATALOG_ROLE       NO       NONE       
+  EXP_FULL_DATABASE          NO       NONE       
+  GATHER_SYSTEM_STATISTICS   NO       NONE       
+  HS_ADMIN_EXECUTE_ROLE      NO       NONE       
+  HS_ADMIN_ROLE              NO       NONE       
   
-  ROLE                       PASSWORD_REQUIRED AUTHENTICATION_TYPE
-  -------------------------- ----------------- -------------------
-  HS_ADMIN_SELECT_ROLE       NO                NONE               
-  IMP_FULL_DATABASE          NO                NONE               
-  OPTIMIZER_PROCESSING_RATE  NO                NONE               
-  PDB_DBA                    NO                NONE               
-  RECOVERY_CATALOG_OWNER     NO                NONE               
-  RESOURCE                   NO                NONE               
-  SCHEDULER_ADMIN            NO                NONE               
-  SELECT_CATALOG_ROLE        NO                NONE               
-  SODA_APP                   NO                NONE               
-  XS_CONNECT                 NO                NONE               
-  XS_SESSION_ADMIN           NO                NONE               
+  ROLE                       PASSWORD AUTHENTICAT
+  -------------------------- -------- -----------
+  HS_ADMIN_SELECT_ROLE       NO       NONE       
+  IMP_FULL_DATABASE          NO       NONE       
+  OPTIMIZER_PROCESSING_RATE  NO       NONE       
+  PDB_DBA                    NO       NONE       
+  RECOVERY_CATALOG_OWNER     NO       NONE       
+  RESOURCE                   NO       NONE       
+  SCHEDULER_ADMIN            NO       NONE       
+  SELECT_CATALOG_ROLE        NO       NONE       
+  SODA_APP                   NO       NONE       
+  XS_CONNECT                 NO       NONE       
+  XS_SESSION_ADMIN           NO       NONE       
   
   25 rows selected.
 
@@ -108,40 +108,51 @@ SQL [7/287]> SELECT role FROM dba_roles WHERE role LIKE '%PDB%';
 --- [8] § who holds which role ---
 SQL [8/287]> SELECT grantee, granted_role, admin_option, default_role FROM dba_role_privs ORDER BY grantee, granted_role;
   
-  GRANTEE                    GRANTED_ROLE          ADMIN_OPTION DEFAULT_ROLE
-  -------------------------- --------------------- ------------ ------------
-  DATAPUMP_EXP_FULL_DATABASE EXP_FULL_DATABASE     NO           YES         
-  DATAPUMP_EXP_FULL_DATABASE SELECT_CATALOG_ROLE   NO           YES         
-  DATAPUMP_IMP_FULL_DATABASE EXECUTE_CATALOG_ROLE  NO           YES         
-  DATAPUMP_IMP_FULL_DATABASE IMP_FULL_DATABASE     NO           YES         
-  DATAPUMP_IMP_FULL_DATABASE SELECT_CATALOG_ROLE   NO           YES         
-  EXP_FULL_DATABASE          EXECUTE_CATALOG_ROLE  NO           YES         
-  EXP_FULL_DATABASE          SELECT_CATALOG_ROLE   NO           YES         
-  FCUBSLIVE                  CONNECT               NO           YES         
-  FCUBSLIVE                  RESOURCE              NO           YES         
-  HR                         CONNECT               NO           YES         
-  HR                         RESOURCE              NO           YES         
-  HS_ADMIN_ROLE              HS_ADMIN_EXECUTE_ROLE NO           YES         
-  HS_ADMIN_ROLE              HS_ADMIN_SELECT_ROLE  NO           YES         
-  IMP_FULL_DATABASE          EXECUTE_CATALOG_ROLE  NO           YES         
+  GRANTEE                    GRANTED_ROLE               ADM DEF
+  -------------------------- -------------------------- --- ---
+  DATAPUMP_EXP_FULL_DATABASE EXP_FULL_DATABASE          NO  YES
+  DATAPUMP_EXP_FULL_DATABASE SELECT_CATALOG_ROLE        NO  YES
+  DATAPUMP_IMP_FULL_DATABASE EXECUTE_CATALOG_ROLE       NO  YES
+  DATAPUMP_IMP_FULL_DATABASE IMP_FULL_DATABASE          NO  YES
+  DATAPUMP_IMP_FULL_DATABASE SELECT_CATALOG_ROLE        NO  YES
+  DBA                        DATAPUMP_EXP_FULL_DATABASE NO  YES
+  DBA                        DATAPUMP_IMP_FULL_DATABASE NO  YES
+  DBA                        EXECUTE_CATALOG_ROLE       NO  YES
+  DBA                        EXP_FULL_DATABASE          NO  YES
+  DBA                        IMP_FULL_DATABASE          NO  YES
+  DBA                        SCHEDULER_ADMIN            NO  YES
+  DBA                        SELECT_CATALOG_ROLE        NO  YES
+  EXP_FULL_DATABASE          EXECUTE_CATALOG_ROLE       NO  YES
+  EXP_FULL_DATABASE          SELECT_CATALOG_ROLE        NO  YES
   
-  GRANTEE                    GRANTED_ROLE          ADMIN_OPTION DEFAULT_ROLE
-  -------------------------- --------------------- ------------ ------------
-  IMP_FULL_DATABASE          SELECT_CATALOG_ROLE   NO           YES         
-  SCOTT                      CONNECT               NO           YES         
-  SCOTT                      RESOURCE              NO           YES         
-  SYS                        AUDIT_ADMIN           YES          YES         
-  SYS                        DBA                   YES          YES         
-  SYS                        SELECT_CATALOG_ROLE   YES          YES         
-  SYSTEM                     AUDIT_ADMIN           YES          YES         
-  SYSTEM                     DBA                   YES          YES         
+  GRANTEE                    GRANTED_ROLE               ADM DEF
+  -------------------------- -------------------------- --- ---
+  FCUBSLIVE                  CONNECT                    NO  YES
+  FCUBSLIVE                  RESOURCE                   NO  YES
+  HR                         CONNECT                    NO  YES
+  HR                         RESOURCE                   NO  YES
+  HS_ADMIN_ROLE              HS_ADMIN_EXECUTE_ROLE      NO  YES
+  HS_ADMIN_ROLE              HS_ADMIN_SELECT_ROLE       NO  YES
+  IMP_FULL_DATABASE          EXECUTE_CATALOG_ROLE       NO  YES
+  IMP_FULL_DATABASE          SELECT_CATALOG_ROLE        NO  YES
+  SCOTT                      CONNECT                    NO  YES
+  SCOTT                      RESOURCE                   NO  YES
+  SYS                        AUDIT_ADMIN                YES YES
+  SYS                        DBA                        YES YES
+  SYS                        SELECT_CATALOG_ROLE        YES YES
+  SYSTEM                     AUDIT_ADMIN                YES YES
   
-  22 rows selected.
+  GRANTEE                    GRANTED_ROLE               ADM DEF
+  -------------------------- -------------------------- --- ---
+  SYSTEM                     DBA                        YES YES
+  
+  29 rows selected.
 
 SQL [9/287]> SELECT grantee, COUNT(*) AS roles FROM dba_role_privs GROUP BY grantee ORDER BY roles DESC;
   
   GRANTEE                    ROLES
   -------------------------- -----
+  DBA                            7
   DATAPUMP_IMP_FULL_DATABASE     3
   SYS                            3
   EXP_FULL_DATABASE              2
@@ -153,24 +164,27 @@ SQL [9/287]> SELECT grantee, COUNT(*) AS roles FROM dba_role_privs GROUP BY gran
   SCOTT                          2
   FCUBSLIVE                      2
   
-  10 rows selected.
+  11 rows selected.
 
 SQL [10/287]> SELECT granted_role, COUNT(*) AS grantees FROM dba_role_privs GROUP BY granted_role ORDER BY grantees DESC;
   
-  GRANTED_ROLE          GRANTEES
-  --------------------- --------
-  SELECT_CATALOG_ROLE          5
-  EXECUTE_CATALOG_ROLE         3
-  CONNECT                      3
-  RESOURCE                     3
-  DBA                          2
-  AUDIT_ADMIN                  2
-  EXP_FULL_DATABASE            1
-  IMP_FULL_DATABASE            1
-  HS_ADMIN_EXECUTE_ROLE        1
-  HS_ADMIN_SELECT_ROLE         1
+  GRANTED_ROLE               GRANTEES
+  -------------------------- --------
+  SELECT_CATALOG_ROLE               6
+  EXECUTE_CATALOG_ROLE              4
+  CONNECT                           3
+  RESOURCE                          3
+  EXP_FULL_DATABASE                 2
+  IMP_FULL_DATABASE                 2
+  DBA                               2
+  AUDIT_ADMIN                       2
+  DATAPUMP_EXP_FULL_DATABASE        1
+  DATAPUMP_IMP_FULL_DATABASE        1
+  SCHEDULER_ADMIN                   1
+  HS_ADMIN_EXECUTE_ROLE             1
+  HS_ADMIN_SELECT_ROLE              1
   
-  10 rows selected.
+  13 rows selected.
 
 SQL [11/287]> SELECT grantee FROM dba_role_privs WHERE granted_role = 'DBA';
   
@@ -205,25 +219,45 @@ SQL [13/287]> SELECT grantee FROM dba_role_privs WHERE granted_role = 'RESOURCE'
 --- [14] § role-to-role hierarchy ---
 SQL [14/287]> SELECT role, granted_role, admin_option FROM role_role_privs ORDER BY role, granted_role;
   
-  ROLE                       GRANTED_ROLE          ADMIN_OPTION
-  -------------------------- --------------------- ------------
-  DATAPUMP_EXP_FULL_DATABASE EXP_FULL_DATABASE     NO          
-  DATAPUMP_EXP_FULL_DATABASE SELECT_CATALOG_ROLE   NO          
-  DATAPUMP_IMP_FULL_DATABASE EXECUTE_CATALOG_ROLE  NO          
-  DATAPUMP_IMP_FULL_DATABASE IMP_FULL_DATABASE     NO          
-  DATAPUMP_IMP_FULL_DATABASE SELECT_CATALOG_ROLE   NO          
-  EXP_FULL_DATABASE          EXECUTE_CATALOG_ROLE  NO          
-  EXP_FULL_DATABASE          SELECT_CATALOG_ROLE   NO          
-  HS_ADMIN_ROLE              HS_ADMIN_EXECUTE_ROLE NO          
-  HS_ADMIN_ROLE              HS_ADMIN_SELECT_ROLE  NO          
-  IMP_FULL_DATABASE          EXECUTE_CATALOG_ROLE  NO          
-  IMP_FULL_DATABASE          SELECT_CATALOG_ROLE   NO          
+  ROLE                       GRANTED_ROLE               ADM
+  -------------------------- -------------------------- ---
+  DATAPUMP_EXP_FULL_DATABASE EXP_FULL_DATABASE          NO 
+  DATAPUMP_EXP_FULL_DATABASE SELECT_CATALOG_ROLE        NO 
+  DATAPUMP_IMP_FULL_DATABASE EXECUTE_CATALOG_ROLE       NO 
+  DATAPUMP_IMP_FULL_DATABASE IMP_FULL_DATABASE          NO 
+  DATAPUMP_IMP_FULL_DATABASE SELECT_CATALOG_ROLE        NO 
+  DBA                        DATAPUMP_EXP_FULL_DATABASE NO 
+  DBA                        DATAPUMP_IMP_FULL_DATABASE NO 
+  DBA                        EXECUTE_CATALOG_ROLE       NO 
+  DBA                        EXP_FULL_DATABASE          NO 
+  DBA                        IMP_FULL_DATABASE          NO 
+  DBA                        SCHEDULER_ADMIN            NO 
+  DBA                        SELECT_CATALOG_ROLE        NO 
+  EXP_FULL_DATABASE          EXECUTE_CATALOG_ROLE       NO 
+  EXP_FULL_DATABASE          SELECT_CATALOG_ROLE        NO 
   
-  11 rows selected.
+  ROLE                       GRANTED_ROLE               ADM
+  -------------------------- -------------------------- ---
+  HS_ADMIN_ROLE              HS_ADMIN_EXECUTE_ROLE      NO 
+  HS_ADMIN_ROLE              HS_ADMIN_SELECT_ROLE       NO 
+  IMP_FULL_DATABASE          EXECUTE_CATALOG_ROLE       NO 
+  IMP_FULL_DATABASE          SELECT_CATALOG_ROLE        NO 
+  
+  18 rows selected.
 
 SQL [15/287]> SELECT role, granted_role FROM role_role_privs WHERE role = 'DBA';
   
-  no rows selected
+  ROLE GRANTED_ROLE              
+  ---- --------------------------
+  DBA  EXP_FULL_DATABASE         
+  DBA  IMP_FULL_DATABASE         
+  DBA  DATAPUMP_EXP_FULL_DATABASE
+  DBA  DATAPUMP_IMP_FULL_DATABASE
+  DBA  SELECT_CATALOG_ROLE       
+  DBA  EXECUTE_CATALOG_ROLE      
+  DBA  SCHEDULER_ADMIN           
+  
+  7 rows selected.
 
 SQL [16/287]> SELECT role, granted_role FROM role_role_privs WHERE role = 'SELECT_CATALOG_ROLE';
   
@@ -233,106 +267,107 @@ SQL [16/287]> SELECT role, granted_role FROM role_role_privs WHERE role = 'SELEC
 --- [17] § system privileges by role ---
 SQL [17/287]> SELECT role, privilege, admin_option FROM role_sys_privs ORDER BY role, privilege;
   
-  ROLE                   PRIVILEGE             ADMIN_OPTION
-  ---------------------- --------------------- ------------
-  AUDIT_ADMIN            AUDIT ANY             NO          
-  AUDIT_ADMIN            AUDIT SYSTEM          NO          
-  CONNECT                CREATE SESSION        NO          
-  DBA                    ALTER ANY TABLE       NO          
-  DBA                    ALTER DATABASE        NO          
-  DBA                    ALTER PROFILE         NO          
-  DBA                    ALTER RESOURCE COST   NO          
-  DBA                    ALTER SYSTEM          NO          
-  DBA                    ALTER TABLESPACE      NO          
-  DBA                    ALTER USER            NO          
-  DBA                    AUDIT ANY             NO          
-  DBA                    AUDIT SYSTEM          NO          
-  DBA                    CREATE ANY DIRECTORY  NO          
-  DBA                    CREATE ANY TABLE      NO          
+  ROLE                   PRIVILEGE             ADM
+  ---------------------- --------------------- ---
+  AUDIT_ADMIN            AUDIT ANY             NO 
+  AUDIT_ADMIN            AUDIT SYSTEM          NO 
+  CONNECT                CREATE SESSION        NO 
+  CONNECT                SET CONTAINER         NO 
+  DBA                    ALTER ANY TABLE       NO 
+  DBA                    ALTER DATABASE        NO 
+  DBA                    ALTER PROFILE         NO 
+  DBA                    ALTER RESOURCE COST   NO 
+  DBA                    ALTER SYSTEM          NO 
+  DBA                    ALTER TABLESPACE      NO 
+  DBA                    ALTER USER            NO 
+  DBA                    AUDIT ANY             NO 
+  DBA                    AUDIT SYSTEM          NO 
+  DBA                    CREATE ANY DIRECTORY  NO 
   
-  ROLE                   PRIVILEGE             ADMIN_OPTION
-  ---------------------- --------------------- ------------
-  DBA                    CREATE INDEX          NO          
-  DBA                    CREATE PROCEDURE      NO          
-  DBA                    CREATE PROFILE        NO          
-  DBA                    CREATE ROLE           NO          
-  DBA                    CREATE SEQUENCE       NO          
-  DBA                    CREATE SESSION        NO          
-  DBA                    CREATE TABLE          NO          
-  DBA                    CREATE TABLESPACE     NO          
-  DBA                    CREATE TRIGGER        NO          
-  DBA                    CREATE USER           NO          
-  DBA                    CREATE VIEW           NO          
-  DBA                    DELETE ANY TABLE      NO          
-  DBA                    DROP ANY TABLE        NO          
-  DBA                    DROP PROFILE          NO          
+  ROLE                   PRIVILEGE             ADM
+  ---------------------- --------------------- ---
+  DBA                    CREATE ANY TABLE      NO 
+  DBA                    CREATE INDEX          NO 
+  DBA                    CREATE PROCEDURE      NO 
+  DBA                    CREATE PROFILE        NO 
+  DBA                    CREATE ROLE           NO 
+  DBA                    CREATE SEQUENCE       NO 
+  DBA                    CREATE SESSION        NO 
+  DBA                    CREATE TABLE          NO 
+  DBA                    CREATE TABLESPACE     NO 
+  DBA                    CREATE TRIGGER        NO 
+  DBA                    CREATE USER           NO 
+  DBA                    CREATE VIEW           NO 
+  DBA                    DELETE ANY TABLE      NO 
+  DBA                    DROP ANY TABLE        NO 
   
-  ROLE                   PRIVILEGE             ADMIN_OPTION
-  ---------------------- --------------------- ------------
-  DBA                    DROP TABLESPACE       NO          
-  DBA                    DROP USER             NO          
-  DBA                    GRANT ANY PRIVILEGE   NO          
-  DBA                    GRANT ANY ROLE        NO          
-  DBA                    INSERT ANY TABLE      NO          
-  DBA                    SELECT ANY TABLE      NO          
-  DBA                    UNLIMITED TABLESPACE  NO          
-  DBA                    UPDATE ANY TABLE      NO          
-  EXP_FULL_DATABASE      BACKUP ANY TABLE      NO          
-  EXP_FULL_DATABASE      SELECT ANY DICTIONARY NO          
-  EXP_FULL_DATABASE      SELECT ANY TABLE      NO          
-  IMP_FULL_DATABASE      ALTER USER            NO          
-  IMP_FULL_DATABASE      CREATE ANY INDEX      NO          
-  IMP_FULL_DATABASE      CREATE ANY PROCEDURE  NO          
+  ROLE                   PRIVILEGE             ADM
+  ---------------------- --------------------- ---
+  DBA                    DROP PROFILE          NO 
+  DBA                    DROP TABLESPACE       NO 
+  DBA                    DROP USER             NO 
+  DBA                    GRANT ANY PRIVILEGE   NO 
+  DBA                    GRANT ANY ROLE        NO 
+  DBA                    INSERT ANY TABLE      NO 
+  DBA                    SELECT ANY TABLE      NO 
+  DBA                    UNLIMITED TABLESPACE  NO 
+  DBA                    UPDATE ANY TABLE      NO 
+  EXP_FULL_DATABASE      BACKUP ANY TABLE      NO 
+  EXP_FULL_DATABASE      SELECT ANY DICTIONARY NO 
+  EXP_FULL_DATABASE      SELECT ANY TABLE      NO 
+  IMP_FULL_DATABASE      ALTER USER            NO 
+  IMP_FULL_DATABASE      CREATE ANY INDEX      NO 
   
-  ROLE                   PRIVILEGE             ADMIN_OPTION
-  ---------------------- --------------------- ------------
-  IMP_FULL_DATABASE      CREATE ANY SEQUENCE   NO          
-  IMP_FULL_DATABASE      CREATE ANY TABLE      NO          
-  IMP_FULL_DATABASE      CREATE ANY TRIGGER    NO          
-  IMP_FULL_DATABASE      CREATE ANY VIEW       NO          
-  IMP_FULL_DATABASE      CREATE TABLESPACE     NO          
-  IMP_FULL_DATABASE      CREATE USER           NO          
-  IMP_FULL_DATABASE      DELETE ANY TABLE      NO          
-  IMP_FULL_DATABASE      INSERT ANY TABLE      NO          
-  IMP_FULL_DATABASE      UNLIMITED TABLESPACE  NO          
-  IMP_FULL_DATABASE      UPDATE ANY TABLE      NO          
-  PDB_DBA                CREATE SESSION        NO          
-  RECOVERY_CATALOG_OWNER ALTER SESSION         NO          
-  RECOVERY_CATALOG_OWNER CREATE CLUSTER        NO          
-  RECOVERY_CATALOG_OWNER CREATE DATABASE LINK  NO          
+  ROLE                   PRIVILEGE             ADM
+  ---------------------- --------------------- ---
+  IMP_FULL_DATABASE      CREATE ANY PROCEDURE  NO 
+  IMP_FULL_DATABASE      CREATE ANY SEQUENCE   NO 
+  IMP_FULL_DATABASE      CREATE ANY TABLE      NO 
+  IMP_FULL_DATABASE      CREATE ANY TRIGGER    NO 
+  IMP_FULL_DATABASE      CREATE ANY VIEW       NO 
+  IMP_FULL_DATABASE      CREATE TABLESPACE     NO 
+  IMP_FULL_DATABASE      CREATE USER           NO 
+  IMP_FULL_DATABASE      DELETE ANY TABLE      NO 
+  IMP_FULL_DATABASE      INSERT ANY TABLE      NO 
+  IMP_FULL_DATABASE      UNLIMITED TABLESPACE  NO 
+  IMP_FULL_DATABASE      UPDATE ANY TABLE      NO 
+  PDB_DBA                CREATE SESSION        NO 
+  RECOVERY_CATALOG_OWNER ALTER SESSION         NO 
+  RECOVERY_CATALOG_OWNER CREATE CLUSTER        NO 
   
-  ROLE                   PRIVILEGE             ADMIN_OPTION
-  ---------------------- --------------------- ------------
-  RECOVERY_CATALOG_OWNER CREATE PROCEDURE      NO          
-  RECOVERY_CATALOG_OWNER CREATE SEQUENCE       NO          
-  RECOVERY_CATALOG_OWNER CREATE SESSION        NO          
-  RECOVERY_CATALOG_OWNER CREATE SYNONYM        NO          
-  RECOVERY_CATALOG_OWNER CREATE TABLE          NO          
-  RECOVERY_CATALOG_OWNER CREATE TRIGGER        NO          
-  RECOVERY_CATALOG_OWNER CREATE TYPE           NO          
-  RECOVERY_CATALOG_OWNER CREATE VIEW           NO          
-  RESOURCE               CREATE CLUSTER        NO          
-  RESOURCE               CREATE INDEXTYPE      NO          
-  RESOURCE               CREATE OPERATOR       NO          
-  RESOURCE               CREATE PROCEDURE      NO          
-  RESOURCE               CREATE SEQUENCE       NO          
-  RESOURCE               CREATE TABLE          NO          
+  ROLE                   PRIVILEGE             ADM
+  ---------------------- --------------------- ---
+  RECOVERY_CATALOG_OWNER CREATE DATABASE LINK  NO 
+  RECOVERY_CATALOG_OWNER CREATE PROCEDURE      NO 
+  RECOVERY_CATALOG_OWNER CREATE SEQUENCE       NO 
+  RECOVERY_CATALOG_OWNER CREATE SESSION        NO 
+  RECOVERY_CATALOG_OWNER CREATE SYNONYM        NO 
+  RECOVERY_CATALOG_OWNER CREATE TABLE          NO 
+  RECOVERY_CATALOG_OWNER CREATE TRIGGER        NO 
+  RECOVERY_CATALOG_OWNER CREATE TYPE           NO 
+  RECOVERY_CATALOG_OWNER CREATE VIEW           NO 
+  RESOURCE               CREATE CLUSTER        NO 
+  RESOURCE               CREATE INDEXTYPE      NO 
+  RESOURCE               CREATE OPERATOR       NO 
+  RESOURCE               CREATE PROCEDURE      NO 
+  RESOURCE               CREATE SEQUENCE       NO 
   
-  ROLE                   PRIVILEGE             ADMIN_OPTION
-  ---------------------- --------------------- ------------
-  RESOURCE               CREATE TRIGGER        NO          
-  RESOURCE               CREATE TYPE           NO          
-  RESOURCE               CREATE VIEW           NO          
-  SCHEDULER_ADMIN        CREATE ANY JOB        NO          
-  SCHEDULER_ADMIN        CREATE JOB            NO          
-  SCHEDULER_ADMIN        EXECUTE ANY CLASS     NO          
-  SCHEDULER_ADMIN        EXECUTE ANY PROGRAM   NO          
-  SCHEDULER_ADMIN        MANAGE SCHEDULER      NO          
-  SODA_APP               CREATE TABLE          NO          
-  SODA_APP               CREATE VIEW           NO          
-  XS_CONNECT             CREATE SESSION        NO          
+  ROLE                   PRIVILEGE             ADM
+  ---------------------- --------------------- ---
+  RESOURCE               CREATE TABLE          NO 
+  RESOURCE               CREATE TRIGGER        NO 
+  RESOURCE               CREATE TYPE           NO 
+  RESOURCE               CREATE VIEW           NO 
+  SCHEDULER_ADMIN        CREATE ANY JOB        NO 
+  SCHEDULER_ADMIN        CREATE JOB            NO 
+  SCHEDULER_ADMIN        EXECUTE ANY CLASS     NO 
+  SCHEDULER_ADMIN        EXECUTE ANY PROGRAM   NO 
+  SCHEDULER_ADMIN        MANAGE SCHEDULER      NO 
+  SODA_APP               CREATE TABLE          NO 
+  SODA_APP               CREATE VIEW           NO 
+  XS_CONNECT             CREATE SESSION        NO 
   
-  81 rows selected.
+  82 rows selected.
 
 SQL [18/287]> SELECT role, COUNT(*) AS privs FROM role_sys_privs GROUP BY role ORDER BY privs DESC;
   
@@ -344,9 +379,9 @@ SQL [18/287]> SELECT role, COUNT(*) AS privs FROM role_sys_privs GROUP BY role O
   RESOURCE                   9
   SCHEDULER_ADMIN            5
   EXP_FULL_DATABASE          3
+  CONNECT                    2
   AUDIT_ADMIN                2
   SODA_APP                   2
-  CONNECT                    1
   XS_CONNECT                 1
   PDB_DBA                    1
   
@@ -403,8 +438,9 @@ SQL [20/287]> SELECT privilege FROM role_sys_privs WHERE role = 'CONNECT' ORDER 
   PRIVILEGE     
   --------------
   CREATE SESSION
+  SET CONTAINER 
   
-  1 row selected.
+  2 rows selected.
 
 SQL [21/287]> SELECT privilege FROM role_sys_privs WHERE role = 'RESOURCE' ORDER BY privilege;
   
@@ -437,6 +473,11 @@ SQL [23/287]> SELECT role, owner, table_name, privilege FROM role_tab_privs ORDE
   
   ROLE                OWNER TABLE_NAME                   PRIVILEGE
   ------------------- ----- ---------------------------- ---------
+  EXP_FULL_DATABASE   SYS   DATA_PUMP_DIR                READ     
+  EXP_FULL_DATABASE   SYS   DATA_PUMP_DIR                WRITE    
+  IMP_FULL_DATABASE   SYS   DATA_PUMP_DIR                READ     
+  IMP_FULL_DATABASE   SYS   DATA_PUMP_DIR                WRITE    
+  SELECT_CATALOG_ROLE SYS   ALL_DEF_AUDIT_OPTS           SELECT   
   SELECT_CATALOG_ROLE SYS   ALL_DIRECTORIES              SELECT   
   SELECT_CATALOG_ROLE SYS   ALL_ERRORS                   SELECT   
   SELECT_CATALOG_ROLE SYS   ALL_TAB_PRIVS_MADE           SELECT   
@@ -444,35 +485,30 @@ SQL [23/287]> SELECT role, owner, table_name, privilege FROM role_tab_privs ORDE
   SELECT_CATALOG_ROLE SYS   ALL_USERS                    SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_2PC_NEIGHBORS            SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_2PC_PENDING              SELECT   
+  SELECT_CATALOG_ROLE SYS   DBA_ACL_NAME_MAP             SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_ADDM_FINDINGS            SELECT   
+  
+  ROLE                OWNER TABLE_NAME                   PRIVILEGE
+  ------------------- ----- ---------------------------- ---------
   SELECT_CATALOG_ROLE SYS   DBA_ADVISOR_ACTIONS          SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_ADVISOR_FINDINGS         SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_ADVISOR_RECOMMENDATIONS  SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_ALERT_ARGUMENTS          SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_ALERT_HISTORY            SELECT   
+  SELECT_CATALOG_ROLE SYS   DBA_APPLICATION_ROLES        SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_APPLY                    SELECT   
-  
-  ROLE                OWNER TABLE_NAME                   PRIVILEGE
-  ------------------- ----- ---------------------------- ---------
+  SELECT_CATALOG_ROLE SYS   DBA_AQ_AGENT_PRIVS           SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_ARGUMENTS                SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_AUDIT_EXISTS             SELECT   
+  SELECT_CATALOG_ROLE SYS   DBA_AUDIT_MGMT_CLEANUP_JOBS  SELECT   
+  SELECT_CATALOG_ROLE SYS   DBA_AUDIT_MGMT_CLEAN_EVENTS  SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_AUDIT_MGMT_CONFIG_PARAMS SELECT   
   SELECT_CATALOG_ROLE SYS   DBA_AUDIT_MGMT_LAST_ARCH_TS  SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_AUDIT_OBJECT             SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_AUDIT_POLICIES           SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_AUDIT_SESSION            SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_AUDIT_STATEMENT          SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_AUDIT_TRAIL              SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_BLOCKERS                 SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_CAPTURE                  SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_COLL_TYPES               SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_COL_COMMENTS             SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_COL_PRIVS                SELECT   
   
   ROLE                OWNER TABLE_NAME                   PRIVILEGE
   ------------------- ----- ---------------------------- ---------
-  SELECT_CATALOG_ROLE SYS   DBA_COL_STATISTICS           SELECT   
-  SELECT_CATALOG_ROLE SYS   DBA_CONSTRAINTS              SELECT   
+  SELECT_CATALOG_ROLE SYS   DBA_AUDIT_OBJECT             SELECT   
+  SELECT_CATALOG_ROLE SYS   DBA_AUDIT_POLICIES           SELECT   
   
   30 rows selected.
 
@@ -480,15 +516,17 @@ SQL [24/287]> SELECT role, COUNT(*) AS objects FROM role_tab_privs GROUP BY role
   
   ROLE                OBJECTS
   ------------------- -------
-  SELECT_CATALOG_ROLE     430
+  SELECT_CATALOG_ROLE     528
+  EXP_FULL_DATABASE         2
+  IMP_FULL_DATABASE         2
   
-  1 row selected.
+  3 rows selected.
 
 SQL [25/287]> SELECT COUNT(*) FROM role_tab_privs WHERE role = 'SELECT_CATALOG_ROLE';
   
   COUNT(*)
   --------
-       430
+       528
   
   1 row selected.
 
@@ -504,13 +542,19 @@ SQL [26/287]> SELECT COUNT(*) FROM role_tab_privs WHERE role = 'EXECUTE_CATALOG_
 --- [27] § session view (SYS) ---
 SQL [27/287]> SELECT role FROM session_roles ORDER BY role;
   
-  ROLE               
-  -------------------
-  AUDIT_ADMIN        
-  DBA                
-  SELECT_CATALOG_ROLE
+  ROLE                      
+  --------------------------
+  AUDIT_ADMIN               
+  DATAPUMP_EXP_FULL_DATABASE
+  DATAPUMP_IMP_FULL_DATABASE
+  DBA                       
+  EXECUTE_CATALOG_ROLE      
+  EXP_FULL_DATABASE         
+  IMP_FULL_DATABASE         
+  SCHEDULER_ADMIN           
+  SELECT_CATALOG_ROLE       
   
-  3 rows selected.
+  9 rows selected.
 
 SQL [28/287]> SELECT privilege FROM session_privs ORDER BY privilege FETCH FIRST 30 ROWS ONLY;
   
@@ -525,33 +569,33 @@ SQL [28/287]> SELECT privilege FROM session_privs ORDER BY privilege FETCH FIRST
   ALTER USER          
   AUDIT ANY           
   AUDIT SYSTEM        
+  BACKUP ANY TABLE    
   CREATE ANY DIRECTORY
-  CREATE ANY TABLE    
-  CREATE INDEX        
-  CREATE PROCEDURE    
-  CREATE PROFILE      
+  CREATE ANY INDEX    
+  CREATE ANY JOB      
+  CREATE ANY PROCEDURE
   
   PRIVILEGE           
   --------------------
+  CREATE ANY SEQUENCE 
+  CREATE ANY TABLE    
+  CREATE ANY TRIGGER  
+  CREATE ANY VIEW     
+  CREATE INDEX        
+  CREATE JOB          
+  CREATE PROCEDURE    
+  CREATE PROFILE      
   CREATE ROLE         
   CREATE SEQUENCE     
   CREATE SESSION      
   CREATE TABLE        
   CREATE TABLESPACE   
   CREATE TRIGGER      
-  CREATE USER         
-  CREATE VIEW         
-  DELETE ANY TABLE    
-  DROP ANY TABLE      
-  DROP PROFILE        
-  DROP TABLESPACE     
-  DROP USER           
-  GRANT ANY PRIVILEGE 
   
   PRIVILEGE           
   --------------------
-  GRANT ANY ROLE      
-  INSERT ANY TABLE    
+  CREATE USER         
+  CREATE VIEW         
   
   30 rows selected.
 
@@ -559,7 +603,7 @@ SQL [29/287]> SELECT COUNT(*) FROM session_privs;
   
   COUNT(*)
   --------
-        34
+        45
   
   1 row selected.
 
@@ -567,7 +611,7 @@ SQL [30/287]> SELECT COUNT(*) FROM session_roles;
   
   COUNT(*)
   --------
-         3
+         9
   
   1 row selected.
 
@@ -761,12 +805,12 @@ SQL [53/287]> GRANT DBA TO carol WITH ADMIN OPTION;
 
 SQL [54/287]> SELECT grantee, granted_role, admin_option FROM dba_role_privs WHERE grantee IN ('ALICE','BOB','CAROL');
   
-  GRANTEE GRANTED_ROLE        ADMIN_OPTION
-  ------- ------------------- ------------
-  ALICE   CONNECT             NO          
-  ALICE   RESOURCE            NO          
-  BOB     SELECT_CATALOG_ROLE NO          
-  CAROL   DBA                 YES         
+  GRANTEE GRANTED_ROLE        ADM
+  ------- ------------------- ---
+  ALICE   CONNECT             NO 
+  ALICE   RESOURCE            NO 
+  BOB     SELECT_CATALOG_ROLE NO 
+  CAROL   DBA                 YES
   
   4 rows selected.
 
@@ -862,12 +906,12 @@ SQL [71/287]> GRANT ALL ON hr.audit_log TO bob WITH GRANT OPTION;
 
 SQL [72/287]> SELECT grantee, owner, table_name, privilege, grantable FROM dba_tab_privs WHERE table_name = 'AUDIT_LOG';
   
-  GRANTEE    OWNER TABLE_NAME PRIVILEGE GRANTABLE
-  ---------- ----- ---------- --------- ---------
-  ALICE      HR    AUDIT_LOG  SELECT    NO       
-  ALICE      HR    AUDIT_LOG  INSERT    NO       
-  APP_READER HR    AUDIT_LOG  SELECT    NO       
-  BOB        HR    AUDIT_LOG  ALL       YES      
+  GRANTEE    OWNER TABLE_NAME PRIVILEGE GRA
+  ---------- ----- ---------- --------- ---
+  ALICE      HR    AUDIT_LOG  SELECT    NO 
+  ALICE      HR    AUDIT_LOG  INSERT    NO 
+  APP_READER HR    AUDIT_LOG  SELECT    NO 
+  BOB        HR    AUDIT_LOG  ALL       YES
   
   4 rows selected.
 
@@ -1032,7 +1076,7 @@ SQL [96/287]> SELECT (SELECT COUNT(*) FROM dba_users) AS users, (SELECT COUNT(*)
   
   USERS ROLES ROLE_GRANTS SYS_GRANTS TAB_GRANTS PROFILE_ROWS
   ----- ----- ----------- ---------- ---------- ------------
-      6    25          25        170        433           54
+      6    25          29        165        532           54
   
   1 row selected.
 
@@ -1040,17 +1084,17 @@ SQL [96/287]> SELECT (SELECT COUNT(*) FROM dba_users) AS users, (SELECT COUNT(*)
 --- [97] § monitoring sweep — roles ---
 SQL [97/287]> SELECT * FROM v$instance WHERE rownum < 5;
   
-  INSTANCE_NUMBER INSTANCE_NAME HOST_NAME VERSION    STARTUP_TIME STATUS PARALLEL THREAD# ARCHIVER LOG_SWITCH_WAIT LOGINS  SHUTDOWN_PENDING DATABASE_STATUS INSTANCE_ROLE    ACTIVE_STATE BLOCKED
-  --------------- ------------- --------- ---------- ------------ ------ -------- ------- -------- --------------- ------- ---------------- --------------- ---------------- ------------ -------
-                1 ORCL          localhost 19.0.0.0.0 28-NOV-26    OPEN   NO             1 STOPPED                  ALLOWED NO               ACTIVE          PRIMARY_INSTANCE NORMAL       NO     
+  INSTANCE_NUMBER INSTANCE_NAME HOST_NAME VERSION    STARTUP_TIME STATUS PAR THREAD# ARCHIVE LOG_SWITCH_WAIT LOGINS  SHU DATABASE_STA INSTANCE_ROLE    ACTIVE_ST BLO
+  --------------- ------------- --------- ---------- ------------ ------ --- ------- ------- --------------- ------- --- ------------ ---------------- --------- ---
+                1 ORCL          localhost 19.0.0.0.0 01-DEC-26    OPEN   NO        1 STOPPED                 ALLOWED NO  ACTIVE       PRIMARY_INSTANCE NORMAL    NO 
   
   1 row selected.
 
 SQL [98/287]> SELECT * FROM v$database WHERE rownum < 5;
   
-        DBID ACTIVATION# NAME CREATED   LOG_MODE     OPEN_MODE  DATABASE_ROLE SWITCHOVER_STATUS PLATFORM_NAME    CONTROLFILE_TYPE CONTROLFILE_CREATED CONTROLFILE_SEQUENCE# CONTROLFILE_CHANGE# CONTROLFILE_TIME SUPPLEMENTAL_LOG_DATA_MIN SUPPLEMENTAL_LOG_DATA_PK SUPPLEMENTAL_LOG_DATA_UI SUPPLEMENTAL_LOG_DATA_FK SUPPLEMENTAL_LOG_DATA_ALL FORCE_LOGGING FLASHBACK_ON CURRENT_SCN CHECKPOINT_CHANGE#
-  ---------- ----------- ---- --------- ------------ ---------- ------------- ----------------- ---------------- ---------------- ------------------- --------------------- ------------------- ---------------- ------------------------- ------------------------ ------------------------ ------------------------ ------------------------- ------------- ------------ ----------- ------------------
-  3330888171   330888171 ORCL 28-NOV-26 NOARCHIVELOG READ WRITE PRIMARY       NOT ALLOWED       Linux x86 64-bit CURRENT          01-JAN-26                               1             1000001 28-NOV-26        NO                        NO                       NO                       NO                       NO                        NO            NO               1000339            1000001
+        DBID NAME CREATED   RESETLOGS_CHANGE# RESETLOGS_TIME PRIOR_RESETLOGS_CHANGE# PRIOR_RESETLOGS_TIME LOG_MODE     CHECKPOINT_CHANGE# ARCHIVE_CHANGE# CONTROL CONTROLFILE_CREATED CONTROLFILE_SEQUENCE# CONTROLFILE_CHANGE# CONTROLFILE_TIME OPEN_RESETL VERSION_TIME OPEN_MODE  PROTECTION_MODE     PROTECTION_LEVEL    REMOTE_A ACTIVATION# SWITCHOVER# DATABASE_ROLE ARCHIVELOG_CHANGE# ARCHIVEL SWITCHOVER_STATUS DATAGUAR GUARD_S SUPPLEME SUP SUP FORCE_LOGGING PLATFORM_ID PLATFORM_NAME    RECOVERY_TARGET_INCARNATION# LAST_OPEN_INCARNATION# CURRENT_SCN FLASHBACK_ON SUP SUP DB_UNIQUE_NAME STANDBY_BECAME_PRIMARY_SCN FS_FAILOVER_MODE FS_FAILOVER_STATUS FS_FAILOVER_CURRENT_TARGET FS_FAILOVER_THRESHOLD FS_FAIL FS_FAILOVER_OBSERVER_HOST CON PRIMARY_DB_UNIQUE_NAME SUP MIN_REQUIRED_CAPTURE_CHANGE# CDB CON_ID PENDING_ROLE_CHANGE_TASKS   CON_DBID FOR SUP GOLDENGA
+  ---------- ---- --------- ----------------- -------------- ----------------------- -------------------- ------------ ------------------ --------------- ------- ------------------- --------------------- ------------------- ---------------- ----------- ------------ ---------- ------------------- ------------------- -------- ----------- ----------- ------------- ------------------ -------- ----------------- -------- ------- -------- --- --- ------------- ----------- ---------------- ---------------------------- ---------------------- ----------- ------------ --- --- -------------- -------------------------- ---------------- ------------------ -------------------------- --------------------- ------- ------------------------- --- ---------------------- --- ---------------------------- --- ------ ------------------------- ---------- --- --- --------
+  3514356029 ORCL 01-DEC-26                 1 01-DEC-26                            1 01-DEC-26            NOARCHIVELOG            1000001               0 CURRENT 01-DEC-26                               1             1000001 01-DEC-26        NOT ALLOWED 01-DEC-26    READ WRITE MAXIMUM PERFORMANCE MAXIMUM PERFORMANCE ENABLED    514356029   514356029 PRIMARY                        0 DISABLED NOT ALLOWED       DISABLED NONE    NO       NO  NO  NO                     13 Linux x86 64-bit                            1                      1     1000339 NO           NO  NO  ORCL                                    0 DISABLED         DISABLED                                                          0                                   NO                         NO                               YES      0 NOT APPLICABLE            3514356029 NO  NO  DISABLED
   
   1 row selected.
 
@@ -1084,67 +1128,67 @@ SQL [101/287]> SELECT * FROM v$license WHERE rownum < 5;
 
 SQL [102/287]> SELECT * FROM v$session WHERE rownum < 5;
   
-  SADDR            SID SERIAL# AUDSID PADDR            USER# USERNAME COMMAND    OWNERID TADDR LOCKWAIT STATUS SERVER    SCHEMA# SCHEMANAME OSUSER PROCESS MACHINE   PORT TERMINAL PROGRAM                 TYPE       SQL_ADDRESS SQL_HASH_VALUE SQL_ID SQL_CHILD_NUMBER SQL_EXEC_START SQL_EXEC_ID PREV_SQL_ID MODULE ACTION CLIENT_INFO CLIENT_IDENTIFIER FIXED_TABLE_SEQUENCE ROW_WAIT_OBJ# ROW_WAIT_FILE# ROW_WAIT_BLOCK# ROW_WAIT_ROW# LOGON_TIME LAST_CALL_ET PDML_ENABLED FAILOVER_TYPE FAILOVER_METHOD FAILED_OVER RESOURCE_CONSUMER_GROUP PDML_STATUS PDDL_STATUS PQ_STATUS EVENT# EVENT      WAIT_CLASS# WAIT_CLASS WAIT_TIME SECONDS_IN_WAIT STATE   BLOCKING_SESSION_STATUS BLOCKING_SESSION SQL_TRACE SERVICE_NAME CON_ID
-  ---------------- --- ------- ------ ---------------- ----- -------- ------- ---------- ----- -------- ------ --------- ------- ---------- ------ ------- --------- ---- -------- ----------------------- ---------- ----------- -------------- ------ ---------------- -------------- ----------- ----------- ------ ------ ----------- ----------------- -------------------- ------------- -------------- --------------- ------------- ---------- ------------ ------------ ------------- --------------- ----------- ----------------------- ----------- ----------- --------- ------ ---------- ----------- ---------- --------- --------------- ------- ----------------------- ---------------- --------- ------------ ------
-  0000000000000001   1       1      0 000000007F00FA00     0 SYS            0 2147483644                ACTIVE DEDICATED       0 SYS        oracle 1       localhost    0 pts/0    oracle@localhost (PMON) BACKGROUND                          0                                                                                                                               0             0              0               0             0 28-NOV-26             0 NO           NONE          NONE            NO          SYS_GROUP               DISABLED    ENABLED     ENABLED        0 pmon timer           6 Idle               0               0 WAITING NO HOLDER                                DISABLED  orcl              1
-  0000000000000002   2       1      0 000000007F00FA40     0 SYS            0 2147483644                ACTIVE DEDICATED       0 SYS        oracle 2       localhost    0 pts/0    oracle@localhost (SMON) BACKGROUND                          0                                                                                                                               0             0              0               0             0 28-NOV-26             0 NO           NONE          NONE            NO          SYS_GROUP               DISABLED    ENABLED     ENABLED        0 pmon timer           6 Idle               0               0 WAITING NO HOLDER                                DISABLED  orcl              1
-  0000000000000003   3       1      0 000000007F00FA80     0 SYS            0 2147483644                ACTIVE DEDICATED       0 SYS        oracle 3       localhost    0 pts/0    oracle@localhost (DBW0) BACKGROUND                          0                                                                                                                               0             0              0               0             0 28-NOV-26             0 NO           NONE          NONE            NO          SYS_GROUP               DISABLED    ENABLED     ENABLED        0 pmon timer           6 Idle               0               0 WAITING NO HOLDER                                DISABLED  orcl              1
-  0000000000000004   4       1      0 000000007F00FAC0     0 SYS            0 2147483644                ACTIVE DEDICATED       0 SYS        oracle 4       localhost    0 pts/0    oracle@localhost (LGWR) BACKGROUND                          0                                                                                                                               0             0              0               0             0 28-NOV-26             0 NO           NONE          NONE            NO          SYS_GROUP               DISABLED    ENABLED     ENABLED        0 pmon timer           6 Idle               0               0 WAITING NO HOLDER                                DISABLED  orcl              1
+  SADDR            SID SERIAL# AUDSID PADDR            USER# USERNAME COMMAND    OWNERID TADDR LOCKWAIT STATUS SERVER    SCHEMA# SCHEMANAME OSUSER PROCESS MACHINE   PORT TERMINAL PROGRAM                 TYPE       SQL_ADDRESS SQL_HASH_VALUE SQL_ID SQL_CHILD_NUMBER SQL_EXEC_START SQL_EXEC_ID PREV_SQL_ID MODULE ACTION CLIENT_INFO CLIENT_IDENTIFIER FIXED_TABLE_SEQUENCE ROW_WAIT_OBJ# ROW_WAIT_FILE# ROW_WAIT_BLOCK# ROW_WAIT_ROW# LOGON_TIME LAST_CALL_ET PDM FAILOVER_TYPE FAILOVER_M FAI RESOURCE_CONSUMER_GROUP PDML_STA PDDL_STA PQ_STATU EVENT# EVENT      WAIT_CLASS# WAIT_CLASS WAIT_TIME SECONDS_IN_WAIT STATE   BLOCKING_SE BLOCKING_SESSION SQL_TRAC SERVICE_NAME CON_ID
+  ---------------- --- ------- ------ ---------------- ----- -------- ------- ---------- ----- -------- ------ --------- ------- ---------- ------ ------- --------- ---- -------- ----------------------- ---------- ----------- -------------- ------ ---------------- -------------- ----------- ----------- ------ ------ ----------- ----------------- -------------------- ------------- -------------- --------------- ------------- ---------- ------------ --- ------------- ---------- --- ----------------------- -------- -------- -------- ------ ---------- ----------- ---------- --------- --------------- ------- ----------- ---------------- -------- ------------ ------
+  0000000000000001   1       1      0 000000007F00FA00     0 SYS            0 2147483644                ACTIVE DEDICATED       0 SYS        oracle 1       localhost    0 pts/0    oracle@localhost (PMON) BACKGROUND                          0                                                                                                                               0             0              0               0             0 01-DEC-26             0 NO  NONE          NONE       NO  SYS_GROUP               DISABLED ENABLED  ENABLED       0 pmon timer           6 Idle               0               0 WAITING NO HOLDER                    DISABLED orcl              1
+  0000000000000002   2       1      0 000000007F00FA40     0 SYS            0 2147483644                ACTIVE DEDICATED       0 SYS        oracle 2       localhost    0 pts/0    oracle@localhost (SMON) BACKGROUND                          0                                                                                                                               0             0              0               0             0 01-DEC-26             0 NO  NONE          NONE       NO  SYS_GROUP               DISABLED ENABLED  ENABLED       0 pmon timer           6 Idle               0               0 WAITING NO HOLDER                    DISABLED orcl              1
+  0000000000000003   3       1      0 000000007F00FA80     0 SYS            0 2147483644                ACTIVE DEDICATED       0 SYS        oracle 3       localhost    0 pts/0    oracle@localhost (DBW0) BACKGROUND                          0                                                                                                                               0             0              0               0             0 01-DEC-26             0 NO  NONE          NONE       NO  SYS_GROUP               DISABLED ENABLED  ENABLED       0 pmon timer           6 Idle               0               0 WAITING NO HOLDER                    DISABLED orcl              1
+  0000000000000004   4       1      0 000000007F00FAC0     0 SYS            0 2147483644                ACTIVE DEDICATED       0 SYS        oracle 4       localhost    0 pts/0    oracle@localhost (LGWR) BACKGROUND                          0                                                                                                                               0             0              0               0             0 01-DEC-26             0 NO  NONE          NONE       NO  SYS_GROUP               DISABLED ENABLED  ENABLED       0 pmon timer           6 Idle               0               0 WAITING NO HOLDER                    DISABLED orcl              1
   
   4 rows selected.
 
 SQL [103/287]> SELECT * FROM v$process WHERE rownum < 5;
   
-  ADDR              PID SPID PNAME USERNAME PROGRAM            MACHINE   TERMINAL OSUSER STATUS BACKGROUND DESCRIPTION      
-  ---------------- ---- ---- ----- -------- ------------------ --------- -------- ------ ------ ---------- -----------------
-  000000007F00FA00 1000 1000 PMON  oracle   oracle@ORCL (PMON) localhost pts/0    oracle ACTIVE 1          Process Monitor  
-  000000007F00FA40 1001 1001 SMON  oracle   oracle@ORCL (SMON) localhost pts/0    oracle ACTIVE 1          System Monitor   
-  000000007F00FA80 1002 1002 DBW0  oracle   oracle@ORCL (DBW0) localhost pts/0    oracle ACTIVE 1          Database Writer 0
-  000000007F00FAC0 1003 1003 LGWR  oracle   oracle@ORCL (LGWR) localhost pts/0    oracle ACTIVE 1          Log Writer       
+  ADDR              PID SPID PNAME USERNAME PROGRAM            MACHINE   TERMINAL OSUSER STATUS B DESCRIPTION      
+  ---------------- ---- ---- ----- -------- ------------------ --------- -------- ------ ------ - -----------------
+  000000007F00FA00 1000 1000 PMON  oracle   oracle@ORCL (PMON) localhost pts/0    oracle ACTIVE 1 Process Monitor  
+  000000007F00FA40 1001 1001 SMON  oracle   oracle@ORCL (SMON) localhost pts/0    oracle ACTIVE 1 System Monitor   
+  000000007F00FA80 1002 1002 DBW0  oracle   oracle@ORCL (DBW0) localhost pts/0    oracle ACTIVE 1 Database Writer 0
+  000000007F00FAC0 1003 1003 LGWR  oracle   oracle@ORCL (LGWR) localhost pts/0    oracle ACTIVE 1 Log Writer       
   
   4 rows selected.
 
 SQL [104/287]> SELECT * FROM v$bgprocess WHERE rownum < 5;
   
-  PADDR PSERIAL# NAME DESCRIPTION       ERROR
-  ----- -------- ---- ----------------- -----
-   1000     1000 PMON Process Monitor   Y    
-   1001     1001 SMON System Monitor    Y    
-   1002     1002 DBW0 Database Writer 0 Y    
-   1003     1003 LGWR Log Writer        Y    
+  PADDR PSERIAL# NAME DESCRIPTION       E
+  ----- -------- ---- ----------------- -
+   1000     1000 PMON Process Monitor   Y
+   1001     1001 SMON System Monitor    Y
+   1002     1002 DBW0 Database Writer 0 Y
+   1003     1003 LGWR Log Writer        Y
   
   4 rows selected.
 
 SQL [105/287]> SELECT * FROM v$parameter WHERE rownum < 5;
   
-  NUM NAME           TYPE VALUE       DISPLAY_VALUE ISDEFAULT ISSES_MODIFIABLE ISSYS_MODIFIABLE ISINSTANCE_MODIFIABLE ISMODIFIED ISADJUSTED ISDEPRECATED ISBASIC DESCRIPTION                                   
-  --- -------------- ---- ----------- ------------- --------- ---------------- ---------------- --------------------- ---------- ---------- ------------ ------- ----------------------------------------------
-    1 db_name           2 ORCL        ORCL          TRUE      FALSE            FALSE            FALSE                 FALSE      FALSE      FALSE        TRUE    Database name specified in CREATE DATABASE    
-    2 db_domain         2 localdomain localdomain   TRUE      FALSE            FALSE            FALSE                 FALSE      FALSE      FALSE        FALSE   Directory path prefix for global database name
-    3 db_unique_name    2 ORCL        ORCL          TRUE      FALSE            FALSE            FALSE                 FALSE      FALSE      FALSE        TRUE    Unique database name                          
-    4 instance_name     2 ORCL        ORCL          TRUE      FALSE            FALSE            FALSE                 FALSE      FALSE      FALSE        TRUE    Instance name for Oracle instance             
+  NUM NAME           TYPE VALUE       DISPLAY_VALUE ISDEFAULT ISSES ISSYS_MOD ISINS ISMODIFIED ISADJ ISDEP ISBAS DESCRIPTION                                   
+  --- -------------- ---- ----------- ------------- --------- ----- --------- ----- ---------- ----- ----- ----- ----------------------------------------------
+    1 db_name           2 ORCL        ORCL          TRUE      FALSE FALSE     FALSE FALSE      FALSE FALSE TRUE  Database name specified in CREATE DATABASE    
+    2 db_domain         2 localdomain localdomain   TRUE      FALSE FALSE     FALSE FALSE      FALSE FALSE FALSE Directory path prefix for global database name
+    3 db_unique_name    2 ORCL        ORCL          TRUE      FALSE FALSE     FALSE FALSE      FALSE FALSE TRUE  Unique database name                          
+    4 instance_name     2 ORCL        ORCL          TRUE      FALSE FALSE     FALSE FALSE      FALSE FALSE TRUE  Instance name for Oracle instance             
   
   4 rows selected.
 
 SQL [106/287]> SELECT * FROM v$spparameter WHERE rownum < 5;
   
-  SID NAME           TYPE VALUE       DISPLAY_VALUE ISSPECIFIED
-  --- -------------- ---- ----------- ------------- -----------
-  *   db_name           2 ORCL        ORCL          TRUE       
-  *   db_domain         2 localdomain localdomain   TRUE       
-  *   db_unique_name    2 ORCL        ORCL          TRUE       
-  *   instance_name     2 ORCL        ORCL          TRUE       
+  SID NAME           TYPE VALUE       DISPLAY_VALUE ISSPECIFI
+  --- -------------- ---- ----------- ------------- ---------
+  *   db_name           2 ORCL        ORCL          TRUE     
+  *   db_domain         2 localdomain localdomain   TRUE     
+  *   db_unique_name    2 ORCL        ORCL          TRUE     
+  *   instance_name     2 ORCL        ORCL          TRUE     
   
   4 rows selected.
 
 SQL [107/287]> SELECT * FROM v$system_parameter WHERE rownum < 5;
   
-  NUM NAME           TYPE VALUE       DISPLAY_VALUE ISDEFAULT ISSES_MODIFIABLE ISSYS_MODIFIABLE ISINSTANCE_MODIFIABLE ISMODIFIED ISADJUSTED ISDEPRECATED ISBASIC DESCRIPTION                                   
-  --- -------------- ---- ----------- ------------- --------- ---------------- ---------------- --------------------- ---------- ---------- ------------ ------- ----------------------------------------------
-    1 db_name           2 ORCL        ORCL          TRUE      FALSE            FALSE            FALSE                 FALSE      FALSE      FALSE        TRUE    Database name specified in CREATE DATABASE    
-    2 db_domain         2 localdomain localdomain   TRUE      FALSE            FALSE            FALSE                 FALSE      FALSE      FALSE        FALSE   Directory path prefix for global database name
-    3 db_unique_name    2 ORCL        ORCL          TRUE      FALSE            FALSE            FALSE                 FALSE      FALSE      FALSE        TRUE    Unique database name                          
-    4 instance_name     2 ORCL        ORCL          TRUE      FALSE            FALSE            FALSE                 FALSE      FALSE      FALSE        TRUE    Instance name for Oracle instance             
+  NUM NAME           TYPE VALUE       DISPLAY_VALUE ISDEFAULT ISSES ISSYS_MOD ISINS ISMODIFIED ISADJ ISDEP ISBAS DESCRIPTION                                   
+  --- -------------- ---- ----------- ------------- --------- ----- --------- ----- ---------- ----- ----- ----- ----------------------------------------------
+    1 db_name           2 ORCL        ORCL          TRUE      FALSE FALSE     FALSE FALSE      FALSE FALSE TRUE  Database name specified in CREATE DATABASE    
+    2 db_domain         2 localdomain localdomain   TRUE      FALSE FALSE     FALSE FALSE      FALSE FALSE FALSE Directory path prefix for global database name
+    3 db_unique_name    2 ORCL        ORCL          TRUE      FALSE FALSE     FALSE FALSE      FALSE FALSE TRUE  Unique database name                          
+    4 instance_name     2 ORCL        ORCL          TRUE      FALSE FALSE     FALSE FALSE      FALSE FALSE TRUE  Instance name for Oracle instance             
   
   4 rows selected.
 
@@ -1172,12 +1216,12 @@ SQL [109/287]> SELECT * FROM v$sga WHERE rownum < 5;
 
 SQL [110/287]> SELECT * FROM v$sgainfo WHERE rownum < 5;
   
-  NAME                 BYTES RESIZEABLE
-  ---------------- --------- ----------
-  Fixed SGA Size     2097152 No        
-  Variable Size    134217728 Yes       
-  Database Buffers 268435456 Yes       
-  Redo Buffers       8388608 No        
+  NAME                 BYTES RES
+  ---------------- --------- ---
+  Fixed SGA Size     2097152 No 
+  Variable Size    134217728 Yes
+  Database Buffers 268435456 Yes
+  Redo Buffers       8388608 No 
   
   4 rows selected.
 
@@ -1207,9 +1251,9 @@ SQL [113/287]> SELECT * FROM v$pga_target_advice WHERE rownum < 5;
   
   PGA_TARGET_FOR_ESTIMATE PGA_TARGET_FACTOR ESTD_PGA_CACHE_HIT_PERCENTAGE ESTD_OVERALLOC_COUNT
   ----------------------- ----------------- ----------------------------- --------------------
-                 33554432              0.25                            55                    5
-                 67108864               0.5                            72                    2
-                100663296              0.75                            89                    0
+                 33554432               .25                            55                    5
+                 67108864                .5                            72                    2
+                100663296               .75                            89                    0
                 134217728                 1                           100                    0
   
   4 rows selected.
@@ -1218,9 +1262,9 @@ SQL [114/287]> SELECT * FROM v$sga_target_advice WHERE rownum < 5;
   
    SGA_SIZE SGA_SIZE_FACTOR ESTD_DB_TIME ESTD_DB_TIME_FACTOR ESTD_PHYSICAL_READS
   --------- --------------- ------------ ------------------- -------------------
-  134217728            0.25         4000                   4                4000
-  268435456             0.5         2000                   2                2000
-  402653184            0.75         1333  1.3333333333333333                1333
+  134217728             .25         4000                   4                4000
+  268435456              .5         2000                   2                2000
+  402653184             .75         1333  1.3333333333333333                1333
   536870912               1         1000                   1                1000
   
   4 rows selected.
@@ -1248,7 +1292,7 @@ SQL [117/287]> SELECT * FROM v$buffer_pool_statistics WHERE rownum < 5;
   
   ID NAME    SET_MSIZE FREE_BUFFER_WAIT BUFFER_BUSY_WAIT PHYSICAL_READS PHYSICAL_WRITES DB_BLOCK_GETS CONSISTENT_GETS DB_BLOCK_CHANGE
   -- ------- --------- ---------------- ---------------- -------------- --------------- ------------- --------------- ---------------
-   3 DEFAULT     16384                0                0              0              12           894             894             285
+   3 DEFAULT     16384                0                0              0              12           929             929             285
   
   1 row selected.
 
@@ -1267,10 +1311,10 @@ SQL [119/287]> SELECT * FROM v$db_cache_advice WHERE rownum < 5;
   
   ID NAME    BLOCK_SIZE ADVICE_STATUS SIZE_FOR_ESTIMATE SIZE_FACTOR BUFFERS_FOR_ESTIMATE ESTD_PHYSICAL_READ_FACTOR ESTD_PHYSICAL_READS
   -- ------- ---------- ------------- ----------------- ----------- -------------------- ------------------------- -------------------
-   3 DEFAULT       8192             1        13421772.8         0.1                 1638                        10                   0
-   3 DEFAULT       8192             1          33554432        0.25                 4096                         4                   0
-   3 DEFAULT       8192             1          67108864         0.5                 8192                         2                   0
-   3 DEFAULT       8192             1         100663296        0.75                12288        1.3333333333333333                   0
+   3 DEFAULT       8192             1        13421772.8          .1                 1638                        10                   0
+   3 DEFAULT       8192             1          33554432         .25                 4096                         4                   0
+   3 DEFAULT       8192             1          67108864          .5                 8192                         2                   0
+   3 DEFAULT       8192             1         100663296         .75                12288        1.3333333333333333                   0
   
   4 rows selected.
 
@@ -1278,8 +1322,8 @@ SQL [120/287]> SELECT * FROM v$shared_pool_advice WHERE rownum < 5;
   
   SHARED_POOL_SIZE_FOR_ESTIMATE SHARED_POOL_SIZE_FACTOR ESTD_LC_SIZE ESTD_LC_MEMORY_OBJECTS ESTD_LC_TIME_SAVED ESTD_LC_TIME_SAVED_FACTOR
   ----------------------------- ----------------------- ------------ ---------------------- ------------------ -------------------------
-                      134217728                     0.5     33554432                  16384               2160                       0.5
-                      201326592                    0.75     50331648                  24576               3240                      0.75
+                      134217728                      .5     33554432                  16384               2160                        .5
+                      201326592                     .75     50331648                  24576               3240                       .75
                       268435456                       1     67108864                  32768               4320                         1
                       335544320                    1.25     83886080                  40960               4320                         1
   
@@ -1298,9 +1342,9 @@ SQL [121/287]> SELECT * FROM v$librarycache WHERE rownum < 5;
 
 SQL [122/287]> SELECT * FROM v$libcache_locks WHERE rownum < 5;
   
-  SID SQL_ID        LOCK_MODE_HELD LOCK_MODE_REQUESTED WAIT_TIME STATE  
-  --- ------------- -------------- ------------------- --------- -------
-  100 0k7hdbta3xqw0 NULL           NULL                        0 GRANTED
+  SID SQL_ID        LOCK_MOD LOCK_MOD WAIT_TIME STATE  
+  --- ------------- -------- -------- --------- -------
+  100 0k7hdbta3xqw0 NULL     NULL             0 GRANTED
   
   1 row selected.
 
@@ -1377,18 +1421,18 @@ SQL [127/287]> SELECT * FROM v$sql WHERE rownum < 5;
   ------------- -------------------------------------------------------------------------------- ---------- ------------ -------- ----------- ---------- -------------- ------------------- -------------------
   0jfss4xa3xqw0 CREATE TABLE HR.REGIONS (
          REGION_ID NUMBER(2) PRIMARY KEY,
-         REGION_          1         1019      815           1          0              0 SYS                 2026-11-28T00:30:01
+         REGION_          1         1261     1009           1          0              0 SYS                 2026-12-01T22:33:49
                 NAME VARCHAR2(25)
        )                                                                                                                                                                       
   1p340y2a3xqw0 CREATE TABLE HR.COUNTRIES (
          COUNTRY_ID CHAR(2) PRIMARY KEY,
-         COUNTR          1           95       76           1          0              0 SYS                 2026-11-28T00:30:01
+         COUNTR          1          225      180           1          0              0 SYS                 2026-12-01T22:33:49
                 Y_NAME VARCHAR2(40),
          REGION_ID NUMBER(2)
        )                                                                                                                                         
   0438608a3xqw0 CREATE TABLE HR.LOCATIONS (
          LOCATION_ID NUMBER(4) PRIMARY KEY,
-         STR          1          116       93           1          0              0 SYS                 2026-11-28T00:30:01
+         STR          1          181      145           1          0              0 SYS                 2026-12-01T22:33:49
                 EET_ADDRESS VARCHAR2(40),
          POSTAL_CODE VARCHAR2(12),
          CITY VARCHAR2(                                                                                                               
@@ -1399,7 +1443,7 @@ SQL [127/287]> SELECT * FROM v$sql WHERE rownum < 5;
                  )                                                                                                                                                                                             
   0jmvs97a3xqw0 CREATE TABLE HR.DEPARTMENTS (
          DEPARTMENT_ID NUMBER(4) PRIMARY KEY,
-                  1          213      171           1          0              0 SYS                 2026-11-28T00:30:01
+                  1          322      257           1          0              0 SYS                 2026-12-01T22:33:49
                  DEPARTMENT_NAME VARCHAR2(30) NOT NULL,
          MANAGER_ID NUMBER(6),
          LOCA                                                                                                               
@@ -1412,10 +1456,10 @@ SQL [128/287]> SELECT * FROM v$sqlstats WHERE rownum < 5;
   
   SQL_ID        PLAN_HASH_VALUE PARSE_CALLS EXECUTIONS FETCHES ELAPSED_TIME CPU_TIME BUFFER_GETS DISK_READS ROWS_PROCESSED PARSING_SCHEMA_NAME LAST_ACTIVE_TIME
   ------------- --------------- ----------- ---------- ------- ------------ -------- ----------- ---------- -------------- ------------------- ----------------
-  0jfss4xa3xqw0               0           1          1       1         1019      815           1          0              0 SYS                 28-NOV-26       
-  1p340y2a3xqw0               0           1          1       1           95       76           1          0              0 SYS                 28-NOV-26       
-  0438608a3xqw0               0           1          1       1          116       93           1          0              0 SYS                 28-NOV-26       
-  0jmvs97a3xqw0               0           1          1       1          213      171           1          0              0 SYS                 28-NOV-26       
+  0jfss4xa3xqw0               0           1          1       1         1261     1009           1          0              0 SYS                 01-DEC-26       
+  1p340y2a3xqw0               0           1          1       1          225      180           1          0              0 SYS                 01-DEC-26       
+  0438608a3xqw0               0           1          1       1          181      145           1          0              0 SYS                 01-DEC-26       
+  0jmvs97a3xqw0               0           1          1       1          322      257           1          0              0 SYS                 01-DEC-26       
   
   4 rows selected.
 
@@ -1456,10 +1500,10 @@ SQL [132/287]> SELECT * FROM v$sysmetric WHERE rownum < 5;
   
   BEGIN_TIME END_TIME  INTSIZE_CSEC GROUP_ID METRIC_ID METRIC_NAME          VALUE METRIC_UNIT            
   ---------- --------- ------------ -------- --------- -------------------- ----- -----------------------
-  28-NOV-26  28-NOV-26         1500 2             2000 CPU Usage Per Sec       29 CentiSeconds Per Second
-  28-NOV-26  28-NOV-26         1500 2             2003 User Calls Per Sec      29 Calls Per Second       
-  28-NOV-26  28-NOV-26         1500 2             2007 Executions Per Sec      29 Executes Per Second    
-  28-NOV-26  28-NOV-26         1500 2             2017 User Commits Per Sec     0 Commits Per Second     
+  01-DEC-26  01-DEC-26         1500 2             2000 CPU Usage Per Sec       29 CentiSeconds Per Second
+  01-DEC-26  01-DEC-26         1500 2             2003 User Calls Per Sec      29 Calls Per Second       
+  01-DEC-26  01-DEC-26         1500 2             2007 Executions Per Sec      29 Executes Per Second    
+  01-DEC-26  01-DEC-26         1500 2             2017 User Commits Per Sec     0 Commits Per Second     
   
   4 rows selected.
 
@@ -1467,10 +1511,10 @@ SQL [133/287]> SELECT * FROM v$sysmetric_history WHERE rownum < 5;
   
   BEGIN_TIME END_TIME  INTSIZE_CSEC GROUP_ID METRIC_ID METRIC_NAME          VALUE METRIC_UNIT            
   ---------- --------- ------------ -------- --------- -------------------- ----- -----------------------
-  28-NOV-26  28-NOV-26         6000 2             2000 CPU Usage Per Sec       29 CentiSeconds Per Second
-  28-NOV-26  28-NOV-26         6000 2             2003 User Calls Per Sec      29 Calls Per Second       
-  28-NOV-26  28-NOV-26         6000 2             2007 Executions Per Sec      29 Executes Per Second    
-  28-NOV-26  28-NOV-26         6000 2             2017 User Commits Per Sec     0 Commits Per Second     
+  01-DEC-26  01-DEC-26         6000 2             2000 CPU Usage Per Sec       29 CentiSeconds Per Second
+  01-DEC-26  01-DEC-26         6000 2             2003 User Calls Per Sec      29 Calls Per Second       
+  01-DEC-26  01-DEC-26         6000 2             2007 Executions Per Sec      29 Executes Per Second    
+  01-DEC-26  01-DEC-26         6000 2             2017 User Commits Per Sec     0 Commits Per Second     
   
   4 rows selected.
 
@@ -1556,51 +1600,51 @@ SQL [145/287]> SELECT * FROM v$transaction WHERE rownum < 5;
 
 SQL [146/287]> SELECT * FROM v$tablespace WHERE rownum < 5;
   
-  TS# NAME     INCLUDED_IN_DATABASE_BACKUP BIGFILE FLASHBACK_ON ENCRYPT_IN_BACKUP BLOCK_SIZE CON_ID
-  --- -------- --------------------------- ------- ------------ ----------------- ---------- ------
-    0 SYSTEM   YES                         NO      YES          NO                      8192      0
-    1 SYSAUX   YES                         NO      YES          NO                      8192      0
-    2 UNDOTBS1 YES                         NO      YES          NO                      8192      0
-    3 USERS    YES                         NO      YES          NO                      8192      0
+  TS# NAME     INC BIG FLA ENC BLOCK_SIZE CON_ID
+  --- -------- --- --- --- --- ---------- ------
+    0 SYSTEM   YES NO  YES NO        8192      0
+    1 SYSAUX   YES NO  YES NO        8192      0
+    2 UNDOTBS1 YES NO  YES NO        8192      0
+    3 USERS    YES NO  YES NO        8192      0
   
   4 rows selected.
 
 SQL [147/287]> SELECT * FROM v$datafile WHERE rownum < 5;
   
-  FILE# NAME                                       TS# TS#_NAME     BYTES BLOCK_SIZE STATUS ENABLED   CREATION_TIME CHECKPOINT_CHANGE# CHECKPOINT_TIME AUTOEXTENSIBLE RECOVER
-  ----- ------------------------------------------ --- -------- --------- ---------- ------ --------- ------------- ------------------ --------------- -------------- -------
-      1 /u01/app/oracle/oradata/ORCL/system01.dbf    0 SYSTEM   838860800       8192 ONLINE AVAILABLE 01-JAN-26                1000001 28-NOV-26       YES            NO     
-      2 /u01/app/oracle/oradata/ORCL/sysaux01.dbf    1 SYSAUX   576716800       8192 ONLINE AVAILABLE 01-JAN-26                1000001 28-NOV-26       YES            NO     
-      3 /u01/app/oracle/oradata/ORCL/undotbs01.dbf   2 UNDOTBS1 209715200       8192 ONLINE AVAILABLE 01-JAN-26                1000001 28-NOV-26       YES            NO     
-      4 /u01/app/oracle/oradata/ORCL/users01.dbf     3 USERS    104857600       8192 ONLINE AVAILABLE 01-JAN-26                1000001 28-NOV-26       YES            NO     
+  FILE# NAME                                       TS# TS#_NAME     BYTES BLOCK_SIZE STATUS ENABLED    CREATION_TIME CHECKPOINT_CHANGE# CHECKPOINT_TIME AUT REC
+  ----- ------------------------------------------ --- -------- --------- ---------- ------ ---------- ------------- ------------------ --------------- --- ---
+      1 /u01/app/oracle/oradata/ORCL/system01.dbf    0 SYSTEM   838860800       8192 ONLINE READ WRITE 01-JAN-26                1000001 01-DEC-26       YES NO 
+      2 /u01/app/oracle/oradata/ORCL/sysaux01.dbf    1 SYSAUX   576716800       8192 ONLINE READ WRITE 01-JAN-26                1000001 01-DEC-26       YES NO 
+      3 /u01/app/oracle/oradata/ORCL/undotbs01.dbf   2 UNDOTBS1 209715200       8192 ONLINE READ WRITE 01-JAN-26                1000001 01-DEC-26       YES NO 
+      4 /u01/app/oracle/oradata/ORCL/users01.dbf     3 USERS    104857600       8192 ONLINE READ WRITE 01-JAN-26                1000001 01-DEC-26       YES NO 
   
   4 rows selected.
 
 SQL [148/287]> SELECT * FROM v$tempfile WHERE rownum < 5;
   
-  FILE# NAME                                    TS#_NAME BYTES AUTOEXTENSIBLE
-  ----- --------------------------------------- -------- ----- --------------
-      1 /u01/app/oracle/oradata/ORCL/temp01.dbf TEMP     100M  YES           
+  FILE# NAME                                    TS#_NAME BYTES AUT
+  ----- --------------------------------------- -------- ----- ---
+      1 /u01/app/oracle/oradata/ORCL/temp01.dbf TEMP     100M  YES
   
   1 row selected.
 
 SQL [149/287]> SELECT * FROM v$logfile WHERE rownum < 5;
   
-  GROUP# MEMBER                                  TYPE   STATUS 
-  ------ --------------------------------------- ------ -------
-       1 /u01/app/oracle/oradata/ORCL/redo01.log ONLINE CURRENT
-       2 /u01/app/oracle/oradata/ORCL/redo02.log ONLINE UNUSED 
-       3 /u01/app/oracle/oradata/ORCL/redo03.log ONLINE UNUSED 
+  GROUP# MEMBER                                  TYPE   STATUS
+  ------ --------------------------------------- ------ ------
+       1 /u01/app/oracle/oradata/ORCL/redo01.log ONLINE       
+       2 /u01/app/oracle/oradata/ORCL/redo02.log ONLINE       
+       3 /u01/app/oracle/oradata/ORCL/redo03.log ONLINE       
   
   3 rows selected.
 
 SQL [150/287]> SELECT * FROM v$log WHERE rownum < 5;
   
-  GROUP# THREAD# SEQUENCE#    BYTES BLOCKSIZE MEMBERS ARCHIVED STATUS  FIRST_CHANGE# FIRST_TIME NEXT_CHANGE# NEXT_TIME
-  ------ ------- --------- -------- --------- ------- -------- ------- ------------- ---------- ------------ ---------
-       1       1         0 52428800       512       1 NO       CURRENT           100 01-JAN-26           101 01-JAN-26
-       2       1         0 52428800       512       1 NO       UNUSED            100 01-JAN-26           101 01-JAN-26
-       3       1         0 52428800       512       1 NO       UNUSED            100 01-JAN-26           101 01-JAN-26
+  GROUP# THREAD# SEQUENCE#    BYTES BLOCKSIZE MEMBERS ARC STATUS  FIRST_CHANGE# FIRST_TIME NEXT_CHANGE# NEXT_TIME
+  ------ ------- --------- -------- --------- ------- --- ------- ------------- ---------- ------------ ---------
+       1       1         0 52428800       512       1 NO  CURRENT           100 01-JAN-26           101 01-JAN-26
+       2       1         0 52428800       512       1 NO  UNUSED            100 01-JAN-26           101 01-JAN-26
+       3       1         0 52428800       512       1 NO  UNUSED            100 01-JAN-26           101 01-JAN-26
   
   3 rows selected.
 
@@ -1612,10 +1656,10 @@ SQL [152/287]> SELECT * FROM v$filestat WHERE rownum < 5;
   
   FILE# PHYRDS PHYWRTS PHYBLKRD PHYBLKWRT READTIM WRITETIM AVGIOTIM
   ----- ------ ------- -------- --------- ------- -------- --------
-      1      0      92      204        92       0      920      100
-      1      0      92      204        92       0      920      100
-      1      0      92      204        92       0      920      100
-      1      0      92      204        92       0      920      100
+      1      0      92      211        92       0      920      100
+      1      0      92      211        92       0      920      100
+      1      0      92      211        92       0      920      100
+      1      0      92      211        92       0      920      100
   
   4 rows selected.
 
@@ -1653,33 +1697,29 @@ SQL [156/287]> SELECT * FROM v$archived_log WHERE rownum < 5;
 
 SQL [157/287]> SELECT * FROM v$archive_dest WHERE rownum < 5;
   
-  DEST_ID DEST_NAME          STATUS   DESTINATION                BINDING  LOG_SEQUENCE REOPEN_SECS TARGET                              VALID_TYPE     VALID_ROLE ARCHIVER SCHEDULE
-  ------- ------------------ -------- -------------------------- -------- ------------ ----------- ----------------------------------- -------------- ---------- -------- --------
-        1 LOG_ARCHIVE_DEST_1 VALID    /u01/app/oracle/archivelog OPTIONAL            0           0 LOCATION=/u01/app/oracle/archivelog ONLINE_LOGFILE PRIMARY    ARCH     ACTIVE  
-        2 LOG_ARCHIVE_DEST_2 INACTIVE                            OPTIONAL            0           0                                     VALID          PRIMARY    ARCH     ACTIVE  
-        3 LOG_ARCHIVE_DEST_3 INACTIVE                            OPTIONAL            0           0                                     VALID          PRIMARY    ARCH     ACTIVE  
-        4 LOG_ARCHIVE_DEST_4 INACTIVE                            OPTIONAL            0           0                                     VALID          PRIMARY    ARCH     ACTIVE  
+  DEST_ID DEST_NAME          STATUS   BINDING   NAME_SP TARGET  ARCHIVER SCHEDULE DESTINATION                LOG_SEQUENCE REOPEN_SECS DELAY_MINS NET_TIMEOUT PROCESS REG FAIL_DATE FAIL_SEQUENCE FAIL_BLOCK FAILURE_COUNT MAX_FAILURE ERROR ALTERNATE DEPENDENCY REMOTE_TEMPLATE QUOTA_SIZE QUOTA_USED MOUNTID TRANSMIT_MOD ASYNC_BLOCKS AFF TYPE   VALID_NOW VALID_TYPE   VALID_ROLE DB_UNIQUE_NA VER COMPRES APPLIED_SCN CON_ID ENCRYPT ROLE    REDO_PRIORITIZATION_WHEN_APPLY_LAGS_BY_SEC REDO_PRIORITIZATION_WHEN_TRANSPORT_LAGS_BY_SEC
+  ------- ------------------ -------- --------- ------- ------- -------- -------- -------------------------- ------------ ----------- ---------- ----------- ------- --- --------- ------------- ---------- ------------- ----------- ----- --------- ---------- --------------- ---------- ---------- ------- ------------ ------------ --- ------ --------- ------------ ---------- ------------ --- ------- ----------- ------ ------- ------- ------------------------------------------ ----------------------------------------------
+        1 LOG_ARCHIVE_DEST_1 VALID    MANDATORY SYSTEM  PRIMARY ARCH     ACTIVE   /u01/app/oracle/archivelog            0         300          0           0 ARCH    NO                        0          0             0           0       NONE      NONE       NONE                     0          0       0 SYNCHRONOUS             0 NO  PUBLIC YES       ALL_LOGFILES ALL_ROLES  NONE         NO  DISABLE           0      0 DISABLE UNKNOWN                                          0                                              0
+        2 LOG_ARCHIVE_DEST_2 INACTIVE OPTIONAL  SYSTEM  PRIMARY ARCH     INACTIVE                                       0           0          0           0 ARCH    NO                        0          0             0           0       NONE      NONE       NONE                     0          0       0 UNASSIGNED              0 NO  PUBLIC UNKNOWN   ALL_LOGFILES ALL_ROLES  NONE         NO  DISABLE           0      0 DISABLE UNKNOWN                                          0                                              0
+        3 LOG_ARCHIVE_DEST_3 INACTIVE OPTIONAL  SYSTEM  PRIMARY ARCH     INACTIVE                                       0           0          0           0 ARCH    NO                        0          0             0           0       NONE      NONE       NONE                     0          0       0 UNASSIGNED              0 NO  PUBLIC UNKNOWN   ALL_LOGFILES ALL_ROLES  NONE         NO  DISABLE           0      0 DISABLE UNKNOWN                                          0                                              0
+        4 LOG_ARCHIVE_DEST_4 INACTIVE OPTIONAL  SYSTEM  PRIMARY ARCH     INACTIVE                                       0           0          0           0 ARCH    NO                        0          0             0           0       NONE      NONE       NONE                     0          0       0 UNASSIGNED              0 NO  PUBLIC UNKNOWN   ALL_LOGFILES ALL_ROLES  NONE         NO  DISABLE           0      0 DISABLE UNKNOWN                                          0                                              0
   
   4 rows selected.
 
 SQL [158/287]> SELECT * FROM v$archive_processes WHERE rownum < 5;
   
-  PROCESS STATUS  LOG_SEQUENCE PROCESS_NAME SPID
-  ------- ------- ------------ ------------ ----
-        0 STOPPED IDLE                         0
-        1 STOPPED IDLE                         0
-        2 STOPPED IDLE                         0
-        3 STOPPED IDLE                         0
+  PROCESS STATUS  LOG_SEQUENCE PROCESS_ SPID
+  ------- ------- ------------ -------- ----
+        0 STOPPED IDLE                     0
+        1 STOPPED IDLE                     0
+        2 STOPPED IDLE                     0
+        3 STOPPED IDLE                     0
   
   4 rows selected.
 
 SQL [159/287]> SELECT * FROM v$flashback_database_log WHERE rownum < 5;
   
-  OLDEST_FLASHBACK_SCN OLDEST_FLASHBACK_TIME RETENTION_TARGET FLASHBACK_SIZE ESTIMATED_FLASHBACK_SIZE
-  -------------------- --------------------- ---------------- -------------- ------------------------
-                     0                                   1440              0                        0
-  
-  1 row selected.
+  no rows selected
 
 SQL [160/287]> SELECT * FROM v$flash_recovery_area_usage WHERE rownum < 5;
   
@@ -1744,9 +1784,9 @@ SQL [168/287]> SELECT * FROM v$diag_incident WHERE rownum < 5;
 
 SQL [169/287]> SELECT * FROM v$dispatcher WHERE rownum < 5;
   
-  NAME NETWORK STATUS ACCEPT MESSAGES BYTES OWNED CREATED IDLE BUSY LISTENER CONF_INDX
-  ---- ------- ------ ------ -------- ----- ----- ------- ---- ---- -------- ---------
-  D000 TCP     WAIT        0        0     0     0       0  100    0        0 0        
+  NAME NETWORK STATUS ACCEPT MESSAGES BYTES OWNED CREATED IDLE BUSY LISTENER CONF
+  ---- ------- ------ ------ -------- ----- ----- ------- ---- ---- -------- ----
+  D000 TCP     WAIT        0        0     0     0       0  100    0        0 0   
   
   1 row selected.
 
@@ -1767,10 +1807,10 @@ SQL [172/287]> SELECT * FROM v$services WHERE rownum < 5;
   
   SERVICE_ID NAME           NETWORK_NAME   CREATION_DATE            CREATION_DATE_HASH
   ---------- -------------- -------------- ------------------------ ------------------
-           1 ORCL           ORCL           2026-11-28T00:30:01.145Z          529471417
-           2 SYS$USERS      SYS$USERS      2026-11-28T00:30:01.135Z          529471407
-           3 SYS$BACKGROUND SYS$BACKGROUND 2026-11-28T00:30:01.135Z          529471407
-           4 ORCLPDB1       ORCLPDB1       2026-11-28T00:30:01.135Z          529471407
+           1 ORCL           ORCL           2026-12-01T22:33:49.866Z          868100138
+           2 SYS$USERS      SYS$USERS      2026-12-01T22:33:49.858Z          868100130
+           3 SYS$BACKGROUND SYS$BACKGROUND 2026-12-01T22:33:49.858Z          868100130
+           4 ORCLPDB1       ORCLPDB1       2026-12-01T22:33:49.858Z          868100130
   
   4 rows selected.
 
@@ -1778,10 +1818,10 @@ SQL [173/287]> SELECT * FROM v$active_services WHERE rownum < 5;
   
   SERVICE_ID NAME           NETWORK_NAME   SID  CREATION_DATE           
   ---------- -------------- -------------- ---- ------------------------
-           1 ORCL           ORCL           ORCL 2026-11-28T00:30:01.145Z
-           2 SYS$USERS      SYS$USERS      ORCL 2026-11-28T00:30:01.135Z
-           3 SYS$BACKGROUND SYS$BACKGROUND ORCL 2026-11-28T00:30:01.135Z
-           4 ORCLPDB1       ORCLPDB1       ORCL 2026-11-28T00:30:01.135Z
+           1 ORCL           ORCL           ORCL 2026-12-01T22:33:49.866Z
+           2 SYS$USERS      SYS$USERS      ORCL 2026-12-01T22:33:49.858Z
+           3 SYS$BACKGROUND SYS$BACKGROUND ORCL 2026-12-01T22:33:49.858Z
+           4 ORCLPDB1       ORCLPDB1       ORCL 2026-12-01T22:33:49.858Z
   
   4 rows selected.
 
@@ -1798,10 +1838,10 @@ SQL [175/287]> SELECT * FROM v$mystat WHERE rownum < 5;
   
   SID STATISTIC# VALUE
   --- ---------- -----
-  100          0     1
-  100          1     1
-  100          2   487
-  100          3   487
+    8          0     1
+    8          1     1
+    8          2   487
+    8          3   487
   
   4 rows selected.
 
@@ -1820,18 +1860,18 @@ SQL [177/287]> SELECT * FROM v$sess_io WHERE rownum < 5;
   
   SID BLOCK_GETS CONSISTENT_GETS PHYSICAL_READS BLOCK_CHANGES CONSISTENT_CHANGES OPTIMIZED_PHYSICAL_READS
   --- ---------- --------------- -------------- ------------- ------------------ ------------------------
-  100       1099            1099              0           285                  3                        0
+  100       1133            1133              0           285                  3                        0
   
   1 row selected.
 
 SQL [178/287]> SELECT * FROM v$sess_time_model WHERE rownum < 5;
   
-  SID    STAT_ID STAT_NAME               VALUE
-  --- ---------- ----------------------- -----
-  100 3649082374 DB time                 91956
-  100 3712030189 DB CPU                  73572
-  100 1561673735 background elapsed time 22989
-  100 4157170894 background cpu time     18393
+  SID    STAT_ID STAT_NAME                VALUE
+  --- ---------- ----------------------- ------
+  100 3649082374 DB time                 531219
+  100 3712030189 DB CPU                  424975
+  100 1561673735 background elapsed time 132804
+  100 4157170894 background cpu time     106243
   
   4 rows selected.
 
@@ -1856,133 +1896,133 @@ SQL [181/287]> SELECT * FROM v$enqueue_stat WHERE rownum < 5;
 
 SQL [182/287]> SELECT * FROM dba_users WHERE rownum < 5;
   
-  USERNAME USER_ID ACCOUNT_STATUS LOCK_DATE EXPIRY_DATE DEFAULT_TABLESPACE TEMPORARY_TABLESPACE CREATED   PROFILE AUTHENTICATION_TYPE EXTERNAL_NAME COMMON ORACLE_MAINTAINED INHERITED DEFAULT_COLLATION IMPLICIT ALL_SHARD PASSWORD_VERSIONS EDITIONS_ENABLED LAST_LOGIN LCOUNT
-  -------- ------- -------------- --------- ----------- ------------------ -------------------- --------- ------- ------------------- ------------- ------ ----------------- --------- ----------------- -------- --------- ----------------- ---------------- ---------- ------
-  SYS            0 OPEN                                 SYSTEM             TEMP                 28-NOV-26 DEFAULT PASSWORD                          NO     Y                 NO        USING_NLS_COMP    NO       NO        11G 12C           N                28-NOV-26       0
-  SYSTEM         1 OPEN                                 SYSTEM             TEMP                 28-NOV-26 DEFAULT PASSWORD                          NO     Y                 NO        USING_NLS_COMP    NO       NO        11G 12C           N                                0
-  DBSNMP         2 OPEN                                 SYSAUX             TEMP                 28-NOV-26 DEFAULT PASSWORD                          NO     Y                 NO        USING_NLS_COMP    NO       NO        11G 12C           N                                0
-  HR             3 OPEN                                 USERS              TEMP                 28-NOV-26 DEFAULT PASSWORD                          NO     N                 NO        USING_NLS_COMP    NO       NO        11G 12C           N                                0
+  USERNAME USER_ID PASSWORD ACCOUNT_STATUS LOCK_DATE EXPIRY_DATE DEFAULT_TABLESPACE TEMPORARY_TABLESPACE LOCAL_TEMP_TABLESPACE CREATED   PROFILE INITIAL_RSRC_CONSUMER_GROUP EXTERNAL_NAME PASSWORD_VERSIONS E AUTHENTI P COM LAST_LOGIN O INH DEFAULT_COLLATION IMP ALL EXT PASSWORD_CHANGE_DATE MAN PRO REA DIC CLO APP MFA LOGON_CREDENTIAL_OWNER LOGON_CREDENTIAL_NAME
+  -------- ------- -------- -------------- --------- ----------- ------------------ -------------------- --------------------- --------- ------- --------------------------- ------------- ----------------- - -------- - --- ---------- - --- ----------------- --- --- --- -------------------- --- --- --- --- --- --- --- ---------------------- ---------------------
+  SYS            0          OPEN                                 SYSTEM             TEMP                 TEMP                  01-DEC-26 DEFAULT SYS_GROUP                                 11G 12C           N PASSWORD N NO  01-DEC-26  Y NO  USING_NLS_COMP    NO  NO  NO                       NO  NO  NO  NO  NO  NO  NO                                              
+  SYSTEM         1          OPEN                                 SYSTEM             TEMP                 TEMP                  01-DEC-26 DEFAULT SYS_GROUP                                 11G 12C           N PASSWORD N NO             Y NO  USING_NLS_COMP    NO  NO  NO                       NO  NO  NO  NO  NO  NO  NO                                              
+  DBSNMP         2          OPEN                                 SYSAUX             TEMP                 TEMP                  01-DEC-26 DEFAULT DEFAULT_CONSUMER_GROUP                    11G 12C           N PASSWORD N NO             Y NO  USING_NLS_COMP    NO  NO  NO                       NO  NO  NO  NO  NO  NO  NO                                              
+  HR             3          OPEN                                 USERS              TEMP                 TEMP                  01-DEC-26 DEFAULT DEFAULT_CONSUMER_GROUP                    11G 12C           N PASSWORD N NO             N NO  USING_NLS_COMP    NO  NO  NO  01-DEC-26            NO  NO  NO  NO  NO  NO  NO                                              
   
   4 rows selected.
 
 SQL [183/287]> SELECT * FROM dba_roles WHERE rownum < 5;
   
-  ROLE                PASSWORD_REQUIRED AUTHENTICATION_TYPE COMMON ORACLE_MAINTAINED INHERITED IMPLICIT
-  ------------------- ----------------- ------------------- ------ ----------------- --------- --------
-  CONNECT             NO                NONE                NO     Y                 NO        NO      
-  RESOURCE            NO                NONE                NO     Y                 NO        NO      
-  DBA                 NO                NONE                NO     Y                 NO        NO      
-  SELECT_CATALOG_ROLE NO                NONE                NO     Y                 NO        NO      
+  ROLE                ROLE_ID PASSWORD AUTHENTICAT COM O INH IMP EXTERNAL_NAME APP
+  ------------------- ------- -------- ----------- --- - --- --- ------------- ---
+  CONNECT                   1 NO       NONE        NO  Y NO  NO                NO 
+  RESOURCE                  2 NO       NONE        NO  Y NO  NO                NO 
+  DBA                       3 NO       NONE        NO  Y NO  NO                NO 
+  SELECT_CATALOG_ROLE       4 NO       NONE        NO  Y NO  NO                NO 
   
   4 rows selected.
 
 SQL [184/287]> SELECT * FROM dba_profiles WHERE rownum < 5;
   
-  PROFILE RESOURCE_NAME     RESOURCE_TYPE LIMIT    
-  ------- ----------------- ------------- ---------
-  DEFAULT SESSIONS_PER_USER KERNEL        UNLIMITED
-  DEFAULT CPU_PER_SESSION   KERNEL        UNLIMITED
-  DEFAULT CPU_PER_CALL      KERNEL        UNLIMITED
-  DEFAULT CONNECT_TIME      KERNEL        UNLIMITED
+  PROFILE RESOURCE_NAME     RESOURCE LIMIT     COM INH IMP ORA MAN APP
+  ------- ----------------- -------- --------- --- --- --- --- --- ---
+  DEFAULT SESSIONS_PER_USER KERNEL   UNLIMITED NO  NO  NO  YES NO  NO 
+  DEFAULT CPU_PER_SESSION   KERNEL   UNLIMITED NO  NO  NO  YES NO  NO 
+  DEFAULT CPU_PER_CALL      KERNEL   UNLIMITED NO  NO  NO  YES NO  NO 
+  DEFAULT CONNECT_TIME      KERNEL   UNLIMITED NO  NO  NO  YES NO  NO 
   
   4 rows selected.
 
 SQL [185/287]> SELECT * FROM dba_role_privs WHERE rownum < 5;
   
-  GRANTEE           GRANTED_ROLE         ADMIN_OPTION DELEGATE_OPTION DEFAULT_ROLE OS_GRANTED COMMON INHERITED
-  ----------------- -------------------- ------------ --------------- ------------ ---------- ------ ---------
-  EXP_FULL_DATABASE EXECUTE_CATALOG_ROLE NO           NO              YES          NO         NO     NO       
-  EXP_FULL_DATABASE SELECT_CATALOG_ROLE  NO           NO              YES          NO         NO     NO       
-  IMP_FULL_DATABASE EXECUTE_CATALOG_ROLE NO           NO              YES          NO         NO     NO       
-  IMP_FULL_DATABASE SELECT_CATALOG_ROLE  NO           NO              YES          NO         NO     NO       
+  GRANTEE GRANTED_ROLE               ADM DEL DEF COM INH
+  ------- -------------------------- --- --- --- --- ---
+  DBA     EXP_FULL_DATABASE          NO  NO  YES NO  NO 
+  DBA     IMP_FULL_DATABASE          NO  NO  YES NO  NO 
+  DBA     DATAPUMP_EXP_FULL_DATABASE NO  NO  YES NO  NO 
+  DBA     DATAPUMP_IMP_FULL_DATABASE NO  NO  YES NO  NO 
   
   4 rows selected.
 
 SQL [186/287]> SELECT * FROM dba_sys_privs WHERE rownum < 5;
   
-  GRANTEE  PRIVILEGE       ADMIN_OPTION
-  -------- --------------- ------------
-  CONNECT  CREATE SESSION  NO          
-  RESOURCE CREATE TABLE    NO          
-  RESOURCE CREATE VIEW     NO          
-  RESOURCE CREATE SEQUENCE NO          
+  GRANTEE  PRIVILEGE      ADM COM INH
+  -------- -------------- --- --- ---
+  CONNECT  CREATE SESSION NO  NO  NO 
+  CONNECT  SET CONTAINER  NO  NO  NO 
+  RESOURCE CREATE TABLE   NO  NO  NO 
+  RESOURCE CREATE VIEW    NO  NO  NO 
   
   4 rows selected.
 
 SQL [187/287]> SELECT * FROM dba_tab_privs WHERE rownum < 5;
   
-  GRANTEE             OWNER TABLE_NAME       PRIVILEGE GRANTABLE GRANTOR TYPE 
-  ------------------- ----- ---------------- --------- --------- ------- -----
-  SELECT_CATALOG_ROLE SYS   DBA_TAB_COMMENTS SELECT    NO        SYS     TABLE
-  SELECT_CATALOG_ROLE SYS   DBA_COL_COMMENTS SELECT    NO        SYS     TABLE
-  SELECT_CATALOG_ROLE SYS   DBA_COL_PRIVS    SELECT    NO        SYS     TABLE
-  SELECT_CATALOG_ROLE SYS   DBA_DEPENDENCIES SELECT    NO        SYS     TABLE
+  GRANTEE           OWNER TABLE_NAME    GRANTOR PRIVILEGE GRA HIE COM TYPE      INH
+  ----------------- ----- ------------- ------- --------- --- --- --- --------- ---
+  EXP_FULL_DATABASE SYS   DATA_PUMP_DIR SYS     READ      NO  NO  NO  DIRECTORY NO 
+  EXP_FULL_DATABASE SYS   DATA_PUMP_DIR SYS     WRITE     NO  NO  NO  DIRECTORY NO 
+  IMP_FULL_DATABASE SYS   DATA_PUMP_DIR SYS     READ      NO  NO  NO  DIRECTORY NO 
+  IMP_FULL_DATABASE SYS   DATA_PUMP_DIR SYS     WRITE     NO  NO  NO  DIRECTORY NO 
   
   4 rows selected.
 
 SQL [188/287]> SELECT * FROM dba_objects WHERE rownum < 5;
   
-  OWNER OBJECT_NAME SUBOBJECT_NAME OBJECT_ID DATA_OBJECT_ID OBJECT_TYPE CREATED   LAST_DDL_TIME TIMESTAMP           STATUS TEMPORARY GENERATED SECONDARY NAMESPACE ORACLE_MAINTAINED
-  ----- ----------- -------------- --------- -------------- ----------- --------- ------------- ------------------- ------ --------- --------- --------- --------- -----------------
-  SYS   V$VERSION                        100                VIEW        28-NOV-26 28-NOV-26     2026-11-28:00:30:01 VALID  N         N         N                 1 Y                
-  SYS   V$INSTANCE                       101                VIEW        28-NOV-26 28-NOV-26     2026-11-28:00:30:01 VALID  N         N         N                 1 Y                
-  SYS   V$DATABASE                       102                VIEW        28-NOV-26 28-NOV-26     2026-11-28:00:30:01 VALID  N         N         N                 1 Y                
-  SYS   V$SESSION                        103                VIEW        28-NOV-26 28-NOV-26     2026-11-28:00:30:01 VALID  N         N         N                 1 Y                
+  OWNER OBJECT_NAME SUBOBJECT_NAME OBJECT_ID DATA_OBJECT_ID OBJECT_TYPE CREATED   LAST_DDL_TIME TIMESTAMP           STATUS T G S NAMESPACE O
+  ----- ----------- -------------- --------- -------------- ----------- --------- ------------- ------------------- ------ - - - --------- -
+  SYS   V$VERSION                        100                VIEW        01-DEC-26 01-DEC-26     2026-12-01:22:33:49 VALID  N N N         1 Y
+  SYS   V$INSTANCE                       101                VIEW        01-DEC-26 01-DEC-26     2026-12-01:22:33:49 VALID  N N N         1 Y
+  SYS   V$DATABASE                       102                VIEW        01-DEC-26 01-DEC-26     2026-12-01:22:33:49 VALID  N N N         1 Y
+  SYS   V$SESSION                        103                VIEW        01-DEC-26 01-DEC-26     2026-12-01:22:33:49 VALID  N N N         1 Y
   
   4 rows selected.
 
 SQL [189/287]> SELECT * FROM dba_tables WHERE rownum < 5;
   
-  OWNER TABLE_NAME TABLESPACE_NAME NUM_ROWS BLOCKS EMPTY_BLOCKS AVG_SPACE AVG_ROW_LEN CHAIN_CNT LAST_ANALYZED LOGGING PARTITIONED TEMPORARY COMPRESSION COMPRESS_FOR STATUS
-  ----- ---------- --------------- -------- ------ ------------ --------- ----------- --------- ------------- ------- ----------- --------- ----------- ------------ ------
-  SYS   DUAL       SYSTEM                 1      1            0      1000         200         0               YES     NO          N         DISABLED                 VALID 
-  HR    REGIONS    USERS                  4      1            0      1000         200         0               YES     NO          N         DISABLED                 VALID 
-  HR    COUNTRIES  USERS                 10      1            0      1000         200         0               YES     NO          N         DISABLED                 VALID 
-  HR    LOCATIONS  USERS                  8      1            0      1000         200         0               YES     NO          N         DISABLED                 VALID 
+  OWNER TABLE_NAME TABLESPACE_NAME NUM_ROWS BLOCKS EMPTY_BLOCKS AVG_SPACE AVG_ROW_LEN CHAIN_CNT LAST_ANALYZED LOG PAR T COMPRESS COMPRESS_FOR STATUS SAMPLE_SIZE GLO USE MON
+  ----- ---------- --------------- -------- ------ ------------ --------- ----------- --------- ------------- --- --- - -------- ------------ ------ ----------- --- --- ---
+  SYS   DUAL       SYSTEM                                                                                     YES NO  N DISABLED              VALID              NO  NO  YES
+  HR    REGIONS    USERS                                                                                      YES NO  N DISABLED              VALID              NO  NO  YES
+  HR    COUNTRIES  USERS                                                                                      YES NO  N DISABLED              VALID              NO  NO  YES
+  HR    LOCATIONS  USERS                                                                                      YES NO  N DISABLED              VALID              NO  NO  YES
   
   4 rows selected.
 
 SQL [190/287]> SELECT * FROM dba_views WHERE rownum < 5;
   
-  OWNER VIEW_NAME  TEXT_LENGTH TEXT                                           TYPE_TEXT_LENGTH TYPE_TEXT OID_TEXT_LENGTH OID_TEXT VIEW_TYPE_OWNER VIEW_TYPE SUPERVIEW_NAME EDITIONING_VIEW READ_ONLY BEQUEATH     ORIGIN_CON_ID DEFAULT_COLLATION CONTAINER_DATA
-  ----- ---------- ----------- ---------------------------------------------- ---------------- --------- --------------- -------- --------------- --------- -------------- --------------- --------- ------------ ------------- ----------------- --------------
-  SYS   V$VERSION           45 select * from V$VERSION /* registered view */                 0                         0                                                   N               N         CURRENT_USER 1             USING_NLS_COMP    N             
-  SYS   V$INSTANCE          46 select * from V$INSTANCE /* registered view */                0                         0                                                   N               N         CURRENT_USER 1             USING_NLS_COMP    N             
-  SYS   V$DATABASE          46 select * from V$DATABASE /* registered view */                0                         0                                                   N               N         CURRENT_USER 1             USING_NLS_COMP    N             
-  SYS   V$SESSION           45 select * from V$SESSION /* registered view */                 0                         0                                                   N               N         CURRENT_USER 1             USING_NLS_COMP    N             
+  OWNER VIEW_NAME  TEXT_LENGTH TEXT                                           TYPE_TEXT_LENGTH TYPE_TEXT OID_TEXT_LENGTH OID_TEXT VIEW_TYPE_OWNER VIEW_TYPE SUPERVIEW_NAME E R BEQUEATH     ORIGIN_CON_ID DEFAULT_COLLATION C
+  ----- ---------- ----------- ---------------------------------------------- ---------------- --------- --------------- -------- --------------- --------- -------------- - - ------------ ------------- ----------------- -
+  SYS   V$VERSION           45 select * from V$VERSION /* registered view */                 0                         0                                                   N N CURRENT_USER 1             USING_NLS_COMP    N
+  SYS   V$INSTANCE          46 select * from V$INSTANCE /* registered view */                0                         0                                                   N N CURRENT_USER 1             USING_NLS_COMP    N
+  SYS   V$DATABASE          46 select * from V$DATABASE /* registered view */                0                         0                                                   N N CURRENT_USER 1             USING_NLS_COMP    N
+  SYS   V$SESSION           45 select * from V$SESSION /* registered view */                 0                         0                                                   N N CURRENT_USER 1             USING_NLS_COMP    N
   
   4 rows selected.
 
 SQL [191/287]> SELECT * FROM dba_indexes WHERE rownum < 5;
   
-  OWNER INDEX_NAME  TABLE_NAME  UNIQUENESS STATUS INDEX_TYPE
-  ----- ----------- ----------- ---------- ------ ----------
-  HR    SYS_C010000 REGIONS     UNIQUE     VALID  NORMAL    
-  HR    SYS_C010001 COUNTRIES   UNIQUE     VALID  NORMAL    
-  HR    SYS_C010002 LOCATIONS   UNIQUE     VALID  NORMAL    
-  HR    SYS_C010004 DEPARTMENTS UNIQUE     VALID  NORMAL    
+  OWNER INDEX_NAME  TABLE_NAME  UNIQUENES STATUS INDEX_TYPE BLEVEL LEAF_BLOCKS DISTINCT_KEYS AVG_LEAF_BLOCKS_PER_KEY AVG_DATA_BLOCKS_PER_KEY CLUSTERING_FACTOR NUM_ROWS SAMPLE_SIZE LAST_ANALYZED GLO USE
+  ----- ----------- ----------- --------- ------ ---------- ------ ----------- ------------- ----------------------- ----------------------- ----------------- -------- ----------- ------------- --- ---
+  HR    SYS_C010000 REGIONS     UNIQUE    VALID  NORMAL                                                                                                                                           NO  NO 
+  HR    SYS_C010001 COUNTRIES   UNIQUE    VALID  NORMAL                                                                                                                                           NO  NO 
+  HR    SYS_C010002 LOCATIONS   UNIQUE    VALID  NORMAL                                                                                                                                           NO  NO 
+  HR    SYS_C010004 DEPARTMENTS UNIQUE    VALID  NORMAL                                                                                                                                           NO  NO 
   
   4 rows selected.
 
 SQL [192/287]> SELECT * FROM dba_tab_columns WHERE rownum < 5;
   
-  OWNER TABLE_NAME COLUMN_NAME DATA_TYPE DATA_LENGTH DATA_SCALE NULLABLE COLUMN_ID
-  ----- ---------- ----------- --------- ----------- ---------- -------- ---------
-  SYS   DUAL       DUMMY       VARCHAR2            1            Y                1
-  HR    REGIONS    REGION_ID   NUMBER              2            N                1
-  HR    REGIONS    REGION_NAME VARCHAR2           25            Y                2
-  HR    COUNTRIES  COUNTRY_ID  CHAR                2            N                1
+  OWNER TABLE_NAME COLUMN_NAME DATA_TYPE DAT DATA_TYPE_OWNER DATA_LENGTH DATA_PRECISION DATA_SCALE N COLUMN_ID DEFAULT_LENGTH DATA_DEFAULT DATA_DEFAULT_VC NUM_DISTINCT LOW_VALUE HIGH_VALUE DENSITY NUM_NULLS NUM_BUCKETS LAST_ANALYZED SAMPLE_SIZE CHARACTER_SET_NAME CHAR_COL_DECL_LENGTH GLO USE AVG_COL_LEN CHAR_LENGTH C V80 DAT HISTOGRAM DEF DEF RES IDE SEN EVALUATION_EDITION UNUSABLE_BEFORE UNUSABLE_BEGINNING COLLATION      DOMAIN_OWNER DOMAIN_NAME DOMAIN_COLUMN_NAME DOMAIN_ASSOCIATION_ID JSO VEC
+  ----- ---------- ----------- --------- --- --------------- ----------- -------------- ---------- - --------- -------------- ------------ --------------- ------------ --------- ---------- ------- --------- ----------- ------------- ----------- ------------------ -------------------- --- --- ----------- ----------- - --- --- --------- --- --- --- --- --- ------------------ --------------- ------------------ -------------- ------------ ----------- ------------------ --------------------- --- ---
+  SYS   DUAL       DUMMY       VARCHAR2                                1                           Y         1                                                                                                                                       CHAR_CS                               1 NO  NO                        1 B YES NO  NONE      NO  NO  NO  NO  NO                                                        USING_NLS_COMP                                                                          
+  HR    REGIONS    REGION_ID   NUMBER                                 22              2            N         1                                                                                                                                                                               NO  NO                        0   YES NO  NONE      NO  NO  NO  NO  NO                                                                                                                                                
+  HR    REGIONS    REGION_NAME VARCHAR2                               25                           Y         2                                                                                                                                       CHAR_CS                              25 NO  NO                       25 B YES NO  NONE      NO  NO  NO  NO  NO                                                        USING_NLS_COMP                                                                          
+  HR    COUNTRIES  COUNTRY_ID  CHAR                                    2                           N         1                                                                                                                                       CHAR_CS                               2 NO  NO                        2 B YES NO  NONE      NO  NO  NO  NO  NO                                                        USING_NLS_COMP                                                                          
   
   4 rows selected.
 
 SQL [193/287]> SELECT * FROM dba_constraints WHERE rownum < 5;
   
-  OWNER CONSTRAINT_NAME CONSTRAINT_TYPE TABLE_NAME SEARCH_CONDITION   DELETE_RULE STATUS 
-  ----- --------------- --------------- ---------- ------------------ ----------- -------
-  HR    SYS_C010000     P               REGIONS                                   ENABLED
-  HR    SYS_C010001     P               COUNTRIES                                 ENABLED
-  HR    SYS_C010002     P               LOCATIONS                                 ENABLED
-  HR    SYS_C010003     C               LOCATIONS  "CITY" IS NOT NULL             ENABLED
+  OWNER CONSTRAINT_NAME C TABLE_NAME SEARCH_CONDITION   DELETE_RU STATUS 
+  ----- --------------- - ---------- ------------------ --------- -------
+  HR    SYS_C010000     P REGIONS                                 ENABLED
+  HR    SYS_C010001     P COUNTRIES                               ENABLED
+  HR    SYS_C010002     P LOCATIONS                               ENABLED
+  HR    SYS_C010003     C LOCATIONS  "CITY" IS NOT NULL           ENABLED
   
   4 rows selected.
 
@@ -1999,11 +2039,11 @@ SQL [194/287]> SELECT * FROM dba_cons_columns WHERE rownum < 5;
 
 SQL [195/287]> SELECT * FROM dba_sequences WHERE rownum < 5;
   
-  SEQUENCE_OWNER SEQUENCE_NAME   MIN_VALUE MAX_VALUE INCREMENT_BY CYCLE_FLAG ORDER_FLAG CACHE_SIZE LAST_NUMBER
-  -------------- --------------- --------- --------- ------------ ---------- ---------- ---------- -----------
-  HR             EMPLOYEES_SEQ           1 999999999            1 N          N                  20         206
-  HR             DEPARTMENTS_SEQ         1 999999999           10 N          N                  20         270
-  HR             LOCATIONS_SEQ           1 999999999          100 N          N                  20        3200
+  SEQUENCE_OWNER SEQUENCE_NAME   MIN_VALUE MAX_VALUE INCREMENT_BY C O CACHE_SIZE LAST_NUMBER
+  -------------- --------------- --------- --------- ------------ - - ---------- -----------
+  HR             EMPLOYEES_SEQ           1 999999999            1 N N         20         207
+  HR             DEPARTMENTS_SEQ         1 999999999           10 N N         20         280
+  HR             LOCATIONS_SEQ           1 999999999          100 N N         20        3300
   
   3 rows selected.
 
@@ -2017,21 +2057,21 @@ SQL [197/287]> SELECT * FROM dba_triggers WHERE rownum < 5;
 
 SQL [198/287]> SELECT * FROM dba_procedures WHERE rownum < 5;
   
-  OWNER OBJECT_NAME       PROCEDURE_NAME OBJECT_ID OBJECT_TYPE AGGREGATE PIPELINED IMPLTYPEOWNER IMPLTYPENAME PARALLEL INTERFACE DETERMINISTIC AUTHID  RESULT_CACHE
-  ----- ----------------- -------------- --------- ----------- --------- --------- ------------- ------------ -------- --------- ------------- ------- ------------
-  HR    ADD_EMPLOYEE                     1000      PROCEDURE   NO        NO                                   NO       NO        NO            DEFINER NO          
-  HR    GET_EMPLOYEE_NAME                1001      FUNCTION    NO        NO                                   NO       NO        NO            DEFINER NO          
+  OWNER OBJECT_NAME       PROCEDURE_NAME OBJECT_ID OBJECT_TYPE AGG PIP IMPLTYPEOWNER IMPLTYPENAME PAR INT DET AUTHID  RES
+  ----- ----------------- -------------- --------- ----------- --- --- ------------- ------------ --- --- --- ------- ---
+  HR    ADD_EMPLOYEE                     1000      PROCEDURE   NO  NO                             NO  NO  NO  DEFINER NO 
+  HR    GET_EMPLOYEE_NAME                1001      FUNCTION    NO  NO                             NO  NO  NO  DEFINER NO 
   
   2 rows selected.
 
 SQL [199/287]> SELECT * FROM dba_source WHERE rownum < 5;
   
-  OWNER NAME         TYPE      LINE TEXT                                        
-  ----- ------------ --------- ---- --------------------------------------------
-  HR    ADD_EMPLOYEE PROCEDURE    1 CREATE OR REPLACE PROCEDURE HR.ADD_EMPLOYEE(
-  HR    ADD_EMPLOYEE PROCEDURE    2     p_first_name IN VARCHAR2,               
-  HR    ADD_EMPLOYEE PROCEDURE    3     p_last_name  IN VARCHAR2,               
-  HR    ADD_EMPLOYEE PROCEDURE    4     p_email      IN VARCHAR2,               
+  OWNER NAME         TYPE      LINE TEXT                         
+  ----- ------------ --------- ---- -----------------------------
+  HR    ADD_EMPLOYEE PROCEDURE    1 PROCEDURE    ADD_EMPLOYEE(   
+  HR    ADD_EMPLOYEE PROCEDURE    2     p_first_name IN VARCHAR2,
+  HR    ADD_EMPLOYEE PROCEDURE    3     p_last_name  IN VARCHAR2,
+  HR    ADD_EMPLOYEE PROCEDURE    4     p_email      IN VARCHAR2,
   
   4 rows selected.
 
@@ -2045,12 +2085,12 @@ SQL [201/287]> SELECT * FROM dba_errors WHERE rownum < 5;
 
 SQL [202/287]> SELECT * FROM dba_segments WHERE rownum < 5;
   
-  OWNER SEGMENT_NAME PARTITION_NAME SEGMENT_TYPE TABLESPACE_NAME BYTES BLOCKS EXTENTS INITIAL_EXTENT NEXT_EXTENT MIN_EXTENTS MAX_EXTENTS PCT_INCREASE BUFFER_POOL
-  ----- ------------ -------------- ------------ --------------- ----- ------ ------- -------------- ----------- ----------- ----------- ------------ -----------
-  SYS   DUAL                        TABLE        SYSTEM            200      1       1          65536     1048576           1  2147483645            0 DEFAULT    
-  HR    REGIONS                     TABLE        USERS             800      1       1          65536     1048576           1  2147483645            0 DEFAULT    
-  HR    COUNTRIES                   TABLE        USERS            2000      1       1          65536     1048576           1  2147483645            0 DEFAULT    
-  HR    LOCATIONS                   TABLE        USERS            1600      1       1          65536     1048576           1  2147483645            0 DEFAULT    
+  OWNER SEGMENT_NAME PARTITION_NAME SEGMENT_TYPE TABLESPACE_NAME BYTES BLOCKS EXTENTS INITIAL_EXTENT NEXT_EXTENT MIN_EXTENTS MAX_EXTENTS PCT_INCREASE BUFFER_
+  ----- ------------ -------------- ------------ --------------- ----- ------ ------- -------------- ----------- ----------- ----------- ------------ -------
+  SYS   DUAL                        TABLE        SYSTEM            200      1       1          65536     1048576           1  2147483645            0 DEFAULT
+  HR    REGIONS                     TABLE        USERS             800      1       1          65536     1048576           1  2147483645            0 DEFAULT
+  HR    COUNTRIES                   TABLE        USERS            2000      1       1          65536     1048576           1  2147483645            0 DEFAULT
+  HR    LOCATIONS                   TABLE        USERS            1600      1       1          65536     1048576           1  2147483645            0 DEFAULT
   
   4 rows selected.
 
@@ -2078,31 +2118,31 @@ SQL [204/287]> SELECT * FROM dba_free_space WHERE rownum < 5;
 
 SQL [205/287]> SELECT * FROM dba_tablespaces WHERE rownum < 5;
   
-  TABLESPACE_NAME STATUS CONTENTS  BLOCK_SIZE INITIAL_EXTENT NEXT_EXTENT MIN_EXTLEN LOGGING FORCE_LOGGING EXTENT_MANAGEMENT ALLOCATION_TYPE SEGMENT_SPACE_MANAGEMENT BIGFILE ENCRYPTED FLASHBACK_ON DEF_TAB_COMPRESSION RETENTION  
-  --------------- ------ --------- ---------- -------------- ----------- ---------- ------- ------------- ----------------- --------------- ------------------------ ------- --------- ------------ ------------------- -----------
-  SYSTEM          ONLINE PERMANENT       8192          65536     1048576      65536 LOGGING NO            LOCAL             SYSTEM          AUTO                     NO      NO        YES          DISABLED            NOT APPLY  
-  SYSAUX          ONLINE PERMANENT       8192          65536     1048576      65536 LOGGING NO            LOCAL             SYSTEM          AUTO                     NO      NO        YES          DISABLED            NOT APPLY  
-  UNDOTBS1        ONLINE UNDO            8192          65536     1048576      65536 LOGGING NO            LOCAL             SYSTEM          AUTO                     NO      NO        NO           DISABLED            NOGUARANTEE
-  USERS           ONLINE PERMANENT       8192          65536     1048576      65536 LOGGING NO            LOCAL             SYSTEM          AUTO                     NO      NO        YES          DISABLED            NOT APPLY  
+  TABLESPACE_NAME STATUS CONTENTS  BLOCK_SIZE INITIAL_EXTENT NEXT_EXTENT MIN_EXTLEN LOGGING FOR EXTENT_MAN ALLOCATIO SEGMEN BIG ENC FLA DEF_TAB_ RETENTION  
+  --------------- ------ --------- ---------- -------------- ----------- ---------- ------- --- ---------- --------- ------ --- --- --- -------- -----------
+  SYSTEM          ONLINE PERMANENT       8192          65536     1048576      65536 LOGGING NO  LOCAL      SYSTEM    AUTO   NO  NO  YES DISABLED NOT APPLY  
+  SYSAUX          ONLINE PERMANENT       8192          65536     1048576      65536 LOGGING NO  LOCAL      SYSTEM    AUTO   NO  NO  YES DISABLED NOT APPLY  
+  UNDOTBS1        ONLINE UNDO            8192          65536     1048576      65536 LOGGING NO  LOCAL      SYSTEM    AUTO   NO  NO  NO  DISABLED NOGUARANTEE
+  USERS           ONLINE PERMANENT       8192          65536     1048576      65536 LOGGING NO  LOCAL      SYSTEM    AUTO   NO  NO  YES DISABLED NOT APPLY  
   
   4 rows selected.
 
 SQL [206/287]> SELECT * FROM dba_data_files WHERE rownum < 5;
   
-  FILE_ID FILE_NAME                                  TABLESPACE_NAME     BYTES BLOCKS STATUS    RELATIVE_FNO AUTOEXTENSIBLE    MAXBYTES MAXBLOCKS INCREMENT_BY USER_BYTES USER_BLOCKS ONLINE_STATUS
-  ------- ------------------------------------------ --------------- --------- ------ --------- ------------ -------------- ----------- --------- ------------ ---------- ----------- -------------
-        1 /u01/app/oracle/oradata/ORCL/system01.dbf  SYSTEM          838860800 102400 AVAILABLE            1 YES            34359721984   4194302         1024  838795264      102392 ONLINE       
-        2 /u01/app/oracle/oradata/ORCL/sysaux01.dbf  SYSAUX          576716800  70400 AVAILABLE            1 YES            34359721984   4194302         1024  576651264       70392 ONLINE       
-        3 /u01/app/oracle/oradata/ORCL/undotbs01.dbf UNDOTBS1        209715200  25600 AVAILABLE            1 YES            34359721984   4194302         1024  209649664       25592 ONLINE       
-        4 /u01/app/oracle/oradata/ORCL/users01.dbf   USERS           104857600  12800 AVAILABLE            1 YES            34359721984   4194302         1024  104792064       12792 ONLINE       
+  FILE_ID FILE_NAME                                  TABLESPACE_NAME     BYTES BLOCKS STATUS    RELATIVE_FNO AUT    MAXBYTES MAXBLOCKS INCREMENT_BY USER_BYTES USER_BLOCKS ONLINE_
+  ------- ------------------------------------------ --------------- --------- ------ --------- ------------ --- ----------- --------- ------------ ---------- ----------- -------
+        1 /u01/app/oracle/oradata/ORCL/system01.dbf  SYSTEM          838860800 102400 AVAILABLE            1 YES 34359721984   4194302         1024  838795264      102392 ONLINE 
+        2 /u01/app/oracle/oradata/ORCL/sysaux01.dbf  SYSAUX          576716800  70400 AVAILABLE            1 YES 34359721984   4194302         1024  576651264       70392 ONLINE 
+        3 /u01/app/oracle/oradata/ORCL/undotbs01.dbf UNDOTBS1        209715200  25600 AVAILABLE            1 YES 34359721984   4194302         1024  209649664       25592 ONLINE 
+        4 /u01/app/oracle/oradata/ORCL/users01.dbf   USERS           104857600  12800 AVAILABLE            1 YES 34359721984   4194302         1024  104792064       12792 ONLINE 
   
   4 rows selected.
 
 SQL [207/287]> SELECT * FROM dba_temp_files WHERE rownum < 5;
   
-  FILE_ID FILE_NAME                               TABLESPACE_NAME     BYTES BLOCKS STATUS    RELATIVE_FNO AUTOEXTENSIBLE    MAXBYTES MAXBLOCKS INCREMENT_BY USER_BYTES USER_BLOCKS
-  ------- --------------------------------------- --------------- --------- ------ --------- ------------ -------------- ----------- --------- ------------ ---------- -----------
-        1 /u01/app/oracle/oradata/ORCL/temp01.dbf TEMP            104857600  12800 AVAILABLE            1 YES            34359721984   4194302         1024  104792064       12792
+  FILE_ID FILE_NAME                               TABLESPACE_NAME     BYTES BLOCKS STATUS RELATIVE_FNO AUT    MAXBYTES MAXBLOCKS INCREMENT_BY USER_BYTES USER_BLOCKS
+  ------- --------------------------------------- --------------- --------- ------ ------ ------------ --- ----------- --------- ------------ ---------- -----------
+        1 /u01/app/oracle/oradata/ORCL/temp01.dbf TEMP            104857600  12800 ONLINE            1 YES 34359721984   4194302         1024  104792064       12792
   
   1 row selected.
 
@@ -2114,7 +2154,7 @@ SQL [209/287]> SELECT * FROM dba_recyclebin WHERE rownum < 5;
   
   OWNER OBJECT_NAME                    ORIGINAL_NAME OPERATION TYPE  TS_NAME CREATETIME          DROPTIME            SPACE
   ----- ------------------------------ ------------- --------- ----- ------- ------------------- ------------------- -----
-  HR    BIN$73K0VO8N6B6VkRumhR288S==$0 AUDIT_LOG     DROP      TABLE USERS   2026-11-28 00:30:01 2026-11-28 00:30:01     0
+  HR    BIN$nISrOfYK2Og55r0U4iK9zV==$0 AUDIT_LOG     DROP      TABLE USERS   2026-12-01 22:33:51 2026-12-01 22:33:51     0
   
   1 row selected.
 
@@ -2136,9 +2176,9 @@ SQL [213/287]> SELECT * FROM dba_db_links WHERE rownum < 5;
 
 SQL [214/287]> SELECT * FROM dba_directories WHERE rownum < 5;
   
-  OWNER DIRECTORY_NAME DIRECTORY_PATH                    
-  ----- -------------- ----------------------------------
-  SYS   DATA_PUMP_DIR  /u01/app/oracle/admin/ORCL/dpdump/
+  OWNER DIRECTORY_NAME DIRECTORY_PATH                     ORIGIN_CON_ID
+  ----- -------------- ---------------------------------- -------------
+  SYS   DATA_PUMP_DIR  /u01/app/oracle/admin/ORCL/dpdump/             0
   
   1 row selected.
 
@@ -2156,83 +2196,31 @@ SQL [217/287]> SELECT * FROM dba_scheduler_job_log WHERE rownum < 5;
 
 SQL [218/287]> SELECT * FROM dba_audit_trail WHERE rownum < 5;
   
-  OS_USERNAME USERNAME USERHOST  TIMESTAMP ACTION_NAME  OBJ_NAME  RETURNCODE OBJ_OWNER SESSIONID PRIV_USED SQL_TEXT                                                                         STATEMENT_TYPE
-  ----------- -------- --------- --------- ------------ --------- ---------- --------- --------- --------- -------------------------------------------------------------------------------- --------------
-  oracle      SYS      localhost 28-NOV-26 LOGON                           0                   5 SYSDBA                                                                                     LOGON         
-  oracle      SYS      localhost 28-NOV-26 CREATE TABLE REGIONS            0 HR                5           CREATE TABLE HR.REGIONS (
-         REGION_ID NUMBER(2) PRIMARY KEY,
-         REGION_ CREATE TABLE  
-                                                                                                           NAME VARCHAR2(25)
-       )                                                                       
-  oracle      SYS      localhost 28-NOV-26 CREATE TABLE COUNTRIES          0 HR                5           CREATE TABLE HR.COUNTRIES (
-         COUNTRY_ID CHAR(2) PRIMARY KEY,
-         COUNTR CREATE TABLE  
-                                                                                                           Y_NAME VARCHAR2(40),
-         REGION_ID NUMBER(2)
-       )                                         
-  oracle      SYS      localhost 28-NOV-26 CREATE TABLE LOCATIONS          0 HR                5           CREATE TABLE HR.LOCATIONS (
-         LOCATION_ID NUMBER(4) PRIMARY KEY,
-         STR CREATE TABLE  
-                                                                                                           EET_ADDRESS VARCHAR2(40),
-         POSTAL_CODE VARCHAR2(12),
-         CITY VARCHAR2(               
-                                                                                                           30) NOT NULL,
-         STATE_PROVINCE VARCHAR2(25),
-         COUNTRY_ID CHAR(2)
-                     
-                                                                                                            )                                                                                             
-  
-  4 rows selected.
+  no rows selected
 
 SQL [219/287]> SELECT * FROM dba_audit_session WHERE rownum < 5;
   
-  OS_USERNAME USERNAME USERHOST  TERMINAL TIMESTAMP ACTION_NAME SESSIONID LOGOFF_TIME RETURNCODE
-  ----------- -------- --------- -------- --------- ----------- --------- ----------- ----------
-  oracle      SYS      localhost pts/0    28-NOV-26 LOGON               5 28-NOV-26            0
-  oracle      SYS      localhost pts/0    28-NOV-26 LOGON               6 28-NOV-26            0
-  oracle      SYS      localhost pts/0    28-NOV-26 LOGON               7 28-NOV-26            0
-  root        SYS      ora-roles pts/0    28-NOV-26 LOGON               8                      0
-  
-  4 rows selected.
+  no rows selected
 
 SQL [220/287]> SELECT * FROM unified_audit_trail WHERE rownum < 5;
   
-  EVENT_TIMESTAMP AUDIT_TYPE SESSIONID DBUSERNAME USERHOST  TERMINAL OS_USER ACTION_NAME  RETURN_CODE SQL_TEXT                                                                         OBJECT_SCHEMA OBJECT_NAME STATEMENT_TYPE SYSTEM_PRIVILEGE_USED UNIFIED_AUDIT_POLICIES ENTRY_ID
-  --------------- ---------- --------- ---------- --------- -------- ------- ------------ ----------- -------------------------------------------------------------------------------- ------------- ----------- -------------- --------------------- ---------------------- --------
-  28-NOV-26       Standard           5 SYS        localhost pts/0    oracle  LOGON                  0                                                                                                            LOGON          SYSDBA                                              1
-  28-NOV-26       Standard           5 SYS        localhost pts/0    oracle  CREATE TABLE           0 CREATE TABLE HR.REGIONS (
-         REGION_ID NUMBER(2) PRIMARY KEY,
-         REGION_ HR            REGIONS     CREATE TABLE                                                       2
-                                                                                                      NAME VARCHAR2(25)
-       )                                                                                                                                                       
-  28-NOV-26       Standard           5 SYS        localhost pts/0    oracle  CREATE TABLE           0 CREATE TABLE HR.COUNTRIES (
-         COUNTRY_ID CHAR(2) PRIMARY KEY,
-         COUNTR HR            COUNTRIES   CREATE TABLE                                                       3
-                                                                                                      Y_NAME VARCHAR2(40),
-         REGION_ID NUMBER(2)
-       )                                                                                                                         
-  28-NOV-26       Standard           5 SYS        localhost pts/0    oracle  CREATE TABLE           0 CREATE TABLE HR.LOCATIONS (
-         LOCATION_ID NUMBER(4) PRIMARY KEY,
-         STR HR            LOCATIONS   CREATE TABLE                                                       4
-                                                                                                      EET_ADDRESS VARCHAR2(40),
-         POSTAL_CODE VARCHAR2(12),
-         CITY VARCHAR2(                                                                                               
-                                                                                                      30) NOT NULL,
-         STATE_PROVINCE VARCHAR2(25),
-         COUNTRY_ID CHAR(2)
-                                                                                                     
-                                                                                                       )                                                                                                                                                                             
+  AUDIT_TYPE SESSIONID PROXY_SESSIONID OS_USERNAME USERHOST  TERMINAL INSTANCE_ID       DBID AUTHENTICATION_TYPE                                                          DBUSERNAME DBPROXY_USERNAME EXTERNAL_USERID GLOBAL_USERID CLIENT_PROGRAM_NAME DBLINK_INFO XS_USER_NAME XS_SESSIONID ENTRY_ID STATEMENT_ID EVENT_TIMESTAMP          EVENT_TIMESTAMP_UTC      ACTION_NAME RETURN_CODE OS_PROCESS TRANSACTION_ID SCN EXECUTION_ID OBJECT_SCHEMA OBJECT_NAME SQL_TEXT SQL_BINDS APPLICATION_CONTEXTS CLIENT_IDENTIFIER NEW_SCHEMA NEW_NAME OBJECT_EDITION SYSTEM_PRIVILEGE_USED SYSTEM_PRIVILEGE AUDIT_OPTION OBJECT_PRIVILEGES ROLE TARGET_USER EXCLUDED_USER EXCLUDED_SCHEMA EXCLUDED_OBJECT CURRENT_USER ADDITIONAL_INFO UNIFIED_AUDIT_POLICIES FGA_POLICY_NAME XS_INACTIVITY_TIMEOUT XS_ENTITY_TYPE XS_TARGET_PRINCIPAL_NAME XS_PROXY_USER_NAME XS_DATASEC_POLICY_NAME XS_SCHEMA_NAME XS_CALLBACK_EVENT_TYPE XS_PACKAGE_NAME XS_PROCEDURE_NAME XS_ENABLED_ROLE XS_COOKIE XS_NS_NAME XS_NS_ATTRIBUTE XS_NS_ATTRIBUTE_OLD_VAL XS_NS_ATTRIBUTE_NEW_VAL DV_ACTION_CODE DV_ACTION_NAME DV_EXTENDED_ACTION_CODE DV_GRANTEE DV_RETURN_CODE DV_ACTION_OBJECT_NAME DV_RULE_SET_NAME DV_COMMENT DV_FACTOR_CONTEXT D OLS_POLICY_NAME OLS_GRANTEE OLS_MAX_READ_LABEL OLS_MAX_WRITE_LABEL OLS_MIN_WRITE_LABEL OLS_PRIVILEGES_GRANTED OLS_PROGRAM_UNIT_NAME OLS_PRIVILEGES_USED OLS_STRING_LABEL OLS_LABEL_CO OLS_LABEL_COMPONENT_NAME OLS_PARENT_GROUP_NAME OLS_OLD_VALUE OLS_NEW_VALUE RMAN_SESSION_RECID RMAN_SESSION_STAMP RMAN_OPERATION RMAN_OBJECT_TYPE RMAN_ DP_TEXT_PARAMETERS1 DP_BOOLEAN_PARAMETERS1 DIRECT_PATH_NUM_COLUMNS_LOADED RLS_INFO KSACL_USER_NAME KSACL_SERVICE_NAME KSACL_SOURCE_LOCATION PROTOCOL_SESSION_ID PROTOCOL_RETURN_CODE PROTOCOL_ACTION_NAME PROTOCOL_USERHOST PROTOCOL_MESSAGE SOURCE  
+  ---------- --------- --------------- ----------- --------- -------- ----------- ---------- ---------------------------------------------------------------------------- ---------- ---------------- --------------- ------------- ------------------- ----------- ------------ ------------ -------- ------------ ------------------------ ------------------------ ----------- ----------- ---------- -------------- --- ------------ ------------- ----------- -------- --------- -------------------- ----------------- ---------- -------- -------------- --------------------- ---------------- ------------ ----------------- ---- ----------- ------------- --------------- --------------- ------------ --------------- ---------------------- --------------- --------------------- -------------- ------------------------ ------------------ ---------------------- -------------- ---------------------- --------------- ----------------- --------------- --------- ---------- --------------- ----------------------- ----------------------- -------------- -------------- ----------------------- ---------- -------------- --------------------- ---------------- ---------- ----------------- - --------------- ----------- ------------------ ------------------- ------------------- ---------------------- --------------------- ------------------- ---------------- ------------ ------------------------ --------------------- ------------- ------------- ------------------ ------------------ -------------- ---------------- ----- ------------------- ---------------------- ------------------------------ -------- --------------- ------------------ --------------------- ------------------- -------------------- -------------------- ----------------- ---------------- --------
+  Standard           5                 oracle      localhost pts/0              1 3514356029 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        1            1 2026-12-01T22:33:49.869Z 2026-12-01T22:33:49.869Z LOGON                 0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      DATABASE
+  Standard           5                 oracle      localhost pts/0              1 3514356029 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        2            2 2026-12-01T22:33:50.179Z 2026-12-01T22:33:50.179Z LOGOFF                0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      DATABASE
+  Standard           6                 oracle      localhost pts/0              1 3514356029 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        3            3 2026-12-01T22:33:50.180Z 2026-12-01T22:33:50.180Z LOGON                 0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      DATABASE
+  Standard           6                 oracle      localhost pts/0              1 3514356029 (TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0))); SYS                                                                                                                        4            4 2026-12-01T22:33:50.263Z 2026-12-01T22:33:50.263Z LOGOFF                0                                                                                                                                                                   SYSDBA                                                                                                                               SYS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      DATABASE
   
   4 rows selected.
 
 SQL [221/287]> SELECT * FROM dba_outstanding_alerts WHERE rownum < 5;
   
-  SEQUENCE_ID REASON_ID            SEVERITY OBJECT_TYPE CREATION_TIME MESSAGE                                               
-  ----------- -------------------- -------- ----------- ------------- ------------------------------------------------------
-           37 UNUSUAL_LOGIN_SOURCE LOW      Security    28-NOV-26     Successful logon outside business hours               
-           38 DDL_ON_SYS_OBJECT    HIGH     Security    28-NOV-26     DDL (CREATE TABLE) targeted SYS-owned object REGIONS  
-           39 DDL_ON_SYS_OBJECT    HIGH     Security    28-NOV-26     DDL (CREATE TABLE) targeted SYS-owned object COUNTRIES
-           40 DDL_ON_SYS_OBJECT    HIGH     Security    28-NOV-26     DDL (CREATE TABLE) targeted SYS-owned object LOCATIONS
+  SEQUENCE_ID REASON_ID            SEVERITY OBJECT_TYPE CREATION_TIME MESSAGE                                
+  ----------- -------------------- -------- ----------- ------------- ---------------------------------------
+           20 UNUSUAL_LOGIN_SOURCE LOW      Security    01-DEC-26     Successful logon outside business hours
+           21 OFF_HOURS_DML        MEDIUM   Security    01-DEC-26     UPDATE executed outside business hours 
+           22 OFF_HOURS_DML        MEDIUM   Security    01-DEC-26     UPDATE executed outside business hours 
+           23 OFF_HOURS_DML        MEDIUM   Security    01-DEC-26     UPDATE executed outside business hours 
   
   4 rows selected.
 
@@ -2240,40 +2228,40 @@ SQL [222/287]> SELECT * FROM dba_alert_history WHERE rownum < 5;
   
   SEQUENCE_ID REASON_ID SEVERITY CREATION_TIME RESOLUTION_TIME MESSAGE                                                          
   ----------- --------- -------- ------------- --------------- -----------------------------------------------------------------
-            1 Info      NORMAL   28-NOV-26     28-NOV-26       2026-11-28 00:30:01: Starting ORACLE instance (normal)           
-            2 Info      NORMAL   28-NOV-26     28-NOV-26       2026-11-28 00:30:01: Database mounted                            
-            3 Info      NORMAL   28-NOV-26     28-NOV-26       2026-11-28 00:30:01: Completed checkpoint up to RBA, SCN: 1000001
-            4 Info      NORMAL   28-NOV-26     28-NOV-26       2026-11-28 00:30:01: Database opened                             
+            1 Info      NORMAL   01-DEC-26     01-DEC-26       2026-12-01 22:33:49: Starting ORACLE instance (normal)           
+            2 Info      NORMAL   01-DEC-26     01-DEC-26       2026-12-01 22:33:49: Database mounted                            
+            3 Info      NORMAL   01-DEC-26     01-DEC-26       2026-12-01 22:33:49: Completed checkpoint up to RBA, SCN: 1000001
+            4 Info      NORMAL   01-DEC-26     01-DEC-26       2026-12-01 22:33:49: Database opened                             
   
   4 rows selected.
 
 SQL [223/287]> SELECT * FROM dba_rsrc_consumer_groups WHERE rownum < 5;
   
-  CONSUMER_GROUP         CPU_METHOD STATUS COMMENTS                   CATEGORY       MANDATORY
-  ---------------------- ---------- ------ -------------------------- -------------- ---------
-  SYS_GROUP              EMPHASIS   ACTIVE Mandatory SYS/SYSTEM group ADMINISTRATIVE YES      
-  OTHER_GROUPS           EMPHASIS   ACTIVE Catch-all default group    INTERACTIVE    YES      
-  DEFAULT_CONSUMER_GROUP EMPHASIS   ACTIVE Default user group         INTERACTIVE    NO       
-  LOW_GROUP              EMPHASIS   ACTIVE Long-running batch         INTERACTIVE    NO       
+  CONSUMER_GROUP         CPU_METHOD STATUS COMMENTS                   CATEGORY       MAN
+  ---------------------- ---------- ------ -------------------------- -------------- ---
+  SYS_GROUP              EMPHASIS   ACTIVE Mandatory SYS/SYSTEM group ADMINISTRATIVE YES
+  OTHER_GROUPS           EMPHASIS   ACTIVE Catch-all default group    INTERACTIVE    YES
+  DEFAULT_CONSUMER_GROUP EMPHASIS   ACTIVE Default user group         INTERACTIVE    NO 
+  LOW_GROUP              EMPHASIS   ACTIVE Long-running batch         INTERACTIVE    NO 
   
   4 rows selected.
 
 SQL [224/287]> SELECT * FROM dba_rsrc_plans WHERE rownum < 5;
   
-  PLAN                     CPU_METHOD STATUS COMMENTS                MANDATORY SUB_PLAN
-  ------------------------ ---------- ------ ----------------------- --------- --------
-  DEFAULT_PLAN             EMPHASIS   ACTIVE Default OLTP plan       YES       NO      
-  DEFAULT_MAINTENANCE_PLAN EMPHASIS   ACTIVE Maintenance-window plan YES       NO      
-  INTERNAL_PLAN            EMPHASIS   ACTIVE Internal Oracle plan    YES       NO      
-  INTERNAL_QUIESCE         EMPHASIS   ACTIVE Quiesce / shutdown plan YES       NO      
+  PLAN                     CPU_METHOD STATUS COMMENTS                MAN SUB
+  ------------------------ ---------- ------ ----------------------- --- ---
+  DEFAULT_PLAN             EMPHASIS   ACTIVE Default OLTP plan       YES NO 
+  DEFAULT_MAINTENANCE_PLAN EMPHASIS   ACTIVE Maintenance-window plan YES NO 
+  INTERNAL_PLAN            EMPHASIS   ACTIVE Internal Oracle plan    YES NO 
+  INTERNAL_QUIESCE         EMPHASIS   ACTIVE Quiesce / shutdown plan YES NO 
   
   4 rows selected.
 
 SQL [225/287]> SELECT * FROM dba_hist_snapshot WHERE rownum < 5;
   
-  SNAP_ID DBID INSTANCE_NUMBER SNAP_LEVEL BEGIN_INTERVAL_TIME END_INTERVAL_TIME STATUS    STARTUP_TIME FLUSH_LEVEL FLUSH_ELAPSED SOURCE
-  ------- ---- --------------- ---------- ------------------- ----------------- --------- ------------ ----------- ------------- ------
-        1    1               1          1 27-NOV-26           28-NOV-26         COMPLETED YES          TYPICAL                 1 AUTO  
+  SNAP_ID DBID INSTANCE_NUMBER SNAP_LEVEL BEGIN_INTERVAL_TIME END_INTERVAL_TIME STATUS    STARTUP_TIME FLUSH_LE FLUSH_ELAPSED SOURCE
+  ------- ---- --------------- ---------- ------------------- ----------------- --------- ------------ -------- ------------- ------
+        1    1               1          1 01-DEC-26           01-DEC-26         COMPLETED YES          TYPICAL              1 AUTO  
   
   1 row selected.
 
@@ -2281,10 +2269,10 @@ SQL [226/287]> SELECT * FROM dba_hist_sysstat WHERE rownum < 5;
   
   SNAP_ID       DBID INSTANCE_NUMBER STAT_ID STAT_NAME                 VALUE
   ------- ---------- --------------- ------- ------------------------- -----
-        1 3330888171               1       0 logons cumulative             1
-        1 3330888171               1       1 logons current                1
-        1 3330888171               1       2 opened cursors cumulative   538
-        1 3330888171               1       3 opened cursors current      538
+        1 3514356029               1       0 logons cumulative             1
+        1 3514356029               1       1 logons current                1
+        1 3514356029               1       2 opened cursors cumulative   538
+        1 3514356029               1       3 opened cursors current      538
   
   4 rows selected.
 
@@ -2292,10 +2280,10 @@ SQL [227/287]> SELECT * FROM dba_hist_sqlstat WHERE rownum < 5;
   
   SNAP_ID SQL_ID        PLAN_HASH_VALUE EXECUTIONS_DELTA ELAPSED_TIME_DELTA CPU_TIME_DELTA BUFFER_GETS_DELTA DISK_READS_DELTA ROWS_PROCESSED_DELTA
   ------- ------------- --------------- ---------------- ------------------ -------------- ----------------- ---------------- --------------------
-        1 0jfss4xa3xqw0               0                1               1019            815                 1                0                    0
-        1 1p340y2a3xqw0               0                1                 95             76                 1                0                    0
-        1 0438608a3xqw0               0                1                116             93                 1                0                    0
-        1 0jmvs97a3xqw0               0                1                213            171                 1                0                    0
+        1 0jfss4xa3xqw0               0                1               1261           1009                 1                0                    0
+        1 1p340y2a3xqw0               0                1                225            180                 1                0                    0
+        1 0438608a3xqw0               0                1                181            145                 1                0                    0
+        1 0jmvs97a3xqw0               0                1                322            257                 1                0                    0
   
   4 rows selected.
 
@@ -2351,7 +2339,7 @@ SQL [235/287]> SELECT count(*) AS views FROM dba_views;
   
   VIEWS
   -----
-    451
+    553
   
   1 row selected.
 
@@ -2682,7 +2670,7 @@ SQL [283/287]> SELECT sysdate FROM dual;
   
   SYSDATE  
   ---------
-  28-NOV-26
+  01-DEC-26
   
   1 row selected.
 
@@ -2690,7 +2678,7 @@ SQL [284/287]> SELECT systimestamp FROM dual;
   
   SYSTIMESTAMP                  
   ------------------------------
-  2026-11-28 00:30:01.497 +00:00
+  2026-12-01 22:33:51.592 +00:00
   
   1 row selected.
 

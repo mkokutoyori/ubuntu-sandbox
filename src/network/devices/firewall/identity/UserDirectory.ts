@@ -3,6 +3,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { NetworkOsAccount } from '../../router/aaa/NetworkOsAccount';
 import { NetworkOsCredentialStore } from '../../router/aaa/NetworkOsCredentialStore';
 import type { IdentitySource } from './IdentityTable';
+import { verifyTotp, base32Decode } from '@/crypto/mac';
 
 export type LocalUserType = 'password' | 'radius' | 'tacacs+' | 'ldap';
 
@@ -14,7 +15,25 @@ export interface LocalUser {
   readonly server?: string;
   readonly enabled: boolean;
   readonly emailTo?: string;
+  readonly twoFactor?: TwoFactorMethod;
+  readonly fortitoken?: string;
 }
+
+export type TwoFactorMethod = 'fortitoken' | 'fortitoken-cloud' | 'email' | 'sms';
+
+export interface FortiToken {
+  readonly serial: string;
+  readonly seed: string;
+  readonly active: boolean;
+}
+
+export type SecondFactorChallenge =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'token' }
+  | { readonly kind: 'email'; readonly recipient: string; readonly code: string }
+  | { readonly kind: 'undeliverable'; readonly reason: string };
+
+const EMAIL_CODE_LIFETIME_MS = 60_000;
 
 export type UserGroupType = 'firewall' | 'guest';
 
@@ -59,6 +78,8 @@ export class UserDirectory {
   private readonly users = new Map<string, LocalUser>();
   private readonly groups = new Map<string, UserGroup>();
   private readonly servers = new Map<string, RemoteServer>();
+  private readonly tokens = new Map<string, FortiToken>();
+  private readonly emailCodes = new Map<string, { readonly code: string; readonly expiresAt: number }>();
   private readonly credentials: NetworkOsCredentialStore;
   private readonly now: () => number;
   private nextGroupId = 1;
@@ -143,10 +164,61 @@ export class UserDirectory {
     return undefined;
   }
 
-  authenticateLocal(user: string, password: string): boolean {
+  authenticateLocal(user: string, password: string, secondFactorCode?: string): boolean {
     const declared = this.users.get(user);
     if (!declared || !declared.enabled || declared.type !== 'password') return false;
-    return this.credentials.authenticate(user, password);
+    if (!this.credentials.authenticate(user, password)) return false;
+    if (declared.twoFactor === undefined) return true;
+    return secondFactorCode !== undefined && this.verifySecondFactor(user, secondFactorCode);
+  }
+
+  passwordMatches(user: string, password: string): boolean {
+    const declared = this.users.get(user);
+    return declared !== undefined && declared.enabled && declared.type === 'password' && this.credentials.authenticate(user, password);
+  }
+
+  setToken(token: FortiToken): void { this.tokens.set(token.serial, token); }
+  removeToken(serial: string): boolean { return this.tokens.delete(serial); }
+  getToken(serial: string): FortiToken | undefined { return this.tokens.get(serial); }
+
+  requiresSecondFactor(user: string): boolean {
+    return this.users.get(user)?.twoFactor !== undefined;
+  }
+
+  challengeFor(user: string): SecondFactorChallenge {
+    const declared = this.users.get(user);
+    if (declared?.twoFactor === undefined) return { kind: 'none' };
+    if (declared.twoFactor === 'fortitoken') {
+      const token = declared.fortitoken === undefined ? undefined : this.tokens.get(declared.fortitoken);
+      return token?.active ? { kind: 'token' } : { kind: 'undeliverable', reason: 'no active FortiToken is assigned' };
+    }
+    if (declared.twoFactor === 'email') {
+      if (declared.emailTo === undefined || declared.emailTo === '') return { kind: 'undeliverable', reason: 'no email-to address' };
+      const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
+      this.emailCodes.set(user, { code, expiresAt: this.now() + EMAIL_CODE_LIFETIME_MS });
+      return { kind: 'email', recipient: declared.emailTo, code };
+    }
+    return { kind: 'undeliverable', reason: `${declared.twoFactor} delivery is not available` };
+  }
+
+  verifySecondFactor(user: string, code: string): boolean {
+    const declared = this.users.get(user);
+    if (declared?.twoFactor === 'fortitoken') {
+      const token = declared.fortitoken === undefined ? undefined : this.tokens.get(declared.fortitoken);
+      if (!token?.active) return false;
+      try {
+        return verifyTotp(base32Decode(token.seed), code, this.now());
+      } catch {
+        return false;
+      }
+    }
+    if (declared?.twoFactor === 'email') {
+      const pending = this.emailCodes.get(user);
+      if (!pending || pending.expiresAt < this.now() || pending.code !== code) return false;
+      this.emailCodes.delete(user);
+      return true;
+    }
+    return false;
   }
 
   authTimeoutSecondsFor(groups: readonly string[], fallbackSec: number): number {

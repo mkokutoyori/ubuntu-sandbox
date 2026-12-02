@@ -29,7 +29,9 @@ import { isValidIPv4 } from '../../core/ip';
 import type { CommandSpec } from '@/cli/CommandTable';
 import type { FhrpPlacement } from './cisco/fhrpInterfaceSpecs';
 import { trackEntrySpecs, type TrackEntryHost } from './cisco/CiscoTrackCommands';
-import { vrfRunningConfigLines, type VrfHost } from './cisco/ciscoVrfStore';
+import { vrfRunningConfigLines, vrfStoreOf, type VrfHost } from './cisco/ciscoVrfStore';
+import { vrfInterfaceSpecs, vrfModeSpecs } from './cisco/vrfSpecs';
+import { vrfRoutes } from '../../vrf/VrfForwarding';
 import type { IpAddressHost } from './cisco/ipAddressInterfaceSpecs';
 import type { LoadMtuHost } from './cisco/interfaceLoadMtuSpecs';
 import {
@@ -52,7 +54,7 @@ import {
 } from './cisco/ciscoCounterTables';
 import type { ISwitchShell } from './ISwitchShell';
 import type { Switch, SwitchportConfig } from '../Switch';
-import type { SviInterface } from '../SwitchSvi';
+import { sviLabel, type SviInterface } from '../SwitchSvi';
 import { parseVlanId, VLAN_MIN, VLAN_MAX, type VlanSet } from '../switch/VlanSet';
 import {
   STORM_CONTROL_TYPES, parseStormControl, stormControlPercent,
@@ -111,6 +113,14 @@ import {
 import { IOS_ACL_NUMBERING } from '../router/ACLEngine';
 import { aclHeadSpecs, type AclHeadHost, type AclKind } from './cisco/aclHeadSpecs';
 import { macAclSpecs, type MacAclHost } from './cisco/macAclSpecs';
+import type { BgpEvpnHost } from '@/cli/commands/bgp/bgpEvpnFamily';
+import { evpnFabricFamily, type EvpnFabricHost } from '@/cli/commands/evpn/evpnFabricFamily';
+import { bgpEvpnFamily } from '@/cli/commands/bgp/bgpEvpnFamily';
+import { bgpSummaryText } from './cisco/CiscoRoutingProtoCommands';
+import { errdisableFamily } from '@/cli/commands/errdisable/errdisableFamily';
+import { raGuardFamily, RA_GUARD_MODE, type RaGuardHost, type RaGuardVlanAction } from '@/cli/commands/raguard/raGuardFamily';
+import { macsecFamily, MKA_POLICY_MODE, MACSEC_KEY_CHAIN_MODE, MACSEC_KEY_MODE, type MacsecHost } from '@/cli/commands/macsec/macsecFamily';
+import { isHexBytes } from '../../macsec/MacsecConfig';
 import { arpAclSpecs, type ArpAclHost } from './cisco/arpAclSpecs';
 import {
   vlanAccessMapSpecs, VLAN_ACCESS_MAP_LEGENDS, type VlanAccessMapHost,
@@ -132,9 +142,11 @@ import { fhrpRunningConfigLines } from '../../fhrp/runningConfig';
 import { fhrpViewOf, formatArpTimeout } from './cisco/CiscoShowCommands';
 import { hsrpMaxGroup } from '../../hsrp/types';
 import {
-  buildIdentityConfigCommands, getSecurityConfig,
+  buildIdentityConfigCommands, getSecurityConfig, classMapSubmodeSpecs, policyMapSubmodeSpecs,
+  policyClassSubmodeSpecs, securityShowSpecs,
   type CiscoSecurityShellContext,
 } from './cisco/CiscoSecurityCommands';
+import { mapSpecs, type MapHost } from './cisco/mapSpecs';
 import {
   showSwitchVersion, showIpTraffic, iosClockConfigLines, ciscoShortInterfaceName,
 } from './cisco/CiscoCommonShow';
@@ -192,10 +204,14 @@ export type CLIMode =
   | 'user' | 'privileged' | 'config' | 'config-if' | 'config-vlan'
   | 'config-mst' | 'config-line' | 'config-acl' | 'config-dhcp'
   | 'config-std-nacl' | 'config-ext-nacl' | 'config-ext-macl'
+  | 'config-ra-guard' | 'config-mka-policy' | 'config-keychain-macsec' | 'config-keychain-macsec-key'
   | 'config-access-map' | 'config-archive' | 'config-archive-log'
   | 'config-time-range'
   | 'config-ssh-pubkey' | 'config-ssh-pubkey-user' | 'config-ssh-pubkey-server' | 'config-ssh-pubkey-data'
-  | 'config-pubkey-chain' | 'config-pubkey-key' | 'config-pubkey-data';
+  | 'config-pubkey-chain' | 'config-pubkey-key' | 'config-pubkey-data'
+  | 'config-cmap' | 'config-pmap' | 'config-pmap-c'
+  | 'config-router' | 'config-router-af'
+  | 'config-evpn-evi' | 'config-vlan-config' | 'config-if-nve';
 
 /**
  * Raised when a command needs a protocol this switch does not run.
@@ -722,6 +738,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   // ─── Switch-specific state ───────────────────────────────────────
   private selectedInterface: string | null = null;
+  private selectedVrfName: string | null = null;
+
+  setSelectedVRF(name: string): void { this.selectedVrfName = name; }
   private selectedInterfaceRange: string[] = [];
   private selectedVlan: number | null = null;
   private hsrpVersionByIface = new Map<string, 1 | 2>();
@@ -757,6 +776,12 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private configAclTrie = new CommandTrie();
   private configStdNaclTrie = new CommandTrie();
   private configExtMaclTrie = new CommandTrie();
+  private configMacsecModeTrie = new CommandTrie();
+  private configRaGuardTrie = new CommandTrie();
+  private selectedRaGuardPolicy: string | null = null;
+  private selectedMkaPolicy: string | null = null;
+  private selectedMacsecChain: string | null = null;
+  private selectedMacsecKey: string | null = null;
   private selectedMacAcl: string | null = null;
   private configExtNaclTrie = new CommandTrie();
   private selectedAcl: string | null = null;
@@ -991,6 +1016,13 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private selectedRadiusServer: string | null = null;
   private selectedTacacsServer: string | null = null;
   private selectedAaaGroup: string | null = null;
+  private readonly configCmapTrie = new CommandTrie();
+  private readonly configRouterTrie = new CommandTrie();
+  private readonly configPmapTrie = new CommandTrie();
+  private readonly configPmapClassTrie = new CommandTrie();
+  private selectedClassMap: string | null = null;
+  private selectedPolicyMap: string | null = null;
+  private selectedPolicyClass: string | null = null;
 
   protected getActiveTrie(): CommandTrie {
     switch (this.mode) {
@@ -1011,6 +1043,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'config-acl':  return this.configAclTrie;
       case 'config-std-nacl': return this.configStdNaclTrie;
       case 'config-ext-macl': return this.configExtMaclTrie;
+      case 'config-ra-guard': return this.configRaGuardTrie;
+      case 'config-mka-policy':
+      case 'config-keychain-macsec':
+      case 'config-keychain-macsec-key': return this.configMacsecModeTrie;
       case 'config-ext-nacl': return this.configExtNaclTrie;
       case 'config-dhcp': return this.configDhcpTrie;
       case 'config-access-map': return this.configAccessMapTrie;
@@ -1018,6 +1054,14 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       case 'config-radius-server': return this.configRadiusServerTrie;
       case 'config-tacacs-server': return this.configTacacsServerTrie;
       case 'config-aaa-group':     return this.configAaaGroupTrie;
+      case 'config-cmap':          return this.configCmapTrie;
+      case 'config-router':
+      case 'config-router-af':
+      case 'config-evpn-evi':
+      case 'config-vlan-config':
+      case 'config-if-nve':        return this.configRouterTrie;
+      case 'config-pmap':          return this.configPmapTrie;
+      case 'config-pmap-c':        return this.configPmapClassTrie;
       default:            return this.userTrie;
     }
   }
@@ -1033,6 +1077,13 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (f === 'selectedRadiusServer') this.selectedRadiusServer = null;
       if (f === 'selectedTacacsServer') this.selectedTacacsServer = null;
       if (f === 'selectedAaaGroup') this.selectedAaaGroup = null;
+      if (f === 'selectedClassMap') this.selectedClassMap = null;
+      if (f === 'selectedPolicyMap') this.selectedPolicyMap = null;
+      if (f === 'selectedPolicyClass') this.selectedPolicyClass = null;
+      if (f === 'selectedMkaPolicy') this.selectedMkaPolicy = null;
+      if (f === 'selectedRaGuardPolicy') this.selectedRaGuardPolicy = null;
+      if (f === 'selectedMacsecChain') this.selectedMacsecChain = null;
+      if (f === 'selectedMacsecKey') this.selectedMacsecKey = null;
     }
   }
 
@@ -1167,6 +1218,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         if (isNaN(n) || n <= 0) return '';
         // IOS keeps one interval for every cause, not one per cause.
         this.d()._setArpRecoverySec(n);
+        this.d().errdisableAgent?.setRecoveryInterval(n);
         const sw = this.d();
         if ((sw._getBpduGuardRecoverySec?.() ?? 0) > 0) sw._setBpduGuardRecoverySec?.(n);
         return '';
@@ -1200,6 +1252,340 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     // desormais depuis la configuration, ou il passe.
     trie.privileged.describeNode('show errdisable', 'Error-disable configuration');
     trie.privileged.describeNode('show queuing', 'Show queueing configuration');
+  }
+
+  private bgpEvpnHost(): BgpEvpnHost {
+    const bgp = () => this.d().getSwitchBgp();
+    const config = () => bgp().engine.getConfig();
+    const neighborConfig = (address: string) => {
+      let entry = config().neighbors.get(address);
+      if (entry === undefined) { entry = { ip: address, activated: false }; config().neighbors.set(address, entry); }
+      return entry;
+    };
+    const converge = (): string => { if (bgp().engine.isEnabled()) bgp().engine.converge(); return ''; };
+    const withProcess = (action: () => string): string =>
+      this.d().hasSwitchBgp() ? action() : CISCO_ERRORS.INVALID_INPUT;
+    return {
+      openProcess: (asn) => {
+        if (this.d().hasSwitchBgp() && config().asn !== asn) return `BGP is already running; AS is ${config().asn}`;
+        if (!this.d().hasSwitchBgp()) bgp().start(asn);
+        this.mode = 'config-router';
+        return '';
+      },
+      removeProcess: () => { if (this.d().hasSwitchBgp()) bgp().stop(); return ''; },
+      setRouterId: (address) => { config().routerId = address; return converge(); },
+      setNeighborRemoteAs: (address, asn) => { neighborConfig(address).remoteAs = asn; return converge(); },
+      setNeighborUpdateSource: (address, interfaceName) => {
+        const resolved = this.resolveInterfaceName(interfaceName);
+        if (!resolved) return CISCO_ERRORS.INVALID_INPUT;
+        neighborConfig(address).updateSource = resolved;
+        return converge();
+      },
+      setNeighborShutdown: (address, shutdown) => { neighborConfig(address).shutdown = shutdown; return converge(); },
+      removeNeighbor: (address) => { config().neighbors.delete(address); return converge(); },
+      openEvpnFamily: () => { this.bgpFamilyVrf = null; this.mode = 'config-router-af'; return ''; },
+      openVrfFamily: (vrf) => {
+        if (!vrfStoreOf(this.d() as unknown as VrfHost).has(vrf)) return `% VRF ${vrf} is not configured`;
+        this.bgpFamilyVrf = vrf;
+        this.mode = 'config-router-af';
+        return '';
+      },
+      setVrfAdvertisesEvpn: (on) => {
+        if (this.bgpFamilyVrf === null) return '% Invalid input detected at \'^\' marker.';
+        this.d().evpnFabric.setVrfAdvertising(this.bgpFamilyVrf, on);
+        this.resyncEvpn();
+        return '';
+      },
+      closeEvpnFamily: () => { this.bgpFamilyVrf = null; this.mode = 'config-router'; return ''; },
+      activateNeighbor: (address, active) => {
+        const entry = neighborConfig(address);
+        const changed = entry.evpn !== active;
+        entry.evpn = active;
+        entry.activated = active || entry.activated;
+        if (changed) bgp().engine.renegotiatePeers((ip) => ip === address);
+        return converge();
+      },
+      setRetainRouteTargetAll: (on) => { bgp().setRetainRouteTargetAll(on); return ''; },
+      showEvpnSummary: () => this.d().hasSwitchBgp() && (bgp().settle(), true)
+        ? bgpSummaryText(bgp().engine as never, (entry) => entry.evpn === true,
+          (ip) => bgp().engine.evpnBgpSpeaker()?.receivedCount(ip) ?? 0)
+        : '',
+      showEvpnRoutes: (routeType) => this.renderEvpnRoutes(routeType),
+      showEvpnNeighbors: (address) => withProcess(() => this.renderEvpnNeighbors(address)),
+    };
+  }
+
+  private evpnFabricRunningConfigLines(sw: CiscoSwitch): string[] {
+    const fabric = sw.evpnFabric;
+    if (fabric === undefined) return [];
+    const lines: string[] = [];
+    for (const instance of fabric.instanceList()) {
+      lines.push('!', `l2vpn evpn instance ${instance.id} vlan-based`);
+      if (instance.encapsulation === 'vxlan') lines.push(' encapsulation vxlan');
+    }
+    for (const binding of fabric.bindingList()) lines.push('!', `vlan configuration ${binding.vlan}`, ` member evpn-instance ${binding.evi} vni ${binding.vni}`);
+    if (fabric.isNveDefined()) {
+      lines.push('!', 'interface nve1');
+      if (fabric.nveSource() !== null) lines.push(` source-interface ${fabric.nveSource()}`);
+      if (fabric.hostReachabilityBgp()) lines.push(' host-reachability protocol bgp');
+      for (const member of fabric.memberList()) lines.push(` member vni ${member.vni} ingress-replication`);
+      for (const member of fabric.l3MemberList()) lines.push(` member vni ${member.vni} vrf ${member.vrf}`);
+    }
+    return lines;
+  }
+
+  private bgpRunningConfigLines(sw: CiscoSwitch): string[] {
+    if (sw.hasSwitchBgp?.() !== true) return [];
+    const bgp = sw.getSwitchBgp();
+    const config = bgp.engine.getConfig();
+    const lines = ['!', `router bgp ${config.asn}`];
+    if (config.routerId !== undefined) lines.push(` bgp router-id ${config.routerId}`);
+    for (const [ip, neighbor] of config.neighbors) {
+      if (neighbor.remoteAs !== undefined) lines.push(` neighbor ${ip} remote-as ${neighbor.remoteAs}`);
+      if (neighbor.updateSource !== undefined) lines.push(` neighbor ${ip} update-source ${neighbor.updateSource}`);
+      if (neighbor.shutdown === true) lines.push(` neighbor ${ip} shutdown`);
+    }
+    const evpnNeighbors = [...config.neighbors.values()].filter((neighbor) => neighbor.evpn === true);
+    if (evpnNeighbors.length > 0 || bgp.retainsAllRouteTargets()) {
+      lines.push(' !', ' address-family l2vpn evpn');
+      for (const neighbor of evpnNeighbors) lines.push(`  neighbor ${neighbor.ip} activate`);
+      if (bgp.retainsAllRouteTargets()) lines.push('  retain route-target all');
+      lines.push(' exit-address-family');
+    }
+    for (const vrf of sw.evpnFabric.advertisingVrfList()) lines.push(' !', ` address-family ipv4 vrf ${vrf}`, '  advertise l2vpn evpn', ' exit-address-family');
+    return lines;
+  }
+
+  private selectedVlanConfiguration: number | null = null;
+  private selectedEvpnInstance: number | null = null;
+
+  private evpnFabricHost(): EvpnFabricHost {
+    const fabric = () => this.d().evpnFabric;
+    return {
+      openInstance: (id) => { fabric().ensureInstance(id); this.selectedEvpnInstance = id; this.mode = 'config-evpn-evi'; return ''; },
+      removeInstance: (id) => { fabric().removeInstance(id); return ''; },
+      setEncapsulationVxlan: () => {
+        if (this.selectedEvpnInstance !== null) fabric().ensureInstance(this.selectedEvpnInstance).encapsulation = 'vxlan';
+        return '';
+      },
+      openVlanConfiguration: (vlan) => { this.selectedVlanConfiguration = vlan; this.mode = 'config-vlan-config'; return ''; },
+      bindEvpnInstance: (evi, vni) => {
+        if (!fabric().hasInstance(evi)) return `% EVPN instance ${evi} is not configured`;
+        if (this.selectedVlanConfiguration !== null) fabric().bind(this.selectedVlanConfiguration, evi, vni);
+        this.resyncEvpn();
+        return '';
+      },
+      unbindEvpnInstance: () => { if (this.selectedVlanConfiguration !== null) fabric().unbind(this.selectedVlanConfiguration); this.resyncEvpn(); return ''; },
+      openNve: () => { fabric().defineNve(); this.mode = 'config-if-nve'; return ''; },
+      removeNve: () => { fabric().removeNve(); this.resyncEvpn(); return ''; },
+      setNveSource: (interfaceName) => {
+        const typed = interfaceName.replace(/\s+/g, '').toLowerCase();
+        const resolved = this.d().l3AddressPorts().map(([name]) => name).find((name) => name.toLowerCase() === typed) ?? this.resolveInterfaceName(interfaceName);
+        if (!resolved) return CISCO_ERRORS.INVALID_INPUT;
+        fabric().setNveSource(resolved);
+        this.resyncEvpn();
+        return '';
+      },
+      setHostReachabilityBgp: (on) => { fabric().setHostReachabilityBgp(on); this.resyncEvpn(); return ''; },
+      addNveMember: (vni) => { fabric().addMember(vni); this.resyncEvpn(); return ''; },
+      addNveVrfMember: (vni, vrf) => {
+        if (!vrfStoreOf(this.d() as unknown as VrfHost).has(vrf)) return `% VRF ${vrf} is not configured`;
+        fabric().addL3Member(vni, vrf); this.resyncEvpn(); return '';
+      },
+      removeNveVrfMember: (vni) => { fabric().removeL3Member(vni); this.resyncEvpn(); return ''; },
+      removeNveMember: (vni) => { fabric().removeMember(vni); this.resyncEvpn(); return ''; },
+      showNveVni: () => this.renderNveVni(),
+      showNvePeers: () => this.renderNvePeers(),
+      showNveInterface: (detail) => this.renderNveInterface(detail),
+    };
+  }
+
+  private bgpFamilyVrf: string | null = null;
+
+  private resyncEvpn(): void {
+    this.d().markOverlayDirty?.();
+    if (this.d().hasSwitchBgp()) this.d().getSwitchBgp().resyncEvpn();
+  }
+
+  private renderNveInterface(detail: boolean): string {
+    const fabric = this.d().evpnFabric;
+    if (!fabric.isNveDefined()) return '';
+    const address = this.d().evpnVtepAddress();
+    const source = fabric.nveSource();
+    const lines = [
+      `Interface: nve1, State: Admin Up, Oper ${address === null ? 'Down' : 'Up'}`,
+      'Encapsulation: Vxlan',
+      `source-interface: ${source ?? 'not configured'}${address === null ? '' : ` (primary:${address} vrf:0)`}`,
+    ];
+    if (detail) lines.push('Pkts In   Bytes In   Pkts Out  Bytes Out', '0         0          0         0');
+    return lines.join('\n');
+  }
+
+  private renderNveVni(): string {
+    const fabric = this.d().evpnFabric;
+    if (!fabric.isNveDefined()) return '';
+    const up = this.d().evpnVtepAddress() !== null;
+    const rows = ['Interface  VNI        Multicast-group VNI state  Mode  VLAN  cfg vrf'];
+    for (const binding of fabric.bindingList()) {
+      if (!fabric.memberList().some((member) => member.vni === binding.vni)) continue;
+      rows.push(`${'nve1'.padEnd(11)}${String(binding.vni).padEnd(11)}${'N/A'.padEnd(16)}${(up ? 'Up' : 'Down').padEnd(11)}${'L2CP'.padEnd(6)}${String(binding.vlan).padEnd(6)}${'CLI'.padEnd(4)}N/A`);
+    }
+    return rows.join('\n');
+  }
+
+  private renderNvePeers(): string {
+    if (!this.d().hasSwitchBgp()) return '';
+    const bgp = this.d().getSwitchBgp();
+    bgp.settle();
+    const fabric = this.d().evpnFabric;
+    const rows = ['Interface  VNI        Type Peer-IP          RMAC/Num_RTs   eVNI     state flags UP time'];
+    for (const remote of bgp.evpnRoutes()) {
+      if (remote.route.routeType !== 3 || !remote.imported) continue;
+      const binding = fabric.bindingList().find((candidate) => remote.routeTargets.includes(fabric.routeTargetOf(bgp.engine.asn, candidate.evi)));
+      if (binding === undefined) continue;
+      rows.push(`${'nve1'.padEnd(11)}${String(binding.vni).padEnd(11)}${'L2CP'.padEnd(5)}${remote.route.originatorIp.padEnd(17)}${'1'.padEnd(15)}${String(binding.vni).padEnd(9)}${'UP'.padEnd(6)}${'N/A'.padEnd(6)}N/A`);
+    }
+    return rows.join('\n');
+  }
+
+  private renderEvpnRoutes(routeType: number | null): string {
+    if (!this.d().hasSwitchBgp()) return '';
+    const bgp = this.d().getSwitchBgp();
+    bgp.settle();
+    const rows = [
+      ...bgp.localEvpn().map((local) => ({ route: local.route, nextHop: '0.0.0.0', origin: 'local' })),
+      ...bgp.evpnRoutes().map((remote) => ({ route: remote.route, nextHop: remote.nextHop, origin: remote.peerIp })),
+    ].filter((row) => routeType === null || row.route.routeType === routeType);
+    if (rows.length === 0) return '';
+    const lines = [
+      `BGP table version is ${rows.length}, local router ID is ${bgp.engine.getRouterId()}`,
+      'Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,',
+      '              r RIB-failure, S Stale, m multipath, b backup-path, f RT-Filter,',
+      '              x best-external, a additional-path, c RIB-compressed,',
+      '              t secondary path, L long-lived-stale,',
+      'Origin codes: i - IGP, e - EGP, ? - incomplete',
+      'RPKI validation codes: V valid, I invalid, N Not found',
+      '',
+      '     Network          Next Hop            Metric LocPrf Weight Path',
+    ];
+    for (const row of rows) {
+      const route = row.route;
+      const text = route.routeType === 2
+        ? `[2][${route.rd}][${route.esi.replace(/:/g, '')}][${route.ethernetTag}][48][${route.mac}][${route.ip === undefined ? 0 : 32}][${route.ip ?? ''}]/${route.ip === undefined ? 20 : 24}`
+        : route.routeType === 3
+          ? `[3][${route.rd}][${route.ethernetTag}][32][${route.originatorIp}]/17`
+          : `[5][${route.rd}][${route.ethernetTag}][${route.prefixLength}][${route.network}]/17`;
+      lines.push(` *>i  ${text}`, `                    ${row.nextHop.padEnd(20)}`);
+    }
+    return lines.join('\n');
+  }
+
+  private renderEvpnNeighbors(address: string | null): string {
+    const bgp = this.d().getSwitchBgp();
+    bgp.settle();
+    const lines: string[] = [];
+    for (const view of bgp.engine.getNeighbors()) {
+      if (address !== null && view.id !== address) continue;
+      const cfg = bgp.engine.hasNeighbor(view.id);
+      if (cfg?.evpn !== true) continue;
+      lines.push(`BGP neighbor is ${view.id}, remote AS ${cfg.remoteAs ?? 0}, ${cfg.remoteAs === bgp.engine.asn ? 'internal' : 'external'} link`,
+        `  BGP state = ${view.state}`, '  For address family: L2VPN E-VPN',
+        `  Prefixes received ${bgp.engine.evpnBgpSpeaker()?.receivedCount(view.id) ?? 0}`);
+    }
+    return lines.join('\n');
+  }
+
+  private qosSpecs(): CommandSpec[] {
+    const context = this.identitySubmodeContext();
+    const security = () => getSecurityConfig(this.d());
+    const host: MapHost = {
+      ouvrirClassMap: (nom, _sorte, matchAll) => {
+        security().ensureClassMap(nom, 'qos', matchAll);
+        this.selectedClassMap = nom;
+        this.mode = 'config-cmap';
+        return '';
+      },
+      retirerClassMap: (nom) => { security().removeClassMap(nom); return ''; },
+      ouvrirPolicyMap: (nom) => {
+        security().ensurePolicyMap(nom, 'qos');
+        this.selectedPolicyMap = nom;
+        this.mode = 'config-pmap';
+        return '';
+      },
+      retirerPolicyMap: (nom) => { security().removePolicyMap(nom); return ''; },
+    };
+    const notFirewall = (spec: CommandSpec): boolean =>
+      !spec.id.includes('inspect') && !['drop', 'pass', 'compression', 'fair-queue'].includes(String(spec.path[0]));
+    const shows = new Set(['show policy-map', 'show class-map']);
+    const ports = (): string[] => this.selectedInterfaceRange.length > 0
+      ? this.selectedInterfaceRange : this.selectedInterface === null ? [] : [this.selectedInterface];
+    const attach = (direction: string, policy: string | null, name?: string): string => {
+      if (policy !== null && !security().policyMaps.has(policy)) return `Policy map ${policy} not configured`;
+      for (const port of ports()) {
+        const target = this.d().getPort(port);
+        if (direction === 'input') target?.setInputServicePolicy(policy);
+        else target?.setOutputServicePolicy(policy);
+        if (direction === 'input' && policy === null) this.d().getServicePolicyPolicer().reset(port);
+      }
+      return name === undefined ? '' : '';
+    };
+    const direction: ArgumentSpec = {
+      name: 'direction', type: 'ENUM', description: 'Policy direction',
+      values: [
+        { keyword: 'input', description: 'Assign policy-map to the input of an interface' },
+        { keyword: 'output', description: 'Assign policy-map to the output of an interface' },
+      ],
+    };
+    const interfaceSpecs: CommandSpec[] = [{
+      id: 'if-service-policy', modes: ['config-if'], minPrivilege: 15,
+      path: ['service-policy', direction, { name: 'policy', type: 'WORD', description: 'Policy-map name' }],
+      description: 'Attach a policy map to an input or output of an interface',
+      undoDescription: 'Detach a policy map from an interface',
+      run: (_session, args) => attach(args.direction, args.policy),
+      undo: (_session, args) => attach(args.direction, null),
+    }, {
+      id: 'show-policy-map-interface', modes: ['user', 'privileged'], minPrivilege: 1,
+      path: ['show', 'policy-map', 'interface', { name: 'interface', type: 'REST', optional: true, description: 'Interface the policy map is attached to' }],
+      description: 'Display the policy maps attached to an interface',
+      run: (_session, args) => this.renderServicePolicyInterface(args.interface ?? ''),
+    }];
+    return [
+      ...interfaceSpecs,
+      ...mapSpecs(() => host).filter(notFirewall),
+      ...classMapSubmodeSpecs(context),
+      ...policyMapSubmodeSpecs(context).filter(notFirewall),
+      ...policyClassSubmodeSpecs(context).filter(notFirewall),
+      ...securityShowSpecs(() => this.d() as unknown as Router).filter((spec) => shows.has(spec.path.filter((word): word is string => typeof word === 'string').join(' '))),
+    ];
+  }
+
+  private renderServicePolicyInterface(typed: string): string {
+    const wanted = typed.trim() === '' ? null : this.resolveInterfaceName(typed.trim());
+    const lines: string[] = [];
+    for (const portName of this.d().getPortNames()) {
+      if (wanted !== null && portName !== wanted) continue;
+      const port = this.d().getPort(portName);
+      const policyName = port?.getInputServicePolicy() ?? null;
+      const outputName = port?.getOutputServicePolicy() ?? null;
+      if (policyName === null && outputName === null) continue;
+      lines.push(` ${ciscoShortInterfaceName(portName)}`, '');
+      if (outputName !== null) lines.push(`  Service-policy output: ${outputName}`, '');
+      if (policyName === null) continue;
+      lines.push(`  Service-policy input: ${policyName}`);
+      const policy = getSecurityConfig(this.d()).policyMaps.get(policyName);
+      for (const policyClass of policy?.classes ?? []) {
+        const map = getSecurityConfig(this.d()).classMaps.get(policyClass.className);
+        lines.push('', `    Class-map: ${policyClass.className} (${map === undefined || policyClass.kind === 'class-default' ? 'match-any' : map.matchAll ? 'match-all' : 'match-any'})`);
+        const counters = this.d().getServicePolicyPolicer().counters(portName, policyName, policyClass.className);
+        const police = policyClass.actions.find((action) => action.kind === 'police');
+        if (police === undefined) continue;
+        lines.push(`      police ${police.args.join(' ')}`,
+          `        conformed ${counters?.conformedPackets ?? 0} packets, ${counters?.conformedBytes ?? 0} bytes`,
+          `        exceeded ${counters?.exceededPackets ?? 0} packets, ${counters?.exceededBytes ?? 0} bytes`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
   }
 
   private vlanAccessMapHost(): VlanAccessMapHost {
@@ -2035,6 +2421,12 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       getTacacsServer: () => this.selectedTacacsServer,
       setAaaGroup: (n: string | null) => { this.selectedAaaGroup = n; },
       getAaaGroup: () => this.selectedAaaGroup,
+      setClassMap: (n: string | null) => { this.selectedClassMap = n; },
+      getClassMap: () => this.selectedClassMap,
+      setPolicyMap: (n: string | null) => { this.selectedPolicyMap = n; },
+      getPolicyMap: () => this.selectedPolicyMap,
+      setPolicyClass: (n: string | null) => { this.selectedPolicyClass = n; },
+      getPolicyClass: () => this.selectedPolicyClass,
     } as unknown as CiscoSecurityShellContext;
   }
 
@@ -2042,9 +2434,11 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     protocole: 'HSRP' | 'VRRP' | 'GLBP',
   ): FhrpPlacement {
     const vlan = this.sviVlanId(this.selectedInterface ?? '');
-    return vlan === null
-      ? { refus: `% ${protocole} is valid on SVI (Vlan) interfaces only.` }
-      : { iface: `Vlanif${vlan}` };
+    if (vlan !== null) return { iface: `Vlanif${vlan}` };
+    const internal = this.selectedInterface === null ? null : this.d().routedVlanOf(this.selectedInterface);
+    return internal === null
+      ? { refus: `% ${protocole} is valid on SVI (Vlan) and routed interfaces only.` }
+      : { iface: `Vlanif${internal}` };
   }
 
   selectedInterfaceName(): string | null { return this.selectedInterface ?? null; }
@@ -2274,6 +2668,160 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     };
   }
 
+  private raGuardHost(): RaGuardHost {
+    const service = () => this.d().getRaGuard();
+    const interfaces = (): string[] => this.selectedInterfaceRange.length > 0
+      ? this.selectedInterfaceRange : this.selectedInterface === null ? [] : [this.selectedInterface];
+    const policy = () => (this.selectedRaGuardPolicy === null ? undefined : service().getPolicy(this.selectedRaGuardPolicy));
+    return {
+      enterPolicy: (name) => { service().ensurePolicy(name); this.selectedRaGuardPolicy = name; this.mode = RA_GUARD_MODE as CLIMode; return ''; },
+      removePolicy: (name) => { service().removePolicy(name); return ''; },
+      setDeviceRole: (role) => { const p = policy(); if (p) p.deviceRole = role; return ''; },
+      setTrustedPort: (trusted) => { const p = policy(); if (p) p.trustedPort = trusted; return ''; },
+      attach: (name, action, vlanText) => {
+        if (name !== null && service().getPolicy(name) === undefined) return CISCO_ERRORS.INVALID_INPUT;
+        const parsed = vlanText === null ? new Set<number>() : this.parseVlanList(vlanText);
+        const vlans = parsed === null ? null : [...parsed];
+        if (vlans === null) return CISCO_ERRORS.INVALID_INPUT;
+        for (const port of interfaces()) {
+          if (action === null || action === 'all') service().attach(port, name, { kind: 'all' });
+          else if (action === 'none') service().attach(port, name, { kind: 'none' });
+          else if (action === 'except') service().attach(port, name, { kind: 'except', vlans: new Set(vlans) });
+          else service().attach(port, name, service().mergeScope(port, action, vlans));
+        }
+        return '';
+      },
+      detach: () => { for (const port of interfaces()) service().detach(port); return ''; },
+      showPolicy: (name) => {
+        const names = name === undefined ? service().policyNames() : [name];
+        const known = names.filter(n => service().getPolicy(n) !== undefined);
+        if (known.length === 0) return '';
+        return known.map(n => service().renderPolicy(n, port => this.abbreviateInterface(port))).join('\n');
+      },
+    };
+  }
+
+  private macsecHost(): MacsecHost {
+    const store = () => this.d().getMacsecConfig();
+    const interfaces = (): string[] => this.selectedInterfaceRange.length > 0
+      ? this.selectedInterfaceRange : this.selectedInterface === null ? [] : [this.selectedInterface];
+    const eachInterface = (change: (name: string) => void): string => {
+      for (const name of interfaces()) { change(name); this.d().refreshMacsec(name); }
+      return '';
+    };
+    const refreshAll = (): string => { this.d().refreshMacsec(); return ''; };
+    const policy = () => (this.selectedMkaPolicy === null ? undefined : store().policies.get(this.selectedMkaPolicy));
+    const key = () => (this.selectedMacsecChain === null || this.selectedMacsecKey === null
+      ? undefined : store().keyChains.get(this.selectedMacsecChain)?.keys.get(this.selectedMacsecKey));
+    return {
+      enterKeyChain: (name) => { store().ensureKeyChain(name); this.selectedMacsecChain = name; this.mode = MACSEC_KEY_CHAIN_MODE as CLIMode; return ''; },
+      removeKeyChain: (name) => { store().keyChains.delete(name); return refreshAll(); },
+      enterKey: (id) => {
+        if (!isHexBytes(id, 32)) return '% Invalid key identifier: 2 to 64 hexadecimal digits are expected.';
+        if (this.selectedMacsecChain === null) return '';
+        store().ensureKey(this.selectedMacsecChain, id);
+        this.selectedMacsecKey = id.toLowerCase();
+        this.mode = MACSEC_KEY_MODE as CLIMode;
+        return '';
+      },
+      removeKey: (id) => { if (this.selectedMacsecChain !== null) store().keyChains.get(this.selectedMacsecChain)?.keys.delete(id.toLowerCase()); return refreshAll(); },
+      setKeyAlgorithm: (algorithm) => { const k = key(); if (k) k.algorithm = algorithm; return refreshAll(); },
+      setKeyString: (hex) => {
+        if (!isHexBytes(hex, 32) || (hex.length !== 32 && hex.length !== 64)) return '% Invalid key string: 32 or 64 hexadecimal digits are expected.';
+        const k = key();
+        if (k) k.keyString = hex.toLowerCase();
+        return refreshAll();
+      },
+      enterPolicy: (name) => { store().ensurePolicy(name); this.selectedMkaPolicy = name; this.mode = MKA_POLICY_MODE as CLIMode; return ''; },
+      removePolicy: (name) => { store().policies.delete(name); return refreshAll(); },
+      setCipherSuite: (suite) => { const p = policy(); if (p) p.cipherSuite = suite ?? 'gcm-aes-128'; return refreshAll(); },
+      setKeyServerPriority: (priority) => { const p = policy(); if (p) p.keyServerPriority = priority ?? 0; return refreshAll(); },
+      setSakRekey: (seconds) => { const p = policy(); if (p) p.sakRekeySeconds = seconds; return refreshAll(); },
+      setInterfaceMacsec: (enabled) => eachInterface((name) => { store().portSettings(name).enabled = enabled; }),
+      setInterfaceAccessControl: (mode) => eachInterface((name) => { store().portSettings(name).accessControl = mode ?? 'must-secure'; }),
+      setInterfaceReplayWindow: (window) => eachInterface((name) => { store().portSettings(name).replayWindow = window ?? 0; }),
+      setInterfaceMkaPolicy: (name) => eachInterface((port) => { store().portSettings(port).policy = name; }),
+      setInterfaceKeyChain: (name) => eachInterface((port) => { store().portSettings(port).pskChain = name; }),
+      showSessions: () => this.renderMkaSessions(),
+      showSummary: () => this.renderMkaSummary(),
+      showPolicy: (name) => this.renderMkaPolicies(name),
+      showMacsecSummary: () => this.renderMacsecSummary(),
+      showStatistics: (name) => this.renderMacsecStatistics(name),
+    };
+  }
+
+  private renderMkaSessions(): string {
+    const agent = this.d().getMkaAgent();
+    const sessions = agent.portNames().map((name) => agent.session(name)!);
+    const secured = sessions.filter((s) => s.status === 'Secured').length;
+    const lines = [
+      `Total MKA Sessions....... ${sessions.length}`,
+      `      Secured Sessions... ${secured}`,
+      `      Pending Sessions... ${sessions.length - secured}`,
+    ];
+    if (sessions.length === 0) return lines.join('\n');
+    const sci = (s: { mac: string; port: number } | null): string => (s === null ? '-' : `${this.formatMacCisco(new MACAddress(s.mac))}/${s.port.toString(16).padStart(4, '0')}`);
+    lines.push('', '='.repeat(100), 'Interface     Local-TxSCI         Policy-Name      Inherited         Key-Server',
+      'Port-ID       Peer-RxSCI          MACsec-Peers     Status            CKN', '='.repeat(100));
+    for (const s of sessions) {
+      lines.push(`${this.abbreviateInterface(s.port).padEnd(13)} ${sci(s.localSci).padEnd(19)} ${s.policy.padEnd(16)} ${'NO'.padEnd(17)} ${s.keyServer ? 'YES' : 'NO'}`,
+        `${String(s.localSci.port).padEnd(13)} ${sci(s.peerSci).padEnd(19)} ${String(s.peers).padEnd(16)} ${s.status.padEnd(17)} ${s.ckn}`);
+    }
+    return lines.join('\n');
+  }
+
+  private renderMkaSummary(): string {
+    const agent = this.d().getMkaAgent();
+    const lines = ['Interface     Status       Cipher Suite     Key Server'];
+    for (const name of agent.portNames()) {
+      const s = agent.session(name)!;
+      lines.push(`${this.abbreviateInterface(name).padEnd(13)} ${s.status.padEnd(12)} ${s.cipherSuite.toUpperCase().padEnd(16)} ${s.keyServer ? 'YES' : 'NO'}`);
+    }
+    return lines.join('\n');
+  }
+
+  private renderMkaPolicies(name: string | undefined): string {
+    const store = this.d().getMacsecConfig();
+    const names = name === undefined ? ['*DEFAULT POLICY*', ...store.policies.keys()] : [name];
+    const out: string[] = [];
+    for (const policyName of names) {
+      if (policyName !== '*DEFAULT POLICY*' && !store.policies.has(policyName)) return `% MKA policy ${policyName} not found`;
+      const policy = store.policies.get(policyName);
+      out.push(`MKA Policy defined with policy name: ${policyName}`, '',
+        `  Key Server Priority: ${policy?.keyServerPriority ?? 0}`,
+        `  SAK Rekey Interval: ${policy?.sakRekeySeconds ?? 0}`,
+        `  Cipher Suite: ${(policy?.cipherSuite ?? 'gcm-aes-128').toUpperCase()}`, '');
+    }
+    return out.join('\n').trimEnd();
+  }
+
+  private renderMacsecSummary(): string {
+    const agent = this.d().getMkaAgent();
+    const lines = ['Interface                   Transmit SC  Receive SC'];
+    for (const name of agent.portNames()) {
+      const s = agent.session(name)!;
+      lines.push(`${name.padEnd(27)} ${String(s.status === 'Secured' ? 1 : 0).padStart(11)} ${String(s.peers).padStart(11)}`);
+    }
+    return lines.join('\n');
+  }
+
+  private renderMacsecStatistics(name: string): string {
+    const port = this.resolvePortName(name);
+    const counters = port === null ? undefined : this.d().getMkaAgent().counters(port);
+    if (port === null || counters === undefined) return `% MACsec is not enabled on ${name}`;
+    return [
+      `MACsec Statistics for ${port}`,
+      `  OutPktsProtected ......... ${counters.outPktsProtected}`,
+      `  InPktsOK ................. ${counters.inPktsOk}`,
+      `  InPktsBadTag ............. ${counters.inPktsBadTag}`,
+      `  InPktsNoSCI .............. ${counters.inPktsNoSci}`,
+      `  InPktsLate ............... ${counters.inPktsLate}`,
+      `  InPktsNotValid ........... ${counters.inPktsNotValid}`,
+      `  InPktsNoTag .............. ${counters.inPktsNoTag}`,
+      `  InPktsUntagged ........... ${counters.inPktsUntagged}`,
+    ].join('\n');
+  }
+
   private macAclHost(): MacAclHost {
     const listes = () => this.d()._getMacAccessLists();
     const courante = () => {
@@ -2371,8 +2919,23 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       ...aclSubmodeSpecs('config-ext-nacl',
         () => extendedAclHost(this.namedAclEditContext())),
       ...macAclSpecs(() => this.macAclHost()),
+      ...macsecFamily(() => this.macsecHost()),
+      ...raGuardFamily(() => this.raGuardHost()),
+      ...errdisableFamily(() => ({
+        setDetection: (keyword, enabled) => this.setErrdisableDetection(keyword, enabled),
+        setLinkFlapRecovery: (enabled) => {
+          const agent = this.d().errdisableAgent;
+          if (agent === undefined) return CISCO_ERRORS.INVALID_INPUT;
+          agent.setLinkFlapRecovery(enabled);
+          return '';
+        },
+        showDetect: () => this.d().errdisableAgent?.detectionLines().join('\n') ?? CISCO_ERRORS.INVALID_INPUT,
+      })),
+      ...bgpEvpnFamily(() => this.bgpEvpnHost()),
+      ...evpnFabricFamily(() => this.evpnFabricHost()),
       ...arpAclSpecs(() => this.arpAclHost()),
       ...vlanAccessMapSpecs(() => this.vlanAccessMapHost()),
+      ...this.qosSpecs(),
       ...mstConfigSpecs(() => this.mstConfigHost()),
       ...echoSpecs(() => this.echoHost(), { ipv6: false, traceroute: false }),
       ...switchPortPhysicalSpecs(() => this.portPhysiqueHost()),
@@ -2391,6 +2954,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       ...configVlanSpecs(() => this.configVlanHost()),
       ...testEtherChannelSpecs(() => this.testEtherChannelHost()),
       ...switchGlobalSpecs(() => this.switchGlobalHost()),
+      ...vrfModeSpecs(() => ({ selectedVrf: () => this.selectedVrfName === null ? undefined : vrfStoreOf(this.d() as unknown as VrfHost).get(this.selectedVrfName) })),
+      ...vrfInterfaceSpecs(() => this.vrfInterfaceHost(), ['config-if']),
       ...snoopingViewSpecs(() => this.snoopingViewHost()),
       ...snoopingConfigSpecs(() => ({
         applyIgmp: (mots, on) => this.applyIgmpSnooping([...mots], on),
@@ -2414,6 +2979,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
           this.d()._clearArpInspectionErrDisable(port);
           this.d()._clearPsecErrDisable(port);
           this.d()._clearBpduGuardErrDisable?.(port);
+          this.d().errdisableAgent?.clear(port);
         },
         clearPortSecurity: (genre, iface) => this.clearPortSecurity(genre, iface),
       })),
@@ -2624,7 +3190,6 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       const a = args.map(x => x.toLowerCase());
       if (a[0] === 'count') return this.showMACAddressTableCount(this.d());
       if (a[0] === 'aging-time') return this.showMACAddressTableAgingTime(this.d());
-      if (a[0] === 'notification') return this.showMacAddressTableNotification();
       const filter: { vlan?: number; port?: string; address?: string; type?: 'static' | 'dynamic' } = {};
       let i = 0;
       if (a[i] === 'dynamic' || a[i] === 'static') { filter.type = a[i] as 'static' | 'dynamic'; i++; }
@@ -2725,6 +3290,13 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
     t.register('show vlan', 'Display VLAN information', () => {
       return this.showVlanFull(this.d());
+    });
+
+    t.registerGreedy('show vlan private-vlan', 'Display private VLAN information', (args) => {
+      const type = args[0]?.toLowerCase();
+      if (type === 'type') return this.privateVlanTable(this.d()).join('\n');
+      if (type !== undefined && type !== 'isolated' && type !== 'community') return "% Invalid input detected at '^' marker.";
+      return this.privateVlanTable(this.d(), type).join('\n');
     });
 
     t.registerGreedy('show vlan id', 'Display a VLAN by id', (args) => {
@@ -3018,7 +3590,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
    * entrée statique vers un port absent créerait un trou noir muet.
    */
   private parseStaticMacArgs(args: string[]):
-  { mac: string; vlan: number; port: string } | string {
+  { mac: string; vlan: number; port: string; ports: string[] } | string {
     const mac = args[0] ?? '';
     if (!/^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(mac)) {
       return '% Invalid MAC address (expected H.H.H)';
@@ -3030,9 +3602,21 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (Number.isNaN(vlan) || vlan < 1 || vlan > 4094) return '% Invalid VLAN id';
     if (!this.d().getVLANs().has(vlan)) return `% VLAN ${vlan} does not exist`;
     if (iIf < 0 || !args[iIf + 1]) return CISCO_ERRORS.INCOMPLETE;
-    const port = this.resolvePortName(args.slice(iIf + 1).join(' '));
-    if (!port) return `% Invalid interface ${args.slice(iIf + 1).join(' ')}`;
-    return { mac: mac.toLowerCase(), vlan, port };
+    const names: string[] = [];
+    for (const word of args.slice(iIf + 1)) {
+      if (names.length > 0 && !/\d/.test(names[names.length - 1])) names[names.length - 1] += ` ${word}`;
+      else names.push(word);
+    }
+    const ports: string[] = [];
+    for (const name of names) {
+      const resolved = this.resolvePortName(name);
+      if (!resolved) return `% Invalid interface ${name}`;
+      ports.push(resolved);
+    }
+    if (ports.length > 1 && (parseInt(mac.slice(0, 2), 16) & 1) === 0) {
+      return '% Only static multicast addresses can point to multiple interfaces.';
+    }
+    return { mac: mac.toLowerCase(), vlan, port: ports[0], ports };
   }
 
   private echoHost(): EchoHost {
@@ -3336,7 +3920,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     trie.registerGreedy('mac address-table static', 'Add a static MAC entry', (args) => {
       const r = this.parseStaticMacArgs(args);
       if (typeof r === 'string') return r;
-      this.d().addStaticMAC(r.mac, r.vlan, r.port);
+      this.d().addStaticMAC(r.mac, r.vlan, r.port, r.ports);
       return '';
     });
     trie.registerGreedy('no mac address-table static', 'Remove a static MAC entry', (args) => {
@@ -3406,6 +3990,18 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     }
 
     const verb = (args[1] ?? '').toLowerCase();
+    if ((verb === 'source' || verb === 'destination') && (args[2] ?? '').toLowerCase() === 'remote') {
+      if ((args[3] ?? '').toLowerCase() !== 'vlan' || args[4] === undefined) return CISCO_ERRORS.INCOMPLETE;
+      const vlan = parseInt(args[4], 10);
+      if (Number.isNaN(vlan) || vlan < 1 || vlan > 4094) return CISCO_ERRORS.INVALID_INPUT;
+      if (negate) {
+        const removed = verb === 'source' ? dev.removeMirrorRemoteSource(id) : dev.removeMirrorRemoteDestination(id);
+        return removed ? '' : `% Session ${id} has no remote ${verb}.`;
+      }
+      if (verb === 'source') dev.configureMirrorRemoteSource(id, vlan);
+      else dev.configureMirrorRemoteDestination(id, vlan);
+      return '';
+    }
     if (verb === 'source') {
       const ifaceArg = args[2] === 'interface' ? args[3] : null;
       if (!ifaceArg) return CISCO_ERRORS.INCOMPLETE;
@@ -3444,10 +4040,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const sessions = this.d().listMirrorSessions();
     if (sessions.length === 0) return '';
     if (only === null) {
-      return sessions.map((s) => this.d().getPortMirror().formatOne(s.id)).join('\n\n');
+      return sessions.map((s) => this.d().getPortMirror().formatOne(s.id, ciscoShortInterfaceName)).join('\n\n');
     }
     if (!sessions.find((s) => s.id === only)) return `% Session ${only} does not exist.`;
-    return this.d().getPortMirror().formatOne(only);
+    return this.d().getPortMirror().formatOne(only, ciscoShortInterfaceName);
   }
 
   // ─── Config-if Commands ───────────────────────────────────────────
@@ -3979,9 +4575,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (sw.getMACAgingTime() !== CiscoSwitchShell.DEFAULT_MAC_AGING_SEC) {
       out.push(`mac address-table aging-time ${sw.getMACAgingTime()}`);
     }
+    if (sw.isMacMoveNotificationEnabled()) out.push('mac address-table notification mac-move');
     for (const e of sw.getMACTable()) {
       if (e.type !== 'static') continue;
-      out.push(`mac address-table static ${e.mac} vlan ${e.vlan} interface ${e.port}`);
+      out.push(`mac address-table static ${this.formatMacCisco(new MACAddress(e.mac))} vlan ${e.vlan} interface ${(e.ports ?? [e.port]).join(' ')}`);
     }
     for (const [vlan] of sw.getMacLearningDisabledVlans()) {
       out.push(`no mac address-table learning vlan ${vlan}`);
@@ -4105,6 +4702,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     else if (sw.getDomainName()) { lines.push(`ip domain-name ${sw.getDomainName()}`); lines.push('!'); }
     if (sw.getDefaultGateway()) { lines.push(`ip default-gateway ${sw.getDefaultGateway()}`); lines.push('!'); }
 
+    const macsecLines = (sw as { getMacsecConfig?: () => { runningConfigLines(): string[] } }).getMacsecConfig?.().runningConfigLines() ?? [];
+    if (macsecLines.length > 0) { lines.push(...macsecLines); lines.push('!'); }
+
     const snoopingConfig = (sw as unknown as {
       getIgmpSnoopingAgent?: () => { getConfig(): SnoopingConfig };
     }).getIgmpSnoopingAgent?.().getConfig();
@@ -4165,6 +4765,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const vtyLines = sw._getVtyLineConfig().renderAllCisco(chiffre);
     if (vtyLines.length > 0) { lines.push(...vtyLines); lines.push('!'); }
 
+    if (sw.getSystemMtu() !== 1500) { lines.push(`system mtu ${sw.getSystemMtu()}`); lines.push('!'); }
     if (sw.isIpRoutingEnabled()) { lines.push('ip routing'); lines.push('!'); }
 
     const drapeaux = serviceFlagLines(sw);
@@ -4179,6 +4780,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (id === 1) continue;
       lines.push(`vlan ${id}`);
       lines.push(` name ${vlan.name}`);
+      if (sw.isRemoteSpanVlan(id)) lines.push(' remote-span');
       lines.push('!');
     }
 
@@ -4216,6 +4818,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       lines.push('errdisable recovery cause arp-inspection');
       lines.push(`errdisable recovery interval ${dai.errDisableRecoverySec}`);
     }
+    lines.push(...(sw.errdisableAgent?.configurationLines() ?? []));
+    if (sw.errdisableAgent?.linkFlapRecoveryEnabled()) lines.push('errdisable recovery cause link-flap');
     if (sw._getPsecRecoverySec() > 0) {
       lines.push('errdisable recovery cause psecure-violation');
     }
@@ -4270,6 +4874,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (routedSvi) {
         lines.push(' no switchport');
         lines.push(...this.sviAddressLines(sw, routedSvi));
+        lines.push(...this.renderSviFhrpLines(sw, routedSvi.vlan));
       } else {
         lines.push(...this.switchportRunningConfigLines(sw, portName, cfg, dtpAgent));
       }
@@ -4288,6 +4893,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         lines.push(` ip arp inspection limit rate ${daiRate}`);
       }
       for (const l of this.renderPortSecurityLines(port)) lines.push(` ${l}`);
+      for (const l of (sw as { getMacsecConfig?: () => { interfaceConfigLines(port: string): string[] } }).getMacsecConfig?.().interfaceConfigLines(portName) ?? []) lines.push(l);
+      if (port.getInputServicePolicy() !== null) lines.push(` service-policy input ${port.getInputServicePolicy()}`);
+      if (port.getOutputServicePolicy() !== null) lines.push(` service-policy output ${port.getOutputServicePolicy()}`);
       if (cdpAgent) for (const l of cdpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
       if (lldpAgent) for (const l of lldpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
       if (lacpAgent) for (const l of lacpAgent.runningConfigInterfaceLines(portName)) lines.push(` ${l}`);
@@ -4366,6 +4974,9 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const httpLines = sw.getHttpService().runningConfigLines();
     if (httpLines.length > 0) lines.push(...httpLines);
 
+    lines.push(...this.evpnFabricRunningConfigLines(sw));
+    lines.push(...this.bgpRunningConfigLines(sw));
+
     lines.push(...iosClockConfigLines(sw.getDeviceClock().get()));
 
     const reglesPriv = privilegeConfigLines(
@@ -4394,6 +5005,13 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     return assembled.join('\n');
   }
 
+  private fhrpDisplayName(iface: string): string {
+    const match = /^Vlanif(\d+)$/.exec(iface);
+    if (match === null) return iosSviName(iface);
+    const name = this.d().l3InterfaceName(Number(match[1]));
+    return /^Vlan\d+$/i.test(name) ? iosSviName(iface) : ciscoShortInterfaceName(name);
+  }
+
   private renderSviFhrpLines(sw: CiscoSwitch, vlan: number): string[] {
     return fhrpRunningConfigLines(fhrpViewOf(sw, `Vlanif${vlan}`));
   }
@@ -4420,7 +5038,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       .sort((a, b) => a.vlan - b.vlan || a.mac.localeCompare(b.mac))
       .map(e => ({
         vlan: e.vlan, mac: this.formatMacCisco(new MACAddress(e.mac)),
-        type: e.type === 'static' ? 'STATIC' : 'DYNAMIC', port: this.abbreviateInterface(e.port),
+        type: e.type === 'static' ? 'STATIC' : 'DYNAMIC', port: (e.ports ?? [e.port]).map(p => this.abbreviateInterface(p)).join(','),
       }));
     const lines = [...head, '', ...renderTable(sorted, MAC_TABLE_COLUMNS, MAC_TABLE_STYLE)];
     lines.push('');
@@ -4445,10 +5063,32 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       '------------------------------------------------------------------------------',
       '',
       '',
-      'Primary Secondary Type              Ports',
-      '------- --------- ----------------- ------------------------------------------',
+      ...this.privateVlanTable(sw),
     );
     return `${this.showVlanBrief(sw)}\n${detail.join('\n')}`;
+  }
+
+  private privateVlanTable(sw: CiscoSwitch, type?: string): string[] {
+    const lines = [
+      'Primary Secondary Type              Ports',
+      '------- --------- ----------------- ------------------------------------------',
+    ];
+    const portNames = sw.getPortNames();
+    for (const primary of [...sw.getVLANs().keys()].sort((a, b) => a - b)) {
+      if (sw.getPrivateVlanRole(primary) !== 'primary') continue;
+      for (const secondary of [...sw.getPrivateVlanAssociations(primary)].sort((a, b) => a - b)) {
+        const kind = sw.getPrivateVlanRole(secondary);
+        if (kind === undefined || kind === 'primary') continue;
+        if (type !== undefined && type !== kind) continue;
+        const ports = portNames.filter((name) => {
+          const config = sw.getPrivateVlanPortConfig(name);
+          if (config === undefined || config.primaryVlan !== primary) return false;
+          return config.secondaryVlan === secondary || config.mappedSecondaryVlans?.has(secondary) === true;
+        }).map((name) => ciscoShortInterfaceName(name));
+        lines.push(`${String(primary).padEnd(8)}${String(secondary).padEnd(10)}${kind.padEnd(18)}${ports.join(', ')}`.trimEnd());
+      }
+    }
+    return lines;
   }
 
   private showMACAddressTableCount(sw: CiscoSwitch): string {
@@ -4570,8 +5210,78 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     return lines.join('\n');
   }
 
+  private vrfInterfaceVlan(iface: string): number | null {
+    return this.sviVlanId(iface) ?? this.d().routedVlanOf(iface);
+  }
+
+  private vrfInterfaceHost() {
+    const sw = this.d();
+    const table = {
+      get: (iface: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        return vlan === null ? undefined : sw.sviVrfOf(vlan);
+      },
+      set: (iface: string, vrf: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        if (vlan !== null) sw.setSviVrf(vlan, vrf);
+        return table;
+      },
+      delete: (iface: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        if (vlan !== null) sw.setSviVrf(vlan, null);
+        return true;
+      },
+    };
+    return {
+      vrfHost: () => sw as unknown as VrfHost,
+      selectedInterface: () => this.selectedInterface ?? undefined,
+      interfaceVrfTable: () => table as unknown as Map<string, string>,
+      interfaceAddress: (iface: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        const svi = vlan === null ? undefined : sw.getSvi(vlan);
+        return svi?.ip === undefined ? undefined : svi.ip.toString();
+      },
+      unconfigureInterface: (iface: string) => {
+        const vlan = this.vrfInterfaceVlan(iface);
+        if (vlan !== null) sw.clearSviIp(vlan);
+      },
+    };
+  }
+
+  private vrfForwardingLines(sw: CiscoSwitch, vlan: number): string[] {
+    const vrf = sw.sviVrfOf(vlan);
+    if (vrf === undefined) return [];
+    const spelling = vrfStoreOf(sw as unknown as VrfHost).get(vrf)?.spelling;
+    return [spelling === 'legacy' ? ` ip vrf forwarding ${vrf}` : ` vrf forwarding ${vrf}`];
+  }
+
+  private showIpRouteVrf(name: string): string {
+    const sw = this.d();
+    if (!vrfStoreOf(sw as unknown as VrfHost).has(name)) return `% No such VRF, ${name}`;
+    const members = vrfRoutes(name, {
+      memberAddresses: () => sw.getSvis().filter((svi) => svi.vrf === name && svi.ip !== undefined && svi.mask !== undefined)
+        .map((svi) => ({ iface: sviLabel(svi), address: svi.ip!, mask: svi.mask! })),
+      staticRoutes: () => [],
+      importedRoutes: () => [],
+      interfaceUsable: () => true,
+    });
+    const table = members.map((route) => ({
+      network: route.network, mask: route.mask, type: route.type, nextHop: route.nextHop,
+      iface: iosSviName(route.iface), ad: route.ad, metric: route.metric,
+    }));
+    const host: RouteTableHost = {
+      *localAddresses() {
+        for (const svi of sw.getSvis()) {
+          if (svi.vrf !== name || svi.ip === undefined) continue;
+          yield [iosSviName(sviLabel(svi)), svi.ip] as const;
+        }
+      },
+    };
+    return [`Routing Table: ${name}`, renderIpRouteTable(host, bestRoutesPerPrefix(table as never) as never)].join('\n');
+  }
+
   private sviAddressLines(sw: CiscoSwitch, svi: SviInterface): string[] {
-    const lines: string[] = [];
+    const lines: string[] = [...this.vrfForwardingLines(sw, svi.vlan)];
     if (svi.dhcpClient) {
       lines.push(' ip address dhcp');
     } else if (svi.ip && svi.mask) {
@@ -4604,8 +5314,17 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       lines.push(' switchport nonegotiate');
     } else if (dtpAdmin === 'trunk') {
       lines.push(' switchport mode trunk');
+    } else if (sw.getPrivateVlanPortConfig(portName) !== undefined) {
+      lines.push(sw.getPrivateVlanPortConfig(portName)!.role === 'host'
+        ? ' switchport mode private-vlan host' : ' switchport mode private-vlan promiscuous');
     } else if (cfg.explicitMode) {
       lines.push(' switchport mode access');
+    }
+    const pvlan = sw.getPrivateVlanPortConfig(portName);
+    if (pvlan?.role === 'host') {
+      lines.push(` switchport private-vlan host-association ${pvlan.primaryVlan} ${pvlan.secondaryVlan}`);
+    } else if (pvlan?.role === 'promiscuous') {
+      lines.push(` switchport private-vlan mapping ${pvlan.primaryVlan} ${[...(pvlan.mappedSecondaryVlans ?? [])].sort((a, b) => a - b).join(',')}`);
     }
     if (cfg.mode === 'trunk') {
       if (cfg.trunkNativeVlan !== 1) {
@@ -4619,7 +5338,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
           lines.push(` switchport trunk allowed vlan ${this.compactVlanList(sorted)}`);
         }
       }
-    } else if (cfg.accessVlan !== 1) {
+    } else if (cfg.accessVlan !== 1 && pvlan === undefined) {
       lines.push(` switchport access vlan ${cfg.accessVlan}`);
     }
     const voix = cfg.voiceVlan ?? cfg.voiceVlanMode;
@@ -4639,12 +5358,14 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const configured = c?.mode === 'trunk' ? 'trunk' : 'access';
     const admin = dtp ? dtp.getAdminMode(name) : configured;
     const oper = dtp ? dtp.getOperationalMode(name) : configured;
+    const tunnel = c?.mode === 'dot1q-tunnel';
     const adminLabel =
-      admin === 'trunk' || admin === 'nonegotiate' ? 'trunk'
+      tunnel ? 'tunnel'
+      : admin === 'trunk' || admin === 'nonegotiate' ? 'trunk'
       : admin === 'dynamic-auto' ? 'dynamic auto'
       : admin === 'dynamic-desirable' ? 'dynamic desirable'
       : 'static access';
-    const operLabel = oper === 'trunk' ? 'trunk' : 'static access';
+    const operLabel = tunnel ? 'tunnel' : oper === 'trunk' ? 'trunk' : 'static access';
     // No DTP agent means nothing negotiates, whatever the mode says.
     const negotiation = !dtp || admin === 'access' || admin === 'nonegotiate' ? 'Off' : 'On';
     const nativeVlan = c?.trunkNativeVlan ?? 1;
@@ -5136,18 +5857,25 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     return lines.join('\n');
   }
 
+  private setErrdisableDetection(keyword: string, enabled: boolean): string {
+    const agent = this.d().errdisableAgent;
+    if (agent === undefined) return CISCO_ERRORS.INVALID_INPUT;
+    agent.setDetection(keyword, enabled);
+    return '';
+  }
+
   private showErrdisableRecovery(): string {
     const dai = this.d()._getArpInspectionConfig();
     const arpRec = dai.errDisableRecoverySec > 0;
     const psecRec = this.d()._getPsecRecoverySec() > 0;
     const interval = arpRec ? dai.errDisableRecoverySec
-      : psecRec ? this.d()._getPsecRecoverySec() : 300;
+      : psecRec ? this.d()._getPsecRecoverySec() : (this.d().errdisableAgent?.recoveryInterval() ?? 300);
     const causes: [string, boolean][] = [
       ['arp-inspection', arpRec],
       ['psecure-violation', psecRec],
       ['bpduguard', false],
       ['loopback', false],
-      ['link-flap', false],
+      ['link-flap', (this.d().errdisableAgent?.linkFlapRecoveryEnabled() ?? false)],
     ];
     const lines = [
       'ErrDisable Reason            Timer Status',
@@ -5206,6 +5934,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     return {
       monitorSession: (words, negate) =>
         this.handleMonitorSession([...words], negate),
+      setSystemMtu: (bytes) => { this.d().setSystemMtu(bytes); return ''; },
+      setMacMoveNotification: (enabled) => { this.d().setMacMoveNotification(enabled); return ''; },
       setUdldGlobalMode: (mode) => { this.requireUdld().setGlobalMode(mode); return ''; },
       setUdldHelloInterval: (seconds) => {
         this.requireUdld().setHelloInterval(
@@ -5263,6 +5993,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   private configVlanHost(): ConfigVlanHost {
     return {
+      setRemoteSpan: (enabled) => {
+        if (!this.selectedVlan) return CISCO_ERRORS.INCOMPLETE;
+        return this.d().setVlanRemoteSpan(this.selectedVlan, enabled) ? '' : '% VLAN not found';
+      },
       renameVlan: (nom) => {
         if (!this.selectedVlan) return CISCO_ERRORS.INCOMPLETE;
         const ok = this.d().renameVLAN(this.selectedVlan, nom);
@@ -5461,6 +6195,10 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       dhcpDatabase: () => dhcp().formatDatabaseShow(),
       dhcpSnoopingStatistics: () => this.showIpDhcpSnoopingStatistics(),
       stormControl: (words) => this.showStormControl(words),
+      systemMtu: () => `Global Ethernet MTU is ${this.d().getSystemMtu()} bytes.`,
+      macNotification: (kind) => kind === 'mac-move'
+        ? `MAC Move Notification: ${this.d().isMacMoveNotificationEnabled() ? 'Enabled' : 'Disabled'}`
+        : this.showMacAddressTableNotification(),
       etherChannel: (mots) => this.showEtherchannel([...mots]),
       interfacesTrunk: () => this.showTrunkTable(this.d().getPortNames()),
       interfacesCounters: (iface) => {
@@ -5551,24 +6289,24 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   private fhrpShowSpecs(): CommandSpec[] {
     const nomsDe = (groups: ReadonlyArray<{ iface: string }>) =>
-      groups.map((g) => iosSviName(g.iface));
+      groups.map((g) => this.fhrpDisplayName(g.iface));
     return [
       ...fhrpShowSpecs('vrrp', 'Display VRRP groups on SVIs', VRRP_SHOW_GRAMMAR,
         () => nomsDe(this.d().getVrrpAgent().listGroups()), (sel) => {
           const groups = this.d().getVrrpAgent().listGroups();
-          const kept = groups.filter((g) => fhrpShowMatches(iosSviName(g.iface), g.vrid, sel));
+          const kept = groups.filter((g) => fhrpShowMatches(this.fhrpDisplayName(g.iface), g.vrid, sel));
           return sel.brief ? this.showVrrpBrief(kept) : this.showVrrp(kept);
         }),
       ...fhrpShowSpecs('standby', 'Display HSRP groups on SVIs', HSRP_SHOW_GRAMMAR,
         () => nomsDe(this.d().getHsrpAgent().listGroups()), (sel) => {
           const groups = this.d().getHsrpAgent().listGroups();
-          const kept = groups.filter((g) => fhrpShowMatches(iosSviName(g.iface), g.group, sel));
+          const kept = groups.filter((g) => fhrpShowMatches(this.fhrpDisplayName(g.iface), g.group, sel));
           return sel.brief ? this.showStandbyBrief(kept) : this.showStandby(kept);
         }),
       ...fhrpShowSpecs('glbp', 'Display GLBP groups on SVIs', GLBP_SHOW_GRAMMAR,
         () => nomsDe(this.d().getGlbpAgent().listGroups()), (sel) => {
           const groups = this.d().getGlbpAgent().listGroups();
-          const kept = groups.filter((g) => fhrpShowMatches(iosSviName(g.iface), g.group, sel));
+          const kept = groups.filter((g) => fhrpShowMatches(this.fhrpDisplayName(g.iface), g.group, sel));
           return sel.brief ? this.showGlbpBrief(kept) : this.showGlbp(kept);
         }),
     ];
@@ -5579,7 +6317,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     groups: ReadonlyArray<{ iface: string }>,
   ): FhrpShowSelection {
     const verdict = parseFhrpShowArgs(args, grammar,
-      fhrpInterfaceResolver(groups.map((g) => iosSviName(g.iface))));
+      fhrpInterfaceResolver(groups.map((g) => this.fhrpDisplayName(g.iface))));
     if ('incomplete' in verdict) throw new CliIncomplete();
     if ('at' in verdict) throw new CliInvalidInput({ token: verdict.at });
     return verdict;
@@ -5589,7 +6327,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (groups.length === 0) return '';
     const lines: string[] = [];
     for (const g of groups) {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const stateStr = g.state === 'master' ? 'Master' : g.state === 'backup' ? 'Backup' : 'Init';
       const effPrio = vrrpEffectivePriority(g);
       lines.push(`${iface} - Group ${g.vrid}`);
@@ -5618,7 +6356,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (groups.length === 0) return '';
     const lines: string[] = [];
     for (const g of groups) {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const stateStr =
         g.avgState === 'active' ? 'Active'
         : g.avgState === 'standby' ? 'Standby'
@@ -5659,7 +6397,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     if (groups.length === 0) return '';
     const lines: string[] = [];
     for (const g of groups) {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const stateStr =
         g.state === 'active' ? 'Active'
         : g.state === 'standby' ? 'Standby'
@@ -5693,7 +6431,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   private showVrrpBrief(groups: readonly VrrpGroupRuntime[]): string {
     const header = 'Interface          Grp Pri Time    Own Pre State    Master addr     Group addr';
     const rows = groups.map((g) => {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const state = g.state === 'master' ? 'Master' : g.state === 'backup' ? 'Backup' : 'Init';
       return `${padToWidth(iface, 19)}${padToWidth(String(g.vrid), 4)}${padToWidth(String(vrrpEffectivePriority(g)), 4)}` +
         `${padToWidth(String(3 * g.advertiseSec * 1000), 8)}${padToWidth('N', 4)}${padToWidth(g.preempt ? 'Y' : 'N', 4)}` +
@@ -5706,7 +6444,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const header = '                     P indicates configured to preempt.\n' +
       '                     |\nInterface   Grp  Pri P State    Active          Standby         Virtual IP';
     const rows = groups.map((g) => {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const state =
         g.state === 'active' ? 'Active'
         : g.state === 'standby' ? 'Standby'
@@ -5725,7 +6463,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const header = 'Interface   Grp  Fwd Pri State    Address         Active router   Standby router';
     const rows: string[] = [];
     for (const g of groups) {
-      const iface = iosSviName(g.iface);
+      const iface = this.fhrpDisplayName(g.iface);
       const avgState =
         g.avgState === 'active' ? 'Active'
         : g.avgState === 'standby' ? 'Standby'
@@ -6034,6 +6772,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   protected override renduIpRoute(cible: string): string {
     const args = cible.trim().split(/\s+/).filter(Boolean);
+    if (args[0]?.toLowerCase() === 'vrf') return args[1] === undefined ? '% Incomplete command.' : this.showIpRouteVrf(args[1]);
     if (args[0]?.toLowerCase() === 'summary') return this.showIpRouteSummary();
 
     /*

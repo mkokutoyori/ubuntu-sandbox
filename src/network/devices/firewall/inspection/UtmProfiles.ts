@@ -1,3 +1,4 @@
+import { DEFAULT_SEARCH_ENGINES, type SearchEngineMode } from './SearchEngines';
 import { DEFAULT_OVERSIZE_LIMIT_MB } from './StreamAssembler';
 
 import type { IpsSignatureBody } from './IpsEngine';
@@ -39,7 +40,19 @@ export interface WebFilterProfile {
   readonly unclassifiedAction: UtmAction;
   readonly logAllUrl: boolean;
   readonly featureSet?: string;
+  readonly safeSearch?: readonly ('url' | 'header')[];
+  readonly youtubeRestrict?: 'none' | 'strict' | 'moderate';
+  readonly vimeoRestrict?: string;
   readonly comment?: string;
+}
+
+export interface SearchEngine {
+  readonly name: string;
+  readonly hostname: string;
+  readonly url: string;
+  readonly query: string;
+  readonly safesearch: SearchEngineMode;
+  readonly safesearchStr: string;
 }
 
 export interface DnsFilterProfile {
@@ -123,7 +136,9 @@ export interface SslSshProfile {
   readonly untrustedCaName?: string;
   readonly serverCertMode?: string;
   readonly untrustedCert?: UntrustedCertAction;
+  readonly sniServerCertCheck?: 'enable' | 'strict' | 'disable';
   readonly minSslVersion?: string;
+  readonly clientCertificate?: 'bypass' | 'inspect' | 'block';
   readonly exemptions?: readonly SslExemptEntry[];
   readonly comment?: string;
 }
@@ -205,6 +220,7 @@ export function categoryName(id: UrlCategoryId): string {
 export class UtmProfileStore {
   private readonly antivirus = new Map<string, AntivirusProfile>();
   private readonly webfilter = new Map<string, WebFilterProfile>();
+  private readonly searchEngines = new Map<string, SearchEngine>();
   private readonly dnsfilter = new Map<string, DnsFilterProfile>();
   private readonly filefilter = new Map<string, FileFilterProfile>();
   private readonly applications = new Map<string, ApplicationList>();
@@ -217,6 +233,12 @@ export class UtmProfileStore {
 
   constructor() {
     this.protocolOptions.set('default', DEFAULT_PROTOCOL_OPTIONS);
+    for (const entry of DEFAULT_SEARCH_ENGINES) {
+      this.searchEngines.set(entry.name, {
+        name: entry.name, hostname: entry.hostname ?? '', url: entry.url ?? '', query: entry.query ?? '',
+        safesearch: entry.safesearch ?? 'disable', safesearchStr: entry.safesearchStr ?? '',
+      });
+    }
   }
 
   setAntivirus(profile: AntivirusProfile): void { this.antivirus.set(profile.name, profile); }
@@ -228,6 +250,10 @@ export class UtmProfileStore {
   getWebFilter(name: string): WebFilterProfile | undefined { return this.webfilter.get(name); }
   removeWebFilter(name: string): boolean { return this.webfilter.delete(name); }
   webFilterNames(): readonly string[] { return Object.freeze([...this.webfilter.keys()]); }
+
+  setSearchEngine(engine: SearchEngine): void { this.searchEngines.set(engine.name, engine); }
+  removeSearchEngine(name: string): boolean { return this.searchEngines.delete(name); }
+  searchEngineList(): readonly SearchEngine[] { return Object.freeze([...this.searchEngines.values()]); }
 
   setDnsFilter(profile: DnsFilterProfile): void { this.dnsfilter.set(profile.name, profile); }
   getDnsFilter(name: string): DnsFilterProfile | undefined { return this.dnsfilter.get(name); }

@@ -1,0 +1,158 @@
+import { ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
+import type { RmanError } from './RmanError';
+
+export const RMAN_ERRORS = {
+  RMAN_00554: 'RMAN-00554: initialization of internal recovery manager package failed',
+  RMAN_00558: 'RMAN-00558: error encountered while parsing input commands',
+  RMAN_00558_CONFIGURE_SCOPE: 'RMAN-00558: CONFIGURE requires a session-scoped config',
+  RMAN_00558_REDUNDANCY: 'RMAN-00558: invalid REDUNDANCY %s',
+  RMAN_00558_RECOVERY_WINDOW: 'RMAN-00558: invalid RECOVERY WINDOW %s',
+  RMAN_00558_PARALLELISM: 'RMAN-00558: invalid PARALLELISM %s',
+  RMAN_00558_RELEASE_ALIAS: 'RMAN-00558: RELEASE CHANNEL requires an alias',
+  RMAN_00558_RELEASE_POOL: 'RMAN-00558: RELEASE CHANNEL requires a session pool',
+  RMAN_00558_ALLOCATE_ALIAS: 'RMAN-00558: ALLOCATE CHANNEL requires an alias',
+  RMAN_00558_ALLOCATE_POOL: 'RMAN-00558: ALLOCATE CHANNEL requires a session pool',
+  RMAN_00569: 'RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============',
+  RMAN_00571: 'RMAN-00571: ===========================================================',
+  RMAN_01006: 'RMAN-01006: error signaled during parse',
+  RMAN_01007: 'RMAN-01007: at line 1 column 1 file: standard input',
+  RMAN_02001: 'RMAN-02001: unrecognized punctuation symbol "%s"',
+  RMAN_01009: 'RMAN-01009: %s',
+  RMAN_01009_FOUND_KEYWORD: 'RMAN-01009: syntax error: found "%s": expecting one of: "%s"',
+  RMAN_01007_AT: 'RMAN-01007: at line %s column %s file: standard input',
+  RMAN_01009_CONNECT_CATALOG: 'RMAN-01009: CONNECT CATALOG requires a connect identifier',
+  RMAN_01009_VALIDATE_TABLESPACE: 'RMAN-01009: VALIDATE TABLESPACE requires a name',
+  RMAN_01009_VALIDATE_DATAFILE: 'RMAN-01009: VALIDATE DATAFILE requires a file number',
+  RMAN_01009_VALIDATE_BACKUPSET: 'RMAN-01009: VALIDATE BACKUPSET requires a key',
+  RMAN_01009_HOST: 'RMAN-01009: HOST is not available on this host',
+  RMAN_01009_CONFIGURE_CLAUSE: 'RMAN-01009: syntax error: unrecognized CONFIGURE clause: %s',
+  RMAN_01009_RESTORE_TABLESPACE: 'RMAN-01009: syntax error: RESTORE TABLESPACE requires a name',
+  RMAN_01009_RESTORE_DATAFILE: 'RMAN-01009: syntax error: RESTORE DATAFILE requires a file number',
+  RMAN_01009_RESTORE_SCOPE: 'RMAN-01009: syntax error: unsupported RESTORE scope %s',
+  RMAN_01009_UNKNOWN_COMMAND: 'RMAN-01009: syntax error: found: unknown command: %s',
+  RMAN_01009_RECOVER_TABLESPACE: 'RMAN-01009: syntax error: RECOVER TABLESPACE requires a name',
+  RMAN_01009_RECOVER_DATAFILE: 'RMAN-01009: syntax error: RECOVER DATAFILE requires a file number',
+  RMAN_01009_RECOVER_SCOPE: 'RMAN-01009: syntax error: unsupported RECOVER scope %s',
+  RMAN_01009_RECOVER_CLAUSE: 'RMAN-01009: syntax error: unsupported RECOVER clause: %s',
+  RMAN_01009_SET_UNTIL_TIME: 'RMAN-01009: SET UNTIL TIME requires a quoted date',
+  RMAN_01009_SET_UNTIL_SCN: 'RMAN-01009: SET UNTIL SCN requires a number',
+  RMAN_01009_SET_DBID: 'RMAN-01009: SET DBID requires a positive integer',
+  RMAN_01009_SET_AUTOBACKUP_FORMAT: 'RMAN-01009: SET CONTROLFILE AUTOBACKUP FORMAT requires a format that contains %F',
+  RMAN_01009_SET_MAXCORRUPT: 'RMAN-01009: SET MAXCORRUPT requires a datafile number and a limit',
+  RMAN_01009_SET_NEWNAME: 'RMAN-01009: SET NEWNAME requires datafile number + path',
+  RMAN_01009_CHANGE_TAG: 'RMAN-01009: CHANGE BACKUP TAG requires a tag',
+  RMAN_01009_CHANGE_BACKUPSET: 'RMAN-01009: CHANGE BACKUPSET requires a numeric key',
+  RMAN_01009_SWITCH_HOST: 'RMAN-01009: SWITCH is not available on this host',
+  RMAN_01009_SWITCH_NO_DATAFILE: 'RMAN-01009: SWITCH %s: no matching datafile',
+  RMAN_01009_RESTORE_CONTROLFILE_PATH: 'RMAN-01009: RESTORE CONTROLFILE FROM requires a quoted path',
+  RMAN_01009_LIST_BACKUP_DATE: 'RMAN-01009: LIST BACKUP %s: invalid date',
+  RMAN_01009_DELETE_TAG: 'RMAN-01009: DELETE BACKUP TAG requires a tag',
+  RMAN_01009_DELETE_BACKUPSET: 'RMAN-01009: DELETE BACKUPSET requires a numeric key',
+  RMAN_01009_DELETE_DATE: 'RMAN-01009: DELETE BACKUP %s: invalid date',
+  RMAN_01009_CATALOG_PATH: 'RMAN-01009: syntax error: CATALOG %s expects a quoted path',
+  RMAN_01009_CATALOG_START_WITH: 'RMAN-01009: syntax error: CATALOG START WITH expects a quoted path prefix',
+  RMAN_03002: 'RMAN-03002: %s',
+  RMAN_03002_NO_TARGET: 'RMAN-03002: target database is not connected',
+  RMAN_03002_COMPILATION: 'RMAN-03002: failure during compilation of command',
+  RMAN_03015: 'RMAN-03015: error occurred in stored script %s',
+  RMAN_03002_FAILURE_AT: 'RMAN-03002: failure of %s command at %s',
+  RMAN_03002_RESTORE_FAILURE: 'RMAN-03002: failure of restore command',
+  RMAN_06002: 'RMAN-06002: command not allowed when not connected to a recovery catalog',
+  RMAN_06004_CATALOG_ERROR: 'RMAN-06004: Oracle error from recovery catalog database: %s',
+  RMAN_20401: 'RMAN-20401: script already exists',
+  RMAN_20400: 'RMAN-20400: stored script not found',
+  RMAN_03009_CREATE_SCRIPT: 'RMAN-03009: failure of create script command on default channel at %s',
+  RMAN_06083_SCRIPT: 'RMAN-06083: error when loading stored script %s',
+  RMAN_06709: 'RMAN-06709: \n        No scripts in recovery catalog',
+  RMAN_06710_SCRIPT_NOT_FOUND: 'RMAN-06710: script %s not found in catalog',
+  RMAN_04004: 'RMAN-04004: error from recovery catalog database: %s',
+  RMAN_04004_RELAY: 'RMAN-04004: %s',
+  RMAN_04005: 'RMAN-04005: error from target database: %s',
+  RMAN_04006: 'RMAN-04006: error from target database: %s',
+  RMAN_04006_AUXILIARY: 'RMAN-04006: error from auxiliary database: %s',
+  RMAN_05001: 'RMAN-05001: auxiliary file name %s conflicts with a file used by the target database',
+  RMAN_05500: 'RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command',
+  RMAN_05501: 'RMAN-05501: aborting duplication of target database',
+  RMAN_06004_BACKUPSET: 'RMAN-06004: backupset %s not found in catalog',
+  RMAN_06004_PIECE: 'RMAN-06004: backup piece not found: %s',
+  RMAN_06004_RESTORE_PIECE: 'RMAN-06004: backup piece %s not found',
+  RMAN_06004_DATABASE: 'RMAN-06004: database %s not found in the recovery catalog',
+  RMAN_06023_TAG: 'RMAN-06023: No backup with tag %s',
+  RMAN_06023_NO_BACKUP: 'RMAN-06023: No backup found to restore',
+  RMAN_06023_NO_DUPLICATE_BACKUP: 'RMAN-06023: No backup found to duplicate',
+  RMAN_06023_RESTORE_SCOPE: 'RMAN-06023: No datafiles match the restore scope',
+  RMAN_06023_VALIDATE_SCOPE: 'RMAN-06023: No datafiles match the validate scope',
+  RMAN_06023_DATAFILE: 'RMAN-06023: no backup or copy of datafile %s found to restore',
+  RMAN_06025: 'RMAN-06025: no backup of archived log for thread %s with sequence %s and starting SCN of %s found to restore',
+  RMAN_06026: 'RMAN-06026: no backup or copy of the database is available to satisfy the requested SET UNTIL bound',
+  RMAN_06010: 'RMAN-06010: error while looking up datafile: %s',
+  RMAN_20201: 'RMAN-20201: datafile not found in the recovery catalog',
+  RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
+  RMAN_20215: 'RMAN-20215: backup set not found',
+  RMAN_06159: 'RMAN-06159: error while looking up backup set',
+  RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
+  RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',
+  RMAN_06053: 'RMAN-06053: unable to perform media recovery because of missing log',
+  RMAN_06054: 'RMAN-06054: media recovery requesting unknown archived log for thread 1 with sequence 1 and starting SCN of %s',
+  RMAN_06149: 'RMAN-06149: cannot BACKUP DATABASE in NOARCHIVELOG mode',
+  RMAN_06171: 'RMAN-06171: not connected to recovery catalog',
+  RMAN_06171_AUXILIARY: 'RMAN-06171: not connected to auxiliary database',
+  RMAN_06172: 'RMAN-06172: no autobackup found or specified handle is not a valid copy of the controlfile',
+  RMAN_06172_PIECE: 'RMAN-06172: piece %s is not a valid copy of the controlfile',
+  RMAN_06403: 'RMAN-06403: could not obtain a fully authorized session',
+  RMAN_12010: 'RMAN-12010: automatic channel allocation initialization failed',
+  RMAN_06496: 'RMAN-06496: must use the TO clause when the database is mounted or open',
+  RMAN_06564: 'RMAN-06564: must use the TO clause when the instance is started with SPFILE',
+  RMAN_06572: 'RMAN-06572: database is open and datafile %s is not offline',
+  RMAN_06403_SQL_UNAVAILABLE: 'RMAN-06403: %s is not available against this target',
+  RMAN_06428: 'RMAN-06428: recovery catalog is not installed',
+  RMAN_06571: 'RMAN-06571: datafile %s does not have recoverable copy',
+  RMAN_07517: 'RMAN-07517: Reason: The file %s is not a %s',
+  RMAN_20002: 'RMAN-20002: target database already registered in recovery catalog',
+} as const;
+
+export type RmanErrorKey = keyof typeof RMAN_ERRORS;
+
+export const RMAN_TOP_LEVEL_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release, rename';
+
+export const RMAN_SCRIPT_BODY_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, convert, copy, create, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop database, duplicate, execute, explain plan, flashback, flashback table, grant, host, insert, lock, merge, mount, noaudit, open, purge, recover, release, rename, report, reset, restore, resync, revoke, rollback, savepoint, select, send, set, set constraint, set role, set transaction, show, shutdown, sql, startup, switch, transport, truncate, ';
+
+export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
+  RMAN_ERRORS.RMAN_00571,
+  RMAN_ERRORS.RMAN_00569,
+  RMAN_ERRORS.RMAN_00571,
+];
+
+export function rmanMessage(template: string, ...values: readonly (string | number)[]): string {
+  return oracleError(template, ...values);
+}
+
+export function rmanBareMessage(template: string, ...values: readonly (string | number)[]): string {
+  return rmanMessage(template, ...values).replace(/^RMAN-\d+: /, '');
+}
+
+export function rmanErrorCode(message: string): number {
+  return Number(/RMAN-(\d+)/.exec(message)?.[1] ?? 0);
+}
+
+export function rmanFailure(template: string, ...values: readonly (string | number)[]): RmanError {
+  const text = rmanMessage(template, ...values);
+  const code = rmanErrorCode(text);
+  return { code: `RMAN_${String(code).padStart(5, '0')}`, message: text.replace(/^RMAN-\d+: /, '') } as RmanError;
+}
+
+export function rmanStack(...lines: readonly string[]): RmanError {
+  return { code: 'ERROR_STACK', message: lines.join('\n') };
+}
+
+export function rmanInstanceDown(withChannelFailure: boolean): RmanError {
+  return rmanStack(
+    ...(withChannelFailure ? [RMAN_ERRORS.RMAN_12010] : []),
+    RMAN_ERRORS.RMAN_06403,
+    ORACLE_ERRORS.ORA_01034,
+    ORACLE_ERRORS.ORA_27101);
+}
+
+export function rmanDatabaseNotMounted(): RmanError {
+  return rmanStack(ORACLE_ERRORS.ORA_01507);
+}

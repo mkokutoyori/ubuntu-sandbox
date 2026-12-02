@@ -1345,6 +1345,9 @@ function interfaceConfigLines(
   for (const r of (router.getCarPolicer(name)?.list() ?? [])) lines.push(` ${r.raw}`);
   const ospfExtra = (router as unknown as { _getOSPFExtraConfig?: () => { pendingIfConfig: Map<string, Record<string, unknown>> } })._getOSPFExtraConfig?.();
   const pending = ospfExtra?.pendingIfConfig.get(name);
+  const bfdTimers = (router as unknown as { getBfdAgent?: () => { getInterfaceTimers(iface: string): { txMs: number; rxMs: number; multiplier: number } | undefined } | undefined }).getBfdAgent?.()?.getInterfaceTimers(name);
+  const bfdIntervalLine = bfdTimers === undefined ? null : ` bfd interval ${bfdTimers.txMs} min_rx ${bfdTimers.rxMs} multiplier ${bfdTimers.multiplier}`;
+  if (pending === undefined && bfdIntervalLine !== null) lines.push(bfdIntervalLine);
   if (pending) {
     lines.push(...ospfInterfaceRunningConfigLines(pending, router.getServiceFlags().get('password-encryption') === true));
     if (pending.tunnelMode) lines.push(` tunnel mode ${pending.tunnelMode}`);
@@ -1359,9 +1362,7 @@ function interfaceConfigLines(
       if (pmtud.minMtu !== undefined) s += ` min-mtu ${pmtud.minMtu}`;
       lines.push(s);
     }
-    if (pending.bfdInterval !== undefined) {
-      lines.push(` bfd interval ${pending.bfdInterval}${pending.bfdMinRx !== undefined ? ' min_rx ' + pending.bfdMinRx : ''}${pending.bfdMultiplier !== undefined ? ' multiplier ' + pending.bfdMultiplier : ''}`);
-    }
+    if (bfdIntervalLine !== null) lines.push(bfdIntervalLine);
     if (pending.bfdTemplate) lines.push(` bfd template ${pending.bfdTemplate}`);
     if (pending.bfdEchoDisabled) lines.push(' no bfd echo');
     const fr = pending.frameRelay as Record<string, unknown> | undefined;

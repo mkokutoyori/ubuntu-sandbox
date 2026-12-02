@@ -47,9 +47,9 @@ describe('ALTER SESSION SET CURRENT_SCHEMA — basic', () => {
     expect(result).toContain('Session altered');
   });
 
-  test('switching to a non-existent schema returns ORA-02248', () => {
+  test('switching to a non-existent schema returns ORA-01435', () => {
     const result = output('ALTER SESSION SET CURRENT_SCHEMA = NONEXISTENT;');
-    expect(result).toMatch(/ORA-02248/);
+    expect(result).toMatch(/ORA-01435/);
   });
 
   test('current_schema defaults to the connected user', () => {
@@ -299,9 +299,9 @@ describe('ALTER SESSION — other parameters still work', () => {
     // SERVEROUTPUT should still be ON — PL/SQL blocks are entered line by line
     cmd('BEGIN');
     cmd("DBMS_OUTPUT.PUT_LINE('Hello');");
-    cmd('END;');
+    const ended = cmd('END;');
     const plResult = cmd('/');
-    expect(plResult.output.join('\n')).toContain('Hello');
+    expect([...ended.output, ...plResult.output].join('\n')).toContain('Hello');
   });
 });
 

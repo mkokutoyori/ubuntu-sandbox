@@ -11,6 +11,8 @@ export interface CurlOptions {
   include: boolean;
   insecure: boolean;
   certStatus: boolean;
+  pinnedPublicKey: string | null;
+  http2: boolean;
   tlsMin: TlsProtocolVersion | null;
   tlsMax: TlsProtocolVersion | null;
   ciphers: string | null;
@@ -61,6 +63,7 @@ export interface CurlOptions {
   disableEprt: boolean;
   compressed: boolean;
   disableEpsv: boolean;
+  ipFamily: 4 | 6 | null;
   urls: string[];
 }
 
@@ -79,7 +82,7 @@ const TRY_HELP = "curl: try 'curl --help' for more information";
  */
 export const LITTERAL = '\u0000';
 
-const SHORT_NO_ARG = 'IksSvfLOiVl';
+const SHORT_NO_ARG = 'IksSvfLOiVl46';
 
 const SHORT_WITH_ARG = 'owXdHuAbceDTFmEPx';
 
@@ -87,7 +90,10 @@ const LONG_NO_ARG: Record<string, string> = {
   head: 'I',
   insecure: 'k',
   compressed: 'compressed',
+  ipv4: '4',
+  ipv6: '6',
   'cert-status': 'cert-status',
+  http2: 'http2',
   silent: 's',
   'show-error': 'S',
   verbose: 'v',
@@ -125,6 +131,7 @@ const LONG_WITH_ARG: Record<string, string> = {
   resolve: 'resolve',
   'max-redirs': 'max-redirs',
   cacert: 'cacert',
+  pinnedpubkey: 'pinnedpubkey',
   cookie: 'b',
   'cookie-jar': 'c',
   referer: 'e',
@@ -157,7 +164,7 @@ const UNSUPPORTED_SHORT: Record<string, true> = {
 };
 
 const NEEDS_ABSENT_LIBCURL_FEATURE: ReadonlySet<string> = new Set([
-  'http2', 'http2-prior-knowledge', 'http3', 'http3-only',
+  'http2-prior-knowledge', 'http3', 'http3-only',
 ]);
 
 const UNSUPPORTED_LONG: Record<string, true> = {
@@ -221,6 +228,8 @@ function defaults(): CurlOptions {
     include: false,
     insecure: false,
     certStatus: false,
+    pinnedPublicKey: null,
+    http2: false,
     proxy: null,
     tlsMin: null,
     tlsMax: null,
@@ -263,6 +272,7 @@ function defaults(): CurlOptions {
     disableEprt: false,
     compressed: false,
     disableEpsv: false,
+    ipFamily: null,
     urls: [],
   };
 }
@@ -357,6 +367,7 @@ function applyValued(
       break;
     }
     case 'cacert': opts.caCert = value; break;
+    case 'pinnedpubkey': opts.pinnedPublicKey = value; break;
     case 'tls-max': {
       const versions: Record<string, TlsProtocolVersion> = { '1.0': '1.0', '1.1': '1.1', '1.2': '1.2', '1.3': '1.3' };
       const version = versions[value];
@@ -412,6 +423,8 @@ function applyFlag(opts: CurlOptions, letter: string): void {
   switch (letter) {
     case 'I': opts.head = true; break;
     case 'l': opts.listOnly = true; break;
+    case '4': opts.ipFamily = 4; break;
+    case '6': opts.ipFamily = 6; break;
     case 'compressed': opts.compressed = true; break;
     case 'disable-eprt': opts.disableEprt = true; break;
     case 'eprt': opts.disableEprt = false; break;
@@ -423,6 +436,7 @@ function applyFlag(opts: CurlOptions, letter: string): void {
     case 'retry-all-errors': opts.retryAllErrors = true; break;
     case 'k': opts.insecure = true; break;
     case 'cert-status': opts.certStatus = true; break;
+    case 'http2': opts.http2 = true; break;
     case 'tlsv1.0': opts.tlsMin = '1.0'; break;
     case 'tlsv1.1': opts.tlsMin = '1.1'; break;
     case 'tlsv1.2': opts.tlsMin = '1.2'; break;

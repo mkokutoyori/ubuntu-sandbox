@@ -61,6 +61,7 @@ describe('a bequeath logon needs the dba group', () => {
 
   it('the refusal is audited', async () => {
     const server = await machine();
+    await server.executeCommand("sqlplus -s / as sysdba <<'EOF'\nAUDIT SESSION;\nEOF");
     await sqlAs(server, 'intern', 'SELECT 1 FROM dual;');
     const trail = await server.executeCommand("sqlplus -s / as sysdba <<'EOF'\nSELECT os_username, returncode FROM dba_audit_trail WHERE returncode = 1031;\nEOF");
     expect(trail).toContain('intern');

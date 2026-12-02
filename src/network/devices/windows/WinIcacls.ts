@@ -67,6 +67,15 @@ export function cmdIcacls(ctx: IcaclsContext, args: string[]): string {
       continue;
     }
 
+    if (flag.startsWith('/inheritance:')) {
+      if (!ctx.userManager.isCurrentUserAdmin()) return `${path}: Access is denied.`;
+      const mode = flag.slice('/inheritance:'.length);
+      if (mode !== 'e' && mode !== 'd' && mode !== 'r') return 'ERROR: Invalid parameter.';
+      ctx.fs.setAclProtection(absPath, mode !== 'e');
+      i++;
+      continue;
+    }
+
     // Skip known flags that we don't fully implement
     if (flag === '/t' || flag === '/c' || flag === '/l' || flag === '/q') {
       i++;
@@ -84,13 +93,15 @@ export function cmdIcacls(ctx: IcaclsContext, args: string[]): string {
   return `Successfully processed 1 files; Failed processing 0 files`;
 }
 
+const INHERIT_TOKENS = ['OI', 'CI', 'IO', 'NP'] as const;
+
 function parseAndApplyACE(fs: WindowsFileSystem, absPath: string, spec: string, type: 'allow' | 'deny'): string | null {
-  // spec = "User:(R)" or "BUILTIN\Users:(F)"
-  const match = spec.match(/^([^:]+):\(([^)]+)\)$/);
+  const match = spec.match(/^([^:]+):((?:\((?:OI|CI|IO|NP)\))*)\(?([A-Za-z]+)\)?$/i);
   if (!match) return 'ERROR: Invalid parameter format. Expected user:(permission)';
 
   const principal = match[1];
-  const permToken = match[2].toUpperCase();
+  const permToken = match[3].toUpperCase();
+  const inherit = INHERIT_TOKENS.filter((token) => match[2].toUpperCase().includes(`(${token})`));
 
   const validPerms = ['F', 'M', 'RX', 'R', 'W', 'D', 'N'];
   if (!validPerms.includes(permToken)) {
@@ -98,7 +109,7 @@ function parseAndApplyACE(fs: WindowsFileSystem, absPath: string, spec: string, 
   }
 
   const permissions = expandPermToken(permToken);
-  fs.addACE(absPath, { principal, type, permissions });
+  fs.addACE(absPath, { principal, type, permissions, ...(inherit.length > 0 ? { inherit } : {}) });
   return null;
 }
 
@@ -140,7 +151,8 @@ function formatACL(fs: WindowsFileSystem, absPath: string, displayPath: string):
     for (const ace of acl) {
       const token = permissionsToToken(ace.permissions);
       const denyStr = ace.type === 'deny' ? '(DENY)' : '';
-      lines.push(`    ${ace.principal}:${denyStr}(${token})`);
+      const inheritStr = (ace.inherit ?? []).map((flag) => `(${flag})`).join('');
+      lines.push(`    ${ace.principal}:${inheritStr}${denyStr}(${token})`);
     }
   }
 

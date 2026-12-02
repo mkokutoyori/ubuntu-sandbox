@@ -7,9 +7,11 @@ import {
   renderTable, FIXED_TABLE, type TableStyle, padToWidth } from '../../../../shells/cli/TextTable';
 import type { InterfaceTable } from '../../../l3/InterfaceTable';
 import type { FirewallRoute, RouteTable } from '../../../l3/RouteTable';
+import type { Firewall } from '../../../Firewall';
+import type { SslVpnSessionMode } from '../../../vpn/SslVpnSessionTable';
 import type { ArpService } from '../../../l3/ArpService';
 import type { SecurityRule } from '../../../model/SecurityRule';
-import type { BgpSummaryFacts } from '../../../routing/DynamicRoutingTypes';
+import type { BgpSummaryFacts, BgpAdvertisedRoutes } from '../../../routing/DynamicRoutingTypes';
 
 function clusterLines(facts: SystemStatusFacts): string[] {
   if (facts.cluster === undefined) return [];
@@ -354,6 +356,7 @@ function reachedBy(route: FirewallRoute, now: number): string {
   const metric = `[${route.distance}/${route.metric ?? 0}]`;
   const age = route.protocol === undefined || route.installedAt === undefined
     ? '' : `, ${uptimeClock((now - route.installedAt) / 1000)}`;
+  if (route.blackhole) return `${metric} is a summary, Null`;
   const onLink = route.nextHop === undefined
     || route.nextHop.length === 0
     || route.nextHop === route.network;
@@ -544,6 +547,20 @@ export interface SslVpnListRow {
   readonly tunnelIp: string;
 }
 
+export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly SslVpnListRow[] {
+  const table = fw.getSslVpnPortal().sessionTable();
+  return table.list(mode).map(session => ({
+    index: session.index,
+    user: session.user,
+    group: session.group,
+    sourceIp: session.sourceIp,
+    authType: session.authType,
+    timeout: table.remaining(session),
+    duration: table.durationOf(session),
+    tunnelIp: session.tunnelIp,
+  }));
+}
+
 export function renderSslVpnLoginUsers(rows: readonly SslVpnListRow[]): string {
   const lines = ['SSL VPN Login Users:'];
   lines.push(...renderTable(rows, [
@@ -595,5 +612,37 @@ export function renderDhcp6Leases(
       { header: 'Expiry', width: 0, value: row => row.expiry },
     ], FIXED_TABLE).map(line => `    ${line}`));
   }
+  return lines.join('\n');
+}
+
+const BGP_ORIGIN_LETTER: Readonly<Record<string, string>> = { igp: 'i', egp: 'e', incomplete: '?' };
+
+function naturalMask(network: string, prefixLength: number): boolean {
+  const first = Number(network.split('.')[0]);
+  return network === '0.0.0.0'
+    || (first < 128 && prefixLength === 8)
+    || (first >= 128 && first < 192 && prefixLength === 16)
+    || (first >= 192 && first < 224 && prefixLength === 24);
+}
+
+export function renderBgpAdvertisedRoutes(advertised: BgpAdvertisedRoutes): string {
+  if (advertised.routes.length === 0) return '';
+  const lines = [
+    `BGP table version is 0, local router ID is ${advertised.routerId}`,
+    'Status codes: s suppressed, d damped, h history, * valid, > best, = multipath,',
+    '              i internal, r RIB-failure, S Stale, R Removed',
+    'Origin codes: i - IGP, e - EGP, ? - incomplete',
+    '',
+    '   Network          Next Hop            Metric LocPrf Weight Path',
+  ];
+  for (const { nlri, attrs } of advertised.routes) {
+    const prefix = naturalMask(nlri.network, nlri.prefixLength) ? nlri.network : `${nlri.network}/${nlri.prefixLength}`;
+    const lead = prefix.length > 16 ? `${prefix}\n${' '.repeat(20)}` : prefix.padEnd(17);
+    const metric = attrs.med === undefined ? ' '.repeat(10) : `${String(attrs.med).padStart(10)} `;
+    const preference = attrs.localPref === undefined ? ' '.repeat(7) : `${String(attrs.localPref).padStart(7)} `;
+    const path = attrs.asPath.length > 0 ? `${attrs.asPath.join(' ')} ` : '';
+    lines.push(`*> ${lead}${attrs.nextHop.padEnd(16)}${metric}${preference}${String(0).padStart(7)} ${path}${BGP_ORIGIN_LETTER[attrs.origin] ?? '?'}`);
+  }
+  lines.push('', `Total number of prefixes ${advertised.routes.length}`);
   return lines.join('\n');
 }

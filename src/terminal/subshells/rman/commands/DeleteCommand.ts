@@ -10,6 +10,7 @@
  *   - 'ARCHIVELOG' : remove every archived log via VFS (no-op when empty)
  */
 
+import { obsoleteTableLines } from '../core/obsoleteTable';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -19,6 +20,7 @@ import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { rmanNowMs } from '../core/pureUtils';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 const NO_MATCHING_BACKUP = 'specification does not match any backup in the repository';
 const NO_OBSOLETE_BACKUP = 'no obsolete backups found';
@@ -49,13 +51,15 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         })();
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
-        const obsolete = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx)).map(s => s.bsKey);
-        return engine.run(JobBuilder.deleteObsolete(obsolete, NO_OBSOLETE_BACKUP));
+        const obsoleteSets = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
+        return engine.run(JobBuilder.deleteObsolete(obsoleteSets.map(s => s.bsKey), NO_OBSOLETE_BACKUP, {
+          retention: true, policyDescription: activePolicy.describe().toLowerCase(), listing: obsoleteTableLines(obsoleteSets, ctx),
+        }));
       }
 
       case 'BY_TAG': {
         const tag = (args[0] ?? '').toUpperCase();
-        if (!tag) return err({ code: 'RMAN_01009', message: "DELETE BACKUP TAG requires a tag" });
+        if (!tag) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_DELETE_TAG));
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
         const matching = snap.value.sets.filter(s => s.tag.label.toUpperCase() === tag).map(s => s.bsKey);
@@ -65,9 +69,9 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       case 'BY_BSKEY': {
         const keys = (args[0] ?? '').split(',').map(part => Number(part.trim()));
         if (keys.length === 0 || keys.some(key => !Number.isInteger(key))) {
-          return err({ code: 'RMAN_01009', message: 'DELETE BACKUPSET requires a numeric key' });
+          return err(rmanFailure(RMAN_ERRORS.RMAN_01009_DELETE_BACKUPSET));
         }
-        return engine.run(JobBuilder.deleteObsolete(keys, NO_MATCHING_BACKUP));
+        return engine.run(JobBuilder.deleteObsolete(keys, NO_MATCHING_BACKUP, { requireKeys: true }));
       }
 
       case 'ALL': {
@@ -79,7 +83,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       case 'COMPLETED': {
         const window = parseCompletedClause(args[0] ?? '', rmanNowMs(ctx));
         if (window === null) {
-          return err({ code: 'RMAN_01009', message: `DELETE BACKUP ${args[0] ?? ''}: invalid date` });
+          return err(rmanFailure(RMAN_ERRORS.RMAN_01009_DELETE_DATE, args[0] ?? ''));
         }
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;

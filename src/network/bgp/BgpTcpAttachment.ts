@@ -1,0 +1,69 @@
+import type { Port } from '../hardware/Port';
+
+export type PortAddressing = Pick<Port, 'getIPAddress' | 'getSubnetMask' | 'getIsUp'>;
+import type { TcpStack } from '../tcp/TcpStack';
+import { tryIpToUint32, ipToUint32, prefixLengthToMaskUint32 } from '../core/ip';
+import type { BGPEngine, BgpPeerLink } from './BGPEngine';
+import { BGP_PORT } from './messages';
+import { bgpTransport } from './bgpTransport';
+
+export interface BgpTcpHost {
+  ports(): Iterable<[string, PortAddressing]>;
+  tcpStack(): TcpStack;
+}
+
+export class BgpTcpAttachment {
+  private listening = false;
+
+  constructor(private readonly engine: BGPEngine, private readonly host: BgpTcpHost) {
+    engine.setWire({ connect: (ip) => this.connect(ip) });
+  }
+
+  ensureListener(): void {
+    if (this.listening) return;
+    this.listening = true;
+    this.host.tcpStack().listen(BGP_PORT, {
+      onAccept: (socket) => {
+        const neighborIp = socket.remoteIp;
+        const egress = this.egressToward(neighborIp);
+        this.engine.acceptInbound({
+          neighborIp,
+          localIp: egress?.localIp ?? socket.localIp,
+          localIface: egress?.localIface ?? '',
+          transport: bgpTransport(socket),
+        });
+      },
+    });
+  }
+
+  private connect(neighborIp: string): BgpPeerLink | null {
+    const egress = this.egressToward(neighborIp);
+    const updateSource = this.engine.hasNeighbor(neighborIp)?.updateSource;
+    const sourcePort = updateSource === undefined ? undefined : new Map(this.host.ports()).get(updateSource);
+    const sourceAddress = sourcePort?.getIPAddress()?.toString();
+    if (!egress && sourceAddress === undefined) return null;
+    const socket = this.host.tcpStack().connect(
+      neighborIp, BGP_PORT, sourceAddress === undefined ? undefined : { localIp: sourceAddress });
+    if (!socket || socket.state !== 'established') { socket?.close(); return null; }
+    return {
+      neighborIp,
+      localIp: sourceAddress ?? egress!.localIp, localIface: egress?.localIface ?? '',
+      transport: bgpTransport(socket),
+    };
+  }
+
+  private egressToward(ip: string): { localIp: string; localIface: string } | null {
+    const target = tryIpToUint32(ip);
+    if (target === null) return null;
+    for (const [name, port] of this.host.ports()) {
+      const pip = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      if (!pip || !mask || !port.getIsUp()) continue;
+      const m = prefixLengthToMaskUint32(mask.toCIDR());
+      if ((ipToUint32(pip.toString()) & m) === (target & m)) {
+        return { localIp: pip.toString(), localIface: name };
+      }
+    }
+    return null;
+  }
+}

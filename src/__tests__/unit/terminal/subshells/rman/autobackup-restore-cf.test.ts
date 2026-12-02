@@ -35,17 +35,19 @@ const AUTOBACKUP_PIECE = new TextEncoder().encode(renderControlFileImage(
 const DATAFILE_IMAGE = new TextEncoder().encode(
   '[ORACLE DATAFILE - SYSTEM tablespace - 1M]');
 const SYSTEM01 = '/u01/oradata/ORCL/system01.dbf';
+const USERS01 = '/u01/oradata/ORCL/users01.dbf';
 
 function ctx(state: 'OPEN' | 'MOUNT' | 'NOMOUNT' | 'SHUTDOWN'): IRmanOracleContext {
   return {
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
       writeFile: () => ok(undefined),
-      readFile: (path: string) => ok(path === SYSTEM01 ? DATAFILE_IMAGE : AUTOBACKUP_PIECE),
+      readFile: (path: string) => ok(path === SYSTEM01 || path === USERS01 ? DATAFILE_IMAGE : AUTOBACKUP_PIECE),
       fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
     },
     getDatafiles: () => [
       { fileNo: 1, path: SYSTEM01, sizeBytes: 1_000, tablespace: 'SYSTEM' },
+      { fileNo: 4, path: USERS01, sizeBytes: 1_000, tablespace: 'USERS' },
     ],
     getSpfileParam: () => undefined,
     getInstanceState: () => state,
@@ -62,7 +64,9 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
     const tags: string[] = [];
+    const operations: string[] = [];
     s.events$.subscribe(e => {
+      if (e.type === 'JOB_STARTED') operations.push(e.operation);
       if (e.type === 'BACKUP_SET_COMPLETE') {
         tags.push((e as Extract<RmanEvent, { type: 'BACKUP_SET_COMPLETE' }>).tag.label);
       }
@@ -70,7 +74,7 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.processLine('BACKUP DATABASE');
     // Two backup sets: the DB one + the AUTOBACKUP CF one
     expect(tags.length).toBe(2);
-    expect(tags).toContain('AUTOBACKUP');
+    expect(operations).toEqual(['BACKUP_DATABASE', 'AUTOBACKUP_CONTROLFILE']);
   });
 
   it('with AUTOBACKUP OFF, no CF backup follows', () => {
@@ -78,14 +82,16 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP OFF');
     const tags: string[] = [];
+    const operations: string[] = [];
     s.events$.subscribe(e => {
+      if (e.type === 'JOB_STARTED') operations.push(e.operation);
       if (e.type === 'BACKUP_SET_COMPLETE') {
         tags.push((e as Extract<RmanEvent, { type: 'BACKUP_SET_COMPLETE' }>).tag.label);
       }
     });
     s.processLine('BACKUP DATABASE');
     expect(tags.length).toBe(1);
-    expect(tags).not.toContain('AUTOBACKUP');
+    expect(operations).not.toContain('AUTOBACKUP_CONTROLFILE');
   });
 
   it('BACKUP CURRENT CONTROLFILE does not recurse (no AUTOBACKUP after manual CF backup)', () => {
@@ -93,7 +99,9 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
     const tags: string[] = [];
+    const operations: string[] = [];
     s.events$.subscribe(e => {
+      if (e.type === 'JOB_STARTED') operations.push(e.operation);
       if (e.type === 'BACKUP_SET_COMPLETE') {
         tags.push((e as Extract<RmanEvent, { type: 'BACKUP_SET_COMPLETE' }>).tag.label);
       }
@@ -101,7 +109,7 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.processLine('BACKUP CURRENT CONTROLFILE');
     // Only one — the explicit one. No AUTOBACKUP recursion.
     expect(tags.length).toBe(1);
-    expect(tags).not.toContain('AUTOBACKUP');
+    expect(operations).not.toContain('AUTOBACKUP_CONTROLFILE');
   });
 
   it('BACKUP TABLESPACE and BACKUP DATAFILE also trigger the autobackup', () => {
@@ -109,7 +117,9 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
     const tags: string[] = [];
+    const operations: string[] = [];
     s.events$.subscribe(e => {
+      if (e.type === 'JOB_STARTED') operations.push(e.operation);
       if (e.type === 'BACKUP_SET_COMPLETE') {
         tags.push((e as Extract<RmanEvent, { type: 'BACKUP_SET_COMPLETE' }>).tag.label);
       }
@@ -118,7 +128,7 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.processLine('BACKUP DATAFILE 1');
     // 2 explicit backups + 2 AUTOBACKUP = 4
     expect(tags.length).toBe(4);
-    expect(tags.filter(t => t === 'AUTOBACKUP').length).toBe(2);
+    expect(operations.filter(op => op === 'AUTOBACKUP_CONTROLFILE').length).toBe(2);
   });
 });
 
@@ -142,7 +152,7 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     s.connect();
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06403');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06496: must use the TO clause when the database is mounted or open');
   });
 
   it('fails with RMAN-06172 when no autobackup has ever been taken', () => {
@@ -172,10 +182,10 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     }
   });
 
-  it('succeeds when MOUNT', () => {
+  it('succeeds when NOMOUNT', () => {
     const catalog = DeviceCatalogRegistry.get('mount-recipe');
     seedAutobackup(catalog);
-    const s = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('MOUNT'));
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('NOMOUNT'));
     s.connect();
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(true);

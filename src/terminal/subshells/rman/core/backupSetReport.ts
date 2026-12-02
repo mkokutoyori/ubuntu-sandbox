@@ -12,6 +12,7 @@ function typeOf(set: BackupSet): string {
     case 'INCREMENTAL_1':  return 'Incr';
     case 'ARCHIVELOG':     return 'ArchLog';
     case 'CONTROLFILE':    return 'Full';
+    case 'SPFILE':         return 'Full';
     case 'DATAFILECOPY':   return 'DFCopy';
   }
 }
@@ -31,7 +32,7 @@ const setColumns = (wall: WallOf): ReadonlyArray<TableColumn<BackupSet>> => [
   { header: 'Size',            width: 10, value: set => formatSize(set.sizeBytes) },
   { header: 'Device Type',     width: 11, value: () => 'DISK' },
   { header: 'Elapsed Time',    width: 12, value: set => formatElapsed(set.completionTime - set.startTime) },
-  { header: 'Completion Time',            value: set => formatOracleDate(wall(set.completionTime)) },
+  { header: 'Completion Time', width: 15, value: set => formatOracleDate(wall(set.completionTime)) },
 ];
 
 interface DatafileRow {
@@ -43,12 +44,14 @@ interface DatafileRow {
 }
 
 const datafileColumns = (wall: WallOf): ReadonlyArray<TableColumn<DatafileRow>> => [
-  { header: 'File',     width: 4,  align: 'right', value: row => String(row.fileNo) },
-  { header: 'LV',       width: 2,  value: row => row.level },
-  { header: 'Type',     width: 4,  value: () => 'Full' },
-  { header: 'Ckp SCN',  width: 10, value: row => String(row.ckpScn) },
-  { header: 'Ckp Time', width: 20, value: row => formatOracleDate(wall(row.ckpTime)) },
-  { header: 'Name',                value: row => row.path },
+  { header: 'File',        width: 4,  value: row => String(row.fileNo) },
+  { header: 'LV',          width: 2,  value: row => row.level },
+  { header: 'Type',        width: 4,  value: () => 'Full' },
+  { header: 'Ckp SCN',     width: 10, value: row => String(row.ckpScn) },
+  { header: 'Ckp Time',    width: 9,  value: row => formatOracleDate(wall(row.ckpTime)) },
+  { header: 'Abs Fuz SCN', width: 11, value: () => '' },
+  { header: 'Sparse',      width: 6,  value: () => ' NO' },
+  { header: 'Name',        width: 4,  value: row => row.path },
 ];
 
 interface ArchivedLogRow {
@@ -71,22 +74,24 @@ const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
 
 export type WallOf = (atMs: number) => Date;
 
-export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneName?(): string }): string[] {
+export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneName?(): string; dbName?: string }): string[] {
   const wall: WallOf = (atMs) => rmanWall(ctx, atMs);
   const lines: string[] = ['', 'List of Backup Sets', '===================', ''];
-  const table = renderTable(sets, setColumns(wall), RMAN_TABLE);
-  lines.push(table[0], table[1]);
-  sets.forEach((set, index) => {
-    lines.push(table[index + 2]);
+  sets.forEach(set => {
+    lines.push('', ...renderTable([set], setColumns(wall), RMAN_TABLE));
     if (set.keepNote) lines.push(`  Keep: ${set.keepNote}`);
     for (const piece of set.pieces) {
       lines.push(`        BP Key: ${piece.key.bpKey}   Status: ${piece.status}  Compressed: ${
-        piece.compressed ? 'YES' : 'NO'}  Encrypted: ${piece.encrypted ? 'YES' : 'NO'}  Tag: ${piece.tag.label}`);
-      lines.push(`          Piece Name: ${piece.path}`);
+        piece.compressed ? 'YES' : 'NO'}${piece.encrypted ? '  Encrypted: YES' : ''}  Tag: ${piece.tag.label}`);
+      lines.push(`        Piece Name: ${piece.path}`);
     }
     if (set.type === 'CONTROLFILE') {
-      lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}    Ckp time: `
+      lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: `
         + formatOracleDate(wall(set.completionTime)));
+    }
+    if (set.type === 'SPFILE') {
+      lines.push(`  SPFILE Included: Modification time: ${formatOracleDate(wall(set.completionTime))}`);
+      lines.push(`  SPFILE db_unique_name: ${ctx?.dbName ?? ''}`);
     }
     if (set.datafiles.length > 0) {
       lines.push(`  List of Datafiles in backup set ${set.bsKey}`);
@@ -103,7 +108,7 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
 }
 
 export function archivedLogLines(logs: ReadonlyArray<ArchivedLogRow>, dbName: string): string[] {
-  if (logs.length === 0) return ['', 'specification does not match any archived log in the repository', ''];
+  if (logs.length === 0) return ['specification does not match any archived log in the repository', ''];
   return ['', `List of Archived Log Copies for database with db_unique_name ${dbName}`, '=====================================================================',
     ...renderTable(logs, ARCHIVED_LOG_COLUMNS, RMAN_TABLE), ''];
 }

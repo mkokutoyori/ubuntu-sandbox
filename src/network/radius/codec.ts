@@ -56,6 +56,10 @@ export function encodeRadiusPacket(packet: RadiusPacket): Uint8Array {
   return buf;
 }
 
+export function radiusDatagramBytes(packet: RadiusPacket): number {
+  return encodeRadiusPacket(packet).length;
+}
+
 function encodeAttribute(a: RadiusAttribute): Uint8Array {
   if (a.type === 'vendor-specific' && a.vendor) return encodeVsaAttribute(a.vendor, a.value);
   const def = RADIUS_DICTIONARY[a.type];

@@ -16,11 +16,9 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure } from '../core/RmanMessages';
 
-const NOT_CONNECTED: RmanError = {
-  code: 'RMAN_06171',
-  message: 'not connected to recovery catalog',
-};
+const NOT_CONNECTED: RmanError = rmanFailure(RMAN_ERRORS.RMAN_06171);
 
 export class CreateCatalogCommand implements IRmanCommand<string[]> {
   readonly name = 'CREATE CATALOG';
@@ -74,10 +72,7 @@ export class UnregisterDatabaseCommand implements IRmanCommand<string[]> {
     if (!recoveryCatalog) return err(NOT_CONNECTED);
     const name = (args[0] ?? ctx.dbName).toUpperCase();
     if (!recoveryCatalog.isRegistered()) {
-      return err({
-        code: 'RMAN_06004',
-        message: `database ${name} not found in the recovery catalog`,
-      });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_06004_DATABASE, name));
     }
     const removed = recoveryCatalog.unregisterDatabase();
     if (removed.ok === false) return removed;
@@ -149,10 +144,8 @@ export class SqlMacroCommand implements IRmanCommand<string[]> {
     const outcome = ctx.ctx.runSqlStatement?.(stmt);
     if (outcome?.ok === false) {
       return ok([
-        'RMAN-00571: ===========================================================',
-        'RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============',
-        'RMAN-00571: ===========================================================',
-        'RMAN-03002: failure during compilation of command',
+        ...RMAN_ERROR_STACK_HEADER,
+        RMAN_ERRORS.RMAN_03002_COMPILATION,
         outcome.error,
       ]);
     }

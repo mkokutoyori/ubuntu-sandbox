@@ -18,15 +18,25 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
   GrantStatement, RevokeStatement, AuditStatement, NoauditStatement,
-  CreateAuditPolicyStatement, DropAuditPolicyStatement, AuditPolicyStatement,
+  CreateAuditPolicyStatement, AlterAuditPolicyStatement, AuditContextStatement, AuditPolicyClauses,
+  DropAuditPolicyStatement, AuditPolicyStatement,
   AdministerKeyManagementStatement, CommentStatement,
 } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
 import { findView } from '../views/registry';
+import { SYS_PACKAGE_NAMES } from '../naming/SysPackages';
+import { builtinPackageRegistry } from '../packages/PackageRegistry';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_SYSTEM_PRIVILEGES, isAdministrativePrivilege } from '../security/systemPrivileges';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { UnifiedPolicyStore, type PolicyAlteration } from '../security/audit/unified/UnifiedPolicyStore';
+import type { EnablementKind } from '../security/audit/unified/UnifiedAuditPolicy';
+import { classifyAuditOption, objectActionsFor } from '../security/audit/classic/AuditOptionCatalog';
+import type { ObjectAuditMode, StatementAuditOption } from '../security/audit/classic/ClassicAuditPolicy';
+
+const ALL_AUDIT_OPTIONS: ReadonlySet<string> = new Set(['ALL', 'ALL STATEMENTS', 'ALL PRIVILEGES']);
 
 export interface SecurityDclDeps {
   storage: OracleStorage;
@@ -34,6 +44,48 @@ export interface SecurityDclDeps {
   context: ExecutionContext;
   privileges: PrivilegeEnforcer;
 }
+
+const SCHEMA_PRIVILEGES: ReadonlySet<string> = new Set([
+  'SELECT ANY TABLE',
+  'INSERT ANY TABLE',
+  'UPDATE ANY TABLE',
+  'DELETE ANY TABLE',
+  'EXECUTE ANY PROCEDURE',
+  'CREATE ANY TABLE',
+  'ALTER ANY TABLE',
+  'DROP ANY TABLE',
+  'CREATE ANY INDEX',
+  'ALTER ANY INDEX',
+  'DROP ANY INDEX',
+  'CREATE ANY VIEW',
+  'DROP ANY VIEW',
+  'CREATE ANY PROCEDURE',
+  'ALTER ANY PROCEDURE',
+  'DROP ANY PROCEDURE',
+  'CREATE ANY SEQUENCE',
+  'SELECT ANY SEQUENCE',
+  'ALTER ANY SEQUENCE',
+  'DROP ANY SEQUENCE',
+  'CREATE ANY SYNONYM',
+  'DROP ANY SYNONYM',
+  'CREATE ANY TRIGGER',
+  'ALTER ANY TRIGGER',
+  'DROP ANY TRIGGER',
+  'CREATE ANY TYPE',
+  'ALTER ANY TYPE',
+  'DROP ANY TYPE',
+  'EXECUTE ANY TYPE',
+  'UNDER ANY TYPE',
+  'UNDER ANY VIEW',
+  'LOCK ANY TABLE',
+  'COMMENT ANY TABLE',
+  'FLASHBACK ANY TABLE',
+  'CREATE ANY MATERIALIZED VIEW',
+  'DROP ANY MATERIALIZED VIEW',
+  'ALTER ANY MATERIALIZED VIEW',
+  'DEBUG ANY PROCEDURE',
+  'READ ANY TABLE',
+]);
 
 export class SecurityDclExecutor {
   constructor(private readonly deps: SecurityDclDeps) {}
@@ -85,6 +137,7 @@ export class SecurityDclExecutor {
     const sequenceExists = this.storage.getSequence?.(schema, objName) != null;
     if (tableExists || viewExists || sequenceExists) return true;
     if (schema === 'SYS' && findView(objName) !== undefined) return true;
+    if (schema === 'SYS' && (SYS_PACKAGE_NAMES.has(objName) || builtinPackageRegistry.list().some(r => r.fullName.toUpperCase().startsWith(`${objName}.`)))) return true;
     return this.catalog.getStoredUnits().some(u => u.schema === schema && u.name === objName);
   }
 
@@ -94,8 +147,71 @@ export class SecurityDclExecutor {
     }
   }
 
+  private codeTarget(stmt: GrantStatement | RevokeStatement): { owner: string; name: string; kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE' } {
+    const target = stmt.codeGrantee!;
+    const owner = (target.schema ?? this.context.currentSchema ?? this.context.currentUser).toUpperCase();
+    if (!this.catalog.findStoredUnit(owner, target.name, target.kind)) throw this.failure(ORACLE_ERRORS.ORA_04042);
+    return { owner, name: target.name.toUpperCase(), kind: target.kind };
+  }
+
+  private failure(template: string, ...values: string[]): OracleError {
+    const message = oracleError(template, ...values);
+    return new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+  }
+
+  private grantRolesToCode(stmt: GrantStatement): ResultSet {
+    const roles = stmt.privileges.map(p => p.toUpperCase());
+    for (const role of roles) if (!this.catalog.roleExists(role)) throw new OracleError(1919, oracleError(ORACLE_ERRORS.ORA_01919, role).replace(/^ORA-\d+: /, ''));
+    const target = this.codeTarget(stmt);
+    for (const role of roles) {
+      if (!this.catalog.getRoleGrants().some(g => g.grantee === target.owner && g.role === role)) throw this.failure(ORACLE_ERRORS.ORA_01924, role);
+    }
+    for (const role of roles) this.catalog.grantRoleToCode(target.owner, target.name, target.kind, role);
+    return emptyResult('Grant succeeded.');
+  }
+
+  private revokeRolesFromCode(stmt: RevokeStatement): ResultSet {
+    const target = this.codeTarget(stmt);
+    for (const role of stmt.privileges.map(p => p.toUpperCase())) {
+      if (!this.catalog.revokeRoleFromCode(target.owner, target.name, target.kind, role)) throw this.failure(ORACLE_ERRORS.ORA_01924, role);
+    }
+    return emptyResult('Revoke succeeded.');
+  }
+
+  private schemaPrivilegesOf(stmt: GrantStatement | RevokeStatement): string[] {
+    const names = stmt.privileges.map(p => p.toUpperCase());
+    for (const name of names) if (!SCHEMA_PRIVILEGES.has(name)) throw this.failure(ORACLE_ERRORS.ORA_00990);
+    return names;
+  }
+
+  private grantOnSchema(stmt: GrantStatement): ResultSet {
+    const schema = stmt.onSchema!.toUpperCase();
+    if (!this.catalog.userExists(schema)) throw this.failure(ORACLE_ERRORS.ORA_25705, schema);
+    const grantees = this.granteesOf(stmt);
+    this.privileges.assertGranteesExist(grantees);
+    const names = this.schemaPrivilegesOf(stmt);
+    for (const grantee of grantees) for (const name of names) this.catalog.grantSchemaPrivilege(grantee, name, schema, !!stmt.withAdminOption);
+    return emptyResult('Grant succeeded.');
+  }
+
+  private revokeOnSchema(stmt: RevokeStatement): ResultSet {
+    const schema = stmt.onSchema!.toUpperCase();
+    if (!this.catalog.userExists(schema)) throw this.failure(ORACLE_ERRORS.ORA_25705, schema);
+    const grantees = this.granteesOf(stmt);
+    this.privileges.assertGranteesExist(grantees);
+    const names = this.schemaPrivilegesOf(stmt);
+    for (const grantee of grantees) {
+      for (const name of names) {
+        if (!this.catalog.revokeSchemaPrivilege(grantee, name, schema)) throw this.failure(ORACLE_ERRORS.ORA_25709, grantee.toUpperCase());
+      }
+    }
+    return emptyResult('Revoke succeeded.');
+  }
+
   executeGrant(stmt: GrantStatement): ResultSet {
     const catalog = this.catalog;
+    if (stmt.onSchema) return this.grantOnSchema(stmt);
+    if (stmt.codeGrantee) return this.grantRolesToCode(stmt);
     const grantees = this.granteesOf(stmt);
     // Oracle refuses the entire statement with ORA-01917 if any name is wrong.
     this.privileges.assertGranteesExist(grantees);
@@ -123,6 +239,9 @@ export class SecurityDclExecutor {
       );
       this.privileges.requireGrantableObjectPrivileges(schema, objName, stmt.privileges);
       this.assertGrantableObjectExists(schema, objName);
+      if (stmt.withGrantOption && grantees.some(g => catalog.roleExists(g))) {
+        throw new OracleError(1926, oracleError(ORACLE_ERRORS.ORA_01926).replace(/^ORA-\d+: /, ''));
+      }
       // Self-grant (owner grants to themselves) — ORA-01749.
       for (const grantee of grantees) {
         if (grantee.toUpperCase() === schema || grantee.toUpperCase() === user.toUpperCase()) {
@@ -137,19 +256,26 @@ export class SecurityDclExecutor {
             for (const c of cols) {
               const colExists = this.storage.getTableMeta(schema, objName)?.columns.some(co => co.name === c.toUpperCase());
               if (!colExists) throw new OracleError(904, `"${c.toUpperCase()}": invalid identifier`);
-              catalog.grantColumnPrivilege(grantee, priv, schema, objName, c, user, stmt.withGrantOption);
+              catalog.grantColumnPrivilege(grantee, priv, schema, objName, c, this.grantorFor(schema, objName, priv, user), stmt.withGrantOption);
             }
           } else {
-            catalog.grantTablePrivilege(grantee, priv, schema, objName, stmt.withGrantOption, user);
+            catalog.grantTablePrivilege(grantee, priv, schema, objName, stmt.withGrantOption, this.grantorFor(schema, objName, priv, user));
           }
         }
       }
     } else {
       const expanded = this.expandSystemPrivileges(stmt.privileges);
+      this.assertKnownPrivilegeNames(expanded.map(e => e.name));
+      if (stmt.withGrantOption) {
+        throw new OracleError(1939, 'invalid option specified for WITH clause in the GRANT statement');
+      }
       this.privileges.requireGrantableSystemPrivileges(expanded.map(e => e.name));
       for (const grantee of grantees) {
         for (const { name: priv } of expanded) {
           if (catalog.roleExists(priv)) {
+            if (catalog.roleExists(grantee) && catalog.getAllRoles().some(r => r.name === priv.toUpperCase() && r.authenticationType !== 'NONE')) {
+              throw new OracleError(28405, 'cannot grant secure role to a role');
+            }
             this.privileges.assertNoCircularRoleGrant(grantee, priv);
             catalog.grantRole(grantee, priv, stmt.withAdminOption);
           } else {
@@ -162,7 +288,7 @@ export class SecurityDclExecutor {
               // (V$PWFILE_USERS), not DBA_SYS_PRIVS.
               catalog.grantAdminPrivilege(grantee, priv);
             } else {
-              catalog.grantSystemPrivilege(grantee, priv, stmt.withAdminOption || stmt.withGrantOption);
+              catalog.grantSystemPrivilege(grantee, priv, stmt.withAdminOption);
             }
           }
         }
@@ -171,8 +297,50 @@ export class SecurityDclExecutor {
     return emptyResult('Grant succeeded.');
   }
 
+  private assertKnownPrivilegeNames(names: string[]): void {
+    for (const name of names) {
+      const upper = name.toUpperCase();
+      if (!this.catalog.roleExists(upper) && !ORACLE_SYSTEM_PRIVILEGES.has(upper) && !isAdministrativePrivilege(upper)) {
+        if (/\s/.test(upper)) throw new OracleError(990, 'missing or invalid privilege');
+        throw new OracleError(1919, `role '${upper}' does not exist`);
+      }
+    }
+  }
+
+  private grantorFor(schema: string, objectName: string, privilege: string, user: string): string {
+    const who = user.toUpperCase();
+    if (who === schema.toUpperCase()) return who;
+    const holdsWithGrantOption = this.catalog.getTablePrivilegeGrants().some(r => r.grantee === who
+      && r.privilege === privilege.toUpperCase() && r.objectSchema === schema.toUpperCase() && r.objectName === objectName.toUpperCase() && r.grantable);
+    return holdsWithGrantOption ? who : schema.toUpperCase();
+  }
+
+  private assertObjectPrivilegesGranted(
+    schema: string, objectName: string, privileges: string[],
+    privilegeColumns: Record<string, string[]> | undefined, grantees: string[],
+  ): void {
+    const sch = schema.toUpperCase();
+    const obj = objectName.toUpperCase();
+    const tableGrants = this.catalog.getTablePrivilegeGrants();
+    const columnGrants = this.catalog.getColumnPrivileges();
+    for (const grantee of grantees) {
+      const g = grantee.toUpperCase();
+      for (const priv of privileges) {
+        const p = priv.toUpperCase();
+        const columns = privilegeColumns?.[p];
+        const held = columns && columns.length > 0
+          ? columns.every(c => columnGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj && r.columnName.toUpperCase() === c.toUpperCase()))
+          : tableGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj)
+            || columnGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj);
+        if (!held) throw new OracleError(1927, 'cannot REVOKE privileges you did not grant');
+      }
+    }
+  }
+
   executeRevoke(stmt: RevokeStatement): ResultSet {
     const catalog = this.catalog;
+    if (stmt.codeGrantee) return this.revokeRolesFromCode(stmt);
+    if (stmt.onSchema) return this.revokeOnSchema(stmt);
     const grantees = this.granteesOf(stmt);
     // ORA-01917 stops the whole statement before any mutation, matching Oracle.
     this.privileges.assertGranteesExist(grantees);
@@ -206,6 +374,14 @@ export class SecurityDclExecutor {
       const schema = stmt.objectSchema || this.context.currentSchema;
       this.privileges.requireRevokableObjectPrivileges(
         schema, stmt.objectName, stmt.privileges, grantees);
+      for (const priv of stmt.privileges) {
+        const named = stmt.privilegeColumns?.[priv.toUpperCase()];
+        if (named && named.length > 0 && ['UPDATE', 'REFERENCES'].includes(priv.toUpperCase())) {
+          const message = oracleError(ORACLE_ERRORS.ORA_01750);
+          throw new OracleError(oracleErrorCode(message), message);
+        }
+      }
+      this.assertObjectPrivilegesGranted(schema, stmt.objectName, stmt.privileges, stmt.privilegeColumns, grantees);
       for (const grantee of grantees) {
         for (const priv of stmt.privileges) {
           const cols = stmt.privilegeColumns?.[priv.toUpperCase()];
@@ -213,11 +389,15 @@ export class SecurityDclExecutor {
             for (const c of cols) catalog.revokeColumnPrivilege(grantee, priv, schema, stmt.objectName, c);
           } else {
             catalog.revokeTablePrivilege(grantee, priv, schema, stmt.objectName);
+            for (const held of catalog.getColumnPrivileges().filter(r => r.grantee === grantee.toUpperCase() && r.privilege === priv.toUpperCase() && r.objectSchema === schema.toUpperCase() && r.objectName === stmt.objectName!.toUpperCase())) {
+              catalog.revokeColumnPrivilege(grantee, priv, schema, stmt.objectName, held.columnName);
+            }
           }
         }
       }
     } else {
       const expanded = this.expandSystemPrivileges(stmt.privileges);
+      this.assertKnownPrivilegeNames(expanded.map(e => e.name));
       this.privileges.requireGrantableSystemPrivileges(expanded.map(e => e.name));
       for (const grantee of grantees) {
         for (const entry of expanded) {
@@ -226,7 +406,7 @@ export class SecurityDclExecutor {
           if (catalog.roleExists(entry.name)) {
             const hadRole = catalog.getRoleGrants().some(r => r.grantee === granteeU && r.role === privU);
             if (!hadRole && !entry.fromAll) {
-              throw new OracleError(1924, `role '${privU}' not granted or does not exist`);
+              throw new OracleError(1951, `ROLE '${privU}' not granted to '${granteeU}'`);
             }
             catalog.revokeRole(grantee, entry.name);
           } else if (isAdministrativePrivilege(entry.name)) {
@@ -251,100 +431,194 @@ export class SecurityDclExecutor {
 
   // ── AUDIT / NOAUDIT (traditional auditing) ────────────────────────
 
-  executeAudit(stmt: AuditStatement): ResultSet {
-    // AUDIT requires AUDIT SYSTEM (for statement / privilege audit) or
-    // AUDIT ANY (for object audit). Real Oracle refuses anything else
-    // with ORA-01031.
-    if (stmt.onObject) {
-      this.privileges.requireSystemPrivilege('AUDIT ANY');
-    } else {
-      this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    }
-    const catalog = this.catalog;
-    const options = stmt.auditOptions ?? [stmt.auditOption];
-    const byCode = stmt.byMode === 'SESSION' ? 'S' : 'A';
-    // WHENEVER [NOT] SUCCESSFUL scopes which half is audited.
-    const objSuccess = stmt.whenever === 'NOT SUCCESSFUL' ? '-' : byCode;
-    const objFailure = stmt.whenever === 'SUCCESSFUL' ? '-' : byCode;
+  private sessionAuditOptions: StatementAuditOption[] = [];
 
-    if (stmt.onObject) {
-      const schema = (stmt.onObject.schema ?? this.context.currentUser).toUpperCase();
-      const object = stmt.onObject.name.toUpperCase();
-      for (const action of options) {
-        catalog.setObjectAuditOption(schema, object, action, {
-          success: objSuccess as 'A' | 'S' | '-',
-          failure: objFailure as 'A' | 'S' | '-',
-        });
+  sessionScopedAuditOptions(): readonly StatementAuditOption[] { return this.sessionAuditOptions; }
+
+  private auditFailure(template: string, ...values: readonly (string | number)[]): OracleError {
+    const message = oracleError(template, ...values);
+    return new OracleError(oracleErrorCode(message), message);
+  }
+
+  private auditUsers(stmt: AuditStatement | NoauditStatement): (string | null)[] {
+    const users = stmt.byUsers ?? (stmt.byUser ? [stmt.byUser] : []);
+    for (const user of users) {
+      if (!this.catalog.userExists(user.toUpperCase())) throw this.auditFailure(ORACLE_ERRORS.ORA_01918, user.toUpperCase());
+    }
+    return users.length > 0 ? users.map(u => u.toUpperCase()) : [null];
+  }
+
+  private validateStatementAuditOptions(options: readonly string[]): void {
+    for (const option of options) {
+      if (ALL_AUDIT_OPTIONS.has(option)) continue;
+      if (classifyAuditOption(option) === null) throw this.auditFailure(ORACLE_ERRORS.ORA_00956);
+    }
+  }
+
+  private resolveAuditedObject(stmt: AuditStatement | NoauditStatement): { schema: string; name: string; type: string } | null {
+    if (stmt.onSpecial?.kind === 'DIRECTORY') {
+      const name = (stmt.onSpecial.name ?? '').toUpperCase();
+      if (!this.catalog.getDirectory(name)) throw this.auditFailure(ORACLE_ERRORS.ORA_04043, name);
+      return { schema: 'SYS', name, type: 'DIRECTORY' };
+    }
+    if (!stmt.onObject) return null;
+    const schema = (stmt.onObject.schema ?? this.context.currentUser).toUpperCase();
+    const name = stmt.onObject.name.toUpperCase();
+    const found = this.catalog.enumerateObjects().find(o => o.owner.toUpperCase() === schema && o.name.toUpperCase() === name);
+    if (!found) throw this.auditFailure(ORACLE_ERRORS.ORA_00942);
+    return { schema, name, type: found.type };
+  }
+
+  private requireAuditAuthority(stmt: AuditStatement | NoauditStatement, target: { schema: string; type: string } | null): void {
+    if (stmt.onSpecial?.kind === 'DEFAULT') {
+      this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+      return;
+    }
+    if (target === null) {
+      if (!(stmt as AuditStatement).inSessionCurrent) this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+      return;
+    }
+    const owns = target.type !== 'DIRECTORY' && target.schema === this.context.currentUser.toUpperCase();
+    if (!owns) this.privileges.requireSystemPrivilege('AUDIT ANY');
+  }
+
+  private expandObjectActions(options: readonly string[], type: string): string[] {
+    const allowed = objectActionsFor(type) ?? [];
+    const out: string[] = [];
+    for (const option of options) {
+      if (option === 'ALL') { out.push(...allowed); continue; }
+      if (!allowed.includes(option)) throw this.auditFailure(ORACLE_ERRORS.ORA_00956);
+      out.push(option);
+    }
+    return out;
+  }
+
+  private objectModes(stmt: AuditStatement): ObjectAuditMode {
+    const code = stmt.byMode === 'SESSION' ? 'S' : 'A';
+    return {
+      success: stmt.whenever === 'NOT SUCCESSFUL' ? '-' : code,
+      failure: stmt.whenever === 'SUCCESSFUL' ? '-' : code,
+    };
+  }
+
+  executeAudit(stmt: AuditStatement): ResultSet {
+    const options = (stmt.auditOptions ?? [stmt.auditOption]).map(o => o.toUpperCase());
+    const target = this.resolveAuditedObject(stmt);
+    this.requireAuditAuthority(stmt, target);
+    const catalog = this.catalog;
+
+    if (stmt.onSpecial?.kind === 'DEFAULT') {
+      const actions = this.expandObjectActions(options, 'TABLE');
+      const mode = this.objectModes(stmt);
+      for (const action of actions) catalog.setDefaultObjectAuditOption(action, mode);
+      return emptyResult('Audit succeeded.');
+    }
+
+    if (target !== null) {
+      for (const action of this.expandObjectActions(options, target.type)) {
+        catalog.setObjectAuditOption(target.schema, target.name, action, this.objectModes(stmt));
       }
       return emptyResult('Audit succeeded.');
     }
 
+    this.validateStatementAuditOptions(options);
     const mode = stmt.byMode === 'SESSION' ? 'BY SESSION' : 'BY ACCESS';
     const success = stmt.whenever === 'NOT SUCCESSFUL' ? 'NOT SET' : mode;
     const failure = stmt.whenever === 'SUCCESSFUL' ? 'NOT SET' : mode;
-    for (const auditOption of options) {
-      catalog.addStmtAuditOption({
-        auditOption,
-        userName: stmt.byUser ?? null,
-        success,
-        failure,
-      });
+    for (const userName of this.auditUsers(stmt)) {
+      for (const auditOption of options) {
+        const option = { auditOption, userName, success, failure };
+        if (stmt.inSessionCurrent) this.sessionAuditOptions.push(option);
+        else catalog.addStmtAuditOption(option);
+      }
     }
     return emptyResult('Audit succeeded.');
   }
 
   executeNoaudit(stmt: NoauditStatement): ResultSet {
-    if (stmt.onObject) {
-      this.privileges.requireSystemPrivilege('AUDIT ANY');
-    } else {
-      this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    }
+    const options = (stmt.auditOptions ?? [stmt.auditOption]).map(o => o.toUpperCase());
+    const target = this.resolveAuditedObject(stmt);
+    this.requireAuditAuthority(stmt, target);
     const catalog = this.catalog;
-    const options = stmt.auditOptions ?? [stmt.auditOption];
-    if (stmt.onObject) {
-      const schema = (stmt.onObject.schema ?? this.context.currentUser).toUpperCase();
-      const object = stmt.onObject.name.toUpperCase();
-      for (const action of options) {
-        catalog.clearObjectAuditOption(schema, object, action);
+
+    if (stmt.onSpecial?.kind === 'DEFAULT') {
+      for (const action of this.expandObjectActions(options, 'TABLE')) catalog.clearDefaultObjectAuditOption(action);
+      return emptyResult('Noaudit succeeded.');
+    }
+    if (target !== null) {
+      for (const action of this.expandObjectActions(options, target.type)) {
+        catalog.clearObjectAuditOption(target.schema, target.name, action);
       }
       return emptyResult('Noaudit succeeded.');
     }
-    for (const auditOption of options) {
-      catalog.removeStmtAuditOption(auditOption, stmt.byUser ?? null);
+
+    this.validateStatementAuditOptions(options);
+    for (const userName of this.auditUsers(stmt)) {
+      for (const auditOption of options) catalog.removeStmtAuditOption(auditOption, userName);
     }
     return emptyResult('Noaudit succeeded.');
   }
 
   // ── Unified audit policies ───────────────────────────────────────
 
+  private get unifiedPolicies(): UnifiedPolicyStore { return this.catalog.unifiedPolicies; }
+
+  private policyClauses(clauses: AuditPolicyClauses | undefined): PolicyAlteration['add'] {
+    return clauses ? { ...clauses } : undefined;
+  }
+
   executeCreateAuditPolicy(stmt: CreateAuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    this.catalog.createUnifiedAuditPolicy({
-      name: stmt.name,
-      actions: stmt.actions,
-      objectSchema: stmt.onObject?.schema,
-      objectName: stmt.onObject?.name,
-      roles: stmt.roles,
+    const hasOption = stmt.privileges.length + stmt.standardActions.length + stmt.objectActions.length
+      + stmt.componentActions.length + stmt.roles.length > 0;
+    if (!hasOption) throw this.auditFailure(ORACLE_ERRORS.ORA_46356);
+    this.unifiedPolicies.create({
+      name: stmt.name, privileges: stmt.privileges, standardActions: stmt.standardActions,
+      objectActions: stmt.objectActions, componentActions: stmt.componentActions, roles: stmt.roles,
+      condition: stmt.condition, evaluation: stmt.evaluation ?? null, onlyToplevel: stmt.onlyToplevel, container: stmt.container,
     });
     return emptyResult('Audit policy created.');
   }
 
+  executeAlterAuditPolicy(stmt: AlterAuditPolicyStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+    this.unifiedPolicies.alter(stmt.name, {
+      add: this.policyClauses(stmt.add), drop: this.policyClauses(stmt.drop),
+      condition: stmt.condition, onlyToplevel: stmt.onlyToplevel,
+    });
+    return emptyResult('Audit policy altered.');
+  }
+
   executeDropAuditPolicy(stmt: DropAuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    if (!this.catalog.dropUnifiedAuditPolicy(stmt.name)) {
-      throw new OracleError(46365, `audit policy ${stmt.name} does not exist`);
-    }
+    this.unifiedPolicies.drop(stmt.name);
     return emptyResult('Audit policy dropped.');
   }
 
   executeAuditPolicy(stmt: AuditPolicyStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+    const outcome = {
+      success: stmt.whenever !== 'NOT SUCCESSFUL',
+      failure: stmt.whenever !== 'SUCCESSFUL',
+    };
+    const roles = stmt.byGrantedRoles;
+    const kind: EnablementKind = stmt.exceptUsers ? 'EXCEPT USER' : roles ? 'BY GRANTED ROLE' : stmt.byUsers ? 'BY USER' : 'ALL USERS';
+    const entities = stmt.exceptUsers ?? roles ?? stmt.byUsers ?? [];
     if (stmt.disable) {
-      this.catalog.disableUnifiedAuditPolicy(stmt.policyName, stmt.byUsers);
+      if (stmt.exceptUsers) this.unifiedPolicies.disableExcept(stmt.policyName);
+      this.unifiedPolicies.disable(stmt.policyName, stmt.byUsers || roles ? kind : null, entities);
       return emptyResult('Noaudit succeeded.');
     }
-    this.catalog.enableUnifiedAuditPolicy(stmt.policyName, stmt.byUsers, stmt.exceptUsers);
+    this.unifiedPolicies.enable(stmt.policyName, kind, entities, outcome);
     return emptyResult('Audit succeeded.');
+  }
+
+  executeAuditContext(stmt: AuditContextStatement): ResultSet {
+    this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
+    if (stmt.byUser && !this.catalog.userExists(stmt.byUser)) throw this.auditFailure(ORACLE_ERRORS.ORA_01918, stmt.byUser);
+    if (stmt.disable) this.unifiedPolicies.noaudit(stmt.namespace, stmt.attributes, stmt.byUser ?? null);
+    else this.unifiedPolicies.audit(stmt.namespace, stmt.attributes, stmt.byUser ?? null);
+    return emptyResult(stmt.disable ? 'Noaudit succeeded.' : 'Audit succeeded.');
   }
 
   // ── ADMINISTER KEY MANAGEMENT (TDE) ──────────────────────────────
@@ -397,9 +671,7 @@ export class SecurityDclExecutor {
   executeComment(stmt: CommentStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
-    if (schema !== this.context.currentUser && this.context.currentUser !== 'SYS') {
-      this.privileges.requireSystemPrivilege('COMMENT ANY TABLE');
-    }
+    this.privileges.requireTableOperation(schema, stmt.tableName, 'COMMENT ANY TABLE', []);
     if (stmt.target === 'COLUMN' && stmt.columnName) {
       this.catalog.setColumnComment(schema, stmt.tableName, stmt.columnName, stmt.text);
     } else {

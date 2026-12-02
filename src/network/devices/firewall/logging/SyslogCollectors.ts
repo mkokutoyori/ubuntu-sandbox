@@ -1,4 +1,5 @@
 import type { SyslogAgent } from '../../../syslog/SyslogAgent';
+import { isValidIPv4 } from '../../../core/ip';
 import {
   SYSLOG_FACILITY, SYSLOG_SEVERITY,
   type SyslogFacilityName, type SyslogSeverityName,
@@ -56,7 +57,23 @@ export class SyslogCollectorTable {
   constructor(
     private readonly agent: () => SyslogAgent,
     private readonly now: () => number = () => 0,
+    private readonly resolve: (name: string) => string | null = () => null,
   ) {}
+
+  private projected = '';
+
+  private addressOf(server: string): string | null {
+    return isValidIPv4(server) ? server : this.resolve(server);
+  }
+
+  private reachable(): Array<{ entry: SyslogCollectorSettings; address: string }> {
+    const found: Array<{ entry: SyslogCollectorSettings; address: string }> = [];
+    for (const entry of this.active()) {
+      const address = this.addressOf(entry.server);
+      if (address !== null) found.push({ entry, address });
+    }
+    return found;
+  }
 
   applySettings(patch: SyslogCollectorSettings): void {
     this.settings.set(patch.collector, patch);
@@ -74,7 +91,9 @@ export class SyslogCollectorTable {
 
   forwardRecord(record: FirewallLogRecord, render: RecordRenderer): void {
     const severity = RECORD_SEVERITY[record.level];
-    for (const entry of this.active()) {
+    const reachable = this.reachable();
+    if (reachable.map(({ address }) => address).join(',') !== this.projected) this.project();
+    for (const { entry, address } of reachable) {
       if (!this.accepts(entry.collector, record)) continue;
 
       const facility = FORTIOS_FACILITY[entry.facility] ?? FORTIOS_FACILITY.local7;
@@ -82,7 +101,7 @@ export class SyslogCollectorTable {
       const line = text.startsWith('<') ? text
         : `<${facility * 8 + SYSLOG_SEVERITY[severity]}>${text}`;
       if (!this.withinRate(entry, line.length)) continue;
-      this.agent().sendVerbatim(entry.server, severity, line);
+      this.agent().sendVerbatim(address, severity, line);
     }
   }
 
@@ -121,17 +140,18 @@ export class SyslogCollectorTable {
 
   private project(): void {
     const agent = this.agent();
-    const wanted = this.active();
+    const wanted = this.reachable();
+    this.projected = wanted.map(({ address }) => address).join(',');
 
-    const keep = new Set(wanted.map(entry => entry.server));
+    const keep = new Set(wanted.map(({ address }) => address));
     for (const server of agent.listServers()) {
       if (!keep.has(server.ip)) agent.removeServer(server.ip);
     }
 
     if (wanted.length === 0) { agent.setEnabled(false); return; }
 
-    for (const entry of wanted) {
-      agent.addServer(entry.server, {
+    for (const { entry, address } of wanted) {
+      agent.addServer(address, {
         facility: facilityOf(entry.facility),
         severityThreshold: severityOf(this.filters.get(entry.collector)?.severity),
         port: entry.port,
@@ -140,10 +160,13 @@ export class SyslogCollectorTable {
       });
     }
 
-    const source = wanted.find(entry => entry.sourceInterface.length > 0);
-    agent.setSourceInterface(source?.sourceInterface ?? null);
+    const source = wanted.find(({ entry }) => entry.sourceInterface.length > 0);
+    agent.setSourceInterface(source?.entry.sourceInterface ?? null);
     agent.setEnabled(true);
     agent.start();
+    for (const { entry, address } of wanted) {
+      if (entry.transport === 'tcp') agent.openConnection(address);
+    }
   }
 }
 

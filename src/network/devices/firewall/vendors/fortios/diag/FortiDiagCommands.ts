@@ -1,6 +1,6 @@
 import { renderNetlinkInterfaceList } from './kernelViews';
 import { conserveModeLines, procMeminfoLines } from './systemLoad';
-import { renderArpKernelList } from './getViews';
+import { renderArpKernelList, renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf } from './getViews';
 import {
   IPv6Address, type IPAddress, type IPv4Packet, type SubnetMask,
 } from '../../../../../core/types';
@@ -256,6 +256,13 @@ function bridgePortNumber(deps: FortiDiagDeps, port: string): number {
   return index < 0 ? 0 : index + 1;
 }
 
+function diagnoseIps(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'anomaly' && rest[1] === 'list') {
+    return ['list nids meter:', `total # of nids meters: ${deps.fw.dosMeterCount()}.`].join('\n');
+  }
+  return FortiMessages.unknownPath(`ips ${rest.join(' ')}`);
+}
+
 export function runDiagnose(rest: readonly string[], deps: FortiDiagDeps): string {
   const [family, ...tail] = rest;
   if (family === 'sys') return diagnoseSession(tail, deps);
@@ -268,8 +275,10 @@ export function runDiagnose(rest: readonly string[], deps: FortiDiagDeps): strin
   if (family === 'test') return diagnoseTest(tail, deps);
   if (family === 'netlink') return diagnoseNetlink(tail, deps);
   if (family === 'lldprx') return diagnoseLldpRx(tail, deps);
+  if (family === 'log') return diagnoseLog(tail, deps);
   if (family === 'snmp') return diagnoseSnmp(tail, deps);
   if (family === 'user') return diagnoseUser(tail, deps);
+  if (family === 'ips') return diagnoseIps(tail, deps);
   if (family === 'hardware') {
     if (tail[0] === 'sysinfo' && tail[1] === 'conserve') {
       return conserveModeLines(deps.fw.getSystemLoad()).join('\n');
@@ -555,7 +564,42 @@ export function deniedLog(
   });
 }
 
+function diagnoseVxlan(rest: readonly string[], deps: FortiDiagDeps): string {
+  const fw = deps.fw;
+  const select = (name: string | undefined): readonly string[] | string => {
+    if (name === undefined) return fw.vxlanDeviceNames();
+    return fw.vxlanDeviceView(name) === undefined ? FortiMessages.unknownKey(name) : [name];
+  };
+  if (rest[0] === 'device' && rest[1] === 'list') {
+    return fw.vxlanDeviceNames().map((name) => {
+      const device = fw.vxlanDeviceView(name)!;
+      return `${name}: vni=${device.vni} dstport=${device.port} local=${device.localIp || '0.0.0.0'} underlay=${device.underlay}`;
+    }).join('\n');
+  }
+  if (rest[0] === 'fdb' && (rest[1] === 'list' || rest[1] === 'stat')) {
+    const names = select(rest[2]);
+    if (typeof names === 'string') return names;
+    const agent = fw.getVxlanAgent();
+    const lines: string[] = [];
+    let learned = 0;
+    for (const name of names) {
+      const device = fw.vxlanDeviceView(name)!;
+      for (const ip of agent.listRemoteVteps(device.vni).map((vtep) => vtep.remoteVtepIp)) {
+        lines.push(`mac=00:00:00:00:00:00 state=0x00 flags=0x00 remote_ip=${ip} port=${device.port} vni=${device.vni} ifindex=0`);
+      }
+      for (const entry of agent.listMacTable().filter((row) => row.vni === device.vni)) {
+        learned++;
+        lines.push(`mac=${entry.mac} state=0x02 flags=0x00 remote_ip=${entry.remoteVtepIp} port=${device.port} vni=${device.vni} ifindex=0`);
+      }
+    }
+    if (rest[1] === 'list') return lines.join('\n');
+    return [`total=${lines.length}`, `learned=${learned}`, `static=${lines.length - learned}`].join('\n');
+  }
+  return FortiMessages.unknownPath(`sys vxlan ${rest.join(' ')}`);
+}
+
 function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'vxlan') return diagnoseVxlan(rest.slice(1), deps);
   if (rest[0] === 'sdwan') return diagnoseSdwan(rest.slice(1), deps);
   if (rest[0] === 'link-monitor') return diagnoseLinkMonitor(rest.slice(1), deps);
   if (rest[0] === 'ha') return diagnoseHa(rest.slice(1), deps);
@@ -596,7 +640,9 @@ function diagnoseSession(rest: readonly string[], deps: FortiDiagDeps): string {
       : `${cleared} sessions cleared`;
   }
 
-  return renderSessionList(deps.fw.getSessionTable().view().find(inFamily), {
+  const forwarded = deps.fw.getSessionTable().view().find(inFamily);
+  const local = family === 'ipv4' ? deps.fw.localOriginatedSessions().filter(inFamily) : [];
+  return renderSessionList([...forwarded, ...local], {
     now: () => deps.fw.now(),
     interfaces: deps.fw.getInterfaceTable(),
     routes: deps.fw.getRouteTable(),
@@ -880,8 +926,22 @@ function tunnelNameOf(rest: readonly string[]): string | undefined {
   return rest.length >= 5 ? rest[3] : rest[2];
 }
 
+function diagnoseSsl(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'list') {
+    return [renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw, 'web')), '', renderSslVpnSessions(sslVpnRowsOf(deps.fw, 'tunnel'))].join('\n');
+  }
+  if (rest[0] === 'user-session') return renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw));
+  if (rest[0] === 'statistics') {
+    const web = sslVpnRowsOf(deps.fw, 'web').length;
+    const tunnel = sslVpnRowsOf(deps.fw, 'tunnel').length;
+    return [`SSL VPN statistics:`, `web sessions: ${web}`, `tunnel sessions: ${tunnel}`, `total sessions: ${web + tunnel}`].join('\n');
+  }
+  return FortiMessages.unknownPath(`vpn ssl ${rest.join(' ')}`);
+}
+
 function diagnoseVpn(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'ike') return diagnoseIke(rest.slice(1), deps);
+  if (rest[0] === 'ssl') return diagnoseSsl(rest.slice(1), deps);
   if (rest[0] !== 'tunnel') return FortiMessages.unknownPath(`vpn ${rest.join(' ')}`);
 
   const tunnels = deps.fw.getTunnelTable();
@@ -1052,4 +1112,17 @@ function countTraces(rendered: string): number {
   const seen = new Set<string>();
   for (const match of rendered.matchAll(/trace_id=(\d+)/g)) seen.add(match[1]);
   return seen.size;
+}
+
+const TEST_LOG_LEVELS = ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'information', 'debug'] as const;
+
+function diagnoseLog(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] !== 'test') return FortiMessages.unknownPath(`log ${rest.join(' ')}`);
+  for (const level of TEST_LOG_LEVELS) {
+    deps.fw.getLogStore().append({
+      at: deps.fw.now(), type: 'event', subtype: 'system', level, id: '0100032001',
+      fields: { logdesc: 'Log test message', msg: `Test log message with level ${level}` },
+    });
+  }
+  return '';
 }

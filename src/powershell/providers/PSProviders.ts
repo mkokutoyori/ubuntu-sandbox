@@ -218,11 +218,16 @@ export interface ISmbProvider {
   newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[] }):
     { ok: boolean; message: string };
   removeShare(name: string): { ok: boolean; message: string };
+  listShareAccess?(name: string): Array<{ account: string; access: 'Full' | 'Change' | 'Read' }> | null;
+  grantShareAccess?(name: string, account: string, access: 'Full' | 'Change' | 'Read'): { ok: boolean; message: string };
+  revokeShareAccess?(name: string, account: string): { ok: boolean; message: string };
   listSessions(): SmbSessionInfo[];
   /** Mapped network drives — the very table `net use` shows, per `New-PSDrive -Persist`. */
   listMappings?(): Array<{ local: string; remote: string; status: string; user: string }>;
   mapDrive?(local: string, remote: string, credential?: { username: string; password: string }): { ok: boolean; error?: string };
   unmapDrive?(target: string): boolean;
+  serverConfiguration?(): Array<[string, boolean | number | string]>;
+  setServerConfiguration?(name: string, value: boolean | number | string): { ok: boolean; message: string };
 }
 
 // ── AD DS (Active Directory Domain Services) ────────────────────────────────
@@ -265,7 +270,7 @@ export interface AdAccessRuleInfo {
   inheritedObjectType: string;
 }
 export interface AdGroupInfo {
-  sam: string; dn: string; name: string;
+  sam: string; dn: string; name: string; sid: string;
   scope: 'DomainLocal' | 'Global' | 'Universal'; category: 'Security' | 'Distribution';
   properties: Record<string, string>; members: string[];
 }
@@ -320,6 +325,7 @@ export interface IAdProvider {
   listObjectsWithSpns(): Array<{ name: string; servicePrincipalNames: string[] }>;
   /** `Search-ADAccount -LockedOut`. */
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }>;
+  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null };
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
   setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;
@@ -652,6 +658,8 @@ export interface IIisProvider {
   listAppPools(): AppPoolInfo[];
   /** `Get-WebGlobalModule` — the static module registry already relevant to this role's own pipeline. */
   listGlobalModules(): WebModuleInfo[];
+  setAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic', enabled: boolean): IisOpResult;
+  getAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic'): boolean | null;
 }
 
 // ── Exchange Server (docs/PRD-Exchange.md §2.1 P1) ──────────────────────────
@@ -713,6 +721,10 @@ export interface IExchangeProvider {
   newTransportRule(rule: TransportRuleInfo): ExchangeOpResult;
   getTransportRule(name: string): TransportRuleInfo | null;
   listTransportRules(): TransportRuleInfo[];
+
+  getTransportService(): TransportServiceInfo;
+  setTransportService(change: TransportServiceChange): ExchangeOpResult;
+  getMessageTrackingLog(filter: MessageTrackingFilterInfo): MessageTrackingEntryInfo[];
 
   listQueues(): QueueInfo[];
   retryQueue(identity: string): ExchangeOpResult;
@@ -783,6 +795,66 @@ export interface TransportRuleInfo {
   readonly enabled: boolean;
 }
 
+export interface TransportServiceInfo {
+  readonly name: string;
+  readonly messageTrackingLogEnabled: boolean;
+  readonly messageTrackingLogPath: string | null;
+  readonly messageTrackingLogMaxFileSizeBytes: number;
+  readonly messageTrackingLogMaxDirectorySizeBytes: number;
+  readonly messageTrackingLogMaxAgeMs: number;
+  readonly messageTrackingLogSubjectLoggingEnabled: boolean;
+}
+export interface TransportServiceChange {
+  messageTrackingLogEnabled?: boolean;
+  messageTrackingLogPath?: string | null;
+  messageTrackingLogMaxFileSizeBytes?: number;
+  messageTrackingLogMaxDirectorySizeBytes?: number;
+  messageTrackingLogMaxAgeMs?: number;
+  messageTrackingLogSubjectLoggingEnabled?: boolean;
+}
+export interface MessageTrackingFilterInfo {
+  readonly start?: number;
+  readonly end?: number;
+  readonly eventId?: string;
+  readonly internalMessageId?: string;
+  readonly messageId?: string;
+  readonly messageSubject?: string;
+  readonly recipients?: readonly string[];
+  readonly reference?: string;
+  readonly sender?: string;
+  readonly networkMessageId?: string;
+  readonly source?: string;
+  readonly transportTrafficType?: string;
+}
+export interface MessageTrackingEntryInfo {
+  readonly timestamp: number;
+  readonly clientIp: string;
+  readonly clientHostname: string;
+  readonly serverIp: string;
+  readonly serverHostname: string;
+  readonly sourceContext: string;
+  readonly connectorId: string;
+  readonly source: string;
+  readonly eventId: string;
+  readonly internalMessageId: string;
+  readonly messageId: string;
+  readonly networkMessageId: string;
+  readonly recipients: readonly string[];
+  readonly recipientStatus: readonly string[];
+  readonly totalBytes: number;
+  readonly relatedRecipientAddress: string;
+  readonly reference: string;
+  readonly messageSubject: string;
+  readonly sender: string;
+  readonly returnPath: string;
+  readonly messageInfo: string;
+  readonly directionality: string;
+  readonly originalClientIp: string;
+  readonly originalServerIp: string;
+  readonly customData: string;
+  readonly transportTrafficType: string;
+}
+
 export interface ReceiveConnectorInfo {
   readonly name: string;
   readonly bindings: readonly string[];
@@ -836,7 +908,7 @@ export interface IAdcsProvider {
 
 export interface IPkiProvider {
   /** `New-SelfSignedCertificate -DnsName <name>` — a locally-trusted, self-signed leaf cert good for `serverAuth`, stored in this device's personal store. */
-  newSelfSignedCertificate(dnsName: string): IssuedCertInfo & { thumbprint: string };
+  newSelfSignedCertificate(dnsName: string, extKeyUsage?: readonly string[]): IssuedCertInfo & { thumbprint: string };
   /** `Get-ChildItem Cert:\LocalMachine\My` — every certificate this device holds a private key for. */
   listCertificates(): (IssuedCertInfo & { thumbprint: string })[];
   /** `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` — adds a trusted root authority from certificate text; null when the text holds no certificate. */
@@ -1269,7 +1341,7 @@ export interface IRemotingProvider {
    */
   resolveComputer(name: string, credential?: { username: string; password: string }): IRemoteComputer | null;
   /** Reachability and a listening WinRM service only — Test-WSMan's anonymous Identify, no authentication. */
-  identifyComputer(name: string): IRemoteComputer | null;
+  identifyComputer(name: string, useSsl?: boolean): IRemoteComputer | null;
   /** Run a PowerShell line on another computer over a real WinRM session (implicit Kerberos identity unless a credential is given) and return its raw text output. */
   runCommand(computerName: string, line: string, credential?: { username: string; password: string }): { ok: boolean; output?: string; error?: string };
   /** Ask another computer to refresh its Group Policy over a real WinRM session (implicit Kerberos identity). */
@@ -1600,7 +1672,7 @@ export interface INetworkProvider {
    * HTTP request over `TcpStack` — reaches the IIS role (or any other
    * real HTTP-hosting device) on the simulated network, not a stub.
    */
-  invokeWebRequest?(url: string): { ok: boolean; error?: string; statusCode?: number; statusDescription?: string; content?: string; headers?: Record<string, string> };
+  invokeWebRequest?(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions): import('@/network/devices/windows/webRequest').WebRequestResult;
   /**
    * `Send-MailMessage`: a real outbound SMTP client transaction (DNS
    * resolution + `TcpStack` + `SmtpClientSession`, same engine as
@@ -1633,6 +1705,8 @@ export interface INetworkProvider {
   updateFirewallRule(name: string, patch: Partial<NetFirewallRuleEntry>): void;
   removeFirewallRule(name: string): void;
   /** Adapter enable/disable/rename */
+  getAdapterRss?(portName: string): import('@/network/devices/windows/netAdapterRss').NetAdapterRssSettings;
+  setAdapterRss?(portName: string, patch: import('@/network/devices/windows/netAdapterRss').NetAdapterRssPatch): void;
   setAdapterStatus(name: string, status: 'Up' | 'Down'): void;
   renameAdapter(name: string, newName: string): void;
   /** Network profiles */

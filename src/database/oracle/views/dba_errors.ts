@@ -51,6 +51,7 @@ registerView({
   name: 'USER_ERRORS',
   comment: 'Current errors on stored objects in user account',
   query(ctx) {
-    return errorRows(ctx, ctx.currentUser.toUpperCase());
+    const all = errorRows(ctx, ctx.currentUser.toUpperCase());
+    return queryResult(all.columns.slice(1), all.rows.map(r => r.slice(1)));
   },
 });

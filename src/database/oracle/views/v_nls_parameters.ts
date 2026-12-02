@@ -9,7 +9,7 @@ import { registerView } from './registry';
 registerView({
   name: 'V$NLS_PARAMETERS',
   comment: 'NLS parameters',
-  query() {
+  query({ sessionNlsDateFormat }) {
     return queryResult(
       [
         { name: 'PARAMETER', dataType: oracleVarchar2(64) },
@@ -23,7 +23,7 @@ registerView({
         ['NLS_NUMERIC_CHARACTERS', '.,'],
         ['NLS_CHARACTERSET', 'AL32UTF8'],
         ['NLS_CALENDAR', 'GREGORIAN'],
-        ['NLS_DATE_FORMAT', 'DD-MON-RR'],
+        ['NLS_DATE_FORMAT', sessionNlsDateFormat ?? 'DD-MON-RR'],
         ['NLS_DATE_LANGUAGE', 'AMERICAN'],
         ['NLS_SORT', 'BINARY'],
         ['NLS_COMP', 'BINARY'],

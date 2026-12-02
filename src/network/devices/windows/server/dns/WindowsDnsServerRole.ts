@@ -1045,10 +1045,13 @@ export class WindowsDnsServerRole {
     if (stamped === undefined || this.now() >= stamped + noRefreshMs) this.stamp(zone, rr);
   }
 
+  onZoneChanged: ((zoneName: string) => void) | null = null;
+
   private zoneChanged(zone: Zone): void {
     bumpSerial(zone);
     this.persist(zone);
     this.notifyPeers(zone);
+    this.onZoneChanged?.(zone.origin);
   }
 
   private persist(zone: Zone): void {

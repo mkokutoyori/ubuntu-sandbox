@@ -1,3 +1,5 @@
+import type { AccessProxyVip, AccessProxyDefinition, AccessProxyVirtualHost } from '../../../ztna/AccessProxyRegistry';
+import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
 import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
 import type { SshAlgorithmPreferences } from '../../../../../protocols/ssh/transport/SshTransport';
@@ -344,6 +346,7 @@ export interface FortiBalancedVipPatch {
   readonly monitors: readonly string[];
   readonly servers: readonly FortiRealServerPatch[];
   readonly sslOffload?: { readonly mode: 'half' | 'full'; readonly certificate: string };
+  readonly clientCertificate?: { readonly emptyAction: 'accept' | 'block' };
   readonly comment?: string;
 }
 
@@ -427,6 +430,12 @@ export interface FortiCommitDevice {
   applyLinkMonitor(monitor: FortiLinkMonitorPatch): void;
   removeLinkMonitor(name: string): void;
   applyBalancedVip(vip: FortiBalancedVipPatch): string | void;
+  applyAccessProxyVip(vip: AccessProxyVip): string | void;
+  removeAccessProxyVip(name: string): void;
+  applyAccessProxy(proxy: AccessProxyDefinition): string | void;
+  removeAccessProxy(name: string): void;
+  applyAccessProxyVirtualHost(host: AccessProxyVirtualHost): string | void;
+  removeAccessProxyVirtualHost(name: string): void;
   applyReplacementMessage(message: string, buffer: string): void;
   applyConsoleSettings(settings: ConsoleSettingsPatch): void;
   applyDnsSettings(settings: FirewallDnsSettings): void;
@@ -470,7 +479,13 @@ export interface FortiCommitDevice {
   removeVxlan(name: string): void;
   applyIpsecConcentrator(id: number, concentrator: { name: string; members: readonly string[]; srcCheck: boolean }): string | void;
   removeIpsecConcentrator(id: number): void;
-  applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string }): void;
+  applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string; ocspOverrideServer: string }): void;
+  applyFortiToken(serial: string, token: { seed: string; active: boolean }): void;
+  removeFortiToken(serial: string): void;
+  applyEmailServer(settings: { server: string; replyTo: string }): void;
+  applyOcspServer(entry: OcspServerEntry): void;
+  removeOcspServer(name: string): void;
+  applyCertificateSettings(settings: CertificateSettings): void;
   removePkiPeer(name: string): void;
   applyPkiPeerGroup(name: string, members: readonly string[]): void;
   removePkiPeerGroup(name: string): void;
@@ -499,6 +514,8 @@ export interface FortiCommitDevice {
   applyWebFilterProfile(profile: FortiWebFilterPatch): void;
   webFilterFeatureSet(name: string): string | undefined;
   removeWebFilterProfile(name: string): void;
+  applySearchEngine(engine: FortiSearchEnginePatch): void;
+  removeSearchEngine(name: string): void;
   applyDnsFilterProfile(profile: FortiDnsFilterPatch): void;
   removeDnsFilterProfile(name: string): void;
   applyFileFilterProfile(profile: FortiFileFilterPatch): void;
@@ -596,6 +613,8 @@ export interface FortiLocalUserPatch {
   readonly server?: string;
   readonly enabled: boolean;
   readonly emailTo?: string;
+  readonly twoFactor?: string;
+  readonly fortitoken?: string;
 }
 
 export interface FortiGroupMatchPatch {
@@ -773,7 +792,19 @@ export interface FortiWebFilterPatch {
   readonly unclassifiedAction: string;
   readonly logAllUrl: boolean;
   readonly featureSet: string;
+  readonly safeSearch: readonly string[];
+  readonly youtubeRestrict: string;
+  readonly vimeoRestrict: string;
   readonly comment?: string;
+}
+
+export interface FortiSearchEnginePatch {
+  readonly name: string;
+  readonly hostname: string;
+  readonly url: string;
+  readonly query: string;
+  readonly safesearch: string;
+  readonly safesearchStr: string;
 }
 
 export interface FortiDnsFilterPatch {
@@ -809,7 +840,9 @@ export interface FortiSslSshPatch {
   readonly untrustedCaName?: string;
   readonly serverCertMode?: string;
   readonly untrustedCert?: string;
+  readonly sniServerCertCheck?: string;
   readonly minSslVersion?: string;
+  readonly clientCertificate?: string;
   readonly exemptions?: readonly FortiSslExemptPatch[];
   readonly comment?: string;
 }

@@ -39,10 +39,9 @@ export const JobBuilder = {
       params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
     }
     if (opts.asCopy) params.asCopy = 'true';
-    return _make('BACKUP_DATABASE', [
+    return _make('BACKUP_DATABASE', opts.asCopy ? [] : [
       { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
-      { name: 'backup_what',   pct: 50, message: 'channel ORA_DISK_1: backing up database' },
     ], params);
   },
 
@@ -59,8 +58,12 @@ export const JobBuilder = {
   },
 
   /** Incremental level 0 (full baseline) or level 1 (changes since 0). */
-  backupIncremental(level: 0 | 1, opts: { tag?: string; format?: string; cumulative?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; forRecoverOfCopy?: boolean } = {}): RmanJob {
+  backupIncremental(level: 0 | 1, opts: { tag?: string; format?: string; cumulative?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; forRecoverOfCopy?: boolean; tablespaces?: ReadonlyArray<string>; fileNos?: ReadonlyArray<number>; filesWithoutParent?: ReadonlyArray<number>; keepForever?: boolean; keepUntilTime?: string } = {}): RmanJob {
     const params: Record<string, string> = { incrementalLevel: String(level) };
+    if (opts.keepForever) params.keepForever = 'true';
+    if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
+    if (opts.tablespaces && opts.tablespaces.length > 0) params.tablespace = opts.tablespaces.map(s => s.toUpperCase()).join(',');
+    if (opts.fileNos && opts.fileNos.length > 0) params.fileNo = opts.fileNos.join(',');
     if (opts.maxCorrupt) params.maxCorrupt = opts.maxCorrupt;
     if (opts.forRecoverOfCopy) params.forRecoverOfCopy = 'true';
     if (opts.tag) params.tag = opts.tag;
@@ -68,11 +71,18 @@ export const JobBuilder = {
     if (opts.cumulative) params.cumulative = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
     const cumLabel = opts.cumulative ? ' cumulative' : '';
+    const noParent = (opts.filesWithoutParent ?? []).map((fileNo, i): JobStep => ({ name: `no_parent_${i}`, pct: 5, message: `no parent backup or copy of datafile ${fileNo} found` }));
     return _make('BACKUP_DATABASE', [
+      ...noParent,
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${cumLabel} incremental level ${level} datafile backup set` },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
-      { name: 'backup_what',   pct: 50, message: 'channel ORA_DISK_1: backing up database' },
     ], params);
+  },
+
+  autobackupControlfile(opts: { format?: string } = {}): RmanJob {
+    const params: Record<string, string> = { what: 'controlfile', autobackup: 'true' };
+    if (opts.format) params.format = opts.format;
+    return _make('AUTOBACKUP_CONTROLFILE', [], params);
   },
 
   backupControlfile(opts: { tag?: string; format?: string } = {}): RmanJob {
@@ -125,19 +135,20 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; compressed?: boolean; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string } = {}): RmanJob {
+  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; compressed?: boolean; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string } = {}): RmanJob {
     const list = Array.isArray(fileNos) ? fileNos : [fileNos as number];
     const params: Record<string, string> = { fileNo: list.join(',') };
+    if (opts.keepForever) params.keepForever = 'true';
+    if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.maxCorrupt) params.maxCorrupt = opts.maxCorrupt;
     if (opts.tag)        params.tag        = opts.tag;
     if (opts.format)     params.format     = opts.format;
     if (opts.compressed) params.compressed = 'true';
     if (opts.asCopy)     params.asCopy     = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    const label = list.length === 1 ? `datafile ${list[0]}` : `datafiles ${list.join(', ')}`;
-    return _make('BACKUP_DATABASE', [
-      { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting full ${label} backup set` },
-      { name: 'specify_file',  pct: 20, message: `channel ORA_DISK_1: specifying ${label}` },
+    return _make('BACKUP_DATABASE', opts.asCopy ? [] : [
+      { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
+      { name: 'specify_file',  pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
   },
 
@@ -151,18 +162,19 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string } = {}): RmanJob {
+  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string } = {}): RmanJob {
     const list = (Array.isArray(tsName) ? tsName : [tsName as string]).map(s => s.toUpperCase());
     const params: Record<string, string> = { tablespace: list.join(',') };
+    if (opts.keepForever) params.keepForever = 'true';
+    if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.maxCorrupt) params.maxCorrupt = opts.maxCorrupt;
     if (opts.tag)    params.tag    = opts.tag;
     if (opts.format) params.format = opts.format;
     if (opts.asCopy) params.asCopy = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    const label = list.length === 1 ? `tablespace ${list[0]}` : `tablespaces ${list.join(', ')}`;
-    return _make('BACKUP_TABLESPACE', [
+    return _make('BACKUP_TABLESPACE', opts.asCopy ? [] : [
       { name: 'start_backup', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
-      { name: 'backup_ts',    pct: 50, message: `channel ORA_DISK_1: backing up ${label}` },
+      { name: 'backup_ts',    pct: 50, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
   },
 
@@ -255,8 +267,8 @@ export const JobBuilder = {
     ], params);
   },
 
-  crosscheck(scope: 'BACKUP' | 'ARCHIVELOG' = 'BACKUP'): RmanJob {
-    return _make('CROSSCHECK', [], { scope });
+  crosscheck(scope: 'BACKUP' | 'ARCHIVELOG' = 'BACKUP', of: { fileNos?: string; tablespaces?: string } = {}): RmanJob {
+    return _make('CROSSCHECK', [], { scope, ...(of.fileNos ? { fileNos: of.fileNos } : {}), ...(of.tablespaces ? { tablespaces: of.tablespaces } : {}) });
   },
 
   blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; block?: number }): RmanJob {
@@ -283,22 +295,25 @@ export const JobBuilder = {
   },
 
   deleteExpired(): RmanJob {
-    return _make('DELETE_EXPIRED', [
-      { name: 'using_channel', pct: 50, message: 'using channel ORA_DISK_1' },
-    ]);
+    return _make('DELETE_EXPIRED', []);
   },
 
   /**
    * deleteObsolete with an explicit set of bsKeys to delete. Callers
    * (DeleteCommand) compute the list via the active IRetentionPolicy.
    */
-  deleteObsolete(setKeys: number[] = [], emptyMessage?: string): RmanJob {
+  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; requireKeys?: boolean; policyDescription?: string; listing?: ReadonlyArray<string> } = {}): RmanJob {
     const params: Record<string, string> = { setKeys: setKeys.join(',') };
     if (emptyMessage) params.emptyMessage = emptyMessage;
-    return _make('DELETE_OBSOLETE', [
+    if (mode.requireKeys) params.requireKeys = 'true';
+    return _make('DELETE_OBSOLETE', mode.retention ? [
       { name: 'retention_policy', pct: 30, message: 'RMAN retention policy will be applied to the command' },
+      ...(mode.policyDescription ? [{ name: 'retention_policy_value', pct: 40, message: `RMAN retention policy is set to ${mode.policyDescription}` }] : []),
       { name: 'using_channel',    pct: 60, message: 'using channel ORA_DISK_1' },
-    ], params);
+      ...(mode.listing && mode.listing.length > 0
+        ? [{ name: 'obsolete_listing', pct: 70, message: ['Deleting the following obsolete backups and copies:', ...mode.listing].join('\n') }]
+        : []),
+    ] : [], params);
   },
 };
 

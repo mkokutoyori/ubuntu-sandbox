@@ -139,7 +139,7 @@ import type { TcpConnector, TcpDialFailure } from '@/network/tcp/types';
 import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubShell';
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
-import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp } from '@/terminal/commands/OracleCommands';
+import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardFailure } from '@/network/protocols/ssh/ForwardOpening';
@@ -290,6 +290,12 @@ export class LinuxTerminalSession extends TerminalSession {
    * sub-shell history) keep working unchanged.
    */
   private pushIShellAsSubShell(child: import('@/shell').IShell): void {
+    if (child.exitedAtLaunch === true) {
+      for (const line of child.getActivationBanner()) this.addLine(line);
+      child.dispose();
+      this.notify();
+      return;
+    }
     if (typeof child.setInputHost === 'function') child.setInputHost(this.getInputHost());
     const adapter = new ShellSubShellAdapter(child);
     if (this.activeSubShell) this.iShellSubStack.push(this.activeSubShell);
@@ -1020,6 +1026,11 @@ export class LinuxTerminalSession extends TerminalSession {
       }
       if (parts[0] === 'expdp') {
         handleExpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        this.notify();
+        return;
+      }
+      if (parts[0] === 'sqlldr') {
+        handleSqlldr(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
@@ -1847,6 +1858,12 @@ export class LinuxTerminalSession extends TerminalSession {
       }) as SqlPlusShell;
       if (!shell.isReady) {
         this.addLine('bash: sqlplus: command not found', 'error');
+        this.notify();
+        return;
+      }
+      if (shell.exitedAtLaunch === true) {
+        for (const line of shell.getActivationBanner()) this.addLine(line);
+        shell.dispose();
         this.notify();
         return;
       }

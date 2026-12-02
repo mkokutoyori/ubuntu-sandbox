@@ -3,6 +3,8 @@
 > **À qui s'adresse ce tutoriel ?**
 > À toi qui sais à peu près ce qu'est une base Oracle (sinon, fais d'abord un crochet par `docs/tutoriel-oracle.md`) et qui veux apprendre à la sauvegarder, la restaurer, et faire face à un sinistre — sans paniquer. On part vraiment de zéro : tu n'as jamais ouvert RMAN ? Parfait, c'est exactement pour toi. 🛡️
 
+> **Le terrain : l'entreprise « Lumière Boutique ».** Tous les exemples se jouent dans le lab [`labs/ecommerce-lumiere/`](../labs/ecommerce-lumiere/README.md) (chapitre 6) : une boutique en ligne dont la base Oracle `ORCL` tourne sur `ORA-PRD`, avec ses sauvegardes sur le volume NFS de `BKP-HQ` et un site de reprise. Ce document est le **guide de référence** (les concepts, puis la syntaxe de chaque commande) ; le **parcours guidé pas à pas**, dont chaque sortie est capturée sur le lab par un test, est [ici](../labs/ecommerce-lumiere/tutoriel-oracle-rman/README.md). Les sorties des chapitres 5 à 9 ont été relevées sur le lab ; celles des chapitres de référence suivants montrent le format des réponses de RMAN.
+
 ---
 
 ## Table des matières
@@ -36,15 +38,18 @@ Avant même de parler de RMAN, prenons cinq minutes pour répondre à *la* vraie
 
 ### 1.1 Trois scénarios qui finissent mal sans backup
 
-Imagine que tu es DBA dans une banque. Tu rentres lundi matin. Voici trois e-mails dans ta boîte :
+Imagine que tu es DBA chez **Lumière Boutique**, qui vend de la décoration lumineuse sur Internet. Les clients, les produits, les commandes et les paiements vivent dans **une seule base Oracle**, `ORCL`, sur le serveur `ORA-PRD` du siège. Tu rentres lundi matin. Voici trois e-mails dans ta boîte :
 
 | 📧 De | Sujet | Conséquence sans backup |
 |---|---|---|
-| **Le SysAdmin** | « *Le disque de la baie SAN a lâché cette nuit.* » | Tous les datafiles `users01.dbf`, `sysaux01.dbf`… sont perdus. La base ne démarre plus. |
-| **Le développeur junior** | « *J'ai lancé un DROP TABLE par erreur en prod, j'ai cliqué sur OK trop vite, désolé 🙃* » | La table `clients` (12 millions de lignes) n'existe plus. |
-| **Le RSSI** | « *Un ransomware a chiffré tout le serveur. On a 48h pour décider de payer ou pas.* » | Tout. Pas juste la base : tout. |
+| **L'exploitant** | « *Un disque a lâché cette nuit.* » | Le fichier de données `shop_data01.dbf`, celui des clients, des commandes et des paiements, est illisible. La boutique ne vend plus. |
+| **Le développeur** | « *J'ai lancé un DROP TABLE par erreur en prod, j'ai cliqué sur OK trop vite, désolé 🙃* » | La table `PAYMENTS` n'existe plus : la base est ouverte, saine… mais amputée de tous les paiements. |
+| **Le réseau** | « *Le siège est hors service.* » | Tout le site est perdu : serveurs, baies, base. |
 
-Dans chacun de ces cas, **sans sauvegarde**, c'est game over. Le métier s'arrête, les clients ne peuvent plus retirer d'argent, la banque perd des millions par heure, et toi, tu cherches du travail dès la semaine prochaine. 😬
+Dans chacun de ces cas, **sans sauvegarde**, c'est game over. La boutique ne vend plus, les commandes déjà payées disparaissent, et toi, tu cherches du travail dès la semaine prochaine. 😬
+
+Ces trois histoires sont le fil rouge de ce guide (chapitres 13, 14 et 17). Elles appellent **trois réponses différentes** : *restaurer* un fichier, *revenir dans le temps* avant une erreur humaine, *basculer* sur un site de reprise.
+
 
 ### 1.2 Ce que doit garantir une stratégie de sauvegarde
 
@@ -56,8 +61,13 @@ Une bonne stratégie répond à **trois objectifs** :
 | **RTO** (Recovery Time Objective) | « Combien de temps tolère-t-on que la base soit down ? » | Stratégie de restore + bande passante |
 | **Rétention** | « Combien de temps garde-t-on les vieilles sauvegardes ? » | Politique légale + coût stockage |
 
-> 💡 **Exemple concret** :
-> Une banque exige *RPO = 0* (zéro perte), *RTO = 15 min*, rétention 7 ans pour le fisc. Une boutique en ligne tolère *RPO = 1h*, *RTO = 4h*, rétention 30 jours.
+> 💡 **Exemple concret** : une banque exige *RPO = 0* (zéro perte), *RTO = 15 min*, rétention 7 ans pour le fisc. **Lumière Boutique** a décidé autre chose, et c'est une décision d'entreprise avant d'être une décision technique :
+>
+> | Objectif | Réponse retenue pour Lumière | Comment on la tient |
+> |---|---|---|
+> | **RPO** | ≈ 0 si le siège brûle ; 4 h au plus après une erreur logique | base de secours alimentée en continu (17.5) ; sauvegarde des journaux archivés toutes les 4 h |
+> | **RTO** | quelques minutes pour basculer sur le site de reprise ; quelques dizaines de minutes pour restaurer un fichier | base de secours déjà prête ; restauration d'un seul fichier, base ouverte |
+> | **Rétention** | 7 jours | `CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;` |
 
 ### 1.3 Et c'est là que RMAN entre en scène
 
@@ -113,10 +123,10 @@ Une base Oracle, physiquement, ce sont trois familles de fichiers :
 **SCN** = **S**ystem **C**hange **N**umber. C'est un compteur qui s'incrémente à *chaque* modification de la base. Tu peux le voir comme l'horloge interne d'Oracle.
 
 ```
-T1 : INSERT INTO clients VALUES (...);   → SCN = 1_000_001
-T2 : UPDATE comptes SET solde = ...;     → SCN = 1_000_002
+T1 : INSERT INTO shop.customers VALUES (...);   → SCN = 1_000_001
+T2 : UPDATE shop.orders SET status = 'PAID';   → SCN = 1_000_002
 T3 : COMMIT;                             → SCN = 1_000_003
-T4 : DROP TABLE produits;  ← OUPS 😱      → SCN = 1_000_004
+T4 : DROP TABLE shop.payments;  ← OUPS 😱      → SCN = 1_000_004
 ```
 
 > 🎯 **Le truc puissant** : RMAN peut restaurer la base **jusqu'au SCN 1_000_003**, c'est-à-dire *juste avant la bêtise*. C'est ça, le point-in-time recovery.
@@ -309,10 +319,10 @@ SHUTDOWN ──startup──► NOMOUNT ──mount──► MOUNT ──open─
 
 | État → | SHUTDOWN | NOMOUNT | MOUNT | OPEN |
 |---|---|---|---|---|
-| `CONNECT TARGET` | ❌ RMAN-04014 | ✅ | ✅ | ✅ |
-| `BACKUP DATABASE` | ❌ | ❌ | ✅ | ✅ |
-| `RESTORE DATABASE` | ❌ | ❌ | ✅ | ❌ **RMAN-06403** |
-| `RECOVER DATABASE` | ❌ | ❌ | ✅ | ✅ |
+| `CONNECT TARGET` | ✅ (`connected to target database (not started)`) | ✅ | ✅ | ✅ |
+| `BACKUP DATABASE` | ❌ **RMAN-04014** | ❌ **RMAN-06403** | ✅ | ✅ (en `ARCHIVELOG`, voir 5.3) |
+| `RESTORE DATABASE` | ❌ **RMAN-06403** | ❌ **RMAN-06403** | ✅ | ❌ **RMAN-06403** |
+| `RECOVER DATABASE` | ❌ **RMAN-06403** | ❌ **RMAN-06403** | ✅ | ✅ |
 | `DUPLICATE` | ❌ | ❌ | ✅ | ✅ |
 
 > ⚠️ **Le piège classique** : tu veux restaurer une base en pleine prod, tu tapes `RESTORE DATABASE` sans réfléchir → `RMAN-06403: database must be mounted (not open)`. Il faut **d'abord** descendre à `MOUNT` :
@@ -323,47 +333,142 @@ SHUTDOWN ──startup──► NOMOUNT ──mount──► MOUNT ──open─
 
 > 🎯 **Dans le sandbox** : un acteur réactif (`OracleInstanceWatcherActor`) observe l'instance Oracle sur le bus partagé. Si tu fais un `SHUTDOWN IMMEDIATE` depuis `sqlplus` pendant que `rman` tourne, **la session RMAN est automatiquement coupée** — comme dans la vraie vie quand le serveur perd sa connexion réseau.
 
+### 5.3 Le mode de journalisation : `ARCHIVELOG`
+
+Une base **ouverte** ne peut être sauvegardée « à chaud » que si elle **archive** ses journaux. Sur `ORA-PRD`, la base `ORCL` sort de l'import en `NOARCHIVELOG` : RMAN refuse.
+
+```rman
+RMAN> BACKUP DATABASE;
+
+Starting backup at 29-NOV-2026 08:12:20
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+channel ORA_DISK_1: backing up database
+
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of backup command at 29-NOV-2026 08:12:20
+RMAN-06149: cannot BACKUP DATABASE in NOARCHIVELOG mode
+```
+
+Il faut la passer en `ARCHIVELOG`, ce qui demande un arrêt court, car le changement se fait en `MOUNT` :
+
+```
+SQL> SHUTDOWN IMMEDIATE
+SQL> STARTUP MOUNT
+SQL> ALTER DATABASE ARCHIVELOG;
+SQL> ALTER DATABASE OPEN;
+SQL> SELECT log_mode FROM v$database;
+
+Database closed.
+Database dismounted.
+ORACLE instance shut down.
+
+ORACLE instance started.
+
+Total System Global Area  536870912 bytes
+Fixed Size                  2097152 bytes
+Variable Size             167772160 bytes
+Database Buffers          268435456 bytes
+Redo Buffers                8388608 bytes
+Database mounted.
+
+Database altered.
+
+Database altered.
+
+LOG_MODE
+----------
+ARCHIVELOG
+
+1 row selected.
+```
+
+> 💡 Les journaux archivés sont aussi ce qui permet de rejouer les transactions après la restauration d'un fichier et de revenir à un instant précis (chapitres 13 et 14).
+
 ---
 
 ## 6. Présentation de notre laboratoire
 
-Construisons un labo simple pour les exercices.
+Pas de laboratoire jouet : ce tutoriel se joue dans **le lab de Lumière Boutique**, le même que celui du [parcours guidé](../labs/ecommerce-lumiere/tutoriel-oracle-rman/README.md). Une entreprise, une base, des règles de sauvegarde : c'est ce qui donne un sens à chaque commande.
 
 ### 6.1 Le schéma
 
 ```
-    ┌────────────────────────────────────┐
-    │  oracle-srv-A   (LinuxServer)      │
-    │  10.0.0.10/24                      │
-    │                                    │
-    │  ┌──────────────────────────────┐  │
-    │  │  Oracle 19c — DB "ORCL"      │  │
-    │  │  /u01/app/oracle/oradata/ORCL│  │
-    │  │  /u01/backup/                │  │
-    │  └──────────────────────────────┘  │
-    └────────────────────────────────────┘
+        INTERNET
+            │
+   ┌────────┴─────────┐          tunnel IPsec IKEv2
+   │                  │
+ SIÈGE  10.10.0.0/16  ═══════════►  SITE DE REPRISE  10.20.0.0/16
+   │                                   │
+   ├─ ORA-PRD  10.10.30.10  base ORCL  ├─ ORA-STB  10.20.30.10  future base de secours
+   ├─ BKP-HQ   10.10.30.20  volume NFS └─ BKP-DR   10.20.30.20  volume NFS
+   └─ LOG-HQ   10.10.10.40  journaux (rsyslog)
 ```
+
+| Machine | Son rôle ici |
+|---|---|
+| `ORA-PRD` | Le serveur de **production** : base `ORCL`, schéma `SHOP` (`CUSTOMERS`, `PRODUCTS`, `ORDERS`, `ORDER_ITEMS`, `PAYMENTS`), tablespaces `SHOP_DATA` et `SHOP_IDX` |
+| `BKP-HQ` | Le serveur de **sauvegarde** : il exporte `/srv/backup/rman` en NFS ; `ORA-PRD` le monte sur `/backup` |
+| `ORA-STB` | Le serveur Oracle du **site de reprise** : la future base de secours de `ORCL` (17.5) |
+| `BKP-DR` | Le volume de sauvegarde du site de reprise |
+| `LOG-HQ` | Le collecteur de **journaux** : tout ce qui touche à la base y laisse une trace |
+
+Le lab complet compte 35 équipements (pare-feu, routeurs, commutateurs, contrôleurs de domaine…) ; seules ces machines comptent pour RMAN. Le détail est dans [`labs/ecommerce-lumiere/README.md`](../labs/ecommerce-lumiere/README.md).
 
 ### 6.2 Mise en place dans le simulateur
 
-1. Glisse un **LinuxServer** sur le canvas, renomme-le `oracle-srv-A`.
-2. Ouvre son terminal (double-clic).
-3. La première fois que tu tapes `sqlplus` ou `rman`, Oracle démarre automatiquement en `OPEN` avec une base nommée `ORCL`. Magique. 🪄
+1. Lance l'application (`npm run dev`) puis ouvre <http://localhost:8080>.
+2. Barre d'outils → **Importer** → choisis `labs/ecommerce-lumiere/topology.json` : les 35 équipements et les 34 câbles se posent.
+3. Double-clique sur `ORA-PRD`. Son terminal s'ouvre en `root` (invite `#`) ; tape `su - oracle` : tout ce qui touche à la base se joue sous cette identité (`root` sert à administrer le système, il n'est pas administrateur de la base : `sqlplus / as sysdba` lui répond `ORA-01031`).
+4. Le volume de sauvegarde est exporté par `BKP-HQ`, mais **le montage est à refaire** après l'import, comme sur un vrai serveur qui démarre sans que le serveur de sauvegarde soit joignable. En `root` sur `ORA-PRD` :
+
+```
+[root@ora-prd ~]# mount -a
+[root@ora-prd ~]# mount | grep backup
+10.10.30.20:/srv/backup/rman on /backup type nfs (rw,relatime)
+[root@ora-prd ~]# df -h /backup
+Filesystem                    Size  Used Avail Use% Mounted on
+10.10.30.20:/srv/backup/rman   48G  8.3M   48G   1% /backup
+```
 
 ### 6.3 Vérifier qu'Oracle tourne
 
-```bash
-oracle@oracle-srv-A:~$ sqlplus / as sysdba
+```
+[oracle@ora-prd ~]$ sqlplus / as sysdba
 SQL> SELECT status FROM v$instance;
-
 STATUS
-------------
+------
 OPEN
 
-SQL> exit
+1 row selected.
+
+SQL> SELECT name, dbid, log_mode, open_mode FROM v$database;
+NAME       DBID LOG_MODE     OPEN_MODE
+---- ---------- ------------ ----------
+ORCL 1851733142 NOARCHIVELOG READ WRITE
+
+1 row selected.
 ```
 
-Si tu vois `OPEN`, tout est prêt pour la suite. 👍
+Si tu vois `OPEN`, tout est prêt pour la suite (ton `DBID` sera différent : il est calculé pour chaque machine). La base est en `NOARCHIVELOG` : on la change au 5.3.
+
+### 6.4 Les règles de l'entreprise : sa politique de sauvegarde et de restauration
+
+Lumière Boutique a fixé ses règles **avant** d'écrire la moindre commande ; tout ce guide les met en œuvre :
+
+| Question | Règle retenue | Mise en œuvre |
+|---|---|---|
+| **Quoi ?** | toute la base `ORCL` (dont `SHOP_DATA` et `SHOP_IDX`), le fichier de contrôle, les journaux archivés | `BACKUP INCREMENTAL … DATABASE`, `BACKUP ARCHIVELOG ALL`, autobackup du fichier de contrôle (chapitres 8 à 10) |
+| **Quand ?** | niveau 0 le dimanche 02:00 ; niveau 1 du lundi au samedi 02:00 ; journaux archivés toutes les 4 heures | fichiers de commandes RMAN lancés par `cron` (parcours guidé, chapitre 8) |
+| **Où ?** | sur `BKP-HQ`, **jamais** seulement sur la machine qui porte la base | volume NFS monté sur `/backup`, `CONFIGURE CHANNEL … FORMAT '/backup/…'` (chapitre 9) |
+| **Combien de temps ?** | 7 jours de fenêtre de récupération | `CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;`, puis `REPORT OBSOLETE` / `DELETE OBSOLETE` (chapitres 11 et 12) |
+| **Qui ?** | uniquement les membres du groupe `dba` ; chaque refus laisse une trace dans les journaux de `LOG-HQ` | parcours guidé, chapitre 13 |
+| **Comment vérifier ?** | `RESTORE … VALIDATE`, `VALIDATE`, `CROSSCHECK`, `REPORT NEED BACKUP` | chapitres 10.4, 11 et 12 |
+| **Que faire en cas de panne ?** | fichier perdu : restaurer et récupérer ce fichier, base ouverte ; `DROP TABLE` : retour dans le temps ; siège perdu : basculer sur le site de reprise | chapitres 13, 14 et 17 |
 
 ---
 
@@ -372,17 +477,17 @@ Si tu vois `OPEN`, tout est prêt pour la suite. 👍
 Depuis le terminal Linux, tape simplement :
 
 ```bash
-oracle@oracle-srv-A:~$ rman target /
+[oracle@ora-prd ~]$ rman target /
 ```
 
 Et là, magie de l'Oracle :
 
 ```
-Recovery Manager: Release 19.0.0.0.0 - Production on 17-MAY-2026 14:23:01
+Recovery Manager: Release 19.0.0.0.0 - Production on 29-NOV-2026 08:12:20
 
 Copyright (c) 1982, 2024, Oracle and/or its affiliates.  All rights reserved.
 
-connected to target database: ORCL (DBID=1234567890)
+connected to target database: ORCL (DBID=1851733142)
 
 RMAN>
 ```
@@ -431,6 +536,8 @@ Ou `QUIT`, ou `Ctrl+D`. C'est équivalent.
 
 Sans plus attendre : sauvegardons la base entière. **Une seule commande.**
 
+> ⚠️ **Prérequis.** `BACKUP DATABASE` sur une base ouverte exige le mode `ARCHIVELOG` (voir 5.3) : sur `ORA-PRD` tel qu'il sort de l'import, RMAN refuse la commande.
+
 ```rman
 RMAN> BACKUP DATABASE;
 ```
@@ -438,15 +545,15 @@ RMAN> BACKUP DATABASE;
 ### 8.1 Ce que tu vas voir défiler
 
 ```
-Starting backup at 17-MAY-2026 14:25:01
+Starting backup at 29-NOV-2026 08:12:20
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=142 device type=DISK
+channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 channel ORA_DISK_1: backing up database
-piece handle=/u01/backup/ORCL_jppjc4qu_1_1.bkp tag=TAG20260517T142501
-channel ORA_DISK_1: backup set complete, elapsed time: 00:00:15
-Finished backup at 17-MAY-2026 14:25:16
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_11_29/o1_mf_nnndf_TAG20261129T081220_8bcm6yln_.bkp tag=TAG20261129T081220
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:39
+Finished backup at 29-NOV-2026 08:12:59
 ```
 
 🎊 **Bravo, ta base est sauvegardée.** Lis ces lignes avec moi :
@@ -455,13 +562,15 @@ Finished backup at 17-MAY-2026 14:25:16
 |---|---|
 | `Starting backup at …` | Top départ |
 | `allocated channel: ORA_DISK_1` | RMAN a créé un canal vers le disque |
-| `SID=142 device type=DISK` | Détails techniques du processus serveur |
+| `SID=100 device type=DISK` | Détails techniques du processus serveur |
 | `starting full datafile backup set` | On commence un *full* (pas un incrémentiel) |
 | `specifying datafile(s)…` | RMAN choisit quels fichiers entrent dans ce backup set |
 | `backing up database` | Lecture + écriture en cours |
 | `piece handle=…` | Le chemin du fichier généré + son `tag` |
 | `backup set complete` | Le set est complet (1 piece dans ce cas) |
 | `Finished backup at …` | Top arrivée |
+
+> ⚠️ **Regarde bien où est allée la pièce** : `/u01/app/oracle/fast_recovery_area/…`, donc sur le disque d'`ORA-PRD`, **la machine qu'on protège**. Si ce disque meurt, la base *et* sa sauvegarde meurent ensemble. C'est le réglage par défaut ; le chapitre 9 envoie les pièces sur `BKP-HQ`.
 
 ### 8.2 Vérifier ce qu'on vient de faire
 
@@ -470,9 +579,9 @@ RMAN> LIST BACKUP SUMMARY;
 
 List of Backups
 ===============
-Key     TY LV S Device Type Completion Time     #Pieces #Copies Compressed Tag
-------- -- -- - ----------- ------------------- ------- ------- ---------- ---
-1       B  F  A DISK        17-MAY-2026 14:25:16  1       1       NO         TAG20260517T142501
+Key     TY LV S Device Type Completion Time      #Pieces #Copies Compressed Tag
+------- -- -- - ----------- -------------------- ------- ------- ---------- ------------------
+1       B  F  A DISK        29-NOV-2026 08:12:59 1       1       NO         TAG20261129T081220
 ```
 
 Décortique cette ligne :
@@ -489,19 +598,19 @@ Décortique cette ligne :
 
 ### 8.3 Et physiquement, où est le fichier ?
 
-Quitte RMAN un instant et va voir :
+Quitte RMAN un instant et va voir (sans configuration, la pièce est rangée par Oracle dans la zone de récupération rapide, sous un nom généré) :
 
-```bash
+```
 RMAN> EXIT
 
-oracle@oracle-srv-A:~$ ls -la /u01/backup/
-total 8
-drwxr-xr-x 2 oracle dba 4096 May 17 14:25 .
-drwxr-xr-x 4 oracle dba 4096 May 17 14:24 ..
--rw-r----- 1 oracle dba 1024 May 17 14:25 ORCL_jppjc4qu_1_1.bkp
+[oracle@ora-prd ~]$ ls -la /u01/app/oracle/fast_recovery_area/ORCL/backupset/*/
+total 1996808
+drwxr-xr-x 2 oracle oinstall       4096 Nov 29 08:12 .
+drwxr-xr-x 3 oracle oinstall       4096 Nov 29 08:12 ..
+-rw-r--r-- 1 oracle oinstall 2044723200 Nov 29 08:12 o1_mf_nnndf_TAG20261129T081220_8bcm6yln_.bkp
 ```
 
-> 💡 **Dans le sandbox**, le contenu de la backup piece est un marqueur textuel (genre `[ORACLE RMAN BACKUP PIECE - 1500000 bytes]`) — on simule le métadonnée, pas les vrais blocs binaires. La logique RMAN (catalog, restore, recovery) marche identiquement.
+> 💡 **Dans le simulateur**, une pièce est un fichier texte qui embarque une image compacte des fichiers sauvegardés (`file` répond `ASCII text, with very long lines`), pas des blocs Oracle binaires. La taille que `ls` affiche est celle que RMAN annonce (`LIST BACKUP` : 1.90G) ; elle peut différer de celle du contenu réel. La logique (catalogue, restauration, récupération) est la même.
 
 ### 8.4 Un backup, et après ?
 
@@ -538,7 +647,7 @@ RMAN configuration parameters for database with db_unique_name ORCL are:
 CONFIGURE RETENTION POLICY TO REDUNDANCY 1;
 CONFIGURE BACKUP OPTIMIZATION OFF;
 CONFIGURE DEFAULT DEVICE TYPE TO DISK;
-CONFIGURE CONTROLFILE AUTOBACKUP ON;
+CONFIGURE CONTROLFILE AUTOBACKUP OFF;
 CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '%F';
 CONFIGURE DEVICE TYPE DISK PARALLELISM 1 BACKUP TYPE TO BACKUPSET;
 CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE DISK TO 1;
@@ -547,7 +656,9 @@ CONFIGURE MAXSETSIZE TO UNLIMITED;
 CONFIGURE ENCRYPTION FOR DATABASE OFF;
 CONFIGURE ENCRYPTION ALGORITHM 'AES128';
 CONFIGURE COMPRESSION ALGORITHM 'BASIC' AS OF RELEASE 'DEFAULT' OPTIMIZE FOR LOAD TRUE;
+CONFIGURE EXCLUDE FOR TABLESPACE TEMP; # default, cleared if explicit
 CONFIGURE ARCHIVELOG DELETION POLICY TO NONE;
+CONFIGURE SNAPSHOT CONTROLFILE NAME TO '/u01/app/oracle/product/19c/dbhome_1/dbs/snapcf_ORCL.f'; # default
 ```
 
 C'est dense, mais lisons calmement.
@@ -602,7 +713,7 @@ RMAN> CONFIGURE ENCRYPTION ALGORITHM 'AES256';
 #### 🟢 Format des fichiers de backup
 
 ```rman
-RMAN> CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/u01/backup/%d_%T_%U.bkp';
+RMAN> CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';
 ```
 
 Les *substitutions* :
@@ -616,6 +727,8 @@ Les *substitutions* :
 | `%p` | numéro de piece |
 | `%F` | `c-<dbid>-<date>-<seq>` (usuel pour autobackup CF) |
 
+> 💡 Chez Lumière, `/backup` est le volume NFS exporté par `BKP-HQ` (voir 6.2) : avec ce format, **toutes les pièces quittent la machine qui porte la base**.
+
 #### 🟢 Politique de suppression des archivelogs
 
 ```rman
@@ -626,31 +739,58 @@ RMAN> CONFIGURE ARCHIVELOG DELETION POLICY TO BACKED UP 2 TIMES TO DEVICE TYPE D
 -- Garde jusqu'à 2 backups
 ```
 
-### 9.3 Une configuration "standard prod" recommandée
+### 9.3 La configuration de Lumière
+
+Voici la politique de l'entreprise (6.4) traduite en `CONFIGURE` :
 
 ```rman
-CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;
-CONFIGURE CONTROLFILE AUTOBACKUP ON;
-CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/cf_%F.bkp';
-CONFIGURE DEVICE TYPE DISK PARALLELISM 4 BACKUP TYPE TO BACKUPSET;
-CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/u01/backup/%d_%T_%U.bkp';
-CONFIGURE COMPRESSION ALGORITHM 'MEDIUM';
-CONFIGURE BACKUP OPTIMIZATION ON;
-CONFIGURE ARCHIVELOG DELETION POLICY TO APPLIED ON ALL STANDBY;
+RMAN> CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;
+RMAN> CONFIGURE CONTROLFILE AUTOBACKUP ON;
+RMAN> CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/backup/cf_%F';
+RMAN> CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';
 ```
 
-Tape-la, puis `SHOW ALL` — tu verras tout enregistré. 👌
+Relis toujours après avoir configuré : `SHOW ALL` affiche les quatre réglages (la fenêtre de 7 jours, l'autobackup, son format, le format des pièces), chacun à sa place.
+
+```rman
+RMAN> SHOW ALL;
+
+RMAN configuration parameters for database with db_unique_name ORCL are:
+CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;
+CONFIGURE BACKUP OPTIMIZATION OFF;
+CONFIGURE DEFAULT DEVICE TYPE TO DISK;
+CONFIGURE CONTROLFILE AUTOBACKUP ON;
+CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/backup/cf_%F';
+CONFIGURE DEVICE TYPE DISK PARALLELISM 1 BACKUP TYPE TO BACKUPSET;
+CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE DISK TO 1;
+CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE DISK TO 1;
+CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';
+CONFIGURE MAXSETSIZE TO UNLIMITED;
+CONFIGURE ENCRYPTION FOR DATABASE OFF;
+CONFIGURE ENCRYPTION ALGORITHM 'AES128';
+CONFIGURE COMPRESSION ALGORITHM 'BASIC' AS OF RELEASE 'DEFAULT' OPTIMIZE FOR LOAD TRUE;
+CONFIGURE EXCLUDE FOR TABLESPACE TEMP; # default, cleared if explicit
+CONFIGURE ARCHIVELOG DELETION POLICY TO NONE;
+CONFIGURE SNAPSHOT CONTROLFILE NAME TO '/u01/app/oracle/product/19c/dbhome_1/dbs/snapcf_ORCL.f'; # default
+```
+
+> 💡 **Pour aller plus loin** (non retenu chez Lumière) : `PARALLELISM 4`, `COMPRESSION ALGORITHM 'MEDIUM'`, `BACKUP OPTIMIZATION ON`, et `ARCHIVELOG DELETION POLICY TO APPLIED ON ALL STANDBY` une fois la base de secours en place (17.5).
 
 ### 9.4 SHOW ciblé
 
-Si tu ne veux que voir une option :
+Si tu ne veux que voir une option (ici, après la configuration de 9.3) :
 
 ```rman
 RMAN> SHOW RETENTION POLICY;
-RMAN> SHOW DEFAULT DEVICE TYPE;
-RMAN> SHOW CONTROLFILE AUTOBACKUP;
+
+CONFIGURE RETENTION POLICY TO RECOVERY WINDOW OF 7 DAYS;
+
 RMAN> SHOW CHANNEL;
+
+CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';
 ```
+
+Les autres : `SHOW DEFAULT DEVICE TYPE;`, `SHOW CONTROLFILE AUTOBACKUP;`, `SHOW BACKUP OPTIMIZATION;`… chacun imprime exactement la ligne que `SHOW ALL` donne pour lui.
 
 ---
 
@@ -697,7 +837,7 @@ Toutes ces clauses se combinent. C'est ça qui rend `BACKUP` si puissant :
 ```rman
 BACKUP DATABASE
   TAG 'WEEKLY_FULL'                    -- étiquette (en majuscules en interne)
-  FORMAT '/u01/backup/%d_%T_%U.bkp'    -- chemin custom
+  FORMAT '/backup/%d_%T_%U.bkp'    -- chemin custom
   COMPRESSED                           -- compression activée
   ENCRYPTED                            -- chiffrement activé
   MAXPIECESIZE 200M                    -- découpe en pieces de 200 Mo max
@@ -767,7 +907,7 @@ LIST COPY;                         -- image copies + datafile copies
 LIST COPY OF DATABASE;
 LIST COPY OF TABLESPACE USERS;
 LIST INCARNATION OF DATABASE;      -- historique des resetlogs
-LIST DB_UNIQUE_NAME OF DATABASE;
+LIST DB_UNIQUE_NAME OF DATABASE;       -- exige un recovery catalog (sinon RMAN-06171)
 LIST SCRIPT NAMES;                 -- scripts stockés
 ```
 
@@ -778,17 +918,21 @@ RMAN> LIST BACKUP;
 
 List of Backup Sets
 ===================
-BS Key  Type LV Size       Device Type Elapsed Time Completion Time
-------- ---- -- ---------- ----------- ------------ ---------------
-1       Full    1.43G      DISK        00:00:15     17-MAY-2026 14:25:16
-        BP Key: 1   Status: AVAILABLE  Compressed: NO  Encrypted: NO  Tag: TAG20260517T142501
-          Piece Name: /u01/backup/ORCL_jppjc4qu_1_1.bkp
-  List of Datafiles in backup set 1
-  File LV Type Ckp SCN    Ckp Time        Name
-  ---- -- ---- ---------- --------------- ----
-     1    Full 1892354    17-MAY-2026 14:25:01  /u01/app/oracle/oradata/ORCL/system01.dbf
-     2    Full 1892354    17-MAY-2026 14:25:01  /u01/app/oracle/oradata/ORCL/sysaux01.dbf
-     ...
+
+BS Key  Type    LV Size       Device Type Elapsed Time Completion Time
+------- ------- -- ---------- ----------- ------------ --------------------
+2       Full       1.90G      DISK        00:00:39     29-NOV-2026 08:13:38
+        BP Key: 2   Status: AVAILABLE  Compressed: NO  Encrypted: NO  Tag: TAG20261129T081259
+          Piece Name: /backup/ORCL_20261129_02tp985n_1_1.bkp
+  List of Datafiles in backup set 2
+  File LV Type Ckp SCN    Ckp Time             Name
+  ---- -- ---- ---------- -------------------- --------------------------------------------
+     1    Full 1000324    29-NOV-2026 08:12:59 /u01/app/oracle/oradata/ORCL/system01.dbf
+     2    Full 1000324    29-NOV-2026 08:12:59 /u01/app/oracle/oradata/ORCL/sysaux01.dbf
+     3    Full 1000324    29-NOV-2026 08:12:59 /u01/app/oracle/oradata/ORCL/undotbs01.dbf
+     4    Full 1000324    29-NOV-2026 08:12:59 /u01/app/oracle/oradata/ORCL/users01.dbf
+     5    Full 1000324    29-NOV-2026 08:12:59 /u01/app/oracle/oradata/ORCL/shop_data01.dbf
+     6    Full 1000324    29-NOV-2026 08:12:59 /u01/app/oracle/oradata/ORCL/shop_idx01.dbf
 ```
 
 ### 11.3 REPORT — la vue analytique
@@ -838,6 +982,14 @@ Avec le temps, le catalog et les fichiers physiques peuvent se désynchroniser. 
 RMAN> CROSSCHECK BACKUP;
 -- Pour chaque backup piece du catalog, vérifie qu'elle existe sur le VFS.
 -- Si elle n'existe plus → marquée EXPIRED.
+
+Starting crosscheck at 29-NOV-2026 09:14:28
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=100 device type=DISK
+crosschecked backup piece: found to be 'AVAILABLE'
+backup piece handle=/backup/ORCL_20261129_01tp9aoz_1_1.bkp RECID=1 STAMP=1227949706
+crosschecked backup piece: found to be 'AVAILABLE'
+backup piece handle=/backup/cf_c-2910334413-20261129-02 RECID=2 STAMP=1227949707
 
 RMAN> CROSSCHECK ARCHIVELOG ALL;
 ```
@@ -889,7 +1041,7 @@ Imagine que tu as copié manuellement un `users01.dbf` depuis un autre serveur. 
 
 ```rman
 CATALOG DATAFILECOPY '/u01/copies/users01.dbf';
-CATALOG BACKUPPIECE  '/u01/backup/external_001.bkp';
+CATALOG BACKUPPIECE  '/backup/external_001.bkp';
 ```
 
 RMAN vérifie que le fichier existe (sinon `RMAN-06004`) et l'ajoute à son inventaire.
@@ -922,6 +1074,8 @@ RESTORE DATABASE FROM TAG 'WEEKLY_BASE';  -- depuis un backup précis
 RESTORE DATABASE PREVIEW;          -- "que vas-tu faire ?" sans rien restaurer
 RESTORE DATABASE VALIDATE;         -- vérifie l'intégrité du backup
 ```
+
+> 💡 Un seul tablespace peut se restaurer base ouverte, **à condition de le mettre hors ligne d'abord** : `RESTORE TABLESPACE USERS` sur un tablespace en ligne répond `ORA-19573: cannot obtain exclusive enqueue for datafile 4` (voir le parcours guidé, chapitre 10, variante « base ouverte »).
 
 > ⚠️ Si tu lances `RESTORE DATABASE` quand la base est `OPEN`, tu obtiens :
 > ```
@@ -979,7 +1133,7 @@ PITR = restaurer la base **à un instant T précis dans le passé**. Sans archiv
 
 ### 14.1 Le scénario type
 
-Lundi 12h00, un développeur a fait `DROP TABLE clients`. Il est 13h. Tu veux la base **telle qu'elle était à 11h59**.
+Lundi 12h00, un développeur a fait `DROP TABLE shop.payments`. Il est 13h. Tu veux la base **telle qu'elle était à 11h59**.
 
 ```sql
 -- 1. Couper et passer en MOUNT
@@ -1001,7 +1155,7 @@ RMAN> RUN {
 SQL> ALTER DATABASE OPEN RESETLOGS;
 ```
 
-✅ Ta table `clients` est de retour.
+✅ Ta table `PAYMENTS` est de retour.
 
 ### 14.2 SET UNTIL — le précurseur réutilisable
 
@@ -1048,10 +1202,12 @@ List of Database Incarnations
 =============================
 DB Key  Inc Key DB Name  DB ID            STATUS  Reset SCN  Reset Time
 ------- ------- -------- ---------------- ------- ---------- ----------
-1       1       ORCL     1234567890       PARENT  1          16-MAY-2026
-1       2       ORCL     1234567890       CURRENT 1892354    17-MAY-2026
+1       1       ORCL     2552497817       PARENT  1          2026-11-29
+1       2       ORCL     2552497817       CURRENT 1000330    2026-11-29
 
 RMAN> RESET DATABASE TO INCARNATION 2;
+
+database reset to incarnation 2
 ```
 
 ### 14.5 Récupération par bloc (BLOCKRECOVER)
@@ -1123,6 +1279,8 @@ Tu peux allouer **jusqu'à 254 canaux** simultanément. Pour vraiment paralléli
 
 ```rman
 RMAN> SHOW CHANNEL;
+
+CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';
 ```
 
 Liste les canaux configurés *et* les canaux explicites alloués.
@@ -1132,20 +1290,29 @@ Liste les canaux configurés *et* les canaux explicites alloués.
 Pour ne pas réécrire toujours la même chose :
 
 ```rman
+RMAN> CONNECT CATALOG rman/rman@RCAT;
+
 RMAN> CREATE SCRIPT daily_backup {
         BACKUP DATABASE PLUS ARCHIVELOG DELETE INPUT;
         DELETE NOPROMPT OBSOLETE;
       }
 
-RMAN> EXECUTE SCRIPT daily_backup;
+RMAN> RUN { EXECUTE SCRIPT daily_backup; }
 
 RMAN> PRINT SCRIPT daily_backup;       -- affiche le contenu
+
+printing stored script: daily_backup
+{
+  BACKUP DATABASE PLUS ARCHIVELOG DELETE INPUT;
+  DELETE NOPROMPT OBSOLETE;
+}
+
 RMAN> LIST SCRIPT NAMES;
 RMAN> REPLACE SCRIPT daily_backup { ... }
 RMAN> DELETE SCRIPT daily_backup;
 ```
 
-> 💡 Ces scripts vivent dans le recovery catalog (en prod). Dans le sandbox, le corps est gardé dans le catalogue de la machine, `PRINT SCRIPT` le relit, `LIST SCRIPT NAMES` le nomme et `EXECUTE SCRIPT` le rejoue comme un bloc `RUN`. Un `#` hors guillemets commence un commentaire.
+> 💡 Ces scripts vivent dans le recovery catalog : RMAN doit être connecté à la cible **et** au catalogue (`CONNECT CATALOG`), sans quoi chaque ordre répond `RMAN-06002: command not allowed when not connected to a recovery catalog` (Oracle Database Backup and Recovery Reference 19c, `CREATE SCRIPT`). `EXECUTE SCRIPT` ne se tape que dans un bloc `RUN { … }` (RMAN 23.26 refuse la forme isolée en `RMAN-01009`). Un nom déjà pris rend `RMAN-03009` puis `RMAN-20401: script already exists`, un nom inconnu `RMAN-06004` (`RMAN-20400: stored script not found`) puis `RMAN-06083: error when loading stored script …`. `LIST SCRIPT NAMES` dresse un tableau par base cible (colonnes `Script Name` et `Description`, le commentaire du `COMMENT '…'`). Dans le sandbox, le corps est gardé dans le catalogue de la machine, `PRINT SCRIPT` le relit, `LIST SCRIPT NAMES` le nomme et `EXECUTE SCRIPT` le rejoue comme un bloc `RUN`. Un `#` hors guillemets commence un commentaire.
 
 ---
 
@@ -1231,7 +1398,13 @@ Le SAN a rendu l'âme cette nuit. La base ne démarre plus.
 
 ```sql
 SQL> STARTUP MOUNT
-ORA-01157: cannot identify/lock data file 4
+Database mounted.
+SQL> ALTER DATABASE OPEN;
+ALTER DATABASE OPEN
+*
+ERROR at line 1:
+ORA-01157: cannot identify/lock data file 4 - see DBWR trace file
+ORA-01110: data file 4: '/u01/app/oracle/oradata/ORCL/users01.dbf'
 ```
 
 → Le datafile 4 (`users01.dbf`) est perdu. On va le restaurer **sans toucher au reste** :
@@ -1251,7 +1424,7 @@ SQL> ALTER DATABASE OPEN;
 ### 17.4 Le PITR — DROP TABLE par erreur
 
 ```
-12h00 : Un dev fait DROP TABLE clients en prod
+12h00 : Un dev fait DROP TABLE shop.payments en prod
 12h05 : Le DBA est alerté
 12h06 : Le DBA agit
 ```
@@ -1283,7 +1456,7 @@ BACKUP INCREMENTAL LEVEL 0 DATABASE TAG 'POST_PITR_BASE';
 
 ### 17.5 Le failover DR — site primaire mort
 
-Le datacenter primaire est inaccessible (incendie, inondation, coupure). Tu bascules sur le site DR.
+Le datacenter primaire est inaccessible (incendie, inondation, coupure). Tu bascules sur le site DR. Chez Lumière, c'est `ORA-STB` qui reprend : la voie normale est la base de secours déjà alimentée (parcours guidé, chapitre 14) ; ce qui suit est la voie « restaurer depuis les sauvegardes de `BKP-DR` ».
 
 ```rman
 -- Sur le site DR (instance déjà en MOUNT, prête à reprendre)
@@ -1333,14 +1506,15 @@ Une seule commande, un clone complet. 🪄
 
 | Code | Message | Cause | Solution |
 |---|---|---|---|
-| `RMAN-04014` | Oracle instance is not started | Tu fais `CONNECT TARGET` contre une instance SHUTDOWN | `STARTUP NOMOUNT` (ou plus) côté SQL*Plus |
-| `RMAN-06403` | database must be mounted (not open) | `RESTORE DATABASE` quand la base est OPEN | `SHUTDOWN IMMEDIATE; STARTUP MOUNT;` |
+| `RMAN-04014` | startup failed: ORA-01034: ORACLE not available | `BACKUP` (ou `RESTORE … VALIDATE`) contre une instance arrêtée : `CONNECT TARGET` passe (`not started`), pas la commande | `STARTUP MOUNT` côté SQL*Plus |
+| `RMAN-06403` | database must be mounted (not open) | `RESTORE DATABASE` quand la base est OPEN ou arrêtée (en `NOMOUNT` : `database must be mounted`) | `SHUTDOWN IMMEDIATE; STARTUP MOUNT;` |
 | `RMAN-06023` | No backup found to restore | Le catalog est vide (ou tag introuvable) | `LIST BACKUP` pour vérifier ; faire un backup d'abord |
-| `RMAN-06024` | no backup or copy of <…> found | `CHANGE BACKUPSET` sur un bsKey inconnu | `LIST BACKUP SUMMARY` pour trouver le bon Key |
-| `RMAN-06004` | backup piece not found | `CATALOG BACKUPPIECE '/path'` sur un fichier inexistant | Vérifier le chemin avec `ls -la` |
-| `RMAN-03002` | target database is not connected | Session disconnectée (l'instance s'est éteinte ?) | Refaire `rman target /` |
+| `RMAN-06024` | BS 9999 not found | `CHANGE BACKUPSET 9999 …` sur un bsKey inconnu (`no backup set with tag X` pour un tag inconnu) | `LIST BACKUP SUMMARY` pour trouver le bon Key |
+| `RMAN-06004` | backup piece not found: /backup/external_001.bkp | `CATALOG BACKUPPIECE '/path'` sur un fichier inexistant | Vérifier le chemin avec `ls -la` |
+| `RMAN-03002` | failure of backup command at … | Enveloppe de toute commande qui échoue : la vraie cause est dans la ligne qui suit (`RMAN-06149`, `RMAN-06403`…) | Lire la ligne suivante |
 | `RMAN-01009` | syntax error | Faute de frappe ou mot-clé non supporté | Vérifier la syntaxe avec `HELP` |
-| `RMAN-03014` | implicit command did not succeed | Wrapper autour d'une erreur sous-jacente | Lire le code/message qui suit |
+| `RMAN-06149` | cannot BACKUP DATABASE in NOARCHIVELOG mode | `BACKUP DATABASE` sur une base ouverte en `NOARCHIVELOG` | Passer en `ARCHIVELOG` (5.3) |
+| `RMAN-06171` | not connected to recovery catalog | `LIST DB_UNIQUE_NAME OF DATABASE` sans recovery catalog | Se connecter au catalog (`CONNECT CATALOG`) |
 
 > 💡 **Astuce pour lire une erreur RMAN** : ignore la bannière `RMAN-00571 / 00569 / 00571` (c'est juste le décor). Concentre-toi sur la **dernière ligne** numérique — c'est elle qui contient la vraie cause.
 > ```

@@ -2,6 +2,7 @@ import {
   address, choice, count, enable, reference, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
 } from './types';
+import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { isValidIPv6 } from '../../../../../core/ip';
 import { parseIpsSignature } from '../../../inspection/IpsEngine';
 import { APPLICATION_SIGNATURES } from '../../../inspection/ApplicationSignatures';
@@ -113,6 +114,23 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       help: 'Configure web content filtering.',
       attributes: [
         count('urlfilter-table', 'URL filter table ID.', 0, 65535, 0),
+        {
+          name: 'safe-search', help: 'Safe search type.', quoted: false, multiValue: true,
+          parts: [{
+            name: 'safe-search', type: 'ENUM', description: 'Safe search type.',
+            values: [
+              { keyword: 'url', description: 'Insert safe search string into URL.' },
+              { keyword: 'header', description: 'Insert safe search header.' },
+            ],
+          }],
+          defaultValue: [],
+        },
+        choice('youtube-restrict', 'YouTube EDU filter level.', [
+          { keyword: 'none', description: 'Full access for YouTube.' },
+          { keyword: 'strict', description: 'Strict access for YouTube.' },
+          { keyword: 'moderate', description: 'Moderate access for YouTube.' },
+        ], 'none'),
+        word('vimeo-restrict', 'Set Vimeo-restrict ("7" = don\'t show mature content, "134" = don\'t show unrated and mature content). A value of cookie "content_rating".'),
       ],
       onCommit() {},
     },
@@ -136,6 +154,9 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       unclassifiedAction: object.effective('unclassified-action')[0] ?? 'allow',
       logAllUrl: object.effective('log-all-url')[0] === 'enable',
       featureSet: object.effective('feature-set')[0] ?? 'flow',
+      safeSearch: object.childSetting('web', 'safe-search'),
+      youtubeRestrict: object.childSetting('web', 'youtube-restrict')[0] ?? 'none',
+      vimeoRestrict: object.childSetting('web', 'vimeo-restrict')[0] ?? '',
       comment: object.effective('comment')[0] || undefined,
     });
   },
@@ -413,6 +434,16 @@ export const SSL_SSH_PROFILE: FortiTableSpec = {
           { keyword: 'tls-1.2', description: 'TLS 1.2.' },
           { keyword: 'tls-1.3', description: 'TLS 1.3.' },
         ], 'tls-1.1'),
+        choice('client-certificate', 'Action based on received client certificate.', [
+          { keyword: 'bypass', description: 'Bypass the session.' },
+          { keyword: 'inspect', description: 'Inspect the session.' },
+          { keyword: 'block', description: 'Block the session.' },
+        ], 'bypass'),
+        choice('sni-server-cert-check', 'Check the SNI in the client hello message with the CN or SAN fields in the returned server certificate.', [
+          { keyword: 'enable', description: 'Check the SNI against the certificate; if mismatched, use the certificate CN for URL filtering.' },
+          { keyword: 'strict', description: 'Check the SNI against the certificate; if mismatched, close the connection.' },
+          { keyword: 'disable', description: 'Do not check the SNI against the certificate.' },
+        ], 'enable'),
         choice('untrusted-server-cert', 'Action based on server certificate is not issued by a trusted CA.', [
           { keyword: 'allow', description: 'Allow the server certificate.' },
           { keyword: 'block', description: 'Block the session.' },
@@ -433,7 +464,9 @@ export const SSL_SSH_PROFILE: FortiTableSpec = {
       untrustedCaName: object.effective('untrusted-caname')[0] ?? 'Fortinet_CA_Untrusted',
       serverCertMode: object.effective('server-cert-mode')[0] ?? 're-sign',
       untrustedCert: object.childSetting('https', 'untrusted-server-cert')[0] ?? 'allow',
+      sniServerCertCheck: object.childSetting('https', 'sni-server-cert-check')[0] ?? 'enable',
       minSslVersion: object.childSetting('https', 'min-allowed-ssl-version')[0] ?? 'tls-1.1',
+      clientCertificate: object.childSetting('https', 'client-certificate')[0] ?? 'bypass',
       exemptions: object.childEntries('ssl-exempt').map(entry => ({
         type: entry.effective('type')[0] ?? 'fortiguard-category',
         category: Number.parseInt(entry.effective('fortiguard-category')[0] ?? '0', 10),
@@ -1037,6 +1070,53 @@ export const WEBFILTER_URLFILTER: FortiTableSpec = {
   },
 };
 
+export const WEBFILTER_SEARCH_ENGINE: FortiTableSpec = {
+  path: ['webfilter', 'search-engine'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'utmgrp',
+  renderOrder: 406,
+  predefined: DEFAULT_SEARCH_ENGINES.map(entry => entry.name),
+  help: 'Configure web filter search engines.',
+  attributes: [
+    { ...word('name', 'Search engine name.'), readOnly: true },
+    { ...text('hostname', 'Hostname (regular expression).'), allowsReservedCharacters: true },
+    { ...text('url', 'URL (regular expression).'), allowsReservedCharacters: true },
+    text('query', 'Code used to prefix a query (must end with an equals character).'),
+    choice('safesearch', 'Safe search method.', [
+        { keyword: 'disable', description: 'Site does not support safe search.' },
+        { keyword: 'url', description: 'Safe search selected with a parameter in the URL.' },
+        { keyword: 'header', description: 'Safe search selected by search header (i.e. youtube.edu).' },
+        { keyword: 'translate', description: 'Perform URL FortiGuard check on translated URL.' },
+        { keyword: 'yt-pattern', description: 'Pattern to match YouTube channel ID.' },
+        { keyword: 'yt-scan', description: 'Perform IPS scan.' },
+        { keyword: 'yt-video', description: 'Pattern to match YouTube video name.' },
+        { keyword: 'yt-channel', description: 'Pattern to match YouTube channel name.' },
+      ], 'disable'),
+    { ...text('safesearch-str', 'Safe search parameter used in the URL in URL mode, or the header inserted in header mode.'), allowsReservedCharacters: true },
+    choice('charset', 'Search engine charset.', [
+      { keyword: 'utf-8', description: 'UTF-8 encoding.' },
+      { keyword: 'gb2312', description: 'GB2312 encoding.' },
+    ], 'utf-8'),
+  ],
+  children: [],
+  onCommit(object, context) {
+    context.device.applySearchEngine({
+      name: object.key,
+      hostname: field(object, 'hostname'),
+      url: field(object, 'url'),
+      query: field(object, 'query'),
+      safesearch: field(object, 'safesearch'),
+      safesearchStr: field(object, 'safesearch-str'),
+    });
+  },
+  onDelete(key, context) {
+    context.device.removeSearchEngine(key);
+  },
+};
+
 export const DNSFILTER_DOMAINFILTER: FortiTableSpec = {
   ...filterEntryTable(['dnsfilter', 'domain-filter'], 415, 'domain', 'Domain entry name.'),
   help: 'Configure DNS domain filters.',
@@ -1075,6 +1155,7 @@ function field(entry: FortiObjectView, name: string): string {
 export const UTM_SPECS: readonly FortiTableSpec[] = Object.freeze([
   ANTIVIRUS_PROFILE,
   WEBFILTER_URLFILTER,
+  WEBFILTER_SEARCH_ENGINE,
   DNSFILTER_DOMAINFILTER,
   WEBFILTER_PROFILE,
   DNSFILTER_PROFILE,

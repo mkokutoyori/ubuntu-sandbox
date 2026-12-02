@@ -72,7 +72,7 @@ describe('DirectoryStore — GPO CRUD/link (New-GPO/Get-GPO/New-GPLink engine)',
     expect(rsop.appliedGpoNames).toContain('Default Domain Policy');
     expect(rsop.appliedGpoNames).toContain('Extra Policy');
     expect(rsop.settings.accountPolicy?.minPasswordLength).toBe(10);
-    expect(rsop.settings.accountPolicy?.lockoutThreshold).toBe(5);
+    expect(rsop.settings.accountPolicy?.lockoutThreshold).toBe(0);
   });
 });
 

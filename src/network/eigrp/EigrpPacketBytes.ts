@@ -1,3 +1,4 @@
+import { ipv4ToBytes, u16, u24, u32 } from '@/network/core/WireBytes';
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import type { EigrpAuthTlv, EigrpExternalProtocol, EigrpHelloPacket, EigrpPacket, EigrpRouteTlv, EigrpStubTlv, EigrpUpdatePacket } from './packets';
 import { EIGRP_BANDWIDTH_SCALE, EIGRP_METRIC_MULTIPLIER } from './metric';
@@ -34,24 +35,6 @@ const STUB_RECEIVE_ONLY = 0x0020;
 const EXTERNAL_PROTOCOL_IDS: Readonly<Record<EigrpExternalProtocol, number>> = {
   static: 0x03, rip: 0x04, ospf: 0x06, bgp: 0x09, connected: 0x0b,
 };
-
-function u16(value: number): number[] {
-  return [(value >>> 8) & 0xff, value & 0xff];
-}
-
-function u24(value: number): number[] {
-  return [(value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-}
-
-function u32(value: number): number[] {
-  return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-}
-
-function ipv4(text: string): number[] {
-  const parts = text.split('.').map((part) => parseInt(part, 10) & 0xff);
-  while (parts.length < 4) parts.push(0);
-  return parts.slice(0, 4);
-}
 
 function tlv(type: number, value: readonly number[]): number[] {
   return [...u16(type), ...u16(TLV_HEADER_BYTES + value.length), ...value];
@@ -90,7 +73,7 @@ function helloTlvs(hello: EigrpHelloPacket): number[] {
 }
 
 function destinationBytes(network: string, prefixLength: number): number[] {
-  return ipv4(network).slice(0, Math.ceil(prefixLength / 8));
+  return ipv4ToBytes(network).slice(0, Math.ceil(prefixLength / 8));
 }
 
 function routeVector(route: EigrpRouteTlv): number[] {
@@ -102,9 +85,9 @@ function routeVector(route: EigrpRouteTlv): number[] {
 }
 
 function routeTlv(route: EigrpRouteTlv, asn: number): number[] {
-  if (!route.external) return tlv(TLV_IP_INTERNAL, [...ipv4('0.0.0.0'), ...routeVector(route)]);
+  if (!route.external) return tlv(TLV_IP_INTERNAL, [...ipv4ToBytes('0.0.0.0'), ...routeVector(route)]);
   return tlv(TLV_IP_EXTERNAL, [
-    ...ipv4('0.0.0.0'), ...ipv4(route.originRouter ?? '0.0.0.0'), ...u32(asn), ...u32(0), ...u32(0), 0, 0,
+    ...ipv4ToBytes('0.0.0.0'), ...ipv4ToBytes(route.originRouter ?? '0.0.0.0'), ...u32(asn), ...u32(0), ...u32(0), 0, 0,
     route.externalProtocol === undefined ? 0 : EXTERNAL_PROTOCOL_IDS[route.externalProtocol], 0,
     ...routeVector(route),
   ]);

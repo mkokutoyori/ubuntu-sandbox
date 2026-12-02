@@ -37,6 +37,43 @@ export class PrivilegeEnforcer {
 
   private get currentUser(): string { return this.context.currentUser; }
 
+  private usedPrivileges: string[] = [];
+
+  takeUsedPrivileges(): string[] {
+    const used = this.usedPrivileges;
+    this.usedPrivileges = [];
+    return used;
+  }
+
+  private noteUsed(privilege: string): void {
+    const upper = privilege.toUpperCase();
+    if (!this.usedPrivileges.includes(upper)) this.usedPrivileges.push(upper);
+    this.captureSystemUse(upper);
+  }
+
+  private captureUse(source: { usedRole: string; path: string[]; adminOption: boolean } | null | undefined, rest: { sysPriv: string | null; objPriv: string | null; objectOwner: string | null; objectName: string | null }): void {
+    const capture = this.catalog.privilegeCapture;
+    if (!source || !capture.anyEnabled()) return;
+    capture.record({
+      user: this.currentUser, usedRole: source.usedRole, path: source.path, objectType: rest.objPriv ? 'TABLE' : null,
+      adminOption: source.adminOption, osUser: 'oracle', userHost: 'localhost', module: 'sqlplus', ...rest,
+    });
+  }
+
+  private captureSystemUse(privilege: string): void {
+    const engine = this.catalog.getSecurityEngine();
+    if (!engine || !this.catalog.privilegeCapture.anyEnabled()) return;
+    this.captureUse(engine.privileges.systemPrivilegeSource(this.currentUser, privilege, this.enabledRoles),
+      { sysPriv: privilege, objPriv: null, objectOwner: null, objectName: null });
+  }
+
+  private captureObjectUse(operation: string, schema: string, name: string): void {
+    const engine = this.catalog.getSecurityEngine();
+    if (!engine || !this.catalog.privilegeCapture.anyEnabled()) return;
+    this.captureUse(engine.privileges.objectPrivilegeSource(this.currentUser, operation, schema, name, this.enabledRoles),
+      { sysPriv: null, objPriv: operation, objectOwner: schema, objectName: name });
+  }
+
   /**
    * The roles the session has enabled, or `null` when every granted role
    * counts. Read from the live session so a `SET ROLE` issued mid-session
@@ -51,15 +88,15 @@ export class PrivilegeEnforcer {
   /** Throws ORA-01031 if the current user lacks every one of the listed system privileges. */
   requireSystemPrivilege(...privileges: string[]): void {
     const user = this.currentUser;
-    if (user === 'SYS') return; // SYSDBA bypass
+    if (user === 'SYS') { this.noteUsed('SYSDBA'); return; }
     if (user === 'PUBLIC') {
-      for (const p of privileges) if (SYSOPER_ALLOWED_PRIVILEGES.has(p.toUpperCase())) return;
+      for (const p of privileges) if (SYSOPER_ALLOWED_PRIVILEGES.has(p.toUpperCase())) { this.noteUsed('SYSOPER'); return; }
       throw new OracleError(1031, 'insufficient privileges');
     }
     const engine = this.catalog.getSecurityEngine();
     if (!engine) return;
     for (const p of privileges) {
-      if (engine.privileges.hasSystemPrivilege(user, p, this.enabledRoles)) return;
+      if (engine.privileges.hasSystemPrivilege(user, p, this.enabledRoles)) { this.noteUsed(p); return; }
     }
     throw new OracleError(1031, 'insufficient privileges');
   }
@@ -78,6 +115,27 @@ export class PrivilegeEnforcer {
     if (!engine.privileges.hasSystemPrivilege(user, anyPrivilege, this.enabledRoles)) {
       throw new OracleError(1031, 'insufficient privileges');
     }
+    this.noteUsed(anyPrivilege);
+  }
+
+  requireCreatePrivilege(targetSchema: string, ownPrivilege: string, anyPrivilege: string): void {
+    if (targetSchema.toUpperCase() === this.currentUser) this.requireSystemPrivilege(ownPrivilege, anyPrivilege);
+    else this.requireSystemPrivilege(anyPrivilege);
+  }
+
+  requireTableOperation(targetSchema: string, tableName: string, anyPrivilege: string, objectPrivileges: readonly string[]): void {
+    const user = this.currentUser;
+    if (user === 'SYS') return;
+    const schema = targetSchema.toUpperCase();
+    if (schema === user) return;
+    const engine = this.catalog.getSecurityEngine();
+    if (!engine) return;
+    const enabled = this.enabledRoles;
+    const table = tableName.toUpperCase();
+    if (engine.privileges.anyPrivilegeCovers(user, anyPrivilege, schema, enabled)) { this.noteUsed(anyPrivilege); return; }
+    if (objectPrivileges.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled))) return;
+    const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op => engine.privileges.hasObjectPrivilege(user, op, schema, table, enabled));
+    throw hasAnyObjectPriv ? new OracleError(1031, 'insufficient privileges') : new OracleError(942, 'table or view does not exist');
   }
 
   /**
@@ -95,8 +153,12 @@ export class PrivilegeEnforcer {
     const engine = this.catalog.getSecurityEngine();
     if (!engine) return;
     const enabled = this.enabledRoles;
-    if (engine.privileges.hasSystemPrivilege(user, `${operation} ANY TABLE`, enabled)) return;
     const objNameUpper = objectName.toUpperCase();
+    if (engine.privileges.objectPrivilegeSource(user, operation, targetUpper, objNameUpper, enabled)) {
+      this.captureObjectUse(operation, targetUpper, objNameUpper);
+      return;
+    }
+    if (engine.privileges.anyPrivilegeCovers(user, `${operation} ANY TABLE`, targetUpper, enabled)) { this.noteUsed(`${operation} ANY TABLE`); return; }
     if (engine.privileges.hasObjectPrivilege(user, operation, targetUpper, objNameUpper, enabled)) return;
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op =>
       engine.privileges.hasObjectPrivilege(user, op, targetUpper, objNameUpper, enabled));

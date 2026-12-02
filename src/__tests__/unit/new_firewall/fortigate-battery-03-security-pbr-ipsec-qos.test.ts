@@ -95,7 +95,7 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
       ]);
       await pc.executeCommand('ping -c 1 192.168.1.1');
       // Émission avec une fausse MAC secondaire sur le même port physique
-      const res = await pc.executeCommand('macchanger -m 00:11:22:33:44:55 eth0 && ping -c 1 -W 1 192.168.1.1');
+      const res = await pc.executeCommand('sudo macchanger -m 00:11:22:33:44:55 eth0 && ping -c 1 -W 1 192.168.1.1');
       expect(res).toMatch(/100% packet loss/);
     });
 
@@ -484,10 +484,12 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
       const { pc, fw } = await creerLaboEntreprise();
       await taper(fw, [
         'config system snmp community',
-        'edit 1', 'set name "public"', 'next', 'end',
+        'edit 1', 'set name "public"', 'config hosts', 'edit 1', 'set ip 192.168.1.10 255.255.255.255', 'next', 'end', 'next', 'end',
+        'config system snmp sysinfo', 'set status enable', 'set description "edge firewall"', 'end',
+        'config system interface', 'edit port1', 'append allowaccess snmp', 'next', 'end',
       ]);
       const snmp = await pc.executeCommand('snmpget -v2c -c public 192.168.1.1 1.3.6.1.2.1.1.1.0');
-      expect(snmp).not.toMatch(/Timeout: No Response/i);
+      expect(snmp).toBe('iso.3.6.1.2.1.1.1.0 = STRING: "edge firewall"');
     });
 
     it('132. Traitement et capture de paquets en temps réel (Packet Sniffer) sur interface WAN', async () => {
@@ -552,7 +554,9 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
     it('136. Nginx HTTP 429 Too Many Requests : rejet côté serveur d\'un assaut de requêtes rapides', async () => {
       const { pc, fw, srvProd } = await creerLaboEntreprise();
       await taper(srvProd as unknown as Cli, [
-        'systemctl start nginx-ratelimited', // Configuration Nginx avec limit_req_zone rate=1r/s
+        "printf 'limit_req_zone $binary_remote_addr zone=one:10m rate=1r/s;\\n' > /etc/nginx/conf.d/limit.conf",
+        "printf 'server {\\n  listen 80 default_server;\\n  location /login {\\n    limit_req zone=one;\\n    limit_req_status 429;\\n  }\\n}\\n' > /etc/nginx/sites-enabled/default",
+        'systemctl start nginx',
       ]);
       await taper(fw, [
         'config firewall policy', 'edit 93',
@@ -590,7 +594,13 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
 
     it('139. Authentification HTTP Basic : transmission intègre des credentials chiffrés en base64', async () => {
       const { pc, fw, srvProd } = await creerLaboEntreprise();
-      await taper(srvProd as unknown as Cli, ['systemctl start nginx-auth']);
+      await taper(srvProd as unknown as Cli, [
+        'mkdir -p /var/www/html/private',
+        'echo secret-page > /var/www/html/private/index.html',
+        'echo "admin:$(openssl passwd -apr1 secret)" > /etc/nginx/.htpasswd',
+        "printf 'server {\\n  listen 80 default_server;\\n  location /private/ {\\n    auth_basic \"Zone privee\";\\n    auth_basic_user_file /etc/nginx/.htpasswd;\\n  }\\n}\\n' > /etc/nginx/sites-enabled/default",
+        'systemctl start nginx',
+      ]);
       await taper(fw, [
         'config firewall policy', 'edit 96',
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
@@ -624,7 +634,14 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
 
     it('142. Split-Horizon DNS : l\'IP retournée par BIND9 dépend du réseau source de la requête', async () => {
       const { pc, srvProd, fw } = await creerLaboEntreprise();
-      await taper(srvProd as unknown as Cli, ['systemctl start named-views']); // Vue LAN vs Vue WAN
+      await taper(srvProd as unknown as Cli, [
+        'apt install -y bind9',
+        "printf '$TTL 300\\n@ IN SOA ns1.lab.lan. admin.lab.lan. ( 1 3600 900 604800 300 )\\n@ IN NS ns1.lab.lan.\\nns1 IN A 192.168.1.1\\nportal IN A 192.168.1.50\\n' > /etc/bind/db.lab.lan.lan",
+        "printf '$TTL 300\\n@ IN SOA ns1.lab.lan. admin.lab.lan. ( 1 3600 900 604800 300 )\\n@ IN NS ns1.lab.lan.\\nns1 IN A 203.0.113.10\\nportal IN A 203.0.113.80\\n' > /etc/bind/db.lab.lan.wan",
+        `echo 'view "lan" { match-clients { 192.168.1.0/24; }; zone "lab.lan" { type master; file "/etc/bind/db.lab.lan.lan"; }; };' >> /etc/bind/named.conf.local`,
+        `echo 'view "wan" { match-clients { any; }; zone "lab.lan" { type master; file "/etc/bind/db.lab.lan.wan"; }; };' >> /etc/bind/named.conf.local`,
+        'systemctl restart named',
+      ]);
       await taper(fw, [
         'config firewall policy', 'edit 98',
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
@@ -702,13 +719,25 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
     });
 
     it('148. Destruction des fragments IP anormaux et superposés (Teardrop Attack)', async () => {
-      const { rogue, fw } = await creerLaboEntreprise();
+      const { rogue, fw, srvProd } = await creerLaboEntreprise();
       await taper(fw, [
         'config firewall policy', 'edit 105', 'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"', 'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
-      // Injection de fragments IP chevauchants
-      const res = await rogue.executeCommand('sudo hping3 --frag --mtu 8 -1 203.0.113.10 -c 2');
-      expect(res).toMatch(/100% packet loss|0 packets received/i);
+      const received = async (): Promise<number> => {
+        const lines = (await srvProd.executeCommand('cat /proc/net/snmp')).split('\n').filter((line) => line.startsWith('Ip:'));
+        return Number(lines[1].split(/\s+/)[lines[0].split(/\s+/).indexOf('InReceives')]);
+      };
+      const pair = async (id: number, secondOffset: number, secondSize: number): Promise<void> => {
+        await rogue.executeCommand(`sudo hping3 -c 1 -0 -H 17 -x -g 0 -d 24 --id ${id} 203.0.113.10`);
+        await rogue.executeCommand(`sudo hping3 -c 1 -0 -H 17 -g ${secondOffset} -d ${secondSize} --id ${id} 203.0.113.10`);
+      };
+      await taper(fw, ['config system interface', 'edit port1', 'set drop-overlapped-fragment enable', 'next', 'end']);
+      const before = await received();
+      await pair(701, 3, 16);
+      const afterValid = await received();
+      expect(afterValid - before).toBeGreaterThan(0);
+      await pair(702, 2, 16);
+      expect(await received()).toBe(afterValid);
     });
 
     it('149. Nettoyage de fin de session immédiat lors d\'un timeout d\'inactivité UDP', async () => {
@@ -728,7 +757,10 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
       const { pc, fw, srvProd, syslogSrv } = await creerLaboEntreprise();
       // 1. Démarrage des daemons
       await taper(srvProd as unknown as Cli, [
-        'systemctl start named',
+        'apt install -y bind9',
+        "printf '$TTL 3600\\n@ IN SOA ns1.entreprise.lan. admin.entreprise.lan. ( 1 3600 900 604800 300 )\\n@ IN NS ns1.entreprise.lan.\\nns1 IN A 203.0.113.10\\nprod IN A 203.0.113.10\\n' > /etc/bind/db.entreprise.lan",
+        `echo 'zone "entreprise.lan" { type master; file "/etc/bind/db.entreprise.lan"; };' >> /etc/bind/named.conf.local`,
+        'systemctl restart named',
         'systemctl start nginx',
         'systemctl start oracle-ohasd',
       ]);
@@ -757,7 +789,7 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
 
       // 6. Présence des sessions dans la table de suivi
       const sessions = await fw.executeCommand('diagnose sys session list');
-      expect(sessions).toMatch(/dport=80|dport=1521/);
+      expect(sessions).toMatch(/->203\.0\.113\.10:(80|1521)\(/);
     });
   });
 

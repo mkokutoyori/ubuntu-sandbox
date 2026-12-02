@@ -6,6 +6,7 @@
 import type { DbId } from '../values/DbId';
 import type { Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
+import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 
 export interface DatafileInfo {
   readonly fileNo:     number;
@@ -22,6 +23,7 @@ export interface ArchivedLogRecord {
   readonly path:     string;
   readonly firstScn: number;
   readonly nextScn:  number;
+  readonly firstTime?: number;
 }
 
 export interface ShippedDatafile {
@@ -116,6 +118,7 @@ export interface IRmanOracleContext {
   runSqlStatement?(statement: string): SqlStatementOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
   recordBackupPieceDeleted?(handle: string): void;
+  recordAudit?(record: RmanAuditRecord): void;
   recordArchivedLogDeleted?(path: string): void;
   recordArchivedLogExpired?(path: string): void;
   recordBlockCorruption?(fileNo: number, blocks: number, type: BlockCorruptionType): void;
@@ -143,4 +146,9 @@ export interface RecordedBackupPiece {
   readonly bytes:       number;
   readonly startedAt:   number;
   readonly completedAt: number;
+  readonly tag?: string;
+  readonly incrementalLevel?: 0 | 1 | null;
+  readonly controlfileIncluded?: boolean;
+  readonly datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  readonly archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }

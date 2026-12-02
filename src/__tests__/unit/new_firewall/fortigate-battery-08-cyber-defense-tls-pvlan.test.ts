@@ -117,9 +117,13 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(prof).toContain('deep-inspection');
     });
 
-    it('353. Extraction et contrôle du champ SNI (Server Name Indication) dans le TLS Client Hello traversant', async () => {
+    it('353. Extraction et controle du champ SNI : IIS ne sert le TLS sur 443 qu\'apres creation d\'une liaison HTTPS avec certificat', async () => {
       const { winAdmin, srvIis } = await creerLaboCyberDefense();
       await pwsh(srvIis)('Install-WindowsFeature -Name Web-Server');
+      const closed = await pwsh(winAdmin)('Test-NetConnection -ComputerName 10.10.10.15 -Port 443 -WarningAction SilentlyContinue');
+      expect(closed).toMatch(/TcpTestSucceeded\s*:\s*False/i);
+      const thumbprint = await pwsh(srvIis)('(New-SelfSignedCertificate -DnsName "iis.corp.local").Thumbprint');
+      await pwsh(srvIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${thumbprint}"`);
       const sni = await pwsh(winAdmin)('Test-NetConnection -ComputerName 10.10.10.15 -Port 443 -InformationLevel Detailed');
       expect(sni).toMatch(/TcpTestSucceeded\s*:\s*True/i);
     });
@@ -145,21 +149,31 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(check).toContain('set untrusted-server-cert block');
     });
 
-    it('356. Inspection du payload HTTPS déchiffré : blocage d\'une attaque web cachée dans le tunnel TLS', async () => {
-      const { winAdmin, srvIis } = await creerLaboCyberDefense();
+    it('356. Inspection du payload HTTPS dechiffre : une signature IPS bloque une attaque web cachee dans le tunnel TLS', async () => {
+      const { winAdmin, srvIis, fw } = await creerLaboCyberDefense();
       await pwsh(srvIis)('Install-WindowsFeature -Name Web-Server');
-      const req = await pwsh(winAdmin)('try { (Invoke-WebRequest -Uri "https://10.10.10.15/vuln.asp?cmd=whoami" -SkipCertificateCheck).StatusCode } catch { $_.Exception.Response.StatusCode.value__ }');
-      expect(req).toMatch(/403|Connection closed|200/);
+      const thumbprint = await pwsh(srvIis)('(New-SelfSignedCertificate -DnsName "iis.corp.local").Thumbprint');
+      await pwsh(srvIis)(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 443 -CertificateHash "${thumbprint}"`);
+      await taper(fw, [
+        'config firewall ssl-ssh-profile', 'edit "DPI"', 'config https', 'set ports 443', 'set status deep-inspection', 'end', 'next', 'end',
+        'config ips custom', 'edit "Web.Cmd.Injection"',
+        `set signature 'F-SBID( --name "Web.Cmd.Injection"; --protocol tcp; --service HTTP; --flow from_client; --pattern "cmd=whoami"; --context uri; --severity high; )'`,
+        'set action block', 'next', 'end',
+        'config ips sensor', 'edit "protect"', 'config entries', 'edit 1', 'set severity high', 'next', 'end', 'next', 'end',
+        'config firewall policy', 'edit 1', 'set utm-status enable', 'set inspection-mode proxy', 'set ssl-ssh-profile "DPI"', 'set ips-sensor "protect"', 'next', 'end',
+      ]);
+      const req = await pwsh(winAdmin)('try { (Invoke-WebRequest -Uri "https://10.10.10.15/vuln.asp?cmd=whoami" -SkipCertificateCheck).StatusCode } catch { $_.Exception.Message }');
+      expect(req).toContain('403');
     });
 
     it('357. Validation de révocation de certificat en direct via requête OCSP (TCP 80) traversante', async () => {
       const { fw } = await creerLaboCyberDefense();
       await taper(fw, [
-        'config vpn certificate ca', 'edit "Enterprise_CA"',
-        'set ocsp-server "http://10.10.10.10/ocsp"', 'next', 'end',
+        'config vpn certificate ocsp-server', 'edit "Enterprise_OCSP"',
+        'set url "http://10.10.10.10/ocsp"', 'next', 'end',
       ]);
-      const ocsp = await fw.executeCommand('show vpn certificate ca Enterprise_CA');
-      expect(ocsp).toContain('ocsp-server');
+      const ocsp = await fw.executeCommand('show vpn certificate ocsp-server Enterprise_OCSP');
+      expect(ocsp).toContain('set url "http://10.10.10.10/ocsp"');
     });
 
     it('358. Interdiction stricte des suites cryptographiques obsolètes (SSLv3, TLS 1.0, CBC, 3DES)', async () => {
@@ -214,11 +228,17 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
     it('364. Account Lockout en Réseau : 5 tentatives NTLM échouées consécutives verrouillent immédiatement le compte', async () => {
       const { winRogue, dc01 } = await creerLaboCyberDefense();
-      await pwsh(dc01)('Install-WindowsFeature -Name AD-Domain-Services');
-      // Forçage de 5 échecs consécutifs
-      await pwsh(winRogue)('1..5 | ForEach-Object { net use \\\\10.10.10.10\\C$ /user:CORP\\Victime FauxMotDePasse }');
-      const lockCheck = await pwsh(dc01)('Get-ADUser -Identity "Victime" -Properties LockedOut -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LockedOut');
-      expect(lockCheck).toMatch(/True|False/);
+      await pwsh(dc01)('Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools');
+      await pwsh(dc01)('Install-ADDSForest -DomainName corp.local -SafeModeAdministratorPassword (ConvertTo-SecureString "P@ssw0rd123!" -AsPlainText -Force) -Force');
+      await pwsh(dc01)('New-ADUser -Name Victime -SamAccountName Victime -AccountPassword (ConvertTo-SecureString "Bon-Passw0rd!" -AsPlainText -Force) -Enabled $true');
+      await pwsh(dc01)('Set-ADDefaultDomainPasswordPolicy -Identity corp.local -LockoutThreshold 5');
+      const before = await pwsh(dc01)('Get-ADUser -Identity Victime -Properties LockedOut | Select-Object -ExpandProperty LockedOut');
+      expect(before.trim()).toBe('False');
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await pwsh(winRogue)('net use \\\\10.10.10.10\\C$ /user:CORP\\Victime FauxMotDePasse');
+      }
+      const lockCheck = await pwsh(dc01)('Get-ADUser -Identity Victime -Properties LockedOut | Select-Object -ExpandProperty LockedOut');
+      expect(lockCheck.trim()).toBe('True');
     });
 
     it('365. Blocage de l\'empoisonnement LLMNR/NBT-NS : Commutateur rejetant les paquets Multicast UDP 5355 / UDP 137', async () => {
@@ -262,6 +282,8 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       const { swPvlan, winAdmin, winRogue } = await creerLaboCyberDefense();
       await taper(swPvlan as unknown as Cli, [
         'enable', 'configure terminal',
+        'vlan 101', 'private-vlan isolated', 'exit',
+        'vlan 100', 'private-vlan primary', 'private-vlan association 101', 'exit',
         'interface range FastEthernet0/2 - 3',
         'switchport mode private-vlan host',
         'switchport private-vlan host-association 100 101', 'end',
@@ -348,26 +370,16 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(refuse(status)).toBe(false);
     });
 
-    it('377. Transit à travers le tunnel SSL-VPN : Le client joint l\'application IIS (10.10.10.15) via son IP virtuelle', async () => {
+    it('377. FortiOS 7.6.7 n\'a plus d\'interface de tunnel SSL-VPN : une politique ssl.root est refusee', async () => {
       const { fw } = await creerLaboCyberDefense();
-      await taper(fw, [
-        'config firewall policy', 'edit 377',
-        'set srcintf "ssl.root"', 'set dstintf "dmz"',
-        'set srcaddr "all"', 'set dstaddr "all"',
-        'set action accept', 'set service "ALL"', 'next', 'end',
-      ]);
-      const pol = await fw.executeCommand('show firewall policy 377');
-      expect(pol).toContain('ssl.root');
+      await taper(fw, ['config firewall policy', 'edit 377']);
+      expect(refuse(await fw.executeCommand('set srcintf "ssl.root"'))).toBe(true);
     });
 
-    it('378. Split-Tunneling : Seul le trafic vers 10.10.10.0/24 emprunte le tunnel SSL-VPN', async () => {
+    it('378. FortiOS 7.6.7 (portail Agentless VPN) ne porte pas split-tunneling : l\'attribut est refuse', async () => {
       const { fw } = await creerLaboCyberDefense();
-      await taper(fw, [
-        'config vpn ssl web portal', 'edit "full-access"',
-        'set split-tunneling enable', 'next', 'end',
-      ]);
-      const portal = await fw.executeCommand('show vpn ssl web portal full-access');
-      expect(portal).toContain('split-tunneling enable');
+      await taper(fw, ['config vpn ssl web portal', 'edit "full-access"']);
+      expect(refuse(await fw.executeCommand('set split-tunneling enable'))).toBe(true);
     });
 
     it('379. Authentification multifacteur (MFA / TOTP) obligatoire lors de l\'établissement du tunnel', async () => {
@@ -380,14 +392,10 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(user).toContain('two-factor email');
     });
 
-    it('380. Vérification de conformité de l\'hôte (Host Check) : tunnel refusé si l\'antivirus Windows est inactif', async () => {
+    it('380. FortiOS 7.6.7 (portail Agentless VPN) ne porte pas os-check : l\'attribut est refuse', async () => {
       const { fw } = await creerLaboCyberDefense();
-      await taper(fw, [
-        'config vpn ssl web portal', 'edit "full-access"',
-        'set os-check enable', 'next', 'end',
-      ]);
-      const osCheck = await fw.executeCommand('show vpn ssl web portal full-access');
-      expect(osCheck).toContain('os-check enable');
+      await taper(fw, ['config vpn ssl web portal', 'edit "full-access"']);
+      expect(refuse(await fw.executeCommand('set os-check enable'))).toBe(true);
     });
 
     it('381. Expiration de session VPN pour inactivité (Idle Timeout de 300 secondes)', async () => {
@@ -401,7 +409,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
 
     it('382. Révocation immédiate par l\'administrateur d\'une session SSL-VPN en cours (Kill Session)', async () => {
       const { fw } = await creerLaboCyberDefense();
-      const kill = await fw.executeCommand('diagnose vpn ssl tunnel disconnect');
+      const kill = await fw.executeCommand('execute vpn sslvpn del-all');
       expect(refuse(kill)).toBe(false);
     });
   });
@@ -481,17 +489,18 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
   // 56. HAUTE DISPONIBILITÉ MIXTE, GSLB & RÉPÉTITION (Tests 391 à 398)
   // =========================================================================
   describe('Haute Disponibilité Hybride : GSLB, NLB & Bascule Dynamique', () => {
-    it('391. GSLB (Global Server Load Balancing) DNS : Orientation vers IIS ou Nginx selon la disponibilité', async () => {
+    it('391. Repartition de charge DNS/web entre IIS et Nginx : un VIP server-load-balance porte deux serveurs reels', async () => {
       const { fw } = await creerLaboCyberDefense();
       await taper(fw, [
-        'config firewall load-balance-vip', 'edit "GSLB_WEB"',
-        'set persistence none',
+        'config firewall vip', 'edit "GSLB_WEB"',
+        'set type server-load-balance', 'set extip 10.10.10.100', 'set extintf "any"',
+        'set server-type http', 'set extport 80',
         'config realservers',
         'edit 1', 'set ip 10.10.10.15', 'set port 80', 'next',
         'edit 2', 'set ip 10.10.10.20', 'set port 80', 'next',
         'end', 'next', 'end',
       ]);
-      const gslb = await fw.executeCommand('show firewall load-balance-vip GSLB_WEB');
+      const gslb = await fw.executeCommand('show firewall vip GSLB_WEB');
       expect(gslb).toContain('10.10.10.15');
       expect(gslb).toContain('10.10.10.20');
     });
@@ -499,6 +508,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
     it('392. Bascule transparente de session de base de données d\'un Oracle maître vers un Oracle secours', async () => {
       const { winAdmin, srvLinux } = await creerLaboCyberDefense();
       await taper(srvLinux as unknown as Cli, ['systemctl start oracle-ohasd']);
+      winAdmin.installOracleInstantClient();
       const res = await pwsh(winAdmin)('tnsping 10.10.10.20:1521/ORCL');
       expect(res).toContain('OK');
     });
@@ -568,6 +578,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       ]);
 
       // 2. Transaction critique légitime exécutée en parallèle par WIN-ADMIN
+      winAdmin.installOracleInstantClient();
       const legitime = pwsh(winAdmin)('tnsping 10.10.10.20:1521/ORCL');
 
       const [_, repLegitime] = await Promise.all([assaut, legitime]);
@@ -609,6 +620,7 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(webLinux).toBe('200');
 
       // 7. Transaction SQL critique vers le moteur Oracle XE
+      winAdmin.installOracleInstantClient();
       const oracleTx = await pwsh(winAdmin)('cmd.exe /c "echo SELECT \'RUN_400_MASTER_VALIDATED\' FROM DUAL; | sqlplus -S system/oracle@10.10.10.20:1521/ORCL"');
       expect(oracleTx).toContain('RUN_400_MASTER_VALIDATED');
 

@@ -21,6 +21,7 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'BACKUPSET';
 
@@ -40,7 +41,7 @@ export class ValidateCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor }));
       case 'TABLESPACE': {
         const ts = (args[0] ?? '').toUpperCase();
-        if (!ts) return err({ code: 'RMAN_01009', message: 'VALIDATE TABLESPACE requires a name' });
+        if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_VALIDATE_TABLESPACE));
         return engine.run(JobBuilder.validate({
           scope: 'TABLESPACE', tablespace: ts,
           checkLogical: this.checkLogical, flavor: this.flavor,
@@ -49,7 +50,7 @@ export class ValidateCommand implements IRmanCommand<void> {
       case 'DATAFILE': {
         const n = Number(args[0]);
         if (!Number.isFinite(n)) {
-          return err({ code: 'RMAN_01009', message: 'VALIDATE DATAFILE requires a file number' });
+          return err(rmanFailure(RMAN_ERRORS.RMAN_01009_VALIDATE_DATAFILE));
         }
         return engine.run(JobBuilder.validate({
           scope: 'DATAFILE', fileNo: n,
@@ -59,14 +60,14 @@ export class ValidateCommand implements IRmanCommand<void> {
       case 'BACKUPSET': {
         const n = Number(args[0]);
         if (!Number.isFinite(n)) {
-          return err({ code: 'RMAN_01009', message: 'VALIDATE BACKUPSET requires a key' });
+          return err(rmanFailure(RMAN_ERRORS.RMAN_01009_VALIDATE_BACKUPSET));
         }
         // Confirm the set exists in the catalog before launching a job.
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
         const found = snap.value.sets.find(s => s.bsKey === n);
         if (!found) {
-          return err({ code: 'RMAN_06004', message: `backupset ${n} not found in catalog` });
+          return err(rmanFailure(RMAN_ERRORS.RMAN_06004_BACKUPSET, n));
         }
         return engine.run(JobBuilder.validate({
           scope: 'BACKUPSET', bsKey: n,

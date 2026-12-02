@@ -1,7 +1,7 @@
 import { IPv6Address } from '@/network/core/types';
 import { RR_TYPE_NAMES } from '@/network/dns/wire/RRTypeNames';
 
-const CLASS_NAMES: Readonly<Record<number, string>> = { 1: 'IN', 3: 'CHAOS', 4: 'HS', 255: 'ANY' };
+export const DNS_CLASS_NAMES: Readonly<Record<number, string>> = { 1: 'IN', 3: 'CHAOS', 4: 'HS', 255: 'ANY' };
 
 const EDNS_OPTION_NAMES: Readonly<Record<number, string>> = {
   1: 'LLQ', 2: 'UL', 3: 'NSID', 5: 'DAU', 6: 'DHU', 7: 'N3U', 8: 'ECS', 9: 'EXPIRE', 10: 'COOKIE', 11: 'KEEPALIVE',
@@ -330,7 +330,7 @@ class DomainPrinter {
     const raw = this.u16(at);
     at += 2;
     const classCode = this.context.multicast ? raw & ~CLASS_QU : raw;
-    if (classCode !== CLASS_IN) this.out += ` ${CLASS_NAMES[classCode] ?? `(Class ${classCode})`}`;
+    if (classCode !== CLASS_IN) this.out += ` ${DNS_CLASS_NAMES[classCode] ?? `(Class ${classCode})`}`;
     if (this.context.multicast) this.out += (raw & CLASS_QU) !== 0 ? ' (QU)' : ' (QM)';
     this.out += '? ';
     const after = this.fqdn(nameStart, base);
@@ -352,7 +352,7 @@ class DomainPrinter {
     const raw = this.u16(at);
     at += 2;
     const classCode = this.context.multicast ? raw & ~CLASS_CACHE_FLUSH : raw;
-    if (classCode !== CLASS_IN && type !== TYPE_OPT) this.out += ` ${CLASS_NAMES[classCode] ?? `(Class ${classCode})`}`;
+    if (classCode !== CLASS_IN && type !== TYPE_OPT) this.out += ` ${DNS_CLASS_NAMES[classCode] ?? `(Class ${classCode})`}`;
     if (this.context.multicast && (raw & CLASS_CACHE_FLUSH) !== 0) this.out += ' (Cache flush)';
     let optionFlags = 0;
     if (type === TYPE_OPT) {
@@ -522,7 +522,7 @@ class DomainPrinter {
       this.out += ' ';
     }
     if (size < 12) {
-      this.out += ` [|domain] [length ${size} < 12] (invalid)`;
+      this.out += `domain [length ${size} < 12] (invalid)`;
       return;
     }
     if (!this.has(base, 12)) {
@@ -665,6 +665,12 @@ class DomainPrinter {
     }
     return rcode;
   }
+}
+
+export function fqdnText(bytes: readonly number[], start: number, base: number): { text: string; next: number | null } {
+  const printer = new DomainPrinter(bytes, { verbose: 0, overTcp: false, multicast: false });
+  const next = printer.fqdn(start, base);
+  return { text: printer.out, next };
 }
 
 export function domainText(message: readonly number[], length: number, context: DomainContext): string {

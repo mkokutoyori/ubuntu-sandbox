@@ -46,7 +46,6 @@ import type { NetNeighborPlan, NetNeighborState } from '@/network/devices/window
 import { isValidIPv4 } from '@/network/core/ip';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
 import { discoverDc, rootDnOf } from '@/network/devices/windows/domain/DcHostnameDiscovery';
-import { locateDomainController } from '@/network/devices/windows/domain/DcLocator';
 import { dialLdap } from '@/network/devices/windows/server/ad/ldap/LdapClient';
 import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import type { ReplayAwait } from '@/powershell/nativeAsync';
@@ -87,7 +86,7 @@ import type {
   IIisProvider, IisOpResult, WebsiteInfo, AppPoolInfo, NewAppPoolOptions, WebModuleInfo,
   IExchangeProvider, ExchangeOpResult, ExchangeServerInfo,
   MailboxOpResult, MailboxInfo, MailboxStatisticsInfo, MailFolderName,
-  DistributionGroupInfo, GalEntryInfo, ReceiveConnectorInfo, SendConnectorInfo, TransportRuleInfo, QueueInfo, MailboxDatabaseCopyInfo,
+  DistributionGroupInfo, GalEntryInfo, ReceiveConnectorInfo, SendConnectorInfo, TransportRuleInfo, QueueInfo, MailboxDatabaseCopyInfo, TransportServiceInfo, TransportServiceChange, MessageTrackingFilterInfo, MessageTrackingEntryInfo,
   ServiceHealthCheckInfo, MailflowTestResultInfo,
   IAdcsProvider, AdcsOpResult, CaTemplateInfo, CertificateRequestResultInfo,
   IPkiProvider, IssuedCertInfo,
@@ -134,6 +133,8 @@ import type {
 } from '@/network/devices/windows/netFirewallProfile';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { expandHomePath } from './homePath';
+import { probeTlsPeer } from '@/network/tls/tlsPeerProbe';
+import { WINRM_HTTPS_PORT } from '@/network/devices/windows/WindowsWinRmConfig';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
   const dse = client.search('', 'base', { kind: 'present', attr: 'objectClass' }, ['defaultNamingContext']);
@@ -143,7 +144,7 @@ function defaultNamingContextOf(client: LdapClient): string | null {
 
 function groupInfoOf(g: AdGroup): AdGroupInfo {
   return {
-    sam: g.sam, dn: g.dn, name: g.name, scope: g.scope, category: g.category,
+    sam: g.sam, dn: g.dn, name: g.name, sid: g.sid, scope: g.scope, category: g.category,
     properties: { ...g.properties }, members: [...g.members],
   };
 }
@@ -454,6 +455,14 @@ class WindowsRoleAdapter implements IRoleProvider {
 class WindowsSmbAdapter implements ISmbProvider {
   constructor(private readonly pc: WindowsPC) {}
 
+  serverConfiguration(): Array<[string, boolean | number | string]> {
+    return this.pc.smbServerConfiguration.snapshot();
+  }
+  setServerConfiguration(name: string, value: boolean | number | string): { ok: boolean; message: string } {
+    const result = this.pc.smbServerConfiguration.set(name, value);
+    return 'message' in result ? { ok: false, message: result.message } : { ok: true, message: '' };
+  }
+
   private toShareInfo(view: { name: string; path: string; description: string; special: boolean }): SmbShareInfo {
     return { name: view.name, path: view.path, description: view.description, special: view.special };
   }
@@ -480,6 +489,16 @@ class WindowsSmbAdapter implements ISmbProvider {
   }
   removeShare(name: string) {
     return this.pc.smbShares.remove(name);
+  }
+  listShareAccess(name: string) {
+    const share = this.pc.smbShares.get(name);
+    return share ? [...share.permissions.entries()].map(([account, access]) => ({ account, access })) : null;
+  }
+  grantShareAccess(name: string, account: string, access: 'Full' | 'Change' | 'Read') {
+    return this.pc.smbShares.grant(name, account, access);
+  }
+  revokeShareAccess(name: string, account: string) {
+    return this.pc.smbShares.revoke(name, account);
   }
   listSessions(): SmbSessionInfo[] {
     return this.pc.smbSessions.list().map(s => this.pc.smbSessions.toView(s));
@@ -810,6 +829,9 @@ class WindowsAdAdapter implements IAdProvider {
   }
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }> {
     return this.requireStore('Search-ADAccount').listLockedOutUsers();
+  }
+  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+    return this.requireStore('Get-ADUser').lockoutState(identity);
   }
   removeUser(identity: string): AdOpResult {
     const store = this.requireStore('Remove-ADUser');
@@ -2463,7 +2485,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
     return dnsCacheRowsOf(this.pc.dnsCache.entries());
   }
   clearDnsClientCache(): void { this.pc.dnsCache.flush(); }
-  invokeWebRequest(url: string) { return this.pc.invokeWebRequest(url); }
+  invokeWebRequest(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions) { return this.pc.invokeWebRequest(url, options); }
   sendMailMessage(opts: Parameters<WindowsPC['sendMailMessage']>[0]) { return this.pc.sendMailMessage(opts); }
   sendSyslogMessage(opts: Parameters<WindowsPC['sendSyslogMessage']>[0]) { return this.pc.sendSyslogMessage(opts); }
   testPingProbe(target: string, count = 1, options: PingProbeOptions = {}) {
@@ -2688,6 +2710,10 @@ class WindowsNetworkAdapter implements INetworkProvider {
 
   // ─ Adapter actions ──────────────────────────────────────────────────────
 
+  getAdapterRss(portName: string) { return this.pc.netAdapterRss.get(portName); }
+  setAdapterRss(portName: string, patch: import('@/network/devices/windows/netAdapterRss').NetAdapterRssPatch): void {
+    this.pc.netAdapterRss.set(portName, patch);
+  }
   setAdapterStatus(name: string, status: 'Up' | 'Down'): void {
     const entry = this.getAdapter(name);
     if (!entry) return;
@@ -3051,7 +3077,7 @@ class WindowsComputerAdapter implements IComputerProvider {
 
   join(domainName: string, credential: { username: string; password: string }, server?: string, opts?: { ouPath?: string; newName?: string }): AdOpResult {
     const dcAddress = server
-      ?? locateDomainController(this.pc, domainName)?.address.toString()
+      ?? this.pc.locateDomainControllerFor(domainName).located?.address.toString()
       ?? this.pc.resolveHostnameSync(domainName)?.toString();
     if (!dcAddress) {
       return { ok: false, message: `Computer '${this.pc.getHostname()}' failed to join domain '${domainName}': The specified domain either does not exist or could not be contacted.` };
@@ -3239,6 +3265,12 @@ class WindowsIisAdapter implements IIisProvider {
   getAppPool(name: string): AppPoolInfo | null { return this.requireRole('Get-IISAppPool').getAppPool(name); }
   listAppPools(): AppPoolInfo[] { return this.requireRole('Get-IISAppPool').listAppPools(); }
   listGlobalModules(): WebModuleInfo[] { return this.requireRole('Get-WebGlobalModule').listGlobalModules(); }
+  setAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic', enabled: boolean): IisOpResult {
+    return this.requireRole('Set-WebConfigurationProperty').setAuthentication(siteName, path, scheme, enabled);
+  }
+  getAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic'): boolean | null {
+    return this.requireRole('Get-WebConfigurationProperty').getAuthentication(siteName, path, scheme);
+  }
 }
 
 // ── Exchange Server adapter (docs/PRD-Exchange.md §2.1 P1) ─────────────────
@@ -3421,6 +3453,33 @@ class WindowsExchangeAdapter implements IExchangeProvider {
   listTransportRules(): TransportRuleInfo[] {
     this.requireOrg('Get-TransportRule');
     return this.pc.listTransportRules();
+  }
+
+  getTransportService(): TransportServiceInfo {
+    this.requireOrg('Get-TransportService');
+    const s = this.pc.getMessageTrackingLog()!.settings;
+    return {
+      name: this.pc.getHostname(), messageTrackingLogEnabled: s.enabled, messageTrackingLogPath: s.path,
+      messageTrackingLogMaxFileSizeBytes: s.maxFileSizeBytes, messageTrackingLogMaxDirectorySizeBytes: s.maxDirectorySizeBytes,
+      messageTrackingLogMaxAgeMs: s.maxAgeMs, messageTrackingLogSubjectLoggingEnabled: s.subjectLoggingEnabled,
+    };
+  }
+
+  setTransportService(change: TransportServiceChange): ExchangeOpResult {
+    this.requireOrg('Set-TransportService');
+    const s = this.pc.getMessageTrackingLog()!.settings;
+    if (change.messageTrackingLogEnabled !== undefined) s.enabled = change.messageTrackingLogEnabled;
+    if (change.messageTrackingLogPath !== undefined) s.path = change.messageTrackingLogPath;
+    if (change.messageTrackingLogMaxFileSizeBytes !== undefined) s.maxFileSizeBytes = change.messageTrackingLogMaxFileSizeBytes;
+    if (change.messageTrackingLogMaxDirectorySizeBytes !== undefined) s.maxDirectorySizeBytes = change.messageTrackingLogMaxDirectorySizeBytes;
+    if (change.messageTrackingLogMaxAgeMs !== undefined) s.maxAgeMs = change.messageTrackingLogMaxAgeMs;
+    if (change.messageTrackingLogSubjectLoggingEnabled !== undefined) s.subjectLoggingEnabled = change.messageTrackingLogSubjectLoggingEnabled;
+    return { ok: true, message: '' };
+  }
+
+  getMessageTrackingLog(filter: MessageTrackingFilterInfo): MessageTrackingEntryInfo[] {
+    this.requireOrg('Get-MessageTrackingLog');
+    return this.pc.queryMessageTracking(filter);
   }
 
   listQueues(): QueueInfo[] {
@@ -3653,9 +3712,9 @@ const PKI_STORES: readonly string[] = ['CA', 'My', 'Root'];
 class WindowsPkiAdapter implements IPkiProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  newSelfSignedCertificate(dnsName: string): IssuedCertInfo & { thumbprint: string } {
+  newSelfSignedCertificate(dnsName: string, extKeyUsage: readonly string[] = ['serverAuth']): IssuedCertInfo & { thumbprint: string } {
     const now = this.pc.simulatedDate().getTime();
-    const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsName}`, { now, extKeyUsage: ['serverAuth'] });
+    const { cert, privateKey } = generateSelfSignedCertificate(`CN=${dnsName}`, { now, extKeyUsage });
     const thumbprint = this.pc.getCertStore().add(cert, privateKey);
     return { thumbprint, serialNumber: cert.serialNumber, subject: cert.subject, issuer: cert.issuer, notBefore: cert.notBefore, notAfter: cert.notAfter };
   }
@@ -3927,8 +3986,14 @@ class WindowsRemotingAdapter implements IRemotingProvider {
       : this.pc.dialWinRmAsCurrentIdentity(name, targetIp).ok);
   }
 
-  identifyComputer(name: string): IRemoteComputer | null {
+  identifyComputer(name: string, useSsl = false): IRemoteComputer | null {
     return this.reachComputer(name, (targetIp) => {
+      if (useSsl) {
+        const outcome = probeTlsPeer(this.pc.getTcpStack(), targetIp, WINRM_HTTPS_PORT, {
+          servername: name, trustAnchors: this.pc.getTrustedCertificateAuthorities(),
+        });
+        return outcome.ok && outcome.verified;
+      }
       const probe = this.pc.getTcpStack().connect(targetIp, 5985);
       if (!probe || probe.state !== 'established') return false;
       probe.close();

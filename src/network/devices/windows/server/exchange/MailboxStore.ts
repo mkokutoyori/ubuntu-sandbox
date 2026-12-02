@@ -23,7 +23,7 @@ export interface Mailbox {
 export interface MailboxOpResult { ok: boolean; message: string }
 
 export type DeliverFailureReason = 'not-found' | 'quota-exceeded';
-export interface DeliverResult { readonly delivered: boolean; readonly reason?: DeliverFailureReason }
+export interface DeliverResult { readonly delivered: boolean; readonly reason?: DeliverFailureReason; readonly address?: string }
 
 function emptyFolders(): Record<MailFolderName, StoredMailItem[]> {
   return { Inbox: [], 'Sent Items': [], Drafts: [], 'Deleted Items': [], 'Junk Email': [] };

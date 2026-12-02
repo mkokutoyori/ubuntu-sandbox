@@ -84,11 +84,7 @@ export function bfdInterfaceSpecs(ctx: IfCtx): CommandSpec[] {
         const tx = Number(args.transmit);
         const rx = args.min_rx === undefined ? 1000 : Number(args.min_rx);
         const mult = args.multiplier === undefined ? 3 : Number(args.multiplier);
-        for (const port of ctx.selectedPorts()) {
-          for (const s of a.listSessions().filter((x) => x.iface === port)) {
-            a.setTimers(port, s.neighborIp, tx, rx, mult);
-          }
-        }
+        for (const port of ctx.selectedPorts()) a.setInterfaceTimers(port, tx, rx, mult);
         return '';
       }),
     },

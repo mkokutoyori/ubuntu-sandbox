@@ -1,3 +1,4 @@
+import { isIpLiteral } from '@/network/dns/compat/DnsWireCompat';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { curlDistinguishedName } from '@/network/pki/der/DistinguishedName';
@@ -32,6 +33,8 @@ import { loadCurlClientCredential } from './CurlClientCertificate';
 import { parseGroupList } from '@/network/tls/legacy/sslConf';
 import { encodeRequest } from '../http1/Http1Wire';
 import { ACCEPT_ENCODING_VALUE, decodeContentCodings } from '../ContentCodings';
+import { pinnedKeyMatches, publicKeyHashLine, PINNED_KEY_MISMATCH } from './CurlPinning';
+import { encodeSubjectPublicKeyInfo } from '@/network/pki/der/X509Der';
 import { binaryStringToBytes, bytesToBinaryString, wireStringOfFileText } from '@/crypto/encoding';
 
 
@@ -46,6 +49,7 @@ interface CurlTlsConfig {
   readonly cipherList?: string;
   readonly tls13Ciphersuites?: string;
   readonly supportedGroups?: readonly string[];
+  readonly alpn?: readonly string[];
 }
 
 function curlTlsPolicy(
@@ -62,6 +66,7 @@ function curlTlsPolicy(
     config.cipherList = opts.ciphers;
   }
   if (opts.tls13Ciphers !== null) config.tls13Ciphersuites = opts.tls13Ciphers;
+  if (opts.http2) config.alpn = ['h2', 'http/1.1'];
   if (opts.curves !== null) {
     const groups = parseGroupList(opts.curves);
     if (groups.ok === false) return { ok: false, message: `curl: (59) failed setting curves list: '${opts.curves}'` };
@@ -544,7 +549,7 @@ async function performHttpRequest(
     const override = via === null ? resolvedOverride(opts, url) : undefined;
     let address = override;
     if (!address) {
-      const resolved = await host.resolveHostname(via?.host ?? url.host);
+      const resolved = await host.resolveHostname(via?.host ?? url.host, opts.ipFamily ?? undefined);
       if (!resolved) {
         return {
           ok: false, code: 6, message: `curl: (6) Could not resolve host: ${url.host}`,
@@ -610,7 +615,7 @@ async function performHttpRequest(
         }
         const credential = clientCredential.credential;
         session = new HttpsClientSession(host.tcpStack(), via === null ? address : url.host, url.port, {
-          verifier, ...tlsPolicy.config, ...(opts.certStatus ? { collectOcspStaple: true } : {}),
+          verifier, ...(isIpLiteral(url.host) ? {} : { serverName: url.host, verifyHostname: false }), ...tlsPolicy.config, ...(opts.certStatus ? { collectOcspStaple: true } : {}),
           ...(credential ? { clientCert: credential.cert, clientChain: credential.chain, clientPrivateKey: credential.key } : {}),
         });
         session.adopt(porte.socket);
@@ -655,6 +660,13 @@ async function performHttpRequest(
               url, remoteIp, method, numRedirects: redirects, trace,
             };
           }
+        } else if (opts.pinnedPublicKey !== null && !(session.peerCertificate !== undefined && session.peerCertificate !== null
+          && pinnedKeyMatches(opts.pinnedPublicKey, encodeSubjectPublicKeyInfo(session.peerCertificate.publicKey), (p) => host.readFile(p)))) {
+          if (session.peerCertificate) trace.push(`*${publicKeyHashLine(encodeSubjectPublicKeyInfo(session.peerCertificate.publicKey))}`);
+          failure = {
+            ok: false, code: 90, message: `curl: (90) ${PINNED_KEY_MISMATCH}`,
+            url, remoteIp, method, numRedirects: redirects, trace,
+          };
         } else if (statusProblem !== null) {
           failure = {
             ok: false, code: 91, message: `curl: (91) ${statusProblem}`,

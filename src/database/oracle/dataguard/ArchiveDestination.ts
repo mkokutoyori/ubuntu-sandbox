@@ -47,7 +47,7 @@ export function parseArchiveDestination(
     transport: /\bSYNC\b/i.test(texte) && !/\bASYNC\b/i.test(texte) ? 'SYNC' : 'ASYNC',
     affirm: /\bAFFIRM\b/i.test(texte) && !/\bNOAFFIRM\b/i.test(texte),
     dbUniqueName: clause(texte, 'DB_UNIQUE_NAME')?.toUpperCase() ?? null,
-    binding: /\bMANDATORY\b/i.test(texte) ? 'MANDATORY' : 'OPTIONAL',
+    binding: /\bOPTIONAL\b/i.test(texte) ? 'OPTIONAL' : /\bMANDATORY\b/i.test(texte) || !service ? 'MANDATORY' : 'OPTIONAL',
     validRole: role,
     state: declare,
   };

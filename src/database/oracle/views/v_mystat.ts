@@ -15,9 +15,9 @@ import { SYSSTAT_DEFINITIONS } from './v_statname';
 registerView({
   name: 'V$MYSTAT',
   comment: 'Per-session statistics (current session)',
-  query({ runtime, currentUser }) {
+  query({ runtime, currentUser, sessionSid }) {
     const me = [...runtime.sessions.values()].find(s => s.schema === currentUser.toUpperCase());
-    const sid = me?.sid ?? 1;
+    const sid = sessionSid ?? me?.sid ?? 1;
     return queryResult(
       [col.num('SID'), col.num('STATISTIC#'), col.num('VALUE')],
       SYSSTAT_DEFINITIONS.map((d, idx) => [sid, idx, d.value(runtime)])

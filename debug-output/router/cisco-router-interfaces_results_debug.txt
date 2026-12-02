@@ -1,6 +1,6 @@
 ============================================================
 Router (L3) debug transcript — cisco-router-interfaces
-Generated: 2026-11-01T17:56:39.480Z
+Generated: 2026-11-30T02:33:38.288Z
 Topology: R1(Cisco) Gi0/0=L1 LAN 192.168.1.0/24, Gi0/1=WAN 10.0.0.0/30; R2(Cisco) Gi0/0=W1 LAN 192.168.2.0/24, Gi0/1=WAN
 focus=IPv4/IPv6 addressing, subinterfaces, tunnels, relay, show
 Total steps: 343
@@ -1722,7 +1722,7 @@ Total steps: 343
   data          None          None           None
   
   Cisco CISCO2911/K9 (revision 1.0) with 491520K/32768K bytes of memory.
-  Processor board ID FTX83391887
+  Processor board ID FTX3833LJE9
   4 Gigabit Ethernet interfaces
   DRAM configuration is 64 bits wide with parity enabled.
   255K bytes of non-volatile configuration memory.
@@ -1732,9 +1732,9 @@ Total steps: 343
 [236/343] r1 R1# show running-config
   Building configuration...
   
-  Current configuration : 3703 bytes
+  Current configuration : 3704 bytes
   !
-  ! Last configuration change at 17:56:44 UTC Sun Nov 1 2026 by console
+  ! Last configuration change at 02:33:43 UTC Mon Nov 30 2026 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -2728,24 +2728,24 @@ Total steps: 343
   
   Log Buffer (4096 bytes):
   
-  *Nov  1 17:56:39.474: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 17:56:39.474: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 17:56:39.476: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 17:56:39.476: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 17:56:39.650: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.680: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.747: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.804: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.824: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.832: %LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to administratively down
-  *Nov  1 17:56:44.832: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to down
-  *Nov  1 17:56:44.843: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 17:56:44.843: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 17:56:44.859: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-  *Nov  1 17:56:44.859: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
-  *Nov  1 17:56:44.861: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 17:56:44.861: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 17:56:44.863: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:38.284: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Nov 30 02:33:38.284: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Nov 30 02:33:38.286: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Nov 30 02:33:38.286: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Nov 30 02:33:38.361: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.376: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.413: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.430: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.435: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.437: %LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to administratively down
+  *Nov 30 02:33:43.437: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to down
+  *Nov 30 02:33:43.440: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Nov 30 02:33:43.440: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Nov 30 02:33:43.443: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+  *Nov 30 02:33:43.443: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+  *Nov 30 02:33:43.446: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Nov 30 02:33:43.446: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Nov 30 02:33:43.447: %SYS-5-CONFIG_I: Configured from console by console
 
 [270/343] r1 R1# show snmp
   Chassis: FTX1234567A
@@ -2756,8 +2756,8 @@ Total steps: 343
 [271/343] r1 R1# show ntp status
   Clock is unsynchronized, stratum 16, no reference clock
   nominal freq is 250.0000 Hz, actual freq is 250.0000 Hz, precision is 2**18
-  ntp uptime is 600 (1/100 of seconds), resolution is 4001
-  reference time is EE91FBDD.03D89BA5 (17:56:45.015 UTC Sun Nov 1 2026)
+  ntp uptime is 500 (1/100 of seconds), resolution is 4001
+  reference time is EEB75F07.87AFA5E3 (02:33:43.530 UTC Mon Nov 30 2026)
   clock offset is 0.0000 msec, root delay is 0.00 msec
   root dispersion is 16000.00 msec, peer dispersion is 16000.00 msec
   loopfilter state is 'FSET' (Drift set from file), drift is 0.000000000 s/s
@@ -2768,7 +2768,7 @@ Total steps: 343
    * sys.peer, # selected, + candidate, - outlyer, x falseticker, ~ configured
 
 [273/343] r1 R1# show clock
-  *17:56:45.000 UTC Sun Nov 1 2026
+  *02:33:43.000 UTC Mon Nov 30 2026
 
 [274/343] r1 R1# show cdp neighbors
   Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge
@@ -2974,7 +2974,7 @@ Total steps: 343
   data          None          None           None
   
   Cisco CISCO2911/K9 (revision 1.0) with 491520K/32768K bytes of memory.
-  Processor board ID FTX83391887
+  Processor board ID FTX3833LJE9
   4 Gigabit Ethernet interfaces
   DRAM configuration is 64 bits wide with parity enabled.
   255K bytes of non-volatile configuration memory.
@@ -2984,9 +2984,9 @@ Total steps: 343
   ------------------ show running-config ------------------
   Building configuration...
   
-  Current configuration : 3703 bytes
+  Current configuration : 3704 bytes
   !
-  ! Last configuration change at 17:56:44 UTC Sun Nov 1 2026 by console
+  ! Last configuration change at 02:33:43 UTC Mon Nov 30 2026 by console
   !
   service timestamps debug datetime msec
   service timestamps log datetime msec
@@ -3858,28 +3858,28 @@ Total steps: 343
   
   Log Buffer (4096 bytes):
   
-  *Nov  1 17:56:39.474: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 17:56:39.474: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 17:56:39.476: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 17:56:39.476: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 17:56:39.650: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.680: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.747: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.804: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.824: %SYS-5-CONFIG_I: Configured from console by console
-  *Nov  1 17:56:44.832: %LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to administratively down
-  *Nov  1 17:56:44.832: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to down
-  *Nov  1 17:56:44.843: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 17:56:44.843: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
-  *Nov  1 17:56:44.859: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-  *Nov  1 17:56:44.859: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
-  *Nov  1 17:56:44.861: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 17:56:44.861: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
-  *Nov  1 17:56:44.863: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:38.284: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Nov 30 02:33:38.284: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Nov 30 02:33:38.286: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Nov 30 02:33:38.286: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Nov 30 02:33:38.361: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.376: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.413: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.430: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.435: %SYS-5-CONFIG_I: Configured from console by console
+  *Nov 30 02:33:43.437: %LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to administratively down
+  *Nov 30 02:33:43.437: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to down
+  *Nov 30 02:33:43.440: %LINK-3-UPDOWN: Interface GigabitEthernet0/0, changed state to up
+  *Nov 30 02:33:43.440: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up
+  *Nov 30 02:33:43.443: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+  *Nov 30 02:33:43.443: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+  *Nov 30 02:33:43.446: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+  *Nov 30 02:33:43.446: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+  *Nov 30 02:33:43.447: %SYS-5-CONFIG_I: Configured from console by console
 
 [287/343] r1 R1# show inventory
   NAME: "CISCO2911/K9 chassis", DESCR: "Cisco ISR 2911 Integrated Services Router"
-  PID: CISCO2911/K9        , VID: V01  , SN: FTX83391887
+  PID: CISCO2911/K9        , VID: V01  , SN: FTX3833LJE9
 
 [288/343] r1 R1# show environment
   Number of Critical alarms:  0
@@ -4118,7 +4118,7 @@ Total steps: 343
 [300/343] r1 R1# show running-config | exclude !
   Building configuration...
   
-  Current configuration : 3703 bytes
+  Current configuration : 3704 bytes
   service timestamps debug datetime msec
   service timestamps log datetime msec
   hostname R1

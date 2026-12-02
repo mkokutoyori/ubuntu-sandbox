@@ -1,4 +1,7 @@
+import { AccessProxyRegistry } from './ztna/AccessProxyRegistry';
 import type { ShaperStore } from './model/TrafficShaper';
+import { SdwanRateMeter } from './sdwan/SdwanRateMeter';
+import { PathClock } from '../../core/time/PathClock';
 import { Equipment } from '../../equipment/Equipment';
 import type { SshKeyAlgorithm } from '../../protocols/ssh/SshHostKey';
 import type { SshAlgorithmPreferences } from '../../protocols/ssh/transport/SshTransport';
@@ -97,7 +100,8 @@ import { PipelineCache } from './pipeline/PipelineCache';
 import { makePacketContext, type PacketContext } from './pipeline/PacketContext';
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
-import { createCoreStages, type FirewallServices } from './pipeline/stages/coreStages';
+import { withHostHeader, safeSearchRewrite, translatedRequest } from './inspection/ContentInspector';
+import { createCoreStages, type FirewallServices, firstBlocking } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
   UnknownSimulationInterfaceError,
@@ -154,6 +158,8 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
 import type { IpsecTunnelTable, Phase1Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
+import { relayToRecipient } from '../../smtp/relay';
+import type { OcspPolicyStore } from './vpn/OcspPolicy';
 import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
 import type { FirewallRouting } from './routing/FirewallRouting';
 import { buildL3Services, type L3Services } from './l3/L3ServiceWiring';
@@ -171,6 +177,7 @@ import { ManagementPlane, type ManagementSource, type PasswordExpiryPolicy } fro
 import { MANAGEMENT_SERVICES, type ManagementPorts } from './mgmt/ManagementAccess';
 import type { CaptivePortalRedirect } from './auth/CaptivePortalRedirect';
 import { SslDeepInspection } from './inspection/SslDeepInspection';
+import { ClearHttpProxy } from './inspection/ClearHttpProxy';
 import { SslOffload, type SslOffloadMode } from './inspection/SslOffload';
 import { ModeCfgPool } from './vpn/ModeCfgPool';
 import type { IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
@@ -235,6 +242,7 @@ import type { DosPolicyStore } from './dos/DosPolicyStore';
 import { DOS_DETECTION_WINDOW_MS, type AnomalyAction, type DosFinding } from './dos/DosSensor';
 import { dosFinding, dosTrafficOfIpv4, type DosTraffic } from './dos/DosGate';
 import { LoggingConfig } from '../inspection/config/LoggingConfig';
+import { localOriginatedSessions } from './session/LocalOriginatedSessions';
 import { SyslogAgent } from '../../syslog/SyslogAgent';
 import { SyslogCollectorTable } from './logging/SyslogCollectors';
 import { projectLoggingOntoSyslogAgent } from '../../syslog/loggingProjection';
@@ -426,6 +434,11 @@ export class Firewall extends Equipment {
     claimPort: (port) => { this.adminServer?.yieldPort(port); },
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
   });
+  private readonly clearHttpProxy = new ClearHttpProxy({
+    tcp: () => this.tcp,
+    claimPort: (port) => { this.adminServer?.yieldPort(port); },
+    releasePort: (port) => { this.adminServer?.reclaimPort(port); },
+  });
   private readonly sslOffload = new SslOffload({
     tcp: () => this.tcp,
     localCertificate: (name) => this.getCertificateStore().local(name),
@@ -434,7 +447,7 @@ export class Firewall extends Equipment {
     releasePort: (port) => { this.adminServer?.reclaimPort(port); },
   });
   private readonly sslOffloadVips = new Map<string, {
-    name: string; mode: SslOffloadMode; certificate: string; port: number;
+    name: string; mode: SslOffloadMode; certificate: string; port: number; clientCertificate?: { emptyAction: 'accept' | 'block' };
   }>();
   private adminServer: AdminHttpServer | null = null;
   private readonly management: ManagementPlane;
@@ -526,7 +539,7 @@ export class Firewall extends Equipment {
     this.load.addWorkload(() => this.measureWorkload());
     this.revisions = new RevisionStore({ now });
     this.syslog = new SyslogAgent(this, () => this.getBus());
-    this.syslogCollectors = new SyslogCollectorTable(() => this.syslog, () => this.now());
+    this.syslogCollectors = new SyslogCollectorTable(() => this.syslog, () => this.now(), (name) => this.resolveHostName(name));
     this.vdoms = new VdomRegistry({
       now,
       monotonicNow: () => this.getMonotonicClockMs(),
@@ -713,6 +726,7 @@ export class Firewall extends Equipment {
       certificates: () => this.getCertificateStore(),
       vdomOfClient: (address) => this.vdomOfClient(address),
       remoteAuthenticate: (vdom, s1, u, p) => this.remoteAuthenticate(vdom, s1, u, p),
+      deliverSecondFactorCode: (vdom, recipient, code) => this.deliverSecondFactorCode(vdom, recipient, code),
       serial: () => this.serialNumber(),
       cpuStates: () => this.getSystemLoad().cpuStates(),
       memoryPercent: () => {
@@ -730,7 +744,7 @@ export class Firewall extends Equipment {
       authenticated: (iface, address) =>
         this.vdoms.contextOfInterface(iface).identities.lookup(address) !== undefined,
       authRequiredByPolicy: () => this.vdoms.names().some((vdom) => this.getVdom(vdom).policy.ordered()
-        .some(r => (r.authUsers?.length ?? 0) > 0 || (r.authGroups?.length ?? 0) > 0)),
+        .some(r => (r.authUsers?.length ?? 0) > 0 || (r.authGroups?.length ?? 0) > 0 || r.disclaimer === true)),
       portalUsesHttps: () => this.authPortalSecureHttp,
       managementPorts: () => this.management.managementPorts(),
       createManagementCli: (user, origin) => this.createManagementCli(user, origin),
@@ -830,6 +844,7 @@ export class Firewall extends Equipment {
         this.vdoms.contextOfInterface(iface).routes.prefixLengthTowards(iface, destination),
     });
     this.sdwan.onHealthChange((changes) => { this.onSdwanHealthChange(changes); });
+    this.sdwan.getTable().setEgressRate((iface) => this.sdwanRates.kbps(iface));
     this.attachTrapSources();
   }
 
@@ -1550,12 +1565,18 @@ export class Firewall extends Equipment {
     const refusal = this.sdwan.apply(c);
     if (refusal !== undefined) return refusal;
     this.sdwanDuplication.replace(c.duplications ?? []);
+    for (const member of c.members) this.sdwanRates.baseline(member.iface);
     this.publishSdwanZones();
     this.refreshSdwanRoutes();
     return undefined;
   }
 
   private readonly sdwanZoneNames = new Set<string>();
+
+  private readonly sdwanRates = new SdwanRateMeter({
+    bytesOut: (iface) => this.getPort(iface)?.getCounters().bytesOut ?? 0,
+    nowMs: () => PathClock.horizon(),
+  });
 
   private publishSdwanZones(): void {
     const zones = this.getVdom().zones;
@@ -1608,7 +1629,13 @@ export class Firewall extends Equipment {
     routes.removeStaticById(route.id);
     routes.removeStaticsBySource(route.id);
     const withdrawn = this.trackStaticRouteBfd(route);
-    if (!route.enabled || route.blackhole || withdrawn) return;
+    if (!route.enabled || withdrawn) return;
+    if (route.blackhole) {
+      routes.addStatic(route.destination, route.mask, undefined, {
+        distance: route.distance, priority: route.priority, id: route.id, vrf: route.vrf, blackhole: true,
+      });
+      return;
+    }
 
     if (this.sdwan.getTable().membersOfZone(route.iface).length > 0) {
       this.sdwanRoutes.set(route.id, route);
@@ -1686,11 +1713,14 @@ export class Firewall extends Equipment {
     programIpsecEngine(this.ipsec, vdom.tunnels, vdom.certificates, this.services.now, {
       groupMembers: (name) => vdom.users.getGroup(name)?.members ?? [],
       pkiPeers: vdom.pkiPeers,
+      ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
     });
     this.ipsec.setConfigMethod((peer, request) => this.answerConfigMethod(peer, request));
   }
 
   getPkiPeers(v?: string): PkiPeerStore { return this.getVdom(v).pkiPeers; }
+
+  getOcspPolicy(v?: string): OcspPolicyStore { return this.getVdom(v).ocsp; }
 
   getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
 
@@ -1894,6 +1924,24 @@ export class Firewall extends Equipment {
     this.forward(iface, packet, nextHop.toString());
   }
 
+  private emailServer: { readonly server: string; readonly replyTo: string } = { server: '', replyTo: '' };
+
+  applyEmailServer(settings: { readonly server: string; readonly replyTo: string }): void { this.emailServer = settings; }
+  getEmailServer(): { readonly server: string; readonly replyTo: string } { return this.emailServer; }
+
+  private async deliverSecondFactorCode(_vdom: string, recipient: string, code: string): Promise<boolean> {
+    const server = this.emailServer.server;
+    if (server === '') return false;
+    const local = this.localAddressToward(server);
+    if (local === undefined) return false;
+    const sender = this.emailServer.replyTo || `${this.getHostname()}@localhost`;
+    const message = `From: ${sender}\r\nTo: ${recipient}\r\nSubject: Authentication code\r\n\r\nYour authentication code is ${code}\r\n`;
+    const attempt = await relayToRecipient(
+      this.tcp, local, { resolveMx: async () => [], resolveAddress: async () => server },
+      this.getHostname(), sender, recipient, message, this.getBus());
+    return attempt.outcome === 'delivered';
+  }
+
   private remoteAuthenticate(
     vdom: string, server: string, user: string, password: string,
   ): Promise<RemoteAuthOutcome> {
@@ -2078,6 +2126,15 @@ export class Firewall extends Equipment {
   protected managementSshHostKeyAlgorithm(): SshKeyAlgorithm { return 'ssh-ed25519'; }
 
   getLoggingConfig(): LoggingConfig { return this.logging; }
+
+  localOriginatedSessions(): FirewallSession[] {
+    return localOriginatedSessions({
+      sockets: () => this.tcp.listSockets(),
+      now: () => this.now(),
+      egressInterface: (destination) => this.getRouteTable().resolveNextHop(destination)?.iface ?? '',
+      tcpTimeoutSec: 3600,
+    });
+  }
   getSyslogAgent(): SyslogAgent { return this.syslog; }
   getSyslogCollectors(): SyslogCollectorTable { return this.syslogCollectors; }
 
@@ -2651,6 +2708,13 @@ export class Firewall extends Equipment {
     agent.setLearning(device.learn);
     agent.bindVni(name, device.vni, this.interfaces.get(device.interface)?.ip ?? '');
     for (const ip of device.remoteIps) agent.addRemoteVtep(device.vni, ip);
+  }
+
+  vxlanDeviceNames(): readonly string[] { return [...this.vxlanDevices.keys()]; }
+
+  vxlanDeviceView(name: string): { vni: number; underlay: string; remoteIps: readonly string[]; port: number; localIp: string } | undefined {
+    const device = this.vxlanDevices.get(name);
+    return device === undefined ? undefined : { ...device, localIp: this.interfaces.get(device.underlay)?.ip ?? '' };
   }
 
   removeVxlan(name: string): void {
@@ -3411,6 +3475,10 @@ export class Firewall extends Equipment {
       this.deepInspection.resume(portName, packet);
       return;
     }
+    if (this.clearHttpProxy.owns(packet)) {
+      this.clearHttpProxy.resume(portName, packet);
+      return;
+    }
     if (this.sslOffload.owns(packet)) {
       this.sslOffload.resume(portName, packet);
       return;
@@ -3443,6 +3511,7 @@ export class Firewall extends Equipment {
 
     const forwarded = outcome.payload ?? context;
     if (this.interceptForDeepInspection(portName, packet, context)) return;
+    if (this.interceptForClearHttp(portName, packet, context)) return;
     if (this.interceptForSslOffload(portName, packet, context)) return;
     if (forwarded.egressPort === undefined) return;
     const recorded = this.recordRouteOnEgress(
@@ -3567,9 +3636,12 @@ export class Firewall extends Equipment {
 
   getDeepInspection(): SslDeepInspection { return this.deepInspection; }
 
+  private readonly accessProxies = new AccessProxyRegistry();
+  getAccessProxies(): AccessProxyRegistry { return this.accessProxies; }
+
   setSslOffload(
     ruleId: string, name: string,
-    config: { mode: SslOffloadMode; certificate: string; port: number } | undefined,
+    config: { mode: SslOffloadMode; certificate: string; port: number; clientCertificate?: { emptyAction: 'accept' | 'block' } } | undefined,
   ): void {
     if (config === undefined) this.sslOffloadVips.delete(ruleId);
     else this.sslOffloadVips.set(ruleId, { name, ...config });
@@ -3587,7 +3659,42 @@ export class Firewall extends Equipment {
       ports: [vip.port],
       mode: vip.mode,
       certificate: vip.certificate,
+      ...(vip.clientCertificate === undefined ? {} : { clientCertificate: vip.clientCertificate }),
       pickServer: () => this.serverPools.get(vip.name)?.pick(),
+    });
+  }
+
+  private scanDecrypted(
+    rule: SecurityRule, direction: 'request' | 'response', payload: string, context: PacketContext, hostOverride?: string,
+  ): UtmVerdict | undefined {
+    const profiles = this.getUtmProfiles();
+    const scanned = hostOverride !== undefined && direction === 'request' ? withHostHeader(payload, hostOverride) : payload;
+    const flow = Object.freeze({ protocol: 'http' as const, sourcePort: 0, destinationPort: 80, payload: scanned });
+    const translated = direction === 'request' ? translatedRequest(scanned, profiles.searchEngineList()) : undefined;
+    const verdict = firstBlocking(flow, rule, profiles, undefined, 'tcp', direction === 'request')
+      ?? (translated === undefined ? undefined : firstBlocking(Object.freeze({ ...flow, payload: translated }), rule, profiles, undefined, 'tcp', true));
+    if (verdict === undefined) {
+      const web = rule.webFilterProfile === undefined ? undefined : profiles.getWebFilter(rule.webFilterProfile);
+      const rewritten = direction === 'request' && web !== undefined ? safeSearchRewrite(payload, web, profiles.searchEngineList()) : undefined;
+      return rewritten === undefined ? undefined : { kind: 'clean', blocked: false, detail: 'safe-search', rewrittenRequest: rewritten };
+    }
+    context.utmVerdict = verdict;
+    this.services.onUtmVerdict?.(verdict, context);
+    return verdict;
+  }
+
+  private interceptForClearHttp(
+    portName: string, packet: IPv4Packet, context: PacketContext,
+  ): boolean {
+    const rule = context.matchedPolicy;
+    if (rule === undefined || rule.utmEnabled !== true || rule.inspectionMode !== 'proxy' || rule.webFilterProfile === undefined) return false;
+    const web = this.getUtmProfiles().getWebFilter(rule.webFilterProfile);
+    const restricts = (web?.youtubeRestrict ?? 'none') !== 'none' || (web?.vimeoRestrict ?? '') !== '';
+    if ((web?.safeSearch ?? []).length === 0 && !restricts) return false;
+    return this.clearHttpProxy.capture(portName, packet, {
+      name: web?.name ?? rule.webFilterProfile,
+      ports: [80],
+      inspect: (direction, payload) => this.scanDecrypted(rule, direction, payload, context),
     });
   }
 
@@ -3607,6 +3714,9 @@ export class Firewall extends Equipment {
       untrustedCaName: profile.untrustedCaName ?? 'Fortinet_CA_Untrusted',
       serverCertMode: profile.serverCertMode ?? 're-sign',
       untrustedCert: profile.untrustedCert ?? 'allow',
+      clientCertificate: profile.clientCertificate ?? 'bypass',
+      sniServerCertCheck: profile.sniServerCertCheck ?? 'enable',
+      ...(rule?.utmEnabled === true ? { inspect: (direction: 'request' | 'response', payload: string, hostOverride?: string) => this.scanDecrypted(rule, direction, payload, context, hostOverride) } : {}),
       minSslVersion: rule?.inspectionMode === 'proxy' ? profile.minSslVersion : undefined,
       exemptions: (profile.exemptions ?? []).map(entry => ({
         type: entry.type,
@@ -3615,6 +3725,10 @@ export class Firewall extends Equipment {
         addressName: entry.addressName,
       })),
     });
+  }
+
+  dosMeterCount(): number {
+    return this.vdoms.all().reduce((total, context) => total + context.dosSensor.meterCount() + context.dosSensor6.meterCount(), 0);
   }
 
   private logPipelineOutcome(context: PacketContext, accepted: boolean): void {

@@ -85,8 +85,8 @@ describe('DDL parser tolerance', () => {
 
   it('ALTER INDEX … REBUILD ONLINE', () => {
     const sh = s('reb');
-    run(sh, 'CREATE TABLE hr.t (id NUMBER PRIMARY KEY);');
-    run(sh, 'CREATE INDEX hr.i ON hr.t (id);');
+    run(sh, 'CREATE TABLE hr.t (id NUMBER PRIMARY KEY, v NUMBER);');
+    run(sh, 'CREATE INDEX hr.i ON hr.t (v);');
     expect(run(sh, 'ALTER INDEX hr.i REBUILD ONLINE;')).toMatch(/Index altered/i);
     sh.dispose();
   });

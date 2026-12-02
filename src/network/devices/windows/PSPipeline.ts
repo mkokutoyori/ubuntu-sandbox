@@ -714,7 +714,7 @@ export function formatList(objects: PSObject[], args: string): string {
 
   const blocks: string[] = [];
   for (const obj of objects) {
-    const keys = properties || Object.keys(obj);
+    const keys = properties || Object.keys(obj).filter(k => typeof obj[k] !== 'function');
     const maxKeyLen = Math.max(...keys.map(k => k.length));
     const pairs = keys.map(k => {
       const key = Object.keys(obj).find(ok => ok.toLowerCase() === k.toLowerCase()) || k;
@@ -982,7 +982,7 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   }
   // LocalGroup: Name, Description (real PS hides SID/Members in the default
   // table, surfacing them only on Format-List or property access).
-  if (lower.has('sid') && lower.has('members') && lower.has('name') && lower.has('description')) {
+  if (lower.has('sid') && lower.has('members') && lower.has('name') && lower.has('description') && !lower.has('distinguishedname')) {
     return ['Name', 'Description'];
   }
   // PSDrive: Name, Used (GB), Free (GB), Provider, Root

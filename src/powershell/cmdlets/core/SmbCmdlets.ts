@@ -18,6 +18,7 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { ISmbProvider, SmbShareInfo, SmbSessionInfo } from '@/powershell/providers/PSProviders';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
+import { SmbServerConfiguration } from '@/network/devices/windows/SmbServerConfiguration';
 
 function requireSmb(ctx: CmdletContext): ISmbProvider {
   if (!ctx.providers.smb) {
@@ -99,6 +100,91 @@ export class NewSmbShareCmdlet implements ICmdlet {
     if (!res.ok) { ctx.emitError(`New-SmbShare : ${res.message}`); return null; }
     const share = smb.getShare(name);
     return share ? shareToPSObject(share) : null;
+  }
+}
+
+function accessRightOf(ctx: CmdletContext): 'Full' | 'Change' | 'Read' | null {
+  const raw = psValueToString(ctx.named['accessright'] ?? '').toLowerCase();
+  return raw === 'full' ? 'Full' : raw === 'change' ? 'Change' : raw === 'read' ? 'Read' : null;
+}
+
+export class GetSmbShareAccessCmdlet implements ICmdlet {
+  readonly name = 'get-smbshareaccess';
+  readonly displayName = 'Get-SmbShareAccess';
+  readonly aliases = [] as const;
+  readonly parameters = ['Name'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    const names = namesOf(ctx);
+    if (names.length === 0) {
+      ctx.emitError('Get-SmbShareAccess : Cannot process command because of one or more missing mandatory parameters: Name.');
+      return null;
+    }
+    const out: Record<string, PSValue>[] = [];
+    for (const n of names) {
+      const entries = smb.listShareAccess?.(n) ?? null;
+      if (entries === null) { ctx.emitError(`Get-SmbShareAccess : No SMB share exists with the name "${n}".`); continue; }
+      for (const e of entries) {
+        out.push({ Name: n, ScopeName: '*', AccountName: e.account, AccessControlType: 'Allow', AccessRight: e.access });
+      }
+    }
+    return out as PSValue;
+  }
+}
+
+export class GrantSmbShareAccessCmdlet implements ICmdlet {
+  readonly name = 'grant-smbshareaccess';
+  readonly displayName = 'Grant-SmbShareAccess';
+  readonly aliases = [] as const;
+  readonly parameters = ['Name', 'AccountName', 'AccessRight', 'Force'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    const accounts = principalsOf(ctx, 'accountname');
+    const right = accessRightOf(ctx);
+    if (namesOf(ctx).length === 0 || accounts.length === 0 || right === null) {
+      ctx.emitError('Grant-SmbShareAccess : Cannot process command because of one or more missing mandatory parameters: Name AccountName AccessRight.');
+      return null;
+    }
+    const out: Record<string, PSValue>[] = [];
+    for (const n of namesOf(ctx)) {
+      for (const account of accounts) {
+        const res = smb.grantShareAccess?.(n, account, right) ?? { ok: false, message: 'This computer cannot change share access.' };
+        if (!res.ok) { ctx.emitError(`Grant-SmbShareAccess : ${res.message}`); continue; }
+      }
+      for (const e of smb.listShareAccess?.(n) ?? []) {
+        out.push({ Name: n, ScopeName: '*', AccountName: e.account, AccessControlType: 'Allow', AccessRight: e.access });
+      }
+    }
+    return out as PSValue;
+  }
+}
+
+export class RevokeSmbShareAccessCmdlet implements ICmdlet {
+  readonly name = 'revoke-smbshareaccess';
+  readonly displayName = 'Revoke-SmbShareAccess';
+  readonly aliases = [] as const;
+  readonly parameters = ['Name', 'AccountName', 'Force'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    const accounts = principalsOf(ctx, 'accountname');
+    if (namesOf(ctx).length === 0 || accounts.length === 0) {
+      ctx.emitError('Revoke-SmbShareAccess : Cannot process command because of one or more missing mandatory parameters: Name AccountName.');
+      return null;
+    }
+    const out: Record<string, PSValue>[] = [];
+    for (const n of namesOf(ctx)) {
+      for (const account of accounts) {
+        const res = smb.revokeShareAccess?.(n, account) ?? { ok: false, message: 'This computer cannot change share access.' };
+        if (!res.ok) { ctx.emitError(`Revoke-SmbShareAccess : ${res.message}`); continue; }
+      }
+      for (const e of smb.listShareAccess?.(n) ?? []) {
+        out.push({ Name: n, ScopeName: '*', AccountName: e.account, AccessControlType: 'Allow', AccessRight: e.access });
+      }
+    }
+    return out as PSValue;
   }
 }
 
@@ -240,5 +326,37 @@ export class RemoveSmbMappingCmdlet implements ICmdlet {
       return null;
     }
     return ctx.named['passthru'] !== undefined && gone ? mappingToPSObject(gone) : null;
+  }
+}
+
+export class GetSmbServerConfigurationCmdlet implements ICmdlet {
+  readonly name = 'get-smbserverconfiguration';
+  readonly aliases = [] as const;
+  readonly parameters = [] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    if (!smb.serverConfiguration) throw new PSRuntimeError(commandNotFoundMessage('Get-SmbServerConfiguration'));
+    return Object.fromEntries(smb.serverConfiguration()) as Record<string, PSValue>;
+  }
+}
+
+export class SetSmbServerConfigurationCmdlet implements ICmdlet {
+  readonly name = 'set-smbserverconfiguration';
+  readonly aliases = [] as const;
+  readonly parameters = [...SmbServerConfiguration.settingNames(), 'Force', 'Confirm', 'WhatIf'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const smb = requireSmb(ctx);
+    if (!smb.setServerConfiguration) throw new PSRuntimeError(commandNotFoundMessage('Set-SmbServerConfiguration'));
+    for (const [key, raw] of Object.entries(ctx.named)) {
+      if (['force', 'confirm', 'whatif', 'asjob', 'cimsession', 'throttlelimit'].includes(key.toLowerCase())) continue;
+      const kind = SmbServerConfiguration.kindOf(key);
+      const value: boolean | number | string = kind === 'boolean' ? (typeof raw === 'boolean' ? raw : /^(true|1)$/i.test(psValueToString(raw)))
+        : kind === 'unsigned' ? Number(psValueToString(raw)) : psValueToString(raw);
+      const result = smb.setServerConfiguration(key, value);
+      if (!result.ok) { ctx.emitError(`Set-SmbServerConfiguration : ${result.message}`); return null; }
+    }
+    return null;
   }
 }

@@ -49,6 +49,7 @@ import {
 import { selectBundleMember } from '@/network/lacp/loadBalance';
 import type { EthernetFrame } from '../core/types';
 import { MACAddress } from '../core/types';
+import { NetAdapterRssStore } from './windows/netAdapterRss';
 import { toDisplayName, adapterIfIndex, LOOPBACK_IFINDEX } from './windows/WindowsInterfaceNaming';
 import { interfaceGuidFor } from './host/hardware/HardwareIdentity';
 import type { WindowsAdapterIdentity } from './windows/netAdapter';
@@ -166,7 +167,7 @@ import type { DestinationPolicy } from '../layers/internet/DestinationSelection'
 import { PortProxyEndpoint } from './windows/PortProxyEndpoint';
 import { WindowsServiceManager } from './windows/WindowsServiceManager';
 import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
-import { WindowsWinRmConfig, cmdWinrm } from './windows/WindowsWinRmConfig';
+import { WindowsWinRmConfig, WINRM_HTTPS_PORT, cmdWinrm } from './windows/WindowsWinRmConfig';
 import { WindowsProcessManager } from './windows/WindowsProcessManager';
 import { defaultHostClockPort, type HostClockPort } from '../core/time/HostClockPort';
 import { PathClock } from '../core/time/PathClock';
@@ -184,7 +185,8 @@ import { cmdTracert, tracertHostOf, type TracertHost } from './windows/WinTracer
 import { cmdRoute } from './windows/WinRoute';
 import { cmdWevtutil } from './windows/WinWevtutil';
 import { cmdWhoami } from './windows/WinWhoami';
-import { cmdNetUser, cmdNetLocalgroup, type NetUserContext } from './windows/WinNetUser';
+import { cmdNetHelpmsg, systemError } from './windows/WinNetMessages';
+import { cmdNetUser, cmdNetLocalgroup, cmdNetGroup, type NetUserContext } from './windows/WinNetUser';
 import { renderTaskDefinition } from './windows/ScheduledTaskDefinition';
 import type { DirectoryAuditPort } from './windows/DirectoryAuditPort';
 import { cmdIcacls } from './windows/WinIcacls';
@@ -257,18 +259,25 @@ import { GROUP_POLICY_SYSTEM_KEY, backgroundRefreshDisabled, refreshDelayMs } fr
 import { resetComputerSecretOverWire, removeComputerAccountOverWire, renameComputerAccountOverWire } from './windows/domain/ComputerSecureChannelClient';
 import { randomSecret } from '@/network/kerberos/crypto';
 import type { KerberosServiceIdentity } from '@/network/kerberos/ApReqVerifier';
-import { dialHttp as dialHttpClient, parseHttpUrl } from '@/network/http/HttpClient';
+import { parseCurlArgs } from '@/network/http/curl/CurlArgs';
+import { certToPem, privateKeyToPem } from '@/network/pki/pem';
+import { parseCurlUrl, performCurlRequest } from '@/network/http/curl/CurlTransfer';
+import type { WebRequestOptions, WebRequestResult } from '@/network/devices/windows/webRequest';
 import { SmtpClientSession } from '@/network/smtp/SmtpClientSession';
 import type { GpoSettings } from './windows/server/ad/AdTypes';
 import { normalisedPolicyKey } from './windows/server/ad/AdTypes';
 import { cmdNltest, cmdDcdiag, cmdKlist } from './windows/WinDomainDiag';
-import { discoverDc } from './windows/domain/DcHostnameDiscovery';
+import { discoverDc, readClientSiteName } from './windows/domain/DcHostnameDiscovery';
+import { listDomainControllers, readDomainAccount } from './windows/domain/MemberDirectoryQueries';
+import { locateDomainController, type DnsRecordLookup } from './windows/domain/DcLocator';
 import { cmdRepadmin, type RepadminContext } from './windows/WinRepadmin';
 import { cmdDnscmd } from './windows/WinDnscmd';
 import { cmdCertreq } from './windows/WinCertReq';
 import { cmdCertutil } from './windows/WinCertutil';
 import { cmdDsregcmd } from './windows/WinDsregcmd';
 import { WindowsCertStore } from './windows/CertStore';
+import { tlsServerStream } from '../tls/TlsServerStream';
+import { TlsServerSession } from '../tls/TlsServerSession';
 import { DFSR_PORT, DfsrServerHandler } from './windows/server/dfs/DfsReplicationGroup';
 import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
 import { cmdQuerySession, cmdLogoff } from './windows/WinRdpCommands';
@@ -283,7 +292,7 @@ import { generateSelfSignedCertificate } from '@/network/pki/SelfSignedCertifica
 import { CertificateVerifier } from '@/network/pki/CertificateVerifier';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
-import type { CurlHost } from '@/network/http/curl/CurlHost';
+import { resolveCurlName, type CurlHost, type CurlIpFamily } from '@/network/http/curl/CurlHost';
 import { runCurl } from '@/network/http/curl/CurlEngine';
 import { linkNeighbourOf, type ScanHost } from '@/network/scan/nmap/NmapProbes';
 import { runNmap } from '@/network/scan/nmap/NmapRun';
@@ -335,6 +344,10 @@ import {
   cmdSort, enterDirectory,
 } from './windows/WinFileCommands';
 import { directoryOfDrive, driveLetterOf, uncRootOf } from './windows/windowsPath';
+import { installOracleClientHooks } from './linux/oracleClientHooks';
+import { runOrapki } from '../oracle-net/orapki';
+import { SmbServerConfiguration } from './windows/SmbServerConfiguration';
+import type { HostCapableDevice } from '@/network';
 import { ERROR_BAD_NETPATH, ERROR_PATH_NOT_FOUND } from './windows/win32ErrorText';
 import { DEFAULT_PROMPT, PROMPT_HELP, renderPrompt } from './windows/WinPrompt';
 import { runNetstat, type NetstatMachine } from './windows/WinNetstat';
@@ -388,6 +401,8 @@ const WINDOWS_CLIENT_CACHE_LIMITS: DnsCacheLimits = {
   maxTtlSeconds: WINDOWS_CLIENT_MAX_CACHE_TTL_SECONDS,
   maxNegativeTtlSeconds: WINDOWS_CLIENT_MAX_NEGATIVE_CACHE_TTL_SECONDS,
 };
+
+const CLIENT_CERTIFICATE_PATH = '<in-memory client certificate>';
 
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
@@ -614,9 +629,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** `auditpol` subcategory state — gates 4657/4670 object-access auditing. */
   readonly auditPolicy: WindowsAuditPolicy = new WindowsAuditPolicy();
   /** WinRM / PowerShell Remoting state — off by default until `Enable-PSRemoting`. */
-  readonly winrm: WindowsWinRmConfig = new WindowsWinRmConfig();
+  readonly winrm: WindowsWinRmConfig = new WindowsWinRmConfig(this.certStore);
   /** SMB share table (`net share` / `New-SmbShare`) — instance-owned (PRD-Windows-Server.md §7 risk 6). */
   readonly smbShares: SmbShareTable = new SmbShareTable();
+  readonly smbServerConfiguration = new SmbServerConfiguration();
   /** `net use` drive-letter mappings — instance-owned. */
   readonly netUseTable: Map<string, NetUseEntry> = new Map();
   private readonly networkDrives = new WeakMap<NetUseEntry, NetworkDrive>();
@@ -630,6 +646,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   constructor(type: DeviceType = 'windows-pc', name: string = 'WindowsPC', x: number = 0, y: number = 0) {
     super(type, name, x, y);
+    installOracleClientHooks(this as unknown as HostCapableDevice, this.id, this);
     // Windows (Vista+) uses the strong host model on IPv4: packets are only
     // accepted when addressed to the ingress interface (RFC 1122 §3.3.4.2).
     this.hostModel = 'strong';
@@ -1173,6 +1190,28 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * event log, service lifecycle to the System log. The managers only
    * announce — the projections keep the derived views coherent.
    */
+  private bindSignalActors(): void {
+    const bus = this.getBus();
+    this.kerberosSignalActor?.stop();
+    this.kerberosSignalActor = new KerberosSignalRefreshActor(bus, this.getHostname(), this.kerberosSignals);
+    this.kerberosSignalActor.start();
+    this.replicationSignalActor?.stop();
+    this.replicationSignalActor = new ReplicationSignalRefreshActor(bus, this.getHostname(), this.replicationSignals);
+    this.replicationSignalActor.start();
+    this.adcsSignalActor?.stop();
+    this.adcsSignalActor = new AdcsSignalRefreshActor(bus, this.getHostname(), this.adcsSignals);
+    this.adcsSignalActor.start();
+    this.rdpSignalActor?.stop();
+    this.rdpSignalActor = new RdpSignalRefreshActor(bus, this.getHostname(), this.rdpSignals);
+    this.rdpSignalActor.start();
+    this.clusterSignalActor?.stop();
+    this.clusterSignalActor = new ClusterSignalRefreshActor(bus, this.getHostname(), this.clusterSignals);
+    this.clusterSignalActor.start();
+    this.dfsSignalActor?.stop();
+    this.dfsSignalActor = new DfsSignalRefreshActor(bus, this.getHostname(), this.dfsSignals);
+    this.dfsSignalActor.start();
+  }
+
   private wireReactiveProjections(): void {
     const bus = this.getBus();
     this.userMgr.attachBus(bus, this.id);
@@ -1214,6 +1253,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       owner: { image: 'System' },
       active: () => this.winrm.enabled,
       accept: () => (socket) => this.serveWinRm(socket),
+      families: DUAL_STACK,
+    });
+    this.servicePortProjection.declare({
+      ports: [WINRM_HTTPS_PORT],
+      owner: { image: 'System' },
+      active: () => this.winrm.enabled && this.winrm.httpsListener() !== undefined,
+      accept: () => (socket) => this.serveWinRmTls(socket),
       families: DUAL_STACK,
     });
     for (const implicitTls of [false, true]) {
@@ -1291,24 +1337,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.portProxyTable.attachBus(bus, this.id);
     this.rdp.sessions.attachBus(bus, this.getHostname());
 
-    this.kerberosSignalActor?.stop();
-    this.kerberosSignalActor = new KerberosSignalRefreshActor(bus, this.getHostname(), this.kerberosSignals);
-    this.kerberosSignalActor.start();
-    this.replicationSignalActor?.stop();
-    this.replicationSignalActor = new ReplicationSignalRefreshActor(bus, this.getHostname(), this.replicationSignals);
-    this.replicationSignalActor.start();
-    this.adcsSignalActor?.stop();
-    this.adcsSignalActor = new AdcsSignalRefreshActor(bus, this.getHostname(), this.adcsSignals);
-    this.adcsSignalActor.start();
-    this.rdpSignalActor?.stop();
-    this.rdpSignalActor = new RdpSignalRefreshActor(bus, this.getHostname(), this.rdpSignals);
-    this.rdpSignalActor.start();
-    this.clusterSignalActor?.stop();
-    this.clusterSignalActor = new ClusterSignalRefreshActor(bus, this.getHostname(), this.clusterSignals);
-    this.clusterSignalActor.start();
-    this.dfsSignalActor?.stop();
-    this.dfsSignalActor = new DfsSignalRefreshActor(bus, this.getHostname(), this.dfsSignals);
-    this.dfsSignalActor.start();
+    this.bindSignalActors();
 
     this._recoveryRunOff?.();
     this._recoveryRunOff = bus.subscribe('windows.service.recovery-run', (e) => {
@@ -1453,6 +1482,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.getWinRmServerHandler().register(socket as unknown as TcpStream, socket.remoteIp, this.reverseLookupClient(socket.remoteIp), socket.remotePort);
   }
 
+  private serveWinRmTls(socket: TcpSocket): void {
+    const thumbprint = this.winrm.httpsListener()?.certificateThumbprint;
+    const entry = thumbprint === undefined ? null : this.certStore.get(thumbprint);
+    if (entry === null) { socket.close(); return; }
+    const stream = tlsServerStream(socket, new TlsServerSession({ serverCert: entry.cert, serverPrivateKey: entry.privateKey, alpnProtocols: [] }));
+    this.getWinRmServerHandler().register(stream, socket.remoteIp, this.reverseLookupClient(socket.remoteIp), socket.remotePort);
+  }
+
   private serveKdc(socket: TcpSocket): void {
     const store = this.getDirectoryStore();
     if (!store) { socket.close(); return; }
@@ -1481,6 +1518,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         if (enabled) this.ntdsOptions.add(option as NtdsOption); else this.ntdsOptions.delete(option as NtdsOption);
         return true;
       },
+      () => [...this.ntdsOptions],
     ).register(socket);
   }
 
@@ -1606,17 +1644,69 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       inboundReplDisabled: this.ntdsOptions.has('DISABLE_INBOUND_REPL'),
     });
 
-    // Explicit site assignment (Move-ADDirectoryServer) takes precedence
-    // over the subnet-derived guess for both ends, same precedence as
-    // `resolveIpToSite`/`Get-ADDomainController` (forest/sites.ts header).
+    this.recordReplicationCycle(partnerIp, result, store, this.siteRelationTo(store, partnerIp));
+    if (result.ok && result.applied > 0) this.onDirectoryReplicated(partnerIp);
+    return result;
+  }
+
+  protected onDirectoryReplicated(_fromPartner: string): void {}
+
+  private ownIpv4(): string | null {
+    return this.getInterfaces().map((p) => p.getIPAddress()).find((ip): ip is NonNullable<typeof ip> => ip !== null)?.toString() ?? null;
+  }
+
+  locateDomainControllerFor(domainName: string): { located: ReturnType<typeof locateDomainController>; clientSite: string | null } {
+    const dns = this as unknown as DnsRecordLookup;
+    const onLink = (address: IPAddress): boolean => this.getInterfaces().some((port) => {
+      const own = port.getIPAddress();
+      const mask = port.getSubnetMask();
+      return own !== null && mask !== null && own.isInSameSubnet(address, mask);
+    });
+    const anyDc = locateDomainController(dns, domainName, null, onLink);
+    if (!anyDc) return { located: null, clientSite: null };
+    const clientSite = readClientSiteName(this.getTcpStack(), anyDc.address.toString());
+    return { located: clientSite === null ? anyDc : (locateDomainController(dns, domainName, clientSite, onLink) ?? anyDc), clientSite };
+  }
+
+  private locateDomainControllerBySite(): { hostname: string; address: string; site: string | null; clientSite: string | null } | null {
+    const membership = this.domainMembership;
+    if (!membership) return null;
+    const { located, clientSite } = this.locateDomainControllerFor(membership.dnsName);
+    if (!located) return null;
+    const address = located.address.toString();
+    const known = discoverDc(this.getTcpStack(), address, membership.dnsName);
+    return { hostname: known?.hostname ?? located.hostname.split('.')[0], address, site: known?.site ?? null, clientSite };
+  }
+
+  private listDomainControllersForNltest(): { dnsName: string; source: string; controllers: Array<{ hostname: string; site: string | null; pdc: boolean }> } | null {
+    const store = this.getDirectoryStore();
+    if (store) {
+      const pdc = store.getDomainFsmoRoleOwner('PDCEmulator');
+      return {
+        dnsName: store.dnsName, source: `${this.getHostname()}`,
+        controllers: store.listDomainControllers().map((dc) => ({ hostname: dc.name, site: store.siteForDc(dc.name), pdc: dc.name.toLowerCase() === pdc.toLowerCase() })),
+      };
+    }
+    if (!this.domainMembership) return null;
+    const listed = listDomainControllers(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership });
+    if (!listed) return null;
+    const located = discoverDc(this.getTcpStack(), this.domainMembership.dcAddress, this.domainMembership.dnsName);
+    return {
+      dnsName: this.domainMembership.dnsName, source: located?.hostname ?? this.domainMembership.dcAddress,
+      controllers: listed.map((dc) => ({ ...dc, pdc: false })),
+    };
+  }
+
+  /**
+   * Explicit site assignment (Move-ADDirectoryServer) takes precedence over the subnet-derived guess for both ends, same precedence as
+   * `resolveIpToSite`/`Get-ADDomainController` (forest/sites.ts header).
+   */
+  protected siteRelationTo(store: import('./windows/server/ad/DirectoryStore').DirectoryStore, partnerIp: string): 'intra-site' | 'inter-site' {
     const ownIp = this.getInterfaces().map(p => p.getIPAddress()).find((ip): ip is NonNullable<typeof ip> => ip !== null)?.toString();
     const ownSite = store.siteForDc(this.getHostname()) ?? (ownIp ? store.siteForIp(ownIp) : null);
     const partnerDcName = store.dcForIp(partnerIp);
     const partnerSite = (partnerDcName ? store.siteForDc(partnerDcName) : null) ?? store.siteForIp(partnerIp);
-    const siteRelation: 'intra-site' | 'inter-site' =
-      ownSite !== null && partnerSite !== null && ownSite !== partnerSite ? 'inter-site' : 'intra-site';
-    this.recordReplicationCycle(partnerIp, result, store, siteRelation);
-    return result;
+    return ownSite !== null && partnerSite !== null && ownSite !== partnerSite ? 'inter-site' : 'intra-site';
   }
 
   protected recordReplicationCycle(
@@ -2236,7 +2326,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   getKerberosTicketCache(): KerberosTicketCache { return this.kerberosTicketCache; }
 
   /** Domain-qualified credential check for inbound SMB/WinRM auth — real LDAP bind, not a topology shortcut. Returns null when unqualified/not domain-joined (caller should fall back to local auth). */
-  tryDomainAuth(rawUser: string, password: string): { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' } | null {
+  tryDomainAuth(rawUser: string, password: string): { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' | 'locked' } | null {
     // A domain controller holds the directory: it answers for its own
     // domain accounts itself, exactly as a real DC does, instead of
     // dialling out to find an authority it already is. A member machine
@@ -2249,11 +2339,14 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         || qualifier.toLowerCase() === ownDirectory.netbiosName.toLowerCase()
         || qualifier.toLowerCase() === ownDirectory.dnsName.toLowerCase();
       if (!known) return null;
+      if (ownDirectory.isLockedOut(sam)) return { ok: false, sam, groups: [], authoritative: true, cause: 'locked' };
       if (!ownDirectory.getBindCheck().checkBind(sam, password)) {
         const account = ownDirectory.getUser(sam);
         const cause = account === null ? 'unknown-user' : account.enabled ? 'bad-password' : 'disabled';
+        if (cause === 'bad-password') ownDirectory.recordBadPasswordAttempt(sam);
         return { ok: false, sam, groups: [], authoritative: true, cause };
       }
+      ownDirectory.resetBadPasswordCount(sam);
       return { ok: true, sam, groups: ownDirectory.groupsForUser(sam).map(g => g.name), authoritative: true };
     }
     if (!this.domainMembership) return null;
@@ -2358,28 +2451,51 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * request over `TcpStack` — reaches the IIS role (or any other real
    * HTTP-hosting device), not a stub.
    */
-  invokeWebRequest(url: string): { ok: boolean; error?: string; statusCode?: number; statusDescription?: string; content?: string; headers?: Record<string, string> } {
-    const parsed = parseHttpUrl(url);
-    if (!parsed) return { ok: false, error: 'Invoke-WebRequest : Invalid URI: The format of the URI could not be determined.' };
-    const ips = this.resolveDnsSync(parsed.host);
-    const targetIp = ips[0] ?? (IPAddress.tryParse(parsed.host)?.toString());
-    if (!targetIp) return { ok: false, error: `Invoke-WebRequest : The remote name could not be resolved: '${parsed.host}'` };
-    const result = dialHttpClient({ tcpStack: this.getTcpStack(), targetIp, port: parsed.port, path: parsed.path });
-    if (!result.ok || !result.response) {
-      return { ok: false, error: `Invoke-WebRequest : Unable to connect to the remote server` };
+  invokeWebRequest(url: string, options: WebRequestOptions = {}): WebRequestResult {
+    const args = ['-s', url];
+    if (options.skipCertificateCheck === true) args.push('-k');
+    const credential = options.certificateThumbprint === undefined ? null : this.certStore.get(options.certificateThumbprint);
+    if (options.certificateThumbprint !== undefined && credential === null) {
+      return { ok: false, error: 'Invoke-WebRequest : The certificate has no private key available in the machine store.' };
     }
-    const { response } = result;
-    if (response.statusCode >= 400) {
+    if (credential !== null) args.push('--cert', CLIENT_CERTIFICATE_PATH);
+    if (options.method !== undefined) args.push('-X', options.method);
+    for (const [name, value] of Object.entries(options.headers ?? {})) args.push('-H', `${name}: ${value}`);
+    if (options.body !== undefined) args.push('--data-raw', options.body);
+    const parsed = parseCurlArgs(args);
+    if (parsed.ok === false) return { ok: false, error: `Invoke-WebRequest : ${parsed.message}` };
+    const target = parseCurlUrl(url);
+    if (target.ok === false) return { ok: false, error: 'Invoke-WebRequest : Invalid URI: The format of the URI could not be determined.' };
+    const machine = this.curlHost();
+    const host: CurlHost = credential === null ? machine : {
+      ...machine,
+      readFile: (path: string) => path === CLIENT_CERTIFICATE_PATH
+        ? `${certToPem(credential.cert)}${privateKeyToPem(credential.privateKey)}`
+        : machine.readFile(path),
+    };
+    const awaited = this.replayAwait?.awaited(
+      `iwr ${args.join(' ')}`, () => performCurlRequest(host, target.url, parsed.options),
+    );
+    if (awaited === null || awaited === undefined) {
+      return { ok: false, error: 'Invoke-WebRequest : the request needs an interactive session to await the reply.' };
+    }
+    const outcome = awaited.value;
+    if (outcome.ok === false) {
+      const reason = outcome.code === 60 || outcome.code === 35
+        ? 'The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot'
+        : 'Unable to connect to the remote server';
+      return { ok: false, error: `Invoke-WebRequest : ${reason}` };
+    }
+    if (outcome.statusCode >= 400) {
       return {
         ok: false,
-        error: `Invoke-WebRequest : The remote server returned an error: (${response.statusCode}) ${response.statusText}.`,
-        statusCode: response.statusCode, statusDescription: response.statusText,
+        error: `Invoke-WebRequest : Response status code does not indicate success: ${outcome.statusCode} (${outcome.reasonPhrase}).`,
+        statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: outcome.body,
       };
     }
-    return {
-      ok: true, statusCode: response.statusCode, statusDescription: response.statusText,
-      content: response.body, headers: response.headers,
-    };
+    const headers: Record<string, string> = {};
+    for (const pair of outcome.headers) headers[pair.name] = pair.value;
+    return { ok: true, statusCode: outcome.statusCode, statusDescription: outcome.reasonPhrase, content: outcome.body, headers };
   }
 
   /**
@@ -2693,7 +2809,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       'Microsoft (R) Windows (R) Operating System Group Policy Result tool v2.0',
       'Copyright (C) Microsoft Corp. 1981-2001',
       '',
-      `RSOP data for ${domain.netbiosName}\\${this.userMgr.currentUser} on ${this.getHostname()} : Logging Mode`,
+      `RSOP data for ${this.domainSession?.sam === this.userMgr.currentUser ? domain.netbiosName : this.getHostname()}\\${this.userMgr.currentUser} on ${this.getHostname()} : Logging Mode`,
       '-------------------------------------------------------------',
       '',
       'COMPUTER SETTINGS',
@@ -2722,7 +2838,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   /** `net session` — inbound SMB sessions from other computers connected to shares on THIS device. */
   private cmdNetSession(args: string[]): string {
-    if (!this.userMgr.isCurrentUserAdmin()) return 'System error 5 has occurred.\n\nAccess is denied.';
+    if (!this.userMgr.isCurrentUserAdmin()) return systemError(5);
     if (args.some(a => a.toLowerCase() === '/delete')) {
       const target = args.find(a => a.startsWith('\\\\'));
       const before = this.smbSessions.list();
@@ -3550,6 +3666,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.hardware.adapters = nics;
   }
 
+  readonly netAdapterRss = new NetAdapterRssStore(() => this.hardware.cpu.sockets);
+
   adapterAlias(portName: string): string {
     return this.getPort(portName)?.getAlias() ?? toDisplayName(portName);
   }
@@ -3678,6 +3796,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   override setHostname(hostname: string): void {
     super.setHostname(hostname);
     this.syncHostsFile(hostname);
+    if (this.replicationSignalActor !== null) this.bindSignalActors();
   }
 
   protected async resolveHostForCommand(targetStr: string): Promise<IPAddress | null> {
@@ -3971,27 +4090,31 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.dhcpLease(ifName)?.dnsServers ?? [];
   }
 
+  primaryDnsSuffix(): string {
+    return this.dnsSuffix || this.domainMembership?.dnsName || this.getDirectoryStore()?.dnsName || '';
+  }
+
   getConnectionDnsSuffix(ifName: string): string {
     const configured = this.dnsClientSettings.interfaceSettings(this.interfaceGuidOf(ifName)).connectionSuffix;
     if (configured !== '') return configured;
     const cfg = this.dnsConfig.get(ifName);
     const leaseSuffix = cfg?.mode === 'static' ? '' : (this.dhcpLease(ifName)?.domainName ?? '');
-    return leaseSuffix || this.dnsSuffix;
+    return leaseSuffix || this.primaryDnsSuffix();
   }
 
   private dnsSearchCandidates(name: string): string[] {
     if (name.includes('.')) return [name];
-    return [name, ...this.dnsSearchSuffixes().map((s) => `${name}.${s}`)];
+    return [...this.dnsSearchSuffixes().map((s) => `${name}.${s}`), name];
   }
 
   private dnsSearchSuffixes(): string[] {
     const settings = this.dnsClientSettings.globalSettings();
     if (settings.suffixSearchList.length > 0) return [...settings.suffixSearchList];
     const suffixes = new Set<string>();
-    if (this.dnsSuffix) {
-      suffixes.add(this.dnsSuffix);
+    if (this.primaryDnsSuffix()) {
+      suffixes.add(this.primaryDnsSuffix());
       if (settings.useDevolution) {
-        for (const parent of devolvedSuffixes(this.dnsSuffix, settings.devolutionLevel)) suffixes.add(parent);
+        for (const parent of devolvedSuffixes(this.primaryDnsSuffix(), settings.devolutionLevel)) suffixes.add(parent);
       }
     }
     for (const [ifName] of this.ports) {
@@ -4150,6 +4273,57 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }, token);
   }
 
+  _oracleBootstrap: ((args: string[], stdin?: string) => string | null) | null = null;
+  _oracleTnsping: ((args: string[]) => string) | null = null;
+
+  installOracleInstantClient(directory = 'C:\\oracle\\instantclient_19_23', options: { administrator?: boolean } = {}): void {
+    this.fs.mkdirp(directory);
+    const programs = options.administrator === true ? ['sqlplus.exe', 'tnsping.exe', 'orapki.exe'] : ['sqlplus.exe', 'tnsping.exe'];
+    for (const program of programs) this.fs.createFile(`${directory}\\${program}`, 'MZ');
+    const path = this.getEnvVars().get('PATH') ?? '';
+    if (!path.split(';').some((entry) => entry.trim().toLowerCase() === directory.toLowerCase())) this.setEnvVar('PATH', `${path};${directory}`);
+  }
+
+  readOracleClientPath(path: string): string | null {
+    const read = this.fs.readFile(this.fs.normalizePath(path.replace(/\//g, '\\'), this.cwd));
+    return read.ok ? read.content ?? null : null;
+  }
+
+  oracleClientFile(name: string): string | null {
+    const explicit = this.getEnvVars().get('TNS_ADMIN');
+    const directories = explicit !== undefined && explicit !== ''
+      ? [explicit]
+      : (this.getEnvVars().get('PATH') ?? '').split(';').map((entry) => entry.trim()).filter((entry) => entry !== '').map((entry) => `${entry.replace(/\\$/, '')}\\network\\admin`);
+    for (const directory of directories) {
+      const content = this.readOracleClientPath(`${directory}\\${name}`);
+      if (content !== null) return content;
+    }
+    return null;
+  }
+
+  private runOrapkiProgram(args: string[]): string {
+    if (!this.oracleClientProgramPresent('orapki')) return `'orapki' is not recognized as an internal or external command,\noperable program or batch file.`;
+    const windowsPath = (path: string): string => this.fs.normalizePath(path.replace(/\//g, '\\'), this.cwd);
+    const result = runOrapki(args, {
+      read: (path) => this.readOracleClientPath(path),
+      write: (path, content) => this.fs.createFile(windowsPath(path), content).ok,
+      makeDirectory: (path) => { this.fs.mkdirp(windowsPath(path)); },
+      nowMs: () => simulationNowMs(),
+    });
+    return result.output;
+  }
+
+  private oracleClientProgramPresent(name: string): boolean {
+    const directories = (this.getEnvVars().get('PATH') ?? '').split(';').map((entry) => entry.trim()).filter((entry) => entry !== '');
+    return directories.some((directory) => this.fs.resolve(`${directory.replace(/\\$/, '')}\\${name}.exe`)?.type === 'file');
+  }
+
+  private runOracleClient(program: 'sqlplus' | 'tnsping', args: string[], stdin?: string): string {
+    if (!this.oracleClientProgramPresent(program)) return `'${program}' is not recognized as an internal or external command,\noperable program or batch file.`;
+    if (program === 'tnsping') return this._oracleTnsping?.(args) ?? '';
+    return this._oracleBootstrap?.(args, stdin) ?? 'SQL*Plus: Release 19.0.0.0.0 - Production\n\nERROR:\nORA-12162: TNS:net service name is incorrectly specified\n\nSP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus';
+  }
+
   private async executeSimpleCommand(trimmed: string, stdin?: string): Promise<string> {
     const expanded = this.doskey.expand(trimmed);
     if (expanded !== trimmed) return this.executeCmdCommand(expanded);
@@ -4287,6 +4461,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         domainMembership: this.domainMembership,
         probeDc: (address) => this.probeTcpReachable(address, 389),
         discoverDc: (address, dnsName) => discoverDc(this.getTcpStack(), address, dnsName),
+        locateDc: () => this.locateDomainControllerBySite(),
+        listDomainControllers: () => this.listDomainControllersForNltest(),
       }, args);
       case 'dcdiag': {
         const store = this.getDirectoryStore();
@@ -4363,7 +4539,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
             if (!remote) return { ok: false, error: `Unable to contact target: ${name}`, fqdn: '', hostname: '', invocationId: '', log: [], outboundVector: [] };
             return {
               ok: true, fqdn: remote.fqdn, hostname: remote.fqdn.split('.')[0], invocationId: remote.invocationId,
-              log: remote.log, outboundVector: remote.outboundVector, latencyMs, objectMeta: remote.objectMeta,
+              log: remote.log, outboundVector: remote.outboundVector, latencyMs, objectMeta: remote.objectMeta, options: remote.options,
             };
           },
         };
@@ -4436,6 +4612,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const netCtx2 = this.netUserContext();
       if (subCmd === 'user') return cmdNetUser(netCtx2, subArgs);
       if (subCmd === 'localgroup') return cmdNetLocalgroup(netCtx2, subArgs);
+      if (subCmd === 'group') return cmdNetGroup(netCtx2, subArgs);
+      if (subCmd === 'helpmsg') return cmdNetHelpmsg(subArgs);
       const netSvcCtx = { serviceManager: this.svcMgr, isAdmin: this.userMgr.isCurrentUserAdmin() };
       if (subCmd === 'start') return cmdNetStart(netSvcCtx, subArgs);
       if (subCmd === 'stop') return cmdNetStop(netSvcCtx, subArgs);
@@ -4499,6 +4677,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'sftp':     return this.cmdSftp(args);
       case 'scp':      return this.cmdScp(args);
       case 'telnet':   return this.cmdTelnet(args);
+      case 'orapki':   return this.runOrapkiProgram(args);
+      case 'sqlplus':
+      case 'tnsping':  return this.runOracleClient(cmd, args, stdin ?? this._scenarioStdin);
       default:
         return `'${cmd}' is not recognized as an internal or external command,\noperable program or batch file.`;
     }
@@ -4677,7 +4858,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private netstatMachine(): NetstatMachine {
     return {
       computerName: this.hostname,
-      primaryDnsSuffix: this.dnsSuffix,
+      primaryDnsSuffix: this.primaryDnsSuffix(),
       elevated: this.userMgr.isCurrentUserAdmin(),
       sockets: () => this.socketTable.getAll(),
       processImage: (pid) => this.procMgr.getProcess(pid)?.name ?? null,
@@ -4849,7 +5030,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       setDhcpTraceEnabled: (enabled: boolean) => { this.dhcpTraceEnabled = enabled; },
 
       // DNS suffix
-      getDnsSuffix: () => this.dnsSuffix,
+      getDnsSuffix: () => this.primaryDnsSuffix(),
       setDnsSuffix: (suffix: string) => { this.dnsSuffix = suffix; },
       getConnectionDnsSuffix: (ifName: string) => this.getConnectionDnsSuffix(ifName),
       getDnsSuffixSearchList: () => this.dnsSearchSuffixes(),
@@ -5088,6 +5269,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       const netUserCtx = this.netUserContext();
       if (subCmd === 'user')        return cmdNetUser(netUserCtx, subArgs);
       if (subCmd === 'localgroup')  return cmdNetLocalgroup(netUserCtx, subArgs);
+      if (subCmd === 'group')       return cmdNetGroup(netUserCtx, subArgs);
+      if (subCmd === 'helpmsg')     return cmdNetHelpmsg(subArgs);
       const netSvcCtx = { serviceManager: this.svcMgr, isAdmin: this.userMgr.isCurrentUserAdmin() };
       if (subCmd === 'start')       return cmdNetStart(netSvcCtx, subArgs);
       if (subCmd === 'stop')        return cmdNetStop(netSvcCtx, subArgs);
@@ -5664,14 +5847,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private curlHost(): CurlHost {
     return {
       signal: this._activeShellSession?.foregroundAbort?.signal,
-      resolveHostname: async (name: string): Promise<string | null> => {
-        if (!name.includes(':')) {
-          const ip = await this.resolveHostname(name);
-          if (ip) return ip.toString();
-        }
-        const ip6 = await this.resolveHostname6(name);
-        return ip6 ? ip6.toString() : null;
-      },
+      resolveHostname: (name: string, family?: CurlIpFamily): Promise<string | null> =>
+        resolveCurlName(name, family ?? null, { v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n) }),
       tcpStack: () => this.getTcpStack(),
       interfaceAddress: (name: string): string | null => this.getPorts().find(port => port.getName() === name)?.getIPAddress()?.toString() ?? null,
       ownsAddress: (address: string): boolean => {
@@ -5772,7 +5949,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return {
       query: this.dnsQueryFn(),
       defaultServer: () => this.firstConfiguredDnsServer(),
-      primarySuffix: () => this.dnsSuffix,
+      primarySuffix: () => this.primaryDnsSuffix(),
       searchList: () => this.dnsSearchSuffixes(),
     };
   }
@@ -6142,6 +6319,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         hostname: this.getHostname(), dnsName: store.dnsName,
         site: store.siteForDc(this.getHostname()),
       }),
+      clientSite: () => store.siteForIp(socket.remoteIp),
     }).register(socket);
   }
 
@@ -6259,6 +6437,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   getTransportRule(_name: string): import('./windows/server/exchange/TransportRuleEngine').TransportRule | null { return null; }
 
   listTransportRules(): import('./windows/server/exchange/TransportRuleEngine').TransportRule[] { return []; }
+
+  getMessageTrackingLog(): import('./windows/server/exchange/MessageTrackingLog').MessageTrackingLog | null { return null; }
+
+  queryMessageTracking(_filter: import('./windows/server/exchange/MessageTrackingLog').TrackingFilter): import('./windows/server/exchange/MessageTrackingLog').TrackingEntry[] { return []; }
 
   getDeliveryQueue(): import('@/network/smtp/queue').DeliveryQueue | null { return null; }
 
@@ -6416,6 +6598,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const store = this.getDirectoryStore();
     const ownNetbiosName = store?.netbiosName ?? this.domainMembership?.netbiosName;
     if (ownNetbiosName && domainPart.toUpperCase() === ownNetbiosName.toUpperCase()) {
+      if (store === null && this.domainMembership) {
+        const account = readDomainAccount(this.getTcpStack(), { computerName: this.getHostname(), membership: this.domainMembership }, sam);
+        return account ? { name: sam, enabled: account.enabled } : undefined;
+      }
       const u = store?.getUser(sam);
       return u ? { name: sam, enabled: u.enabled } : undefined;
     }

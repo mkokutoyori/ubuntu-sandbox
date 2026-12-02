@@ -42,6 +42,13 @@ export interface PackageServices {
   readonly storage?: OracleStorage;
   /** Materialized-view maintenance (DBMS_MVIEW) — owner-resolved refresh. */
   readonly materializedViews?: { refresh(owner: string, name: string): void };
+  readonly audit?: import('../security/audit/management/AuditManagement').AuditManagement;
+  readonly fga?: import('../security/audit/fga/FgaManager').FgaManager;
+  readonly catalog?: import('../OracleCatalog').OracleCatalog;
+  readonly networkAcls?: import('../security/NetworkAclManager').NetworkAclManager;
+  readonly redaction?: import('../security/DataRedactionManager').DataRedactionManager;
+  readonly evaluateCondition?: (condition: string, user: string) => boolean;
+  readonly evaluateTimestamp?: (expression: string) => Date | null;
 }
 
 /** Runtime context passed to every routine call. */
@@ -61,6 +68,7 @@ export interface PackageCallContext {
 export interface IPackageRoutine {
   readonly fullName: string;          // e.g. "DBMS_SESSION.SET_IDENTIFIER"
   readonly parameters?: readonly string[];
+  readonly returnType?: 'NUMBER' | 'VARCHAR2';
   invoke(args: string[], ctx: PackageCallContext): string | null;
 }
 

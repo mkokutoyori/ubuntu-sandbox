@@ -906,6 +906,18 @@ export class PlsqlParser {
         case 'TRUE': this.advance(); return { kind: 'bool', value: true };
         case 'FALSE': this.advance(); return { kind: 'bool', value: false };
         case 'CASE': return this.parseCaseExpr();
+        case 'INTERVAL': {
+          const next = this.toks[this.i + 1];
+          const unit = this.toks[this.i + 2]?.upper ?? '';
+          const daysPerUnit: Readonly<Record<string, number>> = { DAY: 1, HOUR: 1 / 24, MINUTE: 1 / 1440, SECOND: 1 / 86400 };
+          if (next?.type === 'string' && unit in daysPerUnit && Number.isFinite(Number(next.value))) {
+            this.advance();
+            this.advance();
+            this.advance();
+            return { kind: 'num', value: Number(next.value) * daysPerUnit[unit] };
+          }
+          break;
+        }
         case 'DATE': case 'TIMESTAMP': {
           // ANSI literal: DATE '2020-01-01' / TIMESTAMP '2020-01-01 12:00:00'.
           // Desugared to TO_DATE so evaluation flows through the SQL engine's

@@ -61,6 +61,7 @@ describe('engine — OS group gate on privileged connections', () => {
   });
 
   it('accepts SYSDBA for a dba-group member and records the real OS user', () => {
+    db.catalog.addStmtAuditOption({ auditOption: 'SESSION', userName: null, success: 'BY ACCESS', failure: 'BY ACCESS' });
     const { sid } = db.connectAsSysdba(dbaCtx);
     expect(sid).toBeGreaterThan(0);
     const logon = db.catalog.getAuditTrail().find(
@@ -70,6 +71,7 @@ describe('engine — OS group gate on privileged connections', () => {
   });
 
   it('a refused SYSDBA attempt is auditable (returncode 1031, SESSIONID 0)', () => {
+    db.catalog.addStmtAuditOption({ auditOption: 'SESSION', userName: null, success: 'BY ACCESS', failure: 'BY ACCESS' });
     expect(() => db.connectAsSysdba(nonDbaCtx)).toThrow();
     const failed = db.catalog.getAuditTrail().find(
       e => e.actionName === 'LOGON' && e.returncode === 1031);
@@ -134,6 +136,7 @@ describe('terminal — bequeath authentication follows the real shell user', () 
   it('password logins also audit the real OS user', () => {
     const srv = makeServer('dbsrv4');
     const boot = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
+    boot.subShell.processLine('AUDIT SESSION;');
     boot.subShell.processLine('CREATE USER appuser IDENTIFIED BY secret;');
     boot.subShell.processLine('GRANT CREATE SESSION TO appuser;');
     boot.subShell.dispose();

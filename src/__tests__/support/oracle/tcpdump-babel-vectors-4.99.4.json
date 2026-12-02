@@ -1,0 +1,1568 @@
+[
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600001f6a07d0",
+  "text": "babel 2 (8) hello",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600009ca607d0",
+  "text": "babel 2 (8) hello",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 114,
+  "hex": "2a02006e081d02c080001f407e1000012001066033018063021884fffe1a615d02010607060100c0a804190811010020001f407e100001c0a804c3020106081202c0800a1f409cd50000f3fffea9914e0200080c020000001f409cd500c402000810010020001f409cd50000c0a804190200",
+  "text": "babel 2 (110) update/prefix/id nh update update/prefix/id update update",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 28,
+  "hex": "2a020018040600001f6b07d0050e0300006017703428af910251d626",
+  "text": "babel 2 (24) hello ihu",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600009ca707d0",
+  "text": "babel 2 (8) hello",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600001f6c07d0",
+  "text": "babel 2 (8) hello",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 28,
+  "hex": "2a020018040600009ca807d0050e03000060177068d31235d0681f9e",
+  "text": "babel 2 (24) hello ihu",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600001f6d07d0",
+  "text": "babel 2 (8) hello",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600009ca907d0",
+  "text": "babel 2 (8) hello",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 56,
+  "hex": "2a020034081a02c080001f409cd5ffff20010660330180630218f3fffea9914e080a028080101f409cd5ffff080a028080101f409cd5ffff",
+  "text": "babel 2 (52) update/prefix/id update/prefix update/prefix",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 36,
+  "hex": "2a0200200a1e02809cd67f000218f3fffea9914e20010660330180630218f3fffea9914e",
+  "text": "babel 2 (32) seqno-request",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 32,
+  "hex": "2a02001c081a02c080001f409cd5ffff20010660330180630218f3fffea9914e",
+  "text": "babel 2 (28) update/prefix/id",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 36,
+  "hex": "2a0200200a1e02809cd67f000218f3fffea9914e20010660330180630218f3fffea9914e",
+  "text": "babel 2 (32) seqno-request",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 28,
+  "hex": "2a020018040600001f6e07d0050e0300006017703428af910251d626",
+  "text": "babel 2 (24) hello ihu",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 32,
+  "hex": "2a02001c081a02c080001f409cd5ffff20010660330180630218f3fffea9914e",
+  "text": "babel 2 (28) update/prefix/id",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 36,
+  "hex": "2a0200200a1e02809cd67f000218f3fffea9914e20010660330180630218f3fffea9914e",
+  "text": "babel 2 (32) seqno-request",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600001f6a07d0",
+  "text": "babel 2 (8)\n\tHello seqno 8042 interval 20.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600009ca607d0",
+  "text": "babel 2 (8)\n\tHello seqno 40102 interval 20.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 114,
+  "hex": "2a02006e081d02c080001f407e1000012001066033018063021884fffe1a615d02010607060100c0a804190811010020001f407e100001c0a804c3020106081202c0800a1f409cd50000f3fffea9914e0200080c020000001f409cd500c402000810010020001f409cd50000c0a804190200",
+  "text": "babel 2 (110)\n\tUpdate/prefix/id 2001:660:3301:8063:218:84ff:fe1a:615d/128 metric 1 seqno 32272 interval 80.00s sub-diversity 6\n\tNext Hop 192.168.4.25\n\tUpdate 192.168.4.195/32 metric 1 seqno 32272 interval 80.00s sub-diversity 6\n\tUpdate/prefix/id 2001:660:3301:8063:218:f3ff:fea9:914e/128 metric 0 seqno 40149 interval 80.00s sub-diversity empty\n\tUpdate ::/0 metric 196 seqno 40149 interval 80.00s sub-diversity empty\n\tUpdate 192.168.4.25/32 metric 0 seqno 40149 interval 80.00s sub-diversity empty",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 28,
+  "hex": "2a020018040600001f6b07d0050e0300006017703428af910251d626",
+  "text": "babel 2 (24)\n\tHello seqno 8043 interval 20.00s\n\tIHU fe80::3428:af91:251:d626 rxcost 96 interval 60.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600009ca707d0",
+  "text": "babel 2 (8)\n\tHello seqno 40103 interval 20.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600001f6c07d0",
+  "text": "babel 2 (8)\n\tHello seqno 8044 interval 20.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 28,
+  "hex": "2a020018040600009ca807d0050e03000060177068d31235d0681f9e",
+  "text": "babel 2 (24)\n\tHello seqno 40104 interval 20.00s\n\tIHU fe80::68d3:1235:d068:1f9e rxcost 96 interval 60.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600001f6d07d0",
+  "text": "babel 2 (8)\n\tHello seqno 8045 interval 20.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 12,
+  "hex": "2a020008040600009ca907d0",
+  "text": "babel 2 (8)\n\tHello seqno 40105 interval 20.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 56,
+  "hex": "2a020034081a02c080001f409cd5ffff20010660330180630218f3fffea9914e080a028080101f409cd5ffff080a028080101f409cd5ffff",
+  "text": "babel 2 (52)\n\tUpdate/prefix/id 2001:660:3301:8063:218:f3ff:fea9:914e/128 metric 65535 seqno 40149 interval 80.00s\n\tUpdate/prefix 2001:660:3301:8063:218:f3ff:fea9:914e/128 metric 65535 seqno 40149 interval 80.00s\n\tUpdate/prefix 2001:660:3301:8063:218:f3ff:fea9:914e/128 metric 65535 seqno 40149 interval 80.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 36,
+  "hex": "2a0200200a1e02809cd67f000218f3fffea9914e20010660330180630218f3fffea9914e",
+  "text": "babel 2 (32)\n\tSeqno Request (127 hops) for 2001:660:3301:8063:218:f3ff:fea9:914e/128 seqno 40150 id 02:18:f3:ff:fe:a9:91:4e",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 32,
+  "hex": "2a02001c081a02c080001f409cd5ffff20010660330180630218f3fffea9914e",
+  "text": "babel 2 (28)\n\tUpdate/prefix/id 2001:660:3301:8063:218:f3ff:fea9:914e/128 metric 65535 seqno 40149 interval 80.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 36,
+  "hex": "2a0200200a1e02809cd67f000218f3fffea9914e20010660330180630218f3fffea9914e",
+  "text": "babel 2 (32)\n\tSeqno Request (127 hops) for 2001:660:3301:8063:218:f3ff:fea9:914e/128 seqno 40150 id 02:18:f3:ff:fe:a9:91:4e",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 28,
+  "hex": "2a020018040600001f6e07d0050e0300006017703428af910251d626",
+  "text": "babel 2 (24)\n\tHello seqno 8046 interval 20.00s\n\tIHU fe80::3428:af91:251:d626 rxcost 96 interval 60.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 32,
+  "hex": "2a02001c081a02c080001f409cd5ffff20010660330180630218f3fffea9914e",
+  "text": "babel 2 (28)\n\tUpdate/prefix/id 2001:660:3301:8063:218:f3ff:fea9:914e/128 metric 65535 seqno 40149 interval 80.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 6697,
+  "destinationPort": 6697,
+  "length": 36,
+  "hex": "2a0200200a1e02809cd67f000218f3fffea9914e20010660330180630218f3fffea9914e",
+  "text": "babel 2 (32)\n\tSeqno Request (127 hops) for 2001:660:3301:8063:218:f3ff:fea9:914e/128 seqno 40150 id 02:18:f3:ff:fe:a9:91:4e",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_auth",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 428,
+  "hex": "2a0201a804060000e3160190080a00400000ffffa1afffff090200000b0600024fd0c1f00c16001ead0fa7cd8d5a1898ec5409c8edda68b3aca21b800c2200328239f283d985047fa4b88597fde3246455c6e4dd917b1441c2f3a82b9f7376740c4203e86718cb4c2bb0976c127ab3cccbfa1105a1d158f035bc9fad86b0610a7acd27e5a3d5a3090ffb0312d7cbb31834e5d3ea2b68cd1fec3cfb9ce731d16ba8feba8c0c3203e8d2a5b80ff9d006907e3b6601c0c255d7d12d6ec61815e413a334e2a0d9271c75afbc086c070c714e3eff3496c20c56fb0c1600647213ced66fe7154034ec64cd14ae4142a092df330c4207d02a5d9d55393b19e440fac49bda521e18a7fe77f7ab4a90377009e46e2ffe49336435c7e4e7be215996df4f59c167ea1cccdb4ff788da29a30e34d974307adff40c3207d0fe91af27eee137ef489f37fee449100cda8ccb3e794d0c4a225d12724a8ce2ffc85811b879cc566fd172269847091ed10c420bb838c4d82883a5778500d728d1e243e7579de96fa726c9db7f0805c52e96fefdce7a5fb9af2cb845703926eaab43c3e44989d6ccb158fc06db455e9f8d0550b54f",
+  "text": "babel 2 (424)\n\tHello seqno 58134 interval 4.00s\n\tUpdate/id any metric 65535 seqno 41391 interval infinity\n\tRoute Request for any\n\tTS/PC timestamp 1339081200 packetcounter 2\n\tHMAC key-id 30 digest-20 AD0FA7CD8D5A1898EC5409C8EDDA68B3ACA21B80\n\tHMAC key-id 50 digest-32 8239F283D985047FA4B88597FDE3246455C6E4DD917B1441C2F3A82B9F737674\n\tHMAC key-id 1000 digest-64 6718CB4C2BB0976C127AB3CCCBFA1105A1D158F035BC9FAD86B0610A7ACD27E5A3D5A3090FFB0312D7CBB31834E5D3EA2B68CD1FEC3CFB9CE731D16BA8FEBA8C\n\tHMAC key-id 1000 digest-48 D2A5B80FF9D006907E3B6601C0C255D7D12D6EC61815E413A334E2A0D9271C75AFBC086C070C714E3EFF3496C20C56FB\n\tHMAC key-id 100 digest-20 7213CED66FE7154034EC64CD14AE4142A092DF33\n\tHMAC key-id 2000 digest-64 2A5D9D55393B19E440FAC49BDA521E18A7FE77F7AB4A90377009E46E2FFE49336435C7E4E7BE215996DF4F59C167EA1CCCDB4FF788DA29A30E34D974307ADFF4\n\tHMAC key-id 2000 digest-48 FE91AF27EEE137EF489F37FEE449100CDA8CCB3E794D0C4A225D12724A8CE2FFC85811B879CC566FD172269847091ED1\n\tHMAC key-id 3000 digest-64 38C4D82883A5778500D728D1E243E7579DE96FA726C9DB7F0805C52E96FEFDCE7A5FB9AF2CB845703926EAAB43C3E44989D6CCB158FC06DB455E9F8D0550B54F",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_pad1",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 13,
+  "hex": "2a020009040600005b09019000",
+  "text": "babel 2 (9) hello pad1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel_pad1",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 64,
+  "hex": "2a02003c040600005b0a019000070601000a00002d00060a0000b09928fffec8d64600080d010018000640629900000a000000080a0100000006406299000000",
+  "text": "babel 2 (60) hello pad1 nh pad1 router-id pad1 update pad1 update pad1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel_rtt",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 18,
+  "hex": "2a02000e040c0000e5b501900304847f994b",
+  "text": "babel 2 (14)\n\tHello seqno 58805 interval 4.00s sub-timestamp 2222.954827s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rtt",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 44,
+  "hex": "2a020028040c00003ce10190030405a47b3705180300006004b0505400fffe855da90308847f994b05725184",
+  "text": "babel 2 (40)\n\tHello seqno 15585 interval 4.00s sub-timestamp 94.665527s\n\tIHU fe80::5054:ff:fe85:5da9 rxcost 96 interval 12.00s sub-timestamp 2222.954827s|91.378052s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rtt",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 44,
+  "hex": "2a020028040c0000e5b60190030484b4edbe05180300006004b0505400fffe2345670308055ff13f84732016",
+  "text": "babel 2 (40)\n\tHello seqno 58806 interval 4.00s sub-timestamp 2226.449854s\n\tIHU fe80::5054:ff:fe23:4567 rxcost 96 interval 12.00s sub-timestamp 90.173759s|2222.137366s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rtt",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 18,
+  "hex": "2a02000e040c0000e5b70190030484e6e8a9",
+  "text": "babel 2 (14)\n\tHello seqno 58807 interval 4.00s sub-timestamp 2229.725353s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rtt",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 18,
+  "hex": "2a02000e040c00003ce20190030405e5f5d7",
+  "text": "babel 2 (14)\n\tHello seqno 15586 interval 4.00s sub-timestamp 98.956759s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rtt",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 18,
+  "hex": "2a02000e040c00003ce301900304061cea79",
+  "text": "babel 2 (14)\n\tHello seqno 15587 interval 4.00s sub-timestamp 102.558329s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rtt",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 18,
+  "hex": "2a02000e040c0000e5b8019003048531795f",
+  "text": "babel 2 (14)\n\tHello seqno 58808 interval 4.00s sub-timestamp 2234.612063s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rtt",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 44,
+  "hex": "2a020028040c00003ce4019003040658f06205180300006004b0505400fffe855da903088531795f06242e9d",
+  "text": "babel 2 (40)\n\tHello seqno 15588 interval 4.00s sub-timestamp 106.492002s\n\tIHU fe80::5054:ff:fe85:5da9 rxcost 96 interval 12.00s sub-timestamp 2234.612063s|103.034525s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rtt",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 80,
+  "hex": "2a02004c040c0000e5b90190030485789c3e05180300006004b0505400fffe234567030805e5f5d784f846d407060100c0a82a01060a0000485f0826dc366dad080e010020000640ee8e0000c0a82a01",
+  "text": "babel 2 (76)\n\tHello seqno 58809 interval 4.00s sub-timestamp 2239.274046s\n\tIHU fe80::5054:ff:fe23:4567 rxcost 96 interval 12.00s sub-timestamp 98.956759s|2230.863572s\n\tNext Hop 192.168.42.1\n\tRouter Id 48:5f:08:26:dc:36:6d:ad\n\tUpdate 192.168.42.1/32 metric 0 seqno 61070 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 60,
+  "hex": "2a02001604060000de0b0190110c000000031450a2a84902d0a8102060a65fcfff062481743bbd1e3e50b28273500f01943ce7f3a0bc1495fc302fc3",
+  "text": "[bad udp cksum 0xc98d -> 0x1c5e!] babel 2 (22)\n\tHello seqno 56843 interval 4.00s\n\tPC value 3 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d140190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3348 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de0c0190050e0300ffff04b0e091f5fffecc7abd110c000000041450a2a84902d0a81020fad99ad7b642419158917b214ad92bfa5311e34c45bcec157f7d30c6504ea6b5",
+  "text": "[bad udp cksum 0xc99d -> 0xbdc0!] babel 2 (38)\n\tHello seqno 56844 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 4 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d150190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5015513442a57660000000000000000000107060100c0a8011e080e0100200006407aa50155c0a8011f080e0100200006407aa50155c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50155c0a86301080e0100200006407aa50155c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3349 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 341 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 341 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 341 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 341 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 341 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de0d0190050e0300ffff04b0e091f5fffecc7abd110c000000051450a2a84902d0a81020407a5a8ca0e9f24c906d284f39d6b91ed160072cb9ff3486f517148a83ec5085",
+  "text": "[bad udp cksum 0xc99d -> 0x262d!] babel 2 (38)\n\tHello seqno 56845 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 5 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d160190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3350 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de0e0190050e0300ffff04b0e091f5fffecc7abd110c000000061450a2a84902d0a81020a799e8c6391cfd83ef90f0080eba988dcc248a12d9f8764a237bed126a77f3d4",
+  "text": "[bad udp cksum 0xc99d -> 0x4209!] babel 2 (38)\n\tHello seqno 56846 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 6 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d170190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3351 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de0f0190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c000000071450a2a84902d0a81020ef8889a82673c516dfd52dfa5eb9fa6395c1073fd5fec59d59191e2435eb808a",
+  "text": "[bad udp cksum 0xc9d9 -> 0x3ba0!] babel 2 (98)\n\tHello seqno 56847 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 7 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d180190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3352 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de100190050e0300ffff04b0e091f5fffecc7abd110c000000081450a2a84902d0a8102039f0140c72bce371a8d06d66c4a2d15bf6f65f41a6d4ba0fa6a39939c5b0b414",
+  "text": "[bad udp cksum 0xc99d -> 0xe41c!] babel 2 (38)\n\tHello seqno 56848 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 8 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d190190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3353 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de110190050e0300ffff04b0e091f5fffecc7abd110c000000091450a2a84902d0a81020f843fe543fe15fe4d7512a55263a589b6c61dc53b3cbe38197b468faed677a7b",
+  "text": "[bad udp cksum 0xc99d -> 0x45ca!] babel 2 (38)\n\tHello seqno 56849 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 9 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d1a0190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010813442a57660000000000000000000107060100c0a8011e080e0100200006407aa50108c0a8011f080e0100200006407aa50108c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50108c0a86301080e0100200006407aa50108c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3354 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 264 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 264 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 264 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 264 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 264 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de120190050e0300ffff04b0e091f5fffecc7abd110c0000000a1450a2a84902d0a810202b534dd40ca48a72a762c5d054bb85ba6770acf8d1f8a72a581f644a500c4374",
+  "text": "[bad udp cksum 0xc99d -> 0x6fda!] babel 2 (38)\n\tHello seqno 56850 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 10 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d1b0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3355 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de130190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c0000000b1450a2a84902d0a81020c6d8792f5c5cae0a0483df588013dec20170c8bdd8d5cd651d0f0dd31f0cba8e",
+  "text": "[bad udp cksum 0xc9d9 -> 0x6b89!] babel 2 (98)\n\tHello seqno 56851 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 11 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d1c0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3356 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de140190050e0300ffff04b0e091f5fffecc7abd110c0000000c1450a2a84902d0a81020934068d7461b2bc4f23cdf409ced59974deb6a362f63104fadaea8780be0472f",
+  "text": "[bad udp cksum 0xc99d -> 0xce2f!] babel 2 (38)\n\tHello seqno 56852 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 12 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d1d0190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010113442a57660000000000000000000107060100c0a8011e080e0100200006407aa50101c0a8011f080e0100200006407aa50101c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50101c0a86301080e0100200006407aa50101c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3357 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 257 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 257 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 257 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 257 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 257 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de150190050e0300ffff04b0e091f5fffecc7abd110c0000000d1450a2a84902d0a8102084017aacdfebf54e219d3f1ab15f33e6e095e31251f950261edb400e28f0556e",
+  "text": "[bad udp cksum 0xc99d -> 0x483c!] babel 2 (38)\n\tHello seqno 56853 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 13 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d1e0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3358 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d1f0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3359 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de160190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c0000000e1450a2a84902d0a81020b1f472aabfe10e48406cc1b376a3fb1e4d0fdcb5ed52caf895639a1dd13df19c",
+  "text": "[bad udp cksum 0xc9d9 -> 0x3273!] babel 2 (98)\n\tHello seqno 56854 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 14 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de170190050e0300ffff04b0e091f5fffecc7abd110c0000000f1450a2a84902d0a81020d18d460ac8dc0ae16be54f5a95154115b6053c52f8eec3695d6c4629a0fa69fa",
+  "text": "[bad udp cksum 0xc99d -> 0xcb32!] babel 2 (38)\n\tHello seqno 56855 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 15 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d200190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3360 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de180190050e0300ffff04b0e091f5fffecc7abd110c000000101450a2a84902d0a8102094919530cc9c7e1f196cb302b6d0f60a545263c6597a90afeff0fdd6570688ff",
+  "text": "[bad udp cksum 0xc99d -> 0x4753!] babel 2 (38)\n\tHello seqno 56856 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 16 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d210190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5012413442a57660000000000000000000107060100c0a8011e080e0100200006407aa50124c0a8011f080e0100200006407aa50124c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50124c0a86301080e0100200006407aa50124c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3361 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 292 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 292 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 292 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 292 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 292 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d220190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3362 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de190190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c000000111450a2a84902d0a810203e55d43496e7203b65e6712bca8ee8f2e3a5ae59642bb7ab122e8fbb9cd98874",
+  "text": "[bad udp cksum 0xc9d9 -> 0xa436!] babel 2 (98)\n\tHello seqno 56857 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 17 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d230190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3363 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de1a0190050e0300ffff04b0e091f5fffecc7abd110c000000121450a2a84902d0a810203850ee5d9da2e0fa45e144dc0760721076989c83d4a64e0701cee234a9033875",
+  "text": "[bad udp cksum 0xc99d -> 0x0069!] babel 2 (38)\n\tHello seqno 56858 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 18 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d240190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3364 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de1b0190050e0300ffff04b0e091f5fffecc7abd110c000000131450a2a84902d0a810207fa23374c80cb9023bb8f81561cb3705c8ed8ddadbc79da5debe34675620c519",
+  "text": "[bad udp cksum 0xc99d -> 0xa5cb!] babel 2 (38)\n\tHello seqno 56859 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 19 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d250190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010113442a57660000000000000000000107060100c0a8011e080e0100200006407aa50101c0a8011f080e0100200006407aa50101c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50101c0a86301080e0100200006407aa50101c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3365 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 257 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 257 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 257 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 257 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 257 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de1c0190050e0300ffff04b0e091f5fffecc7abd110c000000141450a2a84902d0a8102015e4336793aae6a6e20009b96f02edf36cd140f633fafc55fba12cc031202afe",
+  "text": "[bad udp cksum 0xc99d -> 0x363f!] babel 2 (38)\n\tHello seqno 56860 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 20 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d260190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3366 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de1d0190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c000000151450a2a84902d0a810208f5199087246a7286c4f3aac8531da11f193ed3203b468f8704108f456f58baf",
+  "text": "[bad udp cksum 0xc9d9 -> 0x7e27!] babel 2 (98)\n\tHello seqno 56861 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 21 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d270190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3367 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de1e0190050e0300ffff04b0e091f5fffecc7abd110c000000161450a2a84902d0a8102044b54489f4526759e4677d0872e2644b4f3fbdd5065b217aab90643461051a70",
+  "text": "[bad udp cksum 0xc99d -> 0xc772!] babel 2 (38)\n\tHello seqno 56862 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 22 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d280190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3368 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de1f0190050e0300ffff04b0e091f5fffecc7abd110c000000171450a2a84902d0a81020965bb4b034e6882e542e2bc080a4bb6b9bac9cbe44dd0ac0feff48072c6e1193",
+  "text": "[bad udp cksum 0xc99d -> 0xd3ed!] babel 2 (38)\n\tHello seqno 56863 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 23 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d290190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5015513442a57660000000000000000000107060100c0a8011e080e0100200006407aa50155c0a8011f080e0100200006407aa50155c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50155c0a86301080e0100200006407aa50155c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3369 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 341 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 341 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 341 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 341 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 341 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de200190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c000000181450a2a84902d0a81020842072b694e393b5614f98372c0ccb6c0f0461c33807296bcab62dddbaae88c3",
+  "text": "[bad udp cksum 0xc9d9 -> 0x4ec7!] babel 2 (98)\n\tHello seqno 56864 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 24 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d2a0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3370 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de210190050e0300ffff04b0e091f5fffecc7abd110c000000191450a2a84902d0a810209568519be29353d31deba2ccd9cb7392576709659ca88d2a1444fca206aa363a",
+  "text": "[bad udp cksum 0xc99d -> 0xa12e!] babel 2 (38)\n\tHello seqno 56865 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 25 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d2b0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3371 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de220190050e0300ffff04b0e091f5fffecc7abd110c0000001a1450a2a84902d0a8102079f01266a5c2f31322d3c741c9e974517e8c9bb750ba0d824d0c65fdb10a986d",
+  "text": "[bad udp cksum 0xc99d -> 0xe298!] babel 2 (38)\n\tHello seqno 56866 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 26 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 286,
+  "hex": "2a02011a060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5016c13442a57660000000000000000000107060100c0a8011e080e0100200006407aa5016cc0a8011f080e0100200006407aa5016cc0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa5016cc0a86301080e0100200006407aa5016cc0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (282)\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 364 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 364 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 364 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 364 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 364 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d2c0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3372 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de230190050e0300ffff04b0e091f5fffecc7abd110c0000001b1450a2a84902d0a810208d678294929352386a999e2e8f5fce00fb826b6fcb08c07c1e361972de59fb76",
+  "text": "[bad udp cksum 0xc99d -> 0x4635!] babel 2 (38)\n\tHello seqno 56867 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 27 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d2d0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3373 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de240190050e0300ffff04b0e091f5fffecc7abd110c0000001c1450a2a84902d0a81020a61f0f5dd5a486a819574d149951d16a5589ff134b75a37bcdc0316e917c7663",
+  "text": "[bad udp cksum 0xc99d -> 0x7785!] babel 2 (38)\n\tHello seqno 56868 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 28 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d2e0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3374 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de250190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c0000001d1450a2a84902d0a8102013c49080122713164e2810119cb4fb3690417b1b118754e944983ce6f5f063ca",
+  "text": "[bad udp cksum 0xc9d9 -> 0x60bf!] babel 2 (98)\n\tHello seqno 56869 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 29 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d2f0190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010a13442a57660000000000000000000107060100c0a8011e080e0100200006407aa5010ac0a8011f080e0100200006407aa5010ac0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa5010ac0a86301080e0100200006407aa5010ac0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3375 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 266 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 266 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 266 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 266 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 266 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de260190050e0300ffff04b0e091f5fffecc7abd110c0000001e1450a2a84902d0a81020a312cffd5f85f8a946e7285bc45b3def9a1130a1bbfd2fe934ed3db06bac4c60",
+  "text": "[bad udp cksum 0xc99d -> 0x86ff!] babel 2 (38)\n\tHello seqno 56870 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 30 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d300190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3376 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de270190050e0300ffff04b0e091f5fffecc7abd110c0000001f1450a2a84902d0a810201dcbfde58b7fb299e17321c7a4a47ce2ddd65ea5db515db88a20e5dcf49bf51f",
+  "text": "[bad udp cksum 0xc99d -> 0x5742!] babel 2 (38)\n\tHello seqno 56871 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 31 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d310190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3377 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de280190050e0300ffff04b0e091f5fffecc7abd110c000000201450a2a84902d0a810204d437385221fd2d3f2ec8890b1a6bfbb3beba97cc35979864691408756595458",
+  "text": "[bad udp cksum 0xc99d -> 0xae5e!] babel 2 (38)\n\tHello seqno 56872 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 32 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d320190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3378 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de290190050e0300ffff04b0e091f5fffecc7abd110c000000211450a2a84902d0a81020e8f64eae64a198c8d6cb88a93075210ad6f053f4c27234640a6636e0fbc872f2",
+  "text": "[bad udp cksum 0xc99d -> 0xed48!] babel 2 (38)\n\tHello seqno 56873 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 33 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d330190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3379 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de2a0190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c000000221450a2a84902d0a81020f327e587a862e6e5c9b9ef893fd12fa1dc91ec2da06f8d61dea54059f15edf95",
+  "text": "[bad udp cksum 0xc9d9 -> 0xf62f!] babel 2 (98)\n\tHello seqno 56874 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 34 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d340190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010213442a57660000000000000000000107060100c0a8011e080e0100200006407aa50102c0a8011f080e0100200006407aa50102c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50102c0a86301080e0100200006407aa50102c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3380 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 258 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 258 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 258 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 258 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 258 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de2b0190050e0300ffff04b0e091f5fffecc7abd110c000000231450a2a84902d0a8102039034f6d475055e18bfe8efd240339951e4c65da2a2b61f7d81c1aed5e269015",
+  "text": "[bad udp cksum 0xc99d -> 0x1541!] babel 2 (38)\n\tHello seqno 56875 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 35 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d350190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3381 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de2c0190050e0300ffff04b0e091f5fffecc7abd110c000000241450a2a84902d0a810204a062696feaa3b5e8da7ddd3aa1193f6781704e9e7e25be11c39f2b9682e8236",
+  "text": "[bad udp cksum 0xc99d -> 0x96be!] babel 2 (38)\n\tHello seqno 56876 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 36 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d360190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3382 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de2d0190050e0300ffff04b0e091f5fffecc7abd110c000000251450a2a84902d0a810200faef8d8af6bdea11eee7aa70733e34e556a1234c5ad0d6aa2ea6c32d9af7fca",
+  "text": "[bad udp cksum 0xc99d -> 0xe708!] babel 2 (38)\n\tHello seqno 56877 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 37 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d370190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3383 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de2e0190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c000000261450a2a84902d0a8102064d110aa0e50aaac243ffb8b05fbf034ab41b7452a35afc32b04b56420107c34",
+  "text": "[bad udp cksum 0xc9d9 -> 0x6fba!] babel 2 (98)\n\tHello seqno 56878 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 38 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d380190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010013442a57660000000000000000000107060100c0a8011e080e0100200006407aa50100c0a8011f080e0100200006407aa50100c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50100c0a86301080e0100200006407aa50100c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3384 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 256 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de2f0190050e0300ffff04b0e091f5fffecc7abd110c000000271450a2a84902d0a810201f420a647b2ddb53320411d7bef0ebb8ae239557482a972513ec91e70b94af1b",
+  "text": "[bad udp cksum 0xc99d -> 0xb303!] babel 2 (38)\n\tHello seqno 56879 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 39 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d390190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3385 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de300190050e0300ffff04b0e091f5fffecc7abd110c000000281450a2a84902d0a8102043f4f17b2097089216fc69e36274bc8691528edb4bc467582cfda39bd9ee63f7",
+  "text": "[bad udp cksum 0xc99d -> 0xc4be!] babel 2 (38)\n\tHello seqno 56880 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 40 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d3a0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3386 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de310190050e0300ffff04b0e091f5fffecc7abd110c000000291450a2a84902d0a81020352c1345d49c2f3becd642e836fd7a4a52b37a75f1d367776adeb74ef3250d5c",
+  "text": "[bad udp cksum 0xc99d -> 0x2e87!] babel 2 (38)\n\tHello seqno 56881 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 41 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d3b0190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010013442a57660000000000000000000107060100c0a8011e080e0100200006407aa50100c0a8011f080e0100200006407aa50100c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50100c0a86301080e0100200006407aa50100c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3387 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 256 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de320190050e0300ffff04b0e091f5fffecc7abd110c0000002a1450a2a84902d0a81020fcf43b8790d96db901761c59020d638b0448baa449ab4735736d30fb0e1fef2f",
+  "text": "[bad udp cksum 0xc99d -> 0xf8fc!] babel 2 (38)\n\tHello seqno 56882 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 42 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d3c0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3388 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de330190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c0000002b1450a2a84902d0a81020fe817a4e12253f35d20d9f421b9e57697c1096a82a405fab786118eed7e7b363",
+  "text": "[bad udp cksum 0xc9d9 -> 0x058f!] babel 2 (98)\n\tHello seqno 56883 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 43 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d3d0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3389 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de340190050e0300ffff04b0e091f5fffecc7abd110c0000002c1450a2a84902d0a8102007c857d7e8058e21c46d7c57db3e473e1b69718aeed4ea9f85e2c7f00a3ec7e9",
+  "text": "[bad udp cksum 0xc99d -> 0xe587!] babel 2 (38)\n\tHello seqno 56884 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 44 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d3e0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3390 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de350190050e0300ffff04b0e091f5fffecc7abd110c0000002d1450a2a84902d0a810207f63d1f280424232e2f379e25f8cbbd20f118c8914d712854a449902ec3db23e",
+  "text": "[bad udp cksum 0xc99d -> 0xd437!] babel 2 (38)\n\tHello seqno 56885 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 45 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d3f0190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010013442a57660000000000000000000107060100c0a8011e080e0100200006407aa50100c0a8011f080e0100200006407aa50100c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50100c0a86301080e0100200006407aa50100c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3391 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 256 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de360190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c0000002e1450a2a84902d0a81020c39f700bd9d0c68e5f6cb2d9a6427bffbf3a7cde285c6f22e61e8f05a9fd66db",
+  "text": "[bad udp cksum 0xc9d9 -> 0x0b23!] babel 2 (98)\n\tHello seqno 56886 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 46 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d400190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3392 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de370190050e0300ffff04b0e091f5fffecc7abd110c0000002f1450a2a84902d0a810200569ad71d5a76fc68d78ff55db05734d9ffe4dd09aaaca11e64c432e505e7b77",
+  "text": "[bad udp cksum 0xc99d -> 0x89a7!] babel 2 (38)\n\tHello seqno 56887 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 47 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d410190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3393 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de380190050e0300ffff04b0e091f5fffecc7abd110c000000301450a2a84902d0a81020709e481cb5989e34cd950cc3db593067452ae4b39ce541a9d13a1cf560771942",
+  "text": "[bad udp cksum 0xc99d -> 0x41f4!] babel 2 (38)\n\tHello seqno 56888 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 48 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d420190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3394 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de390190050e0300ffff04b0e091f5fffecc7abd110c000000311450a2a84902d0a8102039826753904532a657d4b335eb6153783562345d460c0044f06bde5a6ac154b6",
+  "text": "[bad udp cksum 0xc99d -> 0xb8f6!] babel 2 (38)\n\tHello seqno 56889 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 49 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d430190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010013442a57660000000000000000000107060100c0a8011e080e0100200006407aa50100c0a8011f080e0100200006407aa50100c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50100c0a86301080e0100200006407aa50100c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3395 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 256 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d440190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3396 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de3a0190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c000000321450a2a84902d0a81020040069e48d9aafd8d638e5e665cf36edc27ee19a1af1f921304faf2d8a75a575",
+  "text": "[bad udp cksum 0xc9d9 -> 0xa17a!] babel 2 (98)\n\tHello seqno 56890 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 50 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de3b0190050e0300ffff04b0e091f5fffecc7abd110c000000331450a2a84902d0a81020fba0fcb10546326f721731bb40f808e4ba72f43035bbc29bd3ecdf170e80c8a0",
+  "text": "[bad udp cksum 0xc99d -> 0x560f!] babel 2 (38)\n\tHello seqno 56891 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 51 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d450190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3397 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de3c0190050e0300ffff04b0e091f5fffecc7abd110c000000341450a2a84902d0a81020f077838d29ef61f501adfbae56fa5c14b6e9d50607c3668b7190693ea04caecc",
+  "text": "[bad udp cksum 0xc99d -> 0xd068!] babel 2 (38)\n\tHello seqno 56892 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 52 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d460190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010013442a57660000000000000000000107060100c0a8011e080e0100200006407aa50100c0a8011f080e0100200006407aa50100c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50100c0a86301080e0100200006407aa50100c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3398 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 256 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de3d0190050e0300ffff04b0e091f5fffecc7abd110c000000351450a2a84902d0a810204feb645487ca829ffd7b92f2f546fc836c51c66c1f8be29616296b5d22c0e754",
+  "text": "[bad udp cksum 0xc99d -> 0xa383!] babel 2 (38)\n\tHello seqno 56893 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 53 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d470190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3399 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de3e0190050e0300ffff04b0e091f5fffecc7abd110c000000361450a2a84902d0a81020d3185ac3591b9d22c4846956ac9b4e89e63a63060ac38277b9c6153a0e3350dd",
+  "text": "[bad udp cksum 0xc99d -> 0x5339!] babel 2 (38)\n\tHello seqno 56894 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 54 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d480190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3400 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de3f0190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c000000371450a2a84902d0a81020be45968a1cde387bed7e943514422d2031926c8ae6bfecd1f1cdf9e28c530b55",
+  "text": "[bad udp cksum 0xc9d9 -> 0x0af1!] babel 2 (98)\n\tHello seqno 56895 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 55 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d490190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3401 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de400190050e0300ffff04b0e091f5fffecc7abd110c000000381450a2a84902d0a810203db9627bb66ccbb6027f9da2134b96e1f1f7534ff4956d151189efb33dcde222",
+  "text": "[bad udp cksum 0xc99d -> 0x7016!] babel 2 (38)\n\tHello seqno 56896 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 56 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d4a0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3402 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d4b0190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010013442a57660000000000000000000107060100c0a8011e080e0100200006407aa50100c0a8011f080e0100200006407aa50100c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50100c0a86301080e0100200006407aa50100c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3403 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 256 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de410190050e0300ffff04b0e091f5fffecc7abd110c000000391450a2a84902d0a8102074d0f7534775840f2a25b5790a0317c18b25f2efa50e55b66b0de84ba7e4307a",
+  "text": "[bad udp cksum 0xc99d -> 0xc73b!] babel 2 (38)\n\tHello seqno 56897 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 57 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 60,
+  "hex": "2a02001604060000de420190110c0000003a1450a2a84902d0a81020d13373611ffbe65910ee41fc46e61156b4aa19b6764b8c435ed5067a22f9ac8c",
+  "text": "[bad udp cksum 0xc98d -> 0x060d!] babel 2 (22)\n\tHello seqno 56898 interval 4.00s\n\tPC value 58 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d4c0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3404 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de430190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c0000003b1450a2a84902d0a810207dcd4a7411561be5df4da42195cfaf44362e3bdd83ec602c58d15d6ed4a3f222",
+  "text": "[bad udp cksum 0xc9d9 -> 0xdc05!] babel 2 (98)\n\tHello seqno 56899 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 59 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d4d0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3405 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de440190050e0300ffff04b0e091f5fffecc7abd110c0000003c1450a2a84902d0a810204899b768069706f5c06a46641231ab96acc65f7f0ffd60d330176da61d559a46",
+  "text": "[bad udp cksum 0xc99d -> 0x0040!] babel 2 (38)\n\tHello seqno 56900 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 60 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d4e0190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3406 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de450190050e0300ffff04b0e091f5fffecc7abd110c0000003d1450a2a84902d0a8102013ea8054280d97f44495cce1a98a0ce0fae0700c4613ee84d8cbb0083225233c",
+  "text": "[bad udp cksum 0xc99d -> 0x0af5!] babel 2 (38)\n\tHello seqno 56901 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 61 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 310,
+  "hex": "2a020132040600000d4f0190050e0300006004b08d84d538a212c6dd060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010013442a57660000000000000000000107060100c0a8011e080e0100200006407aa50100c0a8011f080e0100200006407aa50100c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50100c0a86301080e0100200006407aa50100c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (306)\n\tHello seqno 3407 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 256 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de460190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c0000003e1450a2a84902d0a81020c426855aa89672f153b4158624ee08682c6bccc770bddb2c095dff9f4efc182f",
+  "text": "[bad udp cksum 0xc9d9 -> 0xbc4b!] babel 2 (98)\n\tHello seqno 56902 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 62 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d500190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3408 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de470190050e0300ffff04b0e091f5fffecc7abd110c0000003f1450a2a84902d0a8102003871ee445be6334dd800908fb2e02390fa6f06e27c5fdd55bb5b7f45e46fe93",
+  "text": "[bad udp cksum 0xc99d -> 0x5f4b!] babel 2 (38)\n\tHello seqno 56903 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 63 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d510190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3409 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d520190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3410 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de480190050e0300ffff04b0e091f5fffecc7abd110c000000401450a2a84902d0a81020ce471e858f023f9047739156224a009fb18ec085095328faaf75d6453904595a",
+  "text": "[bad udp cksum 0xc99d -> 0x313e!] babel 2 (38)\n\tHello seqno 56904 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 64 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 136,
+  "hex": "2a02006204060000de490190050e0300ffff04b0e091f5fffecc7abd060a0000d681d7fffeba9111081a02808000064031ac0000fd77e11e3d7300000000000000000151081202808008064031ac0000dee3dca322447264110c000000411450a2a84902d0a81020bc90f313f5534142aaaa29e4c58ca467a01205415c1f115b1fe36b1201af0fff",
+  "text": "[bad udp cksum 0xc9d9 -> 0x98f5!] babel 2 (98)\n\tHello seqno 56905 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 0 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 0 seqno 12716 interval 16.00s\n\tPC value 65 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 286,
+  "hex": "2a02011a060a0000d681d7fffeba9111081a02808000064031acfffffd77e11e3d7300000000000000000151081202808008064031acffffdee3dca322447264060a0000e291f5fffecc7a0108190280800106407aa5010013442a57660000000000000000000107060100c0a8011e080e0100200006407aa50100c0a8011f080e0100200006407aa50100c0a8051f060a0000e291f5fffecc7abe080e010020000640a7010000c0a86301060a0000e291f5fffecc7a01080e0100200006407aa50100c0a86301080e0100200006407aa50100c0a863f7060a0000e291f5fffecc7abe0819028080010640a701000077e11e3d7300000000000000000001080e010020000640a7010000c0a8011e080e010020000640a7010000c0a8051e",
+  "text": "babel 2 (282)\n\tRouter Id d6:81:d7:ff:fe:ba:91:11\n\tUpdate/prefix fd77:e11e:3d73::151/128 metric 65535 seqno 12716 interval 16.00s\n\tUpdate/prefix fd77:e11e:3d73:0:dee3:dca3:2244:7264/128 metric 65535 seqno 12716 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate/prefix fd13:442a:5766::1/128 metric 256 seqno 31397 interval 16.00s\n\tNext Hop 192.168.1.30\n\tUpdate 192.168.1.31/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.5.31/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate 192.168.99.1/32 metric 0 seqno 42753 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:01\n\tUpdate 192.168.99.1/32 metric 256 seqno 31397 interval 16.00s\n\tUpdate 192.168.99.247/32 metric 256 seqno 31397 interval 16.00s\n\tRouter Id e2:91:f5:ff:fe:cc:7a:be\n\tUpdate/prefix fd77:e11e:3d73::1/128 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.1.30/32 metric 0 seqno 42753 interval 16.00s\n\tUpdate 192.168.5.30/32 metric 0 seqno 42753 interval 16.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 28,
+  "hex": "2a020018040600000d530190050e0300006004b08d84d538a212c6dd",
+  "text": "babel 2 (24)\n\tHello seqno 3411 interval 4.00s\n\tIHU fe80::8d84:d538:a212:c6dd rxcost 96 interval 12.00s",
+  "verbose": 1
+ },
+ {
+  "capture": "babel_rfc6126bis",
+  "sourcePort": 6696,
+  "destinationPort": 6696,
+  "length": 76,
+  "hex": "2a02002604060000de4a0190050e0300ffff04b0e091f5fffecc7abd110c000000421450a2a84902d0a810205082ec16165c841b68ff420a6441a32683f706cef2b0590c5532923760756109",
+  "text": "[bad udp cksum 0xc99d -> 0x9bda!] babel 2 (38)\n\tHello seqno 56906 interval 4.00s\n\tIHU fe80::e091:f5ff:fecc:7abd rxcost 65535 interval 12.00s\n\tPC value 66 index len 8\n\t----\n\tMAC len 32",
+  "verbose": 1
+ }
+]

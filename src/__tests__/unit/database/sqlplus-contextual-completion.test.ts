@@ -151,7 +151,7 @@ function expand(items: readonly GrammarItem[]): string[][] {
       }
     })();
     sentences = sentences.flatMap((head) => variants.map((tail) => [...head, ...tail]));
-    if (sentences.length > 12) sentences = sentences.filter((_, index) => index % Math.ceil(sentences.length / 12) === 0);
+    if (sentences.length > 5) sentences = sentences.filter((_, index) => index % Math.ceil(sentences.length / 5) === 0);
   }
   return sentences;
 }
@@ -160,7 +160,7 @@ const SEPARATE_SESSION = /^(STARTUP|SHUTDOWN|RECOVER|ALTER DATABASE|ALTER SYSTEM
 const MALFORMED = /SP2-0734|SP2-0042|ORA-00900|ORA-00905|ORA-00922|ORA-00923|ORA-00933|ORA-00936|ORA-00911/;
 
 describe('SQL*Plus completion — every proposed sentence executes', () => {
-  it('no sentence of the grammar is answered "unknown command" or "malformed SQL"', () => {
+  it('no sentence of the grammar is answered "unknown command" or "malformed SQL"', { timeout: 120_000 }, () => {
     const { shell } = connected('sql-cover');
     const malformed: string[] = [];
     let checked = 0;

@@ -12,12 +12,13 @@
  * sub-shell le rende correctement.
  */
 
-import { formatOracleDate, rmanWall, rmanWallDay } from '../core/pureUtils';
+import { formatFailureTime, formatOracleDate, rmanWall, rmanWallDay } from '../core/pureUtils';
 
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { parseControlFileImage } from '@/database/oracle/storage/ControlFileImage';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 
 export type RestoreSystemTarget = 'CONTROLFILE_AUTOBACKUP' | 'CONTROLFILE_FROM' | 'SPFILE_AUTOBACKUP' | 'SPFILE_TO';
 
@@ -59,7 +60,7 @@ function catalogAutobackup(cmdCtx: RmanCommandContext): string {
   const snap = cmdCtx.catalog.listAll();
   if (snap.ok === false) return '';
   const set = snap.value.sets.find(
-    s => s.type === 'CONTROLFILE' && s.tag.label.toUpperCase() === 'AUTOBACKUP' && s.dbId.value === searchedDbid(cmdCtx),
+    s => s.type === 'CONTROLFILE' && s.autobackup === true && s.dbId.value === searchedDbid(cmdCtx),
   );
   const path = set?.pieces[0]?.path ?? '';
   return path && cmdCtx.ctx.vfs.fileExists(path) ? path : '';
@@ -73,10 +74,7 @@ function writeControlFilesFrom(
   if (read.ok === false) return read;
   const image = parseControlFileImage(new TextDecoder().decode(read.value));
   if (!image) {
-    return err({
-      code: 'RMAN_06172',
-      message: `piece ${piecePath} is not a valid copy of the controlfile`,
-    });
+    return err(rmanFailure(RMAN_ERRORS.RMAN_06172_PIECE, piecePath));
   }
   const restorer = cmdCtx.engine as unknown as {
     restoreControlFilesFromImage?(img: typeof image): number;
@@ -93,22 +91,20 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const { ctx, catalog, engine } = cmdCtx;
     const inst = ctx.getInstanceState?.();
-    // RESTORE CONTROLFILE / SPFILE require NOMOUNT or MOUNT, NOT OPEN.
-    if (inst === 'OPEN') {
-      return err({
-        code: 'RMAN_06403',
-        message: 'database must be NOMOUNT or MOUNT to restore the control file',
-      });
+    const toClauseRequired = this.target === 'SPFILE_AUTOBACKUP'
+      ? inst === 'OPEN' ? RMAN_ERRORS.RMAN_06564 : undefined
+      : this.target !== 'SPFILE_TO' && (inst === 'OPEN' || inst === 'MOUNT') ? RMAN_ERRORS.RMAN_06496 : undefined;
+    if (toClauseRequired !== undefined) {
+      return err(rmanStack(
+        rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(ctx))),
+        rmanMessage(toClauseRequired)));
     }
 
     let autobackupPath = '';
     if (this.target === 'CONTROLFILE_AUTOBACKUP' || this.target === 'SPFILE_AUTOBACKUP') {
       autobackupPath = findAutobackupOnDisk(cmdCtx) || catalogAutobackup(cmdCtx);
       if (!autobackupPath) {
-        return err({
-          code: 'RMAN_06172',
-          message: 'no autobackup found or specified handle is not a valid copy of the controlfile',
-        });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_06172));
       }
     }
 
@@ -132,9 +128,9 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
     }
     if (this.target === 'CONTROLFILE_FROM') {
       const path = (args[0] ?? '').replace(/^'|'$/g, '');
-      if (!path) return err({ code: 'RMAN_01009', message: 'RESTORE CONTROLFILE FROM requires a quoted path' });
+      if (!path) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_CONTROLFILE_PATH));
       if (!ctx.vfs.fileExists(path)) {
-        return err({ code: 'RMAN_06004', message: `backup piece ${path} not found` });
+        return err(rmanFailure(RMAN_ERRORS.RMAN_06004_RESTORE_PIECE, path));
       }
       const written = writeControlFilesFrom(cmdCtx, path);
       if (written.ok === false) return written;

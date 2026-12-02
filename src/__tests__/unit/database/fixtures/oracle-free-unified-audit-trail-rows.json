@@ -1,0 +1,528 @@
+{
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zz6 IDENTIFIED BY \"Zz6_pass_123\""
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION, CREATE TABLE, UNLIMITED TABLESPACE TO zz6"
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "CREATE TABLE zz6.emp (id NUMBER, name VARCHAR2(20), sal NUMBER)"
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "INSERT INTO zz6.emp VALUES (1, 'a', 10)"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "CREATE AUDIT POLICY zzp6 ACTIONS SELECT ON zz6.emp, INSERT ON zz6.emp, UPDATE ON zz6.emp, DELETE ON zz6.emp, CREATE TABLE, DROP TABLE"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "AUDIT POLICY zzp6"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "INSERT INTO zz6.emp VALUES (2, 'b', 20)"
+  },
+  {
+   "id": 8,
+   "kind": "ddl",
+   "sql": "UPDATE zz6.emp SET sal = 11 WHERE id = 1"
+  },
+  {
+   "id": 9,
+   "kind": "ddl",
+   "sql": "DELETE FROM zz6.emp WHERE id = 2"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "CREATE TABLE zz6.t2 (a NUMBER)"
+  },
+  {
+   "id": 11,
+   "kind": "ddl",
+   "sql": "DROP TABLE zz6.t2"
+  },
+  {
+   "id": 12,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_AUDIT_MGMT.FLUSH_UNIFIED_AUDIT_TRAIL; END;"
+  },
+  {
+   "id": 13,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM unified_audit_trail WHERE unified_audit_policies = 'ZZP6'"
+  },
+  {
+   "id": 14,
+   "kind": "query",
+   "sql": "SELECT action_name, object_schema, object_name, return_code, audit_type, dbusername, current_user FROM unified_audit_trail WHERE unified_audit_policies = 'ZZP6' ORDER BY event_timestamp, entry_id"
+  },
+  {
+   "id": 15,
+   "kind": "query",
+   "sql": "SELECT action_name, sql_text FROM unified_audit_trail WHERE unified_audit_policies = 'ZZP6' ORDER BY event_timestamp, entry_id"
+  },
+  {
+   "id": 16,
+   "kind": "query",
+   "sql": "SELECT audit_type, os_username, userhost IS NOT NULL AS has_host, terminal IS NOT NULL AS has_term, instance_id, dbid IS NOT NULL AS has_dbid, authentication_type, client_program_name, statement_id IS NOT NULL AS has_stmt, scn IS NOT NULL AS has_scn, execution_id IS NOT NULL AS has_exec, system_privilege_used FROM unified_audit_trail WHERE unified_audit_policies = 'ZZP6' AND action_name = 'CREATE TABLE'"
+  },
+  {
+   "id": 17,
+   "kind": "query",
+   "sql": "SELECT action_name, return_code FROM unified_audit_trail WHERE action_name IN ('LOGON','LOGOFF') AND event_timestamp > SYSTIMESTAMP - INTERVAL '5' MINUTE AND ROWNUM < 2 ORDER BY entry_id"
+  },
+  {
+   "id": 18,
+   "kind": "ddl",
+   "sql": "NOAUDIT POLICY zzp6"
+  },
+  {
+   "id": 19,
+   "kind": "ddl",
+   "sql": "DROP AUDIT POLICY zzp6"
+  },
+  {
+   "id": 20,
+   "kind": "ddl",
+   "sql": "DROP USER zz6 CASCADE"
+  },
+  {
+   "id": 21,
+   "kind": "query",
+   "sql": "SELECT column_name FROM dba_tab_columns WHERE owner = 'SYS' AND table_name = 'UNIFIED_AUDIT_TRAIL' ORDER BY column_id"
+  },
+  {
+   "id": 22,
+   "kind": "query",
+   "sql": "SELECT object_name, object_type FROM dba_objects WHERE owner = 'AUDSYS' AND object_type IN ('TABLE','VIEW') ORDER BY object_name"
+  },
+  {
+   "id": 23,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM dba_audit_trail"
+  },
+  {
+   "id": 24,
+   "kind": "query",
+   "sql": "SELECT column_name FROM dba_tab_columns WHERE owner = 'SYS' AND table_name = 'DBA_AUDIT_TRAIL' ORDER BY column_id"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": null,
+   "message": "Table created.",
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": null,
+   "message": "1 row created.",
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": null,
+   "message": "Audit policy created.",
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": null,
+   "message": "Audit succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": null,
+   "message": "1 row created.",
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": null,
+   "message": "1 row updated.",
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": null,
+   "message": "1 row deleted.",
+   "header": null,
+   "rows": []
+  },
+  "10": {
+   "error": null,
+   "message": "Table created.",
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": null,
+   "message": "Table dropped.",
+   "header": null,
+   "rows": []
+  },
+  "12": {
+   "error": "ORA-06550: line 1, column 23:",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "5"
+    ]
+   ]
+  },
+  "14": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ACTION_NAME",
+    "OBJECT_SCHEMA",
+    "OBJECT_NAME",
+    "RETURN_CODE",
+    "AUDIT_TYPE",
+    "DBUSERNAME",
+    "CURRENT_USER"
+   ],
+   "rows": [
+    [
+     "INSERT",
+     "ZZ6",
+     "EMP",
+     "0",
+     "Standard",
+     "SYS",
+     "SYS"
+    ],
+    [
+     "UPDATE",
+     "ZZ6",
+     "EMP",
+     "0",
+     "Standard",
+     "SYS",
+     "SYS"
+    ],
+    [
+     "SELECT",
+     "ZZ6",
+     "EMP",
+     "0",
+     "Standard",
+     "SYS",
+     "SYS"
+    ],
+    [
+     "DELETE",
+     "ZZ6",
+     "EMP",
+     "0",
+     "Standard",
+     "SYS",
+     "SYS"
+    ],
+    [
+     "SELECT",
+     "ZZ6",
+     "EMP",
+     "0",
+     "Standard",
+     "SYS",
+     "SYS"
+    ]
+   ]
+  },
+  "15": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ACTION_NAME",
+    "SQL_TEXT"
+   ],
+   "rows": [
+    [
+     "INSERT",
+     "INSERT INTO zz6.emp VALUES (2, 'b', 20)"
+    ],
+    [
+     "UPDATE",
+     "UPDATE zz6.emp SET sal = 11 WHERE id = 1"
+    ],
+    [
+     "SELECT",
+     "UPDATE zz6.emp SET sal = 11 WHERE id = 1"
+    ],
+    [
+     "DELETE",
+     "DELETE FROM zz6.emp WHERE id = 2"
+    ],
+    [
+     "SELECT",
+     "DELETE FROM zz6.emp WHERE id = 2"
+    ]
+   ]
+  },
+  "16": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "17": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "18": {
+   "error": null,
+   "message": "Noaudit succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "19": {
+   "error": null,
+   "message": "Audit Policy dropped.",
+   "header": null,
+   "rows": []
+  },
+  "20": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "21": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "22": {
+   "error": null,
+   "message": null,
+   "header": [
+    "OBJECT_NAME",
+    "OBJECT_TYPE"
+   ],
+   "rows": [
+    [
+     "AUD$UNIFIED",
+     "TABLE"
+    ],
+    [
+     "CDB_UNIFIED_AUDIT_TRAIL",
+     "VIEW"
+    ],
+    [
+     "CDB_XS_AUDIT_TRAIL",
+     "VIEW"
+    ],
+    [
+     "DBA_XS_AUDIT_TRAIL",
+     "VIEW"
+    ],
+    [
+     "DV$CONFIGURATION_AUDIT",
+     "VIEW"
+    ],
+    [
+     "DV$ENFORCEMENT_AUDIT",
+     "VIEW"
+    ],
+    [
+     "UNIFIED_AUDIT_TRAIL",
+     "VIEW"
+    ]
+   ]
+  },
+  "23": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "24": {
+   "error": null,
+   "message": null,
+   "header": [
+    "COLUMN_NAME"
+   ],
+   "rows": [
+    [
+     "OS_USERNAME"
+    ],
+    [
+     "USERNAME"
+    ],
+    [
+     "USERHOST"
+    ],
+    [
+     "TERMINAL"
+    ],
+    [
+     "TIMESTAMP"
+    ],
+    [
+     "OWNER"
+    ],
+    [
+     "OBJ_NAME"
+    ],
+    [
+     "ACTION"
+    ],
+    [
+     "ACTION_NAME"
+    ],
+    [
+     "NEW_OWNER"
+    ],
+    [
+     "NEW_NAME"
+    ],
+    [
+     "OBJ_PRIVILEGE"
+    ],
+    [
+     "SYS_PRIVILEGE"
+    ],
+    [
+     "ADMIN_OPTION"
+    ],
+    [
+     "GRANTEE"
+    ],
+    [
+     "AUDIT_OPTION"
+    ],
+    [
+     "SES_ACTIONS"
+    ],
+    [
+     "LOGOFF_TIME"
+    ],
+    [
+     "LOGOFF_LREAD"
+    ],
+    [
+     "LOGOFF_PREAD"
+    ],
+    [
+     "LOGOFF_LWRITE"
+    ],
+    [
+     "LOGOFF_DLOCK"
+    ],
+    [
+     "COMMENT_TEXT"
+    ],
+    [
+     "SESSIONID"
+    ],
+    [
+     "ENTRYID"
+    ],
+    [
+     "STATEMENTID"
+    ],
+    [
+     "RETURNCODE"
+    ],
+    [
+     "PRIV_USED"
+    ],
+    [
+     "CLIENT_ID"
+    ],
+    [
+     "ECONTEXT_ID"
+    ],
+    [
+     "SESSION_CPU"
+    ],
+    [
+     "EXTENDED_TIMESTAMP"
+    ],
+    [
+     "PROXY_SESSIONID"
+    ],
+    [
+     "GLOBAL_UID"
+    ],
+    [
+     "INSTANCE_NUMBER"
+    ],
+    [
+     "OS_PROCESS"
+    ],
+    [
+     "TRANSACTIONID"
+    ],
+    [
+     "SCN"
+    ],
+    [
+     "SQL_BIND"
+    ],
+    [
+     "SQL_TEXT"
+    ],
+    [
+     "OBJ_EDITION_NAME"
+    ],
+    [
+     "DBID"
+    ],
+    [
+     "RLS_INFO"
+    ],
+    [
+     "CURRENT_USER"
+    ]
+   ]
+  }
+ }
+}

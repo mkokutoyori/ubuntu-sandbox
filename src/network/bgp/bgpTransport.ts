@@ -1,12 +1,29 @@
+import { isStreamPayload } from '../tcp/StreamPayload';
 import type { TcpSocket } from '../tcp/TcpStack';
 import type { BgpTransport } from './BgpSession';
-import { isBgpMessage, type BgpMessage } from './messages';
+import { BgpStreamDecoder, BgpWireError, encodeBgpMessage } from './BgpWire';
+import type { BgpMessage } from './messages';
 
 export function bgpTransport(socket: TcpSocket): BgpTransport {
+  const decoder = new BgpStreamDecoder();
   return {
-    send: (msg: BgpMessage) => socket.send(msg),
+    send: (message: BgpMessage) => socket.send(encodeBgpMessage(message)),
     close: () => socket.close(),
-    onMessage: (h) => { socket.onData((d) => { if (isBgpMessage(d)) h(d); }); },
-    onClose: (h) => { socket.onClose(() => h()); },
+    onMessage: (handler) => {
+      socket.onData((chunk) => {
+        if (!isStreamPayload(chunk)) return;
+        let messages: BgpMessage[];
+        try {
+          messages = decoder.push(chunk);
+        } catch (error) {
+          if (!(error instanceof BgpWireError)) throw error;
+          socket.send(encodeBgpMessage({ type: 'bgp', message: 'notification', errorCode: error.code, errorSubcode: error.subcode }));
+          socket.close();
+          return;
+        }
+        for (const message of messages) handler(message);
+      });
+    },
+    onClose: (handler) => { socket.onClose(() => handler()); },
   };
 }

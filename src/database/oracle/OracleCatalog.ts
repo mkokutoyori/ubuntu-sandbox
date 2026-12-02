@@ -7,6 +7,14 @@
 
 
 
+import { PrivilegeCaptureManager } from './security/PrivilegeCaptureManager';
+import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
+import type { AuditManagement } from './security/audit/management/AuditManagement';
+import type { UnifiedActionComponent } from './security/audit/unified/AuditableActions';
+import { UnifiedPolicyStore } from './security/audit/unified/UnifiedPolicyStore';
+import { PREDEFINED_POLICIES } from './security/audit/unified/PredefinedPolicies';
+import { decideClassicAudit } from './security/audit/classic/ClassicAuditPolicy';
+import { objectActionsFor } from './security/audit/classic/AuditOptionCatalog';
 import { TableHistory } from './flashback/TableHistory';
 import { BaseCatalog, type CatalogUser, type CatalogPrivilege } from '../engine/catalog/BaseCatalog';
 import { type ResultSet, queryResult, emptyResult } from '../engine/executor/ResultSet';
@@ -119,7 +127,7 @@ export interface MviewLogMeta {
   created: Date;
 }
 
-export interface AuditEntry {
+export interface AuditEntryCore {
   sessionId: number;
   osUsername: string;
   username: string;
@@ -135,12 +143,41 @@ export interface AuditEntry {
   statementType: string | null;
 }
 
+export interface AuditEntry extends AuditEntryCore {
+  entryId: number;
+  statementId: number;
+  scn: number | null;
+  grantee: string | null;
+  sysPrivilege: string | null;
+  objPrivilege: string | null;
+  adminOption: string | null;
+  auditOption: string | null;
+}
+
 /**
  * A unified-audit trail row. Distinct from `AuditEntry` (SYS.AUD$) on
  * purpose: unified auditing is a separate mechanism with its own
  * enablement, and its rows name the policies that produced them.
  */
-export interface UnifiedAuditEntry extends AuditEntry {
+export interface ProxyGrant {
+  client: string;
+  proxy: string;
+  role: string | null;
+  noRoles: boolean;
+  authenticationRequired: boolean;
+}
+
+export interface UnifiedAuditEntry extends AuditEntryCore {
+  auditType?: string;
+  applicationContexts?: string | null;
+  dpTextParameters?: string | null;
+  dpBooleanParameters?: string | null;
+  directPathColumns?: number | null;
+  rmanSessionRecid?: number | null;
+  rmanSessionStamp?: number | null;
+  rmanOperation?: string | null;
+  rmanObjectType?: string | null;
+  rmanDeviceType?: string | null;
   /** Policies that fired for this statement, comma-separated as Oracle does. */
   policies: string;
 }
@@ -180,6 +217,11 @@ export interface FgaPolicy {
   insert: boolean;
   update: boolean;
   delete: boolean;
+  columns?: string[];
+  columnOptions?: 'ANY_COLUMNS' | 'ALL_COLUMNS';
+  handlerSchema?: string | null;
+  handlerModule?: string | null;
+  auditTrail?: 'DB' | 'DB+EXTENDED' | 'XML' | 'XML+EXTENDED';
 }
 
 /** Fine-grained audit trail record */
@@ -191,8 +233,12 @@ export interface FgaAuditRecord {
   objectSchema: string;
   objectName: string;
   policyName: string;
-  sqlText: string;
+  sqlText: string | null;
   statementType: string;
+  trail?: 'DB' | 'XML';
+  scn?: number | null;
+  entryId?: number;
+  statementId?: number;
 }
 
 // ── *_VIEWS columns ──────────────────────────────────────────────────
@@ -231,6 +277,8 @@ export interface RecyclebinEntry {
   space: number;
   /** Drop timestamp. */
   droptime: Date;
+  parent?: string;
+  segmentBlocks?: number;
   /**
    * Snapshot needed to restore the object via FLASHBACK …
    * TO BEFORE DROP. Opaque to consumers other than the executor.
@@ -339,14 +387,98 @@ export class OracleCatalog extends BaseCatalog {
     this.storedUnitsProvider = provider;
   }
 
+  private queryingSessionNlsDateFormat: string | undefined;
+
+  private queryingSessionSid: number | undefined;
+
+  withQuerySession<T>(session: { nlsDateFormat?: string; sid?: number }, run: () => T): T {
+    const previousFormat = this.queryingSessionNlsDateFormat;
+    const previousSid = this.queryingSessionSid;
+    this.queryingSessionNlsDateFormat = session.nlsDateFormat;
+    this.queryingSessionSid = session.sid;
+    try { return run(); } finally {
+      this.queryingSessionNlsDateFormat = previousFormat;
+      this.queryingSessionSid = previousSid;
+    }
+  }
+
+  private storedUnitsDropper: ((schema: string) => void) | null = null;
+
+  setStoredUnitsDropper(dropper: (schema: string) => void): void {
+    this.storedUnitsDropper = dropper;
+  }
+
+  dropStoredUnitsOf(schema: string): void {
+    this.storedUnitsDropper?.(schema.toUpperCase());
+  }
+
   /** Set the provider for user-defined package members */
   setPackageMembersProvider(provider: () => PackageMemberRow[]): void {
     this.packageMembersProvider = provider;
   }
 
   // ── Public read accessors for self-registered DBA_ view files ────
+  private viewReferencesAreResolvable(view: { schema: string; name?: string; queryText: string }, visiting: Set<string> = new Set()): boolean {
+    const text = view.queryText ?? '';
+    const self = `${view.schema}.${view.name ?? ''}`.toUpperCase();
+    if (visiting.has(self)) return true;
+    visiting.add(self);
+    const common = new Set([...text.matchAll(/\b(\w+)\s+AS\s*\(/gi)].map(m => m[1].toUpperCase()));
+    for (const match of text.matchAll(/\b(?:FROM|JOIN)\s+(?:(\w+)\s*\.\s*)?(\w+)/gi)) {
+      const name = match[2].toUpperCase();
+      const schema = (match[1] ?? view.schema).toUpperCase();
+      if (common.has(name) || name === 'DUAL' || /^(?:G?V\$|DBA_|ALL_|USER_)/.test(name)) continue;
+      if (this.storage.tableExists(schema, name)) continue;
+      if (this.storage.viewExists(schema, name)) {
+        const referenced = this.storage.getAllViews().find(candidate => candidate.schema.toUpperCase() === schema && candidate.name.toUpperCase() === name);
+        if (referenced === undefined || this.viewReferencesAreResolvable(referenced, visiting)) continue;
+        return false;
+      }
+      if (this.storage.getSynonym(schema, name) || this.storage.getSynonym('PUBLIC', name)) continue;
+      return false;
+    }
+    return true;
+  }
+
   /** Stored PL/SQL units (DBA_SOURCE / DBA_PROCEDURES). */
   getStoredUnits(): StoredUnit[] { return this.storedUnitsProvider?.() ?? []; }
+
+  readonly privilegeCapture = new PrivilegeCaptureManager(this);
+
+  private codeRoleGrants: Array<{ owner: string; name: string; type: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; role: string; seeded: boolean }> = [
+    { owner: 'GSMADMIN_INTERNAL', name: 'DBMS_GSM_DBADMIN', type: 'PACKAGE', role: 'DATAPUMP_EXP_FULL_DATABASE', seeded: true },
+    { owner: 'GSMADMIN_INTERNAL', name: 'DBMS_GSM_DBADMIN', type: 'PACKAGE', role: 'DATAPUMP_IMP_FULL_DATABASE', seeded: true },
+    { owner: 'GSMADMIN_INTERNAL', name: 'EXCHANGE', type: 'PACKAGE', role: 'DATAPUMP_EXP_FULL_DATABASE', seeded: true },
+    { owner: 'GSMADMIN_INTERNAL', name: 'EXCHANGE', type: 'PACKAGE', role: 'DATAPUMP_IMP_FULL_DATABASE', seeded: true },
+    { owner: 'SYS', name: 'DBMS_AVTUNE', type: 'PACKAGE', role: 'AVTUNE_PKG_ROLE', seeded: true },
+    { owner: 'SYS', name: 'DBMS_AVTUNE_UTIL', type: 'PACKAGE', role: 'AVTUNE_PKG_ROLE', seeded: true },
+    { owner: 'SYS', name: 'DBMS_MDX_ODBO', type: 'PACKAGE', role: 'DBMS_MDX_INTERNAL', seeded: true },
+  ];
+
+  findStoredUnit(owner: string, name: string, type: string): StoredUnit | undefined {
+    return this.getStoredUnits().find(u => u.schema === owner.toUpperCase() && u.name === name.toUpperCase() && u.type === type);
+  }
+
+  grantRoleToCode(owner: string, name: string, type: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE', role: string): void {
+    const o = owner.toUpperCase(), n = name.toUpperCase(), r = role.toUpperCase();
+    if (!this.codeRoleGrants.some(g => g.owner === o && g.name === n && g.type === type && g.role === r)) this.codeRoleGrants.push({ owner: o, name: n, type, role: r, seeded: false });
+  }
+
+  revokeRoleFromCode(owner: string, name: string, type: string, role: string): boolean {
+    const before = this.codeRoleGrants.length;
+    this.codeRoleGrants = this.codeRoleGrants.filter(g => !(g.owner === owner.toUpperCase() && g.name === name.toUpperCase() && g.type === type && g.role === role.toUpperCase()));
+    return this.codeRoleGrants.length < before;
+  }
+
+  getCodeRoleGrants(): ReadonlyArray<{ owner: string; name: string; type: string; role: string }> {
+    this.codeRoleGrants = this.codeRoleGrants.filter(g => g.seeded || (this.roleExists(g.role) && !!this.findStoredUnit(g.owner, g.name, g.type)));
+    return this.codeRoleGrants;
+  }
+
+  dropRole(name: string): void {
+    super.dropRole(name);
+    this.codeRoleGrants = this.codeRoleGrants.filter(g => g.role !== name.toUpperCase());
+  }
   /** User-defined package members (DBA_PROCEDURES). */
   getPackageMembers(): PackageMemberRow[] { return this.packageMembersProvider?.() ?? []; }
   /** Custom profile overrides (legacy DBA_PROFILES fallback). */
@@ -370,6 +502,7 @@ export class OracleCatalog extends BaseCatalog {
     this.storage = storage;
     this.instance = instance;
     this.initDefaultUsersAndRoles();
+    this.seedPredefinedUnifiedPolicies();
   }
 
   private initDefaultUsersAndRoles(): void {
@@ -516,6 +649,10 @@ export class OracleCatalog extends BaseCatalog {
     this.rolePasswords.set(role.toUpperCase(), password);
   }
 
+  clearRolePassword(role: string): void {
+    this.rolePasswords.delete(role.toUpperCase());
+  }
+
   getRolePassword(role: string): string | undefined {
     return this.rolePasswords.get(role.toUpperCase());
   }
@@ -584,6 +721,7 @@ export class OracleCatalog extends BaseCatalog {
 
   /** Whether `role` is enabled by default for `username`. ALL is the implicit fallback. */
   isDefaultRole(username: string, role: string): boolean {
+    if (this.getAllRoles().some(r => r.name === role.toUpperCase() && r.authenticationType === 'APPLICATION')) return false;
     const spec = this.defaultRoleSpecs.get(username.toUpperCase());
     if (!spec) return true;                            // implicit ALL
     const r = role.toUpperCase();
@@ -603,9 +741,36 @@ export class OracleCatalog extends BaseCatalog {
   // ── Audit trail recording ──────────────────────────────────────
 
   /** Record an audit trail entry */
+  auditTrailMode(): { none: boolean; db: boolean; os: boolean; xml: boolean; extended: boolean } {
+    const raw = String(this.instance.getParameter('audit_trail') ?? 'DB').toUpperCase().replace(/\s+/g, '');
+    const none = raw === 'NONE' || raw === 'FALSE';
+    return {
+      none,
+      db: !none && (raw === 'DB' || raw === 'TRUE' || raw.startsWith('DB,')),
+      os: !none && raw === 'OS',
+      xml: !none && raw.startsWith('XML'),
+      extended: raw.endsWith(',EXTENDED'),
+    };
+  }
+
+  private auditEntryCounters = new Map<number, number>();
+
   recordAudit(entry: Partial<AuditEntry> & Pick<AuditEntry, 'username' | 'actionName' | 'returncode'>): void {
+    const mode = this.auditTrailMode();
+    if (!mode.db) return;
+    const sessionId = entry.sessionId ?? this.sessionId;
+    const entryId = (this.auditEntryCounters.get(sessionId) ?? 0) + 1;
+    this.auditEntryCounters.set(sessionId, entryId);
     this.auditTrail.push({
-      sessionId: entry.sessionId ?? this.sessionId,
+      entryId,
+      statementId: entry.statementId ?? entryId,
+      scn: entry.scn ?? null,
+      grantee: entry.grantee ?? null,
+      sysPrivilege: entry.sysPrivilege ?? null,
+      objPrivilege: entry.objPrivilege ?? null,
+      adminOption: entry.adminOption ?? null,
+      auditOption: entry.auditOption ?? null,
+      sessionId,
       osUsername: entry.osUsername ?? 'oracle',
       userhost: entry.userhost ?? 'localhost',
       terminal: entry.terminal ?? 'pts/0',
@@ -616,7 +781,7 @@ export class OracleCatalog extends BaseCatalog {
       objOwner: entry.objOwner ?? null,
       returncode: entry.returncode,
       privUsed: entry.privUsed ?? null,
-      sqlText: entry.sqlText ?? null,
+      sqlText: mode.extended ? (entry.sqlText ?? null) : null,
       statementType: entry.statementType ?? entry.actionName,
     });
     if (this.auditTrail.length > OracleCatalog.MAX_AUDIT_ENTRIES) {
@@ -624,22 +789,84 @@ export class OracleCatalog extends BaseCatalog {
     }
   }
 
+  private sessionAudited(username: string, returncode: number, privilege = 'CREATE SESSION'): boolean {
+    return decideClassicAudit(
+      { user: username.toUpperCase(), action: 'LOGON', returncode, objectOwner: null, objectName: null, objectType: null, privilegesUsed: [privilege] },
+      { statementOptions: () => this.stmtAuditOpts, sessionOptions: () => [], objectMode: () => undefined },
+    ).audited;
+  }
+
   /** Record a successful or failed LOGON */
-  recordLogon(username: string, sessionId: number, returncode: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0'): void {
-    this.recordAudit({
-      sessionId, username: username.toUpperCase(), actionName: 'LOGON',
-      returncode, osUsername, userhost, terminal,
-      statementType: 'LOGON',
+  recordLogon(
+    username: string, sessionId: number, returncode: number, osUsername = 'oracle', userhost = 'localhost',
+    terminal = 'pts/0', privilege = 'CREATE SESSION',
+    unified: { conditionHolds: (policy: UnifiedAuditPolicy) => boolean; mandatory: boolean } = { conditionHolds: () => false, mandatory: false },
+  ): void {
+    const user = username.toUpperCase();
+    if (this.sessionAudited(username, returncode, privilege)) {
+      this.recordAudit({
+        sessionId, username: user, actionName: 'LOGON', returncode, osUsername, userhost, terminal,
+        privUsed: privilege, statementType: 'LOGON',
+      });
+    }
+    const hits = this.unifiedPolicies.matching({
+      user, action: 'LOGON', returncode, privilegesUsed: [privilege], objectOwner: null, objectName: null,
+      objectType: null, component: 'Standard', topLevel: true,
+      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+    }, unified.conditionHolds);
+    if (hits.length === 0 && !unified.mandatory) return;
+    this.recordUnifiedAudit({
+      sessionId, username: user, actionName: 'LOGON', returncode, osUsername, userhost, terminal,
+      timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: privilege, sqlText: null,
+      statementType: 'LOGON', policies: hits.join(', '),
     });
   }
 
   /** Record a LOGOFF */
-  recordLogoff(username: string, sessionId: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0'): void {
-    this.recordAudit({
-      sessionId, username: username.toUpperCase(), actionName: 'LOGOFF',
-      returncode: 0, osUsername, userhost, terminal,
-      statementType: 'LOGOFF',
+  recordLogoff(
+    username: string, sessionId: number, osUsername = 'oracle', userhost = 'localhost', terminal = 'pts/0',
+    privilege = 'CREATE SESSION',
+    unified: { conditionHolds: (policy: UnifiedAuditPolicy) => boolean; mandatory: boolean } = { conditionHolds: () => false, mandatory: false },
+  ): void {
+    const user = username.toUpperCase();
+    if (this.sessionAudited(username, 0)) {
+      this.recordAudit({
+        sessionId, username: user, actionName: 'LOGOFF', returncode: 0, osUsername, userhost, terminal,
+        privUsed: privilege, statementType: 'LOGOFF',
+      });
+    }
+    const hits = this.unifiedPolicies.matching({
+      user, action: 'LOGOFF', returncode: 0, privilegesUsed: [privilege], objectOwner: null, objectName: null,
+      objectType: null, component: 'Standard', topLevel: true,
+      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+    }, unified.conditionHolds);
+    if (hits.length === 0 && !unified.mandatory) return;
+    this.recordUnifiedAudit({
+      sessionId, username: user, actionName: 'LOGOFF', returncode: 0, osUsername, userhost, terminal,
+      timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: privilege, sqlText: null,
+      statementType: 'LOGOFF', policies: hits.join(', '),
     });
+  }
+
+  purgeAuditTrail(before: Date | null): number {
+    const kept = this.auditTrail.filter(e => before === null || e.timestamp.getTime() >= before.getTime());
+    const removed = this.auditTrail.length - kept.length;
+    this.auditTrail = kept;
+    return removed;
+  }
+
+  purgeFgaTrail(before: Date | null): number {
+    const kept = this.fgaTrail.filter(e => before === null || e.timestamp.getTime() >= before.getTime());
+    const removed = this.fgaTrail.length - kept.length;
+    this.fgaTrail = kept;
+    return removed;
+  }
+
+  purgeUnifiedTrail(before: Date | null): number {
+    const kept = this.unifiedAuditTrail.filter(e => before === null || e.timestamp.getTime() >= before.getTime());
+    const removed = this.unifiedAuditTrail.length - kept.length;
+    this.unifiedAuditTrail = kept;
+    return removed;
   }
 
   /** Read-only snapshot of the audit trail (most recent last). */
@@ -649,36 +876,43 @@ export class OracleCatalog extends BaseCatalog {
 
   private unifiedAuditTrail: UnifiedAuditEntry[] = [];
 
-  /**
-   * Policies that would fire for this statement, in creation order.
-   *
-   * A policy carrying an object applies to that object alone; one
-   * without follows its action wherever it happens. `ACTIONS ALL`
-   * matches every action, which is what makes an object policy usable
-   * without listing each verb.
-   */
-  matchingUnifiedAuditPolicies(
-    username: string, action: string, objOwner?: string | null, objName?: string | null,
-  ): string[] {
-    const user = username.toUpperCase();
-    const act = action.toUpperCase();
-    const owner = objOwner?.toUpperCase();
-    const obj = objName?.toUpperCase();
-    const hits: string[] = [];
-    for (const p of this.unifiedAuditPolicies.values()) {
-      if (!p.enabled) continue;
-      if (p.enabledFor === null) {
-        if (p.exceptUsers.includes(user)) continue;
-      } else if (!p.enabledFor.includes(user)) {
-        continue;
-      }
-      if (!p.actions.includes('ALL') && !p.actions.includes(act)) continue;
-      if (p.objectName && (p.objectName !== obj || (p.objectSchema && p.objectSchema !== owner))) {
-        continue;
-      }
-      hits.push(p.name);
+  recordComponentAction(user: string, component: UnifiedActionComponent, action: string, details: Partial<UnifiedAuditEntry> = {}): void {
+    const username = user.toUpperCase();
+    const hits = this.unifiedPolicies.matching({
+      user: username, action, returncode: 0, privilegesUsed: [], objectOwner: null, objectName: null, objectType: null,
+      component, topLevel: true, grantedRoles: this.securityEngine?.privileges.getGrantedRoles(username) ?? [],
+    }, () => true);
+    if (hits.length === 0) return;
+    this.recordUnifiedAudit({
+      sessionId: 0, username, actionName: action, returncode: 0, osUsername: 'oracle', userhost: 'localhost', terminal: 'pts/0',
+      timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: null, statementType: action,
+      auditType: component, policies: hits.join(', '), ...details,
+    });
+  }
+
+  private readonly rmanSessions = new Map<string, { recid: number; stamp: number }>();
+
+  private static readonly USER_VIEW_PRINCIPAL_COLUMN: Readonly<Record<string, string>> = {
+    USER_USERS: 'USERNAME', USER_ROLE_PRIVS: 'GRANTEE', USER_SYS_PRIVS: 'GRANTEE', USER_TS_QUOTAS: 'USERNAME',
+  };
+
+  recordRmanAudit(
+    sessionKey: string, user: string,
+    rman: { operation: string; objectType: string | null; deviceType: string },
+    returncode: number, commandText: string,
+  ): void {
+    let session = this.rmanSessions.get(sessionKey);
+    if (!session) {
+      session = { recid: this.rmanSessions.size + 1, stamp: Math.floor(hostNowDate().getTime() / 1000) };
+      this.rmanSessions.set(sessionKey, session);
     }
-    return hits;
+    this.recordUnifiedAudit({
+      sessionId: 0, username: user.toUpperCase(), actionName: rman.operation, returncode, osUsername: 'oracle', userhost: 'localhost',
+      terminal: 'pts/0', timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: commandText,
+      statementType: rman.operation, auditType: 'RMAN_AUDIT', policies: '',
+      rmanSessionRecid: session.recid, rmanSessionStamp: session.stamp, rmanOperation: rman.operation,
+      rmanObjectType: rman.objectType, rmanDeviceType: rman.deviceType,
+    });
   }
 
   recordUnifiedAudit(entry: UnifiedAuditEntry): void {
@@ -690,21 +924,6 @@ export class OracleCatalog extends BaseCatalog {
 
   getUnifiedAuditTrail(): readonly UnifiedAuditEntry[] { return this.unifiedAuditTrail; }
 
-  /** One row per (policy, entity) enablement — AUDIT_UNIFIED_ENABLED_POLICIES. */
-  getEnabledUnifiedAuditPolicies(): { policyName: string; entityName: string; entityType: string }[] {
-    const rows: { policyName: string; entityName: string; entityType: string }[] = [];
-    for (const p of this.unifiedAuditPolicies.values()) {
-      if (!p.enabled) continue;
-      if (p.enabledFor === null) {
-        rows.push({ policyName: p.name, entityName: 'ALL USERS', entityType: 'USER' });
-      } else {
-        for (const u of p.enabledFor) {
-          rows.push({ policyName: p.name, entityName: u, entityType: 'USER' });
-        }
-      }
-    }
-    return rows;
-  }
 
   // ── Materialized views ────────────────────────────────────────────
   //
@@ -853,6 +1072,25 @@ export class OracleCatalog extends BaseCatalog {
     if (actions.size === 0) this.objAuditOpts.delete(key);
   }
 
+  private defaultObjectAudit: Map<string, ObjectAuditMode> = new Map();
+
+  setDefaultObjectAuditOption(action: string, mode: ObjectAuditMode): void {
+    this.defaultObjectAudit.set(action.toUpperCase(), mode);
+  }
+
+  clearDefaultObjectAuditOption(action: string): void {
+    this.defaultObjectAudit.delete(action.toUpperCase());
+  }
+
+  getDefaultObjectAuditOptions(): ReadonlyMap<string, ObjectAuditMode> { return this.defaultObjectAudit; }
+
+  applyDefaultObjectAuditOptions(schema: string, object: string, objectType: string): void {
+    const allowed = objectActionsFor(objectType) ?? [];
+    for (const [action, mode] of this.defaultObjectAudit) {
+      if (allowed.includes(action)) this.setObjectAuditOption(schema, object, action, mode);
+    }
+  }
+
   /** Audit mode configured for one object/action pair, if any. */
   getObjectAuditOption(schema: string, object: string, action: string): ObjectAuditMode | undefined {
     return this.objAuditOpts.get(`${schema.toUpperCase()}.${object.toUpperCase()}`)?.get(action.toUpperCase());
@@ -955,6 +1193,7 @@ export class OracleCatalog extends BaseCatalog {
     const idx = this.recyclebin.findIndex(e => e.objectName === objectName);
     if (idx < 0) return false;
     this.recyclebin.splice(idx, 1);
+    this.recyclebin = this.recyclebin.filter(e => e.parent !== objectName);
     return true;
   }
 
@@ -1002,16 +1241,23 @@ export class OracleCatalog extends BaseCatalog {
   // simulator does not actually arbitrate connection routing — the
   // mapping exists so PROXY_USERS reports what real Oracle would.
 
-  private proxyUsers: { client: string; proxy: string; role: string | null }[] = [];
+  private proxyUsers: ProxyGrant[] = [];
+  private proxyOnlyUsers = new Set<string>();
 
-  grantProxy(client: string, proxy: string, role?: string): void {
+  grantProxy(client: string, proxy: string, role?: string, options: { noRoles?: boolean; authenticationRequired?: boolean } = {}): void {
     const c = client.toUpperCase();
     const p = proxy.toUpperCase();
     const r = role ? role.toUpperCase() : null;
+    const noRoles = options.noRoles === true;
+    const authenticationRequired = options.authenticationRequired === true;
     const existing = this.proxyUsers.find(x => x.client === c && x.proxy === p);
-    if (existing) { existing.role = r; return; }
-    this.proxyUsers.push({ client: c, proxy: p, role: r });
+    if (existing) { Object.assign(existing, { role: r, noRoles, authenticationRequired }); return; }
+    this.proxyUsers.push({ client: c, proxy: p, role: r, noRoles, authenticationRequired });
   }
+
+  setProxyOnlyConnect(user: string): void { this.proxyOnlyUsers.add(user.toUpperCase()); }
+
+  isProxyOnlyConnect(user: string): boolean { return this.proxyOnlyUsers.has(user.toUpperCase()); }
 
   revokeProxy(client: string, proxy: string): boolean {
     const c = client.toUpperCase();
@@ -1022,7 +1268,7 @@ export class OracleCatalog extends BaseCatalog {
     return true;
   }
 
-  getProxyUsers(): readonly { client: string; proxy: string; role: string | null }[] {
+  getProxyUsers(): readonly ProxyGrant[] {
     return this.proxyUsers;
   }
 
@@ -1058,80 +1304,25 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── Unified audit policies ───────────────────────────────────────
 
-  private unifiedAuditPolicies = new Map<string, {
-    name: string;
-    actions: string[];
-    objectSchema?: string;
-    objectName?: string;
-    roles: string[];
-    /** Enabled users (BY clause). `null` ⇒ enabled for ALL USERS. */
-    enabledFor: string[] | null;
-    /** Users excluded from a BY ALL enablement. */
-    exceptUsers: string[];
-    enabled: boolean;
-  }>();
+  auditManagement: AuditManagement | null = null;
 
-  createUnifiedAuditPolicy(p: { name: string; actions: string[]; objectSchema?: string; objectName?: string; roles?: string[] }): void {
-    const key = p.name.toUpperCase();
-    if (this.unifiedAuditPolicies.has(key)) {
-      throw new Error(`ORA-46361: audit policy ${key} already exists`);
-    }
-    this.unifiedAuditPolicies.set(key, {
-      name: key,
-      actions: p.actions.map(a => a.toUpperCase()),
-      objectSchema: p.objectSchema?.toUpperCase(),
-      objectName: p.objectName?.toUpperCase(),
-      roles: (p.roles ?? []).map(r => r.toUpperCase()),
-      enabledFor: [],
-      exceptUsers: [],
-      enabled: false,
-    });
-  }
+  readonly instanceConditionResults = new Map<string, boolean>();
 
-  dropUnifiedAuditPolicy(name: string): boolean {
-    return this.unifiedAuditPolicies.delete(name.toUpperCase());
-  }
+  readonly unifiedPolicies = new UnifiedPolicyStore({
+    userExists: name => this.userExists(name),
+    roleExists: name => this.roleExists(name),
+    findObject: (schema, name) => {
+      const found = this.enumerateObjects().find(o => o.owner.toUpperCase() === schema && o.name.toUpperCase() === name);
+      return found ? { type: found.type } : null;
+    },
+  });
 
-  enableUnifiedAuditPolicy(name: string, byUsers?: string[], exceptUsers?: string[]): void {
-    const key = name.toUpperCase();
-    const p = this.unifiedAuditPolicies.get(key);
-    if (!p) throw new Error(`ORA-46365: audit policy ${key} does not exist`);
-    p.enabled = true;
-    if (byUsers && byUsers.length > 0) {
-      const set = new Set(p.enabledFor ?? []);
-      for (const u of byUsers) set.add(u.toUpperCase());
-      p.enabledFor = [...set];
-    } else if (exceptUsers && exceptUsers.length > 0) {
-      // BY EXCEPT — enable for all users except listed.
-      p.enabledFor = null;
-      const set = new Set(p.exceptUsers);
-      for (const u of exceptUsers) set.add(u.toUpperCase());
-      p.exceptUsers = [...set];
-    } else {
-      // Bare AUDIT POLICY name — enable for ALL USERS.
-      p.enabledFor = null;
-    }
-  }
-
-  disableUnifiedAuditPolicy(name: string, byUsers?: string[]): void {
-    const key = name.toUpperCase();
-    const p = this.unifiedAuditPolicies.get(key);
-    if (!p) throw new Error(`ORA-46365: audit policy ${key} does not exist`);
-    if (!byUsers || byUsers.length === 0) {
-      p.enabled = false;
-      p.enabledFor = [];
-      p.exceptUsers = [];
-      return;
-    }
-    if (p.enabledFor !== null) {
-      const set = new Set(p.enabledFor);
-      for (const u of byUsers) set.delete(u.toUpperCase());
-      p.enabledFor = [...set];
-    } else {
-      // Removing specific users from a BY ALL enablement → add them to except.
-      const set = new Set(p.exceptUsers);
-      for (const u of byUsers) set.add(u.toUpperCase());
-      p.exceptUsers = [...set];
+  private seedPredefinedUnifiedPolicies(): void {
+    for (const predefined of PREDEFINED_POLICIES) {
+      this.unifiedPolicies.create(predefined.spec);
+      if (predefined.enabledByDefault) {
+        this.unifiedPolicies.enable(predefined.spec.name, 'ALL USERS', [], predefined.enabledByDefault);
+      }
     }
   }
 
@@ -1364,13 +1555,6 @@ export class OracleCatalog extends BaseCatalog {
   getRlsPolicyGroups(): readonly { objectOwner: string; objectName: string; policyGroup: string }[] { return this.rlsPolicyGroups; }
   getRlsPolicyContexts(): readonly { objectOwner: string; objectName: string; namespace: string; attribute: string }[] { return this.rlsPolicyContexts; }
 
-  getUnifiedAuditPolicies(): readonly {
-    name: string; actions: string[]; objectSchema?: string; objectName?: string;
-    roles: string[]; enabledFor: string[] | null; exceptUsers: string[]; enabled: boolean;
-  }[] {
-    return [...this.unifiedAuditPolicies.values()];
-  }
-
   /**
    * Resolve a dictionary view to its column metadata — used by DESC
    * so `DESC ALL_VIEWS` succeeds even with no user views in storage.
@@ -1531,6 +1715,8 @@ export class OracleCatalog extends BaseCatalog {
       catalog: this,
       currentUser,
       enabledRoles,
+      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionSid: this.queryingSessionSid,
     });
     if (fromRegistry) return fromRegistry;
 
@@ -1556,6 +1742,8 @@ export class OracleCatalog extends BaseCatalog {
       runtime: inst.getRuntimeState(),
       catalog: this,
       currentUser: _currentUser,
+      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionSid: this.queryingSessionSid,
     });
     if (fromRegistry) return fromRegistry;
     // Unknown V$/GV$ view → let the executor raise ORA-00942 (table or
@@ -1577,6 +1765,8 @@ export class OracleCatalog extends BaseCatalog {
       runtime: this.instance.getRuntimeState(),
       catalog: this,
       currentUser,
+      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionSid: this.queryingSessionSid,
     });
     return fromRegistry ?? null; // Unknown view — fall through to table lookup
   }
@@ -1600,6 +1790,11 @@ export class OracleCatalog extends BaseCatalog {
       || engine.privileges.hasObjectPrivilege(user, 'SELECT', 'SYS', name);
   }
 
+
+  objectIdOf(owner: string, name: string): number | null {
+    const found = this.enumerateObjects().find(o => o.owner === owner && o.name === name && o.subobject === null && o.type === 'TABLE');
+    return found ? found.objectId : null;
+  }
 
   enumerateObjects(): EnumeratedObject[] {
     const SYS_SCHEMAS = new Set(['SYS', 'SYSTEM', 'XDB', 'OUTLN', 'WMSYS', 'CTXSYS', 'MDSYS', 'ORDSYS', 'DBSNMP']);
@@ -1647,7 +1842,7 @@ export class OracleCatalog extends BaseCatalog {
         owner: v.schema, name: v.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'VIEW', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        timestamp: ts(created), status: this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
       });
@@ -1691,13 +1886,17 @@ export class OracleCatalog extends BaseCatalog {
     }
 
     // Synonyms.
-    for (const s of this.storage.getAllSynonyms()) {
+    const synonyms = this.storage.getAllSynonyms();
+    const listed = new Set(out.map(o => `${o.owner}.${o.name}`));
+    for (const s of synonyms) listed.add(`${s.owner}.${s.name}`);
+    for (const s of synonyms) {
       const created = hostNowDate();
+      const resolvable = s.dbLink !== undefined || listed.has(`${s.tableOwner.toUpperCase()}.${s.tableName.toUpperCase()}`);
       out.push({
         owner: s.owner, name: s.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'SYNONYM', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        timestamp: ts(created), status: resolvable ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: s.owner === 'PUBLIC' || SYS_SCHEMAS.has(s.owner) ? 'Y' : 'N',
       });
@@ -1905,6 +2104,12 @@ export class OracleCatalog extends BaseCatalog {
     const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER' || c.name === 'SEQUENCE_OWNER');
     if (ownerIdx >= 0) {
       result.rows = result.rows.filter(r => String(r[ownerIdx]).toUpperCase() === currentUser.toUpperCase());
+    } else {
+      const principalColumn = OracleCatalog.USER_VIEW_PRINCIPAL_COLUMN[viewName];
+      const principalIdx = principalColumn === undefined ? -1 : result.columns.findIndex(c => c.name === principalColumn);
+      if (principalIdx >= 0) {
+        result.rows = result.rows.filter(r => String(r[principalIdx]).toUpperCase() === currentUser.toUpperCase());
+      }
     }
     return result;
   }

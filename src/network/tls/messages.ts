@@ -82,6 +82,7 @@ export interface CertificateRequest {
   readonly kind: 'certificate_request';
   readonly certificateRequestContext: string;
   readonly signatureAlgorithms: readonly string[];
+  readonly certificateAuthorities?: readonly string[];
 }
 
 export interface CertificateMessage {

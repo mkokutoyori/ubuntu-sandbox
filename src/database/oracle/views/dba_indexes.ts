@@ -3,32 +3,107 @@
  */
 
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2 } from '../../engine/catalog/DataType';
+import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import type { IndexMeta } from '../../engine/storage/BaseStorage';
+
+const FUNCTION_BASED = (idx: IndexMeta): boolean => (idx.expressions?.some(e => e !== null) ?? false) || (idx.descending?.some(d => d) ?? false);
+
+function indexTypeOf(idx: IndexMeta): string {
+  const base = idx.bitmap ? 'BITMAP' : idx.reverse ? 'NORMAL/REV' : 'NORMAL';
+  return FUNCTION_BASED(idx) ? `FUNCTION-BASED ${idx.bitmap ? 'BITMAP' : 'NORMAL'}` : base;
+}
 
 registerView({
   name: 'DBA_INDEXES',
   comment: 'Indexes',
-  query({ storage }) {
-    const rows: (string | number)[][] = [];
+  query({ storage, instance }) {
+    const rows: (string | number | null)[][] = [];
+    const analyzed = new Map((instance.statistics?.getAllIndexStats() ?? []).map(s => [`${s.owner}.${s.indexName}`, s]));
     for (const schema of storage.getSchemas()) {
+      const keyIndexes = new Set(storage.getAllTables().filter(t => t.schema === schema).flatMap(t => t.constraints.filter(c => c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE').map(c => c.indexName ?? c.name)));
       for (const idx of storage.getIndexes(schema)) {
-        const isFunctionBased = idx.expressions?.some(e => e !== null) ?? false;
-        // 19c index types: NORMAL, BITMAP, NORMAL/REV (descending), FUNCTION-BASED NORMAL / BITMAP, IOT - TOP, CLUSTER.
-        const indexType = idx.bitmap
-          ? (isFunctionBased ? 'FUNCTION-BASED BITMAP' : 'BITMAP')
-          : (isFunctionBased ? 'FUNCTION-BASED NORMAL' : 'NORMAL');
-        rows.push([schema, idx.name, idx.tableName, idx.unique ? 'UNIQUE' : 'NONUNIQUE', 'VALID', indexType]);
+        const table = storage.getTableMeta(schema, idx.tableName);
+        const s = analyzed.get(`${schema}.${idx.name}`);
+        const allocated = table?.segmentCreated !== false;
+        const generated = keyIndexes.has(idx.name) && /^SYS_C\d+$/.test(idx.name);
+        rows.push([
+          schema, idx.name, indexTypeOf(idx), null, schema, idx.tableName, 'TABLE', idx.unique ? 'UNIQUE' : 'NONUNIQUE',
+          idx.compressPrefix !== undefined ? 'ENABLED' : 'DISABLED', idx.compressPrefix ?? null, idx.tablespace ?? table?.tablespace ?? 'USERS',
+          2, 255, allocated ? 65536 : null, allocated ? 1048576 : null, allocated ? 1 : null, allocated ? 2147483645 : null, null, null, null, null, null, 10,
+          idx.logging === false ? 'NO' : 'YES', s?.bLevel ?? null, s?.leafBlocks ?? null, s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,
+          s?.clusterFactor ?? null, idx.local ? 'N/A' : idx.unusable === true ? 'UNUSABLE' : 'VALID', s?.numRows ?? null, s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,
+          '1', '1', 'NO', 'N', generated ? 'Y' : 'N', 'N', 'DEFAULT', 'DEFAULT', 'DEFAULT', 'NO', null, null, null, null, null,
+          s ? 'YES' : 'NO', null, null, FUNCTION_BASED(idx) ? 'ENABLED' : null, 'NO', 'NO', 'NO', idx.visible === false ? 'INVISIBLE' : 'VISIBLE', null,
+          allocated ? 'YES' : 'NO', 'NO', 'FULL', 'NO', keyIndexes.has(idx.name) ? 'YES' : 'NO',
+        ]);
       }
     }
     return queryResult(
       [
-        { name: 'OWNER', dataType: oracleVarchar2(30) },
-        { name: 'INDEX_NAME', dataType: oracleVarchar2(30) },
-        { name: 'TABLE_NAME', dataType: oracleVarchar2(30) },
-        { name: 'UNIQUENESS', dataType: oracleVarchar2(9) },
-        { name: 'STATUS', dataType: oracleVarchar2(8) },
+        { name: 'OWNER', dataType: oracleVarchar2(128) },
+        { name: 'INDEX_NAME', dataType: oracleVarchar2(128) },
         { name: 'INDEX_TYPE', dataType: oracleVarchar2(27) },
+        { name: 'INDEX_SUBTYPE', dataType: oracleVarchar2(30) },
+        { name: 'TABLE_OWNER', dataType: oracleVarchar2(128) },
+        { name: 'TABLE_NAME', dataType: oracleVarchar2(128) },
+        { name: 'TABLE_TYPE', dataType: oracleVarchar2(11) },
+        { name: 'UNIQUENESS', dataType: oracleVarchar2(9) },
+        { name: 'COMPRESSION', dataType: oracleVarchar2(13) },
+        { name: 'PREFIX_LENGTH', dataType: oracleNumber() },
+        { name: 'TABLESPACE_NAME', dataType: oracleVarchar2(30) },
+        { name: 'INI_TRANS', dataType: oracleNumber() },
+        { name: 'MAX_TRANS', dataType: oracleNumber() },
+        { name: 'INITIAL_EXTENT', dataType: oracleNumber() },
+        { name: 'NEXT_EXTENT', dataType: oracleNumber() },
+        { name: 'MIN_EXTENTS', dataType: oracleNumber() },
+        { name: 'MAX_EXTENTS', dataType: oracleNumber() },
+        { name: 'PCT_INCREASE', dataType: oracleNumber() },
+        { name: 'PCT_THRESHOLD', dataType: oracleNumber() },
+        { name: 'INCLUDE_COLUMN', dataType: oracleNumber() },
+        { name: 'FREELISTS', dataType: oracleNumber() },
+        { name: 'FREELIST_GROUPS', dataType: oracleNumber() },
+        { name: 'PCT_FREE', dataType: oracleNumber() },
+        { name: 'LOGGING', dataType: oracleVarchar2(3) },
+        { name: 'BLEVEL', dataType: oracleNumber() },
+        { name: 'LEAF_BLOCKS', dataType: oracleNumber() },
+        { name: 'DISTINCT_KEYS', dataType: oracleNumber() },
+        { name: 'AVG_LEAF_BLOCKS_PER_KEY', dataType: oracleNumber() },
+        { name: 'AVG_DATA_BLOCKS_PER_KEY', dataType: oracleNumber() },
+        { name: 'CLUSTERING_FACTOR', dataType: oracleNumber() },
+        { name: 'STATUS', dataType: oracleVarchar2(8) },
+        { name: 'NUM_ROWS', dataType: oracleNumber() },
+        { name: 'SAMPLE_SIZE', dataType: oracleNumber() },
+        { name: 'LAST_ANALYZED', dataType: oracleDate() },
+        { name: 'DEGREE', dataType: oracleVarchar2(40) },
+        { name: 'INSTANCES', dataType: oracleVarchar2(40) },
+        { name: 'PARTITIONED', dataType: oracleVarchar2(3) },
+        { name: 'TEMPORARY', dataType: oracleVarchar2(1) },
+        { name: 'GENERATED', dataType: oracleVarchar2(1) },
+        { name: 'SECONDARY', dataType: oracleVarchar2(1) },
+        { name: 'BUFFER_POOL', dataType: oracleVarchar2(7) },
+        { name: 'FLASH_CACHE', dataType: oracleVarchar2(7) },
+        { name: 'CELL_FLASH_CACHE', dataType: oracleVarchar2(7) },
+        { name: 'USER_STATS', dataType: oracleVarchar2(3) },
+        { name: 'DURATION', dataType: oracleVarchar2(15) },
+        { name: 'PCT_DIRECT_ACCESS', dataType: oracleNumber() },
+        { name: 'ITYP_OWNER', dataType: oracleVarchar2(128) },
+        { name: 'ITYP_NAME', dataType: oracleVarchar2(128) },
+        { name: 'PARAMETERS', dataType: oracleVarchar2(1000) },
+        { name: 'GLOBAL_STATS', dataType: oracleVarchar2(3) },
+        { name: 'DOMIDX_STATUS', dataType: oracleVarchar2(12) },
+        { name: 'DOMIDX_OPSTATUS', dataType: oracleVarchar2(6) },
+        { name: 'FUNCIDX_STATUS', dataType: oracleVarchar2(8) },
+        { name: 'JOIN_INDEX', dataType: oracleVarchar2(3) },
+        { name: 'IOT_REDUNDANT_PKEY_ELIM', dataType: oracleVarchar2(3) },
+        { name: 'DROPPED', dataType: oracleVarchar2(3) },
+        { name: 'VISIBILITY', dataType: oracleVarchar2(9) },
+        { name: 'DOMIDX_MANAGEMENT', dataType: oracleVarchar2(14) },
+        { name: 'SEGMENT_CREATED', dataType: oracleVarchar2(3) },
+        { name: 'ORPHANED_ENTRIES', dataType: oracleVarchar2(3) },
+        { name: 'INDEXING', dataType: oracleVarchar2(7) },
+        { name: 'AUTO', dataType: oracleVarchar2(3) },
+        { name: 'CONSTRAINT_INDEX', dataType: oracleVarchar2(3) },
       ],
       rows
     );

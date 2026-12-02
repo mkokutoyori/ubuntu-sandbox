@@ -73,6 +73,7 @@ export interface LdapServerContext {
   otherForestDomainRoots?: () => string[];
   /** This DC's own name and site, published in the rootDSE as `dnsHostName`/`serverName` — how a client learns WHICH DC answered it. */
   serverIdentity?: () => { hostname: string; dnsName: string; site: string | null };
+  clientSite?: () => string | null;
 }
 
 const MEMBER_ATTRIBUTE = 'member';
@@ -528,6 +529,8 @@ export class LdapServerHandler {
       { type: 'supportedLDAPVersion', values: ['3', '2'] },
       { type: 'supportedSASLMechanisms', values: [...SUPPORTED_SASL_MECHANISMS] },
     ];
+    const clientSite = this.ctx.clientSite?.() ?? null;
+    if (clientSite !== null) all.push({ type: 'clientSiteName', values: [clientSite] });
     const identity = this.ctx.serverIdentity?.();
     if (identity) {
       all.push({ type: 'dnsHostName', values: [`${identity.hostname}.${identity.dnsName}`] });

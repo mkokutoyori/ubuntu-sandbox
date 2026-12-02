@@ -45,7 +45,7 @@ import { getSessionRegistry, getManagementService } from '../equipment/RouterSer
 import { RemoteAccessListeners } from './router/management/RemoteAccessListeners';
 import { VtyIncomingPolicy, type VtyAdmissionVerdict, type VtyTransportKind } from './router/vty/VtyIncomingPolicy';
 import { SSH_DEFAULT_PORT, TELNET_DEFAULT_PORT } from './router/management/RouterManagementService';
-import { EthernetFrame, DeviceType, MACAddress, ETHERTYPE_ARP, ARPPacket, IPAddress, SubnetMask, ETHERTYPE_IPV4, IPv4Packet,
+import { EthernetFrame, DeviceType, MACAddress, ETHERTYPE_ARP, ARPPacket, IPAddress, SubnetMask, ETHERTYPE_IPV4, IPv4Packet, ETHERTYPE_IPV6, IPv6Packet, ICMPv6Packet,
   ethernetFrameBytes,
 } from '../core/types';
 import { DHCPPacket } from '../dhcp/DHCPPacket';
@@ -98,6 +98,9 @@ import { isReservedBridgeAddress } from '../layers/link/vlan/ReservedAddresses';
 import { makeSwitchVrrpHost, makeSwitchNtpHost } from './switch/SwitchVrrpAdapter';
 import { NtpAgent } from '../ntp/NtpAgent';
 import { UDP_PORT_NTP } from '../ntp/types';
+import { UDP_PORT_VXLAN } from '../vxlan/types';
+import { SnmpAgent } from '../snmp/SnmpAgent';
+import { UDP_PORT_SNMP, v as snmpValue, vb as snmpBinding } from '../snmp/types';
 import type { CiscoPingRow } from './shells/cisco/ciscoPing';
 import type { TracerouteHop } from './Router';
 import { Logger } from '../core/Logger';
@@ -124,6 +127,7 @@ import { ArpStats } from '../arp/ArpStats';
 import { ArpCache, ARP_TIMEOUT_DEFAULT_SEC } from '../arp/ArpCache';
 import type { ISwitchShell } from './shells/ISwitchShell';
 import { SwitchSecurityService } from './switch/SwitchSecurityService';
+import { RaGuardService } from './switch/RaGuardService';
 import { CiscoHttpService } from './router/management/CiscoHttpService';
 import { SnmpService } from './router/management/SnmpService';
 import { PortMirror, type MirrorDirection, type MirrorSession } from './switch/PortMirror';
@@ -313,6 +317,7 @@ export interface MACTableEntry {
   mac: string;
   vlan: number;
   port: string;
+  ports?: readonly string[];
   type: 'static' | 'dynamic' | 'blackhole';
   age: number;           // seconds remaining before expiry
   timestamp: number;     // last refresh time
@@ -334,6 +339,9 @@ export type STPPortState = 'blocking' | 'listening' | 'learning' | 'forwarding' 
 // ─── Switch Class (Abstract Base) ───────────────────────────────────
 
 export abstract class Switch extends Equipment {
+  private readonly raGuard = new RaGuardService();
+  getRaGuard(): RaGuardService { return this.raGuard; }
+
   private _securityService: SwitchSecurityService | null = null;
   getSecurityService(): SwitchSecurityService {
     if (!this._securityService) this._securityService = new SwitchSecurityService();
@@ -450,6 +458,10 @@ export abstract class Switch extends Equipment {
         `${this.name}: qos car dropped a frame on ${portName}`);
       return false;
     }
+    return this.servicePolicyAllows(portName, frame, bytes);
+  }
+
+  protected servicePolicyAllows(_portName: string, _frame: EthernetFrame, _bytes: number): boolean {
     return true;
   }
 
@@ -584,6 +596,7 @@ export abstract class Switch extends Equipment {
     msOfDay: () => millisecondsSinceUtcMidnight(this.getSystemClockMs()),
     bus: () => this.getBus(),
     getBridgeMac: () => this.getBridgeMac(),
+    overlayForward: (vrf, packet) => this.overlayRouteOut(vrf, packet),
     egressOnVlan: (vlan, frame) => this.egressOnVlan(vlan, frame),
     vlanHasActivePort: (vlan) => this.vlanHasActivePort(vlan),
     defaultGateway: () => IPAddress.tryParse(this._ipDefaultGateway),
@@ -604,6 +617,10 @@ export abstract class Switch extends Equipment {
       ?? this._hsrpAgent?.vipArpOwner(vlanIf, targetIp, requesterIp)
       ?? this._glbpAgent?.vipArpOwner(vlanIf, targetIp, requesterIp)
       ?? null,
+    fhrpOwnsVirtualMac: (vlanIf, mac) =>
+      [this._vrrpAgent, this._hsrpAgent, this._glbpAgent].some((agent) => agent?.ownsVirtualMac(vlanIf, mac) === true),
+    fhrpOwnsVip: (vlanIf, ip) =>
+      [this._vrrpAgent, this._hsrpAgent, this._glbpAgent].some((agent) => agent?.ownsVip(vlanIf, ip) === true),
     icmpUnreachablesEnabled: (vlan) =>
       !getSecurityConfig(this).ifaceFlags(this.l3InterfaceName(vlan)).noUnreachables,
     acceptsSourceRouting: () => getSecurityConfig(this).ipSourceRoute,
@@ -636,6 +653,20 @@ export abstract class Switch extends Equipment {
             type: 'udp', sourcePort, destinationPort,
             length: 8 + 48, checksum: 0, payload,
           } as UDPPacket);
+          return true;
+        }
+      }
+      if (destinationPort === UDP_PORT_VXLAN
+        && this.overlayReceive(sourceIP, { type: 'udp', sourcePort, destinationPort, length: 8, checksum: 0, payload } as UDPPacket)) {
+        return true;
+      }
+      if (destinationPort === UDP_PORT_SNMP && this._snmpAgent) {
+        const svi = this.getSvis().find((s) => s.ip);
+        if (svi && svi.ip) {
+          this._snmpAgent.handleUdp(`Vlanif${svi.vlan}`, sourceIP, {
+            type: 'udp', sourcePort, destinationPort,
+            length: 8, checksum: 0, payload,
+          } as UDPPacket, svi.ip);
           return true;
         }
       }
@@ -1035,6 +1066,7 @@ export abstract class Switch extends Equipment {
           this.stpStates.set(portName, 'disabled');
           this.flushDynamicMacsOnPort(portName, 'link-down');
         }
+        this.emitLinkTrap(portName, port, state === 'up');
       });
     }
   }
@@ -1362,6 +1394,23 @@ export abstract class Switch extends Equipment {
     if (!this.vlans.has(vlanId)) return { ok: false, error: `VLAN ${vlanId} does not exist` };
     this.pvlanRoles.set(vlanId, role);
     return { ok: true };
+  }
+
+  private readonly remoteSpanVlans = new Set<number>();
+
+  setVlanRemoteSpan(vlanId: number, enabled: boolean): boolean {
+    if (!this.vlans.has(vlanId)) return false;
+    if (enabled) this.remoteSpanVlans.add(vlanId);
+    else this.remoteSpanVlans.delete(vlanId);
+    return true;
+  }
+
+  isRemoteSpanVlan(vlanId: number): boolean {
+    return this.remoteSpanVlans.has(vlanId);
+  }
+
+  getRemoteSpanVlans(): number[] {
+    return [...this.remoteSpanVlans].sort((a, b) => a - b);
   }
 
   getPrivateVlanRole(vlanId: number): PrivateVlanRole | undefined {
@@ -2338,18 +2387,20 @@ export abstract class Switch extends Equipment {
    * tout seul sur la même adresse.
    */
   removeStaticMAC(mac: string, vlan: number): boolean {
-    const key = `${vlan}:${mac.toLowerCase()}`;
+    const key = `${vlan}:${new MACAddress(mac).toString().toLowerCase()}`;
     const entry = this.macTable.get(key);
     if (!entry || entry.type !== 'static') return false;
     return this.macTable.delete(key);
   }
 
-  addStaticMAC(mac: string, vlan: number, port: string): boolean {
-    const key = `${vlan}:${mac.toLowerCase()}`;
+  addStaticMAC(mac: string, vlan: number, port: string, ports?: readonly string[]): boolean {
+    const canonical = new MACAddress(mac).toString().toLowerCase();
+    const key = `${vlan}:${canonical}`;
     this.macTable.set(key, {
-      mac: mac.toLowerCase(),
+      mac: canonical,
       vlan,
       port,
+      ...(ports !== undefined && ports.length > 1 ? { ports: [...ports] } : {}),
       type: 'static',
       age: -1,
       timestamp: simulationNowMs(),
@@ -2419,6 +2470,12 @@ export abstract class Switch extends Equipment {
 
     const cfg = this.switchportConfigs.get(portName);
     if (!cfg) return;
+
+    const carried = frame.payload as { type?: string; totalLength?: number } | undefined;
+    if (carried?.type === 'ipv4' && (carried.totalLength ?? 0) > this.systemMtuBytes) {
+      this.giantsDropped++;
+      return;
+    }
 
     // SPAN ingress copy must happen before any DAI/STP/VLAN drop.
     this.mirrorIngress(portName, frame);
@@ -2513,6 +2570,17 @@ export abstract class Switch extends Equipment {
 
     const ingressCos = this.classifyIngressCos(cfg, frame, ingressVlan);
     const isQinQ = cfg.mode === 'dot1q-tunnel' || !!taggedFrame.outerDot1q;
+
+    if (frame.etherType === ETHERTYPE_IPV6 && this.raGuard.blocksRouterAdvertisement(portName, ingressVlan)) {
+      const ipv6 = frame.payload as IPv6Packet | undefined;
+      const icmp = ipv6?.type === 'ipv6' ? ipv6.payload as ICMPv6Packet | undefined : undefined;
+      if (icmp?.type === 'icmpv6' && icmp.icmpType === 'router-advertisement') {
+        this.raGuard.noteDropped();
+        Logger.debug(this.id, 'switch:ra-guard-drop',
+          `${this.name}: RA guard dropped a router advertisement received on ${portName} VLAN ${ingressVlan}`);
+        return;
+      }
+    }
 
     // ─── Step 1.5: Dynamic ARP Inspection (untrusted / DAI-enabled VLANs)
     if (frame.etherType === ETHERTYPE_ARP && this.arpInspectionPipeline) {
@@ -2669,6 +2737,8 @@ export abstract class Switch extends Equipment {
       }
     }
 
+    this.overlayObserve(ingressVlan, frame);
+
     // ─── Step 2.5: Management plane (SVI) intercept ─────────────
     // A frame addressed to one of our SVIs is consumed here (the box is the
     // destination, not a transit bridge). Broadcast ARP for an SVI is answered
@@ -2741,7 +2811,22 @@ export abstract class Switch extends Equipment {
 
     if (this.stormControlDrops(portName, frame, ingressVlan, isMulticast)) return;
 
+    if (this.overlayIntercept(ingressVlan, portName, frame)) return;
+
+    if (!isMulticast && !this.macTable.has(`${ingressVlan}:${dstMAC}`) && this.overlayKnows(ingressVlan, dstMAC)) {
+      this.overlayEmit(ingressVlan, frame);
+      return;
+    }
+
     if (isMulticast || !this.macTable.has(`${ingressVlan}:${dstMAC}`)) {
+      this.overlayEmit(ingressVlan, frame);
+      const staticGroup = isMulticast ? this.macTable.get(`${ingressVlan}:${dstMAC}`) : undefined;
+      if (staticGroup?.type === 'static' && staticGroup.ports !== undefined) {
+        for (const egressPort of staticGroup.ports) {
+          if (egressPort !== portName) this.forwardToPort(egressPort, frame, ingressVlan, portName, ingressCos, isQinQ);
+        }
+        return;
+      }
       const snoopedPorts = isMulticast ? this.resolveSnoopedMulticastEgressPorts(portName, frame, ingressVlan) : null;
       if (snoopedPorts) {
         Logger.debug(
@@ -3037,6 +3122,10 @@ export abstract class Switch extends Equipment {
   removeMirrorDestination(id: number): boolean {
     return this.portMirror.clearDestination(id);
   }
+  configureMirrorRemoteDestination(id: number, vlan: number): void { this.portMirror.setRemoteDestinationVlan(id, vlan); }
+  configureMirrorRemoteSource(id: number, vlan: number): void { this.portMirror.setRemoteSourceVlan(id, vlan); }
+  removeMirrorRemoteDestination(id: number): boolean { return this.portMirror.clearRemoteDestinationVlan(id); }
+  removeMirrorRemoteSource(id: number): boolean { return this.portMirror.clearRemoteSourceVlan(id); }
   removeMirrorSession(id: number): boolean {
     return this.portMirror.removeSession(id);
   }
@@ -3348,6 +3437,19 @@ export abstract class Switch extends Equipment {
     return port;
   }
 
+  l3AddressPorts(): Array<[string, Pick<Port, 'getIPAddress' | 'getSubnetMask' | 'getIsUp'>]> {
+    const entries: Array<[string, Pick<Port, 'getIPAddress' | 'getSubnetMask' | 'getIsUp'>]> =
+      this.sviPorts().map((port) => [port.getName(), port]);
+    for (const loopback of this.loopbacks.values()) {
+      entries.push([loopback.name, {
+        getIPAddress: () => loopback.ip ?? null,
+        getSubnetMask: () => loopback.mask ?? null,
+        getIsUp: () => true,
+      }]);
+    }
+    return entries;
+  }
+
   private sviPorts(): Port[] {
     const ports: Port[] = [];
     for (const svi of this.getSvis()) {
@@ -3583,6 +3685,16 @@ export abstract class Switch extends Equipment {
   hasSvi(vlan: number): boolean { return this.svi.hasSvi(vlan); }
   setIpRoutingEnabled(v: boolean): void { this.ipRoutingEnabled = v; }
   isIpRoutingEnabled(): boolean { return this.ipRoutingEnabled; }
+
+  private systemMtuBytes = 1500;
+  private giantsDropped = 0;
+
+  private macMoveNotificationEnabled = false;
+  isMacMoveNotificationEnabled(): boolean { return this.macMoveNotificationEnabled; }
+  setMacMoveNotification(enabled: boolean): void { this.macMoveNotificationEnabled = enabled; }
+  getSystemMtu(): number { return this.systemMtuBytes; }
+  setSystemMtu(bytes: number): void { this.systemMtuBytes = bytes; }
+  getGiantsDropped(): number { return this.giantsDropped; }
   sendUdpDatagram(
     request: import('../layers/transport/UdpEgress').UdpSendRequest,
   ): boolean {
@@ -3597,6 +3709,16 @@ export abstract class Switch extends Equipment {
     if (requiresNamedInterface(destination)) return null;
     return this.svi.sourceAddressFor(destination);
   }
+
+  protected overlayObserve(_vlan: number, _frame: EthernetFrame): void { /* no overlay */ }
+  protected overlayIntercept(_vlan: number, _ingressPort: string, _frame: EthernetFrame): boolean { return false; }
+  protected overlayReply(port: string, vlan: number, frame: EthernetFrame): void { this.forwardToPort(port, frame, vlan); }
+  protected overlayKnows(_vlan: number, _mac: string): boolean { return false; }
+  protected overlayEmit(_vlan: number, _frame: EthernetFrame): void { /* no overlay */ }
+  protected overlayReceive(_source: IPAddress, _udp: UDPPacket): boolean { return false; }
+  protected overlayRouteOut(_vrf: string, _packet: IPv4Packet): boolean { return false; }
+  protected routeFromOverlay(vrf: string, packet: IPv4Packet): void { this.svi.routeFromOverlay(vrf, packet); }
+  protected overlayDeliver(vlan: number, frame: EthernetFrame): void { this.egressOnVlan(vlan, frame); }
 
   sendIpv4Packet(request: Ipv4SendRequest): boolean {
     if (!requiresNamedInterface(request.destination)) return false;
@@ -3654,9 +3776,15 @@ export abstract class Switch extends Equipment {
   removeStaticRoute(network: IPAddress, mask: SubnetMask, nextHop?: IPAddress): boolean {
     return this.svi.removeStaticRoute(network, mask, nextHop);
   }
-  getL3RoutingTable() {
-    return this.svi.getRoutingTable();
+  getL3RoutingTable(vrf?: string) {
+    return this.svi.getRoutingTable(vrf);
   }
+  setSviVrf(vlan: number, vrf: string | null): void {
+    const svi = this.svi.getSvi(vlan);
+    if (svi === undefined) return;
+    if (vrf === null) delete svi.vrf; else svi.vrf = vrf;
+  }
+  sviVrfOf(vlan: number): string | undefined { return this.svi.getSvi(vlan)?.vrf; }
 
   // ─── 802.1Q Tagging Helpers ───────────────────────────────────────
 
@@ -4268,6 +4396,41 @@ export abstract class Switch extends Equipment {
       () => this.getBus(), () => this.getScheduler());
     this._ntpAgent.start();
     return this._ntpAgent;
+  }
+
+  private _snmpAgent: SnmpAgent | null = null;
+  private readonly lastNotifiedLinkState = new Map<string, boolean>();
+
+  getSnmpAgent(): SnmpAgent {
+    if (this._snmpAgent) return this._snmpAgent;
+    const agent = new SnmpAgent({
+      id: this.id,
+      name: this.name,
+      getHostname: () => this.getHostname(),
+      getPort: (name) => this.getPort(name),
+      getPorts: () => Array.from(this.getPorts().values()),
+      sendFrame: (portName, frame) => { this.sendFrame(portName, frame); },
+      getSysDescr: () => `Cisco IOS Software, ${this.name}`,
+      getSysObjectId: () => '1.3.6.1.4.1.9.1.716',
+      sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+    }, () => this.getBus(), () => this.getScheduler());
+    agent.start();
+    this._snmpAgent = agent;
+    return agent;
+  }
+
+  private emitLinkTrap(portName: string, port: Port, up: boolean): void {
+    if (this.lastNotifiedLinkState.get(portName) === up) return;
+    this.lastNotifiedLinkState.set(portName, up);
+    const agent = this._snmpAgent;
+    const snmp = this.getSnmpService();
+    if (!agent || !snmp.isEnabled() || !snmp.isTrapEnabled('snmp', up ? 'linkup' : 'linkdown')) return;
+    const index = this.getPortNames().indexOf(portName) + 1;
+    agent.sendTrap(up ? '1.3.6.1.6.3.1.1.5.4' : '1.3.6.1.6.3.1.1.5.3', [
+      snmpBinding(`1.3.6.1.2.1.2.2.1.1.${index}`, snmpValue('integer', index)),
+      snmpBinding(`1.3.6.1.2.1.2.2.1.7.${index}`, snmpValue('integer', port.getIsUp() ? 1 : 2)),
+      snmpBinding(`1.3.6.1.2.1.2.2.1.8.${index}`, snmpValue('integer', up ? 1 : 2)),
+    ]);
   }
 
   private _snmpService: SnmpService | null = null;

@@ -21,7 +21,7 @@ import type { IRmanOracleContext } from './integration/IRmanOracleContext';
 import { RmanSession } from './session/RmanSession';
 import { RmanSessionOptionsBuilder } from './session/RmanSessionOptionsBuilder';
 import { rmanErrorMessage, type RmanError } from './core/RmanError';
-import { formatOracleDate, formatElapsed } from './core/pureUtils';
+import { formatOracleDate, formatElapsed, formatFailureTime } from './core/pureUtils';
 import { LinuxRmanContext } from './integration/LinuxRmanContext';
 import { credentialsOf } from './session/RmanSession';
 import { RetargetableRmanContext } from './integration/RetargetableRmanContext';
@@ -32,6 +32,11 @@ import { DeviceConfigRegistry } from './session/DeviceConfigRegistry';
 import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
+import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from './core/RmanMessages';
+
+const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
+const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -112,10 +117,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     const banner  = session.getBanner();
     if (targetIdx !== -1) {
       if (resolved?.ok === false) {
-        banner.push(`RMAN-00571: ===========================================================`);
-        banner.push(`RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============`);
-        banner.push(`RMAN-00571: ===========================================================`);
-        banner.push(`RMAN-04006: error from target database: ${resolved.error}`);
+        banner.push(...RMAN_ERROR_STACK_HEADER);
+        banner.push(rmanMessage(RMAN_ERRORS.RMAN_04006, resolved.error));
         banner.push('');
       } else {
         session.connect(args[targetIdx + 1] ?? '/');
@@ -169,10 +172,13 @@ export class ReactiveRmanSubShell implements ISubShell {
       return { output: failure === null ? [] : [failure], exit: false, prompt: this.getPrompt() };
     }
 
-    const result = this._session.processLine(trimmed);
+    const result = this._session.processLine(line);
 
     if (result.ok === false) {
-      const failed = this._formatRmanError(result.error);
+      const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558';
+      const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
+      if (failureNotice) this._repositoryNoticePrinted = true;
+      const failed = [...(failureNotice ? [REPOSITORY_NOTICE] : []), ...this._formatRmanError(result.error)];
       this._spool.record(failed);
       return {
         output: failed,
@@ -184,7 +190,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     const upper = trimmed.toUpperCase();
     const exitNow = this._shouldExit || upper === 'EXIT' || upper === 'QUIT';
 
-    const output = [...result.value, ...this._outputBuffer];
+    const printsNotice = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog
+      && REPOSITORY_COMMAND.test(trimmed) && result.value.length > 0;
+    if (printsNotice) this._repositoryNoticePrinted = true;
+    const output = [...(printsNotice ? [REPOSITORY_NOTICE] : []), ...result.value, ...this._outputBuffer];
     this._outputBuffer.length = 0;
     this._spool.record(output);
     const hostShell = this._hostShellRequested;
@@ -203,6 +212,8 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   // ── Event → text ────────────────────────────────────────────────
 
+  private _autobackupRunning = false;
+
   private _wireEvents(): void {
     this._unsubs.push(this._session.events$.subscribe(e => this._handleEvent(e)));
   }
@@ -213,10 +224,23 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._hostShellRequested = true;
         break;
       case 'JOB_STARTED':
-        this._push('');
-        this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
+        this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
+        if (!SILENT_OPERATIONS.has(e.operation)) {
+          this._push('');
+          this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
+        }
+        if (!this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog) {
+          this._repositoryNoticePrinted = true;
+          this._push(REPOSITORY_NOTICE);
+        }
         break;
       case 'CHANNEL_ALLOCATED':
+        if (this._autobackupRunning) break;
+        if (this._automaticChannelsAnnounced.has(e.channelId)) {
+          this._push(`using channel ${e.channelId}`);
+          break;
+        }
+        if (/^ORA_DISK_\d+$/.test(e.channelId)) this._automaticChannelsAnnounced.add(e.channelId);
         this._push(`allocated channel: ${e.channelId}`);
         this._push(`channel ${e.channelId}: SID=${e.sid} device type=${e.deviceType}`);
         break;
@@ -224,10 +248,22 @@ export class ReactiveRmanSubShell implements ISubShell {
         for (const line of e.message.split('\n')) this._push(line);
         break;
       case 'BACKUP_PIECE_CREATED':
-        this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label}`);
+        this._lastPieceWasCopy = e.copy !== undefined;
+        if (this._autobackupRunning) {
+          this._push(`piece handle=${e.piece.path} comment=NO COMMENT`);
+          break;
+        }
+        if (e.copy !== undefined) {
+          this._push(`output file name=${e.piece.path} tag=${e.piece.tag.label} RECID=${e.copy.recid} STAMP=${e.copy.stamp}`);
+          break;
+        }
+        this._push(`channel ${e.channelId}: starting piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
+        this._push(`channel ${e.channelId}: finished piece 1 at ${formatOracleDate(this._session.wallNow?.())}`);
+        this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label} comment=NONE`);
         break;
       case 'BACKUP_SET_COMPLETE':
-        this._push(`channel ORA_DISK_1: backup set complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        if (this._autobackupRunning) break;
+        this._push(`channel ORA_DISK_1: ${this._lastPieceWasCopy ? 'datafile copy' : 'backup set'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'RESTORE_DATAFILE_STARTED':
         this._push(`channel ${e.channelId}: restoring datafile ${String(e.fileNo).padStart(5, '0')} to ${e.to}`);
@@ -308,16 +344,14 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (e.expired > 0) this._push(`${e.expired} piece(s) marked EXPIRED`);
         break;
       case 'JOB_COMPLETED':
-        this._push(`Finished ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
+        if (!SILENT_OPERATIONS.has(e.operation)) this._push(`Finished ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push('');
         break;
       case 'JOB_FAILED':
         this._push('');
-        this._push('RMAN-00571: ===========================================================');
-        this._push('RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============');
-        this._push('RMAN-00571: ===========================================================');
-        this._push(
-          `RMAN-03002: failure of ${this._opLabel(e.operation)} command at ${formatOracleDate(this._session.wallNow?.())}`);
+        for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
+        if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));
+        this._push(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
         for (const ligne of rmanErrorMessage(e.error).split('\n')) this._push(ligne);
         break;
       // CONNECTED, SESSION_STATE_CHANGED, CATALOG_UPDATED, etc.
@@ -332,6 +366,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BACKUP_DATABASE':
       case 'BACKUP_ARCHIVELOG':
       case 'BACKUP_TABLESPACE':    return 'backup';
+      case 'AUTOBACKUP_CONTROLFILE': return 'Control File and SPFILE Autobackup';
       case 'RESTORE_DATABASE':     return 'restore';
       case 'VALIDATE':             return 'validate';
       case 'BLOCK_RECOVER':        return 'recover';
@@ -344,24 +379,23 @@ export class ReactiveRmanSubShell implements ISubShell {
       default:                     return op.toLowerCase().replace(/_/g, ' ');
     }
   }
+  private _repositoryNoticePrinted = false;
+  private _lastPieceWasCopy = false;
+  private readonly _automaticChannelsAnnounced = new Set<string>();
   private _push(line: string): void { this._outputBuffer.push(line); }
 
   private _formatRmanError(e: RmanError): string[] {
-    const banner = [
-      'RMAN-00571: ===========================================================',
-      'RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============',
-      'RMAN-00571: ===========================================================',
-    ];
+    const banner = [...RMAN_ERROR_STACK_HEADER];
     // Match the canonical "RMAN-NNNNN: <message>" rendering for every
     // typed error. Parse errors get the classic 03002/01007 trailer the
     // real RMAN client emits for syntax failures.
     if (e.code === 'RMAN_01009' || e.code === 'RMAN_00558') {
-      banner.push('RMAN-00558: error encountered while parsing input command');
-      banner.push(`RMAN-01009: ${e.message}`);
-      banner.push('RMAN-01007: at line 1 column 1 file: standard input');
+      banner.push(RMAN_ERRORS.RMAN_00558);
+      banner.push(rmanMessage(RMAN_ERRORS.RMAN_01009, e.message));
+      banner.push(RMAN_ERRORS.RMAN_01007);
       return banner;
     }
-    banner.push(rmanErrorMessage(e));
+    banner.push(...rmanErrorMessage(e).split('\n'));
     return banner;
   }
 }

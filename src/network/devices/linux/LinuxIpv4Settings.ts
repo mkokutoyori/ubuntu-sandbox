@@ -33,6 +33,8 @@ export const LINUX_IPV4_KNOBS: readonly KernelByteKnob[] = [
   { name: 'tcp_timestamps', initial: 1, minimum: 0, maximum: 255 },
   { name: 'tcp_window_scaling', initial: 1, minimum: 0, maximum: 255 },
   { name: 'tcp_slow_start_after_idle', initial: 1, minimum: 0, maximum: 255 },
+  { name: 'tcp_fastopen', initial: 1, minimum: 0, maximum: 0x7fffffff },
+  { name: 'tcp_syncookies', initial: 1, minimum: 0, maximum: 2 },
   { name: 'ip_default_ttl', initial: 64, minimum: 1, maximum: 255 },
   { name: 'tcp_syn_retries', initial: 6, minimum: 1, maximum: 127 },
   { name: 'tcp_synack_retries', initial: 5, minimum: 0, maximum: 255 },

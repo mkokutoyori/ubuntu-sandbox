@@ -19,17 +19,19 @@ export interface CatalogUser {
   expiryDate: Date | null;
   created: Date;
   profile: string;
-  authenticationType: 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+  authenticationType: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
   /** External principal (Kerberos SPN for EXTERNAL, distinguished name for GLOBAL). */
   externalName?: string;
 }
 
-export type RoleAuthenticationType = 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL';
+export type RoleAuthenticationType = 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | 'APPLICATION';
 
 export interface CatalogRole {
   name: string;
   passwordRequired: boolean;
   authenticationType: RoleAuthenticationType;
+  applicationSchema?: string;
+  applicationPackage?: string;
 }
 
 export interface CatalogPrivilege {
@@ -70,7 +72,32 @@ export abstract class BaseCatalog {
   }
 
   dropUser(username: string): void {
-    this.users.delete(username.toUpperCase());
+    const upper = username.toUpperCase();
+    this.users.delete(upper);
+    this.sysPrivileges = this.sysPrivileges.filter(p => p.grantee !== upper);
+    this.tabPrivileges = this.tabPrivileges.filter(p => p.grantee !== upper && p.objectSchema?.toUpperCase() !== upper);
+    this.roleGrants = this.roleGrants.filter(rg => rg.grantee !== upper);
+    this.schemaPrivileges = this.schemaPrivileges.filter(p => p.grantee !== upper && p.schema !== upper);
+  }
+
+  protected schemaPrivileges: { grantee: string; privilege: string; schema: string; adminOption: boolean }[] = [];
+
+  getSchemaPrivileges(): ReadonlyArray<{ grantee: string; privilege: string; schema: string; adminOption: boolean }> {
+    return this.schemaPrivileges;
+  }
+
+  grantSchemaPrivilege(grantee: string, privilege: string, schema: string, adminOption: boolean): void {
+    const g = grantee.toUpperCase(), p = privilege.toUpperCase(), s = schema.toUpperCase();
+    const existing = this.schemaPrivileges.find(x => x.grantee === g && x.privilege === p && x.schema === s);
+    if (existing) existing.adminOption = adminOption || existing.adminOption;
+    else this.schemaPrivileges.push({ grantee: g, privilege: p, schema: s, adminOption });
+  }
+
+  revokeSchemaPrivilege(grantee: string, privilege: string, schema: string): boolean {
+    const before = this.schemaPrivileges.length;
+    const g = grantee.toUpperCase(), p = privilege.toUpperCase(), s = schema.toUpperCase();
+    this.schemaPrivileges = this.schemaPrivileges.filter(x => !(x.grantee === g && x.privilege === p && x.schema === s));
+    return this.schemaPrivileges.length < before;
   }
 
   getUser(username: string): CatalogUser | undefined {
@@ -103,19 +130,23 @@ export abstract class BaseCatalog {
 
   // ── Role management ──────────────────────────────────────────────
 
-  createRole(name: string, authenticationType: RoleAuthenticationType = 'NONE'): void {
+  createRole(name: string, authenticationType: RoleAuthenticationType = 'NONE', application?: { schema: string; package: string }): void {
     const upper = name.toUpperCase();
     this.roles.set(upper, {
       name: upper,
       passwordRequired: authenticationType === 'PASSWORD',
       authenticationType,
+      applicationSchema: application?.schema.toUpperCase(),
+      applicationPackage: application?.package.toUpperCase(),
     });
   }
 
   dropRole(name: string): void {
     const n = name.toUpperCase();
     this.roles.delete(n);
-    this.roleGrants = this.roleGrants.filter(rg => rg.role !== n);
+    this.roleGrants = this.roleGrants.filter(rg => rg.role !== n && rg.grantee !== n);
+    this.sysPrivileges = this.sysPrivileges.filter(p => p.grantee !== n);
+    this.tabPrivileges = this.tabPrivileges.filter(p => p.grantee !== n);
   }
 
   roleExists(name: string): boolean {

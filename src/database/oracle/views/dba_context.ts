@@ -1,12 +1,3 @@
-/**
- * DBA_CONTEXT — registered application contexts. Native Oracle 10g+;
- * populated by CREATE CONTEXT.
- *
- * The simulator always reports the implicit USERENV namespace (which
- * Oracle does, since it ships with every install). Real CREATE
- * CONTEXT statements would extend this list — they're not parsed yet.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
@@ -17,15 +8,20 @@ registerView({
   query() {
     return queryResult(
       [
-        col.str('NAMESPACE', 30),
+        col.str('NAMESPACE', 128),
         col.str('SCHEMA', 128),
         col.str('PACKAGE', 128),
         col.str('TYPE', 22),
+        col.num('ORIGIN_CON_ID'),
+        col.str('TRACKING', 3),
       ],
       [
-        // The USERENV namespace is system-defined. SYS_CONTEXT('USERENV', ...)
-        // is implicitly registered on every Oracle install.
-        ['USERENV', 'SYS', 'DBMS_STANDARD', 'ACCESSED LOCALLY'],
+        ['AUTOSTATSCTX', 'SYS', 'DBMS_STATS', 'ACCESSED GLOBALLY', 0, 'YES'],
+        ['DBFS_CONTEXT', 'SYS', 'DBMS_DBFS_CONTENT_ADMIN', 'ACCESSED GLOBALLY', 0, 'YES'],
+        ['DBMS_AI_GRAPHRAG_CTX', 'SYS', 'DBMS_AI_GRAPHRAG', 'ACCESSED LOCALLY', 0, 'YES'],
+        ['DBMS_KAFKA$CONTEXT', 'SYS', 'DBMS_KAFKA_UTL', 'ACCESSED LOCALLY', 0, 'YES'],
+        ['DBMS_KAFKA_INT$CONTEXT', 'SYS', 'DBMS_KAFKA_INT', 'ACCESSED LOCALLY', 0, 'YES'],
+        ['DR$APPCTX', 'CTXSYS', 'DRIXMD', 'ACCESSED LOCALLY', 0, 'YES'],
       ],
     );
   },

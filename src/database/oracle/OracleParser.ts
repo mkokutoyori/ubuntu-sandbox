@@ -79,8 +79,20 @@ export class OracleParser extends BaseParser {
       case 'NOAUDIT': return this.parseNoaudit();
       case 'ADMINISTER': return this.parseAdministerKeyManagement();
       case 'LOCK': return this.parseLockTable();
+      case 'RENAME': return this.parseRename();
     }
     return null;
+  }
+
+  private parseRename(): import('../engine/parser/ASTNode').RenameStatement {
+    const pos = this.current().position;
+    this.expectKeyword('RENAME');
+    let schema: string | undefined;
+    let name = this.expectIdentifier();
+    if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    this.expectKeyword('TO');
+    const newName = this.expectIdentifier();
+    return { type: 'RenameStatement', position: pos, schema: schema?.toUpperCase(), name: name.toUpperCase(), newName: newName.toUpperCase() };
   }
 
   /**
@@ -459,7 +471,7 @@ export class OracleParser extends BaseParser {
 
   private parseSchemaPrefix(): string | undefined {
     // Look ahead for schema.name pattern
-    if ((this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER))
+    if ((this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER) || this.check(TokenType.KEYWORD))
         && this.peekNext()?.type === TokenType.DOT) {
       const schema = this.expectIdentifier();
       this.advance(); // consume .
@@ -467,6 +479,8 @@ export class OracleParser extends BaseParser {
     }
     return undefined;
   }
+
+  protected override foldUnquotedAlias(alias: string): string { return alias.toUpperCase(); }
 
   protected override parseOptionalAlias(): string | undefined {
     // Check for alias (optional AS keyword)
@@ -485,6 +499,17 @@ export class OracleParser extends BaseParser {
   }
 
   protected override parseDialectCreate(pos: SourcePosition, orReplace: boolean): Statement | null {
+    if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
+      this.advance(); this.advance();
+      const name = this.expectIdentifier();
+      let guarantee = false;
+      if (this.matchWord('GUARANTEE')) {
+        this.expectWord('FLASHBACK');
+        this.expectWord('DATABASE');
+        guarantee = true;
+      }
+      return { type: 'CreateRestorePointStatement', position: pos, name, guarantee };
+    }
     if (this.matchKeyword('FLASHBACK')) return this.parseCreateFlashbackArchive(pos);
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'CREATE');
     if (this.matchKeyword('TYPE')) return this.parseCreateType(pos);
@@ -535,6 +560,10 @@ export class OracleParser extends BaseParser {
   }
 
   protected override parseDialectAlter(pos: SourcePosition): Statement | null {
+    if (this.matchKeyword('AUDIT')) {
+      this.expectKeyword('POLICY');
+      return this.parseAlterAuditPolicy(pos);
+    }
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'ALTER');
     if (this.matchKeyword('SESSION')) return this.parseAlterSession(pos);
     if (this.checkIdentifierOrKeyword('PROCEDURE') || this.checkIdentifierOrKeyword('FUNCTION') || this.checkIdentifierOrKeyword('PACKAGE')) {
@@ -721,11 +750,12 @@ export class OracleParser extends BaseParser {
       const size = readSize();
       let autoextend: boolean | undefined;
       let maxSize: string | undefined;
+      let nextSize: string | undefined;
       if (this.matchKeyword('AUTOEXTEND')) {
         if (this.matchKeyword('ON')) autoextend = true;
         else if (this.matchKeyword('OFF')) autoextend = false;
         for (;;) {
-          if (this.matchKeyword('NEXT')) { readSize(); continue; }
+          if (this.matchKeyword('NEXT')) { nextSize = readSize(); continue; }
           if (this.matchKeyword('MAXSIZE')) {
             maxSize = this.matchKeyword('UNLIMITED') ? 'UNLIMITED' : readSize();
             continue;
@@ -733,7 +763,7 @@ export class OracleParser extends BaseParser {
           break;
         }
       }
-      return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize } as A;
+      return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize, nextSize } as A;
     }
     if (this.matchKeyword('ONLINE')) return { kind: 'ONLINE' };
     if (this.matchKeyword('OFFLINE')) {
@@ -783,6 +813,10 @@ export class OracleParser extends BaseParser {
   }
 
   protected override parseDialectDrop(pos: SourcePosition): Statement | null {
+    if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
+      this.advance(); this.advance();
+      return { type: 'DropRestorePointStatement', position: pos, name: this.expectIdentifier() };
+    }
     if (this.matchKeyword('FLASHBACK')) {
       this.expectWord('ARCHIVE');
       const name = this.expectIdentifier();
@@ -1263,19 +1297,7 @@ export class OracleParser extends BaseParser {
   private parseAlterSequence(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSequenceStatement {
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
-    const result: import('../engine/parser/ASTNode').AlterSequenceStatement = { type: 'AlterSequenceStatement', position: pos, schema, name };
-
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-      if (this.matchKeyword('INCREMENT')) { this.expectKeyword('BY'); result.incrementBy = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('MINVALUE')) { result.minValue = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('MAXVALUE')) { result.maxValue = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('CACHE')) { result.cache = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('NOCACHE')) { result.cache = 0; }
-      else if (this.matchKeyword('CYCLE')) { result.cycle = true; }
-      else if (this.matchKeyword('NOCYCLE')) { result.cycle = false; }
-      else break;
-    }
-    return result;
+    return { type: 'AlterSequenceStatement', position: pos, schema, name, ...this.parseSequenceOptions() };
   }
 
   // ── ALTER INDEX ────────────────────────────────────────────────────
@@ -1284,12 +1306,18 @@ export class OracleParser extends BaseParser {
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
     if (this.matchKeyword('REBUILD')) {
-      // Swallow optional ONLINE / TABLESPACE x / PARALLEL n / NOLOGGING — the
-      // simulator doesn't track index storage attributes yet.
-      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };
+      let compress: number | 'ALL' | 'NONE' | undefined;
+      let reverse: boolean | undefined;
+      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+        if (this.matchKeyword('NOCOMPRESS')) compress = 'NONE';
+        else if (this.matchKeyword('COMPRESS')) compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
+        else if (this.matchKeyword('REVERSE')) reverse = true;
+        else if (this.matchKeyword('NOREVERSE')) reverse = false;
+        else this.advance();
+      }
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD', compress, reverse };
     }
-    if (this.matchKeyword('RENAME')) {
+    if (this.matchWord('RENAME')) {
       this.expectKeyword('TO');
       const newName = this.expectIdentifier();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'RENAME', newName };
@@ -1306,13 +1334,22 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterIndexStatement', position: pos, schema, name,
                action: 'NOMONITORING_USAGE' };
     }
-    if (this.matchKeyword('LOGGING') || this.matchKeyword('NOLOGGING')
-        || this.matchKeyword('PARALLEL') || this.matchKeyword('NOPARALLEL')
-        || this.matchKeyword('COALESCE')
-        || this.matchKeyword('UNUSABLE') || this.matchKeyword('USABLE')) {
-      // Metadata flips that the simulator does not persist yet — swallow.
+    if (this.matchWord('UNUSABLE')) {
+      this.consumeRestOfStatement();
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'UNUSABLE' };
+    }
+    if (this.matchKeyword('VISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'VISIBLE' };
+    if (this.matchKeyword('INVISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVISIBLE' };
+    if (this.matchKeyword('COALESCE')) { this.consumeRestOfStatement(); return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'COALESCE' }; }
+    if (this.matchKeyword('LOGGING')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'LOGGING' };
+    if (this.matchKeyword('NOLOGGING')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'NOLOGGING' };
+    if (this.matchKeyword('PARALLEL') || this.matchKeyword('NOPARALLEL') || this.matchWord('USABLE')) {
       this.consumeRestOfStatement();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };
+    }
+    if (!this.check(TokenType.EOF) && !this.check(TokenType.SEMICOLON)) {
+      this.consumeRestOfStatement();
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVALID_OPTION' };
     }
     throw this.error('Expected REBUILD or RENAME after ALTER INDEX');
   }
@@ -1320,7 +1357,8 @@ export class OracleParser extends BaseParser {
   // ── CREATE DATABASE LINK ───────────────────────────────────────────
 
   private parseCreateDbLink(pos: SourcePosition, isPublic: boolean): import('../engine/parser/ASTNode').CreateDbLinkStatement {
-    const name = this.expectIdentifier();
+    let name = this.expectIdentifier();
+    while (this.match(TokenType.DOT)) name += `.${this.expectIdentifier()}`;
     // Consume CONNECT TO user IDENTIFIED BY password USING 'tns_alias'
     let connectUser: string | undefined;
     let connectPassword: string | undefined;
@@ -1413,74 +1451,167 @@ export class OracleParser extends BaseParser {
 
   // ── Unified audit policies ─────────────────────────────────────
 
+  private emptyPolicyClauses(): import('../engine/parser/ASTNode').AuditPolicyClauses {
+    return { privileges: [], standardActions: [], objectActions: [], componentActions: [], roles: [] };
+  }
+
+  private atPolicyClauseBoundary(): boolean {
+    if (this.check(TokenType.SEMICOLON) || this.check(TokenType.EOF) || this.check(TokenType.COMMA)) return true;
+    return ['ON', 'ROLES', 'WHEN', 'CONTAINER', 'ONLY', 'ACTIONS', 'PRIVILEGES', 'COMPONENT', 'ADD', 'DROP', 'CONDITION', 'EVALUATE']
+      .includes(this.current().value.toUpperCase());
+  }
+
+  private parsePolicyWords(): string {
+    let words = this.expectIdentifierOrKeyword().toUpperCase();
+    while (!this.atPolicyClauseBoundary() && (this.check(TokenType.KEYWORD) || this.check(TokenType.IDENTIFIER))) {
+      words += ' ' + this.advance().value.toUpperCase();
+    }
+    return words;
+  }
+
+  private parsePolicyClause(into: import('../engine/parser/ASTNode').AuditPolicyClauses): boolean {
+    if (this.matchKeyword('PRIVILEGES')) {
+      do { into.privileges.push(this.parsePolicyWords()); } while (this.match(TokenType.COMMA));
+      return true;
+    }
+    if (this.matchKeyword('ROLES')) {
+      do { into.roles.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+      return true;
+    }
+    if (this.matchKeyword('ACTIONS')) {
+      let component: string | null = null;
+      let pending: string[] = [];
+      do {
+        if (this.current().value.toUpperCase() === 'COMPONENT') {
+          this.advance();
+          this.match(TokenType.COMPARISON_OP);
+          component = this.expectIdentifierOrKeyword().toUpperCase();
+        }
+        const verb = this.parsePolicyWords();
+        if (component !== null) { into.componentActions.push({ component, action: verb }); continue; }
+        pending.push(verb);
+        if (this.matchKeyword('ON')) {
+          const schema = this.parseSchemaPrefix();
+          const objectName = this.expectIdentifier().toUpperCase();
+          for (const action of pending) into.objectActions.push({ action, objectSchema: schema?.toUpperCase(), objectName });
+          pending = [];
+        }
+      } while (this.match(TokenType.COMMA));
+      into.standardActions.push(...pending);
+      return true;
+    }
+    return false;
+  }
+
+  private parsePolicyCondition(): { text: string; evaluation: 'STATEMENT' | 'SESSION' | 'INSTANCE' | null } {
+    const raw = this.advance().value;
+    const text = raw.length >= 2 && raw.startsWith("'") && raw.endsWith("'") ? raw.slice(1, -1).replace(/''/g, "'") : raw;
+    let evaluation: 'STATEMENT' | 'SESSION' | 'INSTANCE' | null = null;
+    if (this.matchKeyword('EVALUATE')) {
+      this.expectIdentifierOrKeyword();
+      evaluation = this.advance().value.toUpperCase() as 'STATEMENT' | 'SESSION' | 'INSTANCE';
+    }
+    return { text, evaluation };
+  }
+
   private parseCreateAuditPolicy(pos: SourcePosition): import('../engine/parser/ASTNode').CreateAuditPolicyStatement {
     const name = this.expectIdentifier().toUpperCase();
-    const actions: string[] = [];
-    const roles: string[] = [];
-    let onObject: import('../engine/parser/ASTNode').AuditObjectTarget | undefined;
+    const clauses = this.emptyPolicyClauses();
+    let condition: string | undefined;
+    let evaluation: 'STATEMENT' | 'SESSION' | 'INSTANCE' | undefined;
+    let onlyToplevel = false;
+    let container: 'CURRENT' | 'ALL' | undefined;
 
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-      if (this.matchKeyword('ACTIONS') || this.matchKeyword('PRIVILEGES')) {
-        do {
-          // Each action is a multi-word verb (LOGON, UPDATE, CREATE TABLE…)
-          // terminated by comma, ON, ROLES, ';' or EOF.
-          let verb = this.expectIdentifierOrKeyword().toUpperCase();
-          while (this.check(TokenType.KEYWORD) || this.check(TokenType.IDENTIFIER)) {
-            const next = this.current().value.toUpperCase();
-            if (['ON', 'ROLES', 'WHEN', 'CONTAINER'].includes(next)) break;
-            verb += ' ' + this.advance().value.toUpperCase();
-          }
-          actions.push(verb);
-        } while (this.match(TokenType.COMMA));
-      } else if (this.matchKeyword('ON')) {
-        const schema = this.parseSchemaPrefix();
-        const objName = this.expectIdentifier();
-        onObject = { schema: schema?.toUpperCase(), name: objName.toUpperCase() };
-      } else if (this.matchKeyword('ROLES')) {
-        do { roles.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+      if (this.parsePolicyClause(clauses)) continue;
+      if (this.matchKeyword('WHEN')) {
+        const parsed = this.parsePolicyCondition();
+        condition = parsed.text;
+        evaluation = parsed.evaluation ?? undefined;
+      } else if (this.matchKeyword('ONLY')) {
+        this.expectIdentifierOrKeyword();
+        onlyToplevel = true;
       } else if (this.matchKeyword('CONTAINER')) {
-        // CONTAINER = CURRENT|ALL — accept and ignore (single-tenant sim).
         this.match(TokenType.COMPARISON_OP);
-        this.advance();
-      } else if (this.matchKeyword('WHEN')) {
-        // Skip the predicate body — we don't evaluate it.
-        while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
+        container = this.advance().value.toUpperCase() === 'ALL' ? 'ALL' : 'CURRENT';
       } else break;
     }
-    return {
-      type: 'CreateAuditPolicyStatement', position: pos, name, actions,
-      onObject, roles: roles.length ? roles : undefined,
-    };
+    return { type: 'CreateAuditPolicyStatement', position: pos, name, ...clauses, condition, evaluation, onlyToplevel, container };
+  }
+
+  private parseAlterAuditPolicy(pos: SourcePosition): import('../engine/parser/ASTNode').AlterAuditPolicyStatement {
+    const name = this.expectIdentifier().toUpperCase();
+    const result: import('../engine/parser/ASTNode').AlterAuditPolicyStatement = { type: 'AlterAuditPolicyStatement', position: pos, name };
+    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+      const verb = this.current().value.toUpperCase();
+      if (verb === 'ADD' || verb === 'DROP') {
+        this.advance();
+        if (this.matchKeyword('ONLY')) {
+          this.expectIdentifierOrKeyword();
+          result.onlyToplevel = verb === 'ADD';
+          continue;
+        }
+        const clauses = verb === 'ADD' ? (result.add ??= this.emptyPolicyClauses()) : (result.drop ??= this.emptyPolicyClauses());
+        let any = false;
+        while (this.parsePolicyClause(clauses)) any = true;
+        if (!any) this.expectKeyword('PRIVILEGES');
+      } else if (this.matchKeyword('CONDITION')) {
+        if (this.matchKeyword('DROP')) result.condition = 'DROP';
+        else result.condition = this.parsePolicyCondition();
+      } else break;
+    }
+    return result;
   }
 
   private parseEnableAuditPolicy(pos: SourcePosition, disable: boolean): import('../engine/parser/ASTNode').AuditPolicyStatement {
     const policyName = this.expectIdentifier().toUpperCase();
     let byUsers: string[] | undefined;
     let exceptUsers: string[] | undefined;
+    let byGrantedRoles: string[] | undefined;
     if (this.matchKeyword('BY')) {
-      byUsers = [];
-      do { byUsers.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+      if (this.current().value.toUpperCase() === 'USERS') {
+        this.advance();
+        this.expectKeyword('WITH');
+        this.expectIdentifierOrKeyword();
+        this.expectIdentifierOrKeyword();
+        byGrantedRoles = [];
+        do { byGrantedRoles.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+      } else {
+        byUsers = [];
+        do { byUsers.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+      }
     } else if (this.matchKeyword('EXCEPT')) {
       exceptUsers = [];
       do { exceptUsers.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
     }
-    return { type: 'AuditPolicyStatement', position: pos, policyName, byUsers, exceptUsers, disable: disable || undefined };
+    let whenever: 'SUCCESSFUL' | 'NOT SUCCESSFUL' | undefined;
+    if (this.matchKeyword('WHENEVER')) {
+      whenever = this.matchKeyword('NOT') ? 'NOT SUCCESSFUL' : 'SUCCESSFUL';
+      this.expectKeyword('SUCCESSFUL');
+    }
+    return { type: 'AuditPolicyStatement', position: pos, policyName, byUsers, exceptUsers, byGrantedRoles, whenever, disable: disable || undefined };
+  }
+
+  private parseAuditContext(pos: SourcePosition, disable: boolean): import('../engine/parser/ASTNode').AuditContextStatement {
+    this.expectIdentifierOrKeyword();
+    const namespace = this.expectIdentifier().toUpperCase();
+    this.expectIdentifierOrKeyword();
+    const attributes: string[] = [];
+    do { attributes.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+    let byUser: string | undefined;
+    if (this.matchKeyword('BY')) byUser = this.expectIdentifier().toUpperCase();
+    return { type: 'AuditContextStatement', position: pos, namespace, attributes, byUser, disable: disable || undefined };
   }
 
   // ── AUDIT / NOAUDIT ────────────────────────────────────────────
 
-  /**
-   * Parse one or more comma-separated audit options. Each option is a
-   * multi-word phrase (CREATE TABLE, SELECT, CREATE ANY TABLE, …). The
-   * list terminates at ON, BY, WHENEVER, ';' or EOF.
-   */
   private parseAuditOptionList(): string[] {
     const options: string[] = [];
     do {
       let opt = this.expectIdentifierOrKeyword();
       while (this.check(TokenType.KEYWORD) || this.check(TokenType.IDENTIFIER)) {
         const next = this.current().value.toUpperCase();
-        if (['BY', 'WHENEVER', 'ON'].includes(next)) break;
+        if (['BY', 'WHENEVER', 'ON', 'IN', 'CONTAINER'].includes(next)) break;
         opt += ' ' + this.advance().value;
       }
       options.push(opt.toUpperCase());
@@ -1488,31 +1619,74 @@ export class OracleParser extends BaseParser {
     return options;
   }
 
-  /** Parse `ON [schema.]object` after the audit option list, if present. */
-  private parseAuditOnObject(): { schema?: string; name: string } | undefined {
-    if (!this.matchKeyword('ON')) return undefined;
+  private parseAuditOnTarget(): { onObject?: { schema?: string; name: string }; onSpecial?: import('../engine/parser/ASTNode').AuditSpecialTarget } {
+    if (!this.matchKeyword('ON')) return {};
+    const word = this.current().value.toUpperCase();
+    if (word === 'DEFAULT') {
+      this.advance();
+      return { onSpecial: { kind: 'DEFAULT' } };
+    }
+    const special = this.matchAuditSpecialKind();
+    if (special !== null) {
+      const schema = this.parseSchemaPrefix();
+      const name = this.expectIdentifier();
+      return { onSpecial: { kind: special, schema: schema?.toUpperCase(), name: name.toUpperCase() } };
+    }
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
-    return { schema: schema?.toUpperCase(), name: name.toUpperCase() };
+    return { onObject: { schema: schema?.toUpperCase(), name: name.toUpperCase() } };
   }
 
-  private parseAudit(): AuditStatement | import('../engine/parser/ASTNode').AuditPolicyStatement {
+  private matchAuditSpecialKind(): import('../engine/parser/ASTNode').AuditSpecialTarget['kind'] | null {
+    const word = this.current().value.toUpperCase();
+    if (word === 'DIRECTORY') { this.advance(); return 'DIRECTORY'; }
+    if (word === 'MINING') {
+      this.advance();
+      this.expectIdentifierOrKeyword();
+      return 'MINING MODEL';
+    }
+    if (word === 'SQL') {
+      this.advance();
+      this.expectIdentifierOrKeyword();
+      this.expectIdentifierOrKeyword();
+      return 'SQL TRANSLATION PROFILE';
+    }
+    return null;
+  }
+
+  private parseAuditUserList(): string[] {
+    const users: string[] = [];
+    do { users.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+    return users;
+  }
+
+  private parseAuditContainer(): 'CURRENT' | 'ALL' | undefined {
+    if (!this.matchKeyword('CONTAINER')) return undefined;
+    this.match(TokenType.COMPARISON_OP);
+    const value = this.advance().value.toUpperCase();
+    return value === 'ALL' ? 'ALL' : 'CURRENT';
+  }
+
+  private parseAudit(): AuditStatement | import('../engine/parser/ASTNode').AuditPolicyStatement | import('../engine/parser/ASTNode').AuditContextStatement {
     const pos = this.current().position;
     this.expectKeyword('AUDIT');
     if (this.matchKeyword('POLICY')) {
       return this.parseEnableAuditPolicy(pos, false);
     }
+    if (this.current().value.toUpperCase() === 'CONTEXT') {
+      this.advance();
+      return this.parseAuditContext(pos, false);
+    }
     const auditOptions = this.parseAuditOptionList();
-    const onObject = this.parseAuditOnObject();
+    const { onObject, onSpecial } = this.parseAuditOnTarget();
 
-    let byUser: string | undefined;
+    let byUsers: string[] | undefined;
     let byMode: 'ACCESS' | 'SESSION' | undefined;
-    // `BY user` and `BY ACCESS|SESSION` can both appear, in either order.
     for (let i = 0; i < 2 && this.matchKeyword('BY'); i++) {
       const next = this.current().value.toUpperCase();
       if (next === 'ACCESS') { this.advance(); byMode = 'ACCESS'; }
       else if (next === 'SESSION') { this.advance(); byMode = 'SESSION'; }
-      else byUser = this.expectIdentifier();
+      else byUsers = this.parseAuditUserList();
     }
 
     let whenever: 'SUCCESSFUL' | 'NOT SUCCESSFUL' | undefined;
@@ -1521,38 +1695,52 @@ export class OracleParser extends BaseParser {
       this.expectKeyword('SUCCESSFUL');
     }
 
+    let inSessionCurrent = false;
+    if (this.matchKeyword('IN')) {
+      this.expectKeyword('SESSION');
+      this.expectKeyword('CURRENT');
+      inSessionCurrent = true;
+    }
+    const container = this.parseAuditContainer();
+
     return {
       type: 'AuditStatement', position: pos,
-      auditOption: auditOptions[0], auditOptions, onObject,
-      byUser: byUser?.toUpperCase(), byMode, whenever,
+      auditOption: auditOptions[0], auditOptions, onObject, onSpecial,
+      byUser: byUsers?.[0], byUsers, byMode, whenever,
+      inSessionCurrent: inSessionCurrent || undefined, container,
     };
   }
 
-  private parseNoaudit(): NoauditStatement | import('../engine/parser/ASTNode').AuditPolicyStatement {
+  private parseNoaudit(): NoauditStatement | import('../engine/parser/ASTNode').AuditPolicyStatement | import('../engine/parser/ASTNode').AuditContextStatement {
     const pos = this.current().position;
     this.expectKeyword('NOAUDIT');
     if (this.matchKeyword('POLICY')) {
       return this.parseEnableAuditPolicy(pos, true);
     }
+    if (this.current().value.toUpperCase() === 'CONTEXT') {
+      this.advance();
+      return this.parseAuditContext(pos, true);
+    }
     const auditOptions = this.parseAuditOptionList();
-    const onObject = this.parseAuditOnObject();
+    const { onObject, onSpecial } = this.parseAuditOnTarget();
 
-    let byUser: string | undefined;
+    let byUsers: string[] | undefined;
     if (this.matchKeyword('BY')) {
       const next = this.current().value.toUpperCase();
       if (next === 'ACCESS' || next === 'SESSION') this.advance();
-      else byUser = this.expectIdentifier();
+      else byUsers = this.parseAuditUserList();
     }
-    // Tolerate a trailing WHENEVER [NOT] SUCCESSFUL on NOAUDIT.
+    let whenever: 'SUCCESSFUL' | 'NOT SUCCESSFUL' | undefined;
     if (this.matchKeyword('WHENEVER')) {
-      this.matchKeyword('NOT');
+      whenever = this.matchKeyword('NOT') ? 'NOT SUCCESSFUL' : 'SUCCESSFUL';
       this.expectKeyword('SUCCESSFUL');
     }
+    const container = this.parseAuditContainer();
 
     return {
       type: 'NoauditStatement', position: pos,
-      auditOption: auditOptions[0], auditOptions, onObject,
-      byUser: byUser?.toUpperCase(),
+      auditOption: auditOptions[0], auditOptions, onObject, onSpecial,
+      byUser: byUsers?.[0], byUsers, whenever, container,
     };
   }
 }

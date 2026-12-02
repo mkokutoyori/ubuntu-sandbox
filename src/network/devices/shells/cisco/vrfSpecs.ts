@@ -1,8 +1,8 @@
 import type { ArgumentSpec } from '@/cli/ArgumentTypes';
 import type { CommandSpec } from '@/cli/CommandTable';
 import {
-  ensureVrf, isVrfName, vrfStoreOf, VRF_NAME_MAX,
-  type VrfHost, type VrfSpelling,
+  applyRouteTarget, ensureVrf, isVrfName, parseRouteDistinguisher, vrfStoreOf, VRF_NAME_MAX,
+  type VrfHost, type VrfInstance, type VrfSpelling,
 } from './ciscoVrfStore';
 
 const CONFIG = ['config'] as const;
@@ -157,5 +157,68 @@ export function vrfInterfaceSpecs(
   return [
     ...paire('config-if-ip-vrf-forwarding', ['ip', 'vrf', 'forwarding']),
     ...paire('config-if-vrf-forwarding', ['vrf', 'forwarding']),
+  ];
+}
+
+export interface VrfModeHost {
+  selectedVrf(): VrfInstance | undefined;
+}
+
+const VRF_MODE = ['config-vrf'] as const;
+
+export function vrfModeSpecs(ctx: () => VrfModeHost): CommandSpec[] {
+  return [
+    {
+      id: 'vrf-rd',
+      path: ['rd', { name: 'rd', type: 'WORD', description: 'Route distinguisher (ASN:nn or A.B.C.D:nn)' }],
+      description: 'Specify the route distinguisher',
+      modes: VRF_MODE, minPrivilege: 15,
+      run: (_session, args) => {
+        const rd = parseRouteDistinguisher(args.rd);
+        if (rd === null) return "% Invalid input detected at '^' marker.";
+        const vrf = ctx().selectedVrf();
+        if (vrf) vrf.rd = rd;
+        return '';
+      },
+    },
+    {
+      id: 'vrf-route-target',
+      path: ['route-target',
+        {
+          name: 'direction', type: 'ENUM', description: 'Route-target direction',
+          values: [
+            { keyword: 'import', description: 'Import routes carrying this route target' },
+            { keyword: 'export', description: 'Export routes with this route target' },
+            { keyword: 'both', description: 'Import and export' },
+          ],
+        },
+        { name: 'value', type: 'WORD', description: 'Route target (ASN:nn or A.B.C.D:nn)' }],
+      description: 'Specify the route target',
+      modes: VRF_MODE, minPrivilege: 15,
+      run: (_session, args) => {
+        const value = parseRouteDistinguisher(args.value);
+        if (value === null) return "% Invalid input detected at '^' marker.";
+        const vrf = ctx().selectedVrf();
+        if (vrf) applyRouteTarget(vrf, args.direction as 'import' | 'export' | 'both', value);
+        return '';
+      },
+    },
+    {
+      id: 'vrf-address-family',
+      path: ['address-family', {
+        name: 'family', type: 'ENUM', description: 'Address family',
+        values: [{ keyword: 'ipv4', description: 'IPv4 address family' }],
+      }],
+      description: 'Enter the address family sub-mode',
+      modes: VRF_MODE, minPrivilege: 15,
+      run: () => '',
+    },
+    {
+      id: 'vrf-exit-address-family',
+      path: ['exit-address-family'],
+      description: 'Exit the address family sub-mode',
+      modes: VRF_MODE, minPrivilege: 15,
+      run: () => '',
+    },
   ];
 }

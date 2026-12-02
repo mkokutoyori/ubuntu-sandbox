@@ -26,7 +26,7 @@ registerView({
         col.str('COLUMN_DESCRIPTION', 4000),
       ],
       instance.redaction.getColumns().map(c => [
-        c.objectOwner, c.objectName, c.columnName, c.functionType,
+        c.objectOwner, c.objectName, c.columnName, `${c.functionType === 'NONE' ? 'NO' : c.functionType} REDACTION`,
         c.functionParameters, c.regexpPattern, c.regexpReplaceString,
         c.regexpPosition, c.regexpOccurrence, c.regexpMatchParameter,
         c.columnDescription,

@@ -45,6 +45,7 @@ import {
   CreateScriptCommand, ReplaceScriptCommand, DeleteScriptCommand,
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 function normalizedBackupLine(line: string): string {
   return line.trim().replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
@@ -86,7 +87,7 @@ export class RmanCommandDispatcher {
         return ok(Array.isArray(value) ? (value as string[]) : []);
       }
     }
-    return err({ code: 'RMAN_01009', message: `syntax error: found: unknown command: ${trimmed}` });
+    return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed));
   }
 
   private _registerDefaults(): void {
@@ -112,12 +113,19 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER COPY OF DATABASE(?:\s+WITH TAG\s+'([^']+)')?(?:\s+UNTIL TIME\s+'[^']+')?$/i, command: new BlockRecoverCommand('COPY_OF_DATABASE') },
       { pattern: /^RECOVER COPY OF DATAFILE (\d+)(?:\s+WITH TAG\s+'([^']+)')?$/i, command: new BlockRecoverCommand('COPY_OF_DATAFILE') },
       // Stored scripts
-      { pattern: /^CREATE SCRIPT (\S+?)\s*\{(.*)\}\s*;?$/i,                     command: new CreateScriptCommand() },
-      { pattern: /^REPLACE SCRIPT (\S+?)\s*\{(.*)\}\s*;?$/i,                    command: new ReplaceScriptCommand() },
+      { pattern: /^CREATE SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i,  command: new CreateScriptCommand() },
+      { pattern: /^CREATE GLOBAL SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i,  command: new CreateScriptCommand('global') },
+      { pattern: /^REPLACE SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand() },
+      { pattern: /^REPLACE GLOBAL SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand('global') },
       { pattern: /^DELETE SCRIPT (\S+)$/i,                                       command: new DeleteScriptCommand() },
+      { pattern: /^DELETE GLOBAL SCRIPT (\S+)$/i,                                command: new DeleteScriptCommand('global') },
       { pattern: /^PRINT SCRIPT (\S+)$/i,                                        command: new PrintScriptCommand() },
+      { pattern: /^PRINT GLOBAL SCRIPT (\S+)$/i,                                 command: new PrintScriptCommand('global') },
       { pattern: /^EXECUTE SCRIPT (\S+|'[^']+')$/i,                              command: new ExecuteScriptCommand() },
+      { pattern: /^EXECUTE GLOBAL SCRIPT (\S+|'[^']+')$/i,                       command: new ExecuteScriptCommand('global') },
       { pattern: /^LIST SCRIPT NAMES$/i,                                         command: new ListScriptNamesCommand() },
+      { pattern: /^LIST GLOBAL SCRIPT NAMES$/i,                                  command: new ListScriptNamesCommand('global') },
+      { pattern: /^LIST ALL SCRIPT NAMES$/i,                                     command: new ListScriptNamesCommand('all') },
       // VALIDATE / CONTROLFILE / INCREMENTAL — match before plain "BACKUP DATABASE"
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE$/i,      command: new ValidateCommand('DATABASE', true, 'BACKUP') },
       { pattern: /^BACKUP VALIDATE CHECK LOGICAL TABLESPACE (\S+)$/i, command: new ValidateCommand('TABLESPACE', true, 'BACKUP') },
@@ -129,11 +137,15 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d) FOR RECOVER OF COPY WITH TAG '([^']+)' DATABASE(.*)$/i, command: new BackupCommand('incrementalForRecoverOfCopy') },
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d) FOR RECOVER OF COPY DATABASE(.*)$/i, command: new BackupCommand('incrementalForRecoverOfCopyNoTag') },
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? DATABASE(.*)$/i, command: new BackupCommand('incremental') },
+      { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? TABLESPACE\s+([\w$#]+(?:\s*,\s*[\w$#]+)*)(.*)$/i, command: new BackupCommand('incrementalTablespace') },
+      { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? DATAFILE\s+(\d+(?:\s*,\s*\d+)*)(.*)$/i, command: new BackupCommand('incrementalDatafile') },
       { pattern: /^BACKUP COMPRESSED BACKUPSET DATABASE(.*)$/i,    command: new BackupCommand('database', true) },
       { pattern: /^BACKUP NOT BACKED UP (\d+) TIMES DATABASE(.*)$/i, command: new BackupCommand('database', false, true) },
       { pattern: /^BACKUP AS COPY DATABASE(.*)$/i,                 command: new BackupCommand('database',   false, false, true) },
-      { pattern: /^BACKUP AS COPY TABLESPACE ([\w, ]+)$/i,         command: new BackupCommand('tablespace', false, false, true) },
-      { pattern: /^BACKUP AS COPY DATAFILE ([\d, ]+)$/i,           command: new BackupCommand('datafile',   false, false, true) },
+      { pattern: /^BACKUP AS COPY TABLESPACE ([\w, ]+?)(\s+TAG\b.*|\s+FORMAT\b.*|)$/i,
+                                                                   command: new BackupCommand('tablespace', false, false, true) },
+      { pattern: /^BACKUP AS COPY DATAFILE ([\d, ]+?)(\s+TAG\b.*|\s+FORMAT\b.*|)$/i,
+                                                                   command: new BackupCommand('datafile',   false, false, true) },
       { pattern: /^BACKUP DATABASE(.*)$/i,                         command: new BackupCommand('database') },
       { pattern: /^BACKUP ARCHIVELOG ALL(.*)$/i,                   command: new BackupCommand('archivelog') },
       { pattern: /^BACKUP ARCHIVELOG (FROM SCN \d+.*)$/i,          command: new BackupCommand('archivelog') },
@@ -162,9 +174,11 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP OF (DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)$/i, command: new ListBackupCommand('OF') },
       { pattern: /^LIST FAILURE$/i,                  command: new ListFailureCommand() },
       { pattern: /^LIST ARCHIVELOG ALL$/i,       command: new ListBackupCommand('ARCHIVELOG') },
-      { pattern: /^LIST EXPIRED BACKUP$/i,       command: new ListBackupCommand('EXPIRED') },
+      { pattern: /^LIST EXPIRED BACKUP(?:\s+(SUMMARY))?$/i,       command: new ListBackupCommand('EXPIRED') },
       { pattern: /^LIST OBSOLETE$/i,             command: new ListBackupCommand('OBSOLETE') },
-      { pattern: /^LIST COPY(?:\s+.*)?$/i,       command: new ListBackupCommand('COPY') },
+      { pattern: /^LIST COPY(?:\s+OF\s+(DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|CONTROLFILE|ARCHIVELOG ALL))?$/i, command: new ListBackupCommand('COPY') },
+      { pattern: /^LIST BACKUP TAG '?([^'\s]+)'?$/i, command: new ListBackupCommand('TAG') },
+      { pattern: /^LIST BACKUPSET (\d+(?:\s*,\s*\d+)*)$/i, command: new ListBackupCommand('BACKUPSET') },
       { pattern: /^LIST INCARNATION(?:\s+OF DATABASE)?$/i, command: new ListBackupCommand('INCARNATION') },
       // VALIDATE (12c+) — distinct from BACKUP VALIDATE
       { pattern: /^VALIDATE CHECK LOGICAL DATABASE$/i,     command: new ValidateCommand('DATABASE', true) },
@@ -180,6 +194,7 @@ export class RmanCommandDispatcher {
       { pattern: /^REPORT OBSOLETE(?:\s+(.+))?$/i,                                    command: new ReportCommand('OBSOLETE') },
       { pattern: /^REPORT UNRECOVERABLE$/i,      command: new ReportCommand('UNRECOVERABLE') },
       { pattern: /^CROSSCHECK BACKUP$/i,         command: new CrosscheckCommand() },
+      { pattern: /^CROSSCHECK BACKUP OF (DATAFILE|TABLESPACE) (.+)$/i, command: new CrosscheckCommand() },
       { pattern: /^DELETE (?:NOPROMPT )?EXPIRED BACKUP$/i,           command: new DeleteCommand('EXPIRED') },
       { pattern: /^DELETE (?:NOPROMPT )?OBSOLETE(?:\s+(.+))?$/i,     command: new DeleteCommand('OBSOLETE') },
       { pattern: /^DELETE (?:NOPROMPT )?BACKUP TAG '([^']+)'$/i,     command: new DeleteCommand('BY_TAG') },

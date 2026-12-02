@@ -172,15 +172,15 @@ const SNMP_COMMUNITY_HOSTS: FortiTableSpec = {
         description: 'Send traps to this SNMP manager but do not accept SNMP queries from this SNMP manager.',
       },
     ], 'any'),
-    {
-      ...reference('interface', 'Specify outgoing interface to reach server.', ['system interface']),
-      availableWhen: (object) => object.effective('interface-select-method')[0] === 'specify',
-    },
     choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [
       { keyword: 'auto', description: 'Set outgoing interface automatically.' },
       { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' },
       { keyword: 'specify', description: 'Set outgoing interface manually.' },
     ], 'auto'),
+    {
+      ...reference('interface', 'Specify outgoing interface to reach server.', ['system interface']),
+      availableWhen: (object) => object.effective('interface-select-method')[0] === 'specify',
+    },
     addressMask('ip', 'IPv4 address of the SNMP manager (host).', ['0.0.0.0', '0.0.0.0']),
     address('source-ip', 'Source IPv4 address for SNMP traps.', '0.0.0.0'),
     count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),

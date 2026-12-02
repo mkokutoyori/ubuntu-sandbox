@@ -76,9 +76,11 @@ export function parseCondition(args: readonly string[]): NginxCondition | string
   if (tokens.length === 0 || !tokens[0].startsWith('(')) return `invalid condition "${tokens[0] ?? ''}"`;
   const last = tokens.length - 1;
   if (!tokens[last].endsWith(')')) return `invalid condition "${tokens[last]}"`;
+  const bareOpen = tokens[0] === '(';
+  const bareClose = tokens[last] === ')';
   tokens[0] = tokens[0].slice(1);
   tokens[last] = tokens[last].slice(0, -1);
-  const words = tokens.filter((token) => token !== '');
+  const words = tokens.filter((token, index) => !(token === '' && ((index === 0 && bareOpen) || (index === last && bareClose))));
   if (words.length === 0) return `invalid condition "${args[0]}"`;
 
   const first = words[0];

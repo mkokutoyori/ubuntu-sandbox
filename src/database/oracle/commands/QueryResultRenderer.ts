@@ -9,6 +9,7 @@ export interface ColumnFormat {
   heading?: string;
   width?: number;
   noprint?: boolean;
+  newValue?: string;
 }
 
 export interface RenderSettings {
@@ -32,6 +33,8 @@ interface RenderColumn {
   format?: string;
   isDate: boolean;
 }
+
+const BOOLEAN_DISPLAY_WIDTH = 11;
 
 export class QueryResultRenderer {
   constructor(
@@ -74,7 +77,9 @@ export class QueryResultRenderer {
 
       let width = fmt?.width ?? 0;
       if (!width) {
-        width = header.length;
+        const declared = col.dataType?.baseType === 'VARCHAR' && !fmt?.heading ? col.dataType.precision : undefined;
+        width = declared !== undefined && declared < header.length ? declared : header.length;
+        if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         for (const row of result.rows) {
           const len = this.renderValue(row[i], fmt?.format, numeric, isDate).length;
           if (len > width) width = len;
@@ -127,12 +132,15 @@ export class QueryResultRenderer {
       const d = coerceDateValue(value, this.settings.serverZone ?? null);
       if (d) return formatDateWithPattern(d, this.settings.dateFormat);
     }
+    if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
     if (value instanceof Date) {
       return formatDateWithPattern(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat);
     }
     if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
       return this.applyNumericMask(value, format);
     }
+    if (typeof value === 'number' && value !== 0 && Math.abs(value) < 1) return String(value).replace(/^(-?)0\./, '$1.');
+    if (typeof value === 'number' && /e/.test(String(value))) return value.toExponential(4).toUpperCase().replace(/E([+-])(\d)$/, 'E$10$2');
     return String(value);
   }
 

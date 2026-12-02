@@ -12,6 +12,7 @@
  * tree-connect handshake below completes inline, one request at a time.
  */
 
+import { systemError } from '../../WinNetMessages';
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import type { SmbEnumeratedShare, SmbListEntry, SmbVolumeInfo } from './SmbTypes';
 
@@ -20,7 +21,7 @@ export interface SmbConnection {
   /** Whether the session is still live — false once the peer closed it or the link that carried it went down. */
   isConnected(): boolean;
   read(path: string): { ok: boolean; content?: string; error?: string };
-  write(path: string, content: string): { ok: boolean; error?: string };
+  write(path: string, content: string, declaredSize?: number): { ok: boolean; error?: string };
   list(path: string): { ok: boolean; entries?: SmbListEntry[]; error?: string };
   stat(path: string): { ok: boolean; node?: SmbListEntry; canonical?: string; error?: string };
   mkdir(path: string): { ok: boolean; error?: string };
@@ -52,11 +53,12 @@ function roundTrip(socket: TcpSocket, payload: Record<string, unknown>): Record<
   return response;
 }
 
-const ERR_NETWORK_PATH_NOT_FOUND = { error: 'System error 53 has occurred.\n\nThe network path was not found.', code: 53 };
-const ERR_CONNECTION_REFUSED = { error: 'System error 1225 has occurred.\n\nThe remote computer refused the network connection.', code: 1225 };
-const ERR_BAD_CREDENTIALS = { error: 'System error 1326 has occurred.\n\nThe user name or password is incorrect.', code: 1326 };
-const ERR_ACCESS_DENIED = { error: 'System error 5 has occurred.\n\nAccess is denied.', code: 5 };
-const ERR_NAME_NOT_FOUND = { error: 'System error 67 has occurred.\n\nThe network name cannot be found.', code: 67 };
+const ERR_NETWORK_PATH_NOT_FOUND = { error: systemError(53), code: 53 };
+const ERR_CONNECTION_REFUSED = { error: systemError(1225), code: 1225 };
+const ERR_BAD_CREDENTIALS = { error: systemError(1326), code: 1326 };
+const ERR_ACCOUNT_LOCKED_OUT = { error: systemError(1909), code: 1909 };
+const ERR_ACCESS_DENIED = { error: systemError(5), code: 5 };
+const ERR_NAME_NOT_FOUND = { error: systemError(67), code: 67 };
 
 /**
  * FSCTL_DFS_GET_REFERRALS: ask a namespace server which share a
@@ -109,8 +111,10 @@ export function requestShareEnum(opts: {
     if (!roundTrip(socket, { op: 'negotiate' })?.ok) {
       return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code };
     }
-    if (!roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation })?.ok) {
-      return { ok: false, error: ERR_BAD_CREDENTIALS.error, systemErrorCode: ERR_BAD_CREDENTIALS.code };
+    const probe = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation });
+    if (!probe?.ok) {
+      const failure = probe?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
+      return { ok: false, error: failure.error, systemErrorCode: failure.code };
     }
     const answer = roundTrip(socket, { op: 'share_enum' });
     if (!answer?.ok) {
@@ -148,7 +152,8 @@ export function dialSmbShare(opts: {
   const setup = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation });
   if (!setup?.ok) {
     socket.close();
-    return { ok: false, error: ERR_BAD_CREDENTIALS.error, systemErrorCode: ERR_BAD_CREDENTIALS.code };
+    const failure = setup?.status === 'STATUS_ACCOUNT_LOCKED_OUT' ? ERR_ACCOUNT_LOCKED_OUT : ERR_BAD_CREDENTIALS;
+    return { ok: false, error: failure.error, systemErrorCode: failure.code };
   }
 
   const tree = roundTrip(socket, { op: 'tree_connect', share: opts.shareName });
@@ -194,7 +199,7 @@ export function dialSmbShare(opts: {
       const r = call({ op: 'read', path });
       return r.ok ? { ok: true, content: r.reply.content as string } : { ok: false, error: r.error };
     },
-    write: (path: string, content: string) => outcome({ op: 'write', path, content }),
+    write: (path: string, content: string, declaredSize?: number) => outcome({ op: 'write', path, content, ...(declaredSize === undefined ? {} : { declaredSize }) }),
     list(path: string) {
       const r = call({ op: 'list', path });
       return r.ok ? { ok: true, entries: r.reply.entries as SmbListEntry[] } : { ok: false, error: r.error };

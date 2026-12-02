@@ -116,7 +116,9 @@ describe('le cycle complet se joue sans quitter RMAN', () => {
   it('RECOVER apres SHUTDOWN est refuse a voix haute', () => {
     const out = rman('SHUTDOWN IMMEDIATE;\\nRECOVER DATABASE;');
     expect(out).toContain('Oracle instance shut down');
-    expect(out).toContain('RMAN-06403: database must be mounted or open');
+    expect(out).toContain('RMAN-03002: failure of recover command at');
+    expect(out).toContain('RMAN-06403: could not obtain a fully authorized session');
+    expect(out).toContain('ORA-27101: shared memory realm does not exist');
   });
 
   it('TEMOIN — SWITCH DATAFILE et RESET DATABASE impriment encore sans agir', () => {

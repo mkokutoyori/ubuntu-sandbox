@@ -18,6 +18,7 @@ export interface FirewallRoute {
   readonly routeType?: string;
   readonly installedAt?: number;
   readonly vrf?: number;
+  readonly blackhole?: boolean;
 }
 
 export interface ResolvedNextHop {
@@ -48,6 +49,7 @@ export interface StaticRouteOptions {
   id?: string;
   routeType?: string;
   vrf?: number;
+  blackhole?: boolean;
 }
 
 export interface LearnedRouteRecord {
@@ -86,9 +88,11 @@ interface StaticRecord {
   routeType?: string;
   vrf: number;
   installedAt: number;
+  blackhole: boolean;
 }
 
 const DEFAULT_STATIC_DISTANCE = 1;
+export const BLACKHOLE_INTERFACE = 'Null';
 
 export function sameRoute(a: FirewallRoute, b: FirewallRoute): boolean {
   return a.network === b.network && a.mask === b.mask
@@ -156,6 +160,7 @@ export class RouteTable {
       routeType: options.routeType,
       vrf: options.vrf ?? 0,
       installedAt: this.deps.now(),
+      blackhole: options.blackhole === true,
     });
   }
 
@@ -289,6 +294,7 @@ export class RouteTable {
         routeType: route.routeType,
         installedAt: route.installedAt,
         vrf: route.vrf,
+        blackhole: route.blackhole,
       }));
     }
     return Object.freeze(routes);
@@ -313,6 +319,7 @@ export class RouteTable {
   }
 
   private egressInterface(route: StaticRecord): string | undefined {
+    if (route.blackhole) return BLACKHOLE_INTERFACE;
     if (route.iface !== undefined) {
       const up = this.deps.isInterfaceUp?.(route.iface);
       return up === false ? undefined : route.iface;

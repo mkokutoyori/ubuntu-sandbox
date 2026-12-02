@@ -143,6 +143,37 @@ export function formatTimespan(usec: number, accuracy: number): string {
   return out;
 }
 
+export function formatTimestampRelative(nowUsec: number, usec: number, implicitLeft: boolean): string | null {
+  if (!Number.isFinite(usec) || usec <= 0) return null;
+  const past = nowUsec > usec;
+  const distance = Math.abs(nowUsec - usec);
+  const suffix = past ? ' ago' : implicitLeft ? '' : ' left';
+  const plural = (count: number, singular: string): string => `${count} ${count === 1 ? singular : `${singular}s`}`;
+  if (distance >= USEC_PER_YEAR) {
+    return `${plural(Math.floor(distance / USEC_PER_YEAR), 'year')} ${plural(Math.floor((distance % USEC_PER_YEAR) / USEC_PER_MONTH), 'month')}${suffix}`;
+  }
+  if (distance >= USEC_PER_MONTH) {
+    return `${plural(Math.floor(distance / USEC_PER_MONTH), 'month')} ${plural(Math.floor((distance % USEC_PER_MONTH) / USEC_PER_DAY), 'day')}${suffix}`;
+  }
+  if (distance >= USEC_PER_WEEK) {
+    return `${plural(Math.floor(distance / USEC_PER_WEEK), 'week')} ${plural(Math.floor((distance % USEC_PER_WEEK) / USEC_PER_DAY), 'day')}${suffix}`;
+  }
+  if (distance >= 2 * USEC_PER_DAY) return `${Math.floor(distance / USEC_PER_DAY)} days${suffix}`;
+  if (distance >= 25 * USEC_PER_HOUR) return `1 day ${Math.floor((distance - USEC_PER_DAY) / USEC_PER_HOUR)}h${suffix}`;
+  if (distance >= 6 * USEC_PER_HOUR) return `${Math.floor(distance / USEC_PER_HOUR)}h${suffix}`;
+  if (distance >= USEC_PER_HOUR) {
+    return `${Math.floor(distance / USEC_PER_HOUR)}h ${Math.floor((distance % USEC_PER_HOUR) / USEC_PER_MINUTE)}min${suffix}`;
+  }
+  if (distance >= 5 * USEC_PER_MINUTE) return `${Math.floor(distance / USEC_PER_MINUTE)}min${suffix}`;
+  if (distance >= USEC_PER_MINUTE) {
+    return `${Math.floor(distance / USEC_PER_MINUTE)}min ${Math.floor((distance % USEC_PER_MINUTE) / USEC_PER_SEC)}s${suffix}`;
+  }
+  if (distance >= USEC_PER_SEC) return `${Math.floor(distance / USEC_PER_SEC)}s${suffix}`;
+  if (distance >= USEC_PER_MSEC) return `${Math.floor(distance / USEC_PER_MSEC)}ms${suffix}`;
+  if (distance > 0) return `${distance}us${suffix}`;
+  return 'now';
+}
+
 export type TimestampStyle = 'pretty' | 'us' | 'utc' | 'us-utc' | 'date' | 'unix';
 
 export interface Zone {

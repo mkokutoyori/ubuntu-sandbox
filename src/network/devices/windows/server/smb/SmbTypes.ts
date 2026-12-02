@@ -51,7 +51,7 @@ export interface SmbSessionSetupRequest { op: 'session_setup'; username: string;
 export interface SmbTreeConnectRequest { op: 'tree_connect'; share: string }
 export interface SmbTreeDisconnectRequest { op: 'tree_disconnect'; treeId: number }
 export interface SmbReadRequest { op: 'read'; treeId: number; path: string }
-export interface SmbWriteRequest { op: 'write'; treeId: number; path: string; content: string }
+export interface SmbWriteRequest { op: 'write'; treeId: number; path: string; content: string; declaredSize?: number }
 export interface SmbListRequest { op: 'list'; treeId: number; path: string }
 export interface SmbStatRequest { op: 'stat'; treeId: number; path: string }
 export interface SmbMkdirRequest { op: 'mkdir'; treeId: number; path: string }
@@ -92,7 +92,7 @@ export interface SmbEnumeratedShare { name: string; type: 'Disk' | 'IPC'; commen
 
 export interface SmbErrorResponse {
   ok: false;
-  status: 'STATUS_LOGON_FAILURE' | 'STATUS_ACCESS_DENIED' | 'STATUS_BAD_NETWORK_NAME'
+  status: 'STATUS_LOGON_FAILURE' | 'STATUS_ACCOUNT_LOCKED_OUT' | 'STATUS_ACCESS_DENIED' | 'STATUS_BAD_NETWORK_NAME'
     | 'STATUS_OBJECT_NAME_NOT_FOUND' | 'STATUS_NETWORK_NAME_DELETED' | 'STATUS_OBJECT_PATH_NOT_FOUND'
     | 'STATUS_NOT_FOUND' | 'STATUS_OBJECT_NAME_COLLISION' | 'STATUS_DIRECTORY_NOT_EMPTY'
     | 'STATUS_NOT_A_DIRECTORY' | 'STATUS_FILE_IS_A_DIRECTORY' | 'STATUS_OBJECT_NAME_INVALID'

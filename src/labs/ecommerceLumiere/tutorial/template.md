@@ -226,7 +226,7 @@ Deux chiffres mesurent une bonne stratégie, **fixés par l'entreprise** (pas pa
 
 {{step:zero-rman}}
 
-👀 **Lire la sortie.** `connected to target database: ORCL (DBID=…)` : RMAN est branché sur la base `ORCL` ; le **DBID** est son identifiant numérique. Puis `no backup found in the repository` : **aucune** sauvegarde, ce qui est normal. L'objectif des chapitres suivants est que cette réponse ne soit plus jamais vide.
+👀 **Lire la sortie.** `connected to target database: ORCL (DBID=…)` : RMAN est branché sur la base `ORCL` ; le **DBID** est son identifiant numérique. Puis `specification does not match any backup in the repository` : **aucune** sauvegarde, ce qui est normal. L'objectif des chapitres suivants est que cette réponse ne soit plus jamais vide.
 
 💡 **Astuce.** RMAN écrit sa sortie **comme un journal de bord** : chaque ligne dit ce qu'il fait, sur quel fichier, avec quel résultat. Quand quelque chose ne va pas, la cause est dans les **dernières lignes** (`RMAN-` ou `ORA-`).
 
@@ -1014,6 +1014,10 @@ Trois réflexes qui sauvent : **noter le DBID hors de la base**, **activer l'aut
 | Les **journaux centralisés** | `LOG-HQ` (rsyslog) | Tout le monde est vu, **y compris les refus** |
 
 ### Un compte ordinaire essaie
+
+🔧 **Manipuler.** Avant l'essai, demande à la base de garder une trace des connexions **refusées**. L'audit traditionnel n'enregistre que ce qu'une instruction `AUDIT` lui demande : sans elle, `DBA_AUDIT_TRAIL` resterait vide.
+
+{{step:audit-echecs}}
 
 🔧 **Manipuler.** Un stagiaire (compte `stagiaire`, simple utilisateur, **hors du groupe `dba`**) tente de lancer RMAN :
 

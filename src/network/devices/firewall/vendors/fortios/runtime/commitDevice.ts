@@ -1,3 +1,4 @@
+import type { SearchEngineMode } from '../../../inspection/SearchEngines';
 import { resolveFortiTimezone } from '../schema/timezones';
 import { isSessionDirtyMode } from '../../../session/SessionDirty';
 import { FortiMessages } from '../FortiMessages';
@@ -20,6 +21,13 @@ import type { PolicyRoutePrefix } from '../../../l3/PolicyRouteTable';
 import { makeIpPool, type IpPoolType } from '../../../nat/IpPool';
 import { proxyOwnerKey } from '../../../Firewall';
 import { passwordHistoryRefusal, passwordHistoryThreshold } from '../schema/passwordPolicy';
+
+function applyComposedProxies(fw: Firewall, vipName: string): string | void {
+  for (const proxy of fw.getAccessProxies().proxiesOfVip(vipName)) {
+    const patch = fw.getAccessProxies().compose(proxy.name);
+    if (patch !== undefined) return applyBalancedVipToFirewall(fw, patch);
+  }
+}
 
 export function buildCommitDevice(
   fw: Firewall, environment: FortiSchemaEnvironment,
@@ -368,6 +376,27 @@ export function buildCommitDevice(
       applyBalancedVip(vip) {
         return applyBalancedVipToFirewall(fw, vip);
       },
+      applyAccessProxyVip(vip) {
+        fw.getAccessProxies().setVip(vip);
+        return applyComposedProxies(fw, vip.name);
+      },
+      removeAccessProxyVip(name) {
+        fw.getAccessProxies().removeVip(name);
+      },
+      applyAccessProxy(proxy) {
+        fw.getAccessProxies().setProxy(proxy);
+        return applyComposedProxies(fw, proxy.vip);
+      },
+      removeAccessProxy(name) {
+        fw.getAccessProxies().removeProxy(name);
+      },
+      applyAccessProxyVirtualHost(host) {
+        fw.getAccessProxies().setVirtualHost(host);
+        for (const proxy of fw.getAccessProxies().proxyNames()) applyComposedProxies(fw, fw.getAccessProxies().vipNameOf(proxy));
+      },
+      removeAccessProxyVirtualHost(name) {
+        fw.getAccessProxies().removeVirtualHost(name);
+      },
       applyIpsGlobal(settings) {
         fw.getSystemLoad().setIpsFailOpen(settings.failOpen);
       },
@@ -440,6 +469,15 @@ export function buildCommitDevice(
       applyPkiPeer(peer) {
         fw.getPkiPeers().setPeer(peer);
         fw.syncIpsecTunnels();
+      },
+      applyOcspServer(entry) {
+        fw.getOcspPolicy().setServer(entry);
+      },
+      removeOcspServer(name) {
+        fw.getOcspPolicy().removeServer(name);
+      },
+      applyCertificateSettings(settings) {
+        fw.getOcspPolicy().setSettings(settings);
       },
       removePkiPeer(name) {
         fw.getPkiPeers().removePeer(name);
@@ -551,8 +589,17 @@ export function buildCommitDevice(
           unclassifiedAction: utmAction(profile.unclassifiedAction),
           logAllUrl: profile.logAllUrl,
           featureSet: profile.featureSet,
+          safeSearch: profile.safeSearch.filter((option): option is 'url' | 'header' => option === 'url' || option === 'header'),
+          youtubeRestrict: profile.youtubeRestrict === 'strict' || profile.youtubeRestrict === 'moderate' ? profile.youtubeRestrict : 'none',
+          vimeoRestrict: profile.vimeoRestrict,
           comment: profile.comment,
         });
+      },
+      applySearchEngine(engine) {
+        fw.getUtmProfiles().setSearchEngine({ ...engine, safesearch: engine.safesearch as SearchEngineMode });
+      },
+      removeSearchEngine(name) {
+        fw.getUtmProfiles().removeSearchEngine(name);
       },
       webFilterFeatureSet(name) {
         return fw.getUtmProfiles().getWebFilter(name)?.featureSet;
@@ -605,7 +652,9 @@ export function buildCommitDevice(
           untrustedCaName: profile.untrustedCaName,
           serverCertMode: profile.serverCertMode,
           untrustedCert: untrustedCertAction(profile.untrustedCert),
+          sniServerCertCheck: profile.sniServerCertCheck === 'strict' || profile.sniServerCertCheck === 'disable' ? profile.sniServerCertCheck : 'enable',
           minSslVersion: profile.minSslVersion,
+          clientCertificate: profile.clientCertificate === 'inspect' || profile.clientCertificate === 'block' ? profile.clientCertificate : 'bypass',
           exemptions: profile.exemptions?.map(entry => ({ ...entry })),
           comment: profile.comment,
         });

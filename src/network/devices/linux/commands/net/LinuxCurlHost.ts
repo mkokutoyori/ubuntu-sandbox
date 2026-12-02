@@ -1,5 +1,5 @@
 import { IPAddress } from '@/network/core/types';
-import type { CurlHost } from '@/network/http/curl/CurlHost';
+import { resolveCurlName, type CurlHost, type CurlIpFamily } from '@/network/http/curl/CurlHost';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { LinuxNetKernel } from '../../LinuxNetKernel';
 
@@ -15,14 +15,8 @@ export function linuxCurlHost(parts: LinuxCurlHostParts): CurlHost {
   const { net } = parts;
   return {
     ...(parts.signal === undefined ? {} : { signal: parts.signal }),
-    async resolveHostname(name: string): Promise<string | null> {
-      if (!name.includes(':')) {
-        const ip = await net.resolveHostname(name);
-        if (ip) return ip.toString();
-      }
-      const ip6 = await net.resolveHostname6(name);
-      return ip6 ? ip6.toString() : null;
-    },
+    resolveHostname: (name: string, family?: CurlIpFamily): Promise<string | null> =>
+      resolveCurlName(name, family ?? null, { v4: (n) => net.resolveHostname(n), v6: (n) => net.resolveHostname6(n) }),
     tcpStack: () => net.getTcpStack(),
     interfaceAddress: (name: string): string | null => net.getPorts().get(name)?.getIPAddress()?.toString() ?? null,
     ownsAddress: (address: string): boolean => {

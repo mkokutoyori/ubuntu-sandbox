@@ -44,20 +44,20 @@ describe('DBA_TABLESPACES / DBA_DATA_FILES / DBA_FREE_SPACE agree with the table
     s.dispose();
   });
 
-  it('free space shrinks as rows are inserted and grows back after DELETE', () => {
+  it('free space shrinks by whole extents as rows are inserted, DELETE gives nothing back and TRUNCATE does', () => {
     const { subShell: s } = boot('ts2');
     sql(s, "CREATE TABLESPACE ledger DATAFILE '/u01/app/oracle/oradata/ORCL/ledger01.dbf' SIZE 1M;");
     sql(s, 'CREATE TABLE ledger.entries (x VARCHAR2(10)) TABLESPACE ledger;');
 
-    const freeBefore = Number(sql(s, "SELECT bytes FROM dba_free_space WHERE tablespace_name='LEDGER';").match(/\d+/)![0]);
+    const free = () => Number(sql(s, "SELECT bytes FROM dba_free_space WHERE tablespace_name='LEDGER';").match(/\d+/)![0]);
+    const freeBefore = free();
     for (let i = 0; i < 100; i++) sql(s, `INSERT INTO ledger.entries VALUES ('${i}');`);
-    const freeAfterInsert = Number(sql(s, "SELECT bytes FROM dba_free_space WHERE tablespace_name='LEDGER';").match(/\d+/)![0]);
-    expect(freeAfterInsert).toBeLessThan(freeBefore);
-    expect(freeBefore - freeAfterInsert).toBe(100 * 200);
+    expect(freeBefore - free()).toBe(65536);
 
     sql(s, 'DELETE FROM ledger.entries;');
-    const freeAfterDelete = Number(sql(s, "SELECT bytes FROM dba_free_space WHERE tablespace_name='LEDGER';").match(/\d+/)![0]);
-    expect(freeAfterDelete).toBe(freeBefore);
+    expect(free()).toBe(freeBefore - 65536);
+    sql(s, 'DROP TABLE ledger.entries PURGE;');
+    expect(free()).toBe(freeBefore);
     s.dispose();
   });
 });
@@ -66,17 +66,17 @@ describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', (
   it('inserts keep succeeding past the initial size while AUTOEXTEND has room under MAXSIZE', () => {
     const { srv, subShell: s } = boot('ts3');
     sql(s, "CREATE TABLESPACE app_growth DATAFILE '/u01/app/oracle/oradata/ORCL/app_growth01.dbf' "
-      + 'SIZE 8K AUTOEXTEND ON NEXT 8K MAXSIZE 64K;');
-    sql(s, 'CREATE TABLE app_growth.orders (item VARCHAR2(10)) TABLESPACE app_growth;');
+      + 'SIZE 64K AUTOEXTEND ON NEXT 64K MAXSIZE 1M;');
+    sql(s, 'CREATE TABLE app_growth.orders (item VARCHAR2(4000)) TABLESPACE app_growth;');
 
-    for (let i = 0; i < 100; i++) {
-      const out = sql(s, `INSERT INTO app_growth.orders VALUES ('o${i}');`);
+    for (let i = 0; i < 40; i++) {
+      const out = sql(s, `INSERT INTO app_growth.orders VALUES (RPAD('o${i}', 3000, 'x'));`);
       expect(out).toMatch(/1 row created/);
     }
 
     const bytes = Number(sql(s, "SELECT bytes FROM dba_data_files WHERE tablespace_name='APP_GROWTH';").match(/\d+/)![0]);
-    expect(bytes).toBeGreaterThan(8 * 1024);
-    expect(bytes).toBeLessThanOrEqual(64 * 1024);
+    expect(bytes).toBeGreaterThan(64 * 1024);
+    expect(bytes).toBeLessThanOrEqual(1024 * 1024);
 
     const alert = getOracleDatabase(srv.getId()).instance.getAlertLog();
     const extendLine = alert.find(l => l.includes('Extending datafile') && l.includes('app_growth01.dbf'));

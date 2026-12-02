@@ -22,6 +22,19 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { LinuxSambaService } from './linux/samba/LinuxSambaService';
+import { SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF } from './linux/samba/SambaConfig';
+import { WireGuardDevice, WIREGUARD_DEFAULT_MTU } from '../wireguard/WireGuardDevice';
+import { undecodedPayload, isUndecodedPayload } from '../core/UndecodedPayload';
+import { OtelCollectorService } from './linux/otel/OtelCollectorService';
+import { EnvoyService } from './linux/envoy/EnvoyService';
+import { HttpDaemonService } from './linux/prometheus/HttpDaemonService';
+import { nodeExporterHandler } from '../prometheus/NodeExporter';
+import { PrometheusServer, PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG } from '../prometheus/PrometheusServer';
+import { Alertmanager } from '../prometheus/Alertmanager';
+import { envoyAdminHandler } from '../prometheus/EnvoyAdmin';
+import type { NetSnmpHost } from '../snmp/netsnmp/NetSnmpClient';
+import { linuxNetSnmpHost } from './linux/commands/net/NetSnmpHost';
 import { hostOperandsOf } from './linux/network/HostOperands';
 import { iputilsEchoData } from '../icmp/EchoPayload';
 import { asStderrResult, refuseUnknownGnuOption } from './linux/GnuOptionGuard';
@@ -34,13 +47,13 @@ import { PathClock } from '../core/time/PathClock';
 import { readSshdConfig } from '../protocols/ssh/server/SshdConfigText';
 import { tracerouteHostOf, type TracerouteHost } from './linux/commands/net/Traceroute';
 import { pingHostOf, type PingHost, type PingTiming } from './linux/commands/net/Ping';
-import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange } from './EndHost';
+import { EndHost, ARP_MCAST_SOLICIT, ARP_RETRANS_TIME_MS, type PingResult, type ARPEntry, type HostRouteEntry, type HostPolicyRule, type TraceProbeMethod, type TraceSocketOptions, type EchoOptions, type Echo6Options, type EchoRoute, type TcpExchangeSocketOptions, type RouterAdvertisementAcceptance, type DnsExchange, type UdpDelivery } from './EndHost';
 import { classifyIpv4Destination } from '@/network/layers/internet/InternetLayer';
 import { LacpAgent } from '@/network/lacp/LacpAgent';
 import { selectBundleMember } from '@/network/lacp/loadBalance';
 import { adOperPortKey, buildActorState } from '@/network/lacp/types';
 import { LinuxBond, renderProcNetBonding, slaveViewFrom, xmitHashToLoadBalance } from './linux/net/LinuxBonding';
-import type { PortNumber } from '../core/ports/PortNumber';
+import { PortNumber } from '../core/ports/PortNumber';
 import { noFlags, tcpFlagBits, type TcpSegment, type TcpWireOutcome } from '../tcp/types';
 import { tcpOptionKindNumber } from '../tcp/TcpOptionsCodec';
 import { ipv6PacketBytes } from '../layers/internet/Ipv6Ingress';
@@ -61,7 +74,14 @@ import { ProcessUsage } from './linux/process/ProcessUsage';
 import { LinuxRsyslogDaemon, RSYSLOG_BINARY_MODULES, RSYSLOG_MODULE_DIRECTORY, UNCLEAN_CONFIG_ABORT_TEXT, runFailedText } from './linux/syslog/LinuxRsyslogDaemon';
 import { LinuxRsyslogHost, type RsyslogUdpEndpoint } from './linux/syslog/LinuxRsyslogHost';
 import { ClockTimers } from './linux/syslog/ClockTimers';
-import { reverseNameOf } from './linux/network/ReverseName';
+import { forwardAddressOf, reverseNameOf } from './linux/network/ReverseName';
+import { LinuxSnmptrapdService, SNMPTRAPD_PROCESS_NAME } from './linux/snmp/LinuxSnmptrapdService';
+import { seedMacchangerLists } from './linux/net/MacchangerData';
+import { seedWireGuardTools } from '../wireguard/WireGuardFiles';
+import { LinuxSnmpdService, SNMPD_PROCESS_NAME } from './linux/snmp/LinuxSnmpdService';
+import type { ListenDatagram } from '../snmp/ListenAddress';
+import { cmdUname } from './linux/system/SystemInfo';
+import { kernelHostname } from './linux/KernelHostname';
 import { readResolverIP } from './linux/commands/dns/resolverIP';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
@@ -115,6 +135,14 @@ import { RESOLVED_CONF_DEFAULT_TEXT } from './linux/net/ResolvedDefaults';
 import { Port } from '../hardware/Port';
 import { Cable } from '../hardware/Cable';
 import type { TaggedEthernetFrame } from './Switch';
+import { RadiusClientAgent } from '../radius/RadiusClientAgent';
+import { RadiusAccountingClient } from '../radius/RadiusAccountingClient';
+import { CoaClient } from '../radius/CoaClient';
+
+const RADTEST_SOURCE_PORT = 49999;
+const RADCLIENT_ACCT_SOURCE_PORT = 49998;
+const RADCLIENT_COA_SOURCE_PORT = 49997;
+const RADIUS_UTILS_SOCKET = 'freeradius-utils';
 import {
   IPAddress,
   IPv6Address,
@@ -230,7 +258,7 @@ import { isMulticastIpv4 } from '../core/ip';
 import { rewriteIcmpError, rewriteNatAddress } from '../nat/rewrite';
 
 // Façade + command registry
-import type { LinuxNetKernel, TracerouteHop } from './linux/LinuxNetKernel';
+import type { LinuxNetKernel, RawIpOptions, TracerouteHop } from './linux/LinuxNetKernel';
 import type { LinuxCommandContext } from './linux/commands/LinuxCommandContext';
 import {
   LinuxCommandRegistry,
@@ -267,10 +295,9 @@ import { SshSessionTable } from './linux/network/SshSessionTable';
 import type { SshSession } from './linux/network/SshSession';
 import { renderWho } from './linux/network/whoFormatter';
 import { renderW } from './linux/network/wFormatter';
-import {
-  renderLoginctl, loginctlSessionId,
-  type LoginctlSessionAction, type LoginctlSignal,
-} from './linux/network/loginctlFormatter';
+import { loginctlSessionId } from './linux/logind/LogindModel';
+import type { LoginctlSessionAction } from './linux/logind/LinuxLogindPlatform';
+import type { Signal as ProcessSignal } from './linux/LinuxProcessManager';
 import { UtmpSync } from './linux/network/UtmpSync';
 import { TcpSocketStateProjection } from '@/network/tcp/TcpSocketStateProjection';
 import { TcpdumpCaptureProjection } from './linux/network/TcpdumpCaptureProjection';
@@ -289,7 +316,7 @@ import { decodeEthernetFrame, makeLoopbackIcmpFrame, makeTcpFrame, type CaptureF
 import { buildLinuxInteractionPlan } from './linux/interaction/LinuxInteractionPlanner';
 import type { PamDialogue } from './linux/pam/PamDialogue';
 import type { CommandInteractionPlan, InteractionPlanContext } from '@/shell/interaction/CommandInteraction';
-import { SnmpClientSession } from '@/network/snmp/SnmpClientSession';
+import { SnmpClientSession, type SnmpClientHost } from '@/network/snmp/SnmpClientSession';
 import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand';
 import { SSHD_LISTEN_BACKLOG } from './linux/ports/ListenBacklogs';
 import { CA_BUNDLE_PATH, caBundlePem } from '@/network/pki/caBundle';
@@ -600,6 +627,11 @@ export abstract class LinuxMachine extends EndHost
   /** Configured DNS resolver IP (from /etc/resolv.conf). */
   protected dnsResolverIP = '';
 
+  protected readonly radiusHost: ReturnType<LinuxMachine['buildRadiusHost']>;
+  protected readonly radtestClient: RadiusClientAgent;
+  protected readonly radacctClient: RadiusAccountingClient;
+  protected readonly coaClient: CoaClient;
+
   constructor(
     type: DeviceType,
     name: string,
@@ -882,6 +914,10 @@ export abstract class LinuxMachine extends EndHost
     this.initNginx();
     this.initChrony();
     this.initRadvd();
+    this.initSnmptrapd();
+    this.initSnmpd();
+    seedMacchangerLists(this.executor.vfs);
+    seedWireGuardTools(this.executor.vfs);
     this.initApache();
     this.executor.netConfig.seedDefaults(this.getPortNames().filter(n => n !== 'lo'));
     this.wireNetworkConfigLifecycle();
@@ -1108,6 +1144,29 @@ export abstract class LinuxMachine extends EndHost
       if (event === 'start' || event === 'restart') this.openActivationSocket(name);
       else if (event === 'stop') this.closeActivationSocket(name);
     });
+    this.radiusHost = this.buildRadiusHost();
+    this.radtestClient = new RadiusClientAgent(this.radiusHost, () => this.getBus());
+    this.radtestClient.start();
+    this.radacctClient = new RadiusAccountingClient(this.radiusHost, () => this.getBus());
+    this.radacctClient.start();
+    this.coaClient = new CoaClient(this.radiusHost, () => this.getBus());
+    this.coaClient.start();
+    this.coaClient.setFixedSourcePort(RADCLIENT_COA_SOURCE_PORT);
+    this.udpBind(RADCLIENT_COA_SOURCE_PORT, (dgram) => {
+      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.coaClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+    }, RADIUS_UTILS_SOCKET);
+    this.udpBind(RADCLIENT_ACCT_SOURCE_PORT, (dgram) => {
+      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radacctClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+    }, RADIUS_UTILS_SOCKET);
+    // A standalone client agent has no destination port of its own to be
+    // dispatched to on this host's socket-table-based UDP model (unlike a
+    // router, which inline-checks every packet regardless of port) — pin
+    // it to one fixed, udpBind-registered port instead of the varying,
+    // identifier-derived ephemeral port `transmit()` otherwise picks.
+    this.radtestClient.setFixedSourcePort(RADTEST_SOURCE_PORT);
+    this.udpBind(RADTEST_SOURCE_PORT, (dgram) => {
+      if (dgram.sourceIP instanceof IPAddress || dgram.sourceIP instanceof IPv6Address) this.radtestClient.handleUdp(dgram.inPort, dgram.sourceIP, dgram.udp);
+    }, RADIUS_UTILS_SOCKET);
   }
 
   hostWallClock(): { nowMs(): number; zoneName(): string } {
@@ -1315,6 +1374,10 @@ export abstract class LinuxMachine extends EndHost
 
   pingHost(timing?: PingTiming): PingHost {
     return pingHostOf(this.buildCommandContext(), timing);
+  }
+
+  netSnmpToolHost(): NetSnmpHost {
+    return linuxNetSnmpHost(this.buildCommandContext(false, 'snmpdelta'));
   }
 
   pingHostInSession(session: LinuxShellSession, timing: PingTiming): PingHost {
@@ -1942,12 +2005,26 @@ export abstract class LinuxMachine extends EndHost
       authenticate: (service, username, password) => this.executor.authenticateService(service, username, password, { tty: 'ftp' }).ok,
     });
     this.executor.registerServiceSocketServer('vsftpd', this.vsftpdService);
+    this.executor.registerServiceSocketServer('smbd', new LinuxSambaService({
+      vfs,
+      tcpStack: () => this.getTcpStack(),
+      account: (username) => {
+        const entry = this.executor.userMgr.getUser(username);
+        return entry ? { username: entry.username, uid: entry.uid, gid: entry.gid, home: entry.home } : null;
+      },
+      groupsOf: (username) => this.executor.userMgr.getUserGroups(username).map((g) => g.gid),
+      groupNamesOf: (username) => this.executor.userMgr.getUserGroups(username).map((g) => g.name),
+      authenticate: (username, password) => this.executor.authenticateService('samba', username, password, { tty: 'smb' }).ok,
+      hostname: () => this.getHostname(),
+    }));
+    if (vfs.readFile(SAMBA_CONF_PATH) === null) vfs.writeFile(SAMBA_CONF_PATH, SAMBA_DEFAULT_CONF, 0, 0, 0o022);
     this.executor.serviceMgr.registerConfigCheck('vsftpd', () => {
       const loaded = this.vsftpdService?.loadSettings();
       if (loaded && loaded.ok === false) return { ok: false, error: loaded.error, verbatim: true };
       return { ok: true };
     });
     this.executor.registerServiceSocketServer('nginx', this.nginxService);
+    this.installPrometheusStack(vfs);
     this.executor.nginxService = this.nginxService;
     this.installerRsyslog(vfs);
 
@@ -2316,6 +2393,144 @@ export abstract class LinuxMachine extends EndHost
     const bus = this.getBus();
     bus.subscribeWhere('host.link.state-changed', (p) => p.deviceId === this.id, (event) => service.linkChanged(event.payload.iface));
     bus.subscribeWhere('host.address.changed', (p) => p.deviceId === this.id, (event) => service.linkChanged(event.payload.iface));
+  }
+
+  snmpdService: LinuxSnmpdService | null = null;
+
+  private initSnmpd(): void {
+    const executor = this.executor;
+    const pid = (): number => executor.serviceMgr.status('snmpd')?.mainPid ?? 1;
+    const priorityNames: Record<number, string> = { 3: 'err', 4: 'warning', 6: 'info' };
+    const service = new LinuxSnmpdService({
+      readFile: (path) => executor.readFile(path),
+      writeFile: (path, text) => { executor.vfs.writeFile(path, text, 0, 0, 0o022); },
+      appendFile: (path, text) => executor.vfs.writeFile(path, text, 0, 0, 0o022, true),
+      udpBind: (address, port, listener) => this.bindDaemonUdp(address, port, listener, SNMPD_PROCESS_NAME, pid()),
+      udpClose: (address, port) => {
+        if (address === '0.0.0.0') this.udpClose(port, undefined, pid());
+        else this.udpCloseAddress(address, port);
+      },
+      isLocalAddress: (address) => this.isLocalAddress(address),
+      resolveHost: (name) => {
+        const found = forwardAddressOf(executor.nss, name);
+        return found === null ? null : IPAddress.tryParse(found);
+      },
+      logSyslog: (priority, facility, text) => {
+        executor.logMgr.logAt(`${facility}.${priorityNames[priority] ?? 'info'}`, SNMPD_PROCESS_NAME, text.replace(/\n$/, ''), pid());
+      },
+      terminal: () => undefined,
+      host: () => ({
+        id: this.id,
+        name: this.name,
+        getHostname: () => this.getHostname(),
+        getPort: (name) => this.getPort(name),
+        getPorts: () => Array.from(this.getPorts().values()),
+        sendFrame: (portName, frame) => { this.sendFrame(portName, frame); },
+        getSysDescr: () => cmdUname(['-snrvm'], kernelHostname(executor.vfs), executor.identity.kernel),
+        getSysObjectId: () => '1.3.6.1.4.1.8072.3.2.10',
+        sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+        ipCounters: () => ({ inReceives: this.getProtocolCounters().ipInReceives, outRequests: this.getProtocolCounters().ipOutRequests }),
+      }),
+      bus: () => this.getBus(),
+      scheduler: () => this.getScheduler(),
+      home: () => executor.userMgr.getUser(executor.userMgr.currentUser)?.home ?? '/root',
+      pid,
+      trapReload: (handler) => executor.processMgr.trapSignal(pid(), 'SIGHUP', handler),
+    });
+    this.snmpdService = service;
+    executor.snmpdService = service;
+    executor.serviceMgr.registerConfigCheck('snmpd', () => ({ ok: true }), { checksOnReload: false });
+    executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'snmpd') return;
+      if (event === 'start' || event === 'restart') {
+        service.stop();
+        const started = service.startPending();
+        if (!started.ok) executor.serviceMgr.markFailed('snmpd', started.error ?? 'snmpd failed to start');
+      } else if (event === 'stop') service.stop();
+      else if (event === 'reload') service.reload();
+    });
+  }
+
+  snmptrapdService: LinuxSnmptrapdService | null = null;
+
+  private bindDaemonUdp(address: string, port: number, listener: (datagram: ListenDatagram) => void, processName: string, pid: number): boolean {
+    const deliver = ({ inPort, sourceIP, destinationIP, udp }: UdpDelivery): void => {
+      if (!(sourceIP instanceof IPAddress) || !(destinationIP instanceof IPAddress)) return;
+      listener({ inPort, udp, sourceIP, sourcePort: udp.sourcePort, destinationIP, payload: udp.payload });
+    };
+    if (address === '0.0.0.0') return this.udpBind(port, deliver, processName, { pid, uid: 0 }) !== false;
+    try {
+      this.udpBindAddress(address, port, deliver, processName, undefined, { pid, uid: 0 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private snmpClientHost(): SnmpClientHost {
+    return {
+      udpBind: (port, listener, name) => this.udpBind(port, listener, name),
+      udpClose: (port) => this.udpClose(port),
+      sendUdpDatagram: (request) => this.sendUdpDatagram(request),
+      getScheduler: () => this.getScheduler(),
+    };
+  }
+
+  private initSnmptrapd(): void {
+    const executor = this.executor;
+    if (!executor.vfs.exists('/etc/snmp')) executor.vfs.mkdirp('/etc/snmp', 0o755, 0, 0);
+    const pid = (): number => executor.serviceMgr.status('snmptrapd')?.mainPid ?? 1;
+    const priorityNames: Record<number, string> = { 3: 'err', 4: 'warning', 6: 'info' };
+    const service = new LinuxSnmptrapdService({
+      readFile: (path) => executor.readFile(path),
+      writeFile: (path, text) => { executor.vfs.writeFile(path, text, 0, 0, 0o022); },
+      appendFile: (path, text) => executor.vfs.writeFile(path, text, 0, 0, 0o022, true),
+      udpBind: (address, port, listener) => this.bindDaemonUdp(address, port, listener, SNMPTRAPD_PROCESS_NAME, pid()),
+      udpClose: (address, port) => {
+        if (address === '0.0.0.0') this.udpClose(port, undefined, pid());
+        else this.udpCloseAddress(address, port);
+      },
+      isLocalAddress: (address) => this.isLocalAddress(address),
+      forward: (destination, destinationPort, payload) => {
+        const session = SnmpClientSession.open(this.snmpClientHost(), SNMPTRAPD_PROCESS_NAME);
+        if (session === null) return false;
+        try {
+          return session.notify(destination, PortNumber.of(destinationPort), payload);
+        } finally {
+          session.close();
+        }
+      },
+      send: (destination, destinationPort, source, sourcePort, payload) => this.sendUdpDatagram({
+        destination, destinationPort, source, sourcePort, payload, payloadBytes: 48 + payload.varBindings.length * 16,
+      }),
+      logSyslog: (priority, facility, text) => {
+        executor.logMgr.logAt(`${facility}.${priorityNames[priority] ?? 'info'}`, SNMPTRAPD_PROCESS_NAME, text.replace(/\n$/, ''), pid());
+      },
+      runCommand: (command, input) => executor.runDaemonCommand(pid(), command, input),
+      reverseName: (address) => reverseNameOf(executor.nss, address.toString()),
+      resolveHost: (name) => {
+        const found = forwardAddressOf(executor.nss, name);
+        return found === null ? null : IPAddress.tryParse(found);
+      },
+      nowMs: () => executor.simulatedDate().getTime(),
+      zone: () => executor.identity.getTimeZone(),
+      home: () => executor.userMgr.getUser(executor.userMgr.currentUser)?.home ?? '/root',
+      pid,
+      trapReload: (handler) => executor.processMgr.trapSignal(pid(), 'SIGHUP', handler),
+      terminal: () => undefined,
+    });
+    this.snmptrapdService = service;
+    executor.snmptrapdService = service;
+    executor.serviceMgr.registerConfigCheck('snmptrapd', () => ({ ok: true }), { checksOnReload: false });
+    executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'snmptrapd') return;
+      if (event === 'start' || event === 'restart') {
+        service.stop();
+        const started = service.startPending();
+        if (!started.ok) executor.serviceMgr.markFailed('snmptrapd', started.error ?? 'snmptrapd failed to start');
+      } else if (event === 'stop') service.stop();
+      else if (event === 'reload') service.reload();
+    });
   }
 
   radvdService: LinuxRadvdService | null = null;
@@ -3050,9 +3265,9 @@ export abstract class LinuxMachine extends EndHost
       this.sshSessionsByPid.set(sshdChild.pid, session);
       this.sshSessionsByPid.set(shell.pid, session);
       this.utmpSync?.updateSessionPids(session.tty, shell.pid, sshdChild.pid);
-      this.persistLogindSession(session.tty, uid, user, shell.pid, fromIp);
+      this.persistLogindSession(session, shell.pid, fromIp);
       events.emit({ kind: 'channel_opened', user, channelType: 'shell' });
-      this.emitSessionOpenedLog(user, uid, sshdChild.pid, String(shell.pid));
+      this.emitSessionOpenedLog(user, uid, sshdChild.pid, String(session.auditId));
       const myIp = this.getPorts()
         .map((p) => p.getIPAddress()?.toString())
         .find((ip): ip is string => !!ip) ?? '0.0.0.0';
@@ -3124,7 +3339,7 @@ export abstract class LinuxMachine extends EndHost
 
   private readonly sshSessionsByPid = new Map<number, SshSession>();
 
-  private endSshSession(session: SshSession, reason: string, signal?: LoginctlSignal): boolean {
+  private endSshSession(session: SshSession, reason: string, signal?: ProcessSignal): boolean {
     if (session.closed) return false;
     const sid = loginctlSessionId(session, this.sessionTable.list().indexOf(session));
     for (const pid of [session.shellPid, session.sshdPid]) {
@@ -3361,7 +3576,7 @@ export abstract class LinuxMachine extends EndHost
   private renderSessionView(command: string): string | null {
     const argv = command.split(/\s+/);
     const cmd = argv[0];
-    if (cmd === 'w' || cmd === 'who' || cmd === 'last' || cmd === 'loginctl') {
+    if (cmd === 'w' || cmd === 'who' || cmd === 'last') {
       this.ensureLocalConsoleSession();
     }
     if (cmd === 'w') {
@@ -3387,18 +3602,6 @@ export abstract class LinuxMachine extends EndHost
     if (cmd === 'last') {
       return this.executor.handleLast(argv.slice(1), 'last').interleaved;
     }
-    if (cmd === 'loginctl') {
-      const optionRefusal = refuseUnknownGnuOption(cmd, argv.slice(1));
-      if (optionRefusal) return optionRefusal.output;
-      return renderLoginctl({
-        table: this.sessionTable,
-        utmp: this.utmpSync,
-        bootDate: this.executor.lifecycle.bootedAt(),
-        now: this.executor.simulatedDate(),
-        zone: this.executor.localZone(),
-        action: this.buildLoginctlAction(),
-      }, argv.slice(1));
-    }
     return null;
   }
 
@@ -3420,30 +3623,35 @@ export abstract class LinuxMachine extends EndHost
   }
 
   private buildLoginctlAction(): LoginctlSessionAction {
-    const terminate = (sessionId: string, signal: LoginctlSignal) => {
-      const session = this.sessionTable.list()
-        .find((candidate, index) => loginctlSessionId(candidate, index) === sessionId);
-      if (session === undefined) {
-        return { ok: false, error: `Failed to terminate session: No session '${sessionId}' known` };
-      }
-      this.endSshSession(session, 'admin', signal);
-      return { ok: true };
-    };
+    const sessionNamed = (sessionId: string) => this.sessionTable.list()
+      .find((candidate, index) => loginctlSessionId(candidate, index) === sessionId);
+    const harmless: readonly ProcessSignal[] = ['SIGCONT', 'SIGCHLD'];
     return {
-      terminate: (sessionId) => terminate(sessionId, 'SIGTERM'),
-      kill: (sessionId, signal) => terminate(sessionId, signal),
+      terminate: (sessionId) => {
+        const session = sessionNamed(sessionId);
+        if (session !== undefined) this.endSshSession(session, 'admin', 'SIGTERM');
+      },
+      kill: (sessionId, who, signal) => {
+        const session = sessionNamed(sessionId);
+        if (session === undefined || signal === null) return;
+        if (harmless.includes(signal)) {
+          const pids = who === 'leader' ? [session.shellPid] : [session.shellPid, session.sshdPid];
+          for (const pid of pids) if (pid !== undefined && pid > 0) this.executor.processMgr.kill(pid, signal);
+          return;
+        }
+        this.endSshSession(session, 'admin', signal);
+      },
     };
   }
 
-  private persistLogindSession(
-    tty: string, uid: number, user: string, leader: number, fromIp: string,
-  ): void {
+  private persistLogindSession(session: SshSession, leader: number, fromIp: string): void {
     if (!this.logindSync) return;
-    const sid = String(leader);
+    const { tty, uid, user } = session;
+    const sid = String(session.auditId);
     const sessions = this.sessionTable.list();
     const sidsForUser = sessions
       .filter((s) => s.uid === uid)
-      .map((s) => String(s.shellPid ?? s.sshdPid ?? 0))
+      .map((s) => String(s.auditId))
       .filter((s) => s !== '0');
     if (!sidsForUser.includes(sid)) sidsForUser.push(sid);
     this.logindSync.writeSession({
@@ -3464,7 +3672,7 @@ export abstract class LinuxMachine extends EndHost
     if (!this.logindSync) return;
     const remaining = this.sessionTable.list()
       .filter((s) => s.uid === uid)
-      .map((s) => String(s.shellPid ?? s.sshdPid ?? 0))
+      .map((s) => String(s.auditId))
       .filter((s) => s !== '0' && s !== sid);
     this.logindSync.removeSession(sid, uid, remaining);
   }
@@ -3810,6 +4018,32 @@ export abstract class LinuxMachine extends EndHost
       ({ payload }) => listener(payload.signal !== undefined && payload.signal in SIGNAL_NUMBERS ? payload.signal as Signal : null));
   }
 
+  protected buildRadiusHost() {
+    return {
+      id: this.id, name: this.name,
+      getHostname: () => this.getHostname(),
+      getPort: (n: string) => this.getPort(n),
+      getPorts: () => this.getPorts(),
+      sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
+      resolveRoute: (ip: string) => {
+        const addr = IPAddress.tryParse(ip);
+        if (!addr) return null;
+        const r = this.resolveRoute(addr);
+        return r ? { iface: r.port.getName(), nextHopIp: r.nextHopIP.toString() } : null;
+      },
+      sendIpv4FrameArpAware: (outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
+        this.sendIpv4FrameArpAware(outPortName, ipPkt, nextHopIP),
+      sendUdpDatagram: (request: import('../layers/transport/UdpEgress').UdpSendRequest) =>
+        this.sendUdpDatagram(request),
+      sendUdpDatagramTo: (destination: IPAddress | IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number) =>
+        this.sendUdpDatagramTo(destination, destinationPort, sourcePort, payload, payloadBytes),
+      sourceAddress6For: (destination: IPv6Address) => this.sourceAddress6For(destination),
+      sendUdpDatagramFrom: (source: IPv6Address, destination: IPv6Address, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number) =>
+        this.sendUdpDatagram6(destination, destinationPort, sourcePort, payload, payloadBytes, { sourceIp: source }),
+      sourceAddressFor: (destination: IPAddress) => this.sourceAddressFor(destination),
+    };
+  }
+
   protected buildCommandContext(outputPiped = false, invokedAs?: string): LinuxCommandContext {
     const pid = this.executor.currentPid();
     return {
@@ -3822,6 +4056,9 @@ export abstract class LinuxMachine extends EndHost
       },
       supervised: this.executor.isSupervised(pid),
       executor: this.executor,
+      radtestClient: this.radtestClient,
+      radacctClient: this.radacctClient,
+      coaClient: this.coaClient,
       net: this.net,
       netConfig: this.executor.netConfig,
       tlsTrustAnchors: this.trustedCAs,
@@ -3834,6 +4071,13 @@ export abstract class LinuxMachine extends EndHost
       profile: this.profile,
       fmt: this.fmt,
       greAgent: this.greAgentInstance,
+      wireguard: {
+        names: () => [...this.wireguardDevices.keys()],
+        device: (name) => this.wireguardDevices.get(name),
+        setListenPort: (name, port) => this.setWireguardListenPort(name, port),
+        resolve: (host) => this.resolveHostnameSyncForServices(host),
+        nowMs: () => this.executor.simulatedDate().getTime(),
+      },
       linkOps: {
         addDummy: (name: string) => this.addDummyInterface(name),
       addBond: (name: string) => this.addBondInterface(name),
@@ -3846,6 +4090,7 @@ export abstract class LinuxMachine extends EndHost
           this.setBondOption(bond, key, value),
         addVeth: (name: string, peerName: string) => this.addVethPair(name, peerName),
         addVlan: (name: string, parent: string, vid: number, mvrp?: boolean) => this.addVlanSubInterface(name, parent, vid, mvrp),
+        addWireguard: (name: string) => this.addWireguardInterface(name),
         deleteLink: (name: string) => this.deleteVirtualInterface(name),
       },
       netns: {
@@ -4121,6 +4366,60 @@ export abstract class LinuxMachine extends EndHost
     }, this.executor.identity.kernel.release);
   }
 
+  private readonly wireguardDevices = new Map<string, WireGuardDevice>();
+  private readonly wireguardPorts = new Map<string, number>();
+
+  private addWireguardInterface(name: string): string {
+    if (this.ports.has(name)) return 'RTNETLINK answers: File exists';
+    this.executor.kernelModules.load('wireguard');
+    const port = new Port(name, 'ethernet', undefined, { carrierless: true, socketless: true });
+    port.setMTU(WIREGUARD_DEFAULT_MTU);
+    port.setUp(true);
+    this.addPort(port);
+    this.virtualInterfaces.add(name);
+    const device = new WireGuardDevice(name, {
+      nowMs: () => this.executor.simulatedDate().getTime(),
+      sendDatagram: (destination, sourcePort, bytes, wireBytes) => {
+        if (device.listenPort === 0) this.setWireguardListenPort(name, 0);
+        return this.sendUdpDatagram({
+          destination: new IPAddress(destination.ip), destinationPort: destination.port,
+          sourcePort: device.listenPort || sourcePort, payload: undecodedPayload(bytes), payloadBytes: wireBytes,
+        });
+      },
+      deliver: (packet) => { this.receiveFromIpTunnel(name, packet); },
+    });
+    this.wireguardDevices.set(name, device);
+    this.registerIpTunnel(name, (packet) => device.transmit(packet));
+    return '';
+  }
+
+  private setWireguardListenPort(name: string, requested: number): string | null {
+    const device = this.wireguardDevices.get(name);
+    if (device === undefined) return 'No such device';
+    const held = this.wireguardPorts.get(name);
+    if (held !== undefined && held === requested) return null;
+    if (held !== undefined) this.udpClose(held);
+    const bound = this.udpBind(requested, ({ sourceIP, udp }) => {
+      if (!isUndecodedPayload(udp.payload)) return;
+      device.receive({ ip: sourceIP.toString(), port: udp.sourcePort }, udp.payload.bytes);
+    }, `wg-${name}`, { pid: 0, uid: 0 });
+    if (bound === false) {
+      this.wireguardPorts.delete(name);
+      return 'Address already in use';
+    }
+    this.wireguardPorts.set(name, bound);
+    device.listenPort = bound;
+    return null;
+  }
+
+  private removeWireguardInterface(name: string): void {
+    const held = this.wireguardPorts.get(name);
+    if (held !== undefined) this.udpClose(held);
+    this.wireguardPorts.delete(name);
+    this.wireguardDevices.delete(name);
+    this.unregisterIpTunnel(name);
+  }
+
   private addVethPair(name: string, peerName: string): string {
     if (this.ports.has(name) || this.ports.has(peerName)) return 'RTNETLINK answers: File exists';
     const portA = new Port(name, 'ethernet');
@@ -4170,6 +4469,7 @@ export abstract class LinuxMachine extends EndHost
         : `Cannot find device "${name}"`;
     }
     const vlan = this.getVlanSubInterface(name);
+    if (this.wireguardDevices.has(name)) this.removeWireguardInterface(name);
     if (this.ports.get(name)?.getIsUp()) this.setAdminState(name, false);
     this.ports.delete(name);
     if (this.deviceConf.removeInterface(name)) this.executor.vfs.rmrf(`/proc/sys/net/ipv4/conf/${name}`);
@@ -5108,24 +5408,25 @@ export abstract class LinuxMachine extends EndHost
       ): boolean => this.sendCraftedIcmpTimestamp(target, options ?? {}),
       sendRawIpPacket: (
         target: IPAddress, protocol: number,
-        options: { sourceIp?: IPAddress; ttl?: number; dataSize?: number } = {},
+        options: RawIpOptions = {},
       ): boolean => {
         const bytes = Math.max(0, options.dataSize ?? 0);
+        const echo = options.icmpEcho;
         return this.sendIpv4Packet({
           destination: target,
           protocol,
-          payload: bytes > 0 ? new Uint8Array(bytes) : null,
-          payloadBytes: bytes,
+          payload: echo === undefined || (options.fragmentOffset ?? 0) !== 0
+            ? (bytes > 0 ? new Uint8Array(bytes) : null)
+            : { type: 'icmp', icmpType: 'echo-request', code: 0, id: echo.id, sequence: echo.sequence, dataSize: bytes },
+          payloadBytes: echo === undefined || (options.fragmentOffset ?? 0) !== 0 ? bytes : 8 + bytes,
+          ...(options.identification === undefined ? {} : { identification: options.identification }),
+          ...(options.flags === undefined ? {} : { flags: options.flags }),
+          ...(options.fragmentOffset === undefined ? {} : { fragmentOffset: options.fragmentOffset }),
           ...(options.sourceIp === undefined ? {} : { source: options.sourceIp }),
           ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
         });
       },
-      openSnmpSession: (processName: string): SnmpClientSession | null => SnmpClientSession.open({
-        udpBind: (port, listener, name) => this.udpBind(port, listener, name),
-        udpClose: (port) => this.udpClose(port),
-        sendUdpDatagram: (request) => this.sendUdpDatagram(request),
-        getScheduler: () => this.getScheduler(),
-      }, processName),
+      openSnmpSession: (processName: string): SnmpClientSession | null => SnmpClientSession.open(this.snmpClientHost(), processName),
       getResolvedService: () => this.getResolvedService(),
       publishResolvedState: () => this.publishResolvedState(),
       declareResolverLink: (iface, declaration) => this.declareResolverLink(iface, declaration),
@@ -5670,6 +5971,10 @@ export abstract class LinuxMachine extends EndHost
    * dispatcher (so it's safe to call from synchronous contexts like
    * SQL*Plus `HOST`). Returns the command's stdout as a single string.
    */
+  executeShellCommandSyncAs(username: string, command: string): string {
+    return this.executor.runAsUserSync(username, () => this.executeShellCommandSync(command));
+  }
+
   executeShellCommandSync(command: string): string {
     if (!this.isPoweredOn) return 'Device is powered off';
     const trimmed = command.trim();
@@ -5888,6 +6193,62 @@ export abstract class LinuxMachine extends EndHost
     } else {
       mgr.stop(spec.name);
     }
+  }
+
+  otelCollector!: OtelCollectorService;
+  envoyService!: EnvoyService;
+
+  private installPrometheusStack(vfs: LinuxCommandExecutor['vfs']): void {
+    const tcp = () => this.getTcpStack();
+    const nowMs = () => this.executor.simulatedDate().getTime();
+    this.executor.registerServiceSocketServer('node_exporter', new HttpDaemonService(tcp, nodeExporterHandler({
+      readProc: (path) => vfs.readFile(path),
+      uptimeSeconds: () => this.executor.lifecycle.uptimeSeconds(),
+      nowSeconds: () => Math.floor(nowMs() / 1000),
+      hostname: () => this.getHostname(),
+      kernelRelease: () => vfs.readFile('/proc/sys/kernel/osrelease')?.trim() ?? '',
+    })));
+    this.otelCollector = new OtelCollectorService(tcp);
+    this.executor.registerServiceSocketServer('otelcol', this.otelCollector);
+    this.envoyService = new EnvoyService({
+      tcpStack: tcp,
+      readFile: (path) => vfs.readFile(path),
+      nowSeconds: () => Math.floor(nowMs() / 1000),
+      adminHandler: () => envoyAdminHandler({
+        uptimeSeconds: () => this.executor.lifecycle.uptimeSeconds(),
+        hostname: () => this.getHostname(),
+      }),
+    });
+    this.executor.registerServiceSocketServer('envoy', this.envoyService);
+    this.executor.serviceMgr.onLifecycle((event, name) => {
+      if (name !== 'envoy' || event === 'stop') return;
+      this.executor.serviceMgr.registerServiceListener('envoy', {
+        processName: 'envoy', sockets: this.envoyService.configuredPorts().map((port) => ({ port, protocol: 'tcp' as const })),
+      });
+      this.executor.resyncServicePorts('envoy');
+    });
+    const prometheus = new PrometheusServer({
+      readFile: (path) => vfs.readFile(path),
+      tcpStack: tcp,
+      resolve: (name) => this.resolveHostnameSyncForServices(name),
+      nowMs,
+    });
+    this.executor.registerServiceSocketServer('prometheus', new HttpDaemonService(
+      tcp, prometheus.handler(),
+      () => {
+        if (!vfs.exists(PROMETHEUS_CONFIG_PATH)) {
+          vfs.mkdirp('/etc/prometheus', 0o755, 0, 0);
+          vfs.writeFile(PROMETHEUS_CONFIG_PATH, PROMETHEUS_DEFAULT_CONFIG, 0, 0, 0o022);
+        }
+        if (typeof prometheus.loadJobs() === 'string') return false;
+        prometheus.reset();
+        return true;
+      },
+    ));
+    const alertmanager = new Alertmanager(nowMs);
+    this.executor.registerServiceSocketServer('alertmanager', new HttpDaemonService(
+      tcp, alertmanager.handler(), () => { alertmanager.reset(); return true; },
+    ));
   }
 
   resolveAbsolutePath(path: string): string {

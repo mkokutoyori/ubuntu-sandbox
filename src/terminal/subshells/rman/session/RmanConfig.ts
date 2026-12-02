@@ -30,10 +30,13 @@ export interface RmanConfigSnapshot {
   readonly backupOptimization:     boolean;
   /** FORMAT '<x>' applied to the default channel of the active device. */
   readonly channelFormat:          string | undefined;
+  readonly channelOptions:         ReadonlyMap<string, string>;
   /** Tablespaces marked EXCLUDED via CONFIGURE EXCLUDE FOR TABLESPACE. */
   readonly excludedTablespaces:    ReadonlySet<string>;
   /** CONFIGURE SNAPSHOT CONTROLFILE NAME TO '<x>'; undefined while the default applies. */
   readonly snapshotControlfile:    string | undefined;
+  /** Value CONFIGURE CONTROLFILE AUTOBACKUP has until a CONFIGURE sets it. */
+  readonly controlfileAutobackupDefault: boolean;
 }
 
 export interface ConfigDelta {
@@ -58,12 +61,15 @@ export class RmanConfig {
   private _archivelogDeletionPolicy: ArchivelogDelPolicy = 'NONE';
   private _backupOptimization = false;
   private _channelFormat: string | undefined;
+  private readonly _channelOptions = new Map<string, string>();
   private _excludedTablespaces = new Set<string>();
   private _snapshotControlfile: string | undefined;
+  private readonly _controlfileAutobackupDefault: boolean;
 
   constructor(initialPolicy: IRetentionPolicy = new RedundancyPolicy(1), initialAutobackup = true) {
     this._retentionPolicy = initialPolicy;
     this._controlfileAutobackup = initialAutobackup;
+    this._controlfileAutobackupDefault = initialAutobackup;
   }
 
   snapshot(): RmanConfigSnapshot {
@@ -83,8 +89,10 @@ export class RmanConfig {
       archivelogDeletionPolicy: this._archivelogDeletionPolicy,
       backupOptimization:     this._backupOptimization,
       channelFormat:          this._channelFormat,
+      channelOptions:         this._channelOptions,
       excludedTablespaces:    this._excludedTablespaces,
       snapshotControlfile:    this._snapshotControlfile,
+      controlfileAutobackupDefault: this._controlfileAutobackupDefault,
     };
   }
 
@@ -184,6 +192,20 @@ export class RmanConfig {
     const old = this._channelFormat ?? '<unset>';
     this._channelFormat = fmt;
     return { key: 'channelFormat', oldValue: old, newValue: fmt };
+  }
+
+  setChannelOptions(selector: string, options: string): ConfigDelta {
+    const old = this._channelOptions.get(selector) ?? '<unset>';
+    if (options === '') this._channelOptions.delete(selector);
+    else this._channelOptions.set(selector, options);
+    return { key: 'channelOptions', oldValue: old, newValue: options || '<unset>' };
+  }
+
+  clearChannel(selector: string): ConfigDelta {
+    const old = this._channelOptions.get(selector) ?? '<unset>';
+    this._channelOptions.delete(selector);
+    if (selector === '') this._channelFormat = undefined;
+    return { key: 'channelOptions', oldValue: old, newValue: '<unset>' };
   }
 
   addExcludedTablespace(name: string): ConfigDelta {

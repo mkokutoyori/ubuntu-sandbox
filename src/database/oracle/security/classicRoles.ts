@@ -28,8 +28,8 @@ export const CLASSIC_ROLES: readonly ClassicRoleDef[] = [
   // ── Application-level legacy roles ────────────────────────────────
   {
     name: 'CONNECT',
-    description: 'Login privilege (Oracle 10.2+: just CREATE SESSION).',
-    sysPrivs: ['CREATE SESSION'],
+    description: 'Login privilege (CREATE SESSION and, since 12c, SET CONTAINER).',
+    sysPrivs: ['CREATE SESSION', 'SET CONTAINER'],
   },
   {
     name: 'RESOURCE',
@@ -54,6 +54,10 @@ export const CLASSIC_ROLES: readonly ClassicRoleDef[] = [
       'ALTER DATABASE', 'UNLIMITED TABLESPACE', 'CREATE ANY DIRECTORY',
       'AUDIT SYSTEM', 'AUDIT ANY', 'CREATE PROFILE', 'ALTER PROFILE', 'ALTER RESOURCE COST',
       'DROP PROFILE',
+    ],
+    inheritedRoles: [
+      'EXP_FULL_DATABASE', 'IMP_FULL_DATABASE', 'DATAPUMP_EXP_FULL_DATABASE', 'DATAPUMP_IMP_FULL_DATABASE',
+      'SELECT_CATALOG_ROLE', 'EXECUTE_CATALOG_ROLE', 'SCHEDULER_ADMIN',
     ],
   },
 
@@ -222,6 +226,9 @@ export function provisionClassicRoles(catalog: OracleCatalog): void {
  * the role's coverage, and no fabricated table list ever drifts.
  */
 export function seedCatalogRoleObjectGrants(catalog: OracleCatalog): void {
+  for (const role of ['EXP_FULL_DATABASE', 'IMP_FULL_DATABASE']) {
+    for (const privilege of ['READ', 'WRITE']) catalog.grantTablePrivilege(role, privilege, 'SYS', 'DATA_PUMP_DIR');
+  }
   const views = listRegisteredViews();
   for (const v of views) {
     const upper = v.name.toUpperCase();

@@ -36,7 +36,8 @@ import {
 } from './messages';
 import { TimerSet } from '@/events/TimerSet';
 import { VpnV4Speaker, type VpnPeer, type VpnV4Host } from './vpn/VpnV4Speaker';
-import { AFI_IPV4, SAFI_MPLS_VPN, AFI_L2VPN, SAFI_VPLS, type BgpAddressFamily } from './messages';
+import { AFI_IPV4, SAFI_MPLS_VPN, AFI_L2VPN, SAFI_VPLS, SAFI_EVPN, type BgpAddressFamily } from './messages';
+import { EvpnBgpSpeaker, type EvpnPeer, type EvpnBgpHost } from './evpn/EvpnBgpSpeaker';
 import { VplsBgpSpeaker, type VplsPeer, type VplsBgpHost } from './vpls/VplsBgpSpeaker';
 import { electRouterId } from '../routing/RouterIdElection';
 
@@ -72,6 +73,7 @@ export interface BgpNeighborCfg {
   updateSource?: string;
   vpnv4?: boolean;
   vpls?: boolean;
+  evpn?: boolean;
 }
 export interface BgpGracefulRestart {
   readonly restartTimeSec: number;
@@ -178,7 +180,7 @@ interface PeerSession {
   /** Routes learned from this peer (Adj-RIB-In), keyed by `network/mask`. */
   adjRibIn: Map<string, BgpRibEntry>;
   /** Last Adj-RIB-Out we sent this peer (prefix → NLRI + serialised attrs). */
-  adjRibOut: Map<string, { nlri: BgpNlri; serial: string }>;
+  adjRibOut: Map<string, { nlri: BgpNlri; serial: string; attrs: BgpPathAttributes }>;
   /** True while we have at least attempted a TCP session this peer. */
   attempted: boolean;
   /** Table version carried by the last UPDATE we sent this peer. */
@@ -214,6 +216,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   private cacheOnly = false;
   private vpn: VpnV4Speaker | null = null;
   private vplsSpeaker: VplsBgpSpeaker | null = null;
+  private evpnSpeaker: EvpnBgpSpeaker | null = null;
 
   // ── ConnectRetryTimer (RFC 4271 §8.2.2) ────────────────────────────
   private readonly timers = new TimerSet(() => this.getScheduler());
@@ -273,6 +276,30 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
   }
 
   vplsBgpSpeaker(): VplsBgpSpeaker | null { return this.vplsSpeaker; }
+
+  setEvpnHost(host: Omit<EvpnBgpHost, 'peers' | 'localAsn'>): void {
+    this.evpnSpeaker = new EvpnBgpSpeaker({
+      ...host,
+      localAsn: () => this.config.asn,
+      peers: () => this.evpnPeers(),
+    });
+  }
+
+  evpnBgpSpeaker(): EvpnBgpSpeaker | null { return this.evpnSpeaker; }
+
+  private evpnPeerOf(ip: string): EvpnPeer | null {
+    const ps = this.peers.get(ip);
+    if (!ps || !ps.session.isEstablished() || !this.config.neighbors.get(ip)?.evpn) return null;
+    if (!ps.session.negotiatedFamily(AFI_L2VPN, SAFI_EVPN)) return null;
+    return {
+      ip, remoteAsn: ps.session.remoteAsn ?? 0, localIp: ps.link.localIp,
+      send: (update) => ps.session.sendUpdate(update),
+    };
+  }
+
+  private evpnPeers(): EvpnPeer[] {
+    return [...this.peers.keys()].flatMap(ip => { const peer = this.evpnPeerOf(ip); return peer ? [peer] : []; });
+  }
 
   private vplsPeerOf(ip: string): VplsPeer | null {
     const ps = this.peers.get(ip);
@@ -362,6 +389,25 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     }
     if (reset.length > 0) this.converge();
     return reset;
+  }
+
+  /**
+   * A capability change (an address family activated on a live peering)
+   * restarts the session at once: the OPEN must carry the new capability, and
+   * the operator did not ask for a retry delay, unlike a transport failure.
+   */
+  renegotiatePeers(matches: (ip: string, cfg: BgpNeighborCfg) => boolean): readonly string[] {
+    const renegotiated: string[] = [];
+    for (const [ip, ps] of [...this.peers]) {
+      const cfg = this.config.neighbors.get(ip);
+      if (!cfg || !matches(ip, cfg)) continue;
+      ps.session.close(CEASE_SUBCODE.ADMINISTRATIVE_RESET);
+      this.peers.delete(ip);
+      this.clearConnectRetry(ip);
+      renegotiated.push(ip);
+    }
+    if (renegotiated.length > 0) this.converge();
+    return renegotiated;
   }
 
   /**
@@ -498,7 +544,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
         localRouterId: this.routerId(),
         expectedPeerAsn: cfg?.remoteAs,
         ...(this.config.gracefulRestart ? { gracefulRestartSec: this.config.gracefulRestart.restartTimeSec } : {}),
-        ...(cfg?.vpnv4 || cfg?.vpls ? { capabilities: this.capabilitiesFor(cfg) } : {}),
+        ...(cfg?.vpnv4 || cfg?.vpls || cfg?.evpn ? { capabilities: this.capabilitiesFor(cfg) } : {}),
       }, {
         onEstablished: () => this.onEstablished(ip),
         onUpdate: (u) => this.onUpdate(ip, u),
@@ -514,6 +560,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     return [
       ...(cfg.vpnv4 ? [{ afi: AFI_IPV4, safi: SAFI_MPLS_VPN }] : []),
       ...(cfg.vpls ? [{ afi: AFI_L2VPN, safi: SAFI_VPLS }] : []),
+      ...(cfg.evpn ? [{ afi: AFI_L2VPN, safi: SAFI_EVPN }] : []),
     ];
   }
 
@@ -532,6 +579,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     }
     if (this.vpnPeerOf(ip)) this.vpn?.peerUp(ip);
     if (this.vplsPeerOf(ip)) this.vplsSpeaker?.peerUp(ip);
+    if (this.evpnPeerOf(ip)) this.evpnSpeaker?.peerUp(ip);
   }
 
   private traceUpdate(topic: 'bgp.update.sent' | 'bgp.update.received', ip: string, update: BgpUpdateMessage): void {
@@ -652,6 +700,10 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       const vplsPeer = this.vplsPeerOf(ip);
       if (vplsPeer) this.vplsSpeaker?.onUpdate(vplsPeer, update);
     }
+    if (update.evpnReach || update.evpnUnreach) {
+      const evpnPeer = this.evpnPeerOf(ip);
+      if (evpnPeer) this.evpnSpeaker?.onUpdate(evpnPeer, update);
+    }
     if (update.mpReach || update.mpUnreach) {
       const vpnPeer = this.vpnPeerOf(ip);
       if (vpnPeer) this.vpn?.onUpdate(vpnPeer, update);
@@ -704,6 +756,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     this.peers.delete(ip);
     this.vpn?.peerDown(ip);
     this.vplsSpeaker?.peerDown(ip);
+    this.evpnSpeaker?.peerDown(ip);
     // A peering that goes down restarts the ConnectRetryTimer (§8.2.2):
     // the FSM falls back to Active and waits out the clock rather than
     // re-dialling at whatever rate the rest of the system converges.
@@ -780,6 +833,10 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       asPathEntries: paths.size,
       communityEntries: communities.size,
     };
+  }
+
+  advertisedTo(peerIp: string): Array<{ nlri: BgpNlri; attrs: BgpPathAttributes }> {
+    return [...(this.peers.get(peerIp)?.adjRibOut.values() ?? [])].map(({ nlri, attrs }) => ({ nlri, attrs }));
   }
 
   prefixesAnnouncedTo(peerIp: string): number {
@@ -913,7 +970,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     for (const [key, { nlri, attrs }] of desired) {
       const serial = JSON.stringify(attrs);
       if (ps.adjRibOut.get(key)?.serial === serial) continue;
-      ps.adjRibOut.set(key, { nlri, serial });
+      ps.adjRibOut.set(key, { nlri, serial, attrs });
       const announcement: BgpUpdateMessage = {
         type: 'bgp', message: 'update', withdrawn: [], announced: [nlri], attributes: attrs,
       };
@@ -981,6 +1038,7 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
       this.propagate();
       this.vpn?.sync();
       this.vplsSpeaker?.sync();
+      this.evpnSpeaker?.sync();
     }
     const keep = new Set<string>();
     for (const [ip, cfg] of this.config.neighbors) {
@@ -1036,16 +1094,14 @@ export class BGPEngine extends AbstractRoutingProtocolEngine<BGPConfig> {
     const ps = this.peers.get(neighborIp);
     if (!ps) return [];
     const rows: BgpTableRow[] = [];
-    for (const { nlri, serial } of ps.adjRibOut.values()) {
-      let attrs: BgpPathAttributes | null = null;
-      try { attrs = JSON.parse(serial) as BgpPathAttributes; } catch { attrs = null; }
+    for (const { nlri, attrs } of ps.adjRibOut.values()) {
       rows.push({
         network: new IPAddress(nlri.network),
         mask: SubnetMask.fromCIDR(nlri.prefixLength),
-        nextHop: attrs?.nextHop ? new IPAddress(String(attrs.nextHop)) : null,
-        asPath: attrs?.asPath ?? [],
+        nextHop: attrs.nextHop ? new IPAddress(String(attrs.nextHop)) : null,
+        asPath: [...attrs.asPath],
         weight: 0,
-        localPref: attrs?.localPref ?? BGP_DEFAULT_LOCAL_PREF,
+        localPref: attrs.localPref ?? BGP_DEFAULT_LOCAL_PREF,
         origin: 'i' as const,
       });
     }

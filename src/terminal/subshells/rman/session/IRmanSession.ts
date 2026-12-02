@@ -12,6 +12,7 @@ import type { RmanCompletionSources } from '../completion/RmanCompleter';
 export interface IRmanSession {
   readonly events$: RmanObservable<RmanEvent>;
   readonly state:   RmanSessionState;
+  readonly usesRecoveryCatalog?: boolean;
   connect(target?: string): Result<void, RmanError>;
   processLine(line: string): Result<string[], RmanError>;
   getBanner(): string[];

@@ -14,7 +14,7 @@ import type { IEventBus } from '../../../../events/EventBus';
 import type { ProtocolNeighborView } from '../../../routing/types';
 import type { ConnectedNetwork } from '../../../routing/RoutingPeerLocator';
 import {
-  BGP_DEFAULTS, type BgpConfiguration, type BgpSummaryFacts,
+  BGP_DEFAULTS, type BgpConfiguration, type BgpSummaryFacts, type BgpAdvertisedRoutes,
 } from './DynamicRoutingTypes';
 import type { RoutingPortFacts } from './FirewallRouting';
 
@@ -190,6 +190,14 @@ export class FirewallBgp {
   neighbours(): readonly ProtocolNeighborView[] {
     this.engine?.refreshFromCache();
     return this.engine?.getNeighbors() ?? [];
+  }
+
+  advertisedRoutes(peerIp: string): BgpAdvertisedRoutes | null {
+    if (!this.config.neighbours.some(peer => peer.ip === peerIp)) return null;
+    return {
+      routerId: this.config.routerId.length > 0 ? this.config.routerId : '0.0.0.0',
+      routes: this.engine?.advertisedTo(peerIp) ?? [],
+    };
   }
 
   summaryFacts(): BgpSummaryFacts {

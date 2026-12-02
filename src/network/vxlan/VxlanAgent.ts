@@ -6,16 +6,18 @@ import {
   type VxlanPacket, type VxlanHeader,
   createDefaultVxlanConfig, defaultInterface, defaultRemoteVtep,
   makeVtepKey, makeMacKey, isValidVni,
-  VXLAN_FLAG_I,
+  VXLAN_FLAG_I, VXLAN_HEADER_BYTES,
 } from './types';
 import {
-  IPAddress,
+  IPAddress, ethernetFrameBytesWithoutFcs,
   type EthernetFrame,
   type UDPPacket,
   IP_PROTO_UDP,
 } from '../core/types';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
 import { Logger } from '../core/Logger';
+
+const UDP_HEADER_BYTES = 8;
 
 export interface VxlanHost {
   readonly id: string;
@@ -96,6 +98,30 @@ export class VxlanAgent {
         vni, remoteVtepIp, added: false,
       },
     });
+  }
+
+  setVniMembers(ifaceName: string, localVtepIp: string | null, vnis: readonly number[]): void {
+    const iface = this.ensureInterface(ifaceName, localVtepIp);
+    iface.vnis = new Set(vnis.filter(isValidVni));
+  }
+
+  setRemoteVteps(vni: number, remoteVtepIps: readonly string[]): void {
+    const wanted = new Set(remoteVtepIps);
+    for (const known of this.listRemoteVteps(vni)) if (!wanted.has(known.remoteVtepIp)) this.removeRemoteVtep(vni, known.remoteVtepIp);
+    for (const ip of wanted) this.addRemoteVtep(vni, ip);
+  }
+
+  setControlPlaneMacs(vni: number, entries: ReadonlyArray<{ readonly mac: string; readonly remoteVtepIp: string }>): void {
+    for (const [key, value] of [...this.config.macTable]) {
+      if (value.vni === vni && value.controlPlane === true) this.config.macTable.delete(key);
+    }
+    for (const entry of entries) {
+      this.config.macTable.set(makeMacKey(vni, entry.mac), { vni, remoteVtepIp: entry.remoteVtepIp, lastSeenMs: simulationNowMs(), controlPlane: true });
+    }
+  }
+
+  hasRemoteMac(vni: number, mac: string): boolean {
+    return this.config.macTable.has(makeMacKey(vni, mac));
   }
 
   listRemoteVteps(vni?: number): VxlanRemoteVtep[] {
@@ -221,7 +247,7 @@ export class VxlanAgent {
       type: 'udp',
       sourcePort: 49152 + (vni & 0x3fff),
       destinationPort: this.config.port,
-      length: 8 + 8 + 64, checksum: 0, payload,
+      length: UDP_HEADER_BYTES + VXLAN_HEADER_BYTES + ethernetFrameBytesWithoutFcs(innerFrame), checksum: 0, payload,
     };
     if (!this.host.sendIpv4Packet({
       destination: new IPAddress(remoteVtepIp),

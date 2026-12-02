@@ -97,6 +97,7 @@ import {
   SetNetIPAddressCmdlet, SetNetRouteCmdlet,
   RestartNetAdapterCmdlet, SetNetAdapterCmdlet, TestNetConnectionCmdlet,
   ClearNetNeighborCacheCmdlet, GetNetAdapterStatisticsCmdlet,
+  GetNetAdapterRssCmdlet, SetNetAdapterRssCmdlet, EnableNetAdapterRssCmdlet, DisableNetAdapterRssCmdlet,
 } from './NetworkCmdlets';
 import {
   GetDnsClientCmdlet, SetDnsClientCmdlet, RegisterDnsClientCmdlet, GetDnsClientGlobalSettingCmdlet,
@@ -140,7 +141,8 @@ import {
   GetWindowsFeatureCmdlet, InstallWindowsFeatureCmdlet, UninstallWindowsFeatureCmdlet,
 } from './ServerManagerCmdlets';
 import {
-  GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
+  GetSmbServerConfigurationCmdlet, SetSmbServerConfigurationCmdlet, GetSmbShareCmdlet, NewSmbShareCmdlet, RemoveSmbShareCmdlet, GetSmbSessionCmdlet,
+  GetSmbShareAccessCmdlet, GrantSmbShareAccessCmdlet, RevokeSmbShareAccessCmdlet,
   GetSmbMappingCmdlet, NewSmbMappingCmdlet, RemoveSmbMappingCmdlet,
 } from './SmbCmdlets';
 import {
@@ -270,7 +272,7 @@ import {
   NewWebsiteCmdlet, GetWebsiteCmdlet, StartWebsiteCmdlet, StopWebsiteCmdlet, RemoveWebsiteCmdlet,
   NewWebBindingCmdlet,
   NewWebAppPoolCmdlet, GetIISAppPoolCmdlet, RemoveWebAppPoolCmdlet, StartWebAppPoolCmdlet, StopWebAppPoolCmdlet,
-  RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet,
+  RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
 } from './WebAdminCmdlets';
 import { NewSelfSignedCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
 import {
@@ -287,7 +289,7 @@ import {
   NewJournalRuleCmdlet, GetJournalRuleCmdlet,
   NewDatabaseAvailabilityGroupCmdlet, AddDatabaseAvailabilityGroupServerCmdlet,
   AddMailboxDatabaseCopyCmdlet, UpdateMailboxDatabaseCopyCmdlet, GetMailboxDatabaseCopyStatusCmdlet,
-  TestServiceHealthCmdlet, TestMailflowCmdlet,
+  TestServiceHealthCmdlet, TestMailflowCmdlet, GetTransportServiceCmdlet, SetTransportServiceCmdlet, GetMessageTrackingLogCmdlet,
 } from './ExchangeCmdlets';
 import {
   NewDfsnRootCmdlet, GetDfsnRootCmdlet, NewDfsnFolderCmdlet, NewDfsnFolderTargetCmdlet,
@@ -499,6 +501,10 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new RemoveNetNeighborCmdlet());
   registry.register(new ClearNetNeighborCacheCmdlet());
   registry.register(new GetNetAdapterStatisticsCmdlet());
+  registry.register(new GetNetAdapterRssCmdlet());
+  registry.register(new SetNetAdapterRssCmdlet());
+  registry.register(new EnableNetAdapterRssCmdlet());
+  registry.register(new DisableNetAdapterRssCmdlet());
   registry.register(new SetNetNeighborCmdlet());
   registry.register(new HostnameCmdlet());
   registry.register(new WhoamiCmdlet());
@@ -595,12 +601,17 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
 
   // ── SMB file sharing (available on client and server editions) ───────────
   registry.register(new GetSmbShareCmdlet());
+  registry.register(new GetSmbServerConfigurationCmdlet());
+  registry.register(new SetSmbServerConfigurationCmdlet());
   registry.register(new NewSmbShareCmdlet());
   registry.register(new GetSmbMappingCmdlet());
   registry.register(new NewSmbMappingCmdlet());
   registry.register(new RemoveSmbMappingCmdlet());
   registry.register(new RemoveSmbShareCmdlet());
   registry.register(new GetSmbSessionCmdlet());
+  registry.register(new GetSmbShareAccessCmdlet());
+  registry.register(new GrantSmbShareAccessCmdlet());
+  registry.register(new RevokeSmbShareAccessCmdlet());
 
   // ── Client-side PKI (Get-Certificate enrollment, self-signed certs) ──────
   registry.register(new GetCertificateCmdlet());
@@ -765,6 +776,9 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new GetSendConnectorCmdlet());
   registry.register(new NewTransportRuleCmdlet());
   registry.register(new GetTransportRuleCmdlet());
+  registry.register(new GetTransportServiceCmdlet());
+  registry.register(new SetTransportServiceCmdlet());
+  registry.register(new GetMessageTrackingLogCmdlet());
   registry.register(new GetQueueCmdlet());
   registry.register(new RetryQueueCmdlet());
   registry.register(new SuspendQueueCmdlet());
@@ -820,6 +834,8 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new StopWebAppPoolCmdlet());
   registry.register(new RestartWebAppPoolCmdlet());
   registry.register(new GetWebGlobalModuleCmdlet());
+  registry.register(new SetWebConfigurationPropertyCmdlet());
+  registry.register(new GetWebConfigurationPropertyCmdlet());
 
   // ── DFS Namespaces + DFSR (PRD-Windows-Server-Advanced.md §5 P16) ──────────
   registry.register(new NewDfsnRootCmdlet());

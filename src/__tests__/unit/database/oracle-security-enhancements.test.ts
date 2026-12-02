@@ -112,25 +112,25 @@ describe('SYS.USER_HISTORY$ password history', () => {
 });
 
 describe('Network ACLs (DBMS_NETWORK_ACL_ADMIN)', () => {
-  it('DBA_NETWORK_ACLS lists the seeded localhost ACL', () => {
+  it('DBA_NETWORK_ACLS lists the default wildcard ACL', () => {
     const sh = newSession('acl-1');
     const out = run(sh, 'SELECT HOST, LOWER_PORT, UPPER_PORT FROM DBA_NETWORK_ACLS;');
-    expect(out).toMatch(/localhost/);
+    expect(out).toMatch(/\*/);
     sh.dispose();
   });
 
   it('DBA_NETWORK_ACL_PRIVILEGES shows the principals attached to each ACL', () => {
     const sh = newSession('acl-2');
     const out = run(sh, 'SELECT PRINCIPAL, PRIVILEGE, IS_GRANT FROM DBA_NETWORK_ACL_PRIVILEGES;');
-    expect(out).toMatch(/HR/);
-    expect(out).toMatch(/connect/);
+    expect(out).toMatch(/GSMADMIN_INTERNAL/);
+    expect(out).toMatch(/resolve/);
     sh.dispose();
   });
 
   it('DBA_HOST_ACES flattens (host, principal, privilege) rows', () => {
     const sh = newSession('acl-3');
-    const out = run(sh, "SELECT HOST, PRINCIPAL, PRIVILEGE FROM DBA_HOST_ACES WHERE PRINCIPAL='SYS';");
-    expect(out).toMatch(/resolve/);
+    const out = run(sh, "SELECT HOST, PRINCIPAL, PRIVILEGE FROM DBA_HOST_ACES WHERE PRINCIPAL='GSMADMIN_INTERNAL';");
+    expect(out).toMatch(/RESOLVE/);
     sh.dispose();
   });
 });

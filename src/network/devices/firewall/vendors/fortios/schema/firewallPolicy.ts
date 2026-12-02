@@ -183,11 +183,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
         { keyword: 'disable', description: 'Disable TCP session without SYN.' },
       ], 'disable'),
     text('comments', 'Comment.'),
-    {
-      ...enable('auto-asic-offload', 'Enable/disable policy traffic ASIC offloading.'),
-      unimplemented: 'this simulator has no hardware acceleration model, '
-        + 'so the setting would have no measurable effect.',
-    },
+    enable('auto-asic-offload', 'Enable/disable policy traffic ASIC offloading.'),
     {
       name: 'application', help: 'Application ID list.', multiValue: true, quoted: false,
       parts: [{ name: 'application', type: 'INT', description: 'Application ID.' }],
@@ -255,6 +251,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       inspectionMode: object.effective('inspection-mode')[0] ?? 'flow',
       authGroups: [...object.effective('groups')],
       authUsers: [...object.effective('users')],
+      disclaimer: object.effective('disclaimer')[0] === 'enable',
       antivirusProfile: named(object, 'av-profile'),
       webFilterProfile: named(object, 'webfilter-profile'),
       ipsSensor: named(object, 'ips-sensor'),
