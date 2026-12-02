@@ -10,6 +10,7 @@
  *   ReactiveRmanSubShell.fromContext(args, ctx) — injected context (tests)
  */
 
+import { RmanCompleter } from './completion/RmanCompleter';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
@@ -42,6 +43,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _shouldExit = false;
   private _hostShellRequested = false;
   private _disposed   = false;
+  private readonly _completer: RmanCompleter | null;
 
   private constructor(
     private readonly _session: IRmanSession,
@@ -51,6 +53,8 @@ export class ReactiveRmanSubShell implements ISubShell {
   ) {
     this._loggerActor   = loggerActor;
     this._oracleWatcher = oracleWatcher;
+    const sources = _session.completionSources?.();
+    this._completer = sources === undefined ? null : new RmanCompleter(sources);
     this._loggerActor?.start();
     this._oracleWatcher?.start();
     this._wireEvents();
@@ -134,6 +138,18 @@ export class ReactiveRmanSubShell implements ISubShell {
   // ── ISubShell ────────────────────────────────────────────────────
 
   getPrompt(): string { return 'RMAN> '; }
+
+  getCompletions(line: string): string[] {
+    return this._completer?.complete(line).candidates ?? [];
+  }
+
+  completionStart(line: string): number | null {
+    return this._completer?.complete(line).start ?? null;
+  }
+
+  completionStyle(): 'readline' {
+    return 'readline';
+  }
 
   handleKey(e: KeyEvent): boolean {
     if (e.key === 'd' && e.ctrlKey) { this._shouldExit = true; return true; }

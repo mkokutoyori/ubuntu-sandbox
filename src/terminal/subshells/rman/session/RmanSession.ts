@@ -32,6 +32,8 @@ import type { RmanObservable } from '../reactive/RmanSubject';
 import type { RmanEvent } from '../core/types';
 import { RmanSessionOptionsBuilder } from './RmanSessionOptionsBuilder';
 import { RmanConfig } from './RmanConfig';
+import type { CatalogSnapshot } from '../catalog/types';
+import type { RmanCompletionSources } from '../completion/RmanCompleter';
 
 const NO_IDENTIFIER = 'ORA-12154: TNS:could not resolve the connect identifier specified';
 
@@ -145,6 +147,20 @@ export class RmanSession implements IRmanSession {
   get state(): RmanSessionState { return this._state; }
 
   wallNow(): Date { return rmanWall(this._ctx); }
+
+  completionSources(): RmanCompletionSources {
+    const snapshot = (): CatalogSnapshot | null => {
+      const listed = this._catalog.listAll();
+      return listed.ok ? listed.value : null;
+    };
+    return {
+      tablespaces: () => [...new Set(this._ctx.getDatafiles().map((file) => file.tablespace))],
+      datafiles: () => this._ctx.getDatafiles().map((file) => file.fileNo),
+      tags: () => [...new Set((snapshot()?.sets ?? []).map((set) => set.tag.label))],
+      backupSets: () => (snapshot()?.sets ?? []).map((set) => set.bsKey),
+      scripts: () => this._catalog.scripts.names(),
+    };
+  }
 
   ownsPendingShutdown(): boolean {
     const owned = this._selfShutdown;

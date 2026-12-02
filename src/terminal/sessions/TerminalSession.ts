@@ -1833,9 +1833,13 @@ export abstract class TerminalSession {
   acceptGhost(): boolean {
     const ghost = this.getGhostSuggestion();
     if (ghost === null || ghost.length === 0) return false;
-    this.input += ghost;
+    this.appendAcceptedGhost(ghost);
     this.notify();
     return true;
+  }
+
+  protected appendAcceptedGhost(ghost: string): void {
+    this.input += ghost;
   }
 
   /** Return the current prompt string for the input line. */

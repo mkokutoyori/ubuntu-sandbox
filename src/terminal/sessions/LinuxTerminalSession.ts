@@ -61,7 +61,7 @@ import { validateSudoersContent } from '@/network/devices/linux/iam/PwGrCheck';
 import { validateCrontabContent } from '@/network/devices/linux/cron/CrontabParser';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { AnsiOutputFormatter, type IOutputFormatter } from '@/terminal/core/OutputFormatter';
-import { CompletionController, ReadlinePolicy, LastWordSource, ghostRemainder, driveSubShellTab, SubShellCompletionControllers } from '@/terminal/completion';
+import { CompletionController, ReadlinePolicy, LastWordSource, ghostRemainder, driveSubShellTab, subShellGhostRemainder, SubShellCompletionControllers } from '@/terminal/completion';
 import {
   bashPromptParts, collapseHome, formatBashPrompt, parseBashPrompt, type BashPromptParts,
 } from '@/network/devices/linux/shell/BashPrompt';
@@ -1140,6 +1140,11 @@ export class LinuxTerminalSession extends TerminalSession {
 
   // ── Tab completion ──────────────────────────────────────────────
 
+  protected override appendAcceptedGhost(ghost: string): void {
+    if (this.activeSubShell) this._inputBuf += ghost;
+    else this.input += ghost;
+  }
+
   private rootCompletionSource(): LastWordSource {
     const dev = this.device;
     return new LastWordSource(
@@ -1161,7 +1166,8 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   protected override computeGhostSuggestion(): string | null {
-    if (this.activeSubShell || this.inputMode.type !== 'normal') return null;
+    if (this.activeSubShell) return this.subShellPendingInput === null ? subShellGhostRemainder(this.activeSubShell, this._inputBuf) : null;
+    if (this.inputMode.type !== 'normal') return null;
     return ghostRemainder(this.input, this.rootCompletionSource());
   }
 

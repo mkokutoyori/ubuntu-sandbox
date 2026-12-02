@@ -97,6 +97,8 @@ export interface SqlPlusFileIO {
   write(path: string, content: string): boolean;
 }
 
+interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number }
+
 export class SQLPlusSession {
   private db: OracleDatabase;
   private executor: OracleExecutor | null = null;
@@ -1338,36 +1340,8 @@ export class SQLPlusSession {
       name = parts[1];
     }
 
-    // 1. Plain table.
-    const tableMeta = this.db.storage.getTableMeta(schema, name);
-    if (tableMeta) {
-      return this.formatDescribe(tableMeta.columns.map(c => ({
-        name: c.name,
-        nullable: c.dataType.nullable !== false,
-        type: c.dataType.name,
-        precision: c.dataType.precision,
-        scale: c.dataType.scale,
-      })));
-    }
-
-    // 2. User-defined view — execute its stored query and describe the
-    //    resulting columns. Views are SELECT-driven so we cannot inspect
-    //    them statically without running their AST.
-    const viewMeta = this.db.storage.getViewMeta(schema, name);
-    if (viewMeta) {
-      try {
-        const rs = this.db.executeSql(this.executor, `SELECT * FROM ${schema}.${name} WHERE 1=0`);
-        if (rs.isQuery && rs.columns.length) {
-          return this.formatDescribe(rs.columns.map(c => ({
-            name: c.name,
-            nullable: c.dataType?.nullable !== false,
-            type: c.dataType?.name ?? 'VARCHAR2',
-            precision: c.dataType?.precision,
-            scale: c.dataType?.scale,
-          })));
-        }
-      } catch { /* fall through to ORA-04043 */ }
-    }
+    const relationColumns = this.relationColumns(schema, name);
+    if (relationColumns !== null) return this.formatDescribe(relationColumns);
 
     // 3. Stored PL/SQL unit — procedure, function, or package spec.
     const unit = this.db.getStoredUnit(schema, name) ?? this.db.getStoredUnit('SYS', name);
@@ -1379,22 +1353,55 @@ export class SQLPlusSession {
       return this.formatStoredUnitDescribe(unit);
     }
 
-    // 4. Dictionary view (DBA_*/ALL_*/USER_*/V$*/UNIFIED_AUDIT_TRAIL …).
-    //    These live in the catalog rather than storage; resolve them
-    //    via the catalog so DESC ALL_VIEWS et al. work out of the box.
-    const currentSchema = this.executor.getContext().currentSchema;
-    const dictCols = (schema === 'SYS'
-      ? this.db.catalog.describeCatalogView(`SYS.${name}`, currentSchema)
-      : null)
-      ?? this.db.catalog.describeCatalogView(name, currentSchema);
-    if (dictCols && dictCols.length) {
-      return this.formatDescribe(dictCols);
-    }
+    const dictCols = this.dictionaryColumns(schema, name);
+    if (dictCols !== null) return this.formatDescribe(dictCols);
 
     return {
       output: [`ERROR:`, ORACLE_ERRORS.ORA_04043.replace('%s', upper)],
       exit: false, needsMoreInput: false, prompt: this.getPrompt(),
     };
+  }
+
+  private relationColumns(schema: string, name: string): DescribedColumn[] | null {
+    const tableMeta = this.db.storage.getTableMeta(schema, name);
+    if (tableMeta) {
+      return tableMeta.columns.map(c => ({
+        name: c.name,
+        nullable: c.dataType.nullable !== false,
+        type: c.dataType.name,
+        precision: c.dataType.precision,
+        scale: c.dataType.scale,
+      }));
+    }
+    if (!this.db.storage.getViewMeta(schema, name)) return null;
+    try {
+      const rs = this.db.executeSql(this.executor, `SELECT * FROM ${schema}.${name} WHERE 1=0`);
+      if (rs.isQuery && rs.columns.length) {
+        return rs.columns.map(c => ({
+          name: c.name,
+          nullable: c.dataType?.nullable !== false,
+          type: c.dataType?.name ?? 'VARCHAR2',
+          precision: c.dataType?.precision,
+          scale: c.dataType?.scale,
+        }));
+      }
+    } catch { /* not describable: the caller falls through to ORA-04043 */ }
+    return null;
+  }
+
+  private dictionaryColumns(schema: string, name: string): DescribedColumn[] | null {
+    const currentSchema = this.executor.getContext().currentSchema;
+    const columns = (schema === 'SYS'
+      ? this.db.catalog.describeCatalogView(`SYS.${name}`, currentSchema)
+      : null)
+      ?? this.db.catalog.describeCatalogView(name, currentSchema);
+    return columns && columns.length ? columns : null;
+  }
+
+  columnNamesOf(schema: string, name: string): string[] {
+    if (!this.connected || !this.executor) return [];
+    const columns = this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase());
+    return columns?.map((column) => column.name) ?? [];
   }
 
   /**
@@ -1444,7 +1451,7 @@ export class SQLPlusSession {
   }
 
   /** Render a column list in classic SQL*Plus DESCRIBE format. */
-  private formatDescribe(cols: ReadonlyArray<{ name: string; nullable: boolean; type: string; precision?: number; scale?: number }>): SQLPlusResult {
+  private formatDescribe(cols: ReadonlyArray<DescribedColumn>): SQLPlusResult {
     const output: string[] = [];
     output.push(` Name                                      Null?    Type`);
     output.push(` ----------------------------------------- -------- ----------------------------`);

@@ -1,6 +1,7 @@
 import { CompletionController } from './CompletionController';
 import { CyclingPolicy, ReadlinePolicy } from './policies';
 import { FullLineSource, LastWordSource } from './sources';
+import { ghostRemainder } from './ghost';
 import type { ICompletionSource } from './types';
 
 export interface SubShellCompletionTarget {
@@ -46,6 +47,11 @@ export function subShellCompletionSource(
       uniqueSpace: 'never',
       wordStart: line => sub.completionStart?.(line) ?? null,
     });
+}
+
+export function subShellGhostRemainder(sub: SubShellCompletionTarget | null, line: string): string | null {
+  if (sub === null || typeof sub.getCompletions !== 'function' || line.trim() === '') return null;
+  return ghostRemainder(line, subShellCompletionSource(sub, sub.getCompletions(line)));
 }
 
 function applyCandidates(

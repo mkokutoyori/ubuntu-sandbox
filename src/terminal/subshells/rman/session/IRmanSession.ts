@@ -7,6 +7,7 @@ import type { RmanError } from '../core/RmanError';
 import type { RmanObservable } from '../reactive/RmanSubject';
 import type { RmanEvent } from '../core/types';
 import type { RmanSessionState } from './types';
+import type { RmanCompletionSources } from '../completion/RmanCompleter';
 
 export interface IRmanSession {
   readonly events$: RmanObservable<RmanEvent>;
@@ -17,4 +18,5 @@ export interface IRmanSession {
   dispose(): void;
   ownsPendingShutdown?(): boolean;
   wallNow?(): Date;
+  completionSources?(): RmanCompletionSources;
 }
