@@ -12,6 +12,7 @@ import { oracleVarchar2 } from '../engine/catalog/DataType';
 import { ORACLE_CONFIG } from './OracleConfig';
 import { TransactionCoordinator } from './transaction/TransactionCoordinator';
 import { storedValueLength } from './storage/BlockModel';
+import { estimateTablespaceUsedBytes } from './storage/SegmentCatalog';
 import { parseSize, ROW_FOOTPRINT_BYTES, UNLIMITED_DATAFILE_BYTES } from './views/_fileSize';
 import { implicitToDate } from './functions/valueUtils';
 
@@ -370,13 +371,7 @@ export class OracleStorage extends BaseStorage {
   }
 
   getTablespaceUsedBytes(name: string): number {
-    const target = name.toUpperCase();
-    let used = 0;
-    for (const meta of this.getAllTables()) {
-      const owner = (meta.tablespace ?? 'USERS').toUpperCase();
-      if (owner === target) used += meta.rowCount * ROW_FOOTPRINT_BYTES;
-    }
-    return used;
+    return estimateTablespaceUsedBytes(this, name);
   }
 
   getTablespaceFreeBytes(name: string): number {

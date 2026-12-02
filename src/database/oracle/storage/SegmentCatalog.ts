@@ -14,6 +14,7 @@ export interface SegmentDescription {
 
 const SAMPLE_ROWS = 500;
 const DEFAULT_KEY_LENGTH = 5;
+const DEFAULT_ROW_LENGTH = 100;
 
 function averageStoredLength(rows: readonly (readonly unknown[])[], indices: readonly number[], dateColumns: readonly boolean[]): number {
   const sample = rows.slice(0, SAMPLE_ROWS);
@@ -21,6 +22,28 @@ function averageStoredLength(rows: readonly (readonly unknown[])[], indices: rea
   let total = 0;
   for (const row of sample) for (const i of indices) total += storedValueLength(row[i], dateColumns[i]);
   return Math.round(total / sample.length);
+}
+
+export function estimateTablespaceUsedBytes(storage: OracleStorage, tablespace: string): number {
+  const target = tablespace.toUpperCase();
+  let blocks = 0;
+  for (const meta of storage.getAllTables()) {
+    if ((meta.tablespace ?? 'USERS').toUpperCase() !== target) continue;
+    if (meta.segmentCreated !== true && meta.rowCount === 0) continue;
+    const peak = Math.max(meta.peakRowCount ?? 0, meta.rowCount);
+    const rowLength = meta.rowLengthSamples ? Math.round((meta.rowLengthTotal ?? 0) / meta.rowLengthSamples) : DEFAULT_ROW_LENGTH;
+    if (meta.partitioning) {
+      const populated = meta.partitioning.partitions.filter(p => p.segmentCreated === true).length;
+      blocks += populated * allocatePartitionExtents(tableHighWaterBlocks(peak, rowLength)).reduce((sum, b) => sum + b, 0);
+    } else {
+      blocks += allocateExtents(tableHighWaterBlocks(peak, rowLength)).reduce((sum, b) => sum + b, 0);
+    }
+    for (const index of storage.getIndexes(meta.schema)) {
+      if (index.tableName.toUpperCase() !== meta.name.toUpperCase()) continue;
+      blocks += allocateExtents(indexSegmentBlocks(peak, DEFAULT_KEY_LENGTH)).reduce((sum, b) => sum + b, 0);
+    }
+  }
+  return blocks * 8192;
 }
 
 export function describeSegments(storage: OracleStorage): SegmentDescription[] {
