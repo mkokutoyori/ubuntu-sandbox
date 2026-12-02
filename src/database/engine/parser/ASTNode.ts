@@ -185,6 +185,7 @@ export interface TableRef extends ASTNode {
   name: string;
   alias?: string;
   dbLink?: string;
+  partition?: string;
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
 }
 
@@ -362,12 +363,14 @@ export interface PartitioningClause {
   strategy: 'RANGE' | 'LIST' | 'HASH' | 'REFERENCE' | 'SYSTEM';
   columns: string[];
   interval?: string;
+  partitionCount?: number;
   partitions: PartitionSpec[];
 }
 
 export interface PartitionSpec {
   name: string;
   highValue?: string;
+  boundExprs?: Expression[];
   tablespace?: string;
 }
 
@@ -400,6 +403,13 @@ export type AlterTableAction =
   | { action: 'MOVE_COMPRESS'; compressionLevel?: string }
   | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
+  | { action: 'ADD_PARTITION'; name?: string; boundExprs: Expression[]; tablespace?: string }
+  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[] }
+  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[] }
+  | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
+  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string }
+  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[] }
+  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string } }
   | { action: 'ALL_TRIGGERS'; enabled: boolean }
   | { action: 'ADD_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string; columns: string[]; always: boolean }
   | { action: 'DROP_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string }
@@ -436,6 +446,7 @@ export interface CreateIndexStatement extends ASTNode {
   tableSchema?: string;
   columns: { name: string; expr?: Expression; direction?: 'ASC' | 'DESC'; expression?: string }[];
   tablespace?: string;
+  local?: boolean;
 }
 
 export interface DropIndexStatement extends ASTNode {

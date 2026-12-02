@@ -72,9 +72,16 @@ export class MetadataExtractor {
       lines.push(`  COMPRESS${t.compression.for ? ` FOR ${t.compression.for}` : ''}`);
     }
     if (t.partitioning) {
-      lines.push(`  PARTITION BY ${t.partitioning.type} (${t.partitioning.columns.join(', ')})`);
-      lines.push('  (' + t.partitioning.partitions.map(p =>
-        `PARTITION "${p.name}"${p.highValue ? ` VALUES LESS THAN (${p.highValue})` : ''}`).join(',\n   ') + ')');
+      const partitioning = t.partitioning;
+      lines.push(`  PARTITION BY ${partitioning.type} (${partitioning.columns.map(c => `"${c}"`).join(', ')})`);
+      if (partitioning.interval) lines.push(`  INTERVAL (${partitioning.interval.replace(/\s+/g, '')})`);
+      const declared = partitioning.partitions.filter(p => !p.interval);
+      if (partitioning.type === 'HASH') {
+        lines.push(`  PARTITIONS ${declared.length}`);
+      } else {
+        const clause = partitioning.type === 'LIST' ? 'VALUES' : 'VALUES LESS THAN';
+        lines.push('  (' + declared.map(p => `PARTITION "${p.name}" ${clause} (${p.highValue})`).join(',\n   ') + ')');
+      }
     }
     return lines.join('\n') + ';';
   }
@@ -131,7 +138,7 @@ export class MetadataExtractor {
     const bitmap = idx.bitmap ? 'BITMAP ' : '';
     const cols = idx.columns.map((c, i) => idx.expressions?.[i] ?? `"${c}"`).join(', ');
     const ts = idx.tablespace ? `\n  TABLESPACE "${idx.tablespace}"` : '';
-    return `  CREATE ${bitmap}${unique}INDEX "${owner}"."${idx.name}"\n  ON "${owner}"."${idx.tableName}" (${cols})${ts};`;
+    return `  CREATE ${bitmap}${unique}INDEX "${owner}"."${idx.name}"\n  ON "${owner}"."${idx.tableName}" (${cols})${idx.local ? ' LOCAL' : ''}${ts};`;
   }
 
   private sequenceDdl(owner: string, name: string): string | null {

@@ -90,6 +90,7 @@ export interface IndexMeta {
   bitmap?: boolean;
   expressions?: (string | null)[];
   unusable?: boolean;
+  local?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */
   tablespace?: string;
 }
@@ -116,6 +117,7 @@ export interface TableMeta {
   rowCount: number;
   peakRowCount?: number;
   segmentCreated?: boolean;
+  rowMovement?: boolean;
   rowLengthSamples?: number;
   rowLengthTotal?: number;
   /** Partitioning configuration, populated by CREATE TABLE … PARTITION BY. */
@@ -133,14 +135,20 @@ export interface PartitioningMeta {
   columns: string[];
   /** Whether INTERVAL partitioning was specified. */
   interval?: string;
+  hashPartitionCount?: number;
   /** Concrete partitions defined at CREATE time (RANGE / LIST). */
   partitions: PartitionMeta[];
 }
+
+export type PartitionBound = CellValue | { kind: 'MAXVALUE' } | { kind: 'DEFAULT' };
 
 export interface PartitionMeta {
   name: string;
   /** Verbatim VALUES LESS THAN / VALUES (…) clause (kept as text). */
   highValue?: string;
+  bounds?: PartitionBound[];
+  interval?: boolean;
+  segmentCreated?: boolean;
   tablespace?: string;
 }
 

@@ -16,6 +16,7 @@ registerView({
       [
         { name: 'OWNER', dataType: oracleVarchar2(30) },
         { name: 'SEGMENT_NAME', dataType: oracleVarchar2(30) },
+        { name: 'PARTITION_NAME', dataType: oracleVarchar2(30) },
         { name: 'SEGMENT_TYPE', dataType: oracleVarchar2(18) },
         { name: 'TABLESPACE_NAME', dataType: oracleVarchar2(30) },
         { name: 'EXTENT_ID', dataType: oracleNumber(10) },
@@ -23,7 +24,7 @@ registerView({
         { name: 'BLOCKS', dataType: oracleNumber(20) },
       ],
       describeSegments(storage).flatMap(s => s.extentBlocks.map((blocks, extentId) => [
-        s.owner, s.name, s.type, s.tablespace, extentId, blocks * DEFAULT_BLOCK_SIZE, blocks,
+        s.owner, s.name, s.partition ?? null, s.type, s.tablespace, extentId, blocks * DEFAULT_BLOCK_SIZE, blocks,
       ]))
     );
   },

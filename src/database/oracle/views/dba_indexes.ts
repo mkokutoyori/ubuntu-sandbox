@@ -20,7 +20,7 @@ registerView({
           ? (isFunctionBased ? 'FUNCTION-BASED BITMAP' : 'BITMAP')
           : (isFunctionBased ? 'FUNCTION-BASED NORMAL' : 'NORMAL');
         const s = analyzed.get(`${schema}.${idx.name}`);
-        rows.push([schema, idx.name, idx.tableName, idx.unique ? 'UNIQUE' : 'NONUNIQUE', idx.unusable === true ? 'UNUSABLE' : 'VALID', indexType,
+        rows.push([schema, idx.name, idx.tableName, idx.unique ? 'UNIQUE' : 'NONUNIQUE', idx.local ? 'N/A' : idx.unusable === true ? 'UNUSABLE' : 'VALID', indexType,
           s?.bLevel ?? null, s?.leafBlocks ?? null, s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,
           s?.clusterFactor ?? null, s?.numRows ?? null, s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null, s ? 'YES' : 'NO', 'NO']);
       }

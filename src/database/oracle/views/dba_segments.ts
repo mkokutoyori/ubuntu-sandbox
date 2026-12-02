@@ -34,12 +34,12 @@ registerView({
         ...describeSegments(storage),
         ...catalog.getRecyclebin().filter(e => e.segmentBlocks !== undefined).map(e => ({
           owner: e.owner, name: e.objectName, type: e.type as 'TABLE' | 'INDEX', tablespace: e.tsName,
-          usedBlocks: e.segmentBlocks!, extentBlocks: allocateExtents(e.segmentBlocks!),
+          usedBlocks: e.segmentBlocks!, extentBlocks: allocateExtents(e.segmentBlocks!), partition: undefined as string | undefined,
         })),
       ].map(s => {
         const blocks = s.extentBlocks.reduce((sum, b) => sum + b, 0);
         return [
-          s.owner, s.name, null, s.type, s.tablespace, blocks * DEFAULT_BLOCK_SIZE, blocks, s.extentBlocks.length,
+          s.owner, s.name, s.partition ?? null, s.type, s.tablespace, blocks * DEFAULT_BLOCK_SIZE, blocks, s.extentBlocks.length,
           65536, 1048576, 1, 2147483645, null, 'DEFAULT',
         ];
       })

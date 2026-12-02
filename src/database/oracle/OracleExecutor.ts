@@ -62,6 +62,8 @@ import { ROW_FOOTPRINT_BYTES } from './views/_fileSize';
 import { CallResourceBudget, SessionResourceMeter, type ResourceLimits } from './executor/CallResourceBudget';
 import { blocksOfRows } from './storage/BlockModel';
 import { describeSegments } from './storage/SegmentCatalog';
+import { PartitionAdmin } from './partitioning/PartitionAdmin';
+import { locatePartition } from './partitioning/PartitionRouter';
 
 /**
  * Statement types Oracle classifies as DDL (SQL Language Reference,
@@ -333,6 +335,7 @@ export class OracleExecutor extends BaseExecutor {
   private readonly privileges: PrivilegeEnforcer;
   /** Row-level integrity enforcement (NOT NULL, PK/UNIQUE, FK, CHECK, types). */
   private readonly constraints: ConstraintValidator;
+  private readonly partitions: PartitionAdmin;
   /** Last NEXTVAL obtained per sequence IN THIS SESSION. CURRVAL is a
    *  session-scoped value in Oracle: another session's NEXTVAL must not
    *  change what this session sees. */
@@ -366,6 +369,7 @@ export class OracleExecutor extends BaseExecutor {
       // CHECK semantics: a row violates only when the predicate is FALSE
       // — UNKNOWN (NULL operands) passes, per the SQL standard / Oracle.
       (cond, row, columns) => this.evaluateCondition3VL(cond, row, columns) !== false);
+    this.partitions = new PartitionAdmin(storage, expression => this.evaluateExpression(expression, [], []));
     this.txn = new TransactionManager(storage, {
       onBegin: txId => this.emitTxnStarted(txId),
       onCommit: (txId, durationMs, changes) => {
@@ -2065,7 +2069,7 @@ export class OracleExecutor extends BaseExecutor {
     where: Expression,
     loadedRows: StorageRow[],
   ): StorageRow[] | null {
-    if (ref.type !== 'TableRef' || ref.dbLink || ref.asOf) return null;
+    if (ref.type !== 'TableRef' || ref.dbLink || ref.asOf || ref.partition) return null;
     const schema = this.resolveSchema(ref.schema);
     const tableName = ref.name.toUpperCase();
     if (!this.storage.tableExists(schema, tableName)) return null;
@@ -2370,6 +2374,10 @@ export class OracleExecutor extends BaseExecutor {
     let storageRows = this.txn.visibleRows(schema, tableName) ?? this.storage.getRows(schema, tableName);
     if (ref.asOf) {
       storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf) ?? storageRows;
+    }
+    if (ref.partition) {
+      const partitionIndex = this.partitions.partitionIndex(meta, ref.partition);
+      storageRows = storageRows.filter(row => locatePartition(meta, row) === partitionIndex);
     }
     storageRows = this.applyRlsPredicate(
       schema, tableName, 'SELECT', storageRows, meta.columns, this.selectColumnScope.get(ref));
@@ -3395,6 +3403,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private insertRowChecked(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow): void {
+    this.partitions.routeInsert(tableMeta, schema, tableName, row);
     const tsName = tableMeta.tablespace ?? 'USERS';
     const capacity = this.storage.reserveTablespaceSpace(tsName, ROW_FOOTPRINT_BYTES);
     if (!capacity.ok) {
@@ -3660,6 +3669,7 @@ export class OracleExecutor extends BaseExecutor {
       this.constraints.validateConstraints(schema, tableName, tableMeta, newRow, row, this.deferredConstraintPredicate);
       this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
       this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
+      this.partitions.routeUpdate(tableMeta, schema, tableName, row, newRow);
       this.fireRowTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', row, newRow, updatedColumns);
       return newRow;
     };
@@ -4070,7 +4080,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     this.storage.ensureSchema(schema);
-    this.storage.createTable({
+    const newTable: TableMeta = {
       schema, name: tableName, columns, constraints,
       tablespace: stmt.tablespace?.toUpperCase() || 'USERS',
       temporary: stmt.temporary,
@@ -4082,13 +4092,17 @@ export class OracleExecutor extends BaseExecutor {
             : stmt.partitioning.strategy,
         columns: stmt.partitioning.columns.map(c => c.toUpperCase()),
         interval: stmt.partitioning.interval,
+        hashPartitionCount: stmt.partitioning.partitionCount,
         partitions: stmt.partitioning.partitions.map(p => ({
           name: p.name.toUpperCase(),
           highValue: p.highValue,
+          bounds: p.boundExprs ? this.partitions.evaluateBounds(p.boundExprs) : undefined,
           tablespace: p.tablespace?.toUpperCase(),
         })),
       } : undefined,
-    });
+    };
+    this.partitions.initialise(newTable);
+    this.storage.createTable(newTable);
 
     // Real Oracle auto-creates a UNIQUE index for every PRIMARY KEY
     // and UNIQUE constraint. The index name defaults to the constraint
@@ -4336,7 +4350,23 @@ export class OracleExecutor extends BaseExecutor {
         for (const trigger of this.storage.getAllTriggers()) {
           if (trigger.tableSchema.toUpperCase() === schema && trigger.tableName.toUpperCase() === tableName) trigger.enabled = action.enabled;
         }
-      } else if (action.action === 'SHRINK_SPACE' || action.action === 'ROW_MOVEMENT') {
+      } else if (action.action === 'ROW_MOVEMENT') {
+        this.requireTableMeta(schema, tableName).rowMovement = action.enabled;
+      } else if (action.action === 'ADD_PARTITION') {
+        this.partitions.addPartition(this.requireTableMeta(schema, tableName), action.name, action.boundExprs, action.tablespace);
+      } else if (action.action === 'DROP_PARTITION') {
+        this.partitions.dropPartitions(this.requireTableMeta(schema, tableName), schema, tableName, action.names, action.forExprs);
+      } else if (action.action === 'TRUNCATE_PARTITION') {
+        this.partitions.truncatePartitions(this.requireTableMeta(schema, tableName), schema, tableName, action.names, action.forExprs);
+      } else if (action.action === 'RENAME_PARTITION') {
+        this.partitions.renamePartition(this.requireTableMeta(schema, tableName), action.oldName, action.forExprs, action.newName);
+      } else if (action.action === 'MOVE_PARTITION') {
+        this.partitions.movePartition(this.requireTableMeta(schema, tableName), action.name, action.forExprs, action.tablespace);
+      } else if (action.action === 'SPLIT_PARTITION') {
+        this.partitions.splitPartition(this.requireTableMeta(schema, tableName), action.name, action.forExprs, action.boundExprs, action.into);
+      } else if (action.action === 'MERGE_PARTITIONS') {
+        this.partitions.mergePartitions(this.requireTableMeta(schema, tableName), action.names, action.into);
+      } else if (action.action === 'SHRINK_SPACE') {
         // No persisted state changes in the simulator; the operation
         // succeeds the same way it does on a real instance with no rows.
       } else if (action.action === 'ADD_SUPPLEMENTAL_LOG_GROUP') {
@@ -4402,7 +4432,7 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
 
-    return emptyResult('Table altered.');
+    return emptyResult(stmt.actions.length > 0 && stmt.actions.every(a => a.action === 'TRUNCATE_PARTITION') ? 'Table truncated.' : 'Table altered.');
   }
 
   /**
@@ -4487,12 +4517,23 @@ export class OracleExecutor extends BaseExecutor {
         seen.add(key);
       }
     }
+    if (stmt.local) {
+      const partitioning = this.storage.getTableMeta(schema, tableName)?.partitioning;
+      if (!partitioning) {
+        throw new OracleError(14016, 'underlying table of a LOCAL partitioned index must be partitioned');
+      }
+      const keyColumns = stmt.columns.map(c => c.name.toUpperCase());
+      if (stmt.unique && !partitioning.columns.every(c => keyColumns.includes(c.toUpperCase()))) {
+        throw new OracleError(14039, 'partitioning columns must form a subset of key columns of a UNIQUE index');
+      }
+    }
     this.storage.createIndex(schema, {
       name: indexName,
       tableName,
       columns: stmt.columns.map(c => c.name.toUpperCase()),
       unique: !!stmt.unique,
       bitmap: stmt.bitmap,
+      local: stmt.local,
       ...(hasExpressions ? { expressions } : {}),
     });
     return emptyResult('Index created.');

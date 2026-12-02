@@ -10,3 +10,13 @@ export const col = {
   num: (name: string, precision = 10): ColumnMeta => ({ name, dataType: oracleNumber(precision) }),
   date: (name: string): ColumnMeta => ({ name, dataType: oracleDate() }),
 };
+
+export type ColumnSpec = readonly [name: string, kind: 'str' | 'num' | 'date', width?: number];
+
+export function columnsOf(spec: readonly ColumnSpec[]): ColumnMeta[] {
+  return spec.map(([name, kind, width]) => (kind === 'str' ? col.str(name, width ?? 128) : kind === 'num' ? col.num(name) : col.date(name)));
+}
+
+export function rowsOf(spec: readonly ColumnSpec[], objects: readonly Record<string, string | number | null>[]): (string | number | null)[][] {
+  return objects.map(object => spec.map(([name]) => object[name] ?? null));
+}

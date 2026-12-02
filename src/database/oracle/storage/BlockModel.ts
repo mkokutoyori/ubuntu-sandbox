@@ -38,6 +38,10 @@ export function indexSegmentBlocks(rowCount: number, averageKeyLength: number): 
   return Math.ceil(indexLeafBlocks(rowCount, averageKeyLength) * 1.3) + 4;
 }
 
+export function allocatePartitionExtents(usedBlocks: number): number[] {
+  return new Array<number>(Math.max(1, Math.ceil(usedBlocks / LARGE_EXTENT_BLOCKS))).fill(LARGE_EXTENT_BLOCKS);
+}
+
 export function allocateExtents(usedBlocks: number): number[] {
   const extents: number[] = [];
   let capacity = 0;

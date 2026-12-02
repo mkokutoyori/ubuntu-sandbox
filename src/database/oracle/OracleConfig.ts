@@ -306,6 +306,22 @@ export const ORACLE_ERRORS = {
   ORA_16524: 'ORA-16524: unsupported command, option, or argument',
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',
+  ORA_14400: 'ORA-14400: no partition found in table %s for inserted partition key %s',
+  ORA_14402: 'ORA-14402: updating partition key column would cause a partition change',
+  ORA_14074: 'ORA-14074: partition bound must collate higher than that of the last partition',
+  ORA_14013: 'ORA-14013: duplicate partition name',
+  ORA_02149: 'ORA-02149: Specified partition does not exist',
+  ORA_14080: 'ORA-14080: partition cannot be split along the specified high bound',
+  ORA_14274: 'ORA-14274: partitions being merged are not adjacent',
+  ORA_14082: 'ORA-14082: New partition name must differ from that of any other partition or subpartition of the object.',
+  ORA_14083: 'ORA-14083: cannot drop the only partition of a partitioned table',
+  ORA_14501: 'ORA-14501: object is not partitioned',
+  ORA_14037: 'ORA-14037: partition bound of partition "%s" is too high',
+  ORA_14760: 'ORA-14760: ADD PARTITION is not permitted on Interval partitioned objects',
+  ORA_14702: 'ORA-14702: The partition number is invalid or out-of-range',
+  ORA_14016: 'ORA-14016: underlying table of a LOCAL partitioned index must be partitioned',
+  ORA_14039: 'ORA-14039: partitioning columns must form a subset of key columns of a UNIQUE index',
+  ORA_14312: 'ORA-14312: Value already exists in partition %s.',
 } as const;
 
 export function oracleError(template: string, ...values: readonly (string | number)[]): string {
