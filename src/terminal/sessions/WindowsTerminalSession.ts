@@ -18,6 +18,8 @@ import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommand
 import { OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
 import { isSshKeygenCapableHost } from '@/network/equipment/HostCapabilities';
 import { splitCmdArgs } from '@/network/devices/windows/cmdline';
+import { SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE } from '@/database/oracle/commands/SQLPlusSession';
+import type { SqlPlusShell } from '@/shell/adapters/SqlPlusShell';
 import { parseSftpCommandLine } from '@/network/protocols/ssh/sftp/client/SftpCommandLine';
 import {
   TerminalSession, TerminalTheme, SessionType, KeyEvent, nextLineId,
@@ -790,6 +792,8 @@ export class WindowsTerminalSession extends TerminalSession {
       return;
     }
 
+    if (this.tryEnterSqlPlusClient(trimmed)) return;
+
     // Execute on device (root cmd)
     try {
       const result = await this.inForeground(() => this.executeOnDevice(trimmed));
@@ -1188,6 +1192,41 @@ export class WindowsTerminalSession extends TerminalSession {
 
   // ── Sub-shell management ───────────────────────────────────────
 
+  private tryEnterSqlPlusClient(line: string): boolean {
+    const launch = /^(?:&\s*)?sqlplus(?:\.exe)?(?:\s+(.*))?$/i.exec(line.trim());
+    if (launch === null || /[|&<>^%]/.test(launch[1] ?? '') || !(this.device instanceof WindowsPC)) return false;
+    if (!this.device.oracleClientProgramPresent('sqlplus')) return false;
+    const args = splitCmdArgs(launch[1] ?? '');
+    if (args.some((arg) => /^-s(ilent)?$/i.test(arg))) return false;
+    if (args.some((arg) => /^-v(ersion)?$/i.test(arg))) {
+      for (const text of ['', SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE, '']) this.addLine(text);
+      this.notify();
+      return true;
+    }
+    installDefaultShells();
+    const shell = ShellFactory.create('sqlplus', {
+      device: this.device,
+      user: this.device.getUserManager().currentUser,
+      launchLine: `sqlplus ${args.join(' ')}`.trim(),
+    }) as SqlPlusShell;
+    if (!shell.isReady) return false;
+    for (const text of shell.getActivationBanner()) this.addLine(text);
+    if (shell.exitedAtLaunch === true) {
+      shell.dispose();
+      this.notify();
+      return true;
+    }
+    if (this.activeSubShell) this.subShellStack.push(this.activeSubShell);
+    this.activeSubShell = new ShellSubShellAdapter(shell);
+    this.subShellHistory = [];
+    this.subShellHistoryIndex = -1;
+    shell.activate();
+    const initial = shell.initialPendingInput;
+    if (initial !== null) this.subShellPendingInput = initial;
+    this.notify();
+    return true;
+  }
+
   private enterPowerShell(): void {
     // Build a real `WindowsPowerShellShell` through the new shell layer
     // and wrap it in the adapter so it plugs into the existing sub-shell
@@ -1377,6 +1416,9 @@ export class WindowsTerminalSession extends TerminalSession {
       }
       if (this.tryStartGetCounter(line)) {
         this.notify();
+        return true;
+      }
+      if (this.activeSubShell instanceof ShellSubShellAdapter && this.activeSubShell.inner.kind === 'powershell' && this.tryEnterSqlPlusClient(line)) {
         return true;
       }
       if (line.trim() === 'runas' || line.trim().toLowerCase().startsWith('runas ')) {

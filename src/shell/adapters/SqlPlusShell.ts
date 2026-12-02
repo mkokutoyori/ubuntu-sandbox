@@ -11,6 +11,8 @@
 import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult } from '../IShell';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { WindowsPC } from '@/network/devices/WindowsPC';
+import { bindWindowsClient, isOracleClientOnly, windowsClientIdentity, windowsClientPaths } from '@/terminal/subshells/sqlplus/windowsClient';
 import { isSilentSqlPlus } from '@/terminal/commands/database';
 import { processSubShellLine } from '@/terminal/subshells/ISubShell';
 
@@ -27,7 +29,9 @@ export class SqlPlusShell extends AbstractShell {
     // argv the SQL*Plus engine expects (after stripping the verb).
     const args = (opts.launchLine ?? 'sqlplus').trim().split(/\s+/).slice(1);
     try {
-      const created = SqlPlusSubShell.create(opts.device, args, opts.user);
+      const created = isOracleClientOnly(opts.device) && opts.device instanceof WindowsPC
+        ? SqlPlusSubShell.createClient(opts.device, args, windowsClientPaths(opts.device), (session) => bindWindowsClient(opts.device as WindowsPC, session), windowsClientIdentity(opts.device))
+        : SqlPlusSubShell.create(opts.device, args, opts.user);
       this.subShell = created.subShell;
       this.banner = isSilentSqlPlus(args)
         ? [...created.loginOutput.filter((line) => line !== 'Connected.'), ...created.startupOutput]
@@ -63,6 +67,16 @@ export class SqlPlusShell extends AbstractShell {
     return this.banner;
   }
 
+  get initialPendingInput(): { readonly kind: 'password'; readonly promptText: string } | null {
+    return this.subShell?.pendingLoginInput ?? null;
+  }
+
+  async handleInput(value: string): Promise<ShellLineResult> {
+    const r = this.subShell === null ? null : await this.subShell.handleInput(value);
+    if (r === null) return { output: [], exit: true };
+    return { output: r.output, exit: r.exit, ...(r.pendingInput === undefined ? {} : { pendingInput: r.pendingInput }) };
+  }
+
   protected async dispatch(line: string): Promise<ShellLineResult> {
     if (!this.subShell) {
       return { output: ['sqlplus: not available on this device'], exit: true };
@@ -85,6 +99,7 @@ export class SqlPlusShell extends AbstractShell {
       output: r.output ?? [],
       exit: r.exit,
       clearScreen: r.clearScreen,
+      ...(r.pendingInput === undefined ? {} : { pendingInput: r.pendingInput }),
       ...(hostShell === null ? {} : { childShell: hostShell }),
     };
   }

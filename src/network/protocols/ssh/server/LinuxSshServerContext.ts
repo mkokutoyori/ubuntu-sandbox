@@ -673,7 +673,7 @@ export class LinuxSshServerContext implements ISshServerContext {
             const left = device.handleExitInSession(session);
             return { stdout: 'logout\n', stderr: '', exitCode: 0, sessionEnded: !left.inSu };
           }
-          const launched = subShells.launch(line);
+          const launched = interactive ? subShells.launch(line) : null;
           if (launched) return { stdout: joinLines(launched), stderr: '', exitCode: 0 };
           if (interactive) {
             const ssh = await nestedSsh.launch(line, {

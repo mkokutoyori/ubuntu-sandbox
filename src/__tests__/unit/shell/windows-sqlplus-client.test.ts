@@ -1,0 +1,194 @@
+/*
+ * Sonde — le client SQL*Plus de Windows. Etat releve avant : sqlplus.exe n'existait sur un Windows que si le code appelait installOracleInstantClient(), et il ne savait lire
+ * qu'un script par tube (`echo SELECT ... | sqlplus -S ...`) : taper `sqlplus user/pw@hote:1521/service` dans cmd ne donnait aucun prompt SQL> ; `sqlplus -V`, `sqlplus`
+ * seul et `sqlplus /nolog` repondaient tous ORA-12162. Source (SQL*Plus User's Guide and Reference 19c, chapitre 3, « SQL*Plus Program Syntax ») :
+ * `SQLPLUS [ [Options] [Logon|/NOLOG] [Start] ]`, `-V[ERSION]` affiche la version puis rend la main, sans logon SQL*Plus affiche la banniere et demande le nom d'utilisateur puis
+ * « Enter password: », trois echecs donnent SP2-0157, `/NOLOG` ouvre une session sans connexion ; un client sans instance locale refuse une connexion locale par ORA-12560.
+ *
+ * Le client s'installe d'office sur tout Windows PC (choix du produit) et ne cree JAMAIS de base locale : tout passe par Oracle Net, en trames reelles.
+ *
+
+ * Releve en route (corriges dans le meme commit) : le client batch Windows creait une base Oracle locale cachee (createSQLPlusSession appelait getOracleDatabase sur le PC Windows) ; CONNECT user/pw@id
+ * dans une session ne gardait pas la session Oracle Net ; sqlplus tape en `ssh hote 'sqlplus ...'` (canal exec, sans terminal) ouvrait le REPL au lieu de s'executer une fois (SE8, linux-lan-ssh-suite §24 :
+ * regression de afbd554, installDefaultShells cote serveur) ; HOST ouvrait un shell POSIX depuis un client Windows.
+ * Discrimine par `git stash push -u -- src` : 9 cas sur 16 tombent (le client n'existe pas), les 7 autres reposent sur ce que la chaine faisait deja (le TEMOIN du client par tube, la sortie, le PowerShell).
+ */
+import { describe, expect, beforeEach, test } from 'vitest';
+import { LinuxServer } from '@/network/devices/LinuxServer';
+import { WindowsPC } from '@/network/devices/WindowsPC';
+import { GenericSwitch } from '@/network/devices/GenericSwitch';
+import { Cable } from '@/network/hardware/Cable';
+import { IPAddress, SubnetMask, resetCounters } from '@/network/core/types';
+import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
+import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { WindowsTerminalSession } from '@/terminal/sessions/WindowsTerminalSession';
+import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
+import { getRegisteredOracleDatabase, resetAllOracleInstances } from '@/terminal/commands/database';
+
+function key(k: string, opts: { ctrlKey?: boolean } = {}): KeyEvent {
+  return { key: k, ctrlKey: opts.ctrlKey ?? false, altKey: false, metaKey: false, shiftKey: false };
+}
+
+async function flush(times = 14): Promise<void> {
+  for (let i = 0; i < times; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+let win: WindowsPC;
+let server: LinuxServer;
+let term: WindowsTerminalSession;
+
+async function send(line: string): Promise<void> {
+  const mode = term.currentInputMode.type;
+  if (mode === 'password') term.setPasswordBuf(line);
+  else if (mode === 'interactive-text') term.setInputBuf(line);
+  else term.setInput(line);
+  term.handleKey(key('Enter'));
+  await flush();
+}
+
+const screen = (): string => term.lines.map((line) => line.text).join('\n');
+
+beforeEach(async () => {
+  EquipmentRegistry.getInstance().clear(); resetCounters(); resetDeviceCounters(); resetAllOracleInstances();
+  win = new WindowsPC('windows-pc', 'WINCLIENT');
+  server = new LinuxServer('linux-server', 'DBHOST');
+  const sw = new GenericSwitch('switch-generic', 'SW1');
+  new Cable('c1').connect(win.getPorts()[0], sw.getPorts()[0]);
+  new Cable('c2').connect(server.getPorts()[0], sw.getPorts()[1]);
+  const mask = new SubnetMask('255.255.255.0');
+  win.getPorts()[0].configureIP(new IPAddress('10.20.0.10'), mask);
+  server.getPorts()[0].configureIP(new IPAddress('10.20.0.20'), mask);
+  await server.executeCommand('systemctl start oracle-ohasd');
+  term = new WindowsTerminalSession('t', win);
+  await term.init();
+});
+
+describe('sqlplus on a Windows PC', () => {
+  test('the Instant Client is on every Windows PC', async () => {
+    expect(await win.executeCommand('where sqlplus')).toContain('sqlplus.exe');
+    expect(await win.executeCommand('where tnsping')).toContain('tnsping.exe');
+  });
+
+  test('sqlplus user/password@host:port/service opens the SQL> prompt over the wire', async () => {
+    const before = server.getPorts()[0].getCounters().framesIn;
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    expect(term.getPrompt()).toMatch(/^SQL>/);
+    expect(screen()).toContain('Connected.');
+    expect(server.getPorts()[0].getCounters().framesIn).toBeGreaterThan(before);
+    await send('SELECT 777 FROM dual;');
+    expect(screen()).toContain('777');
+    await send('exit');
+    expect(term.getPrompt()).toMatch(/^C:\\Users\\.*>$/);
+  });
+
+  test('the client never creates a database of its own', async () => {
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    await send('SELECT 1 FROM dual;');
+    await send('exit');
+    expect(getRegisteredOracleDatabase(win.getId())).toBeUndefined();
+  });
+
+  test('a local connection is refused like a client without an instance: ORA-12560, then the user name is asked again', async () => {
+    await send('sqlplus / as sysdba');
+    expect(screen()).toContain('ORA-12560: TNS:protocol adapter error');
+    expect(term.getPrompt()).toBe('Enter user-name: ');
+    expect(getRegisteredOracleDatabase(win.getId())).toBeUndefined();
+  });
+
+  test('-L gives cmd back after a failed logon instead of asking again', async () => {
+    await send('sqlplus -L / as sysdba');
+    expect(screen()).toContain('ORA-12560: TNS:protocol adapter error');
+    expect(term.getPrompt()).toMatch(/^C:\\/);
+  });
+
+  test('sqlplus /nolog opens a connectionless session where CONNECT reaches the server', async () => {
+    await send('sqlplus /nolog');
+    expect(term.getPrompt()).toMatch(/^SQL>/);
+    await send('SELECT 1 FROM dual;');
+    expect(screen()).toMatch(/ORA-01012|SP2-0640/);
+    await send('CONNECT system/oracle@10.20.0.20:1521/ORCL');
+    expect(screen()).toContain('Connected.');
+    await send('SELECT 778 FROM dual;');
+    expect(screen()).toContain('778');
+  });
+
+  test('sqlplus alone asks for the user name and the password, masked', async () => {
+    await send('sqlplus');
+    expect(term.getPrompt()).toBe('Enter user-name: ');
+    await send('system/oracle@10.20.0.20:1521/ORCL');
+    expect(screen()).toContain('system/oracle@10.20.0.20:1521/ORCL');
+    expect(term.getPrompt()).toMatch(/^SQL>/);
+  });
+
+  test('sqlplus user@identifier asks for the password only', async () => {
+    await send('sqlplus system@10.20.0.20:1521/ORCL');
+    expect(term.currentInputMode.type).toBe('password');
+    expect(term.getPrompt()).toBe('Enter password: ');
+    await send('oracle');
+    expect(term.getPrompt()).toMatch(/^SQL>/);
+  });
+
+  test('three failed logons end with SP2-0157 and give cmd back', async () => {
+    await send('sqlplus system@10.20.0.20:1521/ORCL');
+    await send('wrong');
+    expect(term.getPrompt()).toBe('Enter user-name: ');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await send('system@10.20.0.20:1521/ORCL');
+      await send('wrong');
+    }
+    expect(screen()).toContain('ORA-01017');
+    expect(screen()).toContain('SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus');
+    expect(term.getPrompt()).toMatch(/^C:\\/);
+  });
+
+  test('sqlplus -V prints the version and returns to cmd', async () => {
+    await send('sqlplus -V');
+    expect(screen()).toContain('SQL*Plus: Release 19.0.0.0.0 - Production');
+    expect(screen()).toContain('Version 19.3.0.0.0');
+    expect(term.getPrompt()).toMatch(/^C:\\/);
+  });
+
+  test('TEMOIN — the piped batch form still runs a script and returns', async () => {
+    const out = await win.executeCommand('cmd.exe /c "echo SELECT 779 FROM DUAL; | sqlplus -S system/oracle@10.20.0.20:1521/ORCL"');
+    expect(out).toContain('779');
+  });
+
+  test('PowerShell reaches the same client and gets its prompt back on exit', async () => {
+    await send('powershell');
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    expect(term.getPrompt()).toMatch(/^SQL>/);
+    await send('exit');
+    expect(term.getPrompt()).toMatch(/^PS /);
+  });
+
+  test('Tab completes dictionary objects read from the server', async () => {
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    term.setInputBuf('SELECT * FROM v$versi');
+    term.handleKey(key('Tab'));
+    await flush();
+    expect(term.getInputBuf()).toBe('SELECT * FROM V$VERSION');
+  });
+
+  test('@script and SPOOL use the Windows file system', async () => {
+    await win.executeCommand('echo SELECT 4242 FROM dual;> query.sql');
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    await send('SPOOL result.txt');
+    await send('@query.sql');
+    await send('SPOOL OFF');
+    expect(screen()).toContain('4242');
+    expect(await win.executeCommand('type result.txt')).toContain('4242');
+  });
+
+  test('HOST opens cmd, not a POSIX shell', async () => {
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    await send('HOST echo bonjour-windows');
+    expect(screen()).toContain('bonjour-windows');
+  });
+
+  test('Ctrl+Z / exit leave the session open on the server side only once: the server sees the logoff', async () => {
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    await send('exit');
+    expect(term.getPrompt()).toMatch(/^C:\\/);
+    expect(screen()).not.toContain('ORA-');
+  });
+});

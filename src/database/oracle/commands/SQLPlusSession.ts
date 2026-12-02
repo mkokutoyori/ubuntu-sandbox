@@ -100,6 +100,9 @@ export interface SqlPlusFileIO {
   write(path: string, content: string): boolean;
 }
 
+export const SQLPLUS_RELEASE_LINE = 'SQL*Plus: Release 19.0.0.0.0 - Production';
+export const SQLPLUS_VERSION_LINE = 'Version 19.3.0.0.0';
+
 interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number }
 
 export class SQLPlusSession {
@@ -154,6 +157,7 @@ export class SQLPlusSession {
   private osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT;
   private transport: import('../OracleDatabase').ConnectTransport = 'beq';
   private netSession: OracleNetSession | null = null;
+  private clientOnly = false;
   private failoverEnabled = false;
 
   private readonly commands: SqlPlusCommand[];
@@ -332,8 +336,8 @@ export class SQLPlusSession {
   getBanner(): string[] {
     return [
       '',
-      'SQL*Plus: Release 19.0.0.0.0 - Production on ' + hostBannerDate(this.db.instance.hostClock()),
-      'Version 19.3.0.0.0',
+      `${SQLPLUS_RELEASE_LINE} on ` + hostBannerDate(this.db.instance.hostClock()),
+      SQLPLUS_VERSION_LINE,
       '',
       'Copyright (c) 1982, 2019, Oracle.  All rights reserved.',
       '',
@@ -344,8 +348,13 @@ export class SQLPlusSession {
    * Attempt to connect with username/password.
    * Returns output lines.
    */
+  setClientOnly(clientOnly: boolean): void {
+    this.clientOnly = clientOnly;
+  }
+
   login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string): string[] {
     const output: string[] = [];
+    if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
 
     if (this.connected) {
       this.disconnect();
@@ -1597,6 +1606,7 @@ export class SQLPlusSession {
         this.db = res.db;
         this.transport = 'tcp';
         this.connectIdentifier = alias;
+        this.netSession = res.session ?? null;
       } else {
         const outcome = this.db.instance.listener.attemptConnect(alias);
         if (outcome.ok === false) {

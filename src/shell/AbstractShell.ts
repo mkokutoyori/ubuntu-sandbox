@@ -133,7 +133,8 @@ export abstract class AbstractShell implements IShell {
   consumeResumeOutput(): readonly string[] { return []; }
 
   protected openOsShell(): IShell | null {
-    return ShellFactory.tryCreateChild('bash', { device: this.device, user: this.user, parent: this });
+    const kind = this.device.getOSType() === 'windows' ? 'cmd' : 'bash';
+    return ShellFactory.tryCreateChild(kind, { device: this.device, user: this.user, parent: this });
   }
   deactivate(): void { this._active = false; this.onDeactivate(); }
   dispose(): void {

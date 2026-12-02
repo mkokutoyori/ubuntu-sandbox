@@ -306,8 +306,8 @@ export function parseSqlPlusInvocation(args: readonly string[], stdin?: string):
   return { connArgs, sqlSource, isSysdba, startScript };
 }
 
-export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource: string, startScript: string | null = null, osCtx?: OsSecurityContext): string {
-  const { session, loginOutput } = createSQLPlusSession(deviceId, connArgs, osCtx);
+export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource: string, startScript: string | null = null, osCtx?: OsSecurityContext, options: SqlPlusSessionOptions = {}): string {
+  const { session, loginOutput } = createSQLPlusSession(deviceId, connArgs, osCtx, options);
   if (loginOutput.some(l => /^ERROR|ORA-\d/.test(l))) return loginOutput.join('\n');
   const device = EquipmentRegistry.getInstance().getById(deviceId);
   if (device) wireSqlPlusSession(device, session, osCtx?.osUser);
@@ -336,12 +336,18 @@ export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource
  * Create a SQL*Plus session for a device.
  * Parses the sqlplus command arguments to extract credentials.
  */
+export interface SqlPlusSessionOptions {
+  readonly clientOnly?: boolean;
+}
+
 export function createSQLPlusSession(
   deviceId: string,
   args: string[],
-  osCtx?: OsSecurityContext
+  osCtx?: OsSecurityContext,
+  options: SqlPlusSessionOptions = {},
 ): { session: SQLPlusSession; banner: string[]; loginOutput: string[] } {
-  let db = getOracleDatabase(deviceId);
+  const clientOnly = options.clientOnly === true;
+  let db = clientOnly ? new OracleDatabase() : getOracleDatabase(deviceId);
   const localDevice = EquipmentRegistry.getInstance().getById(deviceId) as
     import('@/network').HostCapableDevice | null;
 
@@ -378,6 +384,7 @@ export function createSQLPlusSession(
   }
 
   const session = new SQLPlusSession(db);
+  session.setClientOnly(clientOnly);
   // A connect identifier means the session came in through the listener:
   // its dedicated server process is forked LOCAL=NO, not bequeath.
   if (viaOracleNet) {
