@@ -191,4 +191,13 @@ describe('sqlplus on a Windows PC', () => {
     expect(term.getPrompt()).toMatch(/^C:\\/);
     expect(screen()).not.toContain('ORA-');
   });
+
+  test('completion on the client sees the REMOTE tables and their columns', async () => {
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    await send('CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER(8,2));');
+    const sub = (term as unknown as { activeSubShell: { getCompletions(l: string): string[]; getCompletionItems(l: string): { text: string; detail?: string }[] } }).activeSubShell;
+    expect(sub.getCompletions('SELECT * FROM employ')).toEqual(['EMPLOYEES']);
+    expect(sub.getCompletions('SELECT * FROM employees WHERE sal')).toEqual(['SALARY']);
+    expect(sub.getCompletionItems('SELECT * FROM employees e WHERE e.sa').find((item) => item.text === 'SALARY')?.detail).toContain('NUMBER(8,2)');
+  });
 });

@@ -90,6 +90,35 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await page.screenshot({ path: 'e2e/__shots__/oracle-completion-windows-sqlplus.png' });
   });
 
+  test('client SQL*Plus de Windows (cmd) : Tab, menu de colonnes et jointure par clé étrangère', async ({ page }) => {
+    const lab = await buildWindowsOracleLab(page);
+    await openTerminal(page, lab.win);
+    await typeCommand(page, 'sqlplus system/oracle@10.0.0.2:1521/ORCL');
+    await expect(modal(page).getByText('Connected', { exact: false })).toBeVisible({ timeout: 20_000 });
+    await typeCommand(page, 'CREATE TABLE departments (dept_id NUMBER PRIMARY KEY, dept_name VARCHAR2(30));');
+    await typeCommand(page, 'CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER(8,2), dept_id NUMBER REFERENCES departments(dept_id));');
+    await page.waitForTimeout(600);
+
+    await setLine(page, 'SELECT * FROM employ');
+    expect(await tab(page)).toBe('SELECT * FROM EMPLOYEES');
+    await setLine(page, 'SELECT * FROM employees WHERE sal');
+    expect(await tab(page)).toBe('SELECT * FROM employees WHERE SALARY');
+
+    await page.locator('[data-testid="ghost-text-toggle"]').click();
+    const items = modal(page).locator('[data-testid="completion-item"]');
+    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await expect(items.first()).toContainText('SALARY');
+    await expect(items.first()).toContainText('NUMBER(8,2)');
+
+    await setLine(page, 'SELECT * FROM employees e JOIN departments d ON ');
+    await promptInput(page).press('Control+Space');
+    await expect(items.first()).toContainText('e.DEPT_ID = d.DEPT_ID');
+    await promptInput(page).press('ArrowDown');
+    await promptInput(page).press('Enter');
+    await expect(promptInput(page)).toHaveValue('SELECT * FROM employees e JOIN departments d ON e.DEPT_ID = d.DEPT_ID');
+    await page.screenshot({ path: 'e2e/__shots__/oracle-completion-windows-client-popup.png' });
+  });
+
   test('RMAN lancé sur le serveur : Tab complète commandes, tablespaces et valeurs depuis la console Windows', async ({ page }) => {
     const lab = await buildWindowsOracleLab(page);
     await sshToServer(page, lab.win);
