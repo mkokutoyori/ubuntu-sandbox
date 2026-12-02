@@ -1,6 +1,7 @@
 import { CompletionController } from './CompletionController';
 import { CyclingPolicy, ReadlinePolicy } from './policies';
 import { FullLineSource, LastWordSource } from './sources';
+import { ghostRemainder } from './ghost';
 import type { ICompletionSource } from './types';
 
 export interface SubShellCompletionTarget {
@@ -25,6 +26,53 @@ export class SubShellCompletionControllers {
   }
 }
 
+export class SubShellLineBuffer {
+  private onInput = false;
+
+  constructor(
+    private readonly accessors: {
+      readonly input: () => string;
+      readonly setInput: (value: string) => void;
+      readonly buffer: () => string;
+      readonly setBuffer: (value: string) => void;
+    },
+  ) {}
+
+  read(): string {
+    this.onInput = this.accessors.buffer() === '' && this.accessors.input() !== '';
+    return this.onInput ? this.accessors.input() : this.accessors.buffer();
+  }
+
+  write(value: string): void {
+    if (this.onInput) this.accessors.setInput(value);
+    else this.accessors.setBuffer(value);
+  }
+}
+
+export class RemoteGhost {
+  private cached: { readonly line: string; readonly remainder: string | null } | null = null;
+
+  read(line: string): string | null {
+    return this.cached !== null && this.cached.line === line ? this.cached.remainder : null;
+  }
+
+  clear(): void {
+    this.cached = null;
+  }
+
+  request(sub: SubShellCompletionTarget, line: string, stillCurrent: () => boolean, ready: () => void): void {
+    if (typeof sub.getCompletionsAsync !== 'function' || typeof sub.getCompletions === 'function' || line.trim() === '') {
+      this.cached = null;
+      return;
+    }
+    void sub.getCompletionsAsync(line).then((candidates) => {
+      if (!stillCurrent()) return;
+      this.cached = { line, remainder: ghostRemainder(line, subShellCompletionSource(sub, candidates)) };
+      ready();
+    });
+  }
+}
+
 export interface SubShellTabHost {
   readBuffer(): string;
   applyTab(input: string, suggestions: readonly string[] | null): void;
@@ -46,6 +94,11 @@ export function subShellCompletionSource(
       uniqueSpace: 'never',
       wordStart: line => sub.completionStart?.(line) ?? null,
     });
+}
+
+export function subShellGhostRemainder(sub: SubShellCompletionTarget | null, line: string): string | null {
+  if (sub === null || typeof sub.getCompletions !== 'function' || line.trim() === '') return null;
+  return ghostRemainder(line, subShellCompletionSource(sub, sub.getCompletions(line)));
 }
 
 function applyCandidates(

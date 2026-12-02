@@ -93,6 +93,7 @@ export class SshInteractiveSubShell implements ISubShell {
    * (SQL*Plus, RMAN, PowerShell, …) owns the remote's input.
    */
   private serverNested = false;
+  private serverNestedCompletion: 'readline' | 'cycling' | null = null;
 
   /**
    * The remote asked for the screen to be wiped on the last line (`cls`
@@ -117,6 +118,7 @@ export class SshInteractiveSubShell implements ISubShell {
     const result = await this.channel.runLine(line);
     if (result.prompt) this.serverPrompt = result.prompt;
     this.serverNested = result.nested === true;
+    this.serverNestedCompletion = result.nestedCompletion ?? null;
     this.serverClearedScreen = result.clearScreen === true;
     this.serverPendingInput = result.pendingInput ?? null;
     if (result.sessionEnded) this.serverEndedSession = true;
@@ -229,7 +231,8 @@ export class SshInteractiveSubShell implements ISubShell {
   }
 
   completionStyle(): 'readline' | 'cycling' {
-    return this.ownsPosixInput ? 'readline' : 'cycling';
+    if (this.ownsPosixInput) return 'readline';
+    return this.serverNested ? this.serverNestedCompletion ?? 'cycling' : 'cycling';
   }
 
   /**
@@ -453,6 +456,7 @@ export class SshInteractiveSubShell implements ISubShell {
       }
       if (result.prompt) this.serverPrompt = result.prompt;
       this.serverNested = result.nested === true;
+      this.serverNestedCompletion = result.nestedCompletion ?? null;
       this.serverClearedScreen = result.clearScreen === true;
       this.serverPendingInput = result.pendingInput ?? null;
       const merged = `${result.stdout ?? ''}${result.stderr ?? ''}`;

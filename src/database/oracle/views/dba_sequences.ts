@@ -38,7 +38,7 @@ registerView({
         s.maxValue,
         s.incrementBy,
         s.cycle ? 'Y' : 'N',
-        'N',
+        s.order ? 'Y' : 'N',
         s.cache,
         lastNumberOf(s),
       ]),

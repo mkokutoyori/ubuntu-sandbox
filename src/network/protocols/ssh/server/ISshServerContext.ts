@@ -114,6 +114,7 @@ export interface ILinuxShell {
    * session (docs/PRD-SSH-Unification.md §4bis B2).
    */
   isNested?(): boolean;
+  nestedCompletionStyle?(): 'readline' | 'cycling' | null;
   /**
    * Output this shell produces on its own, with no line to attach it to:
    * a router's `debug` traces and its `terminal monitor` syslog. The

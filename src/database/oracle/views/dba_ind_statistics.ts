@@ -19,6 +19,14 @@ registerView({
       for (const idx of storage.getIndexes(schema)) {
         const s = byKey.get(`${schema}.${idx.name}`);
         const stale = s && instance.statistics?.getTableStats(schema, idx.tableName) ? (instance.statistics.isStale(schema, idx.tableName) ? 'YES' : 'NO') : null;
+        for (const p of instance.statistics?.getPartitionIndexStats(schema, idx.name) ?? []) {
+          rows.push([
+            schema, idx.name, schema, idx.tableName, p.partitionName, p.position, null, null, 'PARTITION',
+            p.stats.bLevel, p.stats.leafBlocks, p.stats.distinctKeys, p.stats.avgLeafBlocksPerKey, p.stats.avgDataBlocksPerKey,
+            p.stats.clusterFactor, p.stats.numRows, null, null, p.stats.sampleSize, p.stats.lastAnalyzed.toISOString(),
+            'YES', 'NO', null, stale, 'SHARED',
+          ]);
+        }
         rows.push([
           schema, idx.name, schema, idx.tableName, null, null, null, null, 'INDEX',
           s?.bLevel ?? null, s?.leafBlocks ?? null, s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null,

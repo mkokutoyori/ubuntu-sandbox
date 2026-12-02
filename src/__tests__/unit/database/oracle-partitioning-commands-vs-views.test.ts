@@ -166,7 +166,7 @@ describe('segments', () => {
 
 describe('Data Pump keeps the partitioning and the indexes', () => {
   it('expdp then impdp with REMAP_SCHEMA rebuilds the partitions, the local index and the primary key', async () => {
-    await sql('ALTER TABLE zzp.n ADD CONSTRAINT n_pk PRIMARY KEY (id);', 'CREATE INDEX zzp.ni ON zzp.n (id) LOCAL;', 'INSERT INTO zzp.n VALUES (5);', 'INSERT INTO zzp.n VALUES (15);', 'COMMIT;');
+    await sql('ALTER TABLE zzp.n ADD CONSTRAINT n_pk PRIMARY KEY (id);', 'CREATE INDEX zzp.ni ON zzp.n (id) LOCAL INVISIBLE;', 'INSERT INTO zzp.n VALUES (5);', 'INSERT INTO zzp.n VALUES (15);', 'COMMIT;');
     await server.executeCommand('expdp system/oracle schemas=zzp directory=DATA_PUMP_DIR dumpfile=zzp.dmp');
     const output = await server.executeCommand('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=zzp.dmp remap_schema=zzp:zzq');
     expect(output).toContain('. . imported "ZZQ"."N"');
@@ -215,5 +215,48 @@ describe('the PARTITION clause of DML and the partition statistics', () => {
   it('before any gather the partition statistics are empty (witness)', async () => {
     await sql('INSERT INTO zzp.n VALUES (5);', 'COMMIT;');
     expect(count(await sql("SELECT COUNT(*) FROM dba_tab_partitions WHERE table_owner = 'ZZP' AND table_name = 'N' AND num_rows IS NOT NULL;"))).toBe(0);
+  });
+});
+
+describe('DBA_PART_COL_STATISTICS', () => {
+  it('has one row per partition and column after a gather, with the figures of the partition', async () => {
+    await sql('CREATE TABLE zzp.pc (id NUMBER, s VARCHAR2(5)) PARTITION BY RANGE (id) (PARTITION p1 VALUES LESS THAN (10), PARTITION p2 VALUES LESS THAN (20));',
+      "INSERT INTO zzp.pc VALUES (5, 'a');", "INSERT INTO zzp.pc VALUES (15, 'bb');", "INSERT INTO zzp.pc VALUES (16, 'bb');", 'COMMIT;', "EXEC dbms_stats.gather_table_stats('ZZP', 'PC');");
+    const out = flat(await sql("SELECT partition_name, column_name, num_distinct, density, sample_size, avg_col_len, histogram FROM dba_part_col_statistics WHERE owner = 'ZZP' AND table_name = 'PC' ORDER BY 1, 2;"));
+    expect(out).toContain('P1 ID 1 1 1 3 NONE P1 S 1 1 1 2 NONE P2 ID 2 .5 2 3 NONE P2 S 1 1 2 3 NONE');
+  });
+
+  it('is empty before a gather (witness)', async () => {
+    expect(count(await sql("SELECT COUNT(*) FROM dba_part_col_statistics WHERE owner = 'ZZP';"))).toBe(0);
+  });
+});
+
+describe('statistics of local index partitions', () => {
+  const gathered = async () => sql('CREATE TABLE zzp.ps (id NUMBER, s VARCHAR2(5)) PARTITION BY RANGE (id) (PARTITION p1 VALUES LESS THAN (10), PARTITION p2 VALUES LESS THAN (20));',
+    'CREATE INDEX zzp.psi ON zzp.ps (id) LOCAL;', 'CREATE INDEX zzp.pss ON zzp.ps (s) LOCAL;',
+    "INSERT INTO zzp.ps SELECT LEVEL, 'k' || MOD(LEVEL, 3) FROM dual CONNECT BY LEVEL <= 8;", "INSERT INTO zzp.ps SELECT LEVEL + 10, 'k' || MOD(LEVEL, 3) FROM dual CONNECT BY LEVEL <= 9;",
+    'COMMIT;', "EXEC dbms_stats.gather_table_stats('ZZP', 'PS');");
+
+  it('DBA_IND_PARTITIONS carries the figures of the rows of each partition', async () => {
+    await gathered();
+    const out = flat(await sql("SELECT index_name, partition_name, leaf_blocks, distinct_keys, clustering_factor, num_rows, sample_size, global_stats FROM dba_ind_partitions WHERE index_owner = 'ZZP' ORDER BY 1, 2;"));
+    expect(out).toContain('PSI P1 1 8 1 8 8 YES PSI P2 1 9 1 9 9 YES PSS P1 1 3 1 8 8 YES PSS P2 1 3 1 9 9 YES');
+  });
+
+  it('the index itself adds the partitions up (leaf blocks, clustering factor, rows) and counts its distinct keys overall', async () => {
+    await gathered();
+    const out = flat(await sql("SELECT index_name, leaf_blocks, distinct_keys, clustering_factor, num_rows FROM dba_indexes WHERE owner = 'ZZP' ORDER BY 1;"));
+    expect(out).toContain('PSI 2 17 2 17 PSS 2 3 2 17');
+  });
+
+  it('DBA_IND_STATISTICS lists PARTITION rows next to the INDEX row', async () => {
+    await gathered();
+    const out = flat(await sql("SELECT partition_name, object_type, num_rows FROM dba_ind_statistics WHERE owner = 'ZZP' AND index_name = 'PSI' ORDER BY object_type DESC, partition_position;"));
+    expect(out).toMatch(/P1 PARTITION 8 P2 PARTITION 9 INDEX 17/);
+  });
+
+  it('nothing before the gather (witness)', async () => {
+    await sql('CREATE TABLE zzp.ps (id NUMBER) PARTITION BY RANGE (id) (PARTITION p1 VALUES LESS THAN (10));', 'CREATE INDEX zzp.psi ON zzp.ps (id) LOCAL;');
+    expect(count(await sql("SELECT COUNT(*) FROM dba_ind_partitions WHERE index_owner = 'ZZP' AND num_rows IS NOT NULL;"))).toBe(0);
   });
 });

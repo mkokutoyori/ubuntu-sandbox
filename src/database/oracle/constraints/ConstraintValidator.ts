@@ -153,16 +153,16 @@ export class ConstraintValidator {
       refColIndexes.every((ri, i) => ri >= 0 && compareValues(pRow[ri], fkValues[i]) === 0));
   }
 
-  findDeferredForeignKeyViolation(
-    schema: string, select: (c: ConstraintMeta) => boolean,
-  ): string | null {
-    for (const tableName of this.storage.getTableNames(schema)) {
-      const meta = this.storage.getTableMeta(schema, tableName);
-      if (!meta) continue;
-      for (const constraint of meta.constraints) {
-        if (constraint.type !== 'FOREIGN_KEY' || constraint.enabled === false || !select(constraint)) continue;
-        for (const row of this.storage.getRows(schema, tableName)) {
-          if (!this.isForeignKeySatisfied(schema, meta, constraint, row)) return constraint.name;
+  findDeferredForeignKeyViolation(select: (c: ConstraintMeta) => boolean): string | null {
+    for (const schema of this.storage.getSchemas()) {
+      for (const tableName of this.storage.getTableNames(schema)) {
+        const meta = this.storage.getTableMeta(schema, tableName);
+        if (!meta) continue;
+        for (const constraint of meta.constraints) {
+          if (constraint.type !== 'FOREIGN_KEY' || constraint.enabled === false || !select(constraint)) continue;
+          for (const row of this.storage.getRows(schema, tableName)) {
+            if (!this.isForeignKeySatisfied(schema, meta, constraint, row)) return `${schema}.${constraint.name}`;
+          }
         }
       }
     }

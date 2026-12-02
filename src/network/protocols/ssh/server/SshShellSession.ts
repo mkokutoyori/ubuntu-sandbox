@@ -314,6 +314,7 @@ export class SshShellSession {
     const stderr = this.translate(endedLine(result.stderr));
     const prompt = this.services.shell.getPrompt?.() ?? null;
     const nested = this.services.shell.isNested?.() ?? false;
+    const nestedCompletion = nested ? this.services.shell.nestedCompletionStyle?.() ?? null : null;
     const pendingInput = result.pendingInput ?? null;
     this.channel.write(stdout);
     this.channel.write(stderr);
@@ -321,7 +322,7 @@ export class SshShellSession {
       stdoutBytes: utf8ToBytes(stdout).length,
       stderrBytes: utf8ToBytes(stderr).length,
       exitCode: result.exitCode,
-      prompt, nested,
+      prompt, nested, nestedCompletion,
       clearScreen: result.clearScreen === true,
       pendingInput,
       sessionEnded: result.sessionEnded === true,

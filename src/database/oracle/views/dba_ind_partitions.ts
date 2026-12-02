@@ -16,20 +16,26 @@ const SPEC: readonly ColumnSpec[] = [
 registerView({
   name: 'DBA_IND_PARTITIONS',
   comment: 'Index partitions',
-  query({ storage }) {
+  query({ storage, instance }) {
     const objects: Record<string, string | number | null>[] = [];
     for (const schema of storage.getSchemas()) {
       for (const index of storage.getIndexes(schema)) {
         if (!index.local) continue;
         const table = storage.getTableMeta(schema, index.tableName);
+        const gathered = instance.statistics?.getPartitionIndexStats(schema, index.name) ?? [];
         table?.partitioning?.partitions.forEach((partition, position) => {
           const created = partition.segmentCreated === true;
+          const stats = gathered[position]?.stats;
           objects.push({
             INDEX_OWNER: schema, INDEX_NAME: index.name, COMPOSITE: 'NO', PARTITION_NAME: partition.name, SUBPARTITION_COUNT: 0,
             HIGH_VALUE: partition.highValue ?? null, HIGH_VALUE_LENGTH: partition.highValue?.length ?? 0, PARTITION_POSITION: position + 1,
             STATUS: index.unusable ? 'UNUSABLE' : 'USABLE', TABLESPACE_NAME: partition.tablespace ?? table.tablespace ?? 'USERS', PCT_FREE: 10, INI_TRANS: 2, MAX_TRANS: 255,
             LOGGING: 'YES', COMPRESSION: 'DISABLED', BUFFER_POOL: 'DEFAULT', FLASH_CACHE: 'DEFAULT', CELL_FLASH_CACHE: 'DEFAULT',
-            USER_STATS: 'NO', GLOBAL_STATS: 'NO', INTERVAL: partition.interval ? 'YES' : 'NO', SEGMENT_CREATED: created ? 'YES' : 'NO',
+            BLEVEL: stats?.bLevel ?? null, LEAF_BLOCKS: stats?.leafBlocks ?? null, DISTINCT_KEYS: stats?.distinctKeys ?? null,
+            AVG_LEAF_BLOCKS_PER_KEY: stats?.avgLeafBlocksPerKey ?? null, AVG_DATA_BLOCKS_PER_KEY: stats?.avgDataBlocksPerKey ?? null,
+            CLUSTERING_FACTOR: stats?.clusterFactor ?? null, NUM_ROWS: stats?.numRows ?? null, SAMPLE_SIZE: stats?.sampleSize ?? null,
+            LAST_ANALYZED: stats ? stats.lastAnalyzed.toISOString() : null,
+            USER_STATS: 'NO', GLOBAL_STATS: stats ? 'YES' : 'NO', INTERVAL: partition.interval ? 'YES' : 'NO', SEGMENT_CREATED: created ? 'YES' : 'NO',
           });
         });
       }

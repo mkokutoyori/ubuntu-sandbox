@@ -61,7 +61,7 @@ import { validateSudoersContent } from '@/network/devices/linux/iam/PwGrCheck';
 import { validateCrontabContent } from '@/network/devices/linux/cron/CrontabParser';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { AnsiOutputFormatter, type IOutputFormatter } from '@/terminal/core/OutputFormatter';
-import { CompletionController, ReadlinePolicy, LastWordSource, ghostRemainder, driveSubShellTab, SubShellCompletionControllers } from '@/terminal/completion';
+import { CompletionController, ReadlinePolicy, LastWordSource, ghostRemainder, driveSubShellTab, subShellGhostRemainder, SubShellCompletionControllers, SubShellLineBuffer, RemoteGhost } from '@/terminal/completion';
 import {
   bashPromptParts, collapseHome, formatBashPrompt, parseBashPrompt, type BashPromptParts,
 } from '@/network/devices/linux/shell/BashPrompt';
@@ -1151,6 +1151,11 @@ export class LinuxTerminalSession extends TerminalSession {
 
   // ── Tab completion ──────────────────────────────────────────────
 
+  protected override appendAcceptedGhost(ghost: string): void {
+    if (this.activeSubShell) this.subShellLine.write(this.subShellLine.read() + ghost);
+    else this.input += ghost;
+  }
+
   private rootCompletionSource(): LastWordSource {
     const dev = this.device;
     return new LastWordSource(
@@ -1172,7 +1177,8 @@ export class LinuxTerminalSession extends TerminalSession {
   }
 
   protected override computeGhostSuggestion(): string | null {
-    if (this.activeSubShell || this.inputMode.type !== 'normal') return null;
+    if (this.activeSubShell) return this.subShellPendingInput === null ? (this.remoteGhost.read(this.subShellLine.read()) ?? subShellGhostRemainder(this.activeSubShell, this.subShellLine.read())) : null;
+    if (this.inputMode.type !== 'normal') return null;
     return ghostRemainder(this.input, this.rootCompletionSource());
   }
 
@@ -2917,11 +2923,37 @@ export class LinuxTerminalSession extends TerminalSession {
       this.activeSubShell, this.subShellTabHost(), this.subShellCompletion, reverse);
   }
 
+  private readonly remoteGhost = new RemoteGhost();
+
+  override setInput(value: string): void {
+    super.setInput(value);
+    this.refreshRemoteGhost();
+  }
+
+  override setInputBuf(value: string): void {
+    super.setInputBuf(value);
+    this.refreshRemoteGhost();
+  }
+
+  private refreshRemoteGhost(): void {
+    this.remoteGhost.clear();
+    if (!this.isGhostTextEnabled() || !this.activeSubShell) return;
+    const line = this.subShellLine.read();
+    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line, () => this.notify());
+  }
+
+  private readonly subShellLine = new SubShellLineBuffer({
+    input: () => this.input,
+    setInput: (value) => { this.input = value; },
+    buffer: () => this._inputBuf,
+    setBuffer: (value) => { this._inputBuf = value; },
+  });
+
   private subShellTabHost(): SubShellTabHost {
     return {
-      readBuffer: () => this._inputBuf,
+      readBuffer: () => this.subShellLine.read(),
       applyTab: (input, suggestions) => {
-        this._inputBuf = input;
+        this.subShellLine.write(input);
         this.tabSuggestions = suggestions ? [...suggestions] : null;
         this.notify();
       },

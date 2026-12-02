@@ -37,7 +37,12 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
 import type { OracleStorage } from './OracleStorage';
 import type { OracleCatalog } from './OracleCatalog';
 import type { OracleInstance } from './OracleInstance';
-import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type TableMeta } from '../engine/storage/BaseStorage';
+import { hiddenColumnNamesFor } from './indexes/IndexColumns';
+import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
+import { columnsReferencedBy } from './security/SelectColumnUsage';
+import { SequenceExhausted } from '../engine/storage/BaseStorage';
+import { createSequenceMeta, alterSequenceMeta } from './sequences/SequenceRules';
+import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type TableMeta } from '../engine/storage/BaseStorage';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
@@ -340,6 +345,7 @@ export class OracleExecutor extends BaseExecutor {
    *  session-scoped value in Oracle: another session's NEXTVAL must not
    *  change what this session sees. */
   private _sessionCurrval: Map<string, number> = new Map();
+  private rowSequenceValues = new WeakMap<object, Map<string, number>>();
 
   /** SQL*Plus / database session id (set by SQLPlusSession). */
   private _sessionId: string = '0';
@@ -1178,6 +1184,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private dispatchStatement(statement: Statement): ResultSet {
+    this.rowSequenceValues = new WeakMap();
     switch (statement.type) {
       case 'SelectStatement': return this.driveSliced(this.selectSteps(statement));
       case 'InsertStatement':
@@ -1509,7 +1516,6 @@ export class OracleExecutor extends BaseExecutor {
   ): ResultSet {
     if (stmt.mode === 'IMMEDIATE') {
       const violated = this.constraints.findDeferredForeignKeyViolation(
-        this.context.currentSchema,
         c => (stmt.all || (c.name && stmt.names?.includes(c.name))) === true,
       );
       if (violated) {
@@ -1557,8 +1563,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private commitActiveTransaction(): void {
-    const violated = this.constraints.findDeferredForeignKeyViolation(
-      this.context.currentSchema, c => c.deferrable === true);
+    const violated = this.constraints.findDeferredForeignKeyViolation(c => c.deferrable === true);
     if (violated) {
       this.flashbackCaptured.clear();
       this.readOnlyTransaction = false;
@@ -1852,6 +1857,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeSelectFromDual(stmt: SelectStatement): ResultSet {
     const columns: ColumnMeta[] = [];
     const row: CellValue[] = [];
+    const dualRow: StorageRow = ['X'];
 
     for (const item of stmt.columns) {
       if (item.expr.type === 'Star') {
@@ -1866,7 +1872,7 @@ export class OracleExecutor extends BaseExecutor {
         name: 'DUMMY', dataType: parseOracleType('VARCHAR2', 1), ordinalPosition: 0,
         _qualifiedNames: ['DUMMY', 'DUAL.DUMMY', ...(dualAlias ? [`${dualAlias}.DUMMY`] : [])],
       }] as unknown as StorageColMeta[];
-      const value = item.expr.type === 'Identifier' && item.expr.name.toUpperCase() === 'DUMMY' ? 'X' : this.projectExpression(item.expr, ['X'], dualColumns);
+      const value = item.expr.type === 'Identifier' && item.expr.name.toUpperCase() === 'DUMMY' ? 'X' : this.projectExpression(item.expr, dualRow, dualColumns);
       // SYSDATE/CURRENT_DATE bare (no TO_CHAR) must render via
       // NLS_DATE_FORMAT, not the internal storage string — same pseudo-
       // column type tagging as expandSelectItems() for table-based SELECTs.
@@ -3592,7 +3598,7 @@ export class OracleExecutor extends BaseExecutor {
           }
           continue;
         }
-        row[i] = this.sequenceNextVal(tableMeta.schema, col.identity.sequence);
+        row[i] = this.sequenceNextVal(tableMeta.schema, col.identity.sequence, false, []);
         continue;
       }
       if (provided.has(i)) continue;
@@ -3609,7 +3615,7 @@ export class OracleExecutor extends BaseExecutor {
     index: number,
   ): CellValue {
     const col = tableMeta.columns[index];
-    if (col.identity) return this.sequenceNextVal(tableMeta.schema, col.identity.sequence);
+    if (col.identity) return this.sequenceNextVal(tableMeta.schema, col.identity.sequence, false, []);
     if (col.defaultExpr) return this.evaluateExpression(col.defaultExpr as Expression, [], []);
     return col.defaultValue !== undefined ? col.defaultValue : null;
   }
@@ -4050,7 +4056,7 @@ export class OracleExecutor extends BaseExecutor {
 
     const constraints: ConstraintMeta[] = [];
     const nextSysC = () => `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`;
-
+    const pendingIndexes = new Map<ConstraintMeta, import('../engine/parser/ASTNode').ConstraintIndexClause>();
     // Column-level constraints
     for (const col of stmt.columns) {
       for (const cc of col.constraints) {
@@ -4059,38 +4065,32 @@ export class OracleExecutor extends BaseExecutor {
         if (cc.constraintType === 'CHECK' && cc.checkExpr) {
           constraints.push({
             name, type: 'CHECK', columns: [col.name.toUpperCase()],
-            checkExpression: this.serializeExpr(cc.checkExpr),
+            checkExpression: this.serializeExpr(cc.checkExpr), ...this.constraintStateOf(cc),
           });
         } else if (cc.constraintType === 'NOT_NULL') {
-          constraints.push({ name, type: 'NOT_NULL', columns: [col.name.toUpperCase()] });
+          constraints.push({ name, type: 'NOT_NULL', columns: [col.name.toUpperCase()], ...this.constraintStateOf(cc) });
           const colMeta = columns.find(c => c.name === col.name.toUpperCase());
           if (colMeta) colMeta.dataType = { ...colMeta.dataType, nullable: false };
         } else if (cc.constraintType === 'PRIMARY_KEY') {
-          constraints.push({ name, type: 'PRIMARY_KEY', columns: [col.name.toUpperCase()] });
+          const built: ConstraintMeta = { name, type: 'PRIMARY_KEY', columns: [col.name.toUpperCase()], ...this.constraintStateOf(cc) };
+          constraints.push(built);
+          if (cc.usingIndex) pendingIndexes.set(built, cc.usingIndex);
           const colMeta = columns.find(c => c.name === col.name.toUpperCase());
           if (colMeta) colMeta.dataType = { ...colMeta.dataType, nullable: false };
         } else if (cc.constraintType === 'UNIQUE') {
-          constraints.push({ name, type: 'UNIQUE', columns: [col.name.toUpperCase()] });
+          const built: ConstraintMeta = { name, type: 'UNIQUE', columns: [col.name.toUpperCase()], ...this.constraintStateOf(cc) };
+          constraints.push(built);
+          if (cc.usingIndex) pendingIndexes.set(built, cc.usingIndex);
         } else if (cc.constraintType === 'REFERENCES') {
-          constraints.push({ name, type: 'FOREIGN_KEY', columns: [col.name.toUpperCase()], refTable: cc.refTable?.toUpperCase().split('.').pop(), refColumns: cc.refColumn ? [cc.refColumn.toUpperCase()] : undefined, onDelete: cc.onDelete, deferrable: cc.deferrable, initiallyDeferred: cc.initiallyDeferred });
+          constraints.push({ name, type: 'FOREIGN_KEY', columns: [col.name.toUpperCase()], refTable: cc.refTable?.toUpperCase().split('.').pop(), refColumns: cc.refColumn ? [cc.refColumn.toUpperCase()] : undefined, onDelete: cc.onDelete, ...this.constraintStateOf(cc) });
         }
       }
     }
 
-    // Table-level constraints
     for (const tc of stmt.constraints) {
-      const name = (tc.constraintName || nextSysC()).toUpperCase();
-      constraints.push({
-        name,
-        type: tc.constraintType === 'PRIMARY_KEY' ? 'PRIMARY_KEY' : tc.constraintType === 'UNIQUE' ? 'UNIQUE' : tc.constraintType === 'FOREIGN_KEY' ? 'FOREIGN_KEY' : 'CHECK',
-        columns: tc.columns.map(c => c.toUpperCase()),
-        refTable: tc.refTable?.toUpperCase().split('.').pop(),
-        refColumns: tc.refColumns?.map(c => c.toUpperCase()),
-        onDelete: tc.onDelete,
-        checkExpression: tc.checkExpr ? this.serializeExpr(tc.checkExpr) : undefined,
-        deferrable: tc.deferrable,
-        initiallyDeferred: tc.initiallyDeferred,
-      });
+      const built = this.constraintFromDefinition(tc, (tc.constraintName || nextSysC()).toUpperCase());
+      constraints.push(built);
+      if (tc.usingIndex) pendingIndexes.set(built, tc.usingIndex);
     }
 
     this.storage.ensureSchema(schema);
@@ -4123,16 +4123,7 @@ export class OracleExecutor extends BaseExecutor {
     // name (a SYS_C…-prefixed identifier when the DBA didn't name it).
     // The index sits in the same tablespace as the table.
     for (const c of constraints) {
-      if (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') {
-        if (this.storage.getIndexes(schema).some(i => i.name === c.name)) continue;
-        this.storage.createIndex(schema, {
-          name: c.name,
-          tableName,
-          columns: c.columns,
-          unique: true,
-          tablespace: stmt.tablespace?.toUpperCase() || 'USERS',
-        });
-      }
+      if (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') this.createConstraintIndex(schema, tableName, c, pendingIndexes.get(c), stmt.tablespace?.toUpperCase() || 'USERS');
     }
 
     return emptyResult('Table created.');
@@ -4228,6 +4219,30 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Table truncated.');
   }
 
+  private refuse(template: string): never {
+    const message = oracleError(template);
+    throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+  }
+
+  private dropConstraintChecked(schema: string, tableName: string, target: ConstraintMeta, cascade: boolean): void {
+    const meta = this.requireTableMeta(schema, tableName);
+    if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {
+      const dependants: Array<{ meta: TableMeta; constraint: ConstraintMeta }> = [];
+      for (const other of this.storage.getTableNames(schema)) {
+        const otherMeta = this.storage.getTableMeta(schema, other);
+        for (const c of otherMeta?.constraints ?? []) {
+          if (c.type !== 'FOREIGN_KEY' || c.refTable?.toUpperCase().split('.').pop() !== tableName) continue;
+          const referenced = c.refColumns && c.refColumns.length > 0 ? c.refColumns : meta.constraints.find(k => k.type === 'PRIMARY_KEY')?.columns;
+          if (referenced?.join(',') === target.columns.join(',') && otherMeta) dependants.push({ meta: otherMeta, constraint: c });
+        }
+      }
+      if (dependants.length > 0 && !cascade) this.refuse(ORACLE_ERRORS.ORA_02273);
+      for (const { meta: childMeta, constraint } of dependants) childMeta.constraints = childMeta.constraints.filter(c => c !== constraint);
+      this.storage.dropIndex(schema, target.indexName ?? target.name);
+    }
+    meta.constraints = meta.constraints.filter(c => c !== target);
+  }
+
   private executeAlterTable(stmt: AlterTableStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const tableName = stmt.name.toUpperCase();
@@ -4263,7 +4278,7 @@ export class OracleExecutor extends BaseExecutor {
         if (notNull) {
           meta.constraints.push({
             name: `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`,
-            type: 'NOT_NULL', columns: [colNameU],
+            type: 'NOT_NULL', columns: [colNameU], generated: true,
           });
         }
       } else if (action.action === 'MODIFY_COLUMN') {
@@ -4289,7 +4304,7 @@ export class OracleExecutor extends BaseExecutor {
             if (!meta.constraints.some(c => c.type === 'NOT_NULL' && c.columns.includes(colNameU))) {
               meta.constraints.push({
                 name: `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`,
-                type: 'NOT_NULL', columns: [colNameU],
+                type: 'NOT_NULL', columns: [colNameU], generated: true,
               });
             }
           } else if (cc.constraintType === 'NULL') {
@@ -4408,20 +4423,31 @@ export class OracleExecutor extends BaseExecutor {
         this.addTableConstraint(schema, tableName, action.constraint);
       } else if (action.action === 'DROP_CONSTRAINT') {
         const meta = this.requireTableMeta(schema, tableName);
-        const cname = action.constraintName.toUpperCase();
-        const idx = meta.constraints.findIndex(c => c.name === cname);
-        if (idx < 0) {
-          throw new OracleError(2443, 'Cannot drop constraint - nonexistent constraint');
-        }
-        const removed = meta.constraints.splice(idx, 1)[0];
-        if (removed.type === 'PRIMARY_KEY' || removed.type === 'UNIQUE') {
-          this.storage.dropIndex(schema, cname);
-        }
+        const target = meta.constraints.find(c => c.name === action.constraintName.toUpperCase());
+        if (!target) this.refuse(ORACLE_ERRORS.ORA_02443);
+        this.dropConstraintChecked(schema, tableName, target, action.cascade === true);
+      } else if (action.action === 'DROP_KEY') {
+        const meta = this.requireTableMeta(schema, tableName);
+        const wanted = action.columns?.map(c => c.toUpperCase()).join(',');
+        const target = meta.constraints.find(c => action.key === 'PRIMARY' ? c.type === 'PRIMARY_KEY' : c.type === 'UNIQUE' && c.columns.join(',') === wanted);
+        if (!target) this.refuse(action.key === 'PRIMARY' ? ORACLE_ERRORS.ORA_02441 : ORACLE_ERRORS.ORA_02442);
+        this.dropConstraintChecked(schema, tableName, target, action.cascade === true);
+      } else if (action.action === 'RENAME_CONSTRAINT') {
+        const meta = this.requireTableMeta(schema, tableName);
+        const target = meta.constraints.find(c => c.name === action.oldName.toUpperCase());
+        if (!target) this.refuse(ORACLE_ERRORS.ORA_23292);
+        const renamed = action.newName.toUpperCase();
+        if (this.storage.getTableNames(schema).some(t => this.storage.getTableMeta(schema, t)?.constraints.some(c => c.name === renamed))) this.refuse(ORACLE_ERRORS.ORA_02264);
+        target.indexName ??= target.name;
+        target.name = renamed;
+        target.lastChange = hostNowDate();
       } else if (action.action === 'SET_CONSTRAINT_STATE') {
         const meta = this.requireTableMeta(schema, tableName);
         const target = meta.constraints.find(c => c.name === action.constraintName.toUpperCase());
-        if (!target) throw new OracleError(2431, `cannot ${action.enabled ? 'enable' : 'disable'} constraint (${action.constraintName.toUpperCase()}) - no such constraint`);
-        if (action.enabled && action.validate && target.enabled === false) {
+        if (!target) throw new OracleError(2431, `cannot ${action.enabled === false ? 'disable' : 'enable'} constraint (${action.constraintName.toUpperCase()}) - no such constraint`);
+        const enabled = action.enabled ?? target.enabled !== false;
+        const validate = action.validate ?? (action.enabled === undefined ? target.validated !== false : action.enabled);
+        if (enabled && validate && (target.enabled === false || target.validated === false)) {
           const probeMeta: TableMeta = { ...meta, constraints: [{ ...target, enabled: true }] };
           const label = `${schema}.${target.name}`;
           for (const row of this.storage.getRows(schema, tableName)) {
@@ -4437,7 +4463,9 @@ export class OracleExecutor extends BaseExecutor {
             }
           }
         }
-        target.enabled = action.enabled;
+        target.enabled = enabled;
+        target.validated = enabled && validate;
+        target.lastChange = hostNowDate();
       } else if (
         action.action === 'FLASHBACK_ARCHIVE' || action.action === 'NO_FLASHBACK_ARCHIVE'
         || action.action === 'INMEMORY' || action.action === 'NO_INMEMORY'
@@ -4471,15 +4499,7 @@ export class OracleExecutor extends BaseExecutor {
     if (meta.constraints.some(c => c.name === cname)) {
       throw new OracleError(2264, 'name already used by an existing constraint');
     }
-    const newC: ConstraintMeta = {
-      name: cname,
-      type: tc.constraintType,
-      columns: tc.columns.map(c => c.toUpperCase()),
-      refTable: tc.refTable?.toUpperCase().split('.').pop(),
-      refColumns: tc.refColumns?.map(c => c.toUpperCase()),
-      onDelete: tc.onDelete,
-      checkExpression: tc.checkExpr ? this.serializeExpr(tc.checkExpr) : undefined,
-    };
+    const newC = this.constraintFromDefinition(tc, cname);
     // Real Oracle validates current data before enabling the constraint
     // (ORA-02437 / ORA-00001 / ORA-02298 / ORA-02293).
     const probeMeta: TableMeta = { ...meta, constraints: [newC] };
@@ -4487,13 +4507,46 @@ export class OracleExecutor extends BaseExecutor {
       this.constraints.validateConstraints(schema, tableName, probeMeta, row, row);
     }
     meta.constraints.push(newC);
-    if ((newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE')
-      && !this.storage.getIndexes(schema).some(i => i.name === newC.name)) {
-      this.storage.createIndex(schema, {
-        name: newC.name, tableName, columns: newC.columns, unique: true,
-        tablespace: meta.tablespace,
-      });
+    if (newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE') this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace);
+  }
+
+  private constraintStateOf(c: { enabled?: boolean; validated?: boolean; deferrable?: boolean; initiallyDeferred?: boolean; constraintName?: string }): Partial<ConstraintMeta> {
+    const enabled = c.enabled ?? true;
+    return { enabled, validated: enabled && (c.validated ?? true), deferrable: c.deferrable, initiallyDeferred: c.initiallyDeferred, generated: c.constraintName === undefined };
+  }
+
+  private constraintFromDefinition(tc: import('../engine/parser/ASTNode').TableConstraint, name: string): ConstraintMeta {
+    return {
+      name,
+      type: tc.constraintType,
+      columns: tc.constraintType === 'CHECK' && tc.checkExpr ? columnsReferencedBy(tc.checkExpr) : tc.columns.map(c => c.toUpperCase()),
+      refTable: tc.refTable?.toUpperCase().split('.').pop(),
+      refColumns: tc.refColumns?.map(c => c.toUpperCase()),
+      onDelete: tc.onDelete,
+      checkExpression: tc.checkExpr ? this.serializeExpr(tc.checkExpr) : undefined,
+      ...this.constraintStateOf(tc),
+    };
+  }
+
+  private createConstraintIndex(
+    schema: string, tableName: string, constraint: ConstraintMeta,
+    clause: import('../engine/parser/ASTNode').ConstraintIndexClause | undefined, defaultTablespace: string | undefined,
+  ): void {
+    if (clause?.create) {
+      this.executeCreateIndex({ ...clause.create, schema: clause.create.schema ?? schema, table: clause.create.table || tableName });
+      constraint.indexName = clause.create.name.toUpperCase();
+      return;
     }
+    if (clause?.name) {
+      constraint.indexName = clause.name.toUpperCase();
+      return;
+    }
+    if (this.storage.getIndexes(schema).some(i => i.name === constraint.name)) return;
+    this.storage.createIndex(schema, {
+      name: constraint.name, tableName, columns: constraint.columns, unique: true,
+      tablespace: clause?.tablespace?.toUpperCase() ?? defaultTablespace,
+    });
+    constraint.indexName = constraint.name;
   }
 
   private executeCreateIndex(stmt: CreateIndexStatement): ResultSet {
@@ -4515,6 +4568,25 @@ export class OracleExecutor extends BaseExecutor {
     }
     const expressions = stmt.columns.map(c => c.expression ? c.expression.toUpperCase() : null);
     const hasExpressions = expressions.some(e => e !== null);
+    const created: IndexMeta = {
+      name: indexName,
+      tableName,
+      columns: stmt.columns.map(c => c.name.toUpperCase()),
+      unique: !!stmt.unique,
+      bitmap: stmt.bitmap,
+      local: stmt.local,
+      ...(hasExpressions ? { expressions } : {}),
+      ...(stmt.columns.some(c => c.direction === 'DESC') ? { descending: stmt.columns.map(c => c.direction === 'DESC') } : {}),
+      ...(stmt.visible === false ? { visible: false } : {}),
+      ...(stmt.reverse ? { reverse: true } : {}),
+      ...(stmt.tablespace ? { tablespace: stmt.tablespace.toUpperCase() } : {}),
+    };
+    const prefix = resolveCompressPrefix(stmt.compress, created.columns.length, created.unique);
+    if (prefix !== undefined) created.compressPrefix = prefix;
+    const siblings = this.storage.getIndexes(schema).filter(i => i.tableName === tableName);
+    assertColumnListAvailable(created, siblings);
+    const hidden = hiddenColumnNamesFor(created, meta, siblings);
+    if (hidden.some(h => h !== null)) created.hiddenColumns = hidden;
     if (stmt.unique && !hasExpressions) {
       // ORA-01452: a unique index cannot be built over duplicate keys.
       // Entirely-NULL keys are not indexed by Oracle, so they never collide.
@@ -4541,15 +4613,7 @@ export class OracleExecutor extends BaseExecutor {
         throw new OracleError(14039, 'partitioning columns must form a subset of key columns of a UNIQUE index');
       }
     }
-    this.storage.createIndex(schema, {
-      name: indexName,
-      tableName,
-      columns: stmt.columns.map(c => c.name.toUpperCase()),
-      unique: !!stmt.unique,
-      bitmap: stmt.bitmap,
-      local: stmt.local,
-      ...(hasExpressions ? { expressions } : {}),
-    });
+    this.storage.createIndex(schema, created);
     return emptyResult('Index created.');
   }
 
@@ -4570,16 +4634,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeCreateSequence(stmt: CreateSequenceStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     this.privileges.requireCreatePrivilege(schema, 'CREATE SEQUENCE', 'CREATE ANY SEQUENCE');
-    this.storage.createSequence(schema, {
-      name: stmt.name.toUpperCase(),
-      currentValue: (stmt.startWith ?? 1) - (stmt.incrementBy ?? 1),
-      startWith: stmt.startWith ?? 1,
-      incrementBy: stmt.incrementBy ?? 1,
-      minValue: typeof stmt.minValue === 'number' ? stmt.minValue : 1,
-      maxValue: stmt.maxValue === 'NOMAXVALUE' ? Number.MAX_SAFE_INTEGER : (typeof stmt.maxValue === 'number' ? stmt.maxValue : 999999999),
-      cache: stmt.cache === 'NOCACHE' ? 0 : (typeof stmt.cache === 'number' ? stmt.cache : 20),
-      cycle: stmt.cycle ?? false,
-    });
+    this.storage.createSequence(schema, createSequenceMeta(stmt.name, stmt));
     return emptyResult('Sequence created.');
   }
 
@@ -4889,11 +4944,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const seq = this.storage.getSequence(schema, stmt.name.toUpperCase());
     if (!seq) throw new OracleError(2289, `sequence ${stmt.name} does not exist`);
-    if (stmt.incrementBy !== undefined) seq.incrementBy = stmt.incrementBy;
-    if (stmt.minValue !== undefined) seq.minValue = stmt.minValue;
-    if (stmt.maxValue !== undefined) seq.maxValue = stmt.maxValue;
-    if (stmt.cache !== undefined) seq.cache = stmt.cache;
-    if (stmt.cycle !== undefined) seq.cycle = stmt.cycle;
+    alterSequenceMeta(seq, stmt);
     return emptyResult('Sequence altered.');
   }
 
@@ -4903,8 +4954,28 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const target = this.storage.getIndexes(schema).find(i => i.name === stmt.name.toUpperCase());
     if (!target) throw new OracleError(1418, 'specified index does not exist');
+    if (stmt.action === 'INVALID_OPTION') refuseIndex(ORACLE_ERRORS.ORA_02243);
     if (stmt.action === 'REBUILD') {
+      if (stmt.compress !== undefined) {
+        const prefix = stmt.compress === 'NONE' ? undefined : resolveCompressPrefix(stmt.compress, target.columns.length, target.unique);
+        if (prefix === undefined) delete target.compressPrefix; else target.compressPrefix = prefix;
+      }
+      if (stmt.reverse !== undefined) target.reverse = stmt.reverse;
       target.unusable = false;
+      return emptyResult('Index altered.');
+    }
+    if (stmt.action === 'VISIBLE') {
+      assertCanBecomeVisible(target, this.storage.getIndexes(schema).filter(i => i.tableName === target.tableName));
+      delete target.visible;
+      return emptyResult('Index altered.');
+    }
+    if (stmt.action === 'INVISIBLE') {
+      target.visible = false;
+      return emptyResult('Index altered.');
+    }
+    if (stmt.action === 'COALESCE') return emptyResult('Index altered.');
+    if (stmt.action === 'LOGGING' || stmt.action === 'NOLOGGING') {
+      if (stmt.action === 'NOLOGGING') target.logging = false; else delete target.logging;
       return emptyResult('Index altered.');
     }
     if (stmt.action === 'UNUSABLE') {
@@ -5052,7 +5123,7 @@ export class OracleExecutor extends BaseExecutor {
         if ((idName === 'NEXTVAL' || idName === 'CURRVAL') && idTable) {
           const seqSchema = idSchema || this.context.currentSchema;
           return idName === 'NEXTVAL'
-            ? this.sequenceNextVal(seqSchema, idTable, idSchema !== undefined)
+            ? this.sequenceNextVal(seqSchema, idTable, idSchema !== undefined, row)
             : this.sequenceCurrVal(seqSchema, idTable, idSchema !== undefined);
         }
         // DBMS_RANDOM.VALUE / DBMS_RANDOM.NORMAL (no-parens access)
@@ -5140,7 +5211,7 @@ export class OracleExecutor extends BaseExecutor {
         const target = this.resolveSequenceTarget(seqSchema, expr.sequenceName, expr.schema !== undefined);
         this.auditObjectAction('SELECT SEQUENCE', target.schema, target.name);
         return expr.operation === 'NEXTVAL'
-          ? this.sequenceNextVal(seqSchema, expr.sequenceName, expr.schema !== undefined)
+          ? this.sequenceNextVal(seqSchema, expr.sequenceName, expr.schema !== undefined, row)
           : this.sequenceCurrVal(seqSchema, expr.sequenceName, expr.schema !== undefined);
       }
 
@@ -5157,13 +5228,26 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   /** NEXTVAL: advance the global counter, remember the value per session. */
-  private sequenceNextVal(schema: string, name: string, qualified = false): number {
+  private sequenceNextVal(schema: string, name: string, qualified: boolean, row: StorageRow): number {
     const { schema: s, name: n } = this.resolveSequenceTarget(schema, name, qualified);
     if (!this.storage.sequenceExists(s, n)) {
       throw new OracleError(2289, 'sequence does not exist');
     }
-    const val = this.storage.nextVal(s, n) as number;
-    this._sessionCurrval.set(`${s}.${n}`, val);
+    let rowMemo = this.rowSequenceValues.get(row);
+    if (!rowMemo) { rowMemo = new Map(); this.rowSequenceValues.set(row, rowMemo); }
+    const key = `${s}.${n}`;
+    const memoized = rowMemo.get(key);
+    if (memoized !== undefined) return memoized;
+    let val: number;
+    try {
+      val = this.storage.nextVal(s, n);
+    } catch (failure) {
+      if (!(failure instanceof SequenceExhausted)) throw failure;
+      const message = oracleError(ORACLE_ERRORS.ORA_08004, key);
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+    }
+    this._sessionCurrval.set(key, val);
+    rowMemo.set(key, val);
     return val;
   }
 

@@ -446,20 +446,34 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                 {(inputMode as { promptText: string }).promptText}
               </span>
             )}
-            <input
-              ref={interactiveInputRef}
-              name="terminalPrompt"
-              type="text"
-              autoComplete="off"
-              value={session.getInputBuf()}
-              onChange={(e) => session.setInputBuf(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onPaste={handlePaste}
-              className="flex-1 bg-transparent outline-none border-none p-0 m-0"
-              style={{ color: theme.textColor, caretColor: theme.textColor, fontFamily: 'inherit', fontSize: 'inherit' }}
-              spellCheck={false}
-              autoFocus
-            />
+            <div className="relative flex-1">
+              {session.getGhostSuggestion() && (
+                <div
+                  aria-hidden
+                  className="absolute inset-0 pointer-events-none whitespace-pre overflow-hidden"
+                  style={{ fontFamily: 'inherit', fontSize: 'inherit' }}
+                >
+                  <span style={{ visibility: 'hidden' }}>{session.getInputBuf()}</span>
+                  <span data-testid="ghost-suggestion" style={{ color: '#6b7280' }}>
+                    {session.getGhostSuggestion()}
+                  </span>
+                </div>
+              )}
+              <input
+                ref={interactiveInputRef}
+                name="terminalPrompt"
+                type="text"
+                autoComplete="off"
+                value={session.getInputBuf()}
+                onChange={(e) => session.setInputBuf(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
+                className="w-full bg-transparent outline-none border-none p-0 m-0"
+                style={{ color: theme.textColor, caretColor: theme.textColor, fontFamily: 'inherit', fontSize: 'inherit' }}
+                spellCheck={false}
+                autoFocus
+              />
+            </div>
           </div>
         )}
 

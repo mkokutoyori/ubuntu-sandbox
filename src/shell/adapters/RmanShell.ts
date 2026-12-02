@@ -53,9 +53,15 @@ export class RmanShell extends AbstractShell {
   }
 
   override getCompletions(line: string): readonly string[] {
-    // ReactiveRmanSubShell doesn't implement tab-completion (ISubShell
-    // declares it optional) — this stays defensive in case it ever does.
-    return (this.subShell as { getCompletions?: (line: string) => string[] } | null)?.getCompletions?.(line) ?? [];
+    return this.subShell?.getCompletions(line) ?? [];
+  }
+
+  completionStart(line: string): number | null {
+    return this.subShell?.completionStart(line) ?? null;
+  }
+
+  completionStyle(): 'readline' {
+    return 'readline';
   }
 
   protected override onDispose(): void { this.subShell?.dispose(); }

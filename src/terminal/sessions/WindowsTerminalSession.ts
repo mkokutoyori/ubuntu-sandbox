@@ -50,7 +50,7 @@ import type { AsyncJobContext } from '@/terminal/async';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import { PlainOutputFormatter, type IOutputFormatter } from '@/terminal/core/OutputFormatter';
 import { classifyWindowsLines } from '@/terminal/core/windowsOutputStyle';
-import { CompletionController, ReadlinePolicy, LastWordSource, FullLineSource, ghostRemainder, driveSubShellTab, hasSubShellCompletion, scanWords, SubShellCompletionControllers } from '@/terminal/completion';
+import { CompletionController, ReadlinePolicy, LastWordSource, FullLineSource, ghostRemainder, driveSubShellTab, hasSubShellCompletion, scanWords, subShellGhostRemainder, SubShellCompletionControllers, SubShellLineBuffer, RemoteGhost } from '@/terminal/completion';
 import { CMD_COMPLETION_WORDS, completeWindowsPath, pathLooksLikeAPath } from '@/network/devices/windows/PathCompletion';
 import type { SubShellTabHost } from '@/terminal/completion';
 import { processSubShellLine, type ISubShell, type SubShellResult } from '@/terminal/subshells/ISubShell';
@@ -1568,11 +1568,37 @@ export class WindowsTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  private readonly remoteGhost = new RemoteGhost();
+
+  override setInput(value: string): void {
+    super.setInput(value);
+    this.refreshRemoteGhost();
+  }
+
+  override setInputBuf(value: string): void {
+    super.setInputBuf(value);
+    this.refreshRemoteGhost();
+  }
+
+  private refreshRemoteGhost(): void {
+    this.remoteGhost.clear();
+    if (!this.isGhostTextEnabled() || !this.activeSubShell) return;
+    const line = this.subShellLine.read();
+    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line, () => this.notify());
+  }
+
+  private readonly subShellLine = new SubShellLineBuffer({
+    input: () => this.input,
+    setInput: (value) => { this.input = value; },
+    buffer: () => this._inputBuf,
+    setBuffer: (value) => { this._inputBuf = value; },
+  });
+
   private subShellTabHost(): SubShellTabHost {
     return {
-      readBuffer: () => this._inputBuf,
+      readBuffer: () => this.subShellLine.read(),
       applyTab: (input, suggestions) => {
-        this._inputBuf = input;
+        this.subShellLine.write(input);
         this.tabSuggestions = suggestions ? [...suggestions] : null;
         this.notify();
       },
@@ -1627,8 +1653,14 @@ export class WindowsTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  protected override appendAcceptedGhost(ghost: string): void {
+    if (this.activeSubShell) this.subShellLine.write(this.subShellLine.read() + ghost);
+    else this.input += ghost;
+  }
+
   protected override computeGhostSuggestion(): string | null {
-    if (this.activeSubShell || this.inputMode.type !== 'normal') return null;
+    if (this.activeSubShell) return (this.remoteGhost.read(this.subShellLine.read()) ?? subShellGhostRemainder(this.activeSubShell, this.subShellLine.read()));
+    if (this.inputMode.type !== 'normal') return null;
     return ghostRemainder(this.input, this.rootCompletionSource());
   }
 

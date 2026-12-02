@@ -144,6 +144,8 @@ export interface IShell extends IShellBase {
 
   completionStart?(line: string): number | null;
 
+  completionStyle?(): 'readline' | 'cycling';
+
   /** Lifecycle hook — called when the shell becomes the active stack frame. */
   activate(): void;
 

@@ -47,6 +47,11 @@ import {
 } from './ScriptCommands';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
+function normalizedBackupLine(line: string): string {
+  return line.trim().replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+    (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
+}
+
 interface DispatchEntry {
   pattern: RegExp;
   command: IRmanCommand<unknown>;
@@ -61,9 +66,13 @@ export class RmanCommandDispatcher {
     this._entries.push({ pattern, command });
   }
 
+  recognizes(line: string): boolean {
+    const trimmed = normalizedBackupLine(line);
+    return this._entries.some(({ pattern }) => pattern.test(trimmed.toUpperCase()));
+  }
+
   dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    const trimmed = line.trim().replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
-      (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
+    const trimmed = normalizedBackupLine(line);
     for (const { pattern, command } of this._entries) {
       // Test the upper-cased line so command keywords are case-insensitive,
       // but if there are capture groups, re-run against the original line

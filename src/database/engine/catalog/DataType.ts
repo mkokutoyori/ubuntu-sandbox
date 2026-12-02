@@ -105,17 +105,24 @@ export function parseOracleType(typeName: string, precision?: number, scale?: nu
     case 'NUMBER':
       return oracleNumber(precision, scale);
     case 'VARCHAR2':
-    case 'NVARCHAR2':
       return oracleVarchar2(precision ?? 4000);
+    case 'NVARCHAR2':
+      return { ...oracleVarchar2(precision ?? 4000), name: 'NVARCHAR2' };
     case 'CHAR':
-    case 'NCHAR':
       return oracleChar(precision ?? 1);
+    case 'NCHAR':
+      return { ...oracleChar(precision ?? 1), name: 'NCHAR' };
     case 'DATE':
       return oracleDate();
     case 'TIMESTAMP':
+      return oracleTimestamp(precision ?? 6);
     case 'TIMESTAMP WITH TIME ZONE':
     case 'TIMESTAMP WITH LOCAL TIME ZONE':
-      return oracleTimestamp(precision ?? 6);
+      return { ...oracleTimestamp(precision ?? 6), name: upper };
+    case 'INTERVAL YEAR TO MONTH':
+      return { name: 'INTERVAL YEAR(2) TO MONTH', baseType: 'VARCHAR', precision: 4000, nullable: true };
+    case 'INTERVAL DAY TO SECOND':
+      return { name: 'INTERVAL DAY(2) TO SECOND(6)', baseType: 'VARCHAR', precision: 4000, nullable: true };
     case 'CLOB':
     case 'NCLOB':
       return oracleClob();

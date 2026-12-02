@@ -141,7 +141,7 @@ describe('Column-level GRANT / REVOKE', () => {
     const sh = s('clr');
     run(sh, 'CREATE USER eve IDENTIFIED BY "Aa1234";');
     run(sh, 'GRANT UPDATE (salary) ON hr.employees TO eve;');
-    expect(run(sh, 'REVOKE UPDATE (salary) ON hr.employees FROM eve;'))
+    expect(run(sh, 'REVOKE UPDATE ON hr.employees FROM eve;'))
       .toMatch(/Revoke succeeded/i);
     sh.dispose();
   });

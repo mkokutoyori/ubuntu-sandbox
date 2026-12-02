@@ -242,6 +242,12 @@ export interface ReturningClause extends ASTNode {
 
 // ── Constraint definitions ──────────────────────────────────────────
 
+export interface ConstraintIndexClause {
+  create?: CreateIndexStatement;
+  name?: string;
+  tablespace?: string;
+}
+
 export interface ColumnConstraint extends ASTNode {
   type: 'ColumnConstraint';
   constraintName?: string;
@@ -250,7 +256,9 @@ export interface ColumnConstraint extends ASTNode {
   refTable?: string;
   refColumn?: string;
   onDelete?: 'CASCADE' | 'SET_NULL';
-  enable?: boolean;
+  enabled?: boolean;
+  validated?: boolean;
+  usingIndex?: ConstraintIndexClause;
   deferrable?: boolean;
   initiallyDeferred?: boolean;
 }
@@ -264,6 +272,9 @@ export interface TableConstraint extends ASTNode {
   refTable?: string;
   refColumns?: string[];
   onDelete?: 'CASCADE' | 'SET_NULL';
+  enabled?: boolean;
+  validated?: boolean;
+  usingIndex?: ConstraintIndexClause;
   deferrable?: boolean;
   initiallyDeferred?: boolean;
 }
@@ -399,7 +410,9 @@ export type AlterTableAction =
   | { action: 'DROP_UNUSED_COLUMNS' }
   | { action: 'ADD_CONSTRAINT'; constraint: TableConstraint }
   | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean }
-  | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled: boolean; validate: boolean }
+  | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean }
+  | { action: 'RENAME_CONSTRAINT'; oldName: string; newName: string }
+  | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
   | { action: 'RENAME_TABLE'; newName: string }
   | { action: 'MOVE_TABLESPACE'; tablespace: string }
@@ -450,6 +463,9 @@ export interface CreateIndexStatement extends ASTNode {
   columns: { name: string; expr?: Expression; direction?: 'ASC' | 'DESC'; expression?: string }[];
   tablespace?: string;
   local?: boolean;
+  visible?: boolean;
+  reverse?: boolean;
+  compress?: number | 'ALL';
 }
 
 export interface DropIndexStatement extends ASTNode {
@@ -928,11 +944,13 @@ export interface AlterSequenceStatement extends ASTNode {
   type: 'AlterSequenceStatement';
   schema?: string;
   name: string;
+  startWith?: number;
   incrementBy?: number;
-  minValue?: number;
-  maxValue?: number;
-  cache?: number;
+  minValue?: number | 'NOMINVALUE';
+  maxValue?: number | 'NOMAXVALUE';
+  cache?: number | 'NOCACHE';
   cycle?: boolean;
+  order?: boolean;
 }
 
 // ── ALTER INDEX ─────────────────────────────────────────────────────
@@ -941,8 +959,10 @@ export interface AlterIndexStatement extends ASTNode {
   type: 'AlterIndexStatement';
   schema?: string;
   name: string;
-  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE';
+  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'INVALID_OPTION';
   newName?: string;
+  compress?: number | 'ALL' | 'NONE';
+  reverse?: boolean;
 }
 
 // ── Profile management ──────────────────────────────────────────────

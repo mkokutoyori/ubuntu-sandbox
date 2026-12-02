@@ -33,6 +33,8 @@ import type { RmanObservable } from '../reactive/RmanSubject';
 import type { RmanEvent } from '../core/types';
 import { RmanSessionOptionsBuilder } from './RmanSessionOptionsBuilder';
 import { RmanConfig } from './RmanConfig';
+import type { CatalogSnapshot } from '../catalog/types';
+import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { firstRefusedStatement, scriptBodySyntaxError, topLevelSyntaxError } from '../core/storedScriptSyntax';
@@ -172,6 +174,20 @@ export class RmanSession implements IRmanSession {
 
   wallNow(): Date { return rmanWall(this._ctx); }
   get usesRecoveryCatalog(): boolean { return this._recoveryCatalog !== null; }
+
+  completionSources(): RmanCompletionSources {
+    const snapshot = (): CatalogSnapshot | null => {
+      const listed = this._catalog.listAll();
+      return listed.ok ? listed.value : null;
+    };
+    return {
+      tablespaces: () => [...new Set(this._ctx.getDatafiles().map((file) => file.tablespace))],
+      datafiles: () => this._ctx.getDatafiles().map((file) => file.fileNo),
+      tags: () => [...new Set((snapshot()?.sets ?? []).map((set) => set.tag.label))],
+      backupSets: () => (snapshot()?.sets ?? []).map((set) => set.bsKey),
+      scripts: () => [...this._catalog.scripts.list('local'), ...this._catalog.scripts.list('global')].map((script) => script.name),
+    };
+  }
 
   ownsPendingShutdown(): boolean {
     const owned = this._selfShutdown;

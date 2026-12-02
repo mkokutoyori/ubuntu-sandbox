@@ -26,6 +26,8 @@ export interface SubShellResult {
   exit: boolean;
   /** The sub-shell asks its owning shell to open an operating-system shell above it (`HOST`, `!`). */
   hostShell?: boolean;
+  /** The command that opens that shell as another user (`su - alice`), run once inside it. */
+  hostShellCommand?: string;
   /** The prompt to show for the next line of input. */
   prompt: string;
   /** Whether the terminal screen should be cleared before showing output. */
