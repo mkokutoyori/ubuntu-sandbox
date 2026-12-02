@@ -197,6 +197,11 @@ export const ORACLE_ERRORS = {
   ORA_04010: 'ORA-04010: the number of values to CACHE must be greater than 1',
   ORA_02283: 'ORA-02283: cannot alter starting sequence number',
   ORA_08004: 'ORA-08004: Sequence %s.NEXTVAL exceeds MAXVALUE and cannot be instantiated.',
+  ORA_02273: 'ORA-02273: this unique/primary key is referenced by some foreign keys',
+  ORA_02441: 'ORA-02441: Cannot drop nonexistent primary key',
+  ORA_02442: 'ORA-02442: Cannot drop nonexistent unique key',
+  ORA_02443: 'ORA-02443: Cannot drop constraint  - nonexistent constraint',
+  ORA_23292: 'ORA-23292: The constraint does not exist',
   ORA_02289: 'ORA-02289: sequence does not exist',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',

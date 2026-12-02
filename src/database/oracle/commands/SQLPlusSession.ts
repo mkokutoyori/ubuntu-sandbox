@@ -68,6 +68,8 @@ export interface SQLPlusSettings {
   null_display: string;
 }
 
+const INTERACTIVE_HOST_LAUNCHER = /^(?:su(?:\s+(?:-|-l|--login))?(?:\s+[A-Za-z0-9_.-]+)?|sudo\s+-[is]\S*(?:\s+[A-Za-z0-9_.-]+)?|bash|sh)\s*$/;
+
 type CommandMatcher = (upper: string, trimmed: string) => boolean;
 
 interface SqlPlusCommand {
@@ -82,6 +84,7 @@ export interface SQLPlusResult {
   needsMoreInput: boolean;
   prompt: string;
   hostShell?: boolean;
+  hostShellCommand?: string;
   continuation?: () => SQLPlusResult;
 }
 
@@ -1822,6 +1825,7 @@ export class SQLPlusSession {
       return { output: ['SP2-0734: HOST command is not available in this environment.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     if (!cmd) return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt(), hostShell: true };
+    if (INTERACTIVE_HOST_LAUNCHER.test(cmd)) return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt(), hostShell: true, hostShellCommand: cmd };
     return { output: this.hostRunner.execute(cmd), exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 

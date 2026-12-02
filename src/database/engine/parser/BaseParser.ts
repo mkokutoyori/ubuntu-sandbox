@@ -877,24 +877,24 @@ export abstract class BaseParser {
 
     if (this.matchKeyword('NOT')) {
       this.expectKeyword('NULL');
-      return { type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'NOT_NULL' };
+      return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'NOT_NULL' });
     }
     if (this.checkKeyword('NULL') && !constraintName) {
       this.advance();
       return { type: 'ColumnConstraint', position: pos, constraintType: 'NULL' };
     }
     if (this.matchKeyword('UNIQUE')) {
-      return { type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'UNIQUE' };
+      return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'UNIQUE' });
     }
     if (this.matchKeyword('PRIMARY')) {
       this.expectKeyword('KEY');
-      return { type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'PRIMARY_KEY' };
+      return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'PRIMARY_KEY' });
     }
     if (this.matchKeyword('CHECK')) {
       this.expect(TokenType.LPAREN);
       const checkExpr = this.parseExpression();
       this.expect(TokenType.RPAREN);
-      return { type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'CHECK', checkExpr };
+      return this.applyDeferrable<ColumnConstraint>({ type: 'ColumnConstraint', position: pos, constraintName, constraintType: 'CHECK', checkExpr });
     }
     if (this.matchKeyword('REFERENCES')) {
       let refTable = this.expectIdentifier();
@@ -971,29 +971,45 @@ export abstract class BaseParser {
     throw this.error('Expected constraint type (PRIMARY KEY, UNIQUE, FOREIGN KEY, CHECK)');
   }
 
-  protected parseDeferrableClause(): { deferrable?: boolean; initiallyDeferred?: boolean } {
-    let deferrable: boolean | undefined;
-    let initiallyDeferred: boolean | undefined;
-    if (this.checkKeyword('DEFERRABLE')) {
-      this.advance();
-      deferrable = true;
-    } else if (this.checkKeyword('NOT') && this.peekNext()?.value?.toUpperCase() === 'DEFERRABLE') {
-      this.advance(); this.advance();
-      deferrable = false;
+  protected parseConstraintIndexClause(): import('./ASTNode').ConstraintIndexClause {
+    const clause: import('./ASTNode').ConstraintIndexClause = {};
+    if (this.match(TokenType.LPAREN)) {
+      const pos = this.current().position;
+      this.expectKeyword('CREATE');
+      const unique = this.matchKeyword('UNIQUE');
+      this.expectKeyword('INDEX');
+      clause.create = this.parseCreateIndex(pos, unique, false);
+      this.expect(TokenType.RPAREN);
+    } else if (this.matchKeyword('TABLESPACE')) {
+      clause.tablespace = this.expectIdentifier();
+    } else if (this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER)) {
+      clause.name = this.expectIdentifier();
     }
-    if (this.checkKeyword('INITIALLY')) {
-      this.advance();
-      if (this.matchKeyword('DEFERRED')) initiallyDeferred = true;
-      else { this.matchKeyword('IMMEDIATE'); initiallyDeferred = false; }
-    }
-    return { deferrable, initiallyDeferred };
+    return clause;
   }
 
-  protected applyDeferrable<T extends { deferrable?: boolean; initiallyDeferred?: boolean }>(c: T): T {
-    const d = this.parseDeferrableClause();
-    if (d.deferrable !== undefined) c.deferrable = d.deferrable;
-    if (d.initiallyDeferred !== undefined) c.initiallyDeferred = d.initiallyDeferred;
-    return c;
+  protected parseDeferrableClause(): { deferrable?: boolean; initiallyDeferred?: boolean; enabled?: boolean; validated?: boolean; usingIndex?: import('./ASTNode').ConstraintIndexClause } {
+    const state: { deferrable?: boolean; initiallyDeferred?: boolean; enabled?: boolean; validated?: boolean; usingIndex?: import('./ASTNode').ConstraintIndexClause } = {};
+    for (;;) {
+      if (this.checkKeyword('USING') && this.peekNext()?.value?.toUpperCase() === 'INDEX') { this.advance(); this.advance(); state.usingIndex = this.parseConstraintIndexClause(); continue; }
+      if (this.checkKeyword('DEFERRABLE')) { this.advance(); state.deferrable = true; }
+      else if (this.checkKeyword('NOT') && this.peekNext()?.value?.toUpperCase() === 'DEFERRABLE') { this.advance(); this.advance(); state.deferrable = false; }
+      else if (this.checkKeyword('INITIALLY')) {
+        this.advance();
+        if (this.matchKeyword('DEFERRED')) state.initiallyDeferred = true;
+        else { this.matchKeyword('IMMEDIATE'); state.initiallyDeferred = false; }
+      }
+      else if (this.matchKeyword('ENABLE')) state.enabled = true;
+      else if (this.matchKeyword('DISABLE')) state.enabled = false;
+      else if (this.matchKeyword('VALIDATE')) state.validated = true;
+      else if (this.matchKeyword('NOVALIDATE')) state.validated = false;
+      else break;
+    }
+    return state;
+  }
+
+  protected applyDeferrable<T extends { deferrable?: boolean; initiallyDeferred?: boolean; enabled?: boolean; validated?: boolean; usingIndex?: import('./ASTNode').ConstraintIndexClause }>(c: T): T {
+    return Object.assign(c, this.parseDeferrableClause());
   }
 
   protected parseCreateView(pos: import('../lexer/Token').SourcePosition, orReplace: boolean, force = false): import('./ASTNode').CreateViewStatement {
@@ -1300,7 +1316,11 @@ export abstract class BaseParser {
       // clauses not modeled, swallowed as a no-op. Otherwise it's a
       // standard MODIFY column, optionally wrapped in parens and with
       // an ENCRYPT/DECRYPT clause instead of a type spec.
-      if (this.checkIdentifierOrKeyword('PARTITION')
+      if (this.matchKeyword('CONSTRAINT')) {
+        const constraintName = this.expectIdentifier();
+        const state = this.parseDeferrableClause();
+        actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName, enabled: state.enabled, validate: state.validated });
+      } else if (this.checkIdentifierOrKeyword('PARTITION')
           || this.checkIdentifierOrKeyword('SUBPARTITION')
           || this.checkIdentifierOrKeyword('LOB')) {
         this.consumeRestOfStatement();
@@ -1361,6 +1381,14 @@ export abstract class BaseParser {
         const constraintName = this.expectIdentifier();
         const cascade = this.matchKeyword('CASCADE');
         actions.push({ action: 'DROP_CONSTRAINT', constraintName, cascade: cascade || undefined });
+      } else if (this.matchKeyword('PRIMARY')) {
+        this.expectKeyword('KEY');
+        actions.push({ action: 'DROP_KEY', key: 'PRIMARY', cascade: this.matchKeyword('CASCADE') || undefined });
+      } else if (this.matchKeyword('UNIQUE')) {
+        this.expect(TokenType.LPAREN);
+        const columns = this.parseIdentifierList();
+        this.expect(TokenType.RPAREN);
+        actions.push({ action: 'DROP_KEY', key: 'UNIQUE', columns, cascade: this.matchKeyword('CASCADE') || undefined });
       } else if (this.matchKeyword('PARTITION')) {
         const target = this.parsePartitionTarget();
         const names = target.name ? [target.name] : [];
@@ -1384,6 +1412,10 @@ export abstract class BaseParser {
         const target = this.parsePartitionTarget();
         this.expectKeyword('TO');
         actions.push({ action: 'RENAME_PARTITION', oldName: target.name, forExprs: target.forExprs, newName: this.expectIdentifier() });
+      } else if (this.matchKeyword('CONSTRAINT')) {
+        const oldName = this.expectIdentifier();
+        this.expectKeyword('TO');
+        actions.push({ action: 'RENAME_CONSTRAINT', oldName, newName: this.expectIdentifier() });
       } else if (this.matchKeyword('COLUMN')) {
         const oldName = this.expectIdentifier();
         this.expectKeyword('TO');
@@ -1439,6 +1471,7 @@ export abstract class BaseParser {
       else if (this.matchKeyword('VALIDATE')) validate = true;
       this.expectKeyword('CONSTRAINT');
       actions.push({ action: 'SET_CONSTRAINT_STATE', constraintName: this.expectIdentifier(), enabled, validate });
+
     } else if (this.matchKeyword('ENABLE')) {
       if (this.matchKeyword('ALL')) { this.expectKeyword('TRIGGERS'); actions.push({ action: 'ALL_TRIGGERS', enabled: true }); }
       else { this.expectKeyword('ROW'); this.expectKeyword('MOVEMENT'); actions.push({ action: 'ROW_MOVEMENT', enabled: true }); }

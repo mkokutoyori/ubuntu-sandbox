@@ -80,6 +80,10 @@ export interface ConstraintMeta {
   deferrable?: boolean;
   initiallyDeferred?: boolean;
   enabled?: boolean;
+  validated?: boolean;
+  generated?: boolean;
+  indexName?: string;
+  lastChange?: Date;
 }
 
 export interface IndexMeta {

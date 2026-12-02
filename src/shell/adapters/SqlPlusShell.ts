@@ -61,6 +61,18 @@ export class SqlPlusShell extends AbstractShell {
     }
     const r = await processSubShellLine(this.subShell, line);
     const hostShell = r.hostShell === true ? this.openOsShell() : null;
+    if (hostShell !== null && r.hostShellCommand !== undefined) {
+      const launched = await hostShell.processLine(r.hostShellCommand);
+      const refused = !launched.pendingInput && launched.output.some(line => /^(?:su|sudo|bash|sh): /.test(line));
+      const opened = launched.childShell ?? (refused ? undefined : hostShell);
+      if (opened === undefined) hostShell.dispose();
+      return {
+        output: [...(r.output ?? []), ...launched.output],
+        exit: r.exit,
+        ...(opened === undefined ? {} : { childShell: opened }),
+        ...(launched.pendingInput ? { pendingInput: launched.pendingInput } : {}),
+      };
+    }
     return {
       output: r.output ?? [],
       exit: r.exit,
