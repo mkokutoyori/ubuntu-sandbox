@@ -1796,6 +1796,13 @@ export class OracleCatalog extends BaseCatalog {
     return engine.privileges.getGrantedRoles(user).includes('SELECT_CATALOG_ROLE');
   }
 
+  canQueryDictionaryView(user: string, name: string): boolean {
+    const upper = name.toUpperCase();
+    if (/^DBA_/.test(upper)) return this.canAccessDictionaryViews(user.toUpperCase());
+    if (/^G?V\$/.test(upper)) return this.canAccessFixedView(user.toUpperCase(), upper);
+    return true;
+  }
+
   private canAccessFixedView(user: string, name: string): boolean {
     if (this.canAccessDictionaryViews(user)) return true;
     if (user.toUpperCase() === 'PUBLIC') return true;

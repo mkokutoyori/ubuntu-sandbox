@@ -1524,6 +1524,27 @@ export class SQLPlusSession {
     return this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase()) ?? [];
   }
 
+  mayRead(schema: string, name: string): boolean {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return this.connected;
+    return engine.privileges.hasObjectPrivilege(this.currentUser, 'SELECT', schema, name, this.enabledRolesOfSession());
+  }
+
+  readableColumnsOf(schema: string, name: string): ReadonlySet<string> | null {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return null;
+    return engine.privileges.getColumnRestriction(this.currentUser, 'SELECT', schema, name, this.enabledRolesOfSession());
+  }
+
+  mayQueryDictionaryView(name: string): boolean {
+    return this.connected && this.db.catalog.canQueryDictionaryView(this.currentUser, name);
+  }
+
+  private enabledRolesOfSession(): ReadonlySet<string> | null {
+    const session = this.executor?.getContext().session as { getEnabledRoles?: () => ReadonlySet<string> | null } | undefined;
+    return session?.getEnabledRoles?.() ?? null;
+  }
+
   columnNamesOf(schema: string, name: string): string[] {
     if (!this.connected) return [];
     const columns = this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase());

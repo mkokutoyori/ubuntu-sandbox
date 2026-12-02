@@ -8,8 +8,19 @@ export interface SqlCompletion {
 }
 
 const FROM_FOLLOWERS = ['WHERE', 'GROUP BY', 'ORDER BY', 'HAVING', 'JOIN', 'INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'FULL JOIN', 'CROSS JOIN', 'UNION', 'UNION ALL', 'MINUS', 'INTERSECT', 'FETCH FIRST', 'CONNECT BY', 'START WITH'];
-const EXPRESSION_KEYWORDS = ['AND', 'OR', 'NOT', 'IN', 'LIKE', 'BETWEEN', 'IS NULL', 'IS NOT NULL', 'EXISTS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'GROUP BY', 'ORDER BY', 'HAVING', 'UNION', 'FETCH FIRST'];
-const SELECT_KEYWORDS = ['DISTINCT', 'FROM', 'CASE', 'AS', 'ALL'];
+const COMPARISON_WORDS = ['IN', 'NOT', 'LIKE', 'BETWEEN', 'IS NULL', 'IS NOT NULL'];
+const SET_FOLLOWERS = ['UNION', 'UNION ALL', 'MINUS', 'INTERSECT'];
+const CLAUSE_FOLLOWERS: Readonly<Record<string, readonly string[]>> = {
+  SELECT: ['FROM'],
+  WHERE: ['GROUP BY', 'HAVING', 'ORDER BY', 'CONNECT BY', 'START WITH', 'FETCH FIRST', ...SET_FOLLOWERS],
+  ON: ['JOIN', 'INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'FULL JOIN', 'CROSS JOIN', 'WHERE', 'GROUP BY', 'ORDER BY', ...SET_FOLLOWERS],
+  GROUP: ['HAVING', 'ORDER BY', ...SET_FOLLOWERS],
+  HAVING: ['ORDER BY', ...SET_FOLLOWERS],
+  ORDER: ['FETCH FIRST'],
+  SET: ['WHERE'],
+};
+const BOOLEAN_CLAUSES: ReadonlySet<string> = new Set(['WHERE', 'ON', 'HAVING']);
+const AGGREGATE_CLAUSES: ReadonlySet<string> = new Set(['SELECT', 'HAVING', 'ORDER']);
 const STATEMENT_KEYWORDS = ['SELECT', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'MERGE INTO', 'WITH', 'CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'TRUNCATE TABLE', 'COMMIT', 'ROLLBACK', 'DESCRIBE', 'EXPLAIN PLAN FOR'];
 
 const dataType = (column: ColumnInfo): string => column.type + (column.nullable ? '' : ' NOT NULL');
@@ -86,17 +97,31 @@ export class SqlCompletionEngine {
         followers.forEach((text) => out.add({ text, kind: 'keyword', tier: 2 }));
         return;
       }
-      case 'condition': this.fillJoinConditions(ctx, out); this.fillExpression(ctx, out, true); return;
+      case 'condition': if (ctx.slot === 'condition-start') this.fillJoinConditions(ctx, out); this.fillExpression(ctx, out); return;
       case 'assign-target': this.fillTargetColumns(ctx, out, false); return;
       case 'insert-columns': this.fillTargetColumns(ctx, out, true); return;
-      case 'values': this.fillFunctions(out); this.fillSequences(out); return;
-      case 'select-list': SELECT_KEYWORDS.forEach((text) => out.add({ text, kind: 'keyword', tier: 3 })); out.add({ text: '*', kind: 'keyword', tier: 2, detail: 'all columns' }); this.fillExpression(ctx, out, false); return;
-      case 'order-by': ctx.selectAliases.forEach((text) => out.add({ text, kind: 'alias', tier: 1, detail: 'select alias' })); ['ASC', 'DESC', 'NULLS FIRST', 'NULLS LAST'].forEach((text) => out.add({ text, kind: 'keyword', tier: 4 })); this.fillExpression(ctx, out, false); return;
-      default: this.fillExpression(ctx, out, false);
+      case 'values': if (ctx.slot === 'operand' || ctx.slot === 'condition-start') { this.fillFunctions(ctx, out); this.fillSequences(out); } return;
+      default: this.fillExpression(ctx, out);
     }
   }
 
-  private fillExpression(ctx: SqlCursorContext, out: Collector, joinOnly: boolean): void {
+  private clauseOf(ctx: SqlCursorContext): string {
+    return ctx.clauseWords[ctx.clauseWords.length - 1] ?? '';
+  }
+
+  private fillExpression(ctx: SqlCursorContext, out: Collector): void {
+    const clause = this.clauseOf(ctx);
+    switch (ctx.slot) {
+      case 'operand': case 'condition-start': case 'select-start': case 'select-quantified': this.fillOperand(ctx, out, clause); return;
+      case 'operator': this.fillOperator(ctx, out, clause); return;
+      case 'after-star': case 'after-alias': if (!ctx.insideParen) out.add({ text: 'FROM', kind: 'keyword', tier: 1 }); return;
+      case 'after-is': out.add({ text: 'NULL', kind: 'keyword', tier: 1 }); out.add({ text: 'NOT NULL', kind: 'keyword', tier: 2 }); return;
+      case 'after-not': ['IN', 'LIKE', 'BETWEEN'].forEach((text, rank) => out.add({ text, kind: 'keyword', tier: 1 + rank / 10 })); return;
+      case 'needs-paren': return;
+    }
+  }
+
+  private fillOperand(ctx: SqlCursorContext, out: Collector, clause: string): void {
     const relations = ctx.relations.length > 0 ? ctx.relations : ctx.target !== null ? [ctx.target] : [];
     const names = new Map<string, number>();
     relations.forEach((relation) => this.relationColumns(relation).forEach(({ name }) => names.set(name, (names.get(name) ?? 0) + 1)));
@@ -110,13 +135,56 @@ export class SqlCompletionEngine {
       }
     }
     relations.forEach((relation) => out.add({ text: `${relation.label}.`, kind: 'alias', detail: 'relation in scope', tier: 4 }));
-    if (!joinOnly) ctx.selectAliases.forEach((text) => out.add({ text, kind: 'alias', tier: 3, detail: 'select alias' }));
-    this.fillFunctions(out);
-    EXPRESSION_KEYWORDS.forEach((text) => out.add({ text, kind: 'keyword', tier: 6 }));
+    if (relations.length === 0 && ctx.typing !== '' && ctx.statementKind === 'SELECT') this.fillUnscopedColumns(ctx, out);
+    if (clause === 'ORDER') ctx.selectAliases.forEach((text) => out.add({ text, kind: 'alias', tier: 1, detail: 'select alias' }));
+    this.fillFunctions(ctx, out);
+    if (ctx.slot === 'select-start' && clause === 'SELECT') {
+      ['DISTINCT', 'ALL'].forEach((text) => { if (ctx.lastWord === '') out.add({ text, kind: 'keyword', tier: 3 }); });
+    }
+    if (clause === 'SELECT' && (ctx.slot === 'select-start' || ctx.slot === 'select-quantified')) out.add({ text: '*', kind: 'keyword', tier: 2, detail: 'all columns' });
+    ['CASE', 'NULL'].forEach((text) => out.add({ text, kind: 'keyword', tier: 6 }));
+    if (ctx.caseState === 'CASE') out.add({ text: 'WHEN', kind: 'keyword', tier: 1 });
+    if (ctx.slot === 'condition-start' && BOOLEAN_CLAUSES.has(clause)) ['NOT', 'EXISTS'].forEach((text) => out.add({ text, kind: 'keyword', tier: 6 }));
+    if (ctx.slot === 'condition-start' && ctx.insideParen && ctx.statementKind === 'SELECT' && !BOOLEAN_CLAUSES.has(clause)) out.add({ text: 'SELECT', kind: 'keyword', tier: 7 });
   }
 
-  private fillFunctions(out: Collector): void {
-    for (const fn of this.metadata.functions()) out.add({ text: fn.name, kind: 'function', tier: 5, detail: `${fn.kind.toLowerCase()} → ${fn.returns}`, documentation: fn.description });
+  private fillOperator(ctx: SqlCursorContext, out: Collector, clause: string): void {
+    const rank = (words: readonly string[], tier: number): void => words.forEach((text, index) => out.add({ text, kind: 'keyword', tier: tier + index / 100 }));
+    if (ctx.caseState === 'WHEN') rank(['THEN', 'AND', 'OR', ...COMPARISON_WORDS], 1);
+    else if (ctx.caseState === 'THEN') rank(['WHEN', 'ELSE', 'END'], 1);
+    else if (ctx.caseState === 'ELSE') rank(['END'], 1);
+    else if (ctx.caseState === 'CASE') rank(['WHEN'], 1);
+    else {
+      if (BOOLEAN_CLAUSES.has(clause) || ctx.insideParen) rank(['AND', 'OR', ...COMPARISON_WORDS], 2);
+      if (clause === 'SELECT' && !ctx.insideParen) out.add({ text: 'AS', kind: 'keyword', tier: 3 });
+      if (clause === 'ORDER') rank(['ASC', 'DESC', 'NULLS FIRST', 'NULLS LAST'], 2);
+      if (clause === 'SET' && !ctx.insideParen) out.add({ text: ',', kind: 'keyword', tier: 9 });
+      if (!ctx.insideParen) rank(CLAUSE_FOLLOWERS[clause] ?? [], 4);
+      if (ctx.insideParen && clause !== 'SELECT') out.add({ text: ')', kind: 'keyword', tier: 9 });
+    }
+  }
+
+  private fillUnscopedColumns(ctx: SqlCursorContext, out: Collector): void {
+    const current = this.metadata.currentSchema();
+    for (const relation of this.metadata.relations(current).filter((entry) => entry.kind !== 'SYNONYM').slice(0, 60)) {
+      for (const column of this.columnsOf(current, relation.name) ?? []) out.add({ text: column.name, kind: 'column', detail: `${dataType(column)} — ${relation.name}`, tier: 5 });
+    }
+  }
+
+  private tablesNamed(key: string): readonly { schema: string; name: string }[] {
+    const current = this.metadata.currentSchema();
+    const relations = this.metadata.relations(current).filter((entry) => entry.kind !== 'SYNONYM').map((entry) => entry.name);
+    const exact = relations.filter((name) => name === key || name === `${key}S` || name === `${key}ES` || `${name}S` === key);
+    const found = exact.length > 0 ? exact : relations.filter((name) => key.length >= 3 && (name.startsWith(key) || key.startsWith(name.replace(/E?S$/, ''))));
+    return found.slice(0, 3).map((name) => ({ schema: current, name }));
+  }
+
+  private fillFunctions(ctx: SqlCursorContext, out: Collector): void {
+    const aggregatesAllowed = AGGREGATE_CLAUSES.has(this.clauseOf(ctx));
+    for (const fn of this.metadata.functions()) {
+      if (fn.kind !== 'NORMAL' && !aggregatesAllowed) continue;
+      out.add({ text: fn.name, kind: 'function', tier: 5, detail: `${fn.kind.toLowerCase()} → ${fn.returns}`, documentation: fn.description });
+    }
   }
 
   private fillSequences(out: Collector): void {
@@ -150,8 +218,14 @@ export class SqlCompletionEngine {
       }
       const sequenceHit = this.metadata.sequences(this.metadata.currentSchema()).includes(key);
       if (sequenceHit) { ['NEXTVAL', 'CURRVAL'].forEach((text, rank) => out.add({ text, kind: 'sequence', tier: 1 + rank / 10 })); return; }
+      if (ctx.relations.length === 0) {
+        for (const table of this.tablesNamed(key)) {
+          (this.columnsOf(table.schema, table.name) ?? []).forEach((column) => out.add({ text: column.name, kind: 'column', detail: `${dataType(column)} — ${table.name}`, tier: 1 }));
+        }
+        return;
+      }
       const direct = this.columnsOf(null, key);
-      if (direct !== null) direct.forEach((column) => out.add({ text: column.name, kind: 'column', detail: dataType(column), tier: 1 }));
+      if (direct !== null && ctx.relations.some((relation) => relation.name === key)) direct.forEach((column) => out.add({ text: column.name, kind: 'column', detail: dataType(column), tier: 1 }));
       return;
     }
     const table = ctx.qualifier[1].replace(/^"|"$/g, '').toUpperCase();

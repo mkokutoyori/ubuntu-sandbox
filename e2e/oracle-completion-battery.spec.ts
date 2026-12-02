@@ -261,3 +261,45 @@ test.describe('Batterie de complétion — autres chemins', () => {
     await expect(promptInput(page)).toHaveValue(/^BACKUP TABLESPACE S\w+$/);
   });
 });
+
+test.describe('Complétion — qualificatif sans FROM, droits et syntaxe, console Windows', () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.goto('/', { timeout: 60_000 });
+    await waitForStore(page);
+  });
+
+  test('employee.sal se complète en SALARY avant tout FROM, et les mots-clés suivent la place', async ({ page }) => {
+    await connect(page, true);
+    await setLine(page, 'SELECT employee.sal');
+    await expect(items(page).first()).toContainText('SALARY', { timeout: 10_000 });
+    await expect(items(page)).toHaveCount(1);
+    await setLine(page, 'SELECT salary ');
+    await promptInput(page).press('Control+Space');
+    await expect(items(page).first()).toBeVisible();
+    const words = await items(page).allTextContents();
+    expect(words.some((word) => word.includes('FROM'))).toBe(true);
+    expect(words.some((word) => /^SALARY\b/.test(word.trim()))).toBe(false);
+    expect(words.some((word) => /\bWHERE\b/.test(word))).toBe(false);
+  });
+
+  test('un compte restreint ne voit que ce qui lui est accordé', async ({ page }) => {
+    await connect(page, true);
+    await typeCommand(page, 'CREATE USER clerk IDENTIFIED BY Clerk1#pw;');
+    await typeCommand(page, 'GRANT CREATE SESSION TO clerk;');
+    await typeCommand(page, 'GRANT SELECT ON employees TO clerk;');
+    await page.waitForTimeout(500);
+    await typeCommand(page, 'CONNECT clerk/Clerk1#pw@10.0.0.2:1521/ORCL');
+    await expect(modal(page).getByText('Connected', { exact: false }).last()).toBeVisible({ timeout: 20_000 });
+    await setLine(page, 'SELECT * FROM system.');
+    await promptInput(page).press('Control+Space');
+    await expect(items(page).first()).toContainText('EMPLOYEES');
+    const listed = await items(page).allTextContents();
+    expect(listed.some((entry) => entry.includes('DEPARTMENTS'))).toBe(false);
+    await setLine(page, 'SELECT * FROM dba_us');
+    await promptInput(page).press('Control+Space');
+    await page.waitForTimeout(400);
+    const dictionary = await items(page).allTextContents();
+    expect(dictionary.some((entry) => entry.includes('DBA_USERS'))).toBe(false);
+  });
+});

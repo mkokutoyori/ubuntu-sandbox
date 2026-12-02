@@ -22,8 +22,15 @@ export type Expectation =
   | 'relation' | 'after-relation' | 'condition' | 'expression' | 'select-list'
   | 'group-by' | 'order-by' | 'assign-target' | 'insert-columns' | 'values' | 'alias-position' | 'statement-start' | 'by' | 'none';
 
+export type Slot = 'operand' | 'operator' | 'after-star' | 'after-alias' | 'after-is' | 'after-not' | 'needs-paren' | 'select-start' | 'select-quantified' | 'condition-start';
+export type CaseState = 'WHEN' | 'THEN' | 'ELSE' | 'CASE' | null;
+
 export interface SqlCursorContext {
   readonly expectation: Expectation;
+  readonly slot: Slot;
+  readonly caseState: CaseState;
+  readonly lastWord: string;
+  readonly insideParen: boolean;
   readonly typing: string;
   readonly typingStart: number;
   readonly qualifier: readonly string[];
@@ -35,6 +42,12 @@ export interface SqlCursorContext {
   readonly statementKind: string;
   readonly clauseWords: readonly string[];
 }
+
+const OPERAND_KEYWORDS: ReadonlySet<string> = new Set([
+  'SELECT', 'DISTINCT', 'UNIQUE', 'ALL', 'WHERE', 'AND', 'OR', 'ON', 'BY', 'WHEN', 'THEN', 'ELSE', 'CASE', 'LIKE', 'BETWEEN', 'HAVING', 'SET', 'VALUES',
+  'ANY', 'SOME', 'ESCAPE', 'WITH', 'START', 'CONNECT', 'PRIOR', 'RETURNING', 'INTO', 'ELSIF',
+]);
+const NEEDS_PAREN: ReadonlySet<string> = new Set(['IN', 'EXISTS']);
 
 const WORD_TYPES: ReadonlySet<string> = new Set([TokenType.IDENTIFIER, TokenType.KEYWORD, TokenType.QUOTED_IDENTIFIER]);
 const CLAUSE_STOPPERS: ReadonlySet<string> = new Set([
@@ -277,7 +290,7 @@ export function analyseCursor(text: string, options: ScopeOptions): SqlCursorCon
   const analyzer: Analyzer = { tokens, match: matchParens(tokens), ctes: new Map(), columnsOf: options.columnsOf };
   parseCtes(analyzer);
   const head = tokens.find((token) => token.upper !== 'WITH' && !WORD_TYPES.has(token.type) ? false : ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'WITH', 'CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'TRUNCATE'].includes(token.upper));
-  if (tokens.length === 0) return { expectation: 'statement-start', typing, typingStart, qualifier, relations: [], selectAliases: [], target: null, givenColumns: [], join: null, statementKind: '', clauseWords: [] };
+  if (tokens.length === 0) return { expectation: 'statement-start', slot: 'operand', caseState: null, lastWord: '', insideParen: false, typing, typingStart, qualifier, relations: [], selectAliases: [], target: null, givenColumns: [], join: null, statementKind: '', clauseWords: [] };
   let queryStart = 0;
   if (tokens[0].upper === 'WITH') {
     let index = 1;
@@ -339,6 +352,43 @@ function innermostSelect(analyzer: Analyzer, raw: readonly Tok[]): readonly Tok[
   }
   if (selectAt >= 0 && selectAt >= from) from = selectAt;
   return from === 0 ? raw : raw.slice(from);
+}
+
+export function slotAfter(tokens: readonly Tok[], clause: string): Slot {
+  const last = tokens[tokens.length - 1];
+  if (last === undefined) return clause === 'SELECT' ? 'select-start' : ['WHERE', 'ON', 'HAVING'].includes(clause) ? 'condition-start' : 'operand';
+  const before = tokens[tokens.length - 2];
+  const isOperandEnd = (token: Tok | undefined): boolean => token !== undefined && (
+    token.type === TokenType.RPAREN || token.type === TokenType.NUMBER_LITERAL || token.type === TokenType.STRING_LITERAL
+    || token.type === TokenType.BIND_VARIABLE || token.type === TokenType.STAR
+    || (WORD_TYPES.has(token.type) && !OPERAND_KEYWORDS.has(token.upper) && !NEEDS_PAREN.has(token.upper) && !['NOT', 'IS', 'AS', 'FROM', 'JOIN'].includes(token.upper)));
+  if (last.type === TokenType.COMMA) return clause === 'SELECT' ? 'select-start' : 'operand';
+  if (last.type === TokenType.LPAREN) return 'condition-start';
+  if (last.type === TokenType.STAR) return before === undefined || (before.type === TokenType.DOT || before.upper === 'SELECT' || before.type === TokenType.COMMA || OPERAND_KEYWORDS.has(before.upper)) ? 'after-star' : 'operand';
+  if ([TokenType.COMPARISON_OP, TokenType.ARITHMETIC_OP, TokenType.CONCAT_OP, TokenType.ASSIGN_OP, TokenType.ASSOC_OP, TokenType.RANGE_OP].some((type) => type === last.type)) return 'operand';
+  if (WORD_TYPES.has(last.type)) {
+    if (last.upper === 'SELECT') return 'select-start';
+    if (clause === 'SELECT' && ['DISTINCT', 'UNIQUE', 'ALL'].includes(last.upper)) return 'select-quantified';
+    if (['WHERE', 'AND', 'OR', 'ON', 'HAVING', 'WHEN'].includes(last.upper)) return 'condition-start';
+    if (last.upper === 'IS') return 'after-is';
+    if (last.upper === 'NOT') return isOperandEnd(before) ? 'after-not' : 'operand';
+    if (NEEDS_PAREN.has(last.upper)) return 'needs-paren';
+    if (last.upper === 'AS') return 'operand';
+    if (OPERAND_KEYWORDS.has(last.upper)) return 'operand';
+    if (clause === 'SELECT' && (before?.upper === 'AS' || (isOperandEnd(before) && last.type !== TokenType.KEYWORD && before !== undefined && before.type !== TokenType.COMMA && before.type !== TokenType.DOT))) return 'after-alias';
+    return 'operator';
+  }
+  return 'operator';
+}
+
+function caseStateOf(tokens: readonly Tok[]): CaseState {
+  const stack: Array<Exclude<CaseState, null>> = [];
+  for (const token of tokens) {
+    if (token.upper === 'CASE') stack.push('CASE');
+    else if (token.upper === 'END' && stack.length > 0) stack.pop();
+    else if (stack.length > 0 && (token.upper === 'WHEN' || token.upper === 'THEN' || token.upper === 'ELSE')) stack[stack.length - 1] = token.upper;
+  }
+  return stack.length > 0 ? stack[stack.length - 1] : null;
 }
 
 function finish(
@@ -421,8 +471,11 @@ function finish(
     }
   }
   const lastToken = block[block.length - 1];
+  const slotTokens = parenTail ?? (clauseAt >= 0 ? block.slice(clauseAt + 1) : block);
+  const slot = parenTail !== null && parenTail.length === 0 ? 'condition-start' : slotAfter(slotTokens, parenTail !== null ? '' : clause);
+  const caseState = caseStateOf(slotTokens);
   const context = (expectation: Expectation): SqlCursorContext => ({
-    ...base, expectation, relations, selectAliases, target, givenColumns, join, clauseWords,
+    ...base, expectation, slot, caseState, lastWord: slotTokens[slotTokens.length - 1]?.upper ?? '', insideParen: parenTail !== null, relations, selectAliases, target, givenColumns, join, clauseWords,
   });
   relations.push(...outer);
   if (lastToken !== undefined && (lastToken.upper === 'ORDER' || lastToken.upper === 'GROUP')) return context('by');

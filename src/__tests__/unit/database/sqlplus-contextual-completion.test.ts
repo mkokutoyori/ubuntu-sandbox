@@ -78,8 +78,9 @@ describe('SQL*Plus contextual completion', () => {
 
   it('offers the columns of every table the query names, with their aliases', () => {
     const { shell } = connected();
-    const select = at(shell, 'SELECT FROM employees e, departments d'.replace(' FROM employees e, departments d', ' '));
-    expect(select).toEqual(expect.arrayContaining(['DISTINCT', 'FROM']));
+    const select = at(shell, 'SELECT ');
+    expect(select).toEqual(expect.arrayContaining(['DISTINCT', '*']));
+    expect(select).not.toContain('FROM');
     const where = at(shell, 'SELECT * FROM employees e JOIN departments d ON e.dept_id = d.dept_id WHERE ');
     expect(where).toEqual(expect.arrayContaining(['ID', 'FIRST_NAME', 'SALARY', 'DEPT_NAME', 'e.DEPT_ID', 'd.DEPT_ID', 'e.', 'd.']));
     expect(at(shell, 'SELECT * FROM employees e WHERE e.')).toEqual(['DEPT_ID', 'FIRST_NAME', 'ID', 'SALARY', '*']);
@@ -90,7 +91,9 @@ describe('SQL*Plus contextual completion', () => {
     const { shell } = connected();
     expect(at(shell, 'SELECT * FROM employees ')).toEqual(expect.arrayContaining(['WHERE', 'JOIN', 'ORDER BY', 'GROUP BY']));
     expect(at(shell, 'SELECT * FROM employees ORDER ')).toEqual(['BY']);
-    expect(at(shell, 'SELECT * FROM employees ORDER BY ')).toEqual(expect.arrayContaining(['SALARY', 'ASC', 'DESC']));
+    expect(at(shell, 'SELECT * FROM employees ORDER BY ')).toEqual(expect.arrayContaining(['SALARY']));
+    expect(at(shell, 'SELECT * FROM employees ORDER BY ')).not.toContain('ASC');
+    expect(at(shell, 'SELECT * FROM employees ORDER BY salary ')).toEqual(expect.arrayContaining(['ASC', 'DESC', 'NULLS FIRST']));
   });
 
   it('completes the targets of INSERT, UPDATE and DELETE', () => {
