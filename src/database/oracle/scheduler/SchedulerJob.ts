@@ -30,8 +30,10 @@ export class SchedulerJob {
   readonly creator: string;
   databaseRole: JobDatabaseRole;
   readonly jobName: string;
-  readonly jobType: JobType;
+  jobType: JobType;
   jobAction: string;
+  programOwner: string | null = null;
+  scheduleOwner: string | null = null;
   readonly createdAt: Date;
   startDate: Date | null;
   repeatInterval: string | null;

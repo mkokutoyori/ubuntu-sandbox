@@ -32,6 +32,7 @@ export interface ViewContext {
    */
   readonly enabledRoles?: ReadonlySet<string> | null;
   readonly sessionNlsDateFormat?: string;
+  readonly sessionSid?: number;
 }
 
 export interface ViewDefinition {

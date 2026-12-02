@@ -19,7 +19,8 @@ function jobGuid(owner: string, jobName: string): string {
   return Math.abs(h).toString(16).padStart(32, '0').toUpperCase().slice(0, 32);
 }
 
-export function jobScheduleType(job: { repeatInterval?: string | null }): 'CALENDAR' | 'PLSQL' | 'ONCE' {
+export function jobScheduleType(job: { repeatInterval?: string | null; scheduleName?: string | null }): 'CALENDAR' | 'PLSQL' | 'ONCE' | 'NAMED' {
+  if (job.scheduleName) return 'NAMED';
   const interval = (job.repeatInterval ?? '').trim();
   if (interval === '') return 'ONCE';
   return /^FREQ\s*=/i.test(interval) ? 'CALENDAR' : 'PLSQL';
@@ -69,11 +70,11 @@ registerView({
       ],
       jobs.map(j => [
         j.owner, j.jobName, null, 'REGULAR', j.creator, null, jobGuid(j.owner, j.jobName),
-        null, j.programName, j.jobType, j.jobAction, 0,
-        null, j.scheduleName, jobScheduleType(j),
-        j.startDate ? j.startDate.toISOString() : null,
-        j.repeatInterval,
-        j.endDate ? j.endDate.toISOString() : null,
+        j.programOwner, j.programName, j.programName === null ? j.jobType : null, j.programName === null ? j.jobAction : null, 0,
+        j.scheduleOwner, j.scheduleName, jobScheduleType(j),
+        j.scheduleName === null && j.startDate ? j.startDate.toISOString() : null,
+        j.scheduleName === null ? j.repeatInterval : null,
+        j.scheduleName === null && j.endDate ? j.endDate.toISOString() : null,
         j.jobClass,
         j.enabled ? 'TRUE' : 'FALSE',
         'FALSE', 'FALSE', 'FALSE',

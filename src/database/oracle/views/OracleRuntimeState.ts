@@ -74,6 +74,7 @@ export interface RuntimeTransactionRecord {
   status: 'ACTIVE' | 'COMMITTED' | 'ROLLED_BACK';
   usedUblk: number;
   usedUrec: number;
+  readOnly: boolean;
 }
 
 export interface RuntimeLockRecord {

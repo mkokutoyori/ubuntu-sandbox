@@ -97,3 +97,41 @@ describe('DBA_DATAPUMP_JOBS', () => {
     expect(await sql('SELECT owner_name, job_name FROM dba_datapump_jobs;')).toContain('no rows selected');
   });
 });
+
+describe('PARALLEL and %U (the announced 19c Enterprise Edition; Oracle Free 23.26.4 refuses PARALLEL with ORA-39094, so only the file-set rules of the Enterprise documentation apply)', () => {
+  const multi = async () => {
+    await lab();
+    await sql('CREATE TABLE zqp.t2 (a NUMBER);', 'INSERT INTO zqp.t2 VALUES (7);', 'CREATE TABLE zqp.t3 (a NUMBER);', 'INSERT INTO zqp.t3 VALUES (8);', 'COMMIT;');
+  };
+
+  it('DUMPFILE with %U writes one file per degree of parallelism and lists them all', async () => {
+    await multi();
+    const output = await sh('expdp system/oracle schemas=zqp directory=DATA_PUMP_DIR dumpfile=par_%U.dmp parallel=3');
+    expect(output).toContain(`${DPDUMP}/par_01.dmp`);
+    expect(output).toContain(`${DPDUMP}/par_02.dmp`);
+    expect(output).toContain(`${DPDUMP}/par_03.dmp`);
+    expect(output).not.toContain('par_04.dmp');
+    expect(await sh(`ls ${DPDUMP}`)).toMatch(/par_01\.dmp[\s\S]*par_02\.dmp[\s\S]*par_03\.dmp/);
+  });
+
+  it('impdp reads the whole file set back through the same %U pattern', async () => {
+    await multi();
+    await sh('expdp system/oracle schemas=zqp directory=DATA_PUMP_DIR dumpfile=par_%U.dmp parallel=3');
+    const output = await sh('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=par_%U.dmp remap_schema=zqp:zqr');
+    for (const table of ['T', 'T2', 'T3']) expect(output).toContain(`. . imported "ZQR"."${table}"`);
+    expect(flat(await sql('SELECT a FROM zqr.t2;'))).toMatch(/7/);
+  });
+
+  it('a file of the set that already exists is refused (witness: ORA-27038 names it)', async () => {
+    await multi();
+    await sh('expdp system/oracle schemas=zqp directory=DATA_PUMP_DIR dumpfile=par_%U.dmp parallel=2');
+    expect(await sh('expdp system/oracle schemas=zqp directory=DATA_PUMP_DIR dumpfile=par_%U.dmp parallel=2')).toMatch(/ORA-27038: created file already exists/);
+  });
+
+  it('without %U the single file is the whole set', async () => {
+    await multi();
+    const output = await sh('expdp system/oracle schemas=zqp directory=DATA_PUMP_DIR dumpfile=one.dmp parallel=3');
+    expect(output).toContain(`${DPDUMP}/one.dmp`);
+    expect(output).not.toContain('one_02');
+  });
+});

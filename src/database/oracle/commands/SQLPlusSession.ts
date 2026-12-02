@@ -532,12 +532,17 @@ export class SQLPlusSession {
     }
   }
 
+  private blockRanAtItsEnd = false;
+
   private dispatchLine(line: string): SQLPlusResult {
     const trimmed = line.trim();
+    const slashAfterAutoRun = this.blockRanAtItsEnd && trimmed === '/';
+    this.blockRanAtItsEnd = false;
+    if (slashAfterAutoRun) return this.ok();
 
     // If we're accumulating a PL/SQL block
     if (this.plsqlMode) {
-      return this.handlePLSQLLine(trimmed);
+      return this.handlePLSQLLine(trimmed, line.replace(/\s+$/, ''));
     }
 
     // If we're accumulating a multi-line SQL buffer
@@ -582,6 +587,7 @@ export class SQLPlusSession {
     if (this.isPlsqlUnitStart(upper)) {
       // A complete one-line unit (`… END;` / `… END name;`) runs now.
       if (/\bEND(\s+\w+)?\s*;$/i.test(trimmed)) {
+        this.blockRanAtItsEnd = true;
         return this.executeSql(trimmed.replace(/;\s*$/, ''));
       }
       this.plsqlMode = true;
@@ -805,6 +811,7 @@ export class SQLPlusSession {
     if (upper.endsWith('END;') || upper.match(/\bEND\s+\w+\s*;$/i)) {
       // Check if depth is back to 0
       if (this.plsqlDepth <= 0) {
+        this.blockRanAtItsEnd = true;
         return this.executePLSQLBuffer();
       }
     }
@@ -812,14 +819,14 @@ export class SQLPlusSession {
     return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
   }
 
-  private handlePLSQLLine(trimmed: string): SQLPlusResult {
+  private handlePLSQLLine(trimmed: string, raw: string = trimmed): SQLPlusResult {
     // / on its own executes the PL/SQL buffer
     if (trimmed === '/') {
       return this.executePLSQLBuffer();
     }
 
     // Blank line in PL/SQL doesn't cancel (unlike regular SQL)
-    this.sqlBuffer += '\n' + trimmed;
+    this.sqlBuffer += '\n' + raw;
     this.lineNumber++;
     this.updatePLSQLDepth(trimmed);
 
@@ -832,6 +839,7 @@ export class SQLPlusSession {
     // behaviour.
     const upper = trimmed.toUpperCase().replace(/\s+/g, ' ').trim();
     if (!this.plsqlUnitMode && (upper === 'END;' || upper.match(/^END\s+\w+\s*;$/i)) && this.plsqlDepth <= 0) {
+      this.blockRanAtItsEnd = true;
       return this.executePLSQLBuffer();
     }
 
@@ -1055,7 +1063,18 @@ export class SQLPlusSession {
       },
       this.columnFormats,
     );
+    this.storeNewValues(result);
     return renderer.render(result);
+  }
+
+  private storeNewValues(result: ResultSet): void {
+    for (const [name, fmt] of this.columnFormats) {
+      if (fmt.newValue === undefined) continue;
+      const index = result.columns.findIndex(c => c.name.toUpperCase() === name.toUpperCase());
+      if (index < 0 || result.rows.length === 0) continue;
+      const value = result.rows[result.rows.length - 1][index];
+      this.defines.set(fmt.newValue, value === null || value === undefined ? '' : String(value));
+    }
   }
 
 
@@ -1880,6 +1899,8 @@ export class SQLPlusSession {
     const headMatch = args.match(/HEADING\s+'([^']+)'/i) || args.match(/HEADING\s+"([^"]+)"/i) || args.match(/HEADING\s+(\S+)/i);
     if (headMatch) fmt.heading = headMatch[1];
 
+    const newValueMatch = args.match(/(?:^|\s)NEW_VALUE\s+(\S+)/i);
+    if (newValueMatch) fmt.newValue = newValueMatch[1].toUpperCase();
     if (/(^|\s)NOPRINT(\s|$)/i.test(args)) fmt.noprint = true;
     if (/(^|\s)PRINT(\s|$)/i.test(args)) fmt.noprint = false;
 

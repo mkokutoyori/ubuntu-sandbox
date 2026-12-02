@@ -459,6 +459,7 @@ export class OracleDatabase implements SqlCommandHost {
       this.storage.setAlertSink((message) => this.instance.logAlertEvent(message));
     }
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
+    this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));
     // UTL_FILE resolves directory objects from the catalog and reads/writes
     // through the instance's host-VFS hooks (wired by the terminal layer).
     this.utlFile = new UtlFileEngine(
@@ -1929,7 +1930,8 @@ export class OracleDatabase implements SqlCommandHost {
    * produced on failure, like real Oracle (SHOW ERRORS reads them back).
    */
   private storeCompiledUnit(key: string, unit: StoredPLSQLUnit): ResultSet {
-    const compilation = compileStoredUnit(unit);
+    const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
+    const compilation = compileStoredUnit(unit, unit.sourceLines, known);
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.storedUnits.set(key, unit);
     this.lastCompiledUnit = { schema: unit.schema, name: unit.name, type: unit.type };
@@ -2380,6 +2382,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Parse and execute CREATE [OR REPLACE] TRIGGER using regex (body may contain semicolons) */
   private executeCreateTrigger(executor: OracleExecutor, sql: string): ResultSet {
+    const sourceText = sql;
     // System-level event triggers come first so the DML-trigger regex
     // does not steal them.
     const sys = sql.match(
@@ -2421,6 +2424,9 @@ export class OracleDatabase implements SqlCommandHost {
     const tableName = match[9].toUpperCase();
     const forEachRow = /FOR\s+EACH\s+ROW/i.test(sql);
     const body = (match[10] || '').trim();
+    let whenCondition: string | undefined;
+    const when = /^WHEN\s*\(([\s\S]*?)\)\s*(?=BEGIN\b|DECLARE\b|CALL\b)/i.exec(body);
+    if (when) whenCondition = when[1].trim();
 
     if (orReplace) {
       try { this.storage.dropTrigger(schema, name); } catch { /* ignore */ }
@@ -2429,7 +2435,7 @@ export class OracleDatabase implements SqlCommandHost {
     this.storage.createTrigger({
       schema, name, timing, events,
       tableName, tableSchema,
-      forEachRow, body, enabled: true, updateColumns,
+      forEachRow, body, enabled: true, updateColumns, whenCondition, sourceText,
     });
 
     return emptyResult('Trigger created.');

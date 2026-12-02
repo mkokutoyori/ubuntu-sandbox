@@ -1,6 +1,7 @@
 import { builtinPackageRegistry, type IPackageRoutine, type PackageCallContext } from './PackageRegistry';
 import type { SchedulerManager } from '../scheduler/SchedulerManager';
 import type { JobType } from '../scheduler/SchedulerJob';
+import { OracleError } from '../../engine/types/DatabaseError';
 
 const JOB_TYPES: readonly JobType[] = ['PLSQL_BLOCK', 'STORED_PROCEDURE', 'EXECUTABLE'];
 
@@ -22,7 +23,7 @@ function parseOwnerJob(jobName: string, ctx: PackageCallContext): { owner: strin
 
 class CreateJob implements IPackageRoutine {
   readonly fullName = 'DBMS_SCHEDULER.CREATE_JOB';
-  readonly parameters = ['job_name', 'job_type', 'job_action', 'start_date', 'repeat_interval', 'end_date', 'enabled', 'comments'];
+  readonly parameters = ['job_name', 'job_type', 'job_action', 'start_date', 'repeat_interval', 'end_date', 'enabled', 'comments', 'program_name', 'schedule_name', 'job_class', 'auto_drop'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
@@ -33,7 +34,9 @@ class CreateJob implements IPackageRoutine {
     const endDate = m.instantOf(args[5]);
     const enabled = args[6] === 'TRUE' || args[6] === 'true';
     const comments = args[7] ?? '';
-    m.createJob({ owner, creator: ctx.session.sessionUser, jobName, jobType, jobAction, startDate, repeatInterval, endDate, enabled, comments });
+    const programName = args[8] || null;
+    const scheduleName = args[9] || null;
+    m.createJob({ owner, creator: ctx.session.sessionUser, jobName, jobType, jobAction, startDate, repeatInterval, endDate, enabled, comments, programName, scheduleName });
     return `Job ${owner}.${jobName} created`;
   }
 }
@@ -44,7 +47,55 @@ class DropJob implements IPackageRoutine {
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
+    m.requireJob(owner, jobName);
     return m.dropJob(owner, jobName) ? `Job ${owner}.${jobName} dropped` : null;
+  }
+}
+
+class CreateProgram implements IPackageRoutine {
+  readonly fullName = 'DBMS_SCHEDULER.CREATE_PROGRAM';
+  readonly parameters = ['program_name', 'program_type', 'program_action', 'number_of_arguments', 'enabled', 'comments'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const m = mgr(ctx); if (!m) return null;
+    const { owner, jobName: name } = parseOwnerJob(args[0] ?? '', ctx);
+    m.createProgram({
+      owner, name, type: coerceJobType(args[1]), action: args[2] ?? '', numberOfArguments: Number(args[3] ?? 0) || 0,
+      enabled: /^true$/i.test(args[4] ?? ''), comments: args[5] ?? '',
+    });
+    return null;
+  }
+}
+
+class DropProgram implements IPackageRoutine {
+  readonly fullName = 'DBMS_SCHEDULER.DROP_PROGRAM';
+  readonly parameters = ['program_name', 'force'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const m = mgr(ctx); if (!m) return null;
+    const { owner, jobName: name } = parseOwnerJob(args[0] ?? '', ctx);
+    m.dropProgram(owner, name, /^true$/i.test(args[1] ?? ''));
+    return null;
+  }
+}
+
+class CreateSchedule implements IPackageRoutine {
+  readonly fullName = 'DBMS_SCHEDULER.CREATE_SCHEDULE';
+  readonly parameters = ['schedule_name', 'start_date', 'repeat_interval', 'end_date', 'comments'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const m = mgr(ctx); if (!m) return null;
+    const { owner, jobName: name } = parseOwnerJob(args[0] ?? '', ctx);
+    m.createSchedule({ owner, name, startDate: m.instantOf(args[1]), repeatInterval: args[2] ?? null, endDate: m.instantOf(args[3]), comments: args[4] ?? '' });
+    return null;
+  }
+}
+
+class DropSchedule implements IPackageRoutine {
+  readonly fullName = 'DBMS_SCHEDULER.DROP_SCHEDULE';
+  readonly parameters = ['schedule_name', 'force'];
+  invoke(args: string[], ctx: PackageCallContext): string | null {
+    const m = mgr(ctx); if (!m) return null;
+    const { owner, jobName: name } = parseOwnerJob(args[0] ?? '', ctx);
+    m.dropSchedule(owner, name, /^true$/i.test(args[1] ?? ''));
+    return null;
   }
 }
 
@@ -76,6 +127,11 @@ class RunJob implements IPackageRoutine {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
     const run = m.runJob(owner, jobName, true);
+    const inCurrentSession = args[1] === undefined || /^true$/i.test(args[1]);
+    if (run && run.status === 'FAILED' && inCurrentSession) {
+      const text = (run.errorMessage ?? '').replace(/^ORA-\d+:\s*/, '');
+      throw new OracleError(run.errorCode || 6550, text);
+    }
     return run ? `Job run #${run.runId}: ${run.status} in ${run.durationMs}ms` : null;
   }
 }
@@ -99,5 +155,9 @@ export class DbmsScheduler {
     builtinPackageRegistry.register(new DisableJob());
     builtinPackageRegistry.register(new RunJob());
     builtinPackageRegistry.register(new SetAttribute());
+    builtinPackageRegistry.register(new CreateProgram());
+    builtinPackageRegistry.register(new DropProgram());
+    builtinPackageRegistry.register(new CreateSchedule());
+    builtinPackageRegistry.register(new DropSchedule());
   }
 }

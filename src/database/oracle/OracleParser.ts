@@ -499,6 +499,17 @@ export class OracleParser extends BaseParser {
   }
 
   protected override parseDialectCreate(pos: SourcePosition, orReplace: boolean): Statement | null {
+    if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
+      this.advance(); this.advance();
+      const name = this.expectIdentifier();
+      let guarantee = false;
+      if (this.matchWord('GUARANTEE')) {
+        this.expectWord('FLASHBACK');
+        this.expectWord('DATABASE');
+        guarantee = true;
+      }
+      return { type: 'CreateRestorePointStatement', position: pos, name, guarantee };
+    }
     if (this.matchKeyword('FLASHBACK')) return this.parseCreateFlashbackArchive(pos);
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'CREATE');
     if (this.matchKeyword('TYPE')) return this.parseCreateType(pos);
@@ -802,6 +813,10 @@ export class OracleParser extends BaseParser {
   }
 
   protected override parseDialectDrop(pos: SourcePosition): Statement | null {
+    if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
+      this.advance(); this.advance();
+      return { type: 'DropRestorePointStatement', position: pos, name: this.expectIdentifier() };
+    }
     if (this.matchKeyword('FLASHBACK')) {
       this.expectWord('ARCHIVE');
       const name = this.expectIdentifier();

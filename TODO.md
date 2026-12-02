@@ -5006,10 +5006,28 @@ Measured red on the base (git stash) while running the Oracle constraint/index/s
 ## [oracle-ddl-coherence-gaps]
 
 Measured against Oracle Database Free 23.26.4 with one script on both sides, not closed yet:
-- `ALTER TABLE … SET UNUSED COLUMN` and `DROP UNUSED COLUMNS` are syntax errors; `DBA_UNUSED_COL_TABS` does not exist.
-- `DBA_TAB_COLUMNS` lists no row for the columns of a view (real Oracle lists them); `CREATE OR REPLACE VIEW` is not reflected in column lists for that reason.
-- `DBA_SOURCE.TEXT` stores the whole statement (`create or replace procedure owner.p …`) where Oracle stores the body from the unit keyword (`procedure p as …`).
-- A view or procedure depending on a dropped table stays VALID in `DBA_OBJECTS`; Oracle marks it INVALID.
+- Only statement-level calls and assignments to undeclared names are PLS-00201 errors (no check of undeclared names inside expressions, SQL statements or package bodies).
+- A procedure, function or package depending on a dropped table stays VALID in `DBA_OBJECTS` (views are derived at query time now); `DBA_OBJECTS.CREATED` of a view is the time of the query, not of its creation.
 - `DROP TABLE` does not go through the recycle bin the way Oracle does (BIN$ names, `DBA_RECYCLEBIN`).
 - `ALTER SESSION SET` of an NLS parameter other than `NLS_DATE_FORMAT` answers "Session altered." and changes nothing.
 - `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously; Oracle starts the job in the background (a following `DROP_JOB` fails with ORA-27478 while it runs).
+
+## [oracle-flashback-gaps]
+
+Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error; `ORA-01466` is never raised when a table definition changed after the requested SCN (the simulator flashes back across the DDL); `FLASHBACK DATABASE TO RESTORE POINT` is mapped to its SCN but a guaranteed restore point does not yet pin the flashback logs against the retention target.
+
+## [oracle-scheduler-gaps]
+
+Measured against Oracle Database Free 23.26.4, not closed yet: a job enabled with a calendar repeat interval and no start date runs once immediately on the real database (first run at enable time, `RUN_COUNT` 1), the simulator waits for the next calendar boundary; `MAX_RUNS` reached leaves the job SCHEDULED/DISABLED on the real database where the simulator says COMPLETED; the failed `RUN_JOB(…, use_current_session => TRUE)` leaves `STATE` DISABLED and `FAILURE_COUNT` 0 on the real database, the simulator says FAILED and counts it; `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously.
+
+### [oracle] V$MANAGED_STANDBY lists no ARCH rows, V$DATAGUARD_STATUS has one message
+Measured against Oracle Free 23.26.4: a real primary lists the ARCn and DGRD processes in `V$MANAGED_STANDBY` (7 rows) and 13 messages in `V$DATAGUARD_STATUS` ("Beginning to archive T-1.S-5", "Completed archiving"); the simulator starts no ARCn background process and emits one configuration message. The columns now match; the rows come from events nobody publishes yet (archiver start/finish).
+
+### [oracle] Expression headers, numeric column widths, recycle-bin space in tablespace usage
+Measured on Oracle Free 23.26.4: `SELECT -0.25 FROM dual` heads its column `EXPR` where SQL*Plus prints the expression text, and a NUMBER column is as wide as its data where SQL*Plus uses the default numeric width. Tablespace usage now follows the segments (`estimateTablespaceUsedBytes`) but leaves out the BIN$ segments of the recycle bin, which Oracle counts until a purge; index segments are sized with a default key length there. Index segment sizes are fitted to three reference sizes (2000, 20000, 200000 rows) and are approximate in between.
+
+### [oracle] Partitioning: what is evaluated and what is not
+Evaluated since the partitioning change (probe `oracle-partitioning-commands-vs-views`, figures measured on Oracle Free 23.26.4): RANGE, LIST, HASH and RANGE INTERVAL routing (ORA-14400, ORA-14402 unless ROW MOVEMENT), `ALTER TABLE ADD/DROP/TRUNCATE/RENAME/MOVE/SPLIT/MERGE PARTITION` with `PARTITION FOR (value)`, `SELECT ... PARTITION (p)`, `CREATE INDEX ... LOCAL`, the partition views and the `TABLE PARTITION`/`INDEX PARTITION` segments. Not evaluated, measured gaps: (1) the HASH function is not Oracle's (measured: the partition of a row is ORA_HASH(key, 2^k-1) with k = ceil(log2 n), a bucket of n or more folded down by 2^(k-1); `ORA_HASH` itself is not implemented and its algorithm is not documented, so it is not guessed), so a row lands in another hash partition than on a real database, and `SYS_Pn` numbers are sequential from 1; (2) Data Pump now exports and rebuilds the partitioning and the indexes and routes imported rows, and SQL*Loader goes through INSERT; a `direct=true` load that bypasses INSERT would still skip ORA-14400 (not measured); (3) `INSERT/UPDATE/DELETE ... PARTITION (p)` and `PARTITION FOR` are evaluated now (ORA-14401, ORA-02149, ORA-14251 for SUBPARTITION); (4) `ALTER TABLE ... MODIFY PARTITION`, `EXCHANGE PARTITION`, subpartitions (COMPOSITE), REFERENCE/SYSTEM/AUTOLIST partitioning, GLOBAL partitioned indexes are still parsed and ignored; partition statistics cover DBA_TAB_PARTITIONS and DBA_TAB_STATISTICS but not DBA_PART_COL_STATISTICS or DBA_IND_PARTITIONS (`SHRINK_SPACE` no-op branches of `parseAlterTable`); (5) a partition segment is sized from the rows it holds now, so a DELETE shrinks it where Oracle keeps the high-water mark; (6) `DBA_TAB_PARTITIONS.NUM_ROWS`/`BLOCKS` stay empty after `DBMS_STATS.GATHER_TABLE_STATS` (Oracle fills them).
+
+### [oracle] Data Pump PARALLEL: the reference edition refuses it
+Measured on Oracle Free 23.26.4: `expdp ... parallel=2` answers `ORA-39002: invalid operation` / `ORA-39094: Parallel execution not supported in this database edition.` The simulator announces 19c Enterprise Edition, so it follows the Enterprise rules instead (PARALLEL accepted; `%U` in DUMPFILE expands to 01, 02, ... one file per degree; the tables are spread over the files round-robin; impdp reads every file of the pattern). Nothing runs in parallel in the simulator and the split of tables over the files is not Oracle's (it balances by size). `FILESIZE`, `%L`/`%T` substitutions and `PARALLEL` on impdp workers are not modelled.

@@ -168,6 +168,7 @@ export interface SelectItem extends ASTNode {
   type: 'SelectItem';
   expr: Expression;
   alias?: string;
+  sourceText?: string;
 }
 
 export interface OrderByItem extends ASTNode {
@@ -185,6 +186,9 @@ export interface TableRef extends ASTNode {
   name: string;
   alias?: string;
   dbLink?: string;
+  partition?: string;
+  partitionFor?: Expression[];
+  subpartition?: string;
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
 }
 
@@ -362,12 +366,14 @@ export interface PartitioningClause {
   strategy: 'RANGE' | 'LIST' | 'HASH' | 'REFERENCE' | 'SYSTEM';
   columns: string[];
   interval?: string;
+  partitionCount?: number;
   partitions: PartitionSpec[];
 }
 
 export interface PartitionSpec {
   name: string;
   highValue?: string;
+  boundExprs?: Expression[];
   tablespace?: string;
 }
 
@@ -389,6 +395,8 @@ export type AlterTableAction =
   | { action: 'ADD_COLUMN'; column: ColumnDefinition }
   | { action: 'MODIFY_COLUMN'; column: ColumnDefinition }
   | { action: 'DROP_COLUMN'; columnName: string }
+  | { action: 'SET_UNUSED'; columnNames: string[] }
+  | { action: 'DROP_UNUSED_COLUMNS' }
   | { action: 'ADD_CONSTRAINT'; constraint: TableConstraint }
   | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean }
   | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled: boolean; validate: boolean }
@@ -398,6 +406,13 @@ export type AlterTableAction =
   | { action: 'MOVE_COMPRESS'; compressionLevel?: string }
   | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
+  | { action: 'ADD_PARTITION'; name?: string; boundExprs: Expression[]; tablespace?: string }
+  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[] }
+  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[] }
+  | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
+  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string }
+  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[] }
+  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string } }
   | { action: 'ALL_TRIGGERS'; enabled: boolean }
   | { action: 'ADD_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string; columns: string[]; always: boolean }
   | { action: 'DROP_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string }
@@ -434,6 +449,7 @@ export interface CreateIndexStatement extends ASTNode {
   tableSchema?: string;
   columns: { name: string; expr?: Expression; direction?: 'ASC' | 'DESC'; expression?: string }[];
   tablespace?: string;
+  local?: boolean;
 }
 
 export interface DropIndexStatement extends ASTNode {
@@ -789,7 +805,9 @@ export interface FlashbackStatement extends ASTNode {
   name?: string;
   /** Raw SCN / TIMESTAMP / RESTORE POINT / BEFORE DROP clause. */
   to: string;
-  toKind?: 'SCN' | 'TIMESTAMP' | 'BEFORE_DROP' | 'RESETLOGS' | 'RAW';
+  toKind?: 'SCN' | 'TIMESTAMP' | 'BEFORE_DROP' | 'RESETLOGS' | 'RESTORE_POINT' | 'RAW';
+  restorePoint?: string;
+  renameTo?: string;
   toExpr?: Expression;
   before?: boolean;
   standby?: boolean;
@@ -1102,6 +1120,17 @@ export interface LockTableStatement extends ASTNode {
   nowait: boolean;
 }
 
+export interface CreateRestorePointStatement extends ASTNode {
+  type: 'CreateRestorePointStatement';
+  name: string;
+  guarantee: boolean;
+}
+
+export interface DropRestorePointStatement extends ASTNode {
+  type: 'DropRestorePointStatement';
+  name: string;
+}
+
 /** `CREATE FLASHBACK ARCHIVE [DEFAULT] name TABLESPACE ts [QUOTA n M] RETENTION n {DAY|MONTH|YEAR}`. */
 export interface CreateFlashbackArchiveStatement extends ASTNode {
   type: 'CreateFlashbackArchiveStatement';
@@ -1272,6 +1301,7 @@ export type Statement =
   | AdministerKeyManagementStatement
   | LockTableStatement
   | CreateFlashbackArchiveStatement | DropFlashbackArchiveStatement
+  | CreateRestorePointStatement | DropRestorePointStatement
   | PluggableDatabaseStatement
   | CreateTypeStatement
   | AlterSessionStatement | AlterCompileStatement

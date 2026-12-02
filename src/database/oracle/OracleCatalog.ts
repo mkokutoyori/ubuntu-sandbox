@@ -277,6 +277,8 @@ export interface RecyclebinEntry {
   space: number;
   /** Drop timestamp. */
   droptime: Date;
+  parent?: string;
+  segmentBlocks?: number;
   /**
    * Snapshot needed to restore the object via FLASHBACK …
    * TO BEFORE DROP. Opaque to consumers other than the executor.
@@ -387,10 +389,17 @@ export class OracleCatalog extends BaseCatalog {
 
   private queryingSessionNlsDateFormat: string | undefined;
 
-  withQuerySession<T>(nlsDateFormat: string | undefined, run: () => T): T {
-    const previous = this.queryingSessionNlsDateFormat;
-    this.queryingSessionNlsDateFormat = nlsDateFormat;
-    try { return run(); } finally { this.queryingSessionNlsDateFormat = previous; }
+  private queryingSessionSid: number | undefined;
+
+  withQuerySession<T>(session: { nlsDateFormat?: string; sid?: number }, run: () => T): T {
+    const previousFormat = this.queryingSessionNlsDateFormat;
+    const previousSid = this.queryingSessionSid;
+    this.queryingSessionNlsDateFormat = session.nlsDateFormat;
+    this.queryingSessionSid = session.sid;
+    try { return run(); } finally {
+      this.queryingSessionNlsDateFormat = previousFormat;
+      this.queryingSessionSid = previousSid;
+    }
   }
 
   private storedUnitsDropper: ((schema: string) => void) | null = null;
@@ -409,6 +418,28 @@ export class OracleCatalog extends BaseCatalog {
   }
 
   // ── Public read accessors for self-registered DBA_ view files ────
+  private viewReferencesAreResolvable(view: { schema: string; name?: string; queryText: string }, visiting: Set<string> = new Set()): boolean {
+    const text = view.queryText ?? '';
+    const self = `${view.schema}.${view.name ?? ''}`.toUpperCase();
+    if (visiting.has(self)) return true;
+    visiting.add(self);
+    const common = new Set([...text.matchAll(/\b(\w+)\s+AS\s*\(/gi)].map(m => m[1].toUpperCase()));
+    for (const match of text.matchAll(/\b(?:FROM|JOIN)\s+(?:(\w+)\s*\.\s*)?(\w+)/gi)) {
+      const name = match[2].toUpperCase();
+      const schema = (match[1] ?? view.schema).toUpperCase();
+      if (common.has(name) || name === 'DUAL' || /^(?:G?V\$|DBA_|ALL_|USER_)/.test(name)) continue;
+      if (this.storage.tableExists(schema, name)) continue;
+      if (this.storage.viewExists(schema, name)) {
+        const referenced = this.storage.getAllViews().find(candidate => candidate.schema.toUpperCase() === schema && candidate.name.toUpperCase() === name);
+        if (referenced === undefined || this.viewReferencesAreResolvable(referenced, visiting)) continue;
+        return false;
+      }
+      if (this.storage.getSynonym(schema, name) || this.storage.getSynonym('PUBLIC', name)) continue;
+      return false;
+    }
+    return true;
+  }
+
   /** Stored PL/SQL units (DBA_SOURCE / DBA_PROCEDURES). */
   getStoredUnits(): StoredUnit[] { return this.storedUnitsProvider?.() ?? []; }
 
@@ -1162,6 +1193,7 @@ export class OracleCatalog extends BaseCatalog {
     const idx = this.recyclebin.findIndex(e => e.objectName === objectName);
     if (idx < 0) return false;
     this.recyclebin.splice(idx, 1);
+    this.recyclebin = this.recyclebin.filter(e => e.parent !== objectName);
     return true;
   }
 
@@ -1684,6 +1716,7 @@ export class OracleCatalog extends BaseCatalog {
       currentUser,
       enabledRoles,
       sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionSid: this.queryingSessionSid,
     });
     if (fromRegistry) return fromRegistry;
 
@@ -1710,6 +1743,7 @@ export class OracleCatalog extends BaseCatalog {
       catalog: this,
       currentUser: _currentUser,
       sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionSid: this.queryingSessionSid,
     });
     if (fromRegistry) return fromRegistry;
     // Unknown V$/GV$ view → let the executor raise ORA-00942 (table or
@@ -1732,6 +1766,7 @@ export class OracleCatalog extends BaseCatalog {
       catalog: this,
       currentUser,
       sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionSid: this.queryingSessionSid,
     });
     return fromRegistry ?? null; // Unknown view — fall through to table lookup
   }
@@ -1755,6 +1790,11 @@ export class OracleCatalog extends BaseCatalog {
       || engine.privileges.hasObjectPrivilege(user, 'SELECT', 'SYS', name);
   }
 
+
+  objectIdOf(owner: string, name: string): number | null {
+    const found = this.enumerateObjects().find(o => o.owner === owner && o.name === name && o.subobject === null && o.type === 'TABLE');
+    return found ? found.objectId : null;
+  }
 
   enumerateObjects(): EnumeratedObject[] {
     const SYS_SCHEMAS = new Set(['SYS', 'SYSTEM', 'XDB', 'OUTLN', 'WMSYS', 'CTXSYS', 'MDSYS', 'ORDSYS', 'DBSNMP']);
@@ -1802,7 +1842,7 @@ export class OracleCatalog extends BaseCatalog {
         owner: v.schema, name: v.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'VIEW', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        timestamp: ts(created), status: this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
       });

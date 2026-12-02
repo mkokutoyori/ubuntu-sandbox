@@ -63,7 +63,7 @@ describe('online redo log groups', () => {
     await sql(`ALTER DATABASE ADD LOGFILE GROUP 4 ('${ORADATA}/redo04.log') SIZE 10M;`);
     expect(await sql('ALTER DATABASE DROP LOGFILE GROUP 4;')).toContain('Database altered.');
     expect(await groups()).toEqual([1, 2, 3]);
-    expect(await sql('SELECT COUNT(*) FROM v$logfile WHERE group# = 4;')).toMatch(/\b0\b/);
+    expect(await sql('SELECT COUNT(*) FROM v$logfile WHERE group# = 4;')).toMatch(/COUNT\(\*\)\s+-+\s+0\b/);
     expect(await sh(`ls ${ORADATA}`)).toContain('redo04.log');
   });
 
@@ -75,7 +75,7 @@ describe('online redo log groups', () => {
   it('a second member shows in V$LOG.MEMBERS and V$LOGFILE, and the last member of a group cannot be dropped', async () => {
     await sql(`ALTER DATABASE ADD LOGFILE MEMBER '${ORADATA}/redo01b.log' TO GROUP 1;`);
     expect(await sql('SELECT members FROM v$log WHERE group# = 1;')).toMatch(/\b2\b/);
-    expect(await sql('SELECT COUNT(*) FROM v$logfile WHERE group# = 1;')).toMatch(/\b2\b/);
+    expect(await sql('SELECT COUNT(*) FROM v$logfile WHERE group# = 1;')).toMatch(/COUNT\(\*\)\s+-+\s+2\b/);
     expect(await sql(`ALTER DATABASE DROP LOGFILE MEMBER '${ORADATA}/redo01b.log';`)).toContain('Database altered.');
     expect(await sql(`ALTER DATABASE DROP LOGFILE MEMBER '${ORADATA}/redo01.log';`)).toMatch(/ORA-00361: cannot remove last log member/);
     expect(await sql(`ALTER DATABASE DROP LOGFILE MEMBER '${ORADATA}/nope.log';`)).toMatch(/ORA-00360: not a logfile member/);

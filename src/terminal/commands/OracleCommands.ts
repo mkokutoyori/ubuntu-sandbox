@@ -12,7 +12,10 @@ import type { HostCapableDevice } from '@/network';
 import { getOracleDatabase, initOracleFilesystem } from './database';
 import { parseConnectIdentifier, resolveOracleConnectTarget } from './oracleNet';
 import { ORACLE_CONFIG, ORACLE_BANNER, TNS_ERRORS } from '@/database/oracle/OracleConfig';
-import { DataPumpEngine, type TableExistsAction } from '@/database/oracle/datapump/DataPumpEngine';
+import { parseNameFilter, parseTableQuery } from '@/database/oracle/datapump/DataPumpFilters';
+import { DataPumpEngine, type TableExistsAction, type DataPumpDump } from '@/database/oracle/datapump/DataPumpEngine';
+
+type DumpPart = DataPumpDump;
 import { getDefaultScheduler } from '@/events/Scheduler';
 
 /** Callback to append a line to the terminal. */
@@ -338,6 +341,12 @@ export function handleTnsping(
  *   expdp user/pass FULL=Y ...
  *   expdp user/pass TABLES=HR.EMPLOYEES ...
  */
+function expandDumpSpec(spec: string, copies: number): string[] {
+  return spec.split(',').map(name => name.trim()).filter(name => name.length > 0).flatMap(name => (
+    name.includes('%U') ? Array.from({ length: copies }, (_, i) => name.replace('%U', String(i + 1).padStart(2, '0'))) : [name]
+  ));
+}
+
 export function handleExpdp(
   device: HostCapableDevice,
   args: string[],
@@ -390,8 +399,18 @@ export function handleExpdp(
     addLine('ORA-29289: directory access denied');
     return;
   }
-  const dumpPath = joinDirectoryPath(dir.path, dumpfile);
+  const parallel = Math.max(1, Number.parseInt(params.get('PARALLEL') ?? '1', 10) || 1);
+  const dumpPaths = expandDumpSpec(dumpfile, parallel).map(name => joinDirectoryPath(dir.path, name));
+  const dumpPath = dumpPaths[0];
   const logPath = joinDirectoryPath(dir.path, logfile);
+  const existing = dumpPaths.find(path => device.readFileForEditor?.(path) != null);
+  if (existing !== undefined && params.get('REUSE_DUMPFILES')?.toUpperCase() !== 'Y') {
+    addLine('ORA-39001: invalid argument value');
+    addLine('ORA-39000: bad dump file specification');
+    addLine(`ORA-31641: unable to create dump file "${existing}"`);
+    addLine('ORA-27038: created file already exists');
+    return;
+  }
 
   const jobName = `SYS_EXPORT_${full ? 'FULL' : tables ? 'TABLE' : 'SCHEMA'}_01`;
   addLine(`Connected to: Oracle Database ${ORACLE_CONFIG.VERSION} Enterprise Edition`);
@@ -403,17 +422,17 @@ export function handleExpdp(
     dpBooleanParameters: `METADATA_ONLY=${params.get('CONTENT')?.toUpperCase() === 'METADATA_ONLY' ? 'Y' : 'N'}`,
   });
   const engine = new DataPumpEngine(db);
-  const { dump, report } = engine.export({ schemas, tables, full });
+  const { dump, report } = engine.export({ schemas, tables, full, ...transferFilters(params) });
   for (const line of report.lines) addLine(line);
 
   addLine('');
   addLine(`Master table "${jobUser}"."${jobName}" successfully loaded/unloaded`);
   addLine('******************************************************************************');
   addLine(`Dump file set for ${jobUser}.${jobName} is:`);
-  addLine(`  ${dumpPath}`);
+  for (const path of dumpPaths) addLine(`  ${path}`);
   addLine(`Job "${jobUser}"."${jobName}" successfully completed at ${hostWallTime(db.instance.hostClock())}`);
 
-  writeAsOracle(device, dumpPath, JSON.stringify(dump));
+  DataPumpEngine.split(dump, dumpPaths.length).forEach((part, index) => writeAsOracle(device, dumpPaths[index], JSON.stringify(part)));
   writeAsOracle(device, logPath, [
     `Export: Release ${ORACLE_CONFIG.VERSION}.0`,
     `Schemas: ${schemas.join(',')}`,
@@ -484,21 +503,37 @@ export function handleImpdp(
     addLine('ORA-29289: directory access denied');
     return;
   }
-  const dumpPath = joinDirectoryPath(dir.path, dumpfile);
-  const fileContent = device.readFileForEditor?.(dumpPath);
-  if (!fileContent) {
-    addLine(`ORA-39001: invalid argument value`);
-    addLine(`ORA-39000: bad dump file specification`);
-    addLine(`ORA-39143: dump file "${dumpPath}" not found`);
-    return;
+  const dumpPaths: string[] = [];
+  for (const name of dumpfile.split(',').map(entry => entry.trim()).filter(entry => entry.length > 0)) {
+    if (!name.includes('%U')) { dumpPaths.push(joinDirectoryPath(dir.path, name)); continue; }
+    for (let i = 1; ; i++) {
+      const path = joinDirectoryPath(dir.path, name.replace('%U', String(i).padStart(2, '0')));
+      if (device.readFileForEditor?.(path) == null) {
+        if (i === 1) dumpPaths.push(path);
+        break;
+      }
+      dumpPaths.push(path);
+    }
   }
-
-  const dump = DataPumpEngine.parse(fileContent);
-  if (!dump) {
-    addLine(`ORA-39000: bad dump file specification`);
-    addLine(`ORA-39143: dump file "${dumpPath}" may be an original export dump file`);
-    return;
+  const dumpPath = dumpPaths[0];
+  const parts: DumpPart[] = [];
+  for (const path of dumpPaths) {
+    const content = device.readFileForEditor?.(path);
+    if (!content) {
+      addLine(`ORA-39001: invalid argument value`);
+      addLine(`ORA-39000: bad dump file specification`);
+      addLine(`ORA-39143: dump file "${path}" not found`);
+      return;
+    }
+    const parsed = DataPumpEngine.parse(content);
+    if (!parsed) {
+      addLine(`ORA-39000: bad dump file specification`);
+      addLine(`ORA-39143: dump file "${path}" may be an original export dump file`);
+      return;
+    }
+    parts.push(parsed);
   }
+  const dump = DataPumpEngine.merge(parts);
 
   const importMode = tables ? 'TABLE' : schemas ? 'SCHEMA' : 'FULL';
   const jobName = `SYS_IMPORT_${importMode}_01`;
@@ -522,13 +557,15 @@ export function handleImpdp(
   });
   const engine = new DataPumpEngine(db);
   const report = engine.import(dump, {
-    remapSchema: remapOption, tableExistsAction: existsAction, schemas, tables,
+    remapSchema: remapOption, tableExistsAction: existsAction, schemas, tables, ...transferFilters(params),
     createUsers: db.catalog.hasSystemPrivilege(jobUser, 'CREATE USER'),
   });
   for (const line of report.lines) addLine(line);
 
   addLine('');
-  addLine(`Job "${jobUser}"."${jobName}" successfully completed at ${hostWallTime(db.instance.hostClock())}`);
+  addLine(report.errors
+    ? `Job "${jobUser}"."${jobName}" completed with ${report.errors} error(s) at ${hostWallTime(db.instance.hostClock())}`
+    : `Job "${jobUser}"."${jobName}" successfully completed at ${hostWallTime(db.instance.hostClock())}`);
 
   const logPath = joinDirectoryPath(dir.path, logfile);
   writeAsOracle(device, logPath, [
@@ -538,6 +575,18 @@ export function handleImpdp(
     `Rows: ${report.rows}`,
     `Completed at ${hostWallIso(db.instance.hostClock())}`,
   ].join('\n'));
+}
+
+function transferFilters(params: Map<string, string>): {
+  content: 'ALL' | 'DATA_ONLY' | 'METADATA_ONLY'; includeTable: ReturnType<typeof parseNameFilter>; excludeTable: ReturnType<typeof parseNameFilter>; query: ReturnType<typeof parseTableQuery>;
+} {
+  const content = (params.get('CONTENT') ?? 'ALL').toUpperCase();
+  return {
+    content: content === 'DATA_ONLY' || content === 'METADATA_ONLY' ? content : 'ALL',
+    includeTable: parseNameFilter(params.get('INCLUDE'), 'TABLE'),
+    excludeTable: parseNameFilter(params.get('EXCLUDE'), 'TABLE'),
+    query: parseTableQuery(params.get('QUERY')),
+  };
 }
 
 function writeAsOracle(device: HostCapableDevice, path: string, content: string): void {

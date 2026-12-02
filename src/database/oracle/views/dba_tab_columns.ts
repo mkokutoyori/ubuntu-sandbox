@@ -56,6 +56,22 @@ registerView({
         ]);
       }
     }
+    for (const view of storage.getAllViews()) {
+      (view.columns ?? []).forEach((columnName, index) => {
+        const type = view.columnTypes?.[index];
+        const name = type?.name.toUpperCase() ?? 'VARCHAR2';
+        const isNumber = name === 'NUMBER' || name === 'FLOAT';
+        const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
+        rows.push([
+          view.schema, view.name, columnName, type?.name ?? 'VARCHAR2', null, null,
+          type ? dataLengthOf(type) : null, isNumber ? type?.precision ?? null : null, isNumber ? type?.scale ?? null : null,
+          'Y', index + 1, null, null, null,
+          null, null, null, null, null, null, null, null,
+          isChar ? 'CHAR_CS' : null, isChar ? type?.precision ?? null : null, 'NO', 'NO', null, isChar ? type?.precision ?? null : 0, isChar ? 'B' : null,
+          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+        ]);
+      });
+    }
     return queryResult(COLUMNS, rows);
   },
 });

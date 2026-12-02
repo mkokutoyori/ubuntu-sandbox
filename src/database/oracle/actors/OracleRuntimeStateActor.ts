@@ -101,7 +101,7 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.transaction.started', scoped<{
-        deviceId: string; sessionId: string; txId: number;
+        deviceId: string; sessionId: string; txId: number; readOnly?: boolean;
       }>((p) => {
         const sess = this.state.sessions.get(p.sessionId);
         if (sess) sess.inTransaction = true;
@@ -112,6 +112,7 @@ export class OracleRuntimeStateActor {
           status: 'ACTIVE',
           usedUblk: 0,
           usedUrec: 0,
+          readOnly: p.readOnly === true,
         });
       })),
 
