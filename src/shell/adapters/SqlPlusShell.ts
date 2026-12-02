@@ -51,6 +51,14 @@ export class SqlPlusShell extends AbstractShell {
     return this.subShell?.getCompletions(line) ?? [];
   }
 
+  completionStart(line: string): number | null {
+    return this.subShell?.completionStart(line) ?? null;
+  }
+
+  completionStyle(): 'readline' {
+    return 'readline';
+  }
+
   override getActivationBanner(): readonly string[] {
     return this.banner;
   }
