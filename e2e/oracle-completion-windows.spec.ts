@@ -144,6 +144,29 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     expect(await tab(page)).toBe('SELECT * FROM employees e WHERE e.SALARY');
   });
 
+  test('client SQL*Plus de Windows (cmd) avec connexion refusée : rien à compléter, puis la complétion revient après une connexion valide', async ({ page }) => {
+    const lab = await buildWindowsOracleLab(page);
+    await openTerminal(page, lab.win);
+    await page.locator('[data-testid="ghost-text-toggle"]').click();
+    await typeCommand(page, 'sqlplus system/mauvais@10.0.0.2:1521/ORCL');
+    await expect(modal(page).getByText('ORA-01017', { exact: false }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(modal(page).getByText('Enter user-name:', { exact: false }).last()).toBeVisible();
+
+    await setLine(page, 'SELECT * FROM employ');
+    await page.waitForTimeout(500);
+    await expect(modal(page).locator('[data-testid="completion-popup"]')).toHaveCount(0);
+    await expect(modal(page).locator('[data-testid="ghost-suggestion"]')).toHaveCount(0);
+    expect(await tab(page)).toBe('SELECT * FROM employ');
+
+    await setLine(page, '');
+    await typeCommand(page, 'system/oracle@10.0.0.2:1521/ORCL');
+    await expect(modal(page).getByText('Connected', { exact: false })).toBeVisible({ timeout: 20_000 });
+    await typeCommand(page, 'CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER(8,2));');
+    await page.waitForTimeout(600);
+    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await expect(modal(page).locator('[data-testid="completion-item"]').first()).toContainText('SALARY');
+  });
+
   test('client SQL*Plus lancé depuis PowerShell : Tab et menu de colonnes', async ({ page }) => {
     const lab = await buildWindowsOracleLab(page);
     await openTerminal(page, lab.win);
