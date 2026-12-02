@@ -12,7 +12,7 @@
 
 
 
-import type { CellValue } from '../../engine/storage/BaseStorage';
+import type { CellValue, IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
 import { allocatePartitionExtents, indexLeafBlocks, rowsPerBlock, storedValueLength, tableHighWaterBlocks } from '../storage/BlockModel';
@@ -113,11 +113,41 @@ export class StatisticsManager {
   private indexStats = new Map<string, IndexStatistics>();
   private modifications = new Map<string, TableModifications>();
   private partitionStats = new Map<string, PartitionStatistics[]>();
+  private partitionIndexStats = new Map<string, { partitionName: string; position: number; stats: IndexStatistics }[]>();
   private partitionColumnStats = new Map<string, { partitionName: string; position: number; stats: ColumnStatistics }[]>();
 
   constructor(private readonly storage: OracleStorage) {}
 
   // ── DBMS_STATS surface ─────────────────────────────────────────
+
+  private indexStatisticsOf(
+    owner: string, idx: IndexMeta, meta: TableMeta, rows: readonly StorageRow[], avgRowLen: number, now: Date, sampleRatio: number,
+  ): IndexStatistics {
+    const colIndices = idx.columns.map((cn) => meta.columns.findIndex((c) => c.name.toUpperCase() === cn.toUpperCase()));
+    const keyTuples = rows.map((r) => colIndices.map((ci) => ci >= 0 ? String(r[ci] ?? '') : '').join('\x00'));
+    const distinctKeys = idx.unique ? rows.length : Math.max(1, new Set(keyTuples).size);
+    const keyLength = rows.length === 0 ? 0 : Math.round(rows.slice(0, 500).reduce((sum, r) => sum + colIndices.reduce((inner, ci) => inner + (ci >= 0 ? storedValueLength(r[ci], meta.columns[ci].dataType.baseType === 'DATE') : 0), 0), 0) / Math.min(rows.length, 500));
+    const leafBlocks = indexLeafBlocks(rows.length, keyLength);
+    const bLevel = leafBlocks <= 1 ? 0 : Math.ceil(Math.log(leafBlocks) / Math.log(320));
+    const avgLeafBlocksPerKey = Math.max(1, Math.round(leafBlocks / distinctKeys));
+    const perBlock = rowsPerBlock(avgRowLen);
+    const dataBlocks = Math.max(1, Math.ceil(rows.length / perBlock));
+    const avgDataBlocksPerKey = Math.max(1, Math.round(dataBlocks / distinctKeys));
+    const indexed = keyTuples
+      .map((k, i) => ({ k, block: Math.floor(i / perBlock) }))
+      .sort((a, b) => {
+        const na = Number(a.k), nb = Number(b.k);
+        return Number.isNaN(na) || Number.isNaN(nb) ? a.k.localeCompare(b.k) : na - nb;
+      });
+    let clusterFactor = indexed.length > 0 ? 1 : 0;
+    for (let i = 1; i < indexed.length; i++) {
+      if (indexed[i].block !== indexed[i - 1].block) clusterFactor++;
+    }
+    return new IndexStatistics(
+      owner, idx.name, meta.name.toUpperCase(), bLevel, leafBlocks, distinctKeys, avgLeafBlocksPerKey, avgDataBlocksPerKey,
+      clusterFactor, rows.length, Math.max(1, Math.floor(rows.length * sampleRatio)), now,
+    );
+  }
 
   private columnStatisticsOf(
     owner: string, tableName: string, c: { name: string; dataType: { baseType: string } }, values: readonly CellValue[], now: Date, sampleRatio: number,
@@ -198,40 +228,23 @@ export class StatisticsManager {
     // Per-index stats — real cost-model heuristics rather than constants.
     for (const idx of this.storage.getIndexes(owner)) {
       if (idx.tableName.toUpperCase() !== tableName) continue;
-      const colIndices = idx.columns.map((cn) =>
-        meta.columns.findIndex((c) => c.name.toUpperCase() === cn.toUpperCase()));
-      const keyTuples = rows.map((r) => colIndices.map((ci) => ci >= 0 ? String(r[ci] ?? '') : '').join('\x00'));
-      const distinctKeys = idx.unique
-        ? rows.length
-        : Math.max(1, new Set(keyTuples).size);
-      const keyLength = rows.length === 0 ? 0 : Math.round(rows.slice(0, 500).reduce((sum, r) => sum + colIndices.reduce((inner, ci) => inner + (ci >= 0 ? storedValueLength(r[ci], meta.columns[ci].dataType.baseType === 'DATE') : 0), 0), 0) / Math.min(rows.length, 500));
-      const leafBlocks = indexLeafBlocks(rows.length, keyLength);
-      // BLEVEL ~= ceil(log_branching(leafBlocks)) with branching ≈ 320,
-      // matching Oracle's B-tree default. Bounded at 0 for leaf-only trees.
-      const bLevel = leafBlocks <= 1 ? 0 : Math.ceil(Math.log(leafBlocks) / Math.log(320));
-      const avgLeafBlocksPerKey = Math.max(1, Math.round(leafBlocks / distinctKeys));
-      const perBlock = rowsPerBlock(avgRowLen);
-      const dataBlocks = Math.max(1, Math.ceil(rows.length / perBlock));
-      const avgDataBlocksPerKey = Math.max(1, Math.round(dataBlocks / distinctKeys));
-      // CLUSTERING_FACTOR: count adjacent rows (in index order) that
-      // would land in a different data block. Best-case = blocks, worst
-      // case = numRows.
-      const indexed = keyTuples
-        .map((k, i) => ({ k, block: Math.floor(i / perBlock) }))
-        .sort((a, b) => {
-          const na = Number(a.k), nb = Number(b.k);
-          return Number.isNaN(na) || Number.isNaN(nb) ? a.k.localeCompare(b.k) : na - nb;
-        });
-      let clusterFactor = indexed.length > 0 ? 1 : 0;
-      for (let i = 1; i < indexed.length; i++) {
-        if (indexed[i].block !== indexed[i - 1].block) clusterFactor++;
+      const whole = this.indexStatisticsOf(owner, idx, meta, rows, avgRowLen, now, sampleRatio);
+      this.partitionIndexStats.delete(`${owner}.${idx.name}`);
+      if (idx.local && meta.partitioning) {
+        const parts = meta.partitioning.partitions.map((partition, position) => ({
+          partitionName: partition.name, position: position + 1,
+          stats: this.indexStatisticsOf(owner, idx, meta, rows.filter(row => locatePartition(meta, row) === position), avgRowLen, now, sampleRatio),
+        }));
+        this.partitionIndexStats.set(`${owner}.${idx.name}`, parts);
+        const leafBlocks = parts.reduce((sum, p) => sum + p.stats.leafBlocks, 0);
+        this.indexStats.set(`${owner}.${idx.name}`, new IndexStatistics(
+          owner, idx.name, tableName, Math.max(...parts.map(p => p.stats.bLevel)), leafBlocks, whole.distinctKeys,
+          Math.max(1, Math.round(leafBlocks / whole.distinctKeys)), whole.avgDataBlocksPerKey,
+          parts.reduce((sum, p) => sum + p.stats.clusterFactor, 0), whole.numRows, whole.sampleSize, now,
+        ));
+        continue;
       }
-      this.indexStats.set(`${owner}.${idx.name}`, new IndexStatistics(
-        owner, idx.name, tableName, bLevel, leafBlocks,
-        distinctKeys, avgLeafBlocksPerKey, avgDataBlocksPerKey,
-        clusterFactor, rows.length,
-        Math.max(1, Math.floor(rows.length * sampleRatio)), now,
-      ));
+      this.indexStats.set(`${owner}.${idx.name}`, whole);
     }
     return true;
   }
@@ -260,7 +273,7 @@ export class StatisticsManager {
       !(b.owner === o && b.tableName === t));
     for (const k of [...this.indexStats.keys()]) {
       const s = this.indexStats.get(k);
-      if (s && s.owner === o && s.tableName === t) this.indexStats.delete(k);
+      if (s && s.owner === o && s.tableName === t) { this.indexStats.delete(k); this.partitionIndexStats.delete(k); }
     }
   }
 
@@ -292,6 +305,10 @@ export class StatisticsManager {
   }
 
   // ── Read APIs (consumed by views) ────────────────────────────────
+
+  getPartitionIndexStats(owner: string, indexName: string): readonly { partitionName: string; position: number; stats: IndexStatistics }[] {
+    return this.partitionIndexStats.get(`${owner.toUpperCase()}.${indexName.toUpperCase()}`) ?? [];
+  }
 
   getPartitionColumnStats(owner: string, table: string): readonly { partitionName: string; position: number; stats: ColumnStatistics }[] {
     return this.partitionColumnStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}`) ?? [];
