@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult } from '../IShell';
 
@@ -54,6 +55,10 @@ export class RmanShell extends AbstractShell {
 
   override getCompletions(line: string): readonly string[] {
     return this.subShell?.getCompletions(line) ?? [];
+  }
+
+  completionItems(line: string): readonly CompletionItem[] {
+    return this.subShell?.getCompletionItems(line) ?? [];
   }
 
   completionStart(line: string): number | null {

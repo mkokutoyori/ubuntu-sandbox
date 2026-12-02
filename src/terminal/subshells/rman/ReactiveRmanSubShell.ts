@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ReactiveRmanSubShell — ISubShell adapter over the reactive RmanSession.
  *
@@ -144,6 +145,10 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   getCompletions(line: string): string[] {
     return this._completer?.complete(line).candidates ?? [];
+  }
+
+  getCompletionItems(line: string): readonly CompletionItem[] {
+    return this._completer?.items(line).items ?? [];
   }
 
   completionStart(line: string): number | null {

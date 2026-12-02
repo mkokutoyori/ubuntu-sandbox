@@ -175,3 +175,12 @@ describe('RMAN completion — stored scripts need a recovery catalog', () => {
     expect(at(subShell, 'EXECUTE GLOBAL SCRIPT we')).toEqual(['weekly']);
   }, 60_000);
 });
+
+describe('RMAN completion items carry what they are', () => {
+  it('describes tablespaces and keeps keywords as keywords', () => {
+    const shell = open();
+    const tablespace = shell.getCompletionItems('BACKUP TABLESPACE ').find((item) => item.text === 'USERS');
+    expect(tablespace).toMatchObject({ kind: 'tablespace', detail: 'tablespace' });
+    expect(shell.getCompletionItems('BACK').find((item) => item.text === 'BACKUP')?.kind).toBe('keyword');
+  });
+});

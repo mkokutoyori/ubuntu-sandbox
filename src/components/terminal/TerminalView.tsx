@@ -49,11 +49,6 @@ interface TerminalViewProps {
   session: TerminalSession;
 }
 
-const KIND_BADGE: Readonly<Record<string, string>> = {
-  column: 'c', table: 'T', view: 'V', synonym: 'S', schema: 'U', alias: 'a', cte: 'W', function: 'ƒ', keyword: 'k', snippet: '⇄',
-  type: 't', user: 'u', role: 'r', tablespace: 'ts', parameter: 'p', sequence: '#', directory: 'd', value: 'v',
-};
-
 function CompletionPopupView({ session, theme }: { session: TerminalSession; theme: TerminalTheme }): React.ReactElement | null {
   const popup = session.getCompletionPopup();
   if (popup === null) return null;
@@ -61,30 +56,33 @@ function CompletionPopupView({ session, theme }: { session: TerminalSession; the
   const first = Math.min(Math.max(popup.selected - windowSize + 1, 0), Math.max(popup.items.length - windowSize, 0));
   const visible = popup.items.slice(first, first + windowSize);
   const active = popup.selected >= 0 ? popup.items[popup.selected] : null;
+  const width = Math.max(...visible.map((item) => item.text.length)) + 2;
   return (
     <div
       data-testid="completion-popup"
-      className="absolute left-0 z-20 shadow-lg"
-      style={{ top: '100%', minWidth: '28em', maxWidth: '60em', background: '#1f2430', color: theme.textColor, border: '1px solid #3b4252', fontSize: '0.9em' }}
+      className="absolute left-0 z-20 whitespace-pre"
+      style={{ top: '100%', background: theme.backgroundColor, color: theme.textColor, fontFamily: 'inherit', fontSize: 'inherit' }}
     >
       {visible.map((item, offset) => {
         const index = first + offset;
+        const selected = index === popup.selected;
         return (
           <div
             key={`${item.kind}:${item.text}`}
             data-testid="completion-item"
-            data-selected={index === popup.selected ? 'true' : 'false'}
-            className="flex gap-2 px-2 whitespace-pre"
-            style={{ background: index === popup.selected ? '#3b4a6b' : 'transparent' }}
+            data-selected={selected ? 'true' : 'false'}
+            style={selected ? { background: theme.textColor, color: theme.backgroundColor } : undefined}
           >
-            <span style={{ width: '1.6em', color: '#88c0d0', textAlign: 'center' }}>{KIND_BADGE[item.kind] ?? '·'}</span>
-            <span style={{ flex: 1 }}>{item.text}</span>
-            <span style={{ color: '#6b7280' }}>{item.detail ?? ''}</span>
+            {item.text.padEnd(width)}
+            <span style={{ opacity: 0.55 }}>{item.detail ?? item.kind}</span>
           </div>
         );
       })}
+      {popup.items.length > windowSize && popup.selected >= 0 && (
+        <div style={{ opacity: 0.55 }}>{`(${popup.selected + 1}/${popup.items.length})`}</div>
+      )}
       {active?.documentation !== undefined && (
-        <div data-testid="completion-doc" className="px-2" style={{ borderTop: '1px solid #3b4252', color: '#9aa5b1' }}>{active.documentation}</div>
+        <div data-testid="completion-doc" style={{ opacity: 0.55 }}>{active.documentation}</div>
       )}
     </div>
   );
