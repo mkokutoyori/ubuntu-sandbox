@@ -2,12 +2,21 @@ import { WallDate } from '../functions/dateSupport';
 
 
 import type { OracleDatabase } from '../OracleDatabase';
-import type { TableMeta, StorageRow, CellValue } from '../../engine/storage/BaseStorage';
+import type { TableMeta, StorageRow, CellValue, IndexMeta } from '../../engine/storage/BaseStorage';
+import { PartitionAdmin } from '../partitioning/PartitionAdmin';
 import { hostNowDate } from '../time/OracleHostClock';
 import type { NamePredicate, TableQuery } from './DataPumpFilters';
 
 /** Serialized cell — Dates need an explicit envelope to survive JSON. */
 type DumpCell = string | number | boolean | null | { $date: string };
+
+export interface DumpPartitioning {
+  type: NonNullable<TableMeta['partitioning']>['type'];
+  columns: string[];
+  interval?: string;
+  hashPartitionCount?: number;
+  partitions: { name: string; highValue?: string; tablespace?: string; interval?: boolean; bounds: DumpCell[] }[];
+}
 
 export interface DumpTableEntry {
   schema: string;
@@ -15,6 +24,8 @@ export interface DumpTableEntry {
   columns: TableMeta['columns'];
   constraints: TableMeta['constraints'];
   tablespace?: string;
+  partitioning?: DumpPartitioning;
+  indexes?: IndexMeta[];
   rows: DumpCell[][];
 }
 
@@ -107,6 +118,17 @@ export class DataPumpEngine {
           columns: meta.columns,
           constraints: meta.constraints,
           tablespace: meta.tablespace,
+          partitioning: meta.partitioning ? {
+            type: meta.partitioning.type,
+            columns: meta.partitioning.columns,
+            interval: meta.partitioning.interval,
+            hashPartitionCount: meta.partitioning.hashPartitionCount,
+            partitions: meta.partitioning.partitions.map(p => ({
+              name: p.name, highValue: p.highValue, tablespace: p.tablespace, interval: p.interval,
+              bounds: (p.bounds ?? []).map(b => (typeof b === 'object' && b !== null && !(b instanceof Date) ? '$' + (b as { kind: string }).kind : encodeCell(b as CellValue))),
+            })),
+          } : undefined,
+          indexes: storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === name.toUpperCase()).map(i => ({ ...i })),
           rows: rows.map(r => r.map(encodeCell)),
         });
         rowTotal += rows.length;
@@ -185,11 +207,11 @@ export class DataPumpEngine {
             skipped++;
             continue;
           case 'APPEND':
-            storage.insertRows(targetSchema, entry.name, rows);
+            this.loadRows(targetSchema, entry.name, rows);
             break;
           case 'TRUNCATE':
             storage.truncateTable(targetSchema, entry.name);
-            storage.insertRows(targetSchema, entry.name, rows);
+            this.loadRows(targetSchema, entry.name, rows);
             break;
           case 'REPLACE':
             storage.dropTable(targetSchema, entry.name);
@@ -243,6 +265,7 @@ export class DataPumpEngine {
   }
 
   private createFromEntry(schema: string, entry: DumpTableEntry, rows: StorageRow[]): void {
+    const partitioning = entry.partitioning;
     this.db.storage.createTable({
       schema,
       name: entry.name,
@@ -250,8 +273,28 @@ export class DataPumpEngine {
       constraints: entry.constraints,
       tablespace: entry.tablespace,
       rowCount: 0,
+      partitioning: partitioning ? {
+        type: partitioning.type,
+        columns: partitioning.columns,
+        interval: partitioning.interval,
+        hashPartitionCount: partitioning.hashPartitionCount,
+        partitions: partitioning.partitions.map(p => ({
+          name: p.name, highValue: p.highValue, tablespace: p.tablespace, interval: p.interval,
+          bounds: p.bounds.map(b => (b === '$MAXVALUE' ? { kind: 'MAXVALUE' as const } : b === '$DEFAULT' ? { kind: 'DEFAULT' as const } : decodeCell(b))),
+        })),
+      } : undefined,
     });
-    this.db.storage.insertRows(schema, entry.name, rows);
+    for (const index of entry.indexes ?? []) {
+      if (!this.db.storage.getIndexes(schema).some(existing => existing.name === index.name)) this.db.storage.createIndex(schema, { ...index });
+    }
+    this.loadRows(schema, entry.name, rows);
+  }
+
+  private loadRows(schema: string, table: string, rows: StorageRow[]): void {
+    const meta = this.db.storage.getTableMeta(schema, table)!;
+    const router = new PartitionAdmin(this.db.storage, () => null);
+    for (const row of rows) router.routeInsert(meta, schema, table, row);
+    this.db.storage.insertRows(schema, table, rows);
   }
 }
 

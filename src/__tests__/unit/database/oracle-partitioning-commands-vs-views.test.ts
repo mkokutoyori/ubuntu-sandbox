@@ -163,3 +163,23 @@ describe('segments', () => {
     expect(out).not.toContain('P2');
   });
 });
+
+describe('Data Pump keeps the partitioning and the indexes', () => {
+  it('expdp then impdp with REMAP_SCHEMA rebuilds the partitions, the local index and the primary key', async () => {
+    await sql('ALTER TABLE zzp.n ADD CONSTRAINT n_pk PRIMARY KEY (id);', 'CREATE INDEX zzp.ni ON zzp.n (id) LOCAL;', 'INSERT INTO zzp.n VALUES (5);', 'INSERT INTO zzp.n VALUES (15);', 'COMMIT;');
+    await server.executeCommand('expdp system/oracle schemas=zzp directory=DATA_PUMP_DIR dumpfile=zzp.dmp');
+    const output = await server.executeCommand('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=zzp.dmp remap_schema=zzp:zzq');
+    expect(output).toContain('. . imported "ZZQ"."N"');
+    expect(flat(await sql("SELECT partition_name, high_value FROM dba_tab_partitions WHERE table_owner = 'ZZQ' AND table_name = 'N' ORDER BY partition_position;"))).toContain('P1 10 P2 20');
+    expect(flat(await sql("SELECT partition_name FROM dba_ind_partitions WHERE index_owner = 'ZZQ' AND index_name = 'NI' ORDER BY partition_position;"))).toContain('P1 P2');
+    expect(count(await sql('SELECT COUNT(*) FROM zzq.n PARTITION (p2);'))).toBe(1);
+    expect(count(await sql("SELECT COUNT(*) FROM dba_indexes WHERE owner = 'ZZQ' AND table_name = 'N';"))).toBe(2);
+  });
+
+  it('a row beyond the last bound is still refused after the import (witness: the router runs)', async () => {
+    await sql('INSERT INTO zzp.n VALUES (5);', 'COMMIT;');
+    await server.executeCommand('expdp system/oracle schemas=zzp directory=DATA_PUMP_DIR dumpfile=zzp.dmp');
+    await server.executeCommand('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=zzp.dmp remap_schema=zzp:zzq');
+    expect(await sql('INSERT INTO zzq.n VALUES (99);')).toContain('ORA-14400');
+  });
+});
