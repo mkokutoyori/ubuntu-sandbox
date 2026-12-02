@@ -5,7 +5,7 @@
  */
 
 
-import { ORACLE_ERRORS, oracleError } from './OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import type { AuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
@@ -1866,7 +1866,7 @@ export class OracleExecutor extends BaseExecutor {
         name: 'DUMMY', dataType: parseOracleType('VARCHAR2', 1), ordinalPosition: 0,
         _qualifiedNames: ['DUMMY', 'DUAL.DUMMY', ...(dualAlias ? [`${dualAlias}.DUMMY`] : [])],
       }] as unknown as StorageColMeta[];
-      const value = item.expr.type === 'Identifier' && item.expr.name.toUpperCase() === 'DUMMY' ? 'X' : this.evaluateExpression(item.expr, ['X'], dualColumns);
+      const value = item.expr.type === 'Identifier' && item.expr.name.toUpperCase() === 'DUMMY' ? 'X' : this.projectExpression(item.expr, ['X'], dualColumns);
       // SYSDATE/CURRENT_DATE bare (no TO_CHAR) must render via
       // NLS_DATE_FORMAT, not the internal storage string — same pseudo-
       // column type tagging as expandSelectItems() for table-based SELECTs.
@@ -1874,6 +1874,7 @@ export class OracleExecutor extends BaseExecutor {
       const dataType = pseudoName !== null && DATE_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType('DATE')
         : pseudoName !== null && TIMESTAMP_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType('TIMESTAMP')
         : isDummy && !item.alias ? parseOracleType('VARCHAR2', 1)
+        : this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN')
         : parseOracleType('VARCHAR2', 4000);
       columns.push({ name: colName, dataType });
       row.push(value);
@@ -1966,7 +1967,7 @@ export class OracleExecutor extends BaseExecutor {
         if (col.expr) {
           // Skip window function evaluation here — handled below
           if (col.expr.type === 'FunctionCall' && (col.expr as FunctionCallExpr).over) return null;
-          return this.evaluateExpression(col.expr, row, columns);
+          return this.projectExpression(col.expr, row, columns);
         }
         return null;
       }));
@@ -3345,7 +3346,7 @@ export class OracleExecutor extends BaseExecutor {
       rows = rows.map(row => colIndices.map((idx, i) => {
         if (idx >= 0) return row[idx];
         if (idx === -2) {
-          return this.evaluateExpression(stmt.columns[i].expr, row as StorageRow, colMetas);
+          return this.projectExpression(stmt.columns[i].expr, row as StorageRow, colMetas);
         }
         return null;
       }));
@@ -3564,6 +3565,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     this.applyColumnDefaults(tableMeta, row, provided);
+    this.coerceBooleanColumns(tableMeta, row);
     return row;
   }
 
@@ -3671,6 +3673,7 @@ export class OracleExecutor extends BaseExecutor {
       if (checkOption && !checkOption(newRow)) {
         throw new OracleError(28115, 'policy with check option violation');
       }
+      this.coerceBooleanColumns(tableMeta, newRow);
       // Validate constraints on updated row (UNIQUE, PK, NOT NULL, FK, CHECK).
       // Pass the pre-update row so uniqueness checks can exclude it
       // from the existing-row set (otherwise an UPDATE that leaves
@@ -5180,6 +5183,36 @@ export class OracleExecutor extends BaseExecutor {
 
   /** WHERE / JOIN-ON boundary: only a TRUE predicate passes — UNKNOWN
    *  filters the row out exactly like FALSE (SQL three-valued logic). */
+  private isPredicateExpression(expr: Expression): boolean {
+    switch (expr.type) {
+      case 'BinaryExpr': return ['=', '!=', '<>', '<', '>', '<=', '>=', 'AND', 'OR'].includes(expr.operator.toUpperCase());
+      case 'UnaryExpr': return ['NOT', 'EXISTS', 'NOT EXISTS'].includes(expr.operator.toUpperCase());
+      case 'BetweenExpr': case 'InExpr': case 'LikeExpr': case 'IsNullExpr': return true;
+      case 'ParenExpr': return this.isPredicateExpression(expr.expr);
+      default: return false;
+    }
+  }
+
+  private projectExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    return this.isPredicateExpression(expr) ? this.evaluateCondition3VL(expr, row, columns) : this.evaluateExpression(expr, row, columns);
+  }
+
+  private coerceBooleanCell(value: CellValue): CellValue {
+    if (value === null || typeof value === 'boolean') return value;
+    if (typeof value === 'number') return value !== 0;
+    const word = String(value).trim().toUpperCase();
+    if (['TRUE', 'T', 'YES', 'Y', 'ON', '1'].includes(word)) return true;
+    if (['FALSE', 'F', 'NO', 'N', 'OFF', '0'].includes(word)) return false;
+    const message = oracleError(ORACLE_ERRORS.ORA_61800, String(value));
+    throw new OracleError(oracleErrorCode(message), message);
+  }
+
+  private coerceBooleanColumns(tableMeta: TableMeta, row: StorageRow): void {
+    tableMeta.columns.forEach((column, i) => {
+      if (column.dataType.baseType === 'BOOLEAN') row[i] = this.coerceBooleanCell(row[i]);
+    });
+  }
+
   private evaluateCondition(expr: Expression, row: StorageRow, columns: StorageColMeta[]): boolean {
     return this.evaluateCondition3VL(expr, row, columns) === true;
   }
@@ -5703,7 +5736,7 @@ export class OracleExecutor extends BaseExecutor {
         }
       } else {
         const alias = item.alias || item.sourceText || this.exprToString(item.expr);
-        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: parseOracleType('VARCHAR2'), expr: item.expr });
+        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: parseOracleType(this.isPredicateExpression(item.expr) ? 'BOOLEAN' : 'VARCHAR2'), expr: item.expr });
       }
     }
     return result;

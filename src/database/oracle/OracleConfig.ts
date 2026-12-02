@@ -318,6 +318,7 @@ export const ORACLE_ERRORS = {
   ORA_14501: 'ORA-14501: object is not partitioned',
   ORA_14037: 'ORA-14037: partition bound of partition "%s" is too high',
   ORA_14760: 'ORA-14760: ADD PARTITION is not permitted on Interval partitioned objects',
+  ORA_61800: 'ORA-61800: invalid boolean literal: %s',
   ORA_14251: 'ORA-14251: Specified subpartition does not exist',
   ORA_14401: 'ORA-14401: inserted partition key %s does not map to the specified partition of %s',
   ORA_14702: 'ORA-14702: The partition number is invalid or out-of-range',

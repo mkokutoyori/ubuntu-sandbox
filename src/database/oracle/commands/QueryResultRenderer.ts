@@ -34,6 +34,8 @@ interface RenderColumn {
   isDate: boolean;
 }
 
+const BOOLEAN_DISPLAY_WIDTH = 11;
+
 export class QueryResultRenderer {
   constructor(
     private readonly settings: RenderSettings,
@@ -77,6 +79,7 @@ export class QueryResultRenderer {
       if (!width) {
         const declared = col.dataType?.baseType === 'VARCHAR' && !fmt?.heading ? col.dataType.precision : undefined;
         width = declared !== undefined && declared < header.length ? declared : header.length;
+        if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         for (const row of result.rows) {
           const len = this.renderValue(row[i], fmt?.format, numeric, isDate).length;
           if (len > width) width = len;
@@ -129,6 +132,7 @@ export class QueryResultRenderer {
       const d = coerceDateValue(value, this.settings.serverZone ?? null);
       if (d) return formatDateWithPattern(d, this.settings.dateFormat);
     }
+    if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
     if (value instanceof Date) {
       return formatDateWithPattern(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat);
     }

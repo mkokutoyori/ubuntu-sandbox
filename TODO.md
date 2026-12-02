@@ -5031,6 +5031,3 @@ Evaluated since the partitioning change (probe `oracle-partitioning-commands-vs-
 
 ### [oracle] Data Pump PARALLEL: the reference edition refuses it
 Measured on Oracle Free 23.26.4: `expdp ... parallel=2` answers `ORA-39002: invalid operation` / `ORA-39094: Parallel execution not supported in this database edition.` The simulator announces 19c Enterprise Edition, so it follows the Enterprise rules instead (PARALLEL accepted; `%U` in DUMPFILE expands to 01, 02, ... one file per degree; the tables are spread over the files round-robin; impdp reads every file of the pattern). Nothing runs in parallel in the simulator and the split of tables over the files is not Oracle's (it balances by size). `FILESIZE`, `%L`/`%T` substitutions and `PARALLEL` on impdp workers are not modelled.
-
-### [oracle] SQL boolean expressions in a select list
-Measured on Oracle Free 23.26.4 (23ai): `SELECT last_analyzed IS NOT NULL, blocks > 8 FROM ...` prints TRUE or FALSE; the simulator prints 1 or an empty value. The evaluator returns numbers for predicates and the projection does not know the BOOLEAN type.
