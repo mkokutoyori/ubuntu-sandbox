@@ -1536,6 +1536,15 @@ export class SQLPlusSession {
     return engine.privileges.getColumnRestriction(this.currentUser, 'SELECT', schema, name, this.enabledRolesOfSession());
   }
 
+  writableColumnsOf(schema: string, name: string, privilege: 'INSERT' | 'UPDATE'): ReadonlySet<string> | null {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return null;
+    const enabled = this.enabledRolesOfSession();
+    const restriction = engine.privileges.getColumnRestriction(this.currentUser, privilege, schema, name, enabled);
+    if (restriction !== null) return restriction;
+    return engine.privileges.hasObjectPrivilege(this.currentUser, privilege, schema, name, enabled) ? null : new Set();
+  }
+
   mayQueryDictionaryView(name: string): boolean {
     return this.connected && this.db.catalog.canQueryDictionaryView(this.currentUser, name);
   }

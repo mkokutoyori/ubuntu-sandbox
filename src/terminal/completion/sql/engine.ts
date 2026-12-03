@@ -22,7 +22,12 @@ const CLAUSE_FOLLOWERS: Readonly<Record<string, readonly string[]>> = {
 };
 const BOOLEAN_CLAUSES: ReadonlySet<string> = new Set(['WHERE', 'ON', 'HAVING']);
 const AGGREGATE_CLAUSES: ReadonlySet<string> = new Set(['SELECT', 'HAVING', 'ORDER']);
-const STATEMENT_KEYWORDS = ['SELECT', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'MERGE INTO', 'WITH', 'CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'TRUNCATE TABLE', 'COMMIT', 'ROLLBACK', 'DESCRIBE', 'EXPLAIN PLAN FOR'];
+const STATEMENT_KEYWORDS = ['SELECT', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'MERGE INTO', 'WITH', 'CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'TRUNCATE TABLE', 'COMMIT', 'ROLLBACK', 'DESCRIBE', 'EXPLAIN PLAN FOR', 'SET', 'SHOW', 'SPOOL', 'CONNECT', 'COLUMN', 'DEFINE', 'EXIT'];
+const STATEMENT_SNIPPETS: readonly { readonly text: string; readonly detail: string }[] = [
+  { text: 'SELECT * FROM ', detail: 'select every column' },
+  { text: 'SELECT COUNT(*) FROM ', detail: 'count the rows' },
+  { text: 'SELECT * FROM dual', detail: 'evaluate an expression' },
+];
 
 const dataType = (column: ColumnInfo): string => column.type + (column.nullable ? '' : ' NOT NULL');
 
@@ -81,10 +86,19 @@ export class SqlCompletionEngine {
     return null;
   }
 
-  private relationColumns(relation: RelationRef): readonly { name: string; detail: string }[] {
-    if (relation.virtualColumns !== null) return relation.virtualColumns.map((name) => ({ name, detail: relation.label }));
+  private relationColumns(relation: RelationRef): readonly { name: string; detail: string; documentation: string }[] {
+    if (relation.virtualColumns !== null) return relation.virtualColumns.map((name) => ({ name, detail: relation.label, documentation: `${relation.label}.${name}` }));
     const columns = this.columnsOf(relation.schema, relation.name) ?? [];
-    return columns.map((column) => ({ name: column.name, detail: `${dataType(column)} — ${relation.label}${column.primaryKey ? ' · PK' : ''}` }));
+    const keys = this.metadata.foreignKeys(relation.schema ?? this.metadata.currentSchema(), relation.name);
+    return columns.map((column) => {
+      const reference = keys.find((key) => key.columns.includes(column.name));
+      const target = reference === undefined ? '' : ` · FK → ${reference.refTable}(${reference.refColumns[reference.columns.indexOf(column.name)] ?? ''})`;
+      return {
+        name: column.name,
+        detail: `${dataType(column)} — ${relation.label}${column.primaryKey ? ' · PK' : ''}`,
+        documentation: `${relation.label}.${column.name} ${dataType(column)}${column.primaryKey ? ' · primary key' : ''}${target}`,
+      };
+    });
   }
 
   private fill(ctx: SqlCursorContext, out: Collector): void {
@@ -93,7 +107,10 @@ export class SqlCompletionEngine {
       return;
     }
     switch (ctx.expectation) {
-      case 'statement-start': STATEMENT_KEYWORDS.forEach((text) => out.add({ text, kind: 'keyword', tier: 1 })); return;
+      case 'statement-start':
+        STATEMENT_KEYWORDS.forEach((text) => out.add({ text, kind: 'keyword', tier: 1 }));
+        STATEMENT_SNIPPETS.forEach(({ text, detail }) => out.add({ text, kind: 'snippet', detail, tier: 2 }));
+        return;
       case 'relation': this.fillRelations(ctx, out); return;
       case 'by': out.add({ text: 'BY', kind: 'keyword', tier: 1 }); return;
       case 'none': if (ctx.statementKind === 'DELETE') out.add({ text: 'FROM', kind: 'keyword', tier: 1 }); return;
@@ -135,8 +152,8 @@ export class SqlCompletionEngine {
       const prefix = relation.label;
       for (const column of this.relationColumns(relation)) {
         const ambiguous = (names.get(column.name) ?? 0) > 1;
-        out.add({ text: qualify && ambiguous ? `${prefix}.${column.name}` : column.name, kind: 'column', detail: column.detail, tier: 2 });
-        if (qualify && !ambiguous) out.add({ text: `${prefix}.${column.name}`, kind: 'column', detail: column.detail, tier: 3 });
+        out.add({ text: qualify && ambiguous ? `${prefix}.${column.name}` : column.name, kind: 'column', detail: column.detail, documentation: column.documentation, tier: 2 });
+        if (qualify && !ambiguous) out.add({ text: `${prefix}.${column.name}`, kind: 'column', detail: column.detail, documentation: column.documentation, tier: 3 });
       }
     }
     relations.forEach((relation) => out.add({ text: `${relation.label}.`, kind: 'alias', detail: 'relation in scope', tier: 4 }));
@@ -213,7 +230,7 @@ export class SqlCompletionEngine {
       const scoped = ctx.relations.find((relation) => (relation.alias ?? relation.name) === key) ?? ctx.relations.find((relation) => relation.name === key);
       if (scoped !== undefined) {
         const scopedColumns = this.relationColumns(scoped);
-        scopedColumns.forEach(({ name, detail }) => out.add({ text: name, kind: 'column', detail, tier: 1 }));
+        scopedColumns.forEach(({ name, detail, documentation }) => out.add({ text: name, kind: 'column', detail, documentation, tier: 1 }));
         if (scopedColumns.length > 0) out.add({ text: '*', kind: 'keyword', tier: 2, detail: 'all columns' });
         return;
       }
@@ -240,7 +257,13 @@ export class SqlCompletionEngine {
   private fillTargetColumns(ctx: SqlCursorContext, out: Collector, excludeGiven: boolean): void {
     if (ctx.target === null) return;
     const taken = new Set(excludeGiven ? ctx.givenColumns : []);
-    this.relationColumns(ctx.target).forEach(({ name, detail }) => { if (!taken.has(name)) out.add({ text: name, kind: 'column', detail, tier: 1 }); });
+    const writable = ctx.target.virtualColumns === null
+      ? this.metadata.writableColumns?.(ctx.target.schema ?? this.metadata.currentSchema(), ctx.target.name, excludeGiven ? 'INSERT' : 'UPDATE') ?? null
+      : null;
+    const columns = writable === null
+      ? this.relationColumns(ctx.target)
+      : writable.map((column) => ({ name: column.name, detail: `${dataType(column)} — ${ctx.target?.label ?? ''}${column.primaryKey ? ' · PK' : ''}`, documentation: `${ctx.target?.label ?? ''}.${column.name} ${dataType(column)}` }));
+    columns.forEach(({ name, detail, documentation }) => { if (!taken.has(name)) out.add({ text: name, kind: 'column', detail, documentation, tier: 1 }); });
   }
 
   private fillJoinConditions(ctx: SqlCursorContext, out: Collector): void {

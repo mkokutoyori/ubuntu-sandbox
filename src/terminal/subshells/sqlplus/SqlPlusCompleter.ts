@@ -85,10 +85,11 @@ export class SqlPlusCompleter {
     });
   }
 
-  completeItems(line: string, cursor: number = line.length): SqlPlusItemCompletion | null {
+  completeItems(line: string, cursor: number = line.length, firstWord: boolean = true): SqlPlusItemCompletion | null {
     const buffered = this.pending();
     const first = (line.trimStart().split(/\s+/)[0] ?? '').toUpperCase();
-    if (this.engine === null || (buffered === '' && (!QUERY_VERBS.has(first) || !/\s/.test(line.trimStart())))) return null;
+    const typingFirstWord = firstWord && buffered === '' && !/\s/.test(line.trimStart()) && !line.trimStart().startsWith('@');
+    if (this.engine === null || (buffered === '' && !typingFirstWord && (!QUERY_VERBS.has(first) || !/\s/.test(line.trimStart())))) return null;
     const joined = buffered === '' ? line : `${buffered}\n${line}`;
     const shift = joined.length - line.length;
     const result = this.engine.complete(joined, cursor + shift);
@@ -97,7 +98,7 @@ export class SqlPlusCompleter {
   }
 
   complete(line: string): GrammarCompletion {
-    const rich = this.completeItems(line);
+    const rich = this.completeItems(line, line.length, false);
     if (rich !== null) {
       const typed = line.slice(rich.start).toLowerCase();
       return { candidates: unique(rich.items.map((item) => item.text).filter((text) => text.toLowerCase().startsWith(typed))), start: rich.start };

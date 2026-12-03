@@ -47,6 +47,19 @@ export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
         primaryKey: primary.has(column.name),
       }));
     },
+    writableColumns: (schema, name, privilege) => {
+      const session = sessionOf();
+      const allowed = session.writableColumnsOf(schema, name, privilege);
+      const primary = new Set(storage()?.getTableMeta(schema, name)?.constraints.filter((constraint) => constraint.type === 'PRIMARY_KEY').flatMap((constraint) => constraint.columns) ?? []);
+      const described = session.describedColumnsOf(schema, name);
+      if (described.length === 0) return null;
+      return described.filter((column) => allowed === null || allowed.has(column.name)).map((column) => ({
+        name: column.name,
+        type: column.precision === undefined ? column.type : `${column.type}(${column.precision}${column.scale ? `,${column.scale}` : ''})`,
+        nullable: column.nullable,
+        primaryKey: primary.has(column.name),
+      }));
+    },
     foreignKeys: (schema, name) => (storage()?.getTableMeta(schema, name)?.constraints ?? [])
       .filter((constraint) => constraint.type === 'FOREIGN_KEY' && constraint.refTable !== undefined)
       .map((constraint) => {

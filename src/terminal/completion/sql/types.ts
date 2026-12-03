@@ -47,4 +47,5 @@ export interface SqlMetadata {
   synonymTarget(schema: string, name: string): { readonly schema: string; readonly name: string } | null;
   functions(): readonly FunctionInfo[];
   sequences(schema: string): readonly string[];
+  writableColumns?(schema: string, name: string, privilege: 'INSERT' | 'UPDATE'): readonly ColumnInfo[] | null;
 }
