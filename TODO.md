@@ -5035,3 +5035,11 @@ Measured on Oracle Free 23.26.4: `expdp ... parallel=2` answers `ORA-39002: inva
 ### [oracle] textes d'erreur et largeurs de colonnes : le simulateur annonce 19c, la référence mesurée est 23.26.4
 Mesuré contre Oracle Free 23.26.4 (comparaison GRANT/REVOKE) : `ORA-00942` cite l'objet (`table or view "SYSTEM"."NOSUCH" does not exist`), `ORA-01919` est `Role 'X' does not exist.` (aligné dans le catalogue), et un propriétaire peut s'accorder un privilège sur son propre objet (`ORA-01749` en 19c). Les en-têtes de colonnes des vues du dictionnaire (`DBA_ROLE_PRIVS`, `DBA_COL_PRIVS`) prennent la largeur déclarée (128) dans un vrai SQL*Plus, celle des données ici.
 **Pourquoi ce n'est pas fermé** : le choix 19c / 23ai est global (bannière, tous les catalogues) et non propre à la sécurité ; les largeurs relèvent du rendu partagé déjà noté plus haut (`numwidth`).
+
+## [oracle] sécurité : écarts mesurés contre Oracle Free 23.26.4 non fermés (profils, connexion, audit)
+Même script des deux côtés (profils, verrouillage, SET ROLE, GRANT/REVOKE, audit), statement par statement. Fermés : verrouillage à la N-ième erreur (ORA-01017 puis ORA-28000), `LOCKED(TIMED)`, `SET ROLE ALL EXCEPT`. Restent :
+(1) l'audit traditionnel (`AUDIT SELECT ON t`, `AUDIT SESSION BY u`) est refusé par la 23ai (`ORA-46401`) et accepté par le simulateur qui annonce la 19c ; même choix global 19c / 23ai que ci-dessus ;
+(2) après un `CONNECT` raté, SQL*Plus 23 écrit `Warning: You are no longer connected to ORACLE.` et répond `SP2-0640: Not connected` aux instructions suivantes, le simulateur répond `ORA-01012` ;
+(3) un mot de passe expiré à la connexion : SQL*Plus 23 demande `New password:` / `Retype new password:` sur le fil d'un script, le simulateur répond `SP2-0650` ;
+(4) `Connected.` est écrit par un `CONNECT` sous `sqlplus -s`, que le vrai client tait.
+**Pourquoi ce n'est pas fermé** : (1) relève du choix de version ; (2)-(4) sont le comportement du client en mode script, mesuré seulement ici sur un script lancé par `@fichier`, et à reprendre avec une capture de terminal interactif.

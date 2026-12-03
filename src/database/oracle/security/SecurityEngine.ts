@@ -122,7 +122,6 @@ export class SecurityEngine {
       if (this.loginTracker.exceedsThreshold(upper, maxAttempts)) {
         catalog.lockUser(upper);
         this.loginTracker.lockAccount(upper);
-        return { success: false, errorCode: 28000, message: 'ORA-28000: the account is locked', requiresPasswordChange: false, isGracePeriod: false };
       }
 
       return { success: false, errorCode: 1017, message: 'ORA-01017: invalid username/password; logon denied', requiresPasswordChange: false, isGracePeriod: false };

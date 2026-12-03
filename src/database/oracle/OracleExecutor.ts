@@ -1432,7 +1432,8 @@ export class OracleExecutor extends BaseExecutor {
     const user = this.context.currentUser;
     const granted = new Set(engine ? engine.privileges.getGrantedRoles(user) : []);
 
-    for (const { name, password } of stmt.roles) {
+    const enabledByName = stmt.mode === 'LIST' ? stmt.roles : [];
+    for (const { name, password } of enabledByName) {
       if (!granted.has(name)) {
         throw new OracleError(1924, `role '${name}' not granted or does not exist`);
       }
