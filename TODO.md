@@ -5042,5 +5042,5 @@ Mesuré (e2e `oracle-completion` + `oracle-completion-windows` lancés ensemble,
 et celui du curseur par ssh échouent une exécution sur deux. Un diagnostic dans `getCompletionPopup` montre un premier rendu avec la ligne
 déjà remplacée mais `caret = 36` (la longueur de la ligne précédente), `forced = true`, puis un second rendu à `caret = 48` : `syncPopupLine`
 tient la clé `caret:line`, le changement de curseur remet `popupForced` à faux et le menu forcé disparaît. Hors exécution combinée le défaut
-ne se reproduit pas (5/5). Essayé sans effet : réinitialiser le curseur dans `setInputBuf` et le resynchroniser au `keydown`. Contournement en
+ne se reproduit pas (5/5). Réduit mais pas fermé : `syncPopupLine` ne remet plus `popupForced` à faux quand seul le curseur change (la ligne reste la même) ; sans attente l'échec passe d'une exécution sur deux à environ une sur trois. Essayé sans effet : réinitialiser le curseur dans `setInputBuf` et le resynchroniser au `keydown`. Contournement en
 place : 400 ms avant `Control+Space` dans les deux e2e. Non fermé : trouver pourquoi `onChange` voit encore l'ancien curseur sous charge.

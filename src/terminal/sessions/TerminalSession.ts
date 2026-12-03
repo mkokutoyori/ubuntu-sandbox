@@ -1887,15 +1887,18 @@ export abstract class TerminalSession {
   protected writePopupLine(_text: string, _caret: number): void {}
 
   private popupKey = '';
+  private popupKeyLine = '';
 
   private syncPopupLine(line: string): void {
     const key = `${this.caretWithin(line)}:${line}`;
     this.popupLine = line;
     if (key === this.popupKey) return;
+    const lineChanged = line !== this.popupKeyLine;
+    this.popupKeyLine = line;
     this.popupKey = key;
     this.popupIndex = -1;
     this.popupDismissed = false;
-    this.popupForced = false;
+    if (lineChanged) this.popupForced = false;
   }
 
   getCompletionPopup(): CompletionPopup | null {
