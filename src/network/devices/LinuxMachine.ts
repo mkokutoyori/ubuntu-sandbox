@@ -1352,6 +1352,10 @@ export abstract class LinuxMachine extends EndHost
     return LINUX_ICMP_ERROR_QUOTE;
   }
 
+  protected override announcesAssignedAddress(): boolean {
+    return false;
+  }
+
   protected override acceptsUnsolicitedArp(iface: string, sender: IPAddress, gratuitousOrReply: boolean): boolean {
     if (!gratuitousOrReply) return false;
     const level = this.deviceConf.maximum(iface, 'arp_accept');

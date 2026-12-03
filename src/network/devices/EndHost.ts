@@ -1244,7 +1244,13 @@ export abstract class EndHost extends Equipment {
 
   private readonly solicitedNeighbours = new Set<string>();
 
+  private readonly addressesUnderProbe = new Map<string, { readonly iface: string; answered: boolean }>();
+
   protected acceptsUnsolicitedArp(_iface: string, _sender: IPAddress, _gratuitousOrReply: boolean): boolean {
+    return false;
+  }
+
+  protected announcesAssignedAddress(): boolean {
     return true;
   }
 
@@ -1950,8 +1956,7 @@ export abstract class EndHost extends Equipment {
       payload: { ...this.hostRef(), iface: ifName, ip: ip.toString(), cidr: mask.toCIDR(), added: true },
     });
 
-    // Send gratuitous ARP (RFC 5227) to announce new IP and update neighbors' caches
-    this.sendGratuitousArp(ifName, ip, 'request');
+    if (this.announcesAssignedAddress()) this.sendGratuitousArp(ifName, ip, 'request');
 
     return true;
   }
@@ -1989,10 +1994,8 @@ export abstract class EndHost extends Equipment {
     const port = this.ports.get(ifName);
     const target = IPAddress.tryParse(candidate);
     if (!port || !port.isConnected() || target === null) return false;
-    let answered = false;
-    const stop = this.getBus().subscribeWhere('host.arp.entry-learned',
-      (learned) => learned.deviceId === this.id && learned.ip === candidate,
-      () => { answered = true; });
+    const probe = { iface: ifName, answered: false };
+    this.addressesUnderProbe.set(candidate, probe);
     this.sendFrame(ifName, {
       srcMAC: port.getMAC(),
       dstMAC: MACAddress.broadcast(),
@@ -2002,8 +2005,8 @@ export abstract class EndHost extends Equipment {
         targetMAC: MACAddress.broadcast(), targetIP: target,
       } satisfies ARPPacket,
     });
-    stop();
-    return answered;
+    this.addressesUnderProbe.delete(candidate);
+    return probe.answered;
   }
 
   /**
@@ -2721,6 +2724,8 @@ export abstract class EndHost extends Equipment {
     if (!port) return;
 
     const sender = arp.senderIP.toString();
+    const probe = this.addressesUnderProbe.get(sender);
+    if (probe !== undefined && probe.iface === portName) probe.answered = true;
     const existing = this.arpTable.get(sender);
     const isGratuitous = arp.operation === 'request' && arp.senderIP.equals(arp.targetIP);
     const learns = existing !== undefined

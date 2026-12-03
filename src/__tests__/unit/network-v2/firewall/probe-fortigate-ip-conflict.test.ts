@@ -111,7 +111,8 @@ async function managedFirewall(global: readonly string[] = []) {
 }
 
 async function announce(host: LinuxPC, address: string): Promise<void> {
-  await type(host, ['sudo ip link set eth0 up', `sudo ip addr add ${address}/24 dev eth0`]);
+  await type(host, ['sudo ip link set eth0 up', `sudo ip addr add ${address}/24 dev eth0`,
+    `sudo arping -U -c 1 -I eth0 ${address}`]);
 }
 
 function macOf(host: LinuxPC): string {
