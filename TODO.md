@@ -5031,3 +5031,7 @@ Evaluated since the partitioning change (probe `oracle-partitioning-commands-vs-
 
 ### [oracle] Data Pump PARALLEL: the reference edition refuses it
 Measured on Oracle Free 23.26.4: `expdp ... parallel=2` answers `ORA-39002: invalid operation` / `ORA-39094: Parallel execution not supported in this database edition.` The simulator announces 19c Enterprise Edition, so it follows the Enterprise rules instead (PARALLEL accepted; `%U` in DUMPFILE expands to 01, 02, ... one file per degree; the tables are spread over the files round-robin; impdp reads every file of the pattern). Nothing runs in parallel in the simulator and the split of tables over the files is not Oracle's (it balances by size). `FILESIZE`, `%L`/`%T` substitutions and `PARALLEL` on impdp workers are not modelled.
+
+### [oracle] textes d'erreur et largeurs de colonnes : le simulateur annonce 19c, la référence mesurée est 23.26.4
+Mesuré contre Oracle Free 23.26.4 (comparaison GRANT/REVOKE) : `ORA-00942` cite l'objet (`table or view "SYSTEM"."NOSUCH" does not exist`), `ORA-01919` est `Role 'X' does not exist.` (aligné dans le catalogue), et un propriétaire peut s'accorder un privilège sur son propre objet (`ORA-01749` en 19c). Les en-têtes de colonnes des vues du dictionnaire (`DBA_ROLE_PRIVS`, `DBA_COL_PRIVS`) prennent la largeur déclarée (128) dans un vrai SQL*Plus, celle des données ici.
+**Pourquoi ce n'est pas fermé** : le choix 19c / 23ai est global (bannière, tous les catalogues) et non propre à la sécurité ; les largeurs relèvent du rendu partagé déjà noté plus haut (`numwidth`).

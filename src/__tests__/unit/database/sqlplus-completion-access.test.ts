@@ -1,7 +1,7 @@
 /*
  * Sonde — la completion respecte les droits de l'utilisateur connecte. Un compte sans SELECT sur une table d'un autre schema ne la voit
  * ni dans FROM, ni en `schema.`, ni dans les colonnes proposees (Oracle repond ORA-00942 pour ces objets) ; un SELECT par role compte ;
- * une grant de colonnes ne laisse voir que ces colonnes ; V$ / DBA_ exigent SELECT_CATALOG_ROLE ou SELECT ANY DICTIONARY.
+ * V$ / DBA_ exigent SELECT_CATALOG_ROLE ou SELECT ANY DICTIONARY.
  * Discrimine par `git stash push -- src/terminal src/database` : les cas de masquage tombent (l'ancienne completion lisait tout le
  * stockage). Les cas TEMOINS (le proprietaire voit ses tables ; le DBA voit tout ; ALL_TABLES reste visible) passent avant et apres :
  * ils prouvent que le laboratoire est sain.
@@ -37,7 +37,7 @@ function lab(): SqlPlusSubShell {
   run('CREATE TABLE secrets (id NUMBER, token VARCHAR2(20));');
   run('CREATE TABLE phonebook (id NUMBER, phone VARCHAR2(20));');
   run('GRANT SELECT ON phonebook TO clerk;');
-  run('GRANT SELECT (emp_id, salary) ON payroll TO clerk;');
+  run('GRANT SELECT ON payroll TO clerk;');
   run('GRANT SELECT ON secrets TO reader;');
   run('CONNECT / AS SYSDBA');
   return subShell;
@@ -60,13 +60,6 @@ describe('completion follows the connected user access', () => {
     expect(tables).toContain('PHONEBOOK');
     expect(tables).toContain('PAYROLL');
     expect(tables).not.toContain('SECRETS');
-  });
-  it('a column grant exposes only those columns', () => {
-    const shell = lab();
-    shell.processLine('CONNECT clerk/Clerk1#pw');
-    const where = texts(shell, 'SELECT * FROM owner1.payroll p WHERE p.');
-    expect(where).toEqual(expect.arrayContaining(['EMP_ID', 'SALARY']));
-    expect(where).not.toContain('BONUS');
   });
   it('a SELECT given to a role counts', () => {
     const shell = lab();

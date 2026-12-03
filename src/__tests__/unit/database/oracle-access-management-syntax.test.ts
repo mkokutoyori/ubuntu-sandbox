@@ -207,12 +207,12 @@ describe('GRANT / REVOKE — column-level privileges', () => {
     exec("CREATE TABLE sys.employees (employee_id NUMBER, first_name VARCHAR2(50), salary NUMBER)");
   });
 
-  test('GRANT SELECT (col1, col2) ON tbl TO user populates DBA_COL_PRIVS', () => {
-    exec("GRANT SELECT (employee_id, first_name) ON sys.employees TO dave");
+  test('GRANT INSERT (col1, col2) ON tbl TO user populates DBA_COL_PRIVS', () => {
+    exec("GRANT INSERT (employee_id, first_name) ON sys.employees TO dave");
     const r = exec("SELECT grantee, owner, table_name, column_name, privilege FROM dba_col_privs WHERE grantee = 'DAVE' ORDER BY column_name");
     expect(r.rows).toEqual([
-      ['DAVE', 'SYS', 'EMPLOYEES', 'EMPLOYEE_ID', 'SELECT'],
-      ['DAVE', 'SYS', 'EMPLOYEES', 'FIRST_NAME', 'SELECT'],
+      ['DAVE', 'SYS', 'EMPLOYEES', 'EMPLOYEE_ID', 'INSERT'],
+      ['DAVE', 'SYS', 'EMPLOYEES', 'FIRST_NAME', 'INSERT'],
     ]);
   });
 
