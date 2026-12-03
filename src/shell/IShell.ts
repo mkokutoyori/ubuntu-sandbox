@@ -143,11 +143,17 @@ export interface IShell extends IShellBase {
 
   getCompletionsAsync?(line: string): Promise<readonly string[]>;
 
-  completionStart?(line: string): number | null;
+  completionStart?(line: string, cursor?: number): number | null;
 
-  completionItems?(line: string): readonly CompletionItem[];
+  completionEnd?(line: string, cursor?: number): number;
+
+  completionItems?(line: string, cursor?: number): readonly CompletionItem[];
 
   completionStyle?(): 'readline' | 'cycling';
+
+  autoPairs?(): boolean;
+
+  diagnose?(line: string): string | null;
 
   /** Lifecycle hook — called when the shell becomes the active stack frame. */
   activate(): void;

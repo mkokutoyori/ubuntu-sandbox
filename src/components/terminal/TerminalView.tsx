@@ -51,7 +51,12 @@ interface TerminalViewProps {
 
 function CompletionPopupView({ session, theme }: { session: TerminalSession; theme: TerminalTheme }): React.ReactElement | null {
   const popup = session.getCompletionPopup();
-  if (popup === null) return null;
+  const diagnosis = session.inputDiagnosis();
+  if (popup === null) {
+    return diagnosis === null ? null : (
+      <div data-testid="input-diagnosis" className="absolute left-0 z-20 whitespace-pre" style={{ top: '100%', color: '#ff6b6b', fontFamily: 'inherit', fontSize: 'inherit' }}>{diagnosis}</div>
+    );
+  }
   const windowSize = 8;
   const first = Math.min(Math.max(popup.selected - windowSize + 1, 0), Math.max(popup.items.length - windowSize, 0));
   const visible = popup.items.slice(first, first + windowSize);
@@ -90,7 +95,7 @@ function CompletionPopupView({ session, theme }: { session: TerminalSession; the
 
 export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
   // Subscribe to session changes — triggers re-render on every notify()
-  useTerminalSession(session);
+  const version = useTerminalSession(session);
   const { t } = useLocale();
 
   const theme = session.getTheme();
@@ -133,6 +138,13 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
   const hasAttachedStream = (session.listAttachedStreams?.().length ?? 0) > 0 || session.hasSubShellForeground;
 
   useEffect(() => {
+    const placement = session.takeCaretPlacement();
+    const field = interactiveInputRef.current ?? inputRef.current;
+    if (placement === null || field === null) return;
+    field.setSelectionRange(placement, placement);
+  }, [version, session]);
+
+  useEffect(() => {
     if (effectiveMode.type === 'interactive-text' && session.hasSubShellForeground) {
       inputRef.current?.focus({ preventScroll: true });
     } else if (effectiveMode.type === 'password') {
@@ -168,6 +180,11 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
   }, [effectiveMode, session]);
 
   // Key handler bridge — converts React event to session KeyEvent
+  const syncCaret = useCallback((e: React.SyntheticEvent<HTMLInputElement>) => {
+    const field = e.currentTarget;
+    session.setCaret(field.selectionStart === field.selectionEnd ? field.selectionStart : null);
+  }, [session]);
+
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
     const element = e.currentTarget;
     const edits = element.name === 'terminalInput' || element.name === 'terminalPrompt';
@@ -505,7 +522,15 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                 type="text"
                 autoComplete="off"
                 value={session.getInputBuf()}
-                onChange={(e) => session.setInputBuf(e.target.value)}
+                onChange={(e) => {
+                  const edit = session.autoPairEdit(session.getInputBuf(), e.target.value, e.target.selectionStart);
+                  session.setInputBuf(edit?.value ?? e.target.value);
+                  if (edit === null) session.setCaret(e.target.selectionStart);
+                  else session.placeCaret(edit.caret);
+                }}
+                onSelect={syncCaret}
+                onKeyUp={syncCaret}
+                onMouseUp={syncCaret}
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
                 className="w-full bg-transparent outline-none border-none p-0 m-0"
@@ -576,8 +601,14 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                 aria-label={t('terminalView.commandLine', { context: session.getInfoBarContent().left })}
                 value={session.input}
                 onChange={(e) => {
-                  session.setInput(e.target.value);
+                  const edit = session.autoPairEdit(session.input, e.target.value, e.target.selectionStart);
+                  session.setInput(edit?.value ?? e.target.value);
+                  if (edit === null) session.setCaret(e.target.selectionStart);
+                  else session.placeCaret(edit.caret);
                 }}
+                onSelect={syncCaret}
+                onKeyUp={syncCaret}
+                onMouseUp={syncCaret}
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
                 className="w-full bg-transparent outline-none border-none p-0 m-0"

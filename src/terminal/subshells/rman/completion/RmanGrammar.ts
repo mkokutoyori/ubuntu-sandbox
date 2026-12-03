@@ -41,6 +41,7 @@ export const RMAN_TEMPLATES: readonly string[] = [
 
   'RESTORE CONTROLFILE FROM {AUTOBACKUP|<file:quoted>}',
   'RESTORE SPFILE {FROM AUTOBACKUP|TO <file:quoted>}',
+  'RESTORE ARCHIVELOG {ALL|FROM SEQUENCE <number>|FROM SCN <scn>}',
   `RESTORE ${UNIT} [ {FROM TAG <tag:quoted>|PREVIEW|VALIDATE} ]*`,
   `RECOVER ${UNIT} [UNTIL {SCN <scn>|TIME <time:quoted>|CANCEL}]`,
   '{RECOVER|BLOCKRECOVER} DATAFILE <datafile> BLOCK <number>',

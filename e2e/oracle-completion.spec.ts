@@ -95,6 +95,7 @@ test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
     await expect(items.first()).toContainText('NUMBER(8,2)');
 
     await setLine(page, 'SELECT * FROM employees e JOIN departments d ON ');
+    await page.waitForTimeout(400);
     await promptInput(page).press('Control+Space');
     await expect(items.first()).toContainText('e.DEPT_ID = d.DEPT_ID');
     await page.screenshot({ path: 'e2e/__shots__/oracle-completion-popup.png' });
@@ -108,6 +109,35 @@ test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
     await expect(items.first()).toContainText('PAY');
     await promptInput(page).press('Escape');
     await expect(popup).toHaveCount(0);
+  });
+
+  test('SQL*Plus : parenthèse et guillemet se ferment seuls, une table inconnue est signalée, la signature s\'affiche', async ({ page }) => {
+    test.slow();
+    const id = await addLinuxServer(page);
+    await openTerminal(page, id);
+    await launchSqlplus(page);
+    await typeLine(page, 'CREATE TABLE employees (id NUMBER);');
+    await page.waitForTimeout(400);
+
+    const input = promptInput(page);
+    await input.focus();
+    await input.pressSequentially('SELECT COUNT(', { delay: 120 });
+    expect(await input.inputValue()).toBe('SELECT COUNT()');
+    expect(await input.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(13);
+
+    await input.evaluate((el: HTMLInputElement) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await input.pressSequentially("SELECT * FROM employees WHERE id = '", { delay: 120 });
+    expect(await input.inputValue()).toBe("SELECT * FROM employees WHERE id = ''");
+
+    await input.evaluate((el: HTMLInputElement) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await input.pressSequentially('SELECT * FROM employes ', { delay: 120 });
+    await expect(modal(page).locator('[data-testid="input-diagnosis"]')).toContainText('ORA-00942');
+    await expect(modal(page).locator('[data-testid="input-diagnosis"]')).toContainText('EMPLOYEES');
+
+    await page.locator('[data-testid="ghost-text-toggle"]').click();
+    await input.fill('SELECT TO_DAT');
+    await input.press('ArrowDown');
+    await expect(modal(page).locator('[data-testid="completion-doc"]')).toContainText('TO_DATE(char');
   });
 
   test('RMAN : Tab complète les commandes, les tablespaces et les tags du catalogue', async ({ page }) => {

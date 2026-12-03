@@ -217,22 +217,33 @@ export class SshInteractiveSubShell implements ISubShell {
    * reflect its commands, filesystem and CLI mode. A nested hop answers
    * for its own level.
    */
-  async getCompletionsAsync(line: string): Promise<string[]> {
+  async getCompletionsAsync(line: string, cursor: number = line.length): Promise<string[]> {
     if (this.inFlight) return [];
-    const candidates = await this.channel.complete(line);
+    const ticket = ++this.completionTicket;
+    const candidates = await this.channel.complete(line, cursor);
     const detail = this.channel.lastCompletionDetail?.() ?? null;
-    this.detailed = detail === null ? null : { line, ...detail };
+    if (ticket === this.completionTicket) this.detailed = detail === null ? null : { line, cursor, ...detail };
     return candidates;
   }
 
-  private detailed: { readonly line: string; readonly items: readonly CompletionItem[]; readonly start: number } | null = null;
+  private completionTicket = 0;
 
-  getCompletionItems(line: string): readonly CompletionItem[] {
-    return this.detailed !== null && this.detailed.line === line ? this.detailed.items : [];
+  private detailed: { readonly line: string; readonly cursor: number; readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null = null;
+
+  private detailedFor(line: string, cursor: number): typeof this.detailed {
+    return this.detailed !== null && this.detailed.line === line && this.detailed.cursor === cursor ? this.detailed : null;
   }
 
-  completionStart(line: string): number | null {
-    return this.detailed !== null && this.detailed.line === line ? this.detailed.start : null;
+  getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
+    return this.detailedFor(line, cursor)?.items ?? [];
+  }
+
+  completionStart(line: string, cursor: number = line.length): number | null {
+    return this.detailedFor(line, cursor)?.start ?? null;
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return this.detailedFor(line, cursor)?.end ?? line.length;
   }
 
   /** True when `?` is a help key on this remote rather than a plain character. */

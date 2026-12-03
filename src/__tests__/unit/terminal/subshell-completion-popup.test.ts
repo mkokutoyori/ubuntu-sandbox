@@ -2,7 +2,7 @@
  * Sonde — la fenetre de completion (type IDE) d'un sous-shell : opt-in comme le ghost (bouton ampoule), alimentee par `getCompletionItems`
  * du sous-shell actif. ArrowDown/ArrowUp deplacent la selection, Tab accepte l'element (ou le premier), Enter accepte seulement si l'on a
  * navigue (sinon la ligne part), Escape ferme, Ctrl+Espace ouvre sur une saisie vide. L'acceptation remplace le mot en cours a `start`.
- * Discrimine par `git stash push -u -- src/terminal src/shell src/components` : les 6 cas tombent (getCompletionPopup n'existe pas) ;
+ * Discrimine par `git stash push -u -- src/terminal src/shell src/components` : les 6 premiers cas tombent (getCompletionPopup n'existe pas) ; les 2 cas du curseur interieur tombent aussi sans le champ `end` ;
  * le TEMOIN « popup desactive » ne depend pas de la nouveaute cote resultat observable (null) et passerait sur un stub.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -21,6 +21,8 @@ type Handle = {
   getInputBuf(): string;
   getCompletionPopup(): CompletionPopup | null;
   setGhostTextEnabled(v: boolean): void;
+  setCaret(position: number | null): void;
+  caret: number | null;
   activeSubShell: ISubShell | null;
 };
 
@@ -41,8 +43,9 @@ function sub(): ISubShell {
     kind: 'sqlplus', connection: 'subshell', getPrompt: () => 'SQL> ', handleKey: () => false,
     processLine: () => ({ output: [], exit: false, prompt: 'SQL> ' }), dispose: () => undefined,
     getCompletions: () => ['SALARY', 'SALES'],
-    completionStart: (line) => line.lastIndexOf(' ') + 1,
+    completionStart: (line, cursor = line.length) => line.lastIndexOf(' ', cursor - 1) + 1,
     getCompletionItems: () => ITEMS,
+    completionEnd: (line, cursor = line.length) => cursor + (/^\w*/.exec(line.slice(cursor))?.[0].length ?? 0),
   };
 }
 
@@ -159,5 +162,23 @@ describe('completion popup — edge cases', () => {
     (s.activeSubShell as unknown as { getCompletionItems: () => CompletionItem[] }).getCompletionItems = () => many;
     s.setInputBuf('SELECT sa');
     expect(s.getCompletionPopup()?.items.length).toBe(60);
+  });
+});
+
+describe('completion popup with the caret inside the line', () => {
+  it('Tab replaces the word through its end and puts the caret after the insertion', () => {
+    const s = session();
+    s.setInputBuf('SELECT salXX FROM e');
+    s.setCaret(10);
+    expect(s.getCompletionPopup()).toMatchObject({ start: 7, end: 12 });
+    s.handleKey(key('Tab'));
+    expect(s.getInputBuf()).toBe('SELECT SALARY FROM e');
+    expect(s.caret).toBe(13);
+  });
+  it('the popup stays closed when the caret sits right after a space', () => {
+    const s = session();
+    s.setInputBuf('SELECT  FROM e');
+    s.setCaret(7);
+    expect(s.getCompletionPopup()).toBeNull();
   });
 });

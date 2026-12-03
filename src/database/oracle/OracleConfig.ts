@@ -51,6 +51,7 @@ export const ORACLE_ERRORS = {
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
   ORA_00907: 'ORA-00907: missing right parenthesis',
+  ORA_01756: "ORA-01756: quoted string not properly terminated",
   /** Invalid character */
   ORA_00911: 'ORA-00911: invalid character',
   /** Column ambiguously defined */
@@ -237,6 +238,7 @@ export const ORACLE_ERRORS = {
   // ── Account Errors ──
   /** Account is locked */
   ORA_28000: 'ORA-28000: the account is locked',
+  ORA_00988: 'ORA-00988: missing or invalid passwords',
   /** Password has expired */
   ORA_28001: 'ORA-28001: the password has expired',
 
@@ -257,7 +259,18 @@ export const ORACLE_ERRORS = {
   /** Role already exists */
   ORA_01921: 'ORA-01921: role name \'%s\' conflicts with another user or role name',
   /** Role does not exist */
-  ORA_01919: 'ORA-01919: role \'%s\' does not exist',
+  ORA_01700: 'ORA-01700: duplicate username in list',
+  ORA_01741: 'ORA-01741: illegal zero-length identifier',
+  ORA_01952: 'ORA-01952: system privileges not granted to \'%s\'',
+  ORA_01955: 'ORA-01955: Role "%s" not granted to the user.',
+  ORA_02224: 'ORA-02224: invalid privilege on a table',
+  ORA_02225: 'ORA-02225: You can only grant or revoke EXECUTE and DEBUG object privileges for this object.',
+  ORA_02205: 'ORA-02205: Only SELECT and ALTER object privileges are valid for sequences.',
+  ORA_02204: 'ORA-02204: ALTER, INDEX and EXECUTE not allowed for views',
+  ORA_02305: 'ORA-02305: only EXECUTE, DEBUG, and UNDER privileges are valid for types',
+  ORA_00969: 'ORA-00969: missing ON keyword',
+  ORA_00993: 'ORA-00993: missing GRANT keyword',
+  ORA_01919: 'ORA-01919: Role \'%s\' does not exist.',
 
   // ── Miscellaneous ──
   /** Deadlock detected */
@@ -309,6 +322,7 @@ export const ORACLE_ERRORS = {
   ORA_01114: 'ORA-01114: IO error writing block to file %s (block # %s)',
   SP2_0157: 'SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus',
   SP2_0640: 'SP2-0640: Not connected',
+  SP2_0650: 'SP2-0650: New passwords do not match',
   ORA_12560: 'ORA-12560: TNS:protocol adapter error',
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
   ORA_19504: 'ORA-19504: failed to create file "%s"',

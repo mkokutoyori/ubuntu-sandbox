@@ -1,3 +1,4 @@
+import { autoPair, type PairEdit } from '@/terminal/completion/sql/autoPair';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * TerminalSession — Abstract base class for all terminal sessions.
@@ -252,6 +253,14 @@ export interface CompletionPopup {
   readonly items: readonly CompletionItem[];
   readonly selected: number;
   readonly start: number;
+  readonly end: number;
+}
+
+export interface CompletionPopupSource {
+  readonly line: string;
+  readonly items: readonly CompletionItem[];
+  readonly start: number;
+  readonly end: number;
 }
 
 export abstract class TerminalSession {
@@ -264,7 +273,37 @@ export abstract class TerminalSession {
   historyIndex: number = -1;
   private _input: string = '';
   get input(): string { return this._input; }
-  set input(v: string) { this._input = v; }
+  set input(v: string) {
+    if (v !== this._input) this._caret = null;
+    this._input = v;
+  }
+  private _caret: number | null = null;
+  private caretPlacement: number | null = null;
+  placeCaret(position: number): void {
+    this._caret = position;
+    this.caretPlacement = position;
+    this.notify();
+  }
+  protected autoPairing(): boolean { return false; }
+  inputDiagnosis(): string | null { return null; }
+  autoPairEdit(previous: string, value: string, caret: number | null): PairEdit | null {
+    if (caret === null || !this.autoPairing()) return null;
+    return autoPair(previous, value, caret);
+  }
+  takeCaretPlacement(): number | null {
+    const placement = this.caretPlacement;
+    this.caretPlacement = null;
+    return placement;
+  }
+  get caret(): number | null { return this._caret; }
+  setCaret(position: number | null): void {
+    if (position === this._caret) return;
+    this._caret = position;
+    this.notify();
+  }
+  protected caretWithin(line: string): number {
+    return this._caret === null ? line.length : Math.min(this._caret, line.length);
+  }
   inputMode: InputMode = { type: 'normal' };
   disposed: boolean = false;
 
@@ -1841,15 +1880,19 @@ export abstract class TerminalSession {
   private popupDismissed = false;
   private popupForced = false;
 
-  protected popupSource(): { readonly line: string; readonly items: readonly CompletionItem[]; readonly start: number } | null {
+  protected popupSource(): CompletionPopupSource | null {
     return null;
   }
 
-  protected writePopupLine(_text: string): void {}
+  protected writePopupLine(_text: string, _caret: number): void {}
+
+  private popupKey = '';
 
   private syncPopupLine(line: string): void {
-    if (line === this.popupLine) return;
+    const key = `${this.caretWithin(line)}:${line}`;
     this.popupLine = line;
+    if (key === this.popupKey) return;
+    this.popupKey = key;
     this.popupIndex = -1;
     this.popupDismissed = false;
     this.popupForced = false;
@@ -1861,10 +1904,25 @@ export abstract class TerminalSession {
     if (source === null) return null;
     this.syncPopupLine(source.line);
     if (this.popupDismissed || source.items.length === 0) return null;
-    const typed = source.line.slice(source.start);
-    if (typed === '' && !this.popupForced && !source.line.endsWith('.')) return null;
-    if (source.items.length === 1 && source.items[0].text === typed) return null;
-    return { items: source.items.slice(0, 60), selected: this.popupIndex, start: source.start };
+    const typed = source.line.slice(source.start, this.caretWithin(source.line));
+    if (typed === '' && !this.popupForced && !source.line.slice(0, this.caretWithin(source.line)).endsWith('.')) return null;
+    const items = [...source.items, ...this.historyItems(source)];
+    if (items.length === 1 && items[0].text === typed) return null;
+    return { items: items.slice(0, 60), selected: this.popupIndex, start: source.start, end: source.end };
+  }
+
+  private historyItems(source: CompletionPopupSource): CompletionItem[] {
+    const line = source.line;
+    if (source.start !== 0 || line.trim() === '' || this.caretWithin(line) !== line.length) return [];
+    const seen = new Set<string>();
+    const found: CompletionItem[] = [];
+    for (const entry of [...this.history].reverse()) {
+      const trimmed = entry.trim();
+      if (trimmed.length <= line.length || !trimmed.toLowerCase().startsWith(line.toLowerCase()) || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      found.push({ text: trimmed, kind: 'history', detail: 'history', tier: 9 });
+    }
+    return found;
   }
 
   protected handlePopupKey(e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
@@ -1887,7 +1945,7 @@ export abstract class TerminalSession {
     const accepts = e.key === 'Tab' || (e.key === 'Enter' && popup.selected >= 0);
     if (!accepts) return false;
     const chosen = popup.items[Math.max(popup.selected, 0)];
-    this.writePopupLine(this.popupLine.slice(0, popup.start) + chosen.text);
+    this.writePopupLine(this.popupLine.slice(0, popup.start) + chosen.text + this.popupLine.slice(popup.end), popup.start + chosen.text.length);
     this.notify();
     return true;
   }

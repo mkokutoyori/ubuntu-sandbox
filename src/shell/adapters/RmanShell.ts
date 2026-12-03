@@ -57,12 +57,16 @@ export class RmanShell extends AbstractShell {
     return this.subShell?.getCompletions(line) ?? [];
   }
 
-  completionItems(line: string): readonly CompletionItem[] {
-    return this.subShell?.getCompletionItems(line) ?? [];
+  completionItems(line: string, cursor?: number): readonly CompletionItem[] {
+    return this.subShell?.getCompletionItems(line, cursor) ?? [];
   }
 
-  completionStart(line: string): number | null {
-    return this.subShell?.completionStart(line) ?? null;
+  completionStart(line: string, cursor?: number): number | null {
+    return this.subShell?.completionStart(line, cursor) ?? null;
+  }
+
+  completionEnd(line: string, cursor?: number): number {
+    return this.subShell?.completionEnd(line, cursor) ?? line.length;
   }
 
   completionStyle(): 'readline' {

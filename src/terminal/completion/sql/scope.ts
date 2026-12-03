@@ -22,8 +22,15 @@ export type Expectation =
   | 'relation' | 'after-relation' | 'condition' | 'expression' | 'select-list'
   | 'group-by' | 'order-by' | 'assign-target' | 'insert-columns' | 'values' | 'alias-position' | 'statement-start' | 'by' | 'none';
 
+export type Slot = 'operand' | 'operator' | 'after-star' | 'after-alias' | 'after-is' | 'after-not' | 'needs-paren' | 'select-start' | 'select-quantified' | 'condition-start';
+export type CaseState = 'WHEN' | 'THEN' | 'ELSE' | 'CASE' | null;
+
 export interface SqlCursorContext {
   readonly expectation: Expectation;
+  readonly slot: Slot;
+  readonly caseState: CaseState;
+  readonly lastWord: string;
+  readonly insideParen: boolean;
   readonly typing: string;
   readonly typingStart: number;
   readonly qualifier: readonly string[];
@@ -34,7 +41,17 @@ export interface SqlCursorContext {
   readonly join: { readonly left: RelationRef; readonly right: RelationRef } | null;
   readonly statementKind: string;
   readonly clauseWords: readonly string[];
+  readonly itemWords: readonly string[];
+  readonly itemIndex: number;
+  readonly selectItems: readonly string[];
+  readonly comparedWith: { readonly qualifier: string | null; readonly name: string } | null;
 }
+
+const OPERAND_KEYWORDS: ReadonlySet<string> = new Set([
+  'SELECT', 'DISTINCT', 'UNIQUE', 'ALL', 'WHERE', 'AND', 'OR', 'ON', 'BY', 'WHEN', 'THEN', 'ELSE', 'CASE', 'LIKE', 'BETWEEN', 'HAVING', 'SET', 'VALUES',
+  'ANY', 'SOME', 'ESCAPE', 'WITH', 'START', 'CONNECT', 'PRIOR', 'RETURNING', 'INTO', 'ELSIF',
+]);
+const NEEDS_PAREN: ReadonlySet<string> = new Set(['IN', 'EXISTS']);
 
 const WORD_TYPES: ReadonlySet<string> = new Set([TokenType.IDENTIFIER, TokenType.KEYWORD, TokenType.QUOTED_IDENTIFIER]);
 const CLAUSE_STOPPERS: ReadonlySet<string> = new Set([
@@ -254,7 +271,7 @@ export interface ScopeOptions {
   columnsOf(schema: string | null, name: string): readonly string[] | null;
 }
 
-export function analyseCursor(text: string, options: ScopeOptions): SqlCursorContext | null {
+function analysePrefix(text: string, options: ScopeOptions): SqlCursorContext | null {
   const all = lastStatement(scan(text));
   let tokens = all;
   const lastEnd = tokens.length > 0 ? tokens[tokens.length - 1].end : 0;
@@ -277,7 +294,7 @@ export function analyseCursor(text: string, options: ScopeOptions): SqlCursorCon
   const analyzer: Analyzer = { tokens, match: matchParens(tokens), ctes: new Map(), columnsOf: options.columnsOf };
   parseCtes(analyzer);
   const head = tokens.find((token) => token.upper !== 'WITH' && !WORD_TYPES.has(token.type) ? false : ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'WITH', 'CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'TRUNCATE'].includes(token.upper));
-  if (tokens.length === 0) return { expectation: 'statement-start', typing, typingStart, qualifier, relations: [], selectAliases: [], target: null, givenColumns: [], join: null, statementKind: '', clauseWords: [] };
+  if (tokens.length === 0) return { expectation: 'statement-start', slot: 'operand', caseState: null, lastWord: '', insideParen: false, typing, typingStart, qualifier, relations: [], selectAliases: [], target: null, givenColumns: [], join: null, statementKind: '', clauseWords: [], itemWords: [], itemIndex: 0, selectItems: [], comparedWith: null };
   let queryStart = 0;
   if (tokens[0].upper === 'WITH') {
     let index = 1;
@@ -339,6 +356,77 @@ function innermostSelect(analyzer: Analyzer, raw: readonly Tok[]): readonly Tok[
   }
   if (selectAt >= 0 && selectAt >= from) from = selectAt;
   return from === 0 ? raw : raw.slice(from);
+}
+
+export function slotAfter(tokens: readonly Tok[], clause: string): Slot {
+  const last = tokens[tokens.length - 1];
+  if (last === undefined) return clause === 'SELECT' ? 'select-start' : ['WHERE', 'ON', 'HAVING'].includes(clause) ? 'condition-start' : 'operand';
+  const before = tokens[tokens.length - 2];
+  const isOperandEnd = (token: Tok | undefined): boolean => token !== undefined && (
+    token.type === TokenType.RPAREN || token.type === TokenType.NUMBER_LITERAL || token.type === TokenType.STRING_LITERAL
+    || token.type === TokenType.BIND_VARIABLE || token.type === TokenType.STAR
+    || (WORD_TYPES.has(token.type) && !OPERAND_KEYWORDS.has(token.upper) && !NEEDS_PAREN.has(token.upper) && !['NOT', 'IS', 'AS', 'FROM', 'JOIN'].includes(token.upper)));
+  if (last.type === TokenType.COMMA) return clause === 'SELECT' ? 'select-start' : 'operand';
+  if (last.type === TokenType.LPAREN) return 'condition-start';
+  if (last.type === TokenType.STAR) return before === undefined || (before.type === TokenType.DOT || before.upper === 'SELECT' || before.type === TokenType.COMMA || OPERAND_KEYWORDS.has(before.upper)) ? 'after-star' : 'operand';
+  if ([TokenType.COMPARISON_OP, TokenType.ARITHMETIC_OP, TokenType.CONCAT_OP, TokenType.ASSIGN_OP, TokenType.ASSOC_OP, TokenType.RANGE_OP].some((type) => type === last.type)) return 'operand';
+  if (WORD_TYPES.has(last.type)) {
+    if (last.upper === 'SELECT') return 'select-start';
+    if (clause === 'SELECT' && ['DISTINCT', 'UNIQUE', 'ALL'].includes(last.upper)) return 'select-quantified';
+    if (['WHERE', 'AND', 'OR', 'ON', 'HAVING', 'WHEN'].includes(last.upper)) return 'condition-start';
+    if (last.upper === 'IS') return 'after-is';
+    if (last.upper === 'NOT') return isOperandEnd(before) ? 'after-not' : 'operand';
+    if (NEEDS_PAREN.has(last.upper)) return 'needs-paren';
+    if (last.upper === 'AS') return 'operand';
+    if (OPERAND_KEYWORDS.has(last.upper)) return 'operand';
+    if (clause === 'SELECT' && (before?.upper === 'AS' || (isOperandEnd(before) && last.type !== TokenType.KEYWORD && before !== undefined && before.type !== TokenType.COMMA && before.type !== TokenType.DOT))) return 'after-alias';
+    return 'operator';
+  }
+  return 'operator';
+}
+
+function itemCount(tokens: readonly Tok[]): number {
+  let depth = 0;
+  let commas = 0;
+  for (const token of tokens) {
+    if (token.type === TokenType.LPAREN) depth++;
+    else if (token.type === TokenType.RPAREN) depth--;
+    else if (token.type === TokenType.COMMA && depth === 0) commas++;
+  }
+  return commas;
+}
+
+function comparedColumn(tokens: readonly Tok[]): { readonly qualifier: string | null; readonly name: string } | null {
+  const last = tokens[tokens.length - 1];
+  if (last === undefined || last.type !== TokenType.COMPARISON_OP) return null;
+  const word = tokens[tokens.length - 2];
+  if (word === undefined || !WORD_TYPES.has(word.type)) return null;
+  const dot = tokens[tokens.length - 3];
+  const owner = tokens[tokens.length - 4];
+  const qualifier = dot !== undefined && dot.type === TokenType.DOT && owner !== undefined && WORD_TYPES.has(owner.type) ? unquote(owner.text) : null;
+  return { qualifier, name: unquote(word.text) };
+}
+
+function currentItemWords(tokens: readonly Tok[]): string[] {
+  let words: string[] = [];
+  let depth = 0;
+  for (const token of tokens) {
+    if (token.type === TokenType.LPAREN) depth++;
+    else if (token.type === TokenType.RPAREN) depth--;
+    else if (token.type === TokenType.COMMA && depth === 0) words = [];
+    else if (depth === 0 && WORD_TYPES.has(token.type)) words.push(token.upper);
+  }
+  return words;
+}
+
+function caseStateOf(tokens: readonly Tok[]): CaseState {
+  const stack: Array<Exclude<CaseState, null>> = [];
+  for (const token of tokens) {
+    if (token.upper === 'CASE') stack.push('CASE');
+    else if (token.upper === 'END' && stack.length > 0) stack.pop();
+    else if (stack.length > 0 && (token.upper === 'WHEN' || token.upper === 'THEN' || token.upper === 'ELSE')) stack[stack.length - 1] = token.upper;
+  }
+  return stack.length > 0 ? stack[stack.length - 1] : null;
 }
 
 function finish(
@@ -412,17 +500,22 @@ function finish(
     }
   }
   const selectAliases: string[] = [];
+  const selectItemNames: string[] = [];
   if (kind === 'SELECT') {
     const selectAt = block.findIndex((token) => token.upper === 'SELECT');
     const stop = fromIndex >= 0 ? fromIndex : block.length;
     for (const item of itemsOf(sub, selectAt + 1, stop)) {
       const last = item[item.length - 1];
       if (item.length >= 3 && item[item.length - 2].upper === 'AS' && last !== undefined && WORD_TYPES.has(last.type)) selectAliases.push(unquote(last.text));
+      if (item.length > 0) selectItemNames.push(item.length === 1 && item[0].type === TokenType.STAR ? '*' : item.map((token) => token.text).join(' '));
     }
   }
   const lastToken = block[block.length - 1];
+  const slotTokens = parenTail ?? (clauseAt >= 0 ? block.slice(clauseAt + 1) : block);
+  const slot = parenTail !== null && parenTail.length === 0 ? 'condition-start' : slotAfter(slotTokens, parenTail !== null ? '' : clause);
+  const caseState = caseStateOf(slotTokens);
   const context = (expectation: Expectation): SqlCursorContext => ({
-    ...base, expectation, relations, selectAliases, target, givenColumns, join, clauseWords,
+    ...base, expectation, slot, caseState, lastWord: slotTokens[slotTokens.length - 1]?.upper ?? '', insideParen: parenTail !== null, relations, selectAliases, target, givenColumns, join, clauseWords, itemWords: parenTail === null ? [] : currentItemWords(parenTail), itemIndex: parenTail === null ? 0 : itemCount(parenTail), selectItems: selectItemNames, comparedWith: comparedColumn(slotTokens),
   });
   relations.push(...outer);
   if (lastToken !== undefined && (lastToken.upper === 'ORDER' || lastToken.upper === 'GROUP')) return context('by');
@@ -464,4 +557,33 @@ function isNested(analyzer: Analyzer, position: number): boolean {
     if (analyzer.tokens[index].type === TokenType.LPAREN && analyzer.match[index] > position) depth++;
   }
   return depth > 0;
+}
+
+const RELATION_FREE_CLAUSES: ReadonlySet<string> = new Set(['FROM', 'JOIN', 'ON', 'USING', 'INTO', 'UPDATE']);
+
+function blockTail(suffix: string): string {
+  let depth = 0;
+  for (const token of scan(suffix)) {
+    if (token.type === TokenType.LPAREN) depth++;
+    else if (token.type === TokenType.RPAREN) { if (depth === 0) return suffix.slice(0, token.start); depth--; }
+    else if (token.type === TokenType.SEMICOLON && depth === 0) return suffix.slice(0, token.start);
+  }
+  return suffix;
+}
+
+const relationKey = (relation: RelationRef): string => `${relation.schema ?? ''}.${relation.name}.${relation.alias ?? ''}`;
+
+export function analyseCursor(text: string, options: ScopeOptions, cursor: number = text.length): SqlCursorContext | null {
+  const prefix = text.slice(0, cursor);
+  const context = analysePrefix(prefix, options);
+  if (context === null || cursor >= text.length) return context;
+  const tail = blockTail(text.slice(cursor));
+  if (tail.trim() === '') return context;
+  const bridged = analysePrefix(`${prefix.replace(/[\w$#."]*$/, '')}1${tail} `, options);
+  if (bridged === null) return context;
+  const clause = context.clauseWords[context.clauseWords.length - 1] ?? '';
+  const known = new Set(context.relations.map(relationKey));
+  const later = RELATION_FREE_CLAUSES.has(clause) ? [] : bridged.relations.filter((relation) => !known.has(relationKey(relation)));
+  const given = context.statementKind === 'INSERT' ? [...new Set([...context.givenColumns, ...bridged.givenColumns])] : context.givenColumns;
+  return { ...context, relations: [...context.relations, ...later], givenColumns: given };
 }

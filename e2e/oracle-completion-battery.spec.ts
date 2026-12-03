@@ -83,7 +83,7 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await expect(items(page).first()).toContainText('SALARY');
   });
 
-  test('mot de passe expiré : ORA-28001, aucune complétion pendant l’invite', async ({ page }) => {
+  test('mot de passe expiré : ORA-28001, puis invite du nouveau mot de passe, aucune complétion', async ({ page }) => {
     const l = await lab(page);
     await openTerminal(page, l.win);
     await typeCommand(page, 'sqlplus system/oracle@10.0.0.2:1521/ORCL');
@@ -95,11 +95,9 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     await typeCommand(page, 'sqlplus hr/hr@10.0.0.2:1521/ORCL');
     await expect(modal(page).getByText('ORA-28001', { exact: false }).first()).toBeVisible({ timeout: 20_000 });
-    await setLine(page, 'SELECT * FROM emp');
-    await page.waitForTimeout(400);
+    await expect(modal(page).getByText('New password:', { exact: false }).last()).toBeVisible({ timeout: 10_000 });
     await expect(popup(page)).toHaveCount(0);
-    await promptInput(page).press('Tab');
-    await expect(promptInput(page)).toHaveValue('SELECT * FROM emp');
+    await expect(modal(page).locator('input[type="text"]')).toHaveCount(0);
   });
 
   test('instruction sur plusieurs lignes : le menu voit le FROM de la ligne précédente', async ({ page }) => {
@@ -259,5 +257,68 @@ test.describe('Batterie de complétion — autres chemins', () => {
     await promptInput(page).press('ArrowDown');
     await promptInput(page).press('Enter');
     await expect(promptInput(page)).toHaveValue(/^BACKUP TABLESPACE S\w+$/);
+  });
+});
+
+test.describe('Complétion — qualificatif sans FROM, droits et syntaxe, console Windows', () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.goto('/', { timeout: 60_000 });
+    await waitForStore(page);
+  });
+
+  test('employee.sal se complète en SALARY avant tout FROM, et les mots-clés suivent la place', async ({ page }) => {
+    await connect(page, true);
+    await setLine(page, 'SELECT employee.sal');
+    await expect(items(page).first()).toContainText('SALARY', { timeout: 10_000 });
+    await expect(items(page)).toHaveCount(1);
+    await setLine(page, 'SELECT salary ');
+    await promptInput(page).press('Control+Space');
+    await expect(items(page).first()).toBeVisible();
+    const words = await items(page).allTextContents();
+    expect(words.some((word) => word.includes('FROM'))).toBe(true);
+    expect(words.some((word) => /^SALARY\b/.test(word.trim()))).toBe(false);
+    expect(words.some((word) => /\bWHERE\b/.test(word))).toBe(false);
+  });
+
+  test('le texte qui suit le curseur décide des colonnes proposées et de ce qui est remplacé', async ({ page }) => {
+    await connect(page, true);
+    const tail = ' FROM employees e';
+    await setLine(page, `SELECT e.sal${tail}`);
+    for (let step = 0; step < tail.length; step++) await promptInput(page).press('ArrowLeft');
+    await expect(items(page).first()).toContainText('SALARY', { timeout: 10_000 });
+    await expect(items(page)).toHaveCount(1);
+    await promptInput(page).press('Tab');
+    await expect(promptInput(page)).toHaveValue(`SELECT e.SALARY${tail}`);
+    await setLine(page, 'SELECT e.salXX FROM employees e');
+    const rest = 'XX FROM employees e';
+    await expect(promptInput(page)).toHaveValue('SELECT e.salXX FROM employees e');
+    await promptInput(page).press('End');
+    for (let step = 0; step < rest.length; step++) await promptInput(page).press('ArrowLeft');
+    await expect(items(page).first()).toContainText('SALARY', { timeout: 10_000 });
+    await promptInput(page).press('Tab');
+    await expect(promptInput(page)).toHaveValue('SELECT e.SALARY FROM employees e');
+    const caret = await promptInput(page).evaluate((el) => (el as HTMLInputElement).selectionStart);
+    expect(caret).toBe('SELECT e.SALARY'.length);
+  });
+
+  test('un compte restreint ne voit que ce qui lui est accordé', async ({ page }) => {
+    await connect(page, true);
+    await typeCommand(page, 'CREATE USER clerk IDENTIFIED BY Clerk1#pw;');
+    await typeCommand(page, 'GRANT CREATE SESSION TO clerk;');
+    await typeCommand(page, 'GRANT SELECT ON employees TO clerk;');
+    await page.waitForTimeout(500);
+    await typeCommand(page, 'CONNECT clerk/Clerk1#pw@10.0.0.2:1521/ORCL');
+    await expect(modal(page).getByText('Connected', { exact: false }).last()).toBeVisible({ timeout: 20_000 });
+    await setLine(page, 'SELECT * FROM system.');
+    await promptInput(page).press('Control+Space');
+    await expect(items(page).first()).toContainText('EMPLOYEES');
+    const listed = await items(page).allTextContents();
+    expect(listed.some((entry) => entry.includes('DEPARTMENTS'))).toBe(false);
+    await setLine(page, 'SELECT * FROM dba_us');
+    await promptInput(page).press('Control+Space');
+    await page.waitForTimeout(400);
+    const dictionary = await items(page).allTextContents();
+    expect(dictionary.some((entry) => entry.includes('DBA_USERS'))).toBe(false);
   });
 });

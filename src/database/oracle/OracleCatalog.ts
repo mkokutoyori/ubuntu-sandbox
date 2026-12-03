@@ -27,6 +27,7 @@ import { VIEW_COLUMNS } from './views/_viewColumns';
 import { BUILTIN_VIEWS } from './views/builtinCatalog';
 import type { SecurityEngine } from './security/SecurityEngine';
 import { provisionClassicRoles, seedCatalogRoleObjectGrants } from './security/classicRoles';
+import { BUILTIN_ACCOUNT_ROLES, BUILTIN_ACCOUNT_SYSTEM_PRIVILEGES } from './security/oracleFreeBuiltinGrants';
 import type { PlsqlCompilationError } from './plsql/unitSource';
 import { deriveStoredVerifiers, type OracleStoredVerifiers } from './security/storedVerifier';
 // Side-effect import: each file under `views/` self-registers its
@@ -526,33 +527,17 @@ export class OracleCatalog extends BaseCatalog {
     provisionClassicRoles(this);
     seedCatalogRoleObjectGrants(this);
 
-    // SYS / SYSTEM hold the full system-privilege set with ADMIN OPTION.
-    const sysPrivs = [
-      'CREATE SESSION', 'CREATE TABLE', 'CREATE VIEW', 'CREATE SEQUENCE',
-      'CREATE PROCEDURE', 'CREATE TRIGGER', 'CREATE INDEX', 'CREATE USER',
-      'ALTER USER', 'DROP USER', 'CREATE ROLE', 'GRANT ANY PRIVILEGE',
-      'GRANT ANY ROLE', 'SELECT ANY TABLE', 'INSERT ANY TABLE',
-      'UPDATE ANY TABLE', 'DELETE ANY TABLE', 'CREATE ANY TABLE',
-      'DROP ANY TABLE', 'ALTER ANY TABLE', 'CREATE TABLESPACE',
-      'ALTER TABLESPACE', 'DROP TABLESPACE', 'ALTER SYSTEM',
-      'ALTER DATABASE', 'UNLIMITED TABLESPACE', 'CREATE ANY DIRECTORY',
-      'AUDIT SYSTEM', 'AUDIT ANY', 'CREATE PROFILE', 'ALTER PROFILE', 'ALTER RESOURCE COST',
-      'DROP PROFILE', 'SELECT ANY DICTIONARY',
-    ];
-    for (const priv of sysPrivs) {
-      this.grantSystemPrivilege('SYS', priv, true);
-      this.grantSystemPrivilege('SYSTEM', priv, true);
+    for (const account of ['SYS', 'SYSTEM'] as const) {
+      for (const [privilege, adminOption] of BUILTIN_ACCOUNT_SYSTEM_PRIVILEGES[account]) this.grantSystemPrivilege(account, privilege, adminOption);
     }
     // SYS is the sole default member of the password file (SYSDBA +
     // SYSOPER) — V$PWFILE_USERS shows it on a fresh instance, SYSTEM is
     // NOT a member and therefore cannot connect remotely AS SYSDBA.
     this.grantAdminPrivilege('SYS', 'SYSDBA');
     this.grantAdminPrivilege('SYS', 'SYSOPER');
-    this.grantRole('SYS', 'DBA', true);
-    this.grantRole('SYSTEM', 'DBA', true);
-    this.grantRole('SYS', 'SELECT_CATALOG_ROLE', true);
-    this.grantRole('SYS', 'AUDIT_ADMIN', true);
-    this.grantRole('SYSTEM', 'AUDIT_ADMIN', true);
+    for (const account of ['SYS', 'SYSTEM'] as const) {
+      for (const [role, adminOption] of BUILTIN_ACCOUNT_ROLES[account]) this.grantRole(account, role, adminOption);
+    }
 
     // HR, SCOTT, and FCUBSLIVE get basic privileges
     for (const u of ['HR', 'SCOTT', 'FCUBSLIVE']) {
@@ -618,6 +603,22 @@ export class OracleCatalog extends BaseCatalog {
     const upper = username.toUpperCase();
     this.passwords.set(upper, password);
     this.storedVerifiers.delete(upper);
+  }
+
+  changeUserPassword(username: string, password: string): { ok: boolean; error?: string; errorCode?: number } {
+    const upper = username.toUpperCase();
+    const user = this.getUser(upper);
+    const engine = this.getSecurityEngine();
+    if (engine) {
+      const result = engine.changePassword(upper, password, user?.profile ?? 'DEFAULT');
+      if (!result.ok) return result;
+    }
+    this.setPassword(upper, password);
+    if (user) {
+      user.authenticationType = 'PASSWORD';
+      user.externalName = undefined;
+    }
+    return { ok: true };
   }
 
   getStoredVerifiers(username: string): OracleStoredVerifiers | undefined {
@@ -1778,6 +1779,13 @@ export class OracleCatalog extends BaseCatalog {
     if (engine.privileges.isDba(user)) return true;
     if (engine.privileges.hasSystemPrivilege(user, 'SELECT ANY DICTIONARY')) return true;
     return engine.privileges.getGrantedRoles(user).includes('SELECT_CATALOG_ROLE');
+  }
+
+  canQueryDictionaryView(user: string, name: string): boolean {
+    const upper = name.toUpperCase();
+    if (/^DBA_/.test(upper)) return this.canAccessDictionaryViews(user.toUpperCase());
+    if (/^G?V\$/.test(upper)) return this.canAccessFixedView(user.toUpperCase(), upper);
+    return true;
   }
 
   private canAccessFixedView(user: string, name: string): boolean {

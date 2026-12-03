@@ -572,6 +572,7 @@ export class OracleDatabase implements SqlCommandHost {
     osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT,
     transport: ConnectTransport = 'beq',
     proxyUser?: string,
+    newPassword?: string,
   ): { sid: number; executor: OracleExecutor } {
     return this.atHostTime(() => {
       if (!this.instance.isOpen) {
@@ -629,7 +630,20 @@ export class OracleDatabase implements SqlCommandHost {
         // enforces lock, failed-login tracking, expiry.
         const authUser = upperProxy ?? upperUser;
         const storedPassword = this.catalog.getStoredPassword(authUser);
-        const authResult = this.securityEngine.authenticate(authUser, password, this.catalog, storedPassword);
+        let authResult = this.securityEngine.authenticate(authUser, password, this.catalog, storedPassword);
+        if (!authResult.success && authResult.errorCode === 28001 && newPassword !== undefined && upperProxy === undefined) {
+          const changed = this.catalog.changeUserPassword(authUser, newPassword);
+          if (!changed.ok) failLogon(changed.errorCode ?? 28007, changed.error ?? ORACLE_ERRORS.ORA_01017);
+          this.instance.getBus().publish({
+            topic: 'oracle.user.activity',
+            payload: {
+              deviceId: this.instance.getDeviceId(), sid: this.instance.config.sid,
+              username: authUser, kind: 'PASSWORD_CHANGED', sessionId: undefined, performedBy: authUser,
+              detail: { profile: this.catalog.getUser(authUser)?.profile ?? 'DEFAULT' }, timestamp: hostNowDate(),
+            },
+          });
+          authResult = this.securityEngine.authenticate(authUser, newPassword, this.catalog, this.catalog.getStoredPassword(authUser));
+        }
         if (!authResult.success) {
           failLogon(authResult.errorCode || 1017, authResult.message || ORACLE_ERRORS.ORA_01017);
         }

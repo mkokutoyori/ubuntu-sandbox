@@ -1,6 +1,6 @@
 export type CompletionKind =
   | 'column' | 'table' | 'view' | 'synonym' | 'schema' | 'alias' | 'cte' | 'function' | 'keyword'
-  | 'snippet' | 'type' | 'user' | 'role' | 'tablespace' | 'parameter' | 'sequence' | 'directory' | 'value';
+  | 'snippet' | 'type' | 'user' | 'role' | 'tablespace' | 'parameter' | 'sequence' | 'directory' | 'value' | 'hint' | 'history';
 
 export interface CompletionItem {
   readonly text: string;
@@ -29,12 +29,14 @@ export interface FunctionInfo {
   readonly description: string;
   readonly returns: string;
   readonly kind: 'NORMAL' | 'AGGREGATE' | 'ANALYTIC';
+  readonly signature?: string;
 }
 
 export interface RelationInfo {
   readonly name: string;
   readonly kind: 'TABLE' | 'VIEW' | 'SYNONYM';
   readonly rows?: number;
+  readonly scope?: 'PUBLIC' | 'PRIVATE';
 }
 
 export interface SqlMetadata {
@@ -42,9 +44,11 @@ export interface SqlMetadata {
   schemas(): readonly string[];
   relations(schema: string): readonly RelationInfo[];
   dictionaryViews(): readonly string[];
+  dictionaryViewComment?(name: string): string;
   columns(schema: string, name: string): readonly ColumnInfo[];
   foreignKeys(schema: string, name: string): readonly ForeignKeyInfo[];
   synonymTarget(schema: string, name: string): { readonly schema: string; readonly name: string } | null;
   functions(): readonly FunctionInfo[];
   sequences(schema: string): readonly string[];
+  writableColumns?(schema: string, name: string, privilege: 'INSERT' | 'UPDATE'): readonly ColumnInfo[] | null;
 }

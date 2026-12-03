@@ -137,15 +137,19 @@ export interface ISubShell extends IShellBase {
    * back to the synchronous {@link getCompletions} when it is absent
    * (docs/PRD-SSH-Unification.md §4bis B1).
    */
-  getCompletionsAsync?(line: string): Promise<string[]>;
+  getCompletionsAsync?(line: string, cursor?: number): Promise<string[]>;
 
   completesWholeLine?(): boolean;
 
   completionStyle?(): 'readline' | 'cycling';
+  autoPairs?(): boolean;
+  diagnose?(line: string): string | null;
 
-  completionStart?(line: string): number | null;
+  completionStart?(line: string, cursor?: number): number | null;
 
-  getCompletionItems?(line: string): readonly CompletionItem[];
+  completionEnd?(line: string, cursor?: number): number;
+
+  getCompletionItems?(line: string, cursor?: number): readonly CompletionItem[];
 
   /**
    * Continuation hook: after the host terminal collects the value

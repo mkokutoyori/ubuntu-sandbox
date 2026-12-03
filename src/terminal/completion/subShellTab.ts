@@ -6,7 +6,7 @@ import type { ICompletionSource } from './types';
 
 export interface SubShellCompletionTarget {
   getCompletions?(line: string): string[];
-  getCompletionsAsync?(line: string): Promise<string[]>;
+  getCompletionsAsync?(line: string, cursor?: number): Promise<string[]>;
   completesWholeLine?(): boolean;
   completionStyle?(): 'readline' | 'cycling';
   completionStart?(line: string): number | null;
@@ -60,12 +60,12 @@ export class RemoteGhost {
     this.cached = null;
   }
 
-  request(sub: SubShellCompletionTarget, line: string, stillCurrent: () => boolean, ready: () => void): void {
+  request(sub: SubShellCompletionTarget, line: string, stillCurrent: () => boolean, ready: () => void, cursor: number = line.length): void {
     if (typeof sub.getCompletionsAsync !== 'function' || typeof sub.getCompletions === 'function' || line.trim() === '') {
       this.cached = null;
       return;
     }
-    void sub.getCompletionsAsync(line).then((candidates) => {
+    void sub.getCompletionsAsync(line, cursor).then((candidates) => {
       if (!stillCurrent()) return;
       this.cached = { line, remainder: ghostRemainder(line, subShellCompletionSource(sub, candidates)) };
       ready();

@@ -5032,5 +5032,15 @@ Evaluated since the partitioning change (probe `oracle-partitioning-commands-vs-
 ### [oracle] Data Pump PARALLEL: the reference edition refuses it
 Measured on Oracle Free 23.26.4: `expdp ... parallel=2` answers `ORA-39002: invalid operation` / `ORA-39094: Parallel execution not supported in this database edition.` The simulator announces 19c Enterprise Edition, so it follows the Enterprise rules instead (PARALLEL accepted; `%U` in DUMPFILE expands to 01, 02, ... one file per degree; the tables are spread over the files round-robin; impdp reads every file of the pattern). Nothing runs in parallel in the simulator and the split of tables over the files is not Oracle's (it balances by size). `FILESIZE`, `%L`/`%T` substitutions and `PARALLEL` on impdp workers are not modelled.
 
-### [oracle] SQL*Plus client: no password change after ORA-28001
-Seen in the Windows `sqlplus` client (and the Linux logon path): a user whose password was expired with `ALTER USER … PASSWORD EXPIRE` is refused with `ORA-28001: the password has expired` and the client asks for a user name again. The real SQL*Plus answers the same error, then prompts `Changing password for <user>`, `New password:`, `Retype new password:` and ends with `Password changed` and a connected session. The brick missing is a logon request that carries the new password to the server's `SecurityEngine.changePassword` over the Oracle Net session (the engine already refuses and reports `requiresPasswordChange`); changing it through the remote database object from the client would skip the wire. Not closed because the logon request format has no field for a second password. The refusal itself and the absence of completion during the prompt are probed (`windows-sqlplus-client`, `oracle-completion-battery.spec.ts`).
+### [oracle] textes d'erreur et largeurs de colonnes : le simulateur annonce 19c, la référence mesurée est 23.26.4
+Mesuré contre Oracle Free 23.26.4 (comparaison GRANT/REVOKE) : `ORA-00942` cite l'objet (`table or view "SYSTEM"."NOSUCH" does not exist`), `ORA-01919` est `Role 'X' does not exist.` (aligné dans le catalogue), et un propriétaire peut s'accorder un privilège sur son propre objet (`ORA-01749` en 19c). Les en-têtes de colonnes des vues du dictionnaire (`DBA_ROLE_PRIVS`, `DBA_COL_PRIVS`) prennent la largeur déclarée (128) dans un vrai SQL*Plus, celle des données ici.
+**Pourquoi ce n'est pas fermé** : le choix 19c / 23ai est global (bannière, tous les catalogues) et non propre à la sécurité ; les largeurs relèvent du rendu partagé déjà noté plus haut (`numwidth`).
+
+## [completion] la touche Control+Espace peut ouvrir le menu avec le curseur de la ligne précédente
+
+Mesuré (e2e `oracle-completion` + `oracle-completion-windows` lancés ensemble, sans attente avant `Control+Space`) : le test de jointure par clé étrangère
+et celui du curseur par ssh échouent une exécution sur deux. Un diagnostic dans `getCompletionPopup` montre un premier rendu avec la ligne
+déjà remplacée mais `caret = 36` (la longueur de la ligne précédente), `forced = true`, puis un second rendu à `caret = 48` : `syncPopupLine`
+tient la clé `caret:line`, le changement de curseur remet `popupForced` à faux et le menu forcé disparaît. Hors exécution combinée le défaut
+ne se reproduit pas (5/5). Essayé sans effet : réinitialiser le curseur dans `setInputBuf` et le resynchroniser au `keydown`. Contournement en
+place : 400 ms avant `Control+Space` dans les deux e2e. Non fermé : trouver pourquoi `onChange` voit encore l'ancien curseur sous charge.

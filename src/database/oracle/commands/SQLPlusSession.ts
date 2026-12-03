@@ -24,7 +24,7 @@ import { OracleExecutor } from '../OracleExecutor';
 import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
-import { ORACLE_ERRORS } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { ParserError } from '../../engine/parser/ParserError';
 import { DatabaseError } from '../../engine/types/DatabaseError';
 import type { RecoveryRunner } from './RecoveryRunner';
@@ -86,6 +86,8 @@ export interface SQLPlusResult {
   hostShell?: boolean;
   hostShellCommand?: string;
   continuation?: () => SQLPlusResult;
+  pendingInput?: { readonly kind: 'password'; readonly promptText: string };
+  logonFailed?: boolean;
 }
 
 /**
@@ -352,7 +354,31 @@ export class SQLPlusSession {
     this.clientOnly = clientOnly;
   }
 
-  login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string): string[] {
+  private passwordChange: { readonly username: string; readonly password: string; readonly proxyUser?: string; readonly viaCommandLine: boolean; first: string | null } | null = null;
+
+  pendingPasswordPrompt(): { readonly kind: 'password'; readonly promptText: string } | null {
+    if (this.passwordChange === null) return null;
+    return { kind: 'password', promptText: this.passwordChange.first === null ? 'New password: ' : 'Retype new password: ' };
+  }
+
+  private answerPasswordChange(line: string): SQLPlusResult {
+    const change = this.passwordChange!;
+    const done = (output: string[], logonFailed: boolean): SQLPlusResult => {
+      this.passwordChange = null;
+      return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt(), logonFailed };
+    };
+    if (change.first === null) {
+      change.first = line;
+      return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt(), pendingInput: this.pendingPasswordPrompt()! };
+    }
+    if (change.first !== line) return done([ORACLE_ERRORS.SP2_0650, 'Password unchanged'], change.viaCommandLine);
+    if (line === '') return done(['ERROR:', ORACLE_ERRORS.ORA_00988, '', 'Password unchanged'], change.viaCommandLine);
+    const outcome = this.login(change.username, change.password, false, change.proxyUser, line);
+    if (this.connected) return done(['Password changed', '', ...outcome], false);
+    return done([...outcome, '', 'Password unchanged'], change.viaCommandLine);
+  }
+
+  login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string): string[] {
     const output: string[] = [];
     if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
 
@@ -376,11 +402,13 @@ export class SQLPlusSession {
             program: this.osCtx.program,
           },
           proxyUser,
+          newPassword,
         },
       });
       if (answer.status === OracleNetCallStatus.Error) {
         output.push('ERROR:');
         output.push(answer.error);
+        this.offerPasswordChange(answer.error, username, password, asSysdba, proxyUser, newPassword);
         return output;
       }
       this.asSysdba = asSysdba;
@@ -400,7 +428,7 @@ export class SQLPlusSession {
         });
         this.asSysdba = true;
       } else {
-        result = this.db.connect(username, password, this.osCtx, this.transport, proxyUser);
+        result = this.db.connect(username, password, this.osCtx, this.transport, proxyUser, newPassword);
         this.asSysdba = false;
       }
       this.executor = result.executor;
@@ -435,10 +463,26 @@ export class SQLPlusSession {
       const msg = err instanceof Error ? err.message : String(err);
       output.push(`ERROR:`);
       output.push(msg);
+      this.offerPasswordChange(msg, username, password, asSysdba, proxyUser, newPassword);
     }
 
     return output;
   }
+
+  private offerPasswordChange(message: string, username: string, password: string, asSysdba: boolean, proxyUser: string | undefined, newPassword: string | undefined): void {
+    if (asSysdba || newPassword !== undefined || oracleErrorCode(message) !== 28001) return;
+    this.passwordChange = { username, password, proxyUser, viaCommandLine: !this.loginFromConnect, first: null };
+  }
+
+  get passwordChangeOffered(): boolean {
+    return this.passwordChange !== null;
+  }
+
+  passwordChangeHeader(): string[] {
+    return this.passwordChange === null ? [] : ['', '', `Changing password for ${this.passwordChange.username}`];
+  }
+
+  private loginFromConnect = false;
 
   disconnect(): void {
     if (this.connected && this.sid) {
@@ -502,6 +546,7 @@ export class SQLPlusSession {
   }
 
   processLineSliced(line: string, sliceMs: number): SQLPlusResult {
+    if (this.passwordChange !== null) return this.answerPasswordChange(line);
     const promptBefore = this.lastPromptShown ?? this.getPrompt();
     return through<SQLPlusResult>(
       (run) => this.atHostTime(run),
@@ -1479,6 +1524,55 @@ export class SQLPlusSession {
     return this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase()) ?? [];
   }
 
+  mayRead(schema: string, name: string): boolean {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return this.connected;
+    return engine.privileges.hasObjectPrivilege(this.currentUser, 'SELECT', schema, name, this.enabledRolesOfSession());
+  }
+
+  readableColumnsOf(schema: string, name: string): ReadonlySet<string> | null {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return null;
+    return engine.privileges.getColumnRestriction(this.currentUser, 'SELECT', schema, name, this.enabledRolesOfSession());
+  }
+
+  writableColumnsOf(schema: string, name: string, privilege: 'INSERT' | 'UPDATE'): ReadonlySet<string> | null {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return null;
+    const enabled = this.enabledRolesOfSession();
+    const restriction = engine.privileges.getColumnRestriction(this.currentUser, privilege, schema, name, enabled);
+    if (restriction !== null) return restriction;
+    return engine.privileges.hasObjectPrivilege(this.currentUser, privilege, schema, name, enabled) ? null : new Set();
+  }
+
+  mayExecute(schema: string, name: string): boolean {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return this.connected;
+    const enabled = this.enabledRolesOfSession();
+    return engine.privileges.hasObjectPrivilege(this.currentUser, 'EXECUTE', schema, name, enabled)
+      || engine.privileges.hasSystemPrivilege(this.currentUser, 'EXECUTE ANY PROCEDURE', enabled);
+  }
+
+  executableUnits(): readonly { readonly schema: string; readonly name: string }[] {
+    if (!this.connected) return [];
+    const units = this.db.catalog.getStoredUnits().filter((unit) => unit.type === 'PROCEDURE' || unit.type === 'FUNCTION').map((unit) => ({ schema: unit.schema, name: unit.name }));
+    const packages = this.db.catalog.getPackageMembers().map((member) => ({ schema: member.schema, name: member.pkg }));
+    return [...units, ...packages].filter((unit) => unit.schema === this.currentUser.toUpperCase() || this.mayExecute(unit.schema, unit.name));
+  }
+
+  definedVariables(): readonly string[] {
+    return [...this.defines.keys()];
+  }
+
+  mayQueryDictionaryView(name: string): boolean {
+    return this.connected && this.db.catalog.canQueryDictionaryView(this.currentUser, name);
+  }
+
+  private enabledRolesOfSession(): ReadonlySet<string> | null {
+    const session = this.executor?.getContext().session as { getEnabledRoles?: () => ReadonlySet<string> | null } | undefined;
+    return session?.getEnabledRoles?.() ?? null;
+  }
+
   columnNamesOf(schema: string, name: string): string[] {
     if (!this.connected) return [];
     const columns = this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase());
@@ -1643,7 +1737,12 @@ export class SQLPlusSession {
       username = proxyMatch[2].trim();
     }
 
+    this.loginFromConnect = true;
     const loginOutput = this.login(username, password, sysdba, proxyUser);
+    this.loginFromConnect = false;
+    if (this.passwordChange !== null) {
+      return { output: [...loginOutput, ...this.passwordChangeHeader()], exit: false, needsMoreInput: false, prompt: this.getPrompt(), pendingInput: this.pendingPasswordPrompt()! };
+    }
     return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 

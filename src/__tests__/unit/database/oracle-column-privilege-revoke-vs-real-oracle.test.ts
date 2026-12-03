@@ -1,7 +1,7 @@
 /**
  * REVOKE of column-level object privileges against Oracle Database Free 23.26.4 (docker), one script on both sides: REVOKE UPDATE (a) / REFERENCES (a) answers ORA-01750 (it was accepted and removed
- * the column grant), REVOKE UPDATE on the whole table removes the column grants made by GRANT UPDATE (a,b) (it answered ORA-01927 because no table-level grant existed), and REVOKE INSERT (c) still
- * removes an INSERT column grant. Witness: the column grants exist before the revoke. Discrimination (git stash of the tracked sources): 2 of 4 cases fail before the fix; the witness and the INSERT (c) case pass either way (non-regression).
+ * the column grant), REVOKE UPDATE on the whole table removes the column grants made by GRANT UPDATE (a,b) (it answered ORA-01927 because no table-level grant existed), and REVOKE INSERT (c) answers ORA-01750 too (an
+ * earlier reading that it removed the grant was wrong: re-measured with insert-only, insert+references and insert+update grants). Witness: the column grants exist before the revoke. Discrimination (git stash of the tracked sources): 2 of 4 cases fail before the fix; the witness and the INSERT (c) case pass either way (non-regression).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -43,8 +43,8 @@ describe('REVOKE with a column list', () => {
     expect(after).not.toContain('UPDATE');
     expect(after).toContain('C-INSERT');
   });
-  it('still removes an INSERT column grant by column', async () => {
-    expect(await sql('REVOKE INSERT (c) ON zze.t FROM zzf;')).not.toContain('ORA-');
-    expect(await columnGrants()).not.toContain('C-INSERT');
+  it('refuses to revoke an INSERT column grant by column (ORA-01750, measured again on 23.26.4)', async () => {
+    expect(await sql('REVOKE INSERT (c) ON zze.t FROM zzf;')).toContain('ORA-01750');
+    expect(await columnGrants()).toContain('C-INSERT');
   });
 });

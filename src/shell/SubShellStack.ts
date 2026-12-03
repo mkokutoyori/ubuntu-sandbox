@@ -77,11 +77,11 @@ export class SubShellStack {
     return this.active ? this.top.completionStyle?.() ?? 'cycling' : null;
   }
 
-  completionDetail(line: string): { readonly items: readonly CompletionItem[]; readonly start: number } | null {
+  completionDetail(line: string, cursor?: number): { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null {
     if (!this.active) return null;
-    const items = this.top.completionItems?.(line);
-    const start = this.top.completionStart?.(line);
-    return items === undefined || start === null || start === undefined ? null : { items, start };
+    const items = this.top.completionItems?.(line, cursor);
+    const start = this.top.completionStart?.(line, cursor);
+    return items === undefined || start === null || start === undefined ? null : { items, start, end: this.top.completionEnd?.(line, cursor) ?? line.length };
   }
 
   getCompletions(line: string): readonly string[] | null {

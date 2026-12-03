@@ -226,6 +226,15 @@ export const JobBuilder = {
     ], params);
   },
 
+  restoreArchivelog(range: { fromSequence?: number; fromScn?: number } = {}): RmanJob {
+    const params: Record<string, string> = {};
+    if (range.fromSequence !== undefined) params.fromSequence = String(range.fromSequence);
+    if (range.fromScn !== undefined) params.fromScn = String(range.fromScn);
+    return _make('RESTORE_ARCHIVELOG', [
+      { name: 'start_restore', pct: 10, message: 'channel ORA_DISK_1: starting archived log restore to default destination' },
+    ], Object.keys(params).length ? params : undefined);
+  },
+
   duplicateDatabase(targetDbName: string): RmanJob {
     return _make('DUPLICATE_DATABASE', [
       { name: 'set_auxiliary',    pct: 20, message: `contents of Memory Script: { set newname for datafiles }` },

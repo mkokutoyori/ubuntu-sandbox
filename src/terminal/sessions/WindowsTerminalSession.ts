@@ -26,6 +26,7 @@ import {
   TerminalSession, TerminalTheme, SessionType, KeyEvent, nextLineId,
   withTimeout, DeviceOfflineError,
   type InputMode,
+  type CompletionPopupSource,
 } from './TerminalSession';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { createWinPingStream, parseWinPingCommand, type WinPingStream } from '@/network/devices/windows/WinPing';
@@ -1624,11 +1625,17 @@ export class WindowsTerminalSession extends TerminalSession {
     this.refreshRemoteGhost();
   }
 
+  override setCaret(position: number | null): void {
+    super.setCaret(position);
+    this.refreshRemoteGhost();
+  }
+
   private refreshRemoteGhost(): void {
     this.remoteGhost.clear();
     if (!this.isGhostTextEnabled() || !this.activeSubShell) return;
     const line = this.subShellLine.read();
-    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line, () => this.notify());
+    const cursor = this.caretWithin(line);
+    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line && this.caretWithin(line) === cursor, () => this.notify(), cursor);
   }
 
   private readonly subShellLine = new SubShellLineBuffer({
@@ -1702,17 +1709,28 @@ export class WindowsTerminalSession extends TerminalSession {
     else this.input += ghost;
   }
 
-  protected override popupSource(): { readonly line: string; readonly items: readonly CompletionItem[]; readonly start: number } | null {
+  override inputDiagnosis(): string | null {
+    const shell = this.activeSubShell;
+    return shell === null || shell.diagnose === undefined ? null : shell.diagnose(this.subShellLine.read());
+  }
+
+  protected override autoPairing(): boolean {
+    return this.activeSubShell?.autoPairs?.() === true;
+  }
+
+  protected override popupSource(): CompletionPopupSource | null {
     const shell = this.activeSubShell;
     if (shell === null || shell.getCompletionItems === undefined) return null;
     const line = this.subShellLine.read();
-    const start = shell.completionStart?.(line);
+    const cursor = this.caretWithin(line);
+    const start = shell.completionStart?.(line, cursor);
     if (start === null || start === undefined) return null;
-    return { line, items: shell.getCompletionItems(line), start };
+    return { line, items: shell.getCompletionItems(line, cursor), start, end: shell.completionEnd?.(line, cursor) ?? line.length };
   }
 
-  protected override writePopupLine(text: string): void {
+  protected override writePopupLine(text: string, caret: number): void {
     this.subShellLine.write(text);
+    this.placeCaret(caret);
   }
 
   protected override computeGhostSuggestion(): string | null {

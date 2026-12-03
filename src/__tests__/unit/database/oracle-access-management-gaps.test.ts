@@ -121,11 +121,11 @@ describe('ALTER USER … DEFAULT ROLE …', () => {
 });
 
 describe('Column-level GRANT / REVOKE', () => {
-  it("GRANT SELECT (col_list) ON tbl TO user", () => {
+  it("GRANT SELECT (col_list) ON tbl TO user is refused with ORA-00969 (column lists exist only for INSERT, UPDATE and REFERENCES)", () => {
     const sh = s('clg');
     run(sh, 'CREATE USER dave IDENTIFIED BY "Aa1234";');
     expect(run(sh, 'GRANT SELECT (employee_id, first_name) ON hr.employees TO dave;'))
-      .toMatch(/Grant succeeded/i);
+      .toMatch(/ORA-00969/);
     sh.dispose();
   });
 

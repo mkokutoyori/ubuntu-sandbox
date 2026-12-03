@@ -20,6 +20,7 @@ import type {
   CreateProfileStatement, AlterProfileStatement, AlterResourceCostStatement, DropProfileStatement,
 } from '../../engine/parser/ASTNode';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import { ORACLE_MAINTAINED_USERS, ORACLE_MAINTAINED_ROLES } from '../security/OracleMaintainedAccounts';
 import { validateProfileLimits } from '../security/ProfileLimitValidator';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -71,7 +72,7 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('CREATE USER');
     const catalog = this.catalog;
     if (stmt.username.toUpperCase() === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
-    if (stmt.password === '') throw new OracleError(1741, 'illegal zero-length identifier');
+    if (stmt.username === '' || stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
     if (catalog.userExists(stmt.username) || catalog.roleExists(stmt.username)) {
       throw new OracleError(1920, `user name '${stmt.username.toUpperCase()}' conflicts with another user or role name`);
     }
@@ -152,8 +153,14 @@ export class UserAdminExecutor {
       const profileName = user?.profile ?? 'DEFAULT';
       // IDENTIFIED BY VALUES '<hash>' bypasses password verification —
       // the value is an opaque verifier already produced by Oracle.
-      if (engine && !stmt.passwordByHash) {
-        const result = engine.changePassword(username, stmt.password, profileName);
+      if (stmt.passwordByHash) {
+        catalog.setPassword(username, stmt.password);
+        if (user) {
+          user.authenticationType = 'PASSWORD';
+          user.externalName = undefined;
+        }
+      } else {
+        const result = catalog.changeUserPassword(username, stmt.password);
         if (!result.ok) {
           // Surface the verifier's own code (ORA-28003) or the reuse code
           // (ORA-28007) — never a hardcoded mismatch. OracleError keeps a
@@ -162,11 +169,6 @@ export class UserAdminExecutor {
           const msg = (result.error ?? 'password change failed').replace(/^ORA-\d+:\s*/, '');
           throw new OracleError(code, msg);
         }
-      }
-      catalog.setPassword(username, stmt.password);
-      if (user) {
-        user.authenticationType = 'PASSWORD';
-        user.externalName = undefined;
       }
       this.emitUserActivity(username, 'PASSWORD_CHANGED', { profile: profileName });
     } else if (stmt.authenticationKind && user) {
@@ -213,6 +215,12 @@ export class UserAdminExecutor {
       engine?.applyQuotas(username, stmt.quota);
     }
     if (stmt.defaultRoleSpec) {
+      const held = new Set(catalog.getRoleGrants().filter(grant => grant.grantee === username.toUpperCase()).map(grant => grant.role));
+      for (const role of stmt.defaultRoleSpec.roles) {
+        const upperRole = role.toUpperCase();
+        if (!catalog.roleExists(upperRole)) throw oracleFailure(ORACLE_ERRORS.ORA_01919, upperRole);
+        if (!held.has(upperRole)) throw oracleFailure(ORACLE_ERRORS.ORA_01955, upperRole);
+      }
       catalog.setDefaultRoleSpec(username, stmt.defaultRoleSpec);
     }
     if (stmt.proxy) {
@@ -273,6 +281,7 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('CREATE ROLE');
     const catalog = this.catalog;
     const upper = stmt.name.toUpperCase();
+    if (stmt.name === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
     if (upper === 'PUBLIC' || catalog.roleExists(upper) || catalog.userExists(upper)) {
       throw new OracleError(1921, `role name '${upper}' conflicts with another user or role name`);
     }
@@ -301,7 +310,7 @@ export class UserAdminExecutor {
     const upperName = stmt.name.toUpperCase();
     if (upperName === 'PUBLIC') throw new OracleError(1937, 'missing or invalid role name');
     if (!catalog.roleExists(stmt.name)) {
-      throw new OracleError(1919, `role '${upperName}' does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_01919, upperName);
     }
     if (ORACLE_MAINTAINED_ROLES.has(upperName)) {
       throw new OracleError(28014, 'cannot drop administrative user or role');

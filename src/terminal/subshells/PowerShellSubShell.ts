@@ -9,6 +9,8 @@
  * a nested CmdSubShell, and from there "powershell" again, etc.
  */
 
+import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 import type { Equipment } from '@/network';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
@@ -348,7 +350,19 @@ export class PowerShellSubShell implements ISubShell {
     return this.completePath(typing, positional === 'directory');
   }
 
-  completionStart(line: string): number {
+  getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
+    return this.getCompletions(beforeCaret(line, cursor)).map((text) => ({ text, kind: 'keyword' as const }));
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return wordEndAt(line, cursor);
+  }
+
+  completionStart(line: string, cursor: number = line.length): number {
+    return this.completionStartOf(beforeCaret(line, cursor));
+  }
+
+  private completionStartOf(line: string): number {
     const context = this.statementContext(line);
     return Math.max(0, scanWords(context, POWERSHELL_WORDS).typingStart - (context.length - line.length));
   }

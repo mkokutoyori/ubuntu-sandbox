@@ -168,6 +168,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       case 'BLOCK_RECOVER':      return this._doBlockRecover(job);
       case 'RECOVER_COPY':       return this._doRecoverCopy(job);
       case 'RESTORE_DATABASE':   return this._doRestore(job, channelId);
+      case 'RESTORE_ARCHIVELOG': return this._doRestoreArchivelog(job);
       case 'RECOVER_DATABASE':   return this._doRecover(job);
       case 'DUPLICATE_DATABASE': return this._doDuplicate(job, channelId);
       case 'CROSSCHECK':         return this._doCrosscheck(job);
@@ -835,6 +836,29 @@ export class RmanJobEngine implements IRmanJobEngine {
       });
     }
     this._pendingRecoveryGap = true;
+    return ok(undefined);
+  }
+
+  private _doRestoreArchivelog(job: RmanJob): Result<void, RmanError> {
+    const params = job.params ?? {};
+    const inst = this._ctx.getInstanceState?.();
+    if (inst === 'SHUTDOWN') return err(rmanInstanceDown(true));
+    const fromSequence = params.fromSequence === undefined ? 0 : Number(params.fromSequence);
+    const fromScn = params.fromScn === undefined ? 0 : Number(params.fromScn);
+    const wanted = this._archivedLogs().filter(log => log.sequence >= fromSequence && log.nextScn >= fromScn);
+    const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
+    const unavailable: ArchivedLogRecord[] = [];
+    for (const log of absent) {
+      const piece = this._restoreArchivedLogFromBackup(log.path);
+      if (piece === null) { unavailable.push(log); continue; }
+      this._bus.emit({
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_archivelog', pct: 60,
+        message: `channel ORA_DISK_1: restoring archived log\narchived log thread=${log.thread} sequence=${log.sequence}\nchannel ORA_DISK_1: reading from backup piece ${piece}`,
+      });
+    }
+    if (unavailable.length > 0) {
+      return err(rmanFailure(unavailable.map(l => rmanMessage(RMAN_ERRORS.RMAN_06025, l.thread, l.sequence, l.firstScn)).join('\n')));
+    }
     return ok(undefined);
   }
 

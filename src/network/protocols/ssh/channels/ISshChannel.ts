@@ -84,8 +84,8 @@ export interface ISshShellChannel extends ISshChannel {
    * Resolves to an empty list when the remote offers nothing
    * (docs/PRD-SSH-Unification.md §4bis B1).
    */
-  complete(line: string): Promise<string[]>;
-  lastCompletionDetail?(): { readonly items: readonly CompletionItem[]; readonly start: number } | null;
+  complete(line: string, cursor?: number): Promise<string[]>;
+  lastCompletionDetail?(): { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null;
   /** Answer a challenge the remote raised through `ExecResult.pendingInput`. */
   provideInput(value: string): Promise<ExecResult>;
   /** True when the remote treats `?` as a help key (network CLI). */

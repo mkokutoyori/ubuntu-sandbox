@@ -415,7 +415,7 @@ export class OracleExecutor extends BaseExecutor {
       getSessionId: () => parseInt(this._sessionId, 10) || 0,
     });
     this.securityDcl = new SecurityDclExecutor({
-      storage, catalog, context, privileges: this.privileges,
+      storage, catalog, context, privileges: this.privileges, instance,
     });
     this.instanceAdmin = new InstanceAdminExecutor({
       storage, catalog, instance, privileges: this.privileges,

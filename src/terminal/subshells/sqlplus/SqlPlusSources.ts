@@ -2,34 +2,85 @@ import type { SQLPlusSession } from '@/database/oracle/commands/SQLPlusSession';
 import { listRegisteredViews } from '@/database/oracle/views/registry';
 import { SQLFN_CATALOGUE } from '@/database/oracle/views/v_sqlfn_metadata';
 import { createDefaultSqlFunctionRegistry } from '@/database/oracle/functions';
-import type { FunctionInfo, SqlMetadata } from '@/terminal/completion/sql/types';
+import type { FunctionInfo, RelationInfo, SqlMetadata } from '@/terminal/completion/sql/types';
 import type { SqlPlusCompletionSources } from './SqlPlusCompleter';
 
+const SIGNATURES: Readonly<Record<string, string>> = {
+  NVL: 'NVL(expr, replacement)',
+  NVL2: 'NVL2(expr, if_not_null, if_null)',
+  DECODE: 'DECODE(expr, search, result [, search, result]... [, default])',
+  COUNT: 'COUNT({* | [DISTINCT] expr})',
+  SUM: 'SUM([DISTINCT] expr)',
+  AVG: 'AVG([DISTINCT] expr)',
+  MIN: 'MIN(expr)',
+  MAX: 'MAX(expr)',
+  UPPER: 'UPPER(char)',
+  LOWER: 'LOWER(char)',
+  SUBSTR: 'SUBSTR(char, position [, length])',
+  LENGTH: 'LENGTH(char)',
+  TRIM: 'TRIM([{LEADING | TRAILING | BOTH} [trim_char] FROM] char)',
+  TO_CHAR: 'TO_CHAR(expr [, format_mask])',
+  TO_NUMBER: 'TO_NUMBER(char [, format_mask])',
+  TO_DATE: 'TO_DATE(char [, format_mask])',
+  ROUND: 'ROUND(number [, decimals])',
+  TRUNC: 'TRUNC(number [, decimals])',
+  REPLACE: 'REPLACE(char, search [, replacement])',
+  INSTR: 'INSTR(char, substring [, position [, occurrence]])',
+  COALESCE: 'COALESCE(expr, expr [, expr]...)',
+  ADD_MONTHS: 'ADD_MONTHS(date, months)',
+  MONTHS_BETWEEN: 'MONTHS_BETWEEN(date1, date2)',
+};
+
 const FUNCTIONS: readonly FunctionInfo[] = (() => {
-  const known = new Map<string, FunctionInfo>(SQLFN_CATALOGUE.map((entry) => [entry.name, { name: entry.name, description: entry.descr, returns: entry.returnType, kind: entry.type }]));
-  for (const name of createDefaultSqlFunctionRegistry().names()) if (!known.has(name)) known.set(name, { name, description: 'built-in function', returns: 'ANY', kind: 'NORMAL' });
+  const known = new Map<string, FunctionInfo>(SQLFN_CATALOGUE.map((entry) => [entry.name, { name: entry.name, description: entry.descr, returns: entry.returnType, kind: entry.type, ...(SIGNATURES[entry.name] === undefined ? {} : { signature: SIGNATURES[entry.name] }) }]));
+  for (const name of createDefaultSqlFunctionRegistry().names()) if (!known.has(name)) known.set(name, { name, description: 'built-in function', returns: 'ANY', kind: 'NORMAL', ...(SIGNATURES[name] === undefined ? {} : { signature: SIGNATURES[name] }) });
   return [...known.values()];
 })();
+
+const visibleRelationsOf = (sessionOf: () => SQLPlusSession, schema: string): RelationInfo[] => {
+  const store = sessionOf().getDatabase()?.storage;
+  if (store === undefined) return [];
+  const session = sessionOf();
+  const readable = (owner: string, name: string): boolean => session.mayRead(owner, name);
+  return [
+    ...store.getAllTables().filter((table) => table.schema === schema && readable(table.schema, table.name)).map((table) => ({ name: table.name, kind: 'TABLE' as const, rows: store.getTableMeta(table.schema, table.name)?.rowCount })),
+    ...store.getAllViews().filter((view) => view.schema === schema && readable(view.schema, view.name)).map((view) => ({ name: view.name, kind: 'VIEW' as const })),
+    ...store.getAllSynonyms().filter((synonym) => (synonym.owner === schema || synonym.isPublic) && synonym.dbLink === undefined && readable(synonym.tableOwner, synonym.tableName)).map((synonym) => ({ name: synonym.name, kind: 'SYNONYM' as const, scope: synonym.isPublic ? 'PUBLIC' as const : 'PRIVATE' as const })),
+  ];
+};
 
 export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
   const database = () => sessionOf().getDatabase();
   const storage = () => database()?.storage;
+  const visibleRelations = (schema: string): RelationInfo[] => visibleRelationsOf(sessionOf, schema);
   return {
     currentSchema: () => sessionOf().getCurrentUser().toUpperCase(),
-    schemas: () => database()?.catalog.getAllUsers().map((user) => user.username) ?? [],
-    relations: (schema) => {
-      const store = storage();
-      if (store === undefined) return [];
-      return [
-        ...store.getAllTables().filter((table) => table.schema === schema).map((table) => ({ name: table.name, kind: 'TABLE' as const, rows: store.getTableMeta(table.schema, table.name)?.rowCount })),
-        ...store.getAllViews().filter((view) => view.schema === schema).map((view) => ({ name: view.name, kind: 'VIEW' as const })),
-        ...store.getAllSynonyms().filter((synonym) => synonym.owner === schema || synonym.isPublic).map((synonym) => ({ name: synonym.name, kind: 'SYNONYM' as const })),
-      ];
+    schemas: () => {
+      const current = sessionOf().getCurrentUser().toUpperCase();
+      return (database()?.catalog.getAllUsers().map((user) => user.username) ?? []).filter((schema) => schema === current || visibleRelations(schema).length > 0);
     },
-    dictionaryViews: () => listRegisteredViews().map((view) => view.name.toUpperCase()),
+    relations: (schema) => visibleRelations(schema),
+    dictionaryViews: () => listRegisteredViews().map((view) => view.name.toUpperCase()).filter((name) => sessionOf().mayQueryDictionaryView(name)),
+    dictionaryViewComment: (name) => listRegisteredViews().find((view) => view.name.toUpperCase() === name)?.comment ?? '',
     columns: (schema, name) => {
+      const session = sessionOf();
+      const restriction = session.readableColumnsOf(schema, name);
       const primary = new Set(storage()?.getTableMeta(schema, name)?.constraints.filter((constraint) => constraint.type === 'PRIMARY_KEY').flatMap((constraint) => constraint.columns) ?? []);
-      return sessionOf().describedColumnsOf(schema, name).map((column) => ({
+      if (!session.mayRead(schema, name) && !session.mayQueryDictionaryView(name)) return [];
+      return session.describedColumnsOf(schema, name).filter((column) => restriction === null || restriction.has(column.name)).map((column) => ({
+        name: column.name,
+        type: column.precision === undefined ? column.type : `${column.type}(${column.precision}${column.scale ? `,${column.scale}` : ''})`,
+        nullable: column.nullable,
+        primaryKey: primary.has(column.name),
+      }));
+    },
+    writableColumns: (schema, name, privilege) => {
+      const session = sessionOf();
+      const allowed = session.writableColumnsOf(schema, name, privilege);
+      const primary = new Set(storage()?.getTableMeta(schema, name)?.constraints.filter((constraint) => constraint.type === 'PRIMARY_KEY').flatMap((constraint) => constraint.columns) ?? []);
+      const described = session.describedColumnsOf(schema, name);
+      if (described.length === 0) return null;
+      return described.filter((column) => allowed === null || allowed.has(column.name)).map((column) => ({
         name: column.name,
         type: column.precision === undefined ? column.type : `${column.type}(${column.precision}${column.scale ? `,${column.scale}` : ''})`,
         nullable: column.nullable,
@@ -54,18 +105,15 @@ export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
 export function sqlPlusCompletionSources(sessionOf: () => SQLPlusSession, paths: (prefix: string) => readonly string[]): SqlPlusCompletionSources {
   const database = () => sessionOf().getDatabase();
   const session = { getCurrentUser: () => sessionOf().getCurrentUser(), columnNamesOf: (schema: string, name: string) => sessionOf().columnNamesOf(schema, name) };
+  const visibleRelations = (schema: string): RelationInfo[] => visibleRelationsOf(sessionOf, schema);
   const names = (values: readonly { schema: string; name: string }[], schema: string): string[] =>
     values.filter((value) => value.schema === schema).map((value) => value.name);
   return {
     currentUser: () => session.getCurrentUser().toUpperCase(),
     schemas: () => database()?.catalog.getAllUsers().map((user) => user.username) ?? [],
-    tables: (schema) => names(database()?.storage.getAllTables() ?? [], schema),
-    views: (schema) => names(database()?.storage.getAllViews() ?? [], schema),
-    relations: (schema) => {
-      const storage = database()?.storage;
-      if (storage === undefined) return [];
-      return [...names(storage.getAllTables(), schema), ...names(storage.getAllViews(), schema), ...storage.getAllSynonyms().filter((synonym) => synonym.owner === schema || synonym.isPublic).map((synonym) => synonym.name)];
-    },
+    tables: (schema) => visibleRelations(schema).filter((relation) => relation.kind === 'TABLE').map((relation) => relation.name),
+    views: (schema) => visibleRelations(schema).filter((relation) => relation.kind === 'VIEW').map((relation) => relation.name),
+    relations: (schema) => visibleRelations(schema).map((relation) => relation.name),
     dictionaryViews: () => listRegisteredViews().map((view) => view.name.toUpperCase()),
     columns: (schema, name) => session.columnNamesOf(schema, name),
     users: () => database()?.catalog.getAllUsers().map((user) => user.username) ?? [],
@@ -76,6 +124,11 @@ export function sqlPlusCompletionSources(sessionOf: () => SQLPlusSession, paths:
     profiles: () => [...(database()?.catalog.getProfiles().keys() ?? [])],
     sequences: (schema) => (database()?.storage.getAllSequences() ?? []).filter((entry) => entry.schema === schema).map((entry) => entry.sequence.name),
     datafiles: () => database()?.storage.listDatafiles().map((file) => file.fileNo) ?? [],
+    procedures: () => {
+      const current = sessionOf().getCurrentUser().toUpperCase();
+      return [...new Set(sessionOf().executableUnits().map((unit) => (unit.schema === current ? unit.name : `${unit.schema}.${unit.name}`)))];
+    },
+    variables: () => [...sessionOf().definedVariables()],
     paths,
   };
 }

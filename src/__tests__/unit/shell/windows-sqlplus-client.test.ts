@@ -201,18 +201,77 @@ describe('sqlplus on a Windows PC', () => {
     expect(sub.getCompletionItems('SELECT * FROM employees e WHERE e.sa').find((item) => item.text === 'SALARY')?.detail).toContain('NUMBER(8,2)');
   });
 
-  test('an expired password is refused with ORA-28001, nothing is completed, and the session stays unconnected', async () => {
+  async function expireHr(): Promise<void> {
     await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
-    await send('CREATE USER hr IDENTIFIED BY hr;');
-    await send('GRANT CREATE SESSION TO hr;');
-    await send('ALTER USER hr PASSWORD EXPIRE;');
+    await send('CREATE USER pwu IDENTIFIED BY hr1;');
+    await send('GRANT CREATE SESSION TO pwu;');
+    await send('ALTER USER pwu PASSWORD EXPIRE;');
     await send('exit');
-    await send('sqlplus hr/hr@10.20.0.20:1521/ORCL');
+  }
+
+  test('an expired password: ORA-28001, then the password is changed over the wire and the session opens (measured on Oracle 23.26)', async () => {
+    await expireHr();
+    const before = server.getPorts()[0].getCounters().framesIn;
+    await send('sqlplus pwu/hr1@10.20.0.20:1521/ORCL');
     expect(screen()).toContain('ORA-28001: the password has expired');
-    expect(screen()).not.toContain('Connected.\n\nSQL>');
-    const sub = (term as unknown as { activeSubShell: { getCompletions(l: string): string[]; getCompletionItems(l: string): unknown[]; completionStart(l: string): number | null } }).activeSubShell;
-    expect(sub.getCompletions('SELECT * FROM employ')).toEqual([]);
-    expect(sub.getCompletionItems('SELECT * FROM employ')).toEqual([]);
-    expect(sub.completionStart('SELECT * FROM employ')).toBeNull();
+    expect(screen()).toContain('Changing password for pwu');
+    expect(term.currentInputMode.type).toBe('password');
+    await send('Newpw#2026');
+    await send('Newpw#2026');
+    expect(screen()).toContain('Password changed');
+    expect(screen()).toContain('Connected.');
+    expect(term.getPrompt()).toMatch(/^SQL>/);
+    expect(server.getPorts()[0].getCounters().framesIn).toBeGreaterThan(before);
+    await send('SELECT USER FROM dual;');
+    expect(screen()).toContain('PWU');
+    await send('exit');
+    await send('sqlplus pwu/Newpw#2026@10.20.0.20:1521/ORCL');
+    expect(screen().split('\n').slice(-6).join('\n')).not.toContain('ORA-28001');
+  });
+
+  test('typed passwords never reach the screen or the history', async () => {
+    await expireHr();
+    await send('sqlplus pwu/hr1@10.20.0.20:1521/ORCL');
+    await send('Secret#9999');
+    await send('Secret#9999');
+    expect(screen()).not.toContain('Secret#9999');
+  });
+
+  test('mismatched new passwords: SP2-0650, Password unchanged, user name asked again, old password still refused', async () => {
+    await expireHr();
+    await send('sqlplus pwu/hr1@10.20.0.20:1521/ORCL');
+    await send('aaa');
+    await send('bbb');
+    expect(screen()).toContain('SP2-0650: New passwords do not match');
+    expect(screen()).toContain('Password unchanged');
+    expect(term.getPrompt()).toBe('Enter user-name: ');
+    await send('pwu/hr1@10.20.0.20:1521/ORCL');
+    expect(screen().split('ORA-28001').length).toBeGreaterThan(2);
+  });
+
+  test('empty new password: ORA-00988 then Password unchanged', async () => {
+    await expireHr();
+    await send('sqlplus pwu/hr1@10.20.0.20:1521/ORCL');
+    await send('');
+    await send('');
+    expect(screen()).toContain('ORA-00988: missing or invalid passwords');
+    expect(screen()).toContain('Password unchanged');
+  });
+
+  test('CONNECT from a running SQL*Plus offers the same change and stays at SQL> when refused', async () => {
+    await expireHr();
+    await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
+    await send('connect pwu/hr1@10.20.0.20:1521/ORCL');
+    expect(screen()).toContain('Changing password for pwu');
+    await send('x');
+    await send('y');
+    expect(screen()).toContain('SP2-0650');
+    expect(term.getPrompt()).toMatch(/^SQL>/);
+    await send('connect pwu/hr1@10.20.0.20:1521/ORCL');
+    await send('Another#1');
+    await send('Another#1');
+    expect(screen()).toContain('Password changed');
+    await send('show user');
+    expect(screen()).toContain('USER is "PWU"');
   });
 });

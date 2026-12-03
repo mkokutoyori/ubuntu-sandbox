@@ -30,6 +30,7 @@ export interface OracleNetLogonRequest {
   readonly asSysdba: boolean;
   readonly identity: OracleNetClientIdentity;
   readonly proxyUser?: string;
+  readonly newPassword?: string;
 }
 
 export interface OracleNetExecuteRequest {

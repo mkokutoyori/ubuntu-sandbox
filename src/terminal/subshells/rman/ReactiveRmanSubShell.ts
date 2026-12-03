@@ -1,3 +1,4 @@
+import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ReactiveRmanSubShell — ISubShell adapter over the reactive RmanSession.
@@ -147,12 +148,16 @@ export class ReactiveRmanSubShell implements ISubShell {
     return this._completer?.complete(line).candidates ?? [];
   }
 
-  getCompletionItems(line: string): readonly CompletionItem[] {
-    return this._completer?.items(line).items ?? [];
+  getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
+    return this._completer?.items(beforeCaret(line, cursor)).items ?? [];
   }
 
-  completionStart(line: string): number | null {
-    return this._completer?.complete(line).start ?? null;
+  completionStart(line: string, cursor: number = line.length): number | null {
+    return this._completer?.complete(beforeCaret(line, cursor)).start ?? null;
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return wordEndAt(line, cursor);
   }
 
   completionStyle(): 'readline' {
@@ -372,7 +377,8 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BACKUP_ARCHIVELOG':
       case 'BACKUP_TABLESPACE':    return 'backup';
       case 'AUTOBACKUP_CONTROLFILE': return 'Control File and SPFILE Autobackup';
-      case 'RESTORE_DATABASE':     return 'restore';
+      case 'RESTORE_DATABASE':
+      case 'RESTORE_ARCHIVELOG':   return 'restore';
       case 'VALIDATE':             return 'validate';
       case 'BLOCK_RECOVER':        return 'recover';
       case 'RECOVER_COPY':         return 'recover';
