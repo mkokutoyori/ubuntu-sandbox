@@ -5036,10 +5036,8 @@ Measured on Oracle Free 23.26.4: `expdp ... parallel=2` answers `ORA-39002: inva
 Mesuré contre Oracle Free 23.26.4 (comparaison GRANT/REVOKE) : `ORA-00942` cite l'objet (`table or view "SYSTEM"."NOSUCH" does not exist`), `ORA-01919` est `Role 'X' does not exist.` (aligné dans le catalogue), et un propriétaire peut s'accorder un privilège sur son propre objet (`ORA-01749` en 19c). Les en-têtes de colonnes des vues du dictionnaire (`DBA_ROLE_PRIVS`, `DBA_COL_PRIVS`) prennent la largeur déclarée (128) dans un vrai SQL*Plus, celle des données ici.
 **Pourquoi ce n'est pas fermé** : le choix 19c / 23ai est global (bannière, tous les catalogues) et non propre à la sécurité ; les largeurs relèvent du rendu partagé déjà noté plus haut (`numwidth`).
 
-## [completion] le curseur intérieur n'atteint que SQL*Plus local
+## [completion] le curseur intérieur n'atteint que SQL*Plus (local et par ssh)
 
-Mesuré : `getCompletionItems(line, cursor)` / `completionEnd` ne sont honorés que par `SqlPlusSubShell`. Un menu ouvert dans un sous-shell
-distant (SQL*Plus lancé par ssh : `SshInteractiveSubShell` ne garde que `{line, items, start}` de la dernière réponse `complete@`), RMAN
-et PowerShell continuent de lire la ligne comme si le curseur était en fin. Non fermé : il faut porter le curseur dans la requête
-`complete@` (SshShellChannel → SshShellSession → SubShellStack.completionDetail), invalider le cache `detailed` à chaque déplacement du
-curseur et donner à RMAN/PowerShell un moteur qui lise le suffixe.
+Mesuré : `getCompletionItems(line, cursor)` / `completionEnd` sont honorés par `SqlPlusSubShell`, local et lancé par ssh (la requête `complete@`
+porte `{l,c}` et la réponse `e`). RMAN et PowerShell lisent encore la ligne comme si le curseur était en fin. Non fermé : leur donner un moteur
+qui lise le suffixe.

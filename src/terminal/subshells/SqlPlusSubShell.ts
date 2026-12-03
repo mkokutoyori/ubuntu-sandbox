@@ -244,7 +244,9 @@ export class SqlPlusSubShell implements ISubShell {
 
   getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
     if (this.dialog !== null) return [];
-    return this.completer.completeItems(line, cursor)?.items ?? [];
+    const rich = this.completer.completeItems(line, cursor)?.items;
+    if (rich !== undefined) return rich;
+    return this.completer.complete(line).candidates.map((text) => ({ text, kind: 'keyword' as const }));
   }
 
   completionStart(line: string, cursor: number = line.length): number | null {
@@ -254,6 +256,14 @@ export class SqlPlusSubShell implements ISubShell {
 
   completionEnd(line: string, cursor: number = line.length): number {
     return this.completer.completeItems(line, cursor)?.end ?? line.length;
+  }
+
+  diagnose(line: string): string | null {
+    return this.dialog === null ? this.completer.diagnose(line) : null;
+  }
+
+  autoPairs(): boolean {
+    return this.dialog === null;
   }
 
   completionStyle(): 'readline' {

@@ -20,10 +20,14 @@ export interface SqlPlusCompletionSources {
   sequences(schema: string): readonly string[];
   datafiles(): readonly number[];
   paths(prefix: string): readonly string[];
+  procedures(): readonly string[];
+  variables(): readonly string[];
 }
 
 const STARTERS = 'SELECT|WITH|INSERT INTO <table>|UPDATE <table> SET|DELETE FROM <table>|MERGE INTO <table>|BEGIN|DECLARE|LOCK TABLE <table>|CALL <statement>'
   .split('|').map((sentence) => sentence);
+
+const isScriptPath = (path: string): boolean => path.endsWith('/') || /\.(sql|pls|plb|rcv)$/i.test(path);
 
 const QUERY_VERBS: ReadonlySet<string> = new Set(['SELECT', 'WITH', 'INSERT', 'UPDATE', 'DELETE', 'MERGE']);
 
@@ -80,8 +84,10 @@ export class SqlPlusCompleter {
       profile: () => this.sources.profiles(),
       datafile_number: () => this.sources.datafiles().map(String),
       column: (context) => this.tableColumns(context),
+      procedure: () => this.sources.procedures(),
+      variable: () => this.sources.variables(),
       file: (context) => this.sources.paths(context.typing),
-      script: (context) => this.sources.paths(context.typing),
+      script: (context) => this.sources.paths(context.typing).filter(isScriptPath),
     });
   }
 
@@ -98,16 +104,24 @@ export class SqlPlusCompleter {
     return { items: result.items, start: result.start - shift, end: result.end - shift };
   }
 
+  diagnose(line: string): string | null {
+    if (this.engine === null || !/[\s;]$/.test(line) || /^\s*$/.test(line)) return null;
+    const buffered = this.pending();
+    const first = this.engine.diagnose(buffered === '' ? line : `${buffered}\n${line}`)[0];
+    if (first === undefined) return null;
+    return first.suggestion === null ? first.message : `${first.message} — did you mean ${first.suggestion}?`;
+  }
+
   complete(line: string): GrammarCompletion {
     const rich = this.completeItems(line, line.length, false);
     if (rich !== null) {
       const typed = line.slice(rich.start).toLowerCase();
-      return { candidates: unique(rich.items.map((item) => item.text).filter((text) => text.toLowerCase().startsWith(typed))), start: rich.start };
+      return { candidates: unique(rich.items.filter((item) => item.kind !== 'hint').map((item) => item.text).filter((text) => text.toLowerCase().startsWith(typed))), start: rich.start };
     }
     const scanned = scanWords(line, { quotes: ["'", '"'], breakers: ';', separators: '', escape: null });
     const first = (scanned.done[0] ?? '').toUpperCase();
     if (scanned.done.length === 0 && scanned.typing.startsWith('@')) {
-      return { candidates: unique(this.sources.paths(scanned.typing.slice(1)).map((path) => `@${path}`)), start: scanned.typingStart };
+      return { candidates: unique(this.sources.paths(scanned.typing.slice(1)).filter(isScriptPath).map((path) => `@${path}`)), start: scanned.typingStart };
     }
     return this.grammar.complete(line);
   }

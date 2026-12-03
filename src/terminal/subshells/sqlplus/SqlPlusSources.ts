@@ -5,9 +5,35 @@ import { createDefaultSqlFunctionRegistry } from '@/database/oracle/functions';
 import type { FunctionInfo, RelationInfo, SqlMetadata } from '@/terminal/completion/sql/types';
 import type { SqlPlusCompletionSources } from './SqlPlusCompleter';
 
+const SIGNATURES: Readonly<Record<string, string>> = {
+  NVL: 'NVL(expr, replacement)',
+  NVL2: 'NVL2(expr, if_not_null, if_null)',
+  DECODE: 'DECODE(expr, search, result [, search, result]... [, default])',
+  COUNT: 'COUNT({* | [DISTINCT] expr})',
+  SUM: 'SUM([DISTINCT] expr)',
+  AVG: 'AVG([DISTINCT] expr)',
+  MIN: 'MIN(expr)',
+  MAX: 'MAX(expr)',
+  UPPER: 'UPPER(char)',
+  LOWER: 'LOWER(char)',
+  SUBSTR: 'SUBSTR(char, position [, length])',
+  LENGTH: 'LENGTH(char)',
+  TRIM: 'TRIM([{LEADING | TRAILING | BOTH} [trim_char] FROM] char)',
+  TO_CHAR: 'TO_CHAR(expr [, format_mask])',
+  TO_NUMBER: 'TO_NUMBER(char [, format_mask])',
+  TO_DATE: 'TO_DATE(char [, format_mask])',
+  ROUND: 'ROUND(number [, decimals])',
+  TRUNC: 'TRUNC(number [, decimals])',
+  REPLACE: 'REPLACE(char, search [, replacement])',
+  INSTR: 'INSTR(char, substring [, position [, occurrence]])',
+  COALESCE: 'COALESCE(expr, expr [, expr]...)',
+  ADD_MONTHS: 'ADD_MONTHS(date, months)',
+  MONTHS_BETWEEN: 'MONTHS_BETWEEN(date1, date2)',
+};
+
 const FUNCTIONS: readonly FunctionInfo[] = (() => {
-  const known = new Map<string, FunctionInfo>(SQLFN_CATALOGUE.map((entry) => [entry.name, { name: entry.name, description: entry.descr, returns: entry.returnType, kind: entry.type }]));
-  for (const name of createDefaultSqlFunctionRegistry().names()) if (!known.has(name)) known.set(name, { name, description: 'built-in function', returns: 'ANY', kind: 'NORMAL' });
+  const known = new Map<string, FunctionInfo>(SQLFN_CATALOGUE.map((entry) => [entry.name, { name: entry.name, description: entry.descr, returns: entry.returnType, kind: entry.type, ...(SIGNATURES[entry.name] === undefined ? {} : { signature: SIGNATURES[entry.name] }) }]));
+  for (const name of createDefaultSqlFunctionRegistry().names()) if (!known.has(name)) known.set(name, { name, description: 'built-in function', returns: 'ANY', kind: 'NORMAL', ...(SIGNATURES[name] === undefined ? {} : { signature: SIGNATURES[name] }) });
   return [...known.values()];
 })();
 
@@ -19,7 +45,7 @@ const visibleRelationsOf = (sessionOf: () => SQLPlusSession, schema: string): Re
   return [
     ...store.getAllTables().filter((table) => table.schema === schema && readable(table.schema, table.name)).map((table) => ({ name: table.name, kind: 'TABLE' as const, rows: store.getTableMeta(table.schema, table.name)?.rowCount })),
     ...store.getAllViews().filter((view) => view.schema === schema && readable(view.schema, view.name)).map((view) => ({ name: view.name, kind: 'VIEW' as const })),
-    ...store.getAllSynonyms().filter((synonym) => (synonym.owner === schema || synonym.isPublic) && synonym.dbLink === undefined && readable(synonym.tableOwner, synonym.tableName)).map((synonym) => ({ name: synonym.name, kind: 'SYNONYM' as const })),
+    ...store.getAllSynonyms().filter((synonym) => (synonym.owner === schema || synonym.isPublic) && synonym.dbLink === undefined && readable(synonym.tableOwner, synonym.tableName)).map((synonym) => ({ name: synonym.name, kind: 'SYNONYM' as const, scope: synonym.isPublic ? 'PUBLIC' as const : 'PRIVATE' as const })),
   ];
 };
 
@@ -35,6 +61,7 @@ export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
     },
     relations: (schema) => visibleRelations(schema),
     dictionaryViews: () => listRegisteredViews().map((view) => view.name.toUpperCase()).filter((name) => sessionOf().mayQueryDictionaryView(name)),
+    dictionaryViewComment: (name) => listRegisteredViews().find((view) => view.name.toUpperCase() === name)?.comment ?? '',
     columns: (schema, name) => {
       const session = sessionOf();
       const restriction = session.readableColumnsOf(schema, name);
@@ -97,6 +124,11 @@ export function sqlPlusCompletionSources(sessionOf: () => SQLPlusSession, paths:
     profiles: () => [...(database()?.catalog.getProfiles().keys() ?? [])],
     sequences: (schema) => (database()?.storage.getAllSequences() ?? []).filter((entry) => entry.schema === schema).map((entry) => entry.sequence.name),
     datafiles: () => database()?.storage.listDatafiles().map((file) => file.fileNo) ?? [],
+    procedures: () => {
+      const current = sessionOf().getCurrentUser().toUpperCase();
+      return [...new Set(sessionOf().executableUnits().map((unit) => (unit.schema === current ? unit.name : `${unit.schema}.${unit.name}`)))];
+    },
+    variables: () => [...sessionOf().definedVariables()],
     paths,
   };
 }

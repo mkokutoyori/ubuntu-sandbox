@@ -42,6 +42,9 @@ export interface SqlCursorContext {
   readonly statementKind: string;
   readonly clauseWords: readonly string[];
   readonly itemWords: readonly string[];
+  readonly itemIndex: number;
+  readonly selectItems: readonly string[];
+  readonly comparedWith: { readonly qualifier: string | null; readonly name: string } | null;
 }
 
 const OPERAND_KEYWORDS: ReadonlySet<string> = new Set([
@@ -291,7 +294,7 @@ function analysePrefix(text: string, options: ScopeOptions): SqlCursorContext | 
   const analyzer: Analyzer = { tokens, match: matchParens(tokens), ctes: new Map(), columnsOf: options.columnsOf };
   parseCtes(analyzer);
   const head = tokens.find((token) => token.upper !== 'WITH' && !WORD_TYPES.has(token.type) ? false : ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'WITH', 'CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'TRUNCATE'].includes(token.upper));
-  if (tokens.length === 0) return { expectation: 'statement-start', slot: 'operand', caseState: null, lastWord: '', insideParen: false, typing, typingStart, qualifier, relations: [], selectAliases: [], target: null, givenColumns: [], join: null, statementKind: '', clauseWords: [], itemWords: [] };
+  if (tokens.length === 0) return { expectation: 'statement-start', slot: 'operand', caseState: null, lastWord: '', insideParen: false, typing, typingStart, qualifier, relations: [], selectAliases: [], target: null, givenColumns: [], join: null, statementKind: '', clauseWords: [], itemWords: [], itemIndex: 0, selectItems: [], comparedWith: null };
   let queryStart = 0;
   if (tokens[0].upper === 'WITH') {
     let index = 1;
@@ -380,6 +383,28 @@ export function slotAfter(tokens: readonly Tok[], clause: string): Slot {
     return 'operator';
   }
   return 'operator';
+}
+
+function itemCount(tokens: readonly Tok[]): number {
+  let depth = 0;
+  let commas = 0;
+  for (const token of tokens) {
+    if (token.type === TokenType.LPAREN) depth++;
+    else if (token.type === TokenType.RPAREN) depth--;
+    else if (token.type === TokenType.COMMA && depth === 0) commas++;
+  }
+  return commas;
+}
+
+function comparedColumn(tokens: readonly Tok[]): { readonly qualifier: string | null; readonly name: string } | null {
+  const last = tokens[tokens.length - 1];
+  if (last === undefined || last.type !== TokenType.COMPARISON_OP) return null;
+  const word = tokens[tokens.length - 2];
+  if (word === undefined || !WORD_TYPES.has(word.type)) return null;
+  const dot = tokens[tokens.length - 3];
+  const owner = tokens[tokens.length - 4];
+  const qualifier = dot !== undefined && dot.type === TokenType.DOT && owner !== undefined && WORD_TYPES.has(owner.type) ? unquote(owner.text) : null;
+  return { qualifier, name: unquote(word.text) };
 }
 
 function currentItemWords(tokens: readonly Tok[]): string[] {
@@ -475,12 +500,14 @@ function finish(
     }
   }
   const selectAliases: string[] = [];
+  const selectItemNames: string[] = [];
   if (kind === 'SELECT') {
     const selectAt = block.findIndex((token) => token.upper === 'SELECT');
     const stop = fromIndex >= 0 ? fromIndex : block.length;
     for (const item of itemsOf(sub, selectAt + 1, stop)) {
       const last = item[item.length - 1];
       if (item.length >= 3 && item[item.length - 2].upper === 'AS' && last !== undefined && WORD_TYPES.has(last.type)) selectAliases.push(unquote(last.text));
+      if (item.length > 0) selectItemNames.push(item.length === 1 && item[0].type === TokenType.STAR ? '*' : item.map((token) => token.text).join(' '));
     }
   }
   const lastToken = block[block.length - 1];
@@ -488,7 +515,7 @@ function finish(
   const slot = parenTail !== null && parenTail.length === 0 ? 'condition-start' : slotAfter(slotTokens, parenTail !== null ? '' : clause);
   const caseState = caseStateOf(slotTokens);
   const context = (expectation: Expectation): SqlCursorContext => ({
-    ...base, expectation, slot, caseState, lastWord: slotTokens[slotTokens.length - 1]?.upper ?? '', insideParen: parenTail !== null, relations, selectAliases, target, givenColumns, join, clauseWords, itemWords: parenTail === null ? [] : currentItemWords(parenTail),
+    ...base, expectation, slot, caseState, lastWord: slotTokens[slotTokens.length - 1]?.upper ?? '', insideParen: parenTail !== null, relations, selectAliases, target, givenColumns, join, clauseWords, itemWords: parenTail === null ? [] : currentItemWords(parenTail), itemIndex: parenTail === null ? 0 : itemCount(parenTail), selectItems: selectItemNames, comparedWith: comparedColumn(slotTokens),
   });
   relations.push(...outer);
   if (lastToken !== undefined && (lastToken.upper === 'ORDER' || lastToken.upper === 'GROUP')) return context('by');

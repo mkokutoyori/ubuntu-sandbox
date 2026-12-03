@@ -58,3 +58,16 @@ export class RestoreCommand implements IRmanCommand<void> {
     return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RESTORE_SCOPE, scope));
   }
 }
+
+export class RestoreArchivelogCommand implements IRmanCommand<void> {
+  readonly name = 'RESTORE ARCHIVELOG';
+
+  constructor(private readonly range: 'ALL' | 'SEQUENCE' | 'SCN') {}
+
+  execute(args: string[], { engine }: RmanCommandContext): Result<void, RmanError> {
+    const bound = args[0] === undefined ? undefined : Number(args[0]);
+    if (this.range === 'SEQUENCE') return engine.run(JobBuilder.restoreArchivelog({ fromSequence: bound }));
+    if (this.range === 'SCN') return engine.run(JobBuilder.restoreArchivelog({ fromScn: bound }));
+    return engine.run(JobBuilder.restoreArchivelog());
+  }
+}

@@ -61,7 +61,7 @@ describe('IDE-level SQL*Plus completion', () => {
   it('lists functions from the SQL function catalogue with their description', () => {
     const count = items(lab(), 'SELECT cou').find((item) => item.text === 'COUNT');
     expect(count?.kind).toBe('function');
-    expect(count?.documentation).toBe('Count');
+    expect(count?.documentation).toBe('COUNT({* | [DISTINCT] expr}) — Count');
   });
   it('INSERT column list drops the columns already named', () => {
     const list = texts(lab(), 'INSERT INTO departments (dept_id, ');

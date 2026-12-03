@@ -9,7 +9,7 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { BackupCommand } from './BackupCommand';
-import { RestoreCommand } from './RestoreCommand';
+import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
 import { RecoverCommand } from './RecoverCommand';
 import { CrosscheckCommand } from './CrosscheckCommand';
 import { DeleteCommand } from './DeleteCommand';
@@ -161,6 +161,9 @@ export class RmanCommandDispatcher {
       { pattern: /^RESTORE CONTROLFILE FROM ('[^']+')$/i,            command: new RestoreSystemCommand('CONTROLFILE_FROM') },
       { pattern: /^RESTORE SPFILE FROM AUTOBACKUP$/i,                command: new RestoreSystemCommand('SPFILE_AUTOBACKUP') },
       { pattern: /^RESTORE SPFILE TO ('[^']+')$/i,                   command: new RestoreSystemCommand('SPFILE_TO') },
+      { pattern: /^RESTORE ARCHIVELOG ALL$/i,                        command: new RestoreArchivelogCommand('ALL') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)$/i,             command: new RestoreArchivelogCommand('SCN') },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
       { pattern: /^RESTORE (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RestoreCommand() },

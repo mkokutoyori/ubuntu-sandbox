@@ -1545,6 +1545,25 @@ export class SQLPlusSession {
     return engine.privileges.hasObjectPrivilege(this.currentUser, privilege, schema, name, enabled) ? null : new Set();
   }
 
+  mayExecute(schema: string, name: string): boolean {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return this.connected;
+    const enabled = this.enabledRolesOfSession();
+    return engine.privileges.hasObjectPrivilege(this.currentUser, 'EXECUTE', schema, name, enabled)
+      || engine.privileges.hasSystemPrivilege(this.currentUser, 'EXECUTE ANY PROCEDURE', enabled);
+  }
+
+  executableUnits(): readonly { readonly schema: string; readonly name: string }[] {
+    if (!this.connected) return [];
+    const units = this.db.catalog.getStoredUnits().filter((unit) => unit.type === 'PROCEDURE' || unit.type === 'FUNCTION').map((unit) => ({ schema: unit.schema, name: unit.name }));
+    const packages = this.db.catalog.getPackageMembers().map((member) => ({ schema: member.schema, name: member.pkg }));
+    return [...units, ...packages].filter((unit) => unit.schema === this.currentUser.toUpperCase() || this.mayExecute(unit.schema, unit.name));
+  }
+
+  definedVariables(): readonly string[] {
+    return [...this.defines.keys()];
+  }
+
   mayQueryDictionaryView(name: string): boolean {
     return this.connected && this.db.catalog.canQueryDictionaryView(this.currentUser, name);
   }

@@ -91,6 +91,14 @@ export class ShellSubShellAdapter implements ISubShell {
     return this.shell.completionEnd?.(line, cursor) ?? line.length;
   }
 
+  autoPairs(): boolean {
+    return this.shell.autoPairs?.() ?? false;
+  }
+
+  diagnose(line: string): string | null {
+    return this.shell.diagnose?.(line) ?? null;
+  }
+
   completionStyle(): 'readline' | 'cycling' {
     return this.shell.completionStyle?.() ?? 'cycling';
   }

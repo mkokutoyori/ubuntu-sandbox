@@ -372,7 +372,8 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BACKUP_ARCHIVELOG':
       case 'BACKUP_TABLESPACE':    return 'backup';
       case 'AUTOBACKUP_CONTROLFILE': return 'Control File and SPFILE Autobackup';
-      case 'RESTORE_DATABASE':     return 'restore';
+      case 'RESTORE_DATABASE':
+      case 'RESTORE_ARCHIVELOG':   return 'restore';
       case 'VALIDATE':             return 'validate';
       case 'BLOCK_RECOVER':        return 'recover';
       case 'RECOVER_COPY':         return 'recover';

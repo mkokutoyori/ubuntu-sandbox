@@ -51,6 +51,7 @@ export const ORACLE_ERRORS = {
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
   ORA_00907: 'ORA-00907: missing right parenthesis',
+  ORA_01756: "ORA-01756: quoted string not properly terminated",
   /** Invalid character */
   ORA_00911: 'ORA-00911: invalid character',
   /** Column ambiguously defined */

@@ -126,12 +126,15 @@ export class SshShellSession {
         return;
       }
       case COMPLETE_REQUEST: {
-        const line = decodeStringPayload(payload) ?? '';
+        const asked = decodeStringPayload(payload) ?? '';
+        const positioned = asked.startsWith('\u0001') ? JSON.parse(asked.slice(1)) as { l: string; c: number } : null;
+        const line = positioned?.l ?? asked;
+        const cursor = positioned?.c;
         const shell = this.services.shell;
         void (async () => {
           const candidates = (await shell.getCompletionsAsync?.(line)) ?? shell.getCompletions?.(line) ?? [];
-          const detail = shell.completionDetail?.(line) ?? null;
-          void this.channel.request(COMPLETE_RESULT_REQUEST, encodeStringPayload(JSON.stringify({ c: candidates, i: detail?.items, s: detail?.start })), false);
+          const detail = shell.completionDetail?.(line, cursor) ?? null;
+          void this.channel.request(COMPLETE_RESULT_REQUEST, encodeStringPayload(JSON.stringify({ c: candidates, i: detail?.items, s: detail?.start, e: detail?.end })), false);
         })();
         reply(true);
         return;

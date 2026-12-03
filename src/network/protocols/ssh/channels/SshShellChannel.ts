@@ -135,18 +135,18 @@ export class SshShellChannel
     return this.runLine(value);
   }
 
-  private completionDetail: { readonly items: readonly CompletionItem[]; readonly start: number } | null = null;
+  private completionDetail: { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null = null;
 
-  lastCompletionDetail(): { readonly items: readonly CompletionItem[]; readonly start: number } | null {
+  lastCompletionDetail(): { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null {
     return this.completionDetail;
   }
 
-  complete(line: string): Promise<string[]> {
+  complete(line: string, cursor?: number): Promise<string[]> {
     if (!this._isOpen || this.channel === null) return Promise.resolve([]);
     const channel = this.channel;
     return new Promise<string[]>((resolve) => {
       this.pendingComplete = resolve;
-      void channel.request(COMPLETE_REQUEST, encodeStringPayload(line), false);
+      void channel.request(COMPLETE_REQUEST, encodeStringPayload(cursor === undefined || cursor >= line.length ? line : `\u0001${JSON.stringify({ l: line, c: cursor })}`), false);
     });
   }
 
@@ -277,8 +277,8 @@ export class SshShellChannel
         return;
       case COMPLETE_RESULT_REQUEST: {
         const raw = JSON.parse(text ?? '[]') as unknown;
-        const reply = Array.isArray(raw) ? { c: raw as unknown[], i: undefined, s: undefined } : raw as { c?: unknown[]; i?: CompletionItem[]; s?: number };
-        this.completionDetail = reply.i !== undefined && typeof reply.s === 'number' ? { items: reply.i, start: reply.s } : null;
+        const reply = Array.isArray(raw) ? { c: raw as unknown[], i: undefined, s: undefined, e: undefined } : raw as { c?: unknown[]; i?: CompletionItem[]; s?: number; e?: number };
+        this.completionDetail = reply.i !== undefined && typeof reply.s === 'number' ? { items: reply.i, start: reply.s, end: reply.e ?? reply.s } : null;
         this.pendingComplete?.((reply.c ?? []).filter((c): c is string => typeof c === 'string'));
         this.pendingComplete = null;
         return;

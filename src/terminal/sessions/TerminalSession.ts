@@ -1,3 +1,4 @@
+import { autoPair, type PairEdit } from '@/terminal/completion/sql/autoPair';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * TerminalSession — Abstract base class for all terminal sessions.
@@ -282,6 +283,12 @@ export abstract class TerminalSession {
     this._caret = position;
     this.caretPlacement = position;
     this.notify();
+  }
+  protected autoPairing(): boolean { return false; }
+  inputDiagnosis(): string | null { return null; }
+  autoPairEdit(previous: string, value: string, caret: number | null): PairEdit | null {
+    if (caret === null || !this.autoPairing()) return null;
+    return autoPair(previous, value, caret);
   }
   takeCaretPlacement(): number | null {
     const placement = this.caretPlacement;
@@ -1899,8 +1906,23 @@ export abstract class TerminalSession {
     if (this.popupDismissed || source.items.length === 0) return null;
     const typed = source.line.slice(source.start, this.caretWithin(source.line));
     if (typed === '' && !this.popupForced && !source.line.slice(0, this.caretWithin(source.line)).endsWith('.')) return null;
-    if (source.items.length === 1 && source.items[0].text === typed) return null;
-    return { items: source.items.slice(0, 60), selected: this.popupIndex, start: source.start, end: source.end };
+    const items = [...source.items, ...this.historyItems(source)];
+    if (items.length === 1 && items[0].text === typed) return null;
+    return { items: items.slice(0, 60), selected: this.popupIndex, start: source.start, end: source.end };
+  }
+
+  private historyItems(source: CompletionPopupSource): CompletionItem[] {
+    const line = source.line;
+    if (source.start !== 0 || line.trim() === '' || this.caretWithin(line) !== line.length) return [];
+    const seen = new Set<string>();
+    const found: CompletionItem[] = [];
+    for (const entry of [...this.history].reverse()) {
+      const trimmed = entry.trim();
+      if (trimmed.length <= line.length || !trimmed.toLowerCase().startsWith(line.toLowerCase()) || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      found.push({ text: trimmed, kind: 'history', detail: 'history', tier: 9 });
+    }
+    return found;
   }
 
   protected handlePopupKey(e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {

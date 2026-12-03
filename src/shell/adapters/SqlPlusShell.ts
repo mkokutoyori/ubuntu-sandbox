@@ -68,6 +68,14 @@ export class SqlPlusShell extends AbstractShell {
     return this.subShell?.completionEnd(line, cursor) ?? line.length;
   }
 
+  autoPairs(): boolean {
+    return this.subShell?.autoPairs() ?? false;
+  }
+
+  diagnose(line: string): string | null {
+    return this.subShell?.diagnose(line) ?? null;
+  }
+
   completionStyle(): 'readline' {
     return 'readline';
   }

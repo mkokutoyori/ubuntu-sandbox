@@ -75,7 +75,7 @@ export interface ILinuxShell {
    * remote offers no completion (docs/PRD-SSH-Unification.md §4bis B1).
    */
   getCompletions?(line: string): string[];
-  completionDetail?(line: string): { readonly items: readonly CompletionItem[]; readonly start: number } | null;
+  completionDetail?(line: string, cursor?: number): { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null;
   /** Completion that needs a round trip (a nested hop's own candidates). */
   getCompletionsAsync?(line: string): Promise<string[] | null>;
   /** Ctrl+C reaching a job that runs below this shell (a nested hop). */

@@ -1625,11 +1625,16 @@ export class WindowsTerminalSession extends TerminalSession {
     this.refreshRemoteGhost();
   }
 
+  override setCaret(position: number | null): void {
+    super.setCaret(position);
+    this.refreshRemoteGhost();
+  }
+
   private refreshRemoteGhost(): void {
     this.remoteGhost.clear();
     if (!this.isGhostTextEnabled() || !this.activeSubShell) return;
     const line = this.subShellLine.read();
-    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line, () => this.notify());
+    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line, () => this.notify(), this.caretWithin(line));
   }
 
   private readonly subShellLine = new SubShellLineBuffer({
@@ -1701,6 +1706,15 @@ export class WindowsTerminalSession extends TerminalSession {
   protected override appendAcceptedGhost(ghost: string): void {
     if (this.activeSubShell) this.subShellLine.write(this.subShellLine.read() + ghost);
     else this.input += ghost;
+  }
+
+  override inputDiagnosis(): string | null {
+    const shell = this.activeSubShell;
+    return shell === null || shell.diagnose === undefined ? null : shell.diagnose(this.subShellLine.read());
+  }
+
+  protected override autoPairing(): boolean {
+    return this.activeSubShell?.autoPairs?.() === true;
   }
 
   protected override popupSource(): CompletionPopupSource | null {

@@ -96,6 +96,25 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await page.screenshot({ path: 'e2e/__shots__/oracle-completion-windows-sqlplus.png' });
   });
 
+  test('SQL*Plus lancé par ssh : le texte après le curseur décide des colonnes, et accepter remplace la fin du mot', async ({ page }) => {
+    const lab = await buildWindowsOracleLab(page);
+    await sshToServer(page, lab.win);
+    await typeCommand(page, 'sqlplus / as sysdba');
+    await expect(modal(page).getByText('Connected.', { exact: false })).toBeVisible({ timeout: 15_000 });
+    await typeCommand(page, 'CREATE TABLE employees (id NUMBER, salary NUMBER);');
+    await page.waitForTimeout(500);
+    await page.locator('[data-testid="ghost-text-toggle"]').click();
+    const items = modal(page).locator('[data-testid="completion-item"]');
+    const tail = 'XX FROM employees e';
+    await setLine(page, `SELECT e.salXX FROM employees e`);
+    await promptInput(page).press('End');
+    for (let step = 0; step < tail.length; step++) await promptInput(page).press('ArrowLeft');
+    await expect(items.first()).toContainText('SALARY', { timeout: 10_000 });
+    await expect(items).toHaveCount(1);
+    await promptInput(page).press('Tab');
+    await expect(promptInput(page)).toHaveValue('SELECT e.SALARY FROM employees e');
+  });
+
   test('client SQL*Plus de Windows (cmd) : Tab, menu de colonnes et jointure par clé étrangère', async ({ page }) => {
     const lab = await buildWindowsOracleLab(page);
     await openTerminal(page, lab.win);
@@ -117,6 +136,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await expect(items.first()).toContainText('NUMBER(8,2)');
 
     await setLine(page, 'SELECT * FROM employees e JOIN departments d ON ');
+    await page.waitForTimeout(400);
     await promptInput(page).press('Control+Space');
     await expect(items.first()).toContainText('e.DEPT_ID = d.DEPT_ID');
     await promptInput(page).press('ArrowDown');
