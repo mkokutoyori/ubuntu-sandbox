@@ -139,9 +139,13 @@ function splitOnce(s: string, sep: string): [string, string] {
  * Resolve an alias against the device's real tnsnames.ora — the file the
  * Oracle provisioning writes and the user can edit with vi/nano.
  */
+function clientConfigFile(localDevice: HostCapableDevice, name: string): string | null {
+  const windowsClient = localDevice as unknown as { oracleClientFile?: (name: string) => string | null };
+  return windowsClient.oracleClientFile?.(name) ?? localDevice.readFileForEditor?.(`${ORACLE_CONFIG.HOME}/network/admin/${name}`) ?? null;
+}
+
 function lookupTnsAlias(localDevice: HostCapableDevice, alias: string): TnsDescriptor | null {
-  const content = localDevice.readFileForEditor?.(
-    `${ORACLE_CONFIG.HOME}/network/admin/tnsnames.ora`);
+  const content = clientConfigFile(localDevice, 'tnsnames.ora');
   if (!content) return null;
   // Entries look like:  ALIAS =\n (DESCRIPTION = ... (HOST = h)(PORT = p) ... (SERVICE_NAME = s)
   const entryRe = new RegExp(
@@ -350,8 +354,8 @@ function secureTransportOf(localDevice: HostCapableDevice, host: string): Oracle
   const stack = (localDevice as unknown as { getTcpStack?: () => Parameters<typeof secureOracleNetTransport>[0] }).getTcpStack?.();
   const windowsClient = localDevice as unknown as { oracleClientFile?: (name: string) => string | null; readOracleClientPath?: (path: string) => string | null };
   const readPath = (path: string): string | null => windowsClient.readOracleClientPath?.(path) ?? localDevice.readFileForEditor?.(path) ?? null;
-  const sqlnet = windowsClient.oracleClientFile?.('sqlnet.ora') ?? localDevice.readFileForEditor?.(`${ORACLE_CONFIG.HOME}/network/admin/sqlnet.ora`);
-  const directory = sqlnet === undefined || sqlnet === null
+  const sqlnet = clientConfigFile(localDevice, 'sqlnet.ora');
+  const directory = sqlnet === null
     ? null
     : /DIRECTORY\s*=\s*([^)\s]+)/i.exec(sqlnet)?.[1] ?? null;
   const wallet = directory === null ? null : parseWallet(readPath(`${directory}/${AUTO_LOGIN_FILE}`));
