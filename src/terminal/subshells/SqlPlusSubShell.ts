@@ -14,6 +14,7 @@ import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { createSQLPlusSession, initOracleFilesystem, parseSqlPlusInvocation } from '@/terminal/commands/database';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
+import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import { SqlPlusLoginDialog } from './sqlplus/SqlPlusLoginDialog';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
 import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
@@ -257,16 +258,16 @@ export class SqlPlusSubShell implements ISubShell {
     if (this.dialog !== null) return [];
     const rich = this.completer.completeItems(line, cursor)?.items;
     if (rich !== undefined) return rich;
-    return this.completer.complete(line).candidates.map((text) => ({ text, kind: 'keyword' as const }));
+    return this.completer.grammarItems(beforeCaret(line, cursor)).items;
   }
 
   completionStart(line: string, cursor: number = line.length): number | null {
     if (this.dialog !== null) return null;
-    return this.completer.completeItems(line, cursor)?.start ?? this.completer.complete(line).start;
+    return this.completer.completeItems(line, cursor)?.start ?? this.completer.complete(beforeCaret(line, cursor)).start;
   }
 
   completionEnd(line: string, cursor: number = line.length): number {
-    return this.completer.completeItems(line, cursor)?.end ?? line.length;
+    return this.completer.completeItems(line, cursor)?.end ?? wordEndAt(line, cursor);
   }
 
   diagnose(line: string): string | null {

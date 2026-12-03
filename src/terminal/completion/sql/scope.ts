@@ -530,6 +530,7 @@ function finish(
     if (clause === 'VALUES') return context('values');
     return context('expression');
   }
+  if (kind === 'MERGE' && clause === 'INTO') return context(lastToken?.upper === 'INTO' ? 'relation' : 'after-relation');
   if (kind === 'UPDATE') {
     if (clause === 'UPDATE') return context(lastToken?.upper === 'UPDATE' ? 'relation' : 'after-relation');
     if (clause === 'SET') {

@@ -54,10 +54,10 @@ export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
   const storage = () => database()?.storage;
   const visibleRelations = (schema: string): RelationInfo[] => visibleRelationsOf(sessionOf, schema);
   return {
-    currentSchema: () => sessionOf().getCurrentUser().toUpperCase(),
+    currentSchema: () => sessionOf().getCurrentSchema(),
     schemas: () => {
-      const current = sessionOf().getCurrentUser().toUpperCase();
-      return (database()?.catalog.getAllUsers().map((user) => user.username) ?? []).filter((schema) => schema === current || visibleRelations(schema).length > 0);
+      const own = new Set([sessionOf().getCurrentUser().toUpperCase(), sessionOf().getCurrentSchema()]);
+      return (database()?.catalog.getAllUsers().map((user) => user.username) ?? []).filter((schema) => own.has(schema) || visibleRelations(schema).length > 0);
     },
     relations: (schema) => visibleRelations(schema),
     dictionaryViews: () => listRegisteredViews().map((view) => view.name.toUpperCase()).filter((name) => sessionOf().mayQueryDictionaryView(name)),
@@ -104,19 +104,24 @@ export function sqlPlusMetadata(sessionOf: () => SQLPlusSession): SqlMetadata {
 
 export function sqlPlusCompletionSources(sessionOf: () => SQLPlusSession, paths: (prefix: string) => readonly string[]): SqlPlusCompletionSources {
   const database = () => sessionOf().getDatabase();
-  const session = { getCurrentUser: () => sessionOf().getCurrentUser(), columnNamesOf: (schema: string, name: string) => sessionOf().columnNamesOf(schema, name) };
+  const columnNamesOf = (schema: string, name: string): readonly string[] => sessionOf().columnNamesOf(schema, name);
   const visibleRelations = (schema: string): RelationInfo[] => visibleRelationsOf(sessionOf, schema);
   const names = (values: readonly { schema: string; name: string }[], schema: string): string[] =>
     values.filter((value) => value.schema === schema).map((value) => value.name);
   return {
-    currentUser: () => session.getCurrentUser().toUpperCase(),
+    currentSchema: () => sessionOf().getCurrentSchema(),
     schemas: () => database()?.catalog.getAllUsers().map((user) => user.username) ?? [],
     tables: (schema) => visibleRelations(schema).filter((relation) => relation.kind === 'TABLE').map((relation) => relation.name),
     views: (schema) => visibleRelations(schema).filter((relation) => relation.kind === 'VIEW').map((relation) => relation.name),
     relations: (schema) => visibleRelations(schema).map((relation) => relation.name),
     dictionaryViews: () => listRegisteredViews().map((view) => view.name.toUpperCase()),
-    columns: (schema, name) => session.columnNamesOf(schema, name),
+    columns: columnNamesOf,
     users: () => database()?.catalog.getAllUsers().map((user) => user.username) ?? [],
+    containers: () => {
+      const multitenant = database()?.instance.multitenant;
+      if (multitenant === undefined) return [];
+      return [multitenant.getCdbRoot().name, ...multitenant.getAll().filter((pdb) => pdb.name !== 'PDB$SEED' && pdb.openMode !== 'MOUNTED').map((pdb) => pdb.name)];
+    },
     roles: () => database()?.catalog.getAllRoles().map((role) => role.name) ?? [],
     tablespaces: () => database()?.storage.getAllTablespaces().map((tablespace) => tablespace.name) ?? [],
     parameters: () => [...(database()?.instance.getAllParameters().keys() ?? [])],
@@ -125,7 +130,7 @@ export function sqlPlusCompletionSources(sessionOf: () => SQLPlusSession, paths:
     sequences: (schema) => (database()?.storage.getAllSequences() ?? []).filter((entry) => entry.schema === schema).map((entry) => entry.sequence.name),
     datafiles: () => database()?.storage.listDatafiles().map((file) => file.fileNo) ?? [],
     procedures: () => {
-      const current = sessionOf().getCurrentUser().toUpperCase();
+      const current = sessionOf().getCurrentSchema();
       return [...new Set(sessionOf().executableUnits().map((unit) => (unit.schema === current ? unit.name : `${unit.schema}.${unit.name}`)))];
     },
     variables: () => [...sessionOf().definedVariables()],

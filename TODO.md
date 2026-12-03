@@ -5023,7 +5023,7 @@ Measured against Oracle Database Free 23.26.4 with one script on both sides, not
 - Only statement-level calls and assignments to undeclared names are PLS-00201 errors (no check of undeclared names inside expressions, SQL statements or package bodies).
 - A procedure, function or package depending on a dropped table stays VALID in `DBA_OBJECTS` (views are derived at query time now); `DBA_OBJECTS.CREATED` of a view is the time of the query, not of its creation.
 - `DROP TABLE` does not go through the recycle bin the way Oracle does (BIN$ names, `DBA_RECYCLEBIN`).
-- `ALTER SESSION SET` of an NLS parameter other than `NLS_DATE_FORMAT` answers "Session altered." and changes nothing.
+- `ALTER SESSION SET` evaluates only `CURRENT_SCHEMA`, `CONTAINER`, `TIME_ZONE` and `NLS_DATE_FORMAT` (plus a `SERVEROUTPUT` that Oracle does not accept there). Any other name, an NLS parameter, a session-modifiable parameter (`OPTIMIZER_MODE`…) or a name Oracle does not know at all, answers "Session altered." and changes nothing; Oracle refuses an unknown option with `ORA-02248: invalid option for ALTER SESSION`. The completion offers only the four evaluated attributes. Closing it needs the list of session-modifiable parameters (`V$PARAMETER.ISSES_MODIFIABLE` on a real instance) and an evaluation for each one accepted.
 - `DBMS_SCHEDULER.RUN_JOB(…, FALSE)` runs synchronously; Oracle starts the job in the background (a following `DROP_JOB` fails with ORA-27478 while it runs).
 
 ## [oracle-flashback-gaps]

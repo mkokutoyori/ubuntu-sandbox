@@ -84,6 +84,7 @@ export interface OracleNetResult {
   readonly affectedRows?: number;
   readonly isQuery: boolean;
   readonly message?: string;
+  readonly currentSchema?: string;
 }
 
 export type OracleNetRequest =

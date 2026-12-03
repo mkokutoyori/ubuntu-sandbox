@@ -159,6 +159,7 @@ export class SQLPlusSession {
   private osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT;
   private transport: import('../OracleDatabase').ConnectTransport = 'beq';
   private netSession: OracleNetSession | null = null;
+  private serverCurrentSchema: string | null = null;
   private clientOnly = false;
   private failoverEnabled = false;
 
@@ -292,6 +293,7 @@ export class SQLPlusSession {
       this.netSession = null;
       return false;
     }
+    this.serverCurrentSchema = null;
     return true;
   }
 
@@ -313,6 +315,7 @@ export class SQLPlusSession {
     if (!result) {
       throw new Error('ORA-03113: end-of-file on communication channel');
     }
+    if (result.currentSchema !== undefined) this.serverCurrentSchema = result.currentSchema;
     return {
       columns: result.columns.map((column) => ({
         name: column.name, dataType: column.dataType,
@@ -501,6 +504,7 @@ export class SQLPlusSession {
     this.sid = 0;
     this.connected = false;
     this.currentUser = '';
+    this.serverCurrentSchema = null;
     this.asSysdba = false;
   }
 
@@ -1507,7 +1511,7 @@ export class SQLPlusSession {
   }
 
   private dictionaryColumns(schema: string, name: string): DescribedColumn[] | null {
-    const currentSchema = this.executor?.getContext().currentSchema ?? this.currentUser.toUpperCase();
+    const currentSchema = this.getCurrentSchema();
     const columns = (schema === 'SYS'
       ? this.db.catalog.describeCatalogView(`SYS.${name}`, currentSchema)
       : null)
@@ -2222,6 +2226,10 @@ export class SQLPlusSession {
 
   getCurrentUser(): string {
     return this.currentUser;
+  }
+
+  getCurrentSchema(): string {
+    return (this.executor?.getContext().currentSchema ?? this.serverCurrentSchema ?? this.currentUser).toUpperCase();
   }
 
   isSysdba(): boolean {

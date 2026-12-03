@@ -7,7 +7,15 @@ const CLOSERS: Readonly<Record<string, string>> = { '(': ')', "'": "'", '"': '"'
 
 const insideString = (before: string): boolean => (before.match(/'/g)?.length ?? 0) % 2 === 1;
 
+function emptyPairDeletion(previous: string, value: string, caret: number): PairEdit | null {
+  const opener = previous[caret];
+  if (opener === undefined || CLOSERS[opener] === undefined || previous[caret + 1] !== CLOSERS[opener]) return null;
+  if (value !== previous.slice(0, caret) + previous.slice(caret + 1)) return null;
+  return { value: previous.slice(0, caret) + previous.slice(caret + 2), caret };
+}
+
 export function autoPair(previous: string, value: string, caret: number): PairEdit | null {
+  if (value.length === previous.length - 1) return emptyPairDeletion(previous, value, caret);
   if (value.length !== previous.length + 1 || caret < 1) return null;
   if (previous.slice(0, caret - 1) + previous.slice(caret - 1) !== previous || value.slice(0, caret - 1) + value.slice(caret) !== previous) return null;
   const typed = value[caret - 1];

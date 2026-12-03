@@ -56,7 +56,7 @@ describe('auto-insertion of pairs', () => {
     expect(autoPair("WHERE a = 'don", "WHERE a = 'don'", 14)).toBeNull();
     expect(autoPair("WHERE a = 'x", "WHERE a = 'x'", 12)).toBeNull();
   });
-  it('deleting is never paired', () => {
+  it('deleting a closer alone is not paired', () => {
     expect(autoPair('SELECT COUNT()', 'SELECT COUNT(', 13)).toBeNull();
   });
   it('typing in the middle of a word does not pair', () => {
