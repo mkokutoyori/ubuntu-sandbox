@@ -2971,7 +2971,8 @@ export class LinuxTerminalSession extends TerminalSession {
     this.remoteGhost.clear();
     if (!this.isGhostTextEnabled() || !this.activeSubShell) return;
     const line = this.subShellLine.read();
-    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line, () => this.notify(), this.caretWithin(line));
+    const cursor = this.caretWithin(line);
+    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line && this.caretWithin(line) === cursor, () => this.notify(), cursor);
   }
 
   private readonly subShellLine = new SubShellLineBuffer({

@@ -50,7 +50,7 @@ export class SshShellChannel
   private cols = DEFAULT_COLUMNS;
   private rows = DEFAULT_ROWS;
   private pendingLine: PendingLine | null = null;
-  private pendingComplete: ((c: string[]) => void) | null = null;
+  private pendingCompletes: Array<(c: string[]) => void> = [];
   private pendingEditor: ((v: EditorView | null) => void) | null = null;
   private editorViewHandlers: Array<(view: EditorView) => void> = [];
   private inlineHelp = false;
@@ -145,7 +145,7 @@ export class SshShellChannel
     if (!this._isOpen || this.channel === null) return Promise.resolve([]);
     const channel = this.channel;
     return new Promise<string[]>((resolve) => {
-      this.pendingComplete = resolve;
+      this.pendingCompletes.push(resolve);
       void channel.request(COMPLETE_REQUEST, encodeStringPayload(cursor === undefined || cursor >= line.length ? line : `\u0001${JSON.stringify({ l: line, c: cursor })}`), false);
     });
   }
@@ -279,8 +279,7 @@ export class SshShellChannel
         const raw = JSON.parse(text ?? '[]') as unknown;
         const reply = Array.isArray(raw) ? { c: raw as unknown[], i: undefined, s: undefined, e: undefined } : raw as { c?: unknown[]; i?: CompletionItem[]; s?: number; e?: number };
         this.completionDetail = reply.i !== undefined && typeof reply.s === 'number' ? { items: reply.i, start: reply.s, end: reply.e ?? reply.s } : null;
-        this.pendingComplete?.((reply.c ?? []).filter((c): c is string => typeof c === 'string'));
-        this.pendingComplete = null;
+        this.pendingCompletes.shift()?.((reply.c ?? []).filter((c): c is string => typeof c === 'string'));
         return;
       }
       case EDITOR_VIEW_REQUEST: {

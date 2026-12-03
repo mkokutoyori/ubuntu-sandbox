@@ -219,11 +219,14 @@ export class SshInteractiveSubShell implements ISubShell {
    */
   async getCompletionsAsync(line: string, cursor: number = line.length): Promise<string[]> {
     if (this.inFlight) return [];
+    const ticket = ++this.completionTicket;
     const candidates = await this.channel.complete(line, cursor);
     const detail = this.channel.lastCompletionDetail?.() ?? null;
-    this.detailed = detail === null ? null : { line, cursor, ...detail };
+    if (ticket === this.completionTicket) this.detailed = detail === null ? null : { line, cursor, ...detail };
     return candidates;
   }
+
+  private completionTicket = 0;
 
   private detailed: { readonly line: string; readonly cursor: number; readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null = null;
 
