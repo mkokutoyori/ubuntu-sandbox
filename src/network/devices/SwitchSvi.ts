@@ -763,12 +763,12 @@ export class SwitchSvi {
       }
     }
 
-    const targetMac = this.resolveArp(svi.vlan, selfIp, nextHop);
-    if (!targetMac) return []; // ARP failed → unreachable
-
     const results: CiscoPingRow[] = [];
     for (let seq = 1; seq <= count; seq++) {
-      const row = this.sendEcho(svi.vlan, selfIp, target, targetMac, seq, hooks);
+      const targetMac = this.resolveArp(svi.vlan, selfIp, nextHop);
+      const row = targetMac === null
+        ? { success: false, rttMs: 0, ttl: 0, seq, fromIP: '', error: 'timeout' }
+        : this.sendEcho(svi.vlan, selfIp, target, targetMac, seq, hooks);
       results.push(row);
       hooks?.onResult?.(row);
       if (hooks?.shouldStop?.()) break;
