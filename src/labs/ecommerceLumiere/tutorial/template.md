@@ -543,6 +543,8 @@ On relit pour **vérifier** que la configuration a été prise en compte :
 
 ⚠️ **Piège.** Cette configuration vit **dans le fichier de contrôle**. Si tu le perds, RMAN **oublie tout** (c'est la leçon du chapitre 11).
 
+✅ **À retenir.** On configure RMAN **une fois**, puis on relit : fenêtre de récupération, sauvegarde automatique du fichier de contrôle et pièces envoyées **hors du serveur de la base**.
+
 ### 🧪 Vérifie-toi (chapitre 6)
 
 1. Que veut dire « fenêtre de récupération de 7 jours » ? <details><summary>Réponse</summary>On doit pouvoir restaurer la base à n'importe quel instant des 7 derniers jours ; RMAN conserve les sauvegardes nécessaires et déclare le reste obsolète.</details>
@@ -595,6 +597,8 @@ On relit pour **vérifier** que la configuration a été prise en compte :
 {{step:vues-sauvegardes}}
 
 👀 **Lire la sortie.** `V$BACKUP_PIECE` liste les fichiers avec leur état ; `V$RMAN_BACKUP_JOB_DETAILS` l'**historique des travaux** (`COMPLETED`). Ce sont les vues qu'on interroge pour **superviser** une chaîne de sauvegarde depuis un outil de monitoring.
+
+⚠️ **Piège.** Une sauvegarde qui se termine sans erreur n'est **pas** une sauvegarde **testée** : `COMPLETED` dit que RMAN a fini d'écrire, pas que tu sais restaurer. Le test est l'objet du chapitre 9.
 
 ✅ **À retenir.** Une sauvegarde se **lit**, se **catalogue** et se **prouve** : trois contrôles, trois commandes.
 
@@ -734,6 +738,8 @@ Enfin, la **durée de vie** : la politique de rétention décide ce qui est **ob
 {{step:obsolete}}
 
 `REPORT OBSOLETE` liste ce que la fenêtre de 7 jours permet de supprimer ; `DELETE OBSOLETE` le supprime. Tout est « récent » ici : rien n'est obsolète.
+
+⚠️ **Piège.** `VALIDATE` et `RESTORE … VALIDATE` lisent les pièces sans rien écrire : ils ne remplacent pas **une vraie restauration** dans un lab. Et un `CROSSCHECK` que l'on ne lance jamais laisse le catalogue croire à des pièces effacées.
 
 ✅ **À retenir.** *« Le seul test valable d'une sauvegarde est une **restauration**. »* Les trois pannes qui suivent sont ce test.
 
@@ -1018,6 +1024,8 @@ Trois réflexes qui sauvent : **noter le DBID hors de la base**, **activer l'aut
 🔧 **Manipuler.** Avant l'essai, demande à la base de garder une trace des connexions **refusées**. L'audit traditionnel n'enregistre que ce qu'une instruction `AUDIT` lui demande : sans elle, `DBA_AUDIT_TRAIL` resterait vide.
 
 {{step:audit-echecs}}
+
+> 💡 **Version.** L'instruction `AUDIT` traditionnelle est celle de la **19c**, que le simulateur annonce. Sur une base 23ai, elle est refusée (`ORA-46401`) : on y crée une politique d'audit unifié (`CREATE AUDIT POLICY`, `AUDIT POLICY`). Le principe — tracer les refus — reste le même.
 
 🔧 **Manipuler.** Un stagiaire (compte `stagiaire`, simple utilisateur, **hors du groupe `dba`**) tente de lancer RMAN :
 
@@ -1393,6 +1401,7 @@ Ce qui reste hors du terrain :
 | Écart | Ce que fait un vrai Oracle | Ce que fait le simulateur |
 |---|---|---|
 | Le broker : observateurs multiples avec bascule du maître | Fonctionnent | Le *fast-start failover* est réel dans ses deux modes, **Zero Data Loss** et **Potential Data Loss** (retard de transport mesuré, `FastStartFailoverLagLimit`), avec ses conditions de bascule (`ENABLE FAST_START FAILOVER CONDITION`, `ORA-240` et les cinq conditions de santé) et la réinstallation de l'ancienne primaire (`REINSTATE DATABASE`, ou seule par l'observateur). `START OBSERVER` tient le terminal comme la vraie commande (Ctrl-C ou `STOP OBSERVER` le libère), et dans un script les commandes qui le suivent sont ignorées, comme dans la page de référence. Plusieurs observateurs peuvent être enregistrés (trois au plus, `ORA-16647` au-delà), mais l'élection d'un observateur maître parmi eux n'est pas modélisée : chacun sonde |
+| Version de la base | Oracle Database Free 23ai refuse l'audit traditionnel (`AUDIT … ON …` : `ORA-46401`, il faut l'audit unifié) et formule certaines erreurs autrement (`ORA-01017: invalid credential or not authorized`) | Le simulateur annonce **19c** : l'audit traditionnel du chapitre 13 y fonctionne et les textes d'erreur sont ceux de la 19c |
 | Temps de sauvegarde et de restauration | Dépend du disque, du réseau et de la charge | Une **seule règle** : taille du fichier ÷ **50 Mo/s** (minimum 1 s), la même pour `BACKUP`, `RESTORE` et `RECOVER`, et l'horloge de la machine avance d'autant. Le débit est un **modèle**, pas une mesure de disque : compare les durées entre elles, pas à ta production |
 
 ---
