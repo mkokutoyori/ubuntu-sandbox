@@ -48,6 +48,7 @@ interface RelationRef {
 export interface SqlPlusItemCompletion {
   readonly items: readonly CompletionItem[];
   readonly start: number;
+  readonly end: number;
 }
 
 export class SqlPlusCompleter {
@@ -84,14 +85,15 @@ export class SqlPlusCompleter {
     });
   }
 
-  completeItems(line: string): SqlPlusItemCompletion | null {
+  completeItems(line: string, cursor: number = line.length): SqlPlusItemCompletion | null {
     const buffered = this.pending();
     const first = (line.trimStart().split(/\s+/)[0] ?? '').toUpperCase();
     if (this.engine === null || (buffered === '' && (!QUERY_VERBS.has(first) || !/\s/.test(line.trimStart())))) return null;
     const joined = buffered === '' ? line : `${buffered}\n${line}`;
-    const result = this.engine.complete(joined);
+    const shift = joined.length - line.length;
+    const result = this.engine.complete(joined, cursor + shift);
     if (result === null) return null;
-    return { items: result.items, start: result.start - (joined.length - line.length) };
+    return { items: result.items, start: result.start - shift, end: result.end - shift };
   }
 
   complete(line: string): GrammarCompletion {

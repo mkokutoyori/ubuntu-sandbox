@@ -4,6 +4,7 @@ import type { ColumnInfo, CompletionItem, SqlMetadata } from './types';
 
 export interface SqlCompletion {
   readonly start: number;
+  readonly end: number;
   readonly items: readonly CompletionItem[];
 }
 
@@ -44,12 +45,16 @@ class Collector {
 export class SqlCompletionEngine {
   constructor(private readonly metadata: SqlMetadata) {}
 
-  complete(text: string): SqlCompletion | null {
-    const ctx = analyseCursor(text, { columnsOf: (schema, name) => this.columnNames(schema, name) });
+  complete(text: string, cursor: number = text.length): SqlCompletion | null {
+    const ctx = analyseCursor(text, { columnsOf: (schema, name) => this.columnNames(schema, name) }, cursor);
     if (ctx === null) return null;
     const collector = new Collector(ctx.typing);
     this.fill(ctx, collector);
-    return { start: ctx.typingStart, items: collector.result() };
+    const suffix = text.slice(cursor);
+    const wordAfter = /^[\w$#]*/.exec(suffix)?.[0] ?? '';
+    const nextWord = /^\s*([A-Za-z]+)/.exec(suffix)?.[1]?.toUpperCase() ?? '';
+    const items = collector.result().filter((item) => !(item.kind === 'keyword' && item.text.toUpperCase() === nextWord && wordAfter === ''));
+    return { start: ctx.typingStart, end: cursor + wordAfter.length, items };
   }
 
   private columnNames(schema: string | null, name: string): readonly string[] | null {

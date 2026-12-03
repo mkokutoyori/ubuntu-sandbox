@@ -55,6 +55,7 @@ import { primaryShellKindFor } from '@/shell/shellKind';
 import {
   TerminalSession, TerminalTheme, SessionType,
   KeyEvent, InputMode, withTimeout, DeviceOfflineError,
+  type CompletionPopupSource,
 } from './TerminalSession';
 import { followArguments, snapshotCommand } from '@/network/devices/linux/journal/JournalFollow';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
@@ -1177,17 +1178,19 @@ export class LinuxTerminalSession extends TerminalSession {
     this.notify();
   }
 
-  protected override popupSource(): { readonly line: string; readonly items: readonly CompletionItem[]; readonly start: number } | null {
+  protected override popupSource(): CompletionPopupSource | null {
     const shell = this.activeSubShell;
     if (shell === null || this.subShellPendingInput !== null || shell.getCompletionItems === undefined) return null;
     const line = this.subShellLine.read();
-    const start = shell.completionStart?.(line);
+    const cursor = this.caretWithin(line);
+    const start = shell.completionStart?.(line, cursor);
     if (start === null || start === undefined) return null;
-    return { line, items: shell.getCompletionItems(line), start };
+    return { line, items: shell.getCompletionItems(line, cursor), start, end: shell.completionEnd?.(line, cursor) ?? line.length };
   }
 
-  protected override writePopupLine(text: string): void {
+  protected override writePopupLine(text: string, caret: number): void {
     this.subShellLine.write(text);
+    this.placeCaret(caret);
   }
 
   protected override computeGhostSuggestion(): string | null {

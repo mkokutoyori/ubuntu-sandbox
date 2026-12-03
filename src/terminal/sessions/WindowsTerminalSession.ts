@@ -26,6 +26,7 @@ import {
   TerminalSession, TerminalTheme, SessionType, KeyEvent, nextLineId,
   withTimeout, DeviceOfflineError,
   type InputMode,
+  type CompletionPopupSource,
 } from './TerminalSession';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { createWinPingStream, parseWinPingCommand, type WinPingStream } from '@/network/devices/windows/WinPing';
@@ -1702,17 +1703,19 @@ export class WindowsTerminalSession extends TerminalSession {
     else this.input += ghost;
   }
 
-  protected override popupSource(): { readonly line: string; readonly items: readonly CompletionItem[]; readonly start: number } | null {
+  protected override popupSource(): CompletionPopupSource | null {
     const shell = this.activeSubShell;
     if (shell === null || shell.getCompletionItems === undefined) return null;
     const line = this.subShellLine.read();
-    const start = shell.completionStart?.(line);
+    const cursor = this.caretWithin(line);
+    const start = shell.completionStart?.(line, cursor);
     if (start === null || start === undefined) return null;
-    return { line, items: shell.getCompletionItems(line), start };
+    return { line, items: shell.getCompletionItems(line, cursor), start, end: shell.completionEnd?.(line, cursor) ?? line.length };
   }
 
-  protected override writePopupLine(text: string): void {
+  protected override writePopupLine(text: string, caret: number): void {
     this.subShellLine.write(text);
+    this.placeCaret(caret);
   }
 
   protected override computeGhostSuggestion(): string | null {

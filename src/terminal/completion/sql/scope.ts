@@ -267,7 +267,7 @@ export interface ScopeOptions {
   columnsOf(schema: string | null, name: string): readonly string[] | null;
 }
 
-export function analyseCursor(text: string, options: ScopeOptions): SqlCursorContext | null {
+function analysePrefix(text: string, options: ScopeOptions): SqlCursorContext | null {
   const all = lastStatement(scan(text));
   let tokens = all;
   const lastEnd = tokens.length > 0 ? tokens[tokens.length - 1].end : 0;
@@ -517,4 +517,33 @@ function isNested(analyzer: Analyzer, position: number): boolean {
     if (analyzer.tokens[index].type === TokenType.LPAREN && analyzer.match[index] > position) depth++;
   }
   return depth > 0;
+}
+
+const RELATION_FREE_CLAUSES: ReadonlySet<string> = new Set(['FROM', 'JOIN', 'ON', 'USING', 'INTO', 'UPDATE']);
+
+function blockTail(suffix: string): string {
+  let depth = 0;
+  for (const token of scan(suffix)) {
+    if (token.type === TokenType.LPAREN) depth++;
+    else if (token.type === TokenType.RPAREN) { if (depth === 0) return suffix.slice(0, token.start); depth--; }
+    else if (token.type === TokenType.SEMICOLON && depth === 0) return suffix.slice(0, token.start);
+  }
+  return suffix;
+}
+
+const relationKey = (relation: RelationRef): string => `${relation.schema ?? ''}.${relation.name}.${relation.alias ?? ''}`;
+
+export function analyseCursor(text: string, options: ScopeOptions, cursor: number = text.length): SqlCursorContext | null {
+  const prefix = text.slice(0, cursor);
+  const context = analysePrefix(prefix, options);
+  if (context === null || cursor >= text.length) return context;
+  const tail = blockTail(text.slice(cursor));
+  if (tail.trim() === '') return context;
+  const bridged = analysePrefix(`${prefix.replace(/[\w$#."]*$/, '')}1${tail} `, options);
+  if (bridged === null) return context;
+  const clause = context.clauseWords[context.clauseWords.length - 1] ?? '';
+  const known = new Set(context.relations.map(relationKey));
+  const later = RELATION_FREE_CLAUSES.has(clause) ? [] : bridged.relations.filter((relation) => !known.has(relationKey(relation)));
+  const given = context.statementKind === 'INSERT' ? [...new Set([...context.givenColumns, ...bridged.givenColumns])] : context.givenColumns;
+  return { ...context, relations: [...context.relations, ...later], givenColumns: given };
 }

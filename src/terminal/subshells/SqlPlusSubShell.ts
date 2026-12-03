@@ -242,14 +242,18 @@ export class SqlPlusSubShell implements ISubShell {
     return this.completer.complete(line).candidates;
   }
 
-  getCompletionItems(line: string): readonly CompletionItem[] {
+  getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
     if (this.dialog !== null) return [];
-    return this.completer.completeItems(line)?.items ?? [];
+    return this.completer.completeItems(line, cursor)?.items ?? [];
   }
 
-  completionStart(line: string): number | null {
+  completionStart(line: string, cursor: number = line.length): number | null {
     if (this.dialog !== null) return null;
-    return this.completer.complete(line).start;
+    return this.completer.completeItems(line, cursor)?.start ?? this.completer.complete(line).start;
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return this.completer.completeItems(line, cursor)?.end ?? line.length;
   }
 
   completionStyle(): 'readline' {

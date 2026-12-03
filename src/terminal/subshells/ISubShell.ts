@@ -143,9 +143,11 @@ export interface ISubShell extends IShellBase {
 
   completionStyle?(): 'readline' | 'cycling';
 
-  completionStart?(line: string): number | null;
+  completionStart?(line: string, cursor?: number): number | null;
 
-  getCompletionItems?(line: string): readonly CompletionItem[];
+  completionEnd?(line: string, cursor?: number): number;
+
+  getCompletionItems?(line: string, cursor?: number): readonly CompletionItem[];
 
   /**
    * Continuation hook: after the host terminal collects the value
