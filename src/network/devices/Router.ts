@@ -2066,7 +2066,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       && r.network.toString() === network.toString()
       && r.mask.toString() === mask.toString()
       && r.nextHop?.toString() === nextHop.toString()
-      && r.iface === ifaceName);
+      && (r.ifaceConfigured ? r.iface : undefined) === opts?.iface);
     if (same >= 0) this.routingTable[same] = entry;
     else this.routingTable.push(entry);
 
@@ -2354,10 +2354,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   ): boolean {
     const ifaceName = opts?.iface
       ?? (nextHop ? this._findInterfaceForIPv6(nextHop)?.getName() : undefined) ?? '';
-    this.ipv6Engine.addStaticRoute(prefix.getNetworkPrefix(prefixLength), prefixLength, nextHop, ifaceName, metric);
-    const table = this.ipv6Engine.getRoutingTableInternal();
-    const entry = table[table.length - 1];
-    if (entry && opts?.preference !== undefined) entry.preference = opts.preference;
+    const entry = this.ipv6Engine.addStaticRoute(
+      prefix.getNetworkPrefix(prefixLength), prefixLength, nextHop, ifaceName, metric, opts?.iface !== undefined);
+    if (opts?.preference !== undefined) entry.preference = opts.preference;
     Logger.info(this.id, 'router:ipv6-route-add',
       `${this.name}: static route ${prefix}/${prefixLength} via ${nextHop} metric ${metric}`);
     return true;

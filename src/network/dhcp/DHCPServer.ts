@@ -521,7 +521,7 @@ export class DHCPServer implements IProtocolEngine {
 
   addExcludedRange(start: string, end: string): boolean {
     if (!isValidIPv4(start) || !isValidIPv4(end)) return false;
-    this.excludedRanges.push({ start, end });
+    if (!this.excludedRanges.some(r => r.start === start && r.end === end)) this.excludedRanges.push({ start, end });
     return true;
   }
 

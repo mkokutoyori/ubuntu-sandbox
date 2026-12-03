@@ -305,8 +305,11 @@ export class IPv6DataPlane {
     this.sendRouterAdvertisement(portName, null);
   }
 
-  addStaticRoute(prefix: IPv6Address, prefixLength: number, nextHop: IPv6Address | null, iface: string, metric: number = 0): void {
-    this.routingTable.push({
+  addStaticRoute(
+    prefix: IPv6Address, prefixLength: number, nextHop: IPv6Address | null, iface: string, metric: number = 0,
+    ifaceConfigured = false,
+  ): IPv6RouteEntry {
+    const entry: IPv6RouteEntry = {
       prefix,
       prefixLength,
       nextHop,
@@ -314,7 +317,17 @@ export class IPv6DataPlane {
       type: 'static',
       ad: 1,
       metric,
-    });
+      ...(ifaceConfigured ? { ifaceConfigured } : {}),
+    };
+    const configuredIface = (r: IPv6RouteEntry): string | undefined => (r.ifaceConfigured ? r.iface : undefined);
+    const same = this.routingTable.findIndex((r) => r.type === 'static'
+      && r.prefixLength === prefixLength
+      && r.prefix.toString() === prefix.toString()
+      && String(r.nextHop) === String(nextHop)
+      && configuredIface(r) === configuredIface(entry));
+    if (same >= 0) this.routingTable[same] = entry;
+    else this.routingTable.push(entry);
+    return entry;
   }
 
   setDefaultRoute(nextHop: IPv6Address, iface: string, metric: number = 0): void {
