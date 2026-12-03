@@ -18,6 +18,7 @@ import {
 } from '../core/IcmpErrors';
 import { Logger } from '../core/Logger';
 import type { IEventBus } from '../../events/EventBus';
+import type { IScheduler } from '../../events/Scheduler';
 import type { CiscoPingRow } from './shells/cisco/ciscoPing';
 import type { TracerouteHop, TracerouteProbe } from './Router';
 import {
@@ -72,6 +73,7 @@ export interface SviHost {
   getHostname(): string;
   msOfDay(): number;
   bus(): IEventBus;
+  scheduler(): IScheduler;
   overlayForward?(vrf: string, packet: IPv4Packet): boolean;
   /** Bridge base MAC — every SVI shares it, like real IOS. */
   getBridgeMac(): MACAddress;
@@ -732,7 +734,7 @@ export class SwitchSvi {
    * peer never answers ARP (rendered as "Success rate is 0 percent").
    */
   async executePingSequence(
-    target: IPAddress, count = 5, _timeoutMs = 2000, sourceIPStr?: string,
+    target: IPAddress, count = 5, timeoutMs = 2000, sourceIPStr?: string,
     hooks?: EchoHooks,
   ): Promise<CiscoPingRow[]> {
     let svi: SviInterface | null = null;
@@ -769,6 +771,7 @@ export class SwitchSvi {
       const row = targetMac === null
         ? { success: false, rttMs: 0, ttl: 0, seq, fromIP: '', error: 'timeout' }
         : this.sendEcho(svi.vlan, selfIp, target, targetMac, seq, hooks);
+      if (!row.success) await this.host.scheduler().delay(timeoutMs);
       results.push(row);
       hooks?.onResult?.(row);
       if (hooks?.shouldStop?.()) break;
@@ -856,13 +859,16 @@ export class SwitchSvi {
    * answered by a time-exceeded from each router on the way and by an echo reply from the destination.
    */
   async executeTraceroute(
-    target: IPAddress, maxHops = 30, _timeoutMs = 2000, probesPerHop = 3, firstTtl = 1,
+    target: IPAddress, maxHops = 30, timeoutMs = 2000, probesPerHop = 3, firstTtl = 1,
   ): Promise<TracerouteHop[]> {
     const route = this.lookupRoute(target);
     if (!route || !route.egress.ip) return [];
     const selfIp = route.egress.ip;
     const nextHopMac = this.resolveArp(route.egress.vlan, selfIp, route.nextHop);
-    if (!nextHopMac) return [{ hop: 1, timeout: true, probes: [{ responded: false }] }];
+    if (!nextHopMac) {
+      await this.host.scheduler().delay(timeoutMs);
+      return [{ hop: 1, timeout: true, probes: [{ responded: false }] }];
+    }
 
     const hops: TracerouteHop[] = [];
     for (let ttl = firstTtl; ttl <= maxHops; ttl++) {
@@ -881,6 +887,7 @@ export class SwitchSvi {
           probes.push({ responded: true, rttMs: 1, ip: error.fromIp, unreachable: error.unreachable });
         } else {
           probes.push({ responded: false });
+          await this.host.scheduler().delay(timeoutMs);
         }
       }
       const firstResponded = probes.find((probe) => probe.responded);
