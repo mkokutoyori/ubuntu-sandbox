@@ -3,11 +3,12 @@
  * wrong VLAN cannot reach the others (correct), but a `ping -t` started then kept failing after the switch port was moved into the right
  * VLAN; the command had to be typed again. Measured on every pinger that can sit behind an access port: Windows and Linux hosts, Cisco and
  * Huawei routers, a Cisco switch's SVI, across Cisco, Huawei and generic switches.
- * Measured before the fix: EndHost.arpWhenNeeded kept ONE neighbour resolution per next hop for the whole run of a ping and kept it when it
- * had failed, so every later echo reused the failed ARP ("Destination host unreachable") without asking the wire again; the host already owns
- * a neighbour cache that skips failed entries (resolvedNeighbour), the per-run memo was a second store of the same fact. Router and SwitchSvi
- * resolved ARP once before their loop and, when it failed, returned no row at all: the CLI padded the dots afterwards, nothing was streamed
- * and no later echo asked the wire again.
+ * Measured before the fix: the EndHost stream (Windows ping / ping -t, the EndHost stream of a Linux host) kept ONE neighbour resolution per
+ * next hop for the whole run and kept it when it had failed, so every later echo reused the failed ARP ("Destination host unreachable")
+ * without asking the wire again. Probes spaced by an interval now each ask the neighbour cache, which solicits a FAILED neighbour again, as
+ * Linux 6.1 __neigh_event_send (net/core/neighbour.c) restarts resolution for a packet meeting NUD_FAILED; probes sent back to back keep one
+ * shared resolution, as the packets queued on an INCOMPLETE neighbour do. Router and SwitchSvi resolved ARP once before their loop and, when
+ * it failed, returned no row at all: the CLI padded the dots afterwards, nothing was streamed and no later echo asked the wire again.
  * Discriminated with git stash of EndHost.ts, Router.ts and SwitchSvi.ts: 12 cases fall before the fix — the six host streams (Windows ping
  * and the EndHost stream of a Linux host, on the three switches), the four router cases and the two SVI cases (the "every echo is reported"
  * ones too, since the old engines reported none). Eight pass either way: the three WITNESSES "the first echoes fail while the host sits in
