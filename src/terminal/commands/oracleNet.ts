@@ -28,7 +28,7 @@ import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { secureOracleNetTransport } from '@/network/oracle-net/OracleNetTls';
 import { AUTO_LOGIN_FILE, parseWallet } from '@/network/oracle-net/OracleWallet';
-import { findEquipmentByIp, findEquipmentByHostname } from '@/shell/hostResolution';
+import { findEquipmentByIp } from '@/shell/hostResolution';
 import { isPathReachable } from '@/network/devices/linux/network/HostLookup';
 import { IPAddress } from '@/network/core/types';
 import { PortNumber } from '@/network/core/ports/PortNumber';
@@ -181,6 +181,13 @@ export function primaryIpv4(dev: unknown): string | undefined {
 }
 
 /** Is this address one of the local device's own identities? */
+function resolveClientHost(localDevice: HostCapableDevice, host: string): string | null {
+  const literal = IPAddress.tryParse(host);
+  if (literal !== null) return literal.toString();
+  const resolver = localDevice as unknown as { resolveHostnameSync?: (name: string) => IPAddress | null };
+  return resolver.resolveHostnameSync?.(host)?.toString() ?? null;
+}
+
 function isLocalAddress(localDevice: HostCapableDevice, host: string): boolean {
   const h = host.toLowerCase();
   if (h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0') return true;
@@ -233,7 +240,6 @@ function resolveByDialing(
 ): { ok: true; db: OracleDatabase; remote: boolean; session?: OracleNetSession }
   | { ok: false; error: string } {
   const unknownHost = { ok: false as const, error: 'ORA-12545: Connect failed because target host or object does not exist' };
-  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return unknownHost;
   const verdict = tnsWireVerdict(localDevice, host, port);
   if (verdict !== null) return { ok: false, error: verdict };
   const dialed = openOracleNetSession(localDevice, host, port, service, protocol);
@@ -259,7 +265,12 @@ function resolveOneAddress(
   let target: Equipment | HostCapableDevice = localDevice;
   let remote = false;
   if (!isLocalAddress(localDevice, host)) {
-    const found = findEquipmentByIp(host) ?? findEquipmentByHostname(host);
+    const address = resolveClientHost(localDevice, host);
+    if (address === null) {
+      return { ok: false, error: ORACLE_ERRORS.ORA_12545 };
+    }
+    host = address;
+    const found = findEquipmentByIp(host);
     if (!found) {
       return resolveByDialing(localDevice, host, port, service, getDb, protocol);
     }
