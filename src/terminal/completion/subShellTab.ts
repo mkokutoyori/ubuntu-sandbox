@@ -43,6 +43,10 @@ export class SubShellLineBuffer {
     return this.onInput ? this.accessors.input() : this.accessors.buffer();
   }
 
+  peek(): string {
+    return this.accessors.buffer() === '' && this.accessors.input() !== '' ? this.accessors.input() : this.accessors.buffer();
+  }
+
   write(value: string): void {
     if (this.onInput) this.accessors.setInput(value);
     else this.accessors.setBuffer(value);

@@ -56,7 +56,7 @@ export class SqlPlusSubShell implements ISubShell {
   private prompt: string;
   private readonly completer: SqlPlusCompleter;
   private dialog: SqlPlusLoginDialog | null = null;
-  private clientLink: { readonly deviceId: string; readonly osCtx: OsSecurityContext; readonly bind: (session: SQLPlusSession) => void } | null = null;
+  private clientLink: { readonly deviceId: string; readonly osCtx: OsSecurityContext; readonly bind: (session: SQLPlusSession) => void; readonly clientOnly: boolean } | null = null;
 
   private constructor(session: SQLPlusSession, prompt: string, paths: (prefix: string) => readonly string[]) {
     this.session = session;
@@ -87,7 +87,7 @@ export class SqlPlusSubShell implements ISubShell {
     const { session, banner, loginOutput } = createSQLPlusSession(deviceId, first, osCtx, { clientOnly: true });
     bind(session);
     const subShell = new SqlPlusSubShell(session, session.getPrompt(), paths);
-    subShell.clientLink = { deviceId, osCtx, bind };
+    subShell.clientLink = { deviceId, osCtx, bind, clientOnly: true };
     const failed = loginOutput.some((line) => /^ERROR|ORA-\d/.test(line));
     if (session.passwordChangeOffered) {
       subShell.prompt = session.getPrompt();
@@ -118,7 +118,7 @@ export class SqlPlusSubShell implements ISubShell {
       return { output: [], exit: false, prompt: this.prompt, pendingInput: { kind: 'password', promptText: reply.promptText } };
     }
     const link = this.clientLink!;
-    const attempt = createSQLPlusSession(link.deviceId, reply.args, link.osCtx, { clientOnly: true });
+    const attempt = createSQLPlusSession(link.deviceId, reply.args, link.osCtx, link.clientOnly ? { clientOnly: true } : {});
     if (attempt.session.passwordChangeOffered) {
       link.bind(attempt.session);
       this.session = attempt.session;
@@ -127,7 +127,7 @@ export class SqlPlusSubShell implements ISubShell {
       return { output: [...attempt.loginOutput, ...attempt.session.passwordChangeHeader()], exit: false, prompt: this.prompt, pendingInput: attempt.session.pendingPasswordPrompt()! };
     }
     if (!attempt.loginOutput.some((entry) => /^ERROR|ORA-\d/.test(entry))) {
-      attempt.session.setClientOnly(true);
+      if (link.clientOnly) attempt.session.setClientOnly(true);
       link.bind(attempt.session);
       this.session = attempt.session;
       this.dialog = null;
@@ -159,11 +159,22 @@ export class SqlPlusSubShell implements ISubShell {
     const deviceId = device.getId();
     const host = syncShellHostOf(device);
     const osCtx = captureOsContext(device, host, launchingUser);
-    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, args, osCtx);
-    wireSqlPlusSession(device, session, launchingUser);
+    const { startScript, connArgs } = parseSqlPlusInvocation(args.filter((arg) => arg.toLowerCase() !== '/nolog'));
+    const credentialsOf = (arg: string): string => (arg.includes('@') ? arg.slice(0, arg.indexOf('@')) : arg);
+    const askPassword = !args.some((arg) => arg.toLowerCase() === '/nolog') && connArgs !== null && connArgs[0] !== '/' && !credentialsOf(connArgs[0]).includes('/');
+    const bind = (bound: SQLPlusSession): void => wireSqlPlusSession(device, bound, launchingUser);
+    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, askPassword ? [] : args, osCtx);
+    bind(session);
 
     const subShell = new SqlPlusSubShell(session, session.getPrompt(), (prefix) => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? []);
-    const { startScript } = parseSqlPlusInvocation(args);
+    if (askPassword) {
+      const target = connArgs![0];
+      const at = target.indexOf('@');
+      subShell.clientLink = { deviceId, osCtx, bind, clientOnly: false };
+      subShell.dialog = new SqlPlusLoginDialog({ user: at < 0 ? target : target.slice(0, at), identifier: at < 0 ? null : target.slice(at + 1), asSysdba: false });
+      subShell.prompt = subShell.dialog.prompt();
+      return { subShell, banner, loginOutput: [], startupOutput: [], exited: false };
+    }
     const loggedIn = !loginOutput.some(line => /^ERROR|ORA-\d/.test(line));
     const startup = startScript !== null && loggedIn ? subShell.processLine(`@${startScript}`) : null;
     return {
@@ -215,7 +226,7 @@ export class SqlPlusSubShell implements ISubShell {
 
   private subShellResult(line: string, result: SQLPlusResult): SubShellResult {
     this.prompt = result.prompt;
-    if (result.logonFailed === true && this.clientLink !== null) {
+    if (result.logonFailed === true && this.clientLink?.clientOnly === true) {
       this.dialog = new SqlPlusLoginDialog(null);
       this.dialog.failed();
       this.prompt = this.dialog.prompt();

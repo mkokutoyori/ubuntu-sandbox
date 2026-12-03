@@ -302,7 +302,10 @@ export function parseSqlPlusInvocation(args: readonly string[], stdin?: string):
     ...options.filter(a => a !== connectArg && !a.startsWith('-') && SQL_ARGUMENT.test(a)),
     stdin ?? '',
   ].join('\n').trim();
-  const connArgs = isSysdba ? ['/', 'as', 'sysdba'] : connectArg ? [connectArg] : null;
+  const bareUser = connectArg === undefined && !isSysdba
+    ? options.find(a => !a.startsWith('-') && !SQL_ARGUMENT.test(a) && !/^(as|sysdba|sysoper)$/i.test(a))
+    : undefined;
+  const connArgs = isSysdba ? ['/', 'as', 'sysdba'] : connectArg ? [connectArg] : bareUser ? [bareUser] : null;
   return { connArgs, sqlSource, isSysdba, startScript };
 }
 

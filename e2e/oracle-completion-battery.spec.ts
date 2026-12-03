@@ -1,10 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { waitForStore, openTerminal, typeCommand, termText } from './helpers/sshLab';
-
-const modal = (page: Page) => page.locator('[data-testid="terminal-modal"]');
-const promptInput = (page: Page) => modal(page).locator('input[type="text"]').last();
-const items = (page: Page) => modal(page).locator('[data-testid="completion-item"]');
-const popup = (page: Page) => modal(page).locator('[data-testid="completion-popup"]');
+import {
+  modal, promptInput, setLine, typeIntoPrompt, completionItems as items, completionPopup as popup,
+} from './helpers/completionPrompt';
 
 async function lab(page: Page): Promise<{ win: string; server: string }> {
   return page.evaluate(async () => {
@@ -25,12 +23,6 @@ async function lab(page: Page): Promise<{ win: string; server: string }> {
     store.getState().addConnection(win, eth(win), sw, ports(sw)[1], 'ethernet');
     return { win, server };
   });
-}
-
-async function setLine(page: Page, text: string): Promise<void> {
-  const input = promptInput(page);
-  await input.focus();
-  await input.fill(text);
 }
 
 async function connect(page: Page, ghost: boolean): Promise<void> {
@@ -57,7 +49,7 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     await typeCommand(page, 'sqlplus system/oracle@10.0.0.99:1521/ORCL');
     await expect(modal(page).getByText(/ORA-12|TNS-12/).first()).toBeVisible({ timeout: 40_000 });
-    await setLine(page, 'SELECT * FROM emp');
+    await typeIntoPrompt(page, 'SELECT * FROM emp');
     await page.waitForTimeout(400);
     await expect(popup(page)).toHaveCount(0);
     await promptInput(page).press('Tab');
@@ -70,7 +62,7 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     await typeCommand(page, 'sqlplus system/oracle@10.0.0.2:1521/NOSUCH');
     await expect(modal(page).getByText('ORA-12514', { exact: false }).first()).toBeVisible({ timeout: 30_000 });
-    await setLine(page, 'SELECT * FROM emp');
+    await typeIntoPrompt(page, 'SELECT * FROM emp');
     await page.waitForTimeout(400);
     await expect(popup(page)).toHaveCount(0);
     await promptInput(page).press('Tab');
@@ -79,7 +71,7 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await typeCommand(page, 'system/oracle@10.0.0.2:1521/ORCL');
     await expect(modal(page).getByText('Connected', { exact: false }).last()).toBeVisible({ timeout: 20_000 });
     await typeCommand(page, 'CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER);');
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await expect(items(page).first()).toContainText('SALARY');
   });
 
@@ -104,17 +96,17 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await connect(page, true);
     await typeCommand(page, 'SELECT e.first_name');
     await typeCommand(page, 'FROM employees e');
-    await setLine(page, 'WHERE e.sa');
+    await typeIntoPrompt(page, 'WHERE e.sa');
     await expect(items(page).first()).toContainText('SALARY');
   });
 
   test('navigation : flèches, Échap, Entrée sur sélection, puis Entrée exécute la ligne', async ({ page }) => {
     await connect(page, true);
-    await setLine(page, 'SELECT * FROM employees e WHERE e.s');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.s');
     await expect(popup(page)).toBeVisible();
     await promptInput(page).press('Escape');
     await expect(popup(page)).toHaveCount(0);
-    await setLine(page, 'SELECT * FROM employees e WHERE e.');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.');
     await expect(popup(page)).toBeVisible();
     await promptInput(page).press('ArrowDown');
     await promptInput(page).press('ArrowDown');
@@ -123,7 +115,7 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await expect(items(page).nth(0)).toHaveAttribute('data-selected', 'true');
     await promptInput(page).press('Enter');
     await expect(promptInput(page)).toHaveValue(/^SELECT \* FROM employees e WHERE e\.\w+$/);
-    await setLine(page, 'SELECT COUNT(*) FROM employees;');
+    await typeIntoPrompt(page, 'SELECT COUNT(*) FROM employees;');
     await expect(popup(page)).toHaveCount(0);
     await promptInput(page).press('Enter');
     await expect(modal(page).getByText('COUNT(*)', { exact: false }).first()).toBeVisible();
@@ -132,7 +124,7 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
   test('flèche haut sans sélection rappelle l’historique malgré le menu ouvert', async ({ page }) => {
     await connect(page, true);
     await typeCommand(page, 'SELECT 42 FROM dual;');
-    await setLine(page, 'SELECT * FROM employees e WHERE e.s');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.s');
     await expect(popup(page)).toBeVisible();
     await promptInput(page).press('ArrowUp');
     await expect(promptInput(page)).toHaveValue('SELECT 42 FROM dual;');
@@ -140,7 +132,7 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
 
   test('défilement : plus de 8 propositions, le compteur apparaît à la sélection', async ({ page }) => {
     await connect(page, true);
-    await setLine(page, 'SELECT * FROM dba_');
+    await typeIntoPrompt(page, 'SELECT * FROM dba_');
     await expect(items(page)).toHaveCount(8);
     for (let i = 0; i < 10; i++) await promptInput(page).press('ArrowDown');
     await expect(modal(page).getByText(/\(\d+\/\d+\)/)).toBeVisible();
@@ -149,19 +141,19 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
 
   test('sous-requête, CTE et alias de colonne dans le navigateur', async ({ page }) => {
     await connect(page, true);
-    await setLine(page, 'SELECT * FROM (SELECT salary AS pay FROM employees) x WHERE x.');
+    await typeIntoPrompt(page, 'SELECT * FROM (SELECT salary AS pay FROM employees) x WHERE x.');
     await expect(items(page).first()).toContainText('PAY');
-    await setLine(page, 'WITH t AS (SELECT emp_id FROM employees) SELECT * FROM t WHERE t.');
+    await typeIntoPrompt(page, 'WITH t AS (SELECT emp_id FROM employees) SELECT * FROM t WHERE t.');
     await expect(items(page).first()).toContainText('EMP_ID');
-    await setLine(page, 'SELECT salary AS pay FROM employees ORDER BY p');
+    await typeIntoPrompt(page, 'SELECT salary AS pay FROM employees ORDER BY p');
     await expect(items(page).first()).toContainText('PAY');
   });
 
   test('saisie sans résultat ferme le menu ; correspondance par initiales', async ({ page }) => {
     await connect(page, true);
-    await setLine(page, 'SELECT * FROM employees WHERE zzzz');
+    await typeIntoPrompt(page, 'SELECT * FROM employees WHERE zzzz');
     await expect(popup(page)).toHaveCount(0);
-    await setLine(page, 'SELECT * FROM employees WHERE fn');
+    await typeIntoPrompt(page, 'SELECT * FROM employees WHERE fn');
     await expect(items(page).first()).toContainText('FIRST_NAME');
   });
 
@@ -169,18 +161,18 @@ test.describe('Batterie de complétion — console Windows, client direct', () =
     await connect(page, true);
     await typeCommand(page, 'exit');
     await expect(modal(page).getByText('C:\\', { exact: false }).last()).toBeVisible();
-    await setLine(page, 'SELECT * FROM emp');
+    await typeIntoPrompt(page, 'SELECT * FROM emp');
     await page.waitForTimeout(400);
     await expect(popup(page)).toHaveCount(0);
     await typeCommand(page, 'sqlplus system/oracle@10.0.0.2:1521/ORCL');
     await expect(modal(page).getByText('Connected', { exact: false }).last()).toBeVisible({ timeout: 20_000 });
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await expect(items(page).first()).toContainText('SALARY');
   });
 
   test('désactiver l’ampoule en cours de saisie ferme le menu', async ({ page }) => {
     await connect(page, true);
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await expect(popup(page)).toBeVisible();
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     await expect(popup(page)).toHaveCount(0);
@@ -203,7 +195,7 @@ test.describe('Batterie de complétion — autres chemins', () => {
     await typeCommand(page, 'sqlplus system/oracle@10.0.0.2:1521/ORCL');
     await expect(modal(page).getByText('Connected', { exact: false })).toBeVisible({ timeout: 20_000 });
     await typeCommand(page, 'CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER);');
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await page.waitForTimeout(400);
     await expect(popup(page)).toHaveCount(0);
     await promptInput(page).press('Tab');
@@ -220,7 +212,7 @@ test.describe('Batterie de complétion — autres chemins', () => {
     await expect(modal(page).getByText('Connected', { exact: false })).toBeVisible({ timeout: 20_000 });
     await typeCommand(page, 'exit');
     await expect(modal(page).getByText('PS ', { exact: false }).last()).toBeVisible({ timeout: 10_000 });
-    await setLine(page, 'SELECT * FROM emp');
+    await typeIntoPrompt(page, 'SELECT * FROM emp');
     await page.waitForTimeout(400);
     await expect(popup(page)).toHaveCount(0);
   });
@@ -244,7 +236,7 @@ test.describe('Batterie de complétion — autres chemins', () => {
     await typeCommand(page, 'rman target /');
     await expect(modal(page).getByText('connected to target database', { exact: false })).toBeVisible({ timeout: 15_000 });
     await page.locator('[data-testid="ghost-text-toggle"]').click();
-    await setLine(page, 'ZZZZ');
+    await typeIntoPrompt(page, 'ZZZZ');
     await page.waitForTimeout(500);
     await expect(popup(page)).toHaveCount(0);
     await setLine(page, 'BACKUP TABLESPACE ');
@@ -252,7 +244,7 @@ test.describe('Batterie de complétion — autres chemins', () => {
     await expect(items(page).first()).toContainText('tablespace', { timeout: 8_000 });
     await promptInput(page).press('Escape');
     await expect(popup(page)).toHaveCount(0);
-    await setLine(page, 'BACKUP TABLESPACE s');
+    await typeIntoPrompt(page, 'BACKUP TABLESPACE s');
     await expect(items(page).first()).toContainText('tablespace', { timeout: 8_000 });
     await promptInput(page).press('ArrowDown');
     await promptInput(page).press('Enter');
@@ -269,7 +261,7 @@ test.describe('Complétion — qualificatif sans FROM, droits et syntaxe, consol
 
   test('employee.sal se complète en SALARY avant tout FROM, et les mots-clés suivent la place', async ({ page }) => {
     await connect(page, true);
-    await setLine(page, 'SELECT employee.sal');
+    await typeIntoPrompt(page, 'SELECT employee.sal');
     await expect(items(page).first()).toContainText('SALARY', { timeout: 10_000 });
     await expect(items(page)).toHaveCount(1);
     await setLine(page, 'SELECT salary ');
@@ -284,17 +276,21 @@ test.describe('Complétion — qualificatif sans FROM, droits et syntaxe, consol
   test('le texte qui suit le curseur décide des colonnes proposées et de ce qui est remplacé', async ({ page }) => {
     await connect(page, true);
     const tail = ' FROM employees e';
-    await setLine(page, `SELECT e.sal${tail}`);
+    await setLine(page, `SELECT e.sa${tail}`);
     for (let step = 0; step < tail.length; step++) await promptInput(page).press('ArrowLeft');
+    await page.waitForTimeout(400);
+    await expect(popup(page)).toHaveCount(0);
+    await promptInput(page).press('l');
     await expect(items(page).first()).toContainText('SALARY', { timeout: 10_000 });
     await expect(items(page)).toHaveCount(1);
     await promptInput(page).press('Tab');
     await expect(promptInput(page)).toHaveValue(`SELECT e.SALARY${tail}`);
-    await setLine(page, 'SELECT e.salXX FROM employees e');
+    await setLine(page, 'SELECT e.saXX FROM employees e');
     const rest = 'XX FROM employees e';
-    await expect(promptInput(page)).toHaveValue('SELECT e.salXX FROM employees e');
+    await expect(promptInput(page)).toHaveValue('SELECT e.saXX FROM employees e');
     await promptInput(page).press('End');
     for (let step = 0; step < rest.length; step++) await promptInput(page).press('ArrowLeft');
+    await promptInput(page).press('l');
     await expect(items(page).first()).toContainText('SALARY', { timeout: 10_000 });
     await promptInput(page).press('Tab');
     await expect(promptInput(page)).toHaveValue('SELECT e.SALARY FROM employees e');

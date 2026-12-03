@@ -168,6 +168,8 @@ describe('completion popup — edge cases', () => {
 describe('completion popup with the caret inside the line', () => {
   it('Tab replaces the word through its end and puts the caret after the insertion', () => {
     const s = session();
+    s.setInputBuf('SELECT sXX FROM e');
+    s.setCaret(8);
     s.setInputBuf('SELECT salXX FROM e');
     s.setCaret(10);
     expect(s.getCompletionPopup()).toMatchObject({ start: 7, end: 12 });

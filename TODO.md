@@ -430,6 +430,20 @@ elles.
 
 ## Commutateur Cisco
 
+### [cli] `cliTabCandidates('interface Fa')` rend le type ET les huit ports
+`cisco-huawei-dynamic-tab-completion.test.ts` (« cliTabCandidates complète
+le type, puis les ports réels ») attend `['interface FastEthernet']` et
+recoit en plus `interface FastEthernet0/1` … `0/8`.
+**Mesure** : rouge sur la base de la branche, sans aucune modification de
+la session (vu pendant la regression du popup de completion des
+sous-shells, qui ne touche pas au CLI reseau). Le prefixe commun reste
+`interface FastEthernet`, donc Tab au niveau de la session complete
+encore comme IOS ; c'est la liste des candidats qui differe.
+**Pourquoi ce n'est pas ferme** : hors du changement en cours. Il faut
+d'abord decider ce que la liste doit contenir (ce que `?` annonce sur
+`interface Fa?` dans une capture IOS reelle, pas la memoire) avant de
+corriger le moteur ou le test.
+
 ### [vacl] `match ipv6 address` : refus CORRECT, entree gardee comme garde-fou
 Cette entree ne demande RIEN. Elle est ecrite pour empecher qu'on
 « corrige » un refus qui est juste.
@@ -5036,11 +5050,14 @@ Measured on Oracle Free 23.26.4: `expdp ... parallel=2` answers `ORA-39002: inva
 Mesuré contre Oracle Free 23.26.4 (comparaison GRANT/REVOKE) : `ORA-00942` cite l'objet (`table or view "SYSTEM"."NOSUCH" does not exist`), `ORA-01919` est `Role 'X' does not exist.` (aligné dans le catalogue), et un propriétaire peut s'accorder un privilège sur son propre objet (`ORA-01749` en 19c). Les en-têtes de colonnes des vues du dictionnaire (`DBA_ROLE_PRIVS`, `DBA_COL_PRIVS`) prennent la largeur déclarée (128) dans un vrai SQL*Plus, celle des données ici.
 **Pourquoi ce n'est pas fermé** : le choix 19c / 23ai est global (bannière, tous les catalogues) et non propre à la sécurité ; les largeurs relèvent du rendu partagé déjà noté plus haut (`numwidth`).
 
-## [completion] la touche Control+Espace peut ouvrir le menu avec le curseur de la ligne précédente
+## [oracle] sécurité : écarts mesurés contre Oracle Free 23.26.4 non fermés (profils, connexion, audit)
+Même script des deux côtés (profils, verrouillage, SET ROLE, GRANT/REVOKE, audit), statement par statement. Fermés : verrouillage à la N-ième erreur (ORA-01017 puis ORA-28000), `LOCKED(TIMED)`, `SET ROLE ALL EXCEPT`. Restent :
+(1) l'audit traditionnel (`AUDIT SELECT ON t`, `AUDIT SESSION BY u`) est refusé par la 23ai (`ORA-46401`) et accepté par le simulateur qui annonce la 19c ; même choix global 19c / 23ai que ci-dessus ;
+(2) après un `CONNECT` raté, SQL*Plus 23 écrit `Warning: You are no longer connected to ORACLE.` et répond `SP2-0640: Not connected` aux instructions suivantes, le simulateur répond `ORA-01012` ;
+(3) un mot de passe expiré à la connexion : SQL*Plus 23 demande `New password:` / `Retype new password:` sur le fil d'un script, le simulateur répond `SP2-0650` ;
+(4) `Connected.` est écrit par un `CONNECT` sous `sqlplus -s`, que le vrai client tait.
+**Pourquoi ce n'est pas fermé** : (1) relève du choix de version ; (2)-(4) sont le comportement du client en mode script, mesuré seulement ici sur un script lancé par `@fichier`, et à reprendre avec une capture de terminal interactif.
 
-Mesuré (e2e `oracle-completion` + `oracle-completion-windows` lancés ensemble, sans attente avant `Control+Space`) : le test de jointure par clé étrangère
-et celui du curseur par ssh échouent une exécution sur deux. Un diagnostic dans `getCompletionPopup` montre un premier rendu avec la ligne
-déjà remplacée mais `caret = 36` (la longueur de la ligne précédente), `forced = true`, puis un second rendu à `caret = 48` : `syncPopupLine`
-tient la clé `caret:line`, le changement de curseur remet `popupForced` à faux et le menu forcé disparaît. Hors exécution combinée le défaut
-ne se reproduit pas (5/5). Essayé sans effet : réinitialiser le curseur dans `setInputBuf` et le resynchroniser au `keydown`. Contournement en
-place : 400 ms avant `Control+Space` dans les deux e2e. Non fermé : trouver pourquoi `onChange` voit encore l'ancien curseur sous charge.
+### [sqlplus] largeur d'une colonne caractère : la longueur déclarée, pas celle des données
+Mesuré contre Oracle Free 23.26.4 (SQL*Plus 23, `LINESIZE` 80) : une colonne `VARCHAR2(n)` / `CHAR(n)` est large de `n` caractères, plafonnée à `LINESIZE`, et son en-tête est **coupé** à cette largeur (`COMMON VARCHAR2(3)` → `COM`, `ORACLE_MAINTAINED VARCHAR2(1)` → `O`, `ch CHAR(2) AS another_alias` → `AN`, `'ab' AS long_heading` → `LO`) ; `USERNAME VARCHAR2(128)` et `DEFAULT_COLLATION VARCHAR2(100)` prennent 80 colonnes et la ligne de `SELECT * FROM all_users` se replie sur quatre lignes d'écran, chaque groupe avec ses en-têtes. Une colonne NUMBER est large de `max(NUMWIDTH, longueur de l'en-tête)` (10 par défaut). Le simulateur coupe déjà l'en-tête des colonnes `VARCHAR2` courtes comme le vrai client (`COM`, `O`, `INH`… identiques), mais : (1) il dimensionne une colonne caractère sur ses données quand elles sont plus longues que l'en-tête (`USERNAME` 9 au lieu de 80, `c VARCHAR2(4)` 2 au lieu de 4) ; (2) il ne coupe pas l'en-tête d'une colonne `CHAR(n)` ni d'un littéral (`ANOTHER_ALIAS`, `LONG_HEADING`) ; (3) NUMBER : voir l'entrée `numwidth` plus haut. `DATE` mesure 18 en 23ai et 9 dans le simulateur, qui suit la 19c.
+**Pourquoi ce n'est pas fermé** : aligner la largeur sur la longueur déclarée change le rendu de toute sortie tabulaire (tests, captures du tutoriel) et fait replier la plupart des requêtes sur les vues du dictionnaire ; c'est un changement de rendu partagé à décider et à faire d'un bloc, avec `numwidth`.

@@ -151,6 +151,8 @@ export interface IShell extends IShellBase {
 
   completionStyle?(): 'readline' | 'cycling';
 
+  readonly initialPendingInput?: { readonly kind: 'password'; readonly promptText: string } | null;
+
   autoPairs?(): boolean;
 
   diagnose?(line: string): string | null;

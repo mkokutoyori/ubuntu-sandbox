@@ -1,21 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { waitForStore, addLinuxServer, openTerminal, typeLine, termText, launchSqlplus } from './helpers/oracleTerminal';
-
-const modal = (page: Page) => page.locator('[data-testid="terminal-modal"]');
-const promptInput = (page: Page) => modal(page).locator('input[type="text"]').last();
-
-async function setLine(page: Page, text: string): Promise<void> {
-  const input = promptInput(page);
-  await input.focus();
-  await input.fill(text);
-}
-
-async function tab(page: Page): Promise<string> {
-  const input = promptInput(page);
-  await input.press('Tab');
-  await page.waitForTimeout(200);
-  return input.inputValue();
-}
+import { modal, promptInput, setLine, typeIntoPrompt, tab } from './helpers/completionPrompt';
 
 test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
   test.beforeEach(async ({ page }) => {
@@ -89,13 +74,12 @@ test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
     const popup = modal(page).locator('[data-testid="completion-popup"]');
     const items = modal(page).locator('[data-testid="completion-item"]');
 
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await expect(popup).toBeVisible();
     await expect(items.first()).toContainText('SALARY');
     await expect(items.first()).toContainText('NUMBER(8,2)');
 
     await setLine(page, 'SELECT * FROM employees e JOIN departments d ON ');
-    await page.waitForTimeout(400);
     await promptInput(page).press('Control+Space');
     await expect(items.first()).toContainText('e.DEPT_ID = d.DEPT_ID');
     await page.screenshot({ path: 'e2e/__shots__/oracle-completion-popup.png' });
@@ -105,7 +89,7 @@ test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
     await promptInput(page).press('Enter');
     await expect(promptInput(page)).toHaveValue('SELECT * FROM employees e JOIN departments d ON e.DEPT_ID = d.DEPT_ID');
 
-    await setLine(page, 'SELECT * FROM (SELECT salary AS pay FROM employees) x WHERE x.p');
+    await typeIntoPrompt(page, 'SELECT * FROM (SELECT salary AS pay FROM employees) x WHERE x.p');
     await expect(items.first()).toContainText('PAY');
     await promptInput(page).press('Escape');
     await expect(popup).toHaveCount(0);
@@ -135,7 +119,7 @@ test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
     await expect(modal(page).locator('[data-testid="input-diagnosis"]')).toContainText('EMPLOYEES');
 
     await page.locator('[data-testid="ghost-text-toggle"]').click();
-    await input.fill('SELECT TO_DAT');
+    await typeIntoPrompt(page, 'SELECT TO_DAT');
     await input.press('ArrowDown');
     await expect(modal(page).locator('[data-testid="completion-doc"]')).toContainText('TO_DATE(char');
   });

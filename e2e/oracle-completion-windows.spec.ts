@@ -1,8 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { waitForStore, openTerminal, typeCommand, typePassword, termText } from './helpers/sshLab';
-
-const modal = (page: Page) => page.locator('[data-testid="terminal-modal"]');
-const promptInput = (page: Page) => modal(page).locator('input[type="text"]').last();
+import { modal, promptInput, setLine, typeIntoPrompt, tab } from './helpers/completionPrompt';
 
 async function buildWindowsOracleLab(page: Page): Promise<{ win: string; server: string }> {
   return page.evaluate(async () => {
@@ -35,19 +33,6 @@ async function buildWindowsOracleLab(page: Page): Promise<{ win: string; server:
     store.getState().addConnection(win, eth(win), sw, ports(sw)[1], 'ethernet');
     return { win, server };
   });
-}
-
-async function setLine(page: Page, text: string): Promise<void> {
-  const input = promptInput(page);
-  await input.focus();
-  await input.fill(text);
-}
-
-async function tab(page: Page): Promise<string> {
-  const input = promptInput(page);
-  await input.press('Tab');
-  await page.waitForTimeout(300);
-  return input.inputValue();
 }
 
 async function sshToServer(page: Page, win: string): Promise<void> {
@@ -88,7 +73,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await setLine(page, 'SELECT * FROM employ');
     await expect(modal(page).locator('[data-testid="ghost-suggestion"]')).toHaveText('EES', { timeout: 8_000 });
     const items = modal(page).locator('[data-testid="completion-item"]');
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await expect(items.first()).toContainText('SALARY', { timeout: 8_000 });
     await expect(items.first()).toContainText('NUMBER');
     await promptInput(page).press('Tab');
@@ -106,10 +91,13 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     const items = modal(page).locator('[data-testid="completion-item"]');
     const tail = 'XX FROM employees e';
-    await setLine(page, `SELECT e.salXX FROM employees e`);
-    await page.waitForTimeout(400);
+    await setLine(page, `SELECT e.sXX FROM employees e`);
     await promptInput(page).press('End');
     for (let step = 0; step < tail.length; step++) await promptInput(page).press('ArrowLeft');
+    await page.waitForTimeout(400);
+    await expect(items).toHaveCount(0);
+    await promptInput(page).press('a');
+    await promptInput(page).press('l');
     await expect(items.first()).toContainText('SALARY', { timeout: 10_000 });
     await expect(items).toHaveCount(1);
     await promptInput(page).press('Tab');
@@ -132,12 +120,11 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
 
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     const items = modal(page).locator('[data-testid="completion-item"]');
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await expect(items.first()).toContainText('SALARY');
     await expect(items.first()).toContainText('NUMBER(8,2)');
 
     await setLine(page, 'SELECT * FROM employees e JOIN departments d ON ');
-    await page.waitForTimeout(400);
     await promptInput(page).press('Control+Space');
     await expect(items.first()).toContainText('e.DEPT_ID = d.DEPT_ID');
     await promptInput(page).press('ArrowDown');
@@ -154,7 +141,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await typeCommand(page, 'CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER(8,2));');
     await page.waitForTimeout(600);
 
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await page.waitForTimeout(500);
     await expect(modal(page).locator('[data-testid="completion-popup"]')).toHaveCount(0);
     await expect(modal(page).locator('[data-testid="ghost-suggestion"]')).toHaveCount(0);
@@ -173,7 +160,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await expect(modal(page).getByText('ORA-01017', { exact: false }).first()).toBeVisible({ timeout: 20_000 });
     await expect(modal(page).getByText('Enter user-name:', { exact: false }).last()).toBeVisible();
 
-    await setLine(page, 'SELECT * FROM employ');
+    await typeIntoPrompt(page, 'SELECT * FROM employ');
     await page.waitForTimeout(500);
     await expect(modal(page).locator('[data-testid="completion-popup"]')).toHaveCount(0);
     await expect(modal(page).locator('[data-testid="ghost-suggestion"]')).toHaveCount(0);
@@ -184,7 +171,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await expect(modal(page).getByText('Connected', { exact: false })).toBeVisible({ timeout: 20_000 });
     await typeCommand(page, 'CREATE TABLE employees (emp_id NUMBER PRIMARY KEY, salary NUMBER(8,2));');
     await page.waitForTimeout(600);
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await expect(modal(page).locator('[data-testid="completion-item"]').first()).toContainText('SALARY');
   });
 
@@ -203,7 +190,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
 
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     const items = modal(page).locator('[data-testid="completion-item"]');
-    await setLine(page, 'SELECT * FROM employees e WHERE e.sa');
+    await typeIntoPrompt(page, 'SELECT * FROM employees e WHERE e.sa');
     await expect(items.first()).toContainText('SALARY');
     await expect(items.first()).toContainText('NUMBER(8,2)');
     await promptInput(page).press('Tab');
@@ -226,7 +213,7 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     expect(await termText(page)).toMatch(/FROM\s+PREVIEW\s+VALIDATE/);
     await page.locator('[data-testid="ghost-text-toggle"]').click();
     const items = modal(page).locator('[data-testid="completion-item"]');
-    await setLine(page, 'BACKUP TABLESPACE us');
+    await typeIntoPrompt(page, 'BACKUP TABLESPACE us');
     await expect(items.first()).toContainText('USERS', { timeout: 8_000 });
     await expect(items.first()).toContainText('tablespace');
     await promptInput(page).press('Tab');
