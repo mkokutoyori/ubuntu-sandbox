@@ -46,6 +46,7 @@ import { createRemoteEditorController } from '@/terminal/editors/RemoteEditorCon
 import { parseEditorLaunch, type NanoLaunch } from '@/network/devices/linux/editors/editorLaunch';
 import { matchFullScreenProgram } from '@/network/devices/linux/editors/FullScreenPrograms';
 import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
+import { describeLineEdit, opensCompletion, rewritesLine } from '@/terminal/completion/popupTyping';
 
 // ─── Constants ────────────────────────────────────────────────────
 
@@ -587,6 +588,7 @@ export abstract class TerminalSession {
   private listenerFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected notify(): void {
+    this.trackPopupEdit();
     this._version++;
     if (this.listenerFlushTimer !== null) return;
     const wait = LISTENER_MIN_INTERVAL_MS - (performance.now() - this.lastListenerFlushMs);
@@ -601,6 +603,7 @@ export abstract class TerminalSession {
   }
 
   protected notifyNow(): void {
+    this.trackPopupEdit();
     this._version++;
     if (this.listenerFlushTimer !== null) {
       clearTimeout(this.listenerFlushTimer);
@@ -1885,42 +1888,88 @@ export abstract class TerminalSession {
   }
 
   private popupIndex = -1;
-  private popupLine = '';
-  private popupDismissed = false;
+  private popupActive = false;
   private popupForced = false;
+  private popupAnchor: number | null = null;
+  private popupTrackedLine: string | null = null;
+  private popupTrackedCaret = 0;
+  private popupProgrammaticEdit = false;
 
   protected popupSource(): CompletionPopupSource | null {
     return null;
   }
 
+  protected popupLineNow(): string | null {
+    return null;
+  }
+
   protected writePopupLine(_text: string, _caret: number): void {}
 
-  private popupKey = '';
-  private popupKeyLine = '';
-
-  private syncPopupLine(line: string): void {
-    const key = `${this.caretWithin(line)}:${line}`;
-    this.popupLine = line;
-    if (key === this.popupKey) return;
-    const lineChanged = line !== this.popupKeyLine;
-    this.popupKeyLine = line;
-    this.popupKey = key;
+  private closePopup(): void {
+    this.popupActive = false;
+    this.popupForced = false;
+    this.popupAnchor = null;
     this.popupIndex = -1;
-    this.popupDismissed = false;
-    if (lineChanged) this.popupForced = false;
+  }
+
+  private trackPopupEdit(): void {
+    const line = this.popupLineNow?.() ?? null;
+    if (line === null) {
+      this.popupTrackedLine = null;
+      return;
+    }
+    const caret = this.caretWithin(line);
+    const previousLine = this.popupTrackedLine ?? '';
+    const previousCaret = this.popupTrackedLine === null ? 0 : this.popupTrackedCaret;
+    this.popupTrackedLine = line;
+    this.popupTrackedCaret = caret;
+    if (line === previousLine) {
+      if (caret !== previousCaret && caret !== this.popupAnchor) this.closePopup();
+      return;
+    }
+    const programmatic = this.popupProgrammaticEdit;
+    this.popupProgrammaticEdit = false;
+    this.popupIndex = -1;
+    const edit = describeLineEdit(previousLine, previousCaret, line);
+    if (programmatic || edit === null) {
+      this.closePopup();
+      return;
+    }
+    this.popupAnchor = edit.anchor;
+    if (edit.inserted === '') return;
+    if (opensCompletion(edit.inserted)) this.popupActive = true;
+    else this.closePopup();
   }
 
   getCompletionPopup(): CompletionPopup | null {
     if (!this._ghostTextEnabled) return null;
+    this.trackPopupEdit();
+    if (!this.popupActive) return null;
     const source = this.popupSource();
-    if (source === null) return null;
-    this.syncPopupLine(source.line);
-    if (this.popupDismissed || source.items.length === 0) return null;
-    const typed = source.line.slice(source.start, this.caretWithin(source.line));
-    if (typed === '' && !this.popupForced && !source.line.slice(0, this.caretWithin(source.line)).endsWith('.')) return null;
+    if (source === null || source.items.length === 0) return null;
+    const caret = this.caretWithin(source.line);
+    const typed = source.line.slice(source.start, caret);
+    if (typed === '' && !this.popupForced && !source.line.slice(0, caret).endsWith('.')) return null;
     const items = [...source.items, ...this.historyItems(source)];
     if (items.length === 1 && items[0].text === typed) return null;
     return { items: items.slice(0, 60), selected: this.popupIndex, start: source.start, end: source.end };
+  }
+
+  acceptCompletionItem(index: number): boolean {
+    const popup = this.getCompletionPopup();
+    if (popup === null || index < 0 || index >= popup.items.length) return false;
+    this.acceptPopupItem(popup, index, popup.end);
+    return true;
+  }
+
+  private acceptPopupItem(popup: CompletionPopup, index: number, replaceUntil: number): void {
+    const source = this.popupSource();
+    if (source === null) return;
+    const chosen = popup.items[index];
+    this.popupProgrammaticEdit = true;
+    this.closePopup();
+    this.writePopupLine(source.line.slice(0, popup.start) + chosen.text + source.line.slice(replaceUntil), popup.start + chosen.text.length);
+    this.notify();
   }
 
   private historyItems(source: CompletionPopupSource): CompletionItem[] {
@@ -1938,12 +1987,13 @@ export abstract class TerminalSession {
   }
 
   protected handlePopupKey(e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
+    this.trackPopupEdit();
+    this.popupProgrammaticEdit = rewritesLine(e);
     if (this._ghostTextEnabled && e.ctrlKey && e.key === ' ') {
-      const source = this.popupSource();
-      if (source === null) return false;
-      this.syncPopupLine(source.line);
+      if (this.popupSource() === null) return false;
+      this.popupActive = true;
       this.popupForced = true;
-      this.popupDismissed = false;
+      this.popupIndex = -1;
       this.notify();
       return true;
     }
@@ -1953,13 +2003,14 @@ export abstract class TerminalSession {
     const last = popup.items.length - 1;
     if (e.key === 'ArrowDown') { this.popupIndex = Math.min(popup.selected + 1, last); this.notify(); return true; }
     if (e.key === 'ArrowUp' && popup.selected >= 0) { this.popupIndex = popup.selected - 1; this.notify(); return true; }
-    if (e.key === 'Escape') { this.popupDismissed = true; this.notify(); return true; }
-    const accepts = e.key === 'Tab' || (e.key === 'Enter' && popup.selected >= 0);
-    if (!accepts) return false;
-    const chosen = popup.items[Math.max(popup.selected, 0)];
-    this.writePopupLine(this.popupLine.slice(0, popup.start) + chosen.text + this.popupLine.slice(popup.end), popup.start + chosen.text.length);
-    this.notify();
-    return true;
+    if (e.key === 'Escape') { this.closePopup(); this.notify(); return true; }
+    if (e.key === 'Tab') { this.acceptPopupItem(popup, Math.max(popup.selected, 0), popup.end); return true; }
+    if (e.key === 'Enter' && popup.selected >= 0) {
+      const source = this.popupSource();
+      this.acceptPopupItem(popup, popup.selected, source === null ? popup.end : this.caretWithin(source.line));
+      return true;
+    }
+    return false;
   }
 
   /** Accept the current ghost suggestion into the input buffer. */

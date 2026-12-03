@@ -76,7 +76,8 @@ function CompletionPopupView({ session, theme }: { session: TerminalSession; the
             key={`${item.kind}:${item.text}`}
             data-testid="completion-item"
             data-selected={selected ? 'true' : 'false'}
-            style={selected ? { background: theme.textColor, color: theme.backgroundColor } : undefined}
+            onMouseDown={(event) => { event.preventDefault(); session.acceptCompletionItem(index); }}
+            style={selected ? { background: theme.textColor, color: theme.backgroundColor, cursor: 'pointer' } : { cursor: 'pointer' }}
           >
             {item.text.padEnd(width)}
             <span style={{ opacity: 0.55 }}>{item.detail ?? item.kind}</span>

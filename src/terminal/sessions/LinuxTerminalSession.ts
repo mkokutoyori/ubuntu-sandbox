@@ -1199,6 +1199,10 @@ export class LinuxTerminalSession extends TerminalSession {
     return { line, items: shell.getCompletionItems(line, cursor), start, end: shell.completionEnd?.(line, cursor) ?? line.length };
   }
 
+  protected override popupLineNow(): string | null {
+    return this.activeSubShell ? this.subShellLine?.peek() ?? null : null;
+  }
+
   protected override writePopupLine(text: string, caret: number): void {
     this.subShellLine.write(text);
     this.placeCaret(caret);
