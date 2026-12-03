@@ -304,6 +304,8 @@ export class LinuxTerminalSession extends TerminalSession {
     this.activeSubShell = adapter;
     for (const line of child.getActivationBanner()) this.addLine(line);
     child.activate();
+    const initial = child.initialPendingInput ?? null;
+    if (initial !== null) this.subShellPendingInput = initial;
     this.notify();
   }
 
@@ -1898,6 +1900,11 @@ export class LinuxTerminalSession extends TerminalSession {
       this.addLine('');
       shell.activate();
       this._inputBuf = '';
+      const initial = shell.initialPendingInput;
+      if (initial !== null) {
+        this.subShellPendingInput = initial;
+        this.inputMode = { type: 'password', promptText: initial.promptText };
+      }
       this.notify();
     } catch (err) {
       this.addLine(`bash: sqlplus: ${err instanceof Error ? err.message : String(err)}`, 'error');
