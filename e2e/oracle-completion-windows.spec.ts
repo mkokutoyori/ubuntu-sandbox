@@ -107,7 +107,6 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     const items = modal(page).locator('[data-testid="completion-item"]');
     const tail = 'XX FROM employees e';
     await setLine(page, `SELECT e.salXX FROM employees e`);
-    await page.waitForTimeout(400);
     await promptInput(page).press('End');
     for (let step = 0; step < tail.length; step++) await promptInput(page).press('ArrowLeft');
     await expect(items.first()).toContainText('SALARY', { timeout: 10_000 });
@@ -137,7 +136,6 @@ test.describe('Complétion SQL*Plus et RMAN depuis un terminal Windows (SSH vers
     await expect(items.first()).toContainText('NUMBER(8,2)');
 
     await setLine(page, 'SELECT * FROM employees e JOIN departments d ON ');
-    await page.waitForTimeout(400);
     await promptInput(page).press('Control+Space');
     await expect(items.first()).toContainText('e.DEPT_ID = d.DEPT_ID');
     await promptInput(page).press('ArrowDown');

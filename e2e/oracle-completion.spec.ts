@@ -95,7 +95,6 @@ test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
     await expect(items.first()).toContainText('NUMBER(8,2)');
 
     await setLine(page, 'SELECT * FROM employees e JOIN departments d ON ');
-    await page.waitForTimeout(400);
     await promptInput(page).press('Control+Space');
     await expect(items.first()).toContainText('e.DEPT_ID = d.DEPT_ID');
     await page.screenshot({ path: 'e2e/__shots__/oracle-completion-popup.png' });

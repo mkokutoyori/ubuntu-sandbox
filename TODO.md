@@ -5035,12 +5035,3 @@ Measured on Oracle Free 23.26.4: `expdp ... parallel=2` answers `ORA-39002: inva
 ### [oracle] textes d'erreur et largeurs de colonnes : le simulateur annonce 19c, la référence mesurée est 23.26.4
 Mesuré contre Oracle Free 23.26.4 (comparaison GRANT/REVOKE) : `ORA-00942` cite l'objet (`table or view "SYSTEM"."NOSUCH" does not exist`), `ORA-01919` est `Role 'X' does not exist.` (aligné dans le catalogue), et un propriétaire peut s'accorder un privilège sur son propre objet (`ORA-01749` en 19c). Les en-têtes de colonnes des vues du dictionnaire (`DBA_ROLE_PRIVS`, `DBA_COL_PRIVS`) prennent la largeur déclarée (128) dans un vrai SQL*Plus, celle des données ici.
 **Pourquoi ce n'est pas fermé** : le choix 19c / 23ai est global (bannière, tous les catalogues) et non propre à la sécurité ; les largeurs relèvent du rendu partagé déjà noté plus haut (`numwidth`).
-
-## [completion] la touche Control+Espace peut ouvrir le menu avec le curseur de la ligne précédente
-
-Mesuré (e2e `oracle-completion` + `oracle-completion-windows` lancés ensemble, sans attente avant `Control+Space`) : le test de jointure par clé étrangère
-et celui du curseur par ssh échouent une exécution sur deux. Un diagnostic dans `getCompletionPopup` montre un premier rendu avec la ligne
-déjà remplacée mais `caret = 36` (la longueur de la ligne précédente), `forced = true`, puis un second rendu à `caret = 48` : `syncPopupLine`
-tient la clé `caret:line`, le changement de curseur remet `popupForced` à faux et le menu forcé disparaît. Hors exécution combinée le défaut
-ne se reproduit pas (5/5). Réduit mais pas fermé : `syncPopupLine` ne remet plus `popupForced` à faux quand seul le curseur change (la ligne reste la même) ; sans attente l'échec passe d'une exécution sur deux à environ une sur trois. Essayé sans effet : réinitialiser le curseur dans `setInputBuf` et le resynchroniser au `keydown`. Contournement en
-place : 400 ms avant `Control+Space` dans les deux e2e. Non fermé : trouver pourquoi `onChange` voit encore l'ancien curseur sous charge.

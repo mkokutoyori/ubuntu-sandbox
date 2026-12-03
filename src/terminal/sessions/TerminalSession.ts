@@ -282,7 +282,7 @@ export abstract class TerminalSession {
   placeCaret(position: number): void {
     this._caret = position;
     this.caretPlacement = position;
-    this.notify();
+    this.notifyNow();
   }
   protected autoPairing(): boolean { return false; }
   inputDiagnosis(): string | null { return null; }
@@ -299,7 +299,7 @@ export abstract class TerminalSession {
   setCaret(position: number | null): void {
     if (position === this._caret) return;
     this._caret = position;
-    this.notify();
+    this.notifyNow();
   }
   protected caretWithin(line: string): number {
     return this._caret === null ? line.length : Math.min(this._caret, line.length);
@@ -600,6 +600,15 @@ export abstract class TerminalSession {
     }, wait);
   }
 
+  protected notifyNow(): void {
+    this._version++;
+    if (this.listenerFlushTimer !== null) {
+      clearTimeout(this.listenerFlushTimer);
+      this.listenerFlushTimer = null;
+    }
+    this.flushListeners();
+  }
+
   private flushListeners(): void {
     this.lastListenerFlushMs = performance.now();
     for (const l of this._listeners) l();
@@ -769,7 +778,7 @@ export abstract class TerminalSession {
 
   setInput(value: string): void {
     this.input = sanitiseInput(value);
-    this.notify();
+    this.notifyNow();
   }
 
   // ── Interactive input API (password prompts, GECOS, SQL*Plus, etc.) ──
@@ -932,7 +941,7 @@ export abstract class TerminalSession {
   }
   setInputBuf(value: string): void {
     this._inputBuf = value;
-    this.notify();
+    this.notifyNow();
   }
 
   private pushLine(line: OutputLine, record: RecordedEventType | null, silent = false): void {
