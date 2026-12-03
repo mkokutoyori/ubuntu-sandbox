@@ -88,8 +88,9 @@ export class SqlPlusCompleter {
   completeItems(line: string, cursor: number = line.length, firstWord: boolean = true): SqlPlusItemCompletion | null {
     const buffered = this.pending();
     const first = (line.trimStart().split(/\s+/)[0] ?? '').toUpperCase();
+    const columnDefinition = buffered === '' && /^\s*create\s+table\s+\S+\s*\(/i.test(line);
     const typingFirstWord = firstWord && buffered === '' && !/\s/.test(line.trimStart()) && !line.trimStart().startsWith('@');
-    if (this.engine === null || (buffered === '' && !typingFirstWord && (!QUERY_VERBS.has(first) || !/\s/.test(line.trimStart())))) return null;
+    if (this.engine === null || (buffered === '' && !typingFirstWord && !columnDefinition && (!QUERY_VERBS.has(first) || !/\s/.test(line.trimStart())))) return null;
     const joined = buffered === '' ? line : `${buffered}\n${line}`;
     const shift = joined.length - line.length;
     const result = this.engine.complete(joined, cursor + shift);

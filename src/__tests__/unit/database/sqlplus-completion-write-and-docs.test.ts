@@ -95,3 +95,12 @@ describe('statement start and documentation', () => {
     expect(doc('DEPT_ID')).toContain('FK → DEPTS(DEPT_ID)');
   });
 });
+
+describe('column definitions reach the menu and Tab through the real session', () => {
+  it('the type menu opens after the column name and Tab completes a type prefix', () => {
+    const shell = lab();
+    expect(texts(shell, 'CREATE TABLE t (id ')).toEqual(expect.arrayContaining(['NUMBER', 'DATE']));
+    expect(shell.getCompletions('CREATE TABLE t (id nu')).toEqual(['NUMBER', 'NUMBER(10,2)']);
+  });
+});
+

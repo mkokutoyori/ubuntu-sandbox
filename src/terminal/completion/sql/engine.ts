@@ -23,6 +23,14 @@ const CLAUSE_FOLLOWERS: Readonly<Record<string, readonly string[]>> = {
 const BOOLEAN_CLAUSES: ReadonlySet<string> = new Set(['WHERE', 'ON', 'HAVING']);
 const AGGREGATE_CLAUSES: ReadonlySet<string> = new Set(['SELECT', 'HAVING', 'ORDER']);
 const STATEMENT_KEYWORDS = ['SELECT', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'MERGE INTO', 'WITH', 'CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'TRUNCATE TABLE', 'COMMIT', 'ROLLBACK', 'DESCRIBE', 'EXPLAIN PLAN FOR', 'SET', 'SHOW', 'SPOOL', 'CONNECT', 'COLUMN', 'DEFINE', 'EXIT'];
+const COLUMN_TYPES: readonly { readonly text: string; readonly detail: string }[] = [
+  { text: 'NUMBER', detail: 'numeric' }, { text: 'NUMBER(10,2)', detail: 'numeric with scale' }, { text: 'INTEGER', detail: 'integer' },
+  { text: 'VARCHAR2(50)', detail: 'variable-length text' }, { text: 'CHAR(1)', detail: 'fixed-length text' }, { text: 'NVARCHAR2(50)', detail: 'national text' },
+  { text: 'DATE', detail: 'date and time to the second' }, { text: 'TIMESTAMP', detail: 'fractional seconds' }, { text: 'CLOB', detail: 'large text' },
+  { text: 'BLOB', detail: 'large binary' }, { text: 'RAW(16)', detail: 'binary' }, { text: 'FLOAT', detail: 'floating point' }, { text: 'BINARY_DOUBLE', detail: '64-bit float' },
+];
+const COLUMN_CONSTRAINTS = ['NOT NULL', 'NULL', 'PRIMARY KEY', 'UNIQUE', 'DEFAULT', 'REFERENCES', 'CHECK', 'CONSTRAINT', 'GENERATED ALWAYS AS IDENTITY'];
+const TABLE_CONSTRAINTS = ['CONSTRAINT', 'PRIMARY KEY', 'FOREIGN KEY', 'UNIQUE', 'CHECK'];
 const STATEMENT_SNIPPETS: readonly { readonly text: string; readonly detail: string }[] = [
   { text: 'SELECT * FROM ', detail: 'select every column' },
   { text: 'SELECT COUNT(*) FROM ', detail: 'count the rows' },
@@ -106,6 +114,10 @@ export class SqlCompletionEngine {
       this.fillQualified(ctx, out);
       return;
     }
+    if (ctx.statementKind === 'CREATE' && ctx.insideParen) {
+      this.fillColumnDefinition(ctx, out);
+      return;
+    }
     switch (ctx.expectation) {
       case 'statement-start':
         STATEMENT_KEYWORDS.forEach((text) => out.add({ text, kind: 'keyword', tier: 1 }));
@@ -125,6 +137,18 @@ export class SqlCompletionEngine {
       case 'values': if (ctx.slot === 'operand' || ctx.slot === 'condition-start') { this.fillFunctions(ctx, out); this.fillSequences(out); } return;
       default: this.fillExpression(ctx, out);
     }
+  }
+
+  private fillColumnDefinition(ctx: SqlCursorContext, out: Collector): void {
+    const words = ctx.itemWords;
+    const last = words[words.length - 1];
+    if (words.length === 0) { TABLE_CONSTRAINTS.forEach((text) => out.add({ text, kind: 'keyword', tier: 2 })); return; }
+    if (last === 'REFERENCES') { this.fillRelations(ctx, out); return; }
+    if (last === 'NOT') { out.add({ text: 'NULL', kind: 'keyword', tier: 1 }); return; }
+    if (last === 'PRIMARY' || last === 'FOREIGN') { out.add({ text: 'KEY', kind: 'keyword', tier: 1 }); return; }
+    if (words.length === 1) { COLUMN_TYPES.forEach(({ text, detail }) => out.add({ text, kind: 'type', detail, tier: 1 })); return; }
+    const present = words.join(' ');
+    COLUMN_CONSTRAINTS.filter((text) => !present.includes(text)).forEach((text) => out.add({ text, kind: 'keyword', tier: 2 }));
   }
 
   private clauseOf(ctx: SqlCursorContext): string {
@@ -218,9 +242,39 @@ export class SqlCompletionEngine {
 
   private fillRelations(ctx: SqlCursorContext, out: Collector): void {
     const current = this.metadata.currentSchema();
+    if (this.clauseOf(ctx) === 'JOIN') this.fillLinkedRelations(ctx, out, current);
     this.metadata.relations(current).forEach((relation) => out.add({ text: relation.name, kind: relation.kind === 'VIEW' ? 'view' : relation.kind === 'SYNONYM' ? 'synonym' : 'table', detail: `${relation.kind}${relation.rows === undefined ? '' : ` · ${relation.rows} rows`} — ${current}`, tier: 1 }));
     this.metadata.schemas().forEach((schema) => out.add({ text: schema, kind: 'schema', tier: 3 }));
     if (ctx.typing !== '') this.metadata.dictionaryViews().forEach((name) => out.add({ text: name, kind: 'view', tier: 4, detail: 'data dictionary view' }));
+  }
+
+  private fillLinkedRelations(ctx: SqlCursorContext, out: Collector, current: string): void {
+    const taken = new Set(ctx.relations.map((relation) => (relation.alias ?? relation.name).toLowerCase()));
+    const aliasFor = (table: string): string => {
+      for (let length = 1; length <= table.length; length++) {
+        const candidate = table.slice(0, length).toLowerCase();
+        if (!taken.has(candidate)) return candidate;
+      }
+      return `${table.toLowerCase()}1`;
+    };
+    const offer = (table: string, on: string, from: RelationRef): void => {
+      const alias = aliasFor(table);
+      out.add({ text: table, kind: 'table', tier: 0, detail: `foreign key — ${from.label}` });
+      out.add({ text: `${table} ${alias} ON ${on.replace('@', alias)}`, kind: 'snippet', tier: 0.5, detail: `join on foreign key — ${from.label}` });
+    };
+    const known = this.metadata.relations(current);
+    for (const relation of ctx.relations.filter((candidate) => candidate.virtualColumns === null)) {
+      const label = relation.label;
+      for (const key of this.metadata.foreignKeys(relation.schema ?? current, relation.name)) {
+        offer(key.refTable, key.columns.map((column, index) => `${label}.${column} = @.${key.refColumns[index]}`).join(' AND '), relation);
+      }
+      for (const other of known) {
+        for (const key of this.metadata.foreignKeys(current, other.name)) {
+          if (key.refTable !== relation.name) continue;
+          offer(other.name, key.columns.map((column, index) => `@.${column} = ${label}.${key.refColumns[index]}`).join(' AND '), relation);
+        }
+      }
+    }
   }
 
   private fillQualified(ctx: SqlCursorContext, out: Collector): void {

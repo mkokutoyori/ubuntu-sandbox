@@ -41,6 +41,7 @@ export interface SqlCursorContext {
   readonly join: { readonly left: RelationRef; readonly right: RelationRef } | null;
   readonly statementKind: string;
   readonly clauseWords: readonly string[];
+  readonly itemWords: readonly string[];
 }
 
 const OPERAND_KEYWORDS: ReadonlySet<string> = new Set([
@@ -290,7 +291,7 @@ function analysePrefix(text: string, options: ScopeOptions): SqlCursorContext | 
   const analyzer: Analyzer = { tokens, match: matchParens(tokens), ctes: new Map(), columnsOf: options.columnsOf };
   parseCtes(analyzer);
   const head = tokens.find((token) => token.upper !== 'WITH' && !WORD_TYPES.has(token.type) ? false : ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'WITH', 'CREATE', 'ALTER', 'DROP', 'GRANT', 'REVOKE', 'TRUNCATE'].includes(token.upper));
-  if (tokens.length === 0) return { expectation: 'statement-start', slot: 'operand', caseState: null, lastWord: '', insideParen: false, typing, typingStart, qualifier, relations: [], selectAliases: [], target: null, givenColumns: [], join: null, statementKind: '', clauseWords: [] };
+  if (tokens.length === 0) return { expectation: 'statement-start', slot: 'operand', caseState: null, lastWord: '', insideParen: false, typing, typingStart, qualifier, relations: [], selectAliases: [], target: null, givenColumns: [], join: null, statementKind: '', clauseWords: [], itemWords: [] };
   let queryStart = 0;
   if (tokens[0].upper === 'WITH') {
     let index = 1;
@@ -379,6 +380,18 @@ export function slotAfter(tokens: readonly Tok[], clause: string): Slot {
     return 'operator';
   }
   return 'operator';
+}
+
+function currentItemWords(tokens: readonly Tok[]): string[] {
+  let words: string[] = [];
+  let depth = 0;
+  for (const token of tokens) {
+    if (token.type === TokenType.LPAREN) depth++;
+    else if (token.type === TokenType.RPAREN) depth--;
+    else if (token.type === TokenType.COMMA && depth === 0) words = [];
+    else if (depth === 0 && WORD_TYPES.has(token.type)) words.push(token.upper);
+  }
+  return words;
 }
 
 function caseStateOf(tokens: readonly Tok[]): CaseState {
@@ -475,7 +488,7 @@ function finish(
   const slot = parenTail !== null && parenTail.length === 0 ? 'condition-start' : slotAfter(slotTokens, parenTail !== null ? '' : clause);
   const caseState = caseStateOf(slotTokens);
   const context = (expectation: Expectation): SqlCursorContext => ({
-    ...base, expectation, slot, caseState, lastWord: slotTokens[slotTokens.length - 1]?.upper ?? '', insideParen: parenTail !== null, relations, selectAliases, target, givenColumns, join, clauseWords,
+    ...base, expectation, slot, caseState, lastWord: slotTokens[slotTokens.length - 1]?.upper ?? '', insideParen: parenTail !== null, relations, selectAliases, target, givenColumns, join, clauseWords, itemWords: parenTail === null ? [] : currentItemWords(parenTail),
   });
   relations.push(...outer);
   if (lastToken !== undefined && (lastToken.upper === 'ORDER' || lastToken.upper === 'GROUP')) return context('by');
