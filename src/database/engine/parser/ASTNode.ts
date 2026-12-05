@@ -88,6 +88,7 @@ export interface FunctionCallExpr extends ASTNode {
   distinct?: boolean;
   /** Analytic window specification */
   over?: WindowSpec;
+  withinGroup?: OrderByItem[];
 }
 
 export interface CaseExpr extends ASTNode {
@@ -315,6 +316,8 @@ export interface SelectStatement extends ASTNode {
   where?: Expression;
   connectBy?: ConnectByClause;
   groupBy?: Expression[];
+  groupingSets?: Expression[][];
+  orderSiblings?: boolean;
   having?: Expression;
   orderBy?: OrderByItem[];
   fetch?: { offset?: Expression; count?: Expression; percent?: boolean; withTies?: boolean };
@@ -323,8 +326,22 @@ export interface SelectStatement extends ASTNode {
   setOp?: { op: 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS' | 'EXCEPT'; right: SelectStatement };
 }
 
+export interface MultiInsertTarget {
+  table: TableRef;
+  columns?: string[];
+  values?: Expression[];
+}
+
+export interface MultiInsert {
+  mode: 'ALL' | 'FIRST';
+  clauses: Array<{ when?: Expression; targets: MultiInsertTarget[] }>;
+  otherwise: MultiInsertTarget[];
+  query: SelectStatement;
+}
+
 export interface InsertStatement extends ASTNode {
   type: 'InsertStatement';
+  multi?: MultiInsert;
   table: TableRef;
   columns?: string[];
   values?: Expression[][];

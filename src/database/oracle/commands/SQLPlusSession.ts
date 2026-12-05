@@ -1016,6 +1016,11 @@ export class SQLPlusSession {
     const substituted = this.substituteDefines(sql);
     sql = substituted.sql;
 
+    if (/^\s*(?:SELECT|INSERT|UPDATE|DELETE|MERGE|WITH|BEGIN|DECLARE|CALL)\b/i.test(sql)) {
+      const undeclared = this.firstUndeclaredBind(sql);
+      if (undeclared !== null) return { output: [`SP2-0552: Bind variable "${undeclared}" not declared.`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    }
+
     this.lastStatement = sql;
     const output: string[] = [...substituted.verifyLines];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;

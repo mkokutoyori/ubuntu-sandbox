@@ -137,6 +137,7 @@ export abstract class BaseParser {
     let joins: JoinClause[] | undefined;
     let where: Expression | undefined;
     let groupBy: Expression[] | undefined;
+    let groupingSets: Expression[][] | undefined;
     let having: Expression | undefined;
     let orderBy: OrderByItem[] | undefined;
 
@@ -155,14 +156,18 @@ export abstract class BaseParser {
 
     if (this.matchKeyword('GROUP')) {
       this.expectKeyword('BY');
-      groupBy = this.parseExpressionList();
+      const parsed = this.parseGroupByClause();
+      groupBy = parsed.expressions;
+      groupingSets = parsed.sets;
     }
 
     if (this.matchKeyword('HAVING')) {
       having = this.parseExpression();
     }
 
+    let orderSiblings = false;
     if (this.matchKeyword('ORDER')) {
+      orderSiblings = this.matchKeyword('SIBLINGS');
       this.expectKeyword('BY');
       orderBy = this.parseOrderByList();
     }
@@ -181,8 +186,10 @@ export abstract class BaseParser {
       where,
       connectBy: connectBy || undefined,
       groupBy,
+      groupingSets,
       having,
       orderBy,
+      ...(orderSiblings ? { orderSiblings } : {}),
       fetch: fetch || undefined,
       forUpdate: forUpdate || undefined,
     };
@@ -464,6 +471,7 @@ export abstract class BaseParser {
     const pos = this.current().position;
     this.expectKeyword('INSERT');
     if (this.check(TokenType.HINT)) this.advance();
+    if (this.checkIdentifierOrKeyword('ALL') || this.checkIdentifierOrKeyword('FIRST')) return this.parseMultiTableInsert(pos);
     this.expectKeyword('INTO');
 
     const table = this.parseTableRefSimple();
@@ -490,6 +498,45 @@ export abstract class BaseParser {
 
     const returning = this.parseReturningClause();
     return { type: 'InsertStatement', position: pos, table, columns, values, query, returning: returning || undefined };
+  }
+
+  protected parseMultiTableInsert(pos: import('../lexer/Token').SourcePosition): InsertStatement {
+    const mode = this.advance().value.toUpperCase() === 'FIRST' ? 'FIRST' : 'ALL';
+    const targets = (): import('./ASTNode').MultiInsertTarget[] => {
+      const list: import('./ASTNode').MultiInsertTarget[] = [];
+      while (this.matchKeyword('INTO')) {
+        const table = this.parseTableRefSimple();
+        let columns: string[] | undefined;
+        if (this.match(TokenType.LPAREN)) {
+          columns = [];
+          do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
+          this.expect(TokenType.RPAREN);
+        }
+        let values: Expression[] | undefined;
+        if (this.matchKeyword('VALUES')) {
+          this.expect(TokenType.LPAREN);
+          values = this.parseExpressionList();
+          this.expect(TokenType.RPAREN);
+        }
+        list.push({ table, columns, values });
+      }
+      return list;
+    };
+    const clauses: import('./ASTNode').MultiInsert['clauses'] = [];
+    let otherwise: import('./ASTNode').MultiInsertTarget[] = [];
+    if (this.checkKeyword('WHEN')) {
+      while (this.matchKeyword('WHEN')) {
+        const when = this.parseExpression();
+        this.expectKeyword('THEN');
+        clauses.push({ when, targets: targets() });
+      }
+      if (this.matchKeyword('ELSE')) otherwise = targets();
+    } else {
+      clauses.push({ targets: targets() });
+    }
+    const query = this.parseSelect();
+    const first = clauses[0]?.targets[0] ?? otherwise[0];
+    return { type: 'InsertStatement', position: pos, table: first.table, multi: { mode, clauses, otherwise, query } };
   }
 
   // ── UPDATE ────────────────────────────────────────────────────────
@@ -2598,6 +2645,12 @@ export abstract class BaseParser {
     const name = this.advance().value;
     const cleanName = name.startsWith('"') ? name.slice(1, -1) : name;
 
+    if (cleanName.toUpperCase() === 'CONNECT_BY_ROOT' && !this.check(TokenType.DOT) && !this.isStatementBoundary()) {
+      const operand = this.check(TokenType.LPAREN) ? (this.advance(), this.parseExpression()) : this.parseIdentifierOrFunctionCall();
+      if (this.tokens[this.pos - 1] !== undefined && this.check(TokenType.RPAREN) && operand) this.advance();
+      return { type: 'FunctionCall', position: pos, name: 'CONNECT_BY_ROOT', args: [operand] };
+    }
+
     // Function call: name(...)
     if (this.check(TokenType.LPAREN) && !this.isStatementBoundary()) {
       this.advance(); // (
@@ -2614,13 +2667,23 @@ export abstract class BaseParser {
       }
       this.expect(TokenType.RPAREN);
 
+      let withinGroup: OrderByItem[] | undefined;
+      if (this.checkIdentifierOrKeyword('WITHIN') && this.peekNext()?.value?.toUpperCase() === 'GROUP') {
+        this.advance(); this.advance();
+        this.expect(TokenType.LPAREN);
+        this.expectKeyword('ORDER');
+        this.expectKeyword('BY');
+        withinGroup = this.parseOrderByList();
+        this.expect(TokenType.RPAREN);
+      }
+
       // Analytic window: OVER (...)
       let over: import('./ASTNode').WindowSpec | undefined;
       if (this.matchKeyword('OVER')) {
         over = this.parseWindowSpec();
       }
 
-      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over };
+      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}) };
     }
 
     // Dotted reference: schema.table.column or table.column or seq.NEXTVAL
@@ -2732,6 +2795,57 @@ export abstract class BaseParser {
   }
 
   // ── Helpers ───────────────────────────────────────────────────────
+
+  protected parseGroupByClause(): { expressions: Expression[]; sets?: Expression[][] } {
+    const expressions: Expression[] = [];
+    let sets: Expression[][] = [[]];
+    let composite = false;
+    const remember = (expr: Expression): void => {
+      const key = JSON.stringify(expr, (k, v) => (k === 'position' ? undefined : v));
+      if (!expressions.some(e => JSON.stringify(e, (k, v) => (k === 'position' ? undefined : v)) === key)) expressions.push(expr);
+    };
+    const parenthesised = (): Expression[] => {
+      this.expect(TokenType.LPAREN);
+      const list = this.check(TokenType.RPAREN) ? [] : this.parseExpressionList();
+      this.expect(TokenType.RPAREN);
+      list.forEach(remember);
+      return list;
+    };
+    const cross = (parts: Expression[][]): void => {
+      sets = sets.flatMap(existing => parts.map(part => [...existing, ...part]));
+    };
+    do {
+      if (this.checkIdentifierOrKeyword('ROLLUP') && this.peekNext()?.type === TokenType.LPAREN) {
+        this.advance();
+        const list = parenthesised();
+        cross(list.map((_, i) => list.slice(0, list.length - i)).concat([[]]));
+        composite = true;
+      } else if (this.checkIdentifierOrKeyword('CUBE') && this.peekNext()?.type === TokenType.LPAREN) {
+        this.advance();
+        const list = parenthesised();
+        const subsets: Expression[][] = [];
+        for (let mask = (1 << list.length) - 1; mask >= 0; mask--) subsets.push(list.filter((_, i) => (mask >> i) & 1));
+        cross(subsets);
+        composite = true;
+      } else if (this.checkIdentifierOrKeyword('GROUPING') && this.peekNext()?.value?.toUpperCase() === 'SETS') {
+        this.advance(); this.advance();
+        this.expect(TokenType.LPAREN);
+        const listed: Expression[][] = [];
+        do {
+          if (this.check(TokenType.LPAREN)) listed.push(parenthesised());
+          else { const single = this.parseExpression(); remember(single); listed.push([single]); }
+        } while (this.match(TokenType.COMMA));
+        this.expect(TokenType.RPAREN);
+        cross(listed);
+        composite = true;
+      } else {
+        const expr = this.parseExpression();
+        remember(expr);
+        cross([[expr]]);
+      }
+    } while (this.match(TokenType.COMMA));
+    return { expressions, sets: composite ? sets : undefined };
+  }
 
   protected parseExpressionList(): Expression[] {
     const exprs: Expression[] = [];

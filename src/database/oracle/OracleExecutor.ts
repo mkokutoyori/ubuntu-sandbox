@@ -235,6 +235,8 @@ const FGA_ACTIONS: Readonly<Record<string, 'SELECT' | 'INSERT' | 'UPDATE' | 'DEL
   SelectStatement: 'SELECT', InsertStatement: 'INSERT', UpdateStatement: 'UPDATE', DeleteStatement: 'DELETE',
 };
 
+interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlySet<string> }
+
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
   declare protected storage: OracleStorage;
@@ -1912,7 +1914,7 @@ export class OracleExecutor extends BaseExecutor {
     this.noteLogicalReads(rows.length);
 
     // ── Step 2: WHERE filter ───────────────────────────────────────
-    if (stmt.where) {
+    if (stmt.where && !stmt.connectBy) {
       const filtered: StorageRow[] = [];
       for (let scanned = 0; scanned < rows.length; scanned++) {
         if ((scanned & 255) === 255 && this.sliceSpent()) yield;
@@ -1933,7 +1935,8 @@ export class OracleExecutor extends BaseExecutor {
 
     // ── Step 2b: CONNECT BY (hierarchical query) ─────────────────
     if (stmt.connectBy) {
-      rows = yield* this.connectBySteps(rows, columns, stmt.connectBy);
+      rows = yield* this.connectBySteps(rows, columns, stmt.connectBy, stmt.orderSiblings ? stmt.orderBy : undefined);
+      if (stmt.where) rows = rows.filter(row => this.evaluateCondition(stmt.where!, row, columns));
     }
 
     // ── Step 3: GROUP BY + aggregation ─────────────────────────────
@@ -1944,11 +1947,12 @@ export class OracleExecutor extends BaseExecutor {
       const grouped = this.performGroupBy(rows, columns, stmt);
       // HAVING filter on groups
       if (stmt.having) {
-        const filteredGroups: { key: CellValue[]; rows: StorageRow[] }[] = [];
+        const filteredGroups: GroupBucket[] = [];
         for (const group of grouped) {
-          if (this.evaluateConditionAggregate(stmt.having, group.rows, columns)) {
-            filteredGroups.push(group);
-          }
+          this.nulledGroupingKeys = group.nulled ?? null;
+          const keep = this.evaluateConditionAggregate(stmt.having, group.rows, columns);
+          this.nulledGroupingKeys = null;
+          if (keep) filteredGroups.push(group);
         }
         return this.projectGroupedRows(filteredGroups, columns, stmt);
       }
@@ -2000,7 +2004,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     // ── Step 6: ORDER BY ───────────────────────────────────────────
-    if (stmt.orderBy && stmt.orderBy.length > 0) {
+    if (stmt.orderBy && stmt.orderBy.length > 0 && !stmt.orderSiblings) {
       // ORA-01791: DISTINCT requires ORDER BY expressions to be in SELECT list
       if (stmt.distinct) {
         for (const ob of stmt.orderBy) {
@@ -2672,13 +2676,31 @@ export class OracleExecutor extends BaseExecutor {
     return `?:${expr.type}`;
   }
 
-  private performGroupBy(rows: StorageRow[], columns: StorageColMeta[], stmt: SelectStatement): { key: CellValue[]; rows: StorageRow[] }[] {
+  private performGroupBy(rows: StorageRow[], columns: StorageColMeta[], stmt: SelectStatement): GroupBucket[] {
     if (!stmt.groupBy || stmt.groupBy.length === 0) {
       // No GROUP BY but has aggregates — treat all rows as one group
       return [{ key: [], rows }];
     }
 
-    const groupMap = new Map<string, { key: CellValue[]; rows: StorageRow[] }>();
+    if (stmt.groupingSets) {
+      const buckets: GroupBucket[] = [];
+      for (const set of stmt.groupingSets) {
+        const kept = new Set(set.map(expr => this.normalizeExprKey(expr)));
+        const nulled = new Set(stmt.groupBy!.map(expr => this.normalizeExprKey(expr)).filter(key => !kept.has(key)));
+        const perSet = new Map<string, GroupBucket>();
+        for (const row of rows) {
+          const keyValues = set.map(expr => this.evaluateExpression(expr, row, columns));
+          const keyStr = JSON.stringify(keyValues);
+          if (!perSet.has(keyStr)) perSet.set(keyStr, { key: keyValues, rows: [], nulled });
+          perSet.get(keyStr)!.rows.push(row);
+        }
+        if (set.length === 0 && perSet.size === 0) perSet.set('[]', { key: [], rows: [], nulled });
+        buckets.push(...perSet.values());
+      }
+      return buckets;
+    }
+
+    const groupMap = new Map<string, GroupBucket>();
     for (const row of rows) {
       const keyValues = stmt.groupBy!.map(expr => this.evaluateExpression(expr, row, columns));
       const keyStr = JSON.stringify(keyValues);
@@ -2712,7 +2734,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private projectGroupedRows(
-    groups: { key: CellValue[]; rows: StorageRow[] }[],
+    groups: GroupBucket[],
     columns: StorageColMeta[],
     stmt: SelectStatement
   ): ResultSet {
@@ -2728,9 +2750,11 @@ export class OracleExecutor extends BaseExecutor {
 
     for (const group of groups) {
       const row: CellValue[] = [];
+      this.nulledGroupingKeys = group.nulled ?? null;
       for (const item of stmt.columns) {
         row.push(this.evaluateExpressionGrouped(item.expr, group.rows, columns));
       }
+      this.nulledGroupingKeys = null;
       resultRows.push(row);
     }
 
@@ -2739,7 +2763,12 @@ export class OracleExecutor extends BaseExecutor {
       const resolved = stmt.orderBy.map(ob => this.resolveOrderByIndexGrouped(ob.expr, stmt.columns, columns));
       const hiddenKeys = stmt.orderBy.map((ob, position) => (resolved[position] >= 0
         ? null
-        : groups.map(group => this.evaluateExpressionGrouped(ob.expr, group.rows, columns))));
+        : groups.map(group => {
+          this.nulledGroupingKeys = group.nulled ?? null;
+          const value = this.evaluateExpressionGrouped(ob.expr, group.rows, columns);
+          this.nulledGroupingKeys = null;
+          return value;
+        })));
       const order = resultRows.map((_, position) => position);
       order.sort((left, right) => {
         for (let position = 0; position < stmt.orderBy!.length; position++) {
@@ -2873,9 +2902,14 @@ export class OracleExecutor extends BaseExecutor {
     return { start: Math.max(0, start), end: Math.min(partitionSize - 1, end) };
   }
 
+  private nulledGroupingKeys: ReadonlySet<string> | null = null;
+
   private evaluateExpressionGrouped(expr: Expression, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+    if (this.nulledGroupingKeys !== null && expr.type !== 'FunctionCall' && this.nulledGroupingKeys.has(this.normalizeExprKey(expr))) return null;
     if (expr.type === 'FunctionCall') {
       const name = expr.name.toUpperCase();
+      if (name === 'GROUPING' && expr.args.length === 1) return this.nulledGroupingKeys?.has(this.normalizeExprKey(expr.args[0])) ? 1 : 0;
+      if (name === 'GROUPING_ID') return expr.args.reduce((bits: number, arg) => bits * 2 + (this.nulledGroupingKeys?.has(this.normalizeExprKey(arg)) ? 1 : 0), 0);
       if (['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'MEDIAN', 'STDDEV', 'VARIANCE', 'LISTAGG'].includes(name)) {
         return this.evaluateAggregate(name, expr, groupRows, columns);
       }
@@ -2953,7 +2987,16 @@ export class OracleExecutor extends BaseExecutor {
       case 'LISTAGG': {
         // LISTAGG(expr, delimiter) — collect string values
         const strVals: string[] = [];
-        for (const row of groupRows) {
+        const ordered = expr.withinGroup
+          ? [...groupRows].sort((a, b) => {
+            for (const item of expr.withinGroup!) {
+              const order = this.compareWithOrderSpec(this.evaluateExpression(item.expr, a, columns), this.evaluateExpression(item.expr, b, columns), item);
+              if (order !== 0) return order;
+            }
+            return 0;
+          })
+          : groupRows;
+        for (const row of ordered) {
           const val = this.evaluateExpression(expr.args[0], row, columns);
           if (val != null) strVals.push(String(val));
         }
@@ -3100,7 +3143,7 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── CONNECT BY (hierarchical queries) ────────────────────────────
 
-  private *connectBySteps(rows: StorageRow[], columns: StorageColMeta[], connectBy: ConnectByClause): Generator<void, StorageRow[], void> {
+  private *connectBySteps(rows: StorageRow[], columns: StorageColMeta[], connectBy: ConnectByClause, siblingsOrder?: OrderByItem[]): Generator<void, StorageRow[], void> {
     // Find root rows (matching START WITH if present)
     let rootRows: StorageRow[];
     if (connectBy.startWith) {
@@ -3123,43 +3166,77 @@ export class OracleExecutor extends BaseExecutor {
       for (const row of rows) row.push(null);
     }
     const levelIdx = columns.findIndex(c => c.name === levelColName);
+    const hiddenIndex = (name: string, alias: string): number => {
+      const existing = columns.findIndex(c => c.name === name);
+      if (existing >= 0) return existing;
+      columns.push({ name, dataType: parseOracleType('NUMBER'), ordinalPosition: columns.length, _qualifiedNames: [alias, name] } as StorageColMeta & { _qualifiedNames: string[] });
+      for (const row of rows) row.push(null);
+      return columns.length - 1;
+    };
+    const leafIdx = hiddenIndex('__CONNECT_BY_ISLEAF__', 'CONNECT_BY_ISLEAF');
+    const rootIdx = hiddenIndex('__CONNECT_BY_ROOT__', '__CONNECT_BY_ROOT__');
+    const pathIdx = hiddenIndex('__CONNECT_BY_PATH__', '__CONNECT_BY_PATH__');
+    const siblingKeys = (row: StorageRow): CellValue[] => (siblingsOrder ?? []).map(item => this.evaluateExpression(item.expr, row, columns));
+    const siblingOrder = (a: StorageRow, b: StorageRow): number => {
+      for (let i = 0; i < (siblingsOrder?.length ?? 0); i++) {
+        const order = this.compareWithOrderSpec(siblingKeys(a)[i], siblingKeys(b)[i], siblingsOrder![i]);
+        if (order !== 0) return order;
+      }
+      return 0;
+    };
 
     const result: StorageRow[] = [];
     const visited = new Set<string>();
     const referencesPrior = containsPrior(connectBy.condition);
     const depthCap = referencesPrior ? CONNECT_BY_LOOP_DEPTH : Number.POSITIVE_INFINITY;
 
-    interface Walk { row: StorageRow; level: number; next: number; key: string | null }
+    interface Walk { row: StorageRow; level: number; next: number; key: string | null; children?: StorageRow[]; hadChild: boolean }
     const stack: Walk[] = [];
 
     const enter = (row: StorageRow, level: number): void => {
-      const key = connectBy.noCycle ? JSON.stringify(row.map((value, position) => (position === levelIdx ? null : value))) : null;
+      const key = connectBy.noCycle ? JSON.stringify(row.map((value, position) => (position === levelIdx || position === rootIdx || position === pathIdx || position === leafIdx ? null : value))) : null;
       if (key !== null && visited.has(key)) return;
       if (level > depthCap) return;
       if (key !== null) visited.add(key);
       result.push(row);
       if (result.length > CONNECT_BY_MAX_ROWS) throw new OracleError(30009, 'Not enough memory for CONNECT BY operation');
-      stack.push({ row, level, next: 0, key });
+      stack.push({ row, level, next: 0, key, hadChild: false });
     };
 
-    for (const root of rootRows) {
+    const orderedRoots = siblingsOrder ? [...rootRows].sort(siblingOrder) : rootRows;
+    for (const root of orderedRoots) {
       const rootWithLevel = [...root];
       rootWithLevel[levelIdx] = 1;
+      rootWithLevel[rootIdx] = rootWithLevel as unknown as CellValue;
+      rootWithLevel[pathIdx] = { row: rootWithLevel, parent: null } as unknown as CellValue;
       enter(rootWithLevel, 1);
       let walked = 0;
       while (stack.length > 0) {
         if ((++walked & 255) === 0 && this.sliceSpent()) yield;
         const top = stack[stack.length - 1];
-        if (top.next >= rows.length) {
+        if (top.children === undefined) {
+          const matching: StorageRow[] = [];
+          for (const candidate of rows) {
+            const childWithLevel = [...candidate];
+            childWithLevel[levelIdx] = top.level + 1;
+            if (this.evaluateConnectByCondition(connectBy.condition, top.row, childWithLevel, columns)) {
+              childWithLevel[rootIdx] = top.row[rootIdx];
+              childWithLevel[pathIdx] = { row: childWithLevel, parent: top.row[pathIdx] } as unknown as CellValue;
+              matching.push(childWithLevel);
+            }
+          }
+          top.children = siblingsOrder ? matching.sort(siblingOrder) : matching;
+        }
+        if (top.next >= top.children.length) {
           if (top.key !== null) visited.delete(top.key);
+          top.row[leafIdx] = top.hadChild ? 0 : 1;
           stack.pop();
           continue;
         }
-        const childRow = rows[top.next++];
-        const childLevel = top.level + 1;
-        const childWithLevel = [...childRow];
-        childWithLevel[levelIdx] = childLevel;
-        if (this.evaluateConnectByCondition(connectBy.condition, top.row, childWithLevel, columns)) enter(childWithLevel, childLevel);
+        const next = top.children[top.next++];
+        const before = result.length;
+        enter(next, top.level + 1);
+        if (result.length > before) top.hadChild = true;
       }
     }
 
@@ -3528,7 +3605,35 @@ export class OracleExecutor extends BaseExecutor {
     return this.executeDelete({ ...stmt, table: this.viewBaseRef(stmt.table, target, schema), where });
   }
 
+  private executeMultiInsert(stmt: InsertStatement): ResultSet {
+    const multi = stmt.multi!;
+    const source = this.executeSelect(multi.query);
+    const columns: StorageColMeta[] = source.columns.map((c, i) => ({ name: c.name, dataType: c.dataType, ordinalPosition: i } as StorageColMeta));
+    let created = 0;
+    const literal = (value: CellValue): Expression => (value === null || value === undefined
+      ? { type: 'Literal', dataType: 'null', value: null, position: stmt.position }
+      : typeof value === 'number' ? { type: 'Literal', dataType: 'number', value, position: stmt.position }
+        : { type: 'Literal', dataType: 'string', value: value instanceof Date ? value.toISOString() : String(value), position: stmt.position }) as Expression;
+    const insertInto = (target: import('../engine/parser/ASTNode').MultiInsertTarget, row: StorageRow): void => {
+      const values = target.values ?? source.columns.map((_, index) => ({ type: 'Identifier', name: columns[index].name, position: stmt.position } as Expression));
+      this.executeInsert({ type: 'InsertStatement', position: stmt.position, table: target.table, columns: target.columns, values: [values.map(v => literal(this.evaluateExpression(v, row, columns)))] });
+      created++;
+    };
+    for (const row of source.rows) {
+      let matched = false;
+      for (const clause of multi.clauses) {
+        if (clause.when !== undefined && !this.evaluateCondition(clause.when, row, columns)) continue;
+        matched = true;
+        for (const target of clause.targets) insertInto(target, row);
+        if (multi.mode === 'FIRST') break;
+      }
+      if (!matched) for (const target of multi.otherwise) insertInto(target, row);
+    }
+    return emptyResult(`${created} row${created === 1 ? '' : 's'} created.`, created);
+  }
+
   private executeInsert(stmt: InsertStatement): ResultSet {
+    if (stmt.multi) return this.executeMultiInsert(stmt);
     this.requireWritableTransaction();
     this.txn.begin();
     const { schema, name: tableName } = this.resolveTableTarget(stmt.table.schema, stmt.table.name);
@@ -5356,8 +5461,21 @@ export class OracleExecutor extends BaseExecutor {
         return subResult.rows[0][0];
       }
 
-      case 'FunctionCall':
+      case 'FunctionCall': {
+        const hierarchical = expr.name.toUpperCase();
+        if (hierarchical === 'CONNECT_BY_ROOT' || hierarchical === 'SYS_CONNECT_BY_PATH') {
+          const rootIdx = columns.findIndex(c => c.name === '__CONNECT_BY_ROOT__');
+          const pathIdx = columns.findIndex(c => c.name === '__CONNECT_BY_PATH__');
+          if (rootIdx < 0 || row[rootIdx] === null || row[rootIdx] === undefined) throw new OracleError(1788, 'CONNECT BY clause required in this query block');
+          if (hierarchical === 'CONNECT_BY_ROOT') return this.evaluateExpression(expr.args[0], row[rootIdx] as unknown as StorageRow, columns);
+          const separator = String(this.evaluateExpression(expr.args[1], row, columns) ?? '');
+          interface PathLink { row: StorageRow; parent: PathLink | null }
+          const steps: StorageRow[] = [];
+          for (let link = row[pathIdx] as unknown as PathLink | null; link !== null; link = link.parent) steps.push(link.row);
+          return steps.reverse().map(step => `${separator}${this.evaluateExpression(expr.args[0], step, columns) ?? ''}`).join('');
+        }
         return this.evaluateFunction(expr, row, columns);
+      }
 
       case 'CaseExpr':
         return this.evaluateCase(expr, row, columns);
@@ -5961,7 +6079,7 @@ export class OracleExecutor extends BaseExecutor {
       } else if (item.expr.type === 'Identifier') {
         const colIdx = this.resolveColumnIndex(item.expr, columns);
         if (colIdx >= 0) {
-          result.push({ name: columns[colIdx].name, alias: item.alias, colIndex: colIdx, dataType: columns[colIdx].dataType });
+          result.push({ name: columns[colIdx].name.startsWith('__CONNECT_BY') ? item.expr.name.toUpperCase() : columns[colIdx].name, alias: item.alias, colIndex: colIdx, dataType: columns[colIdx].dataType });
         } else {
           const name = item.expr.name.toUpperCase();
           const table = (item.expr as IdentifierExpr).table?.toUpperCase();
