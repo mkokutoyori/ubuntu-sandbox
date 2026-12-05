@@ -9,7 +9,7 @@ import { registerView } from './registry';
 registerView({
   name: 'NLS_SESSION_PARAMETERS',
   comment: 'Session-level NLS parameters',
-  query({ instance }) {
+  query({ instance, sessionNlsDateFormat }) {
     const rows: (string | null)[][] = [
       ['NLS_LANGUAGE', instance.getParameter('nls_language') ?? 'AMERICAN'],
       ['NLS_TERRITORY', instance.getParameter('nls_territory') ?? 'AMERICA'],
@@ -17,7 +17,7 @@ registerView({
       ['NLS_ISO_CURRENCY', 'AMERICA'],
       ['NLS_NUMERIC_CHARACTERS', '.,'],
       ['NLS_CALENDAR', 'GREGORIAN'],
-      ['NLS_DATE_FORMAT', instance.getParameter('nls_date_format') ?? 'DD-MON-RR'],
+      ['NLS_DATE_FORMAT', sessionNlsDateFormat ?? instance.getParameter('nls_date_format') ?? 'DD-MON-RR'],
       ['NLS_DATE_LANGUAGE', 'AMERICAN'],
       ['NLS_SORT', 'BINARY'],
       ['NLS_TIME_FORMAT', 'HH.MI.SSXFF AM'],

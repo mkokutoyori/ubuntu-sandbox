@@ -13,6 +13,29 @@ export interface FormatSpecContext {
   readonly tablespace?:    string;
 }
 
+export const FORMAT_VARIABLES: readonly { readonly token: string; readonly description: string }[] = [
+  { token: '%U', description: 'unique filename: %u_%p_%c' },
+  { token: '%u', description: '8-character unique name of the backup set' },
+  { token: '%d', description: 'database name' },
+  { token: '%n', description: 'database name padded to 8 characters' },
+  { token: '%I', description: 'DBID of the database' },
+  { token: '%T', description: 'date as YYYYMMDD' },
+  { token: '%Y', description: 'year (YYYY)' },
+  { token: '%M', description: 'month (MM)' },
+  { token: '%D', description: 'day of the month (DD)' },
+  { token: '%s', description: 'backup set number' },
+  { token: '%p', description: 'backup piece number within the set' },
+  { token: '%c', description: 'copy number of the piece' },
+  { token: '%t', description: 'backup set time stamp' },
+  { token: '%F', description: 'autobackup name: c-DBID-YYYYMMDD-QQ' },
+  { token: '%e', description: 'archived log sequence number' },
+  { token: '%h', description: 'archived log thread number' },
+  { token: '%f', description: 'absolute datafile number (image copy)' },
+  { token: '%N', description: 'tablespace name (image copy)' },
+  { token: '%a', description: 'activation ID of the database' },
+  { token: '%%', description: 'a literal percent sign' },
+];
+
 const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
 
 function compactDate(at: Date): string {

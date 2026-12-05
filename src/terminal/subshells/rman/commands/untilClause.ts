@@ -1,0 +1,46 @@
+import { ok, err, type Result } from '../core/Result';
+import type { RmanError } from '../core/RmanError';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { parseRmanTime } from '../core/completedTime';
+import { rmanNowMs } from '../core/pureUtils';
+import { Scn } from '../values/Scn';
+import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
+
+export interface UntilBound {
+  untilScn?: number;
+  untilTime?: string;
+  untilCancel?: boolean;
+}
+
+const UNTIL = /^UNTIL\s+(SCN|TIME|SEQUENCE|CANCEL)\b\s*(.*)$/i;
+
+export function parseUntilClause(trailing: string, ctx: IRmanOracleContext): Result<UntilBound | null, RmanError> {
+  const match = UNTIL.exec(trailing.trim());
+  if (match === null) return ok(null);
+  const kind = match[1].toUpperCase();
+  const rest = match[2].trim();
+  if (kind === 'CANCEL') return ok({ untilCancel: true });
+  if (kind === 'SCN') {
+    const value = Scn.of(/^(\S+)/.exec(rest)?.[1] ?? '');
+    if (value.ok === false) return value;
+    return ok({ untilScn: value.value.value });
+  }
+  if (kind === 'TIME') {
+    const quoted = /^(?:'([^']*)'|"([^"]*)")/.exec(rest);
+    if (quoted === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
+    const text = quoted[1] ?? quoted[2];
+    const bound = parseRmanTime(text, rmanNowMs(ctx));
+    if (bound === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
+    const later = (ctx.getArchivedLogs?.() ?? [])
+      .filter(log => log.firstTime !== undefined && log.firstTime > bound)
+      .sort((a, b) => a.firstScn - b.firstScn)[0];
+    return ok(later === undefined ? { untilTime: text } : { untilTime: text, untilScn: later.firstScn });
+  }
+  const sequence = /^(\d+)(?:\s+THREAD\s+(\d+))?$/i.exec(rest);
+  if (sequence === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
+  const wanted = Number(sequence[1]);
+  const thread = sequence[2] === undefined ? 1 : Number(sequence[2]);
+  const log = (ctx.getArchivedLogs?.() ?? []).find(candidate => candidate.thread === thread && candidate.sequence === wanted);
+  if (log !== undefined) return ok({ untilScn: log.firstScn });
+  return ok(ctx.getCurrentScn === undefined ? {} : { untilScn: ctx.getCurrentScn() });
+}

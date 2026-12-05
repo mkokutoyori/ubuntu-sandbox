@@ -289,7 +289,7 @@ import {
   NewJournalRuleCmdlet, GetJournalRuleCmdlet,
   NewDatabaseAvailabilityGroupCmdlet, AddDatabaseAvailabilityGroupServerCmdlet,
   AddMailboxDatabaseCopyCmdlet, UpdateMailboxDatabaseCopyCmdlet, GetMailboxDatabaseCopyStatusCmdlet,
-  TestServiceHealthCmdlet, TestMailflowCmdlet,
+  TestServiceHealthCmdlet, TestMailflowCmdlet, GetTransportServiceCmdlet, SetTransportServiceCmdlet, GetMessageTrackingLogCmdlet,
 } from './ExchangeCmdlets';
 import {
   NewDfsnRootCmdlet, GetDfsnRootCmdlet, NewDfsnFolderCmdlet, NewDfsnFolderTargetCmdlet,
@@ -776,6 +776,9 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new GetSendConnectorCmdlet());
   registry.register(new NewTransportRuleCmdlet());
   registry.register(new GetTransportRuleCmdlet());
+  registry.register(new GetTransportServiceCmdlet());
+  registry.register(new SetTransportServiceCmdlet());
+  registry.register(new GetMessageTrackingLogCmdlet());
   registry.register(new GetQueueCmdlet());
   registry.register(new RetryQueueCmdlet());
   registry.register(new SuspendQueueCmdlet());

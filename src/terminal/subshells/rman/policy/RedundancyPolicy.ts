@@ -13,6 +13,8 @@
 
 import type { IRetentionPolicy, RetentionKind } from './IRetentionPolicy';
 import type { BackupSet } from '../catalog/types';
+import { isKept } from '../catalog/keep';
+import { simulationNowMs } from '@/network/core/SystemClock';
 
 export class RedundancyPolicy implements IRetentionPolicy {
   readonly kind: RetentionKind = 'redundancy';
@@ -27,8 +29,8 @@ export class RedundancyPolicy implements IRetentionPolicy {
 
   describe(): string { return `REDUNDANCY ${this.value}`; }
 
-  findObsolete(sets: ReadonlyArray<BackupSet>): BackupSet[] {
-    const sorted = [...sets].sort((a, b) => b.completionTime - a.completionTime);
+  findObsolete(sets: ReadonlyArray<BackupSet>, nowMs: number = simulationNowMs()): BackupSet[] {
+    const sorted = sets.filter(set => !isKept(set, nowMs)).sort((a, b) => b.completionTime - a.completionTime);
     const copiesParFichier = new Map<number, number>();
     const copiesParType = new Map<string, number>();
     const obsoletes: BackupSet[] = [];

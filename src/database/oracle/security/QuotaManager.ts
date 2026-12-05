@@ -80,13 +80,13 @@ export class QuotaManager {
 
   /** Return all quota rows for DBA_TS_QUOTAS. */
   getAllQuotas(): QuotaRecord[] {
-    return Array.from(this.quotas.values());
+    return Array.from(this.quotas.values()).filter(q => q.maxBytes !== 0 || q.bytesUsed > 0);
   }
 
   /** Return quotas for a specific user (USER_TS_QUOTAS). */
   getUserQuotas(username: string): QuotaRecord[] {
     const upper = username.toUpperCase();
-    return Array.from(this.quotas.values()).filter(q => q.username === upper);
+    return Array.from(this.quotas.values()).filter(q => q.username === upper && (q.maxBytes !== 0 || q.bytesUsed > 0));
   }
 
   // ── Helpers ──────────────────────────────────────────────────────

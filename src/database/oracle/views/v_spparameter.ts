@@ -21,9 +21,10 @@ registerView({
         { name: 'DISPLAY_VALUE', dataType: oracleVarchar2(512) },
         { name: 'ISSPECIFIED', dataType: oracleVarchar2(9) },
       ],
-      Array.from(params.entries()).map(([name, value]) => {
-        const type = paramType(value);
-        return ['*', name, type, value, value, 'TRUE'];
+      Array.from(instance.getAllParameters().entries()).map(([name, current]) => {
+        const value = params.get(name);
+        const type = paramType(value ?? current);
+        return ['*', name, type, value ?? null, value ?? null, params.has(name) ? 'TRUE' : 'FALSE'];
       })
     );
   },

@@ -473,11 +473,12 @@ describe('6. GRANT object privileges', () => {
 describe('7. Column-level GRANT / REVOKE', () => {
   it.each<Case>([
     // SELECT / UPDATE / INSERT / REFERENCES on a named column list.
-    { sql: 'GRANT SELECT (employee_id, first_name) ON hr.employees TO dev_team;',           want: /Grant succeeded\./i },
+    { sql: 'GRANT UPDATE (employee_id, first_name) ON hr.employees TO dev_team;',           want: /Grant succeeded\./i },
+    { sql: 'GRANT SELECT (employee_id) ON hr.employees TO dev_team;',                       want: /ORA-00969/ },
     { sql: 'GRANT UPDATE (salary) ON hr.employees TO grace;',                               want: /Grant succeeded\./i },
     { sql: 'GRANT INSERT (department_id, department_name) ON hr.departments TO eve;',       want: /Grant succeeded\./i },
     { sql: 'GRANT REFERENCES (employee_id) ON hr.employees TO frank;',                      want: /Grant succeeded\./i },
-    { sql: 'GRANT SELECT (deptno, dname) ON scott.dept TO heidi;',                          want: /Grant succeeded\./i },
+    { sql: 'GRANT INSERT (deptno, dname) ON scott.dept TO heidi;',                          want: /Grant succeeded\./i },
     // Dictionary surfaces exactly the columns + privileges we granted.
     { sql: "SELECT column_name FROM dba_col_privs WHERE table_name = 'EMPLOYEES' AND grantee = 'DEV_TEAM' AND column_name = 'FIRST_NAME';", want: /^\s*FIRST_NAME\s*$/m },
     { sql: "SELECT column_name FROM dba_col_privs WHERE table_name = 'EMPLOYEES' AND grantee = 'DEV_TEAM' AND column_name = 'EMPLOYEE_ID';", want: /^\s*EMPLOYEE_ID\s*$/m },
@@ -487,12 +488,12 @@ describe('7. Column-level GRANT / REVOKE', () => {
     { sql: "SELECT column_name FROM dba_col_privs WHERE grantee = 'FRANK' AND privilege = 'REFERENCES';",                                    want: /^\s*EMPLOYEE_ID\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_col_privs WHERE owner = 'SCOTT' AND grantee = 'HEIDI';",                                                want: /^\s*2\s*$/m },
     // REVOKE column-level rolls back exactly one grant.
-    { sql: 'REVOKE UPDATE (salary) ON hr.employees FROM grace;',                                                                              want: /Revoke succeeded\./i },
+    { sql: 'REVOKE UPDATE ON hr.employees FROM grace;',                                                                              want: /Revoke succeeded\./i },
     { sql: "SELECT COUNT(*) FROM dba_col_privs WHERE grantee = 'GRACE' AND privilege = 'UPDATE';",                                            want: /^\s*0\s*$/m },
     // Unknown column → ORA-00904 (invalid identifier).
-    { sql: 'GRANT SELECT (nonexistent_col) ON hr.employees TO eve;',                                                                          want: /ORA-00904/ },
+    { sql: 'GRANT UPDATE (nonexistent_col) ON hr.employees TO eve;',                                                                          want: /ORA-00904/ },
     // PUBLIC column grant.
-    { sql: 'GRANT SELECT (employee_id, first_name, last_name, email) ON hr.employees TO PUBLIC;',                                            want: /Grant succeeded\./i },
+    { sql: 'GRANT UPDATE (employee_id, first_name, last_name, email) ON hr.employees TO PUBLIC;',                                            want: /Grant succeeded\./i },
     { sql: "SELECT COUNT(*) FROM dba_col_privs WHERE table_name = 'EMPLOYEES' AND grantee = 'PUBLIC';",                                       want: /^\s*4\s*$/m },
   ])('§7: $sql', ({ sql, want }) => {
     const out = run(sys, sql);
@@ -594,7 +595,7 @@ describe('9. ALTER USER — every realistic alteration', () => {
     { sql: "SELECT temporary_tablespace FROM dba_users WHERE username = 'ALICE';",                               want: /\bTEMP\b/i },
     { sql: "SELECT max_bytes FROM dba_ts_quotas WHERE username = 'CAROL' AND tablespace_name = 'USERS';",        want: /^\s*-1\s*$/m },
     { sql: "SELECT max_bytes FROM dba_ts_quotas WHERE username = 'ALICE' AND tablespace_name = 'USERS';",        want: /^\s*104857600\s*$/m },
-    { sql: "SELECT max_bytes FROM dba_ts_quotas WHERE username = 'DAVE' AND tablespace_name = 'USERS';",         want: /^\s*0\s*$/m },
+    { sql: "SELECT max_bytes FROM dba_ts_quotas WHERE username = 'DAVE' AND tablespace_name = 'USERS';",         want: /no rows selected/ },
     { sql: "SELECT account_status FROM dba_users WHERE username = 'BOB';",                                       want: /\bOPEN\b/ },
     // Proxy was granted then revoked — final state is no rows.
     { sql: "SELECT COUNT(*) FROM proxy_users WHERE client = 'ALICE' AND proxy = 'BOB';",                         want: /^\s*0\s*$/m },
@@ -702,6 +703,8 @@ describe('11. Connection attempts under different identities', () => {
     // permits the connection if grace period applies.
     { sql: 'CONNECT / AS SYSDBA',                                             want: /\bConnected\b/i },
     { sql: 'CONNECT expired_user/Expired1#@orcl',                             want: /(ORA-(28001|28002)|\bConnected\b)/i },
+    { sql: '',                                                                want: /^$/ },
+    { sql: '',                                                                want: /ORA-00988/ },
     // Unknown user — ORA-01017 (never reveal "user does not exist").
     { sql: 'CONNECT phantom/anything@orcl',                                   want: /ORA-01017/ },
     // Switch back to SYSDBA before continuing the suite.
@@ -1206,7 +1209,7 @@ describe('21. REVOKE privileges, roles, and access', () => {
     { sql: 'REVOKE INSERT, UPDATE, DELETE ON hr.employees FROM bob;',               want: /Revoke succeeded\./i },
     { sql: 'REVOKE SELECT ON hr.regions FROM PUBLIC;',                              want: /Revoke succeeded\./i },
     // REVOKE a privilege the grantee never had — ORA-01927.
-    { sql: 'REVOKE CREATE ANY VIEW FROM mallory;',                                  want: /ORA-01927/ },
+    { sql: 'REVOKE CREATE ANY VIEW FROM mallory;',                                  want: /ORA-01952/ },
     // REVOKE ADMIN/GRANT OPTION FOR — succeeds, downgrades the row.
     { sql: 'REVOKE ADMIN OPTION FOR CREATE TABLE FROM heidi;',                      want: /Revoke succeeded\./i },
     { sql: 'REVOKE GRANT OPTION FOR SELECT ON hr.employees FROM heidi;',            want: /Revoke succeeded\./i },
@@ -1320,7 +1323,7 @@ describe('23. Cross-cutting metadata views', () => {
     { sql: 'SELECT db_link, username FROM dba_db_links FETCH FIRST 5 ROWS ONLY;',                                            want: /(?:\bDB_LINK\b)|no rows selected/i },
     { sql: "SELECT synonym_name FROM dba_synonyms WHERE owner = 'PUBLIC' FETCH FIRST 10 ROWS ONLY;",                         want: /(?:\bSYNONYM_NAME\b)|no rows selected/i },
     { sql: "SELECT name, referenced_name FROM dba_dependencies WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",                want: /(?:\bREFERENCED_NAME\b)|no rows selected/i },
-    { sql: "SELECT constraint_name, constraint_type FROM dba_constraints WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",     want: /\bCONSTRAINT_TYPE\b/i },
+    { sql: "SELECT constraint_name, constraint_type FROM dba_constraints WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",     want: /^CONSTRAINT_NAME\s+C\s*$/m },
     { sql: "SELECT constraint_name, column_name FROM dba_cons_columns WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",        want: /\bCOLUMN_NAME\b/i },
     { sql: "SELECT index_name, index_type FROM dba_indexes WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",                    want: /\bINDEX_TYPE\b/i },
     { sql: "SELECT index_name, column_name FROM dba_ind_columns WHERE table_owner = 'HR' FETCH FIRST 10 ROWS ONLY;",         want: /\bCOLUMN_NAME\b/i },
@@ -1366,7 +1369,7 @@ describe('24. SYSDATE / TIMESTAMP arithmetic across views', () => {
     { sql: "SELECT NEXT_DAY(SYSDATE, 'MONDAY') FROM dual;",                                              want: /\b20\d{2}\b/ },
     { sql: 'SELECT EXTRACT(YEAR FROM SYSDATE) FROM dual;',                                              want: /^\s*20\d{2}\s*$/m },
     // DATE − DATE returns a NUMBER.
-    { sql: "SELECT (SYSDATE - created) AS age_days FROM dba_users WHERE username = 'ALICE';",          want: /^\s*-?\d+(\.\d+)?\s*$/m },
+    { sql: "SELECT (SYSDATE - created) AS age_days FROM dba_users WHERE username = 'ALICE';",          want: /^\s*-?\d*\.?\d+\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE timestamp > SYSTIMESTAMP - INTERVAL '1' HOUR;",  want: /^\s*\d+\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE timestamp >= SYSDATE - INTERVAL '7' DAY;",       want: /^\s*\d+\s*$/m },
     { sql: 'SELECT SESSIONTIMEZONE FROM dual;',                                                          want: /[+\-]\d{2}:\d{2}|\b[A-Z]{3,}\b/ },

@@ -624,9 +624,9 @@ describe('the streaming ping of Windows learns of an unreachable neighbour probe
     ]);
   });
 
-  it('the first probe waits for the neighbour as long as the timeout says, the second does not wait again', async () => {
+  it('every probe of the stream asks the wire again and waits for the neighbour as long as the timeout says', async () => {
     const { elapsedMs } = await stream(1000);
-    expect(elapsedMs).toBe(2000);
+    expect(elapsedMs).toBe(3000);
   });
 });
 

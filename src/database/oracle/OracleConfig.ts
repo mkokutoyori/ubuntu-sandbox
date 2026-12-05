@@ -51,6 +51,7 @@ export const ORACLE_ERRORS = {
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
   ORA_00907: 'ORA-00907: missing right parenthesis',
+  ORA_01756: "ORA-01756: quoted string not properly terminated",
   /** Invalid character */
   ORA_00911: 'ORA-00911: invalid character',
   /** Column ambiguously defined */
@@ -187,6 +188,29 @@ export const ORACLE_ERRORS = {
   ORA_46368: 'ORA-46368: The unified audit policy does not have a simple rule condition.',
   ORA_46369: 'ORA-46369: An error occurred while evaluating unified audit policy condition.',
   /** Sequence does not exist */
+  ORA_04002: 'ORA-04002: INCREMENT is not a positive integer.',
+  ORA_04004: 'ORA-04004: The MINVALUE integer value is not less than the MAXVALUE integer\nvalue.',
+  ORA_04005: 'ORA-04005: The INCREMENT must be less than the MAXVALUE minus MINVALUE.',
+  ORA_04006: 'ORA-04006: START WITH cannot be less than MINVALUE',
+  ORA_04007: 'ORA-04007: MINVALUE cannot exceed the current value',
+  ORA_04008: 'ORA-04008: START WITH cannot be greater than MAXVALUE',
+  ORA_04009: 'ORA-04009: MAXVALUE cannot be made to be less than the current value',
+  ORA_04010: 'ORA-04010: the number of values to CACHE must be greater than 1',
+  ORA_02283: 'ORA-02283: cannot alter starting sequence number',
+  ORA_08004: 'ORA-08004: Sequence %s.NEXTVAL exceeds MAXVALUE and cannot be instantiated.',
+  ORA_02273: 'ORA-02273: this unique/primary key is referenced by some foreign keys',
+  ORA_02441: 'ORA-02441: Cannot drop nonexistent primary key',
+  ORA_02442: 'ORA-02442: Cannot drop nonexistent unique key',
+  ORA_02443: 'ORA-02443: Cannot drop constraint  - nonexistent constraint',
+  ORA_23292: 'ORA-23292: The constraint does not exist',
+  ORA_01408: 'ORA-01408: such column list already indexed',
+  ORA_14147: 'ORA-14147: There is an existing VISIBLE index defined on the same set of\ncolumns.',
+  ORA_25194: 'ORA-25194: invalid COMPRESS prefix length value',
+  ORA_02243: 'ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option',
+  ORA_42399: 'ORA-42399: cannot perform a DML operation on a read-only view',
+  ORA_01732: 'ORA-01732: data manipulation operation not legal on this view',
+  ORA_01733: 'ORA-01733: virtual column not allowed here',
+  ORA_01402: 'ORA-01402: view WITH CHECK OPTION where-clause violation',
   ORA_02289: 'ORA-02289: sequence does not exist',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',
@@ -218,6 +242,7 @@ export const ORACLE_ERRORS = {
   // ── Account Errors ──
   /** Account is locked */
   ORA_28000: 'ORA-28000: the account is locked',
+  ORA_00988: 'ORA-00988: missing or invalid passwords',
   /** Password has expired */
   ORA_28001: 'ORA-28001: the password has expired',
 
@@ -238,7 +263,18 @@ export const ORACLE_ERRORS = {
   /** Role already exists */
   ORA_01921: 'ORA-01921: role name \'%s\' conflicts with another user or role name',
   /** Role does not exist */
-  ORA_01919: 'ORA-01919: role \'%s\' does not exist',
+  ORA_01700: 'ORA-01700: duplicate username in list',
+  ORA_01741: 'ORA-01741: illegal zero-length identifier',
+  ORA_01952: 'ORA-01952: system privileges not granted to \'%s\'',
+  ORA_01955: 'ORA-01955: Role "%s" not granted to the user.',
+  ORA_02224: 'ORA-02224: invalid privilege on a table',
+  ORA_02225: 'ORA-02225: You can only grant or revoke EXECUTE and DEBUG object privileges for this object.',
+  ORA_02205: 'ORA-02205: Only SELECT and ALTER object privileges are valid for sequences.',
+  ORA_02204: 'ORA-02204: ALTER, INDEX and EXECUTE not allowed for views',
+  ORA_02305: 'ORA-02305: only EXECUTE, DEBUG, and UNDER privileges are valid for types',
+  ORA_00969: 'ORA-00969: missing ON keyword',
+  ORA_00993: 'ORA-00993: missing GRANT keyword',
+  ORA_01919: 'ORA-01919: Role \'%s\' does not exist.',
 
   // ── Miscellaneous ──
   /** Deadlock detected */
@@ -251,9 +287,16 @@ export const ORACLE_ERRORS = {
   ORA_00604: 'ORA-00604: error occurred at recursive SQL level %s',
 
   // ── Flashback, standby redo logs and Data Guard broker ──
+  ORA_00360: 'ORA-00360: not a logfile member: %s',
+  ORA_00359: 'ORA-00359: logfile group %s does not exist',
+  ORA_00361: 'ORA-00361: cannot remove last log member %s for group %s',
+  ORA_01623: 'ORA-01623: log %s is current log for instance %s (thread %s)',
+  ORA_01624: 'ORA-01624: log %s needed for crash recovery of instance %s (thread %s)',
   ORA_01184: 'ORA-01184: logfile group %s already exists',
   ORA_01185: 'ORA-01185: logfile group number %s is invalid',
   ORA_38707: 'ORA-38707: Media recovery is not enabled.',
+  ORA_38778: "ORA-38778: Restore point '%s' already exists.",
+  ORA_38780: "ORA-38780: Restore point '%s' does not exist.",
   ORA_38757: 'ORA-38757: Database must be mounted and not open to FLASHBACK.',
   ORA_38729: 'ORA-38729: Not enough flashback database log data to do FLASHBACK.',
   ORA_38754: 'ORA-38754: FLASHBACK DATABASE not started; required redo log is not available',
@@ -281,6 +324,10 @@ export const ORACLE_ERRORS = {
   ORA_00345: 'ORA-00345: redo log write error block %s count %s',
   ORA_00312: "ORA-00312: online log %s thread %s: '%s'",
   ORA_01114: 'ORA-01114: IO error writing block to file %s (block # %s)',
+  SP2_0157: 'SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus',
+  SP2_0640: 'SP2-0640: Not connected',
+  SP2_0650: 'SP2-0650: New passwords do not match',
+  ORA_12560: 'ORA-12560: TNS:protocol adapter error',
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
   ORA_19504: 'ORA-19504: failed to create file "%s"',
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
@@ -299,6 +346,26 @@ export const ORACLE_ERRORS = {
   ORA_16524: 'ORA-16524: unsupported command, option, or argument',
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',
+  ORA_14400: 'ORA-14400: no partition found in table %s for inserted partition key %s',
+  ORA_14402: 'ORA-14402: updating partition key column would cause a partition change',
+  ORA_14074: 'ORA-14074: partition bound must collate higher than that of the last partition',
+  ORA_14013: 'ORA-14013: duplicate partition name',
+  ORA_02149: 'ORA-02149: Specified partition does not exist',
+  ORA_14080: 'ORA-14080: partition cannot be split along the specified high bound',
+  ORA_14274: 'ORA-14274: partitions being merged are not adjacent',
+  ORA_14082: 'ORA-14082: New partition name must differ from that of any other partition or subpartition of the object.',
+  ORA_14083: 'ORA-14083: cannot drop the only partition of a partitioned table',
+  ORA_14501: 'ORA-14501: object is not partitioned',
+  ORA_14037: 'ORA-14037: partition bound of partition "%s" is too high',
+  ORA_14760: 'ORA-14760: ADD PARTITION is not permitted on Interval partitioned objects',
+  ORA_61800: 'ORA-61800: invalid boolean literal: %s',
+  ORA_14251: 'ORA-14251: Specified subpartition does not exist',
+  ORA_14401: 'ORA-14401: inserted partition key %s does not map to the specified partition of %s',
+  ORA_01750: 'ORA-01750: UPDATE/REFERENCES may only be REVOKEd from the whole table, not by column',
+  ORA_14702: 'ORA-14702: The partition number is invalid or out-of-range',
+  ORA_14016: 'ORA-14016: underlying table of a LOCAL partitioned index must be partitioned',
+  ORA_14039: 'ORA-14039: partitioning columns must form a subset of key columns of a UNIQUE index',
+  ORA_14312: 'ORA-14312: Value already exists in partition %s.',
 } as const;
 
 export function oracleError(template: string, ...values: readonly (string | number)[]): string {

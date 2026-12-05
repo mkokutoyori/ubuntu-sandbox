@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ISshServerContext — contract every device implements to host an SSH server.
  *
@@ -74,6 +75,7 @@ export interface ILinuxShell {
    * remote offers no completion (docs/PRD-SSH-Unification.md §4bis B1).
    */
   getCompletions?(line: string): string[];
+  completionDetail?(line: string, cursor?: number): { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null;
   /** Completion that needs a round trip (a nested hop's own candidates). */
   getCompletionsAsync?(line: string): Promise<string[] | null>;
   /** Ctrl+C reaching a job that runs below this shell (a nested hop). */
@@ -114,6 +116,7 @@ export interface ILinuxShell {
    * session (docs/PRD-SSH-Unification.md §4bis B2).
    */
   isNested?(): boolean;
+  nestedCompletionStyle?(): 'readline' | 'cycling' | null;
   /**
    * Output this shell produces on its own, with no line to attach it to:
    * a router's `debug` traces and its `terminal monitor` syslog. The

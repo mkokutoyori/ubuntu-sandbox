@@ -459,6 +459,7 @@ export class OracleDatabase implements SqlCommandHost {
       this.storage.setAlertSink((message) => this.instance.logAlertEvent(message));
     }
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
+    this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));
     // UTL_FILE resolves directory objects from the catalog and reads/writes
     // through the instance's host-VFS hooks (wired by the terminal layer).
     this.utlFile = new UtlFileEngine(
@@ -472,6 +473,7 @@ export class OracleDatabase implements SqlCommandHost {
     this.securityEngine = new SecurityEngine(this.catalog);
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
+      this.catalog.setStoredUnitsDropper(schema => this.dropUnitsOfSchema(schema));
       this.catalog.setPackageMembersProvider(() => this.getPackageMembers());
       this.catalog.setSecurityEngine(this.securityEngine);
     }
@@ -570,6 +572,7 @@ export class OracleDatabase implements SqlCommandHost {
     osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT,
     transport: ConnectTransport = 'beq',
     proxyUser?: string,
+    newPassword?: string,
   ): { sid: number; executor: OracleExecutor } {
     return this.atHostTime(() => {
       if (!this.instance.isOpen) {
@@ -627,7 +630,20 @@ export class OracleDatabase implements SqlCommandHost {
         // enforces lock, failed-login tracking, expiry.
         const authUser = upperProxy ?? upperUser;
         const storedPassword = this.catalog.getStoredPassword(authUser);
-        const authResult = this.securityEngine.authenticate(authUser, password, this.catalog, storedPassword);
+        let authResult = this.securityEngine.authenticate(authUser, password, this.catalog, storedPassword);
+        if (!authResult.success && authResult.errorCode === 28001 && newPassword !== undefined && upperProxy === undefined) {
+          const changed = this.catalog.changeUserPassword(authUser, newPassword);
+          if (!changed.ok) failLogon(changed.errorCode ?? 28007, changed.error ?? ORACLE_ERRORS.ORA_01017);
+          this.instance.getBus().publish({
+            topic: 'oracle.user.activity',
+            payload: {
+              deviceId: this.instance.getDeviceId(), sid: this.instance.config.sid,
+              username: authUser, kind: 'PASSWORD_CHANGED', sessionId: undefined, performedBy: authUser,
+              detail: { profile: this.catalog.getUser(authUser)?.profile ?? 'DEFAULT' }, timestamp: hostNowDate(),
+            },
+          });
+          authResult = this.securityEngine.authenticate(authUser, newPassword, this.catalog, this.catalog.getStoredPassword(authUser));
+        }
         if (!authResult.success) {
           failLogon(authResult.errorCode || 1017, authResult.message || ORACLE_ERRORS.ORA_01017);
         }
@@ -1928,7 +1944,8 @@ export class OracleDatabase implements SqlCommandHost {
    * produced on failure, like real Oracle (SHOW ERRORS reads them back).
    */
   private storeCompiledUnit(key: string, unit: StoredPLSQLUnit): ResultSet {
-    const compilation = compileStoredUnit(unit);
+    const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
+    const compilation = compileStoredUnit(unit, unit.sourceLines, known);
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.storedUnits.set(key, unit);
     this.lastCompiledUnit = { schema: unit.schema, name: unit.name, type: unit.type };
@@ -2142,6 +2159,12 @@ export class OracleDatabase implements SqlCommandHost {
     this.storedUnits.delete(key);
     const typeLabel = type === 'PROCEDURE' ? 'Procedure' : 'Function';
     return emptyResult(`${typeLabel} dropped.`);
+  }
+
+  private dropUnitsOfSchema(schema: string): void {
+    const prefix = `${schema}.`;
+    for (const key of [...this.storedUnits.keys()]) if (key.startsWith(prefix)) this.storedUnits.delete(key);
+    for (const key of [...this.userPackages.keys()]) if (key.startsWith(prefix)) this.userPackages.delete(key);
   }
 
   /** Get all stored PL/SQL units (for DBA_SOURCE, DBA_PROCEDURES, DBA_OBJECTS) */
@@ -2373,6 +2396,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Parse and execute CREATE [OR REPLACE] TRIGGER using regex (body may contain semicolons) */
   private executeCreateTrigger(executor: OracleExecutor, sql: string): ResultSet {
+    const sourceText = sql;
     // System-level event triggers come first so the DML-trigger regex
     // does not steal them.
     const sys = sql.match(
@@ -2414,6 +2438,9 @@ export class OracleDatabase implements SqlCommandHost {
     const tableName = match[9].toUpperCase();
     const forEachRow = /FOR\s+EACH\s+ROW/i.test(sql);
     const body = (match[10] || '').trim();
+    let whenCondition: string | undefined;
+    const when = /^WHEN\s*\(([\s\S]*?)\)\s*(?=BEGIN\b|DECLARE\b|CALL\b)/i.exec(body);
+    if (when) whenCondition = when[1].trim();
 
     if (orReplace) {
       try { this.storage.dropTrigger(schema, name); } catch { /* ignore */ }
@@ -2422,7 +2449,7 @@ export class OracleDatabase implements SqlCommandHost {
     this.storage.createTrigger({
       schema, name, timing, events,
       tableName, tableSchema,
-      forEachRow, body, enabled: true, updateColumns,
+      forEachRow, body, enabled: true, updateColumns, whenCondition, sourceText,
     });
 
     return emptyResult('Trigger created.');

@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * IShell — the contract every interactive shell must satisfy.
  *
@@ -114,6 +115,9 @@ export interface IShell extends IShellBase {
   /** The welcome / banner lines to print when this shell is activated. */
   getActivationBanner(): readonly string[];
 
+  /** True when the launch line itself ended the session (a start script that ran EXIT): the banner is printed and the shell is never pushed. */
+  readonly exitedAtLaunch?: boolean;
+
   /** Lines printed when this shell is deactivated (e.g. `logout`). */
   getDeactivationBanner(): readonly string[];
 
@@ -139,7 +143,19 @@ export interface IShell extends IShellBase {
 
   getCompletionsAsync?(line: string): Promise<readonly string[]>;
 
-  completionStart?(line: string): number | null;
+  completionStart?(line: string, cursor?: number): number | null;
+
+  completionEnd?(line: string, cursor?: number): number;
+
+  completionItems?(line: string, cursor?: number): readonly CompletionItem[];
+
+  completionStyle?(): 'readline' | 'cycling';
+
+  readonly initialPendingInput?: { readonly kind: 'password'; readonly promptText: string } | null;
+
+  autoPairs?(): boolean;
+
+  diagnose?(line: string): string | null;
 
   /** Lifecycle hook — called when the shell becomes the active stack frame. */
   activate(): void;

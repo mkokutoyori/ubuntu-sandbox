@@ -33,10 +33,10 @@ registerView({
       [
         ...triggers.map(t => [
           t.schema, t.name,
-          t.timing === 'INSTEAD OF' ? 'INSTEAD OF' : (t.forEachRow ? `${t.timing} EACH ROW` : t.timing),
+          t.timing === 'INSTEAD OF' ? 'INSTEAD OF' : `${t.timing} ${t.forEachRow ? 'EACH ROW' : 'STATEMENT'}`,
           t.events.join(' OR '),
           t.tableSchema, 'TABLE', t.tableName,
-          null, 'REFERENCING NEW AS NEW OLD AS OLD', null,
+          null, 'REFERENCING NEW AS NEW OLD AS OLD', t.whenCondition ?? null,
           t.enabled ? 'ENABLED' : 'DISABLED',
           `${t.timing} ${t.events.join(' OR ')} ON ${t.tableSchema}.${t.tableName}`,
           'PL/SQL',

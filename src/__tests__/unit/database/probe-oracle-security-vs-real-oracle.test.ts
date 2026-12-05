@@ -57,6 +57,7 @@ import applicationRoles from './fixtures/oracle-free-application-roles-and-code-
 import securityFeatureViews from './fixtures/oracle-free-security-feature-views.json';
 import schemaPrivileges from './fixtures/oracle-free-schema-privileges.json';
 import resourceManagerViews from './fixtures/oracle-free-resource-manager-and-empty-security-views.json';
+import javaPolicyJobRolesSysPrivsAll from './fixtures/oracle-free-java-policy-job-roles-sys-privs-all.json';
 import { differences, runCorpusOnSimulator, type Fixture } from './_oracleDifferential';
 
 interface Replay { name: string; fixture: Fixture; known: Readonly<Record<number, string>> }
@@ -136,6 +137,10 @@ const REPLAYS: readonly Replay[] = [
   },
   {
     name: 'resource manager grants and empty security views', fixture: resourceManagerViews as unknown as Fixture,
+    known: {},
+  },
+  {
+    name: 'DBA_JAVA_POLICY, DBA_SCHEDULER_JOB_ROLES and DBA_SYS_PRIVS_ALL', fixture: javaPolicyJobRolesSysPrivsAll as unknown as Fixture,
     known: {},
   },
   {

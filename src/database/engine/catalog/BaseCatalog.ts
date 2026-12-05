@@ -74,6 +74,9 @@ export abstract class BaseCatalog {
   dropUser(username: string): void {
     const upper = username.toUpperCase();
     this.users.delete(upper);
+    this.sysPrivileges = this.sysPrivileges.filter(p => p.grantee !== upper);
+    this.tabPrivileges = this.tabPrivileges.filter(p => p.grantee !== upper && p.objectSchema?.toUpperCase() !== upper);
+    this.roleGrants = this.roleGrants.filter(rg => rg.grantee !== upper);
     this.schemaPrivileges = this.schemaPrivileges.filter(p => p.grantee !== upper && p.schema !== upper);
   }
 
@@ -141,7 +144,9 @@ export abstract class BaseCatalog {
   dropRole(name: string): void {
     const n = name.toUpperCase();
     this.roles.delete(n);
-    this.roleGrants = this.roleGrants.filter(rg => rg.role !== n);
+    this.roleGrants = this.roleGrants.filter(rg => rg.role !== n && rg.grantee !== n);
+    this.sysPrivileges = this.sysPrivileges.filter(p => p.grantee !== n);
+    this.tabPrivileges = this.tabPrivileges.filter(p => p.grantee !== n);
   }
 
   roleExists(name: string): boolean {

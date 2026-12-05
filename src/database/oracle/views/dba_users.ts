@@ -70,14 +70,17 @@ registerView({
           const lifetimeDays = engine.profiles.resolvePasswordLifetimeDays(u.profile);
           expiryDate = engine.passwords.computeExpiryDate(u.username, lifetimeDays);
           const isLocked = u.accountStatus === 'LOCKED' || u.accountStatus === 'EXPIRED & LOCKED';
+          const lockTimeDays = engine.profiles.resolveLockTimeDays(u.profile);
+          const timedLock = isLocked && lockTimeDays !== Infinity && engine.loginTracker.isLockedByFailedLogins(u.username);
+          const lockWord = timedLock ? 'LOCKED(TIMED)' : 'LOCKED';
           const pwStatus = engine.passwords.getPasswordStatus(
             u.username,
             lifetimeDays,
             engine.profiles.resolvePasswordGraceDays(u.profile)
           );
           const isExpired = pwStatus === 'EXPIRED' || pwStatus === 'EXPIRED(GRACE)';
-          if (isLocked && isExpired) accountStatus = 'EXPIRED & LOCKED';
-          else if (isLocked) accountStatus = 'LOCKED';
+          if (isLocked && isExpired) accountStatus = `${pwStatus === 'EXPIRED(GRACE)' ? 'EXPIRED(GRACE)' : 'EXPIRED'} & ${lockWord}`;
+          else if (isLocked) accountStatus = lockWord;
           else if (isExpired) accountStatus = pwStatus === 'EXPIRED(GRACE)' ? 'EXPIRED(GRACE)' : 'EXPIRED';
           else accountStatus = 'OPEN';
         }

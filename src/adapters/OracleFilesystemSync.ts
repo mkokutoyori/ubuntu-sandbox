@@ -282,6 +282,18 @@ export class OracleFilesystemSync {
         }
       }),
 
+      this.bus.subscribe('oracle.redo.online-log-changed', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (!dev || e.payload.dropped) return;
+        const seen = this.materializedDatafiles.get(e.payload.deviceId) ?? new Set<string>();
+        this.materializedDatafiles.set(e.payload.deviceId, seen);
+        for (const member of e.payload.members) {
+          seen.add(member);
+          writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${e.payload.group} - ${Math.round(e.payload.sizeBytes / 1048576)}M]`);
+        }
+        this.refreshControlFiles(e.payload.deviceId);
+      }),
+
       this.bus.subscribe('oracle.transaction.committed', (e) => {
         this.writeCurrentRedoGroup(e.payload.deviceId);
         this.recordFlashbackLog(e.payload.deviceId);
@@ -578,6 +590,11 @@ export class OracleFilesystemSync {
       lines.push(`*.${name}=${needsQuote ? `'${value}'` : value}`);
     }
     writeAsOracle(dev, `${ORACLE_CONFIG.HOME}/dbs/spfile${sid}.ora`, lines.join('\n') + '\n');
+  }
+
+  materializeRestoredStorage(deviceId: string): void {
+    this.syncDatafiles(deviceId);
+    this.writeSegmentImages(deviceId);
   }
 
   /** Remember that a datafile path has been written once on a device. */

@@ -49,9 +49,64 @@ interface TerminalViewProps {
   session: TerminalSession;
 }
 
+function CompletionPopupView({ session, theme }: { session: TerminalSession; theme: TerminalTheme }): React.ReactElement | null {
+  const popup = session.getCompletionPopup();
+  const diagnosis = session.inputDiagnosis();
+  if (popup === null) {
+    return diagnosis === null ? null : (
+      <div data-testid="input-diagnosis" className="absolute left-0 z-20 whitespace-pre" style={{ top: '100%', color: '#ff6b6b', fontFamily: 'inherit', fontSize: 'inherit' }}>{diagnosis}</div>
+    );
+  }
+  const windowSize = 8;
+  const first = Math.min(Math.max(popup.selected - windowSize + 1, 0), Math.max(popup.items.length - windowSize, 0));
+  const visible = popup.items.slice(first, first + windowSize);
+  const active = popup.selected >= 0 ? popup.items[popup.selected] : null;
+  const width = Math.max(...visible.map((item) => item.text.length)) + 2;
+  const columns = width + Math.max(...visible.map((item) => (item.detail ?? item.kind).length));
+  return (
+    <div
+      data-testid="completion-popup"
+      className="absolute z-20 whitespace-pre"
+      style={{
+        top: '100%',
+        left: `max(0px, min(${popup.start}ch, calc(100% - ${columns + 1}ch)))`,
+        background: theme.infoBarBg,
+        border: `1px solid ${theme.infoBarBorder}`,
+        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.45)',
+        color: theme.textColor,
+        fontFamily: 'inherit',
+        fontSize: 'inherit',
+      }}
+    >
+      {visible.map((item, offset) => {
+        const index = first + offset;
+        const selected = index === popup.selected;
+        return (
+          <div
+            key={`${item.kind}:${item.text}`}
+            data-testid="completion-item"
+            data-selected={selected ? 'true' : 'false'}
+            onMouseDown={(event) => { event.preventDefault(); session.acceptCompletionItem(index); }}
+            style={selected ? { background: theme.textColor, color: theme.backgroundColor, cursor: 'pointer' } : { cursor: 'pointer' }}
+          >
+            {item.text.padEnd(width)}
+            <span style={{ opacity: 0.55 }}>{item.detail ?? item.kind}</span>
+          </div>
+        );
+      })}
+      {popup.items.length > windowSize && popup.selected >= 0 && (
+        <div style={{ opacity: 0.55 }}>{`(${popup.selected + 1}/${popup.items.length})`}</div>
+      )}
+      {active?.documentation !== undefined && (
+        <div data-testid="completion-doc" style={{ opacity: 0.55 }}>{active.documentation}</div>
+      )}
+    </div>
+  );
+}
+
 export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
   // Subscribe to session changes — triggers re-render on every notify()
-  useTerminalSession(session);
+  const version = useTerminalSession(session);
   const { t } = useLocale();
 
   const theme = session.getTheme();
@@ -94,6 +149,13 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
   const hasAttachedStream = (session.listAttachedStreams?.().length ?? 0) > 0 || session.hasSubShellForeground;
 
   useEffect(() => {
+    const placement = session.takeCaretPlacement();
+    const field = interactiveInputRef.current ?? inputRef.current;
+    if (placement === null || field === null) return;
+    field.setSelectionRange(placement, placement);
+  }, [version, session]);
+
+  useEffect(() => {
     if (effectiveMode.type === 'interactive-text' && session.hasSubShellForeground) {
       inputRef.current?.focus({ preventScroll: true });
     } else if (effectiveMode.type === 'password') {
@@ -129,6 +191,11 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
   }, [effectiveMode, session]);
 
   // Key handler bridge — converts React event to session KeyEvent
+  const syncCaret = useCallback((e: React.SyntheticEvent<HTMLInputElement>) => {
+    const field = e.currentTarget;
+    session.setCaret(field.selectionStart === field.selectionEnd ? field.selectionStart : null);
+  }, [session]);
+
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
     const element = e.currentTarget;
     const edits = element.name === 'terminalInput' || element.name === 'terminalPrompt';
@@ -446,20 +513,43 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                 {(inputMode as { promptText: string }).promptText}
               </span>
             )}
-            <input
-              ref={interactiveInputRef}
-              name="terminalPrompt"
-              type="text"
-              autoComplete="off"
-              value={session.getInputBuf()}
-              onChange={(e) => session.setInputBuf(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onPaste={handlePaste}
-              className="flex-1 bg-transparent outline-none border-none p-0 m-0"
-              style={{ color: theme.textColor, caretColor: theme.textColor, fontFamily: 'inherit', fontSize: 'inherit' }}
-              spellCheck={false}
-              autoFocus
-            />
+            <div className="relative flex-1">
+              {session.getGhostSuggestion() && (
+                <div
+                  aria-hidden
+                  className="absolute inset-0 pointer-events-none whitespace-pre overflow-hidden"
+                  style={{ fontFamily: 'inherit', fontSize: 'inherit' }}
+                >
+                  <span style={{ visibility: 'hidden' }}>{session.getInputBuf()}</span>
+                  <span data-testid="ghost-suggestion" style={{ color: '#6b7280' }}>
+                    {session.getGhostSuggestion()}
+                  </span>
+                </div>
+              )}
+              <CompletionPopupView session={session} theme={theme} />
+              <input
+                ref={interactiveInputRef}
+                name="terminalPrompt"
+                type="text"
+                autoComplete="off"
+                value={session.getInputBuf()}
+                onChange={(e) => {
+                  const edit = session.autoPairEdit(session.getInputBuf(), e.target.value, e.target.selectionStart);
+                  session.setInputBuf(edit?.value ?? e.target.value);
+                  if (edit === null) session.setCaret(e.target.selectionStart);
+                  else session.placeCaret(edit.caret);
+                }}
+                onSelect={syncCaret}
+                onKeyUp={syncCaret}
+                onMouseUp={syncCaret}
+                onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
+                className="w-full bg-transparent outline-none border-none p-0 m-0"
+                style={{ color: theme.textColor, caretColor: theme.textColor, fontFamily: 'inherit', fontSize: 'inherit' }}
+                spellCheck={false}
+                autoFocus
+              />
+            </div>
           </div>
         )}
 
@@ -513,6 +603,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                   </span>
                 </div>
               )}
+              <CompletionPopupView session={session} theme={theme} />
               <input
                 ref={inputRef}
                 name="terminalInput"
@@ -521,8 +612,14 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session }) => {
                 aria-label={t('terminalView.commandLine', { context: session.getInfoBarContent().left })}
                 value={session.input}
                 onChange={(e) => {
-                  session.setInput(e.target.value);
+                  const edit = session.autoPairEdit(session.input, e.target.value, e.target.selectionStart);
+                  session.setInput(edit?.value ?? e.target.value);
+                  if (edit === null) session.setCaret(e.target.selectionStart);
+                  else session.placeCaret(edit.caret);
                 }}
+                onSelect={syncCaret}
+                onKeyUp={syncCaret}
+                onMouseUp={syncCaret}
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
                 className="w-full bg-transparent outline-none border-none p-0 m-0"

@@ -41,10 +41,10 @@ describe('Function-based indexes', () => {
 
   test('Index columns appear in DBA_IND_COLUMNS with expression info', () => {
     exec('CREATE INDEX idx_upper ON emp_test (UPPER(ename))');
-    const result = exec("SELECT COLUMN_NAME, COLUMN_EXPRESSION FROM DBA_IND_COLUMNS WHERE INDEX_NAME = 'IDX_UPPER'");
+    const result = exec("SELECT c.COLUMN_NAME, e.COLUMN_EXPRESSION FROM DBA_IND_COLUMNS c JOIN DBA_IND_EXPRESSIONS e ON e.INDEX_NAME = c.INDEX_NAME AND e.COLUMN_POSITION = c.COLUMN_POSITION WHERE c.INDEX_NAME = 'IDX_UPPER'");
     expect(result.rows.length).toBe(1);
-    expect(result.rows[0][0]).toBe('UPPER(ENAME)');
-    expect(result.rows[0][1]).toBe('UPPER(ENAME)');
+    expect(result.rows[0][0]).toMatch(/^SYS_NC\d{5}\$$/);
+    expect(result.rows[0][1]).toBe('UPPER("ENAME")');
   });
 
   test('DROP INDEX works on function-based index', () => {
@@ -63,13 +63,13 @@ describe('Function-based indexes', () => {
 
   test('Mixed index shows expression only for function columns in DBA_IND_COLUMNS', () => {
     exec('CREATE INDEX idx_multi ON emp_test (UPPER(ename), sal)');
-    const result = exec("SELECT COLUMN_NAME, COLUMN_EXPRESSION, COLUMN_POSITION FROM DBA_IND_COLUMNS WHERE INDEX_NAME = 'IDX_MULTI' ORDER BY COLUMN_POSITION");
-    expect(result.rows.length).toBe(2);
-    // First column: function-based
-    expect(result.rows[0][0]).toBe('UPPER(ENAME)');
-    expect(result.rows[0][1]).toBe('UPPER(ENAME)');
-    // Second column: plain
-    expect(result.rows[1][0]).toBe('SAL');
-    expect(result.rows[1][1]).toBeNull();
+    const columns = exec("SELECT COLUMN_NAME, COLUMN_POSITION FROM DBA_IND_COLUMNS WHERE INDEX_NAME = 'IDX_MULTI' ORDER BY COLUMN_POSITION");
+    expect(columns.rows.length).toBe(2);
+    expect(columns.rows[0][0]).toMatch(/^SYS_NC\d{5}\$$/);
+    expect(columns.rows[1][0]).toBe('SAL');
+    const expressions = exec("SELECT COLUMN_EXPRESSION, COLUMN_POSITION FROM DBA_IND_EXPRESSIONS WHERE INDEX_NAME = 'IDX_MULTI'");
+    expect(expressions.rows.length).toBe(1);
+    expect(expressions.rows[0][0]).toBe('UPPER("ENAME")');
+    expect(Number(expressions.rows[0][1])).toBe(1);
   });
 });

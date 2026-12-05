@@ -646,7 +646,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   constructor(type: DeviceType = 'windows-pc', name: string = 'WindowsPC', x: number = 0, y: number = 0) {
     super(type, name, x, y);
-    installOracleClientHooks(this as unknown as HostCapableDevice, this.id, this);
+    installOracleClientHooks(this as unknown as HostCapableDevice, this.id, this, { clientOnly: true });
     // Windows (Vista+) uses the strong host model on IPv4: packets are only
     // accepted when addressed to the ingress interface (RFC 1122 §3.3.4.2).
     this.hostModel = 'strong';
@@ -722,6 +722,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       if (change) this.auditRegistryChange(change);
     };
     this.startScheduledTaskTicker();
+    this.installOracleInstantClient();
   }
 
   // ─── LLMNR / mDNS (client DNS Windows) ──────────────────────────
@@ -4289,6 +4290,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return read.ok ? read.content ?? null : null;
   }
 
+  writeOracleClientPath(path: string, content: string): boolean {
+    return this.fs.createFile(this.fs.normalizePath(path.replace(/\//g, '\\'), this.cwd), content).ok;
+  }
+
   oracleClientFile(name: string): string | null {
     const explicit = this.getEnvVars().get('TNS_ADMIN');
     const directories = explicit !== undefined && explicit !== ''
@@ -4313,7 +4318,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return result.output;
   }
 
-  private oracleClientProgramPresent(name: string): boolean {
+  oracleClientProgramPresent(name: string): boolean {
     const directories = (this.getEnvVars().get('PATH') ?? '').split(';').map((entry) => entry.trim()).filter((entry) => entry !== '');
     return directories.some((directory) => this.fs.resolve(`${directory.replace(/\\$/, '')}\\${name}.exe`)?.type === 'file');
   }
@@ -6437,6 +6442,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   getTransportRule(_name: string): import('./windows/server/exchange/TransportRuleEngine').TransportRule | null { return null; }
 
   listTransportRules(): import('./windows/server/exchange/TransportRuleEngine').TransportRule[] { return []; }
+
+  getMessageTrackingLog(): import('./windows/server/exchange/MessageTrackingLog').MessageTrackingLog | null { return null; }
+
+  queryMessageTracking(_filter: import('./windows/server/exchange/MessageTrackingLog').TrackingFilter): import('./windows/server/exchange/MessageTrackingLog').TrackingEntry[] { return []; }
 
   getDeliveryQueue(): import('@/network/smtp/queue').DeliveryQueue | null { return null; }
 

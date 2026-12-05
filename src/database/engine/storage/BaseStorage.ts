@@ -79,6 +79,11 @@ export interface ConstraintMeta {
   onDelete?: 'CASCADE' | 'SET_NULL';
   deferrable?: boolean;
   initiallyDeferred?: boolean;
+  enabled?: boolean;
+  validated?: boolean;
+  generated?: boolean;
+  indexName?: string;
+  lastChange?: Date;
 }
 
 export interface IndexMeta {
@@ -88,18 +93,33 @@ export interface IndexMeta {
   unique: boolean;
   bitmap?: boolean;
   expressions?: (string | null)[];
+  descending?: boolean[];
+  hiddenColumns?: (string | null)[];
+  visible?: boolean;
+  reverse?: boolean;
+  compressPrefix?: number;
+  logging?: boolean;
+  unusable?: boolean;
+  local?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */
   tablespace?: string;
+}
+
+export class SequenceExhausted extends Error {
+  constructor(readonly sequenceName: string) { super(`Sequence ${sequenceName} exceeded MAXVALUE`); }
 }
 
 export interface SequenceMeta {
   name: string;
   currentValue: number;
+  startWith?: number;
+  issued?: number;
   incrementBy: number;
   minValue: number;
   maxValue: number;
   cache: number;
   cycle: boolean;
+  order?: boolean;
 }
 
 export interface TableMeta {
@@ -110,12 +130,17 @@ export interface TableMeta {
   tablespace?: string;
   temporary?: boolean;
   rowCount: number;
+  peakRowCount?: number;
+  segmentCreated?: boolean;
+  rowMovement?: boolean;
+  rowLengthSamples?: number;
+  rowLengthTotal?: number;
   /** Partitioning configuration, populated by CREATE TABLE … PARTITION BY. */
   partitioning?: PartitioningMeta;
-  /** Last time stats were gathered (ANALYZE / DBMS_STATS) — null before any. */
-  lastAnalyzed?: Date | null;
   /** Compression state mutated by ALTER TABLE … MOVE COMPRESS / NOCOMPRESS. */
   compression?: { enabled: boolean; for?: string };
+  /** Columns marked unused (ALTER TABLE ... SET UNUSED) and not yet dropped. */
+  unusedColumns?: number;
 }
 
 export interface PartitioningMeta {
@@ -125,14 +150,20 @@ export interface PartitioningMeta {
   columns: string[];
   /** Whether INTERVAL partitioning was specified. */
   interval?: string;
+  hashPartitionCount?: number;
   /** Concrete partitions defined at CREATE time (RANGE / LIST). */
   partitions: PartitionMeta[];
 }
+
+export type PartitionBound = CellValue | { kind: 'MAXVALUE' } | { kind: 'DEFAULT' };
 
 export interface PartitionMeta {
   name: string;
   /** Verbatim VALUES LESS THAN / VALUES (…) clause (kept as text). */
   highValue?: string;
+  bounds?: PartitionBound[];
+  interval?: boolean;
+  segmentCreated?: boolean;
   tablespace?: string;
 }
 
@@ -147,6 +178,7 @@ export interface TriggerMeta {
   whenCondition?: string;
   updateColumns?: string[];
   body: string;
+  sourceText?: string;
   enabled: boolean;
 }
 
@@ -154,11 +186,15 @@ export interface ViewMeta {
   schema: string;
   name: string;
   columns?: string[];
+  columnTypes?: ColumnDataType[];
   queryText: string;
   /** Parsed SELECT behind the view; typed loosely to avoid a parser->storage dependency. */
   queryAST?: object;
   withCheckOption?: boolean;
   withReadOnly?: boolean;
+  constraintName?: string;
+  sourceText?: string;
+  columnNullable?: boolean[];
 }
 
 export interface SynonymMeta {
@@ -228,6 +264,11 @@ export abstract class BaseStorage {
     if (!schemaTables?.has(n)) throw new Error(`Table ${s}.${n} does not exist`);
     schemaTables.delete(n);
     this.rowIndexes.forgetTable(`${s}.${n}`);
+    for (const schemaTriggers of this.triggers.values()) {
+      for (const [triggerName, trigger] of schemaTriggers) {
+        if (trigger.tableSchema.toUpperCase() === s && trigger.tableName.toUpperCase() === n) schemaTriggers.delete(triggerName);
+      }
+    }
     // Drop associated indexes
     const schemaIndexes = this.indexes.get(s);
     if (schemaIndexes) {
@@ -289,17 +330,24 @@ export abstract class BaseStorage {
     return prev;
   }
 
+  private static syncRowCount(meta: TableMeta, rowCount: number): void {
+    meta.rowCount = rowCount;
+    meta.peakRowCount = Math.max(meta.peakRowCount ?? 0, rowCount);
+  }
+
   insertRow(schema: string, tableName: string, row: StorageRow): void {
     const table = this.getTableData(schema, tableName);
     table.rows.push(row);
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
+    table.meta.segmentCreated = true;
     this.undoSink?.recordInsert(schema, tableName, row);
   }
 
   insertRows(schema: string, tableName: string, rows: StorageRow[]): number {
     const table = this.getTableData(schema, tableName);
     for (const row of rows) table.rows.push(row);
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
+    if (rows.length > 0) table.meta.segmentCreated = true;
     if (this.undoSink) {
       for (const row of rows) this.undoSink.recordInsert(schema, tableName, row);
     }
@@ -338,7 +386,7 @@ export abstract class BaseStorage {
     if (table.rows !== scan.source) throw scanConflict();
     for (let i = scan.limit; i < table.rows.length; i++) scan.kept.push(table.rows[i]);
     table.rows = scan.kept;
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
     const removed = scan.removed.length;
     if (removed > 0) table.epoch = BaseStorage.epochSource++;
     if (this.undoSink) {
@@ -384,7 +432,7 @@ export abstract class BaseStorage {
   rewriteRows(schema: string, tableName: string, apply: (rows: StorageRow[]) => void): void {
     const table = this.getTableData(schema, tableName);
     apply(table.rows);
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
     table.epoch = BaseStorage.epochSource++;
   }
 
@@ -395,6 +443,7 @@ export abstract class BaseStorage {
     }
     table.rows = [];
     table.meta.rowCount = 0;
+    table.meta.peakRowCount = 0;
     table.epoch = BaseStorage.epochSource++;
   }
 
@@ -409,11 +458,15 @@ export abstract class BaseStorage {
   nextVal(schema: string, seqName: string): number {
     const seq = this.sequences.get(schema.toUpperCase())?.get(seqName.toUpperCase());
     if (!seq) throw new Error(`Sequence ${schema}.${seqName} does not exist`);
-    seq.currentValue += seq.incrementBy;
-    if (seq.currentValue > seq.maxValue) {
-      if (seq.cycle) seq.currentValue = seq.minValue;
-      else throw new Error(`Sequence ${seqName} exceeded MAXVALUE`);
+    const candidate = seq.currentValue + seq.incrementBy;
+    const exceeded = seq.incrementBy > 0 ? candidate > seq.maxValue : candidate < seq.minValue;
+    if (exceeded) {
+      if (!seq.cycle) throw new SequenceExhausted(seq.name);
+      seq.currentValue = seq.incrementBy > 0 ? seq.minValue : seq.maxValue;
+    } else {
+      seq.currentValue = candidate;
     }
+    seq.issued = (seq.issued ?? 0) + 1;
     return seq.currentValue;
   }
 
@@ -450,6 +503,15 @@ export abstract class BaseStorage {
     const s = schema.toUpperCase();
     this.ensureSchema(s);
     this.indexes.get(s)!.set(idx.name.toUpperCase(), { ...idx, tableName: idx.tableName.toUpperCase() });
+  }
+
+  renameIndex(schema: string, oldName: string, newName: string): void {
+    const map = this.indexes.get(schema.toUpperCase());
+    const index = map?.get(oldName.toUpperCase());
+    if (!map || !index) return;
+    map.delete(oldName.toUpperCase());
+    index.name = newName.toUpperCase();
+    map.set(index.name, index);
   }
 
   dropIndex(schema: string, name: string): void {

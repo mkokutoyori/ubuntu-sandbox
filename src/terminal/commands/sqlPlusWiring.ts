@@ -37,9 +37,11 @@ export function wireSqlPlusSession(device: Equipment, session: SQLPlusSession, l
     const runner: HostCommandRunner = {
       execute(command: string): string[] {
         const runAs = (device as unknown as SyncShellHostAs).executeShellCommandSyncAs;
+        const workingDirectory = host.executeShellCommandSync('pwd').trim();
         const output = launchingUser !== undefined && runAs !== undefined
           ? runAs.call(device, launchingUser, command)
           : host.executeShellCommandSync(command);
+        if (workingDirectory.startsWith('/')) host.executeShellCommandSync(`cd '${workingDirectory.replace(/'/g, `'\\''`)}'`);
         return output === '' ? [] : output.split('\n');
       },
     };

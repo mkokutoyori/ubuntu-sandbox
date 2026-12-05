@@ -26,6 +26,7 @@ describe('Get-NetNeighbor reads the host ARP table', () => {
     new Cable('c2').connect(win.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
     await pc.executeCommand('ifconfig eth0 10.0.0.1');
     await win.executeCommand('netsh interface ip set address eth0 static 10.0.0.2 255.0.0.0');
+    await win.executeCommand('ping -n 1 -w 500 10.0.0.1');
   });
 
   it('produces a header and one row per learned neighbor', async () => {

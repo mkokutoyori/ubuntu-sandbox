@@ -9,7 +9,7 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { BackupCommand } from './BackupCommand';
-import { RestoreCommand } from './RestoreCommand';
+import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
 import { RecoverCommand } from './RecoverCommand';
 import { CrosscheckCommand } from './CrosscheckCommand';
 import { DeleteCommand } from './DeleteCommand';
@@ -47,6 +47,11 @@ import {
 } from './ScriptCommands';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
+function normalizedBackupLine(line: string): string {
+  return line.trim().replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+    (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
+}
+
 interface DispatchEntry {
   pattern: RegExp;
   command: IRmanCommand<unknown>;
@@ -61,9 +66,13 @@ export class RmanCommandDispatcher {
     this._entries.push({ pattern, command });
   }
 
+  recognizes(line: string): boolean {
+    const trimmed = normalizedBackupLine(line);
+    return this._entries.some(({ pattern }) => pattern.test(trimmed.toUpperCase()));
+  }
+
   dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    const trimmed = line.trim().replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
-      (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
+    const trimmed = normalizedBackupLine(line);
     for (const { pattern, command } of this._entries) {
       // Test the upper-cased line so command keywords are case-insensitive,
       // but if there are capture groups, re-run against the original line
@@ -128,6 +137,8 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d) FOR RECOVER OF COPY WITH TAG '([^']+)' DATABASE(.*)$/i, command: new BackupCommand('incrementalForRecoverOfCopy') },
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d) FOR RECOVER OF COPY DATABASE(.*)$/i, command: new BackupCommand('incrementalForRecoverOfCopyNoTag') },
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? DATABASE(.*)$/i, command: new BackupCommand('incremental') },
+      { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? TABLESPACE\s+([\w$#]+(?:\s*,\s*[\w$#]+)*)(.*)$/i, command: new BackupCommand('incrementalTablespace') },
+      { pattern: /^BACKUP INCREMENTAL LEVEL (\d)(?:\s+(CUMULATIVE))? DATAFILE\s+(\d+(?:\s*,\s*\d+)*)(.*)$/i, command: new BackupCommand('incrementalDatafile') },
       { pattern: /^BACKUP COMPRESSED BACKUPSET DATABASE(.*)$/i,    command: new BackupCommand('database', true) },
       { pattern: /^BACKUP NOT BACKED UP (\d+) TIMES DATABASE(.*)$/i, command: new BackupCommand('database', false, true) },
       { pattern: /^BACKUP AS COPY DATABASE(.*)$/i,                 command: new BackupCommand('database',   false, false, true) },
@@ -150,6 +161,9 @@ export class RmanCommandDispatcher {
       { pattern: /^RESTORE CONTROLFILE FROM ('[^']+')$/i,            command: new RestoreSystemCommand('CONTROLFILE_FROM') },
       { pattern: /^RESTORE SPFILE FROM AUTOBACKUP$/i,                command: new RestoreSystemCommand('SPFILE_AUTOBACKUP') },
       { pattern: /^RESTORE SPFILE TO ('[^']+')$/i,                   command: new RestoreSystemCommand('SPFILE_TO') },
+      { pattern: /^RESTORE ARCHIVELOG ALL$/i,                        command: new RestoreArchivelogCommand('ALL') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)$/i,             command: new RestoreArchivelogCommand('SCN') },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
       { pattern: /^RESTORE (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RestoreCommand() },
@@ -163,7 +177,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP OF (DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)$/i, command: new ListBackupCommand('OF') },
       { pattern: /^LIST FAILURE$/i,                  command: new ListFailureCommand() },
       { pattern: /^LIST ARCHIVELOG ALL$/i,       command: new ListBackupCommand('ARCHIVELOG') },
-      { pattern: /^LIST EXPIRED BACKUP$/i,       command: new ListBackupCommand('EXPIRED') },
+      { pattern: /^LIST EXPIRED BACKUP(?:\s+(SUMMARY))?$/i,       command: new ListBackupCommand('EXPIRED') },
       { pattern: /^LIST OBSOLETE$/i,             command: new ListBackupCommand('OBSOLETE') },
       { pattern: /^LIST COPY(?:\s+OF\s+(DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|CONTROLFILE|ARCHIVELOG ALL))?$/i, command: new ListBackupCommand('COPY') },
       { pattern: /^LIST BACKUP TAG '?([^'\s]+)'?$/i, command: new ListBackupCommand('TAG') },

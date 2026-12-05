@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * LinuxTerminalSession — Ubuntu terminal emulation model.
  *
@@ -54,6 +55,7 @@ import { primaryShellKindFor } from '@/shell/shellKind';
 import {
   TerminalSession, TerminalTheme, SessionType,
   KeyEvent, InputMode, withTimeout, DeviceOfflineError,
+  type CompletionPopupSource,
 } from './TerminalSession';
 import { followArguments, snapshotCommand } from '@/network/devices/linux/journal/JournalFollow';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
@@ -61,7 +63,7 @@ import { validateSudoersContent } from '@/network/devices/linux/iam/PwGrCheck';
 import { validateCrontabContent } from '@/network/devices/linux/cron/CrontabParser';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { AnsiOutputFormatter, type IOutputFormatter } from '@/terminal/core/OutputFormatter';
-import { CompletionController, ReadlinePolicy, LastWordSource, ghostRemainder, driveSubShellTab, SubShellCompletionControllers } from '@/terminal/completion';
+import { CompletionController, ReadlinePolicy, LastWordSource, ghostRemainder, driveSubShellTab, subShellGhostRemainder, SubShellCompletionControllers, SubShellLineBuffer, RemoteGhost } from '@/terminal/completion';
 import {
   bashPromptParts, collapseHome, formatBashPrompt, parseBashPrompt, type BashPromptParts,
 } from '@/network/devices/linux/shell/BashPrompt';
@@ -290,12 +292,20 @@ export class LinuxTerminalSession extends TerminalSession {
    * sub-shell history) keep working unchanged.
    */
   private pushIShellAsSubShell(child: import('@/shell').IShell): void {
+    if (child.exitedAtLaunch === true) {
+      for (const line of child.getActivationBanner()) this.addLine(line);
+      child.dispose();
+      this.notify();
+      return;
+    }
     if (typeof child.setInputHost === 'function') child.setInputHost(this.getInputHost());
     const adapter = new ShellSubShellAdapter(child);
     if (this.activeSubShell) this.iShellSubStack.push(this.activeSubShell);
     this.activeSubShell = adapter;
     for (const line of child.getActivationBanner()) this.addLine(line);
     child.activate();
+    const initial = child.initialPendingInput ?? null;
+    if (initial !== null) this.subShellPendingInput = initial;
     this.notify();
   }
 
@@ -1145,6 +1155,11 @@ export class LinuxTerminalSession extends TerminalSession {
 
   // ── Tab completion ──────────────────────────────────────────────
 
+  protected override appendAcceptedGhost(ghost: string): void {
+    if (this.activeSubShell) this.subShellLine.write(this.subShellLine.read() + ghost);
+    else this.input += ghost;
+  }
+
   private rootCompletionSource(): LastWordSource {
     const dev = this.device;
     return new LastWordSource(
@@ -1165,8 +1180,37 @@ export class LinuxTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  override inputDiagnosis(): string | null {
+    const shell = this.activeSubShell;
+    return shell === null || shell.diagnose === undefined ? null : shell.diagnose(this.subShellLine.read());
+  }
+
+  protected override autoPairing(): boolean {
+    return this.activeSubShell?.autoPairs?.() === true;
+  }
+
+  protected override popupSource(): CompletionPopupSource | null {
+    const shell = this.activeSubShell;
+    if (shell === null || this.subShellPendingInput !== null || shell.getCompletionItems === undefined) return null;
+    const line = this.subShellLine.read();
+    const cursor = this.caretWithin(line);
+    const start = shell.completionStart?.(line, cursor);
+    if (start === null || start === undefined) return null;
+    return { line, items: shell.getCompletionItems(line, cursor), start, end: shell.completionEnd?.(line, cursor) ?? line.length };
+  }
+
+  protected override popupLineNow(): string | null {
+    return this.activeSubShell ? this.subShellLine?.peek() ?? null : null;
+  }
+
+  protected override writePopupLine(text: string, caret: number): void {
+    this.subShellLine.write(text);
+    this.placeCaret(caret);
+  }
+
   protected override computeGhostSuggestion(): string | null {
-    if (this.activeSubShell || this.inputMode.type !== 'normal') return null;
+    if (this.activeSubShell) return this.subShellPendingInput === null ? (this.remoteGhost.read(this.subShellLine.read()) ?? subShellGhostRemainder(this.activeSubShell, this.subShellLine.read())) : null;
+    if (this.inputMode.type !== 'normal') return null;
     return ghostRemainder(this.input, this.rootCompletionSource());
   }
 
@@ -1849,11 +1893,22 @@ export class LinuxTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
+      if (shell.exitedAtLaunch === true) {
+        for (const line of shell.getActivationBanner()) this.addLine(line);
+        shell.dispose();
+        this.notify();
+        return;
+      }
       this.activeSubShell = new ShellSubShellAdapter(shell);
       for (const line of shell.getActivationBanner()) this.addLine(line);
       this.addLine('');
       shell.activate();
       this._inputBuf = '';
+      const initial = shell.initialPendingInput;
+      if (initial !== null) {
+        this.subShellPendingInput = initial;
+        this.inputMode = { type: 'password', promptText: initial.promptText };
+      }
       this.notify();
     } catch (err) {
       this.addLine(`bash: sqlplus: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -2713,6 +2768,7 @@ export class LinuxTerminalSession extends TerminalSession {
    */
   private handleSubShellKey(e: KeyEvent): boolean {
     if (!this.activeSubShell) return false;
+    if (this.handlePopupKey(e)) return true;
 
     const intercepted = this.activeSubShell.interceptKey?.(e, this._inputBuf);
     if (intercepted) {
@@ -2905,11 +2961,43 @@ export class LinuxTerminalSession extends TerminalSession {
       this.activeSubShell, this.subShellTabHost(), this.subShellCompletion, reverse);
   }
 
+  private readonly remoteGhost = new RemoteGhost();
+
+  override setInput(value: string): void {
+    super.setInput(value);
+    this.refreshRemoteGhost();
+  }
+
+  override setInputBuf(value: string): void {
+    super.setInputBuf(value);
+    this.refreshRemoteGhost();
+  }
+
+  override setCaret(position: number | null): void {
+    super.setCaret(position);
+    this.refreshRemoteGhost();
+  }
+
+  private refreshRemoteGhost(): void {
+    this.remoteGhost.clear();
+    if (!this.isGhostTextEnabled() || !this.activeSubShell) return;
+    const line = this.subShellLine.read();
+    const cursor = this.caretWithin(line);
+    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line && this.caretWithin(line) === cursor, () => this.notify(), cursor);
+  }
+
+  private readonly subShellLine = new SubShellLineBuffer({
+    input: () => this.input,
+    setInput: (value) => { this.input = value; },
+    buffer: () => this._inputBuf,
+    setBuffer: (value) => { this._inputBuf = value; },
+  });
+
   private subShellTabHost(): SubShellTabHost {
     return {
-      readBuffer: () => this._inputBuf,
+      readBuffer: () => this.subShellLine.read(),
       applyTab: (input, suggestions) => {
-        this._inputBuf = input;
+        this.subShellLine.write(input);
         this.tabSuggestions = suggestions ? [...suggestions] : null;
         this.notify();
       },

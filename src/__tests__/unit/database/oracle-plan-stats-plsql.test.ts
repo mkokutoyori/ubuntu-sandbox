@@ -76,16 +76,16 @@ describe('DBMS_STATS', () => {
     sh.dispose();
   });
 
-  it('GATHER_TABLE_STATS populates DBA_COL_STATISTICS with NUM_DISTINCT', () => {
+  it('GATHER_TABLE_STATS populates DBA_TAB_COL_STATISTICS with NUM_DISTINCT', () => {
     const sh = newSession('stats-2');
     sh.processLine('CREATE TABLE COL_T (id NUMBER, cat VARCHAR2(10));');
     sh.processLine("INSERT INTO COL_T VALUES (1, 'A');");
     sh.processLine("INSERT INTO COL_T VALUES (2, 'A');");
     sh.processLine("INSERT INTO COL_T VALUES (3, 'B');");
     sh.processLine("BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'COL_T'); END;");
-    const out = run(sh, "SELECT COLUMN_NAME, NUM_DISTINCT, HISTOGRAM FROM DBA_COL_STATISTICS WHERE TABLE_NAME='COL_T';");
-    expect(out).toMatch(/CAT\s+2\s+FREQUENCY/);
-    expect(out).toMatch(/ID\s+3\s+FREQUENCY/);
+    const out = run(sh, "SELECT COLUMN_NAME, NUM_DISTINCT, HISTOGRAM FROM DBA_TAB_COL_STATISTICS WHERE TABLE_NAME='COL_T';");
+    expect(out).toMatch(/CAT\s+2\s+NONE/);
+    expect(out).toMatch(/ID\s+3\s+NONE/);
     sh.dispose();
   });
 
@@ -124,8 +124,8 @@ describe('DBMS_STATS', () => {
     expect(out).toMatch(/\s4\s/);
     sh.processLine("BEGIN DBMS_STATS.DELETE_INDEX_STATS('SYS', 'GI_T_CAT'); END;");
     sh.processLine('/');
-    const out2 = run(sh, "SELECT DISTINCT_KEYS, STALE_STATS FROM DBA_IND_STATISTICS WHERE INDEX_NAME='GI_T_CAT';");
-    expect(out2).toMatch(/\s0\s+YES/);
+    const out2 = run(sh, "SELECT COUNT(DISTINCT_KEYS) AS KEYS, GLOBAL_STATS FROM DBA_IND_STATISTICS WHERE INDEX_NAME='GI_T_CAT' GROUP BY GLOBAL_STATS;");
+    expect(out2).toMatch(/0\s+NO/);
     sh.dispose();
   });
 

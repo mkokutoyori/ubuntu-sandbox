@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ISubShell — Interface for interactive sub-shells that run inside
  * a terminal session (e.g. SQL*Plus, PowerShell, psql, python REPL).
@@ -26,6 +27,8 @@ export interface SubShellResult {
   exit: boolean;
   /** The sub-shell asks its owning shell to open an operating-system shell above it (`HOST`, `!`). */
   hostShell?: boolean;
+  /** The command that opens that shell as another user (`su - alice`), run once inside it. */
+  hostShellCommand?: string;
   /** The prompt to show for the next line of input. */
   prompt: string;
   /** Whether the terminal screen should be cleared before showing output. */
@@ -134,13 +137,19 @@ export interface ISubShell extends IShellBase {
    * back to the synchronous {@link getCompletions} when it is absent
    * (docs/PRD-SSH-Unification.md §4bis B1).
    */
-  getCompletionsAsync?(line: string): Promise<string[]>;
+  getCompletionsAsync?(line: string, cursor?: number): Promise<string[]>;
 
   completesWholeLine?(): boolean;
 
   completionStyle?(): 'readline' | 'cycling';
+  autoPairs?(): boolean;
+  diagnose?(line: string): string | null;
 
-  completionStart?(line: string): number | null;
+  completionStart?(line: string, cursor?: number): number | null;
+
+  completionEnd?(line: string, cursor?: number): number;
+
+  getCompletionItems?(line: string, cursor?: number): readonly CompletionItem[];
 
   /**
    * Continuation hook: after the host terminal collects the value

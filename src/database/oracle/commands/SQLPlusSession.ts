@@ -24,7 +24,7 @@ import { OracleExecutor } from '../OracleExecutor';
 import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
-import { ORACLE_ERRORS } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { ParserError } from '../../engine/parser/ParserError';
 import { DatabaseError } from '../../engine/types/DatabaseError';
 import type { RecoveryRunner } from './RecoveryRunner';
@@ -68,6 +68,8 @@ export interface SQLPlusSettings {
   null_display: string;
 }
 
+const INTERACTIVE_HOST_LAUNCHER = /^(?:su(?:\s+(?:-|-l|--login))?(?:\s+[A-Za-z0-9_.-]+)?|sudo\s+-[is]\S*(?:\s+[A-Za-z0-9_.-]+)?|bash|sh)\s*$/;
+
 type CommandMatcher = (upper: string, trimmed: string) => boolean;
 
 interface SqlPlusCommand {
@@ -82,7 +84,10 @@ export interface SQLPlusResult {
   needsMoreInput: boolean;
   prompt: string;
   hostShell?: boolean;
+  hostShellCommand?: string;
   continuation?: () => SQLPlusResult;
+  pendingInput?: { readonly kind: 'password'; readonly promptText: string };
+  logonFailed?: boolean;
 }
 
 /**
@@ -96,6 +101,11 @@ export interface SqlPlusFileIO {
   read(path: string): string | null;
   write(path: string, content: string): boolean;
 }
+
+export const SQLPLUS_RELEASE_LINE = 'SQL*Plus: Release 19.0.0.0.0 - Production';
+export const SQLPLUS_VERSION_LINE = 'Version 19.3.0.0.0';
+
+export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number }
 
 export class SQLPlusSession {
   private db: OracleDatabase;
@@ -149,6 +159,8 @@ export class SQLPlusSession {
   private osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT;
   private transport: import('../OracleDatabase').ConnectTransport = 'beq';
   private netSession: OracleNetSession | null = null;
+  private serverCurrentSchema: string | null = null;
+  private clientOnly = false;
   private failoverEnabled = false;
 
   private readonly commands: SqlPlusCommand[];
@@ -281,6 +293,7 @@ export class SQLPlusSession {
       this.netSession = null;
       return false;
     }
+    this.serverCurrentSchema = null;
     return true;
   }
 
@@ -302,6 +315,7 @@ export class SQLPlusSession {
     if (!result) {
       throw new Error('ORA-03113: end-of-file on communication channel');
     }
+    if (result.currentSchema !== undefined) this.serverCurrentSchema = result.currentSchema;
     return {
       columns: result.columns.map((column) => ({
         name: column.name, dataType: column.dataType,
@@ -327,8 +341,8 @@ export class SQLPlusSession {
   getBanner(): string[] {
     return [
       '',
-      'SQL*Plus: Release 19.0.0.0.0 - Production on ' + hostBannerDate(this.db.instance.hostClock()),
-      'Version 19.3.0.0.0',
+      `${SQLPLUS_RELEASE_LINE} on ` + hostBannerDate(this.db.instance.hostClock()),
+      SQLPLUS_VERSION_LINE,
       '',
       'Copyright (c) 1982, 2019, Oracle.  All rights reserved.',
       '',
@@ -339,8 +353,37 @@ export class SQLPlusSession {
    * Attempt to connect with username/password.
    * Returns output lines.
    */
-  login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string): string[] {
+  setClientOnly(clientOnly: boolean): void {
+    this.clientOnly = clientOnly;
+  }
+
+  private passwordChange: { readonly username: string; readonly password: string; readonly proxyUser?: string; readonly viaCommandLine: boolean; first: string | null } | null = null;
+
+  pendingPasswordPrompt(): { readonly kind: 'password'; readonly promptText: string } | null {
+    if (this.passwordChange === null) return null;
+    return { kind: 'password', promptText: this.passwordChange.first === null ? 'New password: ' : 'Retype new password: ' };
+  }
+
+  private answerPasswordChange(line: string): SQLPlusResult {
+    const change = this.passwordChange!;
+    const done = (output: string[], logonFailed: boolean): SQLPlusResult => {
+      this.passwordChange = null;
+      return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt(), logonFailed };
+    };
+    if (change.first === null) {
+      change.first = line;
+      return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt(), pendingInput: this.pendingPasswordPrompt()! };
+    }
+    if (change.first !== line) return done([ORACLE_ERRORS.SP2_0650, 'Password unchanged'], change.viaCommandLine);
+    if (line === '') return done(['ERROR:', ORACLE_ERRORS.ORA_00988, '', 'Password unchanged'], change.viaCommandLine);
+    const outcome = this.login(change.username, change.password, false, change.proxyUser, line);
+    if (this.connected) return done(['Password changed', '', ...outcome], false);
+    return done([...outcome, '', 'Password unchanged'], change.viaCommandLine);
+  }
+
+  login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string): string[] {
     const output: string[] = [];
+    if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
 
     if (this.connected) {
       this.disconnect();
@@ -362,11 +405,13 @@ export class SQLPlusSession {
             program: this.osCtx.program,
           },
           proxyUser,
+          newPassword,
         },
       });
       if (answer.status === OracleNetCallStatus.Error) {
         output.push('ERROR:');
         output.push(answer.error);
+        this.offerPasswordChange(answer.error, username, password, asSysdba, proxyUser, newPassword);
         return output;
       }
       this.asSysdba = asSysdba;
@@ -386,7 +431,7 @@ export class SQLPlusSession {
         });
         this.asSysdba = true;
       } else {
-        result = this.db.connect(username, password, this.osCtx, this.transport, proxyUser);
+        result = this.db.connect(username, password, this.osCtx, this.transport, proxyUser, newPassword);
         this.asSysdba = false;
       }
       this.executor = result.executor;
@@ -421,10 +466,26 @@ export class SQLPlusSession {
       const msg = err instanceof Error ? err.message : String(err);
       output.push(`ERROR:`);
       output.push(msg);
+      this.offerPasswordChange(msg, username, password, asSysdba, proxyUser, newPassword);
     }
 
     return output;
   }
+
+  private offerPasswordChange(message: string, username: string, password: string, asSysdba: boolean, proxyUser: string | undefined, newPassword: string | undefined): void {
+    if (asSysdba || newPassword !== undefined || oracleErrorCode(message) !== 28001) return;
+    this.passwordChange = { username, password, proxyUser, viaCommandLine: !this.loginFromConnect, first: null };
+  }
+
+  get passwordChangeOffered(): boolean {
+    return this.passwordChange !== null;
+  }
+
+  passwordChangeHeader(): string[] {
+    return this.passwordChange === null ? [] : ['', '', `Changing password for ${this.passwordChange.username}`];
+  }
+
+  private loginFromConnect = false;
 
   disconnect(): void {
     if (this.connected && this.sid) {
@@ -443,6 +504,7 @@ export class SQLPlusSession {
     this.sid = 0;
     this.connected = false;
     this.currentUser = '';
+    this.serverCurrentSchema = null;
     this.asSysdba = false;
   }
 
@@ -488,6 +550,7 @@ export class SQLPlusSession {
   }
 
   processLineSliced(line: string, sliceMs: number): SQLPlusResult {
+    if (this.passwordChange !== null) return this.answerPasswordChange(line);
     const promptBefore = this.lastPromptShown ?? this.getPrompt();
     return through<SQLPlusResult>(
       (run) => this.atHostTime(run),
@@ -532,12 +595,17 @@ export class SQLPlusSession {
     }
   }
 
+  private blockRanAtItsEnd = false;
+
   private dispatchLine(line: string): SQLPlusResult {
     const trimmed = line.trim();
+    const slashAfterAutoRun = this.blockRanAtItsEnd && trimmed === '/';
+    this.blockRanAtItsEnd = false;
+    if (slashAfterAutoRun) return this.ok();
 
     // If we're accumulating a PL/SQL block
     if (this.plsqlMode) {
-      return this.handlePLSQLLine(trimmed);
+      return this.handlePLSQLLine(trimmed, line.replace(/\s+$/, ''));
     }
 
     // If we're accumulating a multi-line SQL buffer
@@ -582,6 +650,7 @@ export class SQLPlusSession {
     if (this.isPlsqlUnitStart(upper)) {
       // A complete one-line unit (`… END;` / `… END name;`) runs now.
       if (/\bEND(\s+\w+)?\s*;$/i.test(trimmed)) {
+        this.blockRanAtItsEnd = true;
         return this.executeSql(trimmed.replace(/;\s*$/, ''));
       }
       this.plsqlMode = true;
@@ -805,6 +874,7 @@ export class SQLPlusSession {
     if (upper.endsWith('END;') || upper.match(/\bEND\s+\w+\s*;$/i)) {
       // Check if depth is back to 0
       if (this.plsqlDepth <= 0) {
+        this.blockRanAtItsEnd = true;
         return this.executePLSQLBuffer();
       }
     }
@@ -812,14 +882,14 @@ export class SQLPlusSession {
     return { output: [], exit: false, needsMoreInput: true, prompt: `  ${this.lineNumber}  ` };
   }
 
-  private handlePLSQLLine(trimmed: string): SQLPlusResult {
+  private handlePLSQLLine(trimmed: string, raw: string = trimmed): SQLPlusResult {
     // / on its own executes the PL/SQL buffer
     if (trimmed === '/') {
       return this.executePLSQLBuffer();
     }
 
     // Blank line in PL/SQL doesn't cancel (unlike regular SQL)
-    this.sqlBuffer += '\n' + trimmed;
+    this.sqlBuffer += '\n' + raw;
     this.lineNumber++;
     this.updatePLSQLDepth(trimmed);
 
@@ -832,6 +902,7 @@ export class SQLPlusSession {
     // behaviour.
     const upper = trimmed.toUpperCase().replace(/\s+/g, ' ').trim();
     if (!this.plsqlUnitMode && (upper === 'END;' || upper.match(/^END\s+\w+\s*;$/i)) && this.plsqlDepth <= 0) {
+      this.blockRanAtItsEnd = true;
       return this.executePLSQLBuffer();
     }
 
@@ -1055,7 +1126,18 @@ export class SQLPlusSession {
       },
       this.columnFormats,
     );
+    this.storeNewValues(result);
     return renderer.render(result);
+  }
+
+  private storeNewValues(result: ResultSet): void {
+    for (const [name, fmt] of this.columnFormats) {
+      if (fmt.newValue === undefined) continue;
+      const index = result.columns.findIndex(c => c.name.toUpperCase() === name.toUpperCase());
+      if (index < 0 || result.rows.length === 0) continue;
+      const value = result.rows[result.rows.length - 1][index];
+      this.defines.set(fmt.newValue, value === null || value === undefined ? '' : String(value));
+    }
   }
 
 
@@ -1095,7 +1177,41 @@ export class SQLPlusSession {
 
   // ── SET command ──────────────────────────────────────────────────
 
+  private static readonly SET_OPTIONS_WITH_ONE_VALUE = new Set([
+    'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
+    'TRIMOUT', 'TRIM', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
+    'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'PAUSE', 'ESCAPE', 'ESC',
+  ]);
+
   private handleSet(args: string): SQLPlusResult {
+    const tokens = args.split(/\s+/).filter(token => token.length > 0);
+    const known = SQLPlusSession.SET_OPTIONS_WITH_ONE_VALUE;
+    if (tokens.length > 2 && known.has(tokens[0].toUpperCase())) {
+      const groups: string[][] = [];
+      for (let i = 0; i < tokens.length;) {
+        const option = tokens[i].toUpperCase();
+        if (!known.has(option) || i + 1 >= tokens.length) { groups.length = 0; break; }
+        let end = i + 2;
+        if (option === 'SERVEROUTPUT' || option === 'SERVEROUT') {
+          while (end < tokens.length && ['SIZE', 'FORMAT', 'UNLIMITED'].includes(tokens[end].toUpperCase())) end += tokens[end].toUpperCase() === 'UNLIMITED' ? 1 : 2;
+        }
+        groups.push(tokens.slice(i, end));
+        i = end;
+      }
+      if (groups.length > 1) {
+        let last: SQLPlusResult | null = null;
+        const output: string[] = [];
+        for (const group of groups) {
+          last = this.handleSetOne(group.join(' '));
+          output.push(...last.output);
+        }
+        return { ...last!, output };
+      }
+    }
+    return this.handleSetOne(args);
+  }
+
+  private handleSetOne(args: string): SQLPlusResult {
     const parts = args.split(/\s+/);
     const option = parts[0]?.toUpperCase();
     const value = parts.slice(1).join(' ');
@@ -1274,13 +1390,12 @@ export class SQLPlusSession {
           const search = option.replace(/^PARAMETERS?\s*/, '').toLowerCase();
           if (this.connected) {
             const params = this.db.instance.getAllParameters();
-            output.push('');
-            output.push(padToWidth('NAME', 44) + padToWidth('TYPE', 12) + 'VALUE');
-            output.push('-'.repeat(44) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
-            for (const [name, value] of params) {
-              if (!search || name.includes(search)) {
-                const type = this.getParamTypeStr(value);
-                output.push(padToWidth(name, 44) + padToWidth(type, 12) + value);
+            const matching = [...params].filter(([name]) => !search || name.includes(search));
+            if (matching.length > 0) {
+              output.push(padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE');
+              output.push('-'.repeat(36) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
+              for (const [name, value] of matching) {
+                output.push(padToWidth(name, 37) + padToWidth(this.getParamTypeStr(value), 12) + value);
               }
             }
           } else {
@@ -1338,36 +1453,8 @@ export class SQLPlusSession {
       name = parts[1];
     }
 
-    // 1. Plain table.
-    const tableMeta = this.db.storage.getTableMeta(schema, name);
-    if (tableMeta) {
-      return this.formatDescribe(tableMeta.columns.map(c => ({
-        name: c.name,
-        nullable: c.dataType.nullable !== false,
-        type: c.dataType.name,
-        precision: c.dataType.precision,
-        scale: c.dataType.scale,
-      })));
-    }
-
-    // 2. User-defined view — execute its stored query and describe the
-    //    resulting columns. Views are SELECT-driven so we cannot inspect
-    //    them statically without running their AST.
-    const viewMeta = this.db.storage.getViewMeta(schema, name);
-    if (viewMeta) {
-      try {
-        const rs = this.db.executeSql(this.executor, `SELECT * FROM ${schema}.${name} WHERE 1=0`);
-        if (rs.isQuery && rs.columns.length) {
-          return this.formatDescribe(rs.columns.map(c => ({
-            name: c.name,
-            nullable: c.dataType?.nullable !== false,
-            type: c.dataType?.name ?? 'VARCHAR2',
-            precision: c.dataType?.precision,
-            scale: c.dataType?.scale,
-          })));
-        }
-      } catch { /* fall through to ORA-04043 */ }
-    }
+    const relationColumns = this.relationColumns(schema, name);
+    if (relationColumns !== null) return this.formatDescribe(relationColumns);
 
     // 3. Stored PL/SQL unit — procedure, function, or package spec.
     const unit = this.db.getStoredUnit(schema, name) ?? this.db.getStoredUnit('SYS', name);
@@ -1376,25 +1463,124 @@ export class SQLPlusSession {
         const members = this.db.describePackage(unit.schema, unit.name);
         if (members) return this.formatPackageDescribe(members);
       }
-      return this.formatStoredUnitDescribe(unit);
+      return this.formatStoredUnitDescribe(unit, objectName.trim().replace(/;$/, ''));
     }
 
-    // 4. Dictionary view (DBA_*/ALL_*/USER_*/V$*/UNIFIED_AUDIT_TRAIL …).
-    //    These live in the catalog rather than storage; resolve them
-    //    via the catalog so DESC ALL_VIEWS et al. work out of the box.
-    const currentSchema = this.executor.getContext().currentSchema;
-    const dictCols = (schema === 'SYS'
-      ? this.db.catalog.describeCatalogView(`SYS.${name}`, currentSchema)
-      : null)
-      ?? this.db.catalog.describeCatalogView(name, currentSchema);
-    if (dictCols && dictCols.length) {
-      return this.formatDescribe(dictCols);
+    const dictCols = this.dictionaryColumns(schema, name);
+    if (dictCols !== null) return this.formatDescribe(dictCols);
+
+    if (this.db.storage.getSequence(schema, name)) {
+      return { output: ['SP2-0381: DESCRIBE sequence is not available'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    }
+    const synonym = this.db.storage.getAllSynonyms().find(s => s.name.toUpperCase() === name && (s.isPublic || s.owner.toUpperCase() === schema));
+    if (synonym && synonym.dbLink === undefined) {
+      return this.handleDescribe(`${synonym.tableOwner}.${synonym.tableName}`);
     }
 
     return {
-      output: [`ERROR:`, ORACLE_ERRORS.ORA_04043.replace('%s', upper)],
+      output: [`ERROR:`, `ORA-04043: Object ${objectName.trim().replace(/;$/, '')} does not exist.`],
       exit: false, needsMoreInput: false, prompt: this.getPrompt(),
     };
+  }
+
+  private relationColumns(schema: string, name: string): DescribedColumn[] | null {
+    const tableMeta = this.db.storage.getTableMeta(schema, name);
+    if (tableMeta) {
+      return tableMeta.columns.map(c => ({
+        name: c.name,
+        nullable: c.dataType.nullable !== false,
+        type: c.dataType.name,
+        precision: c.dataType.precision,
+        scale: c.dataType.scale,
+      }));
+    }
+    if (!this.db.storage.getViewMeta(schema, name) || this.executor === null) return null;
+    try {
+      const rs = this.db.executeSql(this.executor, `SELECT * FROM ${schema}.${name} WHERE 1=0`);
+      if (rs.isQuery && rs.columns.length) {
+        return rs.columns.map(c => ({
+          name: c.name,
+          nullable: c.dataType?.nullable !== false,
+          type: c.dataType?.name ?? 'VARCHAR2',
+          precision: c.dataType?.precision,
+          scale: c.dataType?.scale,
+        }));
+      }
+    } catch { /* not describable: the caller falls through to ORA-04043 */ }
+    return null;
+  }
+
+  private dictionaryColumns(schema: string, name: string): DescribedColumn[] | null {
+    const currentSchema = this.getCurrentSchema();
+    const columns = (schema === 'SYS'
+      ? this.db.catalog.describeCatalogView(`SYS.${name}`, currentSchema)
+      : null)
+      ?? this.db.catalog.describeCatalogView(name, currentSchema);
+    return columns && columns.length ? columns : null;
+  }
+
+  pendingStatement(): string {
+    return this.sqlBuffer;
+  }
+
+  describedColumnsOf(schema: string, name: string): readonly DescribedColumn[] {
+    if (!this.connected) return [];
+    return this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase()) ?? [];
+  }
+
+  mayRead(schema: string, name: string): boolean {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return this.connected;
+    return engine.privileges.hasObjectPrivilege(this.currentUser, 'SELECT', schema, name, this.enabledRolesOfSession());
+  }
+
+  readableColumnsOf(schema: string, name: string): ReadonlySet<string> | null {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return null;
+    return engine.privileges.getColumnRestriction(this.currentUser, 'SELECT', schema, name, this.enabledRolesOfSession());
+  }
+
+  writableColumnsOf(schema: string, name: string, privilege: 'INSERT' | 'UPDATE'): ReadonlySet<string> | null {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return null;
+    const enabled = this.enabledRolesOfSession();
+    const restriction = engine.privileges.getColumnRestriction(this.currentUser, privilege, schema, name, enabled);
+    if (restriction !== null) return restriction;
+    return engine.privileges.hasObjectPrivilege(this.currentUser, privilege, schema, name, enabled) ? null : new Set();
+  }
+
+  mayExecute(schema: string, name: string): boolean {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    if (engine === null) return this.connected;
+    const enabled = this.enabledRolesOfSession();
+    return engine.privileges.hasObjectPrivilege(this.currentUser, 'EXECUTE', schema, name, enabled)
+      || engine.privileges.hasSystemPrivilege(this.currentUser, 'EXECUTE ANY PROCEDURE', enabled);
+  }
+
+  executableUnits(): readonly { readonly schema: string; readonly name: string }[] {
+    if (!this.connected) return [];
+    const units = this.db.catalog.getStoredUnits().filter((unit) => unit.type === 'PROCEDURE' || unit.type === 'FUNCTION').map((unit) => ({ schema: unit.schema, name: unit.name }));
+    const packages = this.db.catalog.getPackageMembers().map((member) => ({ schema: member.schema, name: member.pkg }));
+    return [...units, ...packages].filter((unit) => unit.schema === this.currentUser.toUpperCase() || this.mayExecute(unit.schema, unit.name));
+  }
+
+  definedVariables(): readonly string[] {
+    return [...this.defines.keys()];
+  }
+
+  mayQueryDictionaryView(name: string): boolean {
+    return this.connected && this.db.catalog.canQueryDictionaryView(this.currentUser, name);
+  }
+
+  private enabledRolesOfSession(): ReadonlySet<string> | null {
+    const session = this.executor?.getContext().session as { getEnabledRoles?: () => ReadonlySet<string> | null } | undefined;
+    return session?.getEnabledRoles?.() ?? null;
+  }
+
+  columnNamesOf(schema: string, name: string): string[] {
+    if (!this.connected) return [];
+    const columns = this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase());
+    return columns?.map((column) => column.name) ?? [];
   }
 
   /**
@@ -1405,7 +1591,7 @@ export class SQLPlusSession {
     members: NonNullable<ReturnType<import('../OracleDatabase').OracleDatabase['describePackage']>>,
   ): SQLPlusResult {
     const output: string[] = [];
-    for (const m of members) {
+    for (const m of [...members].sort((a, b) => a.name.localeCompare(b.name))) {
       output.push(m.kind === 'FUNCTION'
         ? `FUNCTION ${m.name} RETURNS ${m.returnType ?? 'VARCHAR2'}`
         : `PROCEDURE ${m.name}`);
@@ -1413,7 +1599,7 @@ export class SQLPlusSession {
         output.push(' Argument Name                  Type                    In/Out Default?');
         output.push(' ------------------------------ ----------------------- ------ --------');
         for (const p of m.parameters) {
-          output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode, 7)}${p.hasDefault ? 'DEFAULT' : ''}`);
+          output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 7)}${p.hasDefault ? 'DEFAULT' : ''}`);
         }
       }
     }
@@ -1421,12 +1607,12 @@ export class SQLPlusSession {
   }
 
   /** Render the procedure/function/package spec in SQL*Plus DESC format. */
-  private formatStoredUnitDescribe(unit: import('../OracleDatabase').StoredPLSQLUnit): SQLPlusResult {
+  private formatStoredUnitDescribe(unit: import('../OracleDatabase').StoredPLSQLUnit, typed: string): SQLPlusResult {
     const output: string[] = [];
     if (unit.type === 'FUNCTION') {
-      output.push(`FUNCTION ${unit.name} RETURNS ${unit.returnType ?? 'VARCHAR2'}`);
+      output.push(`FUNCTION ${typed} RETURNS ${unit.returnType ?? 'VARCHAR2'}`);
     } else if (unit.type === 'PROCEDURE') {
-      output.push(`PROCEDURE ${unit.name}`);
+      output.push(`PROCEDURE ${typed}`);
     } else if (unit.type === 'PACKAGE') {
       output.push(`PACKAGE ${unit.name}`);
     } else {
@@ -1437,21 +1623,25 @@ export class SQLPlusSession {
       output.push(` ------------------------------ ----------------------- ------ --------`);
       for (const p of unit.parameters) {
         const dflt = p.defaultValue ? 'DEFAULT' : '';
-        output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode, 7)}${dflt}`);
+        output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 7)}${dflt}`);
       }
     }
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
   /** Render a column list in classic SQL*Plus DESCRIBE format. */
-  private formatDescribe(cols: ReadonlyArray<{ name: string; nullable: boolean; type: string; precision?: number; scale?: number }>): SQLPlusResult {
+  private formatDescribe(cols: ReadonlyArray<DescribedColumn>): SQLPlusResult {
     const output: string[] = [];
     output.push(` Name                                      Null?    Type`);
     output.push(` ----------------------------------------- -------- ----------------------------`);
     for (const col of cols) {
       const nullable = col.nullable ? '' : 'NOT NULL';
       let typeStr = col.type;
-      if (col.precision !== undefined) {
+      if (col.type.startsWith('INTERVAL')) {
+        typeStr = col.type;
+      } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
+        typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
+      } else if (col.precision !== undefined) {
         if (col.scale !== undefined && col.scale > 0) typeStr += `(${col.precision},${col.scale})`;
         else typeStr += `(${col.precision})`;
       }
@@ -1523,6 +1713,7 @@ export class SQLPlusSession {
         this.db = res.db;
         this.transport = 'tcp';
         this.connectIdentifier = alias;
+        this.netSession = res.session ?? null;
       } else {
         const outcome = this.db.instance.listener.attemptConnect(alias);
         if (outcome.ok === false) {
@@ -1550,7 +1741,12 @@ export class SQLPlusSession {
       username = proxyMatch[2].trim();
     }
 
+    this.loginFromConnect = true;
     const loginOutput = this.login(username, password, sysdba, proxyUser);
+    this.loginFromConnect = false;
+    if (this.passwordChange !== null) {
+      return { output: [...loginOutput, ...this.passwordChangeHeader()], exit: false, needsMoreInput: false, prompt: this.getPrompt(), pendingInput: this.pendingPasswordPrompt()! };
+    }
     return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
@@ -1758,6 +1954,7 @@ export class SQLPlusSession {
       return { output: ['SP2-0734: HOST command is not available in this environment.'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     if (!cmd) return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt(), hostShell: true };
+    if (INTERACTIVE_HOST_LAUNCHER.test(cmd)) return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt(), hostShell: true, hostShellCommand: cmd };
     return { output: this.hostRunner.execute(cmd), exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
@@ -1880,6 +2077,8 @@ export class SQLPlusSession {
     const headMatch = args.match(/HEADING\s+'([^']+)'/i) || args.match(/HEADING\s+"([^"]+)"/i) || args.match(/HEADING\s+(\S+)/i);
     if (headMatch) fmt.heading = headMatch[1];
 
+    const newValueMatch = args.match(/(?:^|\s)NEW_VALUE\s+(\S+)/i);
+    if (newValueMatch) fmt.newValue = newValueMatch[1].toUpperCase();
     if (/(^|\s)NOPRINT(\s|$)/i.test(args)) fmt.noprint = true;
     if (/(^|\s)PRINT(\s|$)/i.test(args)) fmt.noprint = false;
 
@@ -2027,6 +2226,10 @@ export class SQLPlusSession {
 
   getCurrentUser(): string {
     return this.currentUser;
+  }
+
+  getCurrentSchema(): string {
+    return (this.executor?.getContext().currentSchema ?? this.serverCurrentSchema ?? this.currentUser).toUpperCase();
   }
 
   isSysdba(): boolean {

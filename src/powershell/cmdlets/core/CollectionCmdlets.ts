@@ -15,7 +15,7 @@ import { isScriptBlockValue, type PSScriptBlock } from '@/powershell/parser/PSAS
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { languageEquals } from '@/powershell/runtime/semantics/PSCompare';
 import { describeScalarType } from '@/powershell/runtime/semantics/PSTypes';
-import { hasWildcard, wildcardMatches } from '@/powershell/runtime/PSWildcard';
+import { hasWildcard, wildcardMatches, wildcardToRegex } from '@/powershell/runtime/PSWildcard';
 import { formatTable as renderTable, formatList as renderList, type PSObject } from '@/network/devices/windows/PSPipeline';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { parentPathOf } from '@/network/devices/windows/windowsPath';
@@ -70,8 +70,9 @@ function resolveColumns(raw: PSValue[], sample: PSValue, ctx: CmdletContext): Co
   for (const p of raw) {
     if (typeof p === 'string' || typeof p === 'number') {
       const s = String(p);
-      if (s === '*') {
-        for (const k of sampleKeys) cols.push({ name: k, get: it => pickProp(it, k) });
+      if (hasWildcard(s)) {
+        const pattern = wildcardToRegex(s);
+        for (const k of sampleKeys.filter(key => pattern.test(key))) cols.push({ name: k, get: it => pickProp(it, k) });
       } else {
         cols.push({ name: s, get: it => pickProp(it, s) });
       }
