@@ -135,6 +135,7 @@ export class SQLPlusSession {
   private defines: Map<string, string> = new Map();
   /** Bind variables (VARIABLE / PRINT) */
   private bindVariables: Map<string, { type: string; value: unknown }> = new Map();
+  private blockSource: { executed: string; written: string } | null = null;
 
   private firstUndeclaredBind(statement: string): string | null {
     const withoutLiterals = statement.replace(/'(?:[^']|'')*'/g, "''");
@@ -949,6 +950,7 @@ export class SQLPlusSession {
 
     // Remove trailing ; from the whole block if present
     const cleanSql = sql.replace(/;\s*$/, '');
+    this.blockSource = { executed: cleanSql, written: sql };
     return this.executeSql(cleanSql);
   }
 
@@ -1034,8 +1036,13 @@ export class SQLPlusSession {
           for (const line of this.formatQueryResult(result)) output.push(line);
         }
       } else if (result.message) {
-        output.push('');
-        output.push(result.message);
+        const failedBlock = this.blockErrorLines(sql, result.message);
+        if (failedBlock) {
+          output.push(...failedBlock);
+        } else {
+          output.push('');
+          output.push(result.message);
+        }
       }
 
       if (result.warnings) {
@@ -1094,6 +1101,17 @@ export class SQLPlusSession {
    * position information (typical of execution-time ORA- errors) point at
    * column 1 of line 1, exactly like the real client.
    */
+  private blockErrorLines(sql: string, message: string): string[] | null {
+    if (!/^\s*(?:DECLARE|BEGIN)\b/i.test(sql) || !/^(?:ORA|PLS)-\d+/.test(message)) return null;
+    const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
+    const lines = written.replace(/\s+$/, '').split('\n');
+    const position = /^ORA-06550: line (\d+), column (\d+)/.exec(message);
+    const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
+    const column = position ? Math.max(Number(position[2]), 1) : 1;
+    const echoed = lines[line - 1] ?? '';
+    return [echoed, `${' '.repeat(Math.min(column - 1, echoed.length))}*`, `ERROR at line ${line}:`, message];
+  }
+
   private renderSqlError(sql: string, err: unknown): string[] {
     const srcLines = sql.replace(/;\s*$/, '').split('\n');
     let line = 1;
