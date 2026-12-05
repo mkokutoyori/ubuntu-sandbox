@@ -22,6 +22,7 @@ import {
 } from './time/OracleTimeZone';
 import { ScalarFunctionEvaluator } from './functions/ScalarFunctionEvaluator';
 import { roundNumber } from './functions/numericFunctions';
+import { applyPivot } from './sql/PivotTransform';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
 import { through, settle, andThen } from '../engine/executor/Continuation';
 import type { Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
@@ -1801,8 +1802,13 @@ export class OracleExecutor extends BaseExecutor {
           ? this.patchCTERefs({ ...cte.query, type: 'Select' } as unknown as SelectStatement, cteNames, cteSchema)
           : cte.query;
 
-        // Execute the CTE query
-        const cteResult = this.executeSelect(patchedQuery);
+        const recursive = this.recursiveCteParts(cteName, cte.query);
+        let cteResult: ResultSet;
+        if (recursive !== null) {
+          cteResult = this.executeRecursiveCte(cteName, cteSchema, cte.columns, recursive, cteNames);
+        } else {
+          cteResult = this.executeSelect(patchedQuery);
+        }
 
         cteNames.push(cteName);
 
@@ -1832,6 +1838,34 @@ export class OracleExecutor extends BaseExecutor {
       for (const cteName of cteNames) {
         try { this.storage.dropTable(cteSchema, cteName); } catch { /* ignore */ }
       }
+    }
+  }
+
+  private recursiveCteParts(name: string, query: SelectStatement): { anchor: SelectStatement; step: SelectStatement } | null {
+    if (query.setOp?.op !== 'UNION_ALL') return null;
+    const step = query.setOp.right;
+    const refersToItself = (step.from ?? []).some(ref => ref.type === 'TableRef' && !ref.schema && ref.name.toUpperCase() === name)
+      || (step.joins ?? []).some(join => join.table.type === 'TableRef' && !join.table.schema && join.table.name.toUpperCase() === name);
+    return refersToItself ? { anchor: { ...query, setOp: undefined }, step } : null;
+  }
+
+  private executeRecursiveCte(name: string, cteSchema: string, columnNames: string[] | undefined, parts: { anchor: SelectStatement; step: SelectStatement }, earlier: string[]): ResultSet {
+    const anchor = this.executeSelect(earlier.length > 0 ? this.patchCTERefs(parts.anchor, earlier, cteSchema) : parts.anchor);
+    const columns: StorageColMeta[] = anchor.columns.map((col, i) => ({ name: columnNames?.[i]?.toUpperCase() || col.name, dataType: col.dataType, ordinalPosition: i }));
+    this.storage.createTable({ schema: cteSchema, name, columns, constraints: [], tablespace: 'SYSTEM', temporary: true, rowCount: 0 });
+    try {
+      const all: Row[] = [...anchor.rows];
+      let working: Row[] = [...anchor.rows];
+      const step = this.patchCTERefs(parts.step, [...earlier, name], cteSchema);
+      for (let depth = 0; working.length > 0; depth++) {
+        if (depth >= CONNECT_BY_LOOP_DEPTH || all.length > CONNECT_BY_MAX_ROWS) throw new OracleError(32044, 'cycle detected while executing recursive WITH query');
+        this.storage.rewriteRows(cteSchema, name, rows => { rows.splice(0, rows.length, ...working.map(row => [...row] as StorageRow)); });
+        working = this.executeSelect(step).rows;
+        all.push(...working);
+      }
+      return { columns: anchor.columns.map((col, i) => ({ ...col, name: columnNames?.[i]?.toUpperCase() || col.name })), rows: all } as ResultSet;
+    } finally {
+      try { this.storage.dropTable(cteSchema, name); } catch { /* ignore */ }
     }
   }
 
@@ -2323,7 +2357,8 @@ export class OracleExecutor extends BaseExecutor {
 
   private loadTableReference(ref: import('../engine/parser/ASTNode').TableReference): { rows: StorageRow[]; columns: StorageColMeta[] } {
     if (ref.type === 'TableRef') {
-      return this.loadTable(ref);
+      const loaded = this.loadTable(ref);
+      return ref.pivot ? applyPivot(loaded, ref.pivot, (ref.alias ?? ref.name).toUpperCase()) as typeof loaded : loaded;
     }
     // SubqueryTableRef — inline view
     const result = this.executeSelect(ref.query);
@@ -2335,7 +2370,7 @@ export class OracleExecutor extends BaseExecutor {
       _qualifiedNames: [c.name, `${alias}.${c.name}`],
     } as unknown as StorageColMeta & { _qualifiedNames: string[] }));
     const rows: StorageRow[] = result.rows.map((r: Row) => [...r]);
-    return { rows, columns };
+    return ref.pivot ? applyPivot({ rows, columns }, ref.pivot, alias) as { rows: StorageRow[]; columns: StorageColMeta[] } : { rows, columns };
   }
 
   private loadTable(ref: import('../engine/parser/ASTNode').TableRef): { rows: StorageRow[]; columns: StorageColMeta[] } {

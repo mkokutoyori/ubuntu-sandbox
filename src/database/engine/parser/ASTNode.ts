@@ -191,12 +191,21 @@ export interface TableRef extends ASTNode {
   partitionFor?: Expression[];
   subpartition?: string;
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
+  pivot?: PivotClause;
 }
+
+export interface PivotAggregate { fn: string; column?: string; star?: boolean; alias?: string }
+export interface PivotValue { literal: string | number | null; label?: string }
+
+export type PivotClause =
+  | { kind: 'PIVOT'; aggregates: PivotAggregate[]; forColumns: string[]; values: PivotValue[][] }
+  | { kind: 'UNPIVOT'; includeNulls: boolean; valueColumns: string[]; keyColumns: string[]; entries: { columns: string[]; labels: Array<string | number | null> }[] };
 
 export interface SubqueryTableRef extends ASTNode {
   type: 'SubqueryTableRef';
   query: SelectStatement;
   alias: string;
+  pivot?: PivotClause;
 }
 
 export interface JoinClause extends ASTNode {

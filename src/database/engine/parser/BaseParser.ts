@@ -301,8 +301,9 @@ export abstract class BaseParser {
       this.advance();
       const query = this.parseSelect();
       this.expect(TokenType.RPAREN);
+      const pivot = this.parseOptionalPivot();
       const alias = this.parseOptionalAlias() ?? 'subquery';
-      return { type: 'SubqueryTableRef', position: pos, query, alias };
+      return { type: 'SubqueryTableRef', position: pos, query, alias, pivot: pivot ?? this.parseOptionalPivot() };
     }
 
     // schema.table or just table
@@ -329,8 +330,93 @@ export abstract class BaseParser {
       asOf = { kind: kind as 'SCN' | 'TIMESTAMP', expr: this.parseExpression() };
     }
 
+    const pivot = this.parseOptionalPivot();
     const alias = this.parseOptionalAlias();
-    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition, asOf };
+    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition, asOf, pivot: pivot ?? this.parseOptionalPivot() };
+  }
+
+  private pivotAhead(): boolean {
+    const word = this.current().value.toUpperCase();
+    if (this.current().type === TokenType.STRING_LITERAL) return false;
+    const next = this.peekNext();
+    if (word === 'PIVOT') return next?.type === TokenType.LPAREN || next?.value.toUpperCase() === 'XML';
+    if (word === 'UNPIVOT') return next?.type === TokenType.LPAREN || ['INCLUDE', 'EXCLUDE'].includes(next?.value.toUpperCase() ?? '');
+    return false;
+  }
+
+  protected parseOptionalPivot(): import('./ASTNode').PivotClause | undefined {
+    if (!this.pivotAhead()) return undefined;
+    const unpivot = this.current().value.toUpperCase() === 'UNPIVOT';
+    this.advance();
+    const literalOf = (): string | number | null => {
+      const expression = this.parseExpression();
+      if (expression.type === 'Literal') return expression.value as string | number | null;
+      if (expression.type === 'Identifier') return expression.name;
+      throw new ParserError('Expected a literal in the pivot list', this.current().position);
+    };
+    const nameList = (): string[] => {
+      if (this.match(TokenType.LPAREN)) {
+        const names = this.parseIdentifierList();
+        this.expect(TokenType.RPAREN);
+        return names;
+      }
+      return [this.expectIdentifier()];
+    };
+    if (unpivot) {
+      let includeNulls = false;
+      if (this.matchKeyword('INCLUDE')) { this.expectIdentifierOrKeyword(); includeNulls = true; } else if (this.matchKeyword('EXCLUDE')) this.expectIdentifierOrKeyword();
+      this.expect(TokenType.LPAREN);
+      const valueColumns = nameList();
+      this.expectKeyword('FOR');
+      const keyColumns = nameList();
+      this.expectKeyword('IN');
+      this.expect(TokenType.LPAREN);
+      const entries: { columns: string[]; labels: Array<string | number | null> }[] = [];
+      do {
+        const columns = nameList();
+        let labels: Array<string | number | null> = columns.map(column => column.toUpperCase());
+        if (this.matchKeyword('AS')) {
+          labels = [];
+          if (this.match(TokenType.LPAREN)) {
+            do { labels.push(literalOf()); } while (this.match(TokenType.COMMA));
+            this.expect(TokenType.RPAREN);
+          } else labels.push(literalOf());
+        }
+        entries.push({ columns, labels });
+      } while (this.match(TokenType.COMMA));
+      this.expect(TokenType.RPAREN);
+      this.expect(TokenType.RPAREN);
+      return { kind: 'UNPIVOT', includeNulls, valueColumns, keyColumns, entries };
+    }
+    this.expect(TokenType.LPAREN);
+    const aggregates: import('./ASTNode').PivotAggregate[] = [];
+    do {
+      const fn = this.expectIdentifierOrKeyword().toUpperCase();
+      this.expect(TokenType.LPAREN);
+      let column: string | undefined;
+      let star = false;
+      if (this.match(TokenType.STAR)) star = true; else column = this.expectIdentifier();
+      this.expect(TokenType.RPAREN);
+      const alias = this.matchKeyword('AS') ? this.expectIdentifierOrString() : (this.check(TokenType.IDENTIFIER) && !this.checkKeyword('FOR') && this.current().value.toUpperCase() !== 'FOR' ? this.advance().value : undefined);
+      aggregates.push({ fn, column, star, alias });
+    } while (this.match(TokenType.COMMA));
+    this.expectKeyword('FOR');
+    const forColumns = nameList();
+    this.expectKeyword('IN');
+    this.expect(TokenType.LPAREN);
+    const values: import('./ASTNode').PivotValue[][] = [];
+    do {
+      const group: import('./ASTNode').PivotValue[] = [];
+      const parenthesised = this.match(TokenType.LPAREN);
+      do { group.push({ literal: literalOf() }); } while (parenthesised && this.match(TokenType.COMMA));
+      if (parenthesised) this.expect(TokenType.RPAREN);
+      if (this.matchKeyword('AS')) group[0].label = this.expectIdentifierOrString();
+      else if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) group[0].label = this.advance().value;
+      values.push(group);
+    } while (this.match(TokenType.COMMA));
+    this.expect(TokenType.RPAREN);
+    this.expect(TokenType.RPAREN);
+    return { kind: 'PIVOT', aggregates, forColumns, values };
   }
 
   protected tryParseJoin(): JoinClause | null {
@@ -2950,6 +3036,7 @@ export abstract class BaseParser {
   }
 
   protected parseOptionalAlias(): string | undefined {
+    if (this.pivotAhead()) return undefined;
     if (this.matchKeyword('AS')) return this.expectIdentifierOrString();
     if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) {
       return this.advance().value;
