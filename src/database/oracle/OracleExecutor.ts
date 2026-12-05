@@ -1884,10 +1884,10 @@ export class OracleExecutor extends BaseExecutor {
       // column type tagging as expandSelectItems() for table-based SELECTs.
       const pseudoName = item.expr.type === 'Identifier' ? item.expr.name.toUpperCase() : null;
       const dataType = pseudoName !== null && DATE_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType('DATE')
-        : pseudoName !== null && TIMESTAMP_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType('TIMESTAMP')
+        : pseudoName !== null && TIMESTAMP_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType(pseudoName === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE')
         : isDummy && !item.alias ? parseOracleType('VARCHAR2', 1)
         : this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN')
-        : parseOracleType('VARCHAR2', 4000);
+        : (this.temporalTypeOf(item.expr, dualColumns) ?? parseOracleType('VARCHAR2', 4000));
       columns.push({ name: colName, dataType });
       row.push(value);
     }
@@ -2711,6 +2711,41 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     return Array.from(groupMap.values());
+  }
+
+  private temporalTypeOf(expr: Expression, columns: StorageColMeta[]): import('../engine/catalog/DataType').ColumnDataType | null {
+    switch (expr.type) {
+      case 'Literal':
+        return expr.dataType === 'date' ? parseOracleType('DATE') : expr.dataType === 'timestamp' ? parseOracleType(/[+-]\d\d:\d\d$|\bUTC\b/.test(String(expr.value)) ? 'TIMESTAMP WITH TIME ZONE' : 'TIMESTAMP', 9) : null;
+      case 'ParenExpr':
+        return this.temporalTypeOf(expr.expr, columns);
+      case 'CastExpr': {
+        const target = expr.targetType.name.toUpperCase();
+        if (target === 'DATE') return parseOracleType('DATE');
+        return target.startsWith('TIMESTAMP') ? parseOracleType(target, expr.targetType.precision ?? 6) : null;
+      }
+      case 'Identifier': {
+        const type = columns.find(c => c.name.toUpperCase() === expr.name.toUpperCase())?.dataType;
+        return type?.baseType === 'DATE' || type?.baseType === 'TIMESTAMP' ? type : null;
+      }
+      case 'BinaryExpr': {
+        if (expr.operator !== '+' && expr.operator !== '-') return null;
+        const left = this.temporalTypeOf(expr.left, columns);
+        const right = this.temporalTypeOf(expr.right, columns);
+        if (expr.operator === '-' && left !== null && right !== null) return null;
+        return left ?? (expr.operator === '+' ? right : null);
+      }
+      case 'FunctionCall': {
+        const name = expr.name.toUpperCase();
+        if (['ADD_MONTHS', 'LAST_DAY', 'NEXT_DAY', 'TO_DATE', 'NEW_TIME'].includes(name)) return parseOracleType('DATE');
+        if (['TRUNC', 'ROUND'].includes(name)) return expr.args[0] !== undefined && this.temporalTypeOf(expr.args[0], columns)?.baseType === 'DATE' ? parseOracleType('DATE') : null;
+        if (name === 'TO_TIMESTAMP') return parseOracleType('TIMESTAMP', 9);
+        if (name === 'FROM_TZ') return parseOracleType('TIMESTAMP WITH TIME ZONE', 9);
+        return null;
+      }
+      default:
+        return null;
+    }
   }
 
   private inferGroupedColumnType(
@@ -5397,6 +5432,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'Literal':
         if (expr.dataType === 'null') return null;
         if (expr.dataType === 'number') return Number(expr.value);
+        if (expr.dataType === 'timestamp' && /\.\d|\s[+-]\d\d:\d\d$/.test(String(expr.value))) return wallLiteralText(String(expr.value));
         if (expr.dataType === 'date' || expr.dataType === 'timestamp') return coerceDateValue(wallLiteralText(String(expr.value))) ?? new Date(String(expr.value));
         return String(expr.value ?? '');
 
@@ -6114,13 +6150,13 @@ export class OracleExecutor extends BaseExecutor {
           // as such so the renderer applies NLS_DATE_FORMAT instead of
           // printing the internal YYYY-MM-DD HH:MM:SS storage string.
           const pseudoType = DATE_PSEUDO_COLUMNS.has(name) ? 'DATE'
-            : TIMESTAMP_PSEUDO_COLUMNS.has(name) ? 'TIMESTAMP'
+            : TIMESTAMP_PSEUDO_COLUMNS.has(name) ? (name === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE')
             : 'VARCHAR2';
           result.push({ name: item.alias || name, colIndex: -1, dataType: parseOracleType(pseudoType), expr: item.expr });
         }
       } else {
         const alias = item.alias || item.sourceText || this.exprToString(item.expr);
-        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: parseOracleType(this.isPredicateExpression(item.expr) ? 'BOOLEAN' : 'VARCHAR2'), expr: item.expr });
+        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: (this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN') : (this.temporalTypeOf(item.expr, columns) ?? parseOracleType('VARCHAR2'))), expr: item.expr });
       }
     }
     return result;

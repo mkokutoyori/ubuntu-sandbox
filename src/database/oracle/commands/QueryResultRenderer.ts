@@ -32,9 +32,14 @@ interface RenderColumn {
   sourceIndex: number;
   format?: string;
   isDate: boolean;
+  timestamp?: TimestampDisplay;
 }
 
+interface TimestampDisplay { precision: number; zone: boolean }
+
 const BOOLEAN_DISPLAY_WIDTH = 11;
+
+const NUMBER_DISPLAY_WIDTH = 10;
 
 export class QueryResultRenderer {
   constructor(
@@ -73,6 +78,7 @@ export class QueryResultRenderer {
 
       const numeric = this.isNumericColumn(result, i);
       const isDate = col.dataType?.baseType === 'DATE';
+      const timestamp = col.dataType?.baseType === 'TIMESTAMP' ? { precision: col.dataType.precision ?? 6, zone: col.dataType.name === 'TIMESTAMP WITH TIME ZONE' } : undefined;
       const header = fmt?.heading ?? displayName;
 
       let width = fmt?.width ?? 0;
@@ -81,13 +87,13 @@ export class QueryResultRenderer {
         width = declared !== undefined && declared < header.length ? declared : header.length;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         for (const row of result.rows) {
-          const len = this.renderValue(row[i], fmt?.format, numeric, isDate).length;
+          const len = this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp).length;
           if (len > width) width = len;
         }
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ header, width, numeric, sourceIndex: i, format: fmt?.format, isDate });
+      plan.push({ header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp });
     });
     return plan;
   }
@@ -115,7 +121,7 @@ export class QueryResultRenderer {
   }
 
   private renderCell(value: unknown, col: RenderColumn): string[] {
-    const text = this.renderValue(value, col.format, col.numeric, col.isDate);
+    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp);
     if (text.length <= col.width) return [text];
     if (col.numeric) return ['#'.repeat(col.width)];
     if (!this.settings.wrap) return [text.slice(0, col.width)];
@@ -126,8 +132,24 @@ export class QueryResultRenderer {
     return chunks;
   }
 
-  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean): string {
+  private renderTimestamp(value: string, display: TimestampDisplay): string | null {
+    const match = /^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})(?:\.(\d+))?\s*(Z|[+-]\d{2}:\d{2})?$/.exec(value.trim());
+    if (match === null) return null;
+    const wall = coerceDateValue(match[1].replace('T', ' '));
+    if (wall === null) return null;
+    const hours = wall.getUTCHours();
+    const clock = `${String(hours % 12 || 12).padStart(2, '0')}.${String(wall.getUTCMinutes()).padStart(2, '0')}.${String(wall.getUTCSeconds()).padStart(2, '0')}`;
+    const fraction = display.precision > 0 ? `.${(match[2] ?? '').padEnd(display.precision, '0').slice(0, display.precision)}` : '';
+    const zone = display.zone ? ` ${match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3]}` : '';
+    return `${formatDateWithPattern(wall, 'DD-MON-RR')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
+  }
+
+  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay): string {
     if (value === null || value === undefined) return this.settings.nullDisplay;
+    if (timestamp !== undefined && !format && (typeof value === 'string' || value instanceof Date)) {
+      const rendered = this.renderTimestamp(value instanceof Date ? `${value.toISOString().slice(0, 19).replace('T', ' ')}.${String(value.getUTCMilliseconds()).padStart(3, '0')}` : value, timestamp);
+      if (rendered !== null) return rendered;
+    }
     if (isDate && !format) {
       const d = coerceDateValue(value, this.settings.serverZone ?? null);
       if (d) return formatDateWithPattern(d, this.settings.dateFormat);
@@ -139,9 +161,29 @@ export class QueryResultRenderer {
     if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
       return this.applyNumericMask(value, format);
     }
-    if (typeof value === 'number' && value !== 0 && Math.abs(value) < 1) return String(value).replace(/^(-?)0\./, '$1.');
-    if (typeof value === 'number' && /e/.test(String(value))) return value.toExponential(4).toUpperCase().replace(/E([+-])(\d)$/, 'E$10$2');
+    if (typeof value === 'number') return this.renderNumberToWidth(value, NUMBER_DISPLAY_WIDTH);
     return String(value);
+  }
+
+  private renderNumberToWidth(value: number, width: number): string {
+    if (!Number.isFinite(value) || value === 0) return String(value);
+    const scientific = (): string => value.toExponential(4).toUpperCase().replace(/E([+-])(\d)$/, 'E$10$2');
+    const sign = value < 0 ? '-' : '';
+    const room = width - sign.length;
+    const abs = Math.abs(value);
+    const integerDigits = abs >= 1 ? Math.floor(Math.log10(abs)) + 1 : 0;
+    if (integerDigits > room) return scientific();
+    const decimals = Math.max(0, abs >= 1 ? room - integerDigits - 1 : room - 1);
+    const fixed = (Math.round(Number((abs * 10 ** decimals).toPrecision(15))) / 10 ** decimals).toFixed(decimals);
+    const [whole, fraction = ''] = fixed.split('.');
+    if (whole.replace(/^0+/, '').length > room) return scientific();
+    if (abs < 1 && whole === '0') {
+      const significant = fraction.replace(/^0+/, '').length;
+      if (significant === 0 || (significant < 5 && Number(fixed) !== abs)) return scientific();
+    }
+    const trimmed = fraction.replace(/0+$/, '');
+    const text = `${whole === '0' ? '' : whole}${trimmed ? `.${trimmed}` : ''}`;
+    return `${sign}${text === '' ? '0' : text}`;
   }
 
   private isNumericColumn(result: ResultSet, index: number): boolean {
