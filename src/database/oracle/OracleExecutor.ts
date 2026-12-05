@@ -21,6 +21,7 @@ import {
   type OracleTimeZoneSpec,
 } from './time/OracleTimeZone';
 import { ScalarFunctionEvaluator } from './functions/ScalarFunctionEvaluator';
+import { roundNumber } from './functions/numericFunctions';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
 import { through, settle, andThen } from '../engine/executor/Continuation';
 import type { Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
@@ -303,7 +304,7 @@ export class OracleExecutor extends BaseExecutor {
     if (/^(NUMBER|INTEGER|INT|SMALLINT|FLOAT|DECIMAL|NUMERIC|BINARY_DOUBLE|BINARY_FLOAT|DOUBLE PRECISION|REAL)$/.test(target)) {
       const number = typeof value === 'number' ? value : Number(String(value).trim());
       if (Number.isNaN(number)) throw new OracleError(1722, 'invalid number');
-      return number;
+      return /^(INTEGER|INT|SMALLINT)$/.test(target) ? roundNumber(number, 0) : number;
     }
     const wall = (): WallDate => {
       const converted = coerceDateValue(value, this.serverZone());

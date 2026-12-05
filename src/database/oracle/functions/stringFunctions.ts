@@ -106,31 +106,4 @@ export const stringFunctions: SqlFunctionBundle = {
   CHR: ([v]) => (v != null ? String.fromCharCode(Number(v)) : null),
 
   ASCII: ([v]) => withText(v, t => (t.length ? t.charCodeAt(0) : null)),
-
-  REGEXP_REPLACE: ([v, patArg, repArg]) => withText(v, src => {
-    const pat = String(patArg ?? '');
-    const rep = repArg != null ? String(repArg) : '';
-    try { return src.replace(new RegExp(pat, 'g'), rep); } catch { return src; }
-  }),
-
-  REGEXP_SUBSTR: ([v, patArg]) => withText(v, src => {
-    try {
-      const m = src.match(new RegExp(String(patArg ?? '')));
-      return m ? m[0] : null;
-    } catch { return null; }
-  }),
-
-  REGEXP_INSTR: ([v, patArg]) => withText(v, src => {
-    try {
-      const m = src.match(new RegExp(String(patArg ?? '')));
-      return m && m.index !== undefined ? m.index + 1 : 0;
-    } catch { return 0; }
-  }),
-
-  REGEXP_COUNT: ([v, patArg]) => withText(v, src => {
-    try {
-      const matches = src.match(new RegExp(String(patArg ?? ''), 'g'));
-      return matches ? matches.length : 0;
-    } catch { return 0; }
-  }),
 };

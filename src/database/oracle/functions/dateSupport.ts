@@ -2,6 +2,7 @@
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import { hostNowMs } from '../time/OracleHostClock';
+import { formatDateModel, parseDateModel } from './dateFormatModel';
 
 const MONTH_NAMES = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
   'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
@@ -86,47 +87,12 @@ export function formatDateValue(d: Date): string {
     + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 }
 
-export function formatDateWithPattern(d: Date, fmt: string): string {
-  let result = fmt;
-  result = result.replace(/YYYY/g, String(d.getUTCFullYear()));
-  result = result.replace(/YY|RR/g, String(d.getUTCFullYear()).slice(-2));
-  result = result.replace(/MONTH/g, MONTH_NAMES[d.getUTCMonth()]);
-  result = result.replace(/MON/g, MONTH_ABBREVIATIONS[d.getUTCMonth()]);
-  result = result.replace(/MM/g, pad(d.getUTCMonth() + 1));
-  result = result.replace(/DD/g, pad(d.getUTCDate()));
-  result = result.replace(/DAY/g, DAY_NAMES[d.getUTCDay()]);
-  result = result.replace(/DY/g, DAY_ABBREVIATIONS[d.getUTCDay()]);
-  result = result.replace(/HH24/g, pad(d.getUTCHours()));
-  result = result.replace(/HH/g, pad(d.getUTCHours() % 12 || 12));
-  result = result.replace(/MI/g, pad(d.getUTCMinutes()));
-  result = result.replace(/SS/g, pad(d.getUTCSeconds()));
-  return result;
+export function formatDateWithPattern(d: Date, fmt: string, fraction?: string, zone?: string): string {
+  return formatDateModel({ wall: d, fraction, zone }, fmt);
 }
 
 export function parseDateWithPattern(dateStr: string, fmt: string): string {
-  const wall = coerceDateValue(dateStr);
-  if (wall !== null) return formatDateValue(wall);
-  let year = 2000, month = 1, day = 1, hour = 0, min = 0, sec = 0;
-  const parts = dateStr.split(/[\s/\-:.,]+/);
-  const fmtParts = fmt.toUpperCase().split(/[\s/\-:.,]+/);
-  for (let i = 0; i < fmtParts.length && i < parts.length; i++) {
-    const v = parseInt(parts[i], 10);
-    if (isNaN(v) && fmtParts[i] === 'MON') {
-      const idx = MONTH_ABBREVIATIONS.indexOf(parts[i].toUpperCase().slice(0, 3));
-      if (idx >= 0) month = idx + 1;
-      continue;
-    }
-    if (isNaN(v)) continue;
-    switch (fmtParts[i]) {
-      case 'YYYY': year = v; break;
-      case 'YY': year = 2000 + v; break;
-      case 'RR': year = resolveRRYear(v); break;
-      case 'MM': month = v; break;
-      case 'DD': day = v; break;
-      case 'HH24': case 'HH': hour = v; break;
-      case 'MI': min = v; break;
-      case 'SS': sec = v; break;
-    }
-  }
-  return `${year}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(min)}:${pad(sec)}`;
+  const parsed = parseDateModel(dateStr, fmt, new Date(hostNowMs()).getUTCFullYear(), resolveRRYear);
+  const wall = `${String(parsed.year).padStart(4, '0')}-${pad(parsed.month)}-${pad(parsed.day)} ${pad(parsed.hour)}:${pad(parsed.minute)}:${pad(parsed.second)}`;
+  return parsed.fraction === '' ? wall : `${wall}.${parsed.fraction}`;
 }
