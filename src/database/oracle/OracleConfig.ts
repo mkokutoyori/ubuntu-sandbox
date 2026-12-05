@@ -207,6 +207,10 @@ export const ORACLE_ERRORS = {
   ORA_14147: 'ORA-14147: There is an existing VISIBLE index defined on the same set of\ncolumns.',
   ORA_25194: 'ORA-25194: invalid COMPRESS prefix length value',
   ORA_02243: 'ORA-02243: invalid ALTER INDEX or ALTER MATERIALIZED VIEW option',
+  ORA_42399: 'ORA-42399: cannot perform a DML operation on a read-only view',
+  ORA_01732: 'ORA-01732: data manipulation operation not legal on this view',
+  ORA_01733: 'ORA-01733: virtual column not allowed here',
+  ORA_01402: 'ORA-01402: view WITH CHECK OPTION where-clause violation',
   ORA_02289: 'ORA-02289: sequence does not exist',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',

@@ -192,6 +192,9 @@ export interface ViewMeta {
   queryAST?: object;
   withCheckOption?: boolean;
   withReadOnly?: boolean;
+  constraintName?: string;
+  sourceText?: string;
+  columnNullable?: boolean[];
 }
 
 export interface SynonymMeta {

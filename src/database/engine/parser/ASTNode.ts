@@ -503,6 +503,7 @@ export interface CreateViewStatement extends ASTNode {
   query: SelectStatement;
   withCheckOption?: boolean;
   withReadOnly?: boolean;
+  constraintName?: string;
 }
 
 export interface DropViewStatement extends ASTNode {
@@ -940,6 +941,12 @@ export interface DropSynonymStatement extends ASTNode {
 
 // ── ALTER SEQUENCE ──────────────────────────────────────────────────
 
+export interface AlterViewStatement extends ASTNode {
+  type: 'AlterViewStatement';
+  schema?: string;
+  name: string;
+}
+
 export interface AlterSequenceStatement extends ASTNode {
   type: 'AlterSequenceStatement';
   schema?: string;
@@ -1312,7 +1319,7 @@ export type Statement =
   // Synonyms
   | CreateSynonymStatement | DropSynonymStatement
   // Alter
-  | AlterSequenceStatement | AlterIndexStatement
+  | AlterSequenceStatement | AlterViewStatement | AlterIndexStatement
   // Profile
   | CreateProfileStatement | AlterProfileStatement | AlterResourceCostStatement | DropProfileStatement
   // Audit

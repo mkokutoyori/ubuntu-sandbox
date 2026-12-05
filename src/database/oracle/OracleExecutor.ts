@@ -37,6 +37,7 @@ import type { Statement, SelectStatement, InsertStatement, UpdateStatement, Dele
 import type { OracleStorage } from './OracleStorage';
 import type { OracleCatalog } from './OracleCatalog';
 import type { OracleInstance } from './OracleInstance';
+import { classifyViewForDml, selectItemSources, plainBaseColumn, substituteViewColumns, conjunction, type UpdatableView } from './views/UpdatableView';
 import { hiddenColumnNamesFor } from './indexes/IndexColumns';
 import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefix, refuseIndex } from './indexes/IndexRules';
 import { columnsReferencedBy } from './security/SelectColumnUsage';
@@ -83,7 +84,7 @@ const DDL_STATEMENT_TYPES: ReadonlySet<string> = new Set([
   'CreateTableStatement', 'DropTableStatement', 'AlterTableStatement',
   'TruncateTableStatement',
   'CreateIndexStatement', 'DropIndexStatement', 'AlterIndexStatement',
-  'CreateSequenceStatement', 'DropSequenceStatement', 'AlterSequenceStatement',
+  'CreateSequenceStatement', 'DropSequenceStatement', 'AlterSequenceStatement', 'AlterViewStatement',
   'CreateViewStatement', 'DropViewStatement',
   'CreateMaterializedViewStatement', 'DropMaterializedViewStatement',
   'CreateMviewLogStatement', 'DropMviewLogStatement',
@@ -110,7 +111,7 @@ const REQUIRES_OPEN_DATABASE: ReadonlySet<string> = new Set([
   'InsertStatement', 'UpdateStatement', 'DeleteStatement', 'MergeStatement',
   'CreateTableStatement', 'DropTableStatement', 'AlterTableStatement', 'TruncateTableStatement',
   'CreateIndexStatement', 'DropIndexStatement', 'AlterIndexStatement',
-  'CreateSequenceStatement', 'DropSequenceStatement', 'AlterSequenceStatement',
+  'CreateSequenceStatement', 'DropSequenceStatement', 'AlterSequenceStatement', 'AlterViewStatement',
   'CreateViewStatement', 'DropViewStatement',
   'CreateMaterializedViewStatement', 'DropMaterializedViewStatement',
   'CreateMviewLogStatement', 'DropMviewLogStatement',
@@ -1080,6 +1081,7 @@ export class OracleExecutor extends BaseExecutor {
       AlterResourceCostStatement: 'ALTER RESOURCE COST',
       DropProfileStatement: 'DROP PROFILE',
       AlterSequenceStatement: 'ALTER SEQUENCE',
+      AlterViewStatement: 'ALTER VIEW',
       AlterIndexStatement: 'ALTER INDEX',
       SetRoleStatement: 'SET ROLE',
       CommentStatement: 'COMMENT',
@@ -1344,6 +1346,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'CreateSynonymStatement': return this.executeCreateSynonym(statement);
       case 'DropSynonymStatement': return this.executeDropSynonym(statement);
       case 'AlterSequenceStatement': return this.executeAlterSequence(statement);
+      case 'AlterViewStatement': return this.executeAlterView(statement);
       case 'AlterIndexStatement': return this.executeAlterIndex(statement);
       case 'CreateDbLinkStatement': return this.executeCreateDbLink(statement);
       case 'DropDbLinkStatement': return this.executeDropDbLink(statement);
@@ -3454,6 +3457,77 @@ export class OracleExecutor extends BaseExecutor {
     throw new OracleError(376, `file ${unavailable.fileNo} cannot be read at this time\nORA-01110: data file ${unavailable.fileNo}: '${unavailable.path}'`);
   }
 
+  private viewDmlTarget(schema: string, name: string, written?: string[]): UpdatableView {
+    const classification = classifyViewForDml(this.storage.getViewMeta(schema, name)!, query => this.selectHasAggregates(query.columns));
+    if (classification.kind === 'READ_ONLY') refuseIndex(ORACLE_ERRORS.ORA_42399);
+    if (classification.kind === 'NOT_UPDATABLE') {
+      if (written !== undefined) {
+        const view = this.storage.getViewMeta(schema, name)!;
+        const sources = selectItemSources(view);
+        const virtual = written.some(column => {
+          const index = (view.columns ?? []).findIndex(c => c.toUpperCase() === column.toUpperCase());
+          return index >= 0 && sources[index] !== null && sources[index]?.type !== 'Identifier';
+        });
+        if (virtual) refuseIndex(ORACLE_ERRORS.ORA_01733);
+      }
+      refuseIndex(ORACLE_ERRORS.ORA_01732);
+    }
+    return classification.view;
+  }
+
+  private viewBaseColumn(target: UpdatableView, written: string): string {
+    const index = target.viewColumns.findIndex(c => c.toUpperCase() === written.toUpperCase());
+    if (index < 0) throw new OracleError(904, `"${written.toUpperCase()}": invalid identifier`);
+    const base = target.baseColumns[index];
+    if (base === null) refuseIndex(ORACLE_ERRORS.ORA_01733);
+    return base;
+  }
+
+  private viewBaseRef(stmtTable: import('../engine/parser/ASTNode').TableRef, target: UpdatableView, viewSchema: string): import('../engine/parser/ASTNode').TableRef {
+    return { ...stmtTable, schema: target.baseSchema ?? viewSchema, name: target.baseTable, alias: undefined };
+  }
+
+  private executeViewInsert(stmt: InsertStatement, schema: string, viewName: string): ResultSet {
+    const target = this.viewDmlTarget(schema, viewName, stmt.columns ?? this.storage.getViewMeta(schema, viewName)!.columns);
+    const mapped = (stmt.columns ?? target.viewColumns).map(c => this.viewBaseColumn(target, c));
+    const table = this.viewBaseRef(stmt.table, target, schema);
+    if (target.checkOption && target.where && stmt.values) {
+      const baseMeta = this.requireTableMeta(table.schema!, table.name);
+      for (const valueList of stmt.values) {
+        const row = this.buildInsertRow(baseMeta, mapped, valueList);
+        const missingMandatory = baseMeta.columns.some((column, index) => column.dataType.nullable === false && row[index] === null);
+        if (!missingMandatory && !this.evaluateCondition(target.where, row, baseMeta.columns)) refuseIndex(ORACLE_ERRORS.ORA_01402);
+      }
+    }
+    return this.executeInsert({ ...stmt, table, columns: mapped });
+  }
+
+  private executeViewUpdate(stmt: UpdateStatement, schema: string, viewName: string): ResultSet {
+    const target = this.viewDmlTarget(schema, viewName);
+    const assignments = stmt.assignments.map(a => ({ ...a, column: this.viewBaseColumn(target, a.column), value: substituteViewColumns(a.value, target) }));
+    const where = conjunction(target.where, stmt.where ? substituteViewColumns(stmt.where, target) : undefined);
+    const table = this.viewBaseRef(stmt.table, target, schema);
+    if (target.checkOption && target.where) {
+      const baseMeta = this.requireTableMeta(table.schema!, table.name);
+      for (const row of this.storage.getRows(table.schema!, table.name)) {
+        if (where && !this.evaluateCondition(where, row, baseMeta.columns)) continue;
+        const next = [...row];
+        for (const assignment of assignments) {
+          const index = this.findColumnIndex(baseMeta, assignment.column);
+          if (index >= 0) next[index] = this.evaluateExpression(assignment.value, row, baseMeta.columns);
+        }
+        if (!this.evaluateCondition(target.where, next, baseMeta.columns)) refuseIndex(ORACLE_ERRORS.ORA_01402);
+      }
+    }
+    return this.executeUpdate({ ...stmt, table, assignments, where });
+  }
+
+  private executeViewDelete(stmt: DeleteStatement, schema: string, viewName: string): ResultSet {
+    const target = this.viewDmlTarget(schema, viewName);
+    const where = conjunction(target.where, stmt.where ? substituteViewColumns(stmt.where, target) : undefined);
+    return this.executeDelete({ ...stmt, table: this.viewBaseRef(stmt.table, target, schema), where });
+  }
+
   private executeInsert(stmt: InsertStatement): ResultSet {
     this.requireWritableTransaction();
     this.txn.begin();
@@ -3467,6 +3541,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       return rowsCreated(stmt.values.length);
     }
+    if (this.storage.viewExists(schema, tableName)) return this.executeViewInsert(stmt, schema, tableName);
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
@@ -3644,6 +3719,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       return emptyResult(`${count} row${count !== 1 ? 's' : ''} updated.`, count);
     }
+    if (this.storage.viewExists(schema, tableName)) return this.executeViewUpdate(stmt, schema, tableName);
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
@@ -3719,6 +3795,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       return emptyResult(`${count} row${count !== 1 ? 's' : ''} deleted.`, count);
     }
+    if (this.storage.viewExists(schema, tableName)) return this.executeViewDelete(stmt, schema, tableName);
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
@@ -4670,14 +4747,23 @@ export class OracleExecutor extends BaseExecutor {
       if (!stmt.force) throw failure;
       compilationFailed = true;
     }
+    const columns = stmt.columns?.map(c => c.toUpperCase()) ?? described?.columns.map(c => c.name);
+    const written = (stmt as unknown as { sourceText?: string }).sourceText;
+    const sourceText = written === undefined ? undefined : /\bAS\s+([\s\S]*?)\s*;?\s*$/i.exec(written.replace(/^[\s\S]*?\bVIEW\b[^()]*?(?:\([^)]*\))?\s*(?=\bAS\b)/i, ''))?.[1];
+    const draft: import('../engine/storage/BaseStorage').ViewMeta = { schema, name, columns, queryText, queryAST: stmt.query, withCheckOption: stmt.withCheckOption, withReadOnly: stmt.withReadOnly };
+    const columnNullable = (columns ?? []).map((_, index) => {
+      const plain = plainBaseColumn(draft, index);
+      const baseMeta = plain === null ? undefined : this.storage.getTableMeta(plain.schema ?? schema, plain.table);
+      return !(plain !== null && (baseMeta?.constraints.some(c => (c.type === 'NOT_NULL' || c.type === 'PRIMARY_KEY') && c.columns.includes(plain.column) && c.enabled !== false) ?? false));
+    });
     this.storage.createView({
-      schema, name,
-      columns: stmt.columns ?? described?.columns.map(c => c.name),
+      ...draft,
       columnTypes: described?.columns.map(c => c.dataType),
-      queryText,
-      queryAST: stmt.query,
-      withCheckOption: stmt.withCheckOption,
-      withReadOnly: stmt.withReadOnly,
+      sourceText,
+      columnNullable,
+      constraintName: stmt.withCheckOption || stmt.withReadOnly
+        ? (stmt.constraintName ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase()
+        : undefined,
     });
     return emptyResult(compilationFailed ? 'Warning: View created with compilation errors.' : 'View created.');
   }
@@ -4940,6 +5026,19 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   // ── ALTER SEQUENCE ────────────────────────────────────────────────
+
+  private executeAlterView(stmt: import('../engine/parser/ASTNode').AlterViewStatement): ResultSet {
+    const schema = this.resolveSchema(stmt.schema);
+    const view = this.storage.getViewMeta(schema, stmt.name.toUpperCase());
+    if (!view) throw new OracleError(942, 'table or view does not exist');
+    try {
+      this.executeSelect(view.queryAST as SelectStatement);
+    } catch (failure) {
+      if (failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904')) return emptyResult('Warning: View altered with compilation errors.');
+      throw failure;
+    }
+    return emptyResult('View altered.');
+  }
 
   private executeAlterSequence(stmt: AlterSequenceStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);

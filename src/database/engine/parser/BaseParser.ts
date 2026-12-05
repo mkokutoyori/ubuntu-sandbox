@@ -1025,6 +1025,7 @@ export abstract class BaseParser {
     const query = this.parseSelect();
     let withCheckOption = false;
     let withReadOnly = false;
+    let constraintName: string | undefined;
     if (this.matchKeyword('WITH')) {
       if (this.matchKeyword('READ')) {
         this.expectKeyword('ONLY');
@@ -1034,11 +1035,12 @@ export abstract class BaseParser {
         this.expectKeyword('OPTION');
         withCheckOption = true;
       }
+      if (this.matchKeyword('CONSTRAINT')) constraintName = this.expectIdentifier();
     }
     return {
       type: 'CreateViewStatement', position: pos, orReplace: orReplace || undefined, force: force || undefined,
       schema, name, columns, query,
-      withCheckOption: withCheckOption || undefined, withReadOnly: withReadOnly || undefined,
+      withCheckOption: withCheckOption || undefined, withReadOnly: withReadOnly || undefined, constraintName,
     };
   }
 

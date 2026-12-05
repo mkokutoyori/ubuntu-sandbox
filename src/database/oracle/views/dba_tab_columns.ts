@@ -65,7 +65,7 @@ registerView({
         rows.push([
           view.schema, view.name, columnName, type?.name ?? 'VARCHAR2', null, null,
           type ? dataLengthOf(type) : null, isNumber ? type?.precision ?? null : null, isNumber ? type?.scale ?? null : null,
-          'Y', index + 1, null, null, null,
+          view.columnNullable?.[index] === false ? 'N' : 'Y', index + 1, null, null, null,
           null, null, null, null, null, null, null, null,
           isChar ? 'CHAR_CS' : null, isChar ? type?.precision ?? null : null, 'NO', 'NO', null, isChar ? type?.precision ?? null : 0, isChar ? 'B' : null,
           'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,

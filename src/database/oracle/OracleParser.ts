@@ -579,6 +579,12 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterTriggerStatement', position: pos, schema, name, action };
     }
     if (this.matchKeyword('SEQUENCE')) return this.parseAlterSequence(pos);
+    if (this.matchKeyword('VIEW')) {
+      const schema = this.parseSchemaPrefix();
+      const name = this.expectIdentifier();
+      this.expectKeyword('COMPILE');
+      return { type: 'AlterViewStatement', position: pos, schema, name };
+    }
     if (this.matchKeyword('INDEX')) return this.parseAlterIndex(pos);
     if (this.matchKeyword('TABLESPACE')) return this.parseAlterTablespace(pos);
     if (this.matchKeyword('DISKGROUP')) return this.parseAlterDiskgroup(pos);

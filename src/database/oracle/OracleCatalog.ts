@@ -247,14 +247,14 @@ export interface FgaAuditRecord {
 // Shared by DBA_VIEWS, ALL_VIEWS, and USER_VIEWS. The order and types
 // match Oracle 19c so audit scripts that SELECT explicit columns work
 // without modification.
-function viewRow(owner: string, name: string, text: string): (string | number | null)[] {
+function viewRow(owner: string, name: string, text: string, readOnly = false): (string | number | null)[] {
   return [
     owner, name, text.length, text,
     0, null,                  // TYPE_TEXT — for object-views (none here)
     0, null,                  // OID_TEXT
     null, null,               // VIEW_TYPE_OWNER, VIEW_TYPE
     null,                     // SUPERVIEW_NAME
-    'N', 'N',                 // EDITIONING_VIEW, READ_ONLY
+    'N', readOnly ? 'Y' : 'N', // EDITIONING_VIEW, READ_ONLY
     'CURRENT_USER',           // BEQUEATH
     '1',                      // ORIGIN_CON_ID — single-tenant simulator
     'USING_NLS_COMP',         // DEFAULT_COLLATION
@@ -1972,8 +1972,7 @@ export class OracleCatalog extends BaseCatalog {
 
     // User-defined views — text is the original CREATE VIEW query.
     for (const v of this.storage.getAllViews()) {
-      const text = v.queryText ?? '';
-      rows.push(viewRow(v.schema, v.name, text));
+      rows.push(viewRow(v.schema, v.name, v.sourceText ?? v.queryText ?? '', v.withReadOnly === true));
     }
     return rows;
   }
