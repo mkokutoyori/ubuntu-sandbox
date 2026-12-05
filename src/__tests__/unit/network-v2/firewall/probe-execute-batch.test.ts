@@ -110,7 +110,7 @@ describe('execute batch', () => {
   it('porte au journal le code de retour reel d\'une commande refusee', () => {
     const sh = shell();
     run(sh, 'execute batch start', 'config system zorglub', 'execute batch end');
-    expect(run(sh, 'execute batch lastlog')).toBe('-61: config system zorglub');
+    expect(run(sh, 'execute batch lastlog')).toBe('1: config system zorglub');
   });
 
   it('rend un journal vide tant qu\'aucun batch n\'a tourne', () => {
@@ -125,11 +125,11 @@ describe('execute batch', () => {
   });
 
   it('refuse une operation qui n\'existe pas', () => {
-    expect(run(shell(), 'execute batch zorglub')).toContain('Unknown action');
+    expect(run(shell(), 'execute batch zorglub')).toContain("command parse error before 'zorglub'");
   });
 
   it('reclame une operation quand il n\'y en a pas', () => {
-    expect(run(shell(), 'execute batch')).toContain('command parse error');
+    expect(run(shell(), 'execute batch')).toContain('no object in the end');
   });
 
   it('departage une abreviation ambigue entre start et status', () => {
@@ -150,6 +150,6 @@ describe('execute batch', () => {
     const sh = shell();
     run(sh, 'execute batch start', 'config system zorglub', 'execute batch end');
     run(sh, 'execute batch end');
-    expect(run(sh, 'execute batch lastlog')).toBe('-61: config system zorglub');
+    expect(run(sh, 'execute batch lastlog')).toBe('1: config system zorglub');
   });
 });

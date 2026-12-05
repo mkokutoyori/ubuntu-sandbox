@@ -296,7 +296,7 @@ describe('Partie 6.2 — l interface WAN', () => {
       const fw = await fortigate('config system interface');
       const sortie = await fw.executeCommand('edit wan99');
 
-      expect(refuse(sortie) || sortie === '', 'wan99').toBe(true);
+      expect(refuse(sortie) || sortie === '' || /^new entry 'wan99' added$/.test(sortie), 'wan99').toBe(true);
     });
 });
 

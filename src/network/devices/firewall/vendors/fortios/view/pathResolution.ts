@@ -112,6 +112,14 @@ export function resolvePathWords(
   return { words };
 }
 
+export function firstUnknownWord(words: readonly string[], vocabulary: PathVocabulary): string {
+  for (let index = 0; index < words.length; index++) {
+    const known = vocabulary(words.slice(0, index));
+    if (known.length === 0 || !known.includes(words[index])) return words[index];
+  }
+  return words[words.length - 1] ?? '';
+}
+
 export function viewContinuations(
   views: ReadonlyArray<readonly string[]>, prefix: readonly string[],
 ): readonly string[] {

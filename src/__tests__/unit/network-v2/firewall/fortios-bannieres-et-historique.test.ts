@@ -215,8 +215,10 @@ describe('un mot de passe ne se reutilise pas', () => {
   }
 
   function changer(sh: FortiShell, mot: string): string {
-    return run(sh,
-      'config system admin', 'edit "admin"', `set password "${mot}"`, 'next', 'end');
+    run(sh, 'config system admin', 'edit "admin"', `set password "${mot}"`);
+    const refus = sh.execute('next');
+    sh.execute('end');
+    return refus;
   }
 
   it('`set reuse-password disable` cesse d etre refuse', async () => {

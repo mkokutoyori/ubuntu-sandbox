@@ -88,6 +88,9 @@ export const ROUTER_STATIC: FortiTableSpec = {
   ],
   onCommit(object, context) {
     const destination = object.effective('dst');
+    if (object.effective('blackhole')[0] !== 'enable' && (object.effective('device')[0] ?? '') === '') {
+      return "node_check_object fail! for device\nAttribute 'device' MUST be set.";
+    }
     context.device.applyStaticRoute({
       bfd: object.effective('bfd')[0] === 'enable',
       vrf: Number.parseInt(object.effective('vrf')[0] ?? '0', 10),
