@@ -43,7 +43,7 @@ import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefi
 import { columnsReferencedBy } from './security/SelectColumnUsage';
 import { SequenceExhausted } from '../engine/storage/BaseStorage';
 import { createSequenceMeta, alterSequenceMeta } from './sequences/SequenceRules';
-import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type TableMeta } from '../engine/storage/BaseStorage';
+import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
@@ -4927,7 +4927,7 @@ export class OracleExecutor extends BaseExecutor {
       try { this.storage.dropTrigger(schema, name); } catch { /* ignore if not exists */ }
     }
 
-    this.storage.createTrigger({
+    return this.defineTrigger({
       schema, name,
       timing: stmt.timing,
       events: stmt.events,
@@ -4937,9 +4937,38 @@ export class OracleExecutor extends BaseExecutor {
       whenCondition: stmt.whenCondition,
       body: stmt.body,
       sourceText: (stmt as { sourceText?: string }).sourceText,
-      enabled: true,
-    });
+      enabled: stmt.disabled !== true,
+    }, stmt.follows);
+  }
 
+  defineTrigger(draft: TriggerMeta, follows?: Array<{ schema?: string; name: string }>): ResultSet {
+    const { schema, name } = draft;
+    const written = draft.sourceText;
+    const header = written === undefined ? undefined
+      : /\bTRIGGER\s+([\s\S]*?)(?=\s+(?:REFERENCING|FOLLOWS|ENABLE|DISABLE|WHEN|DECLARE|BEGIN|CALL)\b|$)/i.exec(written)?.[1].replace(/\s+/g, ' ').trim();
+    const trigger: TriggerMeta = { ...draft, description: header };
+    const missingLeaders: string[] = [];
+    if (follows) {
+      trigger.follows = follows.flatMap(followed => {
+        const followedSchema = this.resolveSchema(followed.schema);
+        const target = this.storage.getAllTriggers().find(t => t.schema === followedSchema && t.name === followed.name.toUpperCase());
+        if (!target) { missingLeaders.push(`"${followedSchema}"."${followed.name.toUpperCase()}"`); return []; }
+        if (target.timing !== trigger.timing || target.forEachRow !== trigger.forEachRow) refuseIndex(ORACLE_ERRORS.ORA_25022);
+        return [`${followedSchema}.${target.name}`];
+      });
+    }
+    const errors = [
+      ...missingLeaders.map(leader => ({ line: 0, position: 0, text: `Trigger ${leader} referenced in FOLLOWS or PRECEDES clause may not exist` })),
+      ...(this.commandHost?.compileTrigger(trigger) ?? []),
+    ];
+    trigger.valid = errors.length === 0;
+    this.storage.createTrigger(trigger);
+    const catalog = this.catalog as OracleCatalog;
+    if (errors.length > 0) {
+      catalog.setCompilationErrors(schema, name, 'TRIGGER', errors);
+      return emptyResult('Warning: Trigger created with compilation errors.');
+    }
+    catalog.clearCompilationErrors(schema, name);
     return emptyResult('Trigger created.');
   }
 
@@ -4948,6 +4977,24 @@ export class OracleExecutor extends BaseExecutor {
     const name = stmt.name.toUpperCase();
     const trigger = this.storage.getAllTriggers().find((t) => t.schema === schema && t.name === name);
     if (!trigger) throw new OracleError(4080, `trigger '${name}' does not exist`);
+    const catalog = this.catalog as OracleCatalog;
+    if (stmt.action === 'COMPILE') {
+      const errors = this.commandHost?.compileTrigger(trigger) ?? [];
+      trigger.valid = errors.length === 0;
+      if (errors.length > 0) {
+        catalog.setCompilationErrors(schema, name, 'TRIGGER', errors);
+        return emptyResult('Warning: Trigger altered with compilation errors.');
+      }
+      catalog.clearCompilationErrors(schema, name);
+      return emptyResult('Trigger altered.');
+    }
+    if (stmt.action === 'RENAME') {
+      const renamed = stmt.newName!.toUpperCase();
+      if (this.storage.getAllTriggers().some(t => t.schema === schema && t.name === renamed)) throw new OracleError(955, 'name is already used by an existing object');
+      this.storage.renameTrigger(schema, name, renamed);
+      catalog.clearCompilationErrors(schema, name);
+      return emptyResult('Trigger altered.');
+    }
     trigger.enabled = stmt.action === 'ENABLE';
     return emptyResult('Trigger altered.');
   }
@@ -4969,10 +5016,25 @@ export class OracleExecutor extends BaseExecutor {
     rowLevel: boolean, updatedColumns?: readonly string[],
   ) {
     if (!this.commandHost) return [];
-    return this.storage.getTriggersForTable(schema, tableName).filter((trigger) =>
+    const firing = this.storage.getTriggersForTable(schema, tableName).filter((trigger) =>
       trigger.enabled && trigger.timing === timing && trigger.events.includes(event) && trigger.forEachRow === rowLevel
       && (event !== 'UPDATE' || trigger.updateColumns === undefined || updatedColumns === undefined
         || trigger.updateColumns.some((column) => updatedColumns.includes(column))));
+    const ordered: typeof firing = [];
+    const placed = new Set<string>();
+    const place = (trigger: (typeof firing)[number], visiting: Set<string>): void => {
+      const key = `${trigger.schema}.${trigger.name}`;
+      if (placed.has(key) || visiting.has(key)) return;
+      visiting.add(key);
+      for (const followed of trigger.follows ?? []) {
+        const leader = firing.find(t => `${t.schema}.${t.name}` === followed);
+        if (leader) place(leader, visiting);
+      }
+      placed.add(key);
+      ordered.push(trigger);
+    };
+    for (const trigger of firing) place(trigger, new Set());
+    return ordered;
   }
 
   private fireStatementTriggers(

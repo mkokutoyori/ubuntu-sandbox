@@ -180,6 +180,9 @@ export interface TriggerMeta {
   body: string;
   sourceText?: string;
   enabled: boolean;
+  valid?: boolean;
+  description?: string;
+  follows?: string[];
 }
 
 export interface ViewMeta {
@@ -606,6 +609,15 @@ export abstract class BaseStorage {
     const name = meta.name.toUpperCase();
     this.ensureSchema(schema);
     this.triggers.get(schema)!.set(name, { ...meta, schema, name });
+  }
+
+  renameTrigger(schema: string, name: string, newName: string): void {
+    const byName = this.triggers.get(schema.toUpperCase());
+    const trigger = byName?.get(name.toUpperCase());
+    if (!byName || !trigger) throw new Error(`Trigger ${schema}.${name} does not exist`);
+    byName.delete(name.toUpperCase());
+    trigger.name = newName.toUpperCase();
+    byName.set(trigger.name, trigger);
   }
 
   dropTrigger(schema: string, name: string): void {

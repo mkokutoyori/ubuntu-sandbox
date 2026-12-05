@@ -60,7 +60,7 @@ import { ORACLE_ERRORS } from './OracleConfig';
 import { emptyResult } from '../engine/executor/ResultSet';
 import { through, settle } from '../engine/executor/Continuation';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
-import type { CellValue, StorageRow } from '../engine/storage/BaseStorage';
+import type { CellValue, StorageRow, TriggerMeta } from '../engine/storage/BaseStorage';
 import type { BaseExecutor } from '../engine/executor/BaseExecutor';
 import { SodEvaluator } from './security/audit/SodEvaluator';
 import { DormantAccountAnalyzer } from './security/audit/DormantAccountAnalyzer';
@@ -78,6 +78,9 @@ import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type P
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import { compilePackageSection, declarationNames } from './plsql';
 import { compileStoredUnit } from './plsql/unitSource';
+import { parsePlsql } from './plsql/PlsqlParser';
+import type { PlsqlCompilationError } from './plsql/unitSource';
+import { PlsqlLexParseError } from './plsql/PlsqlLexer';
 import { SchedulerManager } from './scheduler/SchedulerManager';
 import { FlashbackArchive, FlashbackArchiveTablespace } from './flashback/FlashbackArchive';
 import { InMemorySegment } from './resultcache/InMemoryManager';
@@ -112,6 +115,11 @@ export interface ConnectionInfo {
 }
 
 /** Stored PL/SQL unit (procedure, function, or package) */
+function bareTriggerBody(text: string): string {
+  const body = text.trim().replace(/^FOR\s+EACH\s+ROW\s*/i, '');
+  return body.replace(/^REFERENCING\b[\s\S]*?(?=\bFOR\s+EACH\s+ROW\b|\bWHEN\b|\bDECLARE\b|\bBEGIN\b)/i, '').replace(/^FOR\s+EACH\s+ROW\s*/i, '');
+}
+
 export interface StoredPLSQLUnit {
   schema: string;
   name: string;
@@ -1148,6 +1156,28 @@ export class OracleDatabase implements SqlCommandHost {
 
   private triggerDepth = 0;
 
+  compileTrigger(trigger: TriggerMeta): PlsqlCompilationError[] {
+    let body = bareTriggerBody(trigger.body);
+    const when = /^WHEN\s*\(/i.exec(body);
+    if (when !== null) {
+      let depth = 0;
+      let end = when[0].length - 1;
+      for (; end < body.length; end++) {
+        if (body[end] === '(') depth++;
+        else if (body[end] === ')' && --depth === 0) break;
+      }
+      body = body.slice(end + 1).trim();
+    }
+    const rewritten = body.replace(/:NEW\.(\w+)/gi, (_whole, column: string) => `TRG_NEW_${column}`).replace(/:OLD\.(\w+)/gi, (_whole, column: string) => `TRG_OLD_${column}`);
+    try {
+      parsePlsql(rewritten);
+      return [];
+    } catch (e) {
+      const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;
+      return [{ line, position: 1, text: e instanceof Error ? e.message : String(e) }];
+    }
+  }
+
   runTrigger(executor: BaseExecutor, firing: TriggerFiring): StorageRow | null {
     const oraExecutor = executor as OracleExecutor;
     const { trigger, event, columns, oldRow, newRow } = firing;
@@ -1178,8 +1208,7 @@ export class OracleDatabase implements SqlCommandHost {
       return `'${value.replace(/'/g, "''")}'`;
     };
 
-    let body = trigger.body.trim().replace(/^FOR\s+EACH\s+ROW\s*/i, '');
-    body = body.replace(/^REFERENCING\b[\s\S]*?(?=\bFOR\s+EACH\s+ROW\b|\bWHEN\b|\bDECLARE\b|\bBEGIN\b)/i, '').replace(/^FOR\s+EACH\s+ROW\s*/i, '');
+    let body = bareTriggerBody(trigger.body);
     const when = /^WHEN\s*\(/i.exec(body);
     if (when !== null) {
       let depth = 0;
@@ -1204,7 +1233,7 @@ export class OracleDatabase implements SqlCommandHost {
     } finally {
       this.triggerDepth--;
     }
-    if (run.outcome.parseError) {
+    if (run.outcome.parseError || trigger.valid === false) {
       throw new OracleError(4098, `trigger '${label}' is invalid and failed re-validation`);
     }
     if (!run.outcome.ok && run.outcome.error) {
@@ -2437,7 +2466,23 @@ export class OracleDatabase implements SqlCommandHost {
     const tableSchema = (match[8] || schema).toUpperCase();
     const tableName = match[9].toUpperCase();
     const forEachRow = /FOR\s+EACH\s+ROW/i.test(sql);
-    const body = (match[10] || '').trim();
+    let body = (match[10] || '').trim();
+    let enabled = true;
+    const follows: Array<{ schema?: string; name: string }> = [];
+    for (;;) {
+      const followsClause = /^FOLLOWS\s+((?:"?\w+"?\.)?"?\w+"?(?:\s*,\s*(?:"?\w+"?\.)?"?\w+"?)*)\s*/i.exec(body);
+      const stateClause = /^(ENABLE|DISABLE)\b\s*/i.exec(body);
+      if (followsClause) {
+        for (const item of followsClause[1].split(',')) {
+          const parts = item.trim().replace(/"/g, '').split('.');
+          follows.push(parts.length === 2 ? { schema: parts[0], name: parts[1] } : { name: parts[0] });
+        }
+        body = body.slice(followsClause[0].length);
+      } else if (stateClause) {
+        enabled = stateClause[1].toUpperCase() === 'ENABLE';
+        body = body.slice(stateClause[0].length);
+      } else break;
+    }
     let whenCondition: string | undefined;
     const when = /^WHEN\s*\(([\s\S]*?)\)\s*(?=BEGIN\b|DECLARE\b|CALL\b)/i.exec(body);
     if (when) whenCondition = when[1].trim();
@@ -2446,13 +2491,11 @@ export class OracleDatabase implements SqlCommandHost {
       try { this.storage.dropTrigger(schema, name); } catch { /* ignore */ }
     }
 
-    this.storage.createTrigger({
+    return executor.defineTrigger({
       schema, name, timing, events,
       tableName, tableSchema,
-      forEachRow, body, enabled: true, updateColumns, whenCondition, sourceText,
-    });
-
-    return emptyResult('Trigger created.');
+      forEachRow, body, enabled, updateColumns, whenCondition, sourceText,
+    }, follows.length > 0 ? follows : undefined);
   }
 
   // ═══════════════════════════════════════════════════════════════════

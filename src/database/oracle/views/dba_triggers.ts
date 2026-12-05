@@ -7,6 +7,11 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
+function rowFlags(timing: string, row: boolean): string[] {
+  const yes = (on: boolean): string => (on ? 'YES' : 'NO');
+  return [yes(timing === 'BEFORE' && !row), yes(timing === 'BEFORE' && row), yes(timing === 'AFTER' && row), yes(timing === 'AFTER' && !row), yes(timing === 'INSTEAD OF')];
+}
+
 registerView({
   name: 'DBA_TRIGGERS',
   comment: 'Database triggers',
@@ -29,6 +34,14 @@ registerView({
         { name: 'DESCRIPTION', dataType: oracleVarchar2(4000) },
         { name: 'ACTION_TYPE', dataType: oracleVarchar2(11) },
         { name: 'TRIGGER_BODY', dataType: oracleVarchar2(4000) },
+        { name: 'CROSSEDITION', dataType: oracleVarchar2(7) },
+        { name: 'BEFORE_STATEMENT', dataType: oracleVarchar2(3) },
+        { name: 'BEFORE_ROW', dataType: oracleVarchar2(3) },
+        { name: 'AFTER_ROW', dataType: oracleVarchar2(3) },
+        { name: 'AFTER_STATEMENT', dataType: oracleVarchar2(3) },
+        { name: 'INSTEAD_OF_ROW', dataType: oracleVarchar2(3) },
+        { name: 'FIRE_ONCE', dataType: oracleVarchar2(3) },
+        { name: 'APPLY_SERVER_ONLY', dataType: oracleVarchar2(3) },
       ],
       [
         ...triggers.map(t => [
@@ -38,9 +51,12 @@ registerView({
           t.tableSchema, 'TABLE', t.tableName,
           null, 'REFERENCING NEW AS NEW OLD AS OLD', t.whenCondition ?? null,
           t.enabled ? 'ENABLED' : 'DISABLED',
-          `${t.timing} ${t.events.join(' OR ')} ON ${t.tableSchema}.${t.tableName}`,
+          t.description ?? `${t.timing} ${t.events.join(' OR ')} ON ${t.tableSchema}.${t.tableName}`,
           'PL/SQL',
           t.body,
+          'NO',
+          ...rowFlags(t.timing, t.forEachRow),
+          'YES', 'NO',
         ]),
         ...sysTriggers.map(s => [
           s.owner, s.name,
@@ -53,6 +69,7 @@ registerView({
           `${s.timing} ${s.event} ON ${s.scope === 'DATABASE' ? 'DATABASE' : `${s.scopeSchema}.SCHEMA`}`,
           'PL/SQL',
           s.body,
+          'NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'YES', 'NO',
         ]),
       ],
     );

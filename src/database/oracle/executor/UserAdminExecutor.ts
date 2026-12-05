@@ -19,7 +19,7 @@ import type {
   CreateRoleStatement, AlterRoleStatement, DropRoleStatement,
   CreateProfileStatement, AlterProfileStatement, AlterResourceCostStatement, DropProfileStatement,
 } from '../../engine/parser/ASTNode';
-import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { oracleFailure } from '../OracleFailure';
 import { ORACLE_MAINTAINED_USERS, ORACLE_MAINTAINED_ROLES } from '../security/OracleMaintainedAccounts';
 import { validateProfileLimits } from '../security/ProfileLimitValidator';
@@ -361,6 +361,12 @@ export class UserAdminExecutor {
     if (!this.catalog.profileExists(stmt.profileName)) {
       throw new OracleError(2380, `profile ${stmt.profileName.toUpperCase()} does not exist`);
     }
+    const assigned = this.catalog.getAllUsers().filter(u => u.profile.toUpperCase() === stmt.profileName.toUpperCase());
+    if (assigned.length > 0 && stmt.cascade !== true) {
+      const message = oracleError(ORACLE_ERRORS.ORA_02382, stmt.profileName.toUpperCase());
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+    }
+    for (const user of assigned) user.profile = 'DEFAULT';
     this.catalog.dropProfile(stmt.profileName);
     return emptyResult('Profile dropped.');
   }
