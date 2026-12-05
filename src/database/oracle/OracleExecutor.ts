@@ -43,7 +43,7 @@ import { assertColumnListAvailable, assertCanBecomeVisible, resolveCompressPrefi
 import { columnsReferencedBy } from './security/SelectColumnUsage';
 import { SequenceExhausted } from '../engine/storage/BaseStorage';
 import { createSequenceMeta, alterSequenceMeta } from './sequences/SequenceRules';
-import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
+import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, type ConstraintMeta, type IndexMeta, type PartitionMeta, type TableMeta, type TriggerMeta } from '../engine/storage/BaseStorage';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
@@ -2397,8 +2397,8 @@ export class OracleExecutor extends BaseExecutor {
     if (ref.asOf) {
       storageRows = this.flashbackRowsAt(schema, tableName, ref.asOf) ?? storageRows;
     }
-    const partitionIndex = this.partitions.targetIndex(meta, ref.partition, ref.partitionFor, ref.subpartition);
-    if (partitionIndex !== null) storageRows = storageRows.filter(row => locatePartition(meta, row) === partitionIndex);
+    const partitionMatcher = this.partitions.targetMatcher(meta, ref.partition, ref.partitionFor, ref.subpartition);
+    if (partitionMatcher !== null) storageRows = storageRows.filter(partitionMatcher);
     storageRows = this.applyRlsPredicate(
       schema, tableName, 'SELECT', storageRows, meta.columns, this.selectColumnScope.get(ref));
     const rows = this.maybeRedactRows(schema, tableName, meta.columns, storageRows);
@@ -3489,13 +3489,17 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   /** Look up a table's metadata or raise ORA-00942 like real Oracle. */
+  private subpartitionMeta(spec: import('../engine/parser/ASTNode').SubpartitionSpec): PartitionMeta {
+    return { name: spec.name.toUpperCase(), bounds: spec.boundExprs ? this.partitions.evaluateBounds(spec.boundExprs) : [], tablespace: spec.tablespace?.toUpperCase() };
+  }
+
   private requireTableMeta(schema: string, tableName: string): TableMeta {
     const meta = this.storage.getTableMeta(schema, tableName);
     if (!meta) throw new OracleError(942, 'table or view does not exist');
     return meta;
   }
 
-  private insertRowChecked(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: number | null = null): void {
+  private insertRowChecked(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: ((row: StorageRow) => boolean) | null = null): void {
     this.partitions.routeInsert(tableMeta, schema, tableName, row);
     if (targetPartition !== null) this.partitions.requireInTarget(tableMeta, schema, tableName, row, targetPartition);
     const tsName = tableMeta.tablespace ?? 'USERS';
@@ -3660,7 +3664,7 @@ export class OracleExecutor extends BaseExecutor {
       }
     };
     let insertedCount = 0;
-    const targetPartition = this.partitions.targetIndex(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
+    const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     this.fireStatementTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE');
 
     if (stmt.values) {
@@ -3842,10 +3846,10 @@ export class OracleExecutor extends BaseExecutor {
     const updatedColumns = stmt.assignments.map((a) => a.column.toUpperCase());
     this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'BEFORE', updatedColumns);
     const scan = this.storage.beginUpdateScan(schema, tableName);
-    const targetPartition = this.partitions.targetIndex(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
+    const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const predicate = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
-      && (targetPartition === null || locatePartition(tableMeta, row) === targetPartition)
+      && (targetPartition === null || targetPartition(row))
       && (!stmt.where || this.evaluateCondition(stmt.where, row, tableMeta.columns));
     const updater = (row: StorageRow): StorageRow => {
       const newRow = [...row];
@@ -3909,10 +3913,10 @@ export class OracleExecutor extends BaseExecutor {
     const visible = this.rlsRowGuard(schema, tableName, 'DELETE', tableMeta.columns);
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
     this.noteLogicalReads(indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size);
-    const targetPartition = this.partitions.targetIndex(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
+    const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     const deletable = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
-      && (targetPartition === null || locatePartition(tableMeta, row) === targetPartition)
+      && (targetPartition === null || targetPartition(row))
       && (!stmt.where || this.evaluateCondition(stmt.where, row, tableMeta.columns));
 
     this.fireStatementTriggers(schema, tableName, tableMeta, 'DELETE', 'BEFORE');
@@ -4295,7 +4299,15 @@ export class OracleExecutor extends BaseExecutor {
           highValue: p.highValue,
           bounds: p.boundExprs ? this.partitions.evaluateBounds(p.boundExprs) : undefined,
           tablespace: p.tablespace?.toUpperCase(),
+          subpartitions: p.subpartitions?.map(sp => this.subpartitionMeta(sp)),
+          requestedSubpartitions: p.subpartitionCount,
         })),
+        subpartitioning: stmt.partitioning.subpartitioning ? {
+          type: stmt.partitioning.subpartitioning.strategy,
+          columns: stmt.partitioning.subpartitioning.columns.map(c => c.toUpperCase()),
+          count: stmt.partitioning.subpartitioning.count ?? stmt.partitioning.subpartitioning.template?.length ?? 1,
+          template: stmt.partitioning.subpartitioning.template?.map(sp => this.subpartitionMeta(sp)),
+        } : undefined,
       } : undefined,
     };
     this.partitions.initialise(newTable);
@@ -4566,6 +4578,14 @@ export class OracleExecutor extends BaseExecutor {
         this.requireTableMeta(schema, tableName).rowMovement = action.enabled;
       } else if (action.action === 'ADD_PARTITION') {
         this.partitions.addPartition(this.requireTableMeta(schema, tableName), action.name, action.boundExprs, action.tablespace);
+      } else if (action.action === 'TRUNCATE_SUBPARTITION') {
+        this.partitions.truncateSubpartitions(this.requireTableMeta(schema, tableName), schema, tableName, action.names);
+      } else if (action.action === 'DROP_SUBPARTITION') {
+        this.partitions.dropSubpartitions(this.requireTableMeta(schema, tableName), schema, tableName, action.names);
+      } else if (action.action === 'RENAME_SUBPARTITION') {
+        this.partitions.renameSubpartition(this.requireTableMeta(schema, tableName), action.oldName, action.newName);
+      } else if (action.action === 'COALESCE_PARTITION') {
+        this.partitions.coalescePartition(this.requireTableMeta(schema, tableName));
       } else if (action.action === 'DROP_PARTITION') {
         this.partitions.dropPartitions(this.requireTableMeta(schema, tableName), schema, tableName, action.names, action.forExprs);
       } else if (action.action === 'TRUNCATE_PARTITION') {
@@ -4657,7 +4677,7 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
 
-    return emptyResult(stmt.actions.length > 0 && stmt.actions.every(a => a.action === 'TRUNCATE_PARTITION') ? 'Table truncated.' : 'Table altered.');
+    return emptyResult(stmt.actions.length > 0 && stmt.actions.every(a => a.action === 'TRUNCATE_PARTITION' || a.action === 'TRUNCATE_SUBPARTITION') ? 'Table truncated.' : 'Table altered.');
   }
 
   /**

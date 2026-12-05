@@ -1855,6 +1855,16 @@ export class OracleCatalog extends BaseCatalog {
           temporary: 'N', generated: 'N', secondary: 'N',
           namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
         });
+        for (const subpartition of partition.subpartitions ?? []) {
+          out.push({
+            owner: t.schema, name: t.name, subobject: subpartition.name,
+            objectId: allocId(nextId++), dataObjectId: allocId(nextId++),
+            type: 'TABLE SUBPARTITION', created, lastDdl: created,
+            timestamp: ts(created), status: 'VALID',
+            temporary: 'N', generated: 'N', secondary: 'N',
+            namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+          });
+        }
       }
       t.columns.forEach((column, position) => {
         if (!['CLOB', 'BLOB', 'NCLOB'].includes(String(column.dataType.name).toUpperCase())) return;

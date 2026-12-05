@@ -1,11 +1,11 @@
 import type { OracleStorage } from '../OracleStorage';
 import { allocateExtents, allocatePartitionExtents, indexSegmentBlocks, storedValueLength, tableHighWaterBlocks } from './BlockModel';
-import { locatePartition } from '../partitioning/PartitionRouter';
+import { locatePartition, locateSubpartition } from '../partitioning/PartitionRouter';
 
 export interface SegmentDescription {
   readonly owner: string;
   readonly name: string;
-  readonly type: 'TABLE' | 'INDEX' | 'TABLE PARTITION' | 'INDEX PARTITION';
+  readonly type: 'TABLE' | 'INDEX' | 'TABLE PARTITION' | 'TABLE SUBPARTITION' | 'INDEX PARTITION';
   readonly partition?: string;
   readonly tablespace: string;
   readonly usedBlocks: number;
@@ -63,7 +63,25 @@ export function describeSegments(storage: OracleStorage): SegmentDescription[] {
         perPartition.set(position, (perPartition.get(position) ?? 0) + 1);
       }
     }
-    if (partitions) {
+    if (partitions && meta.partitioning?.subpartitioning) {
+      const perSub = new Map<string, number>();
+      for (const row of rows) {
+        const position = locatePartition(meta, row);
+        const key = `${position}.${locateSubpartition(meta, row, position)}`;
+        perSub.set(key, (perSub.get(key) ?? 0) + 1);
+      }
+      partitions.forEach((partition, position) => {
+        (partition.subpartitions ?? []).forEach((subpartition, subIndex) => {
+          const count = perSub.get(`${position}.${subIndex}`) ?? 0;
+          if (count === 0 && subpartition.segmentCreated !== true) return;
+          const used = tableHighWaterBlocks(count, rowLength);
+          segments.push({
+            owner: meta.schema, name: meta.name, partition: subpartition.name, type: 'TABLE SUBPARTITION',
+            tablespace: subpartition.tablespace ?? partition.tablespace ?? tablespace, usedBlocks: used, extentBlocks: allocatePartitionExtents(used),
+          });
+        });
+      });
+    } else if (partitions) {
       partitions.forEach((partition, position) => {
         const count = perPartition.get(position) ?? 0;
         if (count === 0 && partition.segmentCreated !== true) return;

@@ -712,11 +712,11 @@ export abstract class BaseParser {
       }
       interval = parts.join(' ');
     }
-    // PARTITIONS n (HASH default)
     let partitionCount: number | undefined;
     if (this.matchKeyword('PARTITIONS')) {
       if (this.check(TokenType.NUMBER_LITERAL)) partitionCount = Number(this.advance().value);
     }
+    const subpartitioning = this.checkIdentifierOrKeyword('SUBPARTITION') && this.peekNext()?.value.toUpperCase() === 'BY' ? this.parseSubpartitioningClause() : undefined;
     const partitions: import('./ASTNode').PartitionSpec[] = [];
     if (this.match(TokenType.LPAREN)) {
       do {
@@ -731,15 +731,61 @@ export abstract class BaseParser {
         }
         let psTablespace: string | undefined;
         if (this.matchKeyword('TABLESPACE')) psTablespace = this.expectIdentifier();
-        // Swallow any trailing per-partition storage clause until comma or RPAREN.
+        let subpartitionCount: number | undefined;
+        let subpartitionSpecs: import('./ASTNode').SubpartitionSpec[] | undefined;
+        if (this.matchKeyword('SUBPARTITIONS')) {
+          if (this.check(TokenType.NUMBER_LITERAL)) subpartitionCount = Number(this.advance().value);
+        } else if (this.check(TokenType.LPAREN) && this.peekNext()?.value.toUpperCase() === 'SUBPARTITION') {
+          subpartitionSpecs = this.parseSubpartitionSpecs();
+        }
         while (!this.check(TokenType.COMMA) && !this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) {
           this.advance();
         }
-        partitions.push({ name, highValue, boundExprs, tablespace: psTablespace });
+        partitions.push({ name, highValue, boundExprs, tablespace: psTablespace, subpartitions: subpartitionSpecs, subpartitionCount });
       } while (this.match(TokenType.COMMA));
       this.match(TokenType.RPAREN);
     }
-    return { type: 'PartitioningClause', strategy, columns, interval, partitionCount, partitions };
+    return { type: 'PartitioningClause', strategy, columns, interval, partitionCount, partitions, subpartitioning };
+  }
+
+  protected parseSubpartitioningClause(): import('./ASTNode').SubpartitioningClause {
+    this.advance();
+    this.expectKeyword('BY');
+    let strategy: 'RANGE' | 'LIST' | 'HASH' = 'HASH';
+    if (this.matchKeyword('RANGE')) strategy = 'RANGE';
+    else if (this.matchKeyword('LIST')) strategy = 'LIST';
+    else this.expectKeyword('HASH');
+    const columns: string[] = [];
+    this.expect(TokenType.LPAREN);
+    do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
+    this.expect(TokenType.RPAREN);
+    let count: number | undefined;
+    let template: import('./ASTNode').SubpartitionSpec[] | undefined;
+    if (this.matchKeyword('SUBPARTITIONS')) {
+      if (this.check(TokenType.NUMBER_LITERAL)) count = Number(this.advance().value);
+    } else if (this.checkIdentifierOrKeyword('SUBPARTITION') && this.peekNext()?.value.toUpperCase() === 'TEMPLATE') {
+      this.advance(); this.advance();
+      template = this.parseSubpartitionSpecs();
+    }
+    return { strategy, columns, count, template };
+  }
+
+  protected parseSubpartitionSpecs(): import('./ASTNode').SubpartitionSpec[] {
+    const specs: import('./ASTNode').SubpartitionSpec[] = [];
+    this.expect(TokenType.LPAREN);
+    do {
+      this.expectKeyword('SUBPARTITION');
+      const name = this.expectIdentifier();
+      let boundExprs: Expression[] | undefined;
+      if (this.matchKeyword('VALUES')) {
+        this.matchKeyword('LESS'); this.matchKeyword('THAN');
+        boundExprs = this.parsePartitionBound();
+      }
+      const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
+      specs.push({ name, boundExprs, tablespace });
+    } while (this.match(TokenType.COMMA));
+    this.expect(TokenType.RPAREN);
+    return specs;
   }
 
   protected parsePartitionExtension(): { partition?: string; partitionFor?: Expression[]; subpartition?: string } {
@@ -1339,13 +1385,20 @@ export abstract class BaseParser {
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
     const actions: import('./ASTNode').AlterTableAction[] = [];
 
-    if (this.matchKeyword('ADD')) {
+    if (this.checkIdentifierOrKeyword('COALESCE')) {
+      this.advance();
+      this.expectKeyword('PARTITION');
+      this.consumeRestOfStatement();
+      actions.push({ action: 'COALESCE_PARTITION' });
+    } else if (this.matchKeyword('ADD')) {
       if (this.checkIdentifierOrKeyword('PARTITION')) {
         this.advance();
-        const partitionName = this.checkKeyword('VALUES') ? undefined : this.expectIdentifier();
-        this.expectKeyword('VALUES');
-        this.matchKeyword('LESS'); this.matchKeyword('THAN');
-        const boundExprs = this.parsePartitionBound();
+        const partitionName = this.checkKeyword('VALUES') || this.check(TokenType.SEMICOLON) || this.check(TokenType.EOF) || this.checkKeyword('TABLESPACE') ? undefined : this.expectIdentifier();
+        let boundExprs: Expression[] | undefined;
+        if (this.matchKeyword('VALUES')) {
+          this.matchKeyword('LESS'); this.matchKeyword('THAN');
+          boundExprs = this.parsePartitionBound();
+        }
         const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
         this.consumeRestOfStatement();
         actions.push({ action: 'ADD_PARTITION', name: partitionName, boundExprs, tablespace });
@@ -1460,8 +1513,10 @@ export abstract class BaseParser {
         this.consumeRestOfStatement();
         actions.push({ action: 'DROP_PARTITION', names, forExprs: target.forExprs });
       } else if (this.matchKeyword('SUBPARTITION')) {
+        const names = [this.expectIdentifier()];
+        while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
         this.consumeRestOfStatement();
-        actions.push({ action: 'SHRINK_SPACE' });
+        actions.push({ action: 'DROP_SUBPARTITION', names });
       } else if (this.checkIdentifierOrKeyword('SUPPLEMENTAL')) {
         // DROP SUPPLEMENTAL LOG GROUP name.
         this.advance(); // SUPPLEMENTAL
@@ -1471,7 +1526,12 @@ export abstract class BaseParser {
         actions.push({ action: 'DROP_SUPPLEMENTAL_LOG_GROUP', logGroupName: name });
       }
     } else if (this.matchKeyword('RENAME')) {
-      if (this.checkIdentifierOrKeyword('PARTITION')) {
+      if (this.checkIdentifierOrKeyword('SUBPARTITION')) {
+        this.advance();
+        const oldName = this.expectIdentifier();
+        this.expectKeyword('TO');
+        actions.push({ action: 'RENAME_SUBPARTITION', oldName, newName: this.expectIdentifier() });
+      } else if (this.checkIdentifierOrKeyword('PARTITION')) {
         this.advance();
         const target = this.parsePartitionTarget();
         this.expectKeyword('TO');
@@ -1561,6 +1621,12 @@ export abstract class BaseParser {
       while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
       this.consumeRestOfStatement();
       actions.push({ action: 'TRUNCATE_PARTITION', names, forExprs: target.forExprs });
+    } else if (this.checkIdentifierOrKeyword('TRUNCATE') && this.peekNext()?.value?.toUpperCase() === 'SUBPARTITION') {
+      this.advance(); this.advance();
+      const names = [this.expectIdentifier()];
+      while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
+      this.consumeRestOfStatement();
+      actions.push({ action: 'TRUNCATE_SUBPARTITION', names });
     } else if (this.checkIdentifierOrKeyword('SPLIT') && this.peekNext()?.value?.toUpperCase() === 'PARTITION') {
       this.advance(); this.advance();
       const splitTarget = this.parsePartitionTarget();
