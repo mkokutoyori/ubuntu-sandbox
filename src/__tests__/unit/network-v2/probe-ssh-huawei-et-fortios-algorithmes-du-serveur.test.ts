@@ -107,7 +107,7 @@ describe('un FortiGate regle les algorithmes de son serveur SSH', () => {
   it('un algorithme inconnu est refuse', () => {
     const shell = new FortiGate('firewall-fortinet', 'FGT', 0, 0).getShell();
     shell.execute('config system global');
-    expect(shell.execute('set ssh-kex-algo algorithme-inconnu')).toMatch(/value parse error/);
+    expect(shell.execute('set ssh-kex-algo algorithme-inconnu')).toMatch(/command parse error before 'algorithme-inconnu'/);
   });
 
   it('une fois la liste ancienne permise, le client en liste ancienne est servi', async () => {

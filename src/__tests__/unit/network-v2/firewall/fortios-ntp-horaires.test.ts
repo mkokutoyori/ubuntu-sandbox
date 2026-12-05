@@ -136,7 +136,7 @@ describe('config firewall schedule onetime', () => {
     const { sh } = await laboratoire();
 
     const sortie = run(sh, 'config firewall schedule onetime', 'edit "bancal"',
-      'set start 25:99 pas-une-date', 'next', 'end');
+      'set start 25:99 pas-une-date', 'next');
 
     expect(sortie).toMatch(/Command fail|value parse error|Invalid/i);
     run(sh, 'abort');

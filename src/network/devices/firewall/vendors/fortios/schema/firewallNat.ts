@@ -1,4 +1,5 @@
 import { VIP_REFERENCE_ATTRIBUTES } from './firewallVipReference';
+import { ipToUint32 as ipv4Number } from '../../../../../core/ip';
 import {
   address, choice, count, enable, reference, refList, text, word,
   type FortiBalancedVipPatch, type FortiObjectView, type FortiTableSpec,
@@ -216,6 +217,9 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
     if (start === '0.0.0.0') return;
 
     const end = object.effective('endip')[0] ?? start;
+    if (end !== '0.0.0.0' && ipv4Number(end) < ipv4Number(start)) {
+      return 'The endip is smaller than the startip\nobject check operator error, -73, discard the setting';
+    }
     const ranged = hasSourceRange(object);
     const sourceStart = object.effective('source-startip')[0];
     const sourceEnd = object.effective('source-endip')[0];

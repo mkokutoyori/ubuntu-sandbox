@@ -80,6 +80,9 @@ export interface FortiAttributeSpec {
   readonly parts: readonly ArgumentSpec[];
   readonly optionalParts?: number;
   readonly multiValue?: boolean;
+  readonly maxLength?: number;
+  readonly anyNetmask?: boolean;
+  readonly checkedName?: string;
   readonly referenceTo?: readonly string[];
   readonly quoted?: boolean;
   readonly quoteValue?: (value: string) => boolean;
@@ -881,6 +884,7 @@ export interface FortiTableSpec {
   readonly path: readonly string[];
   readonly kind: 'table' | 'object';
   readonly keyType?: 'name' | 'integer' | 'address';
+  readonly keyName?: string;
   readonly quotedKey?: boolean;
   readonly ordered?: boolean;
   readonly scope: FortiScope;

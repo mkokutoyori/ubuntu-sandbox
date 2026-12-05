@@ -1,0 +1,1794 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 4,
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 5,
+   "command": "get bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 6,
+   "command": "get system",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 7,
+   "command": "get system bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 8,
+   "command": "get system status extra",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'extra'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 9,
+   "command": "show bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 10,
+   "command": "show system bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 11,
+   "command": "config",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code 1"
+  },
+  {
+   "index": 12,
+   "command": "config bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 13,
+   "command": "config system",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code 1"
+  },
+  {
+   "index": 14,
+   "command": "config system bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 15,
+   "command": "config system interface extra",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'extra'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 16,
+   "command": "config system global",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 17,
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 18,
+   "command": "set hostname",
+   "prompt": "vr-fortinet (global) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 19,
+   "command": "set hostname a b",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'b'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 20,
+   "command": "set admintimeout 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admintimeout value 0 must be in the range of 1-480.\n\nvalue parse error before '0'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 21,
+   "command": "set admintimeout 100000",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admintimeout value 100000 must be in the range of 1-480.\n\nvalue parse error before '100000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 22,
+   "command": "set admintimeout abc",
+   "prompt": "vr-fortinet (global) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 23,
+   "command": "set admintimeout -1",
+   "prompt": "vr-fortinet (global) #",
+   "output": "invalid unsigned integer value: -1\n\nvalue parse error before '-1'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 24,
+   "command": "set gui-theme bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 25,
+   "command": "set admin-sport 99999",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-sport value 99999 must be in the range of 1-65535.\n\nvalue parse error before '99999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 26,
+   "command": "set admin-sport 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-sport value 0 must be in the range of 1-65535.\n\nvalue parse error before '0'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 27,
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 28,
+   "command": "unset hostname extra",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'extra'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 29,
+   "command": "get",
+   "prompt": "vr-fortinet (global) #",
+   "output": null
+  },
+  {
+   "index": 30,
+   "command": "show",
+   "prompt": "vr-fortinet (global) #",
+   "output": "config system global\n    set alias \"FortiGate-VM64-KVM\"\n    set hostname \"vr-fortinet\"\n    set timezone \"US/Pacific\"\nend"
+  },
+  {
+   "index": 31,
+   "command": "show full-configuration",
+   "prompt": "vr-fortinet (global) #",
+   "output": null
+  },
+  {
+   "index": 32,
+   "command": "next",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 33,
+   "command": "end",
+   "prompt": "vr-fortinet (global) #",
+   "output": ""
+  },
+  {
+   "index": 34,
+   "command": "config firewall address",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 35,
+   "command": "edit",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 36,
+   "command": "edit \"\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "empty table name\n\nvalue parse error before ''\nCommand fail. Return code -56"
+  },
+  {
+   "index": 37,
+   "command": "edit \"a b\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "new entry 'a b' added"
+  },
+  {
+   "index": 38,
+   "command": "set bogus x",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 39,
+   "command": "set subnet",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 40,
+   "command": "set subnet 1.2.3.4",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 41,
+   "command": "set subnet 1.2.3.4 255.255.255.0 extra",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "command parse error before 'extra'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 42,
+   "command": "set subnet 999.1.1.1 255.255.255.0",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "invalid ip address\n\nvalue parse error before '255.255.255.0'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 43,
+   "command": "set subnet 10.0.0.0 255.255.0.255",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 44,
+   "command": "set subnet 10.0.0.0/24",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 45,
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 46,
+   "command": "set type ipmask",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 47,
+   "command": "set type fqdn",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 48,
+   "command": "set fqdn",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 49,
+   "command": "set fqdn \"bad host name\"",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "domain name is not valid.\nnode_check_object fail! for fqdn bad host name\n\nvalue parse error before 'bad host name'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 50,
+   "command": "set type iprange",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 51,
+   "command": "set start-ip 10.0.0.5",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 52,
+   "command": "set end-ip 10.0.0.1",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 53,
+   "command": "set end-ip 10.0.0.9",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 54,
+   "command": "set start-ip 10.0.0.1",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 55,
+   "command": "set comment \"x\"",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 56,
+   "command": "set comment x y z",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "command parse error before 'y'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 57,
+   "command": "set color 99",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "The color value 99 must be in the range of 0-32.\n\nvalue parse error before '99'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 58,
+   "command": "set color abc",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 59,
+   "command": "set color 5",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 60,
+   "command": "show",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "config firewall address\n    edit \"a b\"\n        set uuid f457fc20-ed51-51f1-223a-18c7eb148ed9\n        set type iprange\n        set comment \"x\"\n        set color 5\n        set start-ip 10.0.0.1\n        set end-ip 10.0.0.9\n    next\nend"
+  },
+  {
+   "index": 61,
+   "command": "get",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "name                : a b\nuuid                : f457fc20-ed51-51f1-223a-18c7eb148ed9\ntype                : iprange\ncomment             : x\nassociated-interface:\ncolor               : 5\ntagging:\nfabric-object       : disable\nstart-ip            : 10.0.0.1\nend-ip              : 10.0.0.9"
+  },
+  {
+   "index": 62,
+   "command": "next",
+   "prompt": "vr-fortinet (a b) #",
+   "output": ""
+  },
+  {
+   "index": 63,
+   "command": "edit \"DIFF_A\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "new entry 'DIFF_A' added"
+  },
+  {
+   "index": 64,
+   "command": "set subnet 10.99.0.0 255.255.255.0",
+   "prompt": "vr-fortinet (DIFF_A) #",
+   "output": ""
+  },
+  {
+   "index": 65,
+   "command": "set comment \"differential\"",
+   "prompt": "vr-fortinet (DIFF_A) #",
+   "output": ""
+  },
+  {
+   "index": 66,
+   "command": "next",
+   "prompt": "vr-fortinet (DIFF_A) #",
+   "output": ""
+  },
+  {
+   "index": 67,
+   "command": "edit \"DIFF_A\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 68,
+   "command": "get",
+   "prompt": "vr-fortinet (DIFF_A) #",
+   "output": "name                : DIFF_A\nuuid                : f501f4f0-ed51-51f1-3e68-2ee477cb441e\ntype                : ipmask\ncomment             : differential\nassociated-interface:\ncolor               : 0\ntagging:\nallow-routing       : disable\nfabric-object       : disable\nsubnet              : 10.99.0.0 255.255.255.0"
+  },
+  {
+   "index": 69,
+   "command": "show",
+   "prompt": "vr-fortinet (DIFF_A) #",
+   "output": "config firewall address\n    edit \"DIFF_A\"\n        set uuid f501f4f0-ed51-51f1-3e68-2ee477cb441e\n        set comment \"differential\"\n        set subnet 10.99.0.0 255.255.255.0\n    next\nend"
+  },
+  {
+   "index": 70,
+   "command": "next",
+   "prompt": "vr-fortinet (DIFF_A) #",
+   "output": ""
+  },
+  {
+   "index": 71,
+   "command": "end",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 72,
+   "command": "show firewall address DIFF_A",
+   "prompt": "vr-fortinet #",
+   "output": "config firewall address\n    edit \"DIFF_A\"\n        set uuid f501f4f0-ed51-51f1-3e68-2ee477cb441e\n        set comment \"differential\"\n        set subnet 10.99.0.0 255.255.255.0\n    next\nend"
+  },
+  {
+   "index": 73,
+   "command": "show firewall address NOPE",
+   "prompt": "vr-fortinet #",
+   "output": "entry is not found in table"
+  },
+  {
+   "index": 74,
+   "command": "get firewall address DIFF_A",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'DIFF_A'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 75,
+   "command": "get firewall address NOPE",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'NOPE'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 76,
+   "command": "show full-configuration firewall address DIFF_A",
+   "prompt": "vr-fortinet #",
+   "output": "config firewall address\n    edit \"DIFF_A\"\n        set uuid f501f4f0-ed51-51f1-3e68-2ee477cb441e\n        set type ipmask\n        set comment \"differential\"\n        set associated-interface ''\n        set color 0\n        set allow-routing disable\n        set fabric-object disable\n        set subnet 10.99.0.0 255.255.255.0\n    next\nend"
+  },
+  {
+   "index": 77,
+   "command": "config firewall address",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 78,
+   "command": "delete NOPE",
+   "prompt": "vr-fortinet (address) #",
+   "output": "delete table entry NOPE unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 79,
+   "command": "delete DIFF_A",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 80,
+   "command": "end",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 81,
+   "command": "config firewall address",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 82,
+   "command": "edit \"DIFF_B\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "new entry 'DIFF_B' added"
+  },
+  {
+   "index": 83,
+   "command": "set subnet 10.98.0.0 255.255.255.0",
+   "prompt": "vr-fortinet (DIFF_B) #",
+   "output": ""
+  },
+  {
+   "index": 84,
+   "command": "abort",
+   "prompt": "vr-fortinet (DIFF_B) #",
+   "output": ""
+  },
+  {
+   "index": 85,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 86,
+   "command": "show firewall address DIFF_B",
+   "prompt": "vr-fortinet #",
+   "output": "entry is not found in table"
+  },
+  {
+   "index": 87,
+   "command": "config firewall service custom",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 88,
+   "command": "edit \"DIFF_SVC\"",
+   "prompt": "vr-fortinet (custom) #",
+   "output": ""
+  },
+  {
+   "index": 89,
+   "command": "set tcp-portrange 80",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 90,
+   "command": "set tcp-portrange 0",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 91,
+   "command": "set tcp-portrange 70000",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 92,
+   "command": "set tcp-portrange 80-70",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 93,
+   "command": "set tcp-portrange abc",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 94,
+   "command": "set tcp-portrange 80:1024",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 95,
+   "command": "set tcp-portrange 80-90:1024-2000",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 96,
+   "command": "set udp-portrange 53",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "command parse error before 'udp-portrange'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 97,
+   "command": "set protocol bogus",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 98,
+   "command": "set protocol IP",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": ""
+  },
+  {
+   "index": 99,
+   "command": "set protocol-number 300",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": "The protocol-number value 300 must be in the range of 0-254.\n\nvalue parse error before '300'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 100,
+   "command": "set protocol-number 6",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": ""
+  },
+  {
+   "index": 101,
+   "command": "next",
+   "prompt": "vr-fortinet (DIFF_SVC) #",
+   "output": ""
+  },
+  {
+   "index": 102,
+   "command": "end",
+   "prompt": "vr-fortinet (custom) #",
+   "output": ""
+  },
+  {
+   "index": 103,
+   "command": "show firewall service custom DIFF_SVC",
+   "prompt": "vr-fortinet #",
+   "output": "config firewall service custom\n    edit \"DIFF_SVC\"\n        set uuid 9e56e5c0-ed51-51f1-0807-89ce7c17b848\n        set protocol IP\n        set protocol-number 6\n    next\nend"
+  },
+  {
+   "index": 104,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 105,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 106,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Attribute 'srcintf' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 107,
+   "command": "edit abc",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 108,
+   "command": "edit -1",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "invalid unsigned integer value: -1\n\nvalue parse error before '-1'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 109,
+   "command": "edit 4294967296",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "The policyid value 4294967296 must be in the range of 0-4294967294.\n\nvalue parse error before '4294967296'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 110,
+   "command": "edit 99",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '99' added"
+  },
+  {
+   "index": 111,
+   "command": "set srcintf",
+   "prompt": "vr-fortinet (99) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 112,
+   "command": "set srcintf \"nope\"",
+   "prompt": "vr-fortinet (99) #",
+   "output": "node_check_object fail! for name nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 113,
+   "command": "set dstintf \"nope\"",
+   "prompt": "vr-fortinet (99) #",
+   "output": "node_check_object fail! for name nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 114,
+   "command": "set srcaddr \"nope\"",
+   "prompt": "vr-fortinet (99) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 115,
+   "command": "set action bogus",
+   "prompt": "vr-fortinet (99) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 116,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (99) #",
+   "output": ""
+  },
+  {
+   "index": 117,
+   "command": "set status bogus",
+   "prompt": "vr-fortinet (99) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 118,
+   "command": "set status disable",
+   "prompt": "vr-fortinet (99) #",
+   "output": ""
+  },
+  {
+   "index": 119,
+   "command": "set schedule \"nope\"",
+   "prompt": "vr-fortinet (99) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 120,
+   "command": "set service \"nope\"",
+   "prompt": "vr-fortinet (99) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 121,
+   "command": "set logtraffic bogus",
+   "prompt": "vr-fortinet (99) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 122,
+   "command": "set nat bogus",
+   "prompt": "vr-fortinet (99) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 123,
+   "command": "set comments \"x\"",
+   "prompt": "vr-fortinet (99) #",
+   "output": ""
+  },
+  {
+   "index": 124,
+   "command": "next",
+   "prompt": "vr-fortinet (99) #",
+   "output": "Attribute 'srcintf' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 125,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 126,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 127,
+   "command": "delete 99",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "delete table entry 99 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 128,
+   "command": "delete 12345",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "delete table entry 12345 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 129,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 130,
+   "command": "config system interface",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 131,
+   "command": "edit \"nope\"",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "new entry 'nope' added"
+  },
+  {
+   "index": 132,
+   "command": "set ip 1.2.3.4",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 133,
+   "command": "set ip 1.2.3.4 255.255.255.0",
+   "prompt": "vr-fortinet (nope) #",
+   "output": ""
+  },
+  {
+   "index": 134,
+   "command": "set ip 1.2.3.4 255.255.255.300",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "invalid netmask\n\nvalue parse error before '255.255.255.300'\nCommand fail. Return code -9"
+  },
+  {
+   "index": 135,
+   "command": "set ip 0.0.0.0 0.0.0.0",
+   "prompt": "vr-fortinet (nope) #",
+   "output": ""
+  },
+  {
+   "index": 136,
+   "command": "set ip 999.1.1.1 255.255.255.0",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "invalid ip address\n\nvalue parse error before '255.255.255.0'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 137,
+   "command": "set mtu 10",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "command parse error before '10'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 138,
+   "command": "set mtu 99999",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "command parse error before '99999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 139,
+   "command": "set mtu abc",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "command parse error before 'abc'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 140,
+   "command": "set allowaccess bogus",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 141,
+   "command": "set allowaccess ping bogus",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 142,
+   "command": "set allowaccess ping https",
+   "prompt": "vr-fortinet (nope) #",
+   "output": ""
+  },
+  {
+   "index": 143,
+   "command": "set alias \"abcdefghijklmnopqrstuvwxyzabcdefghijklmn\"",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "string value is too long. the size is 40, the limit is 25\n\nvalue parse error before 'abcdefghijklmnopqrstuvwxyzabcdefghijk\nCommand fail. Return code -1"
+  },
+  {
+   "index": 144,
+   "command": "set vdom nope",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "node_check_object fail! for vdom nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 145,
+   "command": "set mode bogus",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 146,
+   "command": "set status bogus",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 147,
+   "command": "set role bogus",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 148,
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 149,
+   "command": "set vlanid 5000",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "node_check_object fail! for vlanid 5000\n\nvalue parse error before '5000'\nCommand fail. Return code -158"
+  },
+  {
+   "index": 150,
+   "command": "next",
+   "prompt": "vr-fortinet (nope) #",
+   "output": "Attribute 'vdom' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 151,
+   "command": "end",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 152,
+   "command": "config system interface",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 153,
+   "command": "edit \"port1\"",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 154,
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (port1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 155,
+   "command": "set mtu-override enable",
+   "prompt": "vr-fortinet (port1) #",
+   "output": ""
+  },
+  {
+   "index": 156,
+   "command": "set mtu 1400",
+   "prompt": "vr-fortinet (port1) #",
+   "output": ""
+  },
+  {
+   "index": 157,
+   "command": "set mtu 68",
+   "prompt": "vr-fortinet (port1) #",
+   "output": "MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode.\nnode_check_object fail! for mtu 68\n\nvalue parse error before '68'\nCommand fail. Return code -2"
+  },
+  {
+   "index": 158,
+   "command": "set mtu 67",
+   "prompt": "vr-fortinet (port1) #",
+   "output": "MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode.\nnode_check_object fail! for mtu 67\n\nvalue parse error before '67'\nCommand fail. Return code -2"
+  },
+  {
+   "index": 159,
+   "command": "set mtu 9216",
+   "prompt": "vr-fortinet (port1) #",
+   "output": ""
+  },
+  {
+   "index": 160,
+   "command": "set mtu 9217",
+   "prompt": "vr-fortinet (port1) #",
+   "output": ""
+  },
+  {
+   "index": 161,
+   "command": "unset mtu",
+   "prompt": "vr-fortinet (port1) #",
+   "output": ""
+  },
+  {
+   "index": 162,
+   "command": "unset mtu-override",
+   "prompt": "vr-fortinet (port1) #",
+   "output": ""
+  },
+  {
+   "index": 163,
+   "command": "next",
+   "prompt": "vr-fortinet (port1) #",
+   "output": ""
+  },
+  {
+   "index": 164,
+   "command": "end",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 165,
+   "command": "config router static",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 166,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (static) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 167,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "node_check_object fail! for device\nAttribute 'device' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 168,
+   "command": "edit 99",
+   "prompt": "vr-fortinet (static) #",
+   "output": "new entry '99' added"
+  },
+  {
+   "index": 169,
+   "command": "set dst 10.50.0.0",
+   "prompt": "vr-fortinet (99) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 170,
+   "command": "set dst 10.50.0.0 255.255.255.0",
+   "prompt": "vr-fortinet (99) #",
+   "output": ""
+  },
+  {
+   "index": 171,
+   "command": "set dst 10.50.0.0/24",
+   "prompt": "vr-fortinet (99) #",
+   "output": ""
+  },
+  {
+   "index": 172,
+   "command": "set gateway 10.0.0.1",
+   "prompt": "vr-fortinet (99) #",
+   "output": ""
+  },
+  {
+   "index": 173,
+   "command": "set gateway bogus",
+   "prompt": "vr-fortinet (99) #",
+   "output": "node_check_object fail! for gateway bogus\n\nvalue parse error before 'bogus'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 174,
+   "command": "set distance 0",
+   "prompt": "vr-fortinet (99) #",
+   "output": "The distance value 0 must be in the range of 1-255.\n\nvalue parse error before '0'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 175,
+   "command": "set distance 256",
+   "prompt": "vr-fortinet (99) #",
+   "output": "The distance value 256 must be in the range of 1-255.\n\nvalue parse error before '256'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 176,
+   "command": "set distance abc",
+   "prompt": "vr-fortinet (99) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 177,
+   "command": "set priority 5",
+   "prompt": "vr-fortinet (99) #",
+   "output": ""
+  },
+  {
+   "index": 178,
+   "command": "set priority 99999999999",
+   "prompt": "vr-fortinet (99) #",
+   "output": "The priority value 99999999999 must be in the range of 1-65535.\n\nvalue parse error before '99999999999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 179,
+   "command": "set device \"nope\"",
+   "prompt": "vr-fortinet (99) #",
+   "output": "node_check_object fail! for device nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 180,
+   "command": "set device \"port1\"",
+   "prompt": "vr-fortinet (99) #",
+   "output": ""
+  },
+  {
+   "index": 181,
+   "command": "next",
+   "prompt": "vr-fortinet (99) #",
+   "output": ""
+  },
+  {
+   "index": 182,
+   "command": "end",
+   "prompt": "vr-fortinet (static) #",
+   "output": ""
+  },
+  {
+   "index": 183,
+   "command": "config router static",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 184,
+   "command": "delete 99",
+   "prompt": "vr-fortinet (static) #",
+   "output": ""
+  },
+  {
+   "index": 185,
+   "command": "delete 98765",
+   "prompt": "vr-fortinet (static) #",
+   "output": "delete table entry 98765 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 186,
+   "command": "end",
+   "prompt": "vr-fortinet (static) #",
+   "output": ""
+  },
+  {
+   "index": 187,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 188,
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 189,
+   "command": "abort",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 190,
+   "command": "purge",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 191,
+   "command": "rename a b",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 192,
+   "command": "clone a b",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 193,
+   "command": "move a before b",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 194,
+   "command": "select",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 195,
+   "command": "append",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 196,
+   "command": "config firewall vip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 197,
+   "command": "edit \"DIFF_VIP\"",
+   "prompt": "vr-fortinet (vip) #",
+   "output": ""
+  },
+  {
+   "index": 198,
+   "command": "set extip 203.0.113.10",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": ""
+  },
+  {
+   "index": 199,
+   "command": "set mappedip 192.168.1.10",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": ""
+  },
+  {
+   "index": 200,
+   "command": "set mappedip \"bogus\"",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": "node_check_object fail! for range bogus\n\nvalue parse error before 'bogus'\nCommand fail. Return code -45"
+  },
+  {
+   "index": 201,
+   "command": "set extintf \"nope\"",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 202,
+   "command": "set extintf \"any\"",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": ""
+  },
+  {
+   "index": 203,
+   "command": "set portforward enable",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": ""
+  },
+  {
+   "index": 204,
+   "command": "set extport 80",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": ""
+  },
+  {
+   "index": 205,
+   "command": "set mappedport 8080",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": ""
+  },
+  {
+   "index": 206,
+   "command": "set protocol bogus",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 207,
+   "command": "set protocol tcp",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": ""
+  },
+  {
+   "index": 208,
+   "command": "set extport 70000",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": "The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for extport 70000\n\nvalue parse error before '70000'\nCommand fail. Return code -650"
+  },
+  {
+   "index": 209,
+   "command": "set extport 90-10",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": "The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for extport 90-10\n\nvalue parse error before '90-10'\nCommand fail. Return code -650"
+  },
+  {
+   "index": 210,
+   "command": "next",
+   "prompt": "vr-fortinet (DIFF_VIP) #",
+   "output": ""
+  },
+  {
+   "index": 211,
+   "command": "end",
+   "prompt": "vr-fortinet (vip) #",
+   "output": ""
+  },
+  {
+   "index": 212,
+   "command": "config firewall ippool",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 213,
+   "command": "edit \"DIFF_POOL\"",
+   "prompt": "vr-fortinet (ippool) #",
+   "output": "new entry 'DIFF_POOL' added"
+  },
+  {
+   "index": 214,
+   "command": "set startip 10.1.1.1",
+   "prompt": "vr-fortinet (DIFF_POOL) #",
+   "output": ""
+  },
+  {
+   "index": 215,
+   "command": "set endip 10.1.1.9",
+   "prompt": "vr-fortinet (DIFF_POOL) #",
+   "output": ""
+  },
+  {
+   "index": 216,
+   "command": "set endip 10.1.0.1",
+   "prompt": "vr-fortinet (DIFF_POOL) #",
+   "output": ""
+  },
+  {
+   "index": 217,
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (DIFF_POOL) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 218,
+   "command": "set type overload",
+   "prompt": "vr-fortinet (DIFF_POOL) #",
+   "output": ""
+  },
+  {
+   "index": 219,
+   "command": "set type one-to-one",
+   "prompt": "vr-fortinet (DIFF_POOL) #",
+   "output": ""
+  },
+  {
+   "index": 220,
+   "command": "next",
+   "prompt": "vr-fortinet (DIFF_POOL) #",
+   "output": "The endip is smaller than the startip\nobject check operator error, -73, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 221,
+   "command": "end",
+   "prompt": "vr-fortinet (ippool) #",
+   "output": ""
+  },
+  {
+   "index": 222,
+   "command": "config system dns",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 223,
+   "command": "set primary 8.8.8.8",
+   "prompt": "vr-fortinet (dns) #",
+   "output": ""
+  },
+  {
+   "index": 224,
+   "command": "set primary bogus",
+   "prompt": "vr-fortinet (dns) #",
+   "output": "invalid ip address\n\nvalue parse error before 'bogus'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 225,
+   "command": "set secondary 999.9.9.9",
+   "prompt": "vr-fortinet (dns) #",
+   "output": "invalid ip address\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 226,
+   "command": "set domain",
+   "prompt": "vr-fortinet (dns) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 227,
+   "command": "set domain \"a b\"",
+   "prompt": "vr-fortinet (dns) #",
+   "output": "a b, is not a valid domain name.\nnode_check_object fail! for domain a b\n\nvalue parse error before 'a b'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 228,
+   "command": "end",
+   "prompt": "vr-fortinet (dns) #",
+   "output": ""
+  },
+  {
+   "index": 229,
+   "command": "show system dns",
+   "prompt": "vr-fortinet #",
+   "output": "config system dns\n    set primary 8.8.8.8\n    set secondary 96.45.46.46\nend"
+  },
+  {
+   "index": 230,
+   "command": "config system ntp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 231,
+   "command": "set ntpsync enable",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": ""
+  },
+  {
+   "index": 232,
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 233,
+   "command": "set syncinterval 0",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "The syncinterval value 0 must be in the range of 1-1440.\n\nvalue parse error before '0'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 234,
+   "command": "set syncinterval 99999",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "The syncinterval value 99999 must be in the range of 1-1440.\n\nvalue parse error before '99999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 235,
+   "command": "set syncinterval 5",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": ""
+  },
+  {
+   "index": 236,
+   "command": "end",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": ""
+  },
+  {
+   "index": 237,
+   "command": "config system admin",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 238,
+   "command": "edit \"diffadm\"",
+   "prompt": "vr-fortinet (admin) #",
+   "output": "new entry 'diffadm' added"
+  },
+  {
+   "index": 239,
+   "command": "set password \"x\"",
+   "prompt": "vr-fortinet (diffadm) #",
+   "output": ""
+  },
+  {
+   "index": 240,
+   "command": "set accprofile \"nope\"",
+   "prompt": "vr-fortinet (diffadm) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 241,
+   "command": "set accprofile \"prof_admin\"",
+   "prompt": "vr-fortinet (diffadm) #",
+   "output": ""
+  },
+  {
+   "index": 242,
+   "command": "set trusthost1 1.2.3.4",
+   "prompt": "vr-fortinet (diffadm) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 243,
+   "command": "set trusthost1 1.2.3.4 255.255.255.0",
+   "prompt": "vr-fortinet (diffadm) #",
+   "output": ""
+  },
+  {
+   "index": 244,
+   "command": "set trusthost1 bogus",
+   "prompt": "vr-fortinet (diffadm) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 245,
+   "command": "set vdom \"nope\"",
+   "prompt": "vr-fortinet (diffadm) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 246,
+   "command": "set email-to bad",
+   "prompt": "vr-fortinet (diffadm) #",
+   "output": "bad is not a valid email address.\nnode_check_object fail! for email-to bad\n\nvalue parse error before 'bad'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 247,
+   "command": "next",
+   "prompt": "vr-fortinet (diffadm) #",
+   "output": ""
+  },
+  {
+   "index": 248,
+   "command": "end",
+   "prompt": "vr-fortinet (admin) #",
+   "output": ""
+  },
+  {
+   "index": 249,
+   "command": "config system admin",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 250,
+   "command": "delete diffadm",
+   "prompt": "vr-fortinet (admin) #",
+   "output": ""
+  },
+  {
+   "index": 251,
+   "command": "end",
+   "prompt": "vr-fortinet (admin) #",
+   "output": ""
+  },
+  {
+   "index": 252,
+   "command": "diagnose",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 253,
+   "command": "diagnose bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 254,
+   "command": "diagnose sys",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 255,
+   "command": "diagnose sys bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 256,
+   "command": "diagnose ip",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 257,
+   "command": "diagnose ip route",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 258,
+   "command": "diagnose ip route list",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 259,
+   "command": "diagnose ip route list extra",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 260,
+   "command": "execute",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 261,
+   "command": "execute bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 262,
+   "command": "execute ping",
+   "prompt": "vr-fortinet #",
+   "output": "Usage: execute ping ip-address"
+  },
+  {
+   "index": 263,
+   "command": "execute ping 999.1.1.1",
+   "prompt": "vr-fortinet #",
+   "output": "Unable to resolve hostname."
+  },
+  {
+   "index": 264,
+   "command": "execute ping bogus.invalid",
+   "prompt": "vr-fortinet #",
+   "output": "Unable to resolve hostname."
+  },
+  {
+   "index": 265,
+   "command": "execute ping 127.0.0.1",
+   "prompt": "vr-fortinet #",
+   "output": "PING 127.0.0.1 (127.0.0.1): 56 data bytes\n64 bytes from 127.0.0.1: icmp_seq=0 ttl=255 time=30.6 ms\n64 bytes from 127.0.0.1: icmp_seq=1 ttl=255 time=0.9 ms\n64 bytes from 127.0.0.1: icmp_seq=2 ttl=255 time=0.7 ms\n64 bytes from 127.0.0.1: icmp_seq=3 ttl=255 time=1.1 ms\n64 bytes from 127.0.0.1: icmp_seq=4 ttl=255 time=1.1 ms\n\n--- 127.0.0.1 ping statistics ---\n5 packets transmitted, 5 packets received, 0% packet loss\nround-trip min/avg/max = 0.7/6.8/30.6 ms"
+  },
+  {
+   "index": 266,
+   "command": "execute date",
+   "prompt": "vr-fortinet #",
+   "output": "current date is: 2026-11-30"
+  },
+  {
+   "index": 267,
+   "command": "execute date 2020-13-45",
+   "prompt": "vr-fortinet #",
+   "output": "current date is: 2026-11-30"
+  },
+  {
+   "index": 268,
+   "command": "execute time 25:61:61",
+   "prompt": "vr-fortinet #",
+   "output": "current time is: 22:40:23\nlast ntp sync: never"
+  },
+  {
+   "index": 269,
+   "command": "get router info routing-table all",
+   "prompt": "vr-fortinet #",
+   "output": "Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\n\n       O - OSPF, IA - OSPF inter area\n\n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n\n       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area\n\n       V - BGP VPNv4\n\n       * - candidate default\n\n\n\nRouting table for VRF=0\n\nS*      0.0.0.0/0 [5/0] via 10.0.0.2, port1, [1/0]\n\nC       10.0.0.0/24 is directly connected, port1"
+  },
+  {
+   "index": 270,
+   "command": "get router info routing-table bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 271,
+   "command": "get router info bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 272,
+   "command": "get system interface",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 273,
+   "command": "get system interface bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 274,
+   "command": "get system interface physical",
+   "prompt": "vr-fortinet #",
+   "output": "== [onboard]\n\t==[port1]\n\t\tmode: dhcp\n\t\tip: 10.0.0.15 255.255.255.0\n\t\tipv6: ::/0\n\t\tstatus: up\n\t\tspeed: 10000Mbps (Duplex: full)\n\t\tFEC: none\n\t\tFEC_cap: none"
+  },
+  {
+   "index": 275,
+   "command": "get system performance status",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 276,
+   "command": "get system performance bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 277,
+   "command": "get hardware status",
+   "prompt": "vr-fortinet #",
+   "output": "Model name: FortiGate-VM64-KVM\nASIC version: not available\nCPU: QEMU Virtual CPU version 2.5+\nNumber of CPUs: 1\nRAM: 1993 MB\nCompact Flash: 2056 MB /dev/vda\nHard disk: 30720 MB /dev/vdb\nUSB Flash: not available"
+  },
+  {
+   "index": 278,
+   "command": "get hardware bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 279,
+   "command": "get sys status",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 280,
+   "command": "g sys stat",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 281,
+   "command": "sh sys glo",
+   "prompt": "vr-fortinet #",
+   "output": "config system global\n    set alias \"FortiGate-VM64-KVM\"\n    set hostname \"vr-fortinet\"\n    set timezone \"US/Pacific\"\nend"
+  },
+  {
+   "index": 282,
+   "command": "conf sys glo",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 283,
+   "command": "get system  status",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 284,
+   "command": "GET SYSTEM STATUS",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 285,
+   "command": "Get System Status",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 286,
+   "command": "get system status | grep Version",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 287,
+   "command": "get system status | grep",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 288,
+   "command": "get system status | bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 289,
+   "command": "get system status | grep -z",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 290,
+   "command": "get system status | grep -i VERSION",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 291,
+   "command": "get system status | grep -v Version | grep -c .",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 292,
+   "command": "show | grep config",
+   "prompt": "vr-fortinet (global) #",
+   "output": "config system global"
+  },
+  {
+   "index": 293,
+   "command": "show system global | grep hostname",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 294,
+   "command": "show system global | grep hostname | grep -v xyz",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 295,
+   "command": "show system interface | grep -f port1",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 296,
+   "command": "config system global",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 297,
+   "command": "set hostname DIFFHOST",
+   "prompt": "vr-fortinet (global) #",
+   "output": ""
+  },
+  {
+   "index": 298,
+   "command": "end",
+   "prompt": "vr-fortinet (global) #",
+   "output": "DIFFHOST # get system status | grep Hostname\n\nHostname: DIFFHOST\n\nDIFFHOST # config system global\n\n\nDIFFHOST (global) # set hostname vr-fortinet\n\n\nDIFFHOST (global) # end"
+  }
+ ]
+}

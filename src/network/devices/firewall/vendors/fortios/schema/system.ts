@@ -542,7 +542,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
     { ...word('name', 'Interface name.'), readOnly: true },
     { ...word('vdom', 'Interface is in this virtual domain.', 'root'),
       referenceTo: ['vdom'] },
-    word('alias', 'Alias will be displayed with the interface name.'),
+    { ...word('alias', 'Alias will be displayed with the interface name.'), maxLength: 25 },
     text('description', 'Description.'),
     choice('role', 'Interface role.', [
       { keyword: 'lan', description: 'Connected to a local network of endpoints.' },
@@ -728,6 +728,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
   ],
   children: [SYSTEM_INTERFACE_IPV6],
   onCommit(object, context) {
+    if ((object.effective('vdom')[0] ?? '') === '') return "Attribute 'vdom' MUST be set.";
     const mode = object.effective('mode')[0];
     const ip = mode === 'static' && isRouted(object) ? object.effective('ip') : [];
     context.device.applyInterface(object.key, {

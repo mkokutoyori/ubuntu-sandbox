@@ -54,6 +54,7 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
     {
       ...addressMask('subnet', 'IP address and subnet mask of address.',
         ['0.0.0.0', '0.0.0.0']),
+      anyNetmask: true,
       availableWhen: isKind('ipmask'),
     },
     {

@@ -10,7 +10,7 @@ import { CommandTable, type CommandSpec, type TreeNode } from '../../../../../cl
 import { newSession, type CliSession } from '../../../../../cli/CliSession';
 import { keywordMatches, parseCommand } from '../../../../../cli/CommandParser';
 import { complete, type CompletionTrigger, type Suggestion } from '../../../../../cli/CompletionEngine';
-import { FortiMessages } from './FortiMessages';
+import { FortiMessages, FORTI_CONFIG_RETURN } from './FortiMessages';
 import type { FortiAttributeSpec, FortiTableSpec } from './schema/types';
 import type { AccessIntent, AccessVerdict } from '../../authz/AccessMatrix';
 import type { FortiConfigTree } from './runtime/FortiConfigTree';
@@ -161,13 +161,21 @@ export class FortiSocle {
       case 'ambiguous':
         return done(FortiMessages.ambiguous(parsed.token, parsed.candidates));
       case 'incomplete':
-        return done(FortiMessages.incomplete('the rest of the command'));
+        return done(this.incompleteFor(line));
       case 'invalid': return UNHANDLED;
       case 'ok': {
         const output = parsed.spec.run(session, parsed.args);
         return done(typeof output === 'string' ? output : '');
       }
     }
+  }
+
+  private incompleteFor(line: string): string {
+    const verb = this.canonicalWords(line.trim().split(/\s+/).slice(0, 1))[0];
+    if (verb === 'edit') return '';
+    if (verb === 'config') return FortiMessages.incompleteObject(FORTI_CONFIG_RETURN);
+    if (verb === 'get' || verb === 'show' || verb === 'diagnose' || verb === 'execute') return FortiMessages.incompleteObject();
+    return FortiMessages.incomplete('the rest of the command');
   }
 
   suggestions(input: string, trigger: CompletionTrigger): readonly Suggestion[] {
@@ -787,7 +795,7 @@ export class FortiSocle {
     }));
     const keyArgument: ArgumentSpec = {
       name: 'key',
-      type: spec.keyType === 'integer' ? 'INT' : 'WORD',
+      type: 'WORD',
       description: spec.keyType === 'integer' ? 'Entry ID.' : 'Entry name.',
     };
 

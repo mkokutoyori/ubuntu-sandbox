@@ -164,10 +164,10 @@ describe('le mode de sauvegarde de la configuration', () => {
   });
 
   it('reclame une operation quand il n\'y en a pas', () => {
-    expect(banc().execute('execute cfg')).toContain('command parse error');
+    expect(banc().execute('execute cfg')).toContain('no object in the end');
   });
 
   it('refuse une operation qui n\'existe pas', () => {
-    expect(banc().execute('execute cfg zorglub')).toContain('Unknown action');
+    expect(banc().execute('execute cfg zorglub')).toContain("command parse error before 'zorglub'");
   });
 });

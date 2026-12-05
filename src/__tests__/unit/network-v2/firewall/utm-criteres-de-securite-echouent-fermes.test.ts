@@ -163,7 +163,7 @@ async function listeSansEntreePourHttp(
     'config application list', 'edit "APP-Lab"',
     `set other-application-action ${autreAction}`,
     'config entries', 'edit 1',
-    'set application "BITTORRENT"',
+    'set application "SSH"',
     'set action block',
     'next', 'end', 'next', 'end',
     'config firewall policy', 'edit 2',

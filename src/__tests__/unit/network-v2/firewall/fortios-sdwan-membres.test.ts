@@ -197,7 +197,7 @@ describe('un membre reference ailleurs est refuse', () => {
     poserZoneEtMembres(sh, 1);
 
     const refus = run(sh, 'config system zone', 'edit "dmz"',
-      'set interface "port1"', 'next', 'end');
+      'set interface "port1"', 'next');
 
     expect(refus).toContain('entry not found in datasource');
   });
