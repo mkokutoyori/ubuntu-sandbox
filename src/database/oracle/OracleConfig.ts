@@ -213,6 +213,7 @@ export const ORACLE_ERRORS = {
   ORA_01402: 'ORA-01402: view WITH CHECK OPTION where-clause violation',
   ORA_25022: 'ORA-25022: cannot reference a trigger of a different type',
   ORA_02382: 'ORA-02382: profile %s has users assigned, cannot drop without CASCADE',
+  ORA_02303: 'ORA-02303: cannot drop or replace a type with type or table dependents',
   ORA_02289: 'ORA-02289: sequence does not exist',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',

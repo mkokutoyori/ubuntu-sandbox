@@ -56,7 +56,7 @@ export interface AdminConnectAuth {
 }
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
-import { ORACLE_ERRORS } from './OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { emptyResult } from '../engine/executor/ResultSet';
 import { through, settle } from '../engine/executor/Continuation';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
@@ -1017,6 +1017,9 @@ export class OracleDatabase implements SqlCommandHost {
     if (/^EXEC(?:UTE)?\s+/i.test(upper)) {
       return this.executeProcedureCall(executor, trimmed);
     }
+    if (/^DROP\s+TYPE\s+(?!BODY\b)/i.test(upper)) {
+      return this.dropType(executor, trimmed);
+    }
     if (/^DROP\s+PROCEDURE\b/i.test(upper)) {
       return this.dropStoredUnit(executor, trimmed, 'PROCEDURE');
     }
@@ -1826,6 +1829,25 @@ export class OracleDatabase implements SqlCommandHost {
         break;
     }
     return emptyResult('Table altered.');
+  }
+
+  private dropType(executor: OracleExecutor, sql: string): ResultSet {
+    const match = sql.match(/^DROP\s+TYPE\s+(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?(\s+FORCE|\s+VALIDATE)?/i);
+    if (!match) return emptyResult('ORA-00900: invalid SQL statement');
+    const owner = (match[1] ?? executor.getContext().currentSchema).toUpperCase();
+    const name = match[2].toUpperCase();
+    executor.requireCreatePrivilege(owner, 'CREATE TYPE', 'DROP ANY TYPE');
+    if (!this.instance.types.getObjectTypes().some(t => t.owner === owner && t.typeName === name && !t.predefined)) {
+      throw new OracleError(4043, `object ${name} does not exist`);
+    }
+    const force = /FORCE/i.test(match[3] ?? '');
+    const dependent = this.storage.getAllTables().some(t => t.columns.some(c => String(c.dataType.name).toUpperCase().split('.').pop() === name));
+    if (dependent && !force) {
+      const message = oracleError(ORACLE_ERRORS.ORA_02303);
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+    }
+    this.instance.types.dropType(owner, name);
+    return emptyResult('Type dropped.');
   }
 
   execCreateType(stmt: CreateTypeStatement, ctx: ExecutionContext): ResultSet {

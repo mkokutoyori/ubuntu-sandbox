@@ -828,6 +828,10 @@ export abstract class BaseParser {
   protected parseTypeSpec(): TypeSpec {
     const pos = this.current().position;
     let name = this.expectIdentifierOrKeyword();
+    if (this.check(TokenType.DOT)) {
+      this.advance();
+      name = this.expectIdentifierOrKeyword();
+    }
 
     // Multi-word types: TIMESTAMP WITH TIME ZONE, INTERVAL YEAR TO MONTH, etc.
     if (name === 'TIMESTAMP' && this.matchKeyword('WITH')) {
