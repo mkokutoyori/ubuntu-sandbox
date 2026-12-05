@@ -21,7 +21,7 @@ import {
 } from './time/OracleTimeZone';
 import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
-import { OracleCatalog } from './OracleCatalog';
+import { OracleCatalog, type PackageMemberRow } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
 import type { SqlCommandHost, TriggerFiring } from './SqlCommandHost';
@@ -126,6 +126,11 @@ export interface StoredPLSQLUnit {
   type: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE BODY' | 'TRIGGER';
   parameters: Array<{ name: string; mode: 'IN' | 'OUT' | 'IN OUT'; dataType: string; defaultValue?: string }>;
   returnType?: string; // For functions only
+  authid?: 'CURRENT_USER' | 'DEFINER';
+  deterministic?: boolean;
+  pipelined?: boolean;
+  parallelEnable?: boolean;
+  resultCache?: boolean;
   body: string; // Full PL/SQL source
   sourceLines: string[]; // Source split by lines (for DBA_SOURCE)
   created: Date;
@@ -1964,7 +1969,7 @@ export class OracleDatabase implements SqlCommandHost {
   private createStoredProcedure(executor: OracleExecutor, sql: string): ResultSet {
     // Accept `schema.name` as well as bare `name`. The qualified form
     // takes precedence over the connected schema (real Oracle behaviour).
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PROCEDURE\s+(?:(\w+)\s*\.\s*)?(\w+)\s*(?:\(([\s\S]*?)\))?\s*(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PROCEDURE\s+(?:(\w+)\s*\.\s*)?(\w+)\s*(?:\(([\s\S]*?)\))?\s*((?:AUTHID\s+(?:CURRENT_USER|DEFINER)\s*)?)(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
@@ -1972,7 +1977,7 @@ export class OracleDatabase implements SqlCommandHost {
     const name = match[3].toUpperCase();
     executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const paramStr = match[4] || '';
-    const body = match[5].trim();
+    const body = match[6].trim();
 
     const parameters = this.parseParameters(paramStr);
     const key = `${schema}.${name}`;
@@ -1982,6 +1987,7 @@ export class OracleDatabase implements SqlCommandHost {
       name,
       type: 'PROCEDURE',
       parameters,
+      authid: /CURRENT_USER/i.test(match[5]) ? 'CURRENT_USER' : 'DEFINER',
       body,
       sourceLines: sql.split('\n'),
       created: hostNowDate(),
@@ -2016,7 +2022,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Parse and store a CREATE [OR REPLACE] FUNCTION */
   private createStoredFunction(executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+(?:(\w+)\s*\.\s*)?(\w+)\s*(?:\(([\s\S]*?)\))?\s*RETURN\s+(\w+(?:\([^)]*\))?)\s*(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+(?:(\w+)\s*\.\s*)?(\w+)\s*(?:\(([\s\S]*?)\))?\s*RETURN\s+(\w+(?:\([^)]*\))?)\s*((?:(?:DETERMINISTIC|PIPELINED|RESULT_CACHE|PARALLEL_ENABLE(?:\s*\([^)]*\))?|AUTHID\s+(?:CURRENT_USER|DEFINER))\s*)*)(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
@@ -2025,7 +2031,8 @@ export class OracleDatabase implements SqlCommandHost {
     executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const paramStr = match[4] || '';
     const returnType = match[5].toUpperCase();
-    const body = match[6].trim();
+    const attributes = match[6].toUpperCase();
+    const body = match[7].trim();
 
     const parameters = this.parseParameters(paramStr);
     const key = `${schema}.${name}`;
@@ -2036,6 +2043,11 @@ export class OracleDatabase implements SqlCommandHost {
       type: 'FUNCTION',
       parameters,
       returnType,
+      authid: attributes.includes('CURRENT_USER') ? 'CURRENT_USER' : 'DEFINER',
+      deterministic: attributes.includes('DETERMINISTIC'),
+      pipelined: attributes.includes('PIPELINED'),
+      parallelEnable: attributes.includes('PARALLEL_ENABLE'),
+      resultCache: attributes.includes('RESULT_CACHE'),
       body,
       sourceLines: sql.split('\n'),
       created: hostNowDate(),
@@ -2047,8 +2059,15 @@ export class OracleDatabase implements SqlCommandHost {
   private parseParameters(paramStr: string): StoredPLSQLUnit['parameters'] {
     if (!paramStr.trim()) return [];
     const params: StoredPLSQLUnit['parameters'] = [];
-    // Split by comma but respect parentheses
-    const parts = paramStr.split(',');
+    const parts: string[] = [];
+    let depth = 0;
+    let current = '';
+    for (const ch of paramStr) {
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) { parts.push(current); current = ''; } else current += ch;
+    }
+    parts.push(current);
     for (const part of parts) {
       const trimmed = part.trim();
       if (!trimmed) continue;
@@ -2433,14 +2452,21 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   /** Package members for the data dictionary (DBA_PROCEDURES). */
-  getPackageMembers(): { schema: string; pkg: string; member: string; kind: 'PROCEDURE' | 'FUNCTION' }[] {
-    const rows: { schema: string; pkg: string; member: string; kind: 'PROCEDURE' | 'FUNCTION' }[] = [];
+  getPackageMembers(): PackageMemberRow[] {
+    const rows: PackageMemberRow[] = [];
     for (const pkg of this.userPackages.values()) {
-      for (const d of pkg.spec.declarations) {
-        if (d.kind === 'subprogram') {
-          rows.push({ schema: pkg.schema, pkg: pkg.name, member: d.name, kind: d.isFunction ? 'FUNCTION' : 'PROCEDURE' });
-        }
-      }
+      const members = pkg.spec.declarations.filter((d): d is Extract<typeof d, { kind: 'subprogram' }> => d.kind === 'subprogram');
+      const typeText = (ref: { name: string; args: number[] }): string => ref.name.toUpperCase();
+      members.forEach((d, index) => {
+        const sameName = members.filter(m => m.name.toUpperCase() === d.name.toUpperCase());
+        rows.push({
+          schema: pkg.schema, pkg: pkg.name, member: d.name, kind: d.isFunction ? 'FUNCTION' : 'PROCEDURE',
+          overload: sameName.length > 1 ? sameName.indexOf(d) + 1 : null,
+          subprogramId: index + 1,
+          returnType: d.returnType ? typeText(d.returnType) : undefined,
+          params: d.params.map(p => ({ name: p.name.toUpperCase(), mode: p.mode, dataType: typeText(p.type), defaulted: p.init !== null })),
+        });
+      });
     }
     return rows;
   }

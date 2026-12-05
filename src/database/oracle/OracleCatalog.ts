@@ -39,8 +39,9 @@ import { hostNowDate } from './time/OracleHostClock';
 /** Stored PL/SQL unit shape (avoids circular import with OracleDatabase) */
 export interface StoredUnit {
   schema: string; name: string; type: string;
-  parameters: Array<{ name: string; mode: string; dataType: string }>;
+  parameters: Array<{ name: string; mode: string; dataType: string; defaultValue?: string }>;
   returnType?: string; body: string; sourceLines: string[];
+  authid?: 'CURRENT_USER' | 'DEFINER'; deterministic?: boolean; pipelined?: boolean; parallelEnable?: boolean; resultCache?: boolean;
   created: Date; status: 'VALID' | 'INVALID';
 }
 
@@ -57,6 +58,10 @@ export interface PackageMemberRow {
   pkg: string;
   member: string;
   kind: 'PROCEDURE' | 'FUNCTION';
+  overload: number | null;
+  subprogramId: number;
+  returnType?: string;
+  params: Array<{ name: string; mode: 'IN' | 'OUT' | 'IN OUT'; dataType: string; defaulted: boolean }>;
 }
 
 /** A single row produced by `enumerateObjects` (DBA_OBJECTS source). */

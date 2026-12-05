@@ -135,6 +135,14 @@ export class SQLPlusSession {
   private defines: Map<string, string> = new Map();
   /** Bind variables (VARIABLE / PRINT) */
   private bindVariables: Map<string, { type: string; value: unknown }> = new Map();
+
+  private firstUndeclaredBind(statement: string): string | null {
+    const withoutLiterals = statement.replace(/'(?:[^']|'')*'/g, "''");
+    for (const match of withoutLiterals.matchAll(/(?<![:\w]):([A-Za-z_]\w*)/g)) {
+      if (!this.bindVariables.has(match[1].toUpperCase()) && !this.bindVariables.has(match[1])) return match[1].toUpperCase();
+    }
+    return null;
+  }
   /** Column formatting rules (COLUMN ... FORMAT) */
   private columnFormats: Map<string, ColumnFormat> = new Map();
   /** Optional host-shell executor for HOST / `!` commands. */
@@ -821,7 +829,11 @@ export class SQLPlusSession {
       {
         name: 'EXECUTE',
         matches: wordOrPrefix('EXEC', 'EXECUTE'),
-        run: (trimmed) => this.executeSql(trimmed.replace(/;\s*$/, '')),
+        run: (trimmed) => {
+          const undeclared = this.firstUndeclaredBind(trimmed);
+          if (undeclared !== null) return { output: [`SP2-0552: Bind variable "${undeclared}" not declared.`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+          return this.executeSql(trimmed.replace(/;\s*$/, ''));
+        },
       },
       {
         name: 'START',

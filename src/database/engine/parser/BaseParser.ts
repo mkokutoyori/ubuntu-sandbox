@@ -2638,6 +2638,12 @@ export abstract class BaseParser {
       if (this.check(TokenType.DOT)) {
         this.advance();
         const col = this.advance().value;
+        if (this.check(TokenType.LPAREN)) {
+          this.advance();
+          const args = this.check(TokenType.RPAREN) ? [] : this.parseExpressionList();
+          this.expect(TokenType.RPAREN);
+          return { type: 'FunctionCall', position: pos, schema: `${cleanName}.${next.value}`, name: col.toUpperCase(), args };
+        }
         return { type: 'Identifier', position: pos, schema: cleanName, table: next.value, name: col };
       }
 
