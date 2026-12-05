@@ -1928,7 +1928,7 @@ export class OracleCatalog extends BaseCatalog {
         owner: t.schema, name: t.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'TRIGGER', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        timestamp: ts(created), status: t.valid === false ? 'INVALID' : 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
       });

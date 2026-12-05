@@ -895,6 +895,8 @@ export interface CreateTriggerStatement extends ASTNode {
   tableSchema?: string;
   forEachRow?: boolean;
   whenCondition?: string;
+  disabled?: boolean;
+  follows?: Array<{ schema?: string; name: string }>;
   body: string;
 }
 
@@ -902,7 +904,8 @@ export interface AlterTriggerStatement extends ASTNode {
   type: 'AlterTriggerStatement';
   schema?: string;
   name: string;
-  action: 'ENABLE' | 'DISABLE';
+  action: 'ENABLE' | 'DISABLE' | 'COMPILE' | 'RENAME';
+  newName?: string;
 }
 
 export interface DropTriggerStatement extends ASTNode {

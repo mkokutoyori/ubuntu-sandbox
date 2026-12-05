@@ -574,8 +574,10 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('TRIGGER')) {
       const schema = this.parseSchemaPrefix();
       const name = this.expectIdentifier();
+      if (this.matchWord('COMPILE')) { this.consumeRestOfStatement(); return { type: 'AlterTriggerStatement', position: pos, schema, name, action: 'COMPILE' }; }
+      if (this.matchWord('RENAME')) { this.expectKeyword('TO'); return { type: 'AlterTriggerStatement', position: pos, schema, name, action: 'RENAME', newName: this.expectIdentifier() }; }
       const action = this.matchWord('ENABLE') ? 'ENABLE' : this.matchWord('DISABLE') ? 'DISABLE' : null;
-      if (action === null) throw this.error('Expected ENABLE or DISABLE after ALTER TRIGGER');
+      if (action === null) throw this.error('Expected ENABLE, DISABLE, COMPILE or RENAME after ALTER TRIGGER');
       return { type: 'AlterTriggerStatement', position: pos, schema, name, action };
     }
     if (this.matchKeyword('SEQUENCE')) return this.parseAlterSequence(pos);
@@ -1218,6 +1220,20 @@ export class OracleParser extends BaseParser {
       forEachRow = true;
     }
 
+    let disabled = false;
+    const follows: Array<{ schema?: string; name: string }> = [];
+    for (;;) {
+      if (this.matchWord('FOLLOWS')) {
+        do {
+          const followedSchema = this.parseSchemaPrefix();
+          follows.push({ schema: followedSchema, name: this.expectIdentifier() });
+        } while (this.match(TokenType.COMMA));
+      }
+      else if (this.matchWord('DISABLE')) disabled = true;
+      else if (this.matchWord('ENABLE')) disabled = false;
+      else break;
+    }
+
     // Optional: WHEN (condition) - skip for now, consume as string
     let whenCondition: string | undefined;
     if (this.matchKeyword('WHEN')) {
@@ -1246,7 +1262,7 @@ export class OracleParser extends BaseParser {
       type: 'CreateTriggerStatement', position: pos,
       orReplace, schema, name, timing, events,
       tableName, tableSchema,
-      forEachRow, whenCondition, body,
+      forEachRow, whenCondition, body, ...(disabled ? { disabled } : {}), ...(follows.length > 0 ? { follows } : {}),
     };
   }
 
