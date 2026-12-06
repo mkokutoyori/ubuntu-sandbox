@@ -10,13 +10,13 @@ registerView({
   name: 'DBA_CONS_COLUMNS',
   comment: 'Constraint columns',
   query({ storage }) {
-    const rows: (string | null)[][] = [];
+    const rows: (string | number | null)[][] = [];
     for (const t of storage.getAllTables()) {
       for (const c of t.constraints) {
         const cols = c.columns ?? [];
         const positional = c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE' || c.type === 'FOREIGN_KEY';
         for (let i = 0; i < cols.length; i++) {
-          rows.push([t.schema, c.name, t.name, cols[i], positional ? String(i + 1) : null, null, null]);
+          rows.push([t.schema, c.name, t.name, cols[i], positional ? i + 1 : null, null, null]);
         }
       }
     }

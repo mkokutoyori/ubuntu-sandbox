@@ -1588,12 +1588,10 @@ export class OracleExecutor extends BaseExecutor {
     stmt: import('../engine/parser/ASTNode').SetConstraintsStatement,
   ): ResultSet {
     if (stmt.mode === 'IMMEDIATE') {
-      const violated = this.constraints.findDeferredForeignKeyViolation(
-        c => (stmt.all || (c.name && stmt.names?.includes(c.name))) === true,
+      const violated = this.constraints.findDeferredViolation(
+        c => c.deferrable === true && (stmt.all || (c.name && stmt.names?.includes(c.name))) === true,
       );
-      if (violated) {
-        throw new OracleError(2291, `integrity constraint (${violated}) violated - parent key not found`);
-      }
+      if (violated) throw new OracleError(violated.code, violated.text);
       this.constraintMode = 'IMMEDIATE';
     } else {
       this.constraintMode = 'DEFERRED';
@@ -1636,14 +1634,14 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private commitActiveTransaction(): void {
-    const violated = this.constraints.findDeferredForeignKeyViolation(c => c.deferrable === true);
+    const violated = this.constraints.findDeferredViolation(c => c.deferrable === true);
     if (violated) {
       this.flashbackCaptured.clear();
       this.readOnlyTransaction = false;
       this.constraintMode = 'DEFAULT';
       this.txn.rollback();
       throw new OracleError(2091,
-        `transaction rolled back\nORA-02291: integrity constraint (${violated}) violated - parent key not found`);
+        `transaction rolled back\nORA-${String(violated.code).padStart(5, '0')}: ${violated.text}`);
     }
     this.flashbackCaptured.clear();
     this.readOnlyTransaction = false;
@@ -4494,6 +4492,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private executeCreateTable(stmt: CreateTableStatement): ResultSet {
+    this.requireTablespace(stmt.tablespace);
     const schema = this.resolveSchema(stmt.schema);
     const tableName = stmt.name.toUpperCase();
 
@@ -5082,7 +5081,15 @@ export class OracleExecutor extends BaseExecutor {
     constraint.indexName = constraint.name;
   }
 
+  private requireTablespace(name: string | undefined): void {
+    const target = name?.toUpperCase();
+    if (target && !(this.storage as OracleStorage).tablespaceExists(target)) {
+      throw new OracleError(959, `tablespace '${target}' does not exist`);
+    }
+  }
+
   private executeCreateIndex(stmt: CreateIndexStatement): ResultSet {
+    this.requireTablespace(stmt.tablespace);
     const schema = this.resolveSchema(stmt.schema);
     const indexName = stmt.name.toUpperCase();
     const tableName = stmt.table.toUpperCase();
