@@ -117,7 +117,7 @@ describe('name resolution on a FortiGate with a DHCP interface', () => {
     await type(fgt, joinWan(['set dns-server-override disable']));
     const out = await fgt.executeCommand('execute ping web.lab.local');
 
-    expect(out).toBe('ping: cannot resolve web.lab.local: Unknown host');
+    expect(out).toBe('Unable to resolve hostname.');
   });
 
   it('follows the switch from disable back to enable on a held lease', async () => {
@@ -136,7 +136,7 @@ describe('name resolution on a FortiGate with a DHCP interface', () => {
     await fgt.executeCommand('execute ping 203.0.113.80');
     const out = await fgt.executeCommand('execute ping web.lab.local');
 
-    expect(out).toBe('ping: cannot resolve web.lab.local: Unknown host');
+    expect(out).toBe('Unable to resolve hostname.');
   });
 
   it('prefers a resolver declared by hand, and still answers when it is the only one — WITNESS', async () => {

@@ -149,7 +149,7 @@ describe('execute ping with the family the name does not have — WITNESS', () =
     const { fgt } = await lab();
     const out = await fgt.executeCommand('execute ping web6.lab.local');
 
-    expect(out).toBe('ping: cannot resolve web6.lab.local: Unknown host');
+    expect(out).toBe('Unable to resolve hostname.');
   });
 });
 

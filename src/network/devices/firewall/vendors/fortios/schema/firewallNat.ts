@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import { VIP_REFERENCE_ATTRIBUTES } from './firewallVipReference';
 import { ipToUint32 as ipv4Number } from '../../../../../core/ip';
 import {
@@ -323,6 +324,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       name: 'mappedip', help: 'IP address or address range on the destination network '
         + 'to which the external IP address is mapped.',
       quoted: true, multiValue: true,
+      rejects: rejections.invalidMappedRange,
       parts: [{
         name: 'mappedip', type: 'WORD', literal: 'A.B.C.D[-A.B.C.D]',
         description: 'Mapped IP address or range.',
@@ -352,6 +354,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       name: 'extport', help: 'Incoming port number range that you want to map to a '
         + 'port number range on the destination network.',
       quoted: false,
+      rejects: rejections.invalidPortRange('extport'),
       parts: [{
         name: 'extport', type: 'WORD', literal: '<port>[-<port>]',
         description: 'External port or port range.',
@@ -363,6 +366,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       name: 'mappedport', help: 'Port number range on the destination network to which '
         + 'the external port number range is mapped.',
       quoted: false,
+      rejects: rejections.invalidPortRange('mappedport'),
       parts: [{
         name: 'mappedport', type: 'WORD', literal: '<port>[-<port>]',
         description: 'Mapped port or port range.',

@@ -74,6 +74,11 @@ export const EMPTY_ENVIRONMENT: FortiSchemaEnvironment = Object.freeze({
   setting: () => Object.freeze([]),
 });
 
+export interface FortiRejection {
+  readonly lines: readonly string[];
+  readonly code: number;
+}
+
 export interface FortiAttributeSpec {
   readonly name: string;
   readonly help: string;
@@ -82,6 +87,8 @@ export interface FortiAttributeSpec {
   readonly multiValue?: boolean;
   readonly maxLength?: number;
   readonly anyNetmask?: boolean;
+  readonly rejects?: (value: string, object?: FortiObjectView) => FortiRejection | null;
+  readonly hiddenErrorAt?: 'attribute' | 'value';
   readonly checkedName?: string;
   readonly referenceTo?: readonly string[];
   readonly quoted?: boolean;

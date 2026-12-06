@@ -50,7 +50,7 @@ async function fortigate(...lignes: string[]): Promise<Cli> {
   return fw;
 }
 
-const REFUS = /Unknown action|command parse error|Invalid|Incomplete|not found|Command fail/i;
+const REFUS = /Usage: execute|Unknown action|command parse error|Invalid|Incomplete|not found|Command fail/i;
 const refuse = (sortie: string): boolean => REFUS.test(sortie);
 
 /** Le pare-feu du tutoriel, monte jusqu'a la fin de la partie 6. */

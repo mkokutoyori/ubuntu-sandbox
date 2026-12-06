@@ -859,7 +859,8 @@ export class FortiSocle {
         ...this.withArgument(`set ${attribute.name}`,
           ['set', attribute.name, { name: 'value', type: 'REST', description: attribute.help }],
           attribute.help,
-          () => FortiMessages.commandFail(
+          (_session, args) => FortiMessages.parseError(
+            attribute.hiddenErrorAt === 'value' ? (args.value ?? attribute.name).split(/\s+/)[0] : attribute.name,
             `\`${attribute.name}\` does not apply in the current configuration of this object.`)),
         hidden: true,
       });

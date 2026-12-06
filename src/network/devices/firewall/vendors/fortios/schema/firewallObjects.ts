@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import { ADDRESS_REFERENCE_ATTRIBUTES } from './firewallAddressReference';
 import {
   icmpService, ipProtocolService, makeService,
@@ -67,6 +68,7 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
     },
     {
       ...word('fqdn', 'Fully Qualified Domain Name address.'),
+      rejects: rejections.invalidFqdn,
       availableWhen: isKind('fqdn'),
     },
     {

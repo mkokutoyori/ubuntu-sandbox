@@ -1,15 +1,7 @@
 {
- "24": {
-  "command": "set gui-theme bogus",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
  "30": {
   "command": "show",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "49": {
-  "command": "set fqdn \"bad host name\"",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
  },
  "60": {
   "command": "show",
@@ -75,36 +67,8 @@
   "command": "show firewall service custom DIFF_SVC",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
  },
- "105": {
-  "command": "edit 0",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "106": {
-  "command": "next",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "137": {
-  "command": "set mtu 10",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "138": {
-  "command": "set mtu 99999",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "139": {
-  "command": "set mtu abc",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
  "143": {
   "command": "set alias \"abcdefghijklmnopqrstuvwxyzabcdefghijklmn\"",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "144": {
-  "command": "set vdom nope",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "149": {
-  "command": "set vlanid 5000",
   "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
  },
  "150": {
@@ -119,26 +83,6 @@
   "command": "set mtu 67",
   "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
  },
- "160": {
-  "command": "set mtu 9217",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "166": {
-  "command": "edit 0",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "167": {
-  "command": "next",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "173": {
-  "command": "set gateway bogus",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "178": {
-  "command": "set priority 99999999999",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
  "179": {
   "command": "set device \"nope\"",
   "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
@@ -147,33 +91,13 @@
   "command": "edit \"DIFF_VIP\"",
   "reason": "schema: attribute availability and key assignment of this table differ"
  },
- "200": {
-  "command": "set mappedip \"bogus\"",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
  "201": {
   "command": "set extintf \"nope\"",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "208": {
-  "command": "set extport 70000",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "209": {
-  "command": "set extport 90-10",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "227": {
-  "command": "set domain \"a b\"",
   "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
  },
  "229": {
   "command": "show system dns",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "246": {
-  "command": "set email-to bad",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
  },
  "254": {
   "command": "diagnose sys",
@@ -186,18 +110,6 @@
  "259": {
   "command": "diagnose ip route list extra",
   "reason": "diagnose-tree: the real tree answers `no attribute input` and kernel route lists"
- },
- "262": {
-  "command": "execute ping",
-  "reason": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
- },
- "263": {
-  "command": "execute ping 999.1.1.1",
-  "reason": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
- },
- "264": {
-  "command": "execute ping bogus.invalid",
-  "reason": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
  },
  "265": {
   "command": "execute ping 127.0.0.1",
