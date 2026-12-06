@@ -9,7 +9,7 @@ const FIXED_LENGTHS: Record<string, number> = {
 
 function dataLengthOf(type: ColumnDataType): number | null {
   const name = type.name.toUpperCase();
-  if (name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR' || name === 'RAW') return type.precision ?? null;
+  if (name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR' || name === 'RAW') return type.precision === undefined ? null : type.charSemantics ? type.precision * 4 : type.precision;
   return FIXED_LENGTHS[name] ?? null;
 }
 
@@ -68,7 +68,7 @@ registerView({
           dataLengthOf(c.dataType), isNumber ? c.dataType.precision ?? null : null, dataScaleOf(c.dataType),
           notNull ? 'N' : 'Y', c.ordinalPosition + 1, defaultText === null ? null : defaultText.length, defaultText, defaultText,
           null, null, null, null, null, null, null, null,
-          isChar ? 'CHAR_CS' : null, isChar ? c.dataType.precision ?? null : null, 'NO', 'NO', null, isChar ? c.dataType.precision ?? null : 0, isChar ? 'B' : null,
+          isChar ? 'CHAR_CS' : null, isChar ? dataLengthOf(c.dataType) : null, 'NO', 'NO', null, isChar ? c.dataType.precision ?? null : 0, isChar ? (c.dataType.charSemantics ? 'C' : 'B') : null,
           'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', c.identity ? 'YES' : 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
         ]);
       }
@@ -84,7 +84,7 @@ registerView({
           type ? dataLengthOf(type) : null, isNumber ? type?.precision ?? null : null, type ? dataScaleOf(type) : null,
           view.columnNullable?.[index] === false ? 'N' : 'Y', index + 1, null, null, null,
           null, null, null, null, null, null, null, null,
-          isChar ? 'CHAR_CS' : null, isChar ? type?.precision ?? null : null, 'NO', 'NO', null, isChar ? type?.precision ?? null : 0, isChar ? 'B' : null,
+          isChar ? 'CHAR_CS' : null, isChar && type ? dataLengthOf(type) : null, 'NO', 'NO', null, isChar ? type?.precision ?? null : 0, isChar ? (type?.charSemantics ? 'C' : 'B') : null,
           'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
         ]);
       });
