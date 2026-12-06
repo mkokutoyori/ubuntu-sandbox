@@ -1,7 +1,8 @@
 /**
  * SQL*Plus client state against Oracle Database Free 23.26.4 (docker), one script on both sides: bind variables (VARIABLE b NUMBER; EXEC :b := 7; BEGIN :s := 'hi'; END; then PRINT b s and SELECT :b) were declared
  * and never given a value (the block failed with PLS-00103 and a query printed :B), UNDEFINE was an unknown command, SET NUMWIDTH / SHOW NUMWIDTH were refused, and DEFINE listed a value without its (CHAR) type.
- * Discrimination (git stash -- src/database): 6 of 7 cases fail before the fix; the witness (VARIABLE declares silently) passes either way.
+ * The SQL buffer editing commands LIST / L n, CHANGE (c/old/new/), APPEND (a text), DEL were unknown commands (SP2-0734).
+ * Discrimination (git stash -- src/database): 11 of 12 cases fail before the fixes; the witness (VARIABLE declares silently) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -53,5 +54,29 @@ describe('substitution variables and SET', () => {
     const out = flat(await sql('SET NUMWIDTH 15', 'SELECT 1/3 FROM dual;', 'SHOW NUMWIDTH'));
     expect(out).toContain('.33333333333333');
     expect(out).toContain('numwidth 15');
+  });
+});
+
+describe('SQL buffer editing', () => {
+  const statement = ['SELECT 1', 'FROM dual', 'WHERE 1 = 1;'];
+  it('LIST prints every line with the current one starred, L n one line', async () => {
+    const out = flat(await sql(...statement, 'LIST', 'L 2'));
+    expect(out).toContain('1 SELECT 1 2 FROM dual 3* WHERE 1 = 1');
+    expect(out).toContain('2* FROM dual');
+  });
+  it('refuses a line number past the buffer', async () => {
+    expect(await sql(...statement, 'L 9')).toContain('SP2-0226: Invalid line number');
+  });
+  it('APPEND adds text to the current line and CHANGE edits it', async () => {
+    const out = flat(await sql(...statement, 'L 3', 'A  AND 2 = 2', 'C/1 =/3 =/', '/'));
+    expect(out).toContain('3* WHERE 1 = 1 AND 2 = 2');
+    expect(out).toContain('3* WHERE 3 = 1 AND 2 = 2');
+    expect(out).toContain('no rows selected');
+  });
+  it('CHANGE answers SP2-0023 when the text is not on the current line', async () => {
+    expect(await sql(...statement, 'C/zzz/y/')).toContain('SP2-0023: String not found.');
+  });
+  it('DEL removes a line', async () => {
+    expect(flat(await sql(...statement, 'DEL 2', 'LIST'))).toContain('1 SELECT 1 2* WHERE 1 = 1');
   });
 });

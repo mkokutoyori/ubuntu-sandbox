@@ -116,6 +116,7 @@ export class SQLPlusSession {
   private sqlBuffer: string = '';
   private lineNumber: number = 0;
   private lastStatement: string = '';
+  private editLine = 0;
   private plsqlMode: boolean = false;
   /** Collecting PL/SQL unit DDL (CREATE PACKAGE/PROCEDURE/…): only the
    *  terminating slash executes — END; lines belong to the unit. */
@@ -758,6 +759,26 @@ export class SQLPlusSession {
         },
       },
       {
+        name: 'LIST',
+        matches: (_u, t) => /^L(?:IST)?(?:\s+(?:\d+|\*|LAST))?\s*;?$/i.test(t),
+        run: (trimmed) => this.listBuffer(trimmed.replace(/^\S+\s*/, '').replace(/;$/, '').trim()),
+      },
+      {
+        name: 'CHANGE',
+        matches: (_u, t) => /^C(?:HANGE)?(?:\s+\S|[/!#,|])/i.test(t),
+        run: (trimmed) => this.changeBufferLine(trimmed.replace(/^C(?:HANGE)?\s*/i, '')),
+      },
+      {
+        name: 'APPEND',
+        matches: (_u, t) => /^A(?:PPEND)?(?:\s|$)/i.test(t) && t.length > 1,
+        run: (trimmed) => this.appendToBufferLine(trimmed.replace(/^\S+\s?/, '')),
+      },
+      {
+        name: 'DEL',
+        matches: (_u, t) => /^DEL(?:\s+\d+)?\s*$/i.test(t),
+        run: (trimmed) => this.deleteBufferLine(trimmed.replace(/^DEL\s*/i, '').trim()),
+      },
+      {
         name: 'SET',
         matches: prefixOnly('SET'),
         run: (trimmed) => {
@@ -1067,6 +1088,7 @@ export class SQLPlusSession {
 
     if (this.executor) this.executor.sqlplusBinds = null;
     this.lastStatement = sql;
+    this.editLine = Math.max(0, sql.split('\n').length - 1);
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE)\b/i.test(sql));
     const output: string[] = [...substituted.verifyLines];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
@@ -2250,6 +2272,64 @@ export class SQLPlusSession {
     value = value.replace(/^['"]|['"]$/g, '');
     this.defines.set(varName, value);
     return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private bufferLines(): string[] {
+    return this.lastStatement.length > 0 ? this.lastStatement.split('\n') : [];
+  }
+
+  private showBufferLine(lines: string[], index: number): string {
+    return `${String(index + 1).padStart(3)}${index === this.editLine ? '*' : ' '} ${lines[index]}`;
+  }
+
+  private listBuffer(selector: string): SQLPlusResult {
+    const lines = this.bufferLines();
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    if (selector === '') {
+      this.editLine = lines.length - 1;
+      return reply(lines.map((_, index) => this.showBufferLine(lines, index)));
+    }
+    const target = selector === '*' ? this.editLine : selector.toUpperCase() === 'LAST' ? lines.length - 1 : Number(selector) - 1;
+    if (target < 0 || target >= lines.length) return reply(['SP2-0226: Invalid line number']);
+    this.editLine = target;
+    return reply([this.showBufferLine(lines, target)]);
+  }
+
+  private changeBufferLine(spec: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const lines = this.bufferLines();
+    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    const delimiter = spec[0];
+    const parts = spec.slice(1).split(delimiter);
+    const from = parts[0] ?? '';
+    const to = parts[1] ?? '';
+    const at = lines[this.editLine].indexOf(from);
+    if (from === '' || at < 0) return reply(['SP2-0023: String not found.']);
+    lines[this.editLine] = lines[this.editLine].slice(0, at) + to + lines[this.editLine].slice(at + from.length);
+    this.lastStatement = lines.join('\n');
+    return reply([this.showBufferLine(lines, this.editLine)]);
+  }
+
+  private appendToBufferLine(text: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const lines = this.bufferLines();
+    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    lines[this.editLine] += text;
+    this.lastStatement = lines.join('\n');
+    return reply([this.showBufferLine(lines, this.editLine)]);
+  }
+
+  private deleteBufferLine(selector: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const lines = this.bufferLines();
+    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    const target = selector === '' ? this.editLine : Number(selector) - 1;
+    if (target < 0 || target >= lines.length) return reply(['SP2-0226: Invalid line number']);
+    lines.splice(target, 1);
+    this.lastStatement = lines.join('\n');
+    this.editLine = Math.min(this.editLine, Math.max(0, lines.length - 1));
+    return reply([]);
   }
 
   // ── VARIABLE ───────────────────────────────────────────────────
