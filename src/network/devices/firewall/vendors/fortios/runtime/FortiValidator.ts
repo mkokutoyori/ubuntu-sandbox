@@ -100,6 +100,7 @@ export class FortiValidator {
     }
     if (attribute.referenceTo) {
       if (attribute.referenceTo.some(target => this.resolve(target, bare))) return null;
+      if (attribute.unknownAddressText === true) return FortiMessages.unknownAddress(bare);
       return FortiMessages.unknownReference(attribute.name, bare, attribute.referenceTo[0], attribute.checkedName, attribute.checkedName !== undefined);
     }
     if (attribute.valueRefusal) {

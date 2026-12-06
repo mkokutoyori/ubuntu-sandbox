@@ -1,6 +1,7 @@
 export const FORTI_COMMAND_FAIL = 'Command fail. Return code -61';
 export const FORTI_UNKNOWN_ACTION = 'Unknown action 0';
 const VALUE_ECHO_WIDTH = 37;
+const DATASOURCE_INTERFACE_REFERENCES: readonly string[] = ['interface', 'associated-interface', 'extintf'];
 export const FORTI_INCOMPLETE_RETURN = -160;
 export const FORTI_CONFIG_RETURN = 1;
 
@@ -207,12 +208,17 @@ export const FortiMessages = {
   },
 
   unknownReference(attribute: string, value: string, target: string, checkedName = attribute, nodeChecked = false): string {
-    if (target === 'system interface' || nodeChecked) {
+    if ((target === 'system interface' && !DATASOURCE_INTERFACE_REFERENCES.includes(attribute)) || nodeChecked) {
       return this.valueDetail(`node_check_object fail! for ${checkedName} ${value}`, value, -651,
         `"${value}" does not exist in \`${target}\`; \`set ${attribute}\` references a declared object.`);
     }
     return this.valueDetail(FORTI_NOT_FOUND, value, -3,
       `"${value}" does not exist in \`${target}\`; \`set ${attribute}\` references a declared object.`);
+  },
+
+  unknownAddress(value: string): string {
+    return this.valueDetail(`Cannot find the address/address group.\nnode_check_object fail! for name ${value}`, value, -651,
+      `"${value}" does not exist among the addresses and address groups.`);
   },
 
   notInDatasource(value: string, hint?: string): string {

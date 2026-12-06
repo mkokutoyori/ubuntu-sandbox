@@ -51,29 +51,61 @@ const COLUMNS = [
   col.str('DOMAIN_COLUMN_NAME', 128), col.num('DOMAIN_ASSOCIATION_ID'), col.str('JSON_MODIFIER', 3), col.str('VECTOR_INFO', 3),
 ];
 
+export interface TableColumnRecord {
+  cells: (string | number | null)[];
+  invisible: boolean;
+  virtual: boolean;
+  segmentColumnId: number | null;
+  internalColumnId: number;
+}
+
+export const TAB_COLUMN_NAMES: readonly string[] = COLUMNS.map(c => c.name);
+
+export function tableColumnRecords(storage: import('../OracleStorage').OracleStorage): TableColumnRecord[] {
+  const records: TableColumnRecord[] = [];
+  for (const t of storage.getAllTables()) {
+    let visibleId = 0;
+    let segmentId = 0;
+    t.columns.forEach((c, position) => {
+      const invisible = c.invisible === true;
+      const virtual = c.virtual !== undefined;
+      const notNull = !c.dataType.nullable || t.constraints.some(k =>
+        (k.type === 'NOT_NULL' && k.columns.length === 1 && k.columns[0] === c.name)
+        || (k.type === 'PRIMARY_KEY' && k.columns.includes(c.name)));
+      const name = c.dataType.name.toUpperCase();
+      const isNumber = name === 'NUMBER' || name === 'FLOAT';
+      const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
+      const defaultText = c.virtual ? c.virtual.text
+        : c.identity ? `"${t.schema}"."${c.identity.sequence}".nextval`
+        : defaultTextOf(c.defaultExpr, c.defaultValue);
+      if (!invisible) visibleId++;
+      if (!virtual) segmentId++;
+      records.push({
+        invisible,
+        virtual,
+        segmentColumnId: virtual ? null : segmentId,
+        internalColumnId: position + 1,
+        cells: [
+          t.schema, t.name, c.name, dataTypeTextOf(c.dataType), null, null,
+          dataLengthOf(c.dataType), isNumber ? c.dataType.precision ?? null : null, dataScaleOf(c.dataType),
+          notNull ? 'N' : 'Y', invisible ? null : visibleId, defaultText === null ? null : defaultText.length, defaultText, defaultText,
+          null, null, null, null, null, null, null, null,
+          isChar ? 'CHAR_CS' : null, isChar ? dataLengthOf(c.dataType) : null, 'NO', 'NO', null, isChar ? c.dataType.precision ?? null : 0, isChar ? (c.dataType.charSemantics ? 'C' : 'B') : null,
+          'YES', 'NO', 'NONE', c.defaultOnNull || (c.identity?.onNull === true) ? 'YES' : 'NO', 'NO', 'NO', c.identity ? 'YES' : 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
+        ],
+      });
+    });
+  }
+  return records;
+}
+
 registerView({
   name: 'DBA_TAB_COLUMNS',
   comment: 'Table columns',
   query({ storage }) {
     const rows: (string | number | null)[][] = [];
-    for (const t of storage.getAllTables()) {
-      for (const c of t.columns) {
-        const notNull = !c.dataType.nullable || t.constraints.some(k =>
-          (k.type === 'NOT_NULL' && k.columns.length === 1 && k.columns[0] === c.name)
-          || (k.type === 'PRIMARY_KEY' && k.columns.includes(c.name)));
-        const name = c.dataType.name.toUpperCase();
-        const isNumber = name === 'NUMBER' || name === 'FLOAT';
-        const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
-        const defaultText = defaultTextOf(c.defaultExpr, c.defaultValue);
-        rows.push([
-          t.schema, t.name, c.name, dataTypeTextOf(c.dataType), null, null,
-          dataLengthOf(c.dataType), isNumber ? c.dataType.precision ?? null : null, dataScaleOf(c.dataType),
-          notNull ? 'N' : 'Y', c.ordinalPosition + 1, defaultText === null ? null : defaultText.length, defaultText, defaultText,
-          null, null, null, null, null, null, null, null,
-          isChar ? 'CHAR_CS' : null, isChar ? dataLengthOf(c.dataType) : null, 'NO', 'NO', null, isChar ? c.dataType.precision ?? null : 0, isChar ? (c.dataType.charSemantics ? 'C' : 'B') : null,
-          'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', c.identity ? 'YES' : 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,
-        ]);
-      }
+    for (const record of tableColumnRecords(storage)) {
+      if (!record.invisible) rows.push(record.cells);
     }
     for (const view of storage.getAllViews()) {
       (view.columns ?? []).forEach((columnName, index) => {

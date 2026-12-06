@@ -772,8 +772,11 @@ export abstract class BaseParser {
     const orReplace = this.matchKeyword('OR') ? (this.expectKeyword('REPLACE'), true) : false;
     const force = this.parseCreateViewModifiers();
 
-    if (this.matchKeyword('TABLE') || (this.matchKeyword('GLOBAL') && (this.expectKeyword('TEMPORARY'), this.expectKeyword('TABLE'), true))) {
-      return this.parseCreateTable(pos, orReplace);
+    if (this.matchKeyword('TABLE')) return this.parseCreateTable(pos, orReplace);
+    if (this.matchKeyword('GLOBAL')) {
+      this.expectKeyword('TEMPORARY');
+      this.expectKeyword('TABLE');
+      return { ...this.parseCreateTable(pos, orReplace), temporary: true };
     }
     if (this.matchKeyword('VIEW')) return this.parseCreateView(pos, orReplace, force);
     if (this.matchKeyword('INDEX')) return this.parseCreateIndex(pos, false, false);
@@ -823,10 +826,18 @@ export abstract class BaseParser {
     let name = this.expectIdentifier();
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
 
+    let asSelectColumns: string[] | undefined;
+    if (this.check(TokenType.LPAREN) && this.looksLikeColumnNameList()) {
+      this.advance();
+      asSelectColumns = [];
+      do { asSelectColumns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
+      this.expect(TokenType.RPAREN);
+    }
+
     // AS SELECT
     if (this.matchKeyword('AS')) {
       const asSelect = this.parseSelect();
-      return { type: 'CreateTableStatement', position: pos, schema, name, columns: [], constraints: [], asSelect };
+      return { type: 'CreateTableStatement', position: pos, schema, name, columns: [], constraints: [], asSelect, asSelectColumns };
     }
 
     this.expect(TokenType.LPAREN);
@@ -846,9 +857,23 @@ export abstract class BaseParser {
 
     let tablespace: string | undefined;
     let partitioning: import('./ASTNode').PartitioningClause | undefined;
+    let onCommit: 'DELETE_ROWS' | 'PRESERVE_ROWS' | undefined;
+    let organizationIndex: boolean | undefined;
     let safety = 1000;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       if (this.matchKeyword('TABLESPACE')) { tablespace = this.expectIdentifier(); continue; }
+      if (this.checkKeyword('ON') && this.peekNext()?.value.toUpperCase() === 'COMMIT') {
+        this.advance(); this.advance();
+        onCommit = this.matchKeyword('PRESERVE') ? 'PRESERVE_ROWS' : (this.expectKeyword('DELETE'), 'DELETE_ROWS');
+        this.matchKeyword('ROWS');
+        continue;
+      }
+      if (this.checkIdentifierOrKeyword('ORGANIZATION')) {
+        this.advance();
+        if (this.matchKeyword('INDEX')) organizationIndex = true;
+        else this.advance();
+        continue;
+      }
       if (this.matchKeyword('PARTITION')) {
         this.expectKeyword('BY');
         partitioning = this.parsePartitioningClause();
@@ -870,8 +895,19 @@ export abstract class BaseParser {
 
     return {
       type: 'CreateTableStatement', position: pos, schema, name,
-      columns, constraints, tablespace, partitioning,
+      columns, constraints, tablespace, partitioning, onCommit, organizationIndex,
     };
+  }
+
+  private looksLikeColumnNameList(): boolean {
+    let at = this.pos + 1;
+    for (;;) {
+      const word = this.tokens[at];
+      if (!word || (word.type !== TokenType.IDENTIFIER && word.type !== TokenType.QUOTED_IDENTIFIER)) return false;
+      const next = this.tokens[at + 1];
+      if (next?.type === TokenType.COMMA) { at += 2; continue; }
+      return next?.type === TokenType.RPAREN && this.tokens[at + 2]?.value.toUpperCase() === 'AS';
+    }
   }
 
   /**
@@ -1037,15 +1073,39 @@ export abstract class BaseParser {
     const typeless = this.checkKeyword('NOT') || this.checkKeyword('NULL')
       || this.checkKeyword('CONSTRAINT') || this.checkKeyword('UNIQUE')
       || this.checkKeyword('PRIMARY') || this.checkKeyword('CHECK')
-      || this.checkKeyword('REFERENCES') || this.checkKeyword('DEFAULT');
+      || this.checkKeyword('REFERENCES') || this.checkKeyword('DEFAULT')
+      || this.checkIdentifierOrKeyword('INVISIBLE') || this.checkIdentifierOrKeyword('VISIBLE');
     const dataType: TypeSpec = typeless
       ? { type: 'TypeSpec', position: pos, name: '' }
       : this.parseTypeSpec();
     let defaultValue: Expression | undefined;
+    let defaultOnNull = false;
+    let invisible: boolean | undefined;
+    let virtual: { expr: Expression; text: string } | undefined;
+    let identity: { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number } | undefined;
     const constraints: ColumnConstraint[] = [];
 
-    if (this.matchKeyword('DEFAULT')) {
-      defaultValue = this.parseExpression();
+    for (;;) {
+      if (this.matchKeyword('DEFAULT')) {
+        defaultOnNull = this.matchKeyword('ON') ? (this.expectKeyword('NULL'), true) : false;
+        defaultValue = this.parseExpression();
+      } else if (this.checkIdentifierOrKeyword('INVISIBLE')) {
+        this.advance();
+        invisible = true;
+      } else if (this.checkIdentifierOrKeyword('VISIBLE')) {
+        this.advance();
+        invisible = false;
+      } else if (this.checkIdentifierOrKeyword('GENERATED') && this.peekAfterGenerated() === 'EXPRESSION') {
+        this.advance();
+        this.matchKeyword('ALWAYS');
+        virtual = this.parseVirtualColumnBody();
+      } else if (this.checkKeyword('AS') && this.peekNext()?.type === TokenType.LPAREN) {
+        virtual = this.parseVirtualColumnBody();
+      } else if (this.checkIdentifierOrKeyword('GENERATED')) {
+        identity = this.parseIdentityClause();
+      } else {
+        break;
+      }
     }
 
     // GENERATED [ALWAYS | BY DEFAULT [ON NULL]] AS IDENTITY [(options)]
@@ -1056,8 +1116,6 @@ export abstract class BaseParser {
     // suite de debug `oracle-end-to-end-dba`, ce seul refus aux étapes
     // 12-14 expliquait les quarante `ORA-00942` qui suivaient (audit 11,
     // §6) : les trois tables de travail n'existaient jamais.
-    const identity = this.parseIdentityClause();
-
     // Column constraints
     while (true) {
       const constraint = this.parseColumnConstraint();
@@ -1065,7 +1123,26 @@ export abstract class BaseParser {
       constraints.push(constraint);
     }
 
-    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, identity, constraints };
+    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, defaultOnNull: defaultOnNull || undefined, invisible, virtual, identity, constraints };
+  }
+
+  private peekAfterGenerated(): 'IDENTITY' | 'EXPRESSION' {
+    let at = this.pos + 1;
+    const words = [] as string[];
+    while (words.length < 4 && this.tokens[at] !== undefined) { words.push(this.tokens[at].value.toUpperCase()); at++; }
+    const asAt = words.indexOf('AS');
+    return asAt >= 0 && words[asAt + 1] === '(' ? 'EXPRESSION' : 'IDENTITY';
+  }
+
+  private parseVirtualColumnBody(): { expr: Expression; text: string } {
+    this.expectKeyword('AS');
+    this.expect(TokenType.LPAREN);
+    const from = this.pos;
+    const expr = this.parseExpression();
+    const text = this.tokens.slice(from, this.pos).map(t => (t.type === TokenType.IDENTIFIER ? `"${t.value.toUpperCase()}"` : t.value)).join('');
+    this.expect(TokenType.RPAREN);
+    this.matchWord('VIRTUAL');
+    return { expr, text };
   }
 
   /**
@@ -1078,21 +1155,21 @@ export abstract class BaseParser {
    * celles d'une séquence — elles sont lues ici et confiées à la
    * séquence que l'exécuteur crée derrière.
    */
-  protected parseIdentityClause(): { always: boolean; startWith?: number; incrementBy?: number } | undefined {
+  protected parseIdentityClause(): { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number } | undefined {
     if (!this.matchKeyword('GENERATED')) return undefined;
     let always = true;
+    let onNull = false;
     if (this.matchKeyword('BY')) {
       this.expectKeyword('DEFAULT');
       always = false;
-      // `ON NULL` : génère aussi quand on fournit explicitement NULL.
-      if (this.matchKeyword('ON')) this.expectKeyword('NULL');
+      if (this.matchKeyword('ON')) { this.expectKeyword('NULL'); onNull = true; }
     } else {
       this.matchKeyword('ALWAYS');
     }
     this.expectKeyword('AS');
     this.expectKeyword('IDENTITY');
 
-    const out: { always: boolean; startWith?: number; incrementBy?: number } = { always };
+    const out: { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number } = { always, onNull: onNull || undefined };
     if (this.match(TokenType.LPAREN)) {
       while (!this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) {
         if (this.matchKeyword('START')) {
@@ -1809,6 +1886,9 @@ export abstract class BaseParser {
     } else if (this.matchKeyword('DISABLE')) {
       if (this.matchKeyword('ALL')) { this.expectKeyword('TRIGGERS'); actions.push({ action: 'ALL_TRIGGERS', enabled: false }); }
       else { this.expectKeyword('ROW'); this.expectKeyword('MOVEMENT'); actions.push({ action: 'ROW_MOVEMENT', enabled: false }); }
+    } else if (this.checkIdentifierOrKeyword('READ') && ['ONLY', 'WRITE'].includes(this.peekNext()?.value?.toUpperCase() ?? '')) {
+      this.advance();
+      actions.push({ action: 'READ_ONLY', readOnly: this.advance().value.toUpperCase() === 'ONLY' });
     } else if (this.matchKeyword('ROW')) {
       // ROW STORE COMPRESS [ADVANCED|BASIC]
       this.matchKeyword('STORE');

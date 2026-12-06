@@ -1650,6 +1650,14 @@ export class OracleExecutor extends BaseExecutor {
     return history.stateAtTime(schema, table, ms);
   }
 
+  private emptyTransactionTemporaryTables(): void {
+    for (const table of this.storage.getAllTables()) {
+      if (table.temporary === true && table.onCommit === 'DELETE_ROWS' && this.storage.getRows(table.schema, table.name).length > 0) {
+        this.storage.deleteRows(table.schema, table.name, () => true);
+      }
+    }
+  }
+
   private commitActiveTransaction(): void {
     const violated = this.constraints.findDeferredViolation(c => c.deferrable === true);
     if (violated) {
@@ -1665,6 +1673,7 @@ export class OracleExecutor extends BaseExecutor {
     this.constraintMode = 'DEFAULT';
     this.commandHost?.settleDbLinkTransactions('COMMIT');
     this.txn.commit();
+    this.emptyTransactionTemporaryTables();
     for (const mv of this.catalog.getMaterializedViews()) {
       if (mv.refreshMode !== 'COMMIT' || mv.staleness !== 'STALE') continue;
       this.refreshMaterializedView(mv.owner, mv.name);
@@ -3843,6 +3852,25 @@ export class OracleExecutor extends BaseExecutor {
         `unable to extend table ${schema}.${tableName} by ${Math.ceil(capacity.shortfallBytes / 8192)} in tablespace ${tsName}`);
     }
     this.storage.insertRow(schema, tableName, row);
+    if (tableMeta.organizationIndex) this.keepIndexOrganised(schema, tableName, tableMeta);
+  }
+
+  private keepIndexOrganised(schema: string, tableName: string, tableMeta: TableMeta): void {
+    const key = tableMeta.constraints.find(c => c.type === 'PRIMARY_KEY')?.columns.map(name => tableMeta.columns.findIndex(c => c.name === name)) ?? [];
+    if (key.length === 0) return;
+    this.storage.rewriteRows(schema, tableName, rows => {
+      rows.sort((a, b) => {
+        for (const at of key) {
+          const order = this.compareValues(a[at], b[at]);
+          if (order !== 0) return order;
+        }
+        return 0;
+      });
+    });
+  }
+
+  private requireTableWritable(tableMeta: TableMeta): void {
+    if (tableMeta.readOnly === true) throw new OracleError(12081, oracleError(ORACLE_ERRORS.ORA_12081, tableMeta.schema, tableMeta.name).replace(/^ORA-\d+: /, ''));
   }
 
   /** Resolve a column name to its ordinal or raise ORA-00904. */
@@ -3987,6 +4015,7 @@ export class OracleExecutor extends BaseExecutor {
     if (this.storage.viewExists(schema, tableName)) return this.executeViewInsert(stmt, schema, tableName);
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
+    this.requireTableWritable(tableMeta);
     this.captureFlashbackImage(schema, tableName);
     this.privileges.requireObjectAccess(schema, tableName, 'INSERT');
     this.privileges.requireColumnAccess(schema, tableName, 'INSERT',
@@ -4039,9 +4068,10 @@ export class OracleExecutor extends BaseExecutor {
                 if (colIdx >= 0) { row[colIdx] = subRow[i] as CellValue; provided.add(colIdx); }
               }
             } else {
-              for (let i = 0; i < subResult.columns.length && i < tableMeta.columns.length; i++) {
-                row[i] = subRow[i] as CellValue;
-                provided.add(i);
+              const implicit = tableMeta.columns.map((_, at) => at).filter(at => !tableMeta.columns[at].invisible && !tableMeta.columns[at].virtual);
+              for (let i = 0; i < subResult.columns.length && i < implicit.length; i++) {
+                row[implicit[i]] = subRow[i] as CellValue;
+                provided.add(implicit[i]);
               }
             }
             // Columns the SELECT did not supply fall back to their DEFAULT.
@@ -4080,12 +4110,13 @@ export class OracleExecutor extends BaseExecutor {
         provided.add(idx);
       }
     } else {
-      if (values.length > tableMeta.columns.length) throw new OracleError(913, 'too many values');
-      if (values.length < tableMeta.columns.length) throw new OracleError(947, 'not enough values');
-      for (let i = 0; i < values.length && i < tableMeta.columns.length; i++) {
+      const implicit = tableMeta.columns.map((c, i) => i).filter(i => !tableMeta.columns[i].invisible && !tableMeta.columns[i].virtual);
+      if (values.length > implicit.length) throw new OracleError(913, 'too many values');
+      if (values.length < implicit.length) throw new OracleError(947, 'not enough values');
+      for (let i = 0; i < values.length; i++) {
         if (isDefaultKeyword(values[i])) continue;
-        row[i] = this.evaluateExpression(values[i], [], []);
-        provided.add(i);
+        row[implicit[i]] = this.evaluateExpression(values[i], [], []);
+        provided.add(implicit[i]);
       }
     }
 
@@ -4106,26 +4137,36 @@ export class OracleExecutor extends BaseExecutor {
   ): void {
     for (let i = 0; i < tableMeta.columns.length; i++) {
       const col = tableMeta.columns[i];
+      if (col.virtual) {
+        if (provided.has(i)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_54013), oracleError(ORACLE_ERRORS.ORA_54013).replace(/^ORA-\d+: /, ''));
+        continue;
+      }
       if (col.identity) {
-        // `GENERATED ALWAYS` refuse une valeur fournie ; `BY DEFAULT` la
-        // laisse gagner et ne tire de la séquence que si la colonne est
-        // absente — ou explicitement NULL, ce qui revient au même ici.
-        const fournie = provided.has(i) && row[i] !== null && row[i] !== undefined;
-        if (fournie) {
+        const supplied = provided.has(i) && row[i] !== null && row[i] !== undefined;
+        if (supplied) {
           if (col.identity.always) {
             throw new OracleError(32795, 'cannot insert into a generated always identity column');
           }
           continue;
         }
+        if (provided.has(i) && !col.identity.always && !col.identity.onNull) continue;
         row[i] = this.sequenceNextVal(tableMeta.schema, col.identity.sequence, false, []);
         continue;
       }
-      if (provided.has(i)) continue;
+      if (provided.has(i) && !(col.defaultOnNull && (row[i] === null || row[i] === undefined))) continue;
       if (col.defaultExpr) {
         row[i] = this.evaluateExpression(col.defaultExpr as Expression, [], []);
       } else if (col.defaultValue !== undefined) {
         row[i] = col.defaultValue;
       }
+    }
+    this.computeVirtualColumns(tableMeta, row);
+  }
+
+  private computeVirtualColumns(tableMeta: import('../engine/storage/BaseStorage').TableMeta, row: StorageRow): void {
+    for (let i = 0; i < tableMeta.columns.length; i++) {
+      const virtual = tableMeta.columns[i].virtual;
+      if (virtual) row[i] = this.evaluateExpression(virtual.expr as Expression, row, tableMeta.columns) as CellValue;
     }
   }
 
@@ -4165,12 +4206,16 @@ export class OracleExecutor extends BaseExecutor {
     if (this.storage.viewExists(schema, tableName)) return this.executeViewUpdate(stmt, schema, tableName);
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
+    this.requireTableWritable(tableMeta);
     this.captureFlashbackImage(schema, tableName);
     this.privileges.requireObjectAccess(schema, tableName, 'UPDATE');
     this.privileges.requireColumnAccess(schema, tableName, 'UPDATE',
       stmt.assignments.map(a => a.column));
 
-    for (const assign of stmt.assignments) this.requireColumnIndex(tableMeta, assign.column);
+    for (const assign of stmt.assignments) {
+      const at = this.requireColumnIndex(tableMeta, assign.column);
+      if (tableMeta.columns[at].virtual) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_54017), oracleError(ORACLE_ERRORS.ORA_54017).replace(/^ORA-\d+: /, ''));
+    }
 
     const visible = this.rlsRowGuard(schema, tableName, 'UPDATE', tableMeta.columns);
     const checkOption = this.rlsRowGuard(schema, tableName, 'UPDATE', tableMeta.columns, true);
@@ -4195,6 +4240,7 @@ export class OracleExecutor extends BaseExecutor {
             : this.evaluateExpression(assign.value, row, tableMeta.columns);
         }
       }
+      this.computeVirtualColumns(tableMeta, newRow);
       this.fireRowTriggers(schema, tableName, tableMeta, 'UPDATE', 'BEFORE', row, newRow, updatedColumns);
       if (checkOption && !checkOption(newRow)) {
         throw new OracleError(28115, 'policy with check option violation');
@@ -4241,6 +4287,7 @@ export class OracleExecutor extends BaseExecutor {
     if (this.storage.viewExists(schema, tableName)) return this.executeViewDelete(stmt, schema, tableName);
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
+    this.requireTableWritable(tableMeta);
     this.requireUsableUniqueIndexes(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
     this.privileges.requireObjectAccess(schema, tableName, 'DELETE');
@@ -4530,8 +4577,9 @@ export class OracleExecutor extends BaseExecutor {
     // CREATE TABLE AS SELECT (CTAS)
     if (stmt.asSelect) {
       const selectResult = this.executeSelect(stmt.asSelect);
+      if (stmt.asSelectColumns && stmt.asSelectColumns.length !== selectResult.columns.length) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01730), oracleError(ORACLE_ERRORS.ORA_01730).replace(/^ORA-\d+: /, ''));
       const columns: StorageColMeta[] = selectResult.columns.map((col, i) => ({
-        name: col.name,
+        name: stmt.asSelectColumns ? stmt.asSelectColumns[i].toUpperCase() : col.name,
         dataType: col.dataType,
         ordinalPosition: i,
       }));
@@ -4540,6 +4588,8 @@ export class OracleExecutor extends BaseExecutor {
         schema, name: tableName, columns, constraints: [],
         tablespace: stmt.tablespace?.toUpperCase() || 'USERS',
         temporary: stmt.temporary,
+        onCommit: stmt.temporary ? stmt.onCommit ?? 'DELETE_ROWS' : undefined,
+        organizationIndex: stmt.organizationIndex,
         rowCount: 0,
       });
       for (const row of selectResult.rows) {
@@ -4570,6 +4620,9 @@ export class OracleExecutor extends BaseExecutor {
         ordinalPosition: i,
         defaultExpr: col.defaultValue,
       };
+      if (col.defaultOnNull) meta.defaultOnNull = true;
+      if (col.invisible) meta.invisible = true;
+      if (col.virtual) meta.virtual = { expr: col.virtual.expr, text: col.virtual.text };
       if (col.identity) {
         const seq = `ISEQ$$_${tableName}_${col.name.toUpperCase()}`;
         const inc = col.identity.incrementBy ?? 1;
@@ -4583,7 +4636,7 @@ export class OracleExecutor extends BaseExecutor {
           cache: 20,
           cycle: false,
         });
-        meta.identity = { always: col.identity.always, sequence: seq };
+        meta.identity = { always: col.identity.always, onNull: col.identity.onNull, sequence: seq };
       }
       return meta;
     });
@@ -4621,6 +4674,16 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
 
+    for (const col of stmt.columns) {
+      const mandatory = col.identity !== undefined || col.defaultOnNull === true;
+      const already = constraints.some(c => c.type === 'NOT_NULL' && c.columns.includes(col.name.toUpperCase()));
+      if (mandatory && !already) {
+        constraints.push({ name: nextSysC(), type: 'NOT_NULL', columns: [col.name.toUpperCase()], generated: true });
+        const at = columns.findIndex(c => c.name === col.name.toUpperCase());
+        if (at >= 0) columns[at].dataType = { ...columns[at].dataType, nullable: false };
+      }
+    }
+
     for (const tc of stmt.constraints) {
       const built = this.constraintFromDefinition(tc, (tc.constraintName || nextSysC()).toUpperCase());
       constraints.push(built);
@@ -4632,6 +4695,8 @@ export class OracleExecutor extends BaseExecutor {
       schema, name: tableName, columns, constraints,
       tablespace: stmt.tablespace?.toUpperCase() || 'USERS',
       temporary: stmt.temporary,
+      onCommit: stmt.temporary ? stmt.onCommit ?? 'DELETE_ROWS' : undefined,
+      organizationIndex: stmt.organizationIndex,
       rowCount: 0,
       segmentCreated: this.instance.getAllParameters().get('deferred_segment_creation')?.toUpperCase() === 'FALSE',
       partitioning: stmt.partitioning ? {
@@ -4818,7 +4883,17 @@ export class OracleExecutor extends BaseExecutor {
           ordinalPosition: meta.columns.length,
           defaultValue: defaultVal,
           defaultExpr: col.defaultValue,
+          ...(col.defaultOnNull ? { defaultOnNull: true } : {}),
+          ...(col.invisible ? { invisible: true } : {}),
+          ...(col.virtual ? { virtual: { expr: col.virtual.expr, text: col.virtual.text } } : {}),
         });
+        if (col.virtual) {
+          const added = this.requireTableMeta(schema, tableName);
+          const at = added.columns.length - 1;
+          this.storage.rewriteRows(schema, tableName, rows => {
+            for (const row of rows) row[at] = this.evaluateExpression(col.virtual!.expr, row, added.columns) as CellValue;
+          });
+        }
         if (notNull) {
           meta.constraints.push({
             name: `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`,
@@ -4836,6 +4911,9 @@ export class OracleExecutor extends BaseExecutor {
         }
         const colNameU = col.name.toUpperCase();
         const colIdx = meta.columns.findIndex(c => c.name === colNameU);
+        if (col.invisible !== undefined) {
+          if (col.invisible) existing.invisible = true; else delete existing.invisible;
+        }
         // NOT NULL / NULL used to only flip the nullable flag (never
         // enforced). Add/remove a real NOT_NULL constraint so INSERT
         // actually checks it.
@@ -4923,6 +5001,9 @@ export class OracleExecutor extends BaseExecutor {
         for (const trigger of this.storage.getAllTriggers()) {
           if (trigger.tableSchema.toUpperCase() === schema && trigger.tableName.toUpperCase() === tableName) trigger.enabled = action.enabled;
         }
+      } else if (action.action === 'READ_ONLY') {
+        const target = this.requireTableMeta(schema, tableName);
+        if (action.readOnly) target.readOnly = true; else delete target.readOnly;
       } else if (action.action === 'ROW_MOVEMENT') {
         this.requireTableMeta(schema, tableName).rowMovement = action.enabled;
       } else if (action.action === 'ADD_PARTITION') {
@@ -5103,11 +5184,14 @@ export class OracleExecutor extends BaseExecutor {
       return;
     }
     if (this.storage.getIndexes(schema).some(i => i.name === constraint.name)) return;
+    const organised = constraint.type === 'PRIMARY_KEY' && this.storage.getTableMeta(schema, tableName)?.organizationIndex === true;
+    const indexName = organised ? `SYS_IOT_TOP_${10000 + this.instance.nextSysConstraintId()}` : constraint.name;
     this.storage.createIndex(schema, {
-      name: constraint.name, tableName, columns: constraint.columns, unique: true,
+      name: indexName, tableName, columns: constraint.columns, unique: true,
       tablespace: clause?.tablespace?.toUpperCase() ?? defaultTablespace,
+      ...(organised ? { iotTop: true } : {}),
     });
-    constraint.indexName = constraint.name;
+    constraint.indexName = indexName;
   }
 
   private sampleRows(rows: StorageRow[], sample: NonNullable<import('../engine/parser/ASTNode').TableRef['sample']>): StorageRow[] {
@@ -6503,12 +6587,14 @@ export class OracleExecutor extends BaseExecutor {
           // Only include columns from this table
           for (const col of columns) {
             const qNames = (col as StorageColMeta & { _qualifiedNames?: string[] })._qualifiedNames;
+            if ((col as { invisible?: boolean }).invisible) continue;
             if (qNames?.some(qn => qn.toUpperCase().startsWith(starTable + '.'))) {
               result.push({ name: col.name, colIndex: col.ordinalPosition, dataType: col.dataType });
             }
           }
         } else {
           for (const col of columns) {
+            if ((col as { invisible?: boolean }).invisible) continue;
             result.push({ name: col.name, colIndex: col.ordinalPosition, dataType: col.dataType });
           }
         }

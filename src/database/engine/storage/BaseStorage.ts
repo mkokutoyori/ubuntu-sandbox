@@ -66,7 +66,10 @@ export interface ColumnMeta {
    * nomme ici. `always` dit si fournir la valeur soi-même est une
    * erreur (ORA-32795) ou simplement une valeur qui l'emporte.
    */
-  identity?: { always: boolean; sequence: string };
+  identity?: { always: boolean; onNull?: boolean; sequence: string };
+  defaultOnNull?: boolean;
+  invisible?: boolean;
+  virtual?: { expr: object; text: string };
 }
 
 export interface ConstraintMeta {
@@ -101,6 +104,7 @@ export interface IndexMeta {
   logging?: boolean;
   unusable?: boolean;
   local?: boolean;
+  iotTop?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */
   tablespace?: string;
 }
@@ -130,6 +134,9 @@ export interface TableMeta {
   constraints: ConstraintMeta[];
   tablespace?: string;
   temporary?: boolean;
+  onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
+  organizationIndex?: boolean;
+  readOnly?: boolean;
   rowCount: number;
   peakRowCount?: number;
   segmentCreated?: boolean;

@@ -10,7 +10,7 @@
  * end` / `incomplete command in the end` with -160, integer, range, enum, ip, netmask and length errors with their own texts and codes
  * -651, -61, -8, -9, -1, `new entry '<key>' added`, `entry is not found in table`, `delete table entry <key> unset oper error ret=-3`,
  * `Attribute '<name>' MUST be set.` with a discarded entry, `node_check_object fail!` for interface references, CIDR and non-contiguous
- * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (12 answers) is listed with its reason in
+ * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (11 answers) is listed with its reason in
  * `fixtures/fortios-7.6.2-syntax-known-divergences.json` and is a ratchet: an answer that starts to match must leave the list.
  *
  * The first corpus was captured a second time on a box cleaned beforehand (the entries it creates were deleted first), which removed the
@@ -25,6 +25,10 @@
  * The third corpus (`fortios-families-corpus.txt`, 287 lines) targets the VPN (IPsec, SSL), SD-WAN, log and user/authentication families:
  * value rejections, `get`/`diagnose`/`execute` trees and configuration tables; it caught the pre-shared key minimum length, the required
  * `phase1name`, the free-form `server` of RADIUS and LDAP, and 106 answers still open, each listed with its real and simulated first line.
+ *
+ * Two corpora generated from the schema (`fortios-tables1-corpus.txt`, `fortios-tables4-corpus.txt`: for every table, the value errors of its
+ * first attributes) are replayed too; the three others generated the same way (tables 0, 2 and 3) lose their context at the first
+ * refused `edit` of the real box and need a resynchronised regeneration before they can be ratcheted (TODO.md).
  *
  * Witness: the first 20 answers (all error taxonomy) are asserted equal outright, so an empty replay cannot pass.
  */
@@ -61,6 +65,17 @@ const SETS: FixtureSet[] = [
     corpus: readLines('fortios-families-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-families-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-families-known-divergences.json'),
+  },  {
+    name: 'tables corpus 1',
+    corpus: readLines('fortios-tables1-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-tables1-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-tables1-known-divergences.json'),
+  },
+  {
+    name: 'tables corpus 4',
+    corpus: readLines('fortios-tables4-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-tables4-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-tables4-known-divergences.json'),
   },
 ];
 
