@@ -7,15 +7,15 @@ import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 import { classifyViewForDml } from './UpdatableView';
 import type { SelectStatement } from '../../engine/parser/ASTNode';
+import { isAggregateFunction } from '../functions/aggregateFunctions';
 
-const AGGREGATES = ['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'MEDIAN', 'STDDEV', 'VARIANCE', 'LISTAGG'];
 
 function hasAggregate(query: SelectStatement): boolean {
   const visit = (node: unknown): boolean => {
     if (Array.isArray(node)) return node.some(visit);
     if (!node || typeof node !== 'object') return false;
     const record = node as Record<string, unknown>;
-    if (record.type === 'FunctionCall' && !record.over && AGGREGATES.includes(String(record.name).toUpperCase())) return true;
+    if (record.type === 'FunctionCall' && !record.over && isAggregateFunction(String(record.name))) return true;
     if (record.type === 'SubqueryExpr' || record.type === 'SelectStatement') return false;
     return Object.values(record).some(visit);
   };

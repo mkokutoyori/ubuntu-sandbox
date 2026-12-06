@@ -554,7 +554,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
   help: 'Configure interfaces.',
   attributes: [
     { ...word('name', 'Interface name.'), readOnly: true },
-    { ...word('vdom', 'Interface is in this virtual domain.', 'root'),
+    { ...word('vdom', 'Interface is in this virtual domain.'),
       referenceTo: ['vdom'], checkedName: 'vdom' },
     { ...word('alias', 'Alias will be displayed with the interface name.'), maxLength: 25 },
     text('description', 'Description.'),

@@ -1,0 +1,489 @@
+import { oracleChar, oracleClob, oracleDate, oracleNumber, oracleVarchar2, parseOracleType, type ColumnDataType } from '../../engine/catalog/DataType';
+import type { CaseExpr, Expression, FunctionCallExpr, IdentifierExpr, LiteralExpr, SelectStatement } from '../../engine/parser/ASTNode';
+import { dateFormatLength } from '../functions/dateFormatModel';
+import { numberFormatLength } from '../functions/numberFormatModel';
+import { isAggregateFunction } from '../functions/aggregateFunctions';
+import { STATISTICAL_AGGREGATES } from '../functions/statisticalAggregates';
+
+export interface ExpressionTypeScope {
+  columnType(identifier: IdentifierExpr): ColumnDataType | undefined;
+  subqueryType(query: SelectStatement): ColumnDataType | undefined;
+  constantValue(expr: Expression): { readonly value: unknown } | undefined;
+  readonly dateFormat: string;
+  readonly timestampFormat: string;
+  readonly timestampTzFormat: string;
+  readonly bytesPerCharacter: number;
+}
+
+export type CommonTypeRule = 'case' | 'decode' | 'coalesce' | 'nvl' | 'union';
+
+interface Operand {
+  readonly type: ColumnDataType;
+  readonly constant: boolean;
+}
+
+const IDENTITY_RULES: ReadonlySet<CommonTypeRule> = new Set(['case', 'union']);
+const FIXED_LENGTH_RULES: ReadonlySet<CommonTypeRule> = new Set(['case', 'coalesce', 'union']);
+const LEADING_UNIT_RULES: ReadonlySet<CommonTypeRule> = new Set(['case', 'decode']);
+
+export const MAXIMUM_TEXT_BYTES: Readonly<Record<string, number>> = { VARCHAR2: 4000, NVARCHAR2: 4000, CHAR: 2000, NCHAR: 2000 };
+const MAX_VARCHAR2_BYTES = MAXIMUM_TEXT_BYTES.VARCHAR2;
+const MAX_CHAR_BYTES = MAXIMUM_TEXT_BYTES.CHAR;
+const NUMBER_TEXT_BYTES = 40;
+const USER_NAME_BYTES = 128;
+const SYS_CONTEXT_BYTES = 256;
+const SOUNDEX_BYTES = 4;
+const SYS_GUID_BYTES = 16;
+const COMPUTED_CLOB_BYTES = 32765;
+const ROWID_TEXT_BYTES = 18;
+const INTERVAL_YEAR_TO_MONTH_TEXT_BYTES = 7;
+const INTERVAL_DAY_TO_SECOND_TEXT_BYTES = 20;
+
+const MULTIBYTE_CHARACTER_SETS: Readonly<Record<string, number>> = { AL32UTF8: 4, UTF8: 3, AL16UTF16: 2, ZHS16GBK: 2, JA16SJIS: 2, KO16MSWIN949: 2 };
+
+export function maximumBytesPerCharacter(characterSet: string): number {
+  return MULTIBYTE_CHARACTER_SETS[characterSet.toUpperCase()] ?? 1;
+}
+
+const encoder = new TextEncoder();
+
+
+const CONTEXT_FUNCTIONS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SYS_CONTEXT', 'USERENV', 'SYS_GUID', 'DBTIMEZONE', 'SESSIONTIMEZONE']);
+
+const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
+  'COUNT', 'STDDEV', 'VARIANCE', 'MEDIAN', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'PERCENT_RANK', 'CUME_DIST', 'RATIO_TO_REPORT',
+  'LENGTH', 'LENGTHB', 'INSTR', 'INSTRB', 'ASCII', 'TO_NUMBER', 'MONTHS_BETWEEN', 'EXTRACT', 'VSIZE', 'ORA_HASH', 'BITAND', 'WIDTH_BUCKET',
+  'REMAINDER', 'LOG', 'SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN', 'ATAN2', 'SINH', 'COSH', 'TANH', 'REGEXP_COUNT', 'REGEXP_INSTR',
+  'REGR_COUNT', 'APPROX_COUNT_DISTINCT',
+]);
+
+const OPERAND_TYPED_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['SUM', 'AVG', 'ABS', 'CEIL', 'FLOOR', 'SQRT', 'EXP', 'LN', 'SIGN', 'MOD', 'POWER', 'NANVL']);
+
+const ARGUMENT_TYPED_FUNCTIONS: ReadonlySet<string> = new Set(['MIN', 'MAX', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'STATS_MODE']);
+
+const ORDERED_SET_FUNCTIONS: ReadonlySet<string> = new Set(['PERCENTILE_CONT', 'PERCENTILE_DISC']);
+
+const DATE_RESULT_FUNCTIONS: ReadonlySet<string> = new Set(['ADD_MONTHS', 'LAST_DAY', 'NEXT_DAY', 'NEW_TIME', 'TO_DATE']);
+
+const CASE_FUNCTIONS: ReadonlySet<string> = new Set(['UPPER', 'LOWER']);
+
+const LINGUISTIC_CASE_FUNCTIONS: ReadonlySet<string> = new Set(['NLS_UPPER', 'NLS_LOWER', 'NLS_INITCAP']);
+
+const CHARACTER_TYPES: ReadonlySet<string> = new Set(['VARCHAR2', 'CHAR', 'NVARCHAR2', 'NCHAR']);
+
+function isCharacter(type: ColumnDataType): boolean {
+  return CHARACTER_TYPES.has(type.name.toUpperCase());
+}
+
+function isNumeric(type: ColumnDataType): boolean {
+  return type.baseType === 'NUMERIC' || type.baseType === 'INTEGER' || type.baseType === 'DECIMAL' || type.baseType === 'FLOAT' || type.baseType === 'DOUBLE';
+}
+
+function isNullType(type: ColumnDataType): boolean {
+  return type.name === 'VARCHAR2' && type.precision === 0;
+}
+
+function isTemporal(type: ColumnDataType): boolean {
+  return type.baseType === 'DATE' || type.baseType === 'TIMESTAMP';
+}
+
+function isInterval(type: ColumnDataType): boolean {
+  return type.name.toUpperCase().startsWith('INTERVAL');
+}
+
+function inCharacters(type: ColumnDataType): boolean {
+  return type.charSemantics === true;
+}
+
+function sameType(a: ColumnDataType, b: ColumnDataType): boolean {
+  return a.name === b.name && a.precision === b.precision && a.scale === b.scale && inCharacters(a) === inCharacters(b);
+}
+
+function varchar2(bytes: number): ColumnDataType {
+  return oracleVarchar2(Math.min(MAX_VARCHAR2_BYTES, Math.max(0, bytes)));
+}
+
+function characterType(length: number, fixed: boolean, characters: boolean): ColumnDataType {
+  const type = fixed ? oracleChar(Math.min(MAX_CHAR_BYTES, Math.max(0, length))) : varchar2(length);
+  return characters ? { ...type, charSemantics: true } : type;
+}
+
+function isByteSemanticsText(operand: Operand): boolean {
+  return !operand.constant && isCharacter(operand.type) && !inCharacters(operand.type);
+}
+
+function resultInCharacters(operands: readonly Operand[], rule: CommonTypeRule): boolean {
+  if (LEADING_UNIT_RULES.has(rule)) return inCharacters(operands[0].type);
+  if (rule === 'union') return inCharacters(operands[operands.length - 1].type);
+  return operands.some(operand => inCharacters(operand.type)) && !operands.some(isByteSemanticsText);
+}
+
+function declaredLength(type: ColumnDataType, characters: boolean, bytesPerCharacter: number): number {
+  const declared = type.precision ?? MAX_VARCHAR2_BYTES;
+  return inCharacters(type) && !characters ? declared * bytesPerCharacter : declared;
+}
+
+function numericResult(types: readonly ColumnDataType[]): ColumnDataType {
+  if (types.some(type => type.name === 'BINARY_DOUBLE')) return parseOracleType('BINARY_DOUBLE');
+  if (types.some(type => type.name === 'BINARY_FLOAT')) return parseOracleType('BINARY_FLOAT');
+  return oracleNumber();
+}
+
+function literalText(expr: Expression | undefined): string | undefined {
+  return expr?.type === 'Literal' && expr.dataType === 'string' && typeof expr.value === 'string' ? expr.value : undefined;
+}
+
+function literalNumber(expr: Expression | undefined): number | undefined {
+  if (expr?.type === 'Literal' && expr.dataType === 'number') return Number(expr.value);
+  if (expr?.type === 'UnaryExpr' && expr.operator === '-' && expr.operand.type === 'Literal' && expr.operand.dataType === 'number') return -Number(expr.operand.value);
+  return undefined;
+}
+
+function isConstant(expr: Expression): boolean {
+  switch (expr.type) {
+    case 'Literal': return true;
+    case 'ParenExpr': return isConstant(expr.expr);
+    case 'UnaryExpr': return (expr.operator === '-' || expr.operator === '+') && isConstant(expr.operand);
+    case 'BinaryExpr': return isConstant(expr.left) && isConstant(expr.right);
+    case 'FunctionCall': {
+      const name = expr.name.toUpperCase();
+      return expr.schema === undefined && expr.over === undefined && expr.withinGroup === undefined
+        && !isAggregateFunction(name) && !CONTEXT_FUNCTIONS.has(name) && expr.args.every(isConstant);
+    }
+    default: return false;
+  }
+}
+
+function commonOperandType(operands: readonly Operand[], rule: CommonTypeRule, bytesPerCharacter: number): ColumnDataType {
+  const valued = operands.filter(operand => !isNullType(operand.type));
+  const leading = valued[0]?.type;
+  if (leading === undefined) return oracleVarchar2(0);
+  if (IDENTITY_RULES.has(rule) && valued.every(operand => sameType(operand.type, leading))) return leading;
+  if (isCharacter(leading)) {
+    const characters = resultInCharacters(valued, rule);
+    const length = Math.max(...valued.map(operand => declaredLength(operand.type, characters, bytesPerCharacter)));
+    const fixed = FIXED_LENGTH_RULES.has(rule) && valued.every(operand => operand.type.name === 'CHAR' && sameType(operand.type, leading));
+    return characterType(length, fixed, characters);
+  }
+  if (isNumeric(leading)) return numericResult(valued.map(operand => operand.type));
+  return leading;
+}
+
+export function commonType(types: readonly ColumnDataType[], rule: CommonTypeRule, bytesPerCharacter: number): ColumnDataType {
+  return commonOperandType(types.map(type => ({ type, constant: false })), rule, bytesPerCharacter);
+}
+
+class ExpressionTyper {
+  constructor(private readonly scope: ExpressionTypeScope) {}
+
+  typeOf(expr: Expression): ColumnDataType {
+    const type = this.ruleType(expr);
+    if (!isCharacter(type) || expr.type === 'Literal' || expr.type === 'CastExpr' || !isConstant(expr)) return type;
+    const folded = this.scope.constantValue(expr);
+    if (folded === undefined) return type;
+    const bytes = folded.value === null || folded.value === undefined ? 0 : encoder.encode(String(folded.value)).length;
+    return type.name === 'CHAR' ? oracleChar(bytes) : varchar2(bytes);
+  }
+
+  private ruleType(expr: Expression): ColumnDataType {
+    switch (expr.type) {
+      case 'Literal':
+        return this.literalType(expr);
+      case 'ParenExpr':
+        return this.typeOf(expr.expr);
+      case 'Identifier':
+        return this.identifierType(expr);
+      case 'UnaryExpr':
+        return expr.operator === '-' || expr.operator === '+' ? numericResult([this.typeOf(expr.operand)]) : parseOracleType('BOOLEAN');
+      case 'BinaryExpr':
+        return expr.operator === '||' ? this.concatenationType([expr.left, expr.right], true) : this.binaryType(expr.operator, this.typeOf(expr.left), this.typeOf(expr.right));
+      case 'CaseExpr':
+        return this.caseType(expr);
+      case 'CastExpr':
+        return parseOracleType(expr.targetType.name, expr.targetType.precision, expr.targetType.scale, expr.targetType.lengthUnit);
+      case 'SubqueryExpr':
+        return this.scope.subqueryType(expr.query) ?? varchar2(MAX_VARCHAR2_BYTES);
+      case 'FunctionCall':
+        return this.functionType(expr);
+      case 'SequenceExpr':
+        return oracleNumber();
+      case 'BetweenExpr':
+      case 'InExpr':
+      case 'LikeExpr':
+      case 'IsNullExpr':
+        return parseOracleType('BOOLEAN');
+      default:
+        return varchar2(MAX_VARCHAR2_BYTES);
+    }
+  }
+
+  private literalType(expr: LiteralExpr): ColumnDataType {
+    switch (expr.dataType) {
+      case 'number': return oracleNumber();
+      case 'string': return oracleChar(encoder.encode(String(expr.value)).length);
+      case 'null': return oracleVarchar2(0);
+      case 'boolean': return parseOracleType('BOOLEAN');
+      case 'date': return oracleDate();
+      case 'timestamp': return parseOracleType(/[+-]\d\d:\d\d$|\bUTC\b/.test(String(expr.value)) ? 'TIMESTAMP WITH TIME ZONE' : 'TIMESTAMP', 9);
+      case 'interval': return parseOracleType(/\b(YEAR|MONTH)\b/i.test(String(expr.value)) ? 'INTERVAL YEAR TO MONTH' : 'INTERVAL DAY TO SECOND');
+      default: return varchar2(MAX_VARCHAR2_BYTES);
+    }
+  }
+
+  private identifierType(expr: IdentifierExpr): ColumnDataType {
+    const declared = this.scope.columnType(expr);
+    if (declared) return declared;
+    if (expr.table) return varchar2(MAX_VARCHAR2_BYTES);
+    switch (expr.name.toUpperCase()) {
+      case 'SYSDATE':
+      case 'CURRENT_DATE':
+        return oracleDate();
+      case 'SYSTIMESTAMP':
+      case 'CURRENT_TIMESTAMP':
+        return parseOracleType('TIMESTAMP WITH TIME ZONE', 6);
+      case 'LOCALTIMESTAMP':
+        return parseOracleType('TIMESTAMP', 6);
+      case 'USER':
+        return varchar2(USER_NAME_BYTES);
+      case 'UID':
+      case 'ROWNUM':
+      case 'LEVEL':
+        return oracleNumber();
+      case 'ROWID':
+        return parseOracleType('ROWID');
+      default:
+        return varchar2(MAX_VARCHAR2_BYTES);
+    }
+  }
+
+  private operand(expr: Expression): Operand {
+    return { type: this.typeOf(expr), constant: isConstant(expr) };
+  }
+
+  private commonResultType(results: readonly Expression[], rule: CommonTypeRule): ColumnDataType {
+    return commonOperandType(results.map(result => this.operand(result)), rule, this.scope.bytesPerCharacter);
+  }
+
+  private caseType(expr: CaseExpr): ColumnDataType {
+    const folded = this.foldedCase(expr);
+    if (folded === null) return oracleVarchar2(0);
+    if (folded !== undefined) return this.typeOf(folded);
+    return this.commonResultType([...expr.whenClauses.map(clause => clause.then), ...(expr.elseClause ? [expr.elseClause] : [])], 'case');
+  }
+
+  private foldedCase(expr: CaseExpr): Expression | null | undefined {
+    for (const clause of expr.whenClauses) {
+      const matched = expr.operand === undefined ? this.constantCondition(clause.when) : this.constantEquality(expr.operand, clause.when, false);
+      if (matched === undefined) return undefined;
+      if (matched) return clause.then;
+    }
+    return expr.elseClause ?? null;
+  }
+
+  private foldedDecode(args: readonly Expression[]): Expression | null | undefined {
+    const [subject, ...pairs] = args;
+    if (subject === undefined) return undefined;
+    for (let index = 0; index + 1 < pairs.length; index += 2) {
+      const matched = this.constantEquality(subject, pairs[index], true);
+      if (matched === undefined) return undefined;
+      if (matched) return pairs[index + 1];
+    }
+    return pairs.length % 2 === 1 ? pairs[pairs.length - 1] : null;
+  }
+
+  private constantCondition(condition: Expression): boolean | undefined {
+    if (!isConstant(condition)) return undefined;
+    const folded = this.scope.constantValue(condition);
+    return folded === undefined ? undefined : folded.value === true || folded.value === 1;
+  }
+
+  private constantEquality(left: Expression, right: Expression, nullsMatch: boolean): boolean | undefined {
+    if (!isConstant(left) || !isConstant(right)) return undefined;
+    const leftValue = this.scope.constantValue(left);
+    const rightValue = this.scope.constantValue(right);
+    if (leftValue === undefined || rightValue === undefined) return undefined;
+    if (leftValue.value === null || rightValue.value === null) return nullsMatch && leftValue.value === rightValue.value;
+    return String(leftValue.value) === String(rightValue.value);
+  }
+
+  private concatenationType(parts: readonly Expression[], keepsFixedLength: boolean): ColumnDataType {
+    const operands = parts.map(part => this.operand(part));
+    const characters = resultInCharacters(operands, 'nvl');
+    const length = operands.reduce((total, operand) => total + (characters ? this.characterCount(operand.type) : this.textBytes(operand.type)), 0);
+    return characterType(length, keepsFixedLength && operands.every(operand => operand.type.name === 'CHAR'), characters);
+  }
+
+  private binaryType(operator: string, left: ColumnDataType, right: ColumnDataType): ColumnDataType {
+    if (operator === '+' || operator === '-') {
+      if (isTemporal(left) && isTemporal(right) && operator === '-') {
+        return left.baseType === 'DATE' && right.baseType === 'DATE' ? oracleNumber(undefined, 0) : { ...parseOracleType('INTERVAL DAY TO SECOND'), name: 'INTERVAL DAY(9) TO SECOND(6)' };
+      }
+      if (isTemporal(left)) return isInterval(right) ? left : oracleDate();
+      if (isTemporal(right) && operator === '+') return isInterval(left) ? right : oracleDate();
+      if (isInterval(left) && isInterval(right)) return left;
+    }
+    if (['+', '-', '*', '/'].includes(operator)) return numericResult([left, right]);
+    return parseOracleType('BOOLEAN');
+  }
+
+  private functionType(expr: FunctionCallExpr): ColumnDataType {
+    const name = expr.name.toUpperCase();
+    const args = expr.args;
+    const argType = (index: number): ColumnDataType => (args[index] === undefined ? oracleVarchar2(0) : this.typeOf(args[index]));
+    if (ARGUMENT_TYPED_FUNCTIONS.has(name)) {
+      const type = argType(0);
+      return isNumeric(type) ? numericResult([type]) : type;
+    }
+    if ((name === 'ROUND' || name === 'TRUNC') && args[0] !== undefined) {
+      const type = argType(0);
+      return isTemporal(type) ? oracleDate() : numericResult([type]);
+    }
+    if (ORDERED_SET_FUNCTIONS.has(name)) {
+      const ordered = expr.withinGroup?.[0];
+      const type = ordered === undefined ? oracleNumber() : this.typeOf(ordered.expr);
+      return isNumeric(type) ? numericResult([type]) : type;
+    }
+    if (OPERAND_TYPED_NUMBER_FUNCTIONS.has(name)) return numericResult([argType(0)]);
+    if (NUMBER_RESULT_FUNCTIONS.has(name)) return oracleNumber();
+    if (STATISTICAL_AGGREGATES.has(name)) return numericResult(args.map((_arg, index) => argType(index)));
+    if (DATE_RESULT_FUNCTIONS.has(name)) return oracleDate();
+    if (CASE_FUNCTIONS.has(name)) {
+      const type = argType(0);
+      return isCharacter(type) ? type : varchar2(this.textBytes(type));
+    }
+    if (LINGUISTIC_CASE_FUNCTIONS.has(name)) {
+      const type = argType(0);
+      return characterType(this.textBytes(type) * this.scope.bytesPerCharacter, type.name === 'CHAR', inCharacters(type));
+    }
+    switch (name) {
+      case 'INITCAP':
+      case 'TRIM':
+      case 'LTRIM':
+      case 'RTRIM':
+      case 'REVERSE': {
+        const type = argType(0);
+        return characterType(this.characterCount(type), false, inCharacters(type));
+      }
+      case 'CONCAT':
+        return this.concatenationType(args, false);
+      case 'SUBSTR': {
+        const type = argType(0);
+        const characters = this.substrCharacters(this.characterCount(type), args[1], args[2]);
+        return inCharacters(type) ? characterType(characters, false, true) : varchar2(characters * this.scope.bytesPerCharacter);
+      }
+      case 'SUBSTRB':
+        return varchar2(this.substrCharacters(this.textBytes(argType(0)), args[1], args[2]));
+      case 'LPAD':
+      case 'RPAD': {
+        const width = literalNumber(args[1]);
+        return varchar2(width === undefined ? MAX_VARCHAR2_BYTES : width * this.scope.bytesPerCharacter);
+      }
+      case 'REPLACE': {
+        const search = literalText(args[1]);
+        const replacement = args[2] === undefined ? 0 : this.textBytes(argType(2));
+        const factor = Math.max(1, Math.ceil(replacement / Math.max(1, search === undefined ? 1 : encoder.encode(search).length)));
+        return varchar2(this.textBytes(argType(0)) * factor);
+      }
+      case 'TRANSLATE':
+      case 'REGEXP_SUBSTR': {
+        const type = argType(0);
+        return inCharacters(type) ? characterType(this.characterCount(type), false, true) : varchar2(this.textBytes(type) * this.scope.bytesPerCharacter);
+      }
+      case 'REGEXP_REPLACE':
+        return characterType(MAX_VARCHAR2_BYTES, false, inCharacters(argType(0)));
+      case 'DUMP':
+      case 'LISTAGG':
+        return varchar2(MAX_VARCHAR2_BYTES);
+      case 'SOUNDEX':
+        return varchar2(SOUNDEX_BYTES);
+      case 'CHR':
+        return varchar2(1);
+      case 'RAWTOHEX':
+        return varchar2(2 * (argType(0).precision ?? MAX_VARCHAR2_BYTES / 2));
+      case 'HEXTORAW': {
+        const text = literalText(args[0]);
+        return parseOracleType('RAW', text === undefined ? MAX_VARCHAR2_BYTES / 2 : Math.ceil(text.length / 2));
+      }
+      case 'SYS_GUID':
+        return parseOracleType('RAW', SYS_GUID_BYTES);
+      case 'SYS_CONTEXT':
+        return varchar2(SYS_CONTEXT_BYTES);
+      case 'TO_CLOB':
+        return { ...oracleClob(), precision: COMPUTED_CLOB_BYTES };
+      case 'GET_DDL':
+        return oracleClob();
+      case 'TO_CHAR':
+        return this.toCharType(argType(0), args[1]);
+      case 'NVL':
+        return this.commonResultType(args.slice(0, 2), 'nvl');
+      case 'NVL2':
+        return this.commonResultType(args.slice(1, 3), 'nvl');
+      case 'DECODE': {
+        const folded = this.foldedDecode(args);
+        if (folded === null) return oracleVarchar2(0);
+        return this.commonResultType(folded !== undefined ? [folded] : args.slice(1).filter((_arg, index, rest) => index % 2 === 1 || index === rest.length - 1), 'decode');
+      }
+      case 'GREATEST':
+      case 'LEAST':
+        return this.commonResultType(args, 'nvl');
+      case 'COALESCE':
+        return this.commonResultType(args, 'coalesce');
+      case 'NULLIF':
+        return argType(0);
+      case 'TO_TIMESTAMP':
+        return parseOracleType('TIMESTAMP', 9);
+      case 'TO_TIMESTAMP_TZ':
+      case 'FROM_TZ':
+        return parseOracleType('TIMESTAMP WITH TIME ZONE', 9);
+      case 'TO_BINARY_DOUBLE':
+        return parseOracleType('BINARY_DOUBLE');
+      case 'TO_BINARY_FLOAT':
+        return parseOracleType('BINARY_FLOAT');
+      default:
+        return varchar2(MAX_VARCHAR2_BYTES);
+    }
+  }
+
+  private toCharType(source: ColumnDataType, format: Expression | undefined): ColumnDataType {
+    const model = literalText(format);
+    if (format !== undefined && model === undefined) return varchar2(MAX_VARCHAR2_BYTES);
+    if (isCharacter(source)) return inCharacters(source) ? source : varchar2(source.precision ?? MAX_VARCHAR2_BYTES);
+    if (isNumeric(source)) return varchar2(model === undefined ? NUMBER_TEXT_BYTES : numberFormatLength(model));
+    if (source.baseType === 'DATE') return varchar2(dateFormatLength(model ?? this.scope.dateFormat, this.scope.bytesPerCharacter, 'date'));
+    if (source.baseType === 'TIMESTAMP') return varchar2(dateFormatLength(model ?? this.timestampFormatOf(source), this.scope.bytesPerCharacter, 'timestamp'));
+    return varchar2(this.textBytes(source));
+  }
+
+  private timestampFormatOf(type: ColumnDataType): string {
+    return type.name.toUpperCase() === 'TIMESTAMP WITH TIME ZONE' ? this.scope.timestampTzFormat : this.scope.timestampFormat;
+  }
+
+  private substrCharacters(capacity: number, start: Expression | undefined, length: Expression | undefined): number {
+    const from = literalNumber(start);
+    const count = literalNumber(length);
+    const remaining = from === undefined || from === 0 ? capacity : from > 0 ? Math.max(0, capacity - from + 1) : Math.min(capacity, -from);
+    return count === undefined ? remaining : Math.max(0, Math.min(count, remaining));
+  }
+
+  private characterCount(type: ColumnDataType): number {
+    return inCharacters(type) ? type.precision ?? MAX_VARCHAR2_BYTES : this.textBytes(type);
+  }
+
+  private textBytes(type: ColumnDataType): number {
+    if (inCharacters(type)) return (type.precision ?? MAX_VARCHAR2_BYTES) * this.scope.bytesPerCharacter;
+    const name = type.name.toUpperCase();
+    if (name.startsWith('INTERVAL YEAR')) return INTERVAL_YEAR_TO_MONTH_TEXT_BYTES;
+    if (name.startsWith('INTERVAL DAY')) return INTERVAL_DAY_TO_SECOND_TEXT_BYTES;
+    if (isCharacter(type) || type.baseType === 'VARCHAR' || type.baseType === 'CHAR') return type.precision ?? MAX_VARCHAR2_BYTES;
+    if (isNumeric(type)) return NUMBER_TEXT_BYTES;
+    if (type.baseType === 'DATE') return dateFormatLength(this.scope.dateFormat, this.scope.bytesPerCharacter, 'date');
+    if (type.baseType === 'TIMESTAMP') return dateFormatLength(this.timestampFormatOf(type), this.scope.bytesPerCharacter, 'timestamp');
+    if (type.baseType === 'RAW') return 2 * (type.precision ?? MAX_VARCHAR2_BYTES / 2);
+    if (type.baseType === 'ROWID') return ROWID_TEXT_BYTES;
+    return MAX_VARCHAR2_BYTES;
+  }
+}
+
+export function expressionType(expr: Expression, scope: ExpressionTypeScope): ColumnDataType {
+  return new ExpressionTyper(scope).typeOf(expr);
+}

@@ -22,7 +22,7 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { oracleErrorCode } from '../OracleConfig';
-import { formatNumberModel, parseNumberModel } from './numberFormatModel';
+import { formatNumberModel, numberText, parseNumberModel } from './numberFormatModel';
 import { roundNumber, truncateNumber } from './numericFunctions';
 import { createDefaultSqlFunctionRegistry } from './index';
 import type { SqlFunctionContext } from './types';
@@ -57,17 +57,6 @@ function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   const slash = rest.indexOf('/');
   if (slash < 0) return null;
   return { dir: rest.slice(0, slash), file: rest.slice(slash + 1) };
-}
-
-/** Oracle LPAD/RPAD: non-positive length is NULL; truncate to the target. */
-function padOracle(str: string, targetLength: number, padText: string, left: boolean): CellValue {
-  if (!Number.isFinite(targetLength) || targetLength <= 0) return null;
-  if (str.length >= targetLength) return str.substring(0, targetLength);
-  if (padText.length === 0) return str;
-  let fill = '';
-  while (fill.length < targetLength - str.length) fill += padText;
-  fill = fill.substring(0, targetLength - str.length);
-  return left ? fill + str : str + fill;
 }
 
 /** Built-in packages whose members this evaluator implements inline. */
@@ -109,103 +98,6 @@ export class ScalarFunctionEvaluator {
     checkFunctionArity(name, args.length);
 
     switch (name) {
-      // String functions
-      case 'UPPER': return args[0] != null ? String(args[0]).toUpperCase() : null;
-      case 'LOWER': return args[0] != null ? String(args[0]).toLowerCase() : null;
-      case 'INITCAP': return args[0] != null
-        ? String(args[0]).toLowerCase().replace(/[a-z0-9]+/g, w => w.charAt(0).toUpperCase() + w.slice(1))
-        : null;
-      case 'LENGTH': return args[0] != null ? String(args[0]).length : null;
-      case 'SUBSTR': {
-        if (args[0] == null) return null;
-        const str = String(args[0]);
-        let start = Number(args[1]);
-        const len = args[2] != null ? Number(args[2]) : undefined;
-        // Oracle: negative start means count from end
-        if (start < 0) {
-          start = str.length + start + 1;
-        }
-        // Oracle: 0 is treated as 1
-        if (start === 0) start = 1;
-        const jsStart = start - 1; // convert to 0-based
-        if (jsStart < 0) return len !== undefined ? str.substring(0, len + jsStart) : '';
-        return str.substring(jsStart, len !== undefined ? jsStart + len : undefined);
-      }
-      case 'INSTR': {
-        if (args[0] == null || args[1] == null) return null;
-        const str = String(args[0]);
-        const search = String(args[1]);
-        const startPos = args[2] != null ? Number(args[2]) : 1;
-        const occurrence = args[3] != null ? Number(args[3]) : 1;
-        if (startPos > 0) {
-          let found = 0;
-          let pos = startPos - 1;
-          while (pos < str.length) {
-            const idx = str.indexOf(search, pos);
-            if (idx < 0) return 0;
-            found++;
-            if (found === occurrence) return idx + 1;
-            pos = idx + 1;
-          }
-          return 0;
-        } else {
-          // Negative startPos: search backwards from the end
-          let found = 0;
-          let pos = str.length + startPos;
-          while (pos >= 0) {
-            const idx = str.lastIndexOf(search, pos);
-            if (idx < 0) return 0;
-            found++;
-            if (found === occurrence) return idx + 1;
-            pos = idx - 1;
-          }
-          return 0;
-        }
-      }
-      case 'TRIM': {
-        if (args[0] == null) return null;
-        const trimStr = String(args[0]);
-        // Enhanced TRIM: args = [source, chars, spec] where spec is LEADING/TRAILING/BOTH
-        if (args.length >= 3 && args[2] != null) {
-          const trimChars = String(args[1] ?? ' ');
-          const spec = String(args[2]).toUpperCase();
-          const escaped = trimChars.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const charClass = `[${escaped}]`;
-          if (spec === 'LEADING') return trimStr.replace(new RegExp(`^${charClass}+`), '');
-          if (spec === 'TRAILING') return trimStr.replace(new RegExp(`${charClass}+$`), '');
-          return trimStr.replace(new RegExp(`^${charClass}+`), '').replace(new RegExp(`${charClass}+$`), '');
-        }
-        return trimStr.trim();
-      }
-      case 'LTRIM': {
-        if (args[0] == null) return null;
-        const str = String(args[0]);
-        const chars = args[1] != null ? String(args[1]) : ' ';
-        const escaped = chars.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return str.replace(new RegExp(`^[${escaped}]+`), '');
-      }
-      case 'RTRIM': {
-        if (args[0] == null) return null;
-        const str = String(args[0]);
-        const chars = args[1] != null ? String(args[1]) : ' ';
-        const escaped = chars.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return str.replace(new RegExp(`[${escaped}]+$`), '');
-      }
-      case 'LPAD': {
-        if (args[0] == null) return null;
-        return padOracle(String(args[0]), Number(args[1]), args[2] != null ? String(args[2]) : ' ', true);
-      }
-      case 'RPAD': {
-        if (args[0] == null) return null;
-        return padOracle(String(args[0]), Number(args[1]), args[2] != null ? String(args[2]) : ' ', false);
-      }
-      case 'REPLACE': {
-        if (args[0] == null) return null;
-        return String(args[0]).replaceAll(String(args[1] ?? ''), String(args[2] ?? ''));
-      }
-      case 'CONCAT': return (args[0] != null ? String(args[0]) : '') + (args[1] != null ? String(args[1]) : '');
-      case 'CHR': return args[0] != null ? String.fromCharCode(Number(args[0])) : null;
-      case 'ASCII': return args[0] != null ? String(args[0]).charCodeAt(0) : null;
       // Numeric functions
       case 'ABS': return args[0] != null ? Math.abs(Number(args[0])) : null;
       case 'CEIL': return args[0] != null ? Math.ceil(Number(args[0])) : null;
@@ -303,7 +195,7 @@ export class ScalarFunctionEvaluator {
       case 'SYSTIMESTAMP': return this.host.clockText().systimestamp;
       case 'TO_CHAR': {
         if (args[0] == null) return null;
-        if (typeof args[0] === 'number' && args[1] != null) return formatNumberModel(args[0], String(args[1]));
+        if (typeof args[0] === 'number') return args[1] != null ? formatNumberModel(args[0], String(args[1])) : numberText(args[0]);
         const d = this.wallDate(args[0]);
         if (d) {
           const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
