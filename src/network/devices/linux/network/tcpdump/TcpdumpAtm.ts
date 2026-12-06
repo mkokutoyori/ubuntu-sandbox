@@ -1,4 +1,5 @@
 import { hexPrintLines } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 export interface AtmContext {
   readonly linkLevel: boolean;
@@ -9,8 +10,6 @@ export interface AtmContext {
   snmp(bytes: readonly number[], length: number): string;
   laneEthernet(bytes: readonly number[], length: number): string;
 }
-
-class Truncated extends Error {}
 
 const VCI_PPC = 0x05;
 const VCI_BCC = 0x02;

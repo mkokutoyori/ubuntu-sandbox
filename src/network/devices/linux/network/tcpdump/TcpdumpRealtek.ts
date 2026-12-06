@@ -1,6 +1,5 @@
 const OPCODES: Readonly<Record<number, string>> = { 0: 'hello', 1: 'get', 2: 'set' };
-
-class Truncated extends Error {}
+import { Truncated } from './TcpdumpTruncated';
 
 export function realtekText(bytes: readonly number[], source: string, destination: string, ether: (mac: string) => string): string {
   const u8 = (at: number): number => {

@@ -1,5 +1,6 @@
 import { printableByte } from './TcpdumpHex';
 import { DOS_ERRORS, HARD_ERRORS, NT_ERRORS, SERVER_ERRORS, type SmbErrorEntry } from './TcpdumpSmbTables';
+import { Truncated } from './TcpdumpTruncated';
 
 export class SmbState {
   depth = 0;
@@ -14,7 +15,6 @@ export interface SmbContext {
   readonly state: SmbState;
 }
 
-class Truncated extends Error {}
 class LocalTruncation extends Error {}
 
 interface SmbFunction {

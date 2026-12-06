@@ -1,11 +1,10 @@
 import { printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 export const REDIS_PORT = 6379;
 
 const TRUNCATED = ' [|resp]';
 const INT_MAX = 2147483647;
-
-class Truncated extends Error {}
 
 class Printer {
   out = '';

@@ -1,4 +1,5 @@
 import { bitTokens, ETHERTYPE_NAMES } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const GENEVE_PORT = 6081;
 const HEADER_BYTES = 8;
@@ -11,8 +12,6 @@ const FLAG_NAMES: ReadonlyArray<readonly [number, string]> = [
 ];
 
 export type GeneveInnerPrinter = (protocol: number, inner: readonly number[], innerLength: number) => string;
-
-class Truncated extends Error {}
 
 export function isGenevePort(port: number): boolean {
   return port === GENEVE_PORT;

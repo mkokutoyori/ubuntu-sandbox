@@ -1,4 +1,5 @@
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const RIPNG_PORT = 521;
 const RIPNG_VERSION = 1;
@@ -9,8 +10,6 @@ const ENTRY_BYTES = 20;
 const INFINITY_METRIC = 16;
 const INVALID = ' (invalid)';
 const TRUNCATED = ' [|ripng]';
-
-class Truncated extends Error {}
 
 export function isRipngPort(port: number): boolean {
   return port === RIPNG_PORT;

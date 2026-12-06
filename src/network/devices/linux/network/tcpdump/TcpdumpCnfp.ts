@@ -1,4 +1,5 @@
 const V1_HEADER_BYTES = 16;
+import { Truncated } from './TcpdumpTruncated';
 const V5_HEADER_BYTES = 24;
 const V6_HEADER_BYTES = 24;
 const V1_RECORD_BYTES = 48;
@@ -8,8 +9,6 @@ const TRUNCATED = ' [|cnfp]';
 const TCP_PROTOCOL = 6;
 
 export type ProtocolName = (protocol: number) => string | null;
-
-class Truncated extends Error {}
 
 class Reader {
   constructor(readonly bytes: readonly number[]) {}

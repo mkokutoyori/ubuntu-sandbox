@@ -1,5 +1,6 @@
 import { bitTokens, type BitToken } from './TcpdumpTokens';
 import { hexPrintLines } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 export const LWAPP_DATA_PORT = 12222;
 export const LWAPP_CONTROL_PORT = 12223;
@@ -15,8 +16,6 @@ const MESSAGE_TYPES: Readonly<Record<number, string>> = {
   30: 'Key update req', 31: 'Key update resp', 32: 'Primary discovery req', 33: 'Primary discovery resp', 34: 'Data transfer req',
   35: 'Data transfer resp', 36: 'Clear config ind', 37: 'Wlan config req', 38: 'Wlan config resp', 39: 'Mobile config req', 40: 'Mobile config resp',
 };
-
-class Truncated extends Error {}
 
 function reader(bytes: readonly number[]): { u8: (at: number) => number; be: (at: number, width: number) => number; need: (at: number, count: number) => void } {
   const u8 = (at: number): number => {

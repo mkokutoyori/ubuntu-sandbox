@@ -1,6 +1,7 @@
 import { hexAndAsciiLines } from './TcpdumpHex';
 import { q922Name } from './TcpdumpFr';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export interface ArpContext {
   readonly linkLevel: boolean;
@@ -23,8 +24,6 @@ const OPERATIONS: Readonly<Record<number, string>> = {
 const HARDWARE: Readonly<Record<number, string>> = {
   1: 'Ethernet', 6: 'TokenRing', 7: 'ArcNet', 15: 'FrameRelay', 23: 'Strip', 24: 'IEEE 1394', 19: 'ATM', 32: 'InfiniBand',
 };
-
-class Truncated extends Error {}
 
 function hex(value: number, width: number): string {
   return value.toString(16).padStart(width, '0');

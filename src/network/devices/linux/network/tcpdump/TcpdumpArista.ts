@@ -1,4 +1,5 @@
 import { hexAndAsciiLines } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 export const ARISTA_ETHERTYPE = 0xd28b;
 
@@ -17,8 +18,6 @@ export interface AristaMeta {
   readonly payload: readonly number[];
   readonly originalLength: number;
 }
-
-class Truncated extends Error {}
 
 function pad(value: number, width: number): string {
   return String(value).padStart(width, '0');

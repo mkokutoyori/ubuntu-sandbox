@@ -6,6 +6,7 @@ import {
   RADIUS_COMMAND_VALUES, RFC4675_TAGGED, SMI_VENDORS, SUBTYPE_TABLES,
 } from './TcpdumpRadiusTables';
 import { bitTokens, ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -53,8 +54,6 @@ const MIP6_FEATURES: ReadonlyArray<readonly [bigint, string]> = [
 ];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-class Truncated extends Error {}
 
 function u8(bytes: readonly number[], at: number): number {
   if (at < 0 || at >= bytes.length) throw new Truncated();

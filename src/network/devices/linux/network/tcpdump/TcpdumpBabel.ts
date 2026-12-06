@@ -1,4 +1,5 @@
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const BABEL_PORT = 6696;
 const BABEL_PORT_OLD = 6697;
@@ -36,7 +37,6 @@ const SUB_TIMESTAMP = 3;
 
 export type AddressName = (address: string) => string;
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 export function isBabelPort(port: number): boolean {

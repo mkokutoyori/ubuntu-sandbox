@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 const NFS_PORT = 2049;
 const NFS_VER3 = 3;
@@ -89,8 +90,6 @@ const ACCESS_BITS: ReadonlyArray<readonly [number, string]> = [
   [0x01, 'NFS_ACCESS_READ'], [0x02, 'NFS_ACCESS_LOOKUP'], [0x04, 'NFS_ACCESS_MODIFY'],
   [0x08, 'NFS_ACCESS_EXTEND'], [0x10, 'NFS_ACCESS_DELETE'], [0x20, 'NFS_ACCESS_EXECUTE'],
 ];
-
-class Truncated extends Error {}
 
 interface XidEntry {
   xid: number;
