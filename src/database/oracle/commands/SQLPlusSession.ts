@@ -69,10 +69,16 @@ export interface SQLPlusSettings {
   sqlprompt: string;
   wrap: boolean;
   underline: string;
+  headsep: string;
+  recsep: 'WRAP' | 'EACH' | 'OFF';
+  recsepchar: string;
+  space: number;
   null_display: string;
   numwidth: number;
   long: number;
 }
+
+const unquoted = (text: string): string => text.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
 
 const INTERACTIVE_HOST_LAUNCHER = /^(?:su(?:\s+(?:-|-l|--login))?(?:\s+[A-Za-z0-9_.-]+)?|sudo\s+-[is]\S*(?:\s+[A-Za-z0-9_.-]+)?|bash|sh)\s*$/;
 
@@ -261,6 +267,10 @@ export class SQLPlusSession {
       sqlprompt: 'SQL> ',
       wrap: true,
       underline: '-',
+      headsep: '|',
+      recsep: 'WRAP',
+      recsepchar: ' ',
+      space: 1,
       numwidth: 10,
       long: 80,
       null_display: '',
@@ -1339,6 +1349,8 @@ export class SQLPlusSession {
         linesize: this.settings.linesize,
         colsep: this.settings.colsep,
         underline: this.settings.underline,
+        recsep: this.settings.recsep,
+        recsepchar: this.settings.recsepchar,
         numWidth: this.settings.numwidth,
         longLength: this.settings.long,
         nullDisplay: this.settings.null_display,
@@ -1499,7 +1511,29 @@ export class SQLPlusSession {
         break;
       case 'UNDERLINE': case 'UND':
         if (value.toUpperCase() === 'OFF') this.settings.underline = '';
-        else this.settings.underline = value.charAt(0) || '-';
+        else this.settings.underline = unquoted(value).charAt(0) || '-';
+        break;
+      case 'HEADSEP': case 'HEADS': {
+        const refusal = this.singleCharacterOption(value);
+        if (refusal) return refusal;
+        this.settings.headsep = value.toUpperCase() === 'OFF' ? '' : unquoted(value);
+        break;
+      }
+      case 'RECSEP':
+        if (!['WRAP', 'EACH', 'OFF'].includes(value.toUpperCase())) return this.setRefusal(`SP2-0158: unknown SET recsep option "${value}"`);
+        this.settings.recsep = value.toUpperCase() as SQLPlusSettings['recsep'];
+        break;
+      case 'RECSEPCHAR': {
+        const refusal = this.singleCharacterOption(value);
+        if (refusal) return refusal;
+        this.settings.recsepchar = unquoted(value);
+        break;
+      }
+      case 'SPACE':
+        if (!/^\d+$/.test(value)) return this.setRefusal('SP2-0268: space option not a valid number');
+        if (Number(value) > 10) return this.setRefusal(`SP2-0267: space option ${value} out of range (0 through 10)`);
+        this.settings.space = Number(value);
+        this.settings.colsep = ' '.repeat(this.settings.space);
         break;
       case 'SQLPROMPT':
         this.settings.sqlprompt = value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
@@ -1674,6 +1708,16 @@ export class SQLPlusSession {
     return params;
   }
 
+  private setRefusal(line: string): SQLPlusResult {
+    return { output: [line], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private singleCharacterOption(value: string): SQLPlusResult | undefined {
+    if (value === '') return this.setRefusal('SP2-0311: string expected but not found');
+    if (value.toUpperCase() !== 'OFF' && unquoted(value).length > 1) return this.setRefusal(`string "${value}" is too long. maximum size is 1 character.`);
+    return undefined;
+  }
+
   private showSettingLine(option: string): string | null {
     const onOff = (value: boolean): string => (value ? 'ON' : 'OFF');
     const hex = (text: string): string => `"${text}" (hex ${text.charCodeAt(0).toString(16).padStart(2, '0')})`;
@@ -1687,6 +1731,10 @@ export class SQLPlusSession {
       case 'NULL': return `null "${this.settings.null_display}"`;
       case 'WRAP': return `wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`;
       case 'DEFINE': case 'DEF': return this.settings.define === '' ? 'define OFF' : `define ${hex(this.settings.define)}`;
+      case 'HEADSEP': case 'HEADS': return this.settings.headsep === '' ? 'headsep OFF' : `headsep ${hex(this.settings.headsep)}`;
+      case 'RECSEP': return `recsep ${this.settings.recsep}`;
+      case 'RECSEPCHAR': return `recsepchar ${hex(this.settings.recsepchar)}`;
+      case 'SPACE': return `space ${this.settings.space}`;
       case 'TRIMSPOOL': case 'TRIMS': return `trimspool ${onOff(this.settings.trimspool)}`;
       default: return null;
     }
@@ -2334,7 +2382,7 @@ export class SQLPlusSession {
         for (const [, fmt] of this.columnFormats) {
           const parts: string[] = [`COLUMN   ${fmt.name}`];
           if (fmt.format) parts.push(`FORMAT   ${fmt.format}`);
-          if (fmt.heading) parts.push(`HEADING  '${fmt.heading}'`);
+          if (fmt.heading) parts.push(`HEADING  '${fmt.heading.split('\n').join(this.settings.headsep || '|')}'`);
           output.push(parts.join(' '));
         }
       }
@@ -2358,8 +2406,10 @@ export class SQLPlusSession {
     if (fmtMatch) fmt.format = fmtMatch[1];
 
     const headMatch = args.match(/HEADING\s+'([^']+)'/i) || args.match(/HEADING\s+"([^"]+)"/i) || args.match(/HEADING\s+(\S+)/i);
-    if (headMatch) fmt.heading = headMatch[1];
+    if (headMatch) fmt.heading = this.settings.headsep === '' ? headMatch[1] : headMatch[1].split(this.settings.headsep).join('\n');
 
+    const justifyMatch = args.match(/(?:^|\s)(?:JUS|JUSTIFY)\s+(LEFT|CENTER|CENTRE|RIGHT)(?:\s|$)/i);
+    if (justifyMatch) fmt.justify = justifyMatch[1].toUpperCase().replace('CENTRE', 'CENTER') as ColumnFormat['justify'];
     const newValueMatch = args.match(/(?:^|\s)NEW_VALUE\s+(\S+)/i);
     if (newValueMatch) fmt.newValue = newValueMatch[1].toUpperCase();
     if (/(^|\s)NOPRINT(\s|$)/i.test(args)) fmt.noprint = true;
@@ -2370,7 +2420,7 @@ export class SQLPlusSession {
       if (aMatch) {
         fmt.width = parseInt(aMatch[1]);
       } else if (/^[$]?[09,.]+$/.test(fmt.format)) {
-        fmt.width = fmt.format.length;
+        fmt.width = fmt.format.length + 1;
       }
     }
 

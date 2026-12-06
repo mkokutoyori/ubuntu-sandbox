@@ -24,6 +24,7 @@ export interface MacsecContext {
 
 export interface MacsecResult {
   readonly text: string;
+  readonly consumesCapture?: boolean;
   readonly inner?: { readonly bytes: readonly number[]; readonly length: number };
 }
 
@@ -42,14 +43,14 @@ function headerText(payload: readonly number[], shortLength: number): string {
 
 export function macsecParse(payload: readonly number[], length: number, context: MacsecContext): MacsecResult {
   const captured = payload.length;
-  if (captured < SECTAG_BYTES || length < SECTAG_BYTES) return { text: TRUNCATED };
+  if (captured < SECTAG_BYTES || length < SECTAG_BYTES) return { text: TRUNCATED, consumesCapture: true };
   const tci = payload[0];
   let sectagLength = SECTAG_BYTES;
   if (tci & TCI_SC) {
     sectagLength = SECTAG_WITH_SCI_BYTES;
-    if (captured < SECTAG_WITH_SCI_BYTES || length < SECTAG_WITH_SCI_BYTES) return { text: TRUNCATED };
+    if (captured < SECTAG_WITH_SCI_BYTES || length < SECTAG_WITH_SCI_BYTES) return { text: TRUNCATED, consumesCapture: true };
   }
-  if ((payload[1] & ~SL_MASK & 0xff) !== 0 || tci & TCI_VERSION) return { text: INVALID };
+  if ((payload[1] & ~SL_MASK & 0xff) !== 0 || tci & TCI_VERSION) return { text: INVALID, consumesCapture: true };
   const shortLength = payload[1] & SL_MASK;
   const header = headerText(payload, shortLength);
   const text = context.linkLevel ? header : '';
@@ -59,11 +60,11 @@ export function macsecParse(payload: readonly number[], length: number, context:
     const lead = context.linkLevel ? text : `${context.source} > ${context.destination} 802.1AE MACsec, ${header}`;
     return { text: context.dumpSuppressed ? lead : lead + hexAndAsciiLines(payload.slice(sectagLength), '\n\t') };
   }
-  if (remaining < ICV_BYTES || available < ICV_BYTES) return { text: text + TRUNCATED };
+  if (remaining < ICV_BYTES || available < ICV_BYTES) return { text: text + TRUNCATED, consumesCapture: true };
   remaining -= ICV_BYTES;
   available -= ICV_BYTES;
   if (shortLength !== 0) {
-    if (shortLength > remaining || shortLength > available) return { text: text + TRUNCATED };
+    if (shortLength > remaining || shortLength > available) return { text: text + TRUNCATED, consumesCapture: true };
     remaining = Math.min(remaining, shortLength);
     available = Math.min(available, shortLength);
   }

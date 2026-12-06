@@ -3,7 +3,7 @@ import { DIFFSERV_TE_BANDWIDTH_MODELS, GMPLS_ENCODINGS, GMPLS_LINK_PROTECTION, G
 import * as T from './TcpdumpIsisTables';
 import { ouiName } from './TcpdumpOui';
 import { bitTokens, ipv6Text, maskToPrefixLength, type BitToken } from './TcpdumpTokens';
-import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated, signalLongjmp } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -1847,7 +1847,10 @@ function runCatching(printer: IsisPrinter, run: () => boolean): boolean {
 
 export function isoclnsText(bytes: readonly number[], length: number, opt: IsisOptions): string {
   const nlpid = bytes[0];
-  if (nlpid === undefined) return ' [|isoclns]';
+  if (nlpid === undefined) {
+    signalLongjmp();
+    return ' [|isoclns]';
+  }
   const text = opt.linkLevel ? `OSI NLPID ${T.NLPID_NAMES[nlpid] ?? 'Unknown'} (0x${hex(nlpid, 2)}): ` : '';
   const unknownData = (): string => hexPrintLines(bytes.slice(0, Math.min(length, bytes.length)), '\n\t');
   switch (nlpid) {
