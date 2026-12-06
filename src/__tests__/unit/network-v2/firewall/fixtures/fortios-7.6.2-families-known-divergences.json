@@ -19,21 +19,9 @@
   "command": "set src-addr-type bogus",
   "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'src-addr-type'\""
  },
- "28": {
-  "command": "get vpn ipsec tunnel name P1",
-  "reason": "real: \"\"; simulator: \"command parse error before 'P1'\""
- },
  "29": {
   "command": "get vpn ipsec stats tunnel",
   "reason": "real: \"tunnels\"; simulator: \"tunnels\""
- },
- "31": {
-  "command": "get vpn ssl monitor",
-  "reason": "real: \"\"; simulator: \"command parse error before 'monitor'\""
- },
- "33": {
-  "command": "get vpn ike gateway",
-  "reason": "real: \"\"; simulator: \"command parse error before 'ike'\""
  },
  "34": {
   "command": "get vpn ike gateway list",

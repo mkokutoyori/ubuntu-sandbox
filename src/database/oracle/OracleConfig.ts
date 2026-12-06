@@ -81,6 +81,7 @@ export const ORACLE_ERRORS = {
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s"',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',
+  ORA_02183: 'ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }',
   ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
   ORA_00096: 'ORA-00096: invalid value %s for parameter %s, must be from among %s',
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',

@@ -49,7 +49,7 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 21:18:18\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 22:19:24\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
@@ -255,14 +255,6 @@
   "command": "get firewall proute",
   "reason": "real: \"list route policy info(vf=root):\"; simulator: \"command parse error before 'proute'\""
  },
- "187": {
-  "command": "get vpn ipsec tunnel name nope",
-  "reason": "real: \"\"; simulator: \"command parse error before 'nope'\""
- },
- "188": {
-  "command": "get vpn ssl monitor",
-  "reason": "real: \"\"; simulator: \"command parse error before 'monitor'\""
- },
  "190": {
   "command": "get user local",
   "reason": "real: \"== [ guest ]\"; simulator: \"\""
@@ -325,11 +317,7 @@
  },
  "243": {
   "command": "get c1",
-  "reason": "real: \"name                : c1\"; simulator: \"command parse error before 'c1'\""
- },
- "244": {
-  "command": "get nope",
-  "reason": "real: \"entry is not found in table\"; simulator: \"command parse error before 'nope'\""
+  "reason": "real: \"name                : c1\"; simulator: \"name                : c1\""
  },
  "247": {
   "command": "edit \"c2\"",
@@ -382,10 +370,6 @@
  "299": {
   "command": "move 4001 sideways 4002",
   "reason": "real: \"command parse error before 'sideways'\"; simulator: \"value parse error before 'sideways'\""
- },
- "302": {
-  "command": "get 9999",
-  "reason": "real: \"entry is not found in table\"; simulator: \"command parse error before '9999'\""
  },
  "312": {
   "command": "clone 4001 to 4002",

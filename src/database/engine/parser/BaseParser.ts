@@ -2267,8 +2267,10 @@ export abstract class BaseParser {
         if (this.matchKeyword('SERIALIZABLE')) isolationLevel = 'SERIALIZABLE';
         else { this.matchKeyword('READ'); this.matchKeyword('COMMITTED'); isolationLevel = 'READ_COMMITTED'; }
       }
+      let name: string | undefined;
+      if (this.matchWord('NAME')) name = this.expectStringLiteralText();
       this.consumeRestOfStatement();
-      return { type: 'SetTransactionStatement', position: pos, readOnly, isolationLevel };
+      return { type: 'SetTransactionStatement', position: pos, readOnly, isolationLevel, name };
     }
     if (this.matchKeyword('CONSTRAINTS') || this.matchKeyword('CONSTRAINT')) {
       let all = false;
@@ -2562,12 +2564,20 @@ export abstract class BaseParser {
   protected parseCommit(): CommitStatement {
     const pos = this.current().position;
     this.expectKeyword('COMMIT');
+    this.matchKeyword('WORK');
+    if (this.matchKeyword('COMMENT')) this.expectStringLiteralText();
+    if (this.checkIdentifierOrKeyword('WRITE')) {
+      this.advance();
+      const words: string[] = [];
+      while (this.checkIdentifierOrKeyword('IMMEDIATE') || this.checkIdentifierOrKeyword('BATCH') || this.checkIdentifierOrKeyword('WAIT') || this.checkIdentifierOrKeyword('NOWAIT')) words.push(this.advance().value.toUpperCase());
+    }
     return { type: 'CommitStatement', position: pos };
   }
 
   protected parseRollback(): RollbackStatement {
     const pos = this.current().position;
     this.expectKeyword('ROLLBACK');
+    this.matchKeyword('WORK');
     let savepoint: string | undefined;
     if (this.matchKeyword('TO')) {
       this.matchKeyword('SAVEPOINT');
