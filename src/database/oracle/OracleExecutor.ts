@@ -4564,6 +4564,7 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(942, `table or view does not exist`);
     }
 
+    if (stmt.actions.length === 0) throw new OracleError(2210, ORACLE_ERRORS.ORA_02210.replace(/^ORA-\d+: /, ''));
     for (const action of stmt.actions) {
       if (action.action === 'ADD_COLUMN') {
         const col = action.column;

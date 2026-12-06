@@ -1,3 +1,5 @@
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+
 export type RelationExists = (name: string) => boolean;
 
 interface Span { start: number; end: number }
@@ -86,6 +88,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '00942': return missingRelation(sql, exists);
     case '00913': case '00947': return afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
     case '01476': { const slash = sql.indexOf('/'); return slash < 0 ? null : slash; }
     case '01400': case '12899': {
@@ -100,4 +103,23 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     default: return null;
   }
+}
+
+export function syntaxErrorMessage(parserMessage: string, statement: string, offset: number): string | null {
+  const before = statement.slice(0, Math.max(0, offset)).trimEnd();
+  const previousWord = /([A-Za-z_]+|[(,])$/.exec(before)?.[1]?.toUpperCase() ?? '';
+  if (/^Expected keyword 'BY'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00924;
+  if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
+  if (/^Expected RPAREN/.test(parserMessage)) return ORACLE_ERRORS.ORA_00907;
+  if (/^Unsupported DROP target/.test(parserMessage)) return ORACLE_ERRORS.ORA_00950;
+  if (/^Unexpected token in expression/.test(parserMessage)) return ORACLE_ERRORS.ORA_00936;
+  if (/^Unexpected token: \)/.test(parserMessage)) return oracleError(ORACLE_ERRORS.ORA_03048, ')', statement.slice(0, Math.max(0, offset)).trim());
+  if (/^Expected identifier or key/.test(parserMessage) && /^\s*create\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_02263;
+  if (/^Unexpected token: /.test(parserMessage) && /^\s*select\b/i.test(statement) && !/\bfrom\b/i.test(statement.slice(0, offset + 1))) return ORACLE_ERRORS.ORA_00923;
+  if (/^Expected identifier/.test(parserMessage)) {
+    if (previousWord === 'SET') return ORACLE_ERRORS.ORA_00921;
+    if (previousWord === ',' || previousWord === '(' && /\bcreate\s+table\s+\S+\s*\($/i.test(before)) return ORACLE_ERRORS.ORA_00931;
+    if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE'].includes(previousWord)) return ORACLE_ERRORS.ORA_00903;
+  }
+  return null;
 }

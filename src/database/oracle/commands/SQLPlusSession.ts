@@ -45,7 +45,7 @@ import {
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
 import { formatDateWithPattern } from '../functions/dateSupport';
-import { errorOffset } from './ErrorPosition';
+import { errorOffset, syntaxErrorMessage } from './ErrorPosition';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 export type { ColumnFormat } from './QueryResultRenderer';
 
@@ -1279,9 +1279,19 @@ export class SQLPlusSession {
       }
     }
     const msg = err instanceof Error ? err.message : String(err);
-    const message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
+    let message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
       ? msg
       : `${ORACLE_ERRORS.ORA_00900}: ${msg}`;
+    if (err instanceof ParserError) {
+      const statement = srcLines.join('\n');
+      let offset = column - 1;
+      for (let i = 0; i < line - 1; i++) offset += srcLines[i].length + 1;
+      message = syntaxErrorMessage(msg, statement, offset) ?? message;
+      if (message === ORACLE_ERRORS.ORA_02263) {
+        const named = /([A-Za-z_][\w$#]*)\s*$/.exec(statement.slice(0, offset));
+        if (named !== null) column = named.index - (statement.slice(0, offset).lastIndexOf('\n') + 1) + 1;
+      }
+    }
     if (!(err instanceof ParserError) && !(err instanceof DatabaseError && typeof err.position === 'number')) {
       const statement = srcLines.join('\n');
       const offset = errorOffset(statement, message, name => this.relationKnown(name), table => this.columnNamesOf(this.getCurrentSchema(), table));
@@ -1296,7 +1306,7 @@ export class SQLPlusSession {
     const echoed = srcLines[line - 1] ?? '';
     return [
       echoed,
-      `${' '.repeat(Math.min(column - 1, echoed.length))}*`,
+      `${' '.repeat(Math.min(column - 1, Math.max(0, echoed.length - 1)))}*`,
       `ERROR at line ${line}:`,
       message,
     ];

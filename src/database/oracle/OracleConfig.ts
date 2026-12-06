@@ -69,7 +69,16 @@ export const ORACLE_ERRORS = {
   /** Table or view does not exist */
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
+  ORA_00903: 'ORA-00903: invalid table name',
+  ORA_00921: 'ORA-00921: unexpected end of SQL command',
+  ORA_00924: 'ORA-00924: missing BY keyword',
+  ORA_00925: 'ORA-00925: missing INTO keyword',
+  ORA_00931: 'ORA-00931: missing identifier',
+  ORA_00950: 'ORA-00950: invalid DROP option',
   ORA_00909: 'ORA-00909: invalid number of arguments',
+  ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
+  ORA_02263: 'ORA-02263: need to specify the data type for this column',
+  ORA_03048: "ORA-03048: SQL reserved word '%s' is not syntactically valid following '%s'",
   ORA_00938: 'ORA-00938: not enough arguments for function',
   ORA_00939: 'ORA-00939: too many arguments for function',
   /** Not a single-group group function */

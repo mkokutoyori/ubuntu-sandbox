@@ -2792,6 +2792,10 @@ export abstract class BaseParser {
     }
 
     // Identifier, function call, or sequence.NEXTVAL/CURRVAL
+    const reservedClauseWords = ['FROM', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'UNION', 'INTERSECT', 'MINUS'];
+    if (token.type === TokenType.KEYWORD && reservedClauseWords.includes(token.value.toUpperCase())) {
+      throw this.error(`Unexpected token in expression: ${token.value} (${token.type})`);
+    }
     if (token.type === TokenType.IDENTIFIER || token.type === TokenType.KEYWORD || token.type === TokenType.QUOTED_IDENTIFIER) {
       return this.parseIdentifierOrFunctionCall();
     }
