@@ -5095,7 +5095,7 @@ Mesuré ensuite dans un Chromium réel (CDP, tas après `gc`, 15 000 lignes) : l
 
 - [oracle-identifiers] Quoted NAMES of objects and columns are not case-sensitive (quoted column ALIASES are: headings keep their case). Measured on Oracle Free 23.26.4: `create table t ("a" number, B number)` keeps a and B apart and `select "a" from t` works; the simulator upper-cases every table and column name. BaseParser strips the quotes (`expectIdentifier`) and every lookup in storage, catalog and executor upper-cases again, so the fix has to carry a `quoted` flag from the lexer to those lookups.
 
-- [oracle-json] JSON_VALUE / JSON_QUERY / JSON_OBJECT / JSON_ARRAY / JSON_EXISTS exist with the default behaviour only: the RETURNING, ON ERROR / ON EMPTY and NULL ON NULL tails are parsed and skipped (a criterion stored and not evaluated), JSON_TABLE, filter expressions in paths and JSON_OBJECTAGG / JSON_ARRAYAGG are missing.
+- [oracle-json] JSON_VALUE / JSON_QUERY / JSON_OBJECT / JSON_ARRAY / JSON_EXISTS exist with the default behaviour only: the RETURNING, ON ERROR / ON EMPTY and NULL ON NULL tails are parsed and skipped (a criterion stored and not evaluated), JSON_TABLE exists (PATH, EXISTS, FOR ORDINALITY, NESTED PATH, DEFAULT ... ON EMPTY, correlated comma / CROSS / LEFT JOIN) but not the other ON ERROR / ON EMPTY clauses, FORMAT JSON columns or a view over it; filter expressions in paths and JSON_OBJECTAGG / JSON_ARRAYAGG are missing.
 
 - [oracle-sqlplus] Measured on Oracle Free 23.26.4 (script of 60 client commands): EDIT is unknown (LIST, CHANGE, APPEND, DEL, INPUT, SAVE and GET exist); SET AUTOTRACE is unknown; SET ECHO ON does not echo the commands of a script.
 

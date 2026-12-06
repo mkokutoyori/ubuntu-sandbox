@@ -229,7 +229,7 @@ export class QueryResultRenderer {
       if (typeof v !== 'number') return false;
       sawNumber = true;
     }
-    return sawNumber;
+    return sawNumber || (!result.rows.some(row => row[index] !== null && row[index] !== undefined) && ['NUMERIC', 'INTEGER', 'DECIMAL', 'FLOAT', 'DOUBLE', 'SMALLINT', 'BIGINT', 'REAL'].includes(String(result.columns[index]?.dataType?.baseType)));
   }
 
   private isNumericMask(format: string): boolean {
