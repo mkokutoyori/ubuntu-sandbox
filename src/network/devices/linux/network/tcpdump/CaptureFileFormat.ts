@@ -268,6 +268,7 @@ function chdlcFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
     cut.chdlc = meta;
     cut.linkBytes = [];
     cut.rawLinkOffset = 0;
+    cut.consumedLinkBytes = record.data.length;
     return cut;
   }
   return chdlcPayloadFrame(record.data, meta, instant.at, instant.atMicros);
