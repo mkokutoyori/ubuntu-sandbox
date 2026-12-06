@@ -100,6 +100,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
+    case '06553': case '06576': {
+      const match = /^\s*call\s+/i.exec(sql);
+      return match === null ? null : match[0].length;
+    }
     case '02298': case '02443': case '01418': return 1;
     case '00959': {
       const match = /\btablespace\s+/i.exec(sql);

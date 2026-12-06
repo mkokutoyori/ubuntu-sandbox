@@ -12,7 +12,7 @@ const yesNo = (value: boolean | undefined): string => (value ? 'YES' : 'NO');
 registerView({
   name: 'DBA_PROCEDURES',
   comment: 'Stored procedures and functions',
-  query({ catalog }) {
+  query({ catalog, storage }) {
     const objectIds = new Map(catalog.enumerateObjects().map(o => [`${o.owner}.${o.name}.${o.type}`, o.objectId]));
     const row = (owner: string, objectName: string, procedureName: string | null, objectId: number | null, subprogramId: number, overload: number | null, objectType: string,
       attributes: { pipelined?: boolean; parallel?: boolean; deterministic?: boolean; authid?: string; resultCache?: boolean }, isFunction: boolean): (string | number | null)[] => [
@@ -21,9 +21,10 @@ registerView({
       isFunction ? 'YES' : 'NO', isFunction ? 'NO' : 'YES',
     ];
     const standalone = catalog.getStoredUnits()
-      .filter(u => u.type === 'PROCEDURE' || u.type === 'FUNCTION')
+      .filter(u => (u.type === 'PROCEDURE' || u.type === 'FUNCTION') && (catalog.getCompilationErrors(u.schema, u.name)?.errors.length ?? 0) === 0)
       .map(u => row(u.schema, u.name, null, objectIds.get(`${u.schema}.${u.name}.${u.type}`) ?? null, 1, null, u.type,
         { pipelined: u.pipelined, parallel: u.parallelEnable, deterministic: u.deterministic, authid: u.authid, resultCache: u.resultCache }, u.type === 'FUNCTION'));
+    const triggers = (storage.getAllTriggers?.() ?? []).map(t => row(t.schema, t.name, null, objectIds.get(`${t.schema}.${t.name}.TRIGGER`) ?? null, 1, null, 'TRIGGER', {}, false));
     const packages = new Map<string, { schema: string; pkg: string }>();
     for (const m of catalog.getPackageMembers()) packages.set(`${m.schema}.${m.pkg}`, { schema: m.schema, pkg: m.pkg });
     const packaged = [...packages.values()].flatMap(({ schema, pkg }) => {
@@ -63,7 +64,7 @@ registerView({
         { name: 'IS_FUNCTION', dataType: oracleVarchar2(3) },
         { name: 'IS_PROCEDURE', dataType: oracleVarchar2(3) },
       ],
-      [...standalone, ...packaged],
+      [...standalone, ...triggers, ...packaged],
     );
   },
 });

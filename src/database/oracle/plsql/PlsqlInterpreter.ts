@@ -670,7 +670,10 @@ export class PlsqlInterpreter {
     }
 
     const unit = this.host.lookupUnit(up);
-    if (unit && (unit.type === 'PROCEDURE' || unit.type === 'FUNCTION')) {
+    if (unit && unit.type === 'FUNCTION') {
+      throw new PlsqlException('USER_DEFINED', 6550, `PLS-00221: '${up}' is not a procedure or is undefined`);
+    }
+    if (unit && unit.type === 'PROCEDURE') {
       this.callStoredUnit(unit, args, scope);
       return;
     }
@@ -822,6 +825,12 @@ export class PlsqlInterpreter {
   private callLocalSubprogram(decl: SubprogramDecl, defScope: Scope, args: CallArg[], callerScope: Scope): PlsqlValue {
     const callScope = defScope.child();
     const outBindings: { param: import('./PlsqlAst').ParamDecl; target: AssignTarget }[] = [];
+    const positional = args.filter(a => !a.name).length;
+    const unknownName = args.some(a => a.name && !decl.params.some(p => p.name === a.name));
+    const missing = decl.params.some((p, i) => !p.init && !args.some(a => a.name === p.name) && !(i < positional));
+    if (positional > decl.params.length || unknownName || missing) {
+      throw new PlsqlException('USER_DEFINED', 6550, `PLS-00306: wrong number or types of arguments in call to '${decl.name.toUpperCase()}'`);
+    }
     decl.params.forEach((p, i) => {
       const arg = args.find(a => a.name === p.name) ?? (args[i] && !args[i].name ? args[i] : undefined);
       let v: PlsqlValue;

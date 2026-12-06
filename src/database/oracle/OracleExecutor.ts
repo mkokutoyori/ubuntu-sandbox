@@ -1459,11 +1459,7 @@ export class OracleExecutor extends BaseExecutor {
         return this.requireCommandHost().execCreateType(statement, this.context);
       }
       case 'AlterSessionStatement': return this.requireCommandHost().execAlterSession(statement, this.context);
-      case 'AlterCompileStatement': {
-        const label = statement.objectKind === 'PROCEDURE' ? 'Procedure'
-          : statement.objectKind === 'FUNCTION' ? 'Function' : 'Package';
-        return emptyResult(`${label} altered.`);
-      }
+      case 'AlterCompileStatement': return this.requireCommandHost().execAlterCompile(statement, this.context);
       case 'CommentStatement': return this.securityDcl.executeComment(statement);
       default:
         throw new OracleError(900, `Unsupported statement type: ${statement.type}`);
