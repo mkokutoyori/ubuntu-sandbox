@@ -423,7 +423,9 @@ export interface CreateTableStatement extends ASTNode {
   constraints: TableConstraint[];
   tablespace?: string;
   asSelect?: SelectStatement;
+  asSelectColumns?: string[];
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
+  organizationIndex?: boolean;
   partitioning?: PartitioningClause;
 }
 
@@ -490,6 +492,7 @@ export type AlterTableAction =
   | { action: 'MOVE_COMPRESS'; compressionLevel?: string }
   | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
+  | { action: 'READ_ONLY'; readOnly: boolean }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }
   | { action: 'COALESCE_PARTITION' }
   | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }

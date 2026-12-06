@@ -104,6 +104,7 @@ export interface IndexMeta {
   logging?: boolean;
   unusable?: boolean;
   local?: boolean;
+  iotTop?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */
   tablespace?: string;
 }
@@ -133,6 +134,9 @@ export interface TableMeta {
   constraints: ConstraintMeta[];
   tablespace?: string;
   temporary?: boolean;
+  onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
+  organizationIndex?: boolean;
+  readOnly?: boolean;
   rowCount: number;
   peakRowCount?: number;
   segmentCreated?: boolean;
