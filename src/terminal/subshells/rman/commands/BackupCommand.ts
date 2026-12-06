@@ -22,7 +22,8 @@ import { JobBuilder } from '../job/JobBuilder';
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
   | 'controlfile' | 'datafile' | 'spfile' | 'recoveryArea'
-  | 'incrementalForRecoverOfCopy' | 'incrementalForRecoverOfCopyNoTag';
+  | 'incrementalForRecoverOfCopy' | 'incrementalForRecoverOfCopyNoTag'
+  | 'incrementalTablespace' | 'incrementalDatafile';
 
 export class BackupCommand implements IRmanCommand<void> {
   readonly name = 'BACKUP';
@@ -110,15 +111,31 @@ export class BackupCommand implements IRmanCommand<void> {
         result = engine.run(JobBuilder.backupIncremental(level, clauseOpts));
         break;
       }
-      case 'incremental': {
-        const level = (args[0] === '0' ? 0 : 1) as 0 | 1;
-        // args[1] = "CUMULATIVE" if present, args[2] = post-clauses
+      case 'incremental':
+      case 'incrementalTablespace':
+      case 'incrementalDatafile': {
+        const requested = (args[0] === '0' ? 0 : 1) as 0 | 1;
         const cumulative = (args[1] ?? '').toUpperCase() === 'CUMULATIVE';
         const clauseOpts = parseBackupOptions(args.slice(1).join(' '));
         if (clauseOpts.format === undefined) clauseOpts.format = opts.format;
         clauseOpts.cumulative = cumulative || clauseOpts.cumulative;
         if (optimizationOn && clauseOpts.notBackedUpNTimes === undefined) clauseOpts.notBackedUpNTimes = 1;
-        result = engine.run(JobBuilder.backupIncremental(level, clauseOpts));
+        const scopeArg = args.slice(1).find(arg => arg !== undefined && arg.toUpperCase() !== 'CUMULATIVE' && /^[\w$#]+(?:\s*,\s*[\w$#]+)*$/.test(arg.trim()));
+        const tablespaces = this.mode === 'incrementalTablespace' && scopeArg ? scopeArg.split(',').map(name => name.trim()) : undefined;
+        const fileNos = this.mode === 'incrementalDatafile' && scopeArg ? scopeArg.split(',').map(no => Number(no.trim())) : undefined;
+        const covered = new Set<number>();
+        const snapshot = cmdCtx.catalog.listAll();
+        if (snapshot.ok) {
+          for (const set of snapshot.value.sets) {
+            if (set.type === 'FULL' || set.type === 'INCREMENTAL_0') for (const entry of set.datafiles) covered.add(entry.fileNo);
+          }
+        }
+        const scoped = cmdCtx.ctx.getDatafiles().filter(df =>
+          (tablespaces === undefined || tablespaces.some(name => name.toUpperCase() === df.tablespace.toUpperCase()))
+          && (fileNos === undefined || fileNos.includes(df.fileNo)));
+        const filesWithoutParent = requested === 1 ? scoped.map(df => df.fileNo).filter(fileNo => !covered.has(fileNo)) : [];
+        const level = filesWithoutParent.length > 0 ? 0 : requested;
+        result = engine.run(JobBuilder.backupIncremental(level, { ...clauseOpts, tablespaces, fileNos, filesWithoutParent }));
         break;
       }
       case 'controlfile':
@@ -147,7 +164,7 @@ export class BackupCommand implements IRmanCommand<void> {
     // so the autobackup doesn't recurse.
     if (result.ok && cmdCtx.config?.snapshot().controlfileAutobackup === true) {
       const autobackupFormat = cmdCtx.config.snapshot().controlfileAutobackupFormat;
-      engine.run(JobBuilder.backupControlfile({ tag: 'AUTOBACKUP', ...(autobackupFormat === '%F' ? {} : { format: autobackupFormat }) }));
+      engine.run(JobBuilder.autobackupControlfile(autobackupFormat === '%F' ? {} : { format: autobackupFormat }));
     }
     return result;
   }

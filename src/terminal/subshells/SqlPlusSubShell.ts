@@ -11,7 +11,13 @@ import type { ISubShell, SubShellResult } from './ISubShell';
 import type { SQLPlusSession, SQLPlusResult } from '@/database/oracle/commands/SQLPlusSession';
 import { yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
-import { createSQLPlusSession, initOracleFilesystem } from '@/terminal/commands/database';
+import { createSQLPlusSession, initOracleFilesystem, parseSqlPlusInvocation } from '@/terminal/commands/database';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
+import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
+import { SqlPlusLoginDialog } from './sqlplus/SqlPlusLoginDialog';
+import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
+import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
 import { syncShellHostOf, wireSqlPlusSession, type SyncShellHost } from '@/terminal/commands/sqlPlusWiring';
 
 /**
@@ -44,32 +50,98 @@ function captureOsContext(device: Equipment, host: SyncShellHost | null, launchi
 
 const SQL_SLICE_MS = 12;
 
-const STATEMENT_KEYWORDS: readonly string[] = [
-  'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'CREATE', 'DROP', 'ALTER',
-  'TRUNCATE', 'GRANT', 'REVOKE', 'COMMIT', 'ROLLBACK', 'SAVEPOINT',
-  'BEGIN', 'DECLARE', 'EXPLAIN', 'DESC', 'DESCRIBE', 'SET', 'SHOW',
-  'SPOOL', 'HOST', 'CONNECT', 'DISCONNECT', 'EXIT', 'QUIT', 'CLEAR',
-];
-
-const CLAUSE_KEYWORDS: readonly string[] = [
-  'FROM', 'WHERE', 'ORDER', 'GROUP', 'BY', 'HAVING', 'AND', 'OR', 'NOT',
-  'NULL', 'LIKE', 'IN', 'BETWEEN', 'VALUES', 'INTO', 'JOIN', 'ON', 'AS',
-  'DISTINCT', 'UNION', 'ALL',
-];
-
-const TABLE_CONTEXT_WORDS: ReadonlySet<string> = new Set([
-  'from', 'into', 'update', 'table', 'desc', 'describe', 'join',
-]);
-
 export class SqlPlusSubShell implements ISubShell {
   readonly kind = 'sqlplus';
   readonly connection = 'subshell' as const;
   private session: SQLPlusSession;
   private prompt: string;
+  private readonly completer: SqlPlusCompleter;
+  private dialog: SqlPlusLoginDialog | null = null;
+  private clientLink: { readonly deviceId: string; readonly osCtx: OsSecurityContext; readonly bind: (session: SQLPlusSession) => void; readonly clientOnly: boolean } | null = null;
 
-  private constructor(session: SQLPlusSession, prompt: string) {
+  private constructor(session: SQLPlusSession, prompt: string, paths: (prefix: string) => readonly string[]) {
     this.session = session;
     this.prompt = prompt;
+    this.completer = new SqlPlusCompleter(sqlPlusCompletionSources(() => this.session, paths), sqlPlusMetadata(() => this.session), () => this.session.pendingStatement());
+  }
+
+  get pendingLoginInput(): { readonly kind: 'password'; readonly promptText: string } | null {
+    if (this.dialog?.askingPassword() === true) return { kind: 'password', promptText: this.dialog.prompt() };
+    return this.dialog === null ? this.session.pendingPasswordPrompt() : null;
+  }
+
+  static createClient(
+    device: Equipment,
+    args: string[],
+    paths: (prefix: string) => readonly string[],
+    bind: (session: SQLPlusSession) => void,
+    osCtx: OsSecurityContext,
+  ): { subShell: SqlPlusSubShell; banner: string[]; loginOutput: string[]; startupOutput: string[]; exited: boolean } {
+    const deviceId = device.getId();
+    const noLogon = args.some((arg) => arg.toLowerCase() === '/nolog');
+    const { connArgs, startScript } = parseSqlPlusInvocation(args.filter((arg) => arg.toLowerCase() !== '/nolog'));
+    const logon = noLogon ? null : connArgs;
+    const credentialsOf = (arg: string): string => (arg.includes('@') ? arg.slice(0, arg.indexOf('@')) : arg);
+    const askPassword = logon !== null && logon[0] !== '/' && !credentialsOf(logon[0]).includes('/');
+    const keepFailure = args.some((arg) => /^-l(ogon)?$/i.test(arg));
+    const first = askPassword || logon === null ? [] : logon;
+    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, first, osCtx, { clientOnly: true });
+    bind(session);
+    const subShell = new SqlPlusSubShell(session, session.getPrompt(), paths);
+    subShell.clientLink = { deviceId, osCtx, bind, clientOnly: true };
+    const failed = loginOutput.some((line) => /^ERROR|ORA-\d/.test(line));
+    if (session.passwordChangeOffered) {
+      subShell.prompt = session.getPrompt();
+      return { subShell, banner, loginOutput: [...loginOutput, ...session.passwordChangeHeader()], startupOutput: [], exited: false };
+    }
+    if (!noLogon && (askPassword || logon === null)) {
+      const at = askPassword ? logon![0].indexOf('@') : -1;
+      subShell.dialog = new SqlPlusLoginDialog(askPassword
+        ? { user: at < 0 ? logon![0] : logon![0].slice(0, at), identifier: at < 0 ? null : logon![0].slice(at + 1), asSysdba: false }
+        : null);
+      subShell.prompt = subShell.dialog.prompt();
+    } else if (failed && keepFailure) {
+      return { subShell, banner, loginOutput, startupOutput: [], exited: true };
+    } else if (failed) {
+      subShell.dialog = new SqlPlusLoginDialog(null);
+      subShell.dialog.failed();
+      subShell.prompt = subShell.dialog.prompt();
+    }
+    const startup = startScript !== null && !failed && subShell.dialog === null ? subShell.processLine(`@${startScript}`) : null;
+    return { subShell, banner, loginOutput: askPassword || logon === null ? [] : loginOutput, startupOutput: startup?.output ?? [], exited: startup?.exit === true };
+  }
+
+  private continueLogin(line: string): SubShellResult {
+    const dialog = this.dialog!;
+    const reply = dialog.accept(line);
+    if (reply.kind === 'ask-password') {
+      this.prompt = dialog.prompt();
+      return { output: [], exit: false, prompt: this.prompt, pendingInput: { kind: 'password', promptText: reply.promptText } };
+    }
+    const link = this.clientLink!;
+    const attempt = createSQLPlusSession(link.deviceId, reply.args, link.osCtx, link.clientOnly ? { clientOnly: true } : {});
+    if (attempt.session.passwordChangeOffered) {
+      link.bind(attempt.session);
+      this.session = attempt.session;
+      this.dialog = null;
+      this.prompt = attempt.session.getPrompt();
+      return { output: [...attempt.loginOutput, ...attempt.session.passwordChangeHeader()], exit: false, prompt: this.prompt, pendingInput: attempt.session.pendingPasswordPrompt()! };
+    }
+    if (!attempt.loginOutput.some((entry) => /^ERROR|ORA-\d/.test(entry))) {
+      if (link.clientOnly) attempt.session.setClientOnly(true);
+      link.bind(attempt.session);
+      this.session = attempt.session;
+      this.dialog = null;
+      this.prompt = attempt.session.getPrompt();
+      return { output: attempt.loginOutput, exit: false, prompt: this.prompt };
+    }
+    const exhausted = dialog.failed();
+    this.prompt = dialog.prompt();
+    return {
+      output: [...attempt.loginOutput, '', ...(exhausted ? [ORACLE_ERRORS.SP2_0157, ''] : [])],
+      exit: exhausted,
+      prompt: this.prompt,
+    };
   }
 
   /**
@@ -83,18 +155,35 @@ export class SqlPlusSubShell implements ISubShell {
     device: Equipment,
     args: string[],
     launchingUser?: string,
-  ): { subShell: SqlPlusSubShell; banner: string[]; loginOutput: string[] } {
+  ): { subShell: SqlPlusSubShell; banner: string[]; loginOutput: string[]; startupOutput: string[]; exited: boolean } {
     initOracleFilesystem(device);
     const deviceId = device.getId();
     const host = syncShellHostOf(device);
     const osCtx = captureOsContext(device, host, launchingUser);
-    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, args, osCtx);
-    wireSqlPlusSession(device, session, launchingUser);
+    const { startScript, connArgs } = parseSqlPlusInvocation(args.filter((arg) => arg.toLowerCase() !== '/nolog'));
+    const credentialsOf = (arg: string): string => (arg.includes('@') ? arg.slice(0, arg.indexOf('@')) : arg);
+    const askPassword = !args.some((arg) => arg.toLowerCase() === '/nolog') && connArgs !== null && connArgs[0] !== '/' && !credentialsOf(connArgs[0]).includes('/');
+    const bind = (bound: SQLPlusSession): void => wireSqlPlusSession(device, bound, launchingUser);
+    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, askPassword ? [] : args, osCtx);
+    bind(session);
 
+    const subShell = new SqlPlusSubShell(session, session.getPrompt(), (prefix) => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? []);
+    if (askPassword) {
+      const target = connArgs![0];
+      const at = target.indexOf('@');
+      subShell.clientLink = { deviceId, osCtx, bind, clientOnly: false };
+      subShell.dialog = new SqlPlusLoginDialog({ user: at < 0 ? target : target.slice(0, at), identifier: at < 0 ? null : target.slice(at + 1), asSysdba: false });
+      subShell.prompt = subShell.dialog.prompt();
+      return { subShell, banner, loginOutput: [], startupOutput: [], exited: false };
+    }
+    const loggedIn = !loginOutput.some(line => /^ERROR|ORA-\d/.test(line));
+    const startup = startScript !== null && loggedIn ? subShell.processLine(`@${startScript}`) : null;
     return {
-      subShell: new SqlPlusSubShell(session, session.getPrompt()),
+      subShell,
       banner,
       loginOutput,
+      startupOutput: startup?.output ?? [],
+      exited: startup?.exit === true,
     };
   }
 
@@ -111,11 +200,17 @@ export class SqlPlusSubShell implements ISubShell {
     return false;
   }
 
+  handleInput(value: string): SubShellResult {
+    return this.dialog === null ? this.processLine(value) : this.continueLogin(value);
+  }
+
   processLine(line: string): SubShellResult {
+    if (this.dialog !== null) return this.continueLogin(line);
     return this.subShellResult(line, this.session.processLine(line));
   }
 
   processLineCooperative(line: string): SubShellResult | Promise<SubShellResult> {
+    if (this.dialog !== null) return this.continueLogin(line);
     const first = this.session.processLineSliced(line, SQL_SLICE_MS);
     if (first.continuation === undefined) return this.subShellResult(line, first);
     return this.settleAcrossTurns(line, first);
@@ -132,6 +227,11 @@ export class SqlPlusSubShell implements ISubShell {
 
   private subShellResult(line: string, result: SQLPlusResult): SubShellResult {
     this.prompt = result.prompt;
+    if (result.logonFailed === true && this.clientLink?.clientOnly === true) {
+      this.dialog = new SqlPlusLoginDialog(null);
+      this.dialog.failed();
+      this.prompt = this.dialog.prompt();
+    }
 
     // Phase 7c: the OracleFilesystemSync adapter (auto-attached by
     // getOracleDatabase) now materialises alert log, spfile, datafiles
@@ -142,69 +242,47 @@ export class SqlPlusSubShell implements ISubShell {
     return {
       output: result.output,
       exit: result.exit,
-      prompt: result.prompt,
+      prompt: this.prompt,
+      ...(result.pendingInput !== undefined ? { pendingInput: result.pendingInput } : {}),
       clearScreen: isClear,
-      ...(result.hostShell === true ? { hostShell: true } : {}),
+      ...(result.hostShell === true ? { hostShell: true, ...(result.hostShellCommand !== undefined ? { hostShellCommand: result.hostShellCommand } : {}) } : {}),
     };
   }
 
   getCompletions(line: string): string[] {
-    const match = /(\S*)$/.exec(line);
-    const partial = match?.[1] ?? '';
-    const partialUpper = partial.toUpperCase();
-    const before = line.slice(0, line.length - partial.length).trim();
-    const tokens = before.length > 0 ? before.split(/\s+/) : [];
-    const prev = (tokens[tokens.length - 1] ?? '').replace(/,+$/, '').toLowerCase();
-
-    if (tokens.length === 0) {
-      return filterByPrefix(STATEMENT_KEYWORDS, partialUpper);
-    }
-    if (TABLE_CONTEXT_WORDS.has(prev)) {
-      return filterByPrefix(this.tableNames(), partialUpper);
-    }
-    return filterByPrefix(
-      [...this.columnCandidates(line), ...CLAUSE_KEYWORDS],
-      partialUpper,
-    );
+    if (this.dialog !== null) return [];
+    return this.completer.complete(line).candidates;
   }
 
-  private tableNames(): string[] {
-    const db = this.session.getDatabase();
-    if (!db) return [];
-    const schema = this.session.getCurrentUser().toUpperCase();
-    const names = db.storage.getAllTables()
-      .filter((t) => t.schema === schema)
-      .map((t) => t.name);
-    if (!names.includes('DUAL')) names.push('DUAL');
-    return names.sort();
+  getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
+    if (this.dialog !== null) return [];
+    const rich = this.completer.completeItems(line, cursor)?.items;
+    if (rich !== undefined) return rich;
+    return this.completer.grammarItems(beforeCaret(line, cursor)).items;
   }
 
-  private columnCandidates(line: string): string[] {
-    const db = this.session.getDatabase();
-    if (!db) return [];
-    const fromMatch = /\bFROM\s+(?:([A-Za-z0-9_$#]+)\.)?([A-Za-z0-9_$#]+)/i.exec(line);
-    if (!fromMatch) return [];
-    const schema = (fromMatch[1] ?? this.session.getCurrentUser()).toUpperCase();
-    const tableName = (fromMatch[2] ?? '').toUpperCase();
-    const table = db.storage.getAllTables()
-      .find((t) => t.schema === schema && t.name === tableName);
-    if (!table) return [];
-    return table.columns.map((c) => c.name).sort();
+  completionStart(line: string, cursor: number = line.length): number | null {
+    if (this.dialog !== null) return null;
+    return this.completer.completeItems(line, cursor)?.start ?? this.completer.complete(beforeCaret(line, cursor)).start;
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return this.completer.completeItems(line, cursor)?.end ?? wordEndAt(line, cursor);
+  }
+
+  diagnose(line: string): string | null {
+    return this.dialog === null ? this.completer.diagnose(line) : null;
+  }
+
+  autoPairs(): boolean {
+    return this.dialog === null;
+  }
+
+  completionStyle(): 'readline' {
+    return 'readline';
   }
 
   dispose(): void {
     this.session.disconnect();
   }
-}
-
-function filterByPrefix(candidates: readonly string[], partialUpper: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const candidate of candidates) {
-    const upper = candidate.toUpperCase();
-    if (!upper.startsWith(partialUpper) || seen.has(upper)) continue;
-    seen.add(upper);
-    out.push(candidate);
-  }
-  return out;
 }

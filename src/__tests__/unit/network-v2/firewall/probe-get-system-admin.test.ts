@@ -203,6 +203,8 @@ describe('get system admin status', () => {
   it('le compte d administrateur reste consultable', async () => {
     const { sh } = await laboratoire();
 
-    expect(sh.execute('get system admin admin')).toContain('accprofile');
+    sh.execute('config system admin');
+    sh.execute('edit admin');
+    expect(sh.execute('get')).toContain('accprofile');
   });
 });

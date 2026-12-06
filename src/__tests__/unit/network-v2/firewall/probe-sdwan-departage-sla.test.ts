@@ -188,7 +188,7 @@ describe('le departage entre membres respectant le SLA', () => {
       'set service-sla-tie-break zorglub');
     labo.sh.execute('abort');
 
-    expect(refusal).toContain("value parse error before 'zorglub'");
+    expect(refusal).toContain("command parse error before 'zorglub'");
     expect(refusal).toContain('cfg-order, fib-best-match, input-device');
   }, 25000);
 

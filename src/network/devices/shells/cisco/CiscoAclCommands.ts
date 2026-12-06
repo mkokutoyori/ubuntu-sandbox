@@ -466,6 +466,16 @@ export function renderCiscoAce(
   return formatACLEntry(type, asEntry(action, opts));
 }
 
+export function aceAlreadyListed(
+  acl: import('../../router/ACLEngine').AccessList | undefined,
+  type: 'standard' | 'extended', action: 'permit' | 'deny',
+  opts: import('../../router/ACLEngine').ACLEntryOptions,
+): boolean {
+  if (acl === undefined) return false;
+  const wanted = renderCiscoAce(action, type, opts);
+  return acl.entries.some((entry) => formatACLEntry(type, entry) === wanted);
+}
+
 /** Une ACE detachee, juste pour la rendre en texte canonique. */
 function asEntry(
   action: 'permit' | 'deny',
@@ -538,6 +548,8 @@ export function namedAclHost(
       }
       const lu = parseCiscoAce([...mots], type, sequence);
       if ('error' in lu) return lu.error;
+      const acl = ctx.engine().getAccessListsInternal().find(a => a.name === nom);
+      if (aceAlreadyListed(acl, type, action, lu.opts)) return '';
       ctx.engine().addNamedAccessListEntry(nom, type, action, lu.opts);
       return '';
     },
@@ -1023,6 +1035,8 @@ export function ipv6AclHost(ctx: CiscoACLShellContext): AclEntryHost {
     acl: import('../../Router').IPv6ACL,
     entry: import('../../Router').IPv6ACLEntry,
   ): string => {
+    const wanted = formatIPv6AclEntry(entry);
+    if (acl.entries.some((e) => formatIPv6AclEntry(e) === wanted)) return '';
     if (entry.sequence === undefined) entry.sequence = nextSequence(acl);
     const clash = acl.entries.findIndex((e) => e.sequence === entry.sequence);
     if (clash !== -1) acl.entries[clash] = entry;
@@ -1064,11 +1078,7 @@ export function ipv6AclHost(ctx: CiscoACLShellContext): AclEntryHost {
     addRemark: (texte) => {
       const acl = listFor();
       if (!acl) return '% No ACL selected';
-      acl.entries.push({
-        action: 'permit', protocol: 'ipv6',
-        remark: texte, sequence: nextSequence(acl),
-      });
-      return '';
+      return poser(acl, { action: 'permit', protocol: 'ipv6', remark: texte });
     },
     addEvaluate: (nom) => {
       const acl = listFor();

@@ -112,7 +112,7 @@ describe('ARP NUD States', () => {
 
 describe('Gratuitous ARP', () => {
 
-  it('8.02 – configuring IP sends gratuitous ARP; router learns MAC immediately', async () => {
+  it('8.02 – ip addr add announces nothing; an explicit gratuitous ARP (arping -U) teaches the router the MAC at once', async () => {
     const r1 = new CiscoRouter('R1');
     const pc1 = new LinuxPC('linux-pc', 'PC1');
 
@@ -126,12 +126,11 @@ describe('Gratuitous ARP', () => {
     await r1.executeCommand('exit');
     await r1.executeCommand('end');
 
-    // Configuring pc1's IP triggers gratuitous ARP → R1 should learn pc1's MAC
     await pc1.executeCommand('sudo ip addr add 192.168.1.10/24 dev eth0');
+    expect(await r1.executeCommand('show arp')).not.toContain('192.168.1.10');
 
-    // Verify: R1's ARP table has pc1's IP without pc1 having sent a regular ARP request
-    const arpR1 = await r1.executeCommand('show arp');
-    expect(arpR1).toContain('192.168.1.10');
+    await pc1.executeCommand('sudo arping -U -c 1 -I eth0 192.168.1.10');
+    expect(await r1.executeCommand('show arp')).toContain('192.168.1.10');
   });
 
   it('8.02b – gratuitous ARP does not break echo-reply (sendEchoReply queues via ARP)', async () => {

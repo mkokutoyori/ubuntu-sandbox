@@ -50,7 +50,7 @@ export class ProfileManager {
   }
 
   getAllProfileNames(): string[] {
-    return ['DEFAULT', ...Array.from(this.profiles.keys())];
+    return ['DEFAULT', ...Array.from(this.profiles.keys()).filter(name => name !== 'DEFAULT')];
   }
 
   /** Return raw limits map for a given profile (no DEFAULT resolution). */

@@ -14,6 +14,7 @@ export interface GetView {
 
 const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['system', 'status'], help: 'Firmware, serial number and uptime.' },
+  { words: ['hardware', 'status'], help: 'Model, CPU, memory and disks.' },
   { words: ['system', 'performance', 'status'], help: 'CPU, memory and throughput.' },
   { words: ['system', 'arp'], help: 'ARP cache.' },
   { words: ['system', 'ha', 'status'], help: 'Cluster members and their roles.' },
@@ -110,6 +111,14 @@ export function resolvePathWords(
   }
 
   return { words };
+}
+
+export function firstUnknownWord(words: readonly string[], vocabulary: PathVocabulary): string {
+  for (let index = 0; index < words.length; index++) {
+    const known = vocabulary(words.slice(0, index));
+    if (known.length === 0 || !known.includes(words[index])) return words[index];
+  }
+  return words[words.length - 1] ?? '';
 }
 
 export function viewContinuations(

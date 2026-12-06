@@ -1,16 +1,18 @@
 /**
- * DBA_SEGMENTS — storage segments (one per table), from real storage.
+ * DBA_SEGMENTS — one segment per table that holds or held a row and per index of such a table, sized by the autoallocate extent rules.
  */
 
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import { ROW_FOOTPRINT_BYTES } from './_fileSize';
+import { describeSegments } from '../storage/SegmentCatalog';
+import { allocateExtents } from '../storage/BlockModel';
+import { DEFAULT_BLOCK_SIZE } from './_fileSize';
 
 registerView({
   name: 'DBA_SEGMENTS',
   comment: 'Storage segments',
-  query({ storage }) {
+  query({ storage, catalog }) {
     return queryResult(
       [
         { name: 'OWNER', dataType: oracleVarchar2(30) },
@@ -28,11 +30,19 @@ registerView({
         { name: 'PCT_INCREASE', dataType: oracleNumber(10) },
         { name: 'BUFFER_POOL', dataType: oracleVarchar2(7) },
       ],
-      storage.getAllTables().map(t => [
-        t.schema, t.name, null, 'TABLE', t.tablespace ?? 'USERS',
-        t.rowCount * ROW_FOOTPRINT_BYTES, Math.ceil(t.rowCount * ROW_FOOTPRINT_BYTES / 8192), 1,
-        65536, 1048576, 1, 2147483645, 0, 'DEFAULT',
-      ])
+      [
+        ...describeSegments(storage),
+        ...catalog.getRecyclebin().filter(e => e.segmentBlocks !== undefined).map(e => ({
+          owner: e.owner, name: e.objectName, type: e.type as 'TABLE' | 'INDEX', tablespace: e.tsName,
+          usedBlocks: e.segmentBlocks!, extentBlocks: allocateExtents(e.segmentBlocks!), partition: undefined as string | undefined,
+        })),
+      ].map(s => {
+        const blocks = s.extentBlocks.reduce((sum, b) => sum + b, 0);
+        return [
+          s.owner, s.name, s.partition ?? null, s.type, s.tablespace, blocks * DEFAULT_BLOCK_SIZE, blocks, s.extentBlocks.length,
+          65536, 1048576, 1, 2147483645, null, 'DEFAULT',
+        ];
+      })
     );
   },
 });

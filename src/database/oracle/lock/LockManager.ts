@@ -84,7 +84,15 @@ export class LockManager {
   private objectIdSeq = 50000;
   private objectIds = new Map<string, number>();
 
+  private objectIdResolver: ((schema: string, table: string) => number | null) | null = null;
+
+  setObjectIdResolver(resolver: (schema: string, table: string) => number | null): void {
+    this.objectIdResolver = resolver;
+  }
+
   private objectId(schema: string, table: string): number {
+    const resolved = this.objectIdResolver?.(schema, table);
+    if (resolved !== null && resolved !== undefined) return resolved;
     const key = `${schema}.${table}`;
     let id = this.objectIds.get(key);
     if (id === undefined) { id = this.objectIdSeq++; this.objectIds.set(key, id); }

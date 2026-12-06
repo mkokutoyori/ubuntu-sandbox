@@ -229,11 +229,15 @@ export class PlsqlParser {
       const element = this.parseTypeRef();
       if (this.isKw('NOT') && this.isKw('NULL', 1)) { this.advance(); this.advance(); }
       let indexed = false;
+      let stringKeys = false;
       if (this.isKw('INDEX')) {
-        this.advance(); this.eatKw('BY'); this.parseTypeRef(); indexed = true;
+        this.advance(); this.eatKw('BY');
+        const keyType = this.parseTypeRef();
+        stringKeys = /^(VARCHAR2?|STRING|CHAR|LONG|NVARCHAR2)$/i.test(keyType.name);
+        indexed = true;
       }
       this.eatOp(';');
-      return { kind: 'type', name, def: { form: 'table', element, indexed } };
+      return { kind: 'type', name, def: { form: 'table', element, indexed, stringKeys } };
     }
     if (this.isKw('VARRAY') || this.isKw('VARYING')) {
       if (this.isKw('VARYING')) { this.advance(); this.eatKw('ARRAY'); }
@@ -356,8 +360,9 @@ export class PlsqlParser {
       const t = this.cur();
       if (t.type === 'ident' && terminators.includes(t.upper)) break;
       if (t.type === 'eof') break;
+      const line = t.line;
       const s = this.parseStatement();
-      if (s) stmts.push(s);
+      if (s) { (s as { line?: number }).line = line; stmts.push(s); }
     }
     return stmts;
   }

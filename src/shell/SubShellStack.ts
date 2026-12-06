@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * SubShellStack — the sub-shell composite an SSH *server* keeps for one
  * shell channel.
@@ -72,6 +73,17 @@ export class SubShellStack {
     return this.active ? this.top.getPrompt() : null;
   }
 
+  completionStyle(): 'readline' | 'cycling' | null {
+    return this.active ? this.top.completionStyle?.() ?? 'cycling' : null;
+  }
+
+  completionDetail(line: string, cursor?: number): { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null {
+    if (!this.active) return null;
+    const items = this.top.completionItems?.(line, cursor);
+    const start = this.top.completionStart?.(line, cursor);
+    return items === undefined || start === null || start === undefined ? null : { items, start, end: this.top.completionEnd?.(line, cursor) ?? line.length };
+  }
+
   getCompletions(line: string): readonly string[] | null {
     return this.active ? this.top.getCompletions(line) : null;
   }
@@ -102,6 +114,11 @@ export class SubShellStack {
   }
 
   push(child: IShell): string[] {
+    if (child.exitedAtLaunch === true) {
+      const banner = [...child.getActivationBanner()];
+      child.dispose();
+      return banner;
+    }
     if (this.active) this.top.pause();
     child.activate();
     this.stack.push(child);

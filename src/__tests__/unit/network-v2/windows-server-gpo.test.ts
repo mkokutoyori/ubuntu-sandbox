@@ -73,7 +73,7 @@ describe('gpupdate /force — real network pull applies Default Domain Policy', 
 
     const after = await run(ps(client), 'net accounts');
     expect(after).toContain('Minimum password length:                              7');
-    expect(after).toContain('Lockout threshold:                                    5');
+    expect(after).toContain('Lockout threshold:                                    Never');
   });
 
   it('fails cleanly when not domain-joined', async () => {

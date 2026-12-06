@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ShellSubShellAdapter — bridges the new `IShell` contract to the
  * legacy `ISubShell` contract that TerminalSession's stack still
@@ -78,8 +79,28 @@ export class ShellSubShellAdapter implements ISubShell {
     return [...this.shell.getCompletions(line)];
   }
 
-  completionStart(line: string): number | null {
-    return this.shell.completionStart?.(line) ?? null;
+  getCompletionItems(line: string, cursor?: number): readonly CompletionItem[] {
+    return this.shell.completionItems?.(line, cursor) ?? [];
+  }
+
+  completionStart(line: string, cursor?: number): number | null {
+    return this.shell.completionStart?.(line, cursor) ?? null;
+  }
+
+  completionEnd(line: string, cursor?: number): number {
+    return this.shell.completionEnd?.(line, cursor) ?? line.length;
+  }
+
+  autoPairs(): boolean {
+    return this.shell.autoPairs?.() ?? false;
+  }
+
+  diagnose(line: string): string | null {
+    return this.shell.diagnose?.(line) ?? null;
+  }
+
+  completionStyle(): 'readline' | 'cycling' {
+    return this.shell.completionStyle?.() ?? 'cycling';
   }
 
   consumeResumeOutput(): readonly string[] {

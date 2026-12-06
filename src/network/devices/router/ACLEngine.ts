@@ -1027,17 +1027,21 @@ export class ACLEngine {
   }
 
   addObjectGroupMember(name: string, ip: IPAddress, wildcard: SubnetMask): void {
-    this.ensureObjectGroup(name).members.push({ ip, wildcard });
+    const group = this.ensureObjectGroup(name);
+    if (group.members.some(m => ACLEngine.isMember(m, ip, wildcard))) return;
+    group.members.push({ ip, wildcard });
   }
 
   removeObjectGroupMember(name: string, ip: IPAddress, wildcard: SubnetMask): boolean {
     const groupe = this.objectGroups.get(name);
     if (!groupe) return false;
     const avant = groupe.members.length;
-    groupe.members = groupe.members.filter(
-      m => !(m.ip.toString() === ip.toString()
-        && m.wildcard.toString() === wildcard.toString()));
+    groupe.members = groupe.members.filter(m => !ACLEngine.isMember(m, ip, wildcard));
     return groupe.members.length !== avant;
+  }
+
+  private static isMember(member: ObjectGroupMember, ip: IPAddress, wildcard: SubnetMask): boolean {
+    return member.ip.toString() === ip.toString() && member.wildcard.toString() === wildcard.toString();
   }
 
   /**

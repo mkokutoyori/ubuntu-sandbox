@@ -20,27 +20,32 @@ describe('Duplicate-IPv4 detection via gratuitous ARP', () => {
     await pc.executeCommand('ifconfig eth0 10.0.0.1');
   });
 
+  async function claim(address: string): Promise<void> {
+    await srv.executeCommand(`ifconfig eth0 ${address}`);
+    await srv.executeCommand(`arping -U -c 1 -I eth0 ${address}`);
+  }
+
   it('the defender host logs the conflict to /var/log/syslog', async () => {
-    await srv.executeCommand('ifconfig eth0 10.0.0.1');
+    await claim('10.0.0.1');
     const log = await pc.executeCommand('cat /var/log/syslog');
     expect(log).toMatch(/IPv4: 10\.0\.0\.1 .* arp .* from \S+ on eth0/);
   });
 
   it('the conflict line names the foreign MAC', async () => {
-    await srv.executeCommand('ifconfig eth0 10.0.0.1');
+    await claim('10.0.0.1');
     const srvMac = (await srv.executeCommand('cat /sys/class/net/eth0/address')).trim().toLowerCase();
     const log = await pc.executeCommand('cat /var/log/syslog');
     expect(log.toLowerCase()).toContain(srvMac);
   });
 
   it('the attacker side also notices the conflict on its first gratuit ARP reply', async () => {
-    await srv.executeCommand('ifconfig eth0 10.0.0.1');
+    await claim('10.0.0.1');
     const log = await srv.executeCommand('cat /var/log/syslog');
     expect(log).toMatch(/IPv4: 10\.0\.0\.1/);
   });
 
   it('two hosts on different IPs do NOT trigger conflict', async () => {
-    await srv.executeCommand('ifconfig eth0 10.0.0.2');
+    await claim('10.0.0.2');
     const log = await pc.executeCommand('cat /var/log/syslog');
     expect(log).not.toMatch(/IPv4: 10\.0\.0\..*conflict|IPv4: 10\.0\.0\..*inactive/i);
   });

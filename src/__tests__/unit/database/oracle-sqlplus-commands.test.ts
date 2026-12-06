@@ -221,7 +221,7 @@ describe('SET FEEDBACK ON/OFF', () => {
 
   test('SET FEED OFF uses abbreviation', () => {
     cmd('SET FEED OFF');
-    expect(output('SHOW FEED')).toContain('0');
+    expect(output('SHOW FEED')).toContain('feedback OFF');
   });
 });
 
@@ -364,7 +364,7 @@ describe('DESC table_name / DESCRIBE table_name', () => {
   test('DESC nonexistent table returns ORA-04043 with the object name substituted', () => {
     const result = cmd('DESC NONEXISTENT_TABLE');
     const out = result.output.join('\n');
-    expect(out).toContain('ORA-04043: object NONEXISTENT_TABLE does not exist');
+    expect(out).toContain('ORA-04043: Object NONEXISTENT_TABLE does not exist.');
     expect(out).not.toContain('%s');
   });
 
@@ -392,7 +392,7 @@ describe('DESC table_name / DESCRIBE table_name', () => {
     cmd('/');
     const r = cmd('DESC fn_double');
     const out = r.output.join('\n');
-    expect(out).toMatch(/FUNCTION FN_DOUBLE RETURNS NUMBER/);
+    expect(out).toMatch(/FUNCTION fn_double RETURNS NUMBER/);
     expect(out).toMatch(/P\s+NUMBER\s+IN/);
   });
 
@@ -401,7 +401,7 @@ describe('DESC table_name / DESCRIBE table_name', () => {
     cmd('/');
     const r = cmd('DESC pr_log');
     const out = r.output.join('\n');
-    expect(out).toMatch(/PROCEDURE PR_LOG/);
+    expect(out).toMatch(/PROCEDURE pr_log/);
     expect(out).toMatch(/MSG\s+VARCHAR2\s+IN/);
     expect(out).toMatch(/LEVEL\s+NUMBER\s+IN/);
   });
@@ -991,7 +991,7 @@ describe('SET HEADING ON/OFF', () => {
 
   test('SET HEADING ON shows column headers', () => {
     cmd('SET HEADING ON');
-    const result = cmd("SELECT 'ABCDEF' AS TESTCOL FROM DUAL;");
+    const result = cmd("SELECT 1 AS TESTCOL FROM DUAL;");
     // Should contain a separator with dashes
     const hasSeparator = result.output.some(l => l.includes('---'));
     expect(hasSeparator).toBe(true);

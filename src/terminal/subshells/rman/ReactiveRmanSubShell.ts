@@ -1,3 +1,5 @@
+import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ReactiveRmanSubShell — ISubShell adapter over the reactive RmanSession.
  *
@@ -10,6 +12,7 @@
  *   ReactiveRmanSubShell.fromContext(args, ctx) — injected context (tests)
  */
 
+import { RmanCompleter } from './completion/RmanCompleter';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
@@ -47,6 +50,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _shouldExit = false;
   private _hostShellRequested = false;
   private _disposed   = false;
+  private readonly _completer: RmanCompleter | null;
 
   private constructor(
     private readonly _session: IRmanSession,
@@ -56,6 +60,8 @@ export class ReactiveRmanSubShell implements ISubShell {
   ) {
     this._loggerActor   = loggerActor;
     this._oracleWatcher = oracleWatcher;
+    const sources = _session.completionSources?.();
+    this._completer = sources === undefined ? null : new RmanCompleter(sources);
     this._loggerActor?.start();
     this._oracleWatcher?.start();
     this._wireEvents();
@@ -138,6 +144,26 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   getPrompt(): string { return 'RMAN> '; }
 
+  getCompletions(line: string): string[] {
+    return this._completer?.complete(line).candidates ?? [];
+  }
+
+  getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
+    return this._completer?.items(beforeCaret(line, cursor)).items ?? [];
+  }
+
+  completionStart(line: string, cursor: number = line.length): number | null {
+    return this._completer?.complete(beforeCaret(line, cursor)).start ?? null;
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return wordEndAt(line, cursor);
+  }
+
+  completionStyle(): 'readline' {
+    return 'readline';
+  }
+
   handleKey(e: KeyEvent): boolean {
     if (e.key === 'd' && e.ctrlKey) { this._shouldExit = true; return true; }
     if (e.key === 'c' && e.ctrlKey) return true;
@@ -196,6 +222,8 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   // ── Event → text ────────────────────────────────────────────────
 
+  private _autobackupRunning = false;
+
   private _wireEvents(): void {
     this._unsubs.push(this._session.events$.subscribe(e => this._handleEvent(e)));
   }
@@ -206,6 +234,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._hostShellRequested = true;
         break;
       case 'JOB_STARTED':
+        this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
         if (!SILENT_OPERATIONS.has(e.operation)) {
           this._push('');
           this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
@@ -216,6 +245,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'CHANNEL_ALLOCATED':
+        if (this._autobackupRunning) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
           break;
@@ -229,6 +259,10 @@ export class ReactiveRmanSubShell implements ISubShell {
         break;
       case 'BACKUP_PIECE_CREATED':
         this._lastPieceWasCopy = e.copy !== undefined;
+        if (this._autobackupRunning) {
+          this._push(`piece handle=${e.piece.path} comment=NO COMMENT`);
+          break;
+        }
         if (e.copy !== undefined) {
           this._push(`output file name=${e.piece.path} tag=${e.piece.tag.label} RECID=${e.copy.recid} STAMP=${e.copy.stamp}`);
           break;
@@ -238,6 +272,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`piece handle=${e.piece.path} tag=${e.piece.tag.label} comment=NONE`);
         break;
       case 'BACKUP_SET_COMPLETE':
+        if (this._autobackupRunning) break;
         this._push(`channel ORA_DISK_1: ${this._lastPieceWasCopy ? 'datafile copy' : 'backup set'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'RESTORE_DATAFILE_STARTED':
@@ -341,7 +376,9 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'BACKUP_DATABASE':
       case 'BACKUP_ARCHIVELOG':
       case 'BACKUP_TABLESPACE':    return 'backup';
-      case 'RESTORE_DATABASE':     return 'restore';
+      case 'AUTOBACKUP_CONTROLFILE': return 'Control File and SPFILE Autobackup';
+      case 'RESTORE_DATABASE':
+      case 'RESTORE_ARCHIVELOG':   return 'restore';
       case 'VALIDATE':             return 'validate';
       case 'BLOCK_RECOVER':        return 'recover';
       case 'RECOVER_COPY':         return 'recover';

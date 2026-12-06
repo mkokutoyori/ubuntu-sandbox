@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { AbstractShell, type AbstractShellOptions } from '../AbstractShell';
 import type { ShellLineResult } from '../IShell';
 
@@ -53,9 +54,23 @@ export class RmanShell extends AbstractShell {
   }
 
   override getCompletions(line: string): readonly string[] {
-    // ReactiveRmanSubShell doesn't implement tab-completion (ISubShell
-    // declares it optional) — this stays defensive in case it ever does.
-    return (this.subShell as { getCompletions?: (line: string) => string[] } | null)?.getCompletions?.(line) ?? [];
+    return this.subShell?.getCompletions(line) ?? [];
+  }
+
+  completionItems(line: string, cursor?: number): readonly CompletionItem[] {
+    return this.subShell?.getCompletionItems(line, cursor) ?? [];
+  }
+
+  completionStart(line: string, cursor?: number): number | null {
+    return this.subShell?.completionStart(line, cursor) ?? null;
+  }
+
+  completionEnd(line: string, cursor?: number): number {
+    return this.subShell?.completionEnd(line, cursor) ?? line.length;
+  }
+
+  completionStyle(): 'readline' {
+    return 'readline';
   }
 
   protected override onDispose(): void { this.subShell?.dispose(); }

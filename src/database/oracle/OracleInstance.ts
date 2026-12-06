@@ -6,6 +6,8 @@
  */
 
 
+import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
+import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
 
@@ -497,7 +499,10 @@ export class OracleInstance {
   private _redoBuffer: RedoRecord[] = [];
 
   appendRedo(changes: readonly UndoRecord[], scn: number): void {
-    for (const change of changes) this._redoBuffer.push({ ...change, scn });
+    for (const change of changes) {
+      for (const row of change.kind === 'update' ? [change.before, change.after] : [change.row]) flattenRowStrings(row);
+      this._redoBuffer.push({ ...change, scn });
+    }
   }
 
   /**
@@ -1020,15 +1025,10 @@ export class OracleInstance {
       {
         // Real startup banner prints exact byte counts derived from the
         // live sga_target, not canned figures.
-        const sga = this.getSGAInfo();
-        const b = (spec: string): number => parseSize(spec);
-        const fixed = 2 * 1024 * 1024;
-        const variable = b(sga.sharedPool) + b(sga.largePool) + b(sga.javaPool);
-        output.push(`Total System Global Area ${padToWidth(String(b(sga.totalSize)), 10, 'right')} bytes`);
-        output.push(`Fixed Size               ${padToWidth(String(fixed), 10, 'right')} bytes`);
-        output.push(`Variable Size            ${padToWidth(String(variable), 10, 'right')} bytes`);
-        output.push(`Database Buffers         ${padToWidth(String(b(sga.bufferCache)), 10, 'right')} bytes`);
-        output.push(`Redo Buffers             ${padToWidth(String(b(sga.redoLogBuffer)), 10, 'right')} bytes`);
+        const areas = this.getSgaAreas();
+        const total = areas.reduce((sum, area) => sum + area.bytes, 0);
+        output.push(`Total System Global Area ${padToWidth(String(total), 10, 'right')} bytes`);
+        for (const area of areas) output.push(`${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`);
       }
 
       if (mode === 'NOMOUNT') {
@@ -1378,8 +1378,9 @@ export class OracleInstance {
       }
       this._redoSequence++;
       const oldGroupNum = this._currentRedoGroup;
-      this._currentRedoGroup = (this._currentRedoGroup % this._redoLogGroups.length) + 1;
-      const nextGroup = this._redoLogGroups[this._currentRedoGroup - 1];
+      const position = this._redoLogGroups.findIndex(g => g.group === oldGroupNum);
+      const nextGroup = this._redoLogGroups[(position + 1) % this._redoLogGroups.length];
+      this._currentRedoGroup = nextGroup.group;
       nextGroup.status = 'CURRENT';
       nextGroup.sequence = this._redoSequence;
       this.logAlert(`Thread 1 advanced to log sequence ${this._redoSequence}`);
@@ -1408,6 +1409,58 @@ export class OracleInstance {
 
   getRedoLogGroups(): RedoLogGroup[] {
     return [...this._redoLogGroups];
+  }
+
+  addRedoLogGroup(group: number | null, members: readonly string[], sizeBytes: number): string {
+    const number = group ?? Math.max(0, ...this._standbyLogs.map((g) => g.group), ...this._redoLogGroups.map((g) => g.group)) + 1;
+    if (this._standbyLogs.some((g) => g.group === number) || this._redoLogGroups.some((g) => g.group === number)) {
+      return oracleError(ORACLE_ERRORS.ORA_01184, number);
+    }
+    this._redoLogGroups.push({ group: number, status: 'UNUSED', members: [...members], sizeBytes, sequence: 0 });
+    this.getBus().publish({
+      topic: 'oracle.redo.online-log-changed',
+      payload: { ...this.ref(), group: number, members: [...members], sizeBytes, dropped: false },
+    });
+    this.logAlert(`alter database add logfile group ${number}`);
+    return 'Database altered.';
+  }
+
+  private _redoGroupFailure(code: string, group: RedoLogGroup): string {
+    const sid = this.config.sid;
+    return `${oracleError(code, group.group, sid, 1)}\n${oracleError(ORACLE_ERRORS.ORA_00312, group.group, 1, group.members[0])}`;
+  }
+
+  dropRedoLogGroup(group: number): string {
+    const found = this._redoLogGroups.find((g) => g.group === group);
+    if (found === undefined) return oracleError(ORACLE_ERRORS.ORA_00359, group);
+    if (found.status === 'CURRENT') return this._redoGroupFailure(ORACLE_ERRORS.ORA_01623, found);
+    if (found.status === 'ACTIVE') return this._redoGroupFailure(ORACLE_ERRORS.ORA_01624, found);
+    this._redoLogGroups = this._redoLogGroups.filter((g) => g.group !== group);
+    this.getBus().publish({
+      topic: 'oracle.redo.online-log-changed',
+      payload: { ...this.ref(), group, members: found.members, sizeBytes: found.sizeBytes, dropped: true },
+    });
+    this.logAlert(`alter database drop logfile group ${group}`);
+    return 'Database altered.';
+  }
+
+  addRedoMember(group: number, member: string): string {
+    const found = this._redoLogGroups.find((g) => g.group === group);
+    if (found === undefined) return oracleError(ORACLE_ERRORS.ORA_00359, group);
+    found.members.push(member);
+    this.getBus().publish({
+      topic: 'oracle.redo.online-log-changed',
+      payload: { ...this.ref(), group, members: [member], sizeBytes: found.sizeBytes, dropped: false },
+    });
+    return 'Database altered.';
+  }
+
+  dropRedoMember(member: string): string {
+    const found = this._redoLogGroups.find((g) => g.members.includes(member));
+    if (found === undefined) return oracleError(ORACLE_ERRORS.ORA_00360, member);
+    if (found.members.length === 1) return oracleError(ORACLE_ERRORS.ORA_00361, member, found.group);
+    found.members = found.members.filter((m) => m !== member);
+    return 'Database altered.';
   }
 
   private _standbyLogs: StandbyLogGroup[] = [];
@@ -1554,7 +1607,47 @@ export class OracleInstance {
     // Copy initial params as spfile baseline
     for (const [k, v] of p) {
       this._spfileParams.set(k, v);
+      this._defaultParams.set(k, v);
     }
+  }
+
+  private _defaultParams: Map<string, string> = new Map();
+
+  private _defaultPermanentTablespace = 'USERS';
+  private _defaultTempTablespace = 'TEMP';
+
+  getDefaultTablespace(kind: 'PERMANENT' | 'TEMPORARY'): string {
+    return kind === 'PERMANENT' ? this._defaultPermanentTablespace : this._defaultTempTablespace;
+  }
+
+  setDefaultTablespace(kind: 'PERMANENT' | 'TEMPORARY', name: string): void {
+    if (kind === 'PERMANENT') this._defaultPermanentTablespace = name.toUpperCase();
+    else this._defaultTempTablespace = name.toUpperCase();
+  }
+
+  hasParameter(name: string): boolean {
+    const key = name.toLowerCase();
+    return this._parameters.has(key) || KNOWN_PARAMETER_NAMES.has(key) || key.startsWith('_') || /^log_archive_dest_(?:state_)?\d+$/.test(key);
+  }
+
+  resetParameter(name: string, scope?: 'MEMORY' | 'SPFILE' | 'BOTH'): void {
+    this.atHostTime(() => {
+      const key = name.toLowerCase();
+      const effectiveScope = scope ?? 'BOTH';
+      const oldValue = this._parameters.get(key);
+      const baseline = this._defaultParams.get(key);
+      if ((effectiveScope === 'MEMORY' || effectiveScope === 'BOTH') && baseline !== undefined) {
+        this._parameters.set(key, baseline);
+      }
+      if (effectiveScope === 'SPFILE' || effectiveScope === 'BOTH') {
+        this._spfileParams.delete(key);
+      }
+      this._modifiedParams.delete(key);
+      this.getBus().publish({
+        topic: 'oracle.instance.parameter-changed',
+        payload: { ...this.ref(), key, oldValue, newValue: this._parameters.get(key) ?? '', scope: effectiveScope },
+      });
+    });
   }
 
   getParameter(name: string): string | undefined {
@@ -1600,6 +1693,17 @@ export class OracleInstance {
    * like ASMM on a real instance. Components are granule-rounded
    * (4M granules below 1G of SGA, 16M above, like real Oracle).
    */
+  getSgaAreas(): Array<{ name: string; bytes: number }> {
+    const sga = this.getSGAInfo();
+    const b = (spec: string): number => parseSize(spec);
+    return [
+      { name: 'Fixed Size', bytes: 2 * 1024 * 1024 },
+      { name: 'Variable Size', bytes: b(sga.sharedPool) + b(sga.largePool) + b(sga.javaPool) },
+      { name: 'Database Buffers', bytes: b(sga.bufferCache) },
+      { name: 'Redo Buffers', bytes: b(sga.redoLogBuffer) },
+    ];
+  }
+
   getSGAInfo(): SGAInfo {
     const ONE_MB = 1024 * 1024;
     const total = parseSize(this.getParameter('sga_target') ?? this.config.sgaTarget)
@@ -1711,6 +1815,27 @@ export class OracleInstance {
     this._resetlogsRequired = false;
     this.logAlert('ALTER DATABASE CONVERT TO PHYSICAL STANDBY');
     return 'Database altered.';
+  }
+
+  private _restorePoints: { name: string; scn: number; time: Date; guarantee: boolean }[] = [];
+
+  getRestorePoints(): readonly { name: string; scn: number; time: Date; guarantee: boolean }[] {
+    return this._restorePoints;
+  }
+
+  createRestorePoint(name: string, guarantee: boolean): string {
+    const upper = name.toUpperCase();
+    if (this._restorePoints.some(p => p.name === upper)) return oracleError(ORACLE_ERRORS.ORA_38778, upper);
+    this._restorePoints.push({ name: upper, scn: this.getCurrentScn(), time: hostNowDate(), guarantee });
+    this.logAlert(`Created ${guarantee ? 'guaranteed ' : ''}restore point ${upper}`);
+    return 'Restore point created.';
+  }
+
+  dropRestorePoint(name: string): string {
+    const upper = name.toUpperCase();
+    if (!this._restorePoints.some(p => p.name === upper)) return oracleError(ORACLE_ERRORS.ORA_38780, upper);
+    this._restorePoints = this._restorePoints.filter(p => p.name !== upper);
+    return 'Restore point dropped.';
   }
 
   flashbackDatabase(target: FlashbackTarget): string {

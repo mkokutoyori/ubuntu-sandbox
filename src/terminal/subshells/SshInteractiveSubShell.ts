@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * SshInteractiveSubShell — real-wire interactive shell sub-shell for
  * Linux↔Linux SSH sessions.
@@ -93,6 +94,7 @@ export class SshInteractiveSubShell implements ISubShell {
    * (SQL*Plus, RMAN, PowerShell, …) owns the remote's input.
    */
   private serverNested = false;
+  private serverNestedCompletion: 'readline' | 'cycling' | null = null;
 
   /**
    * The remote asked for the screen to be wiped on the last line (`cls`
@@ -117,6 +119,7 @@ export class SshInteractiveSubShell implements ISubShell {
     const result = await this.channel.runLine(line);
     if (result.prompt) this.serverPrompt = result.prompt;
     this.serverNested = result.nested === true;
+    this.serverNestedCompletion = result.nestedCompletion ?? null;
     this.serverClearedScreen = result.clearScreen === true;
     this.serverPendingInput = result.pendingInput ?? null;
     if (result.sessionEnded) this.serverEndedSession = true;
@@ -214,9 +217,33 @@ export class SshInteractiveSubShell implements ISubShell {
    * reflect its commands, filesystem and CLI mode. A nested hop answers
    * for its own level.
    */
-  async getCompletionsAsync(line: string): Promise<string[]> {
+  async getCompletionsAsync(line: string, cursor: number = line.length): Promise<string[]> {
     if (this.inFlight) return [];
-    return this.channel.complete(line);
+    const ticket = ++this.completionTicket;
+    const candidates = await this.channel.complete(line, cursor);
+    const detail = this.channel.lastCompletionDetail?.() ?? null;
+    if (ticket === this.completionTicket) this.detailed = detail === null ? null : { line, cursor, ...detail };
+    return candidates;
+  }
+
+  private completionTicket = 0;
+
+  private detailed: { readonly line: string; readonly cursor: number; readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null = null;
+
+  private detailedFor(line: string, cursor: number): typeof this.detailed {
+    return this.detailed !== null && this.detailed.line === line && this.detailed.cursor === cursor ? this.detailed : null;
+  }
+
+  getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
+    return this.detailedFor(line, cursor)?.items ?? [];
+  }
+
+  completionStart(line: string, cursor: number = line.length): number | null {
+    return this.detailedFor(line, cursor)?.start ?? null;
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return this.detailedFor(line, cursor)?.end ?? line.length;
   }
 
   /** True when `?` is a help key on this remote rather than a plain character. */
@@ -229,7 +256,8 @@ export class SshInteractiveSubShell implements ISubShell {
   }
 
   completionStyle(): 'readline' | 'cycling' {
-    return this.ownsPosixInput ? 'readline' : 'cycling';
+    if (this.ownsPosixInput) return 'readline';
+    return this.serverNested ? this.serverNestedCompletion ?? 'cycling' : 'cycling';
   }
 
   /**
@@ -453,6 +481,7 @@ export class SshInteractiveSubShell implements ISubShell {
       }
       if (result.prompt) this.serverPrompt = result.prompt;
       this.serverNested = result.nested === true;
+      this.serverNestedCompletion = result.nestedCompletion ?? null;
       this.serverClearedScreen = result.clearScreen === true;
       this.serverPendingInput = result.pendingInput ?? null;
       const merged = `${result.stdout ?? ''}${result.stderr ?? ''}`;

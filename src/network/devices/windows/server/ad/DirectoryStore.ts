@@ -21,6 +21,7 @@ import { DirectoryTree, type DirectoryEntry, type EntryReplMeta, type Modificati
 import { parseDN, formatDN, leafValue, type DistinguishedName } from './ldap/LdapDN';
 import type { LdapBindCheck } from './ldap/LdapServer';
 import type { AdUser, AdGroup, AdComputer, AdOrgUnit, Gpo, GpoSettings, GpoAccountPolicy, GpoRegistryValue, GpoLinkInfo, AdFineGrainedPasswordPolicy, AdAccessRule, AdGenericObject, AdServiceAccount } from './AdTypes';
+import { DEFAULT_CONTAINERS, DEFAULT_GROUPS } from './adDefaultObjects';
 import { DEFAULT_LOCKOUT_POLICY, canonicalGpRegistryType, decodeGpLink, encodeGpLink, gpRegistryValueProblem, normalisedPolicyKey } from './AdTypes';
 import { containerChain, resolveGroupPolicy, type GpoContainerReader, type GroupPolicyResult } from './GpoResolution';
 import { generateId } from '@/network/core/types';
@@ -511,19 +512,27 @@ export class DirectoryStore {
     // only needs to flip the feature flag, not lazily create it.
     this.tree.addEntry(this.deletedObjectsDn, { objectClass: ['top', 'container'], cn: ['Deleted Objects'] });
 
-    this.createGroupEntry('Domain Admins', 'Global', this.usersOuDn);
-    this.createGroupEntry('Domain Users', 'Global', this.usersOuDn);
-    this.createGroupEntry('Domain Computers', 'Global', this.usersOuDn);
-    // Built-in group backing WEF/WEC (PRD-Wecutil.md §2.1 P2) — a
-    // collector's machine account must be a member so it can read the
-    // event logs of the sources it forwards from. Distinct from the
-    // same-named *local* group already seeded by WindowsUserManager
-    // (S-1-5-32-573) — `Add-ADGroupMember`/`Get-ADGroupMember` only ever
-    // consult this directory-backed one.
-    this.createGroupEntry('Event Log Readers', 'Global', this.usersOuDn);
+    for (const spec of DEFAULT_CONTAINERS) {
+      this.tree.addEntry(this.cnDn(spec.cn, this.tree.getRootDn()), {
+        objectClass: ['top', spec.objectClass], cn: [spec.cn], ...(spec.description ? { description: [spec.description] } : {}),
+      });
+    }
+    for (const spec of DEFAULT_GROUPS) {
+      const containerDn = spec.container === 'Builtin' ? this.cnDn('Builtin', this.tree.getRootDn()) : this.usersOuDn;
+      const sid = spec.sid.startsWith('S-') ? spec.sid : `${this.domainSidPrefix}-${spec.sid}`;
+      this.createGroupEntry(spec.cn, 'Global', containerDn, 'Security', {
+        attributes: { groupType: String(spec.groupType), objectSid: sid, description: spec.description },
+      });
+    }
 
-    this.createUserEntry('Administrator', { password: adminPassword, fullName: 'Administrator', containerDn: this.usersOuDn });
-    this.addGroupMember('Domain Admins', 'Administrator');
+    this.createUserEntry('Administrator', { password: adminPassword, fullName: 'Administrator', containerDn: this.usersOuDn, attributes: { description: 'Built-in account for administering the computer/domain' } });
+    this.createUserEntry('Guest', {
+      password: '', fullName: 'Guest', containerDn: this.usersOuDn, enabled: false,
+      attributes: { description: 'Built-in account for guest access to the computer/domain' },
+    });
+    for (const spec of DEFAULT_GROUPS) {
+      for (const member of spec.members) this.addGroupMember(spec.cn, member);
+    }
     this.addGroupMember('Domain Users', 'Administrator');
   }
 
@@ -1658,7 +1667,7 @@ export class DirectoryStore {
       name: [cn],
       sAMAccountName: [sam],
       groupType: [String(groupTypeValue(scope, category))],
-      objectSid: [this.nextObjectSid()],
+      objectSid: [opts.attributes?.objectSid || this.nextObjectSid()],
     };
     for (const [ldap, value] of Object.entries(opts.attributes ?? {})) {
       if (value !== '') attributes[ldap] = [value];
@@ -1711,6 +1720,7 @@ export class DirectoryStore {
       sam: firstOf(entry.attributes.get('samaccountname')),
       dn: formatDN(entry.dn),
       name: firstOf(entry.attributes.get('name')) || firstOf(entry.attributes.get('cn')),
+      sid: firstOf(entry.attributes.get('objectsid')),
       scope,
       category,
       properties,
@@ -2058,10 +2068,13 @@ export class DirectoryStore {
    */
   ensureKrbtgtPrincipal(secret: string): DirOpResult {
     if (this.findUserEntry('krbtgt')) return { ok: true, message: '' };
-    return this.createUserEntry('krbtgt', {
+    const created = this.createUserEntry('krbtgt', {
       password: secret, fullName: 'Key Distribution Center Service Account',
       containerDn: this.usersOuDn, enabled: false,
+      attributes: { description: 'Key Distribution Center Service Account' },
     });
+    if (created.ok) this.addGroupMember('Denied RODC Password Replication Group', 'krbtgt');
+    return created;
   }
 
   private resolveSidToSam(identity: string): string {

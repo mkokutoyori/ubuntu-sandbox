@@ -18,7 +18,7 @@ import type { ProtectionMode } from '../dataguard/DataGuardConfiguration';
 import { parseOracleTimeZone } from '../time/OracleTimeZone';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
 import type {
-  StartupStatement, ShutdownStatement, FlashbackStatement, AlterSystemStatement,
+  StartupStatement, ShutdownStatement, FlashbackStatement, CreateRestorePointStatement, DropRestorePointStatement, AlterSystemStatement,
   AlterDatabaseStatement, CreateTablespaceStatement, DropTablespaceStatement,
   AlterTablespaceStatement, AlterTablespaceAction, CreatePfileSpfileStatement,
   CreateDiskgroupStatement, DropDiskgroupStatement, AlterDiskgroupStatement,
@@ -61,8 +61,24 @@ export class InstanceAdminExecutor {
     return emptyResult(output.join('\n'));
   }
 
+  executeRestorePoint(stmt: CreateRestorePointStatement | DropRestorePointStatement): ResultSet {
+    this.deps.privileges.requireSystemPrivilege(stmt.type === 'CreateRestorePointStatement' ? 'CREATE ANY RESTORE POINT' : 'DROP ANY RESTORE POINT');
+    const answer = stmt.type === 'CreateRestorePointStatement'
+      ? this.instance.createRestorePoint(stmt.name, stmt.guarantee)
+      : this.instance.dropRestorePoint(stmt.name);
+    if (!/^Restore point (created|dropped)\.$/.test(answer)) throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
+    return emptyResult(answer);
+  }
+
   executeFlashbackDatabase(stmt: FlashbackStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('ALTER DATABASE');
+    if (stmt.toKind === 'RESTORE_POINT') {
+      const point = this.instance.getRestorePoints().find(p => p.name === stmt.restorePoint);
+      if (!point) throw new OracleError(38780, `Restore point '${stmt.restorePoint}' does not exist.`);
+      const restored = this.instance.flashbackDatabase({ kind: 'SCN', value: point.scn, before: false });
+      if (restored !== 'Flashback complete.') throw new OracleError(oracleErrorCode(restored), restored.replace(/^ORA-\d+:\s*/, ''));
+      return emptyResult(restored);
+    }
     if ((stmt.toKind !== 'SCN' && stmt.toKind !== 'TIMESTAMP') || stmt.toExpr === undefined) {
       throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_38724), ORACLE_ERRORS.ORA_38724);
     }
@@ -88,6 +104,9 @@ export class InstanceAdminExecutor {
       }
       if (stmt.parameter.replace(/"/g, '').toLowerCase() === BROKER_COMMAND_PARAMETER) {
         return emptyResult(this.instance.requestBrokerCommand(decodeBrokerCommand(stmt.value)));
+      }
+      if (!this.instance.hasParameter(stmt.parameter.replace(/"/g, ''))) {
+        throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
       }
       this.instance.setParameter(stmt.parameter, stmt.value, scope);
       return emptyResult('System altered.');
@@ -124,6 +143,9 @@ export class InstanceAdminExecutor {
       return emptyResult('System altered.');
     }
     if (stmt.action === 'RESET') {
+      const name = (stmt.parameter ?? '').replace(/"/g, '');
+      if (!this.instance.hasParameter(name)) throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
+      this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
       return emptyResult('System altered.');
     }
     return emptyResult('System altered.');
@@ -145,6 +167,32 @@ export class InstanceAdminExecutor {
       this.instance.mountDatabase(stmt.details === 'STANDBY');
       return emptyResult('Database altered.');
     }
+    const defaultTablespace = /^\s*DEFAULT\s+(TEMPORARY\s+)?TABLESPACE\s+(\S+)\s*$/i.exec(stmt.action);
+    if (defaultTablespace) {
+      const kind = defaultTablespace[1] === undefined ? 'PERMANENT' : 'TEMPORARY';
+      const target = this.storage.getTablespace(defaultTablespace[2]);
+      if (!target) throw new OracleError(959, `tablespace '${defaultTablespace[2].toUpperCase()}' does not exist`);
+      if (kind === 'TEMPORARY' && target.type !== 'TEMPORARY') throw new OracleError(12902, 'default temporary tablespace must be of TEMPORARY type');
+      if (kind === 'PERMANENT' && target.type !== 'PERMANENT') throw new OracleError(12911, 'permanent tablespace cannot be temporary tablespace');
+      this.instance.setDefaultTablespace(kind, target.name);
+      return emptyResult('Database altered.');
+    }
+    const rejected = (answer: string): ResultSet => {
+      if (answer !== 'Database altered.') throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
+      return emptyResult(answer);
+    };
+    const addOnlineLog = /^\s*ADD\s+LOGFILE\s+(?:THREAD\s+(\d+)\s+)?(?:GROUP\s+(\d+)\s+)?\(?\s*((?:'[^']*'\s*,?\s*)+)\)?\s*SIZE\s+(\d+)\s*([KMG])?\s*$/i.exec(stmt.action);
+    if (addOnlineLog) {
+      const members = [...addOnlineLog[3].matchAll(/'([^']*)'/g)].map((match) => match[1]);
+      const unit = { K: 1024, M: 1048576, G: 1073741824 }[(addOnlineLog[5] ?? '').toUpperCase() as 'K' | 'M' | 'G'] ?? 1;
+      return rejected(this.instance.addRedoLogGroup(addOnlineLog[2] === undefined ? null : Number(addOnlineLog[2]), members, Number(addOnlineLog[4]) * unit));
+    }
+    const addOnlineMember = /^\s*ADD\s+LOGFILE\s+MEMBER\s+'([^']*)'\s+TO\s+GROUP\s+(\d+)\s*$/i.exec(stmt.action);
+    if (addOnlineMember) return rejected(this.instance.addRedoMember(Number(addOnlineMember[2]), addOnlineMember[1]));
+    const dropOnlineMember = /^\s*DROP\s+LOGFILE\s+MEMBER\s+'([^']*)'\s*$/i.exec(stmt.action);
+    if (dropOnlineMember) return rejected(this.instance.dropRedoMember(dropOnlineMember[1]));
+    const dropOnlineLog = /^\s*DROP\s+LOGFILE\s+GROUP\s+(\d+)\s*$/i.exec(stmt.action);
+    if (dropOnlineLog) return rejected(this.instance.dropRedoLogGroup(Number(dropOnlineLog[1])));
     const addStandbyLog = /^\s*ADD\s+STANDBY\s+LOGFILE\s+(?:THREAD\s+(\d+)\s+)?(?:GROUP\s+(\d+)\s+)?\(?\s*((?:'[^']*'\s*,?\s*)+)\)?\s*SIZE\s+(\d+)\s*([KMG])?\s*$/i.exec(stmt.action);
     if (addStandbyLog) {
       const members = [...addStandbyLog[3].matchAll(/'([^']*)'/g)].map((match) => match[1]);
@@ -323,6 +371,7 @@ export class InstanceAdminExecutor {
     const datafiles = [{
       path: stmt.datafile, size: stmt.size, autoextend: stmt.autoextend?.on ?? false,
       maxSize: stmt.autoextend?.maxSize,
+      nextSize: stmt.autoextend?.next,
     }];
     this.storage.createTablespace({
       name: stmt.name.toUpperCase(),
@@ -351,8 +400,14 @@ export class InstanceAdminExecutor {
 
   executeDropTablespace(stmt: DropTablespaceStatement): ResultSet {
     const ts = this.storage.getTablespace(stmt.name);
-    const datafiles = ts ? ts.datafiles.map(d => d.path) : [];
-    const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = ts?.type ?? 'PERMANENT';
+    if (!ts) throw new OracleError(959, `tablespace '${stmt.name.toUpperCase()}' does not exist`);
+    const datafiles = ts.datafiles.map(d => d.path);
+    const type: 'PERMANENT' | 'TEMPORARY' | 'UNDO' = ts.type ?? 'PERMANENT';
+    const contents = this.storage.getAllTables().filter(t => this.storage.tablespaceOf(t) === ts.name);
+    if (contents.length > 0) {
+      if (!stmt.includeContents) throw new OracleError(1549, 'tablespace not empty, use INCLUDING CONTENTS option');
+      for (const table of contents) this.storage.dropTable(table.schema, table.name);
+    }
     this.storage.dropTablespace(stmt.name);
     this.bus.publish({
       topic: 'oracle.storage.tablespace-dropped',
@@ -385,7 +440,7 @@ export class InstanceAdminExecutor {
       });
     switch (action.kind) {
       case 'ADD_DATAFILE': {
-        const df = { path: action.path, size: action.size, autoextend: action.autoextend ?? false, maxSize: action.maxSize };
+        const df = { path: action.path, size: action.size, autoextend: action.autoextend ?? false, maxSize: action.maxSize, nextSize: action.nextSize };
         const updated = storage.addDatafileToTablespace(name, df);
         if (!updated) return;
         this.bus.publish({

@@ -178,7 +178,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         ? database.connectAsSysdba(osContext, {
             username: body.username || 'SYS', password: body.password, transport: 'tcp',
           })
-        : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser);
+        : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
       this.sessions.set(key, session);
       return encodeResponse({ status: OracleNetCallStatus.Ok, result: null });
     } catch (error) {
@@ -211,6 +211,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
         affectedRows: result.affectedRows,
         isQuery: result.isQuery,
         message: result.message,
+        currentSchema: session.executor.getContext().currentSchema,
       };
       return encodeResponse({ status: OracleNetCallStatus.Ok, result: payload });
     } catch (error) {

@@ -103,15 +103,15 @@ describe('TRUNC(date, fmt) format coverage', () => {
   it('supports Q, IW, W, WW, HH24 and MI like real Oracle', () => {
     const sh = session('trunc1');
     const q = run(sh, "SELECT TRUNC(TO_DATE('2026-05-15','YYYY-MM-DD'), 'Q') FROM dual;");
-    expect(q).toMatch(/2026-04-01/);
+    expect(q).toMatch(/01-APR-26/);
     // 2026-05-15 is a Friday; ISO week starts Monday 2026-05-11,
     // default week starts Sunday 2026-05-10.
     const iw = run(sh, "SELECT TRUNC(TO_DATE('2026-05-15','YYYY-MM-DD'), 'IW') FROM dual;");
-    expect(iw).toMatch(/2026-05-11/);
+    expect(iw).toMatch(/11-MAY-26/);
     const day = run(sh, "SELECT TRUNC(TO_DATE('2026-05-15','YYYY-MM-DD'), 'DAY') FROM dual;");
-    expect(day).toMatch(/2026-05-10/);
+    expect(day).toMatch(/10-MAY-26/);
     const w = run(sh, "SELECT TRUNC(TO_DATE('2026-05-15','YYYY-MM-DD'), 'W') FROM dual;");
-    expect(w).toMatch(/2026-05-15/);
+    expect(w).toMatch(/15-MAY-26/);
     sh.dispose();
   });
 });

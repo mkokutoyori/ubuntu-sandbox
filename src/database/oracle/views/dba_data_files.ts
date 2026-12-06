@@ -22,7 +22,7 @@ registerView({
         const blocks = bytesToBlocks(bytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
         const maxBytes = df.autoextend
           ? (df.maxSize && df.maxSize.toUpperCase() !== 'UNLIMITED' ? parseSize(df.maxSize) : UNLIMITED_DATAFILE_BYTES)
-          : bytes;
+          : 0;
         const maxBlocks = bytesToBlocks(maxBytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
         const userBytes = Math.max(bytes - 65536, 0); // 8 reserved blocks header
         const userBlocks = bytesToBlocks(userBytes, ts.blockSize || DEFAULT_BLOCK_SIZE);
@@ -37,7 +37,7 @@ registerView({
           df.autoextend ? 'YES' : 'NO',
           maxBytes,
           maxBlocks,
-          df.autoextend ? bytesToBlocks(8 * 1024 * 1024, ts.blockSize || DEFAULT_BLOCK_SIZE) : 0,
+          df.autoextend ? bytesToBlocks(df.nextSize ? parseSize(df.nextSize) : 8 * 1024 * 1024, ts.blockSize || DEFAULT_BLOCK_SIZE) : 0,
           userBytes,
           userBlocks,
           df.needsRecovery === true ? 'RECOVER' : ts.status === 'OFFLINE' || df.offline === true ? 'OFFLINE' : 'ONLINE',

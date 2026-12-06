@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import {
   address, choice, count, enable, refList, reference, text, word,
   type FortiObjectView, type FortiTableSpec,
@@ -35,7 +36,7 @@ export const USER_LOCAL: FortiTableSpec = {
     reference('tacacs+-server', 'Name of the TACACS+ server.', ['user tacacs+']),
     reference('ldap-server', 'Name of the LDAP server.', ['user ldap']),
     enable('status', 'Enable/disable this user.', true),
-    text('email-to', 'Two-factor recipient address.'),
+    { ...text('email-to', 'Two-factor recipient address.'), rejects: rejections.invalidEmail('email-to') },
     choice('two-factor', 'Enable/disable two-factor authentication.', [
       { keyword: 'disable', description: 'Disable.' },
       { keyword: 'fortitoken', description: 'FortiToken.' },

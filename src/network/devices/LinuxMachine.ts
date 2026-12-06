@@ -1352,6 +1352,10 @@ export abstract class LinuxMachine extends EndHost
     return LINUX_ICMP_ERROR_QUOTE;
   }
 
+  protected override announcesAssignedAddress(): boolean {
+    return false;
+  }
+
   protected override acceptsUnsolicitedArp(iface: string, sender: IPAddress, gratuitousOrReply: boolean): boolean {
     if (!gratuitousOrReply) return false;
     const level = this.deviceConf.maximum(iface, 'arp_accept');
@@ -5112,6 +5116,16 @@ export abstract class LinuxMachine extends EndHost
     return this.resolveHostnameOverWire(name);
   }
 
+  resolveHostnameSync(name: string): IPAddress | null {
+    try { return new IPAddress(name); } catch { /* not a literal address */ }
+    const resolved = this.executor.resolvedHost(name);
+    if (resolved !== null) return new IPAddress(resolved);
+    for (const address of this.nssHostAddressesSync(name, 2)) {
+      try { return new IPAddress(address); } catch { continue; }
+    }
+    return null;
+  }
+
   private async resolveHostnameOverWire(name: string): Promise<IPAddress | null> {
     try { return new IPAddress(name); } catch { void 0; }
 
@@ -5464,15 +5478,7 @@ export abstract class LinuxMachine extends EndHost
       // Repli synchrone : ne voit ni DNSSEC ni DoT, faute de pouvoir
       // attendre. Les appelants qui peuvent attendre prennent
       // `resolveHostname`.
-      resolveHostnameSync: (name: string): IPAddress | null => {
-        try { return new IPAddress(name); } catch { /* not a literal address */ }
-        const resolved = this.executor.resolvedHost(name);
-        if (resolved !== null) return new IPAddress(resolved);
-        for (const address of this.nssHostAddressesSync(name, 2)) {
-          try { return new IPAddress(address); } catch { continue; }
-        }
-        return null;
-      },
+      resolveHostnameSync: (name: string): IPAddress | null => this.resolveHostnameSync(name),
       resolveHostname6Sync: (name: string): IPv6Address | null => {
         for (const address of this.nssHostAddressesSync(name, 10)) {
           try { return new IPv6Address(address); } catch { continue; }

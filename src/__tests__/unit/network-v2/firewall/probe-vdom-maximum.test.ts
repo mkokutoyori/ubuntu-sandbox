@@ -60,7 +60,8 @@ function banc() {
 
 function ajouter(sh: FortiShell, nom: string): string {
   sh.execute('config vdom');
-  const verdict = sh.execute(`edit ${nom}`);
+  const output = sh.execute(`edit ${nom}`);
+  const verdict = /^new entry '.*' added$/.test(output) ? '' : output;
   sh.execute(verdict === '' ? 'end' : 'abort');
   if (verdict !== '') sh.execute('end');
   return verdict;

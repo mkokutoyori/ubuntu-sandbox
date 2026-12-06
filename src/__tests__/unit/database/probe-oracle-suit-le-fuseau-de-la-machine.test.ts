@@ -167,7 +167,7 @@ describe('an Oracle database prints the time of its machine, not the one of the 
 
     it('LOCALTIMESTAMP is the session wall clock', async () => {
       const { sql } = await lab('UTC', 'Asia/Tokyo');
-      expect(sql('SELECT LOCALTIMESTAMP FROM DUAL;')).toContain('2026-10-07 06:42:00');
+      expect(sql('SELECT LOCALTIMESTAMP FROM DUAL;')).toContain('07-OCT-26 06.42.00.000000 AM');
     });
 
     it('witness: a date stored in a column does not move on a machine west of UTC', async () => {

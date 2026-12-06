@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * WindowsTerminalSession — Windows CMD + PowerShell terminal model.
  *
@@ -18,11 +19,14 @@ import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommand
 import { OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
 import { isSshKeygenCapableHost } from '@/network/equipment/HostCapabilities';
 import { splitCmdArgs } from '@/network/devices/windows/cmdline';
+import { SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE } from '@/database/oracle/commands/SQLPlusSession';
+import type { SqlPlusShell } from '@/shell/adapters/SqlPlusShell';
 import { parseSftpCommandLine } from '@/network/protocols/ssh/sftp/client/SftpCommandLine';
 import {
   TerminalSession, TerminalTheme, SessionType, KeyEvent, nextLineId,
   withTimeout, DeviceOfflineError,
   type InputMode,
+  type CompletionPopupSource,
 } from './TerminalSession';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { createWinPingStream, parseWinPingCommand, type WinPingStream } from '@/network/devices/windows/WinPing';
@@ -50,7 +54,7 @@ import type { AsyncJobContext } from '@/terminal/async';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import { PlainOutputFormatter, type IOutputFormatter } from '@/terminal/core/OutputFormatter';
 import { classifyWindowsLines } from '@/terminal/core/windowsOutputStyle';
-import { CompletionController, ReadlinePolicy, LastWordSource, FullLineSource, ghostRemainder, driveSubShellTab, hasSubShellCompletion, scanWords, SubShellCompletionControllers } from '@/terminal/completion';
+import { CompletionController, ReadlinePolicy, LastWordSource, FullLineSource, ghostRemainder, driveSubShellTab, hasSubShellCompletion, scanWords, subShellGhostRemainder, SubShellCompletionControllers, SubShellLineBuffer, RemoteGhost } from '@/terminal/completion';
 import { CMD_COMPLETION_WORDS, completeWindowsPath, pathLooksLikeAPath } from '@/network/devices/windows/PathCompletion';
 import type { SubShellTabHost } from '@/terminal/completion';
 import { processSubShellLine, type ISubShell, type SubShellResult } from '@/terminal/subshells/ISubShell';
@@ -790,6 +794,8 @@ export class WindowsTerminalSession extends TerminalSession {
       return;
     }
 
+    if (this.tryEnterSqlPlusClient(trimmed)) return;
+
     // Execute on device (root cmd)
     try {
       const result = await this.inForeground(() => this.executeOnDevice(trimmed));
@@ -1188,6 +1194,41 @@ export class WindowsTerminalSession extends TerminalSession {
 
   // ── Sub-shell management ───────────────────────────────────────
 
+  private tryEnterSqlPlusClient(line: string): boolean {
+    const launch = /^(?:&\s*)?sqlplus(?:\.exe)?(?:\s+(.*))?$/i.exec(line.trim());
+    if (launch === null || /[|&<>^%]/.test(launch[1] ?? '') || !(this.device instanceof WindowsPC)) return false;
+    if (!this.device.oracleClientProgramPresent('sqlplus')) return false;
+    const args = splitCmdArgs(launch[1] ?? '');
+    if (args.some((arg) => /^-s(ilent)?$/i.test(arg))) return false;
+    if (args.some((arg) => /^-v(ersion)?$/i.test(arg))) {
+      for (const text of ['', SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE, '']) this.addLine(text);
+      this.notify();
+      return true;
+    }
+    installDefaultShells();
+    const shell = ShellFactory.create('sqlplus', {
+      device: this.device,
+      user: this.device.getUserManager().currentUser,
+      launchLine: `sqlplus ${args.join(' ')}`.trim(),
+    }) as SqlPlusShell;
+    if (!shell.isReady) return false;
+    for (const text of shell.getActivationBanner()) this.addLine(text);
+    if (shell.exitedAtLaunch === true) {
+      shell.dispose();
+      this.notify();
+      return true;
+    }
+    if (this.activeSubShell) this.subShellStack.push(this.activeSubShell);
+    this.activeSubShell = new ShellSubShellAdapter(shell);
+    this.subShellHistory = [];
+    this.subShellHistoryIndex = -1;
+    shell.activate();
+    const initial = shell.initialPendingInput;
+    if (initial !== null) this.subShellPendingInput = initial;
+    this.notify();
+    return true;
+  }
+
   private enterPowerShell(): void {
     // Build a real `WindowsPowerShellShell` through the new shell layer
     // and wrap it in the adapter so it plugs into the existing sub-shell
@@ -1326,6 +1367,7 @@ export class WindowsTerminalSession extends TerminalSession {
    */
   private handleSubShellKey(e: KeyEvent): boolean {
     if (!this.activeSubShell) return false;
+    if (this.handlePopupKey(e)) return true;
 
     if (e.key === 'Enter') {
       const typed = this._inputBuf;
@@ -1377,6 +1419,9 @@ export class WindowsTerminalSession extends TerminalSession {
       }
       if (this.tryStartGetCounter(line)) {
         this.notify();
+        return true;
+      }
+      if (this.activeSubShell instanceof ShellSubShellAdapter && this.activeSubShell.inner.kind === 'powershell' && this.tryEnterSqlPlusClient(line)) {
         return true;
       }
       if (line.trim() === 'runas' || line.trim().toLowerCase().startsWith('runas ')) {
@@ -1568,11 +1613,43 @@ export class WindowsTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  private readonly remoteGhost = new RemoteGhost();
+
+  override setInput(value: string): void {
+    super.setInput(value);
+    this.refreshRemoteGhost();
+  }
+
+  override setInputBuf(value: string): void {
+    super.setInputBuf(value);
+    this.refreshRemoteGhost();
+  }
+
+  override setCaret(position: number | null): void {
+    super.setCaret(position);
+    this.refreshRemoteGhost();
+  }
+
+  private refreshRemoteGhost(): void {
+    this.remoteGhost.clear();
+    if (!this.isGhostTextEnabled() || !this.activeSubShell) return;
+    const line = this.subShellLine.read();
+    const cursor = this.caretWithin(line);
+    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line && this.caretWithin(line) === cursor, () => this.notify(), cursor);
+  }
+
+  private readonly subShellLine = new SubShellLineBuffer({
+    input: () => this.input,
+    setInput: (value) => { this.input = value; },
+    buffer: () => this._inputBuf,
+    setBuffer: (value) => { this._inputBuf = value; },
+  });
+
   private subShellTabHost(): SubShellTabHost {
     return {
-      readBuffer: () => this._inputBuf,
+      readBuffer: () => this.subShellLine.read(),
       applyTab: (input, suggestions) => {
-        this._inputBuf = input;
+        this.subShellLine.write(input);
         this.tabSuggestions = suggestions ? [...suggestions] : null;
         this.notify();
       },
@@ -1627,8 +1704,42 @@ export class WindowsTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  protected override appendAcceptedGhost(ghost: string): void {
+    if (this.activeSubShell) this.subShellLine.write(this.subShellLine.read() + ghost);
+    else this.input += ghost;
+  }
+
+  override inputDiagnosis(): string | null {
+    const shell = this.activeSubShell;
+    return shell === null || shell.diagnose === undefined ? null : shell.diagnose(this.subShellLine.read());
+  }
+
+  protected override autoPairing(): boolean {
+    return this.activeSubShell?.autoPairs?.() === true;
+  }
+
+  protected override popupSource(): CompletionPopupSource | null {
+    const shell = this.activeSubShell;
+    if (shell === null || shell.getCompletionItems === undefined) return null;
+    const line = this.subShellLine.read();
+    const cursor = this.caretWithin(line);
+    const start = shell.completionStart?.(line, cursor);
+    if (start === null || start === undefined) return null;
+    return { line, items: shell.getCompletionItems(line, cursor), start, end: shell.completionEnd?.(line, cursor) ?? line.length };
+  }
+
+  protected override popupLineNow(): string | null {
+    return this.activeSubShell ? this.subShellLine?.peek() ?? null : null;
+  }
+
+  protected override writePopupLine(text: string, caret: number): void {
+    this.subShellLine.write(text);
+    this.placeCaret(caret);
+  }
+
   protected override computeGhostSuggestion(): string | null {
-    if (this.activeSubShell || this.inputMode.type !== 'normal') return null;
+    if (this.activeSubShell) return (this.remoteGhost.read(this.subShellLine.read()) ?? subShellGhostRemainder(this.activeSubShell, this.subShellLine.read()));
+    if (this.inputMode.type !== 'normal') return null;
     return ghostRemainder(this.input, this.rootCompletionSource());
   }
 

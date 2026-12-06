@@ -135,36 +135,19 @@ describe('un privilège table couvre toutes les colonnes', () => {
   });
 });
 
-describe('SELECT restreint aux colonnes accordées', () => {
-  it('la colonne accordée est lisible', () => {
+describe('SELECT n’accepte pas de liste de colonnes', () => {
+  it('GRANT SELECT (col) est refusé par ORA-00969 et ne laisse aucune trace dans DBA_COL_PRIVS', () => {
     const sh = lab('cp10');
-    run(sh, 'GRANT SELECT (salary) ON SYS.emp TO alice;');
-    run(sh, 'CONNECT alice/Aa1234');
-    expect(run(sh, 'SELECT salary FROM SYS.emp;')).toMatch(/100/);
+    expect(run(sh, 'GRANT SELECT (salary) ON SYS.emp TO alice;')).toMatch(/ORA-00969/);
+    expect(run(sh, "SELECT COUNT(*) FROM dba_col_privs WHERE grantee = 'ALICE';")).toMatch(/^\s*0\s*$/m);
     sh.dispose();
   });
 
-  it('une autre colonne rend ORA-01031', () => {
+  it('GRANT DELETE (col) et GRANT ALL (col) sont refusés de même', () => {
     const sh = lab('cp11');
-    run(sh, 'GRANT SELECT (salary) ON SYS.emp TO alice;');
-    run(sh, 'CONNECT alice/Aa1234');
-    expect(run(sh, 'SELECT id FROM SYS.emp;')).toMatch(/ORA-01031/);
-    sh.dispose();
-  });
-
-  it('SELECT * est refusé, il n’élague pas silencieusement', () => {
-    const sh = lab('cp12');
-    run(sh, 'GRANT SELECT (salary) ON SYS.emp TO alice;');
-    run(sh, 'CONNECT alice/Aa1234');
-    expect(run(sh, 'SELECT * FROM SYS.emp;')).toMatch(/ORA-01031/);
-    sh.dispose();
-  });
-
-  it('une colonne du WHERE compte autant qu’une colonne projetée', () => {
-    const sh = lab('cp13');
-    run(sh, 'GRANT SELECT (salary) ON SYS.emp TO alice;');
-    run(sh, 'CONNECT alice/Aa1234');
-    expect(run(sh, 'SELECT salary FROM SYS.emp WHERE id = 1;')).toMatch(/ORA-01031/);
+    expect(run(sh, 'GRANT DELETE (salary) ON SYS.emp TO alice;')).toMatch(/ORA-00969/);
+    expect(run(sh, 'GRANT ALL (salary) ON SYS.emp TO alice;')).toMatch(/ORA-00969/);
+    expect(run(sh, 'REVOKE SELECT (salary) ON SYS.emp FROM alice;')).toMatch(/ORA-00969/);
     sh.dispose();
   });
 });
@@ -202,7 +185,7 @@ describe('DBA_COL_PRIVS reste cohérent avec le comportement', () => {
   it('un REVOKE de la colonne retire aussi l’accès', () => {
     const sh = lab('cp17');
     run(sh, 'GRANT UPDATE (salary) ON SYS.emp TO alice;');
-    run(sh, 'REVOKE UPDATE (salary) ON SYS.emp FROM alice;');
+    run(sh, 'REVOKE UPDATE ON SYS.emp FROM alice;');
     run(sh, 'CONNECT alice/Aa1234');
     expect(run(sh, 'UPDATE SYS.emp SET salary = 200;')).toMatch(/ORA-00942|ORA-01031/);
     sh.dispose();

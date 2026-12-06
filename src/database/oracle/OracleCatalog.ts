@@ -22,11 +22,12 @@ import { oracleVarchar2, oracleNumber, oracleDate } from '../engine/catalog/Data
 import type { OracleStorage } from './OracleStorage';
 import type { OracleInstance } from './OracleInstance';
 import { ORACLE_CONFIG } from './OracleConfig';
-import { queryView, listCatalogViewEntries, type CatalogViewEntry } from './views/registry';
+import { queryView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
 import { VIEW_COLUMNS } from './views/_viewColumns';
 import { BUILTIN_VIEWS } from './views/builtinCatalog';
 import type { SecurityEngine } from './security/SecurityEngine';
 import { provisionClassicRoles, seedCatalogRoleObjectGrants } from './security/classicRoles';
+import { BUILTIN_ACCOUNT_ROLES, BUILTIN_ACCOUNT_SYSTEM_PRIVILEGES } from './security/oracleFreeBuiltinGrants';
 import type { PlsqlCompilationError } from './plsql/unitSource';
 import { deriveStoredVerifiers, type OracleStoredVerifiers } from './security/storedVerifier';
 // Side-effect import: each file under `views/` self-registers its
@@ -38,8 +39,9 @@ import { hostNowDate } from './time/OracleHostClock';
 /** Stored PL/SQL unit shape (avoids circular import with OracleDatabase) */
 export interface StoredUnit {
   schema: string; name: string; type: string;
-  parameters: Array<{ name: string; mode: string; dataType: string }>;
+  parameters: Array<{ name: string; mode: string; dataType: string; defaultValue?: string }>;
   returnType?: string; body: string; sourceLines: string[];
+  authid?: 'CURRENT_USER' | 'DEFINER'; deterministic?: boolean; pipelined?: boolean; parallelEnable?: boolean; resultCache?: boolean;
   created: Date; status: 'VALID' | 'INVALID';
 }
 
@@ -56,6 +58,10 @@ export interface PackageMemberRow {
   pkg: string;
   member: string;
   kind: 'PROCEDURE' | 'FUNCTION';
+  overload: number | null;
+  subprogramId: number;
+  returnType?: string;
+  params: Array<{ name: string; mode: 'IN' | 'OUT' | 'IN OUT'; dataType: string; defaulted: boolean }>;
 }
 
 /** A single row produced by `enumerateObjects` (DBA_OBJECTS source). */
@@ -246,14 +252,14 @@ export interface FgaAuditRecord {
 // Shared by DBA_VIEWS, ALL_VIEWS, and USER_VIEWS. The order and types
 // match Oracle 19c so audit scripts that SELECT explicit columns work
 // without modification.
-function viewRow(owner: string, name: string, text: string): (string | number | null)[] {
+function viewRow(owner: string, name: string, text: string, readOnly = false): (string | number | null)[] {
   return [
     owner, name, text.length, text,
     0, null,                  // TYPE_TEXT — for object-views (none here)
     0, null,                  // OID_TEXT
     null, null,               // VIEW_TYPE_OWNER, VIEW_TYPE
     null,                     // SUPERVIEW_NAME
-    'N', 'N',                 // EDITIONING_VIEW, READ_ONLY
+    'N', readOnly ? 'Y' : 'N', // EDITIONING_VIEW, READ_ONLY
     'CURRENT_USER',           // BEQUEATH
     '1',                      // ORIGIN_CON_ID — single-tenant simulator
     'USING_NLS_COMP',         // DEFAULT_COLLATION
@@ -277,6 +283,8 @@ export interface RecyclebinEntry {
   space: number;
   /** Drop timestamp. */
   droptime: Date;
+  parent?: string;
+  segmentBlocks?: number;
   /**
    * Snapshot needed to restore the object via FLASHBACK …
    * TO BEFORE DROP. Opaque to consumers other than the executor.
@@ -385,12 +393,59 @@ export class OracleCatalog extends BaseCatalog {
     this.storedUnitsProvider = provider;
   }
 
+  private queryingSessionNlsDateFormat: string | undefined;
+
+  private queryingSessionSid: number | undefined;
+
+  withQuerySession<T>(session: { nlsDateFormat?: string; sid?: number }, run: () => T): T {
+    const previousFormat = this.queryingSessionNlsDateFormat;
+    const previousSid = this.queryingSessionSid;
+    this.queryingSessionNlsDateFormat = session.nlsDateFormat;
+    this.queryingSessionSid = session.sid;
+    try { return run(); } finally {
+      this.queryingSessionNlsDateFormat = previousFormat;
+      this.queryingSessionSid = previousSid;
+    }
+  }
+
+  private storedUnitsDropper: ((schema: string) => void) | null = null;
+
+  setStoredUnitsDropper(dropper: (schema: string) => void): void {
+    this.storedUnitsDropper = dropper;
+  }
+
+  dropStoredUnitsOf(schema: string): void {
+    this.storedUnitsDropper?.(schema.toUpperCase());
+  }
+
   /** Set the provider for user-defined package members */
   setPackageMembersProvider(provider: () => PackageMemberRow[]): void {
     this.packageMembersProvider = provider;
   }
 
   // ── Public read accessors for self-registered DBA_ view files ────
+  private viewReferencesAreResolvable(view: { schema: string; name?: string; queryText: string }, visiting: Set<string> = new Set()): boolean {
+    const text = view.queryText ?? '';
+    const self = `${view.schema}.${view.name ?? ''}`.toUpperCase();
+    if (visiting.has(self)) return true;
+    visiting.add(self);
+    const common = new Set([...text.matchAll(/\b(\w+)\s+AS\s*\(/gi)].map(m => m[1].toUpperCase()));
+    for (const match of text.matchAll(/\b(?:FROM|JOIN)\s+(?:(\w+)\s*\.\s*)?(\w+)/gi)) {
+      const name = match[2].toUpperCase();
+      const schema = (match[1] ?? view.schema).toUpperCase();
+      if (common.has(name) || name === 'DUAL' || /^(?:G?V\$|DBA_|ALL_|USER_)/.test(name)) continue;
+      if (this.storage.tableExists(schema, name)) continue;
+      if (this.storage.viewExists(schema, name)) {
+        const referenced = this.storage.getAllViews().find(candidate => candidate.schema.toUpperCase() === schema && candidate.name.toUpperCase() === name);
+        if (referenced === undefined || this.viewReferencesAreResolvable(referenced, visiting)) continue;
+        return false;
+      }
+      if (this.storage.getSynonym(schema, name) || this.storage.getSynonym('PUBLIC', name)) continue;
+      return false;
+    }
+    return true;
+  }
+
   /** Stored PL/SQL units (DBA_SOURCE / DBA_PROCEDURES). */
   getStoredUnits(): StoredUnit[] { return this.storedUnitsProvider?.() ?? []; }
 
@@ -477,33 +532,17 @@ export class OracleCatalog extends BaseCatalog {
     provisionClassicRoles(this);
     seedCatalogRoleObjectGrants(this);
 
-    // SYS / SYSTEM hold the full system-privilege set with ADMIN OPTION.
-    const sysPrivs = [
-      'CREATE SESSION', 'CREATE TABLE', 'CREATE VIEW', 'CREATE SEQUENCE',
-      'CREATE PROCEDURE', 'CREATE TRIGGER', 'CREATE INDEX', 'CREATE USER',
-      'ALTER USER', 'DROP USER', 'CREATE ROLE', 'GRANT ANY PRIVILEGE',
-      'GRANT ANY ROLE', 'SELECT ANY TABLE', 'INSERT ANY TABLE',
-      'UPDATE ANY TABLE', 'DELETE ANY TABLE', 'CREATE ANY TABLE',
-      'DROP ANY TABLE', 'ALTER ANY TABLE', 'CREATE TABLESPACE',
-      'ALTER TABLESPACE', 'DROP TABLESPACE', 'ALTER SYSTEM',
-      'ALTER DATABASE', 'UNLIMITED TABLESPACE', 'CREATE ANY DIRECTORY',
-      'AUDIT SYSTEM', 'AUDIT ANY', 'CREATE PROFILE', 'ALTER PROFILE', 'ALTER RESOURCE COST',
-      'DROP PROFILE', 'SELECT ANY DICTIONARY',
-    ];
-    for (const priv of sysPrivs) {
-      this.grantSystemPrivilege('SYS', priv, true);
-      this.grantSystemPrivilege('SYSTEM', priv, true);
+    for (const account of ['SYS', 'SYSTEM'] as const) {
+      for (const [privilege, adminOption] of BUILTIN_ACCOUNT_SYSTEM_PRIVILEGES[account]) this.grantSystemPrivilege(account, privilege, adminOption);
     }
     // SYS is the sole default member of the password file (SYSDBA +
     // SYSOPER) — V$PWFILE_USERS shows it on a fresh instance, SYSTEM is
     // NOT a member and therefore cannot connect remotely AS SYSDBA.
     this.grantAdminPrivilege('SYS', 'SYSDBA');
     this.grantAdminPrivilege('SYS', 'SYSOPER');
-    this.grantRole('SYS', 'DBA', true);
-    this.grantRole('SYSTEM', 'DBA', true);
-    this.grantRole('SYS', 'SELECT_CATALOG_ROLE', true);
-    this.grantRole('SYS', 'AUDIT_ADMIN', true);
-    this.grantRole('SYSTEM', 'AUDIT_ADMIN', true);
+    for (const account of ['SYS', 'SYSTEM'] as const) {
+      for (const [role, adminOption] of BUILTIN_ACCOUNT_ROLES[account]) this.grantRole(account, role, adminOption);
+    }
 
     // HR, SCOTT, and FCUBSLIVE get basic privileges
     for (const u of ['HR', 'SCOTT', 'FCUBSLIVE']) {
@@ -569,6 +608,22 @@ export class OracleCatalog extends BaseCatalog {
     const upper = username.toUpperCase();
     this.passwords.set(upper, password);
     this.storedVerifiers.delete(upper);
+  }
+
+  changeUserPassword(username: string, password: string): { ok: boolean; error?: string; errorCode?: number } {
+    const upper = username.toUpperCase();
+    const user = this.getUser(upper);
+    const engine = this.getSecurityEngine();
+    if (engine) {
+      const result = engine.changePassword(upper, password, user?.profile ?? 'DEFAULT');
+      if (!result.ok) return result;
+    }
+    this.setPassword(upper, password);
+    if (user) {
+      user.authenticationType = 'PASSWORD';
+      user.externalName = undefined;
+    }
+    return { ok: true };
   }
 
   getStoredVerifiers(username: string): OracleStoredVerifiers | undefined {
@@ -1070,6 +1125,9 @@ export class OracleCatalog extends BaseCatalog {
   resolveObjectType(schema: string, object: string): string {
     const owner = schema.toUpperCase();
     const name = object.toUpperCase();
+    if (this.storage.tableExists(owner, name)) return 'TABLE';
+    if (this.storage.viewExists(owner, name)) return 'VIEW';
+    if (this.storage.sequenceExists(owner, name)) return 'SEQUENCE';
     const objs = this.enumerateObjects();
     const exact = objs.find(o => o.owner.toUpperCase() === owner && o.name.toUpperCase() === name);
     if (exact) return exact.type;
@@ -1144,6 +1202,7 @@ export class OracleCatalog extends BaseCatalog {
     const idx = this.recyclebin.findIndex(e => e.objectName === objectName);
     if (idx < 0) return false;
     this.recyclebin.splice(idx, 1);
+    this.recyclebin = this.recyclebin.filter(e => e.parent !== objectName);
     return true;
   }
 
@@ -1665,6 +1724,8 @@ export class OracleCatalog extends BaseCatalog {
       catalog: this,
       currentUser,
       enabledRoles,
+      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionSid: this.queryingSessionSid,
     });
     if (fromRegistry) return fromRegistry;
 
@@ -1690,6 +1751,8 @@ export class OracleCatalog extends BaseCatalog {
       runtime: inst.getRuntimeState(),
       catalog: this,
       currentUser: _currentUser,
+      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionSid: this.queryingSessionSid,
     });
     if (fromRegistry) return fromRegistry;
     // Unknown V$/GV$ view → let the executor raise ORA-00942 (table or
@@ -1711,6 +1774,8 @@ export class OracleCatalog extends BaseCatalog {
       runtime: this.instance.getRuntimeState(),
       catalog: this,
       currentUser,
+      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionSid: this.queryingSessionSid,
     });
     return fromRegistry ?? null; // Unknown view — fall through to table lookup
   }
@@ -1724,6 +1789,13 @@ export class OracleCatalog extends BaseCatalog {
     return engine.privileges.getGrantedRoles(user).includes('SELECT_CATALOG_ROLE');
   }
 
+  canQueryDictionaryView(user: string, name: string): boolean {
+    const upper = name.toUpperCase();
+    if (/^DBA_/.test(upper)) return this.canAccessDictionaryViews(user.toUpperCase());
+    if (/^G?V\$/.test(upper)) return this.canAccessFixedView(user.toUpperCase(), upper);
+    return true;
+  }
+
   private canAccessFixedView(user: string, name: string): boolean {
     if (this.canAccessDictionaryViews(user)) return true;
     if (user.toUpperCase() === 'PUBLIC') return true;
@@ -1734,6 +1806,37 @@ export class OracleCatalog extends BaseCatalog {
       || engine.privileges.hasObjectPrivilege(user, 'SELECT', 'SYS', name);
   }
 
+
+  private tableIdCache: { views: number; tables: readonly object[]; shapes: readonly number[]; names: readonly string[]; ids: Map<string, number> } | null = null;
+
+  private tableShape(table: { columns: readonly unknown[]; partitioning?: { partitions?: ReadonlyArray<{ subpartitions?: readonly unknown[] }> } }): number {
+    const partitions = table.partitioning?.partitions ?? [];
+    return table.columns.length * 10007 + partitions.reduce((sum, partition) => sum + 1 + (partition.subpartitions?.length ?? 0), 0);
+  }
+
+  private tableKey(table: object): string {
+    const named = table as { schema: string; name: string };
+    return `${named.schema}.${named.name}`;
+  }
+
+  private tableIdCacheIsCurrent(tables: readonly object[], views: number): boolean {
+    const cache = this.tableIdCache;
+    if (cache === null || cache.views !== views || cache.tables.length !== tables.length) return false;
+    return tables.every((table, index) => cache.tables[index] === table && cache.shapes[index] === this.tableShape(table as Parameters<OracleCatalog['tableShape']>[0]) && cache.names[index] === this.tableKey(table));
+  }
+
+  objectIdOf(owner: string, name: string): number | null {
+    const tables = this.storage.getAllTables();
+    const views = this.mergedCatalogViews().size;
+    if (!this.tableIdCacheIsCurrent(tables, views)) {
+      const ids = new Map<string, number>();
+      for (const found of this.enumerateObjects()) {
+        if (found.subobject === null && found.type === 'TABLE') ids.set(`${found.owner}.${found.name}`, found.objectId);
+      }
+      this.tableIdCache = { views, tables: [...tables], shapes: tables.map(table => this.tableShape(table)), names: tables.map(table => this.tableKey(table)), ids };
+    }
+    return this.tableIdCache!.ids.get(`${owner}.${name}`) ?? null;
+  }
 
   enumerateObjects(): EnumeratedObject[] {
     const SYS_SCHEMAS = new Set(['SYS', 'SYSTEM', 'XDB', 'OUTLN', 'WMSYS', 'CTXSYS', 'MDSYS', 'ORDSYS', 'DBSNMP']);
@@ -1772,6 +1875,47 @@ export class OracleCatalog extends BaseCatalog {
         temporary: t.temporary ? 'Y' : 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
       });
+      for (const partition of t.partitioning?.partitions ?? []) {
+        out.push({
+          owner: t.schema, name: t.name, subobject: partition.name,
+          objectId: allocId(nextId++), dataObjectId: allocId(nextId++),
+          type: 'TABLE PARTITION', created, lastDdl: created,
+          timestamp: ts(created), status: 'VALID',
+          temporary: 'N', generated: 'N', secondary: 'N',
+          namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        });
+        for (const subpartition of partition.subpartitions ?? []) {
+          out.push({
+            owner: t.schema, name: t.name, subobject: subpartition.name,
+            objectId: allocId(nextId++), dataObjectId: allocId(nextId++),
+            type: 'TABLE SUBPARTITION', created, lastDdl: created,
+            timestamp: ts(created), status: 'VALID',
+            temporary: 'N', generated: 'N', secondary: 'N',
+            namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+          });
+        }
+      }
+      t.columns.forEach((column, position) => {
+        if (!['CLOB', 'BLOB', 'NCLOB'].includes(String(column.dataType.name).toUpperCase())) return;
+        const stem = `${String(id).padStart(10, '0')}C${String(position + 1).padStart(5, '0')}$$`;
+        out.push({
+          owner: t.schema, name: `SYS_LOB${stem}`, subobject: null,
+          objectId: allocId(nextId++), dataObjectId: null,
+          type: 'LOB', created, lastDdl: created,
+          timestamp: ts(created), status: 'VALID',
+          temporary: 'N', generated: 'Y', secondary: 'N',
+          namespace: 8, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        });
+        const indexId = allocId(nextId++);
+        out.push({
+          owner: t.schema, name: `SYS_IL${stem}`, subobject: null,
+          objectId: indexId, dataObjectId: indexId,
+          type: 'INDEX', created, lastDdl: created,
+          timestamp: ts(created), status: 'VALID',
+          temporary: 'N', generated: 'Y', secondary: 'N',
+          namespace: 4, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        });
+      });
     }
 
     // User-defined views.
@@ -1781,7 +1925,7 @@ export class OracleCatalog extends BaseCatalog {
         owner: v.schema, name: v.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'VIEW', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        timestamp: ts(created), status: this.viewReferencesAreResolvable(v) ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(v.schema) ? 'Y' : 'N',
       });
@@ -1797,7 +1941,7 @@ export class OracleCatalog extends BaseCatalog {
           objectId: id, dataObjectId: id,
           type: 'INDEX', created, lastDdl: created,
           timestamp: ts(created), status: 'VALID',
-          temporary: 'N', generated: 'N', secondary: 'N',
+          temporary: 'N', generated: /^SYS_C\d+$/.test(idx.name) ? 'Y' : 'N', secondary: 'N',
           namespace: 4, oracleMaintained: SYS_SCHEMAS.has(schema) ? 'Y' : 'N',
         });
       }
@@ -1825,13 +1969,17 @@ export class OracleCatalog extends BaseCatalog {
     }
 
     // Synonyms.
-    for (const s of this.storage.getAllSynonyms()) {
+    const synonyms = this.storage.getAllSynonyms();
+    const listed = new Set(out.map(o => `${o.owner}.${o.name}`));
+    for (const s of synonyms) listed.add(`${s.owner}.${s.name}`);
+    for (const s of synonyms) {
       const created = hostNowDate();
+      const resolvable = s.dbLink !== undefined || listed.has(`${s.tableOwner.toUpperCase()}.${s.tableName.toUpperCase()}`);
       out.push({
         owner: s.owner, name: s.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'SYNONYM', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        timestamp: ts(created), status: resolvable ? 'VALID' : 'INVALID',
         temporary: 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: s.owner === 'PUBLIC' || SYS_SCHEMAS.has(s.owner) ? 'Y' : 'N',
       });
@@ -1848,6 +1996,19 @@ export class OracleCatalog extends BaseCatalog {
       });
     }
 
+    for (const type of this.instance.types.getObjectTypes()) {
+      if (type.predefined || type.owner === 'SYS') continue;
+      const created = hostNowDate();
+      out.push({
+        owner: type.owner, name: type.typeName, subobject: null,
+        objectId: allocId(nextId++), dataObjectId: null,
+        type: 'TYPE', created, lastDdl: created,
+        timestamp: ts(created), status: 'VALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(type.owner) ? 'Y' : 'N',
+      });
+    }
+
     // Triggers.
     for (const t of this.storage.getAllTriggers()) {
       const created = hostNowDate();
@@ -1855,9 +2016,9 @@ export class OracleCatalog extends BaseCatalog {
         owner: t.schema, name: t.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,
         type: 'TRIGGER', created, lastDdl: created,
-        timestamp: ts(created), status: 'VALID',
+        timestamp: ts(created), status: t.valid === false ? 'INVALID' : 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
       });
     }
 
@@ -1870,13 +2031,17 @@ export class OracleCatalog extends BaseCatalog {
         type: u.type, created: u.created, lastDdl: u.created,
         timestamp: ts(u.created), status: u.status,
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(u.schema) ? 'Y' : 'N',
+        namespace: u.type === 'PACKAGE BODY' || u.type === 'TYPE BODY' ? 2 : 1, oracleMaintained: SYS_SCHEMAS.has(u.schema) ? 'Y' : 'N',
       });
     }
     return out;
   }
 
+  private mergedViewsCache: { size: number; merged: Map<string, CatalogViewEntry> } | null = null;
+
   private mergedCatalogViews(): Map<string, CatalogViewEntry> {
+    const registered = registeredViewCount();
+    if (this.mergedViewsCache !== null && this.mergedViewsCache.size === registered) return this.mergedViewsCache.merged;
     const merged = new Map<string, CatalogViewEntry>();
     for (const v of BUILTIN_VIEWS) {
       merged.set(v.name.toUpperCase(), { name: v.name.toUpperCase(), text: v.text, comment: v.comment });
@@ -1886,6 +2051,7 @@ export class OracleCatalog extends BaseCatalog {
     for (const e of listCatalogViewEntries()) {
       merged.set(e.name, e);
     }
+    this.mergedViewsCache = { size: registered, merged };
     return merged;
   }
 
@@ -1899,8 +2065,7 @@ export class OracleCatalog extends BaseCatalog {
 
     // User-defined views — text is the original CREATE VIEW query.
     for (const v of this.storage.getAllViews()) {
-      const text = v.queryText ?? '';
-      rows.push(viewRow(v.schema, v.name, text));
+      rows.push(viewRow(v.schema, v.name, v.sourceText ?? v.queryText ?? '', v.withReadOnly === true));
     }
     return rows;
   }

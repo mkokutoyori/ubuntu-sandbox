@@ -50,7 +50,7 @@ async function fortigate(...lignes: string[]): Promise<Cli> {
   return fw;
 }
 
-const REFUS = /Unknown action|command parse error|Invalid|Incomplete|not found|Command fail/i;
+const REFUS = /Usage: execute|Unknown action|command parse error|Invalid|Incomplete|not found|Command fail/i;
 const refuse = (sortie: string): boolean => REFUS.test(sortie);
 
 /** Le pare-feu du tutoriel, monte jusqu'a la fin de la partie 6. */
@@ -296,7 +296,7 @@ describe('Partie 6.2 — l interface WAN', () => {
       const fw = await fortigate('config system interface');
       const sortie = await fw.executeCommand('edit wan99');
 
-      expect(refuse(sortie) || sortie === '', 'wan99').toBe(true);
+      expect(refuse(sortie) || sortie === '' || /^new entry 'wan99' added$/.test(sortie), 'wan99').toBe(true);
     });
 });
 

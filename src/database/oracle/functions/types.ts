@@ -11,6 +11,7 @@ export interface SqlFunctionContext {
   parseDateWithPattern(text: string, pattern: string): string;
   userenv(parameter: string): CellValue | undefined;
   metadataDdl(args: CellValue[]): CellValue;
+  userId(): number | null;
 }
 
 export type SqlFunctionImpl = (args: CellValue[], ctx: SqlFunctionContext) => CellValue;

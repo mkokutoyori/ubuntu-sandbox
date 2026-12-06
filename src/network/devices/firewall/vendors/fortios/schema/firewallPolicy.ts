@@ -47,6 +47,7 @@ function attributManquant(object: FortiObjectView): string | undefined {
 
 export const FIREWALL_POLICY: FortiTableSpec = {
   path: ['firewall', 'policy'],
+  keyName: 'policyid',
   kind: 'table',
   keyType: 'integer',
   ordered: true,
@@ -65,8 +66,8 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       name: 'uuid', help: 'Universally Unique Identifier.', readOnly: true, quoted: false,
       parts: [{ name: 'uuid', type: 'WORD', description: 'UUID.' }],
     },
-    refList('srcintf', 'Incoming (ingress) interface.', INTERFACE_TARGETS),
-    refList('dstintf', 'Outgoing (egress) interface.', INTERFACE_TARGETS),
+    { ...refList('srcintf', 'Incoming (ingress) interface.', INTERFACE_TARGETS), checkedName: 'name' },
+    { ...refList('dstintf', 'Outgoing (egress) interface.', INTERFACE_TARGETS), checkedName: 'name' },
     refList('srcaddr', 'Source address and address group names.', ADDRESS_TARGETS),
     refList('dstaddr', 'Destination address and address group names.', ADDRESS_TARGETS),
     refList('srcaddr6', 'Source IPv6 address and address group names.',
@@ -196,7 +197,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
   onCommit(object, context) {
     const absent = attributManquant(object);
     if (absent !== undefined) {
-      return `entry not set for "${absent}".`;
+      return `Attribute '${absent}' MUST be set.`;
     }
 
     const mismatch = profileModeMismatch(object, context);

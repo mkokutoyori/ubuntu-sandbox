@@ -1,5 +1,11 @@
 export const FORTI_COMMAND_FAIL = 'Command fail. Return code -61';
 export const FORTI_UNKNOWN_ACTION = 'Unknown action 0';
+export const FORTI_INCOMPLETE_RETURN = -160;
+export const FORTI_CONFIG_RETURN = 1;
+
+export function commandFailCode(code: number): string {
+  return `Command fail. Return code ${code}`;
+}
 
 export const FORTI_NOT_FOUND = 'entry not found in datasource';
 export const FORTI_DUPLICATE = 'duplicate name';
@@ -40,29 +46,58 @@ export const FortiMessages = {
 
   unknownCommand(verb: string): string {
     return fail(
-      `${FORTI_UNKNOWN_ACTION}\n${FORTI_COMMAND_FAIL}`,
+      FORTI_UNKNOWN_ACTION,
       `unknown command "${verb}". Type ? for the list.`,
     );
   },
 
-  parseError(word: string, hint?: string): string {
-    return fail(`command parse error before '${word}'\n${FORTI_COMMAND_FAIL}`, hint);
+  parseError(word: string, hint?: string, code = -61): string {
+    return fail(`command parse error before '${word}'\n${commandFailCode(code)}`, hint);
+  },
+
+  valueDetail(detail: string, value: string, code: number, hint?: string): string {
+    return fail(`${detail}\n\nvalue parse error before '${value}'\n${commandFailCode(code)}`, hint);
+  },
+
+  rejection(lines: readonly string[], token: string, code: number): string {
+    return this.valueDetail(lines.join('\n'), token, code);
+  },
+
+  tooLong(value: string, limit: number): string {
+    return fail(`string value is too long. the size is ${value.length}, the limit is ${limit}\n\nvalue parse error before '${value.slice(0, limit + 10)}\n${commandFailCode(-1)}`);
+  },
+
+  invalidInteger(value: string): string {
+    return this.valueDetail(`invalid unsigned integer value: ${value}`, value, -651);
+  },
+
+  outOfRange(attribute: string, value: string, low: number, high: number): string {
+    return this.valueDetail(`The ${attribute} value ${value} must be in the range of ${low}-${high}.`, value, -61);
+  },
+
+  invalidIp(token: string): string {
+    return this.valueDetail('invalid ip address', token, -8);
+  },
+
+  invalidNetmask(token: string): string {
+    return this.valueDetail('invalid netmask', token, -9);
   },
 
   valueError(value: string, hint?: string): string {
     return fail(`value parse error before '${value}'\n${FORTI_COMMAND_FAIL}`, hint);
   },
 
-  unknownPath(path: string, verb = 'config'): string {
-    return fail(
-      FORTI_COMMAND_FAIL,
+  unknownPath(path: string, verb = 'config', offending?: string): string {
+    return this.parseError(
+      offending ?? path.split(/\s+/)[0] ?? '',
       `unknown configuration path "${path}". Type \`${verb} ?\` for the list of branches.`,
+      verb === 'config' ? FORTI_CONFIG_RETURN : -61,
     );
   },
 
   unknownAction(what: string): string {
-    return fail(
-      `${FORTI_UNKNOWN_ACTION}\n${FORTI_COMMAND_FAIL}`,
+    return this.parseError(
+      what.split(/\s+/).pop() ?? what,
       `unknown action "${what}". Type \`execute ?\` for the list.`,
     );
   },
@@ -121,14 +156,14 @@ export const FortiMessages = {
 
   needsEdit(path: string): string {
     return fail(
-      FORTI_COMMAND_FAIL,
+      FORTI_UNKNOWN_ACTION,
       `"${path}" is a table: use \`edit <key>\` before setting a value.`,
     );
   },
 
   notATable(path: string): string {
     return fail(
-      FORTI_COMMAND_FAIL,
+      FORTI_UNKNOWN_ACTION,
       `"${path}" is a single object: \`edit\` has no meaning here, `
       + 'set the values directly.',
     );
@@ -137,21 +172,21 @@ export const FortiMessages = {
   setOutside(table: { spec: { path: readonly string[] } } | undefined): string {
     if (table) return this.needsEdit(table.spec.path.join(' '));
     return fail(
-      FORTI_COMMAND_FAIL,
+      FORTI_UNKNOWN_ACTION,
       '`set` only applies to an object opened with `config` then `edit`.',
     );
   },
 
   outsideObject(verb: string): string {
     return fail(
-      FORTI_COMMAND_FAIL,
+      FORTI_UNKNOWN_ACTION,
       `\`${verb}\` only applies to an object opened with \`edit\`.`,
     );
   },
 
   outsideTable(verb: string): string {
     return fail(
-      FORTI_COMMAND_FAIL,
+      FORTI_UNKNOWN_ACTION,
       `\`${verb}\` only applies inside a table opened with \`config\`.`,
     );
   },
@@ -170,12 +205,13 @@ export const FortiMessages = {
     );
   },
 
-  unknownReference(attribute: string, value: string, target: string): string {
-    return fail(
-      `${FORTI_NOT_FOUND}\n${FORTI_COMMAND_FAIL}`,
-      `"${value}" does not exist in \`${target}\`; `
-      + `\`set ${attribute}\` references a declared object.`,
-    );
+  unknownReference(attribute: string, value: string, target: string, checkedName = attribute, nodeChecked = false): string {
+    if (target === 'system interface' || nodeChecked) {
+      return this.valueDetail(`node_check_object fail! for ${checkedName} ${value}`, value, -651,
+        `"${value}" does not exist in \`${target}\`; \`set ${attribute}\` references a declared object.`);
+    }
+    return this.valueDetail(FORTI_NOT_FOUND, value, -3,
+      `"${value}" does not exist in \`${target}\`; \`set ${attribute}\` references a declared object.`);
   },
 
   notInDatasource(value: string, hint?: string): string {
@@ -193,6 +229,18 @@ export const FortiMessages = {
     return fail(`${FORTI_NOT_FOUND}\n${FORTI_COMMAND_FAIL}`, `"${key}" does not exist.`);
   },
 
+  commitFailed(refusal: string): string {
+    return fail(`${refusal}\n${commandFailCode(FORTI_CONFIG_RETURN)}`);
+  },
+
+  entryNotInTable(key: string): string {
+    return fail('entry is not found in table', `"${key}" does not exist.`);
+  },
+
+  deleteMissing(key: string): string {
+    return fail(`delete table entry ${key} unset oper error ret=-3\n${commandFailCode(-3)}`, `"${key}" does not exist.`);
+  },
+
   readOnly(attribute: string): string {
     return fail(
       FORTI_COMMAND_FAIL,
@@ -201,7 +249,17 @@ export const FortiMessages = {
   },
 
   incomplete(what: string): string {
-    return this.parseError('', `${what} is missing.`);
+    return what === 'a path'
+      ? this.incompleteObject()
+      : fail(`incomplete command in the end\n${commandFailCode(FORTI_INCOMPLETE_RETURN)}`, `${what} is missing.`);
+  },
+
+  incompleteSubcommand(what: string): string {
+    return fail(`no object in the end\n${commandFailCode(FORTI_INCOMPLETE_RETURN)}`, `${what} is missing.`);
+  },
+
+  incompleteObject(code = FORTI_INCOMPLETE_RETURN): string {
+    return fail(`no object in the end\n${commandFailCode(code)}`, 'a path is missing.');
   },
 
   ambiguous(word: string, candidates: readonly string[]): string {

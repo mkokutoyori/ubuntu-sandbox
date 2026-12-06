@@ -2,7 +2,7 @@
  * Probe — an Oracle Instant Client on a Windows machine (sqlplus.exe,
  * tnsping.exe on PATH) reuses the one client path of the Linux hosts
  * (installOracleClientHooks): the query crosses the wire to the listener.
- * A Windows without the client does not know the commands. Discriminated
+ * Every Windows PC ships the client (sqlplus.exe, tnsping.exe) and nothing of the server; one whose sqlplus.exe was deleted does not know the command. Discriminated
  * with `git stash push -q -- src/network`: 4 of 5 cases fall on the base
  * (no installOracleInstantClient, no sqlplus/tnsping dispatch). Pass either
  * way: "a bare Windows has no sqlplus" (non-regression of the real default).
@@ -36,8 +36,10 @@ async function lab() {
 }
 
 describe('Oracle client on Windows', () => {
-  it('witness: a bare Windows does not know sqlplus', async () => {
+  it('every Windows PC ships the client, and one whose sqlplus.exe was deleted does not know it', async () => {
     const { windows } = await lab();
+    expect(await windows.executeCommand('where sqlplus')).toContain('sqlplus.exe');
+    await windows.executeCommand('del C:\\oracle\\instantclient_19_23\\sqlplus.exe');
     expect(await windows.executeCommand('sqlplus -S system/oracle@10.20.0.20:1521/ORCL')).toMatch(/not recognized/);
   });
 

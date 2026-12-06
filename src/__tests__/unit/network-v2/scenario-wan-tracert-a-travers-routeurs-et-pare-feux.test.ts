@@ -123,8 +123,14 @@ function fortigate(fgt: FortiGate, port1: string, port2: string, routes: Array<[
     'end',
   ]) sh.execute(line);
   sh.execute('config router static');
+  const sameBlock = (left: string, right: string): boolean => {
+    const x = left.split('.').map(Number);
+    const y = right.split('.').map(Number);
+    return x[0] === y[0] && x[1] === y[1] && x[2] === y[2] && (x[3] >> 2) === (y[3] >> 2);
+  };
   routes.forEach(([dst, mask, gw], i) => {
-    for (const line of [`edit ${i + 1}`, `set dst ${dst} ${mask}`, `set gateway ${gw}`, 'next']) sh.execute(line);
+    const device = sameBlock(gw, port1) ? 'port1' : 'port2';
+    for (const line of [`edit ${i + 1}`, `set dst ${dst} ${mask}`, `set gateway ${gw}`, `set device "${device}"`, 'next']) sh.execute(line);
   });
   sh.execute('end');
   for (const line of [
@@ -254,11 +260,11 @@ async function wan(): Promise<Wan> {
 
   // Le retour depuis le site D doit traverser les memes pare-feux.
   fgt1.getShell().execute('config router static');
-  for (const line of ['edit 4', 'set dst 10.4.0.0 255.255.255.0', 'set gateway 172.16.1.2', 'next', 'end']) {
+  for (const line of ['edit 4', 'set dst 10.4.0.0 255.255.255.0', 'set gateway 172.16.1.2', 'set device "port2"', 'next', 'end']) {
     fgt1.getShell().execute(line);
   }
   fgt2.getShell().execute('config router static');
-  for (const line of ['edit 4', 'set dst 10.4.0.0 255.255.255.0', 'set gateway 172.16.3.2', 'next', 'end']) {
+  for (const line of ['edit 4', 'set dst 10.4.0.0 255.255.255.0', 'set gateway 172.16.3.2', 'set device "port2"', 'next', 'end']) {
     fgt2.getShell().execute(line);
   }
   await rB.executeCommand('configure terminal');

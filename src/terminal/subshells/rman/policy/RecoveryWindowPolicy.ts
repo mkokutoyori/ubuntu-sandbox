@@ -11,6 +11,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IRetentionPolicy, RetentionKind } from './IRetentionPolicy';
+import { isKept } from '../catalog/keep';
 import type { BackupSet } from '../catalog/types';
 
 export class RecoveryWindowPolicy implements IRetentionPolicy {
@@ -28,7 +29,7 @@ export class RecoveryWindowPolicy implements IRetentionPolicy {
 
   findObsolete(sets: ReadonlyArray<BackupSet>, nowMs: number = simulationNowMs()): BackupSet[] {
     const cutoff = nowMs - this.value * 86_400_000;
-    const preWindow = [...sets]
+    const preWindow = sets.filter(set => !isKept(set, nowMs))
       .sort((a, b) => b.completionTime - a.completionTime)
       .filter(s => s.completionTime < cutoff);
     return preWindow.slice(1);

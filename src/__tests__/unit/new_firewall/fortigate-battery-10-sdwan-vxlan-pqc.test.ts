@@ -534,7 +534,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       const { fw } = await creerLaboSDWAN();
       await taper(fw, [
         'config firewall policy', 'edit 496',
-        'set srcintf "wan1"', 'set dstintf "wan2"',
+        'set srcintf "wan1"', 'set dstintf "wan2"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action deny', 'set service "ALL"', 'next', 'end',
       ]);
       const pol = await fw.executeCommand('show firewall policy 496');

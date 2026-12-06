@@ -54,7 +54,7 @@ export class SmtpServerSession {
   private cramChallenge: string | null = null;
   authIdentity: string | null = null;
   authMechanism: AuthMechanism | null = null;
-  lastDelivered: { envelope: MailEnvelope; rawMessage: string; message: MimeMessage; dsnRequests: ReadonlyMap<string, DsnRequest>; authIdentity: string | null } | null = null;
+  lastDelivered: { envelope: MailEnvelope; rawMessage: string; message: MimeMessage; dsnRequests: ReadonlyMap<string, DsnRequest>; authIdentity: string | null; clientIp: string } | null = null;
 
   constructor(private readonly config: SmtpServerConfig, private readonly remoteIp: string = '0.0.0.0') {}
 
@@ -233,6 +233,7 @@ export class SmtpServerSession {
       message: splitHeadersAndBody(rawMessage),
       dsnRequests: new Map(this.envelopeToDsn),
       authIdentity: this.authIdentity,
+      clientIp: this.remoteIp,
     };
     this.resetTransaction();
     this.state = 'greeted';

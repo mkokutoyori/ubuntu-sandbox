@@ -92,7 +92,7 @@ export function buildVParameter(instance: OracleInstance): ResultSet {
     Array.from(params.entries()).map(([name, value], idx) => {
       const type = paramType(value);
       const isDefault = instance.isParameterModified(name) ? 'FALSE' : 'TRUE';
-      const isModified = instance.isParameterModified(name) ? 'MODIFIED' : 'FALSE';
+      const isModified = instance.isParameterModified(name) ? 'SYSTEM_MOD' : 'FALSE';
       const desc = PARAMETER_DESCRIPTIONS[name] ?? '';
       const mod = parameterModifiability(name);
       return [

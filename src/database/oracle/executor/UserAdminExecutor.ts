@@ -19,7 +19,8 @@ import type {
   CreateRoleStatement, AlterRoleStatement, DropRoleStatement,
   CreateProfileStatement, AlterProfileStatement, AlterResourceCostStatement, DropProfileStatement,
 } from '../../engine/parser/ASTNode';
-import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import { ORACLE_MAINTAINED_USERS, ORACLE_MAINTAINED_ROLES } from '../security/OracleMaintainedAccounts';
 import { validateProfileLimits } from '../security/ProfileLimitValidator';
 import { OracleError } from '../../engine/types/DatabaseError';
@@ -71,7 +72,7 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('CREATE USER');
     const catalog = this.catalog;
     if (stmt.username.toUpperCase() === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
-    if (stmt.password === '') throw new OracleError(1741, 'illegal zero-length identifier');
+    if (stmt.username === '' || stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
     if (catalog.userExists(stmt.username) || catalog.roleExists(stmt.username)) {
       throw new OracleError(1920, `user name '${stmt.username.toUpperCase()}' conflicts with another user or role name`);
     }
@@ -92,8 +93,8 @@ export class UserAdminExecutor {
     catalog.createUser({
       username,
       userId: catalog.allocateUserId(),
-      defaultTablespace: stmt.defaultTablespace?.toUpperCase() || 'USERS',
-      temporaryTablespace: stmt.temporaryTablespace?.toUpperCase() || 'TEMP',
+      defaultTablespace: stmt.defaultTablespace?.toUpperCase() || this.deps.instance.getDefaultTablespace('PERMANENT'),
+      temporaryTablespace: stmt.temporaryTablespace?.toUpperCase() || this.deps.instance.getDefaultTablespace('TEMPORARY'),
       accountStatus: stmt.accountLocked ? 'LOCKED' : 'OPEN',
       lockDate: stmt.accountLocked ? hostNowDate() : null,
       expiryDate: null,
@@ -152,8 +153,14 @@ export class UserAdminExecutor {
       const profileName = user?.profile ?? 'DEFAULT';
       // IDENTIFIED BY VALUES '<hash>' bypasses password verification —
       // the value is an opaque verifier already produced by Oracle.
-      if (engine && !stmt.passwordByHash) {
-        const result = engine.changePassword(username, stmt.password, profileName);
+      if (stmt.passwordByHash) {
+        catalog.setPassword(username, stmt.password);
+        if (user) {
+          user.authenticationType = 'PASSWORD';
+          user.externalName = undefined;
+        }
+      } else {
+        const result = catalog.changeUserPassword(username, stmt.password);
         if (!result.ok) {
           // Surface the verifier's own code (ORA-28003) or the reuse code
           // (ORA-28007) — never a hardcoded mismatch. OracleError keeps a
@@ -162,11 +169,6 @@ export class UserAdminExecutor {
           const msg = (result.error ?? 'password change failed').replace(/^ORA-\d+:\s*/, '');
           throw new OracleError(code, msg);
         }
-      }
-      catalog.setPassword(username, stmt.password);
-      if (user) {
-        user.authenticationType = 'PASSWORD';
-        user.externalName = undefined;
       }
       this.emitUserActivity(username, 'PASSWORD_CHANGED', { profile: profileName });
     } else if (stmt.authenticationKind && user) {
@@ -213,6 +215,12 @@ export class UserAdminExecutor {
       engine?.applyQuotas(username, stmt.quota);
     }
     if (stmt.defaultRoleSpec) {
+      const held = new Set(catalog.getRoleGrants().filter(grant => grant.grantee === username.toUpperCase()).map(grant => grant.role));
+      for (const role of stmt.defaultRoleSpec.roles) {
+        const upperRole = role.toUpperCase();
+        if (!catalog.roleExists(upperRole)) throw oracleFailure(ORACLE_ERRORS.ORA_01919, upperRole);
+        if (!held.has(upperRole)) throw oracleFailure(ORACLE_ERRORS.ORA_01955, upperRole);
+      }
       catalog.setDefaultRoleSpec(username, stmt.defaultRoleSpec);
     }
     if (stmt.proxy) {
@@ -257,6 +265,8 @@ export class UserAdminExecutor {
     for (const name of tables) storage.dropTable(username, name);
     for (const name of views) storage.dropView(username, name);
     for (const name of sequences) storage.dropSequence(username, name);
+    for (const synonym of storage.getAllSynonyms().filter(s => !s.isPublic && s.owner === username)) storage.dropSynonym(synonym.owner, synonym.name);
+    catalog.dropStoredUnitsOf(username);
     const killedSids = catalog.getSecurityEngine()?.dropUserCleanup(username) ?? [];
     for (const sid of killedSids) this.deps.instance.releaseServerProcess(sid);
     catalog.dropUser(username);
@@ -271,6 +281,7 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('CREATE ROLE');
     const catalog = this.catalog;
     const upper = stmt.name.toUpperCase();
+    if (stmt.name === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
     if (upper === 'PUBLIC' || catalog.roleExists(upper) || catalog.userExists(upper)) {
       throw new OracleError(1921, `role name '${upper}' conflicts with another user or role name`);
     }
@@ -299,7 +310,7 @@ export class UserAdminExecutor {
     const upperName = stmt.name.toUpperCase();
     if (upperName === 'PUBLIC') throw new OracleError(1937, 'missing or invalid role name');
     if (!catalog.roleExists(stmt.name)) {
-      throw new OracleError(1919, `role '${upperName}' does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_01919, upperName);
     }
     if (ORACLE_MAINTAINED_ROLES.has(upperName)) {
       throw new OracleError(28014, 'cannot drop administrative user or role');
@@ -350,6 +361,12 @@ export class UserAdminExecutor {
     if (!this.catalog.profileExists(stmt.profileName)) {
       throw new OracleError(2380, `profile ${stmt.profileName.toUpperCase()} does not exist`);
     }
+    const assigned = this.catalog.getAllUsers().filter(u => u.profile.toUpperCase() === stmt.profileName.toUpperCase());
+    if (assigned.length > 0 && stmt.cascade !== true) {
+      const message = oracleError(ORACLE_ERRORS.ORA_02382, stmt.profileName.toUpperCase());
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+    }
+    for (const user of assigned) user.profile = 'DEFAULT';
     this.catalog.dropProfile(stmt.profileName);
     return emptyResult('Profile dropped.');
   }

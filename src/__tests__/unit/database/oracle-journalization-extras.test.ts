@@ -62,8 +62,8 @@ describe('ALTER TABLE / INDEX LOGGING/NOLOGGING', () => {
 
   it('ALTER INDEX … LOGGING / NOLOGGING', () => {
     const sh = s('ilog');
-    run(sh, 'CREATE TABLE hr.t (id NUMBER PRIMARY KEY);');
-    run(sh, 'CREATE INDEX hr.i ON hr.t (id);');
+    run(sh, 'CREATE TABLE hr.t (id NUMBER PRIMARY KEY, v NUMBER);');
+    run(sh, 'CREATE INDEX hr.i ON hr.t (v);');
     expect(run(sh, 'ALTER INDEX hr.i LOGGING;')).toMatch(/Index altered/i);
     expect(run(sh, 'ALTER INDEX hr.i NOLOGGING;')).toMatch(/Index altered/i);
     sh.dispose();

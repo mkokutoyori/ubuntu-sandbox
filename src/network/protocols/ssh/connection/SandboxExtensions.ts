@@ -25,6 +25,7 @@ export interface LineResultPayload {
   readonly exitCode: number;
   readonly prompt: string | null;
   readonly nested: boolean;
+  readonly nestedCompletion?: 'readline' | 'cycling' | null;
   readonly clearScreen: boolean;
   readonly pendingInput: { kind: 'password' | 'text'; promptText: string } | null;
   readonly sessionEnded: boolean;

@@ -611,7 +611,9 @@ export class LinuxProcessManager {
         const reparented = this.terminate(pid);
         this.publish({
           topic: 'linux.process.exited',
-          payload: { deviceId: this.deviceId, pid, comm: p.comm, signal, reparented },
+          payload: opts?.silent
+            ? { deviceId: this.deviceId, pid, comm: p.comm, exitCode: 0, reparented }
+            : { deviceId: this.deviceId, pid, comm: p.comm, signal, reparented },
         });
         this.notifyKilled(pid, signal);
         return true;

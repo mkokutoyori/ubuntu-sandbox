@@ -11,24 +11,24 @@ registerView({
   query({ instance }) {
     const dg = instance.dataGuard;
     const rows: (string | number | null)[][] = [
-      [1, 'Log Transport', 'CONFIGURATION', 'STATIC', 0, null,
-        `Configuration ${dg.configurationName} (${dg.protectionMode})`, hostNowDate().toISOString()],
+      ['Log Transport Services', 'Informational', 0, 1, 0, 'NO', hostNowDate().toISOString(),
+        `Configuration ${dg.configurationName} (${dg.protectionMode})`, 1],
     ];
     dg.getStandbys().forEach((s, i) => {
-      rows.push([i + 2, 'Log Apply', s.dbUniqueName, 'DYNAMIC', 0, null,
-        `${s.dbUniqueName} apply=${s.applyMode} transport=${s.transportMode}`,
-        hostNowDate().toISOString()]);
+      rows.push(['Log Apply Services', 'Informational', s.destId, i + 2, 0, 'NO', hostNowDate().toISOString(),
+        `${s.dbUniqueName} apply=${s.applyMode} transport=${s.transportMode}`, 1]);
     });
     return queryResult(
       [
-        col.num('FACILITY'),
+        col.str('FACILITY', 24),
         col.str('SEVERITY', 13),
-        col.str('DEST_ID', 12),
-        col.str('CALLOUT', 8),
+        col.num('DEST_ID'),
+        col.num('MESSAGE_NUM'),
         col.num('ERROR_CODE'),
-        col.str('CONNECTION', 30),
-        col.str('MESSAGE', 256),
+        col.str('CALLOUT', 3),
         col.date('TIMESTAMP'),
+        col.str('MESSAGE', 256),
+        col.num('CON_ID'),
       ],
       rows,
     );

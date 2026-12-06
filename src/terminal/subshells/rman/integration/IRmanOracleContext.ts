@@ -32,6 +32,7 @@ export interface ArchivedLogRecord {
   readonly path:     string;
   readonly firstScn: number;
   readonly nextScn:  number;
+  readonly firstTime?: number;
 }
 
 export interface ShippedDatafile {
@@ -155,4 +156,9 @@ export interface RecordedBackupPiece {
   readonly bytes:       number;
   readonly startedAt:   number;
   readonly completedAt: number;
+  readonly tag?: string;
+  readonly incrementalLevel?: 0 | 1 | null;
+  readonly controlfileIncluded?: boolean;
+  readonly datafiles?: ReadonlyArray<{ fileNo: number; checkpointScn: number }>;
+  readonly archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
 }

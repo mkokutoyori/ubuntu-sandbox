@@ -1,4 +1,4 @@
-import { FortiMessages } from '../FortiMessages';
+import { FortiMessages, FORTI_CONFIG_RETURN } from '../FortiMessages';
 import { referencesTo } from './references';
 import type { FortiCommitContext, FortiTableSpec } from '../schema/types';
 import { FortiConfigTree } from './FortiConfigTree';
@@ -51,6 +51,7 @@ export interface NavigatorDeps {
 }
 
 const EMPTY = '';
+const NEW_ENTRY_PREFIX = "new entry '";
 
 function isPredefined(table: FortiTable, key: string): boolean {
   return table.spec.predefined?.includes(key) === true;
@@ -98,7 +99,7 @@ export class FortiNavigator {
   }
 
   descend(words: readonly string[]): string {
-    if (words.length === 0) return FortiMessages.incomplete('a configuration path');
+    if (words.length === 0) return FortiMessages.incompleteObject(FORTI_CONFIG_RETURN);
 
     const parent = this.currentObject();
     if (parent && !parent.spec.scopeOnly) return this.descendChild(parent, words);
@@ -110,7 +111,10 @@ export class FortiNavigator {
     }
 
     const spec = this.deps.tree.spec(words);
-    if (!spec) return this.descendWithKeyOnConfigLine(words);
+    if (!spec) {
+      if (this.deps.tree.branchNames(words).length > 0) return FortiMessages.incompleteObject(FORTI_CONFIG_RETURN);
+      return this.descendWithKeyOnConfigLine(words);
+    }
     if (spec.unavailable) return FortiMessages.commandFail(spec.unavailable);
 
     if (spec.kind === 'object') {
@@ -134,7 +138,7 @@ export class FortiNavigator {
 
     this.stack.push({ kind: 'table', table: this.deps.tree.table(spec) });
     const opened = this.edit(words[words.length - 1]);
-    if (opened !== EMPTY) this.stack.pop();
+    if (opened !== EMPTY && !opened.startsWith(NEW_ENTRY_PREFIX)) this.stack.pop();
     return opened;
   }
 
@@ -163,16 +167,16 @@ export class FortiNavigator {
     if (frame.kind === 'object') {
       return FortiMessages.notATable(frame.object.spec.path.join(' '));
     }
-    if (key === undefined) return FortiMessages.incomplete('the object key');
+    if (key === undefined) return EMPTY;
 
     const table = frame.table;
     const spec = table.spec;
-    const resolved = spec.keyType === 'integer' && key === '0'
-      ? table.nextFreeIntegerKey()
-      : unquote(key);
+    const resolved = unquote(key);
 
-    if (spec.keyType === 'integer' && !/^\d+$/.test(resolved)) {
-      return FortiMessages.valueError(key, 'the key of this table is an integer.');
+    if (resolved === '') return FortiMessages.valueDetail('empty table name', '', -56);
+    if (spec.keyType === 'integer' && !/^\d+$/.test(resolved)) return FortiMessages.invalidInteger(resolved);
+    if (spec.keyType === 'integer' && Number(resolved) > 4294967294) {
+      return FortiMessages.outOfRange(spec.keyName ?? 'id', resolved, 0, 4294967294);
     }
 
     const refusedKey = this.refusedKey(resolved);
@@ -190,7 +194,7 @@ export class FortiNavigator {
     this.stack.push({
       kind: 'object', object, existed, snapshot: object.snapshot(), owner: table,
     });
-    return EMPTY;
+    return existed ? EMPTY : `${NEW_ENTRY_PREFIX}${object.key}' added`;
   }
 
   set(attribute: string | undefined, values: readonly string[]): string {
@@ -203,7 +207,8 @@ export class FortiNavigator {
       return FortiMessages.unknownAttribute(attribute, object.spec.path.join(' '));
     }
     if (!object.isAvailable(spec)) {
-      return FortiMessages.commandFail(
+      return FortiMessages.parseError(
+        spec.hiddenErrorAt === 'value' ? values[0] ?? attribute : attribute,
         `\`${attribute}\` does not apply in the current configuration of this object.`,
       );
     }
@@ -213,7 +218,7 @@ export class FortiNavigator {
     if (stored) {
       cleaned = [clearOf(`${ENC_PREFIX}${values[1]}`)];
     } else {
-      const verdict = this.deps.validator.validate(spec, values);
+      const verdict = this.deps.validator.validate(spec, values, object);
       if (!verdict.ok) return verdict.error;
       const expanded = verdict.values.map(
         value => this.deps.expandVariables?.(unquote(value)) ?? unquote(value));
@@ -282,16 +287,31 @@ export class FortiNavigator {
   next(): string {
     const frame = this.top();
     if (!frame) return FortiMessages.outsideObject('next');
-    if (frame.kind !== 'object') {
-      return FortiMessages.commandFail('`next` closes an object; use `end` here.');
-    }
+    if (frame.kind !== 'object') return FortiMessages.outsideObject('next');
+    if (frame.owner === null) return FortiMessages.outsideObject('next');
 
+    this.assignPendingKey(frame);
     const refusal = this.commit(frame.object);
-    if (refusal) return FortiMessages.commandFail(refusal);
+    if (refusal) {
+      this.discard(frame);
+      return FortiMessages.commitFailed(refusal);
+    }
 
     this.announce(frame);
     this.stack.pop();
     return EMPTY;
+  }
+
+  private assignPendingKey(frame: ObjectFrame): void {
+    const owner = frame.owner;
+    if (!owner || owner.spec.keyType !== 'integer' || frame.object.key !== '0') return;
+    owner.rename('0', owner.nextFreeIntegerKey());
+  }
+
+  private discard(frame: ObjectFrame): void {
+    this.stack.pop();
+    if (!frame.existed && frame.owner) frame.owner.remove(frame.object.key);
+    else frame.object.restore(frame.snapshot);
   }
 
   end(): string {
@@ -299,8 +319,9 @@ export class FortiNavigator {
     if (!frame) return EMPTY;
 
     if (frame.kind === 'object') {
+      this.assignPendingKey(frame);
       const refusal = this.commit(frame.object);
-      if (refusal) return FortiMessages.commandFail(refusal);
+      if (refusal) return FortiMessages.commitFailed(refusal);
 
       this.announce(frame);
       this.stack.pop();
@@ -342,7 +363,7 @@ export class FortiNavigator {
     if (key === undefined) return FortiMessages.incomplete('the key to delete');
 
     const resolved = unquote(key);
-    if (!table.has(resolved)) return FortiMessages.unknownKey(resolved);
+    if (!table.has(resolved)) return FortiMessages.deleteMissing(resolved);
     if (isPredefined(table, resolved)) {
       return FortiMessages.commandFail(
         'Entry is predefined and cannot be deleted.');

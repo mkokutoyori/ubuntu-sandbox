@@ -37,7 +37,7 @@ import type { DatafileEntry, BackupSet } from '../catalog/types';
 import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
-import { generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
+import { formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
@@ -57,7 +57,7 @@ import { parseSize } from '@/database/oracle/views/_fileSize';
 import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
-import { implicitToDate } from '@/database/oracle/functions/valueUtils';
+import { parseRmanTime } from '../core/completedTime';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
@@ -161,12 +161,14 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
     switch (job.operation) {
       case 'BACKUP_DATABASE':    return this._doBackup(job, channelId, 'database');
+      case 'AUTOBACKUP_CONTROLFILE': return this._doBackup(job, channelId, 'controlfile');
       case 'BACKUP_ARCHIVELOG':  return this._doBackup(job, channelId, 'archivelog');
       case 'BACKUP_TABLESPACE':  return this._doBackup(job, channelId, `tablespace ${job.params?.tablespace ?? 'USERS'}`);
       case 'VALIDATE':           return this._doValidate(job);
       case 'BLOCK_RECOVER':      return this._doBlockRecover(job);
       case 'RECOVER_COPY':       return this._doRecoverCopy(job);
       case 'RESTORE_DATABASE':   return this._doRestore(job, channelId);
+      case 'RESTORE_ARCHIVELOG': return this._doRestoreArchivelog(job);
       case 'RECOVER_DATABASE':   return this._doRecover(job);
       case 'DUPLICATE_DATABASE': return this._doDuplicate(job, channelId);
       case 'CROSSCHECK':         return this._doCrosscheck(job);
@@ -185,6 +187,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const isControlfile = params.what === 'controlfile';
     const isSpfile      = params.what === 'spfile';
     const isArchivelog  = job.operation === 'BACKUP_ARCHIVELOG';
+    const keepUntilMs = params.keepUntilTime ? parseRmanTime(params.keepUntilTime, rmanNowMs(this._ctx)) ?? undefined : undefined;
     const instanceState = this._ctx.getInstanceState?.();
     if (!isSpfile && instanceState === 'SHUTDOWN') {
       return err(rmanInstanceDown(false));
@@ -195,7 +198,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)
       : undefined;
-    const isAutobackup = isControlfile && tag.label.toUpperCase() === 'AUTOBACKUP';
+    const isAutobackup = isControlfile && params.autobackup === 'true';
     const omfKind: OmfBackupKind =
       isAutobackup             ? 'autobackup'
         : isControlfile || isSpfile ? 'controlfile-spfile'
@@ -270,6 +273,23 @@ export class RmanJobEngine implements IRmanJobEngine {
           message: `input datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
         });
       }
+    }
+    if (params.keepForever === 'true') {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'keep', pct: 22, message: 'backup will never be obsolete' });
+    } else if (keepUntilMs !== undefined) {
+      this._bus.emit({
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'keep', pct: 22,
+        message: `backup will be obsolete on date ${formatOracleDate(rmanWall(this._ctx, keepUntilMs))}`,
+      });
+    }
+    if (isArchivelog) {
+      const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
+      this._archivedLogs().forEach((log, i) => {
+        this._bus.emit({
+          type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'input_archivelog', pct: 25,
+          message: `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${i + 1} STAMP=${stamp}`,
+        });
+      });
     }
     this._bus.emit({ type: 'BACKUP_PIECE_STARTED', jobId: job.id, channelId, what });
 
@@ -425,7 +445,8 @@ export class RmanJobEngine implements IRmanJobEngine {
         scn: jobScn,
         type, level, path, sizeBytes: size, tag, nowMs: rmanNowMs(this._ctx), elapsedMs,
         datafiles: i === 1 ? dfEntries : [],
-        compressed, encrypted, keepNote,
+        compressed, encrypted, keepNote, autobackup: isAutobackup,
+        keepForever: params.keepForever === 'true', keepUntilMs,
       });
 
       this._bus.emit({
@@ -443,6 +464,11 @@ export class RmanJobEngine implements IRmanJobEngine {
           : incLevel === undefined ? 'FULL' : 'INCREMENTAL',
         handle: path, bytes: size,
         startedAt: set.startTime, completedAt: set.completionTime,
+        tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: isControlfile,
+        datafiles: i === 1 ? dfEntries.map(entry => ({ fileNo: entry.fileNo, checkpointScn: entry.ckpScn.value })) : [],
+        archivedLogs: i === 1 && isArchivelog
+          ? this._archivedLogs().map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
+          : [],
       });
 
       this._bus.emit({ type: 'BACKUP_SET_COMPLETE', jobId: job.id, bsKey: set.bsKey, tag, sizeBytes: size, elapsedMs });
@@ -714,10 +740,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     // data past the point-in-time the operator asked to recover to.
     if (params.untilScn !== undefined || params.untilTime !== undefined) {
       const untilScn  = params.untilScn !== undefined ? Number(params.untilScn) : undefined;
-      const untilTime = params.untilTime !== undefined ? implicitToDate(params.untilTime) : undefined;
+      const untilTimeMs = params.untilTime !== undefined ? parseRmanTime(params.untilTime, rmanNowMs(this._ctx)) : null;
       sets = sets.filter(s => {
         if (untilScn !== undefined) return s.pieces[0].checkpointScn.value <= untilScn;
-        if (untilTime) return s.completionTime <= untilTime.getTime();
+        if (untilTimeMs !== null) return s.completionTime <= untilTimeMs;
         return true;
       });
       if (sets.length === 0) {
@@ -810,6 +836,29 @@ export class RmanJobEngine implements IRmanJobEngine {
       });
     }
     this._pendingRecoveryGap = true;
+    return ok(undefined);
+  }
+
+  private _doRestoreArchivelog(job: RmanJob): Result<void, RmanError> {
+    const params = job.params ?? {};
+    const inst = this._ctx.getInstanceState?.();
+    if (inst === 'SHUTDOWN') return err(rmanInstanceDown(true));
+    const fromSequence = params.fromSequence === undefined ? 0 : Number(params.fromSequence);
+    const fromScn = params.fromScn === undefined ? 0 : Number(params.fromScn);
+    const wanted = this._archivedLogs().filter(log => log.sequence >= fromSequence && log.nextScn >= fromScn);
+    const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
+    const unavailable: ArchivedLogRecord[] = [];
+    for (const log of absent) {
+      const piece = this._restoreArchivedLogFromBackup(log.path);
+      if (piece === null) { unavailable.push(log); continue; }
+      this._bus.emit({
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_archivelog', pct: 60,
+        message: `channel ORA_DISK_1: restoring archived log\narchived log thread=${log.thread} sequence=${log.sequence}\nchannel ORA_DISK_1: reading from backup piece ${piece}`,
+      });
+    }
+    if (unavailable.length > 0) {
+      return err(rmanFailure(unavailable.map(l => rmanMessage(RMAN_ERRORS.RMAN_06025, l.thread, l.sequence, l.firstScn)).join('\n')));
+    }
     return ok(undefined);
   }
 

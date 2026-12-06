@@ -3,9 +3,31 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import { instantMsOf } from '../functions/dateSupport';
 import { hostZoneOf } from '../time/OracleHostClock';
 import { nextOccurrenceAfter, parseCalendarExpression } from './CalendarExpression';
-import { SchedulerJob, SchedulerJobRun, type SchedulerJobInit } from './SchedulerJob';
+import { SchedulerJob, SchedulerJobRun, type SchedulerJobInit, type JobType } from './SchedulerJob';
+
+export interface SchedulerProgram {
+  owner: string;
+  name: string;
+  type: JobType;
+  action: string;
+  numberOfArguments: number;
+  enabled: boolean;
+  comments: string;
+}
+
+export interface SchedulerSchedule {
+  owner: string;
+  name: string;
+  startDate: Date | null;
+  endDate: Date | null;
+  repeatInterval: string | null;
+  comments: string;
+}
 
 export class SchedulerManager {
+  private programs = new Map<string, SchedulerProgram>();
+  private schedules = new Map<string, SchedulerSchedule>();
+
   private jobs = new Map<string, SchedulerJob>();
   private runs: SchedulerJobRun[] = [];
   private nextRunId = 1;
@@ -52,8 +74,77 @@ export class SchedulerManager {
     job.nextRunDate = this.nextRunFor(job, this.nowMs());
   }
 
+  createProgram(program: SchedulerProgram): SchedulerProgram {
+    const key = `${program.owner}.${program.name}`;
+    if (this.programs.has(key)) throw new OracleError(27477, `"${program.owner}"."${program.name}" already exists`);
+    this.programs.set(key, program);
+    return program;
+  }
+
+  getProgram(owner: string, name: string): SchedulerProgram | undefined {
+    return this.programs.get(`${owner.toUpperCase()}.${name.toUpperCase()}`);
+  }
+
+  getAllPrograms(): readonly SchedulerProgram[] { return [...this.programs.values()]; }
+
+  dropProgram(owner: string, name: string, force: boolean): void {
+    const key = `${owner.toUpperCase()}.${name.toUpperCase()}`;
+    if (!this.programs.has(key)) throw new OracleError(27476, `"${owner.toUpperCase()}"."${name.toUpperCase()}" does not exist`);
+    const users = this.getAllJobs().filter(j => j.programOwner === owner.toUpperCase() && j.programName === name.toUpperCase());
+    if (users.length > 0 && !force) throw new OracleError(27479, `Cannot drop "${owner.toUpperCase()}"."${name.toUpperCase()}" because other objects depend on it`);
+    this.programs.delete(key);
+  }
+
+  createSchedule(schedule: SchedulerSchedule): SchedulerSchedule {
+    const key = `${schedule.owner}.${schedule.name}`;
+    if (this.schedules.has(key)) throw new OracleError(27477, `"${schedule.owner}"."${schedule.name}" already exists`);
+    this.schedules.set(key, schedule);
+    return schedule;
+  }
+
+  getSchedule(owner: string, name: string): SchedulerSchedule | undefined {
+    return this.schedules.get(`${owner.toUpperCase()}.${name.toUpperCase()}`);
+  }
+
+  getAllSchedules(): readonly SchedulerSchedule[] { return [...this.schedules.values()]; }
+
+  dropSchedule(owner: string, name: string, force: boolean): void {
+    const key = `${owner.toUpperCase()}.${name.toUpperCase()}`;
+    if (!this.schedules.has(key)) throw new OracleError(27476, `"${owner.toUpperCase()}"."${name.toUpperCase()}" does not exist`);
+    const users = this.getAllJobs().filter(j => j.scheduleOwner === owner.toUpperCase() && j.scheduleName === name.toUpperCase());
+    if (users.length > 0 && !force) throw new OracleError(27479, `Cannot drop "${owner.toUpperCase()}"."${name.toUpperCase()}" because other objects depend on it`);
+    this.schedules.delete(key);
+  }
+
+  private refreshFromNamedObjects(job: SchedulerJob): void {
+    const program = job.programName !== null ? this.getProgram(job.programOwner ?? job.owner, job.programName) : undefined;
+    if (program) { job.jobType = program.type; job.jobAction = program.action; }
+    const schedule = job.scheduleName !== null ? this.getSchedule(job.scheduleOwner ?? job.owner, job.scheduleName) : undefined;
+    if (schedule) {
+      job.repeatInterval = schedule.repeatInterval;
+      job.startDate = schedule.startDate;
+      job.endDate = schedule.endDate;
+    }
+  }
+
+  private resolveNamed(owner: string, raw: string | null | undefined): { owner: string; name: string } | null {
+    if (!raw) return null;
+    const parts = raw.split('.');
+    return parts.length === 2
+      ? { owner: parts[0].toUpperCase(), name: parts[1].toUpperCase() }
+      : { owner: owner.toUpperCase(), name: raw.toUpperCase() };
+  }
+
   createJob(init: SchedulerJobInit): SchedulerJob {
-    const job = new SchedulerJob({ ...init, createdAt: init.createdAt ?? this.now() });
+    const program = this.resolveNamed(init.owner, init.programName);
+    const schedule = this.resolveNamed(init.owner, init.scheduleName);
+    if (program && !this.getProgram(program.owner, program.name)) throw new OracleError(27476, `"${program.owner}"."${program.name}" does not exist`);
+    if (schedule && !this.getSchedule(schedule.owner, schedule.name)) throw new OracleError(27476, `"${schedule.owner}"."${schedule.name}" does not exist`);
+    if (this.jobs.has(`${init.owner.toUpperCase()}.${init.jobName.toUpperCase()}`)) throw new OracleError(27477, `"${init.owner.toUpperCase()}"."${init.jobName.toUpperCase()}" already exists`);
+    const job = new SchedulerJob({ ...init, programName: program?.name ?? null, scheduleName: schedule?.name ?? null, createdAt: init.createdAt ?? this.now() });
+    job.programOwner = program?.owner ?? null;
+    job.scheduleOwner = schedule?.owner ?? null;
+    this.refreshFromNamedObjects(job);
     this.reschedule(job);
     this.jobs.set(`${job.owner}.${job.jobName}`, job);
     return job;
@@ -61,6 +152,12 @@ export class SchedulerManager {
 
   dropJob(owner: string, jobName: string): boolean {
     return this.jobs.delete(`${owner.toUpperCase()}.${jobName.toUpperCase()}`);
+  }
+
+  requireJob(owner: string, jobName: string): SchedulerJob {
+    const job = this.lookup(owner, jobName);
+    if (!job) throw new OracleError(27475, `unknown job "${owner.toUpperCase()}"."${jobName.toUpperCase()}"`);
+    return job;
   }
 
   enableJob(owner: string, jobName: string): boolean {
@@ -90,9 +187,16 @@ export class SchedulerManager {
       case 'END_DATE':         j.endDate = value instanceof Date ? value : this.instantOf(String(value)); break;
       case 'ENABLED':          if (value) j.enable(); else j.disable(); break;
       case 'COMMENTS':         j.comments = String(value); break;
+      case 'DATABASE_ROLE': {
+        const role = String(value).toUpperCase();
+        if (role !== 'PRIMARY' && role !== 'LOGICAL STANDBY') return false;
+        j.databaseRole = role;
+        break;
+      }
       case 'MAX_RUN_DURATION': j.maxRunDuration = Number(value); break;
       case 'MAX_RUNS':         j.maxRuns = Number(value); break;
       case 'MAX_FAILURES':     j.maxFailures = Number(value); break;
+      case 'AUTO_DROP':        j.autoDrop = /^true$/i.test(String(value)); break;
     }
     if (attr === 'REPEAT_INTERVAL' || attr === 'START_DATE' || attr === 'END_DATE' || attr === 'ENABLED') this.reschedule(j);
     return true;
@@ -101,6 +205,7 @@ export class SchedulerManager {
   runJob(owner: string, jobName: string, useCurrentSession: boolean = true): SchedulerJobRun | null {
     const j = this.lookup(owner, jobName);
     if (!j) return null;
+    this.refreshFromNamedObjects(j);
     const startedAt = this.now();
     j.recordStart(startedAt);
     let status: 'SUCCEEDED' | 'FAILED' = 'SUCCEEDED';
@@ -178,6 +283,7 @@ export class SchedulerManager {
       } as never,
     });
     void useCurrentSession;
+    if (j.autoDrop && j.state === 'COMPLETED' && j.enabled && !j.repeatInterval) this.jobs.delete(`${j.owner}.${j.jobName}`);
     return run;
   }
 
@@ -190,10 +296,15 @@ export class SchedulerManager {
       if (j.nextRunDate.getTime() > now.getTime()) continue;
       if (j.endDate && j.endDate.getTime() < now.getTime()) continue;
       if (j.maxRuns && j.runCount >= j.maxRuns) continue;
+      if (!this.runsInCurrentRole(j)) continue;
       this.runJob(j.owner, j.jobName);
       executed++;
     }
     return executed;
+  }
+
+  private runsInCurrentRole(job: SchedulerJob): boolean {
+    return job.databaseRole === 'ALL' || (job.databaseRole === 'PRIMARY' && this.db.instance.databaseRole === 'PRIMARY');
   }
 
   getJob(owner: string, jobName: string): SchedulerJob | undefined { return this.lookup(owner, jobName); }

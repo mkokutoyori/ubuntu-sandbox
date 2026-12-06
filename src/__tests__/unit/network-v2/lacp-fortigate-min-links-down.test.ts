@@ -102,7 +102,9 @@ describe('`min-links-down` choisit comment l\'agregation descend', () => {
 
   it('`get system interface` rend l\'attribut', async () => {
     const { fw } = await labo(['set min-links-down administrative']);
-    expect(await fw.executeCommand('get system interface bond1'))
+    await fw.executeCommand('config system interface');
+    await fw.executeCommand('edit bond1');
+    expect(await fw.executeCommand('get'))
       .toMatch(/min-links-down\s+: administrative/);
   }, 30_000);
 

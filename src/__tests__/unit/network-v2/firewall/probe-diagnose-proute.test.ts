@@ -251,6 +251,6 @@ describe('diagnose firewall proute list', () => {
     expect(aide).toContain('list');
     expect(aide).toContain('clear');
     expect(sh.execute('diagnose firewall proute zorglub'))
-      .toContain('unknown command');
+      .toContain("command parse error before 'zorglub'");
   });
 });

@@ -132,7 +132,7 @@ describe('l\'interface parle anglais', () => {
 
     const vu = run(sh, 'config');
 
-    expect(vu).toContain('Command fail. Return code -61');
+    expect(vu).toContain('Command fail. Return code 1');
     expect(vu).toMatch(/is missing/);
     expect(vu).not.toMatch(/[àâçéèêëîïôùûü]/);
   });

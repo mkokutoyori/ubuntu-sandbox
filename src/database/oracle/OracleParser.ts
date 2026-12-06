@@ -471,7 +471,7 @@ export class OracleParser extends BaseParser {
 
   private parseSchemaPrefix(): string | undefined {
     // Look ahead for schema.name pattern
-    if ((this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER))
+    if ((this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER) || this.check(TokenType.KEYWORD))
         && this.peekNext()?.type === TokenType.DOT) {
       const schema = this.expectIdentifier();
       this.advance(); // consume .
@@ -499,6 +499,17 @@ export class OracleParser extends BaseParser {
   }
 
   protected override parseDialectCreate(pos: SourcePosition, orReplace: boolean): Statement | null {
+    if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
+      this.advance(); this.advance();
+      const name = this.expectIdentifier();
+      let guarantee = false;
+      if (this.matchWord('GUARANTEE')) {
+        this.expectWord('FLASHBACK');
+        this.expectWord('DATABASE');
+        guarantee = true;
+      }
+      return { type: 'CreateRestorePointStatement', position: pos, name, guarantee };
+    }
     if (this.matchKeyword('FLASHBACK')) return this.parseCreateFlashbackArchive(pos);
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'CREATE');
     if (this.matchKeyword('TYPE')) return this.parseCreateType(pos);
@@ -563,11 +574,19 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('TRIGGER')) {
       const schema = this.parseSchemaPrefix();
       const name = this.expectIdentifier();
+      if (this.matchWord('COMPILE')) { this.consumeRestOfStatement(); return { type: 'AlterTriggerStatement', position: pos, schema, name, action: 'COMPILE' }; }
+      if (this.matchWord('RENAME')) { this.expectKeyword('TO'); return { type: 'AlterTriggerStatement', position: pos, schema, name, action: 'RENAME', newName: this.expectIdentifier() }; }
       const action = this.matchWord('ENABLE') ? 'ENABLE' : this.matchWord('DISABLE') ? 'DISABLE' : null;
-      if (action === null) throw this.error('Expected ENABLE or DISABLE after ALTER TRIGGER');
+      if (action === null) throw this.error('Expected ENABLE, DISABLE, COMPILE or RENAME after ALTER TRIGGER');
       return { type: 'AlterTriggerStatement', position: pos, schema, name, action };
     }
     if (this.matchKeyword('SEQUENCE')) return this.parseAlterSequence(pos);
+    if (this.matchKeyword('VIEW')) {
+      const schema = this.parseSchemaPrefix();
+      const name = this.expectIdentifier();
+      this.expectKeyword('COMPILE');
+      return { type: 'AlterViewStatement', position: pos, schema, name };
+    }
     if (this.matchKeyword('INDEX')) return this.parseAlterIndex(pos);
     if (this.matchKeyword('TABLESPACE')) return this.parseAlterTablespace(pos);
     if (this.matchKeyword('DISKGROUP')) return this.parseAlterDiskgroup(pos);
@@ -739,11 +758,12 @@ export class OracleParser extends BaseParser {
       const size = readSize();
       let autoextend: boolean | undefined;
       let maxSize: string | undefined;
+      let nextSize: string | undefined;
       if (this.matchKeyword('AUTOEXTEND')) {
         if (this.matchKeyword('ON')) autoextend = true;
         else if (this.matchKeyword('OFF')) autoextend = false;
         for (;;) {
-          if (this.matchKeyword('NEXT')) { readSize(); continue; }
+          if (this.matchKeyword('NEXT')) { nextSize = readSize(); continue; }
           if (this.matchKeyword('MAXSIZE')) {
             maxSize = this.matchKeyword('UNLIMITED') ? 'UNLIMITED' : readSize();
             continue;
@@ -751,7 +771,7 @@ export class OracleParser extends BaseParser {
           break;
         }
       }
-      return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize } as A;
+      return { kind: 'ADD_DATAFILE', path, size, autoextend, maxSize, nextSize } as A;
     }
     if (this.matchKeyword('ONLINE')) return { kind: 'ONLINE' };
     if (this.matchKeyword('OFFLINE')) {
@@ -801,6 +821,10 @@ export class OracleParser extends BaseParser {
   }
 
   protected override parseDialectDrop(pos: SourcePosition): Statement | null {
+    if (this.checkIdentifierOrKeyword('RESTORE') && this.peekNext()?.value.toUpperCase() === 'POINT') {
+      this.advance(); this.advance();
+      return { type: 'DropRestorePointStatement', position: pos, name: this.expectIdentifier() };
+    }
     if (this.matchKeyword('FLASHBACK')) {
       this.expectWord('ARCHIVE');
       const name = this.expectIdentifier();
@@ -1196,6 +1220,20 @@ export class OracleParser extends BaseParser {
       forEachRow = true;
     }
 
+    let disabled = false;
+    const follows: Array<{ schema?: string; name: string }> = [];
+    for (;;) {
+      if (this.matchWord('FOLLOWS')) {
+        do {
+          const followedSchema = this.parseSchemaPrefix();
+          follows.push({ schema: followedSchema, name: this.expectIdentifier() });
+        } while (this.match(TokenType.COMMA));
+      }
+      else if (this.matchWord('DISABLE')) disabled = true;
+      else if (this.matchWord('ENABLE')) disabled = false;
+      else break;
+    }
+
     // Optional: WHEN (condition) - skip for now, consume as string
     let whenCondition: string | undefined;
     if (this.matchKeyword('WHEN')) {
@@ -1224,7 +1262,7 @@ export class OracleParser extends BaseParser {
       type: 'CreateTriggerStatement', position: pos,
       orReplace, schema, name, timing, events,
       tableName, tableSchema,
-      forEachRow, whenCondition, body,
+      forEachRow, whenCondition, body, ...(disabled ? { disabled } : {}), ...(follows.length > 0 ? { follows } : {}),
     };
   }
 
@@ -1281,19 +1319,7 @@ export class OracleParser extends BaseParser {
   private parseAlterSequence(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSequenceStatement {
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
-    const result: import('../engine/parser/ASTNode').AlterSequenceStatement = { type: 'AlterSequenceStatement', position: pos, schema, name };
-
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-      if (this.matchKeyword('INCREMENT')) { this.expectKeyword('BY'); result.incrementBy = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('MINVALUE')) { result.minValue = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('MAXVALUE')) { result.maxValue = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('CACHE')) { result.cache = Number(this.expect(TokenType.NUMBER_LITERAL).value); }
-      else if (this.matchKeyword('NOCACHE')) { result.cache = 0; }
-      else if (this.matchKeyword('CYCLE')) { result.cycle = true; }
-      else if (this.matchKeyword('NOCYCLE')) { result.cycle = false; }
-      else break;
-    }
-    return result;
+    return { type: 'AlterSequenceStatement', position: pos, schema, name, ...this.parseSequenceOptions() };
   }
 
   // ── ALTER INDEX ────────────────────────────────────────────────────
@@ -1302,12 +1328,18 @@ export class OracleParser extends BaseParser {
     const schema = this.parseSchemaPrefix();
     const name = this.expectIdentifier();
     if (this.matchKeyword('REBUILD')) {
-      // Swallow optional ONLINE / TABLESPACE x / PARALLEL n / NOLOGGING — the
-      // simulator doesn't track index storage attributes yet.
-      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };
+      let compress: number | 'ALL' | 'NONE' | undefined;
+      let reverse: boolean | undefined;
+      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+        if (this.matchKeyword('NOCOMPRESS')) compress = 'NONE';
+        else if (this.matchKeyword('COMPRESS')) compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
+        else if (this.matchKeyword('REVERSE')) reverse = true;
+        else if (this.matchKeyword('NOREVERSE')) reverse = false;
+        else this.advance();
+      }
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD', compress, reverse };
     }
-    if (this.matchKeyword('RENAME')) {
+    if (this.matchWord('RENAME')) {
       this.expectKeyword('TO');
       const newName = this.expectIdentifier();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'RENAME', newName };
@@ -1324,13 +1356,22 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterIndexStatement', position: pos, schema, name,
                action: 'NOMONITORING_USAGE' };
     }
-    if (this.matchKeyword('LOGGING') || this.matchKeyword('NOLOGGING')
-        || this.matchKeyword('PARALLEL') || this.matchKeyword('NOPARALLEL')
-        || this.matchKeyword('COALESCE')
-        || this.matchKeyword('UNUSABLE') || this.matchKeyword('USABLE')) {
-      // Metadata flips that the simulator does not persist yet — swallow.
+    if (this.matchWord('UNUSABLE')) {
+      this.consumeRestOfStatement();
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'UNUSABLE' };
+    }
+    if (this.matchKeyword('VISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'VISIBLE' };
+    if (this.matchKeyword('INVISIBLE')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVISIBLE' };
+    if (this.matchKeyword('COALESCE')) { this.consumeRestOfStatement(); return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'COALESCE' }; }
+    if (this.matchKeyword('LOGGING')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'LOGGING' };
+    if (this.matchKeyword('NOLOGGING')) return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'NOLOGGING' };
+    if (this.matchKeyword('PARALLEL') || this.matchKeyword('NOPARALLEL') || this.matchWord('USABLE')) {
       this.consumeRestOfStatement();
       return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'REBUILD' };
+    }
+    if (!this.check(TokenType.EOF) && !this.check(TokenType.SEMICOLON)) {
+      this.consumeRestOfStatement();
+      return { type: 'AlterIndexStatement', position: pos, schema, name, action: 'INVALID_OPTION' };
     }
     throw this.error('Expected REBUILD or RENAME after ALTER INDEX');
   }
