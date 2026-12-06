@@ -4294,7 +4294,7 @@ export class OracleExecutor extends BaseExecutor {
       this.privileges.requireSystemPrivilege('CREATE ANY TABLE');
     }
 
-    if (this.storage.tableExists(schema, tableName)) {
+    if (this.schemaObjectNameUsed(schema, tableName)) {
       throw new OracleError(955, `name is already used by an existing object`);
     }
 
@@ -4954,9 +4954,17 @@ export class OracleExecutor extends BaseExecutor {
     this.privileges.requireCreatePrivilege(schema, ownPrivilege, anyPrivilege);
   }
 
+  private schemaObjectNameUsed(schema: string, name: string): boolean {
+    return this.storage.tableExists(schema, name)
+      || this.storage.viewExists(schema, name)
+      || this.storage.sequenceExists(schema, name)
+      || this.storage.getSynonym(schema, name) !== undefined;
+  }
+
   private executeCreateSequence(stmt: CreateSequenceStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     this.privileges.requireCreatePrivilege(schema, 'CREATE SEQUENCE', 'CREATE ANY SEQUENCE');
+    if (this.schemaObjectNameUsed(schema, stmt.name.toUpperCase())) throw new OracleError(955, 'name is already used by an existing object');
     this.storage.createSequence(schema, createSequenceMeta(stmt.name, stmt));
     return emptyResult('Sequence created.');
   }
@@ -4977,10 +4985,9 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
     this.privileges.requireCreatePrivilege(schema, 'CREATE VIEW', 'CREATE ANY VIEW');
-    // For OR REPLACE, drop existing view first
-    if (stmt.orReplace && this.storage.viewExists(schema, name)) {
-      this.storage.dropView(schema, name);
-    }
+    const replacing = stmt.orReplace === true && this.storage.viewExists(schema, name);
+    if (!replacing && this.schemaObjectNameUsed(schema, name)) throw new OracleError(955, 'name is already used by an existing object');
+    if (replacing) this.storage.dropView(schema, name);
     const queryText = this.serializeSelect(stmt.query);
     let compilationFailed = false;
     let described: ResultSet | undefined;
@@ -5310,6 +5317,10 @@ export class OracleExecutor extends BaseExecutor {
     const targetSchema = this.resolveSchema(stmt.targetSchema);
     if (stmt.isPublic) this.privileges.requireSystemPrivilege('CREATE PUBLIC SYNONYM');
     else this.privileges.requireCreatePrivilege(owner, 'CREATE SYNONYM', 'CREATE ANY SYNONYM');
+    const synonymName = stmt.name.toUpperCase();
+    const replacingSynonym = stmt.orReplace === true && this.storage.getSynonym(owner, synonymName) !== undefined;
+    const taken = stmt.isPublic ? this.storage.getSynonym('PUBLIC', synonymName) !== undefined : this.schemaObjectNameUsed(owner, synonymName);
+    if (taken && !replacingSynonym) throw new OracleError(955, 'name is already used by an existing object');
     this.storage.createSynonym({
       owner,
       name: stmt.name.toUpperCase(),
