@@ -137,7 +137,7 @@ describe('FortiGate : execute ping6-options', () => {
     const sh = boitier();
     expect(run(sh, 'execute ping-options df-bit yes')).toBe('');
     expect(run(sh, 'execute ping6-options df-bit yes'))
-      .toContain('unknown ping option "df-bit"');
+      .toContain("command parse error before 'df-bit'");
     expect(run(sh, 'execute ping-options view-settings')).toContain('DF bit: set');
     expect(run(sh, 'execute ping6-options view-settings')).not.toContain('DF bit');
   });

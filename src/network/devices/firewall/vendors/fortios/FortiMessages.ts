@@ -258,6 +258,10 @@ export const FortiMessages = {
     return fail(`no object in the end\n${commandFailCode(FORTI_INCOMPLETE_RETURN)}`, `${what} is missing.`);
   },
 
+  noAttributeInput(): string {
+    return `command_cli_diag:6215 no attribute input.\n${FORTI_COMMAND_FAIL}`;
+  },
+
   incompleteObject(code = FORTI_INCOMPLETE_RETURN): string {
     return fail(`no object in the end\n${commandFailCode(code)}`, 'a path is missing.');
   },

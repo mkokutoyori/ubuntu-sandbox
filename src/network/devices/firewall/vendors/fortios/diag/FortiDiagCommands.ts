@@ -496,7 +496,7 @@ const WHOLE_LOG_SEARCHED = 100;
 export function runExecuteLog(rest: readonly string[], deps: FortiDiagDeps): string {
   const view = deps.state.logFilter;
 
-  if (rest.length === 0) return FortiMessages.incomplete('a log operation');
+  if (rest.length === 0) return FortiMessages.incompleteSubcommand('a log operation');
   if (rest[0] === 'delete-all') {
     return `${deps.fw.getLogStore().clear()} log entries deleted`;
   }

@@ -242,8 +242,8 @@ function decodeIpv4(body: Uint8Array): IPv4Packet | ReturnType<typeof undecodedP
   const ihl = body[0] & 0x0f;
   const headerBytes = ihl * 4;
   const totalLength = u16(body, 2);
-  if (ihl < 5 || totalLength < headerBytes) return undecodedPayload(body.slice());
-  const cutInOptions = headerBytes > body.length;
+  const malformed = ihl < 5 || totalLength < headerBytes;
+  const cutInOptions = !malformed && headerBytes > body.length;
   const flagsAndOffset = u16(body, 6);
   const flags = flagsAndOffset >> 13;
   const fragmentOffset = flagsAndOffset & 0x1fff;
@@ -265,6 +265,7 @@ function decodeIpv4(body: Uint8Array): IPv4Packet | ReturnType<typeof undecodedP
     destinationIP: ipv4At(body, 16),
     payload: null,
   };
+  if (malformed) return packet;
   if (headerBytes > IPV4_HEADER_BYTES) {
     const options = decodeIPv4Options(Array.from(body.subarray(IPV4_HEADER_BYTES, headerBytes)));
     if (options.length > 0) packet.options = options;
@@ -609,6 +610,6 @@ function decodeIpv6(body: Uint8Array): IPv6Packet | ReturnType<typeof undecodedP
     packet.payload = header;
     return packet;
   }
-  packet.payload = decodeIpv6Upper(nextHeader, upper, { source: packet.sourceIP.toString(), destination: packet.destinationIP.toString(), complete: upper.length >= payloadLength, declared: payloadLength });
+  packet.payload = decodeIpv6Upper(nextHeader, upper, { source: packet.sourceIP.toString(), destination: packet.destinationIP.toString(), complete: upper.length >= payloadLength || (nextHeader === IP_PROTO_UDP && upper.length >= UDP_HEADER_BYTES && upper.length >= u16(upper, 4)), declared: payloadLength });
   return packet;
 }

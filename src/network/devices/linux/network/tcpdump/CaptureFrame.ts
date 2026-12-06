@@ -213,6 +213,8 @@ export interface CaptureFrame {
   ieee802154?: Ieee802154Meta;
   unsupported?: { readonly bytes: readonly number[] };
   noLinkSource?: boolean;
+  pppoeLink?: boolean;
+  linkBodyText?: string;
   lan?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk' | 'ipfc' };
   atm?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'rfc1483' | 'clip' | 'sun' };
   fr?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly mfr: boolean };
@@ -828,8 +830,12 @@ function reconcileTransportChecksums(base: CaptureFrame, networkHeaderBytes: num
   if (base.l4 !== 'tcp' && base.l4 !== 'udp') return;
   if (base.l3 === 'ipv4' && (base.ipFragmentOffset ?? 0) > 0) return;
   const start = base.rawLinkOffset + networkHeaderBytes;
-  const length = (base.ipTotalLength ?? 0) - networkHeaderBytes;
+  let length = (base.ipTotalLength ?? 0) - networkHeaderBytes;
   if (length <= 0) return;
+  if (base.l3 === 'ipv6' && base.l4 === 'udp' && base.raw.length >= start + 8 && base.raw.length < start + length) {
+    const datagram = (base.raw[start + 4] << 8) | base.raw[start + 5];
+    if (datagram >= 8 && base.raw.length >= start + datagram) length = datagram;
+  }
   if (base.raw.length < start + length) {
     base.tcpChecksum = undefined;
     base.tcpChecksumComputed = undefined;
@@ -914,7 +920,7 @@ function decodeIcmpOrig(orig: IPv4Packet, outer: CaptureFrame): IcmpOrigInfo {
 }
 
 function decodeIpv4Payload(base: CaptureFrame, ip: IPv4Packet): void {
-  if (isUndecodedPayload(ip.payload)) {
+  if (ip.payload === null || isUndecodedPayload(ip.payload)) {
     base.l4 = 'other';
     base.payloadLength = Math.max(0, ip.totalLength - (ip.ihl ?? 5) * 4);
     return;
