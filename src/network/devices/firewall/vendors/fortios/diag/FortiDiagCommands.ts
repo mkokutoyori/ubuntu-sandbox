@@ -962,12 +962,14 @@ function tunnelNameOf(rest: readonly string[]): string | undefined {
 
 function diagnoseSsl(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'list') {
+    if (sslVpnRowsOf(deps.fw).length === 0) return '';
     return [renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw, 'web')), '', renderSslVpnSessions(sslVpnRowsOf(deps.fw, 'tunnel'))].join('\n');
   }
   if (rest[0] === 'user-session') return renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw));
   if (rest[0] === 'statistics') {
     const web = sslVpnRowsOf(deps.fw, 'web').length;
     const tunnel = sslVpnRowsOf(deps.fw, 'tunnel').length;
+    if (web + tunnel === 0) return 'No data yet.';
     return [`SSL VPN statistics:`, `web sessions: ${web}`, `tunnel sessions: ${tunnel}`, `total sessions: ${web + tunnel}`].join('\n');
   }
   return FortiMessages.unknownPath(`vpn ssl ${rest.join(' ')}`);
@@ -982,21 +984,23 @@ function diagnoseVpn(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[1] === 'list' && rest[2] === 'name') {
     const wanted = rest[3];
     if (wanted === undefined) return FortiMessages.incomplete('a tunnel name');
-    if (!tunnels.getPhase1(wanted)) return FortiMessages.unknownKey(wanted);
+    if (!tunnels.getPhase1(wanted)) return 'list ipsec tunnel by names in vd 0';
     return renderVpnTunnelList(tunnels, deps.fw.now(), wanted);
   }
-  if (rest[1] === 'list') return renderVpnTunnelList(tunnels, deps.fw.now());
+  if (rest[1] === 'list') {
+    return tunnels.all().length === 0 ? 'list all ipsec tunnel in vd 0' : renderVpnTunnelList(tunnels, deps.fw.now());
+  }
   if (rest[1] === 'down') {
     const name = tunnelNameOf(rest);
     if (name === undefined) return FortiMessages.incomplete('the tunnel name');
-    if (!tunnels.getPhase1(name)) return FortiMessages.unknownKey(name);
+    if (!tunnels.getPhase1(name)) return FortiMessages.unknownPhase2(name);
     deps.fw.bringDownIpsecTunnel(name);
     return '';
   }
   if (rest[1] === 'up') {
     const name = tunnelNameOf(rest);
     if (name === undefined) return FortiMessages.incomplete('the tunnel name');
-    if (!tunnels.getPhase1(name)) return FortiMessages.unknownKey(name);
+    if (!tunnels.getPhase1(name)) return FortiMessages.unknownPhase2(name);
     if (deps.fw.bringUpIpsecTunnel(name)) return '';
 
     const failure = tunnels.stateOf(name)?.failure;
@@ -1018,7 +1022,7 @@ function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[1] === 'list') {
     if (rest[2] === 'name') {
       if (rest[3] === undefined) return FortiMessages.incomplete('a gateway name');
-      if (!tunnels.getPhase1(rest[3])) return FortiMessages.unknownKey(rest[3]);
+      if (!tunnels.getPhase1(rest[3])) return '';
       return renderIkeGatewayList(tunnels, deps.fw.now(), deps.fw, rest[3]);
     }
     return renderIkeGatewayList(tunnels, deps.fw.now(), deps.fw);
@@ -1028,6 +1032,7 @@ function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
     return '';
   }
   if (rest[1] === 'clear') {
+    if (rest.length === 2) return '';
     if (rest[2] !== 'name' || rest[3] === undefined) {
       return FortiMessages.incomplete('`name <gateway>`');
     }
