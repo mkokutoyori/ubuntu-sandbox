@@ -28,7 +28,7 @@ import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { isStaticParameter } from '../staticParameters';
 import { paramType } from '../views/_params';
 
@@ -328,7 +328,7 @@ export class InstanceAdminExecutor {
 
   private applyDatafileResize(path: string, size: string): void {
     const ts = this.storage.resizeDatafile(path, size);
-    if (!ts) return;
+    if (!ts) throw new OracleError(1516, oracleError(ORACLE_ERRORS.ORA_01516, path).replace(/^ORA-\d+: /, ''));
     this.bus.publish({
       topic: 'oracle.storage.datafile-resized',
       payload: { deviceId: this.deviceId, sid: this.sid, tablespace: ts, path, size },
@@ -337,7 +337,7 @@ export class InstanceAdminExecutor {
 
   private applyDatafileAutoextend(path: string, on: boolean): void {
     const ts = this.storage.setDatafileAutoextend(path, on);
-    if (!ts) return;
+    if (!ts) throw new OracleError(1516, oracleError(ORACLE_ERRORS.ORA_01516, path).replace(/^ORA-\d+: /, ''));
     this.bus.publish({
       topic: 'oracle.storage.datafile-autoextend-changed',
       payload: { deviceId: this.deviceId, sid: this.sid, tablespace: ts, path, autoextend: on },
@@ -433,7 +433,7 @@ export class InstanceAdminExecutor {
 
   executeAlterTablespace(stmt: AlterTablespaceStatement): ResultSet {
     const ts = this.storage.getTablespace(stmt.name);
-    if (!ts) throw new OracleError(959, `tablespace '${stmt.name}' does not exist`);
+    if (!ts) throw new OracleError(959, `tablespace '${stmt.name.toUpperCase()}' does not exist`);
     this.applyAlterTablespaceAction(ts.name, stmt.action);
     return emptyResult('Tablespace altered.');
   }

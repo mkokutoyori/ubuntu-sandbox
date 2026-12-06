@@ -8187,9 +8187,15 @@ export class LinuxCommandExecutor {
       return { ok: false, result: { output: `${messages}${notice === null ? 'This account is currently not available.' : notice.replace(/\n+$/, '')}\n`, exitCode: 1 } };
     }
 
+    const identityVariables = ['HOME', 'USER', 'LOGNAME', 'SHELL'] as const;
+    const previousEnvironment = identityVariables.map((name) => [name, this.env.get(name)] as const);
+    const targetEnvironment: Record<(typeof identityVariables)[number], string> = { HOME: user.home, USER: user.username, LOGNAME: user.username, SHELL: effectiveShell };
     this.suStack.push({
       ...previous,
       release: () => {
+        for (const [name, value] of previousEnvironment) {
+          if (value === undefined) this.env.delete(name); else this.env.set(name, value);
+        }
         session.closeSession();
         this.recordPamAccount('USER_END', 'session_close', session, user.username, true);
         this.recordPamAccount('CRED_DISP', 'setcred', session, user.username, true);
@@ -8200,6 +8206,7 @@ export class LinuxCommandExecutor {
     this.userMgr.currentUid = user.uid;
     this.userMgr.currentGid = user.gid;
     this.umask = session.sessionUmask;
+    for (const name of identityVariables) this.env.set(name, targetEnvironment[name]);
     if (loginShell) this.cwd = user.home;
 
     return {

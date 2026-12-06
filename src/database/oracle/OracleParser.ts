@@ -740,7 +740,7 @@ export class OracleParser extends BaseParser {
       return s;
     };
     if (this.matchKeyword('ADD')) {
-      this.expectKeyword('DATAFILE');
+      if (!this.matchWord('TEMPFILE')) this.expectKeyword('DATAFILE');
       const path = readQuoted();
       this.expectKeyword('SIZE');
       const size = readSize();

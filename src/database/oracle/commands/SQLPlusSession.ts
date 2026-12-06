@@ -2281,17 +2281,25 @@ export class SQLPlusSession {
    * prints each script command behind its prompt, exactly like the
    * real client (ECHO never applies to interactive input).
    */
+  private scriptFile(name: string): { path: string; content: string | null | undefined } {
+    let path = name;
+    const base = path.split('/').pop() ?? path;
+    if (!base.includes('.')) path += '.sql';
+    const resolved = this.fileIO ? this.fileIO.resolve(path) : path;
+    return { path, content: this.fileIO?.read(resolved) ?? this.db.instance.readDeviceFile(resolved) };
+  }
+
+  scriptOpenError(name: string): string | null {
+    const { path, content } = this.scriptFile(name);
+    return content === null || content === undefined ? `SP2-0310: unable to open file "${path}"` : null;
+  }
+
   private runScript(cmd: string): SQLPlusResult {
     const name = cmd.startsWith('@')
       ? cmd.replace(/^@@?/, '').trim()
       : cmd.substring(6).trim();
     if (!name) return this.ok(['SP2-0310: unable to open file ""']);
-    let path = name;
-    const base = path.split('/').pop() ?? path;
-    if (!base.includes('.')) path += '.sql';
-    const resolved = this.fileIO ? this.fileIO.resolve(path) : path;
-    const content = this.fileIO?.read(resolved)
-      ?? this.db.instance.readDeviceFile(resolved);
+    const { path, content } = this.scriptFile(name);
     if (content === null || content === undefined) {
       return this.ok([`SP2-0310: unable to open file "${path}"`]);
     }

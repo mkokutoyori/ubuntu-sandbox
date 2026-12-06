@@ -76,6 +76,7 @@ export const ORACLE_ERRORS = {
   ORA_00931: 'ORA-00931: missing identifier',
   ORA_00950: 'ORA-00950: invalid DROP option',
   ORA_00909: 'ORA-00909: invalid number of arguments',
+  ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s"',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',
   ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
@@ -277,6 +278,7 @@ export const ORACLE_ERRORS = {
 
   // ── TNS / Connection Errors ──
   /** TNS: could not resolve the connect identifier */
+  ORA_12538: 'ORA-12538: TNS:no such protocol adapter',
   ORA_12154: 'ORA-12154: TNS:could not resolve the connect identifier specified',
   /** TNS: connect timeout */
   ORA_12170: 'ORA-12170: TNS:Connect timeout occurred',

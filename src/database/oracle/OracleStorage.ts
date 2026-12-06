@@ -4,6 +4,8 @@
  * Adds tablespace management, DUAL table, and Oracle data file tracking.
  */
 
+import { OracleError } from '../engine/types/DatabaseError';
+import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
   BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow,
 } from '../engine/storage/BaseStorage';
@@ -155,7 +157,7 @@ export class OracleStorage extends BaseStorage {
 
   createTablespace(ts: Partial<TablespaceMeta> & Pick<TablespaceMeta, 'name' | 'type' | 'status' | 'datafiles' | 'blockSize'>): void {
     if (this.tablespaces.has(ts.name.toUpperCase())) {
-      throw new Error(`Tablespace ${ts.name} already exists`);
+      throw new OracleError(1543, oracleError(ORACLE_ERRORS.ORA_01543, ts.name.toUpperCase()).replace(/^ORA-\d+: /, ''));
     }
     this.tablespaces.set(ts.name.toUpperCase(), normaliseTablespace(ts));
   }
@@ -327,7 +329,7 @@ export class OracleStorage extends BaseStorage {
     if (!ts) return null;
     const newKey = newName.toUpperCase();
     if (this.tablespaces.has(newKey)) {
-      throw new Error(`Tablespace ${newName} already exists`);
+      throw new OracleError(1543, oracleError(ORACLE_ERRORS.ORA_01543, newName.toUpperCase()).replace(/^ORA-\d+: /, ''));
     }
     ts.name = newKey;
     this.tablespaces.delete(key);

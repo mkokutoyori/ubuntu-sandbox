@@ -365,7 +365,7 @@ export class FortiSocle {
     if (!enter) return [];
     return [this.withArgument('execute enter',
       ['execute', 'enter', {
-        name: 'vdom', type: 'WORD', description: 'VDOM name.',
+        name: 'vdom', type: 'WORD', optional: true, description: 'VDOM name.',
         alternatives: (this.deps.vdomNames?.() ?? []).map(name => ({
           keyword: name, description: 'Virtual domain.',
         })),
