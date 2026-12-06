@@ -41,6 +41,39 @@ function text(bytes: readonly number[], at: number, width: number): string {
   return out;
 }
 
+export interface BootpPadding {
+  readonly before: ReadonlyMap<number, number>;
+  readonly trailing: number;
+  readonly end: boolean;
+}
+
+export function bootpPadding(payload: readonly number[]): BootpPadding | null {
+  if (payload.length < FIXED_HEADER + 4 || MAGIC_COOKIE.some((value, index) => payload[FIXED_HEADER + index] !== value)) return null;
+  const before = new Map<number, number>();
+  let pads = 0;
+  let index = 0;
+  let at = FIXED_HEADER + 4;
+  while (at < payload.length) {
+    const code = payload[at++];
+    if (code === 0) { pads++; continue; }
+    if (pads > 0) { before.set(index, pads); pads = 0; }
+    if (code === 255) {
+      let trailing = 0;
+      while (at < payload.length && payload[at] === 0) { trailing++; at++; }
+      return { before, trailing, end: true };
+    }
+    if (at >= payload.length) break;
+    at += 1 + payload[at];
+    index++;
+  }
+  if (pads > 0) before.set(index, pads);
+  return { before, trailing: 0, end: false };
+}
+
+function padLine(count: number): string {
+  return `\n\t    PAD (0), length 0${count > 1 ? `, occurs ${count}` : ''}`;
+}
+
 export function decodeBootp(packet: DHCPPacket): BootpInfo | null {
   let bytes: number[];
   try { bytes = [...packet.serialize()]; } catch { return null; }
@@ -175,10 +208,15 @@ function dataText(tag: number, format: string, data: readonly number[]): string 
   }
 }
 
-function optionLines(info: BootpInfo, verbose: number): string {
+function optionLines(info: BootpInfo, verbose: number, padding: BootpPadding | null): string {
   let out = '\n\t  Vendor-rfc1048 Extensions\n\t    Magic Cookie 0x63825363';
+  const padded = verbose >= 3 ? padding : null;
+  let index = 0;
   for (const option of info.options) {
-    if (option.code === 255) return verbose >= 3 ? `${out}\n\t    END (255), length 0` : out;
+    const run = padded?.before.get(index++) ?? 0;
+    if (run > 0) out += padLine(run);
+    if (option.code === 255 && padded !== null && !padded.end) break;
+    if (option.code === 255) return verbose >= 3 ? `${out}\n\t    END (255), length 0${(padded?.trailing ?? 0) > 0 ? padLine(padded?.trailing ?? 0) : ''}` : out;
     const [format, name] = BOOTP_TAGS[option.code] ?? ['?', 'Unknown'];
     const length = option.data.length;
     out += `\n\t    ${name} (${option.code}), length ${length}${length > 0 ? ': ' : ''}`;
@@ -192,10 +230,11 @@ function optionLines(info: BootpInfo, verbose: number): string {
     }
     if (length > 0) out += dataText(option.code, format === ' ' ? '?' : format, option.data);
   }
-  return out;
+  const last = padded?.before.get(index) ?? 0;
+  return last > 0 ? out + padLine(last) : out;
 }
 
-export function bootpText(info: BootpInfo, verbose: number, length: number): string {
+export function bootpText(info: BootpInfo, verbose: number, length: number, padding: BootpPadding | null = null): string {
   const op = info.op === 1 ? 'Request' : info.op === 2 ? 'Reply' : `unknown (0x${info.op.toString(16).padStart(2, '0')})`;
   const from = info.op === 1 && info.htype === 1 && info.hlen === 6 ? ` from ${info.chaddr}` : '';
   let line = `BOOTP/DHCP, ${op}${from}, length ${length}`;
@@ -214,5 +253,5 @@ export function bootpText(info: BootpInfo, verbose: number, length: number): str
   if (info.htype === 1 && info.hlen === 6) line += `\n\t  Client-Ethernet-Address ${info.chaddr}`;
   if (info.sname) line += `\n\t  sname "${info.sname}"`;
   if (info.file) line += `\n\t  file "${info.file}"`;
-  return line + optionLines(info, verbose);
+  return line + optionLines(info, verbose, padding);
 }

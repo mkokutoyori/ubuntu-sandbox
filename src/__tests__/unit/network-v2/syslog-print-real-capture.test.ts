@@ -37,11 +37,11 @@ describe('syslog printer against a real capture', () => {
   });
 
   it('witness: a datagram that does not start with < is invalid', () => {
-    expect(syslogText(ascii('hello'), 5, 1)).toBe('(invalid)');
+    expect(syslogText(ascii('hello'), 5, 1)).toBe(' (invalid)');
   });
 
   it('witness: a priority with no closing > is invalid', () => {
-    expect(syslogText(ascii('<13 hello'), 9, 1)).toBe('(invalid)');
+    expect(syslogText(ascii('<13 hello'), 9, 1)).toBe(' (invalid)');
   });
 
   it('names a facility it does not know', () => {
@@ -50,6 +50,6 @@ describe('syslog printer against a real capture', () => {
   });
 
   it('refuses a priority of four digits as the C code does', () => {
-    expect(syslogText(ascii('<1000>x'), 7, 1)).toBe('(invalid)');
+    expect(syslogText(ascii('<1000>x'), 7, 1)).toBe(' (invalid)');
   });
 });
