@@ -1590,25 +1590,29 @@
    "index": 265,
    "command": "execute ping 127.0.0.1",
    "prompt": "vr-fortinet #",
-   "output": "PING 127.0.0.1 (127.0.0.1): 56 data bytes\n64 bytes from 127.0.0.1: icmp_seq=0 ttl=255 time=30.6 ms\n64 bytes from 127.0.0.1: icmp_seq=1 ttl=255 time=0.9 ms\n64 bytes from 127.0.0.1: icmp_seq=2 ttl=255 time=0.7 ms\n64 bytes from 127.0.0.1: icmp_seq=3 ttl=255 time=1.1 ms\n64 bytes from 127.0.0.1: icmp_seq=4 ttl=255 time=1.1 ms\n\n--- 127.0.0.1 ping statistics ---\n5 packets transmitted, 5 packets received, 0% packet loss\nround-trip min/avg/max = 0.7/6.8/30.6 ms"
+   "output": null,
+   "excluded": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
   },
   {
    "index": 266,
    "command": "execute date",
    "prompt": "vr-fortinet #",
-   "output": "current date is: 2026-11-30"
+   "output": null,
+   "excluded": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
   },
   {
    "index": 267,
    "command": "execute date 2020-13-45",
    "prompt": "vr-fortinet #",
-   "output": "current date is: 2026-11-30"
+   "output": null,
+   "excluded": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
   },
   {
    "index": 268,
    "command": "execute time 25:61:61",
    "prompt": "vr-fortinet #",
-   "output": "current time is: 22:40:23\nlast ntp sync: never"
+   "output": null,
+   "excluded": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
   },
   {
    "index": 269,
@@ -1698,7 +1702,8 @@
    "index": 283,
    "command": "get system  status",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
   },
   {
    "index": 284,
@@ -1716,37 +1721,43 @@
    "index": 286,
    "command": "get system status | grep Version",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
   },
   {
    "index": 287,
    "command": "get system status | grep",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
   },
   {
    "index": 288,
    "command": "get system status | bogus",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
   },
   {
    "index": 289,
    "command": "get system status | grep -z",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
   },
   {
    "index": 290,
    "command": "get system status | grep -i VERSION",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
   },
   {
    "index": 291,
    "command": "get system status | grep -v Version | grep -c .",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
   },
   {
    "index": 292,
@@ -1776,7 +1787,8 @@
    "index": 296,
    "command": "config system global",
    "prompt": "vr-fortinet (global) #",
-   "output": "Unknown action 0"
+   "output": null,
+   "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
   },
   {
    "index": 297,
@@ -1788,7 +1800,8 @@
    "index": 298,
    "command": "end",
    "prompt": "vr-fortinet (global) #",
-   "output": "DIFFHOST # get system status | grep Hostname\n\nHostname: DIFFHOST\n\nDIFFHOST # config system global\n\n\nDIFFHOST (global) # set hostname vr-fortinet\n\n\nDIFFHOST (global) # end"
+   "output": null,
+   "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
   }
  ]
 }
