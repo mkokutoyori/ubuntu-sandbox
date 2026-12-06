@@ -59,6 +59,58 @@ export class ColumnStatistics {
   ) {}
 }
 
+function compareCells(a: CellValue, b: CellValue): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  const x = String(a), y = String(b);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+export function histogramSizeFor(methodOpt: string | undefined, column: string, all: readonly string[], indexed: readonly string[]): number {
+  const text = (methodOpt ?? '').toUpperCase().trim();
+  if (text === '') return 1;
+  const upper = column.toUpperCase();
+  let size = 1;
+  for (const clause of text.split(/\bFOR\b/).map(part => part.trim()).filter(Boolean)) {
+    const all_ = /^ALL\s+(?:INDEXED\s+|HIDDEN\s+)?COLUMNS\b\s*(?:SIZE\s+(\w+))?/.exec(clause);
+    const wanted = (token: string | undefined): number => (token === undefined ? 75 : token === 'AUTO' || token === 'SKEWONLY' ? 1 : token === 'REPEAT' ? 1 : Number(token));
+    if (all_ !== null) {
+      const indexedOnly = /^ALL\s+INDEXED/.test(clause);
+      if (!indexedOnly || indexed.some(name => name.toUpperCase() === upper)) size = wanted(all_[1]);
+      continue;
+    }
+    const listed = /^COLUMNS\s+(.*)$/.exec(clause);
+    if (listed !== null) {
+      let current = 75;
+      for (const token of listed[1].split(/\s+/)) {
+        if (token === 'SIZE') continue;
+        if (/^\d+$/.test(token) || ['AUTO', 'SKEWONLY', 'REPEAT'].includes(token)) { current = wanted(token); continue; }
+        if (token.replace(/[",]/g, '') === upper && all.some(name => name.toUpperCase() === upper)) size = current;
+      }
+      const sized = /\bSIZE\s+(\w+)\s*$/.exec(listed[1]);
+      if (sized !== null && listed[1].split(/\s+/).filter(token => token.replace(/[",]/g, '') === upper).length > 0) size = wanted(sized[1]);
+    }
+  }
+  return Number.isFinite(size) ? Math.min(254, size) : 1;
+}
+
+export function buildHistogram(values: readonly CellValue[], size: number): { kind: HistogramKind; buckets: { endpoint: number; value: string }[] } | null {
+  const non = values.filter(v => v !== null && v !== undefined).sort(compareCells);
+  if (non.length === 0) return null;
+  const counts: { value: CellValue; count: number }[] = [];
+  for (const v of non) {
+    const last = counts[counts.length - 1];
+    if (last !== undefined && compareCells(last.value, v) === 0) last.count++; else counts.push({ value: v, count: 1 });
+  }
+  if (counts.length <= size) {
+    let running = 0;
+    return { kind: 'FREQUENCY', buckets: counts.map(entry => ({ endpoint: (running += entry.count), value: String(entry.value) })) };
+  }
+  const per = non.length / size;
+  const buckets: { endpoint: number; value: string }[] = [{ endpoint: 0, value: String(non[0]) }];
+  for (let i = 1; i <= size; i++) buckets.push({ endpoint: i, value: String(non[Math.min(non.length - 1, Math.ceil(i * per) - 1)]) });
+  return { kind: 'HYBRID', buckets };
+}
+
 export class HistogramBucket {
   constructor(
     readonly owner: string,
@@ -166,7 +218,7 @@ export class StatisticsManager {
 
   /** Gather stats for one table. Walks the row set + columns to
    *  compute NUM_ROWS / NUM_DISTINCT / NUM_NULLS / AVG_COL_LEN. */
-  gatherTableStats(ownerIn: string, tableIn: string, sampleRatio: number = 1.0): boolean {
+  gatherTableStats(ownerIn: string, tableIn: string, sampleRatio: number = 1.0, methodOpt: string | undefined = undefined): boolean {
     const owner = ownerIn.toUpperCase();
     const tableName = tableIn.toUpperCase();
     const meta = this.storage.getTableMeta(owner, tableName);
@@ -188,9 +240,18 @@ export class StatisticsManager {
       // Drop stale histogram buckets for this column, then re-fill.
       this.histogramBuckets = this.histogramBuckets.filter(b =>
         !(b.owner === owner && b.tableName === tableName && b.columnName === c.name.toUpperCase()));
-      if (stats.numNulls < values.length) {
-        this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 0, low, low));
-        this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 1, high, high));
+      const size = histogramSizeFor(methodOpt, c.name, meta.columns.map(column => column.name), this.storage.getIndexes(owner, tableName).flatMap(index => index.columns));
+      const built = size > 1 ? buildHistogram(values, size) : null;
+      if (built !== null) {
+        this.columnStats.set(`${owner}.${tableName}.${c.name}`, new ColumnStatistics(
+          stats.owner, stats.tableName, stats.columnName, stats.numDistinct, stats.numNulls, built.buckets.length,
+          built.kind === 'FREQUENCY' ? Number((1 / (2 * Math.max(1, values.length - stats.numNulls))).toPrecision(15)) : stats.density, stats.avgColLen,
+          stats.lowValue, stats.highValue, built.kind, stats.lastAnalyzed, stats.sampleSize,
+        ));
+        for (const bucket of built.buckets) this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), bucket.endpoint, bucket.value, bucket.value));
+      } else if (stats.numNulls < values.length) {
+        this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 0, low, ''));
+        this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 1, high, ''));
       }
     }
     const peakRows = Math.max(meta.peakRowCount ?? 0, rows.length);
