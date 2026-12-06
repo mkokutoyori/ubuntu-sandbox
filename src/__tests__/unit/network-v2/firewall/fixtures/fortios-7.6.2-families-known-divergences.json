@@ -39,14 +39,6 @@
   "command": "get vpn ike gateway list",
   "reason": "real: \"\"; simulator: \"command parse error before 'ike'\""
  },
- "36": {
-  "command": "diagnose vpn ike gateway list name P1",
-  "reason": "real: \"\"; simulator: \"entry not found in datasource\""
- },
- "37": {
-  "command": "diagnose vpn ike gateway clear",
-  "reason": "real: \"\"; simulator: \"incomplete command in the end\""
- },
  "39": {
   "command": "diagnose vpn ike log filter",
   "reason": "real: \"vd: any\"; simulator: \"command parse error before 'log'\""
@@ -58,42 +50,6 @@
  "44": {
   "command": "diagnose vpn ike config list",
   "reason": "real: \"\"; simulator: \"command parse error before 'config'\""
- },
- "45": {
-  "command": "diagnose vpn tunnel list",
-  "reason": "real: \"list all ipsec tunnel in vd 0\"; simulator: \"\""
- },
- "46": {
-  "command": "diagnose vpn tunnel list name P1",
-  "reason": "real: \"list ipsec tunnel by names in vd 0\"; simulator: \"entry not found in datasource\""
- },
- "47": {
-  "command": "diagnose vpn tunnel up P1",
-  "reason": "real: \"Unknown phase2: P1\"; simulator: \"entry not found in datasource\""
- },
- "48": {
-  "command": "diagnose vpn tunnel down P1",
-  "reason": "real: \"Unknown phase2: P1\"; simulator: \"entry not found in datasource\""
- },
- "49": {
-  "command": "diagnose vpn tunnel flush P1",
-  "reason": "real: \"\"; simulator: \"command parse error before 'P1'\""
- },
- "53": {
-  "command": "diagnose vpn ssl list",
-  "reason": "real: \"\"; simulator: \"SSL VPN Login Users:\""
- },
- "54": {
-  "command": "diagnose vpn ssl statistics",
-  "reason": "real: \"No data yet.\"; simulator: \"SSL VPN statistics:\""
- },
- "56": {
-  "command": "execute vpn sslvpn del-tunnel",
-  "reason": "real: \"\"; simulator: \"incomplete command in the end\""
- },
- "57": {
-  "command": "execute vpn sslvpn list",
-  "reason": "real: \"\"; simulator: \"SSL VPN Login Users:\""
  },
  "58": {
   "command": "execute vpn certificate local list",

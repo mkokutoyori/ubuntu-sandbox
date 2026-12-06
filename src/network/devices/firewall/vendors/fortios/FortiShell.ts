@@ -2013,6 +2013,7 @@ export class FortiShell {
       }
       if (which === 'web') return renderSslVpnLoginUsers(this.sslVpnRows('web'));
       if (which === 'tunnel') return renderSslVpnSessions(this.sslVpnRows('tunnel'));
+      if (this.sslVpnRows('web').length + this.sslVpnRows('tunnel').length === 0) return '';
       return [
         renderSslVpnLoginUsers(this.sslVpnRows('web')),
         '',
@@ -2030,7 +2031,7 @@ export class FortiShell {
     }
 
     if (action === 'del-web' || action === 'del-tunnel') {
-      if (rest[1] === undefined) return FortiMessages.incomplete('an index');
+      if (rest[1] === undefined) return '';
       const index = Number.parseInt(rest[1], 10);
       if (!Number.isInteger(index) || String(index) !== rest[1]) {
         return FortiMessages.unknownKey(rest[1]);
