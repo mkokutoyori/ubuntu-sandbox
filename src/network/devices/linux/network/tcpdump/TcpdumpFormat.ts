@@ -24,7 +24,7 @@ import { ospf6Text } from './TcpdumpOspf6';
 import { isoclnsText } from './TcpdumpIsis';
 import { aarpText, atalkText, llapIfText, type AtalkContext } from './TcpdumpAtalk';
 import { decnetText } from './TcpdumpDecnet';
-import { juniperIfText, type JuniperContext } from './TcpdumpJuniper';
+import { juniperIf, type JuniperContext } from './TcpdumpJuniper';
 import { tcpdumpBuild } from './TcpdumpBuild';
 import { SmbState, ipxNetbiosText, nbtTcpText, nbtUdp137Text, nbtUdp138Text, netbeuiText, smbTcpText } from './TcpdumpSmb';
 import { pktapIfText, ppiIfText, type EncapLinkContext } from './TcpdumpEncapLinks';
@@ -1740,7 +1740,11 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.fr !== undefined) return frameRelayLine(frame.fr, opt, state);
   if (frame.atm !== undefined) return atmLine(frame.atm, opt, state);
   if (frame.encap !== undefined) return encapLine(frame.encap, opt, state);
-  if (frame.juniper !== undefined) return juniperIfText(frame.juniper.pictype, frame.juniper.bytes, frame.juniper.originalLength, juniperContext(opt, state));
+  if (frame.juniper !== undefined) {
+    const printed = juniperIf(frame.juniper.pictype, frame.juniper.bytes, frame.juniper.originalLength, juniperContext(opt, state));
+    frame.consumedLinkBytes = printed.consumed;
+    return printed.text;
+  }
   if (frame.lan !== undefined) return lanLine(frame.lan, opt, state);
   if (frame.ppp !== undefined) return frame.ppp.hdlc ? (pppHdlcIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state)) ?? '') : pppIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state));
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;
