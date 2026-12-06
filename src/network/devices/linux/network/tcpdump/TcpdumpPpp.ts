@@ -324,6 +324,7 @@ class Printer {
     const opt = this.u8(at);
     const len = this.u8(at + 1);
     if (length < len) return 0;
+    let dumpAt = at;
     const name = IPCP_OPTIONS.get(opt) ?? 'unknown';
     if (len < 2) {
       this.emit(`\n\t  ${name} Option (0x${opt.toString(16).padStart(2, '0')}), length ${len} (length bogus, should be >= 2)`);
@@ -376,6 +377,7 @@ class Printer {
               total -= subLength;
               cursor += subLength;
             }
+            dumpAt = cursor;
           }
         }
         break;
@@ -396,7 +398,7 @@ class Printer {
         if (this.context.verbose < 2) this.unknownData(at + 2, '\n\t    ', len - 2);
         break;
     }
-    return this.tail(at, len);
+    return this.tail(dumpAt, len);
   }
 
   private ip6cpOptions(at: number, length: number): number {
