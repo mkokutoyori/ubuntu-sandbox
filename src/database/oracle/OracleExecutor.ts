@@ -52,6 +52,7 @@ import { type CellValue, type StorageRow, type ColumnMeta as StorageColMeta, typ
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
+import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
 import { followSynonyms, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
@@ -2442,6 +2443,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private loadTableReference(ref: import('../engine/parser/ASTNode').TableReference): { rows: StorageRow[]; columns: StorageColMeta[] } {
     if (ref.type === 'JsonTableRef') return this.jsonTableFor(ref, [], []);
+    if (ref.type === 'TableFunctionRef') return this.tableFunctionFor(ref);
     if (ref.type === 'TableRef') {
       const loaded = this.loadTable(ref);
       return ref.pivot ? applyPivot(loaded, ref.pivot, (ref.alias ?? ref.name).toUpperCase()) as typeof loaded : loaded;
@@ -2457,6 +2459,35 @@ export class OracleExecutor extends BaseExecutor {
     } as unknown as StorageColMeta & { _qualifiedNames: string[] }));
     const rows: StorageRow[] = result.rows.map((r: Row) => [...r]);
     return ref.pivot ? applyPivot({ rows, columns }, ref.pivot, alias) as { rows: StorageRow[]; columns: StorageColMeta[] } : { rows, columns };
+  }
+
+  private tableFunctionFor(ref: import('../engine/parser/ASTNode').TableFunctionRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    const qualified = ref.name.map(part => part.toUpperCase());
+    if (qualified.join('.') !== 'DBMS_XPLAN.DISPLAY') {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00904), oracleError(ORACLE_ERRORS.ORA_00904, qualified.map(part => `"${part}"`).join('.')).replace(/^ORA-\d+: /, ''));
+    }
+    const [tableName, statementId, format] = ref.args.map(arg => {
+      const value = this.evaluateExpression(arg, [], []);
+      return value === null || value === undefined ? null : String(value);
+    });
+    const columns = [{ name: 'PLAN_TABLE_OUTPUT', dataType: 'VARCHAR2', ordinalPosition: 0 }] as unknown as StorageColMeta[];
+    const lines = this.displayedPlanLines(tableName ?? null, statementId ?? null, format ?? null);
+    return { rows: lines.map(line => [line]) as StorageRow[], columns };
+  }
+
+  private displayedPlanLines(tableName: string | null, statementId: string | null, format: string | null): string[] {
+    if (tableName && tableName.toUpperCase() !== 'PLAN_TABLE') {
+      return [`ERROR: cannot get definition for table '${tableName.toUpperCase()}'\n${oracleError(ORACLE_ERRORS.ORA_00942)}`];
+    }
+    const store = (this.context.session as import('./security/OracleSession').OracleSession | undefined)?.explainedPlans ?? [];
+    const wanted = statementId === null || statementId === '' ? store[store.length - 1] : [...store].reverse().find(entry => entry.statementId === statementId);
+    if (!wanted) {
+      return [statementId ? `Error: cannot fetch plan for statement_id '${statementId}'` : 'Error: cannot fetch last explain plan from PLAN_TABLE'];
+    }
+    const statistics = this.instance.statistics;
+    const missing = wanted.plan.nodes.some(node => node.objectType === 'TABLE'
+      && !(node.objectOwner && node.objectName && statistics?.getTableStats(node.objectOwner, node.objectName)));
+    return formatPlan(wanted.plan, parsePlanFormat(format), missing);
   }
 
   private jsonTableColumns(ref: import('../engine/parser/ASTNode').JsonTableRef): StorageColMeta[] {
@@ -3562,7 +3593,7 @@ export class OracleExecutor extends BaseExecutor {
       const loaded = this.loadTable(stmt.source);
       sourceRows = loaded.rows;
       sourceCols = loaded.columns;
-    } else if (stmt.source.type === 'JsonTableRef') {
+    } else if (stmt.source.type === 'JsonTableRef' || stmt.source.type === 'TableFunctionRef') {
       const loaded = this.loadTableReference(stmt.source);
       sourceRows = loaded.rows;
       sourceCols = loaded.columns;
@@ -5277,6 +5308,7 @@ export class OracleExecutor extends BaseExecutor {
     const db = (this as { _db?: { planGenerator: import('./plan/PlanGenerator').PlanGenerator } })._db;
     if (db) {
       const plan = db.planGenerator.generate(innerStmt, '0', '', this.context.currentSchema);
+      (this.context.session as import('./security/OracleSession').OracleSession | undefined)?.explainedPlans.push({ statementId: stmt.statementId ?? null, plan });
       const rows: Row[] = plan.nodes.map(n => [
         n.id,
         n.options ? `${n.operation} ${n.options}` : n.operation,
