@@ -56,6 +56,8 @@ const VIEWS: readonly GetView[] = Object.freeze([
 const VIEW_BRANCHES: readonly GetView[] = Object.freeze([
   { words: ['system', 'performance'], help: 'Performance counters.' },
   { words: ['system', 'ha'], help: 'Cluster state.' },
+  { words: ['system', 'source-ip'], help: 'Source address of local traffic.' },
+  { words: ['system', 'auto-update'], help: 'FortiGuard update state.' },
   { words: ['system', 'session'], help: 'Session table.' },
   { words: ['system', 'session-info'], help: 'Session table details.' },
   { words: ['system', 'fortiguard-service'], help: 'FortiGuard subscription.' },
