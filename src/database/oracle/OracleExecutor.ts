@@ -3004,8 +3004,12 @@ export class OracleExecutor extends BaseExecutor {
       dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
       timestampFormat: session?.nlsTimestampFormat ?? 'DD-MON-RR HH.MI.SSXFF AM',
       timestampTzFormat: session?.nlsTimestampTzFormat ?? 'DD-MON-RR HH.MI.SSXFF AM TZR',
-      bytesPerCharacter: maximumBytesPerCharacter(String(this.instance.getParameter('nls_characterset') ?? '')),
+      bytesPerCharacter: this.bytesPerCharacter(),
     });
+  }
+
+  private bytesPerCharacter(): number {
+    return maximumBytesPerCharacter(String(this.instance.getParameter('nls_characterset') ?? ''));
   }
 
   private projectGroupedRows(
@@ -3377,7 +3381,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     const op = stmt.setOp!.op;
-    const setColumns = leftResult.columns.map((column, index) => ({ ...column, dataType: commonType([column.dataType, rightResult.columns[index].dataType], 'case') }));
+    const setColumns = leftResult.columns.map((column, index) => ({ ...column, dataType: commonType([column.dataType, rightResult.columns[index].dataType], 'union', this.bytesPerCharacter()) }));
 
     if (op === 'UNION_ALL') {
       return queryResult(setColumns, [...leftResult.rows, ...rightResult.rows]);

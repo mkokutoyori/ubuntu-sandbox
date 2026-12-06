@@ -26,6 +26,7 @@ export const stringFunctions: SqlFunctionBundle = {
     t.toLowerCase().replace(/[a-z0-9]+/g, w => w.charAt(0).toUpperCase() + w.slice(1))),
 
   REVERSE: ([v]) => withText(v, t => [...t].reverse().join('')),
+  TO_CLOB: ([v]) => withText(v, t => t),
 
   LENGTH: ([v]) => withText(v, t => t.length),
 
