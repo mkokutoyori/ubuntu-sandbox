@@ -199,6 +199,7 @@ export interface CaptureFrame {
   rawLinkOffset: number;
   ifindex?: number;
   truncatedLink?: boolean;
+  consumedLinkBytes?: number;
   bsdFamily?: number;
   nflog?: NflogMeta;
   chdlc?: ChdlcMeta;

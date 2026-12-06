@@ -7,10 +7,10 @@ export interface FortiFirmwareImage {
 }
 
 export const FORTI_FIRMWARE: FortiFirmwareImage = Object.freeze({
-  build: '2660',
-  buildDate: '250417',
+  build: '3462',
+  buildDate: '250127',
   branch: 'GA',
-  branchSuffix: 'M',
+  branchSuffix: 'F',
   x86_64: true,
 });
 

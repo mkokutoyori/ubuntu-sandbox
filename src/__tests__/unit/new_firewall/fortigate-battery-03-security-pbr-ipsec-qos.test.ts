@@ -297,6 +297,14 @@ describe('Batterie 3 : Tests 101 à 150 — Sécurité Avancée, PBR, IPsec, QoS
     it('116. Création de la Phase 2 (Quick Mode / ESP) avec chiffrement AES-256', async () => {
       const { fw } = await creerLaboEntreprise();
       await taper(fw, [
+        'config vpn ipsec phase1-interface',
+        'edit "VPN-SITE2"',
+        'set interface "wan1"',
+        'set ike-version 2',
+        'set remote-gw 203.0.113.10',
+        'set psksecret "SharedKeySecret2026"',
+        'next',
+        'end',
         'config vpn ipsec phase2-interface',
         'edit "VPN-SITE2-P2"',
         'set phase1name "VPN-SITE2"',

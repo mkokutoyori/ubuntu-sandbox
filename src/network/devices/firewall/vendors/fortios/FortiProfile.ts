@@ -69,7 +69,7 @@ export const FORTIOS_PROFILE: FirewallProfile = Object.freeze({
   vendor: 'fortios',
   displayName: 'Fortinet FortiGate',
   osName: 'fortios',
-  defaultVersion: '7.6.3',
+  defaultVersion: '7.6.2',
   model: 'FortiGate-VM64',
   predefinedAddresses: PREDEFINED_ADDRESSES,
   predefinedServices: PREDEFINED_SERVICES,

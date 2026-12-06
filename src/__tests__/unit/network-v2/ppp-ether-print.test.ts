@@ -3,6 +3,7 @@
  * no MAC header, only the PPPoE one (`PPPoE  [ses 0x1] IP (0x0021), length 34:`); a record shorter than the 6-byte PPPoE header prints ` (length N < 6) (invalid)`.
  * The fixture holds hand-built captures (PADI, a session IP/UDP datagram, an LCP Configure-Request, a PADT, a 3-byte record) and the texts a real tcpdump 4.99.4 (Ubuntu
  * 4.99.4-3ubuntu4, libpcap 1.10.4) printed for them with the flags of each entry; timestamps are stripped as in the other oracle probes.
+ * -x, -xx and -X dump from what pppoe_if_print consumed (the PPPoE header, plus the PPP header of a session packet), -xx from the start of the record; the three cases fell before that was done.
  * Discriminated with git stash on src/network: every case falls (the link type was refused as "no printer").
  */
 import { describe, expect, it } from 'vitest';
