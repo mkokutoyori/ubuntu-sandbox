@@ -32,8 +32,8 @@ describe('headings of unaliased items', () => {
   });
 
   it('a CASE keeps its words glued, a literal argument keeps its quotes', async () => {
-    const out = flat(await sql("SELECT CASE WHEN 1 = 1 THEN 2 END, UPPER('abc'), NVL(NULL, 1) FROM dual;"));
-    expect(out).toContain("CASEWHEN1=1THEN2END UPPER('ABC') NVL(NULL,1)");
+    const out = flat(await sql("SELECT CASE WHEN 1 = 1 THEN 2 END, UPPER('abcdefghijklmnop'), NVL(NULL, 1) FROM dual;"));
+    expect(out).toContain("CASEWHEN1=1THEN2END UPPER('ABCDEFGHI NVL(NULL,1)");
   });
 
   it('an alias still wins (witness)', async () => {

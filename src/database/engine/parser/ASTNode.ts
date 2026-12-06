@@ -192,6 +192,7 @@ export interface TableRef extends ASTNode {
   partitionFor?: Expression[];
   subpartition?: string;
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
+  sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
 }
 

@@ -53,6 +53,8 @@ import type { ColumnDataType } from '../engine/catalog/DataType';
 import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
 import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
+import { charResultOf } from './functions/charResultLength';
+import { STATISTICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
 import { followSynonyms, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
@@ -243,6 +245,10 @@ const FGA_ACTIONS: Readonly<Record<string, 'SELECT' | 'INSERT' | 'UPDATE' | 'DEL
 };
 
 interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlySet<string> }
+
+const BASIC_AGGREGATES: ReadonlySet<string> = new Set(['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'MEDIAN', 'STDDEV', 'VARIANCE', 'LISTAGG']);
+
+const NUMERIC_RESULT_FUNCTIONS = new Set(['LENGTH', 'LENGTHB', 'INSTR', 'ASCII', 'ABS', 'CEIL', 'FLOOR', 'MOD', 'POWER', 'SQRT', 'SIGN', 'EXP', 'LN', 'LOG', 'REMAINDER', 'TO_NUMBER', 'BITAND', 'SIGN', 'COUNT']);
 
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
@@ -1959,10 +1965,22 @@ export class OracleExecutor extends BaseExecutor {
     return patched;
   }
 
-  private numericLiteralType(expr: Expression): ColumnDataType | null {
-    if (expr.type === 'Literal' && expr.dataType === 'number') return parseOracleType('NUMBER');
-    if (expr.type === 'UnaryExpr' && (expr.operator === '-' || expr.operator === '+')) return this.numericLiteralType(expr.operand);
-    return null;
+  private numericLiteralType(expr: Expression, columns: StorageColMeta[] = []): ColumnDataType | null {
+    switch (expr.type) {
+      case 'Literal': return expr.dataType === 'number' ? parseOracleType('NUMBER') : null;
+      case 'ParenExpr': return this.numericLiteralType(expr.expr, columns);
+      case 'UnaryExpr': return expr.operator === '-' || expr.operator === '+' ? this.numericLiteralType(expr.operand, columns) : null;
+      case 'Identifier': {
+        const type = columns.find(c => c.name.toUpperCase() === expr.name.toUpperCase())?.dataType;
+        return type?.baseType === 'NUMERIC' || type?.baseType === 'INTEGER' ? type : null;
+      }
+      case 'BinaryExpr':
+        return ['+', '-', '*', '/'].includes(expr.operator) && this.numericLiteralType(expr.left, columns) !== null && this.numericLiteralType(expr.right, columns) !== null
+          ? parseOracleType('NUMBER') : null;
+      case 'FunctionCall':
+        return !expr.over && NUMERIC_RESULT_FUNCTIONS.has(expr.name.toUpperCase()) ? parseOracleType('NUMBER') : null;
+      default: return null;
+    }
   }
 
   private executeSelectFromDual(stmt: SelectStatement): ResultSet {
@@ -1992,7 +2010,7 @@ export class OracleExecutor extends BaseExecutor {
         : pseudoName !== null && TIMESTAMP_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType(pseudoName === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE')
         : isDummy && !item.alias ? parseOracleType('VARCHAR2', 1)
         : this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN')
-        : (this.temporalTypeOf(item.expr, dualColumns) ?? this.expressionTextType(item.expr) ?? this.numericLiteralType(item.expr) ?? parseOracleType('VARCHAR2', 4000));
+        : (this.temporalTypeOf(item.expr, dualColumns) ?? this.expressionTextType(item.expr, dualColumns) ?? this.numericLiteralType(item.expr, dualColumns) ?? parseOracleType('VARCHAR2', 4000));
       columns.push({ name: colName, dataType });
       row.push(value);
     }
@@ -2643,6 +2661,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     const partitionMatcher = this.partitions.targetMatcher(meta, ref.partition, ref.partitionFor, ref.subpartition);
     if (partitionMatcher !== null) storageRows = storageRows.filter(partitionMatcher);
+    if (ref.sample) storageRows = this.sampleRows(storageRows, ref.sample);
     storageRows = this.applyRlsPredicate(
       schema, tableName, 'SELECT', storageRows, meta.columns, this.selectColumnScope.get(ref));
     const rows = this.maybeRedactRows(schema, tableName, meta.columns, storageRows);
@@ -2872,7 +2891,7 @@ export class OracleExecutor extends BaseExecutor {
       // Window functions (with OVER) are NOT regular aggregates
       if ((expr as FunctionCallExpr).over) return false;
       const name = expr.name.toUpperCase();
-      if (['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'MEDIAN', 'STDDEV', 'VARIANCE', 'LISTAGG'].includes(name)) return true;
+      if (BASIC_AGGREGATES.has(name) || STATISTICAL_AGGREGATES.has(name)) return true;
     }
     if (expr.type === 'BinaryExpr') {
       return this.exprHasAggregate(expr.left) || this.exprHasAggregate(expr.right);
@@ -2975,8 +2994,17 @@ export class OracleExecutor extends BaseExecutor {
     return Array.from(groupMap.values());
   }
 
-  private expressionTextType(expr: Expression): import('../engine/catalog/DataType').ColumnDataType | null {
+  private expressionTextType(expr: Expression, columns: StorageColMeta[] = []): import('../engine/catalog/DataType').ColumnDataType | null {
     if (expr.type === 'Literal' && expr.dataType === 'string' && typeof expr.value === 'string') return parseOracleType('CHAR', Math.max(1, expr.value.length));
+    if (expr.type !== 'Literal') {
+      const result = charResultOf(expr, name => {
+        const type = columns.find(c => c.name.toUpperCase() === name.toUpperCase())?.dataType;
+        if (type === undefined) return null;
+        const charLike = (type.baseType === 'VARCHAR' || type.baseType === 'CHAR') && type.precision !== undefined;
+        return { charLength: charLike ? type.precision ?? null : null, temporal: type.baseType === 'DATE' || type.baseType === 'TIMESTAMP' };
+      });
+      if (result) return parseOracleType(result.fixed ? 'CHAR' : 'VARCHAR2', result.length);
+    }
     if (expr.type === 'FunctionCall' && expr.name.toUpperCase() === 'GET_DDL') return parseOracleType('CLOB');
     return null;
   }
@@ -3009,7 +3037,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'FunctionCall': {
         const name = expr.name.toUpperCase();
         if (['ADD_MONTHS', 'LAST_DAY', 'NEXT_DAY', 'TO_DATE', 'NEW_TIME'].includes(name)) return parseOracleType('DATE');
-        if (['TRUNC', 'ROUND'].includes(name)) return expr.args[0] !== undefined && this.temporalTypeOf(expr.args[0], columns)?.baseType === 'DATE' ? parseOracleType('DATE') : null;
+        if (['TRUNC', 'ROUND'].includes(name)) return expr.args[0] !== undefined && (this.temporalTypeOf(expr.args[0], columns)?.baseType === 'DATE' || (expr.args[0].type === 'Identifier' && DATE_PSEUDO_COLUMNS.has(expr.args[0].name.toUpperCase()))) ? parseOracleType('DATE') : null;
         if (name === 'TO_TIMESTAMP') return parseOracleType('TIMESTAMP', 9);
         if (name === 'FROM_TZ') return parseOracleType('TIMESTAMP WITH TIME ZONE', 9);
         return null;
@@ -3218,7 +3246,7 @@ export class OracleExecutor extends BaseExecutor {
       const name = expr.name.toUpperCase();
       if (name === 'GROUPING' && expr.args.length === 1) return this.nulledGroupingKeys?.has(this.normalizeExprKey(expr.args[0])) ? 1 : 0;
       if (name === 'GROUPING_ID') return expr.args.reduce((bits: number, arg) => bits * 2 + (this.nulledGroupingKeys?.has(this.normalizeExprKey(arg)) ? 1 : 0), 0);
-      if (['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'MEDIAN', 'STDDEV', 'VARIANCE', 'LISTAGG'].includes(name)) {
+      if (BASIC_AGGREGATES.has(name) || STATISTICAL_AGGREGATES.has(name)) {
         return this.evaluateAggregate(name, expr, groupRows, columns);
       }
       // Non-aggregate function: evaluate using first row
@@ -3252,6 +3280,8 @@ export class OracleExecutor extends BaseExecutor {
       }
       return count;
     }
+
+    if (STATISTICAL_AGGREGATES.has(name)) return this.evaluateStatisticalAggregate(name, expr, groupRows, columns);
 
     // Collect non-null values
     const values: number[] = [];
@@ -3315,6 +3345,29 @@ export class OracleExecutor extends BaseExecutor {
       }
       default: return null;
     }
+  }
+
+  private evaluateStatisticalAggregate(name: string, expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+    if (name === 'PERCENTILE_CONT' || name === 'PERCENTILE_DISC') {
+      const fraction = Number(this.evaluateExpression(expr.args[0], [], []));
+      const order = expr.withinGroup?.[0];
+      if (!order) return null;
+      const values = groupRows.map(row => this.evaluateExpression(order.expr, row, columns)).filter(v => v != null).map(Number).sort((a, b) => a - b);
+      if (order.direction === 'DESC') values.reverse();
+      return percentile(name, fraction, values);
+    }
+    if (isPairAggregate(name)) {
+      const ys: number[] = [];
+      const xs: number[] = [];
+      for (const row of groupRows) {
+        const y = this.evaluateExpression(expr.args[0], row, columns);
+        const x = this.evaluateExpression(expr.args[1], row, columns);
+        if (y != null && x != null) { ys.push(Number(y)); xs.push(Number(x)); }
+      }
+      return pairAggregate(name, ys, xs);
+    }
+    const raw = groupRows.map(row => this.evaluateExpression(expr.args[0], row, columns)).filter(v => v != null);
+    return singleValueAggregate(name, raw.map(Number), raw);
   }
 
   private evaluateConditionAggregate(expr: Expression, groupRows: StorageRow[], columns: StorageColMeta[]): boolean {
@@ -3617,6 +3670,7 @@ export class OracleExecutor extends BaseExecutor {
 
     let updatedCount = 0;
     let insertedCount = 0;
+    const touchedTargets = new Set<StorageRow>();
     const targetAlias = (stmt.target.alias || stmt.target.name).toUpperCase();
     const sourceAlias = (stmt.source.type === 'TableRef'
       ? (stmt.source.alias || stmt.source.name)
@@ -3632,18 +3686,20 @@ export class OracleExecutor extends BaseExecutor {
       })),
     ];
 
+    const snapshot = this.storage.getRows(targetSchema, targetName).slice();
+    const current: (StorageRow | null)[] = snapshot.slice();
     for (const srcRow of sourceRows) {
-      // Find matching target rows
-      const targetRows = this.storage.getRows(targetSchema, targetName);
+      const targetRows = snapshot;
       let matched = false;
 
       for (let tIdx = 0; tIdx < targetRows.length; tIdx++) {
         const combinedRow = [...targetRows[tIdx], ...srcRow] as StorageRow;
         if (this.evaluateCondition(stmt.on, combinedRow, combinedCols)) {
           matched = true;
-          // WHEN MATCHED THEN UPDATE
-          if (stmt.whenMatched) {
-            const newRow = [...targetRows[tIdx]];
+          if (stmt.whenMatched && (!stmt.whenMatched.where || this.evaluateCondition(stmt.whenMatched.where, combinedRow, combinedCols))) {
+            if (touchedTargets.has(targetRows[tIdx]) || current[tIdx] === null) throw new OracleError(30926, oracleError(ORACLE_ERRORS.ORA_30926).replace(/^ORA-\d+: /, ''));
+            touchedTargets.add(targetRows[tIdx]);
+            const newRow = [...current[tIdx]!];
             for (const assign of stmt.whenMatched.assignments) {
               const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === assign.column.toUpperCase());
               if (colIdx >= 0) {
@@ -3651,25 +3707,36 @@ export class OracleExecutor extends BaseExecutor {
               }
             }
             const mergedColumns = stmt.whenMatched.assignments.map((assign) => assign.column.toUpperCase());
-            const previousRow = targetRows[tIdx];
+            const previousRow = current[tIdx]!;
             this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'BEFORE', previousRow, newRow, mergedColumns);
             this.storage.updateRows(targetSchema, targetName,
               (row) => JSON.stringify(row) === JSON.stringify(previousRow),
               () => newRow
             );
+            current[tIdx] = newRow;
             this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'AFTER', previousRow, newRow, mergedColumns);
             updatedCount++;
+            const updatedCombined = [...newRow, ...srcRow] as StorageRow;
+            if (stmt.whenMatched.deleteWhere && this.evaluateCondition(stmt.whenMatched.deleteWhere, updatedCombined, combinedCols)) {
+              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'DELETE', 'BEFORE', newRow, null);
+              this.constraints.validateDeleteForeignKeys(targetSchema, targetName, newRow);
+              const serialized = JSON.stringify(newRow);
+              this.storage.deleteRows(targetSchema, targetName, row => JSON.stringify(row) === serialized);
+              this.fireRowTriggers(targetSchema, targetName, targetMeta, 'DELETE', 'AFTER', newRow, null);
+              current[tIdx] = null;
+            }
           }
           break;
         }
       }
 
-      if (!matched && stmt.whenNotMatched) {
-        // WHEN NOT MATCHED THEN INSERT
+      const insertCombined = [...new Array(targetMeta.columns.length).fill(null), ...srcRow] as StorageRow;
+      if (!matched && stmt.whenNotMatched && (!stmt.whenNotMatched.where || this.evaluateCondition(stmt.whenNotMatched.where, insertCombined, combinedCols))) {
         const newRow: StorageRow = new Array(targetMeta.columns.length).fill(null);
-        const combinedRow = [...new Array(targetMeta.columns.length).fill(null), ...srcRow] as StorageRow;
-        for (let i = 0; i < stmt.whenNotMatched.columns.length && i < stmt.whenNotMatched.values.length; i++) {
-          const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === stmt.whenNotMatched!.columns[i].toUpperCase());
+        const combinedRow = insertCombined;
+        const insertColumns = stmt.whenNotMatched.columns.length > 0 ? stmt.whenNotMatched.columns : targetMeta.columns.map(c => c.name);
+        for (let i = 0; i < insertColumns.length && i < stmt.whenNotMatched.values.length; i++) {
+          const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === insertColumns[i].toUpperCase());
           if (colIdx >= 0) {
             newRow[colIdx] = this.evaluateExpression(stmt.whenNotMatched.values[i], combinedRow, combinedCols);
           }
@@ -5081,6 +5148,21 @@ export class OracleExecutor extends BaseExecutor {
     constraint.indexName = constraint.name;
   }
 
+  private sampleRows(rows: StorageRow[], sample: NonNullable<import('../engine/parser/ASTNode').TableRef['sample']>): StorageRow[] {
+    if (!(sample.percent >= 0.000001 && sample.percent < 100)) {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_30562), oracleError(ORACLE_ERRORS.ORA_30562).replace(/^ORA-\d+: /, ''));
+    }
+    let state = (sample.seed ?? Math.floor(Math.random() * 4294967296)) >>> 0;
+    const next = (): number => {
+      state = (state + 0x6D2B79F5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return rows.filter(() => next() * 100 < sample.percent);
+  }
+
   private requireTablespace(name: string | undefined): void {
     const target = name?.toUpperCase();
     if (target && !(this.storage as OracleStorage).tablespaceExists(target)) {
@@ -6477,11 +6559,11 @@ export class OracleExecutor extends BaseExecutor {
           const pseudoType = DATE_PSEUDO_COLUMNS.has(name) ? 'DATE'
             : TIMESTAMP_PSEUDO_COLUMNS.has(name) ? (name === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE')
             : 'VARCHAR2';
-          result.push({ name: item.alias || name, colIndex: -1, dataType: parseOracleType(pseudoType), expr: item.expr });
+          result.push({ name: item.alias || name, colIndex: -1, dataType: name === 'USER' ? parseOracleType('VARCHAR2', 128) : parseOracleType(pseudoType), expr: item.expr });
         }
       } else {
         const alias = item.alias || (item.sourceText || this.exprToString(item.expr)).toUpperCase();
-        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: (this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN') : (this.temporalTypeOf(item.expr, columns) ?? this.expressionTextType(item.expr) ?? parseOracleType('VARCHAR2'))), expr: item.expr });
+        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: (this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN') : (this.temporalTypeOf(item.expr, columns) ?? this.expressionTextType(item.expr, columns) ?? this.numericLiteralType(item.expr, columns) ?? parseOracleType('VARCHAR2'))), expr: item.expr });
       }
     }
     return result;

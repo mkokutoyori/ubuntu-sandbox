@@ -1362,7 +1362,7 @@ describe('24. SYSDATE / TIMESTAMP arithmetic across views', () => {
     { sql: 'SELECT COUNT(*) FROM dba_users WHERE expiry_date BETWEEN SYSDATE AND SYSDATE + 30;',       want: /^\s*\d+\s*$/m },
     // TO_CHAR formats a DATE into a known shape.
     { sql: "SELECT TO_CHAR(created, 'YYYY-MM-DD HH24:MI:SS') FROM dba_users WHERE username = 'ALICE';", want: /\b20\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\b/ },
-    { sql: 'SELECT TRUNC(SYSDATE) FROM dual;',                                                          want: /\b20\d{2}\b/ },
+    { sql: 'SELECT TRUNC(SYSDATE) FROM dual;',                                                          want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
     { sql: 'SELECT ADD_MONTHS(SYSDATE, 6) FROM dual;',                                                  want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
     // MONTHS_BETWEEN(now, now - 90d) ≈ 3.
     { sql: 'SELECT ROUND(MONTHS_BETWEEN(SYSDATE, SYSDATE - 90)) FROM dual;',                            want: /^\s*3\s*$/m },
