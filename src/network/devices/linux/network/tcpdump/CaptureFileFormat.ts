@@ -178,6 +178,7 @@ function cookedFrame(
   );
   if (frame === null) return null;
   frame.linkType = version === 1 ? 'LINUX_SLL' : 'LINUX_SLL2';
+  frame.cookedAddressLength = addressLength;
   if (ifindex !== undefined) frame.ifindex = ifindex;
   return frame;
 }

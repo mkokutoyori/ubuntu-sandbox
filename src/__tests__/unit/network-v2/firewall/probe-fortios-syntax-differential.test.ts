@@ -10,11 +10,11 @@
  * end` / `incomplete command in the end` with -160, integer, range, enum, ip, netmask and length errors with their own texts and codes
  * -651, -61, -8, -9, -1, `new entry '<key>' added`, `entry is not found in table`, `delete table entry <key> unset oper error ret=-3`,
  * `Attribute '<name>' MUST be set.` with a discarded entry, `node_check_object fail!` for interface references, CIDR and non-contiguous
- * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (48 answers) is listed with its reason in
+ * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (46 answers) is listed with its reason in
  * `fixtures/fortios-7.6.2-syntax-known-divergences.json` and is a ratchet: an answer that starts to match must leave the list.
  *
  * The second corpus (`fortios-syntax2-corpus.txt`, 325 lines, captured on the same image) adds the `execute`, `diagnose`, pipe and per-table
- * attribute error paths; the answers it still gets wrong (126, value-dependent runtime output, session-state cascades and tables a
+ * attribute error paths; the answers it still gets wrong (110, value-dependent runtime output, session-state cascades and tables a
  * single-vdom FortiGate refuses) are listed with their real and simulated first line in its known-divergences file and ratcheted the same way.
  *
  * Witness: the first 20 answers (all error taxonomy) are asserted equal outright, so an empty replay cannot pass.
