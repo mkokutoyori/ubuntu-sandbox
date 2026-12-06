@@ -373,6 +373,21 @@ function cutLinkFrame(record: PcapRecord, instant: Instant, linkType: string): C
   return cut;
 }
 
+const PPPOE_HEADER_BYTES = 6;
+const ETHERTYPE_PPPOE_DISCOVERY = 0x8863;
+const ETHERTYPE_PPPOE_SESSION = 0x8864;
+
+function pppEtherFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  if (record.data.length < PPPOE_HEADER_BYTES) {
+    const cut = cutLinkFrame(record, instant, 'PPP_ETHER');
+    cut.linkInvalid = ` (length ${record.originalLength} < ${PPPOE_HEADER_BYTES}) (invalid)`;
+    return cut;
+  }
+  const frame = wrappedEthernetFrame(record, instant, 'PPP_ETHER', 0, record.data[1] === 0 ? ETHERTYPE_PPPOE_SESSION : ETHERTYPE_PPPOE_DISCOVERY);
+  if (frame !== null) frame.pppoeLink = true;
+  return frame;
+}
+
 function ipoibFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
   const meta = ipoibParse(record.data, record.originalLength);
   if (meta.cut) {
@@ -505,6 +520,7 @@ function frameOf(
   if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
   if (linkType === 'C_HDLC') return stamped(chdlcFrame(record, instant), instant);
   if (linkType === 'IPOIB') return stamped(ipoibFrame(record, instant), instant);
+  if (linkType === 'PPP_ETHER') return stamped(pppEtherFrame(record, instant), instant);
   if (linkType === 'APPLE_IP_OVER_IEEE1394') return stamped(ap1394Frame(record, instant), instant);
   if (linkType === 'PFLOG') return stamped(pflogFrame(record, instant), instant);
   if (linkType === 'ENC') return stamped(encFrame(record, instant), instant);

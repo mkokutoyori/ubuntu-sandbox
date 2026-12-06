@@ -1721,7 +1721,9 @@ function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
   return { text: prefix, done: false };
 }
 
-function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
+function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, linked = true): string {
+  const withLink = linked && frame.pppoeLink !== true;
+  if (frame.linkInvalid !== undefined) return frame.linkInvalid;
   if (frame.vsock !== undefined) return vsockLine(frame.vsock, opt);
   if (frame.usb !== undefined) return usbLine(frame.usb, opt);
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
