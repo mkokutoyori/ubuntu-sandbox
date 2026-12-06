@@ -82,6 +82,9 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       if (arc.length === 0) return ok(['specification does not match any archived log in the repository', '']);
       return ok(this._detail(arc, ctx));
     }
+    if (this.variant === 'EXPIRED' && /^ARCHIVELOG\b/i.test(args[0] ?? '') && ctx.getArchivedLogs) {
+      return ok(this._archivedLogCopies(parseArchivedLogRange(args[0]), snap.value.sets, ctx, true));
+    }
     if (this.variant === 'EXPIRED') {
       const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
       const expiredSets = snap.value.sets.filter(set => expiredKeys.has(set.bsKey));
@@ -156,9 +159,9 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       ...renderTable(sets, columns, RMAN_TABLE), ''];
   }
 
-  private _archivedLogCopies(range: ArchivedLogRange, sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext): string[] {
-    const present = (ctx.getArchivedLogs?.() ?? []).filter(log => ctx.vfs.fileExists(log.path));
-    const selected = selectArchivedLogs(present, range, log => timesBackedUp(sets, log));
+  private _archivedLogCopies(range: ArchivedLogRange, sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, onlyExpired = false): string[] {
+    const known = (ctx.getArchivedLogs?.() ?? []).filter(log => !onlyExpired || log.expired === true);
+    const selected = selectArchivedLogs(known, range, log => timesBackedUp(sets, log));
     if (selected.length === 0 && range.backedUpTimes !== undefined) return [''];
     return archivedLogLines(selected, ctx.dbName, ctx);
   }

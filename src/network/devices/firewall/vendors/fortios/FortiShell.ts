@@ -918,6 +918,13 @@ export class FortiShell {
       return FortiMessages.incomplete('a path');
     }
 
+    const scopedTable = this.nav.currentObject() === undefined ? this.nav.currentTable() : undefined;
+    if (scopedTable && typed.length === 1) {
+      const key = unquote(typed[0]);
+      if (!scopedTable.has(key)) return FortiMessages.entryNotInTable(key);
+      return renderGet(this.tree, scopedTable.spec.path, key)?.join('\n') ?? '';
+    }
+
     const resolution = resolvePathWords(typed, (prefix) => [
       ...this.tree.branchNames(prefix),
       ...viewContinuations(FORTI_GET_VIEWS, prefix),
@@ -988,12 +995,13 @@ export class FortiShell {
       });
     }
 
+    if (path === 'vpn ssl monitor' || path === 'vpn ike gateway') return '';
     if (path === 'vpn ipsec tunnel summary') {
       return renderVpnTunnelSummary(this.fw.getTunnelTable());
     }
     if (path.startsWith('vpn ipsec tunnel name ')) {
       const wanted = path.slice('vpn ipsec tunnel name '.length).trim();
-      if (this.fw.getTunnelTable().getPhase1(wanted) === undefined) return null;
+      if (this.fw.getTunnelTable().getPhase1(wanted) === undefined) return '';
       return renderVpnTunnelList(this.fw.getTunnelTable(), this.fw.now(), wanted);
     }
     if (path === 'vpn ipsec tunnel details' || path === 'vpn ipsec tunnel name') {

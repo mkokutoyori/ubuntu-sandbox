@@ -22,13 +22,13 @@ import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { rmanNowMs } from '../core/pureUtils';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { RMAN_ERRORS, rmanFailure, rmanMessage } from '../core/RmanMessages';
 
 const NO_MATCHING_BACKUP = 'specification does not match any backup in the repository';
 const NO_OBSOLETE_BACKUP = 'no obsolete backups found';
 const MS_PER_DAY = 86_400_000;
 
-export type DeleteMode = 'EXPIRED' | 'OBSOLETE' | 'BY_TAG' | 'BY_BSKEY' | 'ARCHIVELOG' | 'ALL' | 'COMPLETED';
+export type DeleteMode = 'EXPIRED' | 'OBSOLETE' | 'BY_TAG' | 'BY_BSKEY' | 'ARCHIVELOG' | 'EXPIRED_ARCHIVELOG' | 'ALL' | 'COMPLETED';
 
 export class DeleteCommand implements IRmanCommand<string[] | void> {
   readonly name = 'DELETE';
@@ -93,21 +93,33 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         return engine.run(JobBuilder.deleteObsolete(matching, NO_MATCHING_BACKUP));
       }
 
-      case 'ARCHIVELOG': {
+      case 'ARCHIVELOG':
+      case 'EXPIRED_ARCHIVELOG': {
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
+        const expiredOnly = this.mode === 'EXPIRED_ARCHIVELOG';
         const range = parseArchivedLogRange(args[0] ?? 'ALL');
-        const selected = selectArchivedLogs(
-          (ctx.getArchivedLogs?.() ?? []).filter(log => ctx.vfs.fileExists(log.path)), range, log => timesBackedUp(snap.value.sets, log));
+        const candidates = selectArchivedLogs(
+          (ctx.getArchivedLogs?.() ?? []).filter(log => !expiredOnly || log.expired === true), range, log => timesBackedUp(snap.value.sets, log));
         const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
-        if (selected.length === 0) return ok([...channel, range.backedUpTimes === undefined ? 'specification does not match any archived log in the repository' : '', '']);
+        if (candidates.length === 0) return ok([...channel, range.backedUpTimes === undefined || expiredOnly ? 'specification does not match any archived log in the repository' : '', '']);
+        const selected = expiredOnly ? candidates : candidates.filter(log => ctx.vfs.fileExists(log.path));
+        const mismatched = expiredOnly ? [] : candidates.filter(log => !ctx.vfs.fileExists(log.path));
         const stamp = Math.floor(rmanNowMs(ctx) / 1000);
         const deleted = selected.flatMap((log, index) => {
-          ctx.vfs.deleteFile(log.path);
+          if (!expiredOnly) ctx.vfs.deleteFile(log.path);
           ctx.recordArchivedLogDeleted?.(log.path);
           return ['deleted archived log', `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${stamp}`];
         });
-        return ok([...channel, ...archivedLogLines(selected, ctx.dbName, ctx), ...deleted, `Deleted ${selected.length} objects`, '', '']);
+        const listing = selected.length > 0 && !expiredOnly ? archivedLogLines(selected, ctx.dbName, ctx) : [];
+        const summary = selected.length > 0 ? [`Deleted ${selected.length} ${expiredOnly ? 'EXPIRED ' : ''}objects`, '', ''] : [];
+        const warning = mismatched.length === 0 ? [] : [
+          '',
+          rmanMessage(RMAN_ERRORS.RMAN_06207, mismatched.length, 'DISK'), RMAN_ERRORS.RMAN_06208, RMAN_ERRORS.RMAN_06210,
+          RMAN_ERRORS.RMAN_06211, RMAN_ERRORS.RMAN_06212, RMAN_ERRORS.RMAN_06213,
+          ...mismatched.map(log => rmanMessage(RMAN_ERRORS.RMAN_06214, log.path)), '', '',
+        ];
+        return ok([...channel, ...listing, ...deleted, ...summary, ...warning]);
       }
     }
   }

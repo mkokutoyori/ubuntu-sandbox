@@ -80,6 +80,7 @@ interface ArchivedLogRow {
   readonly nextScn: number;
   readonly firstTime?: number;
   readonly recid?: number;
+  readonly expired?: boolean;
 }
 
 const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
@@ -135,7 +136,7 @@ const ARCHIVED_LOG_COPY_COLUMNS: ReadonlyArray<TableColumn<{ row: ArchivedLogRow
   { header: 'Key',      width: 7,  value: ({ row }) => String(row.recid ?? row.sequence) },
   { header: 'Thrd',     width: 4,  value: ({ row }) => String(row.thread) },
   { header: 'Seq',      width: 7,  value: ({ row }) => String(row.sequence) },
-  { header: 'S',        width: 1,  value: () => 'A' },
+  { header: 'S',        width: 1,  value: ({ row }) => (row.expired ? 'X' : 'A') },
   { header: 'Low Time', width: 9,  value: ({ row, wall }) => formatOracleDate(wall(row.firstTime ?? 0)) },
 ];
 
