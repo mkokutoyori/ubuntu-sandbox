@@ -86,9 +86,11 @@ export class QueryResultRenderer {
 
       let width = fmt?.width ?? 0;
       if (!width) {
-        const declared = col.dataType?.baseType === 'VARCHAR' && !fmt?.heading ? col.dataType.precision : undefined;
-        width = declared !== undefined && declared < header.length ? declared : header.length;
+        const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined && col.dataType.precision < 4000 ? col.dataType.precision : undefined;
+        width = declared !== undefined && !fmt?.heading ? declared : header.length;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
+        if (numeric && !fmt?.format) width = Math.max(header.length, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+        if (isDate && !fmt?.format) width = Math.max(header.length, formatDateWithPattern(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat).length);
         for (const row of result.rows) {
           const len = this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp).length;
           if (len > width) width = len;
@@ -101,24 +103,46 @@ export class QueryResultRenderer {
     return plan;
   }
 
+  private columnGroups(plan: RenderColumn[]): RenderColumn[][] {
+    const groups: RenderColumn[][] = [];
+    let used = 0;
+    for (const col of plan) {
+      const need = col.width + (groups.length > 0 && used > 0 ? this.settings.colsep.length : 0);
+      if (groups.length === 0 || used + need > this.settings.linesize) {
+        groups.push([col]);
+        used = col.width;
+      } else {
+        groups[groups.length - 1].push(col);
+        used += need;
+      }
+    }
+    return groups;
+  }
+
   private headerLines(plan: RenderColumn[]): string[] {
-    const headers = plan.map(col => {
-      const name = col.header.length > col.width ? col.header.slice(0, col.width) : col.header;
-      return col.numeric ? padToWidth(name, col.width, 'right') : padToWidth(name, col.width);
-    });
-    const underline = plan.map(col => this.settings.underline.repeat(col.width));
-    return [headers.join(this.settings.colsep), underline.join(this.settings.colsep)];
+    const lines: string[] = [];
+    for (const group of this.columnGroups(plan)) {
+      const headers = group.map(col => {
+        const name = col.header.length > col.width ? col.header.slice(0, col.width) : col.header;
+        return col.numeric ? padToWidth(name, col.width, 'right') : padToWidth(name, col.width);
+      });
+      const underline = group.map(col => this.settings.underline.repeat(col.width));
+      lines.push(headers.join(this.settings.colsep), underline.join(this.settings.colsep));
+    }
+    return lines;
   }
 
   private rowLines(rowCells: string[][], plan: RenderColumn[]): string[] {
     const height = Math.max(...rowCells.map(c => c.length));
     const lines: string[] = [];
     for (let lineIdx = 0; lineIdx < height; lineIdx++) {
-      const parts = plan.map((col, i) => {
-        const text = rowCells[i][lineIdx] ?? '';
-        return col.numeric ? padToWidth(text, col.width, 'right') : padToWidth(text, col.width);
-      });
-      lines.push(parts.join(this.settings.colsep));
+      for (const group of this.columnGroups(plan)) {
+        const parts = group.map(col => {
+          const text = rowCells[plan.indexOf(col)][lineIdx] ?? '';
+          return col.numeric ? padToWidth(text, col.width, 'right') : padToWidth(text, col.width);
+        });
+        lines.push(parts.join(this.settings.colsep));
+      }
     }
     return lines;
   }
