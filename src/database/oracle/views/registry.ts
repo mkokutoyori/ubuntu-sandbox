@@ -14,6 +14,7 @@
 
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import type { ViewContext, ViewDefinition } from './types';
+import { withConIdColumn } from './conIdColumn';
 
 const registry = new Map<string, ViewDefinition>();
 
@@ -34,7 +35,7 @@ export function findView(name: string): ViewDefinition | undefined {
 
 export function queryView(name: string, ctx: ViewContext): ResultSet | undefined {
   const def = findView(name);
-  return def ? def.query(ctx) : undefined;
+  return def ? withConIdColumn(def.name, def.query(ctx)) : undefined;
 }
 
 export function listRegisteredViews(): ViewDefinition[] {

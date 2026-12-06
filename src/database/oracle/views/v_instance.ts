@@ -20,7 +20,9 @@ registerView({
         { name: 'INSTANCE_NUMBER', dataType: oracleNumber(10) },
         { name: 'INSTANCE_NAME', dataType: oracleVarchar2(30) },
         { name: 'HOST_NAME', dataType: oracleVarchar2(64) },
-        { name: 'VERSION', dataType: oracleVarchar2(30) },
+        { name: 'VERSION', dataType: oracleVarchar2(17) },
+        { name: 'VERSION_LEGACY', dataType: oracleVarchar2(17) },
+        { name: 'VERSION_FULL', dataType: oracleVarchar2(17) },
         { name: 'STARTUP_TIME', dataType: oracleDate() },
         { name: 'STATUS', dataType: oracleVarchar2(12) },
         { name: 'PARALLEL', dataType: oracleVarchar2(3) },
@@ -33,9 +35,14 @@ registerView({
         { name: 'INSTANCE_ROLE', dataType: oracleVarchar2(30) },
         { name: 'ACTIVE_STATE', dataType: oracleVarchar2(9) },
         { name: 'BLOCKED', dataType: oracleVarchar2(3) },
+        { name: 'CON_ID', dataType: oracleNumber() },
+        { name: 'INSTANCE_MODE', dataType: oracleVarchar2(11) },
+        { name: 'EDITION', dataType: oracleVarchar2(7) },
+        { name: 'FAMILY', dataType: oracleVarchar2(80) },
+        { name: 'DATABASE_TYPE', dataType: oracleVarchar2(15) },
       ],
       [[
-        1, instance.getParameter('instance_name') ?? instance.config.sid, 'localhost', '19.0.0.0.0',
+        1, instance.getParameter('instance_name') ?? instance.config.sid, 'localhost', '19.0.0.0.0', '19.0.0.0.0', instance.getVersionBanner()[1].replace('Version ', ''),
         instance.startupTime?.toISOString() ?? null,
         // Real V$INSTANCE.STATUS values: STARTED (nomount) / MOUNTED / OPEN.
         instance.state === 'NOMOUNT' ? 'STARTED'
@@ -51,6 +58,7 @@ registerView({
         'PRIMARY_INSTANCE',
         'NORMAL',                                                // ACTIVE_STATE
         'NO',
+        0, 'REGULAR', 'EE', null, getClusterForDevice(instance.getDeviceId()) ? 'RAC' : 'SINGLE INSTANCE',
       ]]
     );
   },
