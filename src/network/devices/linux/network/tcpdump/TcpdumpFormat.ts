@@ -395,6 +395,7 @@ function tcpOptionsToken(frame: CaptureFrame, relative: RelativeSequenceBase, na
 }
 
 const IPV6_FRAGMENT_HEADER_BYTES = 8;
+const MPLS_LABEL_BYTES = 4;
 const MAX_ETHERNET_LENGTH = 1500;
 const ETHERTYPE_IPV4 = 0x0800;
 const ICMP_PROTOCOL = 1;
@@ -1379,12 +1380,13 @@ export function hexDump(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdump
   const withLink = opt.hexLink || truncated;
   const pppoeConsumed = frame.pppoeLink === true && !withLink && frame.raw.length > frame.rawLinkOffset
     ? pppoePrint(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, pppContext(opt, state)).headerLength : 0;
-  const network = Array.from(frame.consumedLinkBytes !== undefined && !withLink ? frame.raw.slice(frame.consumedLinkBytes) : frame.raw.slice(frame.rawLinkOffset + pppoeConsumed));
+  const labelBytes = frame.mplsStack === undefined || withLink ? 0 : frame.mplsStack.length * MPLS_LABEL_BYTES;
+  const network = Array.from(frame.consumedLinkBytes !== undefined && !withLink ? frame.raw.slice(frame.consumedLinkBytes) : frame.raw.slice(frame.rawLinkOffset + pppoeConsumed - labelBytes));
   const link = frame.pppoeLink === true ? [] : state.bsd !== null ? [...(frame.linkBytes ?? [])]
     : state.cooked !== null
       ? [...cookedHeader(frame, state.cooked), ...frame.raw.slice(frame.rawLinkOffset - vlanTagLength(frame), frame.rawLinkOffset)]
       : Array.from(frame.raw.slice(0, frame.rawLinkOffset));
-  const bytes = (withLink ? [...link, ...network] : network).slice(0, opt.snaplen);
+  const bytes = (withLink ? frame.aristaRecord ?? [...link, ...network] : network).slice(0, opt.snaplen);
   if (opt.hex === 'ascii') return bytes.length === 0 || (!withLink && network.length === 0) ? [] : asciiPrintLines(bytes).slice(1).split('\n');
   const text = opt.hex === 'hexascii' ? hexAndAsciiLines(bytes, '\n\t') : hexPrintLines(bytes, '\n\t');
   return text === '' ? [] : text.slice(1).split('\n');

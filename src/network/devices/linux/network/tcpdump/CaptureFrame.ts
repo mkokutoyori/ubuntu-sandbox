@@ -227,6 +227,7 @@ export interface CaptureFrame {
   slip?: SlipMeta;
   switchTag?: SwitchTag;
   arista?: AristaMeta;
+  aristaRecord?: readonly number[];
   invalidHeader?: string;
   linkBytes?: readonly number[];
   rawIpVersion?: number;
