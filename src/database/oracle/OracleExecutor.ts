@@ -57,7 +57,7 @@ import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type Sel
 import type { FgaPolicy } from './OracleCatalog';
 import { resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
-import { attachTimeZone } from './functions/dateArithmetic';
+import { addMonths, attachTimeZone } from './functions/dateArithmetic';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
 import {
   formatDateWithPattern, formatDateValue, parseDateWithPattern, coerceDateValue, instantMsOf, isInstantText, wallLiteralText, WallDate,
@@ -6091,6 +6091,24 @@ export class OracleExecutor extends BaseExecutor {
       const lDate = this.coerceToDateMs(left);
       const rDate = this.coerceToDateMs(right);
       const DAY = 86_400_000;
+      const monthsOf = (value: CellValue): number | null => {
+        if (typeof value !== 'string') return null;
+        const years = /^(-?)(\d+)-(\d+)\s+YEAR TO MONTH/i.exec(value);
+        if (years) return (years[1] ? -1 : 1) * (Number(years[2]) * 12 + Number(years[3]));
+        const single = /^(-?\d+)\s+(YEAR|MONTH)\b/i.exec(value);
+        return single ? Number(single[1]) * (single[2].toUpperCase() === 'YEAR' ? 12 : 1) : null;
+      };
+      const shiftMonths = (stamp: CellValue, months: number): CellValue => {
+        const wall = coerceDateValue(stamp, this.serverZone());
+        if (wall === null) return null;
+        const shifted = addMonths(wall, op === '+' ? months : -months);
+        if (shifted.getUTCDate() !== wall.getUTCDate()) throw new OracleError(1839, 'date not valid for month specified');
+        return formatDateValue(shifted);
+      };
+      const rightMonths = lDate !== null ? monthsOf(right) : null;
+      if (rightMonths !== null) return shiftMonths(left, rightMonths);
+      const leftMonths = rDate !== null && op === '+' ? monthsOf(left) : null;
+      if (leftMonths !== null) return shiftMonths(right, leftMonths);
       // INTERVAL handling — convert to fractional days, fall into number path.
       const lInt = lDate === null ? this.intervalToDays(left) : null;
       const rInt = rDate === null ? this.intervalToDays(right) : null;
