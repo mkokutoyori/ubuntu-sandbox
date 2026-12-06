@@ -89,6 +89,51 @@ test.describe('RMAN : SHOW, LIST INCARNATION et erreurs d analyse mesures sur RM
     await typeCmd(page, 'exit');
   });
 
+  test('REPORT SCHEMA liste les fichiers temporaires de la base et LIST COPY sans copie parle d un seul type', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+
+    await typeCmd(page, 'report schema;');
+    const schema = await modalText(page);
+    expect(schema).toContain('List of Temporary Files');
+    expect(schema).toContain('File Size(MB) Tablespace           Maxsize(MB) Tempfile Name');
+    expect(schema).toMatch(/\n1\s+\d+\s+TEMP\s+32767\s+\S+temp01\.dbf/);
+
+    await typeCmd(page, 'list copy of controlfile;');
+    const copies = await modalText(page);
+    expect(copies).toContain('specification does not match any control file copy in the repository');
+    await typeCmd(page, 'exit');
+  });
+
+  test('CONFIGURE affiche ce qu il a range, CLEAR remet la valeur par defaut, SQL n ajoute pas de ligne', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+
+    await typeCmd(page, 'configure retention policy to redundancy 2;');
+    const stored = await modalText(page);
+    expect(stored).toContain('new RMAN configuration parameters:');
+    expect(stored).toContain('CONFIGURE RETENTION POLICY TO REDUNDANCY 2;');
+    expect(stored).toContain('new RMAN configuration parameters are successfully stored');
+
+    await typeCmd(page, 'configure retention policy clear;');
+    const cleared = await modalText(page);
+    expect(cleared).toContain('old RMAN configuration parameters:');
+    expect(cleared).toContain('RMAN configuration parameters are successfully reset to default value');
+
+    await typeCmd(page, 'configure maxsetsize to 500;');
+    expect(await modalText(page)).toContain('RMAN-06192: maximum value for MAXPIECESIZE or MAXSETSIZE must be between 1 KB and 2048 GB');
+
+    await typeCmd(page, "sql 'select 1 from dual';");
+    const sql = await modalText(page);
+    expect(sql).toContain('sql statement: select 1 from dual');
+    expect(sql).not.toContain('Statement processed');
+    await typeCmd(page, 'exit');
+  });
+
   test('une commande inconnue de l analyseur donne la pile de RMAN : EXECUTE hors RUN, --, fichier inconnu', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);

@@ -3,7 +3,7 @@
  * SHOW CHANNEL, so a setting the operator typed and the machine "accepted" could not be read back. The simulator does not honour these options (a channel has no read
  * rate or open-file limit here): per the rule on accepted commands it stores them and renders them, and says so. They are kept as typed, whitespace collapsed, one per
  * channel number; the unnumbered line carries the FORMAT too, as before. CONFIGURE CHANNEL DEVICE TYPE DISK CLEAR; (Oracle Database Backup and Recovery Reference,
- * CONFIGURE: "CLEAR" returns the setting to its default) removes the line and the format. Not attestable from the documentation: the spacing RMAN prints between the words.
+ * CONFIGURE: "CLEAR" returns the setting to its default) removes the line and the format. Spacing measured on RMAN 23.26.4: three spaces after FORMAT, sizes written `10 M`.
  *
  * Discriminated with git stash on src: 5 of 7 fall before the change; the witness (no channel setting, no line) and the format-only case pass either way.
  */
@@ -22,25 +22,26 @@ beforeEach(() => {
 
 const rman = async (...lines: string[]): Promise<string> =>
   String(await server.executeCommand(`rman target / <<'EOF'\n${lines.join('\n')}\nEOF`));
-const channelLines = (output: string): string[] => output.split('\n').filter((line) => line.startsWith('CONFIGURE CHANNEL'));
+const shownSection = (output: string): string => output.slice(output.lastIndexOf('RMAN configuration parameters for database'));
+const channelLines = (output: string): string[] => shownSection(output).split('\n').filter((line) => line.startsWith('CONFIGURE CHANNEL'));
 
 describe('CONFIGURE CHANNEL options are stored and shown', () => {
   it('witness: no channel setting, no line', async () => {
     expect(channelLines(await rman('SHOW ALL;'))).toEqual([]);
   });
   it('witness: a format alone still gives its own line', async () => {
-    expect(channelLines(await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';", 'SHOW ALL;'))).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';"]);
+    expect(channelLines(await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';", 'SHOW ALL;'))).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT   '/backup/%U';"]);
   });
   it('shows the options of the default channel', async () => {
     expect(channelLines(await rman('CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES 16;', 'SHOW ALL;'))).toEqual(['CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES 16;']);
   });
   it('shows a numbered channel under its number, after the default one', async () => {
     const output = await rman('CONFIGURE CHANNEL 2 DEVICE TYPE DISK MAXPIECESIZE 2G;', 'CONFIGURE CHANNEL DEVICE TYPE DISK RATE 10M;', 'SHOW CHANNEL;');
-    expect(channelLines(output)).toEqual(['CONFIGURE CHANNEL DEVICE TYPE DISK RATE 10M;', 'CONFIGURE CHANNEL 2 DEVICE TYPE DISK MAXPIECESIZE 2G;']);
+    expect(channelLines(output)).toEqual(['CONFIGURE CHANNEL DEVICE TYPE DISK RATE 10 M;', 'CONFIGURE CHANNEL 2 DEVICE TYPE DISK MAXPIECESIZE 2 G;']);
   });
   it('puts the format and the options of the default channel on one line', async () => {
     const output = await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';", 'CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES   8;', 'SHOW ALL;');
-    expect(channelLines(output)).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U' MAXOPENFILES 8;"]);
+    expect(channelLines(output)).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT   '/backup/%U' MAXOPENFILES 8;"]);
   });
   it('replaces the options of a channel when it is configured again', async () => {
     const output = await rman('CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES 16;', 'CONFIGURE CHANNEL DEVICE TYPE DISK MAXOPENFILES 4;', 'SHOW ALL;');

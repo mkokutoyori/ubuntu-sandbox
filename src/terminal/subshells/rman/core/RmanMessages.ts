@@ -5,9 +5,11 @@ export const RMAN_ERRORS = {
   RMAN_00554: 'RMAN-00554: initialization of internal recovery manager package failed',
   RMAN_00558: 'RMAN-00558: error encountered while parsing input commands',
   RMAN_00558_CONFIGURE_SCOPE: 'RMAN-00558: CONFIGURE requires a session-scoped config',
-  RMAN_00558_REDUNDANCY: 'RMAN-00558: invalid REDUNDANCY %s',
-  RMAN_00558_RECOVERY_WINDOW: 'RMAN-00558: invalid RECOVERY WINDOW %s',
-  RMAN_00558_PARALLELISM: 'RMAN-00558: invalid PARALLELISM %s',
+  RMAN_06532: 'RMAN-06532: redundancy count must be greater than zero',
+  RMAN_06621: 'RMAN-06621: Recovery window days must be greater than zero',
+  RMAN_06475: 'RMAN-06475: parallelism setting out of range (1-254): %s',
+  RMAN_06411: 'RMAN-06411: backup copies setting out of range (1-4): %s',
+  RMAN_06192: 'RMAN-06192: maximum value for MAXPIECESIZE or MAXSETSIZE must be between 1 KB and 2048 GB',
   RMAN_00558_RELEASE_ALIAS: 'RMAN-00558: RELEASE CHANNEL requires an alias',
   RMAN_00558_RELEASE_POOL: 'RMAN-00558: RELEASE CHANNEL requires a session pool',
   RMAN_00558_ALLOCATE_ALIAS: 'RMAN-00558: ALLOCATE CHANNEL requires an alias',
@@ -61,6 +63,8 @@ export const RMAN_ERRORS = {
   RMAN_06004_CATALOG_ERROR: 'RMAN-06004: Oracle error from recovery catalog database: %s',
   RMAN_20401: 'RMAN-20401: script already exists',
   RMAN_20400: 'RMAN-20400: stored script not found',
+  RMAN_03009_SQL: 'RMAN-03009: failure of sql command on default channel at %s',
+  RMAN_11003: 'RMAN-11003: failure during parse/execution of SQL statement: %s',
   RMAN_03009_CREATE_SCRIPT: 'RMAN-03009: failure of create script command on default channel at %s',
   RMAN_06083_SCRIPT: 'RMAN-06083: error when loading stored script %s',
   RMAN_06709: 'RMAN-06709: \n        No scripts in recovery catalog',
@@ -112,6 +116,8 @@ export const RMAN_ERRORS = {
 } as const;
 
 export type RmanErrorKey = keyof typeof RMAN_ERRORS;
+
+export const RMAN_LIST_KEYWORDS = 'all, archivelog, backed, backuppiece, backupset, backup, blocking, completed, connected_users, controlfilecopy, copy, datafilecopy, db_unique_name, device, expired, foreign, global, guid, incarnation, like, proxy, preplugin, raftlog, recoverable, restore, script, tag, waiting';
 
 export const RMAN_TOP_LEVEL_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release, rename';
 

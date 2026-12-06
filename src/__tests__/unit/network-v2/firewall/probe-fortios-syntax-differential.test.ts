@@ -10,8 +10,16 @@
  * end` / `incomplete command in the end` with -160, integer, range, enum, ip, netmask and length errors with their own texts and codes
  * -651, -61, -8, -9, -1, `new entry '<key>' added`, `entry is not found in table`, `delete table entry <key> unset oper error ret=-3`,
  * `Attribute '<name>' MUST be set.` with a discarded entry, `node_check_object fail!` for interface references, CIDR and non-contiguous
- * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (48 answers) is listed with its reason in
+ * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (46 answers) is listed with its reason in
  * `fixtures/fortios-7.6.2-syntax-known-divergences.json` and is a ratchet: an answer that starts to match must leave the list.
+ *
+ * The second corpus (`fortios-syntax2-corpus.txt`, 325 lines, captured on the same image) adds the `execute`, `diagnose`, pipe and per-table
+ * attribute error paths; the answers it still gets wrong (109, value-dependent runtime output, session-state cascades and tables a
+ * single-vdom FortiGate refuses) are listed with their real and simulated first line in its known-divergences file and ratcheted the same way.
+ *
+ * The third corpus (`fortios-families-corpus.txt`, 287 lines) targets the VPN (IPsec, SSL), SD-WAN, log and user/authentication families:
+ * value rejections, `get`/`diagnose`/`execute` trees and configuration tables; it caught the pre-shared key minimum length, the required
+ * `phase1name`, the free-form `server` of RADIUS and LDAP, and 120 answers still open, each listed with its real and simulated first line.
  *
  * Witness: the first 20 answers (all error taxonomy) are asserted equal outright, so an empty replay cannot pass.
  */
@@ -23,16 +31,39 @@ import { setHintsEnabled } from '@/network/devices/firewall/vendors/fortios/Fort
 import '../../new_firewall/fortigateBatteryHarness';
 
 interface CapturedAnswer { index: number; command: string; prompt: string; output: string | null }
+type KnownDivergences = Record<string, { command: string; reason: string }>;
+interface FixtureSet { name: string; corpus: string[]; capture: CapturedAnswer[]; known: KnownDivergences }
+
 const FIXTURES = join(__dirname, 'fixtures');
-const corpus = readFileSync(join(FIXTURES, 'fortios-syntax-corpus.txt'), 'utf8').split('\n').filter((line) => line !== '');
-const capture = (JSON.parse(readFileSync(join(FIXTURES, 'fortios-7.6.2-syntax-capture.json'), 'utf8')) as { entries: CapturedAnswer[] }).entries;
-const known = JSON.parse(readFileSync(join(FIXTURES, 'fortios-7.6.2-syntax-known-divergences.json'), 'utf8')) as Record<string, { command: string; reason: string }>;
+const readLines = (file: string): string[] => readFileSync(join(FIXTURES, file), 'utf8').split('\n').filter((line) => line !== '');
+const readJson = <T>(file: string): T => JSON.parse(readFileSync(join(FIXTURES, file), 'utf8')) as T;
+
+const SETS: FixtureSet[] = [
+  {
+    name: 'first corpus',
+    corpus: readLines('fortios-syntax-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-syntax-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-syntax-known-divergences.json'),
+  },
+  {
+    name: 'second corpus',
+    corpus: readLines('fortios-syntax2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-syntax2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-syntax2-known-divergences.json'),
+  },
+  {
+    name: 'families corpus',
+    corpus: readLines('fortios-families-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-families-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-families-known-divergences.json'),
+  },
+];
 
 const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n');
 
 beforeEach(() => { setHintsEnabled(false); });
 
-async function replay(): Promise<Map<number, { prompt: string; output: string }>> {
+async function replay(corpus: string[]): Promise<Map<number, { prompt: string; output: string }>> {
   const fortigate = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
   for (const line of ['config system global', 'set hostname vr-fortinet', 'end']) await fortigate.executeCommand(line);
   const answers = new Map<number, { prompt: string; output: string }>();
@@ -43,45 +74,42 @@ async function replay(): Promise<Map<number, { prompt: string; output: string }>
   return answers;
 }
 
-describe('the simulator answers like a real FortiOS 7.6.2 to malformed and misplaced commands', () => {
+describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malformed and misplaced commands ($name)', ({ corpus, capture, known }) => {
+  const matches = (answer: CapturedAnswer, mine: { prompt: string; output: string }): boolean =>
+    mine.output === answer.output && mine.prompt === answer.prompt;
+
   it('the corpus and the capture line up', () => {
-    expect(corpus.length).toBe(303);
-    expect(capture.length).toBeGreaterThan(290);
+    expect(corpus.length).toBeGreaterThan(250);
+    expect(capture.length).toBeGreaterThan(250);
     expect(capture.every((answer) => corpus[answer.index] === answer.command)).toBe(true);
   });
 
   it('every answer outside the known divergences equals the capture, prompt included', async () => {
-    const answers = await replay();
+    const answers = await replay(corpus);
     const wrong = capture
       .filter((answer) => answer.output !== null && known[String(answer.index)] === undefined)
-      .filter((answer) => {
-        const mine = answers.get(answer.index)!;
-        return mine.output !== answer.output || mine.prompt !== answer.prompt;
-      })
+      .filter((answer) => !matches(answer, answers.get(answer.index)!))
       .map((answer) => `${answer.index}: ${answer.command}`);
     expect(wrong).toEqual([]);
   }, 120_000);
 
   it('a known divergence that now matches must leave the list', async () => {
-    const answers = await replay();
+    const answers = await replay(corpus);
     const stale = capture
       .filter((answer) => answer.output !== null && known[String(answer.index)] !== undefined)
-      .filter((answer) => {
-        const mine = answers.get(answer.index)!;
-        return mine.output === answer.output && mine.prompt === answer.prompt;
-      })
+      .filter((answer) => matches(answer, answers.get(answer.index)!))
       .map((answer) => `${answer.index}: ${answer.command}`);
     expect(stale).toEqual([]);
   }, 120_000);
 
-  it('witness: the first twenty answers, all error taxonomy, are asserted equal outright', async () => {
-    const answers = await replay();
+  it('witness: the first twenty answers with a captured output are asserted equal outright', async () => {
+    const answers = await replay(corpus);
     const firstTwenty = capture.filter((answer) => answer.output !== null && answer.index < 30).slice(0, 20);
     expect(firstTwenty.length).toBe(20);
     for (const answer of firstTwenty) {
       if (known[String(answer.index)] !== undefined) continue;
       expect(answers.get(answer.index)!.output, answer.command).toBe(answer.output);
     }
-    expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(10);
+    expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(5);
   }, 120_000);
 });

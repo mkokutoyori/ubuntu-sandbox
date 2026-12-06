@@ -16,7 +16,8 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
-import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure } from '../core/RmanMessages';
+import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage } from '../core/RmanMessages';
+import { formatFailureTime, rmanWall } from '../core/pureUtils';
 
 const NOT_CONNECTED: RmanError = rmanFailure(RMAN_ERRORS.RMAN_06171);
 
@@ -142,15 +143,14 @@ export class SqlMacroCommand implements IRmanCommand<string[]> {
   execute(args: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
     const stmt = (args[0] ?? '').replace(/^["']|["']$/g, '');
     const outcome = ctx.ctx.runSqlStatement?.(stmt);
-    if (outcome?.ok === false) {
-      return ok([
-        ...RMAN_ERROR_STACK_HEADER,
-        RMAN_ERRORS.RMAN_03002_COMPILATION,
-        outcome.error,
-      ]);
-    }
-    const failed = (outcome?.lines ?? []).find(l => /^ORA-/.test(l));
-    if (failed) return ok(['sql statement: ' + stmt, failed]);
-    return ok(['sql statement: ' + stmt, 'Statement processed']);
+    const failed = outcome?.ok === false ? outcome.error : (outcome?.lines ?? []).find(l => /^ORA-/.test(l));
+    if (failed === undefined) return ok(['sql statement: ' + stmt]);
+    return ok([
+      'sql statement: ' + stmt,
+      ...RMAN_ERROR_STACK_HEADER,
+      rmanMessage(RMAN_ERRORS.RMAN_03009_SQL, formatFailureTime(rmanWall(ctx.ctx))),
+      rmanMessage(RMAN_ERRORS.RMAN_11003, stmt),
+      failed,
+    ]);
   }
 }

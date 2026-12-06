@@ -70,8 +70,9 @@ import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import type { OracleInstance } from '../OracleInstance';
 
 /** Shared row builder for V$PARAMETER / V$SYSTEM_PARAMETER. */
-export function buildVParameter(instance: OracleInstance): ResultSet {
-  const params = instance.getAllParameters();
+export function buildVParameter(instance: OracleInstance, sessionValues: ReadonlyMap<string, string> = new Map()): ResultSet {
+  const params = new Map(instance.getAllParameters());
+  for (const [name, value] of sessionValues) if (params.has(name)) params.set(name, value);
   return queryResult(
     [
       { name: 'NUM', dataType: oracleNumber() },

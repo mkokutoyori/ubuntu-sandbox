@@ -13,7 +13,7 @@ import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
 import { parseNumberModel } from '../functions/numberFormatModel';
 import { roundNumber, truncateNumber } from '../functions/numericFunctions';
-import { coerceDateValue, formatDateValue, formatDateWithPattern, parseDateWithPattern } from '../functions/dateSupport';
+import { coerceDateValue, formatDateValue } from '../functions/dateSupport';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 
 const MAX_LOOP = 1_000_000;
@@ -1269,8 +1269,6 @@ export class PlsqlInterpreter {
       coerceDate: (value) => coerceDateValue(value),
       clockText: () => this.host.oracleClock(),
       formatDate: formatDateValue,
-      formatDateWithPattern,
-      parseDateWithPattern,
       userenv: () => undefined,
       metadataDdl: () => null,
       userId: () => null,

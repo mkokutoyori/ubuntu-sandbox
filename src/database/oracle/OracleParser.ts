@@ -119,20 +119,6 @@ export class OracleParser extends BaseParser {
     return { type: 'LockTableStatement', position: pos, schema, table, lockMode, nowait };
   }
 
-  /** Match a word that may tokenize as a keyword OR a bare identifier
-   *  (used for clause words the lexer does not reserve: ARCHIVE,
-   *  PLUGGABLE, RETENTION, …). */
-  private matchWord(word: string): boolean {
-    if (this.checkIdentifierOrKeyword(word)) { this.advance(); return true; }
-    return false;
-  }
-
-  private expectWord(word: string): void {
-    if (!this.matchWord(word)) {
-      throw new Error(`Expected '${word}' but found '${this.current().value}'`);
-    }
-  }
-
   private parseCreateFlashbackArchive(pos: SourcePosition): import('../engine/parser/ASTNode').CreateFlashbackArchiveStatement {
     this.expectWord('ARCHIVE');
     const isDefault = this.matchKeyword('DEFAULT');
@@ -266,8 +252,10 @@ export class OracleParser extends BaseParser {
       param = this.expectIdentifierOrKeyword().toUpperCase();
       this.matchOperator(TokenType.COMPARISON_OP, '=');
       if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-        const raw = this.advance().value;
-        value = raw.replace(/^['"]|['"]$/g, '').toUpperCase();
+        const token = this.advance();
+        value = param === 'NLS_DATE_FORMAT' && token.type === TokenType.STRING_LITERAL
+          ? token.value.slice(1, -1).replace(/''/g, "'")
+          : token.value.replace(/^['"]|['"]$/g, '').toUpperCase();
       }
     }
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
@@ -752,7 +740,7 @@ export class OracleParser extends BaseParser {
       return s;
     };
     if (this.matchKeyword('ADD')) {
-      this.expectKeyword('DATAFILE');
+      if (!this.matchWord('TEMPFILE')) this.expectKeyword('DATAFILE');
       const path = readQuoted();
       this.expectKeyword('SIZE');
       const size = readSize();

@@ -1,7 +1,7 @@
 import type { TcpdumpOptions } from './TcpdumpCli';
 import { hexPrintLines } from './TcpdumpHex';
 
-const MONITOR_HEADER_BYTES = 32;
+export const MONITOR_HEADER_BYTES = 32;
 const VIRTIO_HEADER_BYTES = 44;
 const TRANSPORT_VIRTIO = 2;
 const OPERATION_PAYLOAD = 4;

@@ -120,6 +120,12 @@ export interface OracleTxnRolledBackPayload extends OracleSessionRef {
   txId: number;
 }
 
+export interface OracleTxnUndoMeasuredPayload extends OracleSessionRef {
+  txId: number;
+  usedUrec: number;
+  usedUblk: number;
+}
+
 export interface OracleDmlExecutedPayload extends OracleSessionRef {
   schema: string;
   table: string;
@@ -659,6 +665,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.transaction.started';               payload: OracleTxnStartedPayload }
   | { topic: 'oracle.transaction.committed';             payload: OracleTxnCommittedPayload }
   | { topic: 'oracle.transaction.rolled-back';           payload: OracleTxnRolledBackPayload }
+  | { topic: 'oracle.transaction.undo-measured';         payload: OracleTxnUndoMeasuredPayload }
   | { topic: 'oracle.dml.executed';                      payload: OracleDmlExecutedPayload }
   | { topic: 'oracle.ddl.executed';                      payload: OracleDdlExecutedPayload }
   | { topic: 'oracle.error.raised';                      payload: OracleErrorRaisedPayload }

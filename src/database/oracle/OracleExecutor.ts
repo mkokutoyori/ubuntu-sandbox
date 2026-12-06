@@ -5,6 +5,8 @@
  */
 
 
+import { transactionXid } from './views/v_transaction';
+import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import type { AuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
@@ -61,8 +63,9 @@ import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { addMonths, attachTimeZone } from './functions/dateArithmetic';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
 import {
-  formatDateWithPattern, formatDateValue, parseDateWithPattern, coerceDateValue, instantMsOf, isInstantText, wallLiteralText, WallDate,
+  formatDateValue, coerceDateValue, instantMsOf, isInstantText, wallLiteralText, WallDate,
 } from './functions/dateSupport';
+import { renderDateFormat } from './functions/dateFormatModel';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
 import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
@@ -249,8 +252,6 @@ export class OracleExecutor extends BaseExecutor {
   private readonly scalarFunctions = new ScalarFunctionEvaluator({
     evaluateExpression: (e, r, c) => this.evaluateExpression(e, r, c),
     compareValues: (a, b) => this.compareValues(a, b),
-    formatOracleDate: (d, f) => this.formatOracleDate(d, f),
-    parseOracleDate: (s, f) => this.parseOracleDate(s, f),
     getMetadataDDL: (a) => this.getMetadataDDL(a),
     getContext: () => this.context,
     serverZone: () => this.serverZone(),
@@ -259,6 +260,7 @@ export class OracleExecutor extends BaseExecutor {
       this.commandHost ? this.commandHost.execScalarFunctionCall(this, n, a) : { handled: false, value: null },
     readBfile: (dir, file) => this.readBfileContent(dir, file),
     currentScn: () => this.instance.getCurrentScn(),
+    activeTransactionId: () => (this.txn.isActive ? this.txn.activeTxId : null),
     userId: (name) => (this.catalog as OracleCatalog).getUser(name.toUpperCase())?.userId ?? null,
   });
   private _currentRowNum: number = 0;
@@ -325,7 +327,7 @@ export class OracleExecutor extends BaseExecutor {
     if (/^(VARCHAR2|VARCHAR|NVARCHAR2|CHAR|NCHAR)$/.test(target)) {
       if (value instanceof Date) {
         const session = this.context.session as { nlsDateFormat?: string } | undefined;
-        return formatDateWithPattern(wall(), session?.nlsDateFormat ?? 'DD-MON-RR');
+        return renderDateFormat(wall(), session?.nlsDateFormat ?? 'DD-MON-RR', 'date');
       }
       return String(value);
     }
@@ -492,6 +494,65 @@ export class OracleExecutor extends BaseExecutor {
         table,
         rowsAffected,
       },
+    });
+    this.publishUndoMeasure();
+  }
+
+  private localTransactionId(): string | null {
+    if (!this.txn.isActive) return null;
+    const { usn, slot, sqn } = transactionXid(this.txn.activeTxId);
+    return `${usn}.${slot}.${sqn}`;
+  }
+
+  private undoIndexColumns(schema: string, table: string): string[][] {
+    const meta = this.storage.getTableMeta(schema, table);
+    if (!meta) return [];
+    const keyed = meta.constraints.filter(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && c.enabled !== false).map(c => c.columns);
+    const explicit = this.storage.getIndexes(schema, table).map(i => i.columns);
+    const seen = new Set<string>();
+    return [...keyed, ...explicit].filter(columns => { const key = columns.join(','); if (seen.has(key)) return false; seen.add(key); return true; });
+  }
+
+  private undoStatementWeight(records: readonly import('./transaction/TransactionManager').UndoRecord[]): number {
+    const groups = new Map<string, import('./transaction/TransactionManager').UndoRecord[]>();
+    for (const record of records) {
+      const key = `${record.schema}.${record.table}.${record.kind}`;
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, [record]); else group.push(record);
+    }
+    let total = 0;
+    for (const group of groups.values()) {
+      const first = group[0];
+      const indexes = this.undoIndexColumns(first.schema, first.table);
+      if (first.kind === 'insert') { total += 1 + indexes.length; continue; }
+      if (first.kind === 'delete') { total += 1 + indexes.length * group.length; continue; }
+      const meta = this.storage.getTableMeta(first.schema, first.table);
+      for (const record of group) {
+        if (record.kind !== 'update' || !meta) continue;
+        const touched = indexes.filter(columns => columns.some(name => {
+          const at = meta.columns.findIndex(c => c.name === name);
+          return at >= 0 && record.before[at] !== record.after[at];
+        })).length;
+        if (touched > 0) total += 1 + 2 * touched;
+      }
+      if (group.every(record => record.kind === 'update' && meta !== undefined && !indexes.some(columns => columns.some(name => { const at = meta.columns.findIndex(c => c.name === name); return at >= 0 && (record as { before: unknown[]; after: unknown[] }).before[at] !== (record as { before: unknown[]; after: unknown[] }).after[at]; })))) total += 1;
+    }
+    return total;
+  }
+
+  private undoStatements: { txId: number; end: number; urec: number }[] = [];
+
+  private publishUndoMeasure(): void {
+    if (!this.txn.isActive) { this.undoStatements = []; return; }
+    const txId = this.txn.activeTxId;
+    const log = this.txn.uncommittedChanges();
+    this.undoStatements = this.undoStatements.filter(entry => entry.txId === txId && entry.end <= log.length);
+    const previousEnd = this.undoStatements[this.undoStatements.length - 1]?.end ?? 0;
+    if (log.length > previousEnd) this.undoStatements.push({ txId, end: log.length, urec: this.undoStatementWeight(log.slice(previousEnd)) });
+    const usedUrec = this.undoStatements.reduce((sum, entry) => sum + entry.urec, 0);
+    this.bus.publish({
+      topic: 'oracle.transaction.undo-measured',
+      payload: { ...this.ref(), txId, usedUrec, usedUblk: usedUrec === 0 ? 0 : Math.max(1, Math.ceil(usedUrec / 80)) },
     });
   }
 
@@ -1377,6 +1438,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'LockTableStatement': {
         const lock = statement as import('../engine/parser/ASTNode').LockTableStatement;
         this.privileges.requireTableOperation(this.resolveSchema(lock.schema), lock.table, 'LOCK ANY TABLE', ['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+        this.txn.begin();
         return this.requireCommandHost().execLockTable(statement, this.context);
       }
       case 'CreateFlashbackArchiveStatement': return this.requireCommandHost().execCreateFlashbackArchive(statement, this.context);
@@ -1597,6 +1659,7 @@ export class OracleExecutor extends BaseExecutor {
     if (savepoint) {
       // Throws ORA-01086 when never established; transaction stays active.
       this.txn.rollbackToSavepoint(savepoint);
+      this.publishUndoMeasure();
       return emptyResult('Rollback complete.');
     }
     this.flashbackCaptured.clear();
@@ -2099,11 +2162,18 @@ export class OracleExecutor extends BaseExecutor {
 
     // Handle additional FROM references (comma-separated → implicit CROSS JOIN)
     for (let i = 1; i < stmt.from!.length; i++) {
-      const right = this.loadTableReference(stmt.from![i]);
       const crossJoin = {
         joinType: 'CROSS',
         table: stmt.from![i],
       };
+      const reference = stmt.from![i];
+      if (reference.type === 'JsonTableRef') {
+        const applied = this.applyJsonTable(rows, columns, reference, crossJoin as unknown as import('../engine/parser/ASTNode').JoinClause);
+        rows = applied.rows;
+        columns = applied.columns;
+        continue;
+      }
+      const right = this.loadTableReference(stmt.from![i]);
       const result = this.performJoin(rows, columns, right.rows, right.columns, crossJoin as unknown as import('../engine/parser/ASTNode').JoinClause);
       rows = result.rows;
       columns = result.columns;
@@ -2112,6 +2182,12 @@ export class OracleExecutor extends BaseExecutor {
     // Process JOINs
     if (stmt.joins) {
       for (const join of stmt.joins) {
+        if (join.table.type === 'JsonTableRef') {
+          const applied = this.applyJsonTable(rows, columns, join.table, join);
+          rows = applied.rows;
+          columns = applied.columns;
+          continue;
+        }
         const right = this.loadTableReference(join.table);
         const result = this.performJoin(rows, columns, right.rows, right.columns, join);
         rows = result.rows;
@@ -2365,6 +2441,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private loadTableReference(ref: import('../engine/parser/ASTNode').TableReference): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    if (ref.type === 'JsonTableRef') return this.jsonTableFor(ref, [], []);
     if (ref.type === 'TableRef') {
       const loaded = this.loadTable(ref);
       return ref.pivot ? applyPivot(loaded, ref.pivot, (ref.alias ?? ref.name).toUpperCase()) as typeof loaded : loaded;
@@ -2380,6 +2457,93 @@ export class OracleExecutor extends BaseExecutor {
     } as unknown as StorageColMeta & { _qualifiedNames: string[] }));
     const rows: StorageRow[] = result.rows.map((r: Row) => [...r]);
     return ref.pivot ? applyPivot({ rows, columns }, ref.pivot, alias) as { rows: StorageRow[]; columns: StorageColMeta[] } : { rows, columns };
+  }
+
+  private jsonTableColumns(ref: import('../engine/parser/ASTNode').JsonTableRef): StorageColMeta[] {
+    const alias = ref.alias?.toUpperCase();
+    const leaves: import('../engine/parser/ASTNode').JsonTableColumn[] = [];
+    const collect = (columns: import('../engine/parser/ASTNode').JsonTableColumn[]): void => {
+      for (const column of columns) {
+        if (column.kind === 'NESTED') collect(column.nested ?? []); else leaves.push(column);
+      }
+    };
+    collect(ref.columns);
+    return leaves.map((column, index) => ({
+      name: column.name,
+      dataType: column.kind === 'ORDINALITY' || (column.kind === 'EXISTS' && column.type === undefined) ? parseOracleType('NUMBER') : parseOracleType(column.type!.name, column.type!.precision, column.type!.scale),
+      ordinalPosition: index,
+      _qualifiedNames: alias === undefined ? [column.name] : [column.name, `${alias}.${column.name}`],
+    } as unknown as StorageColMeta));
+  }
+
+  private jsonTableCell(column: import('../engine/parser/ASTNode').JsonTableColumn, context: JsonValue): CellValue {
+    const type = column.type;
+    const found = jsonPathMatches(context, column.path ?? '$')[0];
+    if (column.kind === 'EXISTS') {
+      const exists = found !== undefined;
+      return type !== undefined && /CHAR/i.test(type.name) ? (exists ? 'true' : 'false') : (exists ? 1 : 0);
+    }
+    if (found === undefined) return column.defaultOnEmpty ?? null;
+    if (found === null || typeof found === 'object') return null;
+    const name = type?.name.toUpperCase() ?? 'VARCHAR2';
+    if (/CHAR/.test(name)) {
+      const text = typeof found === 'boolean' ? String(found) : String(found);
+      return type?.precision !== undefined && text.length > type.precision ? null : text;
+    }
+    if (name === 'NUMBER' || name === 'INTEGER' || name === 'FLOAT') {
+      const number = typeof found === 'number' ? found : typeof found === 'string' && found.trim() !== '' ? Number(found) : Number.NaN;
+      return Number.isNaN(number) ? null : number;
+    }
+    return typeof found === 'boolean' ? String(found) : found;
+  }
+
+  private jsonTableRowsOf(columns: import('../engine/parser/ASTNode').JsonTableColumn[], contexts: JsonValue[]): CellValue[][] {
+    const rows: CellValue[][] = [];
+    contexts.forEach((context, index) => {
+      let partial: CellValue[][] = [[]];
+      for (const column of columns) {
+        if (column.kind === 'NESTED') {
+          const nestedContexts = jsonPathMatches(context, column.path ?? '$');
+          const nestedRows = this.jsonTableRowsOf(column.nested ?? [], nestedContexts);
+          const width = this.jsonTableWidth(column.nested ?? []);
+          const expansion = nestedRows.length > 0 ? nestedRows : [new Array<CellValue>(width).fill(null)];
+          partial = partial.flatMap(prefix => expansion.map(row => [...prefix, ...row]));
+        } else {
+          const cell = column.kind === 'ORDINALITY' ? index + 1 : this.jsonTableCell(column, context);
+          partial = partial.map(prefix => [...prefix, cell]);
+        }
+      }
+      rows.push(...partial);
+    });
+    return rows;
+  }
+
+  private jsonTableWidth(columns: import('../engine/parser/ASTNode').JsonTableColumn[]): number {
+    return columns.reduce((sum, column) => sum + (column.kind === 'NESTED' ? this.jsonTableWidth(column.nested ?? []) : 1), 0);
+  }
+
+  private jsonTableFor(ref: import('../engine/parser/ASTNode').JsonTableRef, outerRow: StorageRow, outerColumns: StorageColMeta[]): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    const columns = this.jsonTableColumns(ref);
+    const document = this.evaluateExpression(ref.document, outerRow, outerColumns);
+    const parsed = document === null || document === undefined ? undefined : parseJson(String(document));
+    if (parsed === undefined) return { rows: [], columns };
+    return { rows: this.jsonTableRowsOf(ref.columns, jsonPathMatches(parsed, ref.path)) as StorageRow[], columns };
+  }
+
+  private applyJsonTable(
+    leftRows: StorageRow[], leftColumns: StorageColMeta[], ref: import('../engine/parser/ASTNode').JsonTableRef,
+    join: import('../engine/parser/ASTNode').JoinClause,
+  ): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    let columns = leftColumns;
+    const rows: StorageRow[] = [];
+    for (const row of leftRows) {
+      const right = this.jsonTableFor(ref, row, leftColumns);
+      const joined = this.performJoin([row], leftColumns, right.rows, right.columns, join);
+      columns = joined.columns;
+      rows.push(...joined.rows);
+    }
+    if (leftRows.length === 0) columns = [...leftColumns, ...this.jsonTableColumns(ref)];
+    return { rows, columns };
   }
 
   private loadTable(ref: import('../engine/parser/ASTNode').TableRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
@@ -3398,8 +3562,11 @@ export class OracleExecutor extends BaseExecutor {
       const loaded = this.loadTable(stmt.source);
       sourceRows = loaded.rows;
       sourceCols = loaded.columns;
+    } else if (stmt.source.type === 'JsonTableRef') {
+      const loaded = this.loadTableReference(stmt.source);
+      sourceRows = loaded.rows;
+      sourceCols = loaded.columns;
     } else {
-      // Subquery source
       const subResult = this.executeSelect(stmt.source.query);
       sourceRows = subResult.rows as StorageRow[];
       sourceCols = subResult.columns.map((c, i) => ({
@@ -5570,6 +5737,7 @@ export class OracleExecutor extends BaseExecutor {
           if (fn === 'FORMAT_ERROR_BACKTRACE' || fn === 'FORMAT_ERROR_STACK') return '';
         }
         if (pkgName === 'DBMS_FLASHBACK' && idName === 'GET_SYSTEM_CHANGE_NUMBER') return this.instance.getCurrentScn();
+        if (pkgName === 'DBMS_TRANSACTION' && idName === 'LOCAL_TRANSACTION_ID') return this.localTransactionId();
         // DBMS_LOB (no-parens access)
         if (pkgName === 'DBMS_LOB') {
           const fn = expr.name.toUpperCase();
@@ -5970,16 +6138,6 @@ export class OracleExecutor extends BaseExecutor {
   /** Scalar SQL functions are evaluated by the dedicated module (SRP). */
   private evaluateFunction(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     return this.scalarFunctions.evaluate(expr, row, columns);
-  }
-
-  // Date format/parse delegate to the single dateSupport implementation
-  // shared with the scalar evaluator and PL/SQL interpreter.
-  private formatOracleDate(d: Date, fmt: string): string {
-    return formatDateWithPattern(d, fmt);
-  }
-
-  private parseOracleDate(dateStr: string, fmt: string): string {
-    return parseDateWithPattern(dateStr, fmt);
   }
 
   private getMetadataDDL(args: CellValue[]): CellValue {

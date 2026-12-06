@@ -66,7 +66,7 @@ describe('SHOW <parameter>', () => {
   it('a SHOW follows the CONFIGURE that changed the parameter, as SHOW ALL does', () => {
     const out = rman("CONFIGURE COMPRESSION ALGORITHM 'MEDIUM';", 'SHOW COMPRESSION ALGORITHM;', 'SHOW ALL;');
     const shown = configureLines(out).filter((line) => line.includes('COMPRESSION ALGORITHM') && line.includes('AS OF RELEASE'));
-    expect(shown.length).toBe(2);
+    expect(shown.length).toBe(3);
     expect(shown.every((line) => line.includes("'MEDIUM'"))).toBe(true);
   });
 

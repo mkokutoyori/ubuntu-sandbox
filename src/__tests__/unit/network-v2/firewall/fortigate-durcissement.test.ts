@@ -73,7 +73,7 @@ describe('la politique de mots de passe REFUSE ce qu\'elle declare refuser', () 
     await politique(fgt, 'set apply-to admin-password');
     await run(fgt, 'config vpn ipsec phase1-interface', 'edit "T1"');
 
-    expect(await fgt.executeCommand('set psksecret "court"')).toBe('');
+    expect(await fgt.executeCommand('set psksecret "courte"')).toBe('');
   });
 
   it('`apply-to ipsec-preshared-key` REFUSE une cle partagee faible', async () => {

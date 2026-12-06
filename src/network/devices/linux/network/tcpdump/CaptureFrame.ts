@@ -186,6 +186,7 @@ export interface CaptureFrame {
   tcpChecksumOk?: boolean;
   udpChecksum?: number;
   udpChecksumOk?: boolean;
+  udpLengthField?: number;
   udpChecksumComputed?: number;
   ipChecksum?: number;
   ipChecksumOk?: boolean;
@@ -198,6 +199,7 @@ export interface CaptureFrame {
   rawLinkOffset: number;
   ifindex?: number;
   truncatedLink?: boolean;
+  consumedLinkBytes?: number;
   bsdFamily?: number;
   nflog?: NflogMeta;
   chdlc?: ChdlcMeta;
@@ -213,6 +215,9 @@ export interface CaptureFrame {
   ieee802154?: Ieee802154Meta;
   unsupported?: { readonly bytes: readonly number[] };
   noLinkSource?: boolean;
+  pppoeLink?: boolean;
+  linkBodyText?: string;
+  cookedAddressLength?: number;
   lan?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk' | 'ipfc' };
   atm?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'rfc1483' | 'clip' | 'sun' };
   fr?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly mfr: boolean };
@@ -828,8 +833,9 @@ function reconcileTransportChecksums(base: CaptureFrame, networkHeaderBytes: num
   if (base.l4 !== 'tcp' && base.l4 !== 'udp') return;
   if (base.l3 === 'ipv4' && (base.ipFragmentOffset ?? 0) > 0) return;
   const start = base.rawLinkOffset + networkHeaderBytes;
-  const length = (base.ipTotalLength ?? 0) - networkHeaderBytes;
+  let length = (base.ipTotalLength ?? 0) - networkHeaderBytes;
   if (length <= 0) return;
+  if (base.l4 === 'udp' && base.udpLengthField !== undefined && base.udpLengthField >= 8) length = Math.min(length, base.udpLengthField);
   if (base.raw.length < start + length) {
     base.tcpChecksum = undefined;
     base.tcpChecksumComputed = undefined;
@@ -914,7 +920,7 @@ function decodeIcmpOrig(orig: IPv4Packet, outer: CaptureFrame): IcmpOrigInfo {
 }
 
 function decodeIpv4Payload(base: CaptureFrame, ip: IPv4Packet): void {
-  if (isUndecodedPayload(ip.payload)) {
+  if (ip.payload === null || isUndecodedPayload(ip.payload)) {
     base.l4 = 'other';
     base.payloadLength = Math.max(0, ip.totalLength - (ip.ihl ?? 5) * 4);
     return;
@@ -971,6 +977,7 @@ function decodeIpv4Payload(base: CaptureFrame, ip: IPv4Packet): void {
     base.udpChecksumComputed = computeUdpChecksum(udp, base.srcIp!, base.dstIp!);
     base.udpChecksumOk = udp.checksum === 0 || base.udpChecksumComputed === udp.checksum;
     base.payloadLength = Math.max(0, (udp.length ?? 8) - 8);
+    base.udpLengthField = udp.length ?? 8;
     base.appPayload = appPayloadBytes(udp.payload);
     if (udp.sourcePort === 53 || udp.destinationPort === 53) {
       decodeDnsPayload(base, udp.payload);
@@ -1084,6 +1091,7 @@ function decodeIpv6Payload(base: CaptureFrame, ip6: IPv6Packet): void {
     base.udpChecksumOk = udp.checksum === 0
       || computeUdpChecksum(udp, base.srcIp!, base.dstIp!) === udp.checksum;
     base.payloadLength = Math.max(0, (udp.length ?? 8) - 8);
+    base.udpLengthField = udp.length ?? 8;
     base.appPayload = appPayloadBytes(udp.payload);
     if (udp.sourcePort === 53 || udp.destinationPort === 53) {
       decodeDnsPayload(base, udp.payload);
@@ -1120,6 +1128,7 @@ export function decodeCapturedBytes(
       ? internetChecksum(base.raw.slice(base.rawLinkOffset, base.rawLinkOffset + base.ipHeaderLen)) === 0
       : undefined;
   }
+  if (base.l3 === 'ipv6' && base.raw.length >= base.rawLinkOffset + 6) base.ipTotalLength = 40 + ((base.raw[base.rawLinkOffset + 4] << 8) | base.raw[base.rawLinkOffset + 5]);
   if (base.l3 === 'ipv4') reconcileTransportChecksums(base, base.ipHeaderLen ?? 20);
   else if (base.l3 === 'ipv6' && base.fragment6 === undefined) reconcileTransportChecksums(base, 40);
   return base;

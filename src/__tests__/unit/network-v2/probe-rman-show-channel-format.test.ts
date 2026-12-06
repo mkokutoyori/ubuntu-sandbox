@@ -4,8 +4,7 @@
  * SHOW ALL listed nine unchanged lines around the missing one and SHOW CHANNEL answered "CONFIGURE CHANNEL ORA_DISK DEVICE TYPE DISK PARALLELISM 1 MAXOPENFILES 64;"),
  * so the administrator who checks the policy sees nothing of where the pieces go. Oracle Database Backup and Recovery Reference, SHOW, Example 3-64 (SHOW ALL): the
  * CONFIGURE CHANNEL line follows the ARCHIVELOG BACKUP COPIES lines and precedes CONFIGURE MAXSETSIZE; the command form is CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '...';
- * with one space after FORMAT. Not attestable from the documentation: the number of spaces RMAN prints after FORMAT (the HTML collapses whitespace), so the line repeats
- * the command as typed. Fixed in ShowCommand.configurationLines, the single list SHOW ALL renders and SHOW <parameter> filters, so the two cannot diverge.
+ * with one space after FORMAT in the documentation; measured on RMAN 23.26.4 the real tool prints three spaces after FORMAT, which the simulator now does. Fixed in ShowCommand.configurationLines, the single list SHOW ALL renders and SHOW <parameter> filters, so the two cannot diverge.
  *
  * SHOW CHANNEL also printed the engine's own pool defaults ("CONFIGURE CHANNEL ORA_DISK DEVICE TYPE DISK PARALLELISM 1 MAXOPENFILES 64;", not RMAN syntax and never configured by anyone) although the SHOW
  * page says it "Shows the CONFIGURE CHANNEL settings"; it now prints those settings and the channels a RUN allocated. The real text of SHOW CHANNEL with nothing configured was
@@ -30,7 +29,8 @@ beforeEach(() => {
 const rman = async (...lines: string[]): Promise<string> =>
   String(await server.executeCommand(`rman target / <<'EOF'\n${lines.join('\n')}\nEOF`));
 
-const channelLines = (output: string): string[] => output.split('\n').filter((line) => line.startsWith('CONFIGURE CHANNEL DEVICE TYPE'));
+const shownSection = (output: string): string => output.slice(output.lastIndexOf('RMAN configuration parameters for database'));
+const channelLines = (output: string): string[] => shownSection(output).split('\n').filter((line) => line.startsWith('CONFIGURE CHANNEL DEVICE TYPE'));
 
 describe('the configured channel format is shown', () => {
   it('witness: SHOW ALL on a database with no configured channel format prints no CONFIGURE CHANNEL DEVICE TYPE line', async () => {
@@ -41,11 +41,11 @@ describe('the configured channel format is shown', () => {
 
   it('SHOW ALL prints the line the administrator typed', async () => {
     const output = await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';", 'SHOW ALL;');
-    expect(channelLines(output)).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%d_%T_%U.bkp';"]);
+    expect(channelLines(output)).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT   '/backup/%d_%T_%U.bkp';"]);
   });
 
   it('SHOW ALL puts it after the ARCHIVELOG BACKUP COPIES line and before MAXSETSIZE', async () => {
-    const lines = (await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';", 'SHOW ALL;')).split('\n');
+    const lines = shownSection(await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';", 'SHOW ALL;')).split('\n');
     const copies = lines.findIndex((line) => line.startsWith('CONFIGURE ARCHIVELOG BACKUP COPIES'));
     const channel = lines.findIndex((line) => line.startsWith('CONFIGURE CHANNEL DEVICE TYPE'));
     const maxsetsize = lines.findIndex((line) => line.startsWith('CONFIGURE MAXSETSIZE'));
@@ -56,17 +56,17 @@ describe('the configured channel format is shown', () => {
 
   it('SHOW CHANNEL prints it as well', async () => {
     const output = await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';", 'SHOW CHANNEL;');
-    expect(channelLines(output)).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';"]);
+    expect(channelLines(output)).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT   '/backup/%U';"]);
   });
 
   it('a second CONFIGURE CHANNEL FORMAT replaces the first in SHOW ALL', async () => {
     const output = await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/one/%U';", "CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/two/%U';", 'SHOW ALL;');
-    expect(channelLines(output)).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/two/%U';"]);
+    expect(channelLines(output)).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT   '/two/%U';"]);
   });
 
   it('the format survives to a later session, as the rest of the configuration does', async () => {
     await rman("CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';");
-    expect(channelLines(await rman('SHOW ALL;'))).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/backup/%U';"]);
+    expect(channelLines(await rman('SHOW ALL;'))).toEqual(["CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT   '/backup/%U';"]);
   });
 
   it('SHOW CHANNEL with no configured channel prints no CONFIGURE CHANNEL line, the pool defaults not being settings', async () => {

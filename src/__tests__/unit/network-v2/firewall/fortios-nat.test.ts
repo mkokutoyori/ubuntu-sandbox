@@ -373,7 +373,7 @@ describe('les pools de sortie dans une politique', () => {
 
     run(sh, 'config firewall ippool', 'edit "P"',
       'set startip 203.0.113.200', 'next', 'end');
-    run(sh, 'config firewall policy', 'edit 1', 'set nat enable');
+    run(sh, 'config firewall policy', 'edit 1', 'set action accept', 'set nat enable');
     const refuse = run(sh, 'set poolname "P"');
     run(sh, 'set ippool enable');
     const accepte = run(sh, 'set poolname "P"');

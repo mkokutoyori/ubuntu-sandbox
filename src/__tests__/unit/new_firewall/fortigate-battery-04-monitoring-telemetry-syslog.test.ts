@@ -314,6 +314,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       const { fw } = await creerLaboSupervision();
       await taper(fw, [
         'config log syslogd setting',
+        'set status enable',
         'set max-log-rate 5',
         'end',
       ]);

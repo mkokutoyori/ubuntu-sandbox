@@ -1,5 +1,6 @@
 export const FORTI_COMMAND_FAIL = 'Command fail. Return code -61';
 export const FORTI_UNKNOWN_ACTION = 'Unknown action 0';
+const VALUE_ECHO_WIDTH = 37;
 export const FORTI_INCOMPLETE_RETURN = -160;
 export const FORTI_CONFIG_RETURN = 1;
 
@@ -64,7 +65,7 @@ export const FortiMessages = {
   },
 
   tooLong(value: string, limit: number): string {
-    return fail(`string value is too long. the size is ${value.length}, the limit is ${limit}\n\nvalue parse error before '${value.slice(0, limit + 10)}\n${commandFailCode(-1)}`);
+    return fail(`string value is too long. the size is ${value.length}, the limit is ${limit}\n\nvalue parse error before '${value.slice(0, VALUE_ECHO_WIDTH)}\n${commandFailCode(-1)}`);
   },
 
   invalidInteger(value: string): string {
@@ -256,6 +257,10 @@ export const FortiMessages = {
 
   incompleteSubcommand(what: string): string {
     return fail(`no object in the end\n${commandFailCode(FORTI_INCOMPLETE_RETURN)}`, `${what} is missing.`);
+  },
+
+  noAttributeInput(): string {
+    return `command_cli_diag:6215 no attribute input.\n${FORTI_COMMAND_FAIL}`;
   },
 
   incompleteObject(code = FORTI_INCOMPLETE_RETURN): string {

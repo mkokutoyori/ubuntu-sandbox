@@ -1,4 +1,5 @@
 import { bgpText } from './TcpdumpBgp';
+import { tcpdumpBuild } from './TcpdumpBuild';
 import { ldpText } from './TcpdumpLdp';
 import { BEEP_PORT, beepText } from './TcpdumpBeep';
 import { RPKI_RTR_PORT, rpkiRtrText } from './TcpdumpRpkiRtr';
@@ -163,8 +164,8 @@ export function tcpApplicationText(
   if (on(25)) return `: ${textProtocol('SMTP', bytes, length, null, verbose)}`;
   if (on(REDIS_PORT)) return respText(bytes, length);
   if (on(22)) return sshVersion(bytes, length);
-  if (on(139)) return printNetbios('nbt', bytes, length);
-  if (on(445)) return printNetbios('smb', bytes, length);
+  if (tcpdumpBuild.smb && on(139)) return printNetbios('nbt', bytes, length);
+  if (tcpdumpBuild.smb && on(445)) return printNetbios('smb', bytes, length);
   if (on(BEEP_PORT)) return beepText(bytes, length);
   if (on(OPENFLOW_PORT_OLD) || on(OPENFLOW_PORT_IANA)) return printOpenflow(bytes, length);
   if (on(21)) return `: ${textProtocol('FTP', bytes, length, null, verbose)}`;

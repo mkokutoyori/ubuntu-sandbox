@@ -4,6 +4,8 @@ import type { FortiConfigTree } from '../runtime/FortiConfigTree';
 import { FIREWALL_ADDRESS, FIREWALL_ADDRESS6, FIREWALL_SERVICE_CUSTOM } from './firewallObjects';
 import { PREDEFINED_ADDRESSES, PREDEFINED_SERVICES } from './predefined';
 import { SYSTEM_SESSION_HELPER } from './system';
+import { schemaIndex } from './index';
+import { pathKey, type FortiTableSpec } from './types';
 import { WEBFILTER_SEARCH_ENGINE } from './utm';
 import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { FORTIOS_DEFAULT_SESSION_HELPERS } from '../sessionHelpers';
@@ -46,14 +48,16 @@ function addressSettings(object: AddressObject): Array<[string, string[]]> {
 }
 
 export function seedPredefinedConfig(tree: FortiConfigTree): void {
+  const specs = schemaIndex();
+  const effective = (declared: FortiTableSpec): FortiTableSpec => specs.get(pathKey(declared.path)) ?? declared;
   for (const service of PREDEFINED_SERVICES) {
-    const object = tree.table(FIREWALL_SERVICE_CUSTOM).ensure(service.name);
+    const object = tree.table(effective(FIREWALL_SERVICE_CUSTOM)).ensure(service.name);
     for (const [name, values] of serviceSettings(service)) object.set(name, values);
   }
 
   for (const address of PREDEFINED_ADDRESSES) {
     const spec = address.family === 'ipv6' ? FIREWALL_ADDRESS6 : FIREWALL_ADDRESS;
-    const object = tree.table(spec).ensure(address.name);
+    const object = tree.table(effective(spec)).ensure(address.name);
     for (const [name, values] of addressSettings(address)) object.set(name, values);
   }
 

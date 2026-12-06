@@ -1,0 +1,52 @@
+/**
+ * print-udp.c at tcpdump 4.99.4: the length the printers receive is the smaller of the UDP header length (minus 8) and what the IP header leaves (minus 8). A UDP length above what the packet carries
+ * prints `UDP, bad length N > M`, under 8 prints `truncated-udplength N`, a smaller one shortens the datagram (`UDP, length 2`), and the DNS printer sees the clipped length (`domain [length 9 < 12] (invalid)`
+ * where the UDP header claims 57335). Hand-built Ethernet captures over IPv4 and IPv6 and the texts a real tcpdump 4.99.4 (Ubuntu 4.99.4-3ubuntu4, libpcap 1.10.4) printed for them with no flag and -v;
+ * timestamps are stripped as in the other oracle probes. Found by replaying the captures of the tests tree with other flags than their own against the real tool (differential run).
+ * Discriminated with git stash on src/network: 20 of the 30 first cases fell; the checksum text of BOOTP and of IPv4 fragments (-vv) was added after. The VSOCK -x/-xx/-X cases (vsock-1: -x, -X and -v -x dump from the byte after the 32-byte monitor header) fell 4 of 6 before the fix (-x, -X, -v -x and -x -s 40); -xx and -XX start at the record's first byte and pass either way (witnesses). The IEEE 802.15.4 cases (ieee802154-*: good, no-FCS and TAP frames; print-802_15_4.c returns 1 for a handled frame, 0 for a refused or truncated one, caplen under 2 bytes, and the TAP length added) are dumped from what the printer returned, so -x skips the frame-control byte of a good frame and dumps all of a truncated one; 15 of the 18 cases fell before the fix, the three -xx ones are witnesses. The Juniper cases (hoobr_juniper*, juniper_*_oobr, juniper_header-heapoverflow, isis_poi*) are dumped from the Juniper header length the printer added (0 for a truncated record or a header refused as a whole, header_len otherwise, plus the Ethernet header and its LLC for JUNIPER_ETHER); 27 of the 36 cases fell, the nine -xx ones are witnesses.
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { LinuxPC } from '@/network/devices/LinuxPC';
+import { bytesToFileText } from '@/crypto/encoding';
+import type { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
+
+interface Entry { name: string; flags: string; hex: string; out: string }
+const real = JSON.parse(readFileSync(new URL('../../support/oracle/tcpdump-udp-length-vectors-4.99.4.json', import.meta.url), 'utf8')) as Entry[];
+
+const bytesOf = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+const stripTime = (line: string): string => line.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d\.\d+ /, '');
+
+async function run(file: Uint8Array, flags: string): Promise<string[]> {
+  const pc = new LinuxPC('PC1', 0, 0);
+  const vfs = (pc as unknown as { executor: { vfs: VirtualFileSystem } }).executor.vfs;
+  vfs.writeFile('/tmp/capture.pcap', bytesToFileText(file), 0, 0, 0o022);
+  const output = String(await pc.executeCommand(`sudo tcpdump -n ${flags} -r /tmp/capture.pcap`));
+  return output.split('\n').filter((line) => line !== '' && !line.startsWith('reading from file')).map(stripTime);
+}
+
+const differential = JSON.parse(readFileSync(new URL('../../support/oracle/tcpdump-differential-vectors-4.99.4.json', import.meta.url), 'utf8')) as Entry[];
+
+async function runPcapng(file: Uint8Array, flags: string, ext: string): Promise<string[]> {
+  const pc = new LinuxPC('PC1', 0, 0);
+  const vfs = (pc as unknown as { executor: { vfs: VirtualFileSystem } }).executor.vfs;
+  vfs.writeFile(`/tmp/capture.${ext}`, bytesToFileText(file), 0, 0, 0o022);
+  const output = String(await pc.executeCommand(`sudo tcpdump -n ${flags} -r /tmp/capture.${ext}`));
+  return output.split('\n').filter((line) => line !== '' && !line.startsWith('reading from file')).map(stripTime);
+}
+
+describe('captures of the tests tree replayed with -v and -vv, which their own flags never used (UDP checksum text of BOOTP, signed NFS write mode, syslog invalid, the cooked-capture address of halen 0, the ARCNET -e line of a cut AppleTalk packet, the -x dump of a VSOCK record that starts after the 32-byte monitor header)', () => {
+  for (const entry of differential) {
+    it(`reads ${entry.name} with ${entry.flags} like the real tool`, async () => {
+      expect(await runPcapng(bytesOf(entry.hex), entry.flags, entry.hex.startsWith('0a0d0d0a') ? 'pcapng' : 'pcap')).toEqual(entry.out.split('\n').filter((line) => line !== '').map(stripTime));
+    });
+  }
+});
+
+describe('UDP lengths against the datagram, as a real tcpdump 4.99.4 prints them', () => {
+  for (const entry of real) {
+    it(`reads ${entry.name}${entry.flags === '' ? '' : ` with ${entry.flags}`} like the real tool`, async () => {
+      expect(await run(bytesOf(entry.hex), entry.flags)).toEqual(entry.out.split('\n').filter((line) => line !== '').map(stripTime));
+    });
+  }
+});

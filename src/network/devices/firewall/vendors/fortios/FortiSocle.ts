@@ -11,6 +11,7 @@ import { newSession, type CliSession } from '../../../../../cli/CliSession';
 import { keywordMatches, parseCommand } from '../../../../../cli/CommandParser';
 import { complete, type CompletionTrigger, type Suggestion } from '../../../../../cli/CompletionEngine';
 import { FortiMessages, FORTI_CONFIG_RETURN } from './FortiMessages';
+import { bareDiagnoseBranch } from './diag/bareBranches';
 import type { FortiAttributeSpec, FortiTableSpec } from './schema/types';
 import type { AccessIntent, AccessVerdict } from '../../authz/AccessMatrix';
 import type { FortiConfigTree } from './runtime/FortiConfigTree';
@@ -174,6 +175,11 @@ export class FortiSocle {
     const verb = this.canonicalWords(line.trim().split(/\s+/).slice(0, 1))[0];
     if (verb === 'edit') return '';
     if (verb === 'config') return FortiMessages.incompleteObject(FORTI_CONFIG_RETURN);
+    if (verb === 'diagnose') {
+      const typed = line.trim().split(/\s+/);
+      const bare = bareDiagnoseBranch(this.canonicalWords(typed).slice(1));
+      if (bare !== undefined) return bare;
+    }
     if (verb === 'get' || verb === 'show' || verb === 'diagnose' || verb === 'execute') return FortiMessages.incompleteObject();
     return FortiMessages.incomplete('the rest of the command');
   }
@@ -359,7 +365,7 @@ export class FortiSocle {
     if (!enter) return [];
     return [this.withArgument('execute enter',
       ['execute', 'enter', {
-        name: 'vdom', type: 'WORD', description: 'VDOM name.',
+        name: 'vdom', type: 'WORD', optional: true, description: 'VDOM name.',
         alternatives: (this.deps.vdomNames?.() ?? []).map(name => ({
           keyword: name, description: 'Virtual domain.',
         })),
@@ -857,7 +863,7 @@ export class FortiSocle {
       if (attribute.readOnly || !writable || object.isAvailable(attribute)) continue;
       out.push({
         ...this.withArgument(`set ${attribute.name}`,
-          ['set', attribute.name, { name: 'value', type: 'REST', description: attribute.help }],
+          ['set', attribute.name, { name: 'value', type: 'REST', description: attribute.help, optional: true }],
           attribute.help,
           (_session, args) => FortiMessages.parseError(
             attribute.hiddenErrorAt === 'value' ? (args.value ?? attribute.name).split(/\s+/)[0] : attribute.name,

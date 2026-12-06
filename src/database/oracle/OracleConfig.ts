@@ -76,6 +76,13 @@ export const ORACLE_ERRORS = {
   ORA_00931: 'ORA-00931: missing identifier',
   ORA_00950: 'ORA-00950: invalid DROP option',
   ORA_00909: 'ORA-00909: invalid number of arguments',
+  ORA_00026: 'ORA-00026: missing or invalid session ID',
+  ORA_00030: 'ORA-00030: User session ID does not exist.',
+  ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s"',
+  ORA_02216: 'ORA-02216: tablespace name expected',
+  ORA_02017: 'ORA-02017: integer value required',
+  ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
+  ORA_00096: 'ORA-00096: invalid value %s for parameter %s, must be from among %s',
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
   ORA_02263: 'ORA-02263: need to specify the data type for this column',
   ORA_03048: "ORA-03048: SQL reserved word '%s' is not syntactically valid following '%s'",
@@ -128,6 +135,34 @@ export const ORACLE_ERRORS = {
   ORA_01843: 'ORA-01843: not a valid month',
   /** Date format picture ends before input string */
   ORA_01830: 'ORA-01830: date format picture ends before converting entire input string',
+  ORA_01821: 'ORA-01821: date format not recognized',
+  ORA_01822: 'ORA-01822: era format code is not valid with this calendar',
+  ORA_01810: 'ORA-01810: format code appears twice',
+  ORA_01817: 'ORA-01817: day of week may only be specified once',
+  ORA_01818: "ORA-01818: 'HH24' precludes use of meridian indicator",
+  ORA_01820: 'ORA-01820: format code cannot appear in date input format',
+  ORA_01831: 'ORA-01831: year conflicts with Julian date',
+  ORA_01833: 'ORA-01833: month conflicts with Julian date',
+  ORA_01834: 'ORA-01834: day of month conflicts with Julian date',
+  ORA_01835: 'ORA-01835: day of week conflicts with Julian date',
+  ORA_01836: 'ORA-01836: hour conflicts with seconds in day',
+  ORA_01837: 'ORA-01837: minutes of hour conflicts with seconds in day',
+  ORA_01838: 'ORA-01838: seconds of minute conflicts with seconds in day',
+  ORA_01839: 'ORA-01839: date not valid for month specified',
+  ORA_01840: 'ORA-01840: input value not long enough for date format',
+  ORA_01841: 'ORA-01841: (full) year must be between -4713 and +9999, and not be 0',
+  ORA_01846: 'ORA-01846: not a valid day of the week',
+  ORA_01847: 'ORA-01847: day of month must be between 1 and last day of month',
+  ORA_01849: 'ORA-01849: hour must be between 1 and 12',
+  ORA_01850: 'ORA-01850: hour must be between 0 and 23',
+  ORA_01851: 'ORA-01851: minutes must be between 0 and 59',
+  ORA_01852: 'ORA-01852: seconds must be between 0 and 59',
+  ORA_01855: 'ORA-01855: AM/A.M. or PM/P.M. required',
+  ORA_01856: 'ORA-01856: BC/B.C. or AD/A.D. required',
+  ORA_01858: 'ORA-01858: a non-numeric character was found where a numeric was expected',
+  ORA_01861: 'ORA-01861: literal does not match format string',
+  ORA_01862: 'ORA-01862: the numeric value does not match the length of the format item',
+  ORA_01882: 'ORA-01882: timezone region not found',
 
   // ── Constraint Errors ──
   /** Integrity constraint violated - parent key not found */
@@ -245,6 +280,7 @@ export const ORACLE_ERRORS = {
 
   // ── TNS / Connection Errors ──
   /** TNS: could not resolve the connect identifier */
+  ORA_12538: 'ORA-12538: TNS:no such protocol adapter',
   ORA_12154: 'ORA-12154: TNS:could not resolve the connect identifier specified',
   /** TNS: connect timeout */
   ORA_12170: 'ORA-12170: TNS:Connect timeout occurred',

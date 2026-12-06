@@ -1,4 +1,4 @@
-import { bootpText } from './TcpdumpBootp';
+import { bootpPadding, bootpText } from './TcpdumpBootp';
 import { ntpText } from './TcpdumpNtp';
 import {
   icmpTimeExceededPhrase, icmpUnreachablePhrase, icmpv6ParameterProblemPhrase, icmpv6TimeExceededPhrase,
@@ -24,7 +24,8 @@ import { ospf6Text } from './TcpdumpOspf6';
 import { isoclnsText } from './TcpdumpIsis';
 import { aarpText, atalkText, llapIfText, type AtalkContext } from './TcpdumpAtalk';
 import { decnetText } from './TcpdumpDecnet';
-import { juniperIfText, type JuniperContext } from './TcpdumpJuniper';
+import { juniperIf, type JuniperContext } from './TcpdumpJuniper';
+import { tcpdumpBuild } from './TcpdumpBuild';
 import { SmbState, ipxNetbiosText, nbtTcpText, nbtUdp137Text, nbtUdp138Text, netbeuiText, smbTcpText } from './TcpdumpSmb';
 import { pktapIfText, ppiIfText, type EncapLinkContext } from './TcpdumpEncapLinks';
 import { PRINTED_LINK_TYPES } from './TcpdumpPrinterTable';
@@ -62,7 +63,7 @@ import { loopbackText } from './TcpdumpLoopback';
 import { msnlbText } from './TcpdumpMsnlb';
 import { isL2tpPort, l2tpText } from './TcpdumpL2tp';
 import { isoclnsOptionsOf, pppHdlcIfText, pppIfText, pppText, type PppContext } from './TcpdumpPpp';
-import { pppoeText } from './TcpdumpPppoe';
+import { pppoePrint, pppoeText } from './TcpdumpPppoe';
 import { ip6ExtensionText, ip6FinalDestination, isIp6ExtensionHeader, ip6FragmentHeaderText } from './TcpdumpIp6Ext';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
 import { DCCP_PROTOCOL, dccpPorts, dccpText } from './TcpdumpDccp';
@@ -413,6 +414,7 @@ function tcpChecksumToken(frame: CaptureFrame): string {
 
 function udpSumToken(frame: CaptureFrame, verbose: number): string {
   if (verbose === 0 || frame.udpChecksum === undefined) return '';
+  if (frame.l3 === 'ipv4' && (((frame.ipFlags ?? 0) & 1) !== 0 || (frame.ipFragmentOffset ?? 0) > 0)) return '';
   const hex = (n: number): string => `0x${n.toString(16).padStart(4, '0')}`;
   if (frame.l3 === 'ipv4') {
     if (verbose < 2) return '';
@@ -736,6 +738,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     return forcedUdpText(opt.packetType, Array.from(frame.raw.slice(start, start + length)), length, opt, state, frame);
   }
   if (frame.l4 === 'udp') {
+    if ((frame.udpLengthField ?? 8) < UDP_HEADER_BYTES) return `truncated-udplength ${frame.udpLengthField}`;
     const eitherPort = (accepts: (port: number) => boolean): boolean => [frame.srcPort, frame.dstPort].some((port) => port !== undefined && accepts(port));
     if (!opt.quiet && isNfsPort(frame.srcPort ?? 0, frame.dstPort ?? 0)) {
       const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20)) + UDP_HEADER_BYTES;
@@ -745,7 +748,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     }
     if (!opt.quiet && (frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT || frame.srcPort === MDNS_PORT || frame.dstPort === MDNS_PORT)) {
       const multicast = !(frame.srcPort === DNS_PORT || frame.dstPort === DNS_PORT);
-      const length = frame.payloadLength ?? 0;
+      const length = datagramDataLength(frame);
       const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES;
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${domainText(frame.raw.slice(start, start + length), length, { verbose: opt.verbose, overTcp: false, multicast })}`;
@@ -758,7 +761,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${tftpText(frame.appPayload, frame.payloadLength ?? 0)}`;
     }
-    if (frame.bootp && !opt.quiet) return bootpText(frame.bootp, opt.verbose, frame.payloadLength ?? 0);
+    if (frame.bootp && !opt.quiet) return `${opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose)}${bootpText(frame.bootp, opt.verbose, frame.payloadLength ?? 0, opt.verbose >= 3 ? bootpPadding(Array.from(frame.raw.slice(frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES, frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES + datagramDataLength(frame)))) : null)}`;
     if (!opt.quiet && frame.appPayload && (frame.srcPort === RIP_PORT || frame.dstPort === RIP_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${ripText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
@@ -790,7 +793,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${l2tpText(frame.appPayload, datagramDataLength(frame), pppContext(opt, state))}`;
     }
-    if (!opt.quiet && frame.appPayload && eitherPort((port) => port === 137 || port === 138)) {
+    if (tcpdumpBuild.smb && !opt.quiet && frame.appPayload && eitherPort((port) => port === 137 || port === 138)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       const text = eitherPort((port) => port === 137) ? nbtUdp137Text : nbtUdp138Text;
       return `${cksum}${text(frame.appPayload, datagramDataLength(frame), { verbose: opt.verbose, state: state.smb })}`;
@@ -920,7 +923,10 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       return `${cksum}${someipText(frame.appPayload, datagramDataLength(frame))}`;
     }
     const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
-    return `${cksum}UDP, length ${frame.payloadLength ?? 0}`;
+    const declared = frame.payloadLength ?? 0;
+    const clipped = datagramDataLength(frame);
+    const fragmented = fragmentedV6 || ((frame.ipFlags ?? 0) & 1) !== 0 || (frame.ipFragmentOffset ?? 0) > 0;
+    return `${cksum}${declared > clipped && !fragmented ? `UDP, bad length ${declared} > ${clipped}` : `UDP, length ${declared}`}`;
   }
   const emptyIcmp6 = frame.l3 === 'ipv6' && frame.ipProtocol === IP_PROTO_ICMPV6 && (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 40) <= 0;
   if (frame.l4 === 'icmp6' || emptyIcmp6) {
@@ -1130,6 +1136,8 @@ function ipv4UpperDetail(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdum
 }
 
 function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const ipPrefix = opt.linkLevel ? '' : 'IP ';
+  if ((frame.ipHeaderLen ?? 20) < 20) return `${ipPrefix}bad-hlen ${frame.ipHeaderLen}`;
   const cutTransport = transportCut(frame, opt);
   const trunc = cutTransport?.text ?? truncationMarker(frame, opt);
   const withPort = !trunc && (frame.l4 === 'tcp' || frame.l4 === 'udp');
@@ -1145,6 +1153,7 @@ function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderSt
   const wireLength = frame.length - frame.rawLinkOffset;
   const missing = (frame.ipTotalLength ?? 0) - wireLength;
   const truncatedIp = missing > 0 ? `truncated-ip - ${missing} bytes missing! ` : '';
+  if ((frame.ipTotalLength ?? 0) < (frame.ipHeaderLen ?? 20)) return `${ipPrefix}${truncatedIp}bad-len ${frame.ipTotalLength ?? 0}`;
   if (opt.verbose > 0) {
     const offset = (frame.ipFragmentOffset ?? 0) * 8;
     const header = `${opt.linkLevel ? '' : 'IP '}${truncatedIp}(${tosToken(frame)}${(frame.ttl ?? 0) >= 1 ? `, ttl ${frame.ttl}` : ''}, id ${frame.ipId ?? 0}, offset ${offset}, flags [${ipFlagsToken(frame)}], `
@@ -1239,8 +1248,10 @@ function ip6Line(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
   const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? dccp?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? dccp?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const header = opt.verbose > 0 ? `${ip6VerboseHeader(frame)} ` : '';
+  const missing = (frame.ipTotalLength ?? 40) - (frame.length - frame.rawLinkOffset);
+  const truncatedIp6 = missing > 0 ? `truncated-ip6 - ${missing} bytes missing!` : '';
   const rpc = trunc ? null : selfAddressedLine(frame, opt, state);
-  return `${opt.linkLevel ? '' : 'IP6 '}${header}${rpc ?? `${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`}`;
+  return `${opt.linkLevel ? '' : 'IP6 '}${truncatedIp6}${header}${rpc ?? `${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`}`;
 }
 
 function ip6VerboseHeader(frame: CaptureFrame): string {
@@ -1356,12 +1367,13 @@ function cookedPrefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRe
   const detail = opt.quiet ? '' : frame.vlanId !== undefined
     ? `ethertype 802.1Q (0x8100), length ${cookedLength(frame, cooked)}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, ${inner}`
     : `${inner.slice(0, -2)}, length ${cookedLength(frame, cooked)}: `;
+  const address = frame.cookedAddressLength === undefined || frame.cookedAddressLength === 6 ? `${state.ether(frame.srcMac)} ` : '';
   if (cooked.version === 1) {
-    return opt.linkLevel ? `${padToWidth(packetType, 3, 'right')} ${state.ether(frame.srcMac)} ${detail}` : '';
+    return opt.linkLevel ? `${padToWidth(packetType, 3, 'right')} ${address}${detail}` : '';
   }
   const head = `${padToWidth(frame.iface, 5)} ${padToWidth(packetType, 3)} `;
   if (!opt.linkLevel) return head;
-  return `${head}ifindex ${frame.ifindex ?? cooked.index(frame.iface)} ${state.ether(frame.srcMac)} ${detail}`;
+  return `${head}ifindex ${frame.ifindex ?? cooked.index(frame.iface)} ${address}${detail}`;
 }
 
 export function cookedInterfacesOf(
@@ -1410,12 +1422,14 @@ function cookedHeader(frame: CaptureFrame, cooked: CookedInterfaces): number[] {
 }
 
 export function hexDump(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, truncated = false): string[] {
-  const network = Array.from(frame.raw.slice(frame.rawLinkOffset));
-  const link = state.bsd !== null ? [...(frame.linkBytes ?? [])]
+  const withLink = opt.hexLink || truncated;
+  const pppoeConsumed = frame.pppoeLink === true && !withLink && frame.raw.length > frame.rawLinkOffset
+    ? pppoePrint(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, pppContext(opt, state)).headerLength : 0;
+  const network = Array.from(frame.consumedLinkBytes !== undefined && !withLink ? frame.raw.slice(frame.consumedLinkBytes) : frame.raw.slice(frame.rawLinkOffset + pppoeConsumed));
+  const link = frame.pppoeLink === true ? [] : state.bsd !== null ? [...(frame.linkBytes ?? [])]
     : state.cooked !== null
       ? [...cookedHeader(frame, state.cooked), ...frame.raw.slice(frame.rawLinkOffset - vlanTagLength(frame), frame.rawLinkOffset)]
       : Array.from(frame.raw.slice(0, frame.rawLinkOffset));
-  const withLink = opt.hexLink || truncated;
   const bytes = (withLink ? [...link, ...network] : network).slice(0, opt.snaplen);
   if (opt.hex === 'ascii') return bytes.length === 0 || (!withLink && network.length === 0) ? [] : asciiPrintLines(bytes).slice(1).split('\n');
   const text = opt.hex === 'hexascii' ? hexAndAsciiLines(bytes, '\n\t') : hexPrintLines(bytes, '\n\t');
@@ -1448,7 +1462,7 @@ function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: T
 function ipxLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const context = ipxContextOf(opt, state);
   const available = frame.raw.slice(frame.rawLinkOffset);
-  if (frame.etherType >= 0x600) return `${opt.linkLevel ? ethPrefix(frame, opt, state) : ''}${ipxText(Array.from(available), context)}`;
+  if (frame.etherType >= 0x600) return `${opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : ''}${ipxText(Array.from(available), context)}`;
   const llc = frame.raw[frame.rawLinkOffset - 3] === 0xe0 && frame.raw[frame.rawLinkOffset - 2] === 0xe0 && frame.raw[frame.rawLinkOffset - 1] === 0x03;
   const llcBytes = llc ? 3 : 0;
   const lengthField = (frame.raw[frame.rawLinkOffset - llcBytes - 2] << 8) | frame.raw[frame.rawLinkOffset - llcBytes - 1];
@@ -1467,7 +1481,7 @@ function atalkContext(opt: TcpdumpOptions, state: TcpdumpRenderState): AtalkCont
 }
 
 function atalkLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
-  const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
+  const link = opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : '';
   const bytes = Array.from(frame.raw.slice(frame.rawLinkOffset));
   const length = frame.length - frame.rawLinkOffset;
   const context = atalkContext(opt, state);
@@ -1480,7 +1494,7 @@ function isoclnsLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRen
   if (frame.etherType >= 0x600) {
     const available = Array.from(frame.raw.slice(frame.rawLinkOffset));
     const declared = frame.length - frame.rawLinkOffset;
-    const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
+    const link = opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : '';
     if (declared === 0 || available.length === 0) return `${link} [|isoclns]`;
     return `${link}${isoclnsText(available.slice(1), declared - 1, options)}`;
   }
@@ -1491,7 +1505,7 @@ function isoclnsLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRen
 
 function macsecLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
-  const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
+  const link = opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : '';
   const parsed = macsecParse(payload, frame.length - frame.rawLinkOffset, {
     linkLevel: opt.linkLevel, source: state.ether(frame.srcMac), destination: state.ether(frame.dstMac),
     dumpSuppressed: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii',
@@ -1533,7 +1547,7 @@ function ethertypePrinter(opt: TcpdumpOptions, state: TcpdumpRenderState): (type
 function ipxContextOf(opt: TcpdumpOptions, state: TcpdumpRenderState): IpxContext {
   return {
     linkLevel: opt.linkLevel, verbose: opt.verbose, numeric: opt.numeric, host: (address: string) => state.host(address),
-    netbios: (bytes, length) => ipxNetbiosText(bytes, length, { verbose: opt.verbose, state: state.smb }),
+    netbios: tcpdumpBuild.smb ? (bytes, length) => ipxNetbiosText(bytes, length, { verbose: opt.verbose, state: state.smb }) : undefined,
   };
 }
 
@@ -1715,7 +1729,9 @@ function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
   return { text: prefix, done: false };
 }
 
-function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
+function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, linked = true): string {
+  const withLink = linked && frame.pppoeLink !== true;
+  if (frame.linkBodyText !== undefined) return frame.linkBodyText;
   if (frame.vsock !== undefined) return vsockLine(frame.vsock, opt);
   if (frame.usb !== undefined) return usbLine(frame.usb, opt);
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
@@ -1724,7 +1740,11 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.fr !== undefined) return frameRelayLine(frame.fr, opt, state);
   if (frame.atm !== undefined) return atmLine(frame.atm, opt, state);
   if (frame.encap !== undefined) return encapLine(frame.encap, opt, state);
-  if (frame.juniper !== undefined) return juniperIfText(frame.juniper.pictype, frame.juniper.bytes, frame.juniper.originalLength, juniperContext(opt, state));
+  if (frame.juniper !== undefined) {
+    const printed = juniperIf(frame.juniper.pictype, frame.juniper.bytes, frame.juniper.originalLength, juniperContext(opt, state));
+    frame.consumedLinkBytes = printed.consumed;
+    return printed.text;
+  }
   if (frame.lan !== undefined) return lanLine(frame.lan, opt, state);
   if (frame.ppp !== undefined) return frame.ppp.hdlc ? (pppHdlcIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state)) ?? '') : pppIfText(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state));
   if (frame.switchTag?.cut === true) return ` [|${switchTagProtocol(frame.switchTag.kind)}]`;

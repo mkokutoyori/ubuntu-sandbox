@@ -65,6 +65,7 @@ function slarpText(bytes: readonly number[], length: number, verbose: number): s
   const word = (at: number): number => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
   const dotted = (at: number): string => `${bytes[at]}.${bytes[at + 1]}.${bytes[at + 2]}.${bytes[at + 3]}`;
   const code = word(0);
+  let moved = 0;
   if (code === 0) {
     text += 'request';
   } else if (code === 1) {
@@ -73,6 +74,7 @@ function slarpText(bytes: readonly number[], length: number, verbose: number): s
     text += `keepalive: mineseen=0x${hex(word(4), 8)}, yourseen=0x${hex(word(8), 8)}, reliability=0x${hex((bytes[12] << 8) | bytes[13], 4)}`;
     if (length >= SLARP_MAXIMUM) {
       if (bytes.length < SLARP_MAXIMUM) return `${text} [|chdlc_slarp]`;
+      moved = SLARP_MINIMUM;
       let seconds = Math.floor(word(14) / 1000);
       let minutes = Math.floor(seconds / 60);
       seconds -= minutes * 60;
@@ -87,7 +89,7 @@ function slarpText(bytes: readonly number[], length: number, verbose: number): s
     if (verbose <= 1) text += hexPrintLines(bytes.slice(4, length), '\n\t');
   }
   if (SLARP_MAXIMUM < length && verbose) text += `, (trailing junk: ${length - SLARP_MAXIMUM} bytes)`;
-  if (verbose > 1) text += hexPrintLines(bytes.slice(4, length), '\n\t');
+  if (verbose > 1) text += hexPrintLines(bytes.slice(moved + 4, moved + length), '\n\t');
   return text;
 }
 

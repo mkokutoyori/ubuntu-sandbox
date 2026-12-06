@@ -2,6 +2,7 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { fileDigestHex, fileDigestName } from '@/crypto/hash';
 import type { SqlFunctionBundle } from './types';
+import { jsonPathMatches, parseJson, type JsonValue } from './jsonPath';
 
 const num = (value: CellValue): number => Number(value);
 const unary = (fn: (n: number) => number) => ([v]: CellValue[]): CellValue => (v == null ? null : fn(num(v)));
@@ -39,20 +40,10 @@ function numberDump(value: number): string {
   return `Typ=2 Len=${pairs.length + 1}: ${193 + base},${pairs.map(p => p + 1).join(',')}`;
 }
 
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-
 function jsonPath(document: CellValue, path: CellValue): JsonValue | undefined {
-  let value: JsonValue;
-  try { value = JSON.parse(String(document)) as JsonValue; } catch { throw new OracleError(40441, 'JSON syntax error'); }
-  const steps = String(path).replace(/^\$/, '').match(/\.[A-Za-z_][\w$]*|\["[^"]+"\]|\[\d+\]|\.\*/g) ?? [];
-  let current: JsonValue | undefined = value;
-  for (const step of steps) {
-    if (current === null || typeof current !== 'object') return undefined;
-    if (step.startsWith('[') && /^\[\d+\]$/.test(step)) current = Array.isArray(current) ? current[Number(step.slice(1, -1))] : undefined;
-    else current = Array.isArray(current) ? undefined : (current as { [key: string]: JsonValue })[step.replace(/^\.|^\["|"\]$/g, '')];
-    if (current === undefined) return undefined;
-  }
-  return current;
+  const parsed = parseJson(String(document));
+  if (parsed === undefined) throw new OracleError(40441, 'JSON syntax error');
+  return jsonPathMatches(parsed, String(path))[0];
 }
 
 const jsonScalar = (value: CellValue): JsonValue => (value instanceof Date ? value.toISOString() : value);

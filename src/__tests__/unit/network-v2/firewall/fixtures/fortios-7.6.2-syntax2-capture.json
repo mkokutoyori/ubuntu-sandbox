@@ -1,0 +1,1956 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "conf sys glo",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "end",
+   "prompt": "vr-fortinet (global) #",
+   "output": ""
+  },
+  {
+   "index": 5,
+   "command": "get system  status",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 6,
+   "command": "get system status | grep Version",
+   "prompt": "vr-fortinet #",
+   "output": "Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\nRelease Version Information: GA"
+  },
+  {
+   "index": 7,
+   "command": "get system status | grep",
+   "prompt": "vr-fortinet #",
+   "output": "missing argument for command grep\n\ncommand parse error in the end\nCommand fail. Return code -61"
+  },
+  {
+   "index": 8,
+   "command": "get system status | bogus",
+   "prompt": "vr-fortinet #",
+   "output": "unrecognized pipe command: 'bogus'\n\ncommand parse error in the end\nCommand fail. Return code -61"
+  },
+  {
+   "index": 9,
+   "command": "get system status | grep -z",
+   "prompt": "vr-fortinet #",
+   "output": "grep: invalid option -- 'z'\nUsage: grep [-invfcABC] PATTERN\nOptions:\n\t-i\tIgnore case distinctions\n\t-n\tPrint line number with output lines\n\t-v\tSelect non-matching lines\n\t-f\tPrint fortinet config context\n\t-c\tOnly print count of matching lines\n\t-A\tPrint NUM lines of trailing context\n\t-B\tPrint NUM lines of leading context\n\t-C\tPrint NUM lines of output context"
+  },
+  {
+   "index": 10,
+   "command": "get system status | grep -i VERSION",
+   "prompt": "vr-fortinet #",
+   "output": "Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\nRelease Version Information: GA"
+  },
+  {
+   "index": 11,
+   "command": "get system status | grep -v Version | grep -c .",
+   "prompt": "vr-fortinet #",
+   "output": "Usage: grep [-invfcABC] PATTERN\nOptions:\n\t-i\tIgnore case distinctions\n\t-n\tPrint line number with output lines\n\t-v\tSelect non-matching lines\n\t-f\tPrint fortinet config context\n\t-c\tOnly print count of matching lines\n\t-A\tPrint NUM lines of trailing context\n\t-B\tPrint NUM lines of leading context\n\t-C\tPrint NUM lines of output context"
+  },
+  {
+   "index": 12,
+   "command": "get system status | grep Version | grep -v xyz",
+   "prompt": "vr-fortinet #",
+   "output": "Usage: grep [-invfcABC] PATTERN\nOptions:\n\t-i\tIgnore case distinctions\n\t-n\tPrint line number with output lines\n\t-v\tSelect non-matching lines\n\t-f\tPrint fortinet config context\n\t-c\tOnly print count of matching lines\n\t-A\tPrint NUM lines of trailing context\n\t-B\tPrint NUM lines of leading context\n\t-C\tPrint NUM lines of output context"
+  },
+  {
+   "index": 13,
+   "command": "show system global | grep hostname",
+   "prompt": "vr-fortinet #",
+   "output": "set hostname \"vr-fortinet\""
+  },
+  {
+   "index": 14,
+   "command": "show full-configuration system global | grep hostname",
+   "prompt": "vr-fortinet #",
+   "output": "set gui-display-hostname disable\n    set hostname \"vr-fortinet\""
+  },
+  {
+   "index": 15,
+   "command": "show system interface | grep -f port1",
+   "prompt": "vr-fortinet #",
+   "output": "config system interface\n    edit \"port1\" <---\n        set vdom \"root\"\n        set mode dhcp\n        set allowaccess ping https ssh http\n        set type physical\n        set snmp-index 1\n    next\nend"
+  },
+  {
+   "index": 16,
+   "command": "show | grep config",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 17,
+   "command": "GET SYSTEM STATUS",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 18,
+   "command": "Get System Status",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 19,
+   "command": "sh sys glo",
+   "prompt": "vr-fortinet #",
+   "output": "config system global\n    set alias \"FortiGate-VM64-KVM\"\n    set hostname \"vr-fortinet\"\n    set timezone \"US/Pacific\"\nend"
+  },
+  {
+   "index": 20,
+   "command": "g sys stat",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 21,
+   "command": "config system global",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 22,
+   "command": "get system status",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 23,
+   "command": "show system status",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 24,
+   "command": "get hostname",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'hostname'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 25,
+   "command": "get bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 26,
+   "command": "show hostname",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'hostname'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 27,
+   "command": "show bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 28,
+   "command": "config system zorglub",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 29,
+   "command": "config system interface",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 30,
+   "command": "get system status",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 31,
+   "command": "show system status",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 32,
+   "command": "end",
+   "prompt": "vr-fortinet (global) #",
+   "output": ""
+  },
+  {
+   "index": 33,
+   "command": "execute date",
+   "prompt": "vr-fortinet #",
+   "output": "current date is: 2026-12-05"
+  },
+  {
+   "index": 34,
+   "command": "execute time",
+   "prompt": "vr-fortinet #",
+   "output": "current time is: 19:55:58\nlast ntp sync: never"
+  },
+  {
+   "index": 35,
+   "command": "execute ping-options",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 36,
+   "command": "execute ping-options bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 37,
+   "command": "execute ping-options repeat-count 3",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 38,
+   "command": "execute ping-options repeat-count abc",
+   "prompt": "vr-fortinet #",
+   "output": "Value out of range.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 39,
+   "command": "execute ping-options data-size 99999",
+   "prompt": "vr-fortinet #",
+   "output": "Value out of range.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 40,
+   "command": "execute ping-options df-bit maybe",
+   "prompt": "vr-fortinet #",
+   "output": "Command fail. Return code -61"
+  },
+  {
+   "index": 41,
+   "command": "execute traceroute",
+   "prompt": "vr-fortinet #",
+   "output": "wrong syntax\nUsage:\n\ttraceroute {IP|hostname}\nCommand fail. Return code 1"
+  },
+  {
+   "index": 42,
+   "command": "execute backup",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 43,
+   "command": "execute backup config",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 44,
+   "command": "execute backup config tftp",
+   "prompt": "vr-fortinet #",
+   "output": "Not enough input arguments.\nCommand fail. Return code -56"
+  },
+  {
+   "index": 45,
+   "command": "execute restore",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 46,
+   "command": "execute restore config",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 47,
+   "command": "execute cli",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 48,
+   "command": "execute disk list",
+   "prompt": "vr-fortinet #",
+   "output": "Disk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev: /dev/vdb\n  partition ref:  17  29.4GiB,  29.4GiB free  mounted: Y  label: LOGUSEDXE073E2ED dev: /dev/vdb1 start: 2048"
+  },
+  {
+   "index": 49,
+   "command": "execute disk",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 50,
+   "command": "execute disk bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 51,
+   "command": "execute log",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 52,
+   "command": "execute log list",
+   "prompt": "vr-fortinet #",
+   "output": "Available categories:\n 0: traffic\n 1: event\n 2: utm-virus\n 3: utm-webfilter\n 4: utm-ips\n 5: utm-emailfilter\n 7: utm-anomaly\n 8: utm-voip\n 9: utm-dlp\n10: utm-app-ctrl\n12: utm-waf\n15: utm-dns\n16: utm-ssh\n17: utm-ssl\n19: utm-file-filter\n20: utm-icap\n22: utm-sctp-filter\n23: forti-switch\n24: utm-virtual-patch\n25: utm-casb"
+  },
+  {
+   "index": 53,
+   "command": "execute log filter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 54,
+   "command": "execute log filter bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 55,
+   "command": "execute log display",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 56,
+   "command": "execute router",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 57,
+   "command": "execute router clear",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 58,
+   "command": "execute router clear bgp",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 59,
+   "command": "execute enter",
+   "prompt": "vr-fortinet #",
+   "output": "current vdom=root"
+  },
+  {
+   "index": 60,
+   "command": "execute enter bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Invalid vdom name"
+  },
+  {
+   "index": 61,
+   "command": "execute vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 62,
+   "command": "execute sensor",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'sensor'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 63,
+   "command": "execute sensor list",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'sensor'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 64,
+   "command": "execute usb-device list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 65,
+   "command": "execute clear",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 66,
+   "command": "execute clear bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 67,
+   "command": "execute clear system arp table",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 68,
+   "command": "execute set-next-reboot",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'set-next-reboot'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 69,
+   "command": "execute set-next-reboot bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'set-next-reboot'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 70,
+   "command": "execute ha",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 71,
+   "command": "execute ha manage",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'manage'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 72,
+   "command": "execute ha failover",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'failover'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 73,
+   "command": "execute dhcp",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 74,
+   "command": "execute dhcp bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 75,
+   "command": "execute dhcp lease-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 76,
+   "command": "diagnose sys session list",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 77,
+   "command": "diagnose sys session",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 78,
+   "command": "diagnose sys session bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 79,
+   "command": "diagnose sys session filter",
+   "prompt": "vr-fortinet #",
+   "output": "session filter:\n\tvd: any\n\tsintf: any\n\tdintf: any\n\tproto: any\n\tproto-state: any\n\tsource ip: any\n\tNAT'd source ip: any\n\tdest ip: any\n\tsource port: any\n\tNAT'd source port: any\n\tdest port: any\n\tpolicy id: any\n\texpire: any\n\tduration: any\n\tstate1: any\n\tstate2: any"
+  },
+  {
+   "index": 80,
+   "command": "diagnose sys session filter bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 81,
+   "command": "diagnose sys session filter src",
+   "prompt": "vr-fortinet #",
+   "output": "source ip: any"
+  },
+  {
+   "index": 82,
+   "command": "diagnose sys session filter src 999.9.9.9",
+   "prompt": "vr-fortinet #",
+   "output": "invalid IP format: \"999.9.9.9\"\nCommand fail. Return code -61"
+  },
+  {
+   "index": 83,
+   "command": "diagnose sys session filter dport 99999",
+   "prompt": "vr-fortinet #",
+   "output": "values must be in range 0-65535\nCommand fail. Return code -61"
+  },
+  {
+   "index": 84,
+   "command": "diagnose sys session filter clear",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 85,
+   "command": "diagnose sys ha",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 86,
+   "command": "diagnose sys ha status",
+   "prompt": "vr-fortinet #",
+   "output": "HA information\nStatistics\n\ttraffic.local = s:0 p:7521 b:497398\n\ttraffic.total = s:0 p:7521 b:497398\n\tactivity.ha_id_changes = 2\n\tactivity.fdb  = c:0 q:0\n\nModel=80001, Mode=0 Group=0 Debug=0\nnvcluster=0, ses_pickup=0, delay=0\n\n[Debug_Zone HA information]\nHA group member information: is_manage_primary=1.\n\n[Kernel HA information]Silent vcluster bitmap=00000000000000000000000000000000"
+  },
+  {
+   "index": 87,
+   "command": "diagnose sys ha bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 88,
+   "command": "diagnose sys ntp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 89,
+   "command": "diagnose sys ntp status",
+   "prompt": "vr-fortinet #",
+   "output": "synchronized: no, ntpsync: enabled, server-mode: enabled\n\nipv4 server(ntp2.fortiguard.com) unresolved -- unreachable(0xff) S:0 T:6\n\t no data\nipv4 server(ntp1.fortiguard.com) unresolved -- unreachable(0xff) S:0 T:6\n\t no data"
+  },
+  {
+   "index": 90,
+   "command": "diagnose sys link-monitor",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 91,
+   "command": "diagnose sys link-monitor status",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 92,
+   "command": "diagnose sys sdwan",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 93,
+   "command": "diagnose sys sdwan member",
+   "prompt": "vr-fortinet #",
+   "output": "SD-WAN daemon is not running."
+  },
+  {
+   "index": 94,
+   "command": "diagnose firewall",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 95,
+   "command": "diagnose firewall iprope",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 96,
+   "command": "diagnose firewall iprope list",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 97,
+   "command": "diagnose firewall iprope list 100000",
+   "prompt": "vr-fortinet #",
+   "output": "policy index=4294967295 uuid_idx=0 action=drop\nflag (0):\nschedule()\ncos_fwd=0  cos_rev=0\ngroup=00100000 av=00000000 au=00000000 split=00000000\nhost=0 chk_client_info=0x0 app_list=0 ips_view=0\nmisc=0\nzone(1): -1 -> zone(1): -1\nsource(1): 0.0.0.0-0.0.0.0, uuid_idx=0,\ndest(1): 0.0.0.0-0.0.0.0, uuid_idx=0,\nservice(0):"
+  },
+  {
+   "index": 98,
+   "command": "diagnose firewall iprope list abc",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 99,
+   "command": "diagnose firewall auth",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 100,
+   "command": "diagnose firewall auth list",
+   "prompt": "vr-fortinet #",
+   "output": "----- 0 listed, 0 filtered ------"
+  },
+  {
+   "index": 101,
+   "command": "diagnose vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 102,
+   "command": "diagnose vpn ike",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 103,
+   "command": "diagnose vpn ike gateway",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 104,
+   "command": "diagnose vpn ike gateway list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 105,
+   "command": "diagnose vpn ike gateway list name nope",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 106,
+   "command": "diagnose vpn tunnel",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 107,
+   "command": "diagnose vpn tunnel list",
+   "prompt": "vr-fortinet #",
+   "output": "list all ipsec tunnel in vd 0"
+  },
+  {
+   "index": 108,
+   "command": "diagnose vpn tunnel list name nope",
+   "prompt": "vr-fortinet #",
+   "output": "list ipsec tunnel by names in vd 0"
+  },
+  {
+   "index": 109,
+   "command": "diagnose debug",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 110,
+   "command": "diagnose debug enable",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 111,
+   "command": "diagnose debug disable",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 112,
+   "command": "diagnose debug flow",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 113,
+   "command": "diagnose debug flow filter",
+   "prompt": "vr-fortinet #",
+   "output": "vf: any\n\tproto: any\n\tHost addr: any\n\tHost saddr: any\n\tHost daddr: any\n\tport: any\n\tsport: any\n\tdport: any"
+  },
+  {
+   "index": 114,
+   "command": "diagnose debug flow filter addr 999.9.9.9",
+   "prompt": "vr-fortinet #",
+   "output": "invalid IP format: \"999.9.9.9\"\nCommand fail. Return code -61"
+  },
+  {
+   "index": 115,
+   "command": "diagnose debug flow filter port 99999",
+   "prompt": "vr-fortinet #",
+   "output": "values must be in range 0-65535\nCommand fail. Return code -61"
+  },
+  {
+   "index": 116,
+   "command": "diagnose debug flow show",
+   "prompt": "vr-fortinet #",
+   "output": "show function name\ndo not show trace messages about iprope"
+  },
+  {
+   "index": 117,
+   "command": "diagnose debug flow trace start 5",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 118,
+   "command": "diagnose debug flow trace stop",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 119,
+   "command": "diagnose debug reset",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'debug'\nCommand fail. Return code -61\n\ncommand parse error before 'ssl'\nCommand fail. Return code -61\n\ncommand parse error before 'pme'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 120,
+   "command": "diagnose debug application",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 121,
+   "command": "diagnose debug application bogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 122,
+   "command": "diagnose hardware",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 123,
+   "command": "diagnose hardware sysinfo",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 124,
+   "command": "diagnose hardware sysinfo memory",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 125,
+   "command": "diagnose hardware deviceinfo",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 126,
+   "command": "diagnose hardware deviceinfo disk",
+   "prompt": "vr-fortinet #",
+   "output": "Disk SYSTEM(boot)               2.0GiB    type: IDE [Virtio Disk] dev: /dev/vda\n  partition          231.0MiB,  87.0MiB free  mounted: Y  label:  dev: /dev/vda1(boot) start: 2048\n  partition            1.6GiB,   1.6GiB free  mounted: Y  label:  dev: /dev/vda2(boot) start: 526336\n  partition ref:   3  63.0MiB,  62.0MiB free  mounted: N  label:  dev: /dev/vda3 start: 4063232\n\nDisk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev: /dev/vdb\n  partition ref:  17  29.4GiB,  29.4GiB free  mounted: Y  label: LOGUSEDXE073E2ED dev: /dev/vdb1 start: 2048\n\nTotal available disks: 2\nMax SSD disks: 8  Available storage disks: 1"
+  },
+  {
+   "index": 127,
+   "command": "diagnose ip",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 128,
+   "command": "diagnose ip arp",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 129,
+   "command": "diagnose ip arp list",
+   "prompt": "vr-fortinet #",
+   "output": "index=9 ifname=fortilink 224.0.0.22 01:00:5e:00:00:16 state=00000040 use=21031 confirm=27133 update=21133 ref=0\nindex=3 ifname=port1 10.0.0.2 52:55:0a:00:00:02 state=00000002 use=1 confirm=1 update=714 ref=1\nversion count: 0"
+  },
+  {
+   "index": 130,
+   "command": "diagnose ip address list",
+   "prompt": "vr-fortinet #",
+   "output": "IP=10.0.0.15->10.0.0.15/255.255.255.0 index=3 devname=port1\nIP=127.0.0.1->127.0.0.1/255.0.0.0 index=5 devname=root\nIP=10.255.1.1->10.255.1.1/255.255.255.0 index=9 devname=fortilink\nIP=127.0.0.1->127.0.0.1/255.0.0.0 index=10 devname=vsys_ha\nIP=127.0.0.1->127.0.0.1/255.0.0.0 index=12 devname=vsys_fgfm"
+  },
+  {
+   "index": 131,
+   "command": "diagnose netlink",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 132,
+   "command": "diagnose netlink interface",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 133,
+   "command": "diagnose netlink interface list",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 134,
+   "command": "diagnose netlink interface list port1",
+   "prompt": "vr-fortinet #",
+   "output": "if=port1 family=00 type=1 index=3 mtu=1500 link=0 master=0\nref=27 state=start present fw_flags=0 flags=up broadcast run multicast\nQdisc=pfifo_fast hw_addr=0c:00:fb:d7:53:00 broadcast_addr=ff:ff:ff:ff:ff:ff\nstat: rxp=5091 txp=5102 rxb=293164 txb=531476 rxe=0 txe=0 rxd=0 txd=0 mc=0 collision=0 @ time=1796529369\nre: rxl=0 rxo=0 rxc=0 rxf=0 rxfi=0 rxm=0\nte: txa=0 txc=0 txfi=0 txh=0 txw=0\nmisc rxc=0 txc=0\ninput_type=0 state=3 arp_entry=0 refcnt=27"
+  },
+  {
+   "index": 135,
+   "command": "diagnose netlink interface list nope",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 136,
+   "command": "diagnose test",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 137,
+   "command": "diagnose test application",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61"
+  },
+  {
+   "index": 138,
+   "command": "get router info routing-table",
+   "prompt": "vr-fortinet #",
+   "output": "Command fail. Return code -9999"
+  },
+  {
+   "index": 139,
+   "command": "get router info routing-table details",
+   "prompt": "vr-fortinet #",
+   "output": "Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\n\n       O - OSPF, IA - OSPF inter area\n\n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n\n       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area\n\n       V - BGP VPNv4\n\n       * - candidate default\n\n\n\nRouting table for VRF=0\n\nS*      0.0.0.0/0 [5/0] via 10.0.0.2, port1, [1/0]\n\nC       10.0.0.0/24 is directly connected, port1"
+  },
+  {
+   "index": 140,
+   "command": "get router info routing-table database",
+   "prompt": "vr-fortinet #",
+   "output": "Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\n\n       O - OSPF, IA - OSPF inter area\n\n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n\n       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area\n\n       V - BGP VPNv4\n\n       > - selected route, * - FIB route, p - stale info\n\n\n\nRouting table for VRF=0\n\nS    *> 0.0.0.0/0 [5/0] via 10.0.0.2, port1, [1/0]\n\nC    *> 10.0.0.0/24 is directly connected, port1"
+  },
+  {
+   "index": 141,
+   "command": "get router info routing-table static",
+   "prompt": "vr-fortinet #",
+   "output": "Routing table for VRF=0\n\nS*      0.0.0.0/0 [5/0] via 10.0.0.2, port1, [1/0]"
+  },
+  {
+   "index": 142,
+   "command": "get router info routing-table connected",
+   "prompt": "vr-fortinet #",
+   "output": "Routing table for VRF=0\n\nC       10.0.0.0/24 is directly connected, port1"
+  },
+  {
+   "index": 143,
+   "command": "get router info routing-table bgp",
+   "prompt": "vr-fortinet #",
+   "output": "No route available"
+  },
+  {
+   "index": 144,
+   "command": "get router info routing-table 10.0.0.1",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before '10.0.0.1'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 145,
+   "command": "get router info routing-table details 10.0.0.1",
+   "prompt": "vr-fortinet #",
+   "output": "Routing table for VRF=0\n\nRouting entry for 10.0.0.0/24\n\n  Known via \"connected\", distance 0, metric 0, best\n\n  * is directly connected, port1"
+  },
+  {
+   "index": 146,
+   "command": "get router info routing-table details 999.0.0.1",
+   "prompt": "vr-fortinet #",
+   "output": "% Invalid input"
+  },
+  {
+   "index": 147,
+   "command": "get router info ospf",
+   "prompt": "vr-fortinet #",
+   "output": "Command fail. Return code -9999"
+  },
+  {
+   "index": 148,
+   "command": "get router info ospf neighbor",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 149,
+   "command": "get router info bgp",
+   "prompt": "vr-fortinet #",
+   "output": "Command fail. Return code -9999"
+  },
+  {
+   "index": 150,
+   "command": "get router info bgp summary",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 151,
+   "command": "get router info bgp neighbors",
+   "prompt": "vr-fortinet #",
+   "output": "% No neighbor exist"
+  },
+  {
+   "index": 152,
+   "command": "get router info protocols",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 153,
+   "command": "get router info kernel",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 154,
+   "command": "get router info6 routing-table",
+   "prompt": "vr-fortinet #",
+   "output": "IPv6 Routing Table\n\nCodes: K - kernel route, C - connected, S - static, R - RIP, O - OSPF,\n\n       IA - OSPF inter area\n\n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n\n       i - IS-IS, B - BGP, V - BGP VPNv6\n\n       * - candidate default\n\n\n\nTimers: Uptime\n\n\n\nRouting table for VRF=0\n\nC       ::1/128 via ::, root, 00:03:22"
+  },
+  {
+   "index": 155,
+   "command": "get system arp",
+   "prompt": "vr-fortinet #",
+   "output": "Address           Age(min)   Hardware Addr      Interface\n10.0.0.2          0          52:55:0a:00:00:02 port1"
+  },
+  {
+   "index": 156,
+   "command": "get system ha status",
+   "prompt": "vr-fortinet #",
+   "output": "HA Health Status: OK\nModel: FortiGate-VM64-KVM\nMode: Standalone\nGroup Name:\nGroup ID: 0\nDebug: 0\nCluster Uptime: 0 days 0h:0m:0s\nCluster state change time: N/A\nses_pickup: disable\noverride: disable\nSystem Usage stats:\nHBDEV stats:\nnumber of member: 0\nnumber of vcluster: 0"
+  },
+  {
+   "index": 157,
+   "command": "get system session",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 158,
+   "command": "get system session list",
+   "prompt": "vr-fortinet #",
+   "output": "PROTO   EXPIRE SOURCE           SOURCE-NAT       DESTINATION      DESTINATION-NAT\nigmp    386    10.255.1.1:0     -                224.0.0.22:0     -\nudp     174    10.0.0.15:1770   -                96.45.45.45:53   -\nudp     174    10.0.0.15:1770   -                96.45.46.46:53   -\nudp     163    10.0.0.15:1770   -                10.0.0.3:53      -\nudp     121    10.0.0.15:1992   -                208.91.112.220:53 -\ntcp     3599   10.0.0.2:44728   -                10.0.0.15:22     -"
+  },
+  {
+   "index": 159,
+   "command": "get system session status",
+   "prompt": "vr-fortinet #",
+   "output": "The total number of IPv4 sessions for the current VDOM: 6"
+  },
+  {
+   "index": 160,
+   "command": "get system admin status",
+   "prompt": "vr-fortinet #",
+   "output": "username: admin\nlogin local: ssh\nlogin device: port1:10.0.0.15:22\nlogin remote: 10.0.0.2:44728\nlogin vdom: root\nlogin access profile: super_admin\nlogin started: 2026-12-05 19:54:57\ncurrent time: 2026-12-05 19:56:12"
+  },
+  {
+   "index": 161,
+   "command": "get system admin list",
+   "prompt": "vr-fortinet #",
+   "output": "username             local          device                         vdom     profile               remote                 started\nadmin                console        N/A                            root     super_admin           :0                     2026-12-05 19:53:21\nadmin                ssh            port1:10.0.0.15:22             root     super_admin           10.0.0.2:44728         2026-12-05 19:54:57"
+  },
+  {
+   "index": 162,
+   "command": "get system dns",
+   "prompt": "vr-fortinet #",
+   "output": "primary             : 96.45.45.45\nsecondary           : 96.45.46.46\nprotocol            : cleartext\nssl-certificate     : Fortinet_Factory\ndomain              :\nip6-primary         : ::\nip6-secondary       : ::\ntimeout             : 5\nretry               : 2\ndns-cache-limit     : 5000\ndns-cache-ttl       : 1800\ncache-notfound-responses: disable\nsource-ip           : 0.0.0.0\nsource-ip-interface :\nroot-servers        :\ninterface-select-method: auto\nvrf-select          : 0\nserver-select-method: least-rtt\nalt-primary         : 0.0.0.0\nalt-secondary       : 0.0.0.0\nlog                 : disable\nfqdn-cache-ttl      : 0\nfqdn-max-refresh    : 3600\nfqdn-min-refresh    : 60\nhostname-ttl        : 86400\nhostname-limit      : 5000"
+  },
+  {
+   "index": 163,
+   "command": "get system dns-database",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 164,
+   "command": "get system fortiguard-service status",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 165,
+   "command": "get system fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 166,
+   "command": "get system performance firewall statistics",
+   "prompt": "vr-fortinet #",
+   "output": "getting traffic statistics...\nBrowsing: 8 packets, 411 bytes\nDNS: 554 packets, 38583 bytes\nE-Mail: 0 packets, 0 bytes\nFTP: 0 packets, 0 bytes\nGaming: 0 packets, 0 bytes\nIM: 0 packets, 0 bytes\nNewsgroups: 0 packets, 0 bytes\nP2P: 0 packets, 0 bytes\nStreaming: 0 packets, 0 bytes\nTFTP: 0 packets, 0 bytes\nVoIP: 0 packets, 0 bytes\nGeneric TCP: 11572 packets, 766175 bytes\nGeneric UDP: 2 packets, 1152 bytes\nGeneric ICMP: 0 packets, 0 bytes\nGeneric IP: 6 packets, 384 bytes"
+  },
+  {
+   "index": 167,
+   "command": "get system performance firewall packet-distribution",
+   "prompt": "vr-fortinet #",
+   "output": "getting packet distribution statistics...\n0 bytes - 63 bytes: 5853 packets\n64 bytes - 127 bytes: 267 packets\n128 bytes - 255 bytes: 2 packets\n256 bytes - 383 bytes: 3 packets\n384 bytes - 511 bytes: 0 packets\n512 bytes - 767 bytes: 3 packets\n768 bytes - 1023 bytes: 0 packets\n1024 bytes - 1279 bytes: 0 packets\n1280 bytes - 1500 bytes: 5 packets\n > 1500 bytes: 0 packets"
+  },
+  {
+   "index": 168,
+   "command": "get system source-ip",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 169,
+   "command": "get system ntp",
+   "prompt": "vr-fortinet #",
+   "output": "ntpsync             : enable\ntype                : fortiguard\nsyncinterval        : 60\nsource-ip           : 0.0.0.0\nsource-ip6          : ::\nserver-mode         : enable\nauthentication      : disable\ninterface           : \"fortilink\""
+  },
+  {
+   "index": 170,
+   "command": "get system ntp status",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'status'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 171,
+   "command": "get system auto-update",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 172,
+   "command": "get system auto-update versions",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 173,
+   "command": "get system auto-update status",
+   "prompt": "vr-fortinet #",
+   "output": "FDN availability:  unavailable at Sat Dec  5 19:56:07 2026\n                   last successful time: Wed Dec 31 16:00:00 1969\nScheduled update: enable\nVirus definitions update: enable\nIPS definitions update: enable\nWeb proxy tunneling: disable\nDLP Signature status:\n\tDLP signature json file not found."
+  },
+  {
+   "index": 174,
+   "command": "get firewall",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 175,
+   "command": "get firewall address",
+   "prompt": "vr-fortinet #",
+   "output": "== [ EMS_ALL_UNKNOWN_CLIENTS ]\nname: EMS_ALL_UNKNOWN_CLIENTS\n== [ EMS_ALL_UNMANAGEABLE_CLIENTS ]\nname: EMS_ALL_UNMANAGEABLE_CLIENTS\n== [ none ]\nname: none\n== [ login.microsoftonline.com ]\nname: login.microsoftonline.com\n== [ login.microsoft.com ]\nname: login.microsoft.com\n== [ login.windows.net ]\nname: login.windows.net\n== [ gmail.com ]\nname: gmail.com\n== [ wildcard.google.com ]\nname: wildcard.google.com\n== [ wildcard.dropbox.com ]\nname: wildcard.dropbox.com\n== [ all ]\nname: all\n== [ FIREWALL_AUTH_PORTAL_ADDRESS ]\nname: FIREWALL_AUTH_PORTAL_ADDRESS\n== [ FABRIC_DEVICE ]\nname: FABRIC_DEVICE\n== [ SSLVPN_TUNNEL_ADDR1 ]\nname: SSLVPN_TUNNEL_ADDR1"
+  },
+  {
+   "index": 176,
+   "command": "get firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 177,
+   "command": "get firewall vip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 178,
+   "command": "get firewall service custom",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 179,
+   "command": "get firewall proute",
+   "prompt": "vr-fortinet #",
+   "output": "list route policy info(vf=root):"
+  },
+  {
+   "index": 180,
+   "command": "get webfilter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 181,
+   "command": "get ips",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 182,
+   "command": "get log",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 183,
+   "command": "get log logsetting",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'logsetting'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 184,
+   "command": "get vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 185,
+   "command": "get vpn ipsec tunnel summary",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 186,
+   "command": "get vpn ipsec tunnel details",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 187,
+   "command": "get vpn ipsec tunnel name nope",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 188,
+   "command": "get vpn ssl monitor",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 189,
+   "command": "get user",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 190,
+   "command": "get user local",
+   "prompt": "vr-fortinet #",
+   "output": "== [ guest ]\nname: guest   id: 16777217"
+  },
+  {
+   "index": 191,
+   "command": "get user group",
+   "prompt": "vr-fortinet #",
+   "output": "== [ SSO_Guest_Users ]\nname: SSO_Guest_Users   id: 16777215\n== [ Guest-group ]\nname: Guest-group   id: 1"
+  },
+  {
+   "index": 192,
+   "command": "get user adgrp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 193,
+   "command": "config firewall service custom",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 194,
+   "command": "edit \"zzsvc\"",
+   "prompt": "vr-fortinet (custom) #",
+   "output": "new entry 'zzsvc' added"
+  },
+  {
+   "index": 195,
+   "command": "get",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": "name                : zzsvc\nuuid                : feba8cde-f128-51f1-85b9-7881125d85f0\nproxy               : disable\ncategory            :\nprotocol            : TCP/UDP/UDP-Lite/SCTP\nhelper              : auto\ncheck-reset-range   : default\ncomment             :\ncolor               : 0\nfabric-object       : disable\niprange             : 0.0.0.0\nfqdn                :\ntcp-portrange       :\nudp-portrange       :\nudplite-portrange   :\nsctp-portrange      :\ntcp-halfclose-timer : 0\ntcp-halfopen-timer  : 0\ntcp-timewait-timer  : 0\ntcp-rst-timer       : 0\nudp-idle-timer      : 0\nsession-ttl         : 0"
+  },
+  {
+   "index": 196,
+   "command": "set protocol TCP/UDP/SCTP",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": "command parse error before 'TCP/UDP/SCTP'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 197,
+   "command": "set tcp-portrange 80",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": ""
+  },
+  {
+   "index": 198,
+   "command": "set tcp-portrange 0",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": ""
+  },
+  {
+   "index": 199,
+   "command": "set tcp-portrange 70000",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": "node_check_object fail! for tcp-portrange 70000\n\nvalue parse error before '70000'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 200,
+   "command": "set tcp-portrange 80-70",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": "node_check_object fail! for tcp-portrange 80-70\n\nvalue parse error before '80-70'\nCommand fail. Return code -650"
+  },
+  {
+   "index": 201,
+   "command": "set tcp-portrange abc",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": "node_check_object fail! for tcp-portrange abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 202,
+   "command": "set tcp-portrange 80:1024",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": ""
+  },
+  {
+   "index": 203,
+   "command": "set udp-portrange 53",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": ""
+  },
+  {
+   "index": 204,
+   "command": "set sctp-portrange 80",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": ""
+  },
+  {
+   "index": 205,
+   "command": "get",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": "name                : zzsvc\nuuid                : feba8cde-f128-51f1-85b9-7881125d85f0\nproxy               : disable\ncategory            :\nprotocol            : TCP/UDP/UDP-Lite/SCTP\nhelper              : auto\ncheck-reset-range   : default\ncomment             :\ncolor               : 0\nfabric-object       : disable\niprange             : 0.0.0.0\nfqdn                :\ntcp-portrange       : 80:1024\nudp-portrange       : 53\nudplite-portrange   :\nsctp-portrange      : 80\ntcp-halfclose-timer : 0\ntcp-halfopen-timer  : 0\ntcp-timewait-timer  : 0\ntcp-rst-timer       : 0\nudp-idle-timer      : 0\nsession-ttl         : 0"
+  },
+  {
+   "index": 206,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzsvc) #",
+   "output": ""
+  },
+  {
+   "index": 207,
+   "command": "config firewall address",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 208,
+   "command": "edit \"zzaddr\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "new entry 'zzaddr' added"
+  },
+  {
+   "index": 209,
+   "command": "get",
+   "prompt": "vr-fortinet (zzaddr) #",
+   "output": "name                : zzaddr\nuuid                : ff727fce-f128-51f1-25f1-9a843a0ca85b\ntype                : ipmask\ncomment             :\nassociated-interface:\ncolor               : 0\ntagging:\nallow-routing       : disable\nfabric-object       : disable\nsubnet              : 0.0.0.0 0.0.0.0"
+  },
+  {
+   "index": 210,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzaddr) #",
+   "output": ""
+  },
+  {
+   "index": 211,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 212,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 213,
+   "command": "get",
+   "prompt": "vr-fortinet (4001) #",
+   "output": null
+  },
+  {
+   "index": 214,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 215,
+   "command": "config system interface",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 216,
+   "command": "edit \"zzif\"",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "new entry 'zzif' added"
+  },
+  {
+   "index": 217,
+   "command": "get",
+   "prompt": "vr-fortinet (zzif) #",
+   "output": null
+  },
+  {
+   "index": 218,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzif) #",
+   "output": ""
+  },
+  {
+   "index": 219,
+   "command": "config router static",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 220,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (static) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 221,
+   "command": "get",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "seq-num             : 4001\nstatus              : enable\ndst                 : 0.0.0.0 0.0.0.0\ngateway             : 0.0.0.0\npreferred-source    : 0.0.0.0\ndistance            : 10\nweight              : 0\npriority            : 1\ndevice              :\ncomment             :\nblackhole           : disable\ndynamic-gateway     : disable\nsdwan-zone          :\ndstaddr             :\ninternet-service    : 0\ninternet-service-custom:\nlink-monitor-exempt : disable\ntag                 : 0\nbfd                 : disable"
+  },
+  {
+   "index": 222,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 223,
+   "command": "config firewall vip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 224,
+   "command": "edit \"zzvip\"",
+   "prompt": "vr-fortinet (vip) #",
+   "output": "new entry 'zzvip' added"
+  },
+  {
+   "index": 225,
+   "command": "get",
+   "prompt": "vr-fortinet (zzvip) #",
+   "output": "name                : zzvip\nid                  : 0\nuuid                : 00ce14dc-f129-51f1-6786-a44932040840\ncomment             :\ntype                : static-nat\nsrc-filter          :\nservice             :\nextip               : 0.0.0.0\nquic:\n    max-idle-timeout    : 30000\n    max-udp-payload-size: 1500\n    active-connection-id-limit: 2\n    ack-delay-exponent  : 3\n    max-ack-delay       : 25\n    max-datagram-frame-size: 1500\n    active-migration    : disable\n    grease-quic-bit     : enable\nnat44               : enable\nnat46               : disable\nmappedip            :\nextintf             :\narp-reply           : enable\nnat-source-vip      : disable\nportforward         : disable\ngratuitous-arp-interval: 0\nsrcintf-filter      :\nssl-client-rekey-count: 0\ncolor               : 0"
+  },
+  {
+   "index": 226,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzvip) #",
+   "output": ""
+  },
+  {
+   "index": 227,
+   "command": "config firewall ippool",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 228,
+   "command": "edit \"zzpool\"",
+   "prompt": "vr-fortinet (ippool) #",
+   "output": "new entry 'zzpool' added"
+  },
+  {
+   "index": 229,
+   "command": "get",
+   "prompt": "vr-fortinet (zzpool) #",
+   "output": "name                : zzpool\ntype                : overload\nstartip             : 0.0.0.0\nendip               : 0.0.0.0\narp-reply           : enable\narp-intf            :\nassociated-interface:\ncomments            :\nnat64               : disable"
+  },
+  {
+   "index": 230,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzpool) #",
+   "output": ""
+  },
+  {
+   "index": 231,
+   "command": "config system admin",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 232,
+   "command": "edit \"zzadm\"",
+   "prompt": "vr-fortinet (admin) #",
+   "output": "new entry 'zzadm' added"
+  },
+  {
+   "index": 233,
+   "command": "get",
+   "prompt": "vr-fortinet (zzadm) #",
+   "output": null
+  },
+  {
+   "index": 234,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzadm) #",
+   "output": ""
+  },
+  {
+   "index": 235,
+   "command": "config firewall address",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 236,
+   "command": "edit \"c1\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "new entry 'c1' added"
+  },
+  {
+   "index": 237,
+   "command": "set subnet 1.1.1.1 255.255.255.255",
+   "prompt": "vr-fortinet (c1) #",
+   "output": ""
+  },
+  {
+   "index": 238,
+   "command": "next",
+   "prompt": "vr-fortinet (c1) #",
+   "output": ""
+  },
+  {
+   "index": 239,
+   "command": "clone c1 to c2",
+   "prompt": "vr-fortinet (address) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 240,
+   "command": "clone c1",
+   "prompt": "vr-fortinet (address) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 241,
+   "command": "clone c1 to",
+   "prompt": "vr-fortinet (address) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 242,
+   "command": "clone nope to c3",
+   "prompt": "vr-fortinet (address) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 243,
+   "command": "get c1",
+   "prompt": "vr-fortinet (address) #",
+   "output": "name                : c1\nuuid                : 0142ef46-f129-51f1-0dd5-8783f87149a1\ntype                : ipmask\ncomment             :\nassociated-interface:\ncolor               : 0\ntagging:\nallow-routing       : disable\nfabric-object       : disable\nsubnet              : 1.1.1.1 255.255.255.255"
+  },
+  {
+   "index": 244,
+   "command": "get nope",
+   "prompt": "vr-fortinet (address) #",
+   "output": "entry is not found in table"
+  },
+  {
+   "index": 245,
+   "command": "show c1",
+   "prompt": "vr-fortinet (address) #",
+   "output": "command parse error before 'c1'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 246,
+   "command": "show nope",
+   "prompt": "vr-fortinet (address) #",
+   "output": "command parse error before 'nope'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 247,
+   "command": "edit \"c2\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "new entry 'c2' added"
+  },
+  {
+   "index": 248,
+   "command": "set subnet 2.2.2.2 255.255.255.255",
+   "prompt": "vr-fortinet (c2) #",
+   "output": ""
+  },
+  {
+   "index": 249,
+   "command": "next",
+   "prompt": "vr-fortinet (c2) #",
+   "output": ""
+  },
+  {
+   "index": 250,
+   "command": "rename c1 to c2",
+   "prompt": "vr-fortinet (address) #",
+   "output": "There already exists an entry with the same name, this operation will overwrite the entry!\nDo you want to continue? (y/n)"
+  },
+  {
+   "index": 251,
+   "command": "n",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 252,
+   "command": "rename c1 to c2",
+   "prompt": "vr-fortinet (address) #",
+   "output": "There already exists an entry with the same name, this operation will overwrite the entry!\nDo you want to continue? (y/n)"
+  },
+  {
+   "index": 253,
+   "command": "y",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 254,
+   "command": "edit \"c1\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "new entry 'c1' added"
+  },
+  {
+   "index": 255,
+   "command": "set subnet 1.1.1.1 255.255.255.255",
+   "prompt": "vr-fortinet (c1) #",
+   "output": ""
+  },
+  {
+   "index": 256,
+   "command": "next",
+   "prompt": "vr-fortinet (c1) #",
+   "output": ""
+  },
+  {
+   "index": 257,
+   "command": "rename c1 to c9",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 258,
+   "command": "rename nope to c8",
+   "prompt": "vr-fortinet (address) #",
+   "output": "table name 'nope' is not found!\nCommand fail. Return code 2"
+  },
+  {
+   "index": 259,
+   "command": "rename c9",
+   "prompt": "vr-fortinet (address) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 260,
+   "command": "rename c9 to",
+   "prompt": "vr-fortinet (address) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 261,
+   "command": "delete c9",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 262,
+   "command": "delete c1",
+   "prompt": "vr-fortinet (address) #",
+   "output": "delete table entry c1 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 263,
+   "command": "delete c2",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 264,
+   "command": "end",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 265,
+   "command": "config firewall service custom",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 266,
+   "command": "edit \"c1\"",
+   "prompt": "vr-fortinet (custom) #",
+   "output": "new entry 'c1' added"
+  },
+  {
+   "index": 267,
+   "command": "set protocol IP",
+   "prompt": "vr-fortinet (c1) #",
+   "output": ""
+  },
+  {
+   "index": 268,
+   "command": "next",
+   "prompt": "vr-fortinet (c1) #",
+   "output": ""
+  },
+  {
+   "index": 269,
+   "command": "clone c1 to c2",
+   "prompt": "vr-fortinet (custom) #",
+   "output": ""
+  },
+  {
+   "index": 270,
+   "command": "delete c1",
+   "prompt": "vr-fortinet (custom) #",
+   "output": ""
+  },
+  {
+   "index": 271,
+   "command": "delete c2",
+   "prompt": "vr-fortinet (custom) #",
+   "output": ""
+  },
+  {
+   "index": 272,
+   "command": "end",
+   "prompt": "vr-fortinet (custom) #",
+   "output": ""
+  },
+  {
+   "index": 273,
+   "command": "config firewall addrgrp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 274,
+   "command": "edit \"g1\"",
+   "prompt": "vr-fortinet (addrgrp) #",
+   "output": "new entry 'g1' added"
+  },
+  {
+   "index": 275,
+   "command": "set member \"all\"",
+   "prompt": "vr-fortinet (g1) #",
+   "output": ""
+  },
+  {
+   "index": 276,
+   "command": "next",
+   "prompt": "vr-fortinet (g1) #",
+   "output": ""
+  },
+  {
+   "index": 277,
+   "command": "clone g1 to g2",
+   "prompt": "vr-fortinet (addrgrp) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 278,
+   "command": "move g1 before g2",
+   "prompt": "vr-fortinet (addrgrp) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 279,
+   "command": "delete g1",
+   "prompt": "vr-fortinet (addrgrp) #",
+   "output": ""
+  },
+  {
+   "index": 280,
+   "command": "delete g2",
+   "prompt": "vr-fortinet (addrgrp) #",
+   "output": "delete table entry g2 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 281,
+   "command": "end",
+   "prompt": "vr-fortinet (addrgrp) #",
+   "output": ""
+  },
+  {
+   "index": 282,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 283,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 284,
+   "command": "set srcintf \"port1\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 285,
+   "command": "set dstintf \"port1\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 286,
+   "command": "set srcaddr \"all\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 287,
+   "command": "set dstaddr \"all\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 288,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 289,
+   "command": "set schedule \"always\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 290,
+   "command": "set service \"ALL\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 291,
+   "command": "next",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 292,
+   "command": "clone 4001 to 4002",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 293,
+   "command": "clone 4001 to 4001",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "Can not clone a table entry to itself\nCommand fail. Return code -651"
+  },
+  {
+   "index": 294,
+   "command": "clone 4001 to abc",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 295,
+   "command": "clone 4009 to 4010",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "table entry '4009' is not found!\nCommand fail. Return code 2"
+  },
+  {
+   "index": 296,
+   "command": "move 4001 before 4002",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 297,
+   "command": "move 4001 after 4002",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 298,
+   "command": "move 4001 before 9999",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "Command fail. Return code 1"
+  },
+  {
+   "index": 299,
+   "command": "move 4001 sideways 4002",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "command parse error before 'sideways'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 300,
+   "command": "move 4001",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 301,
+   "command": "get 4001",
+   "prompt": "vr-fortinet (policy) #",
+   "output": null
+  },
+  {
+   "index": 302,
+   "command": "get 9999",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "entry is not found in table"
+  },
+  {
+   "index": 303,
+   "command": "delete 4001",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 304,
+   "command": "delete 4002",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 305,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 306,
+   "command": "config router static",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 307,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (static) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 308,
+   "command": "set dst 10.77.0.0 255.255.255.0",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 309,
+   "command": "set device \"port1\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 310,
+   "command": "set gateway 10.0.0.1",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 311,
+   "command": "next",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 312,
+   "command": "clone 4001 to 4002",
+   "prompt": "vr-fortinet (static) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 313,
+   "command": "move 4001 before 4002",
+   "prompt": "vr-fortinet (static) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 314,
+   "command": "delete 4001",
+   "prompt": "vr-fortinet (static) #",
+   "output": ""
+  },
+  {
+   "index": 315,
+   "command": "delete 4002",
+   "prompt": "vr-fortinet (static) #",
+   "output": "delete table entry 4002 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 316,
+   "command": "end",
+   "prompt": "vr-fortinet (static) #",
+   "output": ""
+  },
+  {
+   "index": 317,
+   "command": "config system zone",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 318,
+   "command": "edit \"z1\"",
+   "prompt": "vr-fortinet (zone) #",
+   "output": "new entry 'z1' added"
+  },
+  {
+   "index": 319,
+   "command": "next",
+   "prompt": "vr-fortinet (z1) #",
+   "output": ""
+  },
+  {
+   "index": 320,
+   "command": "clone z1 to z2",
+   "prompt": "vr-fortinet (zone) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 321,
+   "command": "delete z1",
+   "prompt": "vr-fortinet (zone) #",
+   "output": ""
+  },
+  {
+   "index": 322,
+   "command": "delete z2",
+   "prompt": "vr-fortinet (zone) #",
+   "output": "delete table entry z2 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 323,
+   "command": "end",
+   "prompt": "vr-fortinet (zone) #",
+   "output": ""
+  },
+  {
+   "index": 324,
+   "command": "exit",
+   "prompt": "vr-fortinet #",
+   "output": "Connection to 127.0.0.1 closed.\nFINISHED"
+  }
+ ]
+}

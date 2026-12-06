@@ -20,6 +20,8 @@ import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
 import { ARISTA_ETHERTYPE, aristaParse, aristaRemovedBytes } from './TcpdumpArista';
 import { chdlcParse, chdlcPayloadFrame } from './TcpdumpChdlc';
 import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
+import { MONITOR_HEADER_BYTES } from './TcpdumpVsock';
+import { ieee802154ConsumedBytes } from './TcpdumpIeee802154';
 import {
   SLL2_HEADER_LENGTH, SLL_HEADER_LENGTH, cookedInterfacesOf, cookedLength, cookedRecordBytes, type CookedInterfaces,
 } from './TcpdumpFormat';
@@ -178,6 +180,7 @@ function cookedFrame(
   );
   if (frame === null) return null;
   frame.linkType = version === 1 ? 'LINUX_SLL' : 'LINUX_SLL2';
+  frame.cookedAddressLength = addressLength;
   if (ifindex !== undefined) frame.ifindex = ifindex;
   return frame;
 }
@@ -288,6 +291,7 @@ function ieee802154Frame(record: PcapRecord, instant: Instant, linkType: string,
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = linkType;
   frame.ieee802154 = { bytes: Array.from(record.data), tap };
+  frame.consumedLinkBytes = ieee802154ConsumedBytes(frame.ieee802154.bytes, tap);
   return frame;
 }
 
@@ -349,6 +353,7 @@ function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = 'VSOCK';
   frame.vsock = { bytes: Array.from(record.data) };
+  frame.consumedLinkBytes = Math.min(MONITOR_HEADER_BYTES, record.data.length);
   return frame;
 }
 
@@ -371,6 +376,35 @@ function cutLinkFrame(record: PcapRecord, instant: Instant, linkType: string): C
   cut.linkBytes = [];
   cut.rawLinkOffset = 0;
   return cut;
+}
+
+const PPPOE_HEADER_BYTES = 6;
+const ETHERTYPE_PPPOE_DISCOVERY = 0x8863;
+const ETHERTYPE_PPPOE_SESSION = 0x8864;
+
+function pppEtherFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
+  if (record.data.length < PPPOE_HEADER_BYTES) {
+    const cut = cutLinkFrame(record, instant, 'PPP_ETHER');
+    cut.linkBodyText = ` (length ${record.originalLength} < ${PPPOE_HEADER_BYTES}) (invalid)`;
+    return cut;
+  }
+  const frame = wrappedEthernetFrame(record, instant, 'PPP_ETHER', 0, record.data[1] === 0 ? ETHERTYPE_PPPOE_SESSION : ETHERTYPE_PPPOE_DISCOVERY);
+  if (frame !== null) frame.pppoeLink = true;
+  return frame;
+}
+
+function netanalyzerFrame(record: PcapRecord, instant: Instant, linkType: string, skipped: number, protocol: string): CaptureFrame {
+  const inner = record.data.length < skipped
+    ? null
+    : decodeCapturedBytes(record.data.subarray(skipped), Math.max(0, record.originalLength - skipped), '', 'in', instant.at, instant.atMicros);
+  if (inner === null) {
+    const cut = cutLinkFrame(record, instant, linkType);
+    cut.linkBodyText = ` [|${protocol}]`;
+    return cut;
+  }
+  inner.linkType = linkType;
+  inner.linkBytes = Array.from(record.data.subarray(0, skipped));
+  return inner;
 }
 
 function ipoibFrame(record: PcapRecord, instant: Instant): CaptureFrame | null {
@@ -505,6 +539,9 @@ function frameOf(
   if (linkType === 'NFLOG') return stamped(nflogFrame(record, instant), instant);
   if (linkType === 'C_HDLC') return stamped(chdlcFrame(record, instant), instant);
   if (linkType === 'IPOIB') return stamped(ipoibFrame(record, instant), instant);
+  if (linkType === 'PPP_ETHER') return stamped(pppEtherFrame(record, instant), instant);
+  if (linkType === 'NETANALYZER') return stamped(netanalyzerFrame(record, instant, 'NETANALYZER', 4, 'netanalyzer'), instant);
+  if (linkType === 'NETANALYZER_TRANSPARENT') return stamped(netanalyzerFrame(record, instant, 'NETANALYZER_TRANSPARENT', 12, 'netanalyzer_transparent'), instant);
   if (linkType === 'APPLE_IP_OVER_IEEE1394') return stamped(ap1394Frame(record, instant), instant);
   if (linkType === 'PFLOG') return stamped(pflogFrame(record, instant), instant);
   if (linkType === 'ENC') return stamped(encFrame(record, instant), instant);

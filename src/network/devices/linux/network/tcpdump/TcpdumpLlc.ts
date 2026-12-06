@@ -1,4 +1,5 @@
 import { ouiName } from './TcpdumpOui';
+import { tcpdumpBuild } from './TcpdumpBuild';
 import type { CaptureFrame } from './CaptureFrame';
 import { hexAndAsciiLines } from './TcpdumpHex';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
@@ -186,7 +187,7 @@ export function llcPrint(bytes: readonly number[], length: number, context: LlcC
   if (ssap === SAP_8021D && dsap === SAP_8021D && control === LLC_UI) return { text: text + context.stp(body, bodyLength), headerLength };
   if (ssap === SAP_IP && dsap === SAP_IP && control === LLC_UI) return { text: text + context.ip(body, bodyLength), headerLength };
   if (ssap === SAP_IPX && dsap === SAP_IPX && control === LLC_UI) return { text: text + (context.linkLevel ? 'IPX 802.2: ' : '') + context.ipx(body, bodyLength), headerLength };
-  if (ssap === SAP_NETBEUI && dsap === SAP_NETBEUI && ((control & LLC_S_FMT) === 0 || control === LLC_U_FMT)) return { text: text + context.netbeui(control, body, bodyLength), headerLength };
+  if (tcpdumpBuild.smb && ssap === SAP_NETBEUI && dsap === SAP_NETBEUI && ((control & LLC_S_FMT) === 0 || control === LLC_U_FMT)) return { text: text + context.netbeui(control, body, bodyLength), headerLength };
   if (ssap === SAP_ISONS && dsap === SAP_ISONS && control === LLC_UI) return { text: text + context.iso(body, bodyLength), headerLength };
   if (!context.linkLevel) {
     const dsapName = LLC_SAP_NAMES[dsap] ?? `Unknown DSAP 0x${dsap.toString(16)}`;

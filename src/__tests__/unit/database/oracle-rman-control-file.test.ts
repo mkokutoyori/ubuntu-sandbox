@@ -126,7 +126,7 @@ describe('reprise depuis rien', () => {
     expect(exists(CTL1)).toBe(true);
 
     expect(rman('LIST BACKUP;')).toContain('BS Key');
-    expect(rman('SQL "ALTER DATABASE MOUNT";')).toContain('Statement processed');
+    expect(rman('SQL "ALTER DATABASE MOUNT";')).toContain('sql statement: ALTER DATABASE MOUNT');
     expect(instanceState()).toBe('MOUNT');
   });
 
