@@ -93,8 +93,8 @@ async function managedFirewall(global: readonly string[] = []) {
   new Cable('nms-fgt').connect(nms.getPorts()[0], firewall.getPort('port1')!);
   new Cable('fgt-lan').connect(firewall.getPort('port2')!, lan.getPorts()[0]);
   await type(firewall, ['config system interface',
-    'edit port1', 'set ip 10.0.0.1 255.255.255.0', 'set allowaccess ping snmp', 'next',
-    'edit port2', 'set ip 10.1.0.1 255.255.255.0', 'set allowaccess ping', 'next', 'end',
+    'edit port1', 'set vdom root', 'set ip 10.0.0.1 255.255.255.0', 'set allowaccess ping snmp', 'next',
+    'edit port2', 'set vdom root', 'set ip 10.1.0.1 255.255.255.0', 'set allowaccess ping', 'next', 'end',
     'config system snmp sysinfo', 'set status enable', 'end',
     'config system snmp community', 'edit 1', 'set name "public"',
     'config hosts', 'edit 1', 'set ip 10.0.0.10 255.255.255.255', 'next', 'end', 'next', 'end',
@@ -185,7 +185,7 @@ describe('active detection: the FortiGate probes its own addresses', () => {
     const { firewall } = await managedFirewall(ENABLE_DETECTION);
     const host = await directHost(firewall);
     await announce(host, '10.3.0.5');
-    await type(firewall, ['config system interface', 'edit port3', 'set ip 10.3.0.5 255.255.255.0', 'next', 'end']);
+    await type(firewall, ['config system interface', 'edit port3', 'set vdom root', 'set ip 10.3.0.5 255.255.255.0', 'next', 'end']);
     const port3 = firewall.getPort('port3')!.getMAC().toString();
     expect((await conflictLogs(firewall)).map((line) => line.replace(/^.* msg=/, ''))).toEqual([
       `"Duplicate IP address 10.3.0.5 of MAC ${macOf(host)} was detected on interface port3,`
@@ -196,18 +196,18 @@ describe('active detection: the FortiGate probes its own addresses', () => {
   it('an interface coming up probes its address', async () => {
     const { firewall } = await managedFirewall(ENABLE_DETECTION);
     const host = await directHost(firewall);
-    await type(firewall, ['config system interface', 'edit port3', 'set ip 10.3.0.1 255.255.255.0',
+    await type(firewall, ['config system interface', 'edit port3', 'set vdom root', 'set ip 10.3.0.1 255.255.255.0',
       'set status down', 'next', 'end']);
     await announce(host, '10.3.0.1');
     expect(await conflictLogs(firewall)).toEqual([]);
-    await type(firewall, ['config system interface', 'edit port3', 'set status up', 'next', 'end']);
+    await type(firewall, ['config system interface', 'edit port3', 'set vdom root', 'set status up', 'next', 'end']);
     expect(await conflictLogs(firewall)).toHaveLength(1);
   });
 
   it('FortiOS starting probes every address', async () => {
     const { firewall } = await managedFirewall(ENABLE_DETECTION);
     const host = await directHost(firewall);
-    await type(firewall, ['config system interface', 'edit port3', 'set ip 10.3.0.1 255.255.255.0', 'next', 'end']);
+    await type(firewall, ['config system interface', 'edit port3', 'set vdom root', 'set ip 10.3.0.1 255.255.255.0', 'next', 'end']);
     firewall.powerOff();
     await announce(host, '10.3.0.1');
     firewall.powerOn();
@@ -226,8 +226,8 @@ describe('active detection: the FortiGate probes its own addresses', () => {
 
   it('diagnose test application miglogd 54 prints the cache, one tab-separated row per address', async () => {
     const { firewall } = await managedFirewall([...ENABLE_DETECTION, 'config system interface',
-      'edit lo1', 'set type loopback', 'set ip 10.9.9.9 255.255.255.255', 'next',
-      'edit VLAN-100', 'set interface "port2"', 'set vlanid 100', 'set ip 10.100.0.1 255.255.255.0', 'next', 'end']);
+      'edit lo1', 'set vdom root', 'set type loopback', 'set ip 10.9.9.9 255.255.255.255', 'next',
+      'edit VLAN-100', 'set vdom root', 'set interface "port2"', 'set vlanid 100', 'set ip 10.100.0.1 255.255.255.0', 'next', 'end']);
     const rows = (await firewall.executeCommand('diagnose test application miglogd 54')).split('\n');
     const port1 = firewall.getPort('port1')!.getMAC().toString();
     const port2 = firewall.getPort('port2')!.getMAC().toString();

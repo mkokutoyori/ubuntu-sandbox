@@ -19,10 +19,6 @@
   "command": "show firewall service custom DIFF_SVC",
   "reason": "real: \"config firewall service custom\"; simulator: \"config firewall service custom\""
  },
- "150": {
-  "command": "next",
-  "reason": "real: \"Attribute 'vdom' MUST be set.\"; simulator: \"\""
- },
  "157": {
   "command": "set mtu 68",
   "reason": "real: \"MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode\"; simulator: \"\""
@@ -30,10 +26,6 @@
  "158": {
   "command": "set mtu 67",
   "reason": "real: \"MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode\"; simulator: \"The mtu value 67 must be in the range of 68-65535.\""
- },
- "179": {
-  "command": "set device \"nope\"",
-  "reason": "real: \"node_check_object fail! for device nope\"; simulator: \"\""
  },
  "201": {
   "command": "set extintf \"nope\"",

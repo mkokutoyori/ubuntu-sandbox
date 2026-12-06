@@ -55,7 +55,7 @@ async function labo(extra: readonly string[] = []) {
     await taper(sw, [`interface FastEthernet0/${i}`, 'channel-group 1 mode active', 'exit']);
   }
   await sw.executeCommand('end');
-  await taper(fw, ['config system interface', 'edit bond1', 'set type aggregate',
+  await taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set type aggregate',
     `set member ${ports[2]} ${ports[3]}`, 'set lacp-mode active',
     ...extra,
     'set ip 10.0.0.1 255.255.255.0', 'set allowaccess ping', 'next', 'end']);

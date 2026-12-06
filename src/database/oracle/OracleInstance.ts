@@ -1078,6 +1078,7 @@ export class OracleInstance {
     this._openReadOnly = readOnly;
     this.transitionTo('OPEN');
     this._redoLogGroups[0].status = 'CURRENT';
+    if (this._redoLogGroups[0].sequence === 0) this._redoLogGroups[0].sequence = this._redoSequence;
     this.performCheckpoint();
     this.logAlert('Database opened');
     this.ensureSchedulerSweep();
