@@ -4,6 +4,7 @@
  * The SQL buffer editing commands LIST / L n, CHANGE (c/old/new/), APPEND (a text), DEL were unknown commands (SP2-0734).
  * Discrimination (git stash -- src/database): 22 of 23 cases fail before the fixes (the three width cases measured at the last step); the witness (VARIABLE declares silently) passes either way.
  * DEFINE with no argument now lists the eight built-ins (_DATE ... _O_RELEASE) before the user variables and &_USER substitutes (two cases, both fail before; the user-variable witness above passes either way).
+ * Headings: SELECT :b prints :B, :b + 1 prints :B+1, and a string bind column is 32 wide (three assertions, all fail before).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -165,5 +166,15 @@ describe('DEFINE built-in variables', () => {
   it('a built-in is queried by name and substituted like any variable', async () => {
     expect(flat(await sql('DEFINE _USER'))).toContain('DEFINE _USER = "SYS" (CHAR)');
     expect(flat(await sql("SELECT '&_USER' AS who FROM dual;"))).toContain('SYS');
+  });
+});
+
+describe('headings of bind variables in a query', () => {
+  it('a bind is its own heading (:B), an expression keeps the bind text, a string bind is 32 wide', async () => {
+    const numbers = await sql('VARIABLE b NUMBER', 'EXEC :b := 7', 'SELECT :b FROM dual;', 'SELECT :b AS x, :b + 1 FROM dual;');
+    expect(numbers).toMatch(/:B\s+-+\s+7/);
+    expect(flat(numbers)).toContain('X :B+1 ---------- ---------- 7 8');
+    const text = await sql('VARIABLE s VARCHAR2(10)', "EXEC :s := 'hi'", 'SELECT :s FROM dual;');
+    expect(flat(text)).toContain(`:S ${'-'.repeat(32)} hi`);
   });
 });

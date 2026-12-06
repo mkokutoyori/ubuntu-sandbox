@@ -156,14 +156,38 @@ export class SQLPlusSession {
     return `'${String(value).replace(/'/g, "''")}'`;
   }
 
+  private bindHeadings: Array<{ literal: string; original: string; textual: boolean }> = [];
+
+  private relabelBindColumns(result: ResultSet): ResultSet {
+    if (this.bindHeadings.length === 0) return result;
+    const columns = result.columns.map(column => {
+      if (column.alias) return column;
+      for (const { literal, original, textual } of this.bindHeadings) {
+        const pattern = new RegExp(`(?<![\\w.'])${literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.'])`, 'i');
+        if (!pattern.test(column.name)) continue;
+        const dataType = textual ? { ...column.dataType, precision: 32 } : column.dataType;
+        return { ...column, name: column.name.replace(pattern, original), dataType };
+      }
+      return column;
+    });
+    return { ...result, columns };
+  }
+
   private withBinds(statement: string, isBlock: boolean): string {
+    this.bindHeadings = [];
     const names = this.referencedBinds(statement);
     if (names.length === 0 || !this.executor) return statement;
     const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined) => {
       if (literal !== undefined || name === undefined) return whole;
       const bind = this.bindVariables.get(name.toUpperCase());
       if (!bind) return whole;
-      return isBlock ? name : this.bindLiteral(bind.value, bind.type);
+      if (isBlock) return name;
+      const rendered = this.bindLiteral(bind.value, bind.type);
+      const outside = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (m, lit: string | undefined) => (lit !== undefined ? m : ' '));
+      if (rendered !== 'NULL' && !outside.includes(rendered)) {
+        this.bindHeadings.push({ literal: rendered, original: `:${name.toUpperCase()}`, textual: rendered.startsWith("'") });
+      }
+      return rendered;
     });
     if (isBlock) {
       this.executor.sqlplusBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
@@ -1285,7 +1309,7 @@ export class SQLPlusSession {
       this.columnFormats,
     );
     this.storeNewValues(result);
-    return renderer.render(result);
+    return renderer.render(this.relabelBindColumns(result));
   }
 
   private storeNewValues(result: ResultSet): void {
