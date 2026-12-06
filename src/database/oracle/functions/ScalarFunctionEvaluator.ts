@@ -406,6 +406,12 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
+      case 'GET_PREFS': {
+        const preference = expr.schema?.toUpperCase() === 'DBMS_STATS' ? this.registry.resolve('GET_PREFS', 'DBMS_STATS') : undefined;
+        if (preference === undefined) return null;
+        return preference(args, this.functionContext());
+      }
+
       case 'LOCAL_TRANSACTION_ID': {
         if (expr.schema?.toUpperCase() !== 'DBMS_TRANSACTION') return null;
         const txId = this.host.activeTransactionId?.() ?? null;

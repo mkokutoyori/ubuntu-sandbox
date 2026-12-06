@@ -2629,11 +2629,23 @@ export class OracleDatabase implements SqlCommandHost {
     if (!routine) return;                  // unknown routine → swallow
 
     const args = OracleDatabase.bindNamedArguments(
-      this.splitTopLevelArgs(argString), routine.parameters).map(a => this.unquoteLiteral(a));
+      this.splitTopLevelArgs(argString), routine.parameters).map(a => this.unquoteLiteral(this.evaluatedPackageArgument(executor, a)));
     const session = executor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
     if (!session) return;
     const result = routine.invoke(args, { session, rawCall: call, services: this.packageServices() });
     if (result !== null) output.push(result);
+  }
+
+  private evaluatedPackageArgument(executor: OracleExecutor, argument: string): string {
+    const text = argument.trim();
+    if (!/^(?:user|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?\s*\([\s\S]*\))$/i.test(text)) return argument;
+    try {
+      const outcome = this.executeSql(executor, `SELECT ${text} FROM dual`);
+      const value = outcome.rows[0]?.[0];
+      return value === null || value === undefined ? argument : `'${String(value).replace(/'/g, "''")}'`;
+    } catch {
+      return argument;
+    }
   }
 
   private static bindNamedArguments(parts: string[], parameters: readonly string[] | undefined): string[] {

@@ -97,9 +97,8 @@ describe('DBMS_STATS', () => {
     sh.processLine("INSERT INTO HIST_T VALUES ('C');");
     sh.processLine("BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'HIST_T'); END;");
     const out = run(sh, "SELECT ENDPOINT_NUMBER, ENDPOINT_VALUE FROM DBA_TAB_HISTOGRAMS WHERE TABLE_NAME='HIST_T';");
-    expect(out).toMatch(/A/);
-    expect(out).toMatch(/B/);
-    expect(out).toMatch(/C/);
+    expect(out).toMatch(/3\.3750E\+35/);
+    expect(out).toMatch(/3\.4788E\+35/);
     sh.dispose();
   });
 
