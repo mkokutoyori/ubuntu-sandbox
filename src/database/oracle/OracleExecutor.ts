@@ -1922,7 +1922,7 @@ export class OracleExecutor extends BaseExecutor {
         : pseudoName !== null && TIMESTAMP_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType(pseudoName === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE')
         : isDummy && !item.alias ? parseOracleType('VARCHAR2', 1)
         : this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN')
-        : (this.temporalTypeOf(item.expr, dualColumns) ?? parseOracleType('VARCHAR2', 4000));
+        : (this.temporalTypeOf(item.expr, dualColumns) ?? this.expressionTextType(item.expr) ?? parseOracleType('VARCHAR2', 4000));
       columns.push({ name: colName, dataType });
       row.push(value);
     }
@@ -2749,6 +2749,11 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     return Array.from(groupMap.values());
+  }
+
+  private expressionTextType(expr: Expression): import('../engine/catalog/DataType').ColumnDataType | null {
+    if (expr.type === 'Literal' && expr.dataType === 'string' && typeof expr.value === 'string') return parseOracleType('CHAR', Math.max(1, expr.value.length));
+    return null;
   }
 
   private temporalTypeOf(expr: Expression, columns: StorageColMeta[]): import('../engine/catalog/DataType').ColumnDataType | null {
@@ -6261,7 +6266,7 @@ export class OracleExecutor extends BaseExecutor {
         }
       } else {
         const alias = item.alias || (item.sourceText || this.exprToString(item.expr)).toUpperCase();
-        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: (this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN') : (this.temporalTypeOf(item.expr, columns) ?? parseOracleType('VARCHAR2'))), expr: item.expr });
+        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: (this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN') : (this.temporalTypeOf(item.expr, columns) ?? this.expressionTextType(item.expr) ?? parseOracleType('VARCHAR2'))), expr: item.expr });
       }
     }
     return result;

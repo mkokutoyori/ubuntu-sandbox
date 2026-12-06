@@ -991,7 +991,7 @@ describe('SET HEADING ON/OFF', () => {
 
   test('SET HEADING ON shows column headers', () => {
     cmd('SET HEADING ON');
-    const result = cmd("SELECT 'ABCDEF' AS TESTCOL FROM DUAL;");
+    const result = cmd("SELECT 1 AS TESTCOL FROM DUAL;");
     // Should contain a separator with dashes
     const hasSeparator = result.output.some(l => l.includes('---'));
     expect(hasSeparator).toBe(true);

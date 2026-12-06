@@ -2,7 +2,7 @@
  * SQL*Plus client state against Oracle Database Free 23.26.4 (docker), one script on both sides: bind variables (VARIABLE b NUMBER; EXEC :b := 7; BEGIN :s := 'hi'; END; then PRINT b s and SELECT :b) were declared
  * and never given a value (the block failed with PLS-00103 and a query printed :B), UNDEFINE was an unknown command, SET NUMWIDTH / SHOW NUMWIDTH were refused, and DEFINE listed a value without its (CHAR) type.
  * The SQL buffer editing commands LIST / L n, CHANGE (c/old/new/), APPEND (a text), DEL were unknown commands (SP2-0734).
- * Discrimination (git stash -- src/database): 16 of 17 cases fail before the fixes (the three width cases measured at the last step); the witness (VARIABLE declares silently) passes either way.
+ * Discrimination (git stash -- src/database): 17 of 18 cases fail before the fixes (the three width cases measured at the last step); the witness (VARIABLE declares silently) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -108,5 +108,11 @@ describe('column widths and LINESIZE', () => {
     const lines = (await sql('SET LINESIZE 20', 'SELECT nm, d FROM zw;')).split('\n').map(line => line.trim());
     const at = lines.indexOf('NM');
     expect(lines.slice(at, at + 5)).toEqual(['NM', '-'.repeat(20), 'D', '-'.repeat(9), 'alpha']);
+  });
+  it('cuts the heading of a string literal and of a CHAR column to their width', async () => {
+    const out = (await sql("SELECT 'ab' AS long_heading, 'hello world' AS x FROM dual;")).split('\n').map(line => line.trim());
+    const at = out.findIndex(line => line.startsWith('LO'));
+    expect(out[at]).toBe('LO X');
+    expect(out[at + 1]).toBe('-- -----------');
   });
 });

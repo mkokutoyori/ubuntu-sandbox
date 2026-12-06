@@ -408,7 +408,7 @@ describe('Column alias in SQL*Plus output headers', () => {
     const session = new SQLPlusSession(db);
     session.login('SYS', 'oracle', true);
     session.processLine('SET HEADING ON');
-    const result = session.processLine("SELECT 'test' AS my_column FROM DUAL;");
+    const result = session.processLine("SELECT 1 AS my_column FROM DUAL;");
     const text = result.output.join('\n').toUpperCase();
     expect(text).toContain('MY_COLUMN');
   });
