@@ -2,6 +2,8 @@ import { oracleChar, oracleClob, oracleDate, oracleNumber, oracleVarchar2, parse
 import type { CaseExpr, Expression, FunctionCallExpr, IdentifierExpr, LiteralExpr, SelectStatement } from '../../engine/parser/ASTNode';
 import { dateFormatLength } from '../functions/dateFormatModel';
 import { numberFormatLength } from '../functions/numberFormatModel';
+import { isAggregateFunction } from '../functions/aggregateFunctions';
+import { STATISTICAL_AGGREGATES } from '../functions/statisticalAggregates';
 
 export interface ExpressionTypeScope {
   columnType(identifier: IdentifierExpr): ColumnDataType | undefined;
@@ -45,7 +47,6 @@ export function maximumBytesPerCharacter(characterSet: string): number {
 
 const encoder = new TextEncoder();
 
-const AGGREGATE_FUNCTIONS: ReadonlySet<string> = new Set(['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'LISTAGG', 'STDDEV', 'VARIANCE', 'MEDIAN', 'ANY_VALUE']);
 
 const CONTEXT_FUNCTIONS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SYS_CONTEXT', 'USERENV', 'SYS_GUID', 'DBTIMEZONE', 'SESSIONTIMEZONE']);
 
@@ -53,11 +54,14 @@ const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
   'COUNT', 'STDDEV', 'VARIANCE', 'MEDIAN', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'PERCENT_RANK', 'CUME_DIST', 'RATIO_TO_REPORT',
   'LENGTH', 'LENGTHB', 'INSTR', 'INSTRB', 'ASCII', 'TO_NUMBER', 'MONTHS_BETWEEN', 'EXTRACT', 'VSIZE', 'ORA_HASH', 'BITAND', 'WIDTH_BUCKET',
   'REMAINDER', 'LOG', 'SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN', 'ATAN2', 'SINH', 'COSH', 'TANH', 'REGEXP_COUNT', 'REGEXP_INSTR',
+  'REGR_COUNT', 'APPROX_COUNT_DISTINCT',
 ]);
 
 const OPERAND_TYPED_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['SUM', 'AVG', 'ABS', 'CEIL', 'FLOOR', 'SQRT', 'EXP', 'LN', 'SIGN', 'MOD', 'POWER', 'NANVL']);
 
-const ARGUMENT_TYPED_FUNCTIONS: ReadonlySet<string> = new Set(['MIN', 'MAX', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'ANY_VALUE']);
+const ARGUMENT_TYPED_FUNCTIONS: ReadonlySet<string> = new Set(['MIN', 'MAX', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'STATS_MODE']);
+
+const ORDERED_SET_FUNCTIONS: ReadonlySet<string> = new Set(['PERCENTILE_CONT', 'PERCENTILE_DISC']);
 
 const DATE_RESULT_FUNCTIONS: ReadonlySet<string> = new Set(['ADD_MONTHS', 'LAST_DAY', 'NEXT_DAY', 'NEW_TIME', 'TO_DATE']);
 
@@ -144,7 +148,7 @@ function isConstant(expr: Expression): boolean {
     case 'FunctionCall': {
       const name = expr.name.toUpperCase();
       return expr.schema === undefined && expr.over === undefined && expr.withinGroup === undefined
-        && !AGGREGATE_FUNCTIONS.has(name) && !CONTEXT_FUNCTIONS.has(name) && expr.args.every(isConstant);
+        && !isAggregateFunction(name) && !CONTEXT_FUNCTIONS.has(name) && expr.args.every(isConstant);
     }
     default: return false;
   }
@@ -334,8 +338,14 @@ class ExpressionTyper {
       const type = argType(0);
       return isTemporal(type) ? oracleDate() : numericResult([type]);
     }
+    if (ORDERED_SET_FUNCTIONS.has(name)) {
+      const ordered = expr.withinGroup?.[0];
+      const type = ordered === undefined ? oracleNumber() : this.typeOf(ordered.expr);
+      return isNumeric(type) ? numericResult([type]) : type;
+    }
     if (OPERAND_TYPED_NUMBER_FUNCTIONS.has(name)) return numericResult([argType(0)]);
     if (NUMBER_RESULT_FUNCTIONS.has(name)) return oracleNumber();
+    if (STATISTICAL_AGGREGATES.has(name)) return numericResult(args.map((_arg, index) => argType(index)));
     if (DATE_RESULT_FUNCTIONS.has(name)) return oracleDate();
     if (CASE_FUNCTIONS.has(name)) {
       const type = argType(0);

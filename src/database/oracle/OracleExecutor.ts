@@ -54,6 +54,7 @@ import { parseOracleType } from '../engine/catalog/DataType';
 import { OracleError } from '../engine/types/DatabaseError';
 import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
 import { STATISTICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
+import { isAggregateFunction } from './functions/aggregateFunctions';
 import { followSynonyms, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
@@ -255,8 +256,6 @@ const FGA_ACTIONS: Readonly<Record<string, 'SELECT' | 'INSERT' | 'UPDATE' | 'DEL
 };
 
 interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlySet<string> }
-
-const BASIC_AGGREGATES: ReadonlySet<string> = new Set(['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'MEDIAN', 'STDDEV', 'VARIANCE', 'LISTAGG']);
 
 
 
@@ -2871,7 +2870,7 @@ export class OracleExecutor extends BaseExecutor {
       // Window functions (with OVER) are NOT regular aggregates
       if ((expr as FunctionCallExpr).over) return false;
       const name = expr.name.toUpperCase();
-      if (BASIC_AGGREGATES.has(name) || STATISTICAL_AGGREGATES.has(name)) return true;
+      if (isAggregateFunction(name)) return true;
     }
     if (expr.type === 'BinaryExpr') {
       return this.exprHasAggregate(expr.left) || this.exprHasAggregate(expr.right);
@@ -3192,7 +3191,7 @@ export class OracleExecutor extends BaseExecutor {
       const name = expr.name.toUpperCase();
       if (name === 'GROUPING' && expr.args.length === 1) return this.nulledGroupingKeys?.has(this.normalizeExprKey(expr.args[0])) ? 1 : 0;
       if (name === 'GROUPING_ID') return expr.args.reduce((bits: number, arg) => bits * 2 + (this.nulledGroupingKeys?.has(this.normalizeExprKey(arg)) ? 1 : 0), 0);
-      if (BASIC_AGGREGATES.has(name) || STATISTICAL_AGGREGATES.has(name)) {
+      if (isAggregateFunction(name)) {
         return this.evaluateAggregate(name, expr, groupRows, columns);
       }
       // Non-aggregate function: evaluate using first row
