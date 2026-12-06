@@ -1927,7 +1927,7 @@ export class FortiShell {
   }
 
   private executeRouter(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('a routing operation');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('a routing operation');
     if (rest[0] === 'restart') {
       this.fw.getRouting().getBgp().clearSessions({ kind: 'all' });
       this.fw.getRouting().restartOspf();
@@ -1968,7 +1968,7 @@ export class FortiShell {
   }
 
   private executeClear(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('what to clear');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('what to clear');
     if (rest[0] === 'system' && rest[1] === 'arp' && rest[2] === 'table') {
       if (rest[3] !== undefined) return FortiMessages.parseError(rest[3]);
       this.fw.getArpService().clear();
@@ -2110,7 +2110,7 @@ export class FortiShell {
   }
 
   private executeDhcp(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('a DHCP operation');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('a DHCP operation');
     const dhcp = this.fw.getDhcp();
     if (rest[0] === 'lease-list') {
       return renderDhcpLeases(
@@ -2154,7 +2154,7 @@ export class FortiShell {
   private executePingOptions(
     store: PingOptions, commande: string, rest: readonly string[],
   ): string {
-    if (rest.length === 0) return FortiMessages.incomplete('a ping option');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('a ping option');
     if (rest[0] === 'view-settings') return store.viewSettings();
 
     const refused = UNSIMULATED_PING_OPTIONS[rest[0]];
@@ -2162,14 +2162,16 @@ export class FortiShell {
       return FortiMessages.unimplemented(`${commande} ${rest[0]}`, refused);
     }
 
+    if (!store.knows(rest[0])) return FortiMessages.parseError(rest[0]);
     const outcome = store.set(rest[0], rest[1]);
-    return outcome.ok ? '' : FortiMessages.commandFail(outcome.message);
+    return outcome.ok ? '' : `Value out of range.\n${FORTI_COMMAND_FAIL}`;
   }
 
   private executeHa(rest: readonly string[]): string {
     const ha = this.fw.getHa();
     if (ha.getConfiguration().mode === 'standalone') {
-      return FortiMessages.commandFail('this unit is not part of a cluster.');
+      if (rest.length === 0) return FortiMessages.incompleteSubcommand('an HA operation');
+      return FortiMessages.parseError(rest[0]);
     }
 
     if (rest[0] === 'failover' && rest[1] === 'set') { ha.forceFailover(); return ''; }

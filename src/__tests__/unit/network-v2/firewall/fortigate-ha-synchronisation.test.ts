@@ -132,6 +132,6 @@ describe('`execute ha synchronize start` TIRE la configuration depuis un seconda
     const refus = seul.sh.execute('execute ha synchronize start');
 
     expect(refus).toMatch(/Command fail/i);
-    expect(refus).toContain('not part of a cluster');
+    expect(refus).toContain("command parse error before 'synchronize'");
   });
 });
