@@ -88,7 +88,7 @@ END broken;
 /`);
     expect(out).toMatch(/Warning: Package created with compilation errors\./);
     const errors = run(sh, 'SHOW ERRORS');
-    expect(errors).toMatch(/Errors for PACKAGE SYS\.BROKEN/);
+    expect(errors).toMatch(/Errors for PACKAGE BROKEN/);
     expect(errors).toMatch(/PLS-/);
     sh.dispose();
   });

@@ -1110,7 +1110,7 @@ export class SQLPlusSession {
       'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER',
       'GRANT', 'REVOKE', 'TRUNCATE', 'MERGE', 'WITH', 'COMMIT', 'ROLLBACK',
       'SAVEPOINT', 'COMMENT', 'EXPLAIN', 'AUDIT', 'NOAUDIT',
-      'ANALYZE', 'LOCK', 'SET',
+      'ANALYZE', 'LOCK', 'SET', 'CALL',
       'FLASHBACK', 'PURGE', 'RENAME',
       // 19c TDE / keystore administration commands.
       'ADMINISTER',
@@ -1169,7 +1169,7 @@ export class SQLPlusSession {
     if (this.executor) this.executor.sqlplusBinds = null;
     this.lastStatement = sql;
     this.editLine = Math.max(0, sql.split('\n').length - 1);
-    sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE)\b/i.test(sql));
+    sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
     const output: string[] = [...substituted.verifyLines];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
@@ -1254,7 +1254,7 @@ export class SQLPlusSession {
    * `ERROR at line N:` followed by the ORA-/PLS- message.
    */
   private blockErrorLines(sql: string, message: string): string[] | null {
-    if (!/^\s*(?:DECLARE|BEGIN)\b/i.test(sql) || !/^(?:ORA|PLS)-\d+/.test(message)) return null;
+    if (!/^\s*(?:DECLARE|BEGIN)\b/i.test(sql) || !/^(?:ORA|PLS)-\d+/.test(message) || message.endsWith('PL/SQL procedure successfully completed.')) return null;
     const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
     const lines = written.replace(/\s+$/, '').split('\n');
     const position = /^ORA-06550: line (\d+), column (\d+)/.exec(message);
@@ -1387,7 +1387,8 @@ export class SQLPlusSession {
     if (!entry || entry.errors.length === 0) return ['No errors.'];
 
     const lines: string[] = [];
-    lines.push(`Errors for ${type ?? entry.type} ${entry.owner}.${entry.name}:`);
+    const qualifiedInput = target !== null && target.trim().split(/\s+/).pop()!.includes('.');
+    lines.push(`Errors for ${type ?? entry.type} ${qualifiedInput ? `${entry.owner}.` : ''}${entry.name}:`);
     lines.push('');
     lines.push('LINE/COL ERROR');
     lines.push('-------- ' + '-'.repeat(65));

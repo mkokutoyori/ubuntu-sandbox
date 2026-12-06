@@ -232,10 +232,15 @@ export class OracleParser extends BaseParser {
 
   private parseAlterCompile(pos: SourcePosition): import('../engine/parser/ASTNode').AlterCompileStatement {
     const objectKind = this.advance().value.toUpperCase() as 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
-    this.expectIdentifier();
-    if (this.match(TokenType.DOT)) this.expectIdentifier();
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-    return { type: 'AlterCompileStatement', position: pos, objectKind };
+    let name = this.expectIdentifier();
+    let schema: string | undefined;
+    if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    let part: 'SPECIFICATION' | 'BODY' | 'PACKAGE' | undefined;
+    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+      const word = this.advance().value.toUpperCase();
+      if (word === 'SPECIFICATION' || word === 'BODY' || word === 'PACKAGE') part = word;
+    }
+    return { type: 'AlterCompileStatement', position: pos, objectKind, schema: schema?.toUpperCase(), name: name.toUpperCase(), part };
   }
 
   private parseAlterSession(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSessionStatement {
