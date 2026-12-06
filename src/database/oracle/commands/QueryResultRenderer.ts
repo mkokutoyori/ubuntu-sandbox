@@ -1,6 +1,7 @@
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import type { TimeZone } from '@/network/core/time/TimeZone';
-import { coerceDateValue, formatDateWithPattern } from '../functions/dateSupport';
+import { coerceDateValue } from '../functions/dateSupport';
+import { renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface ColumnFormat {
@@ -94,7 +95,7 @@ export class QueryResultRenderer {
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = 80;
         if (numeric && !fmt?.format) width = Math.max(header.length, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
-        if (isDate && !fmt?.format) width = Math.max(header.length, formatDateWithPattern(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat).length);
+        if (isDate && !fmt?.format) width = Math.max(header.length, renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date').length);
         for (const row of result.rows) {
           const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong).length;
           if (len > width) width = len;
@@ -175,7 +176,7 @@ export class QueryResultRenderer {
     const clock = `${String(hours % 12 || 12).padStart(2, '0')}.${String(wall.getUTCMinutes()).padStart(2, '0')}.${String(wall.getUTCSeconds()).padStart(2, '0')}`;
     const fraction = display.precision > 0 ? `.${(match[2] ?? '').padEnd(display.precision, '0').slice(0, display.precision)}` : '';
     const zone = display.zone ? ` ${match[3] === undefined || match[3] === 'Z' ? '+00:00' : match[3]}` : '';
-    return `${formatDateWithPattern(wall, 'DD-MON-RR')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
+    return `${renderDateFormat(wall, 'DD-MON-RR', 'date')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
   }
 
   private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false): string {
@@ -187,11 +188,11 @@ export class QueryResultRenderer {
     }
     if (isDate && !format) {
       const d = coerceDateValue(value, this.settings.serverZone ?? null);
-      if (d) return formatDateWithPattern(d, this.settings.dateFormat);
+      if (d) return renderDateFormat(d, this.settings.dateFormat, 'date');
     }
     if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
     if (value instanceof Date) {
-      return formatDateWithPattern(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat);
+      return renderDateFormat(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat, 'date');
     }
     if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
       return this.applyNumericMask(value, format);

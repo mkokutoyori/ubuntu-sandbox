@@ -1,5 +1,6 @@
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { partsAt, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
+import { DAY_ABBREVIATIONS, MONTH_ABBREVIATIONS } from '../functions/dateFormatModel';
 
 export type CalendarFrequency =
   'YEARLY' | 'MONTHLY' | 'WEEKLY' | 'DAILY' | 'HOURLY' | 'MINUTELY' | 'SECONDLY';
@@ -21,8 +22,6 @@ export interface CalendarExpression {
 }
 
 const FREQUENCIES: readonly string[] = ['YEARLY', 'MONTHLY', 'WEEKLY', 'DAILY', 'HOURLY', 'MINUTELY', 'SECONDLY'];
-const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const WEEKDAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const UNIT_MS: Readonly<Record<'HOURLY' | 'MINUTELY' | 'SECONDLY', number>> = {
   HOURLY: 3_600_000, MINUTELY: 60_000, SECONDLY: 1_000,
 };
@@ -38,7 +37,7 @@ function numberList(raw: string): number[] | null {
 function monthList(raw: string): number[] | null {
   const values = raw.split(',').map((token) => {
     const trimmed = token.trim().toUpperCase();
-    const named = MONTH_NAMES.indexOf(trimmed.slice(0, 3));
+    const named = MONTH_ABBREVIATIONS.indexOf(trimmed.slice(0, 3));
     return /^[A-Z]+$/.test(trimmed) ? (named >= 0 ? named + 1 : Number.NaN) : Number(trimmed);
   });
   return values.every(value => Number.isInteger(value) && value >= 1 && value <= 12) ? values : null;
@@ -49,7 +48,7 @@ function weekdayList(raw: string): WeekdayRule[] | null {
   for (const token of raw.split(',')) {
     const match = /^\s*(-?\d+)?\s*([A-Za-z]{3})\s*$/.exec(token);
     if (match === null) return null;
-    const weekday = WEEKDAY_NAMES.indexOf(match[2].toUpperCase());
+    const weekday = DAY_ABBREVIATIONS.indexOf(match[2].toUpperCase());
     if (weekday < 0) return null;
     rules.push({ weekday, ordinal: match[1] === undefined ? null : Number(match[1]) });
   }

@@ -71,6 +71,7 @@ import { builtinPackageRegistry } from './packages';
 import { UtlFileEngine } from './UtlFileEngine';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
+import { tokenizeDateFormat } from './functions/dateFormatModel';
 import { SystemTrigger } from './triggers/SystemTrigger';
 import { ConsumerGroupSwitcher } from './resource/ConsumerGroupSwitcher';
 import { PlanGenerator } from './plan/PlanGenerator';
@@ -1396,12 +1397,11 @@ export class OracleDatabase implements SqlCommandHost {
         return this.switchSessionContainer(ctx, stmt.value);
       } else if (stmt.param === 'TIME_ZONE') {
         const spec = parseOracleTimeZone(stmt.value);
-        if (spec === null) {
-          return emptyResult('ORA-01882: timezone region not found');
-        }
+        if (spec === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01882), ORACLE_ERRORS.ORA_01882);
         const sess = ctx.session as { timeZone?: OracleTimeZoneSpec } | undefined;
         if (sess) sess.timeZone = spec;
       } else if (stmt.param === 'NLS_DATE_FORMAT') {
+        tokenizeDateFormat(stmt.value, 'date');
         const sess = ctx.session as { nlsDateFormat?: string } | undefined;
         if (sess) sess.nlsDateFormat = stmt.value;
       } else if (stmt.param === 'OPTIMIZER_MODE') {

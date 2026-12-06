@@ -1,4 +1,5 @@
 import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import {
   formatOracleOffset, oracleOffsetMinutes, parseOracleTimeZone, type OracleTimeZoneSpec,
@@ -153,7 +154,7 @@ function offsetAtWall(spec: OracleTimeZoneSpec, wallMs: number): number {
 
 export function attachTimeZone(wallText: string, zoneText: string): string {
   const spec = parseOracleTimeZone(zoneText);
-  if (spec === null) throw new OracleError(1882, 'timezone region not found');
+  if (spec === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01882), ORACLE_ERRORS.ORA_01882);
   const match = TIMESTAMP_TEXT.exec(wallText.trim().replace('T', ' '));
   if (match === null) throw new OracleError(1830, 'date format picture ends before converting entire input string');
   const wallMs = Date.parse(`${match[1].replace(' ', 'T')}Z`);
