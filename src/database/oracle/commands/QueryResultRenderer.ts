@@ -10,6 +10,7 @@ export interface ColumnFormat {
   heading?: string;
   width?: number;
   noprint?: boolean;
+  justify?: 'LEFT' | 'CENTER' | 'RIGHT';
   newValue?: string;
 }
 
@@ -19,6 +20,8 @@ export interface RenderSettings {
   linesize: number;
   colsep: string;
   underline: string;
+  recsep: 'WRAP' | 'EACH' | 'OFF';
+  recsepchar: string;
   numWidth?: number;
   longLength?: number;
   nullDisplay: string;
@@ -29,7 +32,7 @@ export interface RenderSettings {
 }
 
 interface RenderColumn {
-  header: string;
+  header: string[];
   width: number;
   numeric: boolean;
   sourceIndex: number;
@@ -37,6 +40,7 @@ interface RenderColumn {
   isDate: boolean;
   timestamp?: TimestampDisplay;
   isLong?: boolean;
+  justify?: 'LEFT' | 'CENTER' | 'RIGHT';
 }
 
 interface TimestampDisplay { precision: number; zone: boolean }
@@ -64,7 +68,9 @@ export class QueryResultRenderer {
     let rowCount = 0;
     const rowsPerPage = this.settings.pagesize > 0 ? Math.max(1, this.settings.pagesize - (showHeading ? 3 : 1)) : 0;
     for (const rowCells of cells) {
-      output.push(...this.rowLines(rowCells, plan));
+      const lines = this.rowLines(rowCells, plan);
+      output.push(...lines);
+      if (this.recordSeparatorFollows(rowCells)) output.push(this.settings.recsepchar.repeat(this.settings.linesize).trimEnd());
       rowCount++;
       if (rowsPerPage > 0 && rowCount % rowsPerPage === 0 && rowCount < cells.length) {
         output.push('');
@@ -86,16 +92,17 @@ export class QueryResultRenderer {
       const isDate = col.dataType?.baseType === 'DATE';
       const isLong = col.dataType?.baseType === 'CLOB';
       const timestamp = col.dataType?.baseType === 'TIMESTAMP' ? { precision: col.dataType.precision ?? 6, zone: col.dataType.name === 'TIMESTAMP WITH TIME ZONE' } : undefined;
-      const header = fmt?.heading ?? displayName;
+      const header = this.headingLines(fmt?.heading ?? displayName);
+      const headerWidth = Math.max(...header.map(line => line.length));
 
       let width = fmt?.width ?? 0;
       if (!width) {
         const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined && col.dataType.precision < 4000 ? col.dataType.precision : undefined;
-        width = declared !== undefined && !fmt?.heading ? declared : header.length;
+        width = declared !== undefined && !fmt?.heading ? declared : headerWidth;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = 80;
-        if (numeric && !fmt?.format) width = Math.max(header.length, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
-        if (isDate && !fmt?.format) width = Math.max(header.length, renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date').length);
+        if (numeric && !fmt?.format) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+        if (isDate && !fmt?.format) width = Math.max(headerWidth, renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date').length);
         for (const row of result.rows) {
           const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong).length;
           if (len > width) width = len;
@@ -103,7 +110,7 @@ export class QueryResultRenderer {
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp, isLong });
+      plan.push({ header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp, isLong, justify: fmt?.justify });
     });
     return plan;
   }
@@ -124,15 +131,36 @@ export class QueryResultRenderer {
     return groups;
   }
 
+  private recordSeparatorFollows(rowCells: string[][]): boolean {
+    if (this.settings.recsep === 'OFF') return false;
+    return this.settings.recsep === 'EACH' || Math.max(...rowCells.map(c => c.length)) > 1;
+  }
+
+  private justifyHeading(name: string, col: RenderColumn): string {
+    const justify = col.justify ?? (col.numeric ? 'RIGHT' : 'LEFT');
+    if (justify === 'RIGHT') return padToWidth(name, col.width, 'right');
+    if (justify === 'CENTER') return padToWidth(' '.repeat(Math.floor((col.width - name.length) / 2)) + name, col.width);
+    return padToWidth(name, col.width);
+  }
+
+  private headingLines(heading: string): string[] {
+    return heading.split('\n');
+  }
+
   private headerLines(plan: RenderColumn[]): string[] {
     const lines: string[] = [];
+    const height = Math.max(...plan.map(col => col.header.length));
     for (const group of this.columnGroups(plan)) {
-      const headers = group.map(col => {
-        const name = col.header.length > col.width ? col.header.slice(0, col.width) : col.header;
-        return col.numeric ? padToWidth(name, col.width, 'right') : padToWidth(name, col.width);
-      });
+      for (let lineIdx = 0; lineIdx < height; lineIdx++) {
+        const headers = group.map(col => {
+          const text = col.header[lineIdx - (height - col.header.length)] ?? '';
+          const name = text.length > col.width ? text.slice(0, col.width) : text;
+          return this.justifyHeading(name, col);
+        });
+        lines.push(headers.join(this.settings.colsep));
+      }
       const underline = group.map(col => this.settings.underline.repeat(col.width));
-      lines.push(headers.join(this.settings.colsep), underline.join(this.settings.colsep));
+      lines.push(underline.join(this.settings.colsep));
     }
     return lines;
   }
