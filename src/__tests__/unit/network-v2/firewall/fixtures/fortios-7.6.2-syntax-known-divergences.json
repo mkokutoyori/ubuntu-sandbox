@@ -1,122 +1,70 @@
 {
  "30": {
   "command": "show",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
+  "reason": "real: \"config system global\"; simulator: \"config system global\""
  },
  "61": {
   "command": "get",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
+  "reason": "real: \"name                : a b\"; simulator: \"name                : a b\""
  },
  "68": {
   "command": "get",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
+  "reason": "real: \"name                : DIFF_A\"; simulator: \"name                : DIFF_A\""
  },
  "76": {
   "command": "show full-configuration firewall address DIFF_A",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "88": {
-  "command": "edit \"DIFF_SVC\"",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "89": {
-  "command": "set tcp-portrange 80",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "90": {
-  "command": "set tcp-portrange 0",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "91": {
-  "command": "set tcp-portrange 70000",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "92": {
-  "command": "set tcp-portrange 80-70",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "93": {
-  "command": "set tcp-portrange abc",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "94": {
-  "command": "set tcp-portrange 80:1024",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "95": {
-  "command": "set tcp-portrange 80-90:1024-2000",
-  "reason": "schema: attribute availability and key assignment of this table differ"
- },
- "96": {
-  "command": "set udp-portrange 53",
-  "reason": "schema: attribute availability and key assignment of this table differ"
+  "reason": "real: \"config firewall address\"; simulator: \"config firewall address\""
  },
  "103": {
   "command": "show firewall service custom DIFF_SVC",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
+  "reason": "real: \"config firewall service custom\"; simulator: \"config firewall service custom\""
  },
  "150": {
   "command": "next",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
+  "reason": "real: \"Attribute 'vdom' MUST be set.\"; simulator: \"\""
  },
  "157": {
   "command": "set mtu 68",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
+  "reason": "real: \"MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode\"; simulator: \"\""
  },
  "158": {
   "command": "set mtu 67",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
+  "reason": "real: \"MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode\"; simulator: \"The mtu value 67 must be in the range of 68-65535.\""
  },
  "179": {
   "command": "set device \"nope\"",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
- "197": {
-  "command": "edit \"DIFF_VIP\"",
-  "reason": "schema: attribute availability and key assignment of this table differ"
+  "reason": "real: \"node_check_object fail! for device nope\"; simulator: \"\""
  },
  "201": {
   "command": "set extintf \"nope\"",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
+  "reason": "real: \"entry not found in datasource\"; simulator: \"\""
  },
  "229": {
   "command": "show system dns",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
+  "reason": "real: \"config system dns\"; simulator: \"config system dns\""
  },
  "257": {
   "command": "diagnose ip route",
-  "reason": "diagnose-tree: the real tree answers `no attribute input` and kernel route lists"
+  "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"command parse error before 'route'\""
  },
  "259": {
   "command": "diagnose ip route list extra",
-  "reason": "diagnose-tree: the real tree answers `no attribute input` and kernel route lists"
+  "reason": "real: \"\"; simulator: \"command parse error before 'route'\""
  },
  "269": {
   "command": "get router info routing-table all",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
+  "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
  },
  "274": {
   "command": "get system interface physical",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
+  "reason": "real: \"== [onboard]\"; simulator: \"== [onboard]\""
  },
  "277": {
   "command": "get hardware status",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
+  "reason": "real: \"Model name: FortiGate-VM64-KVM\"; simulator: \"Model name: FortiGate-VM64\""
  },
  "281": {
   "command": "sh sys glo",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "293": {
-  "command": "show system global | grep hostname",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "294": {
-  "command": "show system global | grep hostname | grep -v xyz",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "295": {
-  "command": "show system interface | grep -f port1",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
+  "reason": "real: \"config system global\"; simulator: \"config system global\""
  }
 }

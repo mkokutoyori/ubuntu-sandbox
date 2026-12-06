@@ -301,6 +301,7 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
     {
       name: 'tcp-portrange', help: 'Multiple TCP port ranges.', quoted: false,
       multiValue: true,
+      rejects: rejections.invalidServiceRange('tcp-portrange'),
       parts: [{
         name: 'tcp-portrange', type: 'WORD', literal: 'dst[-dst]:src[-src]',
         description: 'TCP port range.',
@@ -309,6 +310,7 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
     {
       name: 'udp-portrange', help: 'Multiple UDP port ranges.', quoted: false,
       multiValue: true,
+      rejects: rejections.invalidServiceRange('udp-portrange'),
       parts: [{
         name: 'udp-portrange', type: 'WORD', literal: 'dst[-dst]:src[-src]',
         description: 'UDP port range.',
