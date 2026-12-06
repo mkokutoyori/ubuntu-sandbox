@@ -8,7 +8,7 @@ export function obsoleteTableLines(obsolete: ReadonlyArray<BackupSet>, ctx: IRma
     'Type                 Key    Completion Time    Filename/Handle',
     '-------------------- ------ ------------------ --------------------',
   ];
-  for (const s of obsolete) {
+  for (const s of [...obsolete].sort((a, b) => a.bsKey - b.bsKey)) {
     const ts = formatOracleDate(rmanWall(ctx, s.completionTime));
     lines.push(`${padToWidth('Backup Set', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)}`);
     for (const p of s.pieces) {
