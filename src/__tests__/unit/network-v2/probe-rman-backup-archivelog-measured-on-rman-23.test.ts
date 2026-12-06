@@ -3,11 +3,11 @@
  * `Starting backup`) and backs up every log; FROM/UNTIL SEQUENCE does not archive and backs up the range; the set is listed without the Type and LV columns, followed by
  * `  List of Archived Logs in backup set N` (`Thrd Seq     Low SCN    Low Time  Next SCN   Next Time`) which LIST BACKUP OF ARCHIVELOG FROM SEQUENCE n narrows; LIST BACKUP BY FILE adds
  * `List of Archived Log Backups`; DELETE INPUT prints `channel ORA_DISK_1: deleting archived log(s)` and one `archived log file name=... RECID=n STAMP=n` per log; BACKED UP n TIMES TO DISK
- * counts the sets that hold a log (a list that selects nothing prints nothing, not even `specification does not match`); DELETE NOPROMPT ARCHIVELOG prints the list, `deleted archived log`
+ * counts the sets that hold a log (a list that selects nothing prints nothing, not even `specification does not match`); NOT BACKED UP 1 TIMES keeps the logs no set holds yet; DELETE NOPROMPT ARCHIVELOG prints the list, `deleted archived log`
  * and `archived log file name=` per log and `Deleted N objects`. BACKUP ARCHIVELOG SEQUENCE 9999 fails with RMAN-03002 + RMAN-20242, FROM SEQUENCE 9999 prints the specification message
  * and `backup cancelled because there are no files to backup`, CROSSCHECK ARCHIVELOG ALL without logs prints the specification message and no `Crosschecked`.
  * Not reproduced: the DELETE confirmation prompt without NOPROMPT (the simulator has no interactive confirmation), `released channel` before the channel of a DELETE.
- * Discriminated with git stash on src: all 6 cases fall.
+ * Discriminated with git stash on src/terminal: before the whole ARCHIVELOG work all 7 cases fall; before the NOT BACKED UP change only that case falls, the other 6 are non-regression witnesses.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -29,6 +29,12 @@ const rman = (...lines: string[]): string => lab.rman(lab.prod, ['CONNECT TARGET
 const sequences = (output: string): number[] => [...output.matchAll(/^ {2}1 +(\d+) +\d+ /gm)].map(match => Number(match[1]));
 
 describe('BACKUP ARCHIVELOG', () => {
+  it('NOT BACKED UP n TIMES keeps only the logs that fewer than n sets hold', () => {
+    rman("BACKUP ARCHIVELOG FROM SEQUENCE 1 UNTIL SEQUENCE 2 TAG 'AR1';");
+    const output = rman('BACKUP ARCHIVELOG ALL NOT BACKED UP 1 TIMES;');
+    expect([...output.matchAll(/input archived log thread=1 sequence=(\d+)/g)].map(match => Number(match[1]))).toEqual([3, 4]);
+  });
+
   it('ALL archives the current log first and backs up every log', () => {
     const output = rman("BACKUP ARCHIVELOG ALL TAG 'AR1';");
     expect(output).toMatch(/Starting backup at \S+\n(?:using target database control file instead of recovery catalog\n)?current log archived\n/);

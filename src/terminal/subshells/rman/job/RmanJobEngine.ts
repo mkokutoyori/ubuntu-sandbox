@@ -58,7 +58,7 @@ import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { parseRmanTime } from '../core/completedTime';
-import { selectArchivedLogs } from '../core/archivedLogRange';
+import { selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
@@ -551,10 +551,14 @@ export class RmanJobEngine implements IRmanJobEngine {
 
   private _logsOfBackup(params: Readonly<Record<string, string>>): ReadonlyArray<ArchivedLogRecord> {
     const number = (key: string): number | undefined => (params[key] === undefined ? undefined : Number(params[key]));
-    return selectArchivedLogs(this._archivedLogs(), {
+    const selected = selectArchivedLogs(this._archivedLogs(), {
       fromSequence: number('fromSequence'), untilSequence: number('untilSequence'),
       sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
     });
+    const times = number('notBackedUpNTimes');
+    if (times === undefined) return selected;
+    const snapshot = this._catalog.listAll();
+    return snapshot.ok ? selected.filter(log => timesBackedUp(snapshot.value.sets, log) < times) : selected;
   }
 
   private _archivedLogs(): ReadonlyArray<ArchivedLogRecord> {

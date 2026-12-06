@@ -46,7 +46,7 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupArchivelog(opts: { deleteInput?: boolean; tag?: string; format?: string; fromScn?: number; range?: ArchivedLogRange; archiveCurrent?: boolean } = {}): RmanJob {
+  backupArchivelog(opts: { deleteInput?: boolean; tag?: string; format?: string; fromScn?: number; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (opts.deleteInput)        params.deleteInput = 'true';
     if (opts.tag)                params.tag         = opts.tag;
@@ -57,6 +57,7 @@ export const JobBuilder = {
     if (opts.range?.sequence !== undefined)      params.sequence      = String(opts.range.sequence);
     if (opts.range?.thread !== undefined)        params.thread        = String(opts.range.thread);
     if (opts.archiveCurrent)                     params.archiveCurrent = 'true';
+    if (opts.notBackedUpNTimes !== undefined)    params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
     return _make('BACKUP_ARCHIVELOG', [
       { name: 'start_archivelog', pct: 10, message: 'channel ORA_DISK_1: starting archived log backup set' },
       { name: 'specify_archivelogs', pct: 30, message: 'channel ORA_DISK_1: specifying archived log(s) in backup set' },

@@ -26,7 +26,7 @@ export function parseArchivedLogRange(specification: string): ArchivedLogRange {
     sequence: read(/(?:^|\s)SEQUENCE (\d+)/i) ?? undefined,
     thread: read(/\bTHREAD (\d+)/i),
     fromScn: read(/\bFROM SCN (\d+)/i),
-    backedUpTimes: read(/\bBACKED UP (\d+) TIMES/i),
+    backedUpTimes: read(/(?<!NOT\s)\bBACKED UP (\d+) TIMES/i),
   };
 }
 
