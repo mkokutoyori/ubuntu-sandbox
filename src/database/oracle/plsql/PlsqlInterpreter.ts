@@ -1273,6 +1273,7 @@ export class PlsqlInterpreter {
       parseDateWithPattern,
       userenv: () => undefined,
       metadataDdl: () => null,
+      userId: () => null,
     };
   }
 

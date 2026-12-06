@@ -45,6 +45,7 @@ export interface ScalarFunctionHost {
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
+  userId?(username: string): number | null;
 }
 
 function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
@@ -483,6 +484,7 @@ export class ScalarFunctionEvaluator {
       formatDateWithPattern,
       parseDateWithPattern: (text, pattern) => this.host.parseOracleDate(text, pattern),
       userenv: () => undefined,
+      userId: () => this.host.userId?.(context.currentUser) ?? null,
       metadataDdl: args => this.host.getMetadataDDL(args),
     };
   }

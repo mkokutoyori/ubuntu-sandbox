@@ -259,6 +259,7 @@ export class OracleExecutor extends BaseExecutor {
       this.commandHost ? this.commandHost.execScalarFunctionCall(this, n, a) : { handled: false, value: null },
     readBfile: (dir, file) => this.readBfileContent(dir, file),
     currentScn: () => this.instance.getCurrentScn(),
+    userId: (name) => (this.catalog as OracleCatalog).getUser(name.toUpperCase())?.userId ?? null,
   });
   private _currentRowNum: number = 0;
 
@@ -5440,6 +5441,11 @@ export class OracleExecutor extends BaseExecutor {
     };
   }
 
+  private sessionPseudoColumn(name: 'USER' | 'UID'): CellValue {
+    if (name === 'USER') return this.context.currentUser;
+    return (this.catalog as OracleCatalog).getUser(this.context.currentUser.toUpperCase())?.userId ?? null;
+  }
+
   private openCallBudget(): CallResourceBudget | null {
     const catalog = this.catalog as OracleCatalog;
     const engine = catalog.getSecurityEngine();
@@ -5542,7 +5548,7 @@ export class OracleExecutor extends BaseExecutor {
         // Oracle pseudo-columns
         const clockValue = this.clockPseudoColumn(idName);
         if (clockValue !== undefined) return clockValue;
-        if (idName === 'USER') return this.context.currentUser;
+        if (idName === 'USER' || idName === 'UID') return this.sessionPseudoColumn(idName);
         if (idName === 'ROWNUM') return this._currentRowNum || 1;
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
         if (columns.length > 0) {
@@ -5909,7 +5915,7 @@ export class OracleExecutor extends BaseExecutor {
         const name = (expr as IdentifierExpr).name.toUpperCase();
         const clockValue = this.clockPseudoColumn(name);
         if (clockValue !== undefined) return clockValue;
-        if (name === 'USER') return this.context.currentUser;
+        if (name === 'USER' || name === 'UID') return this.sessionPseudoColumn(name);
         if (name === 'ROWNUM') return this._currentRowNum || 1;
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
         if (columns.length > 0 || outerColumns.length > 0) {

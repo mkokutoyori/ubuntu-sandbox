@@ -3,7 +3,7 @@
  * NANVL, LNNVL, STANDARD_HASH, BIN_TO_NUM (previously ORA-00904), ROUND/TRUNC with negative places and half-away rounding, ORA-01428 for POWER/SQRT out of range, CAST AS INTEGER rounding,
  * REGEXP_SUBSTR/REPLACE/INSTR with occurrence, sub-expression and back references, TO_CHAR number formats (FM, 9, 0, comma, S, RN, X) and date models (Day/Month casing, IW, WW, Q, DDD, D, DL, FF3, "text", TH),
  * TO_NUMBER with a format. One registry now serves SQL and PL/SQL (the evaluator falls through to it; its own REGEXP/POWER/SQRT copies were removed).
- * Discrimination (git stash -- src/database): 58 of 74 cases fail before the whole series (the last nine, JSON, were measured separately: 6 of 9 fail without the parser change; three match the echoed statement text); the witness and eight cases whose output already matched pass either way.
+ * Discrimination (git stash -- src/database): 58 of 74 cases fail before the whole series (plus the UID case, ORA-00904 before) (the last nine, JSON, were measured separately: 6 of 9 fail without the parser change; three match the echoed statement text); the witness and eight cases whose output already matched pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -82,5 +82,11 @@ describe('packages reachable from SQL', () => {
     expect(shortText).toContain('CREATE SEQUENCE');
     expect(shortText).not.toContain('NOCYCLE');
     expect(await sql('SHOW LONG')).toContain('long 80');
+  });
+});
+
+describe('UID', () => {
+  it('is the catalogue user id of the session user (SYS is 0, as on Oracle Free 23.26.4)', async () => {
+    expect(await sql('SELECT uid FROM dual;')).toMatch(/UID\s+-+\s+0\b/);
   });
 });
