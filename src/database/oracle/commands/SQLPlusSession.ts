@@ -1304,12 +1304,29 @@ export class SQLPlusSession {
       }
     }
     const echoed = srcLines[line - 1] ?? '';
+    const wrapped = this.wrapErrorMessage(message);
+    if (/^ORA-00096:/.test(message)) return ['ERROR:', wrapped];
     return [
       echoed,
       `${' '.repeat(Math.min(column - 1, Math.max(0, echoed.length - 1)))}*`,
       `ERROR at line ${line}:`,
-      message,
+      wrapped,
     ];
+  }
+
+  private wrapErrorMessage(message: string): string {
+    const width = this.settings.linesize;
+    return message.split('\n').map(line => {
+      if (line.length <= width) return line;
+      const out: string[] = [];
+      let current = '';
+      for (const word of line.split(' ')) {
+        if (current !== '' && current.length + 1 + word.length > width) { out.push(current); current = word; }
+        else current = current === '' ? word : `${current} ${word}`;
+      }
+      out.push(current);
+      return out.join('\n');
+    }).join('\n');
   }
 
   private formatQueryResult(result: ResultSet): string[] {
@@ -1565,7 +1582,7 @@ export class SQLPlusSession {
           output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
           break;
         }
-        const params = this.db.instance.getAllParameters();
+        const params = this.sessionParameters();
         output.push('');
         output.push(padToWidth('NAME', 44) + padToWidth('TYPE', 12) + 'VALUE');
         output.push('-'.repeat(44) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
@@ -1607,7 +1624,7 @@ export class SQLPlusSession {
         if (option.startsWith('PARAMETER ') || option.startsWith('PARAMETERS ') || option === 'PARAMETER' || option === 'PARAMETERS') {
           const search = option.replace(/^PARAMETERS?\s*/, '').toLowerCase();
           if (this.connected) {
-            const params = this.db.instance.getAllParameters();
+            const params = this.sessionParameters();
             const matching = [...params].filter(([name]) => !search || name.includes(search));
             if (matching.length > 0) {
               output.push('', padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE');
@@ -1646,6 +1663,13 @@ export class SQLPlusSession {
     }
 
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private sessionParameters(): Map<string, string> {
+    const params = new Map(this.db.instance.getAllParameters());
+    const session = this.executor?.getContext().session as { nlsDateFormat?: string } | undefined;
+    if (session?.nlsDateFormat !== undefined && params.has('nls_date_format')) params.set('nls_date_format', session.nlsDateFormat);
+    return params;
   }
 
   private showSettingLine(option: string): string | null {
