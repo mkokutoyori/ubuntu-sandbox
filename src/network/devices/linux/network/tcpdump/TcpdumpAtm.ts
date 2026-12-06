@@ -239,6 +239,18 @@ export function atmIfText(bytes: readonly number[], originalLength: number, cont
   }
 }
 
+export function atmIfConsumedBytes(bytes: readonly number[], originalLength: number, llcHeaderLength: (bytes: readonly number[], length: number) => number): number {
+  if (bytes.length === 0) return 0;
+  if (bytes[0] === LLC_UI) return 1;
+  if (bytes.length < 3) return 0;
+  const header = (bytes[0] << 16) | (bytes[1] << 8) | bytes[2];
+  const uiHeader = (sap: number): number => (sap << 16) | (sap << 8) | LLC_UI;
+  const covered = header !== uiHeader(SAP_SNAP) && header !== uiHeader(SAP_ISONS) && header !== uiHeader(SAP_IP);
+  if (covered && bytes.length < 20) return 0;
+  const offset = covered ? 20 : 0;
+  return offset + llcHeaderLength(bytes.slice(offset), originalLength - offset);
+}
+
 export function sunatmIfText(bytes: readonly number[], originalLength: number, context: AtmContext): string {
   const r = new Reader(bytes);
   let text = '';

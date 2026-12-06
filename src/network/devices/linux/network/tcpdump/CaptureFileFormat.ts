@@ -511,7 +511,10 @@ function aristaFrame(record: PcapRecord, instant: Instant): CaptureFrame | null 
   const removed = aristaRemovedBytes(meta);
   const ethernet = Uint8Array.from([...record.data.subarray(0, 12), ...record.data.subarray(ETHERNET_HEADER_BYTES - 2 + removed)]);
   const frame = decodeCapturedBytes(ethernet, record.originalLength - removed, '', 'in', instant.at, instant.atMicros);
-  if (frame !== null) frame.arista = meta;
+  if (frame !== null) {
+    frame.arista = meta;
+    frame.aristaRecord = Array.from(record.data);
+  }
   return frame;
 }
 

@@ -32,8 +32,8 @@ import { pktapIfText, ppiIfText, type EncapLinkContext } from './TcpdumpEncapLin
 import { PRINTED_LINK_TYPES } from './TcpdumpPrinterTable';
 import { linkTypeName } from '@/network/capture/pcap/PcapFile';
 import { chdlcLine, chdlcParse, chdlcPayloadFrame } from './TcpdumpChdlc';
-import { arcnetIfText, arcnetLinuxIfText, fddiIfText, ipfcIfText, tokenIfText, type LinkLayerContext } from './TcpdumpLanLinks';
-import { atmIfText, cipIfText, oamText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
+import { arcnetIfText, arcnetLinuxHeaderBytes, arcnetLinuxIfText, fddiIfText, ipfcIfText, tokenIfText, type LinkLayerContext } from './TcpdumpLanLinks';
+import { atmIfConsumedBytes, atmIfText, cipIfText, oamText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
 import { frIf, frIfText, mfrIf, mfrIfText, type FrContext } from './TcpdumpFr';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
@@ -395,6 +395,7 @@ function tcpOptionsToken(frame: CaptureFrame, relative: RelativeSequenceBase, na
 }
 
 const IPV6_FRAGMENT_HEADER_BYTES = 8;
+const MPLS_LABEL_BYTES = 4;
 const MAX_ETHERNET_LENGTH = 1500;
 const ETHERTYPE_IPV4 = 0x0800;
 const ICMP_PROTOCOL = 1;
@@ -1379,12 +1380,13 @@ export function hexDump(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdump
   const withLink = opt.hexLink || truncated;
   const pppoeConsumed = frame.pppoeLink === true && !withLink && frame.raw.length > frame.rawLinkOffset
     ? pppoePrint(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, pppContext(opt, state)).headerLength : 0;
-  const network = Array.from(frame.consumedLinkBytes !== undefined && !withLink ? frame.raw.slice(frame.consumedLinkBytes) : frame.raw.slice(frame.rawLinkOffset + pppoeConsumed));
+  const labelBytes = frame.mplsStack === undefined || withLink ? 0 : frame.mplsStack.length * MPLS_LABEL_BYTES;
+  const network = Array.from(frame.consumedLinkBytes !== undefined && !withLink ? frame.raw.slice(frame.consumedLinkBytes) : frame.raw.slice(frame.rawLinkOffset + pppoeConsumed - labelBytes));
   const link = frame.pppoeLink === true ? [] : state.bsd !== null ? [...(frame.linkBytes ?? [])]
     : state.cooked !== null
       ? [...cookedHeader(frame, state.cooked), ...frame.raw.slice(frame.rawLinkOffset - vlanTagLength(frame), frame.rawLinkOffset)]
       : Array.from(frame.raw.slice(0, frame.rawLinkOffset));
-  const bytes = (withLink ? [...link, ...network] : network).slice(0, opt.snaplen);
+  const bytes = (withLink ? frame.aristaRecord ?? [...link, ...network] : network).slice(0, opt.snaplen);
   if (opt.hex === 'ascii') return bytes.length === 0 || (!withLink && network.length === 0) ? [] : asciiPrintLines(bytes).slice(1).split('\n');
   const text = opt.hex === 'hexascii' ? hexAndAsciiLines(bytes, '\n\t') : hexPrintLines(bytes, '\n\t');
   return text === '' ? [] : text.slice(1).split('\n');
@@ -1574,7 +1576,7 @@ function atmContext(opt: TcpdumpOptions, state: TcpdumpRenderState): AtmContext 
   };
 }
 
-function lanLine(meta: NonNullable<CaptureFrame['lan']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+function lanLine(frame: CaptureFrame, meta: NonNullable<CaptureFrame['lan']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const llc = (bytes: readonly number[], length: number, source: string, destination: string): string => {
     const context = llcContext(opt, state, source, destination);
     const printed = llcPrint(bytes, length, context);
@@ -1589,6 +1591,7 @@ function lanLine(meta: NonNullable<CaptureFrame['lan']>, opt: TcpdumpOptions, st
   if (meta.kind === 'ipfc') return ipfcIfText(meta.bytes, meta.originalLength, context);
   if (meta.kind === 'fddi') return fddiIfText(meta.bytes, meta.originalLength, context);
   if (meta.kind === 'token') return tokenIfText(meta.bytes, meta.originalLength, context);
+  if (meta.kind === 'arcnet-linux') frame.consumedLinkBytes = arcnetLinuxHeaderBytes(meta.bytes);
   return meta.kind === 'arcnet' ? arcnetIfText(meta.bytes, meta.originalLength, context) : arcnetLinuxIfText(meta.bytes, meta.originalLength, context);
 }
 
@@ -1643,10 +1646,12 @@ function encapLine(meta: NonNullable<CaptureFrame['encap']>, opt: TcpdumpOptions
   return meta.kind === 'ppi' ? ppiIfText(meta.bytes, meta.originalLength, context) : pktapIfText(meta.bytes, meta.originalLength, context);
 }
 
-function atmLine(meta: NonNullable<CaptureFrame['atm']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+function atmLine(frame: CaptureFrame, meta: NonNullable<CaptureFrame['atm']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const context = atmContext(opt, state);
   if (meta.kind === 'sun') return sunatmIfText(meta.bytes, meta.originalLength, context);
   if (meta.kind === 'clip') return cipIfText(meta.bytes, meta.originalLength, context);
+  const llc = llcContext(opt, state, null, null);
+  frame.consumedLinkBytes = atmIfConsumedBytes(meta.bytes, meta.originalLength, (bytes, length) => Math.abs(llcPrint(bytes, length, llc).headerLength));
   return atmIfText(meta.bytes, meta.originalLength, context);
 }
 
@@ -1703,14 +1708,14 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
   if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
   if (frame.fr !== undefined) return frameRelayLine(frame, frame.fr, opt, state);
-  if (frame.atm !== undefined) return atmLine(frame.atm, opt, state);
+  if (frame.atm !== undefined) return atmLine(frame, frame.atm, opt, state);
   if (frame.encap !== undefined) return encapLine(frame.encap, opt, state);
   if (frame.juniper !== undefined) {
     const printed = juniperIf(frame.juniper.pictype, frame.juniper.bytes, frame.juniper.originalLength, juniperContext(opt, state));
     frame.consumedLinkBytes = printed.consumed;
     return printed.text;
   }
-  if (frame.lan !== undefined) return lanLine(frame.lan, opt, state);
+  if (frame.lan !== undefined) return lanLine(frame, frame.lan, opt, state);
   if (frame.ppp !== undefined) {
     const printed = frame.ppp.hdlc ? pppHdlcIf(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state)) : pppIf(frame.ppp.bytes, frame.ppp.originalLength, pppContext(opt, state));
     frame.consumedLinkBytes = printed.consumed;
