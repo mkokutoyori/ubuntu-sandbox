@@ -1,4 +1,4 @@
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export interface LinkLayerContext {
   readonly linkLevel: boolean;
@@ -156,7 +156,7 @@ function arcnetEncapsulated(type: number, bytes: readonly number[], length: numb
 
 export function arcnetIfText(bytes: readonly number[], length: number, context: LinkLayerContext): string {
   try {
-    if (bytes.length < ARC_HDRLEN) throw new Truncated();
+    if (bytes.length < ARC_HDRLEN) throw new LongjmpTruncated();
     const type = bytes[2];
     const physical = type !== ARCTYPE_IP_OLD && type !== ARCTYPE_ARP_OLD && type !== ARCTYPE_DIAGNOSE;
     let flag = 0;
