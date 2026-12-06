@@ -89,6 +89,24 @@ test.describe('RMAN : SHOW, LIST INCARNATION et erreurs d analyse mesures sur RM
     await typeCmd(page, 'exit');
   });
 
+  test('REPORT SCHEMA liste les fichiers temporaires de la base et LIST COPY sans copie parle d un seul type', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+
+    await typeCmd(page, 'report schema;');
+    const schema = await modalText(page);
+    expect(schema).toContain('List of Temporary Files');
+    expect(schema).toContain('File Size(MB) Tablespace           Maxsize(MB) Tempfile Name');
+    expect(schema).toMatch(/\n1\s+\d+\s+TEMP\s+32767\s+\S+temp01\.dbf/);
+
+    await typeCmd(page, 'list copy of controlfile;');
+    const copies = await modalText(page);
+    expect(copies).toContain('specification does not match any control file copy in the repository');
+    await typeCmd(page, 'exit');
+  });
+
   test('une commande inconnue de l analyseur donne la pile de RMAN : EXECUTE hors RUN, --, fichier inconnu', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);
