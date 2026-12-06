@@ -1,6 +1,7 @@
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import type { TimeZone } from '@/network/core/time/TimeZone';
-import { coerceDateValue, formatDateWithPattern } from '../functions/dateSupport';
+import { coerceDateValue } from '../functions/dateSupport';
+import { renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface ColumnFormat {
@@ -130,11 +131,11 @@ export class QueryResultRenderer {
     if (value === null || value === undefined) return this.settings.nullDisplay;
     if (isDate && !format) {
       const d = coerceDateValue(value, this.settings.serverZone ?? null);
-      if (d) return formatDateWithPattern(d, this.settings.dateFormat);
+      if (d) return renderDateFormat(d, this.settings.dateFormat, 'date');
     }
     if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
     if (value instanceof Date) {
-      return formatDateWithPattern(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat);
+      return renderDateFormat(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat, 'date');
     }
     if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
       return this.applyNumericMask(value, format);

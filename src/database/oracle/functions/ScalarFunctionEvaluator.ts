@@ -17,7 +17,9 @@ import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
-import { coerceDateValue as coerceDate, formatDateValue as formatDate } from './dateSupport';
+import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf } from './dateSupport';
+import { renderDateFormat } from './dateFormatModel';
+import { oracleErrorCode } from '../OracleConfig';
 import {
   addMonths, attachTimeZone, extractField, extractUtc, lastDay, monthsBetween, newTime, nextDay, truncateDate,
 } from './dateArithmetic';
@@ -30,7 +32,6 @@ export { coerceDate, formatDate };
 export interface ScalarFunctionHost {
   evaluateExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue;
   compareValues(a: CellValue, b: CellValue): number;
-  formatOracleDate(d: Date, fmt: string): string;
   parseOracleDate(dateStr: string, fmt: string): string;
   getMetadataDDL(args: CellValue[]): CellValue;
   getContext(): ExecutionContext;
@@ -73,6 +74,16 @@ export class ScalarFunctionEvaluator {
 
   private wallDate(value: CellValue): Date | null {
     return coerceDate(value, this.host.serverZone());
+  }
+
+  private atArgument<T>(expr: FunctionCallExpr, index: number, evaluate: () => T): T {
+    try {
+      return evaluate();
+    } catch (error) {
+      const argument = expr.args[index];
+      if (!(error instanceof OracleError) || error.position !== undefined || argument === undefined) throw error;
+      throw new OracleError(oracleErrorCode(error.message), error.message, argument.position.offset);
+    }
   }
 
   evaluate(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
@@ -307,8 +318,8 @@ export class ScalarFunctionEvaluator {
         const d = this.wallDate(args[0]);
         if (d) {
           const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
-          const fmt = args[1] != null ? String(args[1]).toUpperCase() : (session?.nlsDateFormat ?? 'DD-MON-RR');
-          return this.host.formatOracleDate(d, fmt);
+          if (args[1] != null) return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', fractionTextOf(args[0])));
+          return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date');
         }
         return String(args[0]);
       }

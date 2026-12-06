@@ -117,6 +117,9 @@ export const ORACLE_ERRORS = {
   ORA_01843: 'ORA-01843: not a valid month',
   /** Date format picture ends before input string */
   ORA_01830: 'ORA-01830: date format picture ends before converting entire input string',
+  ORA_01821: 'ORA-01821: date format not recognized',
+  ORA_01822: 'ORA-01822: era format code is not valid with this calendar',
+  ORA_01882: 'ORA-01882: timezone region not found',
 
   // ── Constraint Errors ──
   /** Integrity constraint violated - parent key not found */

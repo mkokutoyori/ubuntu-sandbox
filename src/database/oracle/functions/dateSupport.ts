@@ -2,12 +2,7 @@
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import { hostNowMs } from '../time/OracleHostClock';
-
-const MONTH_NAMES = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
-  'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
-const MONTH_ABBREVIATIONS = MONTH_NAMES.map(m => m.slice(0, 3));
-const DAY_NAMES = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-const DAY_ABBREVIATIONS = DAY_NAMES.map(d => d.slice(0, 3));
+import { MONTH_ABBREVIATIONS } from './dateFormatModel';
 
 const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
 
@@ -30,20 +25,24 @@ function resolveRRYear(twoDigit: number): number {
 const WALL_TEXT = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)?$/;
 const INSTANT_TEXT = /^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s*(Z|[+-]\d{2}:\d{2})$/;
 
-export class WallDate extends Date {}
+export class WallDate extends Date {
+  constructor(value: number | string, readonly fraction?: string) {
+    super(value);
+  }
+}
 
 function wallOfInstant(instantMs: number, offsetMinutes: number): WallDate {
   return new WallDate(instantMs + offsetMinutes * 60_000);
 }
 
 export function coerceDateValue(value: unknown, zone: TimeZone | null = null): WallDate | null {
-  if (value instanceof WallDate) return new WallDate(value.getTime());
+  if (value instanceof WallDate) return new WallDate(value.getTime(), value.fraction);
   if (value instanceof Date) return wallOfInstant(value.getTime(), zone === null ? 0 : offsetMinutesAt(zone, value.getTime()));
   if (typeof value !== 'string') return null;
   const text = value.trim();
   if (WALL_TEXT.test(text)) {
     const ms = Date.parse(`${text.replace(' ', 'T')}${text.length === 10 ? 'T00:00:00' : ''}Z`);
-    return Number.isNaN(ms) ? null : new WallDate(ms);
+    return Number.isNaN(ms) ? null : new WallDate(ms, fractionTextOf(text));
   }
   const instant = INSTANT_TEXT.exec(text);
   if (instant === null) return null;
@@ -82,25 +81,16 @@ export function instantMsOf(value: unknown, zone: TimeZone | null): number | nul
 }
 
 export function formatDateValue(d: Date): string {
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} `
+  return `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} `
     + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 }
 
-export function formatDateWithPattern(d: Date, fmt: string): string {
-  let result = fmt;
-  result = result.replace(/YYYY/g, String(d.getUTCFullYear()));
-  result = result.replace(/YY|RR/g, String(d.getUTCFullYear()).slice(-2));
-  result = result.replace(/MONTH/g, MONTH_NAMES[d.getUTCMonth()]);
-  result = result.replace(/MON/g, MONTH_ABBREVIATIONS[d.getUTCMonth()]);
-  result = result.replace(/MM/g, pad(d.getUTCMonth() + 1));
-  result = result.replace(/DD/g, pad(d.getUTCDate()));
-  result = result.replace(/DAY/g, DAY_NAMES[d.getUTCDay()]);
-  result = result.replace(/DY/g, DAY_ABBREVIATIONS[d.getUTCDay()]);
-  result = result.replace(/HH24/g, pad(d.getUTCHours()));
-  result = result.replace(/HH/g, pad(d.getUTCHours() % 12 || 12));
-  result = result.replace(/MI/g, pad(d.getUTCMinutes()));
-  result = result.replace(/SS/g, pad(d.getUTCSeconds()));
-  return result;
+export function fractionTextOf(value: unknown): string | undefined {
+  if (value instanceof WallDate) return value.fraction;
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  const wall = INSTANT_TEXT.exec(text)?.[1] ?? (WALL_TEXT.test(text) ? text : undefined);
+  return wall === undefined ? undefined : /\.(\d+)$/.exec(wall)?.[1];
 }
 
 export function parseDateWithPattern(dateStr: string, fmt: string): string {
@@ -128,5 +118,5 @@ export function parseDateWithPattern(dateStr: string, fmt: string): string {
       case 'SS': sec = v; break;
     }
   }
-  return `${year}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(min)}:${pad(sec)}`;
+  return `${pad(year, 4)}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(min)}:${pad(sec)}`;
 }

@@ -57,8 +57,9 @@ import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { attachTimeZone } from './functions/dateArithmetic';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
 import {
-  formatDateWithPattern, formatDateValue, parseDateWithPattern, coerceDateValue, instantMsOf, isInstantText, wallLiteralText, WallDate,
+  formatDateValue, parseDateWithPattern, coerceDateValue, instantMsOf, isInstantText, wallLiteralText, WallDate,
 } from './functions/dateSupport';
+import { renderDateFormat } from './functions/dateFormatModel';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
 import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
@@ -243,7 +244,6 @@ export class OracleExecutor extends BaseExecutor {
   private readonly scalarFunctions = new ScalarFunctionEvaluator({
     evaluateExpression: (e, r, c) => this.evaluateExpression(e, r, c),
     compareValues: (a, b) => this.compareValues(a, b),
-    formatOracleDate: (d, f) => this.formatOracleDate(d, f),
     parseOracleDate: (s, f) => this.parseOracleDate(s, f),
     getMetadataDDL: (a) => this.getMetadataDDL(a),
     getContext: () => this.context,
@@ -318,7 +318,7 @@ export class OracleExecutor extends BaseExecutor {
     if (/^(VARCHAR2|VARCHAR|NVARCHAR2|CHAR|NCHAR)$/.test(target)) {
       if (value instanceof Date) {
         const session = this.context.session as { nlsDateFormat?: string } | undefined;
-        return formatDateWithPattern(wall(), session?.nlsDateFormat ?? 'DD-MON-RR');
+        return renderDateFormat(wall(), session?.nlsDateFormat ?? 'DD-MON-RR', 'date');
       }
       return String(value);
     }
@@ -5525,12 +5525,6 @@ export class OracleExecutor extends BaseExecutor {
   /** Scalar SQL functions are evaluated by the dedicated module (SRP). */
   private evaluateFunction(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     return this.scalarFunctions.evaluate(expr, row, columns);
-  }
-
-  // Date format/parse delegate to the single dateSupport implementation
-  // shared with the scalar evaluator and PL/SQL interpreter.
-  private formatOracleDate(d: Date, fmt: string): string {
-    return formatDateWithPattern(d, fmt);
   }
 
   private parseOracleDate(dateStr: string, fmt: string): string {

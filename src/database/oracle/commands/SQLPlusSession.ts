@@ -33,6 +33,7 @@ import type { HostCommandRunner } from './HostCommandRunner';
 import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
+const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
 const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-02396', 'ORA-02399']);
 
 function connectionWasLost(answer: OracleNetResponse): boolean {
@@ -1083,6 +1084,11 @@ export class SQLPlusSession {
    * column 1 of line 1, exactly like the real client.
    */
   private renderSqlError(sql: string, err: unknown): string[] {
+    const msg = err instanceof Error ? err.message : String(err);
+    const message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
+      ? msg
+      : `${ORACLE_ERRORS.ORA_00900}: ${msg}`;
+    if (SESSION_PARAMETER_STATEMENT.test(sql)) return ['ERROR:', message];
     const srcLines = sql.replace(/;\s*$/, '').split('\n');
     let line = 1;
     let column = 1;
@@ -1097,10 +1103,6 @@ export class SQLPlusSession {
         remaining -= srcLines[i].length + 1;
       }
     }
-    const msg = err instanceof Error ? err.message : String(err);
-    const message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
-      ? msg
-      : `${ORACLE_ERRORS.ORA_00900}: ${msg}`;
     const echoed = srcLines[line - 1] ?? '';
     return [
       echoed,
