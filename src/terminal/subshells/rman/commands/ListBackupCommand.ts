@@ -14,7 +14,7 @@ import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
-import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
+import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
@@ -76,13 +76,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const snap = catalog.listAll();
     if (snap.ok === false) return snap;
 
-    if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) {
-      const range = parseArchivedLogRange(args[0] ?? 'ALL');
-      const present = ctx.getArchivedLogs().filter(log => ctx.vfs.fileExists(log.path));
-      const selected = selectArchivedLogs(present, range, log => timesBackedUp(snap.value.sets, log));
-      if (selected.length === 0 && range.backedUpTimes !== undefined) return ok(['']);
-      return ok(archivedLogLines(selected, ctx.dbName, ctx));
-    }
+    if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(args[0] ?? 'ALL'), snap.value.sets, ctx));
     if (this.variant === 'ARCHIVELOG') {
       const arc = snap.value.sets.filter(s => s.type === 'ARCHIVELOG');
       if (arc.length === 0) return ok(['specification does not match any archived log in the repository', '']);
@@ -162,12 +156,20 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       ...renderTable(sets, columns, RMAN_TABLE), ''];
   }
 
+  private _archivedLogCopies(range: ArchivedLogRange, sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext): string[] {
+    const present = (ctx.getArchivedLogs?.() ?? []).filter(log => ctx.vfs.fileExists(log.path));
+    const selected = selectArchivedLogs(present, range, log => timesBackedUp(sets, log));
+    if (selected.length === 0 && range.backedUpTimes !== undefined) return [''];
+    return archivedLogLines(selected, ctx.dbName, ctx);
+  }
+
   private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean): Result<string[], RmanError> {
     const NO_DATAFILE = 'specification does not match any datafile copy in the repository';
     const NO_CONTROLFILE = 'specification does not match any control file copy in the repository';
     const NO_ARCHIVELOG = 'specification does not match any archived log in the repository';
     const wanted = specification?.toUpperCase();
     if (wanted === 'CONTROLFILE') return ok([NO_CONTROLFILE, '']);
+    if (wanted?.startsWith('ARCHIVELOG') && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(specification ?? ''), sets, ctx));
     if (wanted === 'ARCHIVELOG ALL') return ok([NO_ARCHIVELOG, '']);
     const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification ?? '')?.[1]?.toUpperCase();
     const fileNo = /^DATAFILE\s+(\d+)$/i.exec(specification ?? '')?.[1];
@@ -179,7 +181,9 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       && (fileNo === undefined || set.datafiles.some(entry => entry.fileNo === Number(fileNo)))
       && (tablespace === undefined || set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo))));
     const lines: string[] = [];
-    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE] : []), NO_CONTROLFILE, NO_ARCHIVELOG);
+    const archivedCopies = specification === undefined && ctx.getArchivedLogs ? this._archivedLogCopies({}, sets, ctx) : [];
+    const hasArchivedCopies = archivedCopies[0] === '';
+    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE] : []), NO_CONTROLFILE, ...(hasArchivedCopies ? [] : [NO_ARCHIVELOG]));
     else if (copies.length === 0) return ok([NO_DATAFILE, '']);
     const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
     const statusCode = (set: BackupSet): string => ({ AVAILABLE: 'A', EXPIRED: 'X', UNAVAILABLE: 'U', DELETED: 'D' } as const)[set.pieces[0]?.status ?? 'AVAILABLE'];
@@ -198,7 +202,8 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       `        Tag: ${set.tag.label}`,
     ]);
     const [header, rule] = renderTable([], columns, { gap: 1, rule: true, padTrailing: false });
-    lines.push('List of Datafile Copies', '=======================', '', header, rule, ...rows, '');
+    lines.push('List of Datafile Copies', '=======================', '', header, rule, ...rows);
+    lines.push(...(hasArchivedCopies ? archivedCopies : ['']));
     return ok(lines);
   }
 
