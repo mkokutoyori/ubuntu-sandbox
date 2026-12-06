@@ -1,12 +1,11 @@
 export const IGRP_PROTOCOL = 9;
+import { Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 12;
 const ENTRY_BYTES = 14;
 const INVALID = ' (invalid)';
 const TRUNCATED = ' [|igrp]';
 const OPERATIONS: Readonly<Record<number, string>> = { 1: 'update', 2: 'request' };
-
-class Truncated extends Error {}
 
 function entryText(bytes: readonly number[], at: number): string {
   const byteAt = (index: number): number => {

@@ -1,11 +1,10 @@
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
+import { Truncated } from './TcpdumpTruncated';
 
 const TRUNCATED = ' [|carp]';
 const ADVERTISE = 1;
 const CARP_VERSION = 2;
 const EXPECTED_TTL = 255;
-
-class Truncated extends Error {}
 
 export function carpText(bytes: readonly number[], length: number, ttl: number, verbose: number): string {
   let text = '';

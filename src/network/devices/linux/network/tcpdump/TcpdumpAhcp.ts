@@ -1,4 +1,5 @@
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const AHCP_PORT = 5359;
 const MAGIC_NUMBER = 43;
@@ -17,8 +18,6 @@ const OPTION_PAD = 0;
 const OPTION_MANDATORY = 1;
 
 export type AddressName = (address: string) => string;
-
-class Truncated extends Error {}
 
 export function isAhcpPort(port: number): boolean {
   return port === AHCP_PORT;

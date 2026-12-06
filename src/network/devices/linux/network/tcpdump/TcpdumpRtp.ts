@@ -1,4 +1,5 @@
 import { formatFixed } from '@/network/devices/linux/editors/vim/VimFloat';
+import { Truncated } from './TcpdumpTruncated';
 
 const FMAXINT = 4294967296;
 const RTCP_HEADER_BYTES = 8;
@@ -8,8 +9,6 @@ const PT_SR = 200;
 const PT_RR = 201;
 const PT_SDES = 202;
 const PT_BYE = 203;
-
-class Truncated extends Error {}
 
 function reader(bytes: readonly number[]): { u8: (at: number) => number; be: (at: number, width: number) => number } {
   const u8 = (at: number): number => {

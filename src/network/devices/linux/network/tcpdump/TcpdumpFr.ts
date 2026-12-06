@@ -1,6 +1,7 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { NLPID_NAMES } from './TcpdumpIsisTables';
 import { bitTokens, ETHERTYPE_NAMES, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export interface FrContext {
   readonly verbose: number;
@@ -14,8 +15,6 @@ export interface FrContext {
   defaultPrint(bytes: readonly number[]): string;
   timestamp(seconds: number, microseconds: number): string;
 }
-
-class Truncated extends Error {}
 
 const FR_EA_BIT = 0x01;
 const LLC_UI = 0x03;

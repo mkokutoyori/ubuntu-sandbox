@@ -1,4 +1,5 @@
 const COMMON_HEADER_BYTES = 8;
+import { Truncated } from './TcpdumpTruncated';
 const PARAMETER_HEADER_BYTES = 4;
 const RELEASE_1_0 = 1;
 const TRUNCATED = ' [|m3ua]';
@@ -30,7 +31,6 @@ const PARAMETER_NAMES: Readonly<Record<number, string>> = {
 };
 const PARAMETERS_WITH_VALUE = new Set([0x0200, 0x0006, 0x0013]);
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 export function m3uaText(bytes: readonly number[], size: number): string {

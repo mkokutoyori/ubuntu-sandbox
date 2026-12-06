@@ -1,4 +1,5 @@
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export const AODV_PORT = 654;
 
@@ -26,8 +27,6 @@ const DRAFT_REQUEST = 16;
 const DRAFT_REPLY = 17;
 const DRAFT_ERROR = 18;
 const DRAFT_REPLY_ACK = 19;
-
-class Truncated extends Error {}
 
 interface Shape {
   readonly address: number;

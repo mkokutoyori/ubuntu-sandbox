@@ -1,6 +1,7 @@
 import { printableByte } from './TcpdumpHex';
 import { eigrpText } from './TcpdumpEigrp';
 import { ipxSapName } from './TcpdumpIpxSap';
+import { Truncated } from './TcpdumpTruncated';
 
 const TRUNCATED = ' [|ipx]';
 const INVALID = ' (invalid)';
@@ -27,7 +28,6 @@ export interface IpxContext {
   readonly netbios?: (bytes: readonly number[], length: number) => string;
 }
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 function hex(value: number, width: number): string {

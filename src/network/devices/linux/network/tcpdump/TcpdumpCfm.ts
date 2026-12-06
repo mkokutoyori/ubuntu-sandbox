@@ -2,6 +2,7 @@ import { AFNUM_INET, AFNUM_INET6, ADDRESS_FAMILY_NAMES } from './TcpdumpAf';
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { ouiName } from './TcpdumpOui';
 import { bitTokens, fixedText, ipv6Text, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const TRUNCATED = ' [|cfm]';
 const TOO_SHORT = '\n\t\t packet is too short';
@@ -58,7 +59,6 @@ const CHASSIS_ID_TYPES: Readonly<Record<number, string>> = {
   0: 'Reserved', 1: 'Chassis component', 2: 'Interface alias', 3: 'Port component', 4: 'MAC address', 5: 'Network address', 6: 'Interface name', 7: 'Locally assigned',
 };
 
-class Truncated extends Error {}
 class TooShort extends Error {}
 class Finished extends Error {}
 

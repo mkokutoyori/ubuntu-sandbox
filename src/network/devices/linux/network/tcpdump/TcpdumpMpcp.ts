@@ -1,5 +1,6 @@
 import { bitTokens, type BitToken } from './TcpdumpTokens';
 import { hexPrintLines } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 const OPCODES: Readonly<Record<number, string>> = { 1: 'Pause', 2: 'Gate', 3: 'Report', 4: 'Register Request', 5: 'Register', 6: 'Register ACK' };
 const GRANT_NUMBER_MASK = 0x7;
@@ -8,8 +9,6 @@ const REGISTER_REQUEST_FLAGS: readonly BitToken[] = [[1, 'Register'], [3, 'De-Re
 const REGISTER_FLAGS: readonly BitToken[] = [[1, 'Re-Register'], [2, 'De-Register'], [3, 'ACK'], [4, 'NACK']];
 const REPORT_BITMAP: readonly BitToken[] = [[0x01, 'Q0'], [0x02, 'Q1'], [0x04, 'Q2'], [0x08, 'Q3'], [0x10, 'Q4'], [0x20, 'Q5'], [0x40, 'Q6'], [0x80, 'Q7']];
 const REGISTER_ACK_FLAGS: readonly BitToken[] = [[1, 'ACK']];
-
-class Truncated extends Error {}
 
 export function mpcpText(bytes: readonly number[], length: number, verbose: number): string {
   const u8 = (at: number): number => {

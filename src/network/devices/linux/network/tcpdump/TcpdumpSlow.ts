@@ -1,6 +1,7 @@
 import { hexPrintLines } from './TcpdumpHex';
 import { ouiName } from './TcpdumpNames';
 import { bitTokens, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const PROTO_LACP = 1;
 const PROTO_MARKER = 2;
@@ -54,8 +55,6 @@ const OAM_LINK_EVENTS: Readonly<Record<number, string>> = {
 const OAM_LOOPBACK_COMMANDS: Readonly<Record<number, string>> = { 1: 'Enable OAM Remote Loopback', 2: 'Disable OAM Remote Loopback' };
 
 export type EtherName = (mac: string) => string;
-
-class Truncated extends Error {}
 
 class TooShort extends Error {}
 

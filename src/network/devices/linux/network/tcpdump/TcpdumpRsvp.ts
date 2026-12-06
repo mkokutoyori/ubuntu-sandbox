@@ -3,6 +3,7 @@ import { ADDRESS_FAMILY_NAMES, AFNUM_INET, AFNUM_INET6, AFNUM_NSAP } from './Tcp
 import { GMPLS_ENCODINGS, GMPLS_PAYLOADS, GMPLS_SWITCHING } from './TcpdumpGmpls';
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { bitTokens, ETHERTYPE_NAMES, ipv6Text, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export const RSVP_PROTOCOL = 46;
 
@@ -107,7 +108,6 @@ const UNI_SUBOBJECTS: Readonly<Record<number, string>> = {
 };
 const SIGNATURE_UNCHECKED = 'unchecked';
 
-class Truncated extends Error {}
 class Stop extends Error {}
 
 function hex(value: number, width = 0): string {

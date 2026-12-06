@@ -1,5 +1,6 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export const RPKI_RTR_PORT = 323;
 
@@ -17,8 +18,6 @@ const ERROR_NAMES: Readonly<Record<number, string>> = {
   0: 'Corrupt Data', 1: 'Internal Error', 2: 'No Data Available', 3: 'Invalid Request', 4: 'Unsupported Protocol Version', 5: 'Unsupported PDU Type',
   6: 'Withdrawal of Unknown Record', 7: 'Duplicate Announcement Received',
 };
-
-class Truncated extends Error {}
 
 function indentString(indent: number): string {
   if (20 < Math.floor(indent / 8) + (indent % 8) + 2) return '';

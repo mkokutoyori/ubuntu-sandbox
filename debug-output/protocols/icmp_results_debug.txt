@@ -1820,11 +1820,11 @@ Total steps: 301
     Frags: 0 reassembled, 0 timeouts, 0 couldn't reassemble
     Bcast: 0 received, 0 sent
     Mcast: 0 received, 0 sent
-    Sent:  329 generated, 329 forwarded, 0 errors, 0 dropped
+    Sent:  330 generated, 330 forwarded, 0 errors, 0 dropped
 
 [255/301] rdc R-DC# show ip traffic
   IP statistics:
-    Rcvd:  256 total, 256 local destination
+    Rcvd:  254 total, 254 local destination
            0 format errors, 0 checksum errors, 0 bad hop count
            0 unknown protocol, 0 not a gateway, 0 security failures
            0 bad options, 0 with options, 0 dropped

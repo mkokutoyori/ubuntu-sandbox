@@ -3,6 +3,7 @@ import { DIFFSERV_TE_BANDWIDTH_MODELS, GMPLS_ENCODINGS, GMPLS_LINK_PROTECTION, G
 import * as T from './TcpdumpIsisTables';
 import { ouiName } from './TcpdumpOui';
 import { bitTokens, ipv6Text, maskToPrefixLength, type BitToken } from './TcpdumpTokens';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -14,8 +15,6 @@ export interface IsisOptions {
   readonly ether?: (mac: string) => string;
   readonly delegate?: (nlpid: number, bytes: readonly number[], length: number) => string | null;
 }
-
-class Truncated extends Error {}
 
 const CLNP_HEADER = 9;
 const ESIS_HEADER = 9;
@@ -123,32 +122,32 @@ class IsisPrinter {
   }
 
   private u8(at: number): number {
-    if (!this.fits(at, 1)) throw new Truncated();
+    if (!this.fits(at, 1)) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
   private u16(at: number): number {
-    if (!this.fits(at, 2)) throw new Truncated();
+    if (!this.fits(at, 2)) throw new LongjmpTruncated();
     return (this.bytes[at] << 8) | this.bytes[at + 1];
   }
 
   private u24(at: number): number {
-    if (!this.fits(at, 3)) throw new Truncated();
+    if (!this.fits(at, 3)) throw new LongjmpTruncated();
     return (this.bytes[at] << 16) | (this.bytes[at + 1] << 8) | this.bytes[at + 2];
   }
 
   private u32(at: number): number {
-    if (!this.fits(at, 4)) throw new Truncated();
+    if (!this.fits(at, 4)) throw new LongjmpTruncated();
     return ((this.bytes[at] << 24) | (this.bytes[at + 1] << 16) | (this.bytes[at + 2] << 8) | this.bytes[at + 3]) >>> 0;
   }
 
   private ipv4(at: number): string {
-    if (!this.fits(at, IPV4_BYTES)) throw new Truncated();
+    if (!this.fits(at, IPV4_BYTES)) throw new LongjmpTruncated();
     return this.opt.name(`${this.bytes[at]}.${this.bytes[at + 1]}.${this.bytes[at + 2]}.${this.bytes[at + 3]}`);
   }
 
   private ipv6(at: number): string {
-    if (!this.fits(at, IPV6_BYTES)) throw new Truncated();
+    if (!this.fits(at, IPV6_BYTES)) throw new LongjmpTruncated();
     return this.opt.name(ipv6Text(this.bytes, at));
   }
 
@@ -188,7 +187,7 @@ class IsisPrinter {
   }
 
   private nsap(at: number, length: number): string {
-    if (!this.fits(at, length)) throw new Truncated();
+    if (!this.fits(at, length)) throw new LongjmpTruncated();
     return nsapText(this.bytes, at, length);
   }
 
