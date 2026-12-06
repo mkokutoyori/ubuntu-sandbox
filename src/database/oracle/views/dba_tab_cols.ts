@@ -1,63 +1,37 @@
-/**
- * DBA_TAB_COLS — superset of DBA_TAB_COLUMNS that also returns hidden
- * columns (HIDDEN_COLUMN='YES'). Native Oracle view used by storage /
- * partitioning monitoring scripts when the visible-only view would
- * miss internal system columns.
- *
- * The simulator does not synthesise system-generated hidden columns
- * yet, so every row currently has HIDDEN_COLUMN='NO'. Surfacing the
- * view however keeps DBA scripts that expect it operational.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
+import { tableColumnRecords, TAB_COLUMN_NAMES } from './dba_tab_columns';
+
+const TAB_COLS_LAYOUT: readonly string[] = [
+  'OWNER', 'TABLE_NAME', 'COLUMN_NAME', 'DATA_TYPE', 'DATA_TYPE_MOD', 'DATA_TYPE_OWNER', 'DATA_LENGTH', 'DATA_PRECISION', 'DATA_SCALE', 'NULLABLE', 'COLUMN_ID', 'DEFAULT_LENGTH', 'DATA_DEFAULT', 'DATA_DEFAULT_VC',
+  'NUM_DISTINCT', 'LOW_VALUE', 'HIGH_VALUE', 'DENSITY', 'NUM_NULLS', 'NUM_BUCKETS', 'LAST_ANALYZED', 'SAMPLE_SIZE', 'CHARACTER_SET_NAME', 'CHAR_COL_DECL_LENGTH', 'GLOBAL_STATS', 'USER_STATS', 'AVG_COL_LEN',
+  'CHAR_LENGTH', 'CHAR_USED', 'V80_FMT_IMAGE', 'DATA_UPGRADED', 'HIDDEN_COLUMN', 'VIRTUAL_COLUMN', 'SEGMENT_COLUMN_ID', 'INTERNAL_COLUMN_ID', 'HISTOGRAM', 'QUALIFIED_COL_NAME', 'USER_GENERATED', 'DEFAULT_ON_NULL',
+  'DEFAULT_ON_NULL_UPD', 'RESERVABLE_COLUMN', 'IDENTITY_COLUMN', 'SENSITIVE_COLUMN', 'EVALUATION_EDITION', 'UNUSABLE_BEFORE', 'UNUSABLE_BEGINNING', 'COLLATION', 'COLLATED_COLUMN_ID', 'DOMAIN_OWNER', 'DOMAIN_NAME',
+  'DOMAIN_COLUMN_NAME', 'DOMAIN_ASSOCIATION_ID', 'JSON_MODIFIER', 'VECTOR_INFO',
+];
+
+const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['DATA_LENGTH', 'DATA_PRECISION', 'DATA_SCALE', 'COLUMN_ID', 'DEFAULT_LENGTH', 'NUM_DISTINCT', 'DENSITY', 'NUM_NULLS', 'NUM_BUCKETS', 'SAMPLE_SIZE', 'CHAR_COL_DECL_LENGTH', 'AVG_COL_LEN', 'CHAR_LENGTH', 'SEGMENT_COLUMN_ID', 'INTERNAL_COLUMN_ID', 'COLLATED_COLUMN_ID', 'DOMAIN_ASSOCIATION_ID']);
+const DATE_COLUMNS: ReadonlySet<string> = new Set(['LAST_ANALYZED']);
 
 registerView({
   name: 'DBA_TAB_COLS',
-  comment: 'Table columns including hidden / system-generated',
+  comment: 'Table columns including hidden / invisible / system-generated',
   query({ storage }) {
-    const rows: (string | number | null)[][] = [];
-    for (const t of storage.getAllTables()) {
-      for (const c of t.columns) {
-        const isNotNull = t.constraints.some(k =>
-          k.type === 'NOT_NULL' && k.columns.length === 1 && k.columns[0] === c.name);
-        rows.push([
-          t.schema, t.name, c.name, c.dataType.name,
-          c.dataType.precision ?? null, c.dataType.scale ?? null,
-          (c.dataType.nullable && !isNotNull) ? 'Y' : 'N',
-          c.ordinalPosition + 1,
-          c.defaultValue !== undefined && c.defaultValue !== null
-            ? String(c.defaultValue) : null,
-          'NO',                                  // HIDDEN_COLUMN
-          'NO',                                  // VIRTUAL_COLUMN
-          'NONE',                                // USER_GENERATED
-          'NO',                                  // IDENTITY_COLUMN
-          'NULLABLE',                            // EVALUATION_EDITION
-          1,                                     // INTERNAL_COLUMN_ID
-          'NO',                                  // QUALIFIED_COL_NAME
-        ]);
+    const rows = tableColumnRecords(storage).map(record => TAB_COLS_LAYOUT.map(name => {
+      switch (name) {
+        case 'HIDDEN_COLUMN': return record.invisible ? 'YES' : 'NO';
+        case 'VIRTUAL_COLUMN': return record.virtual ? 'YES' : 'NO';
+        case 'SEGMENT_COLUMN_ID': return record.segmentColumnId;
+        case 'INTERNAL_COLUMN_ID': return record.internalColumnId;
+        case 'QUALIFIED_COL_NAME': return String(record.cells[2]);
+        case 'USER_GENERATED': return 'YES';
+        case 'COLLATED_COLUMN_ID': return null;
+        default: return record.cells[TAB_COLUMN_NAMES.indexOf(name)] ?? null;
       }
-    }
+    }));
     return queryResult(
-      [
-        col.str('OWNER', 128),
-        col.str('TABLE_NAME', 128),
-        col.str('COLUMN_NAME', 128),
-        col.str('DATA_TYPE', 128),
-        col.num('DATA_LENGTH'),
-        col.num('DATA_SCALE'),
-        col.str('NULLABLE', 1),
-        col.num('COLUMN_ID'),
-        col.str('DATA_DEFAULT', 4000),
-        col.str('HIDDEN_COLUMN', 3),
-        col.str('VIRTUAL_COLUMN', 3),
-        col.str('USER_GENERATED', 4),
-        col.str('IDENTITY_COLUMN', 3),
-        col.str('EVALUATION_EDITION', 32),
-        col.num('INTERNAL_COLUMN_ID'),
-        col.str('QUALIFIED_COL_NAME', 4000),
-      ],
+      TAB_COLS_LAYOUT.map(name => (NUMBER_COLUMNS.has(name) ? col.num(name) : DATE_COLUMNS.has(name) ? col.date(name) : col.str(name, name === 'DATA_DEFAULT' || name === 'QUALIFIED_COL_NAME' || name === 'DATA_DEFAULT_VC' ? 4000 : 128))),
       rows,
     );
   },

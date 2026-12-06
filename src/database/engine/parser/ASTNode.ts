@@ -327,7 +327,10 @@ export interface ColumnDefinition extends ASTNode {
    * fournir la valeur soi-même ; les deux nombres viennent des options
    * entre parenthèses et sont confiés à la séquence sous-jacente.
    */
-  identity?: { always: boolean; startWith?: number; incrementBy?: number };
+  identity?: { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number };
+  defaultOnNull?: boolean;
+  invisible?: boolean;
+  virtual?: { expr: Expression; text: string };
   constraints: ColumnConstraint[];
 }
 

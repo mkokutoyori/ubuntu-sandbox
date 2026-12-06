@@ -1750,7 +1750,7 @@ export class SQLPlusSession {
   private relationColumns(schema: string, name: string): DescribedColumn[] | null {
     const tableMeta = this.db.storage.getTableMeta(schema, name);
     if (tableMeta) {
-      return tableMeta.columns.map(c => ({
+      return tableMeta.columns.filter(c => !c.invisible).map(c => ({
         name: c.name,
         nullable: c.dataType.nullable !== false,
         type: c.dataType.name,
