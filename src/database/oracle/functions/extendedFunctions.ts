@@ -39,7 +39,44 @@ function numberDump(value: number): string {
   return `Typ=2 Len=${pairs.length + 1}: ${193 + base},${pairs.map(p => p + 1).join(',')}`;
 }
 
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+function jsonPath(document: CellValue, path: CellValue): JsonValue | undefined {
+  let value: JsonValue;
+  try { value = JSON.parse(String(document)) as JsonValue; } catch { throw new OracleError(40441, 'JSON syntax error'); }
+  const steps = String(path).replace(/^\$/, '').match(/\.[A-Za-z_][\w$]*|\["[^"]+"\]|\[\d+\]|\.\*/g) ?? [];
+  let current: JsonValue | undefined = value;
+  for (const step of steps) {
+    if (current === null || typeof current !== 'object') return undefined;
+    if (step.startsWith('[') && /^\[\d+\]$/.test(step)) current = Array.isArray(current) ? current[Number(step.slice(1, -1))] : undefined;
+    else current = Array.isArray(current) ? undefined : (current as { [key: string]: JsonValue })[step.replace(/^\.|^\["|"\]$/g, '')];
+    if (current === undefined) return undefined;
+  }
+  return current;
+}
+
+const jsonScalar = (value: CellValue): JsonValue => (value instanceof Date ? value.toISOString() : value);
+
 export const extendedFunctions: SqlFunctionBundle = {
+  JSON_VALUE: ([document, path]) => {
+    if (document == null || path == null) return null;
+    const found = jsonPath(document, path);
+    if (found === undefined || found === null || typeof found === 'object') return null;
+    return typeof found === 'boolean' ? String(found) : found;
+  },
+  JSON_QUERY: ([document, path]) => {
+    if (document == null || path == null) return null;
+    const found = jsonPath(document, path);
+    return found !== null && typeof found === 'object' ? JSON.stringify(found) : null;
+  },
+  JSON_EXISTS: ([document, path]) => (document == null || path == null ? null : jsonPath(document, path) !== undefined),
+  JSON_ARRAY: args => JSON.stringify(args.filter(value => value !== null).map(jsonScalar)),
+  JSON_OBJECT: args => {
+    const out: { [key: string]: JsonValue } = {};
+    for (let at = 0; at + 1 < args.length; at += 2) out[String(args[at])] = jsonScalar(args[at + 1]);
+    return JSON.stringify(out);
+  },
+
   TRANSLATE: ([source, from, to]) => {
     if (source == null || from == null || to == null) return null;
     const fromChars = [...String(from)];

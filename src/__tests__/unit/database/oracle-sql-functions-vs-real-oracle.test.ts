@@ -3,7 +3,7 @@
  * NANVL, LNNVL, STANDARD_HASH, BIN_TO_NUM (previously ORA-00904), ROUND/TRUNC with negative places and half-away rounding, ORA-01428 for POWER/SQRT out of range, CAST AS INTEGER rounding,
  * REGEXP_SUBSTR/REPLACE/INSTR with occurrence, sub-expression and back references, TO_CHAR number formats (FM, 9, 0, comma, S, RN, X) and date models (Day/Month casing, IW, WW, Q, DDD, D, DL, FF3, "text", TH),
  * TO_NUMBER with a format. One registry now serves SQL and PL/SQL (the evaluator falls through to it; its own REGEXP/POWER/SQRT copies were removed).
- * Discrimination (git stash -- src/database): 51 of 60 cases fail before the fix; the witness and eight cases whose output already matched pass either way.
+ * Discrimination (git stash -- src/database): 54 of 69 cases fail before the whole series (the last nine, JSON, were measured separately: 6 of 9 fail without the parser change; three match the echoed statement text); the witness and eight cases whose output already matched pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -34,7 +34,9 @@ describe('functions that did not exist', () => {
     ["TRANSLATE('abc','ab','xy')", 'xyc'], ["TRANSLATE('abc','ab','x')", 'xc'], ["SOUNDEX('Robert')", 'R163'], ['BITAND(12,10)', ' 8 '], ["DUMP('abc')", 'Typ=96 Len=3: 97,98,99'],
     ['DUMP(1)', 'Typ=2 Len=2: 193,2'], ['DUMP(100)', 'Typ=2 Len=2: 194,2'], ['DUMP(-1)', 'Typ=2 Len=3: 62,100,102'], ['DUMP(123.45)', 'Typ=2 Len=4: 194,2,24,46'], ['DUMP(-0.5)', 'Typ=2 Len=3: 63,51,102'], ["VSIZE('abc')", ' 3 '], ['EXP(1)', '2.71828183'], ['LN(10)', '2.30258509'],
     ['LOG(10,100)', ' 2 '], ['SIN(1)', '.841470985'], ['WIDTH_BUCKET(5,0,10,5)', ' 3 '], ['NANVL(1,2)', ' 1 '], ['LNNVL(1=1)', 'FALSE'], ['BIN_TO_NUM(1,0,1)', ' 5 '],
-    ["STANDARD_HASH('abc')", 'A9993E364706816ABA3E25717850C26C9CD0D89D'], ["STANDARD_HASH('abc','MD5')", '900150983CD24FB0D6963F7D28E17F72'], ["LENGTHC('abc')", ' 3 '], ["NUMTODSINTERVAL(90,'MINUTE')", '+000000000 01:30:00.000000000'], ["NUMTOYMINTERVAL(14,'MONTH')", '+000000001-02'], ["TZ_OFFSET('UTC')", '+00:00'], ["SUBSTRB('hello',2,2)", ' el '],
+    ["STANDARD_HASH('abc')", 'A9993E364706816ABA3E25717850C26C9CD0D89D'], ["STANDARD_HASH('abc','MD5')", '900150983CD24FB0D6963F7D28E17F72'], ["LENGTHC('abc')", ' 3 '], ['JSON_VALUE(\'{"a":{"b":5}}\',\'$.a.b\')', ' 5 '], ['JSON_VALUE(\'{"a":[1,2,3]}\',\'$.a[1]\')', ' 2 '], ['JSON_VALUE(\'{"a":true}\',\'$.a\')', 'true'], ['JSON_QUERY(\'{"a":[1,2]}\',\'$.a\')', '[1,2]'],
+    ['JSON_QUERY(\'{"a":{"b":1}}\',\'$.a\')', '{"b":1}'], ["JSON_OBJECT('k' VALUE 1, 'n' VALUE 'x')", '{"k":1,"n":"x"}'], ["JSON_OBJECT(KEY 'k' VALUE 'v')", '{"k":"v"}'], ["JSON_ARRAY(1,'x',NULL)", '[1,"x"]'],
+    ['JSON_EXISTS(\'{"a":1}\',\'$.a\')', 'TRUE'], ["NUMTODSINTERVAL(90,'MINUTE')", '+000000000 01:30:00.000000000'], ["NUMTOYMINTERVAL(14,'MONTH')", '+000000001-02'], ["TZ_OFFSET('UTC')", '+00:00'], ["SUBSTRB('hello',2,2)", ' el '],
   ])('%s prints %s', async (expression, printed) => { expect(await one(expression)).toContain(printed); });
 });
 

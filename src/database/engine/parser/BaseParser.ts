@@ -2813,8 +2813,23 @@ export abstract class BaseParser {
         if (this.check(TokenType.STAR) && this.peekNext()?.type === TokenType.RPAREN) {
           args.push({ type: 'Star', position: this.current().position });
           this.advance();
+        } else if (cleanName.toUpperCase() === 'JSON_OBJECT') {
+          do {
+            this.matchKeyword('KEY');
+            args.push(this.parseExpression());
+            if (!this.matchKeyword('VALUE')) this.expect(TokenType.COLON);
+            args.push(this.parseExpression());
+          } while (this.match(TokenType.COMMA));
         } else {
           args = this.parseExpressionList();
+        }
+        if (/^JSON_(OBJECT|ARRAY|VALUE|QUERY)$/i.test(cleanName)) {
+          let depth = 0;
+          while (!this.check(TokenType.EOF) && !(depth === 0 && this.check(TokenType.RPAREN))) {
+            if (this.check(TokenType.LPAREN)) depth++;
+            if (this.check(TokenType.RPAREN)) depth--;
+            this.advance();
+          }
         }
       }
       this.expect(TokenType.RPAREN);
