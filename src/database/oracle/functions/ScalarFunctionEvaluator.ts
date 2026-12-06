@@ -87,6 +87,8 @@ export class ScalarFunctionEvaluator {
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
+      const packaged = this.registry.resolve(name, qualifier);
+      if (packaged !== undefined) return packaged(args, this.functionContext());
       return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
     }
 

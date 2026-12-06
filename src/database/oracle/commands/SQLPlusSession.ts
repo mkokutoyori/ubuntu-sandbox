@@ -67,6 +67,7 @@ export interface SQLPlusSettings {
   underline: string;
   null_display: string;
   numwidth: number;
+  long: number;
 }
 
 const INTERACTIVE_HOST_LAUNCHER = /^(?:su(?:\s+(?:-|-l|--login))?(?:\s+[A-Za-z0-9_.-]+)?|sudo\s+-[is]\S*(?:\s+[A-Za-z0-9_.-]+)?|bash|sh)\s*$/;
@@ -232,6 +233,7 @@ export class SQLPlusSession {
       wrap: true,
       underline: '-',
       numwidth: 10,
+      long: 80,
       null_display: '',
     };
   }
@@ -1273,6 +1275,7 @@ export class SQLPlusSession {
         colsep: this.settings.colsep,
         underline: this.settings.underline,
         numWidth: this.settings.numwidth,
+        longLength: this.settings.long,
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
         dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
@@ -1386,6 +1389,11 @@ export class SQLPlusSession {
         this.settings.numwidth = isNaN(parsed) ? 10 : parsed;
         break;
       }
+      case 'LONG': {
+        const parsed = parseInt(value);
+        this.settings.long = isNaN(parsed) ? 80 : parsed;
+        break;
+      }
       case 'SERVEROUTPUT': case 'SERVEROUT':
         this.settings.serveroutput = value.toUpperCase() === 'ON';
         if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput });
@@ -1473,6 +1481,9 @@ export class SQLPlusSession {
         break;
       case 'NUMWIDTH': case 'NUM':
         output.push(`numwidth ${this.settings.numwidth}`);
+        break;
+      case 'LONG':
+        output.push(`long ${this.settings.long}`);
         break;
       case 'SERVEROUTPUT': case 'SERVEROUT':
         output.push(`serveroutput ${this.settings.serveroutput ? 'ON' : 'OFF'}`);

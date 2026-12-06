@@ -3,7 +3,7 @@
  * NANVL, LNNVL, STANDARD_HASH, BIN_TO_NUM (previously ORA-00904), ROUND/TRUNC with negative places and half-away rounding, ORA-01428 for POWER/SQRT out of range, CAST AS INTEGER rounding,
  * REGEXP_SUBSTR/REPLACE/INSTR with occurrence, sub-expression and back references, TO_CHAR number formats (FM, 9, 0, comma, S, RN, X) and date models (Day/Month casing, IW, WW, Q, DDD, D, DL, FF3, "text", TH),
  * TO_NUMBER with a format. One registry now serves SQL and PL/SQL (the evaluator falls through to it; its own REGEXP/POWER/SQRT copies were removed).
- * Discrimination (git stash -- src/database): 54 of 69 cases fail before the whole series (the last nine, JSON, were measured separately: 6 of 9 fail without the parser change; three match the echoed statement text); the witness and eight cases whose output already matched pass either way.
+ * Discrimination (git stash -- src/database): 58 of 74 cases fail before the whole series (the last nine, JSON, were measured separately: 6 of 9 fail without the parser change; three match the echoed statement text); the witness and eight cases whose output already matched pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -68,5 +68,19 @@ describe('TO_CHAR, TO_NUMBER and TO_DATE models', () => {
   ])('%s prints %s', async (expression, printed) => { expect(await one(expression)).toContain(printed); });
   it('TO_DATE refuses text that does not follow the model', async () => {
     expect(await one("TO_DATE('2024-03-05','DD-MON-RR')")).toContain('ORA-');
+  });
+});
+
+describe('packages reachable from SQL', () => {
+  it.each([
+    ["UTL_RAW.CAST_TO_RAW('A')", '41'], ["UTL_RAW.CAST_TO_VARCHAR2(HEXTORAW('41'))", ' A '], ["DBMS_ASSERT.ENQUOTE_LITERAL('ab')", "'ab'"], ["DBMS_ASSERT.ENQUOTE_NAME('abc')", '"ABC"'],
+  ])('%s prints %s', async (expression, printed) => { expect(await one(expression)).toContain(printed); });
+  it('GET_DDL of a missing object raises ORA-31603 and SET LONG truncates the text', async () => {
+    expect(await one("DBMS_METADATA.GET_DDL('TABLE','NOSUCH')")).toContain('ORA-31603: object "NOSUCH" of type TABLE not found in schema');
+    await sql('CREATE SEQUENCE zlg;');
+    const shortText = await sql('SET LONG 20', "SELECT DBMS_METADATA.GET_DDL('SEQUENCE','ZLG') AS ddl FROM dual;");
+    expect(shortText).toContain('CREATE SEQUENCE');
+    expect(shortText).not.toContain('NOCYCLE');
+    expect(await sql('SHOW LONG')).toContain('long 80');
   });
 });

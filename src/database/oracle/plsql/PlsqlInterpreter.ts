@@ -10,8 +10,9 @@ import { PlsqlException, findPredefinedException, matchPredefinedException } fro
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
 import { buildSubprogramSource } from './unitSource';
 import type { PackageRuntimeHandle } from './PackageUnit';
-import { createDefaultSqlFunctionRegistry, type SqlFunctionContext } from '../functions';
+import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
 import { parseNumberModel } from '../functions/numberFormatModel';
+import { roundNumber, truncateNumber } from '../functions/numericFunctions';
 import { coerceDateValue, formatDateValue, formatDateWithPattern, parseDateWithPattern } from '../functions/dateSupport';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 
@@ -1220,11 +1221,11 @@ export class PlsqlInterpreter {
     switch (up) {
       case 'ROUND': {
         if (ev(0) instanceof Date) return { handled: false, value: null };
-        const d = args.length > 1 ? num(1) : 0; const f = Math.pow(10, d); return h(Math.round(num(0) * f) / f);
+        return h(roundNumber(num(0), args.length > 1 ? num(1) : 0));
       }
       case 'TRUNC': {
         if (ev(0) instanceof Date) return { handled: false, value: null };
-        const d = args.length > 1 ? num(1) : 0; const f = Math.pow(10, d); return h(Math.trunc(num(0) * f) / f);
+        return h(truncateNumber(num(0), args.length > 1 ? num(1) : 0));
       }
       case 'TRIM': { const s = str(0); return h(s === null ? null : s.trim()); }
       case 'TO_CHAR': {
@@ -1246,7 +1247,7 @@ export class PlsqlInterpreter {
 
   private tryDelegateToSqlRegistry(up: string, args: CallArg[], scope: Scope): { handled: boolean; value: PlsqlValue } | null {
     const preserveValues = VALUE_PRESERVING_SQL_BUILTINS.has(up);
-    if (!preserveValues && !TEXTUAL_SQL_BUILTINS.has(up)) return null;
+    if (!preserveValues && !TEXTUAL_SQL_BUILTINS.has(up) && !EXTENDED_SQL_FUNCTION_NAMES.has(up)) return null;
     const impl = this.sqlFunctions.resolve(up);
     if (!impl) return null;
     const cellArgs = args.map(a => this.toCellArgument(this.evalExpr(a.value, scope), preserveValues));

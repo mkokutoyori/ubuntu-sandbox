@@ -23,6 +23,7 @@ import {
 import { ScalarFunctionEvaluator } from './functions/ScalarFunctionEvaluator';
 import { roundNumber } from './functions/numericFunctions';
 import { applyPivot } from './sql/PivotTransform';
+import { MetadataExtractor, type MetadataObjectType } from './metadata/MetadataExtractor';
 import { type ResultSet, emptyResult, queryResult, type ColumnMeta, type Row } from '../engine/executor/ResultSet';
 import { through, settle, andThen } from '../engine/executor/Continuation';
 import type { Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
@@ -2753,6 +2754,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private expressionTextType(expr: Expression): import('../engine/catalog/DataType').ColumnDataType | null {
     if (expr.type === 'Literal' && expr.dataType === 'string' && typeof expr.value === 'string') return parseOracleType('CHAR', Math.max(1, expr.value.length));
+    if (expr.type === 'FunctionCall' && expr.name.toUpperCase() === 'GET_DDL') return parseOracleType('CLOB');
     return null;
   }
 
@@ -5946,44 +5948,12 @@ export class OracleExecutor extends BaseExecutor {
 
   private getMetadataDDL(args: CellValue[]): CellValue {
     if (args.length < 2) return null;
-    const objectType = String(args[0]).toUpperCase();
+    const objectType = String(args[0]).toUpperCase().replace(/\s+/g, '_') as MetadataObjectType;
     const objectName = String(args[1]).toUpperCase();
     const schema = args.length >= 3 && args[2] ? String(args[2]).toUpperCase() : this.context.currentSchema;
-
-    switch (objectType) {
-      case 'TABLE': {
-        const meta = this.storage.getTableMeta(schema, objectName);
-        if (!meta) return null;
-        const cols = meta.columns.map(c => {
-          let def = `  ${c.name} ${c.dataType.name}`;
-          if (c.dataType.precision != null) {
-            def += c.dataType.scale != null && c.dataType.scale > 0
-              ? `(${c.dataType.precision},${c.dataType.scale})`
-              : `(${c.dataType.precision})`;
-          }
-          if (!c.dataType.nullable) def += ' NOT NULL';
-          return def;
-        }).join(',\n');
-        return `CREATE TABLE ${schema}.${objectName} (\n${cols}\n)`;
-      }
-      case 'INDEX': {
-        const indexes = this.storage.getIndexes(schema);
-        const idx = indexes.find(i => i.name === objectName);
-        if (!idx) return null;
-        return `CREATE ${idx.unique ? 'UNIQUE ' : ''}INDEX ${schema}.${objectName} ON ${schema}.${idx.tableName} (${idx.columns.join(', ')})`;
-      }
-      case 'VIEW': {
-        const viewMeta = this.storage.getViewMeta(schema, objectName);
-        if (!viewMeta) return null;
-        return `CREATE OR REPLACE VIEW ${schema}.${objectName} AS ${viewMeta.queryText}`;
-      }
-      case 'SEQUENCE': {
-        const seq = this.storage.getSequence(schema, objectName);
-        if (!seq) return null;
-        return `CREATE SEQUENCE ${schema}.${objectName} START WITH ${seq.currentValue} INCREMENT BY ${seq.incrementBy} MINVALUE ${seq.minValue} MAXVALUE ${seq.maxValue}${seq.cache > 0 ? ` CACHE ${seq.cache}` : ' NOCACHE'}${seq.cycle ? ' CYCLE' : ' NOCYCLE'}`;
-      }
-      default: return null;
-    }
+    const ddl = new MetadataExtractor(this.storage, this.catalog as OracleCatalog).getDdl(objectType, objectName, schema);
+    if (ddl === null) throw new OracleError(31603, `object "${objectName}" of type ${String(args[0]).toUpperCase()} not found in schema "${schema}"`);
+    return ddl;
   }
 
 

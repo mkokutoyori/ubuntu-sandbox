@@ -160,6 +160,21 @@ export const extendedFunctions: SqlFunctionBundle = {
     return /^[+-]\d{2}:\d{2}$/.test(text) || /^(UTC|GMT)$/i.test(text) ? (/^[+-]/.test(text) ? text : '+00:00') : null;
   },
 
+  'UTL_RAW.CAST_TO_RAW': ([v]) => (v == null ? null : [...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()),
+  'UTL_RAW.CAST_TO_VARCHAR2': ([v]) => {
+    if (v == null) return null;
+    const hex = String(v);
+    const bytes = new Uint8Array((hex.match(/../g) ?? []).map(pair => parseInt(pair, 16)));
+    return decoder.decode(bytes);
+  },
+  'DBMS_ASSERT.SIMPLE_SQL_NAME': ([v]) => {
+    if (v == null) return null;
+    if (!/^[A-Za-z][\w$#]*$/.test(String(v)) && !/^"[^"]+"$/.test(String(v))) throw new OracleError(44003, 'invalid SQL name');
+    return String(v);
+  },
+  'DBMS_ASSERT.ENQUOTE_LITERAL': ([v]) => (v == null ? null : `'${String(v).replace(/'/g, "''")}'`),
+  'DBMS_ASSERT.ENQUOTE_NAME': ([v, capitalize]) => (v == null ? null : `"${capitalize === false ? String(v) : String(v).toUpperCase()}"`),
+
   LNNVL: ([condition]) => condition !== true && condition !== 1,
   STANDARD_HASH: ([value, algorithm]) => {
     if (value == null) return null;
