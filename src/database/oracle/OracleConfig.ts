@@ -76,6 +76,8 @@ export const ORACLE_ERRORS = {
   ORA_00931: 'ORA-00931: missing identifier',
   ORA_00950: 'ORA-00950: invalid DROP option',
   ORA_00909: 'ORA-00909: invalid number of arguments',
+  ORA_00026: 'ORA-00026: missing or invalid session ID',
+  ORA_00030: 'ORA-00030: User session ID does not exist.',
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s"',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',

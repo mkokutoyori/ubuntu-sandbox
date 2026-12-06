@@ -5,6 +5,7 @@
  */
 
 
+import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import type { AuditEntry } from './OracleCatalog';
@@ -259,6 +260,7 @@ export class OracleExecutor extends BaseExecutor {
       this.commandHost ? this.commandHost.execScalarFunctionCall(this, n, a) : { handled: false, value: null },
     readBfile: (dir, file) => this.readBfileContent(dir, file),
     currentScn: () => this.instance.getCurrentScn(),
+    activeTransactionId: () => (this.txn.isActive ? this.txn.activeTxId : null),
     userId: (name) => (this.catalog as OracleCatalog).getUser(name.toUpperCase())?.userId ?? null,
   });
   private _currentRowNum: number = 0;
@@ -492,6 +494,65 @@ export class OracleExecutor extends BaseExecutor {
         table,
         rowsAffected,
       },
+    });
+    this.publishUndoMeasure();
+  }
+
+  private localTransactionId(): string | null {
+    if (!this.txn.isActive) return null;
+    const { usn, slot, sqn } = transactionXid(this.txn.activeTxId);
+    return `${usn}.${slot}.${sqn}`;
+  }
+
+  private undoIndexColumns(schema: string, table: string): string[][] {
+    const meta = this.storage.getTableMeta(schema, table);
+    if (!meta) return [];
+    const keyed = meta.constraints.filter(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && c.enabled !== false).map(c => c.columns);
+    const explicit = this.storage.getIndexes(schema, table).map(i => i.columns);
+    const seen = new Set<string>();
+    return [...keyed, ...explicit].filter(columns => { const key = columns.join(','); if (seen.has(key)) return false; seen.add(key); return true; });
+  }
+
+  private undoStatementWeight(records: readonly import('./transaction/TransactionManager').UndoRecord[]): number {
+    const groups = new Map<string, import('./transaction/TransactionManager').UndoRecord[]>();
+    for (const record of records) {
+      const key = `${record.schema}.${record.table}.${record.kind}`;
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, [record]); else group.push(record);
+    }
+    let total = 0;
+    for (const group of groups.values()) {
+      const first = group[0];
+      const indexes = this.undoIndexColumns(first.schema, first.table);
+      if (first.kind === 'insert') { total += 1 + indexes.length; continue; }
+      if (first.kind === 'delete') { total += 1 + indexes.length * group.length; continue; }
+      const meta = this.storage.getTableMeta(first.schema, first.table);
+      for (const record of group) {
+        if (record.kind !== 'update' || !meta) continue;
+        const touched = indexes.filter(columns => columns.some(name => {
+          const at = meta.columns.findIndex(c => c.name === name);
+          return at >= 0 && record.before[at] !== record.after[at];
+        })).length;
+        if (touched > 0) total += 1 + 2 * touched;
+      }
+      if (group.every(record => record.kind === 'update' && meta !== undefined && !indexes.some(columns => columns.some(name => { const at = meta.columns.findIndex(c => c.name === name); return at >= 0 && (record as { before: unknown[]; after: unknown[] }).before[at] !== (record as { before: unknown[]; after: unknown[] }).after[at]; })))) total += 1;
+    }
+    return total;
+  }
+
+  private undoStatements: { txId: number; end: number; urec: number }[] = [];
+
+  private publishUndoMeasure(): void {
+    if (!this.txn.isActive) { this.undoStatements = []; return; }
+    const txId = this.txn.activeTxId;
+    const log = this.txn.uncommittedChanges();
+    this.undoStatements = this.undoStatements.filter(entry => entry.txId === txId && entry.end <= log.length);
+    const previousEnd = this.undoStatements[this.undoStatements.length - 1]?.end ?? 0;
+    if (log.length > previousEnd) this.undoStatements.push({ txId, end: log.length, urec: this.undoStatementWeight(log.slice(previousEnd)) });
+    const usedUrec = this.undoStatements.reduce((sum, entry) => sum + entry.urec, 0);
+    this.bus.publish({
+      topic: 'oracle.transaction.undo-measured',
+      payload: { ...this.ref(), txId, usedUrec, usedUblk: usedUrec === 0 ? 0 : Math.max(1, Math.ceil(usedUrec / 80)) },
     });
   }
 
@@ -1377,6 +1438,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'LockTableStatement': {
         const lock = statement as import('../engine/parser/ASTNode').LockTableStatement;
         this.privileges.requireTableOperation(this.resolveSchema(lock.schema), lock.table, 'LOCK ANY TABLE', ['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+        this.txn.begin();
         return this.requireCommandHost().execLockTable(statement, this.context);
       }
       case 'CreateFlashbackArchiveStatement': return this.requireCommandHost().execCreateFlashbackArchive(statement, this.context);
@@ -1597,6 +1659,7 @@ export class OracleExecutor extends BaseExecutor {
     if (savepoint) {
       // Throws ORA-01086 when never established; transaction stays active.
       this.txn.rollbackToSavepoint(savepoint);
+      this.publishUndoMeasure();
       return emptyResult('Rollback complete.');
     }
     this.flashbackCaptured.clear();
@@ -5674,6 +5737,7 @@ export class OracleExecutor extends BaseExecutor {
           if (fn === 'FORMAT_ERROR_BACKTRACE' || fn === 'FORMAT_ERROR_STACK') return '';
         }
         if (pkgName === 'DBMS_FLASHBACK' && idName === 'GET_SYSTEM_CHANGE_NUMBER') return this.instance.getCurrentScn();
+        if (pkgName === 'DBMS_TRANSACTION' && idName === 'LOCAL_TRANSACTION_ID') return this.localTransactionId();
         // DBMS_LOB (no-parens access)
         if (pkgName === 'DBMS_LOB') {
           const fn = expr.name.toUpperCase();

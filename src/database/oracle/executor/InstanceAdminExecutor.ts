@@ -139,7 +139,9 @@ export class InstanceAdminExecutor {
       const byHost = this.deps.killSession?.(sid, serial, stmt.immediate === true);
       const killed = byHost ?? this.deps.catalog.getSecurityEngine()?.sessions.killSession(sid, serial);
       if (killed !== true) {
-        throw new OracleError(31, `no such session: ${sessionId}`);
+        const sessionLimit = Number(this.instance.getParameter('sessions') ?? 322);
+        const known = /^\d+,\d+$/.test(sessionId) && sid >= 1 && sid <= sessionLimit && serial <= 65535;
+        throw known ? new OracleError(30, ORACLE_ERRORS.ORA_00030.replace(/^ORA-\d+: /, '')) : new OracleError(26, ORACLE_ERRORS.ORA_00026.replace(/^ORA-\d+: /, ''));
       }
       return emptyResult('System altered.');
     }

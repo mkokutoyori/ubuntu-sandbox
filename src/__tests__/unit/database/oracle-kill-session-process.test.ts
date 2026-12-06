@@ -69,6 +69,6 @@ describe('ALTER SYSTEM KILL SESSION releases the dedicated server process', () =
 
   it('killing an unknown session is rejected', () => {
     expect(() => db.executeSql(sysExecutor, "ALTER SYSTEM KILL SESSION '999,999'"))
-      .toThrow(/no such session/i);
+      .toThrow(/missing or invalid session ID/i);
   });
 });
