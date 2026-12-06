@@ -1723,7 +1723,7 @@ function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
 
 function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, linked = true): string {
   const withLink = linked && frame.pppoeLink !== true;
-  if (frame.linkInvalid !== undefined) return frame.linkInvalid;
+  if (frame.linkBodyText !== undefined) return frame.linkBodyText;
   if (frame.vsock !== undefined) return vsockLine(frame.vsock, opt);
   if (frame.usb !== undefined) return usbLine(frame.usb, opt);
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
