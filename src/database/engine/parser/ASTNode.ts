@@ -142,6 +142,7 @@ export interface TypeSpec extends ASTNode {
   name: string;
   precision?: number;
   scale?: number;
+  lengthUnit?: 'CHAR' | 'BYTE';
 }
 
 // ── Window / Analytic ───────────────────────────────────────────────

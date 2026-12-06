@@ -1961,6 +1961,12 @@ export class OracleExecutor extends BaseExecutor {
     return patched;
   }
 
+  private numericLiteralType(expr: Expression): ColumnDataType | null {
+    if (expr.type === 'Literal' && expr.dataType === 'number') return parseOracleType('NUMBER');
+    if (expr.type === 'UnaryExpr' && (expr.operator === '-' || expr.operator === '+')) return this.numericLiteralType(expr.operand);
+    return null;
+  }
+
   private executeSelectFromDual(stmt: SelectStatement): ResultSet {
     const columns: ColumnMeta[] = [];
     const row: CellValue[] = [];
@@ -1988,7 +1994,7 @@ export class OracleExecutor extends BaseExecutor {
         : pseudoName !== null && TIMESTAMP_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType(pseudoName === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE')
         : isDummy && !item.alias ? parseOracleType('VARCHAR2', 1)
         : this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN')
-        : (this.temporalTypeOf(item.expr, dualColumns) ?? this.expressionTextType(item.expr) ?? parseOracleType('VARCHAR2', 4000));
+        : (this.temporalTypeOf(item.expr, dualColumns) ?? this.expressionTextType(item.expr) ?? this.numericLiteralType(item.expr) ?? parseOracleType('VARCHAR2', 4000));
       columns.push({ name: colName, dataType });
       row.push(value);
     }
@@ -4535,7 +4541,7 @@ export class OracleExecutor extends BaseExecutor {
     const columns: StorageColMeta[] = stmt.columns.map((col, i) => {
       const meta: StorageColMeta = {
         name: col.name.toUpperCase(),
-        dataType: parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale),
+        dataType: parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit),
         ordinalPosition: i,
         defaultExpr: col.defaultValue,
       };
@@ -4783,7 +4789,7 @@ export class OracleExecutor extends BaseExecutor {
           : undefined;
         this.storage.addColumn(schema, tableName, {
           name: colNameU,
-          dataType: parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale),
+          dataType: parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit),
           ordinalPosition: meta.columns.length,
           defaultValue: defaultVal,
           defaultExpr: col.defaultValue,
@@ -4801,7 +4807,7 @@ export class OracleExecutor extends BaseExecutor {
         if (!existing) throw new OracleError(904, `"${col.name.toUpperCase()}": invalid identifier`);
         // Update data type (a typeless MODIFY — `(col NOT NULL)` — leaves it).
         if (col.dataType.name) {
-          existing.dataType = parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale);
+          existing.dataType = parseOracleType(col.dataType.name, col.dataType.precision, col.dataType.scale, col.dataType.lengthUnit);
         }
         const colNameU = col.name.toUpperCase();
         const colIdx = meta.columns.findIndex(c => c.name === colNameU);
@@ -5560,7 +5566,7 @@ export class OracleExecutor extends BaseExecutor {
   private executeAlterSequence(stmt: AlterSequenceStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const seq = this.storage.getSequence(schema, stmt.name.toUpperCase());
-    if (!seq) throw new OracleError(2289, `sequence ${stmt.name} does not exist`);
+    if (!seq) throw new OracleError(2289, 'sequence does not exist');
     alterSequenceMeta(seq, stmt);
     return emptyResult('Sequence altered.');
   }

@@ -111,7 +111,7 @@ export interface SqlPlusFileIO {
 export const SQLPLUS_RELEASE_LINE = 'SQL*Plus: Release 19.0.0.0.0 - Production';
 export const SQLPLUS_VERSION_LINE = 'Version 19.3.0.0.0';
 
-export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number }
+export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number; charSemantics?: boolean }
 
 export class SQLPlusSession {
   private db: OracleDatabase;
@@ -1755,6 +1755,7 @@ export class SQLPlusSession {
         type: c.dataType.name,
         precision: c.dataType.precision,
         scale: c.dataType.scale,
+        charSemantics: c.dataType.charSemantics,
       }));
     }
     if (!this.db.storage.getViewMeta(schema, name) || this.executor === null) return null;
@@ -1767,6 +1768,7 @@ export class SQLPlusSession {
           type: c.dataType?.name ?? 'VARCHAR2',
           precision: c.dataType?.precision,
           scale: c.dataType?.scale,
+          charSemantics: c.dataType?.charSemantics,
         }));
       }
     } catch { /* not describable: the caller falls through to ORA-04043 */ }
@@ -1900,8 +1902,10 @@ export class SQLPlusSession {
   /** Render a column list in classic SQL*Plus DESCRIBE format. */
   private formatDescribe(cols: ReadonlyArray<DescribedColumn>): SQLPlusResult {
     const output: string[] = [];
-    output.push(` Name                                      Null?    Type`);
-    output.push(` ----------------------------------------- -------- ----------------------------`);
+    const typeWidth = Math.max(1, Math.round(0.4 * (this.settings.linesize - 11)));
+    const nameWidth = Math.max(1, this.settings.linesize - 11 - typeWidth);
+    output.push(` ${padToWidth('Name', nameWidth + 1)}Null?    Type`);
+    output.push(` ${'-'.repeat(nameWidth)} -------- ${'-'.repeat(typeWidth)}`);
     for (const col of cols) {
       const nullable = col.nullable ? '' : 'NOT NULL';
       let typeStr = col.type;
@@ -1911,11 +1915,11 @@ export class SQLPlusSession {
         typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
       } else if (col.precision !== undefined) {
         if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
-        else typeStr += `(${col.precision})`;
+        else typeStr += col.charSemantics ? `(${col.precision} CHAR)` : `(${col.precision})`;
       } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
         typeStr += `(38,${col.scale})`;
       }
-      output.push(` ${padToWidth(col.name, 42)}${padToWidth(nullable, 9)}${typeStr}`);
+      output.push(` ${padToWidth(col.name, nameWidth + 1)}${padToWidth(nullable, 9)}${typeStr}`);
     }
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
