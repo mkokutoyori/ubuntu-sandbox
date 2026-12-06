@@ -57,6 +57,16 @@ export class PlsqlInterpreter {
     yield* this.execBlockSteps(block, root);
   }
 
+  *runStepsWithBinds(block: Block, binds: Map<string, { type: string; value: Scalar }>): Generator<void, void, void> {
+    const root = new Scope(null);
+    for (const [name, bind] of binds) root.declareVar(name, { type: { name: bind.type.replace(/\(.*$/, '').trim().toUpperCase() || 'VARCHAR2', args: [] }, value: bind.value, constant: false });
+    try {
+      yield* this.execBlockSteps(block, root);
+    } finally {
+      for (const [name, bind] of binds) bind.value = (root.vars.get(name.toUpperCase())?.value ?? null) as Scalar;
+    }
+  }
+
   runWithVariables(block: Block, preset: ReadonlyMap<string, Scalar>): Map<string, Scalar> {
     const root = new Scope(null);
     for (const [name, value] of preset) root.declareVar(name, { type: { name: 'VARCHAR2', args: [] }, value, constant: false });

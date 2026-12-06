@@ -5405,6 +5405,9 @@ export class OracleExecutor extends BaseExecutor {
 
   private callCounter = 0;
 
+  /** SQL*Plus bind variables exposed to the anonymous block being run (VARIABLE / :name). */
+  sqlplusBinds: Map<string, { type: string; value: import('./plsql').Scalar }> | null = null;
+
   beginTopLevelCall(): void {
     if (this.recursiveDepth > 0) return;
     this.callCounter += 1;

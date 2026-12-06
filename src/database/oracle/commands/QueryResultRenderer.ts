@@ -18,6 +18,7 @@ export interface RenderSettings {
   linesize: number;
   colsep: string;
   underline: string;
+  numWidth?: number;
   nullDisplay: string;
   wrap: boolean;
   /** NLS_DATE_FORMAT — applied to DATE columns with no explicit TO_CHAR/COLUMN format. */
@@ -161,7 +162,7 @@ export class QueryResultRenderer {
     if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
       return this.applyNumericMask(value, format);
     }
-    if (typeof value === 'number') return this.renderNumberToWidth(value, NUMBER_DISPLAY_WIDTH);
+    if (typeof value === 'number') return this.renderNumberToWidth(value, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
     return String(value);
   }
 

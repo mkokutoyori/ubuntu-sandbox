@@ -1448,7 +1448,7 @@ export class OracleDatabase implements SqlCommandHost {
       return emptyResult('PL/SQL procedure successfully completed.');
     };
 
-    const steps = runAnonymousBlockSteps(sql, host);
+    const steps = runAnonymousBlockSteps(sql, host, executor.sqlplusBinds ?? undefined);
     const advance = (): ResultSet => {
       const step = executor.withinSlice(sliceMs, () => steps.next());
       if (step.done) return conclude(step.value);
