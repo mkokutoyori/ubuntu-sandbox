@@ -1,5 +1,5 @@
 import { ipv6Text } from './TcpdumpTokens';
-import { Truncated as BaseTruncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated as BaseTruncated } from './TcpdumpTruncated';
 
 export const IPPROTO_HOPOPTS = 0;
 export const IPPROTO_ROUTING = 43;
@@ -26,6 +26,12 @@ const MOBILITY_UPDATE_BITS: readonly (readonly [number, string])[] = [[0x08, 'A'
 class Truncated extends BaseTruncated {
   constructor(readonly label: string) {
     super(label);
+  }
+}
+
+class GetTruncated extends LongjmpTruncated {
+  constructor(readonly label: string) {
+    super();
   }
 }
 
@@ -61,8 +67,12 @@ class Printer {
   constructor(private readonly bytes: readonly number[], private readonly context: Ip6ExtensionContext, private end: number) {}
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.end) throw new Truncated(this.label);
+    if (at < 0 || at >= this.end) throw new GetTruncated(this.label);
     return this.bytes[at];
+  }
+
+  private check(at: number): void {
+    if (at < 0 || at >= this.end) throw new Truncated(this.label);
   }
 
   private u16(at: number): number {
@@ -504,7 +514,7 @@ class Printer {
           advance = this.mobility(cp);
           return;
         case IPPROTO_ROUTING:
-          this.u8(cp);
+          this.check(cp);
           advance = this.routing(cp);
           if (advance < 0) return;
           foundExtension = true;
@@ -590,7 +600,7 @@ export function ip6ExtensionText(bytes: readonly number[], length: number, conte
   try {
     printer.print(length);
   } catch (error) {
-    if (error instanceof Truncated) return `${printer.out} [|${error.label}]`;
+    if (error instanceof Truncated || error instanceof GetTruncated) return `${printer.out} [|${error.label}]`;
     throw error;
   }
   return printer.out;

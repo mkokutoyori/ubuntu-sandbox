@@ -24,7 +24,7 @@ import { ospf6Text } from './TcpdumpOspf6';
 import { isoclnsText } from './TcpdumpIsis';
 import { aarpText, atalkText, llapIfText, type AtalkContext } from './TcpdumpAtalk';
 import { decnetText } from './TcpdumpDecnet';
-import { truncationSignals } from './TcpdumpTruncated';
+import { signalLongjmp, truncationSignals } from './TcpdumpTruncated';
 import { juniperIf, type JuniperContext } from './TcpdumpJuniper';
 import { tcpdumpBuild } from './TcpdumpBuild';
 import { SmbState, ipxNetbiosText, nbtTcpText, nbtUdp137Text, nbtUdp138Text, netbeuiText, smbTcpText } from './TcpdumpSmb';
@@ -1039,7 +1039,10 @@ function transportCut(frame: CaptureFrame, opt: TcpdumpOptions, extraBytes = 0):
   if (frame.l4 !== 'other' && frame.l4 !== 'none') return null;
   if (frame.l3 === 'ipv6' && frame.ipProtocol === IP_PROTO_IPV6_FRAGMENT && frame.fragment6 === undefined) {
     const available = Math.max(0, frame.raw.length - start);
-    if (available < 4 || opt.verbose > 0) return { ports: null, protocol: 'other', text: ' [|frag6]' };
+    if (available < 4 || opt.verbose > 0) {
+      signalLongjmp();
+      return { ports: null, protocol: 'other', text: ' [|frag6]' };
+    }
     const offset = ((frame.raw[start + 2] << 8) | frame.raw[start + 3]) & 0xfff8;
     return { ports: null, protocol: 'other', text: `frag (${offset}|${unsigned64Text((frame.ipTotalLength ?? IPV6_HEADER_BYTES) - IPV6_HEADER_BYTES - 8)})${offset === 0 ? ' ' : ''}` };
   }
@@ -1112,7 +1115,7 @@ function ip6FragmentLine(
   if (fragment.inner === undefined) return head;
   const inner: CaptureFrame = { ...fragment.inner, raw: frame.raw, rawLinkOffset: frame.rawLinkOffset };
   const cutInner = transportCut(inner, opt, IPV6_FRAGMENT_HEADER_BYTES);
-  if (cutInner !== null) return `${head} ${cutInner.text}`;
+  if (cutInner !== null) return `${head} ${cutInner.ports === null ? '' : `${state.port(cutInner.ports[0], cutInner.protocol)} > ${state.port(cutInner.ports[1], cutInner.protocol)}: `}${cutInner.text}`;
   const protocol = transportOf(inner.l4);
   const ports = inner.l4 === 'tcp' || inner.l4 === 'udp'
     ? `${state.port(inner.srcPort ?? 0, protocol)} > ${state.port(inner.dstPort ?? 0, protocol)}: `
@@ -1121,6 +1124,16 @@ function ip6FragmentLine(
 }
 
 function ip6UpperText(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, protocol: number, at: number, length: number): string {
+  const available = Math.max(0, frame.raw.length - at);
+  const cutProtocol = protocol === IP_PROTO_UDP && available < UDP_HEADER_BYTES ? 'udp' : protocol === IP_PROTO_TCP && available < 20 ? 'tcp' : null;
+  if (cutProtocol !== null) {
+    const transport = transportOf(cutProtocol);
+    const ports = available >= 4
+      ? `${state.port((frame.raw[at] << 8) | frame.raw[at + 1], transport)} > ${state.port((frame.raw[at + 2] << 8) | frame.raw[at + 3], transport)}: `
+      : '';
+    if (cutProtocol === 'udp' && available >= 4 && length < UDP_HEADER_BYTES) return `${ports}truncated-udp ${length}`;
+    return `${ports}${ports === '' && cutProtocol === 'tcp' ? '' : ' '}[|${cutProtocol}]`;
+  }
   const base = frame.rawLinkOffset;
   const header = Array.from(frame.raw.slice(base, base + 40));
   header[4] = (length >> 8) & 0xff;
