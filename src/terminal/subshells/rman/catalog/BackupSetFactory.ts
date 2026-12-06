@@ -11,7 +11,7 @@ import { BackupKey } from '../values/BackupKey';
 import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
 import { DbId } from '../values/DbId';
-import type { BackupSet, BackupPiece, DatafileEntry, BackupType, DeviceType } from './types';
+import type { ArchivedLogEntry, BackupSet, BackupPiece, DatafileEntry, BackupType, DeviceType } from './types';
 
 export interface BackupSetSpec {
   readonly type:        BackupType;
@@ -21,6 +21,7 @@ export interface BackupSetSpec {
   readonly path:        string;
   readonly sizeBytes:   number;
   readonly datafiles:   ReadonlyArray<DatafileEntry>;
+  readonly archivedLogs?: ReadonlyArray<ArchivedLogEntry>;
   readonly compressed?: boolean;
   readonly encrypted?:  boolean;
   readonly deviceType?: DeviceType;
@@ -67,6 +68,7 @@ export const BackupSetFactory = {
       completionTime: now,
       sizeBytes:      spec.sizeBytes,
       datafiles:      Object.freeze([...spec.datafiles]),
+      archivedLogs:   spec.archivedLogs === undefined ? undefined : Object.freeze([...spec.archivedLogs]),
       keepNote:       spec.keepNote,
       autobackup:     spec.autobackup,
       keepForever:    spec.keepForever,

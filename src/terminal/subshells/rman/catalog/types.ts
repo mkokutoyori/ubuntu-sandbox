@@ -35,6 +35,15 @@ export interface DatafileEntry {
   readonly path:    string;
 }
 
+export interface ArchivedLogEntry {
+  readonly thread:   number;
+  readonly sequence: number;
+  readonly lowScn:   number;
+  readonly lowTime:  number;
+  readonly nextScn:  number;
+  readonly nextTime: number;
+}
+
 export interface BackupSet {
   readonly bsKey:          number;
   readonly type:           BackupType;
@@ -46,6 +55,7 @@ export interface BackupSet {
   readonly completionTime: number;
   readonly sizeBytes:      number;
   readonly datafiles:      readonly DatafileEntry[];
+  readonly archivedLogs?:  readonly ArchivedLogEntry[];
   /** Optional human-readable note rendered by LIST BACKUP (KEEP FOREVER, KEEP UNTIL …). */
   readonly keepNote?:      string;
   readonly autobackup?:    boolean;

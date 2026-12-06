@@ -35,6 +35,24 @@ const setColumns = (wall: WallOf): ReadonlyArray<TableColumn<BackupSet>> => [
   { header: 'Completion Time', width: 15, value: set => formatOracleDate(wall(set.completionTime)) },
 ];
 
+interface ArchivedLogBackupRow {
+  readonly thread: number;
+  readonly sequence: number;
+  readonly lowScn: number;
+  readonly lowTime: number;
+  readonly nextScn: number;
+  readonly nextTime: number;
+}
+
+const archivedLogBackupColumns = (wall: WallOf): ReadonlyArray<TableColumn<ArchivedLogBackupRow>> => [
+  { header: 'Thrd',      width: 4,  value: row => String(row.thread) },
+  { header: 'Seq',       width: 7,  value: row => String(row.sequence) },
+  { header: 'Low SCN',   width: 10, value: row => String(row.lowScn) },
+  { header: 'Low Time',  width: 9,  value: row => formatOracleDate(wall(row.lowTime)) },
+  { header: 'Next SCN',  width: 10, value: row => String(row.nextScn) },
+  { header: 'Next Time', width: 9,  value: row => formatOracleDate(wall(row.nextTime)) },
+];
+
 interface DatafileRow {
   readonly fileNo: number;
   readonly level: string;
@@ -62,6 +80,7 @@ interface ArchivedLogRow {
   readonly nextScn: number;
   readonly firstTime?: number;
   readonly recid?: number;
+  readonly expired?: boolean;
 }
 
 const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
@@ -80,7 +99,8 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
   const wall: WallOf = (atMs) => rmanWall(ctx, atMs);
   const lines: string[] = ['', 'List of Backup Sets', '===================', ''];
   sets.forEach(set => {
-    lines.push('', ...renderTable([set], setColumns(wall), RMAN_TABLE));
+    const columns = set.type === 'ARCHIVELOG' ? setColumns(wall).filter(column => column.header !== 'Type' && column.header !== 'LV') : setColumns(wall);
+    lines.push('', ...renderTable([set], columns, RMAN_TABLE));
     if (set.keepNote) lines.push(`  Keep: ${set.keepNote}`);
     for (const piece of set.pieces) {
       lines.push(`        BP Key: ${piece.key.bpKey}   Status: ${piece.status}  Compressed: ${
@@ -94,6 +114,9 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
     if (set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true)) {
       lines.push(`  SPFILE Included: Modification time: ${formatOracleDate(wall(set.completionTime))}`);
       lines.push(`  SPFILE db_unique_name: ${ctx?.dbName ?? ''}`);
+    }
+    if (set.archivedLogs !== undefined && set.archivedLogs.length > 0) {
+      lines.push('', `  List of Archived Logs in backup set ${set.bsKey}`, ...renderTable(set.archivedLogs, archivedLogBackupColumns(wall), RMAN_NESTED_TABLE));
     }
     if (set.datafiles.length > 0) {
       lines.push(`  List of Datafiles in backup set ${set.bsKey}`);
@@ -113,7 +136,7 @@ const ARCHIVED_LOG_COPY_COLUMNS: ReadonlyArray<TableColumn<{ row: ArchivedLogRow
   { header: 'Key',      width: 7,  value: ({ row }) => String(row.recid ?? row.sequence) },
   { header: 'Thrd',     width: 4,  value: ({ row }) => String(row.thread) },
   { header: 'Seq',      width: 7,  value: ({ row }) => String(row.sequence) },
-  { header: 'S',        width: 1,  value: () => 'A' },
+  { header: 'S',        width: 1,  value: ({ row }) => (row.expired ? 'X' : 'A') },
   { header: 'Low Time', width: 9,  value: ({ row, wall }) => formatOracleDate(wall(row.firstTime ?? 0)) },
 ];
 
