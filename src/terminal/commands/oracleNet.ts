@@ -422,6 +422,7 @@ export function resolveOracleConnectTarget(
   /** Injected to avoid a database.ts ⇄ oracleNet import cycle. */
   getDb: (deviceId: string) => OracleDatabase,
 ): TnsResolution {
+  if (/^(?!tcps?:\/\/)[A-Za-z]*:\/\//i.test(identifier.trim())) return { ok: false, error: ORACLE_ERRORS.ORA_12538 };
   const desc = parseConnectIdentifier(localDevice, identifier);
   if (!desc) {
     return { ok: false, error: 'ORA-12154: TNS:could not resolve the connect identifier specified' };
