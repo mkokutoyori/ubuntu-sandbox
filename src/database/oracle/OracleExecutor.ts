@@ -2764,7 +2764,10 @@ export class OracleExecutor extends BaseExecutor {
       }
       case 'Identifier': {
         const type = columns.find(c => c.name.toUpperCase() === expr.name.toUpperCase())?.dataType;
-        return type?.baseType === 'DATE' || type?.baseType === 'TIMESTAMP' ? type : null;
+        if (type?.baseType === 'DATE' || type?.baseType === 'TIMESTAMP') return type;
+        const pseudo = expr.name.toUpperCase();
+        if (!expr.table && TIMESTAMP_PSEUDO_COLUMNS.has(pseudo)) return parseOracleType(pseudo === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE');
+        return null;
       }
       case 'BinaryExpr': {
         if (expr.operator !== '+' && expr.operator !== '-') return null;
@@ -5544,6 +5547,11 @@ export class OracleExecutor extends BaseExecutor {
       case 'BinaryExpr': {
         const left = this.evaluateExpression(expr.left, row, columns);
         const right = this.evaluateExpression(expr.right, row, columns);
+        if (expr.operator === '-' && left !== null && right !== null) {
+          const leftType = this.temporalTypeOf(expr.left, columns);
+          const rightType = this.temporalTypeOf(expr.right, columns);
+          if (leftType?.baseType === 'TIMESTAMP' && rightType?.baseType === 'TIMESTAMP') return this.timestampDifference(left, right, leftType.precision ?? 6);
+        }
         return this.applyBinaryOp(expr.operator, left, right);
       }
 
@@ -6056,6 +6064,22 @@ export class OracleExecutor extends BaseExecutor {
       case 'SECOND': return sign * amount / 86_400;
       default: return null;
     }
+  }
+
+  private timestampDifference(left: CellValue, right: CellValue, precision: number): CellValue {
+    const nanos = (value: CellValue): bigint => {
+      const text = value instanceof Date ? value.toISOString().replace('T', ' ') : String(value);
+      const wall = coerceDateValue(text.replace(/\s*(Z|[+-]\d\d:\d\d)$/, ''), null);
+      const fraction = /\.(\d+)/.exec(text)?.[1] ?? '';
+      return BigInt(Math.floor((wall?.getTime() ?? 0) / 1000)) * 1_000_000_000n + BigInt(fraction.padEnd(9, '0').slice(0, 9));
+    };
+    const difference = nanos(left) - nanos(right);
+    const total = difference < 0n ? -difference : difference;
+    const days = total / 86_400_000_000_000n;
+    const rest = total % 86_400_000_000_000n;
+    const clock = `${String(rest / 3_600_000_000_000n).padStart(2, '0')}:${String((rest / 60_000_000_000n) % 60n).padStart(2, '0')}:${String((rest / 1_000_000_000n) % 60n).padStart(2, '0')}`;
+    const fractionText = String(rest % 1_000_000_000n).padStart(9, '0').slice(0, precision);
+    return `${difference < 0n ? '-' : '+'}${String(days).padStart(9, '0')} ${clock}${precision > 0 ? `.${fractionText}` : ''}`;
   }
 
   private applyBinaryOp(op: string, left: CellValue, right: CellValue): CellValue {

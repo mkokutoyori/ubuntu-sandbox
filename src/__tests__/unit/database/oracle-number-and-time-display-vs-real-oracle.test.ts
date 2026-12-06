@@ -2,7 +2,7 @@
  * What a query prints, against Oracle Database Free 23.26.4 (docker), values copied from the real run: a NUMBER is rounded to fit the 10 characters of NUMWIDTH (.333333333, 123456789, 1.2346E+10, .3 for 0.1+0.2),
  * the result of ADD_MONTHS / LAST_DAY / NEXT_DAY / TRUNC / TO_DATE / DATE arithmetic is a DATE shown with NLS_DATE_FORMAT (29-FEB-24), and TIMESTAMP columns, literals and SYSTIMESTAMP print with
  * NLS_TIMESTAMP_FORMAT (05-MAR-24 10.11.12.123456 AM, +02:00 for WITH TIME ZONE) instead of the internal ISO text; a timestamp literal keeps its fraction and its offset when stored.
- * Discrimination (git stash -- src/database): 19 of 29 cases fail before the fix; the witness and the ten cases whose output already matched pass either way.
+ * Discrimination (git stash -- src/database): 22 of 33 cases fail before the whole series (3 of them are the timestamp subtraction); the witness and the ten cases whose output already matched pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -60,4 +60,13 @@ describe('predicates in an aggregate query', () => {
     expect(flat(await sql('SELECT COUNT(*) > 0 AS has_rows FROM dba_users;'))).toContain('TRUE');
     expect(flat(await sql('SELECT COUNT(*) < 0 AS neg FROM dba_users;'))).toContain('FALSE');
   });
+});
+
+describe('timestamp subtraction', () => {
+  it.each([
+    ["TIMESTAMP '2024-03-05 10:00:00' - TIMESTAMP '2024-03-04 08:30:00'", '+000000001 01:30:00.000000000'],
+    ["TIMESTAMP '2024-03-04 08:30:00.5' - TIMESTAMP '2024-03-05 10:00:00'", '-000000001 01:29:59.500000000'],
+    ['SYSTIMESTAMP - SYSTIMESTAMP', '+000000000 00:00:00.000000'],
+    ["DATE '2024-03-05' - DATE '2024-03-01'", ' 4 '],
+  ])('%s prints %s', async (expression, printed) => { expect(await one(expression)).toContain(printed); });
 });
