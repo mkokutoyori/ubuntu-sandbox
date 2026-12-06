@@ -27,7 +27,7 @@ const SW_PORTS = ['FastEthernet0/1', 'FastEthernet0/2'];
 const LACP_PERIODIC_MS = 35_000;
 
 async function definirAgregat(fw: FortiGate, options: string[] = []): Promise<string> {
-  return taper(fw, ['config system interface', 'edit bond1', 'set type aggregate',
+  return taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set type aggregate',
     'set member port3 port4', ...options, 'next', 'end']);
 }
 
@@ -73,7 +73,7 @@ describe('la CLI FortiOS accepte l\'interface agregee', () => {
 
   it('un mode LACP invente est refuse', async () => {
     const fw = new FortiGate('firewall-fortinet', 'FW', 0, 0);
-    const out = await taper(fw, ['config system interface', 'edit bond1',
+    const out = await taper(fw, ['config system interface', 'edit bond1', 'set vdom root',
       'set type aggregate', 'set lacp-mode zorglub']);
     expect(out).not.toBe('');
   });
@@ -93,7 +93,7 @@ describe('la CLI FortiOS accepte l\'interface agregee', () => {
 
   it('les attributs d\'agregation ne sont proposes que sur un agregat', async () => {
     const fw = new FortiGate('firewall-fortinet', 'FW', 0, 0);
-    const out = await taper(fw, ['config system interface', 'edit port5',
+    const out = await taper(fw, ['config system interface', 'edit port5', 'set vdom root',
       'set member port3']);
     expect(out).toContain('`member` does not apply in the current configuration');
   });

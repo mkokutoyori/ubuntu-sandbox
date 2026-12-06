@@ -1,11 +1,11 @@
 {
  "6": {
   "command": "get system status | grep Version",
-  "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.3,build2660,250417 (GA.M)\""
+  "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
  },
  "10": {
   "command": "get system status | grep -i VERSION",
-  "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.3,build2660,250417 (GA.M)\""
+  "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
  },
  "14": {
   "command": "show full-configuration system global | grep hostname",
@@ -21,7 +21,7 @@
  },
  "22": {
   "command": "get system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"Version: FortiGate-VM64 v7.6.3,build2660,250417 (GA.M)\""
+  "reason": "real: \"command parse error before 'system'\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
  },
  "23": {
   "command": "show system status",
@@ -37,7 +37,7 @@
  },
  "30": {
   "command": "get system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"Version: FortiGate-VM64 v7.6.3,build2660,250417 (GA.M)\""
+  "reason": "real: \"command parse error before 'system'\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
  },
  "31": {
   "command": "show system status",
@@ -49,7 +49,7 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 17:16:40\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 21:18:18\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
@@ -277,7 +277,7 @@
  },
  "195": {
   "command": "get",
-  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : \\\"zzsvc\\\"\""
+  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : zzsvc\""
  },
  "196": {
   "command": "set protocol TCP/UDP/SCTP",
@@ -289,11 +289,11 @@
  },
  "205": {
   "command": "get",
-  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : \\\"zzsvc\\\"\""
+  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : zzsvc\""
  },
  "209": {
   "command": "get",
-  "reason": "real: \"name                : zzaddr\"; simulator: \"name                : \\\"zzaddr\\\"\""
+  "reason": "real: \"name                : zzaddr\"; simulator: \"name                : zzaddr\""
  },
  "221": {
   "command": "get",
@@ -301,11 +301,11 @@
  },
  "225": {
   "command": "get",
-  "reason": "real: \"name                : zzvip\"; simulator: \"name                : \\\"zzvip\\\"\""
+  "reason": "real: \"name                : zzvip\"; simulator: \"name                : zzvip\""
  },
  "229": {
   "command": "get",
-  "reason": "real: \"name                : zzpool\"; simulator: \"name                : \\\"zzpool\\\"\""
+  "reason": "real: \"name                : zzpool\"; simulator: \"name                : zzpool\""
  },
  "239": {
   "command": "clone c1 to c2",
