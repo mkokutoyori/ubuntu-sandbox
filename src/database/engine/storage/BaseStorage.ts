@@ -66,7 +66,10 @@ export interface ColumnMeta {
    * nomme ici. `always` dit si fournir la valeur soi-même est une
    * erreur (ORA-32795) ou simplement une valeur qui l'emporte.
    */
-  identity?: { always: boolean; sequence: string };
+  identity?: { always: boolean; onNull?: boolean; sequence: string };
+  defaultOnNull?: boolean;
+  invisible?: boolean;
+  virtual?: { expr: object; text: string };
 }
 
 export interface ConstraintMeta {

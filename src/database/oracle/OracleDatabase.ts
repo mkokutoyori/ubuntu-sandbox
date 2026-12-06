@@ -1436,6 +1436,10 @@ export class OracleDatabase implements SqlCommandHost {
         tokenizeDateFormat(stmt.value, 'date');
         const sess = ctx.session as { nlsDateFormat?: string } | undefined;
         if (sess) sess.nlsDateFormat = stmt.value;
+      } else if (stmt.param === 'ISOLATION_LEVEL') {
+        if (!['SERIALIZABLE', 'READ COMMITTED'].includes(stmt.value.replace(/^'|'$/g, '').trim().toUpperCase().replace(/\s+/g, ' '))) {
+          throw new OracleError(2183, ORACLE_ERRORS.ORA_02183.replace(/^ORA-\d+: /, ''));
+        }
       } else if (stmt.param === 'OPTIMIZER_MODE') {
         const allowed = ['first_rows_1000', 'first_rows_100', 'first_rows_10', 'first_rows_1', 'first_rows', 'all_rows', 'choose', 'rule'];
         const given = stmt.value.replace(/^'|'$/g, '');

@@ -1037,15 +1037,39 @@ export abstract class BaseParser {
     const typeless = this.checkKeyword('NOT') || this.checkKeyword('NULL')
       || this.checkKeyword('CONSTRAINT') || this.checkKeyword('UNIQUE')
       || this.checkKeyword('PRIMARY') || this.checkKeyword('CHECK')
-      || this.checkKeyword('REFERENCES') || this.checkKeyword('DEFAULT');
+      || this.checkKeyword('REFERENCES') || this.checkKeyword('DEFAULT')
+      || this.checkIdentifierOrKeyword('INVISIBLE') || this.checkIdentifierOrKeyword('VISIBLE');
     const dataType: TypeSpec = typeless
       ? { type: 'TypeSpec', position: pos, name: '' }
       : this.parseTypeSpec();
     let defaultValue: Expression | undefined;
+    let defaultOnNull = false;
+    let invisible: boolean | undefined;
+    let virtual: { expr: Expression; text: string } | undefined;
+    let identity: { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number } | undefined;
     const constraints: ColumnConstraint[] = [];
 
-    if (this.matchKeyword('DEFAULT')) {
-      defaultValue = this.parseExpression();
+    for (;;) {
+      if (this.matchKeyword('DEFAULT')) {
+        defaultOnNull = this.matchKeyword('ON') ? (this.expectKeyword('NULL'), true) : false;
+        defaultValue = this.parseExpression();
+      } else if (this.checkIdentifierOrKeyword('INVISIBLE')) {
+        this.advance();
+        invisible = true;
+      } else if (this.checkIdentifierOrKeyword('VISIBLE')) {
+        this.advance();
+        invisible = false;
+      } else if (this.checkIdentifierOrKeyword('GENERATED') && this.peekAfterGenerated() === 'EXPRESSION') {
+        this.advance();
+        this.matchKeyword('ALWAYS');
+        virtual = this.parseVirtualColumnBody();
+      } else if (this.checkKeyword('AS') && this.peekNext()?.type === TokenType.LPAREN) {
+        virtual = this.parseVirtualColumnBody();
+      } else if (this.checkIdentifierOrKeyword('GENERATED')) {
+        identity = this.parseIdentityClause();
+      } else {
+        break;
+      }
     }
 
     // GENERATED [ALWAYS | BY DEFAULT [ON NULL]] AS IDENTITY [(options)]
@@ -1056,8 +1080,6 @@ export abstract class BaseParser {
     // suite de debug `oracle-end-to-end-dba`, ce seul refus aux étapes
     // 12-14 expliquait les quarante `ORA-00942` qui suivaient (audit 11,
     // §6) : les trois tables de travail n'existaient jamais.
-    const identity = this.parseIdentityClause();
-
     // Column constraints
     while (true) {
       const constraint = this.parseColumnConstraint();
@@ -1065,7 +1087,26 @@ export abstract class BaseParser {
       constraints.push(constraint);
     }
 
-    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, identity, constraints };
+    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, defaultOnNull: defaultOnNull || undefined, invisible, virtual, identity, constraints };
+  }
+
+  private peekAfterGenerated(): 'IDENTITY' | 'EXPRESSION' {
+    let at = this.pos + 1;
+    const words = [] as string[];
+    while (words.length < 4 && this.tokens[at] !== undefined) { words.push(this.tokens[at].value.toUpperCase()); at++; }
+    const asAt = words.indexOf('AS');
+    return asAt >= 0 && words[asAt + 1] === '(' ? 'EXPRESSION' : 'IDENTITY';
+  }
+
+  private parseVirtualColumnBody(): { expr: Expression; text: string } {
+    this.expectKeyword('AS');
+    this.expect(TokenType.LPAREN);
+    const from = this.pos;
+    const expr = this.parseExpression();
+    const text = this.tokens.slice(from, this.pos).map(t => (t.type === TokenType.IDENTIFIER ? `"${t.value.toUpperCase()}"` : t.value)).join('');
+    this.expect(TokenType.RPAREN);
+    this.matchWord('VIRTUAL');
+    return { expr, text };
   }
 
   /**
@@ -1078,21 +1119,21 @@ export abstract class BaseParser {
    * celles d'une séquence — elles sont lues ici et confiées à la
    * séquence que l'exécuteur crée derrière.
    */
-  protected parseIdentityClause(): { always: boolean; startWith?: number; incrementBy?: number } | undefined {
+  protected parseIdentityClause(): { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number } | undefined {
     if (!this.matchKeyword('GENERATED')) return undefined;
     let always = true;
+    let onNull = false;
     if (this.matchKeyword('BY')) {
       this.expectKeyword('DEFAULT');
       always = false;
-      // `ON NULL` : génère aussi quand on fournit explicitement NULL.
-      if (this.matchKeyword('ON')) this.expectKeyword('NULL');
+      if (this.matchKeyword('ON')) { this.expectKeyword('NULL'); onNull = true; }
     } else {
       this.matchKeyword('ALWAYS');
     }
     this.expectKeyword('AS');
     this.expectKeyword('IDENTITY');
 
-    const out: { always: boolean; startWith?: number; incrementBy?: number } = { always };
+    const out: { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number } = { always, onNull: onNull || undefined };
     if (this.match(TokenType.LPAREN)) {
       while (!this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) {
         if (this.matchKeyword('START')) {
@@ -2267,8 +2308,10 @@ export abstract class BaseParser {
         if (this.matchKeyword('SERIALIZABLE')) isolationLevel = 'SERIALIZABLE';
         else { this.matchKeyword('READ'); this.matchKeyword('COMMITTED'); isolationLevel = 'READ_COMMITTED'; }
       }
+      let name: string | undefined;
+      if (this.matchWord('NAME')) name = this.expectStringLiteralText();
       this.consumeRestOfStatement();
-      return { type: 'SetTransactionStatement', position: pos, readOnly, isolationLevel };
+      return { type: 'SetTransactionStatement', position: pos, readOnly, isolationLevel, name };
     }
     if (this.matchKeyword('CONSTRAINTS') || this.matchKeyword('CONSTRAINT')) {
       let all = false;
@@ -2562,12 +2605,20 @@ export abstract class BaseParser {
   protected parseCommit(): CommitStatement {
     const pos = this.current().position;
     this.expectKeyword('COMMIT');
+    this.matchKeyword('WORK');
+    if (this.matchKeyword('COMMENT')) this.expectStringLiteralText();
+    if (this.checkIdentifierOrKeyword('WRITE')) {
+      this.advance();
+      const words: string[] = [];
+      while (this.checkIdentifierOrKeyword('IMMEDIATE') || this.checkIdentifierOrKeyword('BATCH') || this.checkIdentifierOrKeyword('WAIT') || this.checkIdentifierOrKeyword('NOWAIT')) words.push(this.advance().value.toUpperCase());
+    }
     return { type: 'CommitStatement', position: pos };
   }
 
   protected parseRollback(): RollbackStatement {
     const pos = this.current().position;
     this.expectKeyword('ROLLBACK');
+    this.matchKeyword('WORK');
     let savepoint: string | undefined;
     if (this.matchKeyword('TO')) {
       this.matchKeyword('SAVEPOINT');

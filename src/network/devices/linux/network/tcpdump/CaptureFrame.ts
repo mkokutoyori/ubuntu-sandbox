@@ -103,7 +103,7 @@ import { decodeDnsMessage } from '@/network/dns/wire/DnsMessageCodec';
 import { unframeDnsMessage } from '@/network/dns/transport/DnsStreamFraming';
 import { rrTypeName } from '@/network/dns/compat/DnsWireCompat';
 import { DHCPPacket } from '@/network/dhcp/DHCPPacket';
-import { decodeBootp, type BootpInfo } from './TcpdumpBootp';
+import { decodeBootpBytes, type BootpInfo } from './TcpdumpBootp';
 import { encodeRadiusPacket } from '@/network/radius/codec';
 import type { RadiusPacket } from '@/network/radius/types';
 import { icmpWireBytes, icmpv6WireBytes, tcpWireBytes, transportChecksum, udpWireBytes, u16, u32, WIRE_PROTOCOLS } from './CaptureWire';
@@ -982,9 +982,8 @@ function decodeIpv4Payload(base: CaptureFrame, ip: IPv4Packet): void {
     if (udp.sourcePort === 53 || udp.destinationPort === 53) {
       decodeDnsPayload(base, udp.payload);
     }
-    if ((udp.sourcePort === 67 || udp.sourcePort === 68) && (udp.destinationPort === 67 || udp.destinationPort === 68)
-      && udp.payload instanceof DHCPPacket) {
-      base.bootp = decodeBootp(udp.payload) ?? undefined;
+    if (udp.sourcePort === 67 || udp.sourcePort === 68 || udp.destinationPort === 67 || udp.destinationPort === 68) {
+      base.bootp = decodeBootpBytes(base.appPayload ?? []) ?? undefined;
     }
     return;
   }

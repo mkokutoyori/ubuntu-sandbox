@@ -1306,7 +1306,7 @@ export class SQLPlusSession {
     }
     const echoed = srcLines[line - 1] ?? '';
     const wrapped = this.wrapErrorMessage(message);
-    if (SESSION_PARAMETER_STATEMENT.test(sql) && !(err instanceof ParserError) && message !== ORACLE_ERRORS.ORA_02248) return ['ERROR:', wrapped];
+    if (SESSION_PARAMETER_STATEMENT.test(sql) && !(err instanceof ParserError) && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183) return ['ERROR:', wrapped];
     return [
       echoed,
       `${' '.repeat(Math.min(column - 1, Math.max(0, echoed.length - 1)))}*`,
@@ -1750,7 +1750,7 @@ export class SQLPlusSession {
   private relationColumns(schema: string, name: string): DescribedColumn[] | null {
     const tableMeta = this.db.storage.getTableMeta(schema, name);
     if (tableMeta) {
-      return tableMeta.columns.map(c => ({
+      return tableMeta.columns.filter(c => !c.invisible).map(c => ({
         name: c.name,
         nullable: c.dataType.nullable !== false,
         type: c.dataType.name,

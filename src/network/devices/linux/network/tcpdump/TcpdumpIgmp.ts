@@ -1,11 +1,12 @@
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { unsignedRelativeTime } from './TcpdumpTime';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
 const TRUNCATED = ' [|igmp]';
 const DVMRP_TRUNCATED = ' [|dvmrp]';
+const PIMV1_TRUNCATED = ' [|pimv1]';
 const INVALID = ' (invalid)';
 const IGMP_HEADER_BYTES = 8;
 const MTRACE_QUERY_BYTES = 16;
@@ -15,7 +16,7 @@ const IGMP_V1_DEFAULT_RESPONSE = 100;
 const RECORD_TYPES: Readonly<Record<number, string>> = { 1: 'is_in', 2: 'is_ex', 3: 'to_in', 4: 'to_ex', 5: 'allow', 6: 'block' };
 
 function u8(bytes: readonly number[], at: number): number {
-  if (at >= bytes.length) throw new Truncated();
+  if (at >= bytes.length) throw new LongjmpTruncated();
   return bytes[at];
 }
 
@@ -246,6 +247,92 @@ function dvmrp(bytes: readonly number[], length: number, verbose: number, name: 
   }
 }
 
+class Pimv1Trunc extends Error {}
+
+const PIMV1_TYPES: Readonly<Record<number, string>> = {
+  0: 'Query', 1: 'Register', 2: 'Register-Stop', 3: 'Join/Prune', 4: 'RP-reachable', 5: 'Assert', 6: 'Graft', 7: 'Graft-ACK',
+};
+const PIMV1_MODES: Readonly<Record<number, string>> = { 0: ' Dense-mode', 1: ' Sparse-mode', 2: ' Sparse-Dense-mode' };
+
+function pimv1JoinPrune(bytes: readonly number[], start: number, available: number, verbose: number, name: AddressName, emit: (text: string) => void): void {
+  let at = start;
+  let left = available;
+  const need = (count: number): void => { if (left < count) throw new Pimv1Trunc(); };
+  if (bytes.length >= at + 30 && u8(bytes, at + 11) === 1 && u16(bytes, at + 20) + u16(bytes, at + 22) === 1) {
+    emit(` RPF ${dotted(bytes, at, name)} `);
+    const hold = u16(bytes, at + 6);
+    if (hold !== 180) emit(`Hold ${unsignedRelativeTime(hold)}`);
+    emit(`${u16(bytes, at + 20) !== 0 ? 'Join' : 'Prune'} (${dotted(bytes, at + 26, name)}/${u8(bytes, at + 25) & 0x3f}, ${dotted(bytes, at + 12, name)}`);
+    if (u32(bytes, at + 16) !== 0xffffffff) emit(`/${dotted(bytes, at + 16, name)}`);
+    emit(`) ${u8(bytes, at + 24) & 0x01 ? 'Sparse' : 'Dense'}${u8(bytes, at + 25) & 0x80 ? ' WC' : ''} ${u8(bytes, at + 25) & 0x40 ? 'RP' : 'SPT'}`);
+    return;
+  }
+  need(4);
+  if (verbose > 1) emit('\n');
+  emit(` Upstream Nbr: ${dotted(bytes, at, name)}`);
+  at += 4; left -= 4;
+  need(4);
+  if (verbose > 1) emit('\n');
+  emit(` Hold time: ${unsignedRelativeTime(u16(bytes, at + 2))}`);
+  if (verbose < 2) return;
+  at += 4; left -= 4;
+  need(4);
+  let groups = u8(bytes, at + 3);
+  at += 4; left -= 4;
+  while (groups !== 0) {
+    need(4);
+    emit(`\n\tGroup: ${dotted(bytes, at, name)}`);
+    at += 4; left -= 4;
+    need(4);
+    if (u32(bytes, at) !== 0xffffffff) emit(`/${dotted(bytes, at, name)}`);
+    at += 4; left -= 4;
+    need(4);
+    const joined = u16(bytes, at);
+    const pruned = u16(bytes, at + 2);
+    emit(` joined: ${joined} pruned: ${pruned}`);
+    at += 4; left -= 4;
+    for (let index = 0; index < joined + pruned; index++) {
+      need(6);
+      emit(`\n\t${index < joined ? 'Join ' : 'Prune'} ${u8(bytes, at) & 0x01 ? 'Sparse ' : 'Dense '}${u8(bytes, at + 1) & 0x80 ? 'WC ' : ''}${u8(bytes, at + 1) & 0x40 ? 'RP ' : 'SPT '}${dotted(bytes, at + 2, name)}/${u8(bytes, at + 1) & 0x3f}`);
+      at += 6; left -= 6;
+    }
+    groups--;
+  }
+}
+
+function pimv1(bytes: readonly number[], length: number, verbose: number, name: AddressName, emit: (text: string) => void): void {
+  const type = u8(bytes, 1);
+  emit(` ${PIMV1_TYPES[type] ?? `[type ${type}]`}`);
+  if (type === 0) {
+    if (bytes.length > 8) emit(PIMV1_MODES[u8(bytes, 8) >> 4] ?? ` mode-${u8(bytes, 8) >> 4}`);
+    if (verbose > 0) {
+      emit(' (Hold-time ');
+      emit(`${unsignedRelativeTime(u16(bytes, 10))})`);
+    }
+  } else if (type === 1) {
+    if (bytes.length < 28) throw new Pimv1Trunc();
+    emit(` for ${dotted(bytes, 20, name)} > ${dotted(bytes, 24, name)}`);
+  } else if (type === 2) {
+    emit(` for ${dotted(bytes, 8, name)} > ${dotted(bytes, 12, name)}`);
+  } else if (type === 4) {
+    if (verbose > 0) {
+      emit(` group ${dotted(bytes, 8, name)}`);
+      if (u32(bytes, 12) !== 0xffffffff) emit(`/${dotted(bytes, 12, name)}`);
+      emit(` RP ${dotted(bytes, 16, name)} hold ${unsignedRelativeTime(u16(bytes, 22))}`);
+    }
+  } else if (type === 5) {
+    emit(` for ${dotted(bytes, 16, name)} > ${dotted(bytes, 8, name)}`);
+    if (u32(bytes, 12) !== 0xffffffff) emit(`/${dotted(bytes, 12, name)}`);
+    emit(` ${u8(bytes, 20) & 0x80 ? 'RP-tree' : 'SPT'} pref ${u32(bytes, 20) & 0x7fffffff} metric ${u32(bytes, 24)}`);
+  } else if (type === 3 || type === 6 || type === 7) {
+    if (verbose > 0) {
+      if (length < 8) throw new Pimv1Trunc();
+      pimv1JoinPrune(bytes, 8, length - 8, verbose, name, emit);
+    }
+  }
+  if ((u8(bytes, 4) >> 4) !== 1) emit(` [v${u8(bytes, 4) >> 4}]`);
+}
+
 function mtrace(typeName: string, bytes: readonly number[], length: number, name: AddressName, emit: (text: string) => void): void {
   if (length < IGMP_HEADER_BYTES + MTRACE_QUERY_BYTES) {
     emit(` [invalid len ${length}]`);
@@ -296,6 +383,15 @@ function print(bytes: readonly number[], length: number, verbose: number, quiet:
         else throw error;
         return;
       }
+    }
+  } else if (type === 0x14) {
+    emit('igmp pimv1');
+    try {
+      pimv1(bytes, length, verbose, name, emit);
+    } catch (error) {
+      if (error instanceof Pimv1Trunc) emit(PIMV1_TRUNCATED);
+      else if (error instanceof Truncated) { emit(PIMV1_TRUNCATED); return; }
+      else throw error;
     }
   } else if (type === 0x1e) {
     mtrace('mresp', bytes, length, name, emit);

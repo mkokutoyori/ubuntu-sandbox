@@ -109,6 +109,7 @@ export interface OracleSessionRef extends OracleDeviceRef {
 export interface OracleTxnStartedPayload extends OracleSessionRef {
   txId: number;
   readOnly?: boolean;
+  name?: string;
 }
 
 export interface OracleTxnCommittedPayload extends OracleSessionRef {
