@@ -17,7 +17,7 @@
  */
 
 
-import { hostBannerDate, hostNowMs, withHostClock } from '../time/OracleHostClock';
+import { hostBannerDate, hostNowDate, hostNowMs, withHostClock } from '../time/OracleHostClock';
 
 import { OracleDatabase } from '../OracleDatabase';
 import { OracleExecutor } from '../OracleExecutor';
@@ -44,6 +44,7 @@ import {
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
+import { formatDateWithPattern } from '../functions/dateSupport';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 export type { ColumnFormat } from './QueryResultRenderer';
 
@@ -410,7 +411,7 @@ export class SQLPlusSession {
     const found: { name: string; persist: boolean }[] = [];
     for (const match of sql.matchAll(new RegExp(`(${esc}{1,2})([A-Za-z_]\\w*)\\.?`, 'g'))) {
       const name = match[2].toUpperCase();
-      if (!this.defines.has(name) && !found.some(entry => entry.name === name)) found.push({ name, persist: match[1].length === 2 });
+      if (this.definedValue(name) === undefined && !found.some(entry => entry.name === name)) found.push({ name, persist: match[1].length === 2 });
     }
     return found;
   }
@@ -2279,7 +2280,7 @@ export class SQLPlusSession {
    */
   private substituteDefines(sql: string): { sql: string; verifyLines: string[] } {
     const c = this.settings.define;
-    if (!c || this.defines.size === 0 || !sql.includes(c)) {
+    if (!c || !sql.includes(c)) {
       return { sql, verifyLines: [] };
     }
     const esc = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -2287,7 +2288,7 @@ export class SQLPlusSession {
     const verifyLines: string[] = [];
     const outLines = sql.split('\n').map((line, i) => {
       const replaced = line.replace(re, (match, symbol: string) => {
-        const value = this.defines.get(symbol.toUpperCase());
+        const value = this.definedValue(symbol.toUpperCase());
         return value !== undefined ? value : match;
       });
       if (replaced !== line && this.settings.verify) {
@@ -2299,27 +2300,41 @@ export class SQLPlusSession {
     return { sql: outLines.join('\n'), verifyLines };
   }
 
+  private definedValue(name: string): string | undefined {
+    return this.defines.get(name) ?? this.builtinDefines().find(([builtin]) => builtin === name)?.[1];
+  }
+
+  private defineLine(name: string, value: string): string {
+    return `DEFINE ${name.padEnd(12)} = "${value}" (CHAR)`;
+  }
+
+  private builtinDefines(): Array<[string, string]> {
+    const banner = this.db.instance.getVersionBanner();
+    return [
+      ['_DATE', formatDateWithPattern(hostNowDate(), 'DD-MON-YY')],
+      ['_CONNECT_IDENTIFIER', this.connectIdentifier ?? this.db.instance.config.sid],
+      ['_USER', this.currentUser || 'SYS'],
+      ['_PRIVILEGE', this.asSysdba ? 'AS SYSDBA' : ''],
+      ['_SQLPLUS_RELEASE', '1903000000'],
+      ['_EDITOR', 'vi'],
+      ['_O_VERSION', banner.join('\n')],
+      ['_O_RELEASE', '1903000000'],
+    ];
+  }
+
   private handleDefine(args: string): SQLPlusResult {
     if (!args) {
       // Show all defines
-      const output: string[] = [];
-      for (const [name, value] of this.defines) {
-        output.push(`DEFINE ${name.padEnd(13)}= "${value}" (CHAR)`);
-      }
-      if (output.length === 0) {
-        // Show built-in defines
-        output.push(`DEFINE _SQLPLUS_RELEASE = "1903000000"`);
-        output.push(`DEFINE _EDITOR         = "vi"`);
-      }
+      const output = [...this.builtinDefines(), ...this.defines].map(([name, value]) => this.defineLine(name, value));
       return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
 
     // Check if it's a query: DEFINE varname (no =)
     if (!args.includes('=')) {
       const varName = args.trim().toUpperCase();
-      const value = this.defines.get(varName);
+      const value = this.definedValue(varName);
       if (value !== undefined) {
-        return { output: [`DEFINE ${varName.padEnd(13)}= "${value}" (CHAR)`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+        return { output: [this.defineLine(varName, value)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
       }
       return { output: [`SP2-0135: symbol ${varName.toLowerCase()} is UNDEFINED`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }

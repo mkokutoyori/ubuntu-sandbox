@@ -3,6 +3,7 @@
  * and never given a value (the block failed with PLS-00103 and a query printed :B), UNDEFINE was an unknown command, SET NUMWIDTH / SHOW NUMWIDTH were refused, and DEFINE listed a value without its (CHAR) type.
  * The SQL buffer editing commands LIST / L n, CHANGE (c/old/new/), APPEND (a text), DEL were unknown commands (SP2-0734).
  * Discrimination (git stash -- src/database): 22 of 23 cases fail before the fixes (the three width cases measured at the last step); the witness (VARIABLE declares silently) passes either way.
+ * DEFINE with no argument now lists the eight built-ins (_DATE ... _O_RELEASE) before the user variables and &_USER substitutes (two cases, both fail before; the user-variable witness above passes either way).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -148,5 +149,21 @@ describe('SAVE, GET and INPUT', () => {
     expect(flat(await sql('GET /tmp/zsave2.sql'))).toContain('1 SELECT 1 2* FROM dual');
     expect(flat(await sql('GET /tmp/zsave2.sql NOLIST'))).not.toContain('SELECT 1');
     expect(await sql('GET /tmp/zsave-missing.sql')).toContain('SP2-0160: unable to open "/tmp/zsave-missing.sql"');
+  });
+});
+
+describe('DEFINE built-in variables', () => {
+  it('lists the eight built-ins first, in Oracle order, then the user variables', async () => {
+    const text = flat(await sql('DEFINE x = 5', 'DEFINE'));
+    const order = ['_DATE', '_CONNECT_IDENTIFIER', '_USER', '_PRIVILEGE', '_SQLPLUS_RELEASE', '_EDITOR', '_O_VERSION', '_O_RELEASE', 'DEFINE X'].map(name => text.indexOf(`DEFINE ${name}`.replace('DEFINE DEFINE', 'DEFINE')));
+    expect(order.every(index => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(text).toContain('DEFINE _USER = "SYS" (CHAR)');
+    expect(text).toContain('DEFINE _PRIVILEGE = "AS SYSDBA" (CHAR)');
+    expect(text).toContain('DEFINE _EDITOR = "vi" (CHAR)');
+  });
+  it('a built-in is queried by name and substituted like any variable', async () => {
+    expect(flat(await sql('DEFINE _USER'))).toContain('DEFINE _USER = "SYS" (CHAR)');
+    expect(flat(await sql("SELECT '&_USER' AS who FROM dual;"))).toContain('SYS');
   });
 });
