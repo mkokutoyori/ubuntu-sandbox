@@ -63,7 +63,7 @@ import { loopbackText } from './TcpdumpLoopback';
 import { msnlbText } from './TcpdumpMsnlb';
 import { isL2tpPort, l2tpText } from './TcpdumpL2tp';
 import { isoclnsOptionsOf, pppHdlcIfText, pppIfText, pppText, type PppContext } from './TcpdumpPpp';
-import { pppoeText } from './TcpdumpPppoe';
+import { pppoePrint, pppoeText } from './TcpdumpPppoe';
 import { ip6ExtensionText, ip6FinalDestination, isIp6ExtensionHeader, ip6FragmentHeaderText } from './TcpdumpIp6Ext';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
 import { DCCP_PROTOCOL, dccpPorts, dccpText } from './TcpdumpDccp';
@@ -1422,12 +1422,14 @@ function cookedHeader(frame: CaptureFrame, cooked: CookedInterfaces): number[] {
 }
 
 export function hexDump(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, truncated = false): string[] {
-  const network = Array.from(frame.raw.slice(frame.rawLinkOffset));
-  const link = state.bsd !== null ? [...(frame.linkBytes ?? [])]
+  const withLink = opt.hexLink || truncated;
+  const pppoeConsumed = frame.pppoeLink === true && !withLink && frame.raw.length > frame.rawLinkOffset
+    ? pppoePrint(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, pppContext(opt, state)).headerLength : 0;
+  const network = Array.from(frame.raw.slice(frame.rawLinkOffset + pppoeConsumed));
+  const link = frame.pppoeLink === true ? [] : state.bsd !== null ? [...(frame.linkBytes ?? [])]
     : state.cooked !== null
       ? [...cookedHeader(frame, state.cooked), ...frame.raw.slice(frame.rawLinkOffset - vlanTagLength(frame), frame.rawLinkOffset)]
       : Array.from(frame.raw.slice(0, frame.rawLinkOffset));
-  const withLink = opt.hexLink || truncated;
   const bytes = (withLink ? [...link, ...network] : network).slice(0, opt.snaplen);
   if (opt.hex === 'ascii') return bytes.length === 0 || (!withLink && network.length === 0) ? [] : asciiPrintLines(bytes).slice(1).split('\n');
   const text = opt.hex === 'hexascii' ? hexAndAsciiLines(bytes, '\n\t') : hexPrintLines(bytes, '\n\t');
