@@ -37,7 +37,7 @@ import type { DatafileEntry, BackupSet } from '../catalog/types';
 import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
-import { formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
+import { formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
@@ -58,6 +58,7 @@ import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { parseRmanTime } from '../core/completedTime';
+import { selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
@@ -91,6 +92,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     this._bus.emit({ type: 'JOB_STARTED', jobId: job.id, operation: job.operation, startedAt: start });
+
+    if (job.operation === 'BACKUP_ARCHIVELOG' && job.params?.archiveCurrent === 'true' && this._ctx.archiveCurrentLog?.() === true) {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'archive_current', pct: 5, message: 'current log archived' });
+    }
 
     // 1. Allocate channel
     const chanResult = this._pool.allocate();
@@ -252,7 +257,9 @@ export class RmanJobEngine implements IRmanJobEngine {
       ? 9_650_176
       : isSpfile
         ? 4_096
-        : (datafiles.reduce((acc, df) => acc + df.sizeBytes, 0) || 1_000_000);
+        : isArchivelog
+          ? Math.max(1, this._bytesOf(this._logsOfBackup(params).map(log => log.path)))
+          : (datafiles.reduce((acc, df) => acc + df.sizeBytes, 0) || 1_000_000);
     // A LEVEL 1 backup only covers blocks changed since its reference
     // backup, so it must be smaller than a LEVEL 0/FULL. Modelled as a
     // fixed fraction of the full size (real Oracle's typical 5-15%
@@ -282,12 +289,21 @@ export class RmanJobEngine implements IRmanJobEngine {
         message: `backup will be obsolete on date ${formatOracleDate(rmanWall(this._ctx, keepUntilMs))}`,
       });
     }
+    const backedUpLogs = isArchivelog ? this._logsOfBackup(params) : [];
+    if (isArchivelog && backedUpLogs.length === 0) {
+      if (params.sequence !== undefined && params.fromSequence === undefined && params.untilSequence === undefined) {
+        return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'backup', formatFailureTime(rmanWall(this._ctx))), RMAN_ERRORS.RMAN_20242));
+      }
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'specification does not match any archived log in the repository' });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'backup cancelled because there are no files to backup' });
+      return ok(undefined);
+    }
     if (isArchivelog) {
       const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
-      this._archivedLogs().forEach((log, i) => {
+      backedUpLogs.forEach((log, i) => {
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'input_archivelog', pct: 25,
-          message: `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${i + 1} STAMP=${stamp}`,
+          message: `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${log.recid ?? i + 1} STAMP=${stamp}`,
         });
       });
     }
@@ -311,7 +327,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     const jobScn = rmanCurrentScn(this._ctx);
-    const dfEntries: DatafileEntry[] = (isControlfile || isSpfile) ? [] : datafiles.map(df => {
+    const dfEntries: DatafileEntry[] = (isControlfile || isSpfile || isArchivelog) ? [] : datafiles.map(df => {
       const ckp = Scn.of(jobScn);
       return Object.freeze({
         fileNo: df.fileNo, level: incLevel ?? (0 as 0 | 1),
@@ -408,7 +424,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const image = (isControlfile || isSpfile)
       ? null
       : isArchivelog
-        ? { datafiles: {}, archivedLogs: this._readArchivedLogImages(), scn: this._ctx.getCurrentScn?.() }
+        ? { datafiles: {}, archivedLogs: this._readArchivedLogImages(backedUpLogs), scn: this._ctx.getCurrentScn?.() }
         : { datafiles: this._readDatafileImages(datafiles), scn: this._ctx.getCurrentScn?.() };
     const usedPaths = new Set<string>();
     for (let i = 1; i <= pieceCount; i++) {
@@ -446,6 +462,10 @@ export class RmanJobEngine implements IRmanJobEngine {
         type, level, path, sizeBytes: size, tag, nowMs: rmanNowMs(this._ctx), elapsedMs,
         datafiles: i === 1 ? dfEntries : [],
         compressed, encrypted, keepNote, autobackup: isAutobackup,
+        archivedLogs: isArchivelog ? backedUpLogs.map(log => ({
+          thread: log.thread, sequence: log.sequence, lowScn: log.firstScn, lowTime: log.firstTime ?? rmanNowMs(this._ctx),
+          nextScn: log.nextScn, nextTime: log.nextTime ?? rmanNowMs(this._ctx),
+        })) : undefined,
         keepForever: params.keepForever === 'true', keepUntilMs,
       });
 
@@ -467,7 +487,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: isControlfile,
         datafiles: i === 1 ? dfEntries.map(entry => ({ fileNo: entry.fileNo, checkpointScn: entry.ckpScn.value })) : [],
         archivedLogs: i === 1 && isArchivelog
-          ? this._archivedLogs().map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
+          ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
           : [],
       });
 
@@ -487,10 +507,12 @@ export class RmanJobEngine implements IRmanJobEngine {
 
     // ARCHIVELOG ALL DELETE INPUT — consume + delete every reported archivelog
     if (isArchivelog && deleteInput) {
-      const paths = this._archivedLogs().map(l => l.path);
-      for (const p of paths) {
-        this._ctx.vfs.deleteFile(p);
-        this._bus.emit({ type: 'ARCHIVELOG_DELETED', jobId: job.id, path: p });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: 'channel ORA_DISK_1: deleting archived log(s)' });
+      const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
+      for (const [i, log] of backedUpLogs.entries()) {
+        this._ctx.vfs.deleteFile(log.path);
+        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: `archived log file name=${log.path} RECID=${log.recid ?? i + 1} STAMP=${stamp}` });
+        this._bus.emit({ type: 'ARCHIVELOG_DELETED', jobId: job.id, path: log.path });
       }
     }
 
@@ -527,6 +549,18 @@ export class RmanJobEngine implements IRmanJobEngine {
     return {};
   }
 
+  private _logsOfBackup(params: Readonly<Record<string, string>>): ReadonlyArray<ArchivedLogRecord> {
+    const number = (key: string): number | undefined => (params[key] === undefined ? undefined : Number(params[key]));
+    const selected = selectArchivedLogs(this._archivedLogs(), {
+      fromSequence: number('fromSequence'), untilSequence: number('untilSequence'),
+      sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
+    });
+    const times = number('notBackedUpNTimes');
+    if (times === undefined) return selected;
+    const snapshot = this._catalog.listAll();
+    return snapshot.ok ? selected.filter(log => timesBackedUp(snapshot.value.sets, log) < times) : selected;
+  }
+
   private _archivedLogs(): ReadonlyArray<ArchivedLogRecord> {
     const declares = this._ctx.getArchivedLogs?.();
     if (declares !== undefined) return [...declares].sort(bySequence);
@@ -534,9 +568,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     return paths.map((p, i) => archivedLogFromPath(p, i)).sort(bySequence);
   }
 
-  private _readArchivedLogImages(): Record<string, string> {
+  private _readArchivedLogImages(logs: ReadonlyArray<ArchivedLogRecord> = this._archivedLogs()): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const log of this._archivedLogs()) {
+    for (const log of logs) {
       const read = this._ctx.vfs.readFile(log.path);
       if (read.ok) out[log.path] = new TextDecoder().decode(read.value);
     }
@@ -845,7 +879,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (inst === 'SHUTDOWN') return err(rmanInstanceDown(true));
     const fromSequence = params.fromSequence === undefined ? 0 : Number(params.fromSequence);
     const fromScn = params.fromScn === undefined ? 0 : Number(params.fromScn);
-    const wanted = this._archivedLogs().filter(log => log.sequence >= fromSequence && log.nextScn >= fromScn);
+    const wanted = selectArchivedLogs(this._archivedLogs(), { fromSequence, fromScn });
     const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
     const unavailable: ArchivedLogRecord[] = [];
     for (const log of absent) {
@@ -1338,6 +1372,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     const scope = (job?.params?.scope ?? 'BACKUP').toUpperCase();
     let available = 0, expired = 0;
     if (scope === 'ARCHIVELOG') {
+      if (this._archivedLogs().length === 0) {
+        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job?.id ?? '', stepName: 'crosscheck_archivelog', pct: 50, message: 'specification does not match any archived log in the repository' });
+        return ok(undefined);
+      }
       for (const log of this._archivedLogs()) {
         const present = this._ctx.vfs.fileExists(log.path);
         if (present) available++;

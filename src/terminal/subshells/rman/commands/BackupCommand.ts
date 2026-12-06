@@ -18,6 +18,7 @@ import { type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
+import { parseArchivedLogRange } from '../core/archivedLogRange';
 
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
@@ -85,9 +86,12 @@ export class BackupCommand implements IRmanCommand<void> {
         result = r;
         break;
       }
-      case 'archivelog':
-        result = engine.run(JobBuilder.backupArchivelog(opts));
+      case 'archivelog': {
+        const range = parseArchivedLogRange(all);
+        const ranged = Object.values(range).some(value => value !== undefined);
+        result = engine.run(JobBuilder.backupArchivelog({ ...opts, range, archiveCurrent: !ranged }));
         break;
+      }
       case 'tablespace': {
         // args[0] = "USERS" ou "SYSTEM, USERS, SYSAUX" (séparateur virgule)
         const list = (args[0] ?? 'USERS').split(',').map(s => s.trim()).filter(Boolean);
