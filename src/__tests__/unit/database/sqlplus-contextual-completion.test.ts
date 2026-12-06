@@ -175,6 +175,7 @@ describe('SQL*Plus completion — every proposed sentence executes', () => {
         const target = SEPARATE_SESSION.test(sentence) ? connected(`sql-sep-${checked}`).shell : shell;
         checked++;
         const output = target.processLine(`${sentence}${/^(SET|SHOW|DESC|DESCRIBE|SPOOL|PROMPT|HOST|COLUMN|COL|DEFINE|VARIABLE|VAR|PRINT|EDIT|START|HELP|CLEAR|CONNECT|CONN|DISCONNECT|DISC|EXIT|QUIT|EXEC|EXECUTE|ARCHIVE)\b/i.test(sentence) ? '' : ';'}`).output.join('\n');
+        if (/^SET\s+DEF/i.test(sentence)) target.processLine('SET DEFINE &');
         if (MALFORMED.test(output)) malformed.push(`${sentence}  =>  ${output.split('\n').find((line) => MALFORMED.test(line))}`);
       }
     }

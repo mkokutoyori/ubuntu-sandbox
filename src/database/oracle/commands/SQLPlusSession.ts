@@ -399,6 +399,34 @@ export class SQLPlusSession {
     this.clientOnly = clientOnly;
   }
 
+  private pendingSubstitution: { sql: string; names: { name: string; persist: boolean }[]; answered: number } | null = null;
+
+  private missingSubstitutions(sql: string): { name: string; persist: boolean }[] {
+    const c = this.settings.define;
+    if (!c || !sql.includes(c)) return [];
+    const esc = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const found: { name: string; persist: boolean }[] = [];
+    for (const match of sql.matchAll(new RegExp(`(${esc}{1,2})([A-Za-z_]\\w*)\\.?`, 'g'))) {
+      const name = match[2].toUpperCase();
+      if (!this.defines.has(name) && !found.some(entry => entry.name === name)) found.push({ name, persist: match[1].length === 2 });
+    }
+    return found;
+  }
+
+  private answerSubstitution(line: string): SQLPlusResult {
+    const pending = this.pendingSubstitution!;
+    const entry = pending.names[pending.answered];
+    this.defines.set(entry.name, line.trim());
+    pending.answered++;
+    if (pending.answered < pending.names.length) {
+      return { output: [`Enter value for ${pending.names[pending.answered].name.toLowerCase()}: `], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    }
+    this.pendingSubstitution = null;
+    const result = this.executeSql(pending.sql);
+    for (const name of pending.names) if (!name.persist) this.defines.delete(name.name);
+    return result;
+  }
+
   private passwordChange: { readonly username: string; readonly password: string; readonly proxyUser?: string; readonly viaCommandLine: boolean; first: string | null } | null = null;
 
   pendingPasswordPrompt(): { readonly kind: 'password'; readonly promptText: string } | null {
@@ -593,6 +621,7 @@ export class SQLPlusSession {
 
   processLineSliced(line: string, sliceMs: number): SQLPlusResult {
     if (this.passwordChange !== null) return this.answerPasswordChange(line);
+    if (this.pendingSubstitution !== null) return this.answerSubstitution(line);
     const promptBefore = this.lastPromptShown ?? this.getPrompt();
     return through<SQLPlusResult>(
       (run) => this.atHostTime(run),
@@ -1078,6 +1107,11 @@ export class SQLPlusSession {
 
     // &var / &&var substitution (SET DEFINE). SET VERIFY ON prints the
     // old/new line pair for every line that changed, like the real client.
+    const missing = this.missingSubstitutions(sql);
+    if (missing.length > 0) {
+      this.pendingSubstitution = { sql, names: missing, answered: 0 };
+      return { output: [`Enter value for ${missing[0].name.toLowerCase()}: `], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    }
     const substituted = this.substituteDefines(sql);
     sql = substituted.sql;
 
