@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 const NFS_PORT = 2049;
 const NFS_VER3 = 3;
@@ -90,8 +91,6 @@ const ACCESS_BITS: ReadonlyArray<readonly [number, string]> = [
   [0x08, 'NFS_ACCESS_EXTEND'], [0x10, 'NFS_ACCESS_DELETE'], [0x20, 'NFS_ACCESS_EXECUTE'],
 ];
 
-class Truncated extends Error {}
-
 interface XidEntry {
   xid: number;
   ipVersion: number;
@@ -140,7 +139,7 @@ function hex(value: number | bigint, width = 0): string {
 }
 
 function tokenName(table: Readonly<Record<number, string>>, value: number, fallback: string): string {
-  return table[value] ?? fallback.replace('%u', String(value));
+  return table[value] ?? fallback.replace('%u', String(value)).replace('%d', String(value | 0));
 }
 
 function microsText(fraction: number): string {
@@ -365,7 +364,7 @@ class NfsPrinter {
         if (dp === null) return fail();
         if (v3) {
           this.emit(` ${r.u32(dp + 16)} (${r.u32(dp + 8)}) bytes @ ${r.u64(dp)}`);
-          if (this.verbose) this.emit(` <${tokenName(WRITE_MODES, r.u32(dp + 12), '#%u')}>`);
+          if (this.verbose) this.emit(` <${tokenName(WRITE_MODES, r.u32(dp + 12), '#%d')}>`);
         } else {
           this.emit(` ${r.u32(dp + 12)} (${r.u32(dp + 8)}) bytes @ ${r.u32(dp + 4)} (${r.u32(dp)})`);
         }
@@ -766,7 +765,7 @@ class NfsPrinter {
           if (!status.er && this.verbose) {
             this.emit(` ${r.u32(wcc)} bytes`);
             if (this.verbose > 1) {
-              this.emit(` <${tokenName(WRITE_MODES, r.u32(wcc + 4), '#%u')}>`);
+              this.emit(` <${tokenName(WRITE_MODES, r.u32(wcc + 4), '#%d')}>`);
               this.emit(` verf ${hex(r.u64(wcc + 8))}`);
             }
           }

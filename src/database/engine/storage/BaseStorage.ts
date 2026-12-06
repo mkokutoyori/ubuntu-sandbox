@@ -114,6 +114,7 @@ export interface SequenceMeta {
   currentValue: number;
   startWith?: number;
   issued?: number;
+  cacheFlushedAt?: { lastNumber: number; issued: number };
   incrementBy: number;
   minValue: number;
   maxValue: number;

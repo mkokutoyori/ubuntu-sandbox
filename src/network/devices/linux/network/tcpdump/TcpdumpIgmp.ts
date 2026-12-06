@@ -1,5 +1,6 @@
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { unsignedRelativeTime } from './TcpdumpTime';
+import { Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -12,8 +13,6 @@ const V3_QUERY_MIN_BYTES = 12;
 const V3_REPORT_MIN_BYTES = 16;
 const IGMP_V1_DEFAULT_RESPONSE = 100;
 const RECORD_TYPES: Readonly<Record<number, string>> = { 1: 'is_in', 2: 'is_ex', 3: 'to_in', 4: 'to_ex', 5: 'allow', 6: 'block' };
-
-class Truncated extends Error {}
 
 function u8(bytes: readonly number[], at: number): number {
   if (at >= bytes.length) throw new Truncated();

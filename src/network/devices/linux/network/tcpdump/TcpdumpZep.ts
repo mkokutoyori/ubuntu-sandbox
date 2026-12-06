@@ -2,13 +2,12 @@ import type { TcpdumpOptions } from './TcpdumpCli';
 import { strftime } from './CaptureFileWriter';
 import { hexAndAsciiLines, printableByte } from './TcpdumpHex';
 import { ieee802154Inner } from './TcpdumpIeee802154';
+import { Truncated } from './TcpdumpTruncated';
 
 export const ZEP_PORT = 17754;
 
 const JAN_1970 = 2208988800;
 const FMAXINT = 4294967296;
-
-class Truncated extends Error {}
 
 function timestamp(read: (at: number, width: number) => number, at: number): string {
   const seconds = read(at, 4);

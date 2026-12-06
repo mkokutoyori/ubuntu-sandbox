@@ -365,7 +365,7 @@ export class FortiSocle {
     if (!enter) return [];
     return [this.withArgument('execute enter',
       ['execute', 'enter', {
-        name: 'vdom', type: 'WORD', description: 'VDOM name.',
+        name: 'vdom', type: 'WORD', optional: true, description: 'VDOM name.',
         alternatives: (this.deps.vdomNames?.() ?? []).map(name => ({
           keyword: name, description: 'Virtual domain.',
         })),
@@ -745,10 +745,10 @@ export class FortiSocle {
       this.withArgument('diagnose vpn tunnel list name',
         ['diagnose', 'vpn', 'tunnel', 'list', 'name', named('rest', 'Tunnel name.', 'vpn ipsec phase1-interface')],
         'List one IPsec tunnel and its security associations.', run(['vpn', 'tunnel', 'list', 'name'])),
-      this.plain('diagnose vpn tunnel flush',
-        ['diagnose', 'vpn', 'tunnel', 'flush'],
+      this.withArgument('diagnose vpn tunnel flush',
+        ['diagnose', 'vpn', 'tunnel', 'flush', { ...named('rest', 'Tunnel name.', 'vpn ipsec phase1-interface'), optional: true }],
         'Flush every IPsec security association.',
-        () => this.deps.diagnose(['vpn', 'tunnel', 'flush'])),
+        run(['vpn', 'tunnel', 'flush'])),
       this.plain('diagnose vpn ssl list',
         ['diagnose', 'vpn', 'ssl', 'list'],
         'List the current connections.',
@@ -769,7 +769,7 @@ export class FortiSocle {
         ['diagnose', 'vpn', 'ike', 'gateway', 'list', 'name', named('rest', 'Gateway name.', 'vpn ipsec phase1-interface')],
         'List one IKE gateway.', run(['vpn', 'ike', 'gateway', 'list', 'name'])),
       this.withArgument('diagnose vpn ike gateway clear',
-        ['diagnose', 'vpn', 'ike', 'gateway', 'clear', keywords('rest', 'name <gateway>', gatewayClearWords())],
+        ['diagnose', 'vpn', 'ike', 'gateway', 'clear', { ...keywords('rest', 'name <gateway>', gatewayClearWords()), optional: true }],
         'Clear one IKE gateway and renegotiate it.',
         run(['vpn', 'ike', 'gateway', 'clear'])),
       this.plain('diagnose vpn ike gateway flush',

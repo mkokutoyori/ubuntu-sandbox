@@ -1,3 +1,5 @@
+import { Truncated } from './TcpdumpTruncated';
+
 export interface EncapLinkContext {
   readonly linkLevel: boolean;
   readonly quiet: boolean;
@@ -6,8 +8,6 @@ export interface EncapLinkContext {
   inner(linkType: number, bytes: readonly number[], length: number): string | null;
   defaultPrint(bytes: readonly number[]): string;
 }
-
-class Truncated extends Error {}
 
 const PPI_HEADER_BYTES = 8;
 const PPI_MAXIMUM_LENGTH = 65532;

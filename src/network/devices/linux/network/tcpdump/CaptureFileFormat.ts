@@ -20,6 +20,8 @@ import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
 import { ARISTA_ETHERTYPE, aristaParse, aristaRemovedBytes } from './TcpdumpArista';
 import { chdlcParse, chdlcPayloadFrame } from './TcpdumpChdlc';
 import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
+import { MONITOR_HEADER_BYTES } from './TcpdumpVsock';
+import { ieee802154ConsumedBytes } from './TcpdumpIeee802154';
 import {
   SLL2_HEADER_LENGTH, SLL_HEADER_LENGTH, cookedInterfacesOf, cookedLength, cookedRecordBytes, type CookedInterfaces,
 } from './TcpdumpFormat';
@@ -178,6 +180,7 @@ function cookedFrame(
   );
   if (frame === null) return null;
   frame.linkType = version === 1 ? 'LINUX_SLL' : 'LINUX_SLL2';
+  frame.cookedAddressLength = addressLength;
   if (ifindex !== undefined) frame.ifindex = ifindex;
   return frame;
 }
@@ -288,6 +291,7 @@ function ieee802154Frame(record: PcapRecord, instant: Instant, linkType: string,
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = linkType;
   frame.ieee802154 = { bytes: Array.from(record.data), tap };
+  frame.consumedLinkBytes = ieee802154ConsumedBytes(frame.ieee802154.bytes, tap);
   return frame;
 }
 
@@ -349,6 +353,7 @@ function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = 'VSOCK';
   frame.vsock = { bytes: Array.from(record.data) };
+  frame.consumedLinkBytes = Math.min(MONITOR_HEADER_BYTES, record.data.length);
   return frame;
 }
 

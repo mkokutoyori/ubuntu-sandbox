@@ -1,4 +1,5 @@
 import { bitTokens, ETHERTYPE_NAMES, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const CP = 0x8000;
 const RP = 0x4000;
@@ -18,8 +19,6 @@ const FLAGS: readonly BitToken[] = [
 export type GreInnerPrinter = (protocol: number, inner: readonly number[], innerLength: number) => string;
 export type GrePppPrinter = (inner: readonly number[], innerLength: number) => string;
 const ETHERTYPE_PPP = 0x880b;
-
-class Truncated extends Error {}
 
 class Reader {
   constructor(readonly bytes: readonly number[]) {}

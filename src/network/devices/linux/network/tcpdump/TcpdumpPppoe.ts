@@ -1,4 +1,5 @@
 import { type PppContext, pppPrint } from './TcpdumpPpp';
+import { Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 6;
 const MAXIMUM_TAG_PRINT = 80;
@@ -11,8 +12,6 @@ const TAGS: Readonly<Record<number, string>> = {
   0: 'EOL', 0x0101: 'Service-Name', 0x0102: 'AC-Name', 0x0103: 'Host-Uniq', 0x0104: 'AC-Cookie', 0x0105: 'Vendor-Specific', 0x0110: 'Relay-Session-ID',
   0x0120: 'PPP-Max-Payload', 0x0201: 'Service-Name-Error', 0x0202: 'AC-System-Error', 0x0203: 'Generic-Error',
 };
-
-class Truncated extends Error {}
 
 export interface PppoeResult {
   text: string;

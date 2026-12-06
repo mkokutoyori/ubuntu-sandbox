@@ -1,5 +1,6 @@
 import { printableByte } from './TcpdumpHex';
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export const ISAKMP_PORT = 500;
 export const ISAKMP_PORT_NATT = 4500;
@@ -159,8 +160,6 @@ const V2_NOTIFY_NAMES: ReadonlyMap<number, { name: string; spi: boolean; data?: 
   [16394, { name: 'tfc_padding_not_supported', spi: false }],
   [16395, { name: 'non_first_fragment_also', spi: false }],
 ]);
-
-class Truncated extends Error {}
 
 interface CookieEntry { initiator: string; version: 0 | 4 | 6; initiatorAddress: string; responderAddress: string }
 

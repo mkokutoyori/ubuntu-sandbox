@@ -1,4 +1,5 @@
 import { bitTokens } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const BASE_HEADER_BYTES = 4;
 const SERVICE_PATH_HEADER_BYTES = 4;
@@ -15,8 +16,6 @@ const NEXT_IPV6 = 2;
 const NEXT_ETHERNET = 3;
 
 export type NshInnerPrinter = (nextProtocol: number, inner: readonly number[], innerLength: number) => string;
-
-class Truncated extends Error {}
 
 class Reader {
   constructor(readonly bytes: readonly number[]) {}

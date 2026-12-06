@@ -1,5 +1,6 @@
 import { hexPrintLines } from './TcpdumpHex';
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const EXTENSION_AT = 136;
 const OBJECT_HEADER_BYTES = 4;
@@ -9,10 +10,8 @@ const TRUNCATED = ' [|icmp]';
 const OBJECT_NAMES: Readonly<Record<number, string>> = { 1: 'MPLS Stack Entry', 2: 'Interface Identification' };
 const MULTIPART_TYPES = new Set([3, 11, 12]);
 
-class Truncated extends Error {}
-
 function u8(bytes: readonly number[], at: number): number {
-  if (at >= bytes.length) throw new Truncated();
+  if (at >= bytes.length) throw new LongjmpTruncated();
   return bytes[at];
 }
 
@@ -43,6 +42,7 @@ export function icmpExtensionText(icmp: readonly number[], length: number, verbo
     left -= 4;
     let at = EXTENSION_AT + 4;
     while (left > OBJECT_HEADER_BYTES) {
+      if (at + OBJECT_HEADER_BYTES > icmp.length) throw new Truncated();
       const objectLength = u16(icmp, at);
       const objectClass = u8(icmp, at + 2);
       const classType = u8(icmp, at + 3);

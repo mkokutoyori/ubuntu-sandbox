@@ -43,7 +43,7 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
   predefined: ['all'],
   attributes: [
     { ...word('name', 'Address name.'), readOnly: true },
-    { ...word('uuid', 'Universally Unique Identifier.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     choice('type', 'Type of address.', [
       { keyword: 'ipmask', description: 'Standard IPv4 address with subnet mask.' },
       { keyword: 'iprange', description: 'Range of IPv4 addresses between two addresses.' },
@@ -52,6 +52,10 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
       { keyword: 'wildcard', description: 'IPv4 address and wildcard netmask.' },
       { keyword: 'mac', description: 'Range of MAC addresses.' },
     ], 'ipmask'),
+    text('comment', 'Comment.'),
+    reference('associated-interface', 'Network interface associated with address.',
+      ['system interface', 'system zone']),
+    count('color', 'Color of icon on the GUI.', 0, 32, 0),
     {
       ...addressMask('subnet', 'IP address and subnet mask of address.',
         ['0.0.0.0', '0.0.0.0']),
@@ -79,10 +83,6 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
       ...addressMask('wildcard', 'IP address and wildcard netmask.'),
       availableWhen: isKind('wildcard'),
     },
-    reference('associated-interface', 'Network interface associated with address.',
-      ['system interface', 'system zone']),
-    text('comment', 'Comment.'),
-    count('color', 'Color of icon on the GUI.', 0, 32, 0),
     ...ADDRESS_REFERENCE_ATTRIBUTES,
   ],
   onCommit(object, context) {
@@ -160,7 +160,7 @@ export const FIREWALL_ADDRESS6: FortiTableSpec = {
   predefined: ['all6'],
   attributes: [
     { ...word('name', 'Address name.'), readOnly: true },
-    { ...word('uuid', 'Universally Unique Identifier.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     choice('type', 'Type of IPv6 address object.', [
       { keyword: 'ipprefix', description: 'IPv6 address prefix.' },
       { keyword: 'iprange', description: 'Range between two IPv6 addresses.' },
@@ -301,6 +301,7 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
     {
       name: 'tcp-portrange', help: 'Multiple TCP port ranges.', quoted: false,
       multiValue: true,
+      rejects: rejections.invalidServiceRange('tcp-portrange'),
       parts: [{
         name: 'tcp-portrange', type: 'WORD', literal: 'dst[-dst]:src[-src]',
         description: 'TCP port range.',
@@ -309,6 +310,7 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
     {
       name: 'udp-portrange', help: 'Multiple UDP port ranges.', quoted: false,
       multiValue: true,
+      rejects: rejections.invalidServiceRange('udp-portrange'),
       parts: [{
         name: 'udp-portrange', type: 'WORD', literal: 'dst[-dst]:src[-src]',
         description: 'UDP port range.',

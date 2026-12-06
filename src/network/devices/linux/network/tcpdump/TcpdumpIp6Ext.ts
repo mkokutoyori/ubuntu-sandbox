@@ -1,4 +1,5 @@
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated as BaseTruncated } from './TcpdumpTruncated';
 
 export const IPPROTO_HOPOPTS = 0;
 export const IPPROTO_ROUTING = 43;
@@ -22,7 +23,7 @@ const MOBILITY_TYPES: readonly string[] = ['BRR', 'HoTI', 'CoTI', 'HoT', 'CoT', 
 const MOBILITY_HEADER_LENGTHS: readonly number[] = [8, 16, 16, 24, 24, 12, 12, 24];
 const MOBILITY_UPDATE_BITS: readonly (readonly [number, string])[] = [[0x08, 'A'], [0x04, 'H'], [0x02, 'L'], [0x01, 'K']];
 
-class Truncated extends Error {
+class Truncated extends BaseTruncated {
   constructor(readonly label: string) {
     super(label);
   }

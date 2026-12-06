@@ -1,5 +1,6 @@
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 24;
 const CONTROL_PORT = 3784;
@@ -32,8 +33,6 @@ const VERSION_1_FLAGS: readonly BitToken[] = [
   [0x20, 'Poll'], [0x10, 'Final'], [0x08, 'Control Plane Independent'], [FLAG_AUTHENTICATION, 'Authentication Present'],
   [0x02, 'Demand'], [0x01, 'Multipoint'],
 ];
-
-class Truncated extends Error {}
 
 function u8(bytes: readonly number[], at: number): number {
   if (at < 0 || at >= bytes.length) throw new Truncated();

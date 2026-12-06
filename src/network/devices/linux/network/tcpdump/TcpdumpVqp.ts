@@ -1,4 +1,5 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 const VQP_PORT = 1589;
 const VERSION = 1;
@@ -14,8 +15,6 @@ const ERROR_CODES: Readonly<Record<number, string>> = { 0: 'No error', 3: 'Acces
 const OBJECTS: Readonly<Record<number, string>> = {
   0x0c01: 'Client IP Address', 0x0c02: 'Port Name', 0x0c03: 'VLAN Name', 0x0c04: 'VTP Domain', 0x0c05: 'Ethernet Packet', 0x0c06: 'MAC Null', 0x0c08: 'MAC Address',
 };
-
-class Truncated extends Error {}
 
 export function isVqpPort(port: number): boolean {
   return port === VQP_PORT;

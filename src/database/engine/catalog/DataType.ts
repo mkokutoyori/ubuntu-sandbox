@@ -43,6 +43,7 @@ export interface ColumnDataType {
   precision?: number;
   /** Scale (decimal digits for NUMBER) */
   scale?: number;
+  charSemantics?: boolean;
   /** Whether this type allows NULL values */
   nullable: boolean;
 }
@@ -99,7 +100,12 @@ export function oracleBlob(): ColumnDataType {
 /**
  * Map Oracle type name string to a ColumnDataType.
  */
-export function parseOracleType(typeName: string, precision?: number, scale?: number): ColumnDataType {
+export function parseOracleType(typeName: string, precision?: number, scale?: number, lengthUnit?: string): ColumnDataType {
+  const type = parseOracleBaseType(typeName, precision, scale);
+  return lengthUnit === 'CHAR' && /^(VARCHAR2|CHAR)$/.test(type.name) ? { ...type, charSemantics: true } : type;
+}
+
+function parseOracleBaseType(typeName: string, precision?: number, scale?: number): ColumnDataType {
   const upper = typeName.toUpperCase().trim();
   switch (upper) {
     case 'NUMBER':

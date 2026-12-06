@@ -1158,8 +1158,8 @@ describe('20. ALTER SYSTEM — session lifecycle administration', () => {
     // Inspect a live session before manipulating it.
     { sql: "SELECT sid FROM v$session WHERE username = 'SYS' AND ROWNUM = 1;",                  want: /\bSID\b/i },
     // KILL SESSION against a non-existent SID — ORA-00030 or ORA-00031.
-    { sql: "ALTER SYSTEM KILL SESSION '142,12345';",                                            want: /ORA-(00030|00031)/ },
-    { sql: "ALTER SYSTEM DISCONNECT SESSION '142,12345' IMMEDIATE;",                            want: /ORA-(00030|00031)/ },
+    { sql: "ALTER SYSTEM KILL SESSION '142,12345';",                                            want: /ORA-00030/ },
+    { sql: "ALTER SYSTEM DISCONNECT SESSION '142,12345' IMMEDIATE;",                            want: /ORA-00030/ },
     // POST_TRANSACTION is an Oracle 12c+ suffix; the simulator parses
     // up to IMMEDIATE / NOWAIT and surfaces ORA-00900 on the extra
     // keyword. Either failure mode is acceptable for an invented SID.

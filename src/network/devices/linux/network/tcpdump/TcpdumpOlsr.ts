@@ -1,5 +1,6 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { fixedText, ipv6Text, maskToPrefixLength } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const OLSR_PORT = 698;
 const TRUNCATED = ' [|olsr]';
@@ -37,8 +38,6 @@ const HNA_UPLINK_AT = 2;
 const HNA_DOWNLINK_AT = 3;
 
 export type AddressName = (address: string) => string;
-
-class Truncated extends Error {}
 
 export function isOlsrPort(port: number): boolean {
   return port === OLSR_PORT;

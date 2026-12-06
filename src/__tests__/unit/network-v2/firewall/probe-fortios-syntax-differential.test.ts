@@ -10,12 +10,21 @@
  * end` / `incomplete command in the end` with -160, integer, range, enum, ip, netmask and length errors with their own texts and codes
  * -651, -61, -8, -9, -1, `new entry '<key>' added`, `entry is not found in table`, `delete table entry <key> unset oper error ret=-3`,
  * `Attribute '<name>' MUST be set.` with a discarded entry, `node_check_object fail!` for interface references, CIDR and non-contiguous
- * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (48 answers) is listed with its reason in
+ * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (17 answers) is listed with its reason in
  * `fixtures/fortios-7.6.2-syntax-known-divergences.json` and is a ratchet: an answer that starts to match must leave the list.
  *
+ * The first corpus was captured a second time on a box cleaned beforehand (the entries it creates were deleted first), which removed the
+ * answers that only reflected leftovers of an earlier run (`DIFF_SVC`, `DIFF_VIP`). Sixteen captured answers of it are excluded
+ * (`output: null`, each with its `excluded` reason in the capture file): twelve were typed while the real session still stood inside a
+ * configuration context and four read the wall clock or the lab, so they cannot be compared; the same commands are compared cleanly in
+ * the second corpus.
  * The second corpus (`fortios-syntax2-corpus.txt`, 325 lines, captured on the same image) adds the `execute`, `diagnose`, pipe and per-table
- * attribute error paths; the answers it still gets wrong (126, value-dependent runtime output, session-state cascades and tables a
+ * attribute error paths; the answers it still gets wrong (103, value-dependent runtime output, session-state cascades and tables a
  * single-vdom FortiGate refuses) are listed with their real and simulated first line in its known-divergences file and ratcheted the same way.
+ *
+ * The third corpus (`fortios-families-corpus.txt`, 287 lines) targets the VPN (IPsec, SSL), SD-WAN, log and user/authentication families:
+ * value rejections, `get`/`diagnose`/`execute` trees and configuration tables; it caught the pre-shared key minimum length, the required
+ * `phase1name`, the free-form `server` of RADIUS and LDAP, and 109 answers still open, each listed with its real and simulated first line.
  *
  * Witness: the first 20 answers (all error taxonomy) are asserted equal outright, so an empty replay cannot pass.
  */
@@ -47,9 +56,16 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-syntax2-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-syntax2-known-divergences.json'),
   },
+  {
+    name: 'families corpus',
+    corpus: readLines('fortios-families-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-families-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-families-known-divergences.json'),
+  },
 ];
 
-const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n');
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n').replace(UUID, '<uuid>');
 
 beforeEach(() => { setHintsEnabled(false); });
 
@@ -66,11 +82,11 @@ async function replay(corpus: string[]): Promise<Map<number, { prompt: string; o
 
 describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malformed and misplaced commands ($name)', ({ corpus, capture, known }) => {
   const matches = (answer: CapturedAnswer, mine: { prompt: string; output: string }): boolean =>
-    mine.output === answer.output && mine.prompt === answer.prompt;
+    mine.output === normalise(answer.output ?? '') && mine.prompt === answer.prompt;
 
   it('the corpus and the capture line up', () => {
-    expect(corpus.length).toBeGreaterThan(290);
-    expect(capture.length).toBeGreaterThan(290);
+    expect(corpus.length).toBeGreaterThan(250);
+    expect(capture.length).toBeGreaterThan(250);
     expect(capture.every((answer) => corpus[answer.index] === answer.command)).toBe(true);
   });
 
@@ -98,7 +114,7 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
     expect(firstTwenty.length).toBe(20);
     for (const answer of firstTwenty) {
       if (known[String(answer.index)] !== undefined) continue;
-      expect(answers.get(answer.index)!.output, answer.command).toBe(answer.output);
+      expect(answers.get(answer.index)!.output, answer.command).toBe(normalise(answer.output ?? ''));
     }
     expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(5);
   }, 120_000);

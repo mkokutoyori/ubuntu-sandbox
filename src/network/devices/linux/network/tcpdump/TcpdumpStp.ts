@@ -1,5 +1,6 @@
 import { fixed } from '@/bash/runtime/Printf';
 import { printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 const TIMER_UNITS_PER_SECOND = 256;
 const CONFIG_BPDU_BYTES = 35;
@@ -33,8 +34,6 @@ const FLAGS: ReadonlyArray<readonly [number, string]> = [
 ];
 
 const INVALID = ' (invalid)';
-
-class Truncated extends Error {}
 
 class Bytes {
   constructor(private readonly bytes: readonly number[]) {}

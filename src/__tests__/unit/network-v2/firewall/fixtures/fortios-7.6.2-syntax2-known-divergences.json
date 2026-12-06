@@ -3,29 +3,9 @@
   "command": "get system status | grep Version",
   "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.3,build2660,250417 (GA.M)\""
  },
- "7": {
-  "command": "get system status | grep",
-  "reason": "real: \"missing argument for command grep\"; simulator: \"command parse error before '|'\""
- },
- "8": {
-  "command": "get system status | bogus",
-  "reason": "real: \"unrecognized pipe command: 'bogus'\"; simulator: \"command parse error before '|'\""
- },
- "9": {
-  "command": "get system status | grep -z",
-  "reason": "real: \"grep: invalid option -- 'z'\"; simulator: \"\""
- },
  "10": {
   "command": "get system status | grep -i VERSION",
   "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.3,build2660,250417 (GA.M)\""
- },
- "11": {
-  "command": "get system status | grep -v Version | grep -c .",
-  "reason": "real: \"Usage: grep [-invfcABC] PATTERN\"; simulator: \"Version: FortiGate-VM64 v7.6.3,build2660,250417 (GA.M)\""
- },
- "12": {
-  "command": "get system status | grep Version | grep -v xyz",
-  "reason": "real: \"Usage: grep [-invfcABC] PATTERN\"; simulator: \"Release Version Information: GA\""
  },
  "14": {
   "command": "show full-configuration system global | grep hostname",
@@ -69,19 +49,11 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 16:20:44\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 17:16:40\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
   "reason": "real: \"Command fail. Return code -61\"; simulator: \"Value out of range.\""
- },
- "41": {
-  "command": "execute traceroute",
-  "reason": "real: \"wrong syntax\"; simulator: \"incomplete command in the end\""
- },
- "44": {
-  "command": "execute backup config tftp",
-  "reason": "real: \"Not enough input arguments.\"; simulator: \"incomplete command in the end\""
  },
  "47": {
   "command": "execute cli",
@@ -90,22 +62,6 @@
  "48": {
   "command": "execute disk list",
   "reason": "real: \"Disk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"Disk Internal(boot) ref: 29.8GB type: SSD [Virtual disk] dev: /dev/sda\""
- },
- "52": {
-  "command": "execute log list",
-  "reason": "real: \"Available categories:\"; simulator: \"0: traffic\""
- },
- "53": {
-  "command": "execute log filter",
-  "reason": "real: \"no object in the end\"; simulator: \"incomplete command in the end\""
- },
- "59": {
-  "command": "execute enter",
-  "reason": "real: \"current vdom=root\"; simulator: \"no object in the end\""
- },
- "60": {
-  "command": "execute enter bogus",
-  "reason": "real: \"Invalid vdom name\"; simulator: \"Command fail. Return code -61\""
  },
  "64": {
   "command": "execute usb-device list",
@@ -118,22 +74,6 @@
  "79": {
   "command": "diagnose sys session filter",
   "reason": "real: \"session filter:\"; simulator: \"vd: any\""
- },
- "80": {
-  "command": "diagnose sys session filter bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"incomplete command in the end\""
- },
- "81": {
-  "command": "diagnose sys session filter src",
-  "reason": "real: \"source ip: any\"; simulator: \"incomplete command in the end\""
- },
- "82": {
-  "command": "diagnose sys session filter src 999.9.9.9",
-  "reason": "real: \"invalid IP format: \\\"999.9.9.9\\\"\"; simulator: \"\""
- },
- "83": {
-  "command": "diagnose sys session filter dport 99999",
-  "reason": "real: \"values must be in range 0-65535\"; simulator: \"\""
  },
  "86": {
   "command": "diagnose sys ha status",
@@ -155,29 +95,9 @@
   "command": "diagnose firewall iprope list abc",
   "reason": "real: \"\"; simulator: \"entry not found in datasource\""
  },
- "105": {
-  "command": "diagnose vpn ike gateway list name nope",
-  "reason": "real: \"\"; simulator: \"entry not found in datasource\""
- },
- "107": {
-  "command": "diagnose vpn tunnel list",
-  "reason": "real: \"list all ipsec tunnel in vd 0\"; simulator: \"\""
- },
- "108": {
-  "command": "diagnose vpn tunnel list name nope",
-  "reason": "real: \"list ipsec tunnel by names in vd 0\"; simulator: \"entry not found in datasource\""
- },
  "113": {
   "command": "diagnose debug flow filter",
   "reason": "real: \"vf: any\"; simulator: \"vd: any\""
- },
- "114": {
-  "command": "diagnose debug flow filter addr 999.9.9.9",
-  "reason": "real: \"invalid IP format: \\\"999.9.9.9\\\"\"; simulator: \"\""
- },
- "115": {
-  "command": "diagnose debug flow filter port 99999",
-  "reason": "real: \"values must be in range 0-65535\"; simulator: \"\""
  },
  "116": {
   "command": "diagnose debug flow show",
@@ -362,18 +282,6 @@
  "196": {
   "command": "set protocol TCP/UDP/SCTP",
   "reason": "real: \"command parse error before 'TCP/UDP/SCTP'\"; simulator: \"\""
- },
- "199": {
-  "command": "set tcp-portrange 70000",
-  "reason": "real: \"node_check_object fail! for tcp-portrange 70000\"; simulator: \"\""
- },
- "200": {
-  "command": "set tcp-portrange 80-70",
-  "reason": "real: \"node_check_object fail! for tcp-portrange 80-70\"; simulator: \"\""
- },
- "201": {
-  "command": "set tcp-portrange abc",
-  "reason": "real: \"node_check_object fail! for tcp-portrange abc\"; simulator: \"\""
  },
  "204": {
   "command": "set sctp-portrange 80",

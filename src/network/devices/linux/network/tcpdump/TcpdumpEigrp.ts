@@ -1,4 +1,5 @@
 import { hexPrintLines } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -29,8 +30,6 @@ const GENERAL_PARAMETER_BYTES = 8;
 const SOFTWARE_VERSION_BYTES = 4;
 const IP_INTERNAL_FIXED_BYTES = 22;
 const IP_EXTERNAL_FIXED_BYTES = 42;
-
-class Truncated extends Error {}
 
 function u16(bytes: readonly number[], at: number): number {
   if (at + 1 >= bytes.length) throw new Truncated();

@@ -1252,6 +1252,7 @@ export class FortiShell {
       this.fw.recordConfigRevision(this.fw.getAdminSessions().newest()?.username ?? 'admin', rest.slice(2).join(' '), text);
       return '';
     }
+    if (rest[1] === 'tftp' && rest.length < 4) return `Not enough input arguments.\nCommand fail. Return code -56`;
     const [destination, file, server, password] = rest.slice(1);
     const address = this.tftpTarget(destination, server);
     if (typeof address === 'string') return address;
@@ -1840,7 +1841,7 @@ export class FortiShell {
       case 'upd-vd-license': return this.executeVdomLicense(tail);
       case 'traceroute':
         return tail.length === 0
-          ? FortiMessages.incomplete('a destination')
+          ? 'wrong syntax\nUsage:\n\ttraceroute {IP|hostname}\nCommand fail. Return code 1'
           : this.afterResolving(tail[0], 'ipv4', (target) => this.fw.runTraceroute(target));
       case 'tracert6':
         return tail.length === 0
@@ -1878,8 +1879,10 @@ export class FortiShell {
           : this.disconnectAdminSession(tail[0]);
       case 'enter':
         return tail.length === 0
-          ? FortiMessages.incomplete('a VDOM name')
+          ? `current vdom=${this.vdom}`
           : this.enterVdom(tail[0]);
+      case 'cli': return tail.length === 0 ? FortiMessages.incompleteSubcommand('a CLI operation') : FortiMessages.parseError(tail[0]);
+      case 'usb-device': return '';
       case 'backup': return this.executeBackup(tail);
       case 'restore': return this.executeRestore(tail);
       case 'revision': return this.executeRevision(tail);
@@ -1916,8 +1919,9 @@ export class FortiShell {
   }
 
   private enterVdom(name: string): string {
+    if (name === '') return `current vdom=${this.vdom}`;
     if (!this.fw.getVdomRegistry().has(name)) {
-      return FortiMessages.commandFail(`virtual domain "${name}" does not exist.`);
+      return 'Invalid vdom name';
     }
     this.globalScope = false;
     this.enteredVdom = name;
@@ -2009,6 +2013,7 @@ export class FortiShell {
       }
       if (which === 'web') return renderSslVpnLoginUsers(this.sslVpnRows('web'));
       if (which === 'tunnel') return renderSslVpnSessions(this.sslVpnRows('tunnel'));
+      if (this.sslVpnRows('web').length + this.sslVpnRows('tunnel').length === 0) return '';
       return [
         renderSslVpnLoginUsers(this.sslVpnRows('web')),
         '',
@@ -2026,7 +2031,7 @@ export class FortiShell {
     }
 
     if (action === 'del-web' || action === 'del-tunnel') {
-      if (rest[1] === undefined) return FortiMessages.incomplete('an index');
+      if (rest[1] === undefined) return '';
       const index = Number.parseInt(rest[1], 10);
       if (!Number.isInteger(index) || String(index) !== rest[1]) {
         return FortiMessages.unknownKey(rest[1]);

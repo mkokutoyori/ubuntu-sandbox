@@ -1,5 +1,6 @@
 export const FORTI_COMMAND_FAIL = 'Command fail. Return code -61';
 export const FORTI_UNKNOWN_ACTION = 'Unknown action 0';
+const VALUE_ECHO_WIDTH = 37;
 export const FORTI_INCOMPLETE_RETURN = -160;
 export const FORTI_CONFIG_RETURN = 1;
 
@@ -64,7 +65,7 @@ export const FortiMessages = {
   },
 
   tooLong(value: string, limit: number): string {
-    return fail(`string value is too long. the size is ${value.length}, the limit is ${limit}\n\nvalue parse error before '${value.slice(0, limit + 10)}\n${commandFailCode(-1)}`);
+    return fail(`string value is too long. the size is ${value.length}, the limit is ${limit}\n\nvalue parse error before '${value.slice(0, VALUE_ECHO_WIDTH)}\n${commandFailCode(-1)}`);
   },
 
   invalidInteger(value: string): string {
@@ -223,6 +224,10 @@ export const FortiMessages = {
 
   duplicate(key: string): string {
     return fail(`${FORTI_DUPLICATE}\n${FORTI_COMMAND_FAIL}`, `"${key}" already exists.`);
+  },
+
+  unknownPhase2(name: string): string {
+    return `Unknown phase2: ${name}\n${commandFailCode(-3)}`;
   },
 
   unknownKey(key: string): string {

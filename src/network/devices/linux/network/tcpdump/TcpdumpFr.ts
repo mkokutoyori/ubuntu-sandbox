@@ -1,20 +1,20 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { NLPID_NAMES } from './TcpdumpIsisTables';
 import { bitTokens, ETHERTYPE_NAMES, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export interface FrContext {
   readonly verbose: number;
   readonly linkLevel: boolean;
   readonly quiet: boolean;
   readonly hexSuppressed: boolean;
+  readonly xflag: boolean;
   ethertype(ethertype: number, bytes: readonly number[], length: number): string | null;
   nlpid(nlpid: number, bytes: readonly number[], length: number): string | null;
   snap(bytes: readonly number[], length: number): { text: string; handled: boolean };
   defaultPrint(bytes: readonly number[]): string;
   timestamp(seconds: number, microseconds: number): string;
 }
-
-class Truncated extends Error {}
 
 const FR_EA_BIT = 0x01;
 const LLC_UI = 0x03;
@@ -112,7 +112,7 @@ class Printer {
   private defaultPrint(at: number, declared: number): void {
     const available = this.bytes.slice(at, at + declared);
     this.emit(this.ctx.defaultPrint(available));
-    if (declared > available.length) this.printTrunc();
+    if (declared > available.length) throw new Truncated();
   }
 
   private unknownData(at: number, length: number, ident: string): void {
@@ -245,7 +245,7 @@ class Printer {
         this.emit(snap.text);
         if (!snap.handled) {
           if (!this.ctx.linkLevel) this.headerPrint(length + headerLength, headerLength, dlci, flags, nlpid);
-          this.defaultPrint(bodyAt - headerLength, length + headerLength);
+          if (!this.ctx.hexSuppressed) this.defaultPrint(bodyAt - headerLength, length + headerLength);
         }
         break;
       }
@@ -257,7 +257,7 @@ class Printer {
         break;
       default:
         if (!this.ctx.linkLevel) this.headerPrint(length + headerLength, addressLength, dlci, flags, nlpid);
-        if (!this.ctx.hexSuppressed) this.defaultPrint(bodyAt, length);
+        if (!this.ctx.xflag) this.defaultPrint(bodyAt, length);
         break;
     }
     return headerLength;
@@ -526,39 +526,44 @@ class Printer {
   }
 }
 
-function run(bytes: readonly number[], ctx: FrContext, body: (printer: Printer) => void): string {
+function run(bytes: readonly number[], ctx: FrContext, body: (printer: Printer) => number): { text: string; consumed: number } {
   const printer = new Printer(bytes, ctx);
   try {
-    body(printer);
-    return printer.out;
+    const consumed = body(printer);
+    return { text: printer.out, consumed };
   } catch (error) {
-    if (error instanceof Truncated) return `${printer.out} [|${printer.protocol}]`;
+    if (error instanceof Truncated) return { text: `${printer.out} [|${printer.protocol}]`, consumed: 0 };
     throw error;
   }
 }
 
+export function frIf(bytes: readonly number[], originalLength: number, ctx: FrContext): { text: string; consumed: number } {
+  if (bytes.length < 4) return { text: ' [|fr]', consumed: bytes.length };
+  return run(bytes, ctx, (printer) => printer.frPrint(0, originalLength));
+}
+
 export function frIfText(bytes: readonly number[], originalLength: number, ctx: FrContext): string {
-  if (bytes.length < 4) return ' [|fr]';
-  return run(bytes, ctx, (printer) => {
-    printer.frPrint(0, originalLength);
-  });
+  return frIf(bytes, originalLength, ctx).text;
+}
+
+export function mfrIf(bytes: readonly number[], originalLength: number, ctx: FrContext): { text: string; consumed: number } {
+  if (bytes.length < 2) return { text: ' [|mfr]', consumed: bytes.length };
+  return run(bytes, ctx, (printer) => printer.mfrPrint(0, originalLength));
 }
 
 export function mfrIfText(bytes: readonly number[], originalLength: number, ctx: FrContext): string {
-  if (bytes.length < 2) return ' [|mfr]';
-  return run(bytes, ctx, (printer) => {
-    printer.mfrPrint(0, originalLength);
-  });
+  return mfrIf(bytes, originalLength, ctx).text;
 }
 
 export function q933Text(bytes: readonly number[], length: number, ctx: FrContext): string {
   return run(bytes, ctx, (printer) => {
     printer.q933Print(0, length);
-  });
+    return 0;
+  }).text;
 }
 
 export function q922Name(bytes: readonly number[], length: number): string {
-  const printer = new Printer(bytes, { verbose: 0, linkLevel: false, quiet: false, hexSuppressed: false, ethertype: () => null, nlpid: () => null, snap: () => ({ text: '', handled: false }), defaultPrint: () => '', timestamp: () => '' });
+  const printer = new Printer(bytes, { verbose: 0, linkLevel: false, quiet: false, hexSuppressed: false, xflag: false, ethertype: () => null, nlpid: () => null, snap: () => ({ text: '', handled: false }), defaultPrint: () => '', timestamp: () => '' });
   const header = printer.parseHeader(0, length);
   if (header.result === 1) return `DLCI ${header.dlci}`;
   if (header.result === 0) return '<Invalid DLCI>';

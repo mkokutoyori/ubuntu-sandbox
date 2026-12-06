@@ -54,7 +54,7 @@
  * Les QUATRE qui ne discriminent pas, nommes avec leur raison :
  *  - « TEMOIN — une session que personne ne tue traverse le lot » :
  *    TEMOIN. Il interdit de fermer le defaut en terminant tout le monde.
- *  - « une session inconnue repond ORA-00031 » : non-regression.
+ *  - « une session inconnue repond ORA-00026 » : non-regression.
  *  - « un utilisateur ordinaire ne peut pas tuer » : non-regression du
  *    controle de privilege, deja en place.
  *  - « un parametre DYNAMIQUE reste modifiable a chaud » : TEMOIN de la
@@ -175,8 +175,8 @@ describe('ALTER SYSTEM KILL SESSION', () => {
     victim.close();
   });
 
-  it('une session inconnue repond ORA-00031', () => {
-    expect(asSys(["ALTER SYSTEM KILL SESSION '9999,9999';"])[0]).toContain('ORA-00031');
+  it('une session inconnue repond ORA-00026', () => {
+    expect(asSys(["ALTER SYSTEM KILL SESSION '9999,9999';"])[0]).toContain('ORA-00026');
   });
 
   it('un utilisateur ordinaire ne peut pas tuer', () => {

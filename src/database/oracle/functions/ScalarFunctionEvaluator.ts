@@ -9,6 +9,7 @@
  */
 
 
+import { transactionXid } from '../views/v_transaction';
 import { checkFunctionArity } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 
@@ -46,6 +47,7 @@ export interface ScalarFunctionHost {
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
+  activeTransactionId?(): number | null;
   userId?(username: string): number | null;
 }
 
@@ -60,7 +62,7 @@ function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
 /** Built-in packages whose members this evaluator implements inline. */
 const BUILTIN_PACKAGES = new Set([
   'DBMS_RANDOM', 'DBMS_LOCK', 'DBMS_UTILITY', 'DBMS_METADATA',
-  'DBMS_STATS', 'DBMS_LOB', 'DBMS_FLASHBACK',
+  'DBMS_STATS', 'DBMS_LOB', 'DBMS_FLASHBACK', 'DBMS_TRANSACTION',
 ]);
 
 export class ScalarFunctionEvaluator {
@@ -294,6 +296,20 @@ export class ScalarFunctionEvaluator {
       case 'SLEEP': {
         if (expr.schema?.toUpperCase() === 'DBMS_LOCK') return null;
         return null;
+      }
+
+      case 'GET_PREFS': {
+        const preference = expr.schema?.toUpperCase() === 'DBMS_STATS' ? this.registry.resolve('GET_PREFS', 'DBMS_STATS') : undefined;
+        if (preference === undefined) return null;
+        return preference(args, this.functionContext());
+      }
+
+      case 'LOCAL_TRANSACTION_ID': {
+        if (expr.schema?.toUpperCase() !== 'DBMS_TRANSACTION') return null;
+        const txId = this.host.activeTransactionId?.() ?? null;
+        if (txId === null) return null;
+        const { usn, slot, sqn } = transactionXid(txId);
+        return `${usn}.${slot}.${sqn}`;
       }
 
       case 'GET_SYSTEM_CHANGE_NUMBER': {

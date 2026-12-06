@@ -117,13 +117,11 @@ test.describe('tcpdump : link types read from a capture file in the terminal', (
     expect(detailed).not.toContain('has no');
   });
 
-  test('a NetBIOS name query on UDP 137 prints the NBT header under -vvv and stops at the truncated name', async ({ page }) => {
+  test('a NetBIOS name query on UDP 137 prints as plain UDP, the SMB printer being compiled out of the default tcpdump', async ({ page }) => {
     await writeCapture(page, pcId, '/tmp/nbns.pcap', NBNS_PCAP);
     const text = await output(page, 'tcpdump -n -e -vvv -r /tmp/nbns.pcap');
-    expect(text).toContain('>>> NBT UDP PACKET(137): QUERY; REQUEST; UNICAST');
-    expect(text).toContain('TrnID=0x8D40');
-    expect(text).toContain('QuestionRecords:');
-    expect(text).toContain('Name= [|nbt_udp137]');
+    expect(text).toContain('10.49.248.228.137 > 10.48.161.241.137: UDP, length 50');
+    expect(text).not.toContain('NBT UDP PACKET');
   });
 
   test('a PPP over Ethernet file prints PPPoE without any MAC header, even under -e', async ({ page }) => {

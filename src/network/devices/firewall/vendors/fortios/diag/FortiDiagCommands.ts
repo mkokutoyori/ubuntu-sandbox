@@ -11,7 +11,8 @@ import type { PacketContext } from '../../../pipeline/PacketContext';
 import {
   portsOf,
 } from '../../../diag/PacketCapture';
-import { FortiMessages } from '../FortiMessages';
+import { FortiMessages, FORTI_COMMAND_FAIL } from '../FortiMessages';
+import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 import { parseAuthFilter, renderAuthList } from './authListRenderer';
 import { renderIkeGatewayList, renderVpnTunnelList } from './vpnTunnelRenderer';
 import { unquote } from '../runtime/FortiNavigator';
@@ -478,7 +479,7 @@ function rollLogFiles(deps: FortiDiagDeps): string {
 }
 
 function listLogFiles(raw: string | undefined, deps: FortiDiagDeps): string {
-  if (raw === undefined || raw === '?') return describeLogCategories();
+  if (raw === undefined || raw === '?') return `Available categories:\n${describeLogCategories()}`;
   const category = resolveLogCategory(raw);
   if (!category) {
     return FortiMessages.valueError(raw,
@@ -515,6 +516,7 @@ export function runExecuteLog(rest: readonly string[], deps: FortiDiagDeps): str
   }
   if (rest[0] === 'roll') return rollLogFiles(deps);
   if (rest[0] === 'list') return listLogFiles(rest[1], deps);
+  if (rest[0] === 'filter' && rest.length === 1) return FortiMessages.incompleteSubcommand('a log filter');
   if (rest[0] === 'filter') return setLogFilter(rest.slice(1), deps);
   if (rest[0] !== 'display') return FortiMessages.unknownPath(`log ${rest.join(' ')}`);
 
@@ -664,14 +666,35 @@ function nextHopIpv6(
 export const SESSION_FILTER_FIELDS: readonly string[] =
   Object.freeze(SESSION_FILTER_HELP.map(([keyword]) => keyword));
 
+function invalidAddress(value: string): string {
+  return `invalid IP format: "${value}"\n${FORTI_COMMAND_FAIL}`;
+}
+
+function invalidPort(): string {
+  return `values must be in range 0-65535\n${FORTI_COMMAND_FAIL}`;
+}
+
+function validPort(value: string): number | null {
+  const port = Number.parseInt(value, 10);
+  return /^\d+$/.test(value) && port >= 0 && port <= 65535 ? port : null;
+}
+
 function assignSessionFilter(
   filter: SessionFilter, name: string, value: string,
 ): string | null {
   switch (name) {
-    case 'src': filter.src = value; return null;
-    case 'dst': filter.dst = value; return null;
-    case 'sport': filter.sport = Number.parseInt(value, 10); return null;
-    case 'dport': filter.dport = Number.parseInt(value, 10); return null;
+    case 'src':
+      if (!isValidIPv4(value) && !isValidIPv6(value)) return invalidAddress(value);
+      filter.src = value; return null;
+    case 'dst':
+      if (!isValidIPv4(value) && !isValidIPv6(value)) return invalidAddress(value);
+      filter.dst = value; return null;
+    case 'sport':
+    case 'dport': {
+      const port = validPort(value);
+      if (port === null) return invalidPort();
+      filter[name] = port; return null;
+    }
     case 'proto': filter.proto = Number.parseInt(value, 10); return null;
     case 'policy': filter.policy = value; return null;
     case 'vd': filter.vd = Number.parseInt(value, 10); return null;
@@ -698,7 +721,12 @@ export function runSessionFilter(
     delete filter[value as keyof SessionFilter];
     return '';
   }
-  if (value === undefined) return FortiMessages.incomplete('the filter value');
+  if (!SESSION_FILTER_FIELDS.includes(name)) {
+    return FortiMessages.parseError(name, `known filters: ${SESSION_FILTER_FIELDS.join(', ')}, clear.`);
+  }
+  if (value === undefined) {
+    return name === 'src' ? `source ip: ${filter.src ?? 'any'}` : FortiMessages.incomplete('the filter value');
+  }
   return assignSessionFilter(filter, name, value) ?? '';
 }
 
@@ -826,12 +854,18 @@ function setFlowFilter(words: readonly string[], deps: FortiDiagDeps): string {
 
   const filter = deps.state.debugFlow.filter;
   switch (name) {
-    case 'addr': filter.addr = value; return '';
-    case 'saddr': filter.saddr = value; return '';
-    case 'daddr': filter.daddr = value; return '';
-    case 'port': filter.port = Number.parseInt(value, 10); return '';
-    case 'sport': filter.sport = Number.parseInt(value, 10); return '';
-    case 'dport': filter.dport = Number.parseInt(value, 10); return '';
+    case 'addr':
+    case 'saddr':
+    case 'daddr':
+      if (!isValidIPv4(value)) return invalidAddress(value);
+      filter[name] = value; return '';
+    case 'port':
+    case 'sport':
+    case 'dport': {
+      const port = validPort(value);
+      if (port === null) return invalidPort();
+      filter[name] = port; return '';
+    }
     case 'proto': filter.proto = Number.parseInt(value, 10); return '';
     case 'vd': filter.vd = value; return '';
     default:
@@ -909,7 +943,7 @@ function diagnoseAuth(rest: readonly string[], deps: FortiDiagDeps): string {
   }
   if (rest[0] === 'clear') {
     identities.clear();
-    return '';
+    return '----- all cleared ------';
   }
   if (rest[0] === 'filter') {
     if (rest[1] === 'clear') {
@@ -928,12 +962,14 @@ function tunnelNameOf(rest: readonly string[]): string | undefined {
 
 function diagnoseSsl(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'list') {
+    if (sslVpnRowsOf(deps.fw).length === 0) return '';
     return [renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw, 'web')), '', renderSslVpnSessions(sslVpnRowsOf(deps.fw, 'tunnel'))].join('\n');
   }
   if (rest[0] === 'user-session') return renderSslVpnLoginUsers(sslVpnRowsOf(deps.fw));
   if (rest[0] === 'statistics') {
     const web = sslVpnRowsOf(deps.fw, 'web').length;
     const tunnel = sslVpnRowsOf(deps.fw, 'tunnel').length;
+    if (web + tunnel === 0) return 'No data yet.';
     return [`SSL VPN statistics:`, `web sessions: ${web}`, `tunnel sessions: ${tunnel}`, `total sessions: ${web + tunnel}`].join('\n');
   }
   return FortiMessages.unknownPath(`vpn ssl ${rest.join(' ')}`);
@@ -948,21 +984,23 @@ function diagnoseVpn(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[1] === 'list' && rest[2] === 'name') {
     const wanted = rest[3];
     if (wanted === undefined) return FortiMessages.incomplete('a tunnel name');
-    if (!tunnels.getPhase1(wanted)) return FortiMessages.unknownKey(wanted);
+    if (!tunnels.getPhase1(wanted)) return 'list ipsec tunnel by names in vd 0';
     return renderVpnTunnelList(tunnels, deps.fw.now(), wanted);
   }
-  if (rest[1] === 'list') return renderVpnTunnelList(tunnels, deps.fw.now());
+  if (rest[1] === 'list') {
+    return tunnels.all().length === 0 ? 'list all ipsec tunnel in vd 0' : renderVpnTunnelList(tunnels, deps.fw.now());
+  }
   if (rest[1] === 'down') {
     const name = tunnelNameOf(rest);
     if (name === undefined) return FortiMessages.incomplete('the tunnel name');
-    if (!tunnels.getPhase1(name)) return FortiMessages.unknownKey(name);
+    if (!tunnels.getPhase1(name)) return FortiMessages.unknownPhase2(name);
     deps.fw.bringDownIpsecTunnel(name);
     return '';
   }
   if (rest[1] === 'up') {
     const name = tunnelNameOf(rest);
     if (name === undefined) return FortiMessages.incomplete('the tunnel name');
-    if (!tunnels.getPhase1(name)) return FortiMessages.unknownKey(name);
+    if (!tunnels.getPhase1(name)) return FortiMessages.unknownPhase2(name);
     if (deps.fw.bringUpIpsecTunnel(name)) return '';
 
     const failure = tunnels.stateOf(name)?.failure;
@@ -984,7 +1022,7 @@ function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[1] === 'list') {
     if (rest[2] === 'name') {
       if (rest[3] === undefined) return FortiMessages.incomplete('a gateway name');
-      if (!tunnels.getPhase1(rest[3])) return FortiMessages.unknownKey(rest[3]);
+      if (!tunnels.getPhase1(rest[3])) return '';
       return renderIkeGatewayList(tunnels, deps.fw.now(), deps.fw, rest[3]);
     }
     return renderIkeGatewayList(tunnels, deps.fw.now(), deps.fw);
@@ -994,6 +1032,7 @@ function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
     return '';
   }
   if (rest[1] === 'clear') {
+    if (rest.length === 2) return '';
     if (rest[2] !== 'name' || rest[3] === undefined) {
       return FortiMessages.incomplete('`name <gateway>`');
     }

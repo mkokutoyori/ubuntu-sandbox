@@ -309,6 +309,8 @@ export abstract class BaseParser {
       return { type: 'SubqueryTableRef', position: pos, query, alias, pivot: pivot ?? this.parseOptionalPivot() };
     }
 
+    if (this.checkKeyword('TABLE') && this.peekNext()?.type === TokenType.LPAREN) return this.parseTableFunction(pos);
+
     if (this.current().value.toUpperCase() === 'JSON_TABLE' && this.peekNext()?.type === TokenType.LPAREN) return this.parseJsonTable(pos);
 
     // schema.table or just table
@@ -352,6 +354,22 @@ export abstract class BaseParser {
     if (!this.matchWord(word)) {
       throw new Error(`Expected '${word}' but found '${this.current().value}'`);
     }
+  }
+
+  private parseTableFunction(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').TableFunctionRef {
+    this.advance();
+    this.expect(TokenType.LPAREN);
+    const name = [this.expectIdentifier()];
+    while (this.match(TokenType.DOT)) name.push(this.expectIdentifier());
+    const args: import('./ASTNode').Expression[] = [];
+    if (this.match(TokenType.LPAREN)) {
+      if (!this.check(TokenType.RPAREN)) {
+        do { args.push(this.parseExpression()); } while (this.match(TokenType.COMMA));
+      }
+      this.expect(TokenType.RPAREN);
+    }
+    this.expect(TokenType.RPAREN);
+    return { type: 'TableFunctionRef', position: pos, name, args, alias: this.parseOptionalAlias() };
   }
 
   private parseJsonTable(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').JsonTableRef {
@@ -1113,9 +1131,12 @@ export abstract class BaseParser {
 
     let precision: number | undefined;
     let scale: number | undefined;
+    let lengthUnit: 'CHAR' | 'BYTE' | undefined;
 
     if (this.match(TokenType.LPAREN)) {
       if (!this.match(TokenType.STAR)) precision = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+      if (this.matchWord('CHAR')) lengthUnit = 'CHAR';
+      else if (this.matchWord('BYTE')) lengthUnit = 'BYTE';
       if (this.match(TokenType.COMMA)) {
         const negative = this.current().type === TokenType.ARITHMETIC_OP && this.current().value === '-';
         if (negative) this.advance();
@@ -1129,7 +1150,7 @@ export abstract class BaseParser {
       }
     }
 
-    return { type: 'TypeSpec', position: pos, name, precision, scale };
+    return { type: 'TypeSpec', position: pos, name, precision, scale, lengthUnit };
   }
 
   protected parseColumnConstraint(): ColumnConstraint | null {
@@ -2129,13 +2150,12 @@ export abstract class BaseParser {
     else if (this.matchKeyword('MATERIALIZED')) { this.expectKeyword('VIEW'); target = 'MATERIALIZED_VIEW'; }
     else this.expectKeyword('TABLE'); // raise standard mismatch error.
 
-    let schema: string | undefined;
-    let tableName = this.expectIdentifier();
-    if (this.match(TokenType.DOT)) { schema = tableName; tableName = this.expectIdentifier(); }
+    const parts = [this.expectIdentifier()];
+    while (this.match(TokenType.DOT)) parts.push(this.expectIdentifier());
     let columnName: string | undefined;
-    if (target === 'COLUMN' && this.match(TokenType.DOT)) {
-      columnName = this.expectIdentifier();
-    }
+    if (target === 'COLUMN' && parts.length > 1) columnName = parts.pop();
+    const tableName = parts.pop()!;
+    const schema = parts.pop();
 
     this.expectKeyword('IS');
     const text = this.expectIdentifierOrString();

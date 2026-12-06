@@ -1,6 +1,7 @@
 import type { TcpdumpOptions } from './TcpdumpCli';
 import { hexAndAsciiLines } from './TcpdumpHex';
 import { COMMAND_NAMES, FRAME_TYPES, HEADER_IE_NAMES, MLME_LONG_NAMES, MLME_SHORT_NAMES, PAYLOAD_IE_NAMES } from './Tcpdump802154Tables';
+import { Truncated } from './TcpdumpTruncated';
 
 export interface Ieee802154Meta {
   readonly bytes: readonly number[];
@@ -11,8 +12,6 @@ const ADDRESS_NONE = 0;
 const ADDRESS_RESERVED = 1;
 const ADDRESS_SHORT = 2;
 const ADDRESS_LONG = 3;
-
-class Truncated extends Error {}
 
 function bit(value: number, index: number): boolean {
   return ((value >>> index) & 1) === 1;
@@ -78,7 +77,7 @@ class Printer {
   handled = false;
   private readonly caplen: number;
 
-  constructor(private readonly data: readonly number[], opt: TcpdumpOptions, caplen: number = data.length) {
+  constructor(private readonly data: readonly number[], opt: Pick<TcpdumpOptions, 'verbose' | 'hex'>, caplen: number = data.length) {
     this.caplen = caplen;
     this.verbose = opt.verbose;
     this.suppressDefault = opt.hex === 'hex' || opt.hex === 'hexascii';
@@ -1166,6 +1165,25 @@ export function ieee802154Line(meta: Ieee802154Meta, opt: TcpdumpOptions): strin
   const printer = new Printer(bytes, opt);
   printer.run();
   return printer.out;
+}
+
+const TAP_MINIMUM_BYTES = 4;
+
+export function ieee802154ConsumedBytes(bytes: readonly number[], tap: boolean): number {
+  let skipped = 0;
+  let data = bytes;
+  if (tap) {
+    if (bytes.length < TAP_MINIMUM_BYTES) return bytes.length;
+    const length = bytes[2] | (bytes[3] << 8);
+    if (bytes[0] !== 0 || length < TAP_MINIMUM_BYTES) return 0;
+    if (bytes.length < length) return bytes.length;
+    skipped = length;
+    data = bytes.slice(length);
+  }
+  if (data.length < 2) return skipped + data.length;
+  const printer = new Printer(data, { verbose: 0, hex: 'none' });
+  printer.run();
+  return printer.aborted ? 0 : skipped + (printer.handled ? 1 : 0);
 }
 
 export function ieee802154Inner(bytes: readonly number[], caplen: number, opt: TcpdumpOptions): { text: string; handled: boolean; aborted: boolean } {

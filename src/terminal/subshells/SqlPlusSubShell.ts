@@ -57,6 +57,7 @@ export class SqlPlusSubShell implements ISubShell {
   private prompt: string;
   private readonly completer: SqlPlusCompleter;
   private dialog: SqlPlusLoginDialog | null = null;
+  private deferredScript: string | null = null;
   private clientLink: { readonly deviceId: string; readonly osCtx: OsSecurityContext; readonly bind: (session: SQLPlusSession) => void; readonly clientOnly: boolean } | null = null;
 
   private constructor(session: SQLPlusSession, prompt: string, paths: (prefix: string) => readonly string[]) {
@@ -133,7 +134,10 @@ export class SqlPlusSubShell implements ISubShell {
       this.session = attempt.session;
       this.dialog = null;
       this.prompt = attempt.session.getPrompt();
-      return { output: attempt.loginOutput, exit: false, prompt: this.prompt };
+      const script = this.deferredScript;
+      this.deferredScript = null;
+      const ran = script === null ? null : this.processLine(`@${script}`);
+      return { output: [...attempt.loginOutput, ...(ran?.output ?? [])], exit: ran?.exit === true, prompt: this.prompt };
     }
     const exhausted = dialog.failed();
     this.prompt = dialog.prompt();
@@ -162,12 +166,22 @@ export class SqlPlusSubShell implements ISubShell {
     const osCtx = captureOsContext(device, host, launchingUser);
     const { startScript, connArgs } = parseSqlPlusInvocation(args.filter((arg) => arg.toLowerCase() !== '/nolog'));
     const credentialsOf = (arg: string): string => (arg.includes('@') ? arg.slice(0, arg.indexOf('@')) : arg);
-    const askPassword = !args.some((arg) => arg.toLowerCase() === '/nolog') && connArgs !== null && connArgs[0] !== '/' && !credentialsOf(connArgs[0]).includes('/');
+    const noLogon = args.some((arg) => arg.toLowerCase() === '/nolog');
+    const askPassword = !noLogon && connArgs !== null && connArgs[0] !== '/' && !credentialsOf(connArgs[0]).includes('/');
+    const askUserName = !noLogon && connArgs === null;
     const bind = (bound: SQLPlusSession): void => wireSqlPlusSession(device, bound, launchingUser);
-    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, askPassword ? [] : args, osCtx);
+    const { session, banner, loginOutput } = createSQLPlusSession(deviceId, askPassword || askUserName ? [] : args, osCtx);
     bind(session);
 
     const subShell = new SqlPlusSubShell(session, session.getPrompt(), (prefix) => (device as { getCompletions?(line: string): string[] }).getCompletions?.(`cat ${prefix}`) ?? []);
+    if (askUserName) {
+      subShell.clientLink = { deviceId, osCtx, bind, clientOnly: false };
+      subShell.dialog = new SqlPlusLoginDialog(null);
+      subShell.prompt = subShell.dialog.prompt();
+      const missing = startScript === null ? null : session.scriptOpenError(startScript);
+      if (startScript !== null && missing === null) subShell.deferredScript = startScript;
+      return { subShell, banner: banner.filter((line) => line !== 'Not connected.'), loginOutput: [], startupOutput: missing === null ? [] : [missing], exited: false };
+    }
     if (askPassword) {
       const target = connArgs![0];
       const at = target.indexOf('@');

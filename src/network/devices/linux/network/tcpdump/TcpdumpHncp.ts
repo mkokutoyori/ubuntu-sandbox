@@ -2,6 +2,7 @@ import { decodePrefix6 } from './TcpdumpBgp';
 import { fqdnText } from './TcpdumpDomain';
 import { printableByte } from './TcpdumpHex';
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const HNCP_PORT = 8231;
 const INVALID = ' (invalid)';
@@ -22,8 +23,6 @@ const TYPE_NAMES: ReadonlyMap<number, string> = new Map([
 const DEFINED_TYPES: readonly number[] = [1, 2, 3, 4, 5, 8, 9, 10, 32, 33, 34, 43, 37, 38, 35, 36, 39, 40, 41, 42];
 const DHCPV4_OPTIONS: Readonly<Record<number, string>> = { 6: 'DNS-server', 42: 'NTP-server', 119: 'DNS-search' };
 const DHCPV6_OPTIONS: Readonly<Record<number, string>> = { 23: 'DNS-server', 24: 'DNS-search-list', 31: 'SNTP-servers' };
-
-class Truncated extends Error {}
 
 export interface HncpNames {
   host(address: string): string;

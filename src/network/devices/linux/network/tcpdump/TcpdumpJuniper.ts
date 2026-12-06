@@ -1,4 +1,5 @@
 import { bitTokens, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export interface JuniperContext {
   readonly verbose: number;
@@ -38,8 +39,6 @@ export const JUNIPER_LINK_TYPES: ReadonlySet<number> = new Set([
   JUNIPER_MLPPP, JUNIPER_MLFR, JUNIPER_ES, JUNIPER_GGSN, JUNIPER_MFR, JUNIPER_ATM2, JUNIPER_SERVICES, JUNIPER_ATM1,
   JUNIPER_MONITOR, JUNIPER_PPPOE, JUNIPER_PPPOE_ATM, JUNIPER_ETHER, JUNIPER_PPP, JUNIPER_FRELAY, JUNIPER_CHDLC,
 ]);
-
-class Truncated extends Error {}
 
 const BPF_PKT_IN = 0x1;
 const BPF_NO_L2 = 0x2;
@@ -141,8 +140,15 @@ function hex(value: number, width: number): string {
   return (value >>> 0).toString(16).padStart(width, '0');
 }
 
+const ETHER_HEADER_BYTES = 14;
+const ETHER_TYPE_OFFSET = 12;
+const MAX_ETHERNET_LENGTH = 1500;
+const LLC_HEADER_BYTES = 3;
+const SNAP_HEADER_BYTES = 8;
+
 class Printer {
   out = '';
+  consumed = 0;
   protocol: string;
   private at = 0;
 
@@ -188,6 +194,13 @@ class Printer {
       return true;
     }
     return false;
+  }
+
+  private etherHeaderBytes(at: number): number {
+    const lengthOrType = this.be(at + ETHER_TYPE_OFFSET, 2);
+    if (lengthOrType > MAX_ETHERNET_LENGTH || at + ETHER_HEADER_BYTES + LLC_HEADER_BYTES > this.bytes.length) return ETHER_HEADER_BYTES;
+    const snap = this.u8(at + ETHER_HEADER_BYTES) === 0xaa && this.u8(at + ETHER_HEADER_BYTES + 1) === 0xaa;
+    return ETHER_HEADER_BYTES + (snap ? SNAP_HEADER_BYTES : LLC_HEADER_BYTES);
   }
 
   private pppHeuristic(at: number, length: number): boolean {
@@ -248,6 +261,7 @@ class Printer {
       if (this.ctx.linkLevel) this.out += 'no-L2-hdr, ';
       this.check(juniperLength + 4, 1);
       if (!this.ipHeuristic(juniperLength + 4, (l2.length - (juniperLength + 4)) >>> 0)) this.out += 'no IP-hdr found!';
+      this.consumed = juniperLength + 4;
       return null;
     }
     l2.headerLength = juniperLength;
@@ -275,6 +289,7 @@ class Printer {
       if (this.ctx.linkLevel) this.out += `${cookie.name}-PIC, cookie-len ${l2.cookieLength}`;
       if (l2.cookieLength > 8) {
         this.out += ' (invalid)';
+        this.consumed = l2.headerLength;
         return null;
       }
       if (l2.cookieLength > 0) {
@@ -353,6 +368,7 @@ class Printer {
     const l2 = this.parseHeader();
     if (l2 === null) return;
     this.at = l2.headerLength;
+    this.consumed = l2.headerLength;
     const rest = (): readonly number[] => this.slice(this.at);
     switch (this.pictype) {
       case JUNIPER_GGSN: this.ggsn(l2); break;
@@ -368,8 +384,11 @@ class Printer {
         this.ipHeuristic(this.at, l2.length);
         break;
       case JUNIPER_PPPOE:
+        this.out += this.ctx.ether(rest(), l2.length);
+        break;
       case JUNIPER_ETHER:
         this.out += this.ctx.ether(rest(), l2.length);
+        this.consumed += this.etherHeaderBytes(this.at);
         break;
       case JUNIPER_PPP: this.out += this.ctx.ppp(rest(), l2.length); break;
       case JUNIPER_FRELAY: this.out += this.ctx.fr(rest(), l2.length); break;
@@ -553,13 +572,13 @@ class Printer {
   }
 }
 
-export function juniperIfText(pictype: number, bytes: readonly number[], originalLength: number, ctx: JuniperContext): string {
+export function juniperIf(pictype: number, bytes: readonly number[], originalLength: number, ctx: JuniperContext): { text: string; consumed: number } {
   const printer = new Printer(bytes, originalLength, pictype, ctx);
   try {
     printer.print();
-    return printer.out;
+    return { text: printer.out, consumed: printer.consumed };
   } catch (error) {
-    if (error instanceof Truncated) return `${printer.out} [|${printer.protocol}]`;
+    if (error instanceof Truncated) return { text: `${printer.out} [|${printer.protocol}]`, consumed: 0 };
     throw error;
   }
 }

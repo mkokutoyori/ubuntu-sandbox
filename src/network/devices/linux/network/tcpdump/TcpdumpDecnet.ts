@@ -1,10 +1,9 @@
 import { hexAndAsciiLines } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 export interface DecnetContext {
   readonly verbose: number;
 }
-
-class Truncated extends Error {}
 
 const SHORT_HEADER = 6;
 const LONG_HEADER = 21;

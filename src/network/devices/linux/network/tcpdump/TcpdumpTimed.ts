@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 const TIMED_PORT = 525;
 const NAME_BYTES = 256;
@@ -10,8 +11,6 @@ const TYPES: readonly string[] = [
 ];
 const LOOP = 24;
 const TIME_TYPES: readonly number[] = [5, 1, 22, 23];
-
-class Truncated extends Error {}
 
 export function isTimedPort(port: number): boolean {
   return port === TIMED_PORT;

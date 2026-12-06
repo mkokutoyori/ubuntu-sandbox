@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 export const WB_PORT = 4567;
 
@@ -29,7 +30,6 @@ const OPERATIONS: Readonly<Record<number, string>> = {
   2: 'RECT', 3: 'LINE', 4: 'ML', 5: 'DEL', 6: 'XFORM', 7: 'ELL', 8: 'CHAR', 9: 'STR', 10: 'NOP', 11: 'PSCODE', 12: 'PSCOMP', 13: 'REF', 14: 'SKIP', 15: 'HOLE',
 };
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 export function wbText(bytes: readonly number[], length: number, verbose: number, host: (address: string) => string): string {

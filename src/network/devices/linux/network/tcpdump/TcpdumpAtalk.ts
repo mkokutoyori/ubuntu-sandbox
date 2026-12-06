@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 export interface AtalkContext {
   readonly linkLevel: boolean;
@@ -7,8 +8,6 @@ export interface AtalkContext {
   ether(mac: string): string;
   eigrp(bytes: readonly number[], length: number): string;
 }
-
-class Truncated extends Error {}
 
 const LAP_SIZE = 3;
 const DDP_SIZE = 13;

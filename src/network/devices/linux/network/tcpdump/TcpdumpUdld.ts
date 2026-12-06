@@ -1,4 +1,5 @@
 import { nullPaddedText, printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 4;
 const TLV_HEADER_BYTES = 4;
@@ -12,8 +13,6 @@ const TLV_NAMES: Readonly<Record<number, string>> = {
   1: 'Device-ID TLV', 2: 'Port-ID TLV', 3: 'Echo TLV', 4: 'Message Interval TLV', 5: 'Timeout Interval TLV', 6: 'Device Name TLV', 7: 'Sequence Number TLV',
 };
 const FLAG_NAMES: readonly string[] = ['RT', 'RSY', 'MBZ-2', 'MBZ-3', 'MBZ-4', 'MBZ-5', 'MBZ-6', 'MBZ-7'];
-
-class Truncated extends Error {}
 
 class Invalid extends Error {
   constructor(readonly at: number, readonly remaining: number) {

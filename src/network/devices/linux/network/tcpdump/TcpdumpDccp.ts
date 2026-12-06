@@ -1,4 +1,5 @@
 export const DCCP_PROTOCOL = 33;
+import { Truncated } from './TcpdumpTruncated';
 
 const GENERIC_BYTES = 12;
 const EXTENDED_BYTES = 16;
@@ -19,8 +20,6 @@ const OPTION_NAMES: Readonly<Record<number, string>> = {
   0: 'nop', 1: 'mandatory', 2: 'slowreceiver', 32: 'change_l', 33: 'confirm_l', 34: 'change_r', 35: 'confirm_r', 36: 'initcookie', 37: 'ndp_count',
   38: 'ack_vector0', 39: 'ack_vector1', 40: 'data_dropped', 41: 'timestamp', 42: 'timestamp_echo', 43: 'elapsed_time', 44: 'data_checksum',
 };
-
-class Truncated extends Error {}
 
 export interface DccpContext {
   verbose: number;

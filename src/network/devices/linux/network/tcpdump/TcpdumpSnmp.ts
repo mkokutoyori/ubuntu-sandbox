@@ -1,5 +1,6 @@
 import { MIB_NODES, MIB_ROOT } from './TcpdumpSnmpMib';
 import { printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 const SNMP_PORTS: readonly number[] = [161, 162];
 const UNIVERSAL: readonly string[] = [
@@ -56,8 +57,6 @@ interface Element {
   unsigned: number;
   unsigned64: bigint;
 }
-
-class Truncated extends Error {}
 
 export function isSnmpPort(port: number): boolean {
   return SNMP_PORTS.includes(port);

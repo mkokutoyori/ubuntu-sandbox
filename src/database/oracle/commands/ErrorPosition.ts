@@ -100,6 +100,17 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
+    case '02298': case '02443': case '01418': return 1;
+    case '00959': {
+      const match = /\btablespace\s+/i.exec(sql);
+      return match === null ? null : match.index + match[0].length;
+    }
+    case '02289': {
+      const dropped = /^\s*drop\s+sequence\s+/i.exec(sql);
+      if (dropped !== null) return dropped[0].length;
+      const used = /\b([A-Za-z_][\w$#]*)\s*\.\s*(?:nextval|currval)\b/i.exec(sql);
+      return used === null ? null : used.index;
+    }
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
     case '01476': { const slash = sql.indexOf('/'); return slash < 0 ? null : slash; }

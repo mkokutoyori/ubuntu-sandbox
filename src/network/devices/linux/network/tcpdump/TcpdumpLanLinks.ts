@@ -1,3 +1,5 @@
+import { Truncated } from './TcpdumpTruncated';
+
 export interface LinkLayerContext {
   readonly linkLevel: boolean;
   readonly quiet: boolean;
@@ -40,8 +42,6 @@ const FDDI_CLASSES: Readonly<Record<number, string>> = { 0xc0: 'mac', 0x40: 'smt
 const BROADCAST_INDICATORS: readonly string[] = ['Non-Broadcast', 'Non-Broadcast', 'Non-Broadcast', 'Non-Broadcast', 'All-routes', 'All-routes', 'Single-route', 'Single-route'];
 const DIRECTIONS: readonly string[] = ['Forward', 'Backward'];
 const LARGEST_FRAMES: readonly string[] = ['516', '1500', '2052', '4472', '8144', '11407', '17800', '??'];
-
-class Truncated extends Error {}
 
 function hex(value: number, width: number): string {
   return value.toString(16).padStart(width, '0');

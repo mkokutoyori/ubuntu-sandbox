@@ -196,11 +196,13 @@ export class LinuxBashShell extends AbstractShell {
   getPrompt(): string {
     const dev = this.device as unknown as { getHostname(): string };
     const host = dev.getHostname() || 'localhost';
-    const home = `/home/${this.user}`;
+    const user = this.session?.user ?? this.user;
+    const uid = this.session?.uid ?? this.context.credentials.euid;
+    const home = this.session?.env.get('HOME') ?? (uid === 0 ? '/root' : `/home/${user}`);
     const cwd = this.session?.cwd ?? this.context.cwd;
     const cwdShort = cwd === home ? '~' : cwd;
-    const ch = this.context.credentials.euid === 0 ? '#' : '$';
-    return `${this.user}@${host}:${cwdShort}${ch} `;
+    const ch = uid === 0 ? '#' : '$';
+    return `${user}@${host}:${cwdShort}${ch} `;
   }
 
   protected override onDispose(): void {

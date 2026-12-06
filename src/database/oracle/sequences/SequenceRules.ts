@@ -49,6 +49,7 @@ export function alterSequenceMeta(sequence: SequenceMeta, options: SequenceOptio
   const maxValue = options.maxValue === 'NOMAXVALUE' ? (incrementBy < 0 ? -1 : SEQUENCE_CEILING) : (options.maxValue ?? sequence.maxValue);
   const cache = options.cache === 'NOCACHE' ? 0 : (options.cache ?? sequence.cache);
   validateBounds({ incrementBy, minValue, maxValue, cache }, (sequence.issued ?? 0) > 0 ? sequence.currentValue : undefined);
+  if ((sequence.issued ?? 0) > 0) sequence.cacheFlushedAt = { lastNumber: sequence.currentValue + incrementBy, issued: sequence.issued ?? 0 };
   sequence.incrementBy = incrementBy;
   sequence.minValue = minValue;
   sequence.maxValue = maxValue;

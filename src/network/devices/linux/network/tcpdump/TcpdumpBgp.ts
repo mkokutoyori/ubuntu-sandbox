@@ -2,10 +2,9 @@ import { formatFixed } from '@/network/devices/linux/editors/vim/VimFloat';
 import { ADDRESS_FAMILY_NAMES } from './TcpdumpAf';
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
-
-class Truncated extends Error {}
 
 const TRUNCATED = ' [|bgp]';
 const INVALID = ' (invalid)';
