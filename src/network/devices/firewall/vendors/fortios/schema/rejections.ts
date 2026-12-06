@@ -84,3 +84,19 @@ export function shortPresharedKey(attribute: string): (value: string) => FortiRe
 export function emptyPresharedKey(attribute: string): string {
   return `Minimum ${attribute} length is ${MINIMUM_PRESHARED_KEY_LENGTH}.\nnode_check_object fail! for ${attribute} is empty.\nAttribute '${attribute}' value '<empty>' checking fail -56`;
 }
+
+export function invalidServiceRange(attribute: string): (value: string) => FortiRejection | null {
+  const part = /^(\d+)(?:-(\d+))?$/;
+  return (value) => {
+    const failure = (code: number): FortiRejection => ({ lines: [`node_check_object fail! for ${attribute} ${value}`], code });
+    for (const side of value.split(':')) {
+      const match = part.exec(side);
+      if (match === null) return failure(-651);
+      const low = Number(match[1]);
+      const high = match[2] === undefined ? low : Number(match[2]);
+      if (low > 65535 || high > 65535) return failure(-651);
+      if (low > high) return failure(-650);
+    }
+    return null;
+  };
+}

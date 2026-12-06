@@ -3,6 +3,12 @@
  "prompt_host": "vr-fortinet",
  "entries": [
   {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
    "index": 1,
    "command": "set output standard",
    "prompt": "vr-fortinet (console) #",
@@ -360,13 +366,13 @@
    "index": 60,
    "command": "show",
    "prompt": "vr-fortinet (a b) #",
-   "output": "config firewall address\n    edit \"a b\"\n        set uuid f457fc20-ed51-51f1-223a-18c7eb148ed9\n        set type iprange\n        set comment \"x\"\n        set color 5\n        set start-ip 10.0.0.1\n        set end-ip 10.0.0.9\n    next\nend"
+   "output": "config firewall address\n    edit \"a b\"\n        set uuid be883ccc-f1a7-51f1-a74d-6cae2a5a19fb\n        set type iprange\n        set comment \"x\"\n        set color 5\n        set start-ip 10.0.0.1\n        set end-ip 10.0.0.9\n    next\nend"
   },
   {
    "index": 61,
    "command": "get",
    "prompt": "vr-fortinet (a b) #",
-   "output": "name                : a b\nuuid                : f457fc20-ed51-51f1-223a-18c7eb148ed9\ntype                : iprange\ncomment             : x\nassociated-interface:\ncolor               : 5\ntagging:\nfabric-object       : disable\nstart-ip            : 10.0.0.1\nend-ip              : 10.0.0.9"
+   "output": "name                : a b\nuuid                : be883ccc-f1a7-51f1-a74d-6cae2a5a19fb\ntype                : iprange\ncomment             : x\nassociated-interface:\ncolor               : 5\ntagging:\nfabric-object       : disable\nstart-ip            : 10.0.0.1\nend-ip              : 10.0.0.9"
   },
   {
    "index": 62,
@@ -408,13 +414,13 @@
    "index": 68,
    "command": "get",
    "prompt": "vr-fortinet (DIFF_A) #",
-   "output": "name                : DIFF_A\nuuid                : f501f4f0-ed51-51f1-3e68-2ee477cb441e\ntype                : ipmask\ncomment             : differential\nassociated-interface:\ncolor               : 0\ntagging:\nallow-routing       : disable\nfabric-object       : disable\nsubnet              : 10.99.0.0 255.255.255.0"
+   "output": "name                : DIFF_A\nuuid                : bef47022-f1a7-51f1-c3de-983ad64817c2\ntype                : ipmask\ncomment             : differential\nassociated-interface:\ncolor               : 0\ntagging:\nallow-routing       : disable\nfabric-object       : disable\nsubnet              : 10.99.0.0 255.255.255.0"
   },
   {
    "index": 69,
    "command": "show",
    "prompt": "vr-fortinet (DIFF_A) #",
-   "output": "config firewall address\n    edit \"DIFF_A\"\n        set uuid f501f4f0-ed51-51f1-3e68-2ee477cb441e\n        set comment \"differential\"\n        set subnet 10.99.0.0 255.255.255.0\n    next\nend"
+   "output": "config firewall address\n    edit \"DIFF_A\"\n        set uuid bef47022-f1a7-51f1-c3de-983ad64817c2\n        set comment \"differential\"\n        set subnet 10.99.0.0 255.255.255.0\n    next\nend"
   },
   {
    "index": 70,
@@ -432,7 +438,7 @@
    "index": 72,
    "command": "show firewall address DIFF_A",
    "prompt": "vr-fortinet #",
-   "output": "config firewall address\n    edit \"DIFF_A\"\n        set uuid f501f4f0-ed51-51f1-3e68-2ee477cb441e\n        set comment \"differential\"\n        set subnet 10.99.0.0 255.255.255.0\n    next\nend"
+   "output": "config firewall address\n    edit \"DIFF_A\"\n        set uuid bef47022-f1a7-51f1-c3de-983ad64817c2\n        set comment \"differential\"\n        set subnet 10.99.0.0 255.255.255.0\n    next\nend"
   },
   {
    "index": 73,
@@ -456,7 +462,7 @@
    "index": 76,
    "command": "show full-configuration firewall address DIFF_A",
    "prompt": "vr-fortinet #",
-   "output": "config firewall address\n    edit \"DIFF_A\"\n        set uuid f501f4f0-ed51-51f1-3e68-2ee477cb441e\n        set type ipmask\n        set comment \"differential\"\n        set associated-interface ''\n        set color 0\n        set allow-routing disable\n        set fabric-object disable\n        set subnet 10.99.0.0 255.255.255.0\n    next\nend"
+   "output": "config firewall address\n    edit \"DIFF_A\"\n        set uuid bef47022-f1a7-51f1-c3de-983ad64817c2\n        set type ipmask\n        set comment \"differential\"\n        set associated-interface ''\n        set color 0\n        set allow-routing disable\n        set fabric-object disable\n        set subnet 10.99.0.0 255.255.255.0\n    next\nend"
   },
   {
    "index": 77,
@@ -528,55 +534,55 @@
    "index": 88,
    "command": "edit \"DIFF_SVC\"",
    "prompt": "vr-fortinet (custom) #",
-   "output": ""
+   "output": "new entry 'DIFF_SVC' added"
   },
   {
    "index": 89,
    "command": "set tcp-portrange 80",
    "prompt": "vr-fortinet (DIFF_SVC) #",
-   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+   "output": ""
   },
   {
    "index": 90,
    "command": "set tcp-portrange 0",
    "prompt": "vr-fortinet (DIFF_SVC) #",
-   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+   "output": ""
   },
   {
    "index": 91,
    "command": "set tcp-portrange 70000",
    "prompt": "vr-fortinet (DIFF_SVC) #",
-   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+   "output": "node_check_object fail! for tcp-portrange 70000\n\nvalue parse error before '70000'\nCommand fail. Return code -651"
   },
   {
    "index": 92,
    "command": "set tcp-portrange 80-70",
    "prompt": "vr-fortinet (DIFF_SVC) #",
-   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+   "output": "node_check_object fail! for tcp-portrange 80-70\n\nvalue parse error before '80-70'\nCommand fail. Return code -650"
   },
   {
    "index": 93,
    "command": "set tcp-portrange abc",
    "prompt": "vr-fortinet (DIFF_SVC) #",
-   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+   "output": "node_check_object fail! for tcp-portrange abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
   },
   {
    "index": 94,
    "command": "set tcp-portrange 80:1024",
    "prompt": "vr-fortinet (DIFF_SVC) #",
-   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+   "output": ""
   },
   {
    "index": 95,
    "command": "set tcp-portrange 80-90:1024-2000",
    "prompt": "vr-fortinet (DIFF_SVC) #",
-   "output": "command parse error before 'tcp-portrange'\nCommand fail. Return code -61"
+   "output": ""
   },
   {
    "index": 96,
    "command": "set udp-portrange 53",
    "prompt": "vr-fortinet (DIFF_SVC) #",
-   "output": "command parse error before 'udp-portrange'\nCommand fail. Return code -61"
+   "output": ""
   },
   {
    "index": 97,
@@ -618,7 +624,7 @@
    "index": 103,
    "command": "show firewall service custom DIFF_SVC",
    "prompt": "vr-fortinet #",
-   "output": "config firewall service custom\n    edit \"DIFF_SVC\"\n        set uuid 9e56e5c0-ed51-51f1-0807-89ce7c17b848\n        set protocol IP\n        set protocol-number 6\n    next\nend"
+   "output": "config firewall service custom\n    edit \"DIFF_SVC\"\n        set uuid c042bfba-f1a7-51f1-4f46-ffdbe79db8d0\n        set protocol IP\n        set protocol-number 6\n    next\nend"
   },
   {
    "index": 104,
@@ -1182,7 +1188,7 @@
    "index": 197,
    "command": "edit \"DIFF_VIP\"",
    "prompt": "vr-fortinet (vip) #",
-   "output": ""
+   "output": "new entry 'DIFF_VIP' added"
   },
   {
    "index": 198,
@@ -1769,19 +1775,22 @@
    "index": 293,
    "command": "show system global | grep hostname",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session stood inside a config context when this pipe was typed"
   },
   {
    "index": 294,
    "command": "show system global | grep hostname | grep -v xyz",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session stood inside a config context when this pipe was typed"
   },
   {
    "index": 295,
    "command": "show system interface | grep -f port1",
    "prompt": "vr-fortinet (global) #",
-   "output": "command parse error before 'system'\nCommand fail. Return code -61"
+   "output": null,
+   "excluded": "session-context: the real session stood inside a config context when this pipe was typed"
   },
   {
    "index": 296,
@@ -1802,6 +1811,30 @@
    "prompt": "vr-fortinet (global) #",
    "output": null,
    "excluded": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
+  },
+  {
+   "index": 299,
+   "command": "get system status | grep Hostname",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 300,
+   "command": "config system global",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 301,
+   "command": "set hostname vr-fortinet",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 302,
+   "command": "end",
+   "prompt": "",
+   "output": null
   }
  ]
 }

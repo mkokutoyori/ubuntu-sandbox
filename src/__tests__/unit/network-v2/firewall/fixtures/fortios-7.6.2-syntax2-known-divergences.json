@@ -283,18 +283,6 @@
   "command": "set protocol TCP/UDP/SCTP",
   "reason": "real: \"command parse error before 'TCP/UDP/SCTP'\"; simulator: \"\""
  },
- "199": {
-  "command": "set tcp-portrange 70000",
-  "reason": "real: \"node_check_object fail! for tcp-portrange 70000\"; simulator: \"\""
- },
- "200": {
-  "command": "set tcp-portrange 80-70",
-  "reason": "real: \"node_check_object fail! for tcp-portrange 80-70\"; simulator: \"\""
- },
- "201": {
-  "command": "set tcp-portrange abc",
-  "reason": "real: \"node_check_object fail! for tcp-portrange abc\"; simulator: \"\""
- },
  "204": {
   "command": "set sctp-portrange 80",
   "reason": "real: \"\"; simulator: \"command parse error before 'sctp-portrange'\""
