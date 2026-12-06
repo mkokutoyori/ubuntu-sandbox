@@ -172,6 +172,18 @@ export class OracleStorage extends BaseStorage {
     return out;
   }
 
+  listTempfiles(): { fileNo: number; path: string; sizeBytes: number; tablespace: string; autoextend: boolean; maxSizeBytes: number }[] {
+    const out: { fileNo: number; path: string; sizeBytes: number; tablespace: string; autoextend: boolean; maxSizeBytes: number }[] = [];
+    let fileNo = 1;
+    for (const ts of this.getAllTablespaces()) {
+      if (ts.type !== 'TEMPORARY') continue;
+      for (const df of ts.datafiles) {
+        out.push({ fileNo: fileNo++, path: df.path, sizeBytes: parseSize(df.size), tablespace: ts.name, autoextend: df.autoextend, maxSizeBytes: this.datafileMaxBytes(df) });
+      }
+    }
+    return out;
+  }
+
   datafileState(fileNo: number): { fileNo: number; path: string; tablespace: TablespaceMeta; entry: TablespaceMeta['datafiles'][number] } | null {
     let number = 1;
     for (const ts of this.getAllTablespaces()) {

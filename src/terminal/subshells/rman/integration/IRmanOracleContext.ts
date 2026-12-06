@@ -15,6 +15,15 @@ export interface DatafileInfo {
   readonly tablespace: string;
 }
 
+export interface TempfileInfo {
+  readonly fileNo:       number;
+  readonly path:         string;
+  readonly sizeBytes:    number;
+  readonly tablespace:   string;
+  readonly autoextend:   boolean;
+  readonly maxSizeBytes: number;
+}
+
 export type BlockCorruptionType = 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
 
 export interface ArchivedLogRecord {
@@ -84,6 +93,7 @@ export interface IRmanOracleContext {
   readonly vfs:     VfsAdapter;
   runHostCommand?(command: string): string;
   getDatafiles():   ReadonlyArray<DatafileInfo>;
+  getTempfiles?():  ReadonlyArray<TempfileInfo>;
   getSpfileParam(name: string): string | undefined;
   /** Optional: archivelog file paths the engine may delete after a
    *  `BACKUP ARCHIVELOG ALL DELETE INPUT`. Empty by default. */

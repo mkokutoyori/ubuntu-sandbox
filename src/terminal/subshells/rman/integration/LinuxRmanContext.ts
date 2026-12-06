@@ -16,7 +16,7 @@ import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
 import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
-  IRmanOracleContext, DatafileInfo, VfsAdapter, ConnectTargetOutcome, RecordedBackupPiece,
+  IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, RecordedBackupPiece,
   SqlStatementOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, ShippedDatafile,
 } from './IRmanOracleContext';
 import type { HostCapableDevice } from '@/network';
@@ -202,6 +202,11 @@ export class LinuxRmanContext implements IRmanOracleContext {
       { fileNo: 3, path: `${base}/undotbs01.dbf`, sizeBytes: 209_715_200, tablespace: 'UNDOTBS1' },
       { fileNo: 4, path: `${base}/users01.dbf`,   sizeBytes: 104_857_600, tablespace: 'USERS'    },
     ];
+  }
+
+  getTempfiles(): ReadonlyArray<TempfileInfo> {
+    if (this._oracle) return this._oracle.storage.listTempfiles();
+    return [{ fileNo: 1, path: `${ORADATA_BASE}/${this.dbName}/temp01.dbf`, sizeBytes: 104_857_600, tablespace: 'TEMP', autoextend: true, maxSizeBytes: 34_359_721_984 }];
   }
 
   isDatafileOffline(fileNo: number): boolean {
