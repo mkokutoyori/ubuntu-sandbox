@@ -96,6 +96,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*alter\s+session\s+set\s+/i.exec(sql);
       return match === null ? null : match[0].length;
     }
+    case '01917': case '01918': case '01919': case '01920': case '01921': {
+      const name = /'([^']+)'/.exec(message)?.[1];
+      return name === undefined ? null : firstWord(sql, name);
+    }
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
     case '01476': { const slash = sql.indexOf('/'); return slash < 0 ? null : slash; }
@@ -126,6 +130,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Unexpected token: /.test(parserMessage) && /^\s*select\b/i.test(statement) && !/\bfrom\b/i.test(statement.slice(0, offset + 1))) return ORACLE_ERRORS.ORA_00923;
   if (/^Expected identifier/.test(parserMessage)) {
     if (previousWord === 'SET') return ORACLE_ERRORS.ORA_00921;
+    if (previousWord === 'TABLESPACE') return ORACLE_ERRORS.ORA_02216;
     if (previousWord === ',' || previousWord === '(' && /\bcreate\s+table\s+\S+\s*\($/i.test(before)) return ORACLE_ERRORS.ORA_00931;
     if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE'].includes(previousWord)) return ORACLE_ERRORS.ORA_00903;
   }
