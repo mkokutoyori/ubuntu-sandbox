@@ -1,4 +1,5 @@
 import { bitTokens, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const PTP_EVENT_PORT = 319;
 const PTP_GENERAL_PORT = 320;
@@ -30,8 +31,6 @@ const FLAGS: readonly BitToken[] = [
 const PRECISE_ORIGIN = 'preciseOriginTimeStamp';
 const ORIGIN = 'originTimeStamp';
 const RECEIVE = 'receiveTimeStamp';
-
-class Truncated extends Error {}
 
 export function isPtpPort(port: number): boolean {
   return port === PTP_EVENT_PORT || port === PTP_GENERAL_PORT;

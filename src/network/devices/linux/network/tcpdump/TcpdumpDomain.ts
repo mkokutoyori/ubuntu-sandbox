@@ -1,5 +1,6 @@
 import { IPv6Address } from '@/network/core/types';
 import { RR_TYPE_NAMES } from '@/network/dns/wire/RRTypeNames';
+import { Truncated } from './TcpdumpTruncated';
 
 export const DNS_CLASS_NAMES: Readonly<Record<number, string>> = { 1: 'IN', 3: 'CHAOS', 4: 'HS', 255: 'ANY' };
 
@@ -36,8 +37,6 @@ const CLASS_QU = 0x8000;
 const CLASS_CACHE_FLUSH = 0x8000;
 const TYPE_OPT = 41;
 const INVERSE_QUERY = 1;
-
-class Truncated extends Error {}
 
 function responseCode(rcode: number): string {
   return rcode < RESPONSES.length ? RESPONSES[rcode] : ` Resp${rcode & 0xfff}`;

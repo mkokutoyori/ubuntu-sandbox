@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 export const PPTP_PORT = 1723;
 const MAGIC_COOKIE = 0x1a2b3c4d;
@@ -23,8 +24,6 @@ const OCRP_RESULTS: Readonly<Record<number, string>> = {
 };
 const ICRP_RESULTS: Readonly<Record<number, string>> = { 1: 'Connect', 2: 'General Error', 3: 'Do Not Accept' };
 const CDN_RESULTS: Readonly<Record<number, string>> = { 1: 'Lost Carrier', 2: 'General Error', 3: 'Admin Shutdown', 4: 'Request' };
-
-class Truncated extends Error {}
 
 class Printer {
   out = '';

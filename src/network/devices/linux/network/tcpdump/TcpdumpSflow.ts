@@ -1,5 +1,6 @@
 import { hexPrintLines } from './TcpdumpHex';
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const SFLOW_PORT = 6343;
 const DATAGRAM_V4_BYTES = 28;
@@ -31,7 +32,6 @@ const RECORD_BYTES = { raw: 16, ethernet: 24, switch: 16, generic: 88, ethernetC
 
 export type AddressName = (address: string) => string;
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 export function isSflowPort(port: number): boolean {

@@ -3,6 +3,7 @@ import { q933Text } from './TcpdumpFr';
 import { isoclnsText, type IsisOptions } from './TcpdumpIsis';
 import { ouiName } from './TcpdumpOui';
 import { bitTokens } from './TcpdumpTokens';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const ADDRESS = 0xff;
 const CONTROL = 0x03;
@@ -80,8 +81,6 @@ const PAP_CODES: ReadonlyMap<number, string> = new Map([[1, 'Auth-Req'], [2, 'Au
 const MULTILINK_FLAGS: readonly (readonly [number, string])[] = [[0x80, 'begin'], [0x40, 'end']];
 const IPCP_COMPRESSION_MINIMUM = 14;
 
-class Truncated extends Error {}
-
 export interface PppContext {
   verbose: number;
   linkLevel: boolean;
@@ -129,7 +128,7 @@ class Printer {
   }
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
@@ -913,21 +912,35 @@ export function pppText(bytes: readonly number[], length: number, context: PppCo
   return pppPrint(bytes, length, context).text;
 }
 
+const PPP_IF_HEADER_BYTES = 4;
+const PPP_HDLC_ADDRESS_BYTES = 2;
+
+export function pppIf(bytes: readonly number[], wireLength: number, context: PppContext): { text: string; consumed: number } {
+  if (bytes.length < PPP_IF_HEADER_BYTES) return { text: TRUNCATED, consumed: bytes.length };
+  return { text: pppText(bytes, wireLength, context), consumed: PPP_IF_HEADER_BYTES };
+}
+
+export function pppHdlcIf(bytes: readonly number[], wireLength: number, context: PppContext): { text: string | null; consumed: number } {
+  const label = ' [|ppp_hdlc]';
+  if (bytes.length < 2) return { text: label, consumed: bytes.length };
+  const printer = new Printer(bytes, context);
+  try {
+    const text = printer.hdlcInterface(wireLength) ?? null;
+    if (text === null) return { text, consumed: 0 };
+    if (text === label) return { text, consumed: bytes.length };
+    return { text, consumed: bytes[0] === ADDRESS ? PPP_IF_HEADER_BYTES : PPP_HDLC_ADDRESS_BYTES };
+  } catch (error) {
+    if (error instanceof Truncated) return { text: printer.out + label, consumed: 0 };
+    throw error;
+  }
+}
+
 export function pppIfText(bytes: readonly number[], wireLength: number, context: PppContext): string {
-  if (bytes.length < 4) return TRUNCATED;
-  return pppText(bytes, wireLength, context);
+  return pppIf(bytes, wireLength, context).text;
 }
 
 export function pppHdlcIfText(bytes: readonly number[], wireLength: number, context: PppContext): string | null {
-  const label = ' [|ppp_hdlc]';
-  if (bytes.length < 2) return label;
-  const printer = new Printer(bytes, context);
-  try {
-    return printer.hdlcInterface(wireLength) ?? null;
-  } catch (error) {
-    if (error instanceof Truncated) return printer.out + label;
-    throw error;
-  }
+  return pppHdlcIf(bytes, wireLength, context).text;
 }
 
 export function pppHandleProtocol(proto: number, bytes: readonly number[], length: number, context: PppContext): string {

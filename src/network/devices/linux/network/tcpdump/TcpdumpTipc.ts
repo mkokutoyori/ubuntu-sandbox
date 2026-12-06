@@ -1,4 +1,5 @@
 const TRUNCATED = ' [|tipc]';
+import { Truncated } from './TcpdumpTruncated';
 
 const USER_LOW = 0;
 const USER_MEDIUM = 1;
@@ -21,8 +22,6 @@ const USERS: Readonly<Record<number, string>> = {
 };
 const MESSAGE_TYPES: Readonly<Record<number, string>> = { 0: 'CONN_MSG', 1: 'MCAST_MSG', 2: 'NAMED_MSG', 3: 'DIRECT_MSG' };
 const LINK_CONFIG_TYPES: Readonly<Record<number, string>> = { 0: 'Link request', 1: 'Link response' };
-
-class Truncated extends Error {}
 
 function zone(address: number): number {
   return (address >>> 24) & 0xff;

@@ -1,9 +1,8 @@
 export const MSDP_PORT = 639;
+import { Truncated } from './TcpdumpTruncated';
 
 const TRUNCATED = ' [|msdp]';
 const MAXIMUM_TYPE = 7;
-
-class Truncated extends Error {}
 
 export function msdpText(
   bytes: readonly number[], length: number, verbose: number, host: (address: string) => string,

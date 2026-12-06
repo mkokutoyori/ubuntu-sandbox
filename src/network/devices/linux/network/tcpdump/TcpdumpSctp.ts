@@ -1,4 +1,5 @@
 import { hexAndAsciiLines } from './TcpdumpHex';
+import { Truncated } from './TcpdumpTruncated';
 
 export const SCTP_PROTOCOL = 132;
 
@@ -35,7 +36,6 @@ const PAYLOAD_PROTOCOLS: Readonly<Record<number, string>> = {
   23: 'ForCES LP', 24: 'SBc-AP', 25: 'NBAP', 27: 'X2AP',
 };
 
-class Truncated extends Error {}
 class Finished extends Error {}
 
 export interface SctpContext {

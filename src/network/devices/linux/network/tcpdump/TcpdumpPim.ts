@@ -1,6 +1,7 @@
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { hexPrintLines } from './TcpdumpHex';
 import { unsignedRelativeTime } from './TcpdumpTime';
+import { Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 type Emit = (text: string) => void;
@@ -23,7 +24,6 @@ const OPTION_NAMES: Readonly<Record<number, string>> = {
 };
 const ELECTION_NAMES: Readonly<Record<number, string>> = { 1: 'Offer', 2: 'Winner', 3: 'Backoff', 4: 'Pass' };
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 function u8(bytes: readonly number[], at: number): number {

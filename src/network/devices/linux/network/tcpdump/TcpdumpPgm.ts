@@ -1,6 +1,7 @@
 import { AFNUM_INET, AFNUM_INET6 } from './TcpdumpAf';
 import { ipv6Text } from './TcpdumpTokens';
 import { ZMTP_TRUNCATED, ZmtpTruncated, zmtp1Datagram } from './TcpdumpZmtp';
+import { Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 16;
 const MINIMUM_OPTION_BYTES = 4;
@@ -30,7 +31,6 @@ export interface PgmContext {
   readonly zmtpVerbosity?: number;
 }
 
-class Truncated extends Error {}
 class Stop extends Error {}
 
 class Reader {

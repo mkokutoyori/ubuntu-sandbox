@@ -1,5 +1,6 @@
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, ipv6Text, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 16;
 const TYPE_HELLO = 1;
@@ -47,8 +48,6 @@ const LSA_TYPES: Readonly<Record<number, string>> = {
 const SCOPES: Readonly<Record<number, string>> = { 0x0000: 'Link Local', 0x2000: 'Area Local', 0x4000: 'Domain Wide' };
 
 export type AddressName = (address: string) => string;
-
-class Truncated extends Error {}
 
 function dotted(bytes: readonly number[], at: number): string {
   return [0, 1, 2, 3].map((i) => bytes[at + i]).join('.');

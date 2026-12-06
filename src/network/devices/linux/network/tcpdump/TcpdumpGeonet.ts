@@ -1,4 +1,5 @@
 import { hexAndAsciiLines } from './TcpdumpHex';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const GEONET_ADDRESS_BYTES = 8;
 export const COMMON_HEADER_BYTES = 36;
@@ -19,7 +20,6 @@ const SUBTYPED_HEADERS: Readonly<Record<number, readonly string[]>> = {
   6: ['LocService-Request', 'LocService-Reply'],
 };
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 function reader(bytes: readonly number[]): { byteAt: (index: number) => number; u16: (index: number) => number; u32: (index: number) => number; need: (index: number, count: number) => void } {
@@ -44,9 +44,9 @@ function defaultPrint(bytes: readonly number[], at: number, length: number): str
   return dump;
 }
 
-class TruncatedAfter extends Error {
+class TruncatedAfter extends LongjmpTruncated {
   constructor(readonly text: string) {
-    super('truncated');
+    super();
   }
 }
 

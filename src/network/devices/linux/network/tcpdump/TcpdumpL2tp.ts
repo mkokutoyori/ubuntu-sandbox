@@ -1,5 +1,6 @@
 import { printableByte } from './TcpdumpHex';
 import { type PppContext, pppPrint } from './TcpdumpPpp';
+import { Truncated } from './TcpdumpTruncated';
 
 const L2TP_PORT = 1701;
 const FLAG_TYPE = 0x8000;
@@ -32,8 +33,6 @@ const AUTHENTICATION_TYPES: Readonly<Record<number, string>> = {
   0: 'Reserved', 1: 'Textual', 2: 'CHAP', 3: 'PAP', 4: 'No Auth', 5: 'MS-CHAPv1',
 };
 const DISCONNECT_DIRECTIONS: Readonly<Record<number, string>> = { 0: 'global error', 1: 'at peer', 2: 'at local' };
-
-class Truncated extends Error {}
 
 export function isL2tpPort(port: number): boolean {
   return port === L2TP_PORT;

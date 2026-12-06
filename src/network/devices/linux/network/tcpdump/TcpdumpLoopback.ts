@@ -1,7 +1,6 @@
 const TRUNCATED = ' [|loopback]';
+import { Truncated } from './TcpdumpTruncated';
 const INVALID = ' (invalid)';
-
-class Truncated extends Error {}
 
 export function loopbackText(bytes: readonly number[], length: number, ether: (mac: string) => string): string {
   let text = 'Loopback';
