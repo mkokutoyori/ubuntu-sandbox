@@ -9,6 +9,7 @@
  */
 
 
+import { checkFunctionArity } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
@@ -92,6 +93,8 @@ export class ScalarFunctionEvaluator {
       if (packaged !== undefined) return packaged(args, this.functionContext());
       return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
     }
+
+    checkFunctionArity(name, args.length);
 
     switch (name) {
       // String functions

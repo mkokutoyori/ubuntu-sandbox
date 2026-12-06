@@ -70,6 +70,8 @@ export const ORACLE_ERRORS = {
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
   ORA_00909: 'ORA-00909: invalid number of arguments',
+  ORA_00938: 'ORA-00938: not enough arguments for function',
+  ORA_00939: 'ORA-00939: too many arguments for function',
   /** Not a single-group group function */
   ORA_00937: 'ORA-00937: not a single-group group function',
   /** Not a GROUP BY expression */
