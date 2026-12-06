@@ -38,7 +38,7 @@ import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from './core/RmanMe
 
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';

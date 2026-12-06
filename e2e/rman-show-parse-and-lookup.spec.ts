@@ -107,6 +107,33 @@ test.describe('RMAN : SHOW, LIST INCARNATION et erreurs d analyse mesures sur RM
     await typeCmd(page, 'exit');
   });
 
+  test('CONFIGURE affiche ce qu il a range, CLEAR remet la valeur par defaut, SQL n ajoute pas de ligne', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+
+    await typeCmd(page, 'configure retention policy to redundancy 2;');
+    const stored = await modalText(page);
+    expect(stored).toContain('new RMAN configuration parameters:');
+    expect(stored).toContain('CONFIGURE RETENTION POLICY TO REDUNDANCY 2;');
+    expect(stored).toContain('new RMAN configuration parameters are successfully stored');
+
+    await typeCmd(page, 'configure retention policy clear;');
+    const cleared = await modalText(page);
+    expect(cleared).toContain('old RMAN configuration parameters:');
+    expect(cleared).toContain('RMAN configuration parameters are successfully reset to default value');
+
+    await typeCmd(page, 'configure maxsetsize to 500;');
+    expect(await modalText(page)).toContain('RMAN-06192: maximum value for MAXPIECESIZE or MAXSETSIZE must be between 1 KB and 2048 GB');
+
+    await typeCmd(page, "sql 'select 1 from dual';");
+    const sql = await modalText(page);
+    expect(sql).toContain('sql statement: select 1 from dual');
+    expect(sql).not.toContain('Statement processed');
+    await typeCmd(page, 'exit');
+  });
+
   test('une commande inconnue de l analyseur donne la pile de RMAN : EXECUTE hors RUN, --, fichier inconnu', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);
