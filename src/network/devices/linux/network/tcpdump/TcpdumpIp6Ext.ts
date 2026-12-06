@@ -1,5 +1,5 @@
 import { ipv6Text } from './TcpdumpTokens';
-import { Truncated as BaseTruncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated as BaseTruncated } from './TcpdumpTruncated';
 
 export const IPPROTO_HOPOPTS = 0;
 export const IPPROTO_ROUTING = 43;
@@ -29,14 +29,24 @@ class Truncated extends BaseTruncated {
   }
 }
 
+class GetTruncated extends LongjmpTruncated {
+  constructor(readonly label: string) {
+    super();
+  }
+}
+
 export function isIp6ExtensionHeader(protocol: number): boolean {
   return protocol === IPPROTO_HOPOPTS || protocol === IPPROTO_ROUTING || protocol === IPPROTO_DSTOPTS || protocol === IPPROTO_MOBILITY_OLD || protocol === IPPROTO_MOBILITY;
 }
 
+export function unsigned64Text(value: number): string {
+  return BigInt.asUintN(64, BigInt(value)).toString();
+}
+
 export function ip6FragmentHeaderText(verbose: number, identification: number, offsetBytes: number, length: number): string {
   return verbose > 0
-    ? `frag (0x${identification.toString(16).padStart(8, '0')}:${offsetBytes}|${length})`
-    : `frag (${offsetBytes}|${length})`;
+    ? `frag (0x${identification.toString(16).padStart(8, '0')}:${offsetBytes}|${unsigned64Text(length)})`
+    : `frag (${offsetBytes}|${unsigned64Text(length)})`;
 }
 
 export interface Ip6ExtensionContext {
@@ -57,8 +67,12 @@ class Printer {
   constructor(private readonly bytes: readonly number[], private readonly context: Ip6ExtensionContext, private end: number) {}
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.end) throw new Truncated(this.label);
+    if (at < 0 || at >= this.end) throw new GetTruncated(this.label);
     return this.bytes[at];
+  }
+
+  private check(at: number): void {
+    if (at < 0 || at >= this.end) throw new Truncated(this.label);
   }
 
   private u16(at: number): number {
@@ -500,7 +514,7 @@ class Printer {
           advance = this.mobility(cp);
           return;
         case IPPROTO_ROUTING:
-          this.u8(cp);
+          this.check(cp);
           advance = this.routing(cp);
           if (advance < 0) return;
           foundExtension = true;
@@ -586,7 +600,7 @@ export function ip6ExtensionText(bytes: readonly number[], length: number, conte
   try {
     printer.print(length);
   } catch (error) {
-    if (error instanceof Truncated) return `${printer.out} [|${error.label}]`;
+    if (error instanceof Truncated || error instanceof GetTruncated) return `${printer.out} [|${error.label}]`;
     throw error;
   }
   return printer.out;
