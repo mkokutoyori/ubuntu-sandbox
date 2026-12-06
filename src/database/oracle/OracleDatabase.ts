@@ -57,6 +57,7 @@ export interface AdminConnectAuth {
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
+import { ParserError } from '../engine/parser/ParserError';
 import { emptyResult } from '../engine/executor/ResultSet';
 import { through, settle } from '../engine/executor/Continuation';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
@@ -1437,7 +1438,9 @@ export class OracleDatabase implements SqlCommandHost {
 
       flush();
       if (!outcome.ok && outcome.error) {
-        return emptyResult(`${outcome.error.message}\nORA-06512: at line 1`);
+        const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
+        if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
+        return failed;
       }
       if (ctx.serverOutput && output.length > 0) {
         return emptyResult(output.join('\n') + '\n\nPL/SQL procedure successfully completed.');
@@ -1464,7 +1467,13 @@ export class OracleDatabase implements SqlCommandHost {
     const buf = { pending: '' };
     const host: PlsqlHost = {
       runSql: (s: string) => {
-        const r = executor.runRecursive(() => this.executeSql(executor, s));
+        let r: ReturnType<typeof this.executeSql>;
+        try {
+          r = executor.runRecursive(() => this.executeSql(executor, s));
+        } catch (error) {
+          if (error instanceof ParserError) throw new Error(ORACLE_ERRORS.ORA_00900);
+          throw error;
+        }
         if (!r.isQuery && r.message && /^\s*(ORA-|PLS-|SP2-)\d/.test(r.message)) {
           throw new Error(r.message);
         }

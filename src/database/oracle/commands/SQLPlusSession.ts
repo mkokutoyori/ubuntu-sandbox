@@ -1043,6 +1043,7 @@ export class SQLPlusSession {
       } else if (result.message) {
         const failedBlock = this.blockErrorLines(sql, result.message);
         if (failedBlock) {
+          if (result.printedBefore) output.push(...result.printedBefore);
           output.push(...failedBlock);
         } else {
           output.push('');
