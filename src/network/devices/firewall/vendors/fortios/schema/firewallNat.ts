@@ -268,7 +268,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
   help: 'Configure virtual IP for IPv4.',
   attributes: [
     { ...word('name', 'Virtual IP name.'), readOnly: true },
-    { ...word('uuid', 'Universally Unique Identifier.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     text('comment', 'Comment.'),
     {
       ...choice('type', 'Configure a static NAT or server load balance VIP.', [
@@ -494,7 +494,7 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
       name: 'policyid', help: 'Policy ID.', readOnly: true, quoted: false,
       parts: [{ name: 'policyid', type: 'INT', description: 'Policy ID.' }],
     },
-    { ...word('uuid', 'Universally Unique Identifier.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     enable('status', 'Enable/disable the active status of this policy.', true),
     choice('type', 'IPv4/IPv6 source NAT.', [
       { keyword: 'ipv4', description: 'IPv4 source NAT.' },
@@ -580,7 +580,7 @@ export const FIREWALL_VIPGRP: FortiTableSpec = {
   help: 'Configure IPv4 virtual IP groups.',
   attributes: [
     { ...word('name', 'VIP group name.'), readOnly: true },
-    { ...word('uuid', 'Universally Unique Identifier.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
     text('comments', 'Comment.'),
     {
