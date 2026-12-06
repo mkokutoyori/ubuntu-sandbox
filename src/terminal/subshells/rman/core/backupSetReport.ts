@@ -89,7 +89,7 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
       lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: `
         + formatOracleDate(wall(set.completionTime)));
     }
-    if (set.type === 'SPFILE') {
+    if (set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true)) {
       lines.push(`  SPFILE Included: Modification time: ${formatOracleDate(wall(set.completionTime))}`);
       lines.push(`  SPFILE db_unique_name: ${ctx?.dbName ?? ''}`);
     }

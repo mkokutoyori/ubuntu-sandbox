@@ -194,8 +194,9 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       .filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.type !== 'SPFILE' && set.type !== 'DATAFILECOPY')
       .flatMap(set => set.datafiles.map(entry => ({ set, entry })))
       .sort((a, b) => a.entry.fileNo - b.entry.fileNo || a.set.bsKey - b.set.bsKey);
-    const controlfileSets = sets.filter(set => set.type === 'CONTROLFILE');
-    const spfileSets = sets.filter(set => set.type === 'SPFILE');
+    const newestFirst = (a: BackupSet, b: BackupSet): number => b.bsKey - a.bsKey;
+    const controlfileSets = sets.filter(set => set.type === 'CONTROLFILE').sort(newestFirst);
+    const spfileSets = sets.filter(set => set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true)).sort(newestFirst);
     if (datafileRows.length === 0 && controlfileSets.length === 0 && spfileSets.length === 0) {
       return ['specification does not match any backup in the repository', ''];
     }
@@ -227,7 +228,8 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: 'Compressed', width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
         { header: 'Tag', ruleWidth: 3,              value: set => set.tag.label },
       ];
-      lines.push('List of Control File Backups', '============================', '', ...renderTable(controlfileSets, columns, RMAN_TABLE), '');
+      lines.push('List of Control File Backups', '============================', '', ...renderTable(controlfileSets, columns, RMAN_TABLE));
+      if (spfileSets.length === 0) lines.push('');
     }
     if (spfileSets.length > 0) {
       const columns: ReadonlyArray<TableColumn<BackupSet>> = [
