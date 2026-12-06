@@ -1025,15 +1025,10 @@ export class OracleInstance {
       {
         // Real startup banner prints exact byte counts derived from the
         // live sga_target, not canned figures.
-        const sga = this.getSGAInfo();
-        const b = (spec: string): number => parseSize(spec);
-        const fixed = 2 * 1024 * 1024;
-        const variable = b(sga.sharedPool) + b(sga.largePool) + b(sga.javaPool);
-        output.push(`Total System Global Area ${padToWidth(String(b(sga.totalSize)), 10, 'right')} bytes`);
-        output.push(`Fixed Size               ${padToWidth(String(fixed), 10, 'right')} bytes`);
-        output.push(`Variable Size            ${padToWidth(String(variable), 10, 'right')} bytes`);
-        output.push(`Database Buffers         ${padToWidth(String(b(sga.bufferCache)), 10, 'right')} bytes`);
-        output.push(`Redo Buffers             ${padToWidth(String(b(sga.redoLogBuffer)), 10, 'right')} bytes`);
+        const areas = this.getSgaAreas();
+        const total = areas.reduce((sum, area) => sum + area.bytes, 0);
+        output.push(`Total System Global Area ${padToWidth(String(total), 10, 'right')} bytes`);
+        for (const area of areas) output.push(`${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`);
       }
 
       if (mode === 'NOMOUNT') {
@@ -1698,6 +1693,17 @@ export class OracleInstance {
    * like ASMM on a real instance. Components are granule-rounded
    * (4M granules below 1G of SGA, 16M above, like real Oracle).
    */
+  getSgaAreas(): Array<{ name: string; bytes: number }> {
+    const sga = this.getSGAInfo();
+    const b = (spec: string): number => parseSize(spec);
+    return [
+      { name: 'Fixed Size', bytes: 2 * 1024 * 1024 },
+      { name: 'Variable Size', bytes: b(sga.sharedPool) + b(sga.largePool) + b(sga.javaPool) },
+      { name: 'Database Buffers', bytes: b(sga.bufferCache) },
+      { name: 'Redo Buffers', bytes: b(sga.redoLogBuffer) },
+    ];
+  }
+
   getSGAInfo(): SGAInfo {
     const ONE_MB = 1024 * 1024;
     const total = parseSize(this.getParameter('sga_target') ?? this.config.sgaTarget)

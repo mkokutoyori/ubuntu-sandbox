@@ -221,7 +221,7 @@ describe('SET FEEDBACK ON/OFF', () => {
 
   test('SET FEED OFF uses abbreviation', () => {
     cmd('SET FEED OFF');
-    expect(output('SHOW FEED')).toContain('0');
+    expect(output('SHOW FEED')).toContain('feedback OFF');
   });
 });
 

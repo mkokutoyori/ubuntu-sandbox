@@ -53,6 +53,7 @@ export interface SQLPlusSettings {
   pagesize: number;
   serveroutput: boolean;
   feedback: boolean;
+  feedbackRows: number;
   timing: boolean;
   heading: boolean;
   echo: boolean;
@@ -244,6 +245,7 @@ export class SQLPlusSession {
       pagesize: 14,
       serveroutput: false,
       feedback: true,
+      feedbackRows: 1,
       timing: false,
       heading: true,
       echo: false,
@@ -1199,7 +1201,7 @@ export class SQLPlusSession {
         for (const w of result.warnings) output.push(`WARNING: ${w}`);
       }
 
-      if (result.isQuery && this.settings.feedback && result.rows.length > 0) {
+      if (result.isQuery && this.settings.feedback && result.rows.length >= this.settings.feedbackRows && result.rows.length > 0) {
         output.push('');
         if (result.rows.length === 1) output.push('1 row selected.');
         else output.push(`${result.rows.length} rows selected.`);
@@ -1424,9 +1426,10 @@ export class SQLPlusSession {
         if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput });
         break;
       case 'FEEDBACK': case 'FEED':
-        if (value.toUpperCase() === 'OFF') this.settings.feedback = false;
-        else if (value.toUpperCase() === 'ON') this.settings.feedback = true;
-        else this.settings.feedback = true;
+        if (value.toUpperCase() === 'OFF') this.settings.feedbackRows = 0;
+        else if (value.toUpperCase() === 'ON') this.settings.feedbackRows = 1;
+        else if (/^\d+$/.test(value)) this.settings.feedbackRows = Number(value);
+        this.settings.feedback = this.settings.feedbackRows > 0;
         if (this.executor) this.executor.updateContext({ feedback: this.settings.feedback });
         break;
       case 'TIMING': case 'TIM':
@@ -1491,11 +1494,11 @@ export class SQLPlusSession {
         output.push(`USER is "${this.currentUser}"`);
         break;
       case 'CON_NAME':
-        output.push(`CON_NAME`, '------------------------------',
+        output.push('', `CON_NAME`, '------------------------------',
           this.executor ? this.executor.getCurrentContainer().name : 'CDB$ROOT');
         break;
       case 'CON_ID':
-        output.push(`CON_ID`, '------------------------------',
+        output.push('', `CON_ID`, '------------------------------',
           String(this.executor ? this.executor.getCurrentContainer().id : 1));
         break;
       case 'LINESIZE': case 'LIN':
@@ -1514,7 +1517,7 @@ export class SQLPlusSession {
         output.push(`serveroutput ${this.settings.serveroutput ? 'ON' : 'OFF'}`);
         break;
       case 'FEEDBACK': case 'FEED':
-        output.push(`FEEDBACK ON for ${this.settings.feedback ? '1' : '0'} or more rows`);
+        output.push(this.settings.feedbackRows > 0 ? `FEEDBACK ON for ${this.settings.feedbackRows} or more rows SQL_ID OFF` : 'feedback OFF SQL_ID OFF');
         break;
       case 'TIMING': case 'TIM':
         output.push(`timing ${this.settings.timing ? 'ON' : 'OFF'}`);
@@ -1530,13 +1533,10 @@ export class SQLPlusSession {
           output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
           break;
         }
-        const sga = this.db.instance.getSGAInfo();
+        const areas = this.db.instance.getSgaAreas();
         output.push('');
-        output.push('Total System Global Area  ' + sga.totalSize);
-        output.push('Fixed Size                2.0M');
-        output.push('Variable Size             256.0M');
-        output.push('Database Buffers          ' + sga.bufferCache);
-        output.push('Redo Buffers              ' + sga.redoLogBuffer);
+        output.push(`Total System Global Area ${padToWidth(String(areas.reduce((sum, area) => sum + area.bytes, 0)), 10, 'right')} bytes`);
+        for (const area of areas) output.push(`${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`);
         break;
       }
       case 'PARAMETER':
@@ -1590,7 +1590,7 @@ export class SQLPlusSession {
             const params = this.db.instance.getAllParameters();
             const matching = [...params].filter(([name]) => !search || name.includes(search));
             if (matching.length > 0) {
-              output.push(padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE');
+              output.push('', padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE');
               output.push('-'.repeat(36) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
               for (const [name, value] of matching) {
                 output.push(padToWidth(name, 37) + padToWidth(this.getParamTypeStr(value), 12) + value);
@@ -1617,13 +1617,33 @@ export class SQLPlusSession {
             output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
           }
         } else {
-          output.push(`SP2-0158: unknown SHOW option "${option}"`);
+          const line = this.showSettingLine(option);
+          if (line !== null) output.push(line);
+          else output.push(`SP2-0158: unknown SHOW option "${args.trim().replace(/;+$/, '')}"`, `Help: https://docs.oracle.com/error-help/db/sp2-0158/`);
         }
         break;
       }
     }
 
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private showSettingLine(option: string): string | null {
+    const onOff = (value: boolean): string => (value ? 'ON' : 'OFF');
+    const hex = (text: string): string => `"${text}" (hex ${text.charCodeAt(0).toString(16).padStart(2, '0')})`;
+    switch (option) {
+      case 'VERIFY': case 'VER': return `verify ${onOff(this.settings.verify)}`;
+      case 'ECHO': return `echo ${onOff(this.settings.echo)}`;
+      case 'COLSEP': return `colsep "${this.settings.colsep}"`;
+      case 'UNDERLINE': case 'UND': return this.settings.underline === '' ? 'underline OFF' : `underline ${hex(this.settings.underline)}`;
+      case 'TERMOUT': case 'TERM': return `termout ${onOff(this.settings.termout)}`;
+      case 'NUMFORMAT': case 'NUMF': return `numformat "${this.settings.numformat}"`;
+      case 'NULL': return `null "${this.settings.null_display}"`;
+      case 'WRAP': return `wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`;
+      case 'DEFINE': case 'DEF': return this.settings.define === '' ? 'define OFF' : `define ${hex(this.settings.define)}`;
+      case 'TRIMSPOOL': case 'TRIMS': return `trimspool ${onOff(this.settings.trimspool)}`;
+      default: return null;
+    }
   }
 
   private getParamTypeStr(value: string): string {
