@@ -16,14 +16,14 @@ export function isSyslogPort(port: number): boolean {
 }
 
 export function syslogText(bytes: readonly number[], length: number, verbose: number): string {
-  if (bytes[0] !== 0x3c) return INVALID.trimStart();
+  if (bytes[0] !== 0x3c) return INVALID;
   let offset = 1;
   let priority = 0;
   while (offset <= MAXIMUM_DIGITS && bytes[offset] >= 0x30 && bytes[offset] <= 0x39) {
     priority = priority * 10 + (bytes[offset] - 0x30);
     offset += 1;
   }
-  if (bytes[offset] !== 0x3e) return INVALID.trimStart();
+  if (bytes[offset] !== 0x3e) return INVALID;
   offset += 1;
   const facility = (priority & 0x03f8) >> 3;
   const severity = priority & 0x0007;
