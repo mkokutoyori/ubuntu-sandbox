@@ -29,8 +29,9 @@ import { NAT64_SPECS } from './nat64';
 import { WEB_PROXY_SPECS } from './webProxy';
 import { ROUTER_DYNAMIC_SPECS } from './routerDynamic';
 import { SNMP_SPECS } from './snmp';
+import { applyVisibility } from './visibility';
 
-export const FORTIOS_SCHEMA: readonly FortiTableSpec[] = Object.freeze([
+const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...VDOM_SPECS,
   ...SYSTEM_SPECS,
   ...SNMP_SPECS,
@@ -68,7 +69,9 @@ export const FORTIOS_SCHEMA: readonly FortiTableSpec[] = Object.freeze([
   FIREWALL_DOS_POLICY6,
   FIREWALL_CENTRAL_SNAT_MAP,
   ...LOG_SPECS,
-]);
+];
+
+export const FORTIOS_SCHEMA: readonly FortiTableSpec[] = Object.freeze(applyVisibility(UNGATED_SCHEMA));
 
 export function schemaIndex(
   specs: readonly FortiTableSpec[] = FORTIOS_SCHEMA,
