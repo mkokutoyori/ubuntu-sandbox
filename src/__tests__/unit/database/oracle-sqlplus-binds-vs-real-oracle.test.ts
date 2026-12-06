@@ -2,7 +2,7 @@
  * SQL*Plus client state against Oracle Database Free 23.26.4 (docker), one script on both sides: bind variables (VARIABLE b NUMBER; EXEC :b := 7; BEGIN :s := 'hi'; END; then PRINT b s and SELECT :b) were declared
  * and never given a value (the block failed with PLS-00103 and a query printed :B), UNDEFINE was an unknown command, SET NUMWIDTH / SHOW NUMWIDTH were refused, and DEFINE listed a value without its (CHAR) type.
  * The SQL buffer editing commands LIST / L n, CHANGE (c/old/new/), APPEND (a text), DEL were unknown commands (SP2-0734).
- * Discrimination (git stash -- src/database): 19 of 20 cases fail before the fixes (the three width cases measured at the last step); the witness (VARIABLE declares silently) passes either way.
+ * Discrimination (git stash -- src/database): 22 of 23 cases fail before the fixes (the three width cases measured at the last step); the witness (VARIABLE declares silently) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -128,5 +128,25 @@ describe('substitution variables read from the script', () => {
     expect(out.match(/Enter value for z:/g)?.length).toBe(1);
     expect(out.match(/Enter value for w:/g)?.length).toBe(2);
     expect(out).toMatch(/B -+ 7/);
+  });
+});
+
+describe('SAVE, GET and INPUT', () => {
+  const statement = ['SELECT 1', 'FROM dual;'];
+  it('SAVE writes the buffer followed by a slash, refuses an existing file without REPLACE', async () => {
+    const first = await sql(...statement, 'SAVE /tmp/zsave1.sql', 'SAVE /tmp/zsave1.sql', 'SAVE /tmp/zsave1.sql REPLACE');
+    expect(first).toContain('Created file /tmp/zsave1.sql');
+    expect(first).toContain('SP2-0540: File "/tmp/zsave1.sql" already exists.');
+    expect(first).toContain('Wrote file /tmp/zsave1.sql');
+    expect(await server.executeCommand('cat /tmp/zsave1.sql')).toBe('SELECT 1\nFROM dual\n/');
+  });
+  it('INPUT adds a line after the current one', async () => {
+    expect(flat(await sql(...statement, 'INPUT  WHERE 1 = 1', 'LIST'))).toContain('1 SELECT 1 2 FROM dual 3* WHERE 1 = 1');
+  });
+  it('GET loads a saved file into the buffer and lists it, NOLIST stays quiet, a missing file answers SP2-0160', async () => {
+    await sql(...statement, 'SAVE /tmp/zsave2.sql');
+    expect(flat(await sql('GET /tmp/zsave2.sql'))).toContain('1 SELECT 1 2* FROM dual');
+    expect(flat(await sql('GET /tmp/zsave2.sql NOLIST'))).not.toContain('SELECT 1');
+    expect(await sql('GET /tmp/zsave-missing.sql')).toContain('SP2-0160: unable to open "/tmp/zsave-missing.sql"');
   });
 });

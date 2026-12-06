@@ -803,6 +803,21 @@ export class SQLPlusSession {
         run: (trimmed) => this.appendToBufferLine(trimmed.replace(/^\S+\s?/, '')),
       },
       {
+        name: 'INPUT',
+        matches: (_u, t) => /^I(?:NPUT)?\s+\S/i.test(t),
+        run: (trimmed) => this.inputBufferLine(trimmed.replace(/^\S+\s+/, '')),
+      },
+      {
+        name: 'SAVE',
+        matches: (_u, t) => /^SAV(?:E)?\s+\S/i.test(t),
+        run: (trimmed) => this.saveBuffer(trimmed.replace(/^\S+\s+/, '').replace(/;$/, '')),
+      },
+      {
+        name: 'GET',
+        matches: (_u, t) => /^GET\s+\S/i.test(t),
+        run: (trimmed) => this.getBuffer(trimmed.replace(/^\S+\s+/, '').replace(/;$/, '')),
+      },
+      {
         name: 'DEL',
         matches: (_u, t) => /^DEL(?:\s+\d+)?\s*$/i.test(t),
         run: (trimmed) => this.deleteBufferLine(trimmed.replace(/^DEL\s*/i, '').trim()),
@@ -2352,6 +2367,49 @@ export class SQLPlusSession {
     lines[this.editLine] += text;
     this.lastStatement = lines.join('\n');
     return reply([this.showBufferLine(lines, this.editLine)]);
+  }
+
+  private inputBufferLine(text: string): SQLPlusResult {
+    const lines = this.bufferLines();
+    lines.splice(lines.length === 0 ? 0 : this.editLine + 1, 0, text.replace(/^\s+/, ''));
+    this.lastStatement = lines.join('\n');
+    this.editLine = lines.length === 1 ? 0 : this.editLine + 1;
+    return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private bufferFilePath(name: string): string {
+    const withExtension = /\.[A-Za-z0-9]+$/.test(name) ? name : `${name}.sql`;
+    return this.fileIO ? this.fileIO.resolve(withExtension) : withExtension;
+  }
+
+  private saveBuffer(spec: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const words = spec.split(/\s+/);
+    const mode = /^(CREATE|REPLACE|APPEND)$/i.test(words[words.length - 1] ?? '') && words.length > 1 ? words.pop()!.toUpperCase() : 'CREATE';
+    const path = this.bufferFilePath(words.join(' '));
+    if (this.lastStatement.length === 0) return reply(['SP2-0107: Nothing to save.']);
+    if (!this.fileIO) return reply([`SP2-0110: Cannot create save file "${path}"`]);
+    const existing = this.fileIO.read(path);
+    if (existing !== null && mode === 'CREATE') return reply([`SP2-0540: File "${path}" already exists.`, 'Use "SAVE filename[.ext] REPLACE".']);
+    const body = `${this.lastStatement}\n/\n`;
+    if (!this.fileIO.write(path, mode === 'APPEND' && existing !== null ? existing + body : body)) return reply([`SP2-0110: Cannot create save file "${path}"`]);
+    return reply([mode === 'REPLACE' && existing !== null ? `Wrote file ${path}` : mode === 'APPEND' ? `Appended file to ${path}` : `Created file ${path}`]);
+  }
+
+  private getBuffer(spec: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const words = spec.split(/\s+/);
+    const quiet = /^NOLIST$/i.test(words[words.length - 1] ?? '') && words.length > 1;
+    if (quiet) words.pop();
+    if (/^(FILE|LIST)$/i.test(words[0] ?? '') && words.length > 1) words.shift();
+    const path = this.bufferFilePath(words.join(' '));
+    const content = this.fileIO?.read(path) ?? null;
+    if (content === null) return reply([`SP2-0160: unable to open "${path}"`]);
+    const lines = content.replace(/\n+$/, '').split('\n');
+    while (lines.length > 0 && /^\/\s*$/.test(lines[lines.length - 1])) lines.pop();
+    this.lastStatement = lines.join('\n').replace(/;\s*$/, '');
+    this.editLine = Math.max(0, lines.length - 1);
+    return quiet ? reply([]) : this.listBuffer('');
   }
 
   private deleteBufferLine(selector: string): SQLPlusResult {
