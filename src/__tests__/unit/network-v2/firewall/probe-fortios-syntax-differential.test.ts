@@ -19,7 +19,7 @@
  * configuration context four read the wall clock or the lab and three print the lab addressing of the real box, so they cannot be compared; the same commands are compared cleanly in
  * the second corpus.
  * The second corpus (`fortios-syntax2-corpus.txt`, 325 lines, captured on the same image) adds the `execute`, `diagnose`, pipe and per-table
- * attribute error paths; the answers it still gets wrong (99, value-dependent runtime output, session-state cascades and tables a
+ * attribute error paths; the answers it still gets wrong (98, value-dependent runtime output, session-state cascades and tables a
  * single-vdom FortiGate refuses) are listed with their real and simulated first line in its known-divergences file and ratcheted the same way.
  *
  * The third corpus (`fortios-families-corpus.txt`, 287 lines) targets the VPN (IPsec, SSL), SD-WAN, log and user/authentication families:

@@ -45,11 +45,11 @@
  },
  "33": {
   "command": "execute date",
-  "reason": "real: \"current date is: 2026-12-05\"; simulator: \"current date is: 2026-12-06\""
+  "reason": "real: \"current date is: 2026-12-05\"; simulator: \"current date is: 2026-12-07\""
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 23:59:47\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 00:28:56\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
@@ -162,10 +162,6 @@
  "145": {
   "command": "get router info routing-table details 10.0.0.1",
   "reason": "real: \"Routing table for VRF=0\"; simulator: \"% Network not in table\""
- },
- "146": {
-  "command": "get router info routing-table details 999.0.0.1",
-  "reason": "real: \"% Invalid input\"; simulator: \"command parse error before '999.0.0.1'\""
  },
  "147": {
   "command": "get router info ospf",

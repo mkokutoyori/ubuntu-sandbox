@@ -306,7 +306,7 @@ export function renderRoutingDetails(routes: RouteTable, address: string | undef
     return routes.selected().flatMap(route => routeEntryLines(routes, route)).join('\n');
   }
   const [host, length] = address.split('/');
-  if (IPAddress.tryParse(host) === null) return null;
+  if (IPAddress.tryParse(host) === null) return '% Invalid input';
   const wanted = length === undefined ? undefined : Number(length);
   const route = wanted === undefined
     ? routes.lookup(host)
