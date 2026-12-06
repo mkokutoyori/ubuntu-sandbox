@@ -2,10 +2,13 @@
  * print-smb.c, smbutil.c, print-netbios.c callers and the NetBIOS entry points of tcpdump 4.99.4: NBT over TCP (139), SMB over TCP (445), NBT datagram and name service over UDP (138, 137),
  * NetBEUI behind LLC (sap 0xf0) and NetBIOS over IPX (sockets 0x0455 and 0x0553). Real captures of the tests tree (eapon1, eapon1-v, ipx, nbns-valgrind, smb_print_trans-oobr1/2 and the two
  * pcapng smb_data_print files, read with the flags of tests/TESTLIST; the fixture holds the captures and the texts of the .out files, timestamps stripped as in the other oracle probes).
- * Measured with git stash on src/network (the new printer files stay, the wiring goes): 10 of the 11 cases fell, the 8 captures and the 2 NetBEUI cases built from netbeui_print; the one that passes either way is the
- * witness of the supervisory control field, which the C refuses too. The ipx capture also pins the SAP names: addrtoname.c fills the table only without -n. eapon1 pins EAPOL (0x888e), that was not dispatched, and BOOTP option 116 (NOAUTO).
- */
-import { describe, expect, it } from 'vitest';
+ * The printer is compiled out of the default tcpdump (`configure --enable-smb` is off: the Ubuntu 4.99.4 prints `UDP, length 179` for the same captures, fixture
+ * tcpdump-smb-default-build-vectors-4.99.4.json, hence TcpdumpBuild.smb is false) while the tests tree's .out files come from a build with it on, which the first two describes switch on.
+ * Measured with git stash on src/network (the new printer files stay, the wiring goes): 10 of the 11 enabled-build cases fell, the 8 captures and the 2 NetBEUI cases built from netbeui_print;
+ * the one that passes either way is the witness of the supervisory control field, which the C refuses too. The ipx capture also pins the SAP names: addrtoname.c fills the table only without
+ * -n. eapon1 pins EAPOL (0x888e), that was not dispatched, and BOOTP option 116 (NOAUTO). The 8 default-build cases fall on the printer-on state and pass with the gate. */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tcpdumpBuild } from '@/network/devices/linux/network/tcpdump/TcpdumpBuild';
 import { readFileSync } from 'node:fs';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { bytesToFileText } from '@/crypto/encoding';
@@ -36,7 +39,20 @@ async function run(file: Uint8Array, flags: string, name: string): Promise<strin
   return output.split('\n').filter((line) => line !== '' && !line.startsWith('reading from file')).map((line) => line.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d\.\d+ /, ''));
 }
 
-describe('SMB, NBT and NetBEUI captures of the tcpdump 4.99.4 tests tree', () => {
+const defaultBuild = JSON.parse(readFileSync(new URL('../../support/oracle/tcpdump-smb-default-build-vectors-4.99.4.json', import.meta.url), 'utf8')) as Entry[];
+
+describe('the default tcpdump build does not print SMB, NBT or NetBEUI', () => {
+  for (const entry of defaultBuild) {
+    it(`reads ${entry.name}${entry.flags === '' ? '' : ` with ${entry.flags}`} like the Ubuntu tcpdump 4.99.4`, async () => {
+      expect(await run(bytesOf(entry.hex), entry.flags, entry.pcap)).toEqual(entry.out.split('\n').filter((line) => line !== '').map((line) => line.replace(/^(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d\.\d+ /, '')));
+    });
+  }
+});
+
+describe('SMB, NBT and NetBEUI captures of the tcpdump 4.99.4 tests tree (a build with --enable-smb)', () => {
+  beforeAll(() => { tcpdumpBuild.smb = true; });
+  afterAll(() => { tcpdumpBuild.smb = false; });
+
   for (const entry of real) {
     it(`reads ${entry.name}${entry.flags === '' ? '' : ` with ${entry.flags}`} like the real tool`, async () => {
       expect(await run(bytesOf(entry.hex), entry.flags, entry.pcap)).toEqual(expectedLines(entry.out));
@@ -53,7 +69,10 @@ const savefile = (frames: number[][]): Uint8Array => Uint8Array.from([
 const llcFrame = (payload: number[]): number[] => [0x01, 0x80, 0xc2, 0, 0, 0x14, 0, 1, 2, 3, 4, 5, ...be(payload.length + 3, 2), 0xf0, 0xf0, 0x03, ...payload];
 const one = async (payload: number[], flags: string): Promise<string[]> => run(savefile([llcFrame(payload)]), flags, 'x.pcap');
 
-describe('NetBEUI behind LLC, built from the C structures of print-smb.c', () => {
+describe('NetBEUI behind LLC, built from the C structures of print-smb.c (a build with --enable-smb)', () => {
+  beforeAll(() => { tcpdumpBuild.smb = true; });
+  afterAll(() => { tcpdumpBuild.smb = false; });
+
   const sessionAlive = [...le(14, 2), ...le(0xefff, 2), 0x1f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
   it('prints the NBF name of a command whose non verbose format is empty', async () => {
