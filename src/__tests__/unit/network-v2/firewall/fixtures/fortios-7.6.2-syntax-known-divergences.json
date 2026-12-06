@@ -27,10 +27,6 @@
   "command": "set mtu 67",
   "reason": "real: \"MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode\"; simulator: \"The mtu value 67 must be in the range of 68-65535.\""
  },
- "201": {
-  "command": "set extintf \"nope\"",
-  "reason": "real: \"entry not found in datasource\"; simulator: \"\""
- },
  "257": {
   "command": "diagnose ip route",
   "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"command parse error before 'route'\""

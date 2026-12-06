@@ -107,10 +107,16 @@ function dosSpec(family: DosFamily): FortiTableSpec {
       text('comments', 'Comment.'),
       reference('interface', 'Incoming interface name from available interfaces.',
         INTERFACE_TARGETS),
-      refList('srcaddr', 'Source address name from available addresses.',
-        family.addressTargets),
-      refList('dstaddr', 'Destination address name from available addresses.',
-        family.addressTargets),
+      {
+        ...refList('srcaddr', 'Source address name from available addresses.',
+          family.addressTargets),
+        unknownAddressText: true,
+      },
+      {
+        ...refList('dstaddr', 'Destination address name from available addresses.',
+          family.addressTargets),
+        unknownAddressText: true,
+      },
       refList('service', 'Service object from available options.', SERVICE_TARGETS),
     ],
     onCommit(object, context) {

@@ -239,7 +239,7 @@ describe('la table v6 est celle de la reference', () => {
     const accepte = sh.execute('set srcaddr "all6"');
     run(sh, 'next', 'end');
 
-    expect(refuse).toMatch(/not found in datasource/);
+    expect(refuse).toMatch(/Cannot find the address\/address group/);
     expect(accepte).not.toMatch(/not found in datasource/);
   });
 

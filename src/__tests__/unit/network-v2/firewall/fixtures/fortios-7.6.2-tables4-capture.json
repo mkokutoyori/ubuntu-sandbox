@@ -1,0 +1,1638 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "config firewall shaping-policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (shaping-policy) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 5,
+   "command": "set status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 6,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 7,
+   "command": "set comment",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 8,
+   "command": "set srcintf",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 9,
+   "command": "set srcintf \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "node_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 10,
+   "command": "set dstintf",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 11,
+   "command": "set dstintf \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "node_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 12,
+   "command": "set srcaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 13,
+   "command": "set srcaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 14,
+   "command": "set dstaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 15,
+   "command": "set dstaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 16,
+   "command": "set service",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 17,
+   "command": "set service \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 18,
+   "command": "set traffic-shaper",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 19,
+   "command": "set traffic-shaper \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 20,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 21,
+   "command": "config firewall local-in-policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 22,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (local-in-policy) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 23,
+   "command": "set ha-mgmt-intf-only",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'ha-mgmt-intf-only'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 24,
+   "command": "set ha-mgmt-intf-only zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'ha-mgmt-intf-only'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 25,
+   "command": "set intf",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 26,
+   "command": "set intf \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "node_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 27,
+   "command": "set srcaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 28,
+   "command": "set srcaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 29,
+   "command": "set dstaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 30,
+   "command": "set dstaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 31,
+   "command": "set action",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 32,
+   "command": "set action zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 33,
+   "command": "set service",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 34,
+   "command": "set service \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 35,
+   "command": "set schedule",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 36,
+   "command": "set schedule \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 37,
+   "command": "set status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 38,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 39,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 40,
+   "command": "config firewall local-in-policy6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 41,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (local-in-policy6) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 42,
+   "command": "set intf",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 43,
+   "command": "set intf \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "node_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 44,
+   "command": "set srcaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 45,
+   "command": "set srcaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 46,
+   "command": "set dstaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 47,
+   "command": "set dstaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 48,
+   "command": "set action",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 49,
+   "command": "set action zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 50,
+   "command": "set service",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 51,
+   "command": "set service \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 52,
+   "command": "set schedule",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 53,
+   "command": "set schedule \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 54,
+   "command": "set status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 55,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 56,
+   "command": "set comments",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 57,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 58,
+   "command": "config firewall DoS-policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 59,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (DoS-policy) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 60,
+   "command": "set status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 61,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 62,
+   "command": "set comments",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 63,
+   "command": "set interface",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 64,
+   "command": "set interface \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 65,
+   "command": "set srcaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 66,
+   "command": "set srcaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "Cannot find the address/address group.\nnode_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 67,
+   "command": "set dstaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 68,
+   "command": "set dstaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "Cannot find the address/address group.\nnode_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 69,
+   "command": "set service",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 70,
+   "command": "set service \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 71,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 72,
+   "command": "config firewall DoS-policy6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 73,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (DoS-policy6) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 74,
+   "command": "set status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 75,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 76,
+   "command": "set comments",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 77,
+   "command": "set interface",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 78,
+   "command": "set interface \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 79,
+   "command": "set srcaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 80,
+   "command": "set srcaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "Cannot find the address/address group.\nnode_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 81,
+   "command": "set dstaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 82,
+   "command": "set dstaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "Cannot find the address/address group.\nnode_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 83,
+   "command": "set service",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 84,
+   "command": "set service \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 85,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 86,
+   "command": "config firewall central-snat-map",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 87,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 88,
+   "command": "set status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 89,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 90,
+   "command": "set type",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 91,
+   "command": "set type zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 92,
+   "command": "set srcintf",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 93,
+   "command": "set srcintf \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "node_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 94,
+   "command": "set dstintf",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 95,
+   "command": "set dstintf \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "node_check_object fail! for name zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 96,
+   "command": "set orig-addr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 97,
+   "command": "set orig-addr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 98,
+   "command": "set dst-addr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 99,
+   "command": "set dst-addr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 100,
+   "command": "set protocol",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 101,
+   "command": "set protocol abc",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 102,
+   "command": "set protocol 256",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "The protocol value 256 must be in the range of 0-255.\n\nvalue parse error before '256'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 103,
+   "command": "set orig-port",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 104,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 105,
+   "command": "config log syslogd setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 106,
+   "command": "set status",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 107,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 108,
+   "command": "set server",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'server'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 109,
+   "command": "set port",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 110,
+   "command": "set port abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 111,
+   "command": "set port 65536",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 112,
+   "command": "set mode",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'mode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 113,
+   "command": "set mode zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'mode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 114,
+   "command": "set facility",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'facility'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 115,
+   "command": "set facility zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'facility'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 116,
+   "command": "set max-log-rate",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 117,
+   "command": "set max-log-rate abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 118,
+   "command": "set max-log-rate 100001",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 119,
+   "command": "set format",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'format'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 120,
+   "command": "set format zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'format'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 121,
+   "command": "set source-ip",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'source-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 122,
+   "command": "set source-ip 999.9.9.9",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'source-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 123,
+   "command": "abort",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 124,
+   "command": "config log syslogd filter",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 125,
+   "command": "set severity",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 126,
+   "command": "set severity zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 127,
+   "command": "set forward-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 128,
+   "command": "set forward-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 129,
+   "command": "set local-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 130,
+   "command": "set local-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 131,
+   "command": "set multicast-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 132,
+   "command": "set multicast-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 133,
+   "command": "set sniffer-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 134,
+   "command": "set sniffer-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 135,
+   "command": "abort",
+   "prompt": "vr-fortinet (filter) #",
+   "output": ""
+  },
+  {
+   "index": 136,
+   "command": "config log syslogd2 setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 137,
+   "command": "set status",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 138,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 139,
+   "command": "set server",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'server'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 140,
+   "command": "set port",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 141,
+   "command": "set port abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 142,
+   "command": "set port 65536",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 143,
+   "command": "set mode",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'mode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 144,
+   "command": "set mode zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'mode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 145,
+   "command": "set facility",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'facility'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 146,
+   "command": "set facility zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'facility'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 147,
+   "command": "set max-log-rate",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 148,
+   "command": "set max-log-rate abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 149,
+   "command": "set max-log-rate 100001",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 150,
+   "command": "set format",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'format'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 151,
+   "command": "set format zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'format'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 152,
+   "command": "set source-ip",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'source-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 153,
+   "command": "set source-ip 999.9.9.9",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'source-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 154,
+   "command": "abort",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 155,
+   "command": "config log syslogd2 filter",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 156,
+   "command": "set severity",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 157,
+   "command": "set severity zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 158,
+   "command": "set forward-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 159,
+   "command": "set forward-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 160,
+   "command": "set local-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 161,
+   "command": "set local-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 162,
+   "command": "set multicast-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 163,
+   "command": "set multicast-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 164,
+   "command": "set sniffer-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 165,
+   "command": "set sniffer-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 166,
+   "command": "abort",
+   "prompt": "vr-fortinet (filter) #",
+   "output": ""
+  },
+  {
+   "index": 167,
+   "command": "config log syslogd3 setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 168,
+   "command": "set status",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 169,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 170,
+   "command": "set server",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'server'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 171,
+   "command": "set port",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 172,
+   "command": "set port abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 173,
+   "command": "set port 65536",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 174,
+   "command": "set mode",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'mode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 175,
+   "command": "set mode zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'mode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 176,
+   "command": "set facility",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'facility'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 177,
+   "command": "set facility zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'facility'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 178,
+   "command": "set max-log-rate",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 179,
+   "command": "set max-log-rate abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 180,
+   "command": "set max-log-rate 100001",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 181,
+   "command": "set format",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'format'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 182,
+   "command": "set format zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'format'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 183,
+   "command": "set source-ip",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'source-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 184,
+   "command": "set source-ip 999.9.9.9",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'source-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 185,
+   "command": "abort",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 186,
+   "command": "config log syslogd3 filter",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 187,
+   "command": "set severity",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 188,
+   "command": "set severity zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 189,
+   "command": "set forward-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 190,
+   "command": "set forward-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 191,
+   "command": "set local-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 192,
+   "command": "set local-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 193,
+   "command": "set multicast-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 194,
+   "command": "set multicast-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 195,
+   "command": "set sniffer-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 196,
+   "command": "set sniffer-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 197,
+   "command": "abort",
+   "prompt": "vr-fortinet (filter) #",
+   "output": ""
+  },
+  {
+   "index": 198,
+   "command": "config log syslogd4 setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 199,
+   "command": "set status",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 200,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 201,
+   "command": "set server",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'server'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 202,
+   "command": "set port",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 203,
+   "command": "set port abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 204,
+   "command": "set port 65536",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 205,
+   "command": "set mode",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'mode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 206,
+   "command": "set mode zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'mode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 207,
+   "command": "set facility",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'facility'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 208,
+   "command": "set facility zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'facility'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 209,
+   "command": "set max-log-rate",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 210,
+   "command": "set max-log-rate abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 211,
+   "command": "set max-log-rate 100001",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'max-log-rate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 212,
+   "command": "set format",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'format'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 213,
+   "command": "set format zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'format'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 214,
+   "command": "set source-ip",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'source-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 215,
+   "command": "set source-ip 999.9.9.9",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'source-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 216,
+   "command": "abort",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 217,
+   "command": "config log syslogd4 filter",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 218,
+   "command": "set severity",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 219,
+   "command": "set severity zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 220,
+   "command": "set forward-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 221,
+   "command": "set forward-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 222,
+   "command": "set local-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 223,
+   "command": "set local-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 224,
+   "command": "set multicast-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 225,
+   "command": "set multicast-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 226,
+   "command": "set sniffer-traffic",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 227,
+   "command": "set sniffer-traffic zorglub",
+   "prompt": "vr-fortinet (filter) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 228,
+   "command": "abort",
+   "prompt": "vr-fortinet (filter) #",
+   "output": ""
+  },
+  {
+   "index": 229,
+   "command": "config log disk setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 230,
+   "command": "set max-policy-packet-capture-size",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 231,
+   "command": "set max-policy-packet-capture-size abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "Invalid value abc\nnode_check_object fail! for max-policy-packet-capture-size abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 232,
+   "command": "set max-policy-packet-capture-size 4294967296",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "invalid quota-number, range: 1 - 30108\nnode_check_object fail! for max-policy-packet-capture-size 4294967296\n\nvalue parse error before '4294967296'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 233,
+   "command": "abort",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 234,
+   "command": "config log memory setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 235,
+   "command": "set status",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 236,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 237,
+   "command": "set diskfull",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'diskfull'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 238,
+   "command": "set diskfull abc",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'diskfull'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 239,
+   "command": "set diskfull 2",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'diskfull'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 240,
+   "command": "abort",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 241,
+   "command": "config log memory global-setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 242,
+   "command": "set max-size",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 243,
+   "command": "set max-size abc",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "invalid input. (min:10485760, max:104532992)\nnode_check_object fail! for max-size abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 244,
+   "command": "set max-size 4294967296",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "invalid input. (min:10485760, max:104532992)\nnode_check_object fail! for max-size 4294967296\n\nvalue parse error before '4294967296'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 245,
+   "command": "set full-first-warning-threshold",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 246,
+   "command": "set full-first-warning-threshold abc",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 247,
+   "command": "set full-first-warning-threshold 99",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "The full-first-warning-threshold value 99 must be in the range of 1-98.\n\nvalue parse error before '99'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 248,
+   "command": "set full-second-warning-threshold",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 249,
+   "command": "set full-second-warning-threshold abc",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 250,
+   "command": "set full-second-warning-threshold 100",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "The full-second-warning-threshold value 100 must be in the range of 2-99.\n\nvalue parse error before '100'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 251,
+   "command": "set full-final-warning-threshold",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 252,
+   "command": "set full-final-warning-threshold abc",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 253,
+   "command": "set full-final-warning-threshold 101",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": "The full-final-warning-threshold value 101 must be in the range of 3-100.\n\nvalue parse error before '101'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 254,
+   "command": "abort",
+   "prompt": "vr-fortinet (global-setting) #",
+   "output": ""
+  },
+  {
+   "index": 255,
+   "command": "config log setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 256,
+   "command": "set fwpolicy-implicit-log",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 257,
+   "command": "set fwpolicy-implicit-log zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 258,
+   "command": "set local-in-allow",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 259,
+   "command": "set local-in-allow zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 260,
+   "command": "set local-in-deny-unicast",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 261,
+   "command": "set local-in-deny-unicast zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 262,
+   "command": "set local-in-deny-broadcast",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 263,
+   "command": "set local-in-deny-broadcast zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 264,
+   "command": "set local-out",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 265,
+   "command": "set local-out zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 266,
+   "command": "set log-invalid-packet",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'log-invalid-packet'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 267,
+   "command": "set log-invalid-packet zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'log-invalid-packet'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 268,
+   "command": "set resolve-ip",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 269,
+   "command": "set resolve-ip zorglub",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 270,
+   "command": "abort",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 271,
+   "command": "exit",
+   "prompt": "vr-fortinet #",
+   "output": "Connection to 127.0.0.1 closed.\nFINISHED"
+  }
+ ]
+}
