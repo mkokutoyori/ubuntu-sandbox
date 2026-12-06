@@ -17,7 +17,7 @@
  */
 
 
-import { hostBannerDate, hostNowMs, withHostClock } from '../time/OracleHostClock';
+import { hostBannerDate, hostNowDate, hostNowMs, withHostClock } from '../time/OracleHostClock';
 
 import { OracleDatabase } from '../OracleDatabase';
 import { OracleExecutor } from '../OracleExecutor';
@@ -44,6 +44,8 @@ import {
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
+import { formatDateWithPattern } from '../functions/dateSupport';
+import { errorOffset, syntaxErrorMessage } from './ErrorPosition';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 export type { ColumnFormat } from './QueryResultRenderer';
 
@@ -52,6 +54,7 @@ export interface SQLPlusSettings {
   pagesize: number;
   serveroutput: boolean;
   feedback: boolean;
+  feedbackRows: number;
   timing: boolean;
   heading: boolean;
   echo: boolean;
@@ -67,6 +70,7 @@ export interface SQLPlusSettings {
   underline: string;
   null_display: string;
   numwidth: number;
+  long: number;
 }
 
 const INTERACTIVE_HOST_LAUNCHER = /^(?:su(?:\s+(?:-|-l|--login))?(?:\s+[A-Za-z0-9_.-]+)?|sudo\s+-[is]\S*(?:\s+[A-Za-z0-9_.-]+)?|bash|sh)\s*$/;
@@ -116,6 +120,7 @@ export class SQLPlusSession {
   private sqlBuffer: string = '';
   private lineNumber: number = 0;
   private lastStatement: string = '';
+  private editLine = 0;
   private plsqlMode: boolean = false;
   /** Collecting PL/SQL unit DDL (CREATE PACKAGE/PROCEDURE/…): only the
    *  terminating slash executes — END; lines belong to the unit. */
@@ -153,14 +158,38 @@ export class SQLPlusSession {
     return `'${String(value).replace(/'/g, "''")}'`;
   }
 
+  private bindHeadings: Array<{ literal: string; original: string; textual: boolean }> = [];
+
+  private relabelBindColumns(result: ResultSet): ResultSet {
+    if (this.bindHeadings.length === 0) return result;
+    const columns = result.columns.map(column => {
+      if (column.alias) return column;
+      for (const { literal, original, textual } of this.bindHeadings) {
+        const pattern = new RegExp(`(?<![\\w.'])${literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.'])`, 'i');
+        if (!pattern.test(column.name)) continue;
+        const dataType = textual ? { ...column.dataType, precision: 32 } : column.dataType;
+        return { ...column, name: column.name.replace(pattern, original), dataType };
+      }
+      return column;
+    });
+    return { ...result, columns };
+  }
+
   private withBinds(statement: string, isBlock: boolean): string {
+    this.bindHeadings = [];
     const names = this.referencedBinds(statement);
     if (names.length === 0 || !this.executor) return statement;
     const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined) => {
       if (literal !== undefined || name === undefined) return whole;
       const bind = this.bindVariables.get(name.toUpperCase());
       if (!bind) return whole;
-      return isBlock ? name : this.bindLiteral(bind.value, bind.type);
+      if (isBlock) return name;
+      const rendered = this.bindLiteral(bind.value, bind.type);
+      const outside = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (m, lit: string | undefined) => (lit !== undefined ? m : ' '));
+      if (rendered !== 'NULL' && !outside.includes(rendered)) {
+        this.bindHeadings.push({ literal: rendered, original: `:${name.toUpperCase()}`, textual: rendered.startsWith("'") });
+      }
+      return rendered;
     });
     if (isBlock) {
       this.executor.sqlplusBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
@@ -217,6 +246,7 @@ export class SQLPlusSession {
       pagesize: 14,
       serveroutput: false,
       feedback: true,
+      feedbackRows: 1,
       timing: false,
       heading: true,
       echo: false,
@@ -231,6 +261,7 @@ export class SQLPlusSession {
       wrap: true,
       underline: '-',
       numwidth: 10,
+      long: 80,
       null_display: '',
     };
   }
@@ -396,6 +427,34 @@ export class SQLPlusSession {
    */
   setClientOnly(clientOnly: boolean): void {
     this.clientOnly = clientOnly;
+  }
+
+  private pendingSubstitution: { sql: string; names: { name: string; persist: boolean }[]; answered: number } | null = null;
+
+  private missingSubstitutions(sql: string): { name: string; persist: boolean }[] {
+    const c = this.settings.define;
+    if (!c || !sql.includes(c)) return [];
+    const esc = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const found: { name: string; persist: boolean }[] = [];
+    for (const match of sql.matchAll(new RegExp(`(${esc}{1,2})([A-Za-z_]\\w*)\\.?`, 'g'))) {
+      const name = match[2].toUpperCase();
+      if (this.definedValue(name) === undefined && !found.some(entry => entry.name === name)) found.push({ name, persist: match[1].length === 2 });
+    }
+    return found;
+  }
+
+  private answerSubstitution(line: string): SQLPlusResult {
+    const pending = this.pendingSubstitution!;
+    const entry = pending.names[pending.answered];
+    this.defines.set(entry.name, line.trim());
+    pending.answered++;
+    if (pending.answered < pending.names.length) {
+      return { output: [`Enter value for ${pending.names[pending.answered].name.toLowerCase()}: `], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    }
+    this.pendingSubstitution = null;
+    const result = this.executeSql(pending.sql);
+    for (const name of pending.names) if (!name.persist) this.defines.delete(name.name);
+    return result;
   }
 
   private passwordChange: { readonly username: string; readonly password: string; readonly proxyUser?: string; readonly viaCommandLine: boolean; first: string | null } | null = null;
@@ -592,6 +651,7 @@ export class SQLPlusSession {
 
   processLineSliced(line: string, sliceMs: number): SQLPlusResult {
     if (this.passwordChange !== null) return this.answerPasswordChange(line);
+    if (this.pendingSubstitution !== null) return this.answerSubstitution(line);
     const promptBefore = this.lastPromptShown ?? this.getPrompt();
     return through<SQLPlusResult>(
       (run) => this.atHostTime(run),
@@ -756,6 +816,41 @@ export class SQLPlusSession {
           if (this.lastStatement) return this.executeSql(this.lastStatement);
           return this.ok(['SP2-0103: Nothing in SQL buffer to run.']);
         },
+      },
+      {
+        name: 'LIST',
+        matches: (_u, t) => /^L(?:IST)?(?:\s+(?:\d+|\*|LAST))?\s*;?$/i.test(t),
+        run: (trimmed) => this.listBuffer(trimmed.replace(/^\S+\s*/, '').replace(/;$/, '').trim()),
+      },
+      {
+        name: 'CHANGE',
+        matches: (_u, t) => /^C(?:HANGE)?(?:\s+\S|[/!#,|])/i.test(t),
+        run: (trimmed) => this.changeBufferLine(trimmed.replace(/^C(?:HANGE)?\s*/i, '')),
+      },
+      {
+        name: 'APPEND',
+        matches: (_u, t) => /^A(?:PPEND)?(?:\s|$)/i.test(t) && t.length > 1,
+        run: (trimmed) => this.appendToBufferLine(trimmed.replace(/^\S+\s?/, '')),
+      },
+      {
+        name: 'INPUT',
+        matches: (_u, t) => /^I(?:NPUT)?\s+\S/i.test(t),
+        run: (trimmed) => this.inputBufferLine(trimmed.replace(/^\S+\s+/, '')),
+      },
+      {
+        name: 'SAVE',
+        matches: (_u, t) => /^SAV(?:E)?\s+\S/i.test(t),
+        run: (trimmed) => this.saveBuffer(trimmed.replace(/^\S+\s+/, '').replace(/;$/, '')),
+      },
+      {
+        name: 'GET',
+        matches: (_u, t) => /^GET\s+\S/i.test(t),
+        run: (trimmed) => this.getBuffer(trimmed.replace(/^\S+\s+/, '').replace(/;$/, '')),
+      },
+      {
+        name: 'DEL',
+        matches: (_u, t) => /^DEL(?:\s+\d+)?\s*$/i.test(t),
+        run: (trimmed) => this.deleteBufferLine(trimmed.replace(/^DEL\s*/i, '').trim()),
       },
       {
         name: 'SET',
@@ -1057,6 +1152,11 @@ export class SQLPlusSession {
 
     // &var / &&var substitution (SET DEFINE). SET VERIFY ON prints the
     // old/new line pair for every line that changed, like the real client.
+    const missing = this.missingSubstitutions(sql);
+    if (missing.length > 0) {
+      this.pendingSubstitution = { sql, names: missing, answered: 0 };
+      return { output: [`Enter value for ${missing[0].name.toLowerCase()}: `], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    }
     const substituted = this.substituteDefines(sql);
     sql = substituted.sql;
 
@@ -1067,6 +1167,7 @@ export class SQLPlusSession {
 
     if (this.executor) this.executor.sqlplusBinds = null;
     this.lastStatement = sql;
+    this.editLine = Math.max(0, sql.split('\n').length - 1);
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE)\b/i.test(sql));
     const output: string[] = [...substituted.verifyLines];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
@@ -1101,7 +1202,7 @@ export class SQLPlusSession {
         for (const w of result.warnings) output.push(`WARNING: ${w}`);
       }
 
-      if (result.isQuery && this.settings.feedback && result.rows.length > 0) {
+      if (result.isQuery && this.settings.feedback && result.rows.length >= this.settings.feedbackRows && result.rows.length > 0) {
         output.push('');
         if (result.rows.length === 1) output.push('1 row selected.');
         else output.push(`${result.rows.length} rows selected.`);
@@ -1149,9 +1250,7 @@ export class SQLPlusSession {
   /**
    * Real SQL*Plus error report for a failed statement: echo the offending
    * source line, point at the error column with an asterisk, then
-   * `ERROR at line N:` followed by the ORA-/PLS- message. Errors without
-   * position information (typical of execution-time ORA- errors) point at
-   * column 1 of line 1, exactly like the real client.
+   * `ERROR at line N:` followed by the ORA-/PLS- message.
    */
   private blockErrorLines(sql: string, message: string): string[] | null {
     if (!/^\s*(?:DECLARE|BEGIN)\b/i.test(sql) || !/^(?:ORA|PLS)-\d+/.test(message)) return null;
@@ -1180,16 +1279,54 @@ export class SQLPlusSession {
       }
     }
     const msg = err instanceof Error ? err.message : String(err);
-    const message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
+    let message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
       ? msg
       : `${ORACLE_ERRORS.ORA_00900}: ${msg}`;
+    if (err instanceof ParserError) {
+      const statement = srcLines.join('\n');
+      let offset = column - 1;
+      for (let i = 0; i < line - 1; i++) offset += srcLines[i].length + 1;
+      message = syntaxErrorMessage(msg, statement, offset) ?? message;
+      if (message === ORACLE_ERRORS.ORA_02263) {
+        const named = /([A-Za-z_][\w$#]*)\s*$/.exec(statement.slice(0, offset));
+        if (named !== null) column = named.index - (statement.slice(0, offset).lastIndexOf('\n') + 1) + 1;
+      }
+    }
+    if (!(err instanceof ParserError) && !(err instanceof DatabaseError && typeof err.position === 'number')) {
+      const statement = srcLines.join('\n');
+      const offset = errorOffset(statement, message, name => this.relationKnown(name), table => this.columnNamesOf(this.getCurrentSchema(), table));
+      if (offset !== null) {
+        let remaining = offset;
+        for (let i = 0; i < srcLines.length; i++) {
+          if (remaining <= srcLines[i].length) { line = i + 1; column = remaining + 1; break; }
+          remaining -= srcLines[i].length + 1;
+        }
+      }
+    }
     const echoed = srcLines[line - 1] ?? '';
+    const wrapped = this.wrapErrorMessage(message);
+    if (/^ORA-00096:/.test(message)) return ['ERROR:', wrapped];
     return [
       echoed,
-      `${' '.repeat(Math.min(column - 1, echoed.length))}*`,
+      `${' '.repeat(Math.min(column - 1, Math.max(0, echoed.length - 1)))}*`,
       `ERROR at line ${line}:`,
-      message,
+      wrapped,
     ];
+  }
+
+  private wrapErrorMessage(message: string): string {
+    const width = this.settings.linesize;
+    return message.split('\n').map(line => {
+      if (line.length <= width) return line;
+      const out: string[] = [];
+      let current = '';
+      for (const word of line.split(' ')) {
+        if (current !== '' && current.length + 1 + word.length > width) { out.push(current); current = word; }
+        else current = current === '' ? word : `${current} ${word}`;
+      }
+      out.push(current);
+      return out.join('\n');
+    }).join('\n');
   }
 
   private formatQueryResult(result: ResultSet): string[] {
@@ -1202,6 +1339,7 @@ export class SQLPlusSession {
         colsep: this.settings.colsep,
         underline: this.settings.underline,
         numWidth: this.settings.numwidth,
+        longLength: this.settings.long,
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
         dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
@@ -1210,7 +1348,7 @@ export class SQLPlusSession {
       this.columnFormats,
     );
     this.storeNewValues(result);
-    return renderer.render(result);
+    return renderer.render(this.relabelBindColumns(result));
   }
 
   private storeNewValues(result: ResultSet): void {
@@ -1315,14 +1453,20 @@ export class SQLPlusSession {
         this.settings.numwidth = isNaN(parsed) ? 10 : parsed;
         break;
       }
+      case 'LONG': {
+        const parsed = parseInt(value);
+        this.settings.long = isNaN(parsed) ? 80 : parsed;
+        break;
+      }
       case 'SERVEROUTPUT': case 'SERVEROUT':
         this.settings.serveroutput = value.toUpperCase() === 'ON';
         if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput });
         break;
       case 'FEEDBACK': case 'FEED':
-        if (value.toUpperCase() === 'OFF') this.settings.feedback = false;
-        else if (value.toUpperCase() === 'ON') this.settings.feedback = true;
-        else this.settings.feedback = true;
+        if (value.toUpperCase() === 'OFF') this.settings.feedbackRows = 0;
+        else if (value.toUpperCase() === 'ON') this.settings.feedbackRows = 1;
+        else if (/^\d+$/.test(value)) this.settings.feedbackRows = Number(value);
+        this.settings.feedback = this.settings.feedbackRows > 0;
         if (this.executor) this.executor.updateContext({ feedback: this.settings.feedback });
         break;
       case 'TIMING': case 'TIM':
@@ -1387,11 +1531,11 @@ export class SQLPlusSession {
         output.push(`USER is "${this.currentUser}"`);
         break;
       case 'CON_NAME':
-        output.push(`CON_NAME`, '------------------------------',
+        output.push('', `CON_NAME`, '------------------------------',
           this.executor ? this.executor.getCurrentContainer().name : 'CDB$ROOT');
         break;
       case 'CON_ID':
-        output.push(`CON_ID`, '------------------------------',
+        output.push('', `CON_ID`, '------------------------------',
           String(this.executor ? this.executor.getCurrentContainer().id : 1));
         break;
       case 'LINESIZE': case 'LIN':
@@ -1403,11 +1547,14 @@ export class SQLPlusSession {
       case 'NUMWIDTH': case 'NUM':
         output.push(`numwidth ${this.settings.numwidth}`);
         break;
+      case 'LONG':
+        output.push(`long ${this.settings.long}`);
+        break;
       case 'SERVEROUTPUT': case 'SERVEROUT':
         output.push(`serveroutput ${this.settings.serveroutput ? 'ON' : 'OFF'}`);
         break;
       case 'FEEDBACK': case 'FEED':
-        output.push(`FEEDBACK ON for ${this.settings.feedback ? '1' : '0'} or more rows`);
+        output.push(this.settings.feedbackRows > 0 ? `FEEDBACK ON for ${this.settings.feedbackRows} or more rows SQL_ID OFF` : 'feedback OFF SQL_ID OFF');
         break;
       case 'TIMING': case 'TIM':
         output.push(`timing ${this.settings.timing ? 'ON' : 'OFF'}`);
@@ -1423,13 +1570,10 @@ export class SQLPlusSession {
           output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
           break;
         }
-        const sga = this.db.instance.getSGAInfo();
+        const areas = this.db.instance.getSgaAreas();
         output.push('');
-        output.push('Total System Global Area  ' + sga.totalSize);
-        output.push('Fixed Size                2.0M');
-        output.push('Variable Size             256.0M');
-        output.push('Database Buffers          ' + sga.bufferCache);
-        output.push('Redo Buffers              ' + sga.redoLogBuffer);
+        output.push(`Total System Global Area ${padToWidth(String(areas.reduce((sum, area) => sum + area.bytes, 0)), 10, 'right')} bytes`);
+        for (const area of areas) output.push(`${padToWidth(area.name, 24)} ${padToWidth(String(area.bytes), 10, 'right')} bytes`);
         break;
       }
       case 'PARAMETER':
@@ -1438,7 +1582,7 @@ export class SQLPlusSession {
           output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
           break;
         }
-        const params = this.db.instance.getAllParameters();
+        const params = this.sessionParameters();
         output.push('');
         output.push(padToWidth('NAME', 44) + padToWidth('TYPE', 12) + 'VALUE');
         output.push('-'.repeat(44) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
@@ -1480,10 +1624,10 @@ export class SQLPlusSession {
         if (option.startsWith('PARAMETER ') || option.startsWith('PARAMETERS ') || option === 'PARAMETER' || option === 'PARAMETERS') {
           const search = option.replace(/^PARAMETERS?\s*/, '').toLowerCase();
           if (this.connected) {
-            const params = this.db.instance.getAllParameters();
+            const params = this.sessionParameters();
             const matching = [...params].filter(([name]) => !search || name.includes(search));
             if (matching.length > 0) {
-              output.push(padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE');
+              output.push('', padToWidth('NAME', 37) + padToWidth('TYPE', 12) + 'VALUE');
               output.push('-'.repeat(36) + ' ' + '-'.repeat(11) + ' ' + '-'.repeat(30));
               for (const [name, value] of matching) {
                 output.push(padToWidth(name, 37) + padToWidth(this.getParamTypeStr(value), 12) + value);
@@ -1510,13 +1654,40 @@ export class SQLPlusSession {
             output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
           }
         } else {
-          output.push(`SP2-0158: unknown SHOW option "${option}"`);
+          const line = this.showSettingLine(option);
+          if (line !== null) output.push(line);
+          else output.push(`SP2-0158: unknown SHOW option "${args.trim().replace(/;+$/, '')}"`, `Help: https://docs.oracle.com/error-help/db/sp2-0158/`);
         }
         break;
       }
     }
 
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private sessionParameters(): Map<string, string> {
+    const params = new Map(this.db.instance.getAllParameters());
+    const session = this.executor?.getContext().session as { nlsDateFormat?: string } | undefined;
+    if (session?.nlsDateFormat !== undefined && params.has('nls_date_format')) params.set('nls_date_format', session.nlsDateFormat);
+    return params;
+  }
+
+  private showSettingLine(option: string): string | null {
+    const onOff = (value: boolean): string => (value ? 'ON' : 'OFF');
+    const hex = (text: string): string => `"${text}" (hex ${text.charCodeAt(0).toString(16).padStart(2, '0')})`;
+    switch (option) {
+      case 'VERIFY': case 'VER': return `verify ${onOff(this.settings.verify)}`;
+      case 'ECHO': return `echo ${onOff(this.settings.echo)}`;
+      case 'COLSEP': return `colsep "${this.settings.colsep}"`;
+      case 'UNDERLINE': case 'UND': return this.settings.underline === '' ? 'underline OFF' : `underline ${hex(this.settings.underline)}`;
+      case 'TERMOUT': case 'TERM': return `termout ${onOff(this.settings.termout)}`;
+      case 'NUMFORMAT': case 'NUMF': return `numformat "${this.settings.numformat}"`;
+      case 'NULL': return `null "${this.settings.null_display}"`;
+      case 'WRAP': return `wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`;
+      case 'DEFINE': case 'DEF': return this.settings.define === '' ? 'define OFF' : `define ${hex(this.settings.define)}`;
+      case 'TRIMSPOOL': case 'TRIMS': return `trimspool ${onOff(this.settings.trimspool)}`;
+      default: return null;
+    }
   }
 
   private getParamTypeStr(value: string): string {
@@ -1668,6 +1839,11 @@ export class SQLPlusSession {
     return session?.getEnabledRoles?.() ?? null;
   }
 
+  private relationKnown(name: string): boolean {
+    const upper = name.toUpperCase();
+    return this.relationColumns(this.getCurrentSchema(), upper) !== null || this.dictionaryColumns('SYS', upper) !== null;
+  }
+
   columnNamesOf(schema: string, name: string): string[] {
     if (!this.connected) return [];
     const columns = this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase());
@@ -1733,8 +1909,10 @@ export class SQLPlusSession {
       } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
         typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
       } else if (col.precision !== undefined) {
-        if (col.scale !== undefined && col.scale > 0) typeStr += `(${col.precision},${col.scale})`;
+        if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
         else typeStr += `(${col.precision})`;
+      } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
+        typeStr += `(38,${col.scale})`;
       }
       output.push(` ${padToWidth(col.name, 42)}${padToWidth(nullable, 9)}${typeStr}`);
     }
@@ -2197,7 +2375,7 @@ export class SQLPlusSession {
    */
   private substituteDefines(sql: string): { sql: string; verifyLines: string[] } {
     const c = this.settings.define;
-    if (!c || this.defines.size === 0 || !sql.includes(c)) {
+    if (!c || !sql.includes(c)) {
       return { sql, verifyLines: [] };
     }
     const esc = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -2205,7 +2383,7 @@ export class SQLPlusSession {
     const verifyLines: string[] = [];
     const outLines = sql.split('\n').map((line, i) => {
       const replaced = line.replace(re, (match, symbol: string) => {
-        const value = this.defines.get(symbol.toUpperCase());
+        const value = this.definedValue(symbol.toUpperCase());
         return value !== undefined ? value : match;
       });
       if (replaced !== line && this.settings.verify) {
@@ -2217,27 +2395,41 @@ export class SQLPlusSession {
     return { sql: outLines.join('\n'), verifyLines };
   }
 
+  private definedValue(name: string): string | undefined {
+    return this.defines.get(name) ?? this.builtinDefines().find(([builtin]) => builtin === name)?.[1];
+  }
+
+  private defineLine(name: string, value: string): string {
+    return `DEFINE ${name.padEnd(12)} = "${value}" (CHAR)`;
+  }
+
+  private builtinDefines(): Array<[string, string]> {
+    const banner = this.db.instance.getVersionBanner();
+    return [
+      ['_DATE', formatDateWithPattern(hostNowDate(), 'DD-MON-YY')],
+      ['_CONNECT_IDENTIFIER', this.connectIdentifier ?? this.db.instance.config.sid],
+      ['_USER', this.currentUser || 'SYS'],
+      ['_PRIVILEGE', this.asSysdba ? 'AS SYSDBA' : ''],
+      ['_SQLPLUS_RELEASE', '1903000000'],
+      ['_EDITOR', 'vi'],
+      ['_O_VERSION', banner.join('\n')],
+      ['_O_RELEASE', '1903000000'],
+    ];
+  }
+
   private handleDefine(args: string): SQLPlusResult {
     if (!args) {
       // Show all defines
-      const output: string[] = [];
-      for (const [name, value] of this.defines) {
-        output.push(`DEFINE ${name.padEnd(13)}= "${value}" (CHAR)`);
-      }
-      if (output.length === 0) {
-        // Show built-in defines
-        output.push(`DEFINE _SQLPLUS_RELEASE = "1903000000"`);
-        output.push(`DEFINE _EDITOR         = "vi"`);
-      }
+      const output = [...this.builtinDefines(), ...this.defines].map(([name, value]) => this.defineLine(name, value));
       return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
 
     // Check if it's a query: DEFINE varname (no =)
     if (!args.includes('=')) {
       const varName = args.trim().toUpperCase();
-      const value = this.defines.get(varName);
+      const value = this.definedValue(varName);
       if (value !== undefined) {
-        return { output: [`DEFINE ${varName.padEnd(13)}= "${value}" (CHAR)`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+        return { output: [this.defineLine(varName, value)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
       }
       return { output: [`SP2-0135: symbol ${varName.toLowerCase()} is UNDEFINED`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
@@ -2250,6 +2442,107 @@ export class SQLPlusSession {
     value = value.replace(/^['"]|['"]$/g, '');
     this.defines.set(varName, value);
     return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private bufferLines(): string[] {
+    return this.lastStatement.length > 0 ? this.lastStatement.split('\n') : [];
+  }
+
+  private showBufferLine(lines: string[], index: number): string {
+    return `${String(index + 1).padStart(3)}${index === this.editLine ? '*' : ' '} ${lines[index]}`;
+  }
+
+  private listBuffer(selector: string): SQLPlusResult {
+    const lines = this.bufferLines();
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    if (selector === '') {
+      this.editLine = lines.length - 1;
+      return reply(lines.map((_, index) => this.showBufferLine(lines, index)));
+    }
+    const target = selector === '*' ? this.editLine : selector.toUpperCase() === 'LAST' ? lines.length - 1 : Number(selector) - 1;
+    if (target < 0 || target >= lines.length) return reply(['SP2-0226: Invalid line number']);
+    this.editLine = target;
+    return reply([this.showBufferLine(lines, target)]);
+  }
+
+  private changeBufferLine(spec: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const lines = this.bufferLines();
+    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    const delimiter = spec[0];
+    const parts = spec.slice(1).split(delimiter);
+    const from = parts[0] ?? '';
+    const to = parts[1] ?? '';
+    const at = lines[this.editLine].indexOf(from);
+    if (from === '' || at < 0) return reply(['SP2-0023: String not found.']);
+    lines[this.editLine] = lines[this.editLine].slice(0, at) + to + lines[this.editLine].slice(at + from.length);
+    this.lastStatement = lines.join('\n');
+    return reply([this.showBufferLine(lines, this.editLine)]);
+  }
+
+  private appendToBufferLine(text: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const lines = this.bufferLines();
+    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    lines[this.editLine] += text;
+    this.lastStatement = lines.join('\n');
+    return reply([this.showBufferLine(lines, this.editLine)]);
+  }
+
+  private inputBufferLine(text: string): SQLPlusResult {
+    const lines = this.bufferLines();
+    lines.splice(lines.length === 0 ? 0 : this.editLine + 1, 0, text.replace(/^\s+/, ''));
+    this.lastStatement = lines.join('\n');
+    this.editLine = lines.length === 1 ? 0 : this.editLine + 1;
+    return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private bufferFilePath(name: string): string {
+    const withExtension = /\.[A-Za-z0-9]+$/.test(name) ? name : `${name}.sql`;
+    return this.fileIO ? this.fileIO.resolve(withExtension) : withExtension;
+  }
+
+  private saveBuffer(spec: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const words = spec.split(/\s+/);
+    const mode = /^(CREATE|REPLACE|APPEND)$/i.test(words[words.length - 1] ?? '') && words.length > 1 ? words.pop()!.toUpperCase() : 'CREATE';
+    const path = this.bufferFilePath(words.join(' '));
+    if (this.lastStatement.length === 0) return reply(['SP2-0107: Nothing to save.']);
+    if (!this.fileIO) return reply([`SP2-0110: Cannot create save file "${path}"`]);
+    const existing = this.fileIO.read(path);
+    if (existing !== null && mode === 'CREATE') return reply([`SP2-0540: File "${path}" already exists.`, 'Use "SAVE filename[.ext] REPLACE".']);
+    const body = `${this.lastStatement}\n/\n`;
+    if (!this.fileIO.write(path, mode === 'APPEND' && existing !== null ? existing + body : body)) return reply([`SP2-0110: Cannot create save file "${path}"`]);
+    return reply([mode === 'REPLACE' && existing !== null ? `Wrote file ${path}` : mode === 'APPEND' ? `Appended file to ${path}` : `Created file ${path}`]);
+  }
+
+  private getBuffer(spec: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const words = spec.split(/\s+/);
+    const quiet = /^NOLIST$/i.test(words[words.length - 1] ?? '') && words.length > 1;
+    if (quiet) words.pop();
+    if (/^(FILE|LIST)$/i.test(words[0] ?? '') && words.length > 1) words.shift();
+    const path = this.bufferFilePath(words.join(' '));
+    const content = this.fileIO?.read(path) ?? null;
+    if (content === null) return reply([`SP2-0160: unable to open "${path}"`]);
+    const lines = content.replace(/\n+$/, '').split('\n');
+    while (lines.length > 0 && /^\/\s*$/.test(lines[lines.length - 1])) lines.pop();
+    this.lastStatement = lines.join('\n').replace(/;\s*$/, '');
+    this.editLine = Math.max(0, lines.length - 1);
+    return quiet ? reply([]) : this.listBuffer('');
+  }
+
+  private deleteBufferLine(selector: string): SQLPlusResult {
+    const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
+    const lines = this.bufferLines();
+    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    const target = selector === '' ? this.editLine : Number(selector) - 1;
+    if (target < 0 || target >= lines.length) return reply(['SP2-0226: Invalid line number']);
+    lines.splice(target, 1);
+    this.lastStatement = lines.join('\n');
+    this.editLine = Math.min(this.editLine, Math.max(0, lines.length - 1));
+    return reply([]);
   }
 
   // ── VARIABLE ───────────────────────────────────────────────────

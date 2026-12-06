@@ -80,9 +80,8 @@ describe('Built-in PL/SQL Packages', () => {
       expect(ddl).toContain('SEQ_META');
     });
 
-    test('GET_DDL for non-existent object returns null', () => {
-      const result = exec(`SELECT DBMS_METADATA.GET_DDL('TABLE', 'NONEXISTENT') FROM DUAL`);
-      expect(result.rows[0][0]).toBeNull();
+    test('GET_DDL for non-existent object raises ORA-31603', () => {
+      expect(() => exec(`SELECT DBMS_METADATA.GET_DDL('TABLE', 'NONEXISTENT') FROM DUAL`)).toThrow(/ORA-31603/);
     });
   });
 

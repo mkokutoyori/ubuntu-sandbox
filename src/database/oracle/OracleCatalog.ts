@@ -22,7 +22,7 @@ import { oracleVarchar2, oracleNumber, oracleDate } from '../engine/catalog/Data
 import type { OracleStorage } from './OracleStorage';
 import type { OracleInstance } from './OracleInstance';
 import { ORACLE_CONFIG } from './OracleConfig';
-import { queryView, listCatalogViewEntries, type CatalogViewEntry } from './views/registry';
+import { queryView, listCatalogViewEntries, registeredViewCount, type CatalogViewEntry } from './views/registry';
 import { VIEW_COLUMNS } from './views/_viewColumns';
 import { BUILTIN_VIEWS } from './views/builtinCatalog';
 import type { SecurityEngine } from './security/SecurityEngine';
@@ -1125,6 +1125,9 @@ export class OracleCatalog extends BaseCatalog {
   resolveObjectType(schema: string, object: string): string {
     const owner = schema.toUpperCase();
     const name = object.toUpperCase();
+    if (this.storage.tableExists(owner, name)) return 'TABLE';
+    if (this.storage.viewExists(owner, name)) return 'VIEW';
+    if (this.storage.sequenceExists(owner, name)) return 'SEQUENCE';
     const objs = this.enumerateObjects();
     const exact = objs.find(o => o.owner.toUpperCase() === owner && o.name.toUpperCase() === name);
     if (exact) return exact.type;
@@ -1804,9 +1807,35 @@ export class OracleCatalog extends BaseCatalog {
   }
 
 
+  private tableIdCache: { views: number; tables: readonly object[]; shapes: readonly number[]; names: readonly string[]; ids: Map<string, number> } | null = null;
+
+  private tableShape(table: { columns: readonly unknown[]; partitioning?: { partitions?: ReadonlyArray<{ subpartitions?: readonly unknown[] }> } }): number {
+    const partitions = table.partitioning?.partitions ?? [];
+    return table.columns.length * 10007 + partitions.reduce((sum, partition) => sum + 1 + (partition.subpartitions?.length ?? 0), 0);
+  }
+
+  private tableKey(table: object): string {
+    const named = table as { schema: string; name: string };
+    return `${named.schema}.${named.name}`;
+  }
+
+  private tableIdCacheIsCurrent(tables: readonly object[], views: number): boolean {
+    const cache = this.tableIdCache;
+    if (cache === null || cache.views !== views || cache.tables.length !== tables.length) return false;
+    return tables.every((table, index) => cache.tables[index] === table && cache.shapes[index] === this.tableShape(table as Parameters<OracleCatalog['tableShape']>[0]) && cache.names[index] === this.tableKey(table));
+  }
+
   objectIdOf(owner: string, name: string): number | null {
-    const found = this.enumerateObjects().find(o => o.owner === owner && o.name === name && o.subobject === null && o.type === 'TABLE');
-    return found ? found.objectId : null;
+    const tables = this.storage.getAllTables();
+    const views = this.mergedCatalogViews().size;
+    if (!this.tableIdCacheIsCurrent(tables, views)) {
+      const ids = new Map<string, number>();
+      for (const found of this.enumerateObjects()) {
+        if (found.subobject === null && found.type === 'TABLE') ids.set(`${found.owner}.${found.name}`, found.objectId);
+      }
+      this.tableIdCache = { views, tables: [...tables], shapes: tables.map(table => this.tableShape(table)), names: tables.map(table => this.tableKey(table)), ids };
+    }
+    return this.tableIdCache!.ids.get(`${owner}.${name}`) ?? null;
   }
 
   enumerateObjects(): EnumeratedObject[] {
@@ -2008,7 +2037,11 @@ export class OracleCatalog extends BaseCatalog {
     return out;
   }
 
+  private mergedViewsCache: { size: number; merged: Map<string, CatalogViewEntry> } | null = null;
+
   private mergedCatalogViews(): Map<string, CatalogViewEntry> {
+    const registered = registeredViewCount();
+    if (this.mergedViewsCache !== null && this.mergedViewsCache.size === registered) return this.mergedViewsCache.merged;
     const merged = new Map<string, CatalogViewEntry>();
     for (const v of BUILTIN_VIEWS) {
       merged.set(v.name.toUpperCase(), { name: v.name.toUpperCase(), text: v.text, comment: v.comment });
@@ -2018,6 +2051,7 @@ export class OracleCatalog extends BaseCatalog {
     for (const e of listCatalogViewEntries()) {
       merged.set(e.name, e);
     }
+    this.mergedViewsCache = { size: registered, merged };
     return merged;
   }
 

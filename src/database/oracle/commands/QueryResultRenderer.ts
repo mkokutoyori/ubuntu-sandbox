@@ -19,6 +19,7 @@ export interface RenderSettings {
   colsep: string;
   underline: string;
   numWidth?: number;
+  longLength?: number;
   nullDisplay: string;
   wrap: boolean;
   /** NLS_DATE_FORMAT — applied to DATE columns with no explicit TO_CHAR/COLUMN format. */
@@ -34,6 +35,7 @@ interface RenderColumn {
   format?: string;
   isDate: boolean;
   timestamp?: TimestampDisplay;
+  isLong?: boolean;
 }
 
 interface TimestampDisplay { precision: number; zone: boolean }
@@ -55,15 +57,17 @@ export class QueryResultRenderer {
     const cells = result.rows.map(row => plan.map(col => this.renderCell(row[col.sourceIndex], col)));
     const output: string[] = [''];
 
-    if (this.settings.heading) output.push(...this.headerLines(plan));
+    const showHeading = this.settings.heading && this.settings.pagesize !== 0;
+    if (showHeading) output.push(...this.headerLines(plan));
 
     let rowCount = 0;
+    const rowsPerPage = this.settings.pagesize > 0 ? Math.max(1, this.settings.pagesize - (showHeading ? 3 : 1)) : 0;
     for (const rowCells of cells) {
       output.push(...this.rowLines(rowCells, plan));
       rowCount++;
-      if (this.settings.pagesize > 0 && rowCount % this.settings.pagesize === 0 && rowCount < cells.length) {
+      if (rowsPerPage > 0 && rowCount % rowsPerPage === 0 && rowCount < cells.length) {
         output.push('');
-        if (this.settings.heading) output.push(...this.headerLines(plan));
+        if (showHeading) output.push(...this.headerLines(plan));
       }
     }
 
@@ -79,50 +83,79 @@ export class QueryResultRenderer {
 
       const numeric = this.isNumericColumn(result, i);
       const isDate = col.dataType?.baseType === 'DATE';
+      const isLong = col.dataType?.baseType === 'CLOB';
       const timestamp = col.dataType?.baseType === 'TIMESTAMP' ? { precision: col.dataType.precision ?? 6, zone: col.dataType.name === 'TIMESTAMP WITH TIME ZONE' } : undefined;
       const header = fmt?.heading ?? displayName;
 
       let width = fmt?.width ?? 0;
       if (!width) {
-        const declared = col.dataType?.baseType === 'VARCHAR' && !fmt?.heading ? col.dataType.precision : undefined;
-        width = declared !== undefined && declared < header.length ? declared : header.length;
+        const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined && col.dataType.precision < 4000 ? col.dataType.precision : undefined;
+        width = declared !== undefined && !fmt?.heading ? declared : header.length;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
+        if (isLong) width = 80;
+        if (numeric && !fmt?.format) width = Math.max(header.length, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+        if (isDate && !fmt?.format) width = Math.max(header.length, formatDateWithPattern(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat).length);
         for (const row of result.rows) {
-          const len = this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp).length;
+          const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong).length;
           if (len > width) width = len;
         }
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp });
+      plan.push({ header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp, isLong });
     });
     return plan;
   }
 
+  private columnGroups(plan: RenderColumn[]): RenderColumn[][] {
+    const groups: RenderColumn[][] = [];
+    let used = 0;
+    for (const col of plan) {
+      const need = col.width + (groups.length > 0 && used > 0 ? this.settings.colsep.length : 0);
+      if (groups.length === 0 || used + need > this.settings.linesize) {
+        groups.push([col]);
+        used = col.width;
+      } else {
+        groups[groups.length - 1].push(col);
+        used += need;
+      }
+    }
+    return groups;
+  }
+
   private headerLines(plan: RenderColumn[]): string[] {
-    const headers = plan.map(col => {
-      const name = col.header.length > col.width ? col.header.slice(0, col.width) : col.header;
-      return col.numeric ? padToWidth(name, col.width, 'right') : padToWidth(name, col.width);
-    });
-    const underline = plan.map(col => this.settings.underline.repeat(col.width));
-    return [headers.join(this.settings.colsep), underline.join(this.settings.colsep)];
+    const lines: string[] = [];
+    for (const group of this.columnGroups(plan)) {
+      const headers = group.map(col => {
+        const name = col.header.length > col.width ? col.header.slice(0, col.width) : col.header;
+        return col.numeric ? padToWidth(name, col.width, 'right') : padToWidth(name, col.width);
+      });
+      const underline = group.map(col => this.settings.underline.repeat(col.width));
+      lines.push(headers.join(this.settings.colsep), underline.join(this.settings.colsep));
+    }
+    return lines;
   }
 
   private rowLines(rowCells: string[][], plan: RenderColumn[]): string[] {
     const height = Math.max(...rowCells.map(c => c.length));
     const lines: string[] = [];
     for (let lineIdx = 0; lineIdx < height; lineIdx++) {
-      const parts = plan.map((col, i) => {
-        const text = rowCells[i][lineIdx] ?? '';
-        return col.numeric ? padToWidth(text, col.width, 'right') : padToWidth(text, col.width);
-      });
-      lines.push(parts.join(this.settings.colsep));
+      for (const group of this.columnGroups(plan)) {
+        const parts = group.map(col => {
+          const text = rowCells[plan.indexOf(col)][lineIdx] ?? '';
+          return col.numeric ? padToWidth(text, col.width, 'right') : padToWidth(text, col.width);
+        });
+        lines.push(parts.join(this.settings.colsep));
+      }
     }
     return lines;
   }
 
   private renderCell(value: unknown, col: RenderColumn): string[] {
-    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp);
+    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true);
+    if (col.isLong === true && text.includes('\n')) {
+      return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
+    }
     if (text.length <= col.width) return [text];
     if (col.numeric) return ['#'.repeat(col.width)];
     if (!this.settings.wrap) return [text.slice(0, col.width)];
@@ -145,8 +178,9 @@ export class QueryResultRenderer {
     return `${formatDateWithPattern(wall, 'DD-MON-RR')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
   }
 
-  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay): string {
+  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false): string {
     if (value === null || value === undefined) return this.settings.nullDisplay;
+    if (longText && typeof value === 'string') return value.slice(0, this.settings.longLength ?? 80);
     if (timestamp !== undefined && !format && (typeof value === 'string' || value instanceof Date)) {
       const rendered = this.renderTimestamp(value instanceof Date ? `${value.toISOString().slice(0, 19).replace('T', ' ')}.${String(value.getUTCMilliseconds()).padStart(3, '0')}` : value, timestamp);
       if (rendered !== null) return rendered;
@@ -195,7 +229,7 @@ export class QueryResultRenderer {
       if (typeof v !== 'number') return false;
       sawNumber = true;
     }
-    return sawNumber;
+    return sawNumber || (!result.rows.some(row => row[index] !== null && row[index] !== undefined) && ['NUMERIC', 'INTEGER', 'DECIMAL', 'FLOAT', 'DOUBLE', 'SMALLINT', 'BIGINT', 'REAL'].includes(String(result.columns[index]?.dataType?.baseType)));
   }
 
   private isNumericMask(format: string): boolean {

@@ -9,6 +9,7 @@
  */
 
 
+import { checkFunctionArity } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
@@ -45,6 +46,7 @@ export interface ScalarFunctionHost {
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
+  userId?(username: string): number | null;
 }
 
 function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
@@ -87,8 +89,12 @@ export class ScalarFunctionEvaluator {
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
+      const packaged = this.registry.resolve(name, qualifier);
+      if (packaged !== undefined) return packaged(args, this.functionContext());
       return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
     }
+
+    checkFunctionArity(name, args.length);
 
     switch (name) {
       // String functions
@@ -481,6 +487,7 @@ export class ScalarFunctionEvaluator {
       formatDateWithPattern,
       parseDateWithPattern: (text, pattern) => this.host.parseOracleDate(text, pattern),
       userenv: () => undefined,
+      userId: () => this.host.userId?.(context.currentUser) ?? null,
       metadataDdl: args => this.host.getMetadataDDL(args),
     };
   }

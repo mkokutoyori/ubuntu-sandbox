@@ -31,7 +31,7 @@ describe('locks of an open transaction', () => {
   it('V$LOCKED_OBJECT joins DBA_OBJECTS on the table it locks', async () => {
     const out = await sql('INSERT INTO zzl.t VALUES (1, \'a\');',
       "SELECT o.object_name, lo.locked_mode FROM v$locked_object lo JOIN dba_objects o ON o.object_id = lo.object_id WHERE o.owner = 'ZZL';");
-    expect(flat(out)).toMatch(/OBJECT_NAME LOCKED_MODE -+ -+ T 3/);
+    expect(flat(out)).toMatch(/OBJECT_NAME -+ LOCKED_MODE -+ T 3/);
   });
 
   it('V$LOCK lists the TM lock and the TX lock of the transaction', async () => {

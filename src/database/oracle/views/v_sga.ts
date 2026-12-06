@@ -3,26 +3,16 @@
  */
 
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2 } from '../../engine/catalog/DataType';
+import { col } from './_columns';
 import { registerView } from './registry';
 
 registerView({
   name: 'V$SGA',
   comment: 'SGA memory areas',
   query({ instance }) {
-    const sga = instance.getSGAInfo();
     return queryResult(
-      [
-        { name: 'NAME', dataType: oracleVarchar2(40) },
-        { name: 'VALUE', dataType: oracleVarchar2(20) },
-      ],
-      [
-        ['Total System Global Area', sga.totalSize],
-        ['Fixed Size', '2M'],
-        ['Variable Size', sga.sharedPool],
-        ['Database Buffers', sga.bufferCache],
-        ['Redo Buffers', sga.redoLogBuffer],
-      ]
+      [col.str('NAME', 20), col.num('VALUE', 22), col.num('CON_ID', 22)],
+      instance.getSgaAreas().map(area => [area.name, area.bytes, 0]),
     );
   },
 });

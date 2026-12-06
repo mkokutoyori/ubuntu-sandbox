@@ -216,7 +216,24 @@ export interface JoinClause extends ASTNode {
   using?: string[];
 }
 
-export type TableReference = TableRef | SubqueryTableRef;
+export interface JsonTableColumn {
+  name: string;
+  kind: 'PATH' | 'EXISTS' | 'ORDINALITY' | 'NESTED';
+  type?: TypeSpec;
+  path?: string;
+  defaultOnEmpty?: string | number | null;
+  nested?: JsonTableColumn[];
+}
+
+export interface JsonTableRef extends ASTNode {
+  type: 'JsonTableRef';
+  document: Expression;
+  path: string;
+  columns: JsonTableColumn[];
+  alias?: string;
+}
+
+export type TableReference = TableRef | SubqueryTableRef | JsonTableRef;
 
 // ── WITH clause (CTE) ──────────────────────────────────────────────
 

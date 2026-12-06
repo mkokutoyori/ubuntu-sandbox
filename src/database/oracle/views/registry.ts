@@ -58,6 +58,10 @@ export interface CatalogViewEntry {
  * keep in sync. When a view does not declare its own `text`, a faithful
  * placeholder is synthesised so it still appears in the dictionary.
  */
+export function registeredViewCount(): number {
+  return registry.size;
+}
+
 export function listCatalogViewEntries(): CatalogViewEntry[] {
   return [...registry.values()].map(def => ({
     name: def.name.toUpperCase(),

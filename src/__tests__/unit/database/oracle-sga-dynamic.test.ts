@@ -41,7 +41,9 @@ describe('SGA sizing follows sga_target', () => {
   test('startup banner prints exact byte counts from the live target', () => {
     db.instance.shutdown('IMMEDIATE');
     const banner = db.instance.startup().join('\n');
-    expect(banner).toMatch(/Total System Global Area\s+536870912 bytes/);
+    const areas = banner.split('\n').filter(line => /^(Fixed Size|Variable Size|Database Buffers|Redo Buffers)\s/.test(line)).map(line => Number(/(\d+) bytes/.exec(line)?.[1]));
+    expect(areas).toHaveLength(4);
+    expect(banner).toContain(`Total System Global Area ${String(areas.reduce((sum, bytes) => sum + bytes, 0)).padStart(10)} bytes`);
     expect(banner).toMatch(/Database Buffers\s+268435456 bytes/);
   });
 
