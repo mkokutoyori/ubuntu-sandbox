@@ -1323,7 +1323,7 @@ describe('23. Cross-cutting metadata views', () => {
     { sql: 'SELECT db_link, username FROM dba_db_links FETCH FIRST 5 ROWS ONLY;',                                            want: /(?:\bDB_LINK\b)|no rows selected/i },
     { sql: "SELECT synonym_name FROM dba_synonyms WHERE owner = 'PUBLIC' FETCH FIRST 10 ROWS ONLY;",                         want: /(?:\bSYNONYM_NAME\b)|no rows selected/i },
     { sql: "SELECT name, referenced_name FROM dba_dependencies WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",                want: /(?:\bREFERENCED_NAME\b)|no rows selected/i },
-    { sql: "SELECT constraint_name, constraint_type FROM dba_constraints WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",     want: /^CONSTRAINT_NAME\s+C\s*$/m },
+    { sql: "SELECT constraint_name, constraint_type FROM dba_constraints WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",     want: /^CONSTRAINT_NAME\s*$[\s\S]*^C\s*$/m },
     { sql: "SELECT constraint_name, column_name FROM dba_cons_columns WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",        want: /\bCOLUMN_NAME\b/i },
     { sql: "SELECT index_name, index_type FROM dba_indexes WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",                    want: /\bINDEX_TYPE\b/i },
     { sql: "SELECT index_name, column_name FROM dba_ind_columns WHERE table_owner = 'HR' FETCH FIRST 10 ROWS ONLY;",         want: /\bCOLUMN_NAME\b/i },
@@ -1355,7 +1355,7 @@ describe('24. SYSDATE / TIMESTAMP arithmetic across views', () => {
     // SYSDATE / SYSTIMESTAMP — current date markers (year >= 2024).
     { sql: 'SELECT SYSDATE FROM dual;',                                                                want: /\d{2}-[A-Z]{3}-\d{2}/ },
     { sql: 'SELECT SYSDATE - 1 AS yesterday FROM dual;',                                                want: /\b20\d{2}\b/ },
-    { sql: 'SELECT SYSTIMESTAMP FROM dual;',                                                            want: /\b20\d{2}\b/ },
+    { sql: 'SELECT SYSTIMESTAMP FROM dual;',                                                            want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
     // Comparing DATE columns with SYSDATE arithmetic must NOT raise ORA-01722.
     { sql: 'SELECT COUNT(*) FROM dba_users WHERE created > SYSDATE - 1;',                              want: /^\s*\d+\s*$/m },
     { sql: 'SELECT COUNT(*) FROM dba_users WHERE created > SYSDATE - 30;',                             want: /^\s*\d+\s*$/m },
@@ -1363,10 +1363,10 @@ describe('24. SYSDATE / TIMESTAMP arithmetic across views', () => {
     // TO_CHAR formats a DATE into a known shape.
     { sql: "SELECT TO_CHAR(created, 'YYYY-MM-DD HH24:MI:SS') FROM dba_users WHERE username = 'ALICE';", want: /\b20\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\b/ },
     { sql: 'SELECT TRUNC(SYSDATE) FROM dual;',                                                          want: /\b20\d{2}\b/ },
-    { sql: 'SELECT ADD_MONTHS(SYSDATE, 6) FROM dual;',                                                  want: /\b20\d{2}\b/ },
+    { sql: 'SELECT ADD_MONTHS(SYSDATE, 6) FROM dual;',                                                  want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
     // MONTHS_BETWEEN(now, now - 90d) ≈ 3.
     { sql: 'SELECT ROUND(MONTHS_BETWEEN(SYSDATE, SYSDATE - 90)) FROM dual;',                            want: /^\s*3\s*$/m },
-    { sql: "SELECT NEXT_DAY(SYSDATE, 'MONDAY') FROM dual;",                                              want: /\b20\d{2}\b/ },
+    { sql: "SELECT NEXT_DAY(SYSDATE, 'MONDAY') FROM dual;",                                              want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
     { sql: 'SELECT EXTRACT(YEAR FROM SYSDATE) FROM dual;',                                              want: /^\s*20\d{2}\s*$/m },
     // DATE − DATE returns a NUMBER.
     { sql: "SELECT (SYSDATE - created) AS age_days FROM dba_users WHERE username = 'ALICE';",          want: /^\s*-?\d*\.?\d+\s*$/m },

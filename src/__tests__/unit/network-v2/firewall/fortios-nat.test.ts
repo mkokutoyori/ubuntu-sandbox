@@ -163,7 +163,7 @@ describe('config firewall ippool', () => {
     run(sh, 'config firewall ippool', 'edit "POOL_SORTIE"',
       'set startip 203.0.113.200', 'set endip 203.0.113.210', 'next', 'end');
 
-    const vu = run(sh, 'get firewall ippool POOL_SORTIE');
+    const vu = run(sh, 'config firewall ippool', 'edit POOL_SORTIE', 'get');
     expect(vu).toMatch(/^type\s+: overload$/m);
     expect(vu).toMatch(/^arp-reply\s+: enable$/m);
   });
@@ -373,7 +373,7 @@ describe('les pools de sortie dans une politique', () => {
 
     run(sh, 'config firewall ippool', 'edit "P"',
       'set startip 203.0.113.200', 'next', 'end');
-    run(sh, 'config firewall policy', 'edit 1', 'set nat enable');
+    run(sh, 'config firewall policy', 'edit 1', 'set action accept', 'set nat enable');
     const refuse = run(sh, 'set poolname "P"');
     run(sh, 'set ippool enable');
     const accepte = run(sh, 'set poolname "P"');

@@ -51,7 +51,7 @@ async function type(device: Shell, commands: readonly string[]): Promise<string[
   return outputs;
 }
 
-const REFUSED = /Unknown action 0\nCommand fail\. Return code -61/;
+const REFUSED = /command parse error before '(ping|sniffer)'\nCommand fail\. Return code -61/;
 const VDOM_ONLY_EXECUTE = ['ping', 'ping-options', 'ping6', 'ping6-options', 'ssh', 'telnet', 'traceroute', 'tracert6'];
 
 async function tenantLab(): Promise<FortiGate> {

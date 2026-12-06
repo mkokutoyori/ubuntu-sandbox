@@ -17,6 +17,12 @@
  * DD-MON-RR display. One measured case is not in the probe: Oracle refuses X and FF in the format of a DATE (ORA-01821), and the
  * simulator accepts them in TO_CHAR because a value does not carry whether it is a DATE or a TIMESTAMP (TODO.md [oracle-date-subject]);
  * NLS_DATE_FORMAT, which only formats DATEs, refuses them.
+ * Merge with the other branch (2d0a9a71e), which carried its own date model: the two are one, and seven zone cases (tz.out) are
+ * added. On this branch's parent (2fdb05ede) 3 of the 187 fall, the three zone renderings (TZH, TZM and TZR were unknown letters there);
+ * the 9-digit FF and the three refusals of a value without a zone pass. On the other parent 69 fall: 64 of the 180 earlier cases, TZD
+ * printed as the offset (Oracle prints nothing for an offset-only zone), FF on six digits, and '+00:00' for a value that carries no
+ * zone; its TZH:TZM TZR and tzh tzr pass. Lines are compared without trailing blanks, as SQL*Plus prints them under its default
+ * TRIMOUT ON: the merged renderer pads a DATE column to the width of its format.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
@@ -41,7 +47,7 @@ function toChar(value: string, format: string): string {
 
 function sqlplus(lines: readonly string[]): string[] {
   const shell = SqlPlusSubShell.create(new LinuxServer('linux-server', 'db', 100, 100), ['/', 'as', 'sysdba']).subShell;
-  return lines.flatMap((line) => shell.processLine(line).output);
+  return lines.flatMap((line) => shell.processLine(line).output).map((line) => line.trimEnd());
 }
 
 const MORNING = "TO_DATE('2026-01-04 07:08:09', 'YYYY-MM-DD HH24:MI:SS')";
@@ -274,6 +280,33 @@ describe('a format Oracle does not recognise is refused, never copied', () => {
   for (const [value, format, error] of refused) {
     it(`${format} raises ${error.slice(0, 9)}`, () => {
       expect(() => toChar(value, format)).toThrow(error);
+    });
+  }
+});
+
+const PARIS_SPRING = "TIMESTAMP '2024-03-05 13:04:05.123456 +02:00'";
+
+describe('the zone elements read the offset the value carries (tz.out)', () => {
+  const zoned: readonly (readonly [string, string, string])[] = [
+    [PARIS_SPRING, 'TZH|TZM|TZR|TZD', '+0200+02:00'],
+    ["TIMESTAMP '2024-03-05 13:04:05.123456 -05:30'", 'TZH:TZM TZR', '-05:30 -05:30'],
+    [PARIS_SPRING, 'tzh tzr', '+02 +02:00'],
+    ["TIMESTAMP '2024-03-05 13:04:05.12'", 'FF', '120000000'],
+  ];
+  for (const [value, format, expected] of zoned) {
+    it(`${format} renders ${JSON.stringify(expected)}`, () => {
+      expect(toChar(value, format)).toBe(expected);
+    });
+  }
+
+  const zoneless: readonly (readonly [string, string])[] = [
+    ["TIMESTAMP '2024-03-05 13:04:05.123456'", 'TZH'],
+    [SUNDAY, 'DD TZH'],
+    [SUNDAY, 'DD TZR'],
+  ];
+  for (const [value, format] of zoneless) {
+    it(`${format} of a value without a zone raises ORA-01821`, () => {
+      expect(() => toChar(value, format)).toThrow('ORA-01821: date format not recognized');
     });
   }
 });

@@ -9,6 +9,7 @@ export interface SqlFunctionContext {
   formatDate(d: Date): string;
   userenv(parameter: string): CellValue | undefined;
   metadataDdl(args: CellValue[]): CellValue;
+  userId(): number | null;
 }
 
 export type SqlFunctionImpl = (args: CellValue[], ctx: SqlFunctionContext) => CellValue;

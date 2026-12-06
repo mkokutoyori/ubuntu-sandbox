@@ -70,7 +70,7 @@ export interface TypeDecl {
   name: string;
   def:
     | { form: 'record'; fields: { name: string; type: TypeRef; init: Expr | null }[] }
-    | { form: 'table'; element: TypeRef; indexed: boolean }
+    | { form: 'table'; element: TypeRef; indexed: boolean; stringKeys?: boolean }
     | { form: 'varray'; element: TypeRef; limit: number };
 }
 

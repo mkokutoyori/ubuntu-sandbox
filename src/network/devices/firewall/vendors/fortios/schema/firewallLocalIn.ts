@@ -85,7 +85,7 @@ function localInSpec(family: LocalInFamily): FortiTableSpec {
     ],
     onCommit(object, context) {
       const absent = missingAttribute(object);
-      if (absent !== undefined) return `entry not set for "${absent}".`;
+      if (absent !== undefined) return `Attribute '${absent}' MUST be set.`;
 
       const action = object.effective('action')[0] === 'accept' ? 'allow' : 'deny';
       const comment = object.effective('comments')[0];

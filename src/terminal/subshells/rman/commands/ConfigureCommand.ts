@@ -25,8 +25,51 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import { NonePolicy } from '../policy/NonePolicy';
-import type { ConfigDelta } from '../session/RmanConfig';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import type { ConfigDelta, RmanConfig } from '../session/RmanConfig';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { configurationLines, DEFAULT_MARK, type ConfigurationLine, type ConfiguredScope } from '../core/configurationLines';
+import { formatFailureTime, rmanWall } from '../core/pureUtils';
+
+const SET_SCOPES: ReadonlyArray<readonly [RegExp, ConfiguredScope]> = [
+  [/^RETENTION POLICY\b/, 'RETENTION_POLICY'],
+  [/^BACKUP OPTIMIZATION\b/, 'BACKUP_OPTIMIZATION'],
+  [/^DEFAULT DEVICE TYPE\b/, 'DEFAULT_DEVICE_TYPE'],
+  [/^CONTROLFILE AUTOBACKUP FORMAT\b/, 'CONTROLFILE_AUTOBACKUP_FORMAT'],
+  [/^CONTROLFILE AUTOBACKUP\b/, 'CONTROLFILE_AUTOBACKUP'],
+  [/^DEVICE TYPE\b/, 'DEVICE_TYPE'],
+  [/^DATAFILE BACKUP COPIES\b/, 'DATAFILE_BACKUP_COPIES'],
+  [/^ARCHIVELOG BACKUP COPIES\b/, 'ARCHIVELOG_BACKUP_COPIES'],
+  [/^MAXSETSIZE\b/, 'MAXSETSIZE'],
+  [/^ENCRYPTION FOR DATABASE\b/, 'ENCRYPTION_FOR_DATABASE'],
+  [/^ENCRYPTION ALGORITHM\b/, 'ENCRYPTION_ALGORITHM'],
+  [/^COMPRESSION ALGORITHM\b/, 'COMPRESSION_ALGORITHM'],
+  [/^ARCHIVELOG DELETION POLICY\b/, 'ARCHIVELOG_DELETION_POLICY'],
+  [/^SNAPSHOT CONTROLFILE NAME\b/, 'SNAPSHOT_CONTROLFILE'],
+];
+
+const RESETS: ReadonlyArray<readonly [RegExp, (cfg: RmanConfig) => ConfigDelta]> = [
+  [/^RETENTION POLICY CLEAR$/, cfg => cfg.setRetentionPolicy(new RedundancyPolicy(1))],
+  [/^BACKUP OPTIMIZATION CLEAR$/, cfg => cfg.setBackupOptimization(false)],
+  [/^DEFAULT DEVICE TYPE CLEAR$/, cfg => cfg.setDefaultDeviceType('DISK')],
+  [/^CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setControlfileAutobackupFormat('%F')],
+  [/^CONTROLFILE AUTOBACKUP CLEAR$/, cfg => cfg.setControlfileAutobackup(cfg.snapshot().controlfileAutobackupDefault)],
+  [/^DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setDeviceParallelism(1)],
+  [/^DATAFILE BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setDatafileBackupCopies(1)],
+  [/^ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE (?:DISK|SBT) CLEAR$/, cfg => cfg.setArchivelogBackupCopies(1)],
+  [/^MAXSETSIZE CLEAR$/, cfg => cfg.setMaxSetSize('UNLIMITED')],
+  [/^ENCRYPTION FOR DATABASE CLEAR$/, cfg => cfg.setEncryptionForDatabase(false)],
+  [/^ENCRYPTION ALGORITHM CLEAR$/, cfg => cfg.setEncryptionAlgorithm('AES128')],
+  [/^COMPRESSION ALGORITHM CLEAR$/, cfg => cfg.setCompressionAlgorithm('BASIC')],
+  [/^ARCHIVELOG DELETION POLICY CLEAR$/, cfg => cfg.setArchivelogDeletionPolicy('NONE')],
+  [/^SNAPSHOT CONTROLFILE NAME CLEAR$/, cfg => cfg.setSnapshotControlfile(undefined)],
+];
+
+const MAXSETSIZE_UNITS: Readonly<Record<string, number>> = { '': 1, K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
+const MAXSETSIZE_MIN = 1024;
+const MAXSETSIZE_MAX = 2048 * 1024 ** 3;
+
+const plain = (text: string): string => text.replace(DEFAULT_MARK, '').replace(/ ;$/, ';');
+const sameText = (a: ConfigurationLine, b: ConfigurationLine): boolean => plain(a.text) === plain(b.text);
 
 export class ConfigureCommand implements IRmanCommand<string[]> {
   readonly name = 'CONFIGURE';
@@ -38,20 +81,33 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (!cfg) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_00558_CONFIGURE_SCOPE));
     }
+    const failure = (message: string): Result<string[], RmanError> => err(rmanStack(
+      rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'configure', formatFailureTime(rmanWall(cmdCtx.ctx))), message));
+    const before = configurationLines(cmdCtx);
+
+    for (const [pattern, reset] of RESETS) {
+      if (!pattern.test(upper)) continue;
+      const scope = SET_SCOPES.find(([scopePattern]) => scopePattern.test(upper))?.[1];
+      reset(cfg);
+      const old = before.find(entry => entry.scope === scope);
+      return ok(['old RMAN configuration parameters:', plain(old?.text ?? ''), 'RMAN configuration parameters are successfully reset to default value']);
+    }
 
     let delta: ConfigDelta | null = null;
+    let scope: ConfiguredScope | undefined = SET_SCOPES.find(([pattern]) => pattern.test(upper))?.[1];
+    let notes: string[] | null = null;
 
     // RETENTION POLICY ──────────────────────────────────────────────
     const mRed = upper.match(/^RETENTION POLICY TO REDUNDANCY (\d+)$/);
     if (mRed) {
       const n = parseInt(mRed[1], 10);
-      if (n < 1) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_REDUNDANCY, n));
+      if (n < 1) return failure(RMAN_ERRORS.RMAN_06532);
       delta = cfg.setRetentionPolicy(new RedundancyPolicy(n));
     }
     const mWin = upper.match(/^RETENTION POLICY TO RECOVERY WINDOW OF (\d+) DAYS?$/);
     if (mWin) {
       const d = parseInt(mWin[1], 10);
-      if (d < 1) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_RECOVERY_WINDOW, d));
+      if (d < 1) return failure(RMAN_ERRORS.RMAN_06621);
       delta = cfg.setRetentionPolicy(new RecoveryWindowPolicy(d));
     }
     if (upper === 'RETENTION POLICY TO NONE') {
@@ -66,7 +122,7 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     const mPar = upper.match(/^DEVICE TYPE (DISK|SBT) PARALLELISM (\d+)(?: BACKUP TYPE TO (BACKUPSET|COMPRESSED BACKUPSET|COPY))?$/);
     if (mPar) {
       const n = parseInt(mPar[2], 10);
-      if (n < 1) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_PARALLELISM, n));
+      if (n < 1 || n > 254) return failure(rmanMessage(RMAN_ERRORS.RMAN_06475, n));
       delta = cfg.setDeviceParallelism(n);
       if (mPar[3]) cfg.setDefaultBackupType(mPar[3] as 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY');
     }
@@ -75,7 +131,11 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       const selector = mChannel[1] ?? '';
       const rest = mChannel[3].trim();
       const format = rest.match(/\bFORMAT\s+'([^']+)'/i);
-      if (/^CLEAR$/i.test(rest)) delta = cfg.clearChannel(selector);
+      if (/^CLEAR$/i.test(rest)) {
+        const previous = before.filter(entry => entry.scope === 'CHANNEL' && (selector === '' ? entry.text.startsWith('CONFIGURE CHANNEL DEVICE') : entry.text.startsWith(`CONFIGURE CHANNEL ${selector} DEVICE`)));
+        delta = cfg.clearChannel(selector);
+        notes = [...previous.flatMap(entry => ['old RMAN configuration parameters:', plain(entry.text)]), 'old RMAN configuration parameters are successfully deleted'];
+      }
       else {
         if (format) cfg.setChannelFormat(format[1]);
         const kept = (selector === '' && format ? rest.replace(format[0], '') : rest).replace(/\s+/g, ' ').trim();
@@ -84,9 +144,17 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     }
     // BACKUP COPIES ────────────────────────────────────────────────
     const mDfC = upper.match(/^DATAFILE BACKUP COPIES FOR DEVICE TYPE (DISK|SBT) TO (\d+)$/);
-    if (mDfC) delta = cfg.setDatafileBackupCopies(parseInt(mDfC[2], 10));
+    if (mDfC) {
+      const n = parseInt(mDfC[2], 10);
+      if (n < 1 || n > 4) return failure(rmanMessage(RMAN_ERRORS.RMAN_06411, n));
+      delta = cfg.setDatafileBackupCopies(n);
+    }
     const mArC = upper.match(/^ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE (DISK|SBT) TO (\d+)$/);
-    if (mArC) delta = cfg.setArchivelogBackupCopies(parseInt(mArC[2], 10));
+    if (mArC) {
+      const n = parseInt(mArC[2], 10);
+      if (n < 1 || n > 4) return failure(rmanMessage(RMAN_ERRORS.RMAN_06411, n));
+      delta = cfg.setArchivelogBackupCopies(n);
+    }
     // ARCHIVELOG DELETION POLICY ────────────────────────────────────
     if (upper === 'ARCHIVELOG DELETION POLICY TO NONE')
       delta = cfg.setArchivelogDeletionPolicy('NONE');
@@ -101,9 +169,15 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     //   CONFIGURE EXCLUDE FOR TABLESPACE <name>
     //   CONFIGURE EXCLUDE FOR TABLESPACE <name> CLEAR
     const mExcAdd = upper.match(/^EXCLUDE FOR TABLESPACE (\S+)$/);
-    if (mExcAdd) delta = cfg.addExcludedTablespace(mExcAdd[1]);
+    if (mExcAdd) {
+      delta = cfg.addExcludedTablespace(mExcAdd[1]);
+      notes = [`Tablespace ${mExcAdd[1]} will be excluded from future whole database backups`, 'new RMAN configuration parameters are successfully stored'];
+    }
     const mExcRem = upper.match(/^EXCLUDE FOR TABLESPACE (\S+) CLEAR$/);
-    if (mExcRem) delta = cfg.removeExcludedTablespace(mExcRem[1]);
+    if (mExcRem) {
+      delta = cfg.removeExcludedTablespace(mExcRem[1]);
+      notes = [`Tablespace ${mExcRem[1]} will be included in future whole database backups`, 'old RMAN configuration parameters are successfully deleted'];
+    }
     // DEFAULT DEVICE TYPE ───────────────────────────────────────────
     if (upper === 'DEFAULT DEVICE TYPE TO DISK') delta = cfg.setDefaultDeviceType('DISK');
     if (upper === 'DEFAULT DEVICE TYPE TO SBT')  delta = cfg.setDefaultDeviceType('SBT');
@@ -112,14 +186,18 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     if (upper === 'BACKUP OPTIMIZATION OFF') delta = cfg.setBackupOptimization(false);
     // MAXSETSIZE ────────────────────────────────────────────────────
     const mMax = upper.match(/^MAXSETSIZE TO (UNLIMITED|\d+[KMGT]?)$/);
-    if (mMax) delta = cfg.setMaxSetSize(mMax[1]);
+    if (mMax) {
+      const size = /^(\d+)([KMGT]?)$/.exec(mMax[1]);
+      const bytes = size === null ? Infinity : Number(size[1]) * MAXSETSIZE_UNITS[size[2]];
+      if (size !== null && (bytes < MAXSETSIZE_MIN || bytes > MAXSETSIZE_MAX)) return failure(RMAN_ERRORS.RMAN_06192);
+      delta = cfg.setMaxSetSize(mMax[1]);
+    }
     // COMPRESSION ALGORITHM ─────────────────────────────────────────
     const mComp = upper.match(/^COMPRESSION ALGORITHM '(BASIC|LOW|MEDIUM|HIGH)'$/);
     if (mComp) delta = cfg.setCompressionAlgorithm(mComp[1] as 'BASIC' | 'LOW' | 'MEDIUM' | 'HIGH');
     // SNAPSHOT CONTROLFILE NAME ─────────────────────────────────────
     const mSnap = text.match(/^SNAPSHOT CONTROLFILE NAME TO '([^']+)'$/i);
     if (mSnap) delta = cfg.setSnapshotControlfile(mSnap[1]);
-    if (upper === 'SNAPSHOT CONTROLFILE NAME CLEAR') delta = cfg.setSnapshotControlfile(undefined);
     // ENCRYPTION FOR DATABASE ───────────────────────────────────────
     if (upper === 'ENCRYPTION FOR DATABASE ON')  delta = cfg.setEncryptionForDatabase(true);
     if (upper === 'ENCRYPTION FOR DATABASE OFF') delta = cfg.setEncryptionForDatabase(false);
@@ -132,6 +210,20 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
       type: 'CONFIG_CHANGED', key: delta.key,
       oldValue: delta.oldValue, newValue: delta.newValue,
     });
-    return ok(['new RMAN configuration parameters are successfully stored']);
+    if (notes !== null) return ok(notes);
+    const after = configurationLines(cmdCtx);
+    if (scope === 'CHANNEL' || scope === undefined) scope = 'CHANNEL';
+    const previous = scope === 'CHANNEL'
+      ? before.filter(entry => entry.scope === scope && !after.some(candidate => sameText(candidate, entry)))
+      : before.filter(entry => entry.scope === scope && !entry.text.endsWith(DEFAULT_MARK));
+    const current = scope === 'CHANNEL'
+      ? after.filter(entry => entry.scope === scope && !before.some(candidate => sameText(candidate, entry)))
+      : after.filter(entry => entry.scope === scope);
+    return ok([
+      ...previous.flatMap(entry => ['old RMAN configuration parameters:', plain(entry.text)]),
+      'new RMAN configuration parameters:',
+      ...current.map(entry => plain(entry.text)),
+      'new RMAN configuration parameters are successfully stored',
+    ]);
   }
 }

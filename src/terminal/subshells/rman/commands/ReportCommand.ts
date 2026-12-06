@@ -38,13 +38,10 @@ export class ReportCommand implements IRmanCommand<string[]> {
       if (snap.ok === false) return snap;
       const obsolete = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
       const lines = [
-        'RMAN retention policy will be applied to the command',
-        `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`,
-        'Report of obsolete backups and copies',
-        ...obsoleteTableLines(obsolete, ctx),
+        ...(suffix === '' ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
+        ...(obsolete.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx)]),
+        '',
       ];
-      if (obsolete.length === 0) lines.push('no obsolete backups found');
-      lines.push('');
       return ok(lines);
     }
     if (this.mode === 'UNRECOVERABLE') {
@@ -78,7 +75,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
       lines.push('', 'List of Temporary Files', '=======================',
         'File Size(MB) Tablespace           Maxsize(MB) Tempfile Name',
         '---- -------- -------------------- ----------- --------------------',
-        '1    100      TEMP                 32768       /u01/app/oracle/oradata/ORCL/temp01.dbf',
+        ...(ctx.getTempfiles?.() ?? []).map(file => `${padToWidth(String(file.fileNo), 4)} ${padToWidth(String(Math.round(file.sizeBytes / 1_048_576)), 8)} ${padToWidth(file.tablespace, 20)} ${padToWidth(file.autoextend ? String(Math.floor(file.maxSizeBytes / 1_048_576)) : '0', 11)} ${file.path}`),
         '');
       return ok(lines);
     }

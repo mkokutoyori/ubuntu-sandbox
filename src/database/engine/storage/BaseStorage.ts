@@ -153,6 +153,14 @@ export interface PartitioningMeta {
   hashPartitionCount?: number;
   /** Concrete partitions defined at CREATE time (RANGE / LIST). */
   partitions: PartitionMeta[];
+  subpartitioning?: SubpartitioningMeta;
+}
+
+export interface SubpartitioningMeta {
+  type: 'RANGE' | 'LIST' | 'HASH';
+  columns: string[];
+  count: number;
+  template?: PartitionMeta[];
 }
 
 export type PartitionBound = CellValue | { kind: 'MAXVALUE' } | { kind: 'DEFAULT' };
@@ -165,6 +173,8 @@ export interface PartitionMeta {
   interval?: boolean;
   segmentCreated?: boolean;
   tablespace?: string;
+  subpartitions?: PartitionMeta[];
+  requestedSubpartitions?: number;
 }
 
 export interface TriggerMeta {
@@ -180,6 +190,9 @@ export interface TriggerMeta {
   body: string;
   sourceText?: string;
   enabled: boolean;
+  valid?: boolean;
+  description?: string;
+  follows?: string[];
 }
 
 export interface ViewMeta {
@@ -192,6 +205,9 @@ export interface ViewMeta {
   queryAST?: object;
   withCheckOption?: boolean;
   withReadOnly?: boolean;
+  constraintName?: string;
+  sourceText?: string;
+  columnNullable?: boolean[];
 }
 
 export interface SynonymMeta {
@@ -603,6 +619,15 @@ export abstract class BaseStorage {
     const name = meta.name.toUpperCase();
     this.ensureSchema(schema);
     this.triggers.get(schema)!.set(name, { ...meta, schema, name });
+  }
+
+  renameTrigger(schema: string, name: string, newName: string): void {
+    const byName = this.triggers.get(schema.toUpperCase());
+    const trigger = byName?.get(name.toUpperCase());
+    if (!byName || !trigger) throw new Error(`Trigger ${schema}.${name} does not exist`);
+    byName.delete(name.toUpperCase());
+    trigger.name = newName.toUpperCase();
+    byName.set(trigger.name, trigger);
   }
 
   dropTrigger(schema: string, name: string): void {

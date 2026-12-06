@@ -16,42 +16,48 @@ export class PlsqlRecord {
   }
 }
 
+export type CollectionKey = number | string;
+
 export class PlsqlCollection {
-  entries: Map<number, PlsqlValue> = new Map();
+  entries: Map<CollectionKey, PlsqlValue> = new Map();
   constructor(
     public typeName: string,
     public form: 'table' | 'varray' | 'assoc',
     public limit: number | null = null,
+    public stringKeys: boolean = false,
   ) {}
 
   count(): number { return this.entries.size; }
 
-  sortedKeys(): number[] {
-    return [...this.entries.keys()].sort((a, b) => a - b);
+  key(value: PlsqlValue): CollectionKey {
+    return this.stringKeys ? String(value) : Number(value);
   }
 
-  first(): number | null {
+  sortedKeys(): CollectionKey[] {
+    return [...this.entries.keys()].sort((a, b) => (typeof a === 'string' || typeof b === 'string' ? (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0) : a - b));
+  }
+
+  first(): CollectionKey | null {
     const k = this.sortedKeys();
     return k.length ? k[0] : null;
   }
-  last(): number | null {
+  last(): CollectionKey | null {
     const k = this.sortedKeys();
     return k.length ? k[k.length - 1] : null;
   }
-  next(n: number): number | null {
-    const k = this.sortedKeys();
-    for (const key of k) if (key > n) return key;
+  next(n: CollectionKey): CollectionKey | null {
+    for (const key of this.sortedKeys()) if (key > n) return key;
     return null;
   }
-  prior(n: number): number | null {
+  prior(n: CollectionKey): CollectionKey | null {
     const k = this.sortedKeys();
     for (let idx = k.length - 1; idx >= 0; idx--) if (k[idx] < n) return k[idx];
     return null;
   }
-  exists(n: number): boolean { return this.entries.has(n); }
+  exists(n: CollectionKey): boolean { return this.entries.has(n); }
 
   clone(): PlsqlCollection {
-    const c = new PlsqlCollection(this.typeName, this.form, this.limit);
+    const c = new PlsqlCollection(this.typeName, this.form, this.limit, this.stringKeys);
     for (const [k, v] of this.entries) c.entries.set(k, cloneValue(v));
     return c;
   }
@@ -88,6 +94,7 @@ export interface CollectionTypeDef {
   form: 'table' | 'varray';
   element: TypeRef;
   indexed: boolean;
+  stringKeys?: boolean;
   limit: number | null;
 }
 

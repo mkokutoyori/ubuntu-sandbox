@@ -168,7 +168,7 @@ describe('FortiGate', () => {
   });
 
   it('execute ping still fails on a name nobody knows', async () => {
-    expect(await (await fortigate()).executeCommand(`execute ping ${UNKNOWN}`)).toContain('cannot resolve');
+    expect(await (await fortigate()).executeCommand(`execute ping ${UNKNOWN}`)).toContain('Unable to resolve hostname.');
   });
 });
 

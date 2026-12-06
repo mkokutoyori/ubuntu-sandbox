@@ -30,6 +30,7 @@ import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { isStaticParameter } from '../staticParameters';
+import { paramType } from '../views/_params';
 
 export interface InstanceAdminDeps {
   storage: OracleStorage;
@@ -107,6 +108,13 @@ export class InstanceAdminExecutor {
       }
       if (!this.instance.hasParameter(stmt.parameter.replace(/"/g, ''))) {
         throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
+      }
+      const parameterName = stmt.parameter.replace(/"/g, '');
+      const currentType = paramType(this.instance.getParameter(parameterName) ?? '');
+      const given = stmt.value.replace(/^'|'$/g, '');
+      const integerWanted = currentType === 3 && !/^\d+$/.test(given) && !/^\d+[KMG]$/i.test(given);
+      if (integerWanted) {
+        throw new OracleError(2017, `${ORACLE_ERRORS.ORA_02017.replace(/^ORA-\d+: /, '')}\nLRM-00104: '${given}' is not a legal integer for '${parameterName.toLowerCase()}'`);
       }
       this.instance.setParameter(stmt.parameter, stmt.value, scope);
       return emptyResult('System altered.');

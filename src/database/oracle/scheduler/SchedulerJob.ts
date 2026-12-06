@@ -23,6 +23,7 @@ export interface SchedulerJobInit {
   maxRunDuration?: number | null;
   maxRuns?: number | null;
   maxFailures?: number | null;
+  autoDrop?: boolean;
 }
 
 export class SchedulerJob {
@@ -47,6 +48,7 @@ export class SchedulerJob {
   maxRunDuration: number | null;
   maxRuns: number | null;
   maxFailures: number | null;
+  autoDrop: boolean;
   runCount: number = 0;
   failureCount: number = 0;
   lastStartDate: Date | null = null;
@@ -74,6 +76,7 @@ export class SchedulerJob {
     this.maxRunDuration = init.maxRunDuration ?? null;
     this.maxRuns = init.maxRuns ?? null;
     this.maxFailures = init.maxFailures ?? null;
+    this.autoDrop = init.autoDrop ?? true;
     this.nextRunDate = null;
   }
 

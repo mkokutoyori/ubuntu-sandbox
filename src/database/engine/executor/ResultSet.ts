@@ -36,6 +36,8 @@ export interface ResultSet {
   isQuery: boolean;
   /** Informational message (e.g., "Table created." "1 row inserted."). */
   message?: string;
+  /** Lines the statement printed before it failed (DBMS_OUTPUT of an anonymous block). */
+  printedBefore?: string[];
   /** Warning messages. */
   warnings?: string[];
   /** Row count reported by some producers (EXPLAIN PLAN, utilities). */

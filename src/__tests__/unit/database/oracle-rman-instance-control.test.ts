@@ -86,7 +86,7 @@ describe('RMAN conduit vraiment son instance', () => {
     lab.sql(lab.prod, 'INSERT INTO jalon VALUES (7);');
     lab.sql(lab.prod, 'COMMIT;');
     expect(lab.sh(lab.prod, `cat ${dbf}`)).not.toContain('JALON');
-    expect(rman(`SQL "ALTER SYSTEM CHECKPOINT";`)).toContain('Statement processed');
+    expect(rman(`SQL "ALTER SYSTEM CHECKPOINT";`)).toContain('sql statement: ALTER SYSTEM CHECKPOINT');
     expect(lab.sh(lab.prod, `cat ${dbf}`)).toContain('JALON');
   });
 });

@@ -5,10 +5,19 @@ import { OracleError } from '../../engine/types/DatabaseError';
 
 const JOB_TYPES: readonly JobType[] = ['PLSQL_BLOCK', 'STORED_PROCEDURE', 'EXECUTABLE'];
 
-/** Normalise the job_type argument to a known DBMS_SCHEDULER job type. */
 function coerceJobType(raw: string | undefined): JobType {
   const t = (raw ?? 'PLSQL_BLOCK').toUpperCase();
-  return (JOB_TYPES as readonly string[]).includes(t) ? (t as JobType) : 'PLSQL_BLOCK';
+  if (!(JOB_TYPES as readonly string[]).includes(t)) throw new OracleError(27463, `invalid program type ${t}`);
+  return t as JobType;
+}
+
+function withSchedulerStack<T>(lines: readonly [number, number], run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (!(error instanceof OracleError)) throw error;
+    throw new OracleError(Number(error.code.replace('ORA-', '')), `${error.message.replace(/^ORA-\d+:\s*/, '')}\nORA-06512: at "SYS.DBMS_ISCHED", line ${lines[0]}\nORA-06512: at "SYS.DBMS_SCHEDULER", line ${lines[1]}`);
+  }
 }
 
 function mgr(ctx: PackageCallContext): SchedulerManager | null {
@@ -27,7 +36,7 @@ class CreateJob implements IPackageRoutine {
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
-    const jobType = coerceJobType(args[1]);
+    const jobType = withSchedulerStack([191, 332], () => coerceJobType(args[1]));
     const jobAction = args[2] ?? '';
     const startDate = m.instantOf(args[3]);
     const repeatInterval = args[4] ?? null;
@@ -36,8 +45,9 @@ class CreateJob implements IPackageRoutine {
     const comments = args[7] ?? '';
     const programName = args[8] || null;
     const scheduleName = args[9] || null;
-    m.createJob({ owner, creator: ctx.session.sessionUser, jobName, jobType, jobAction, startDate, repeatInterval, endDate, enabled, comments, programName, scheduleName });
-    return `Job ${owner}.${jobName} created`;
+    const autoDrop = args[11] === undefined ? true : /^true$/i.test(args[11]);
+    withSchedulerStack([191, 332], () => m.createJob({ owner, creator: ctx.session.sessionUser, jobName, jobType, jobAction, startDate, repeatInterval, endDate, enabled, comments, programName, scheduleName, autoDrop }));
+    return null;
   }
 }
 
@@ -47,8 +57,9 @@ class DropJob implements IPackageRoutine {
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = mgr(ctx); if (!m) return null;
     const { owner, jobName } = parseOwnerJob(args[0] ?? '', ctx);
-    m.requireJob(owner, jobName);
-    return m.dropJob(owner, jobName) ? `Job ${owner}.${jobName} dropped` : null;
+    withSchedulerStack([302, 843], () => m.requireJob(owner, jobName));
+    m.dropJob(owner, jobName);
+    return null;
   }
 }
 
@@ -132,7 +143,7 @@ class RunJob implements IPackageRoutine {
       const text = (run.errorMessage ?? '').replace(/^ORA-\d+:\s*/, '');
       throw new OracleError(run.errorCode || 6550, text);
     }
-    return run ? `Job run #${run.runId}: ${run.status} in ${run.durationMs}ms` : null;
+    return null;
   }
 }
 

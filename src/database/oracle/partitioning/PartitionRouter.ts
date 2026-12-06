@@ -1,4 +1,4 @@
-import type { CellValue, PartitionBound, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
+import type { CellValue, PartitionBound, PartitionMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import { compareValues } from '../functions/valueUtils';
 import { compareKeyToBound, isDefaultBound, isMaxValue } from './PartitionBounds';
 
@@ -30,18 +30,14 @@ function hashOf(value: CellValue): number {
   return h;
 }
 
-export function locatePartition(meta: TableMeta, row: StorageRow): number {
-  const partitioning = meta.partitioning;
-  if (!partitioning) return -1;
-  const parts = partitioning.partitions;
-  const key = keyOf(meta, row);
-  if (partitioning.type === 'RANGE') {
+function locateAmong(type: string, parts: readonly PartitionMeta[], key: readonly CellValue[]): number {
+  if (type === 'RANGE') {
     for (let i = 0; i < parts.length; i++) {
       if (parts[i].bounds && rangeKeyBelow(key, parts[i].bounds!)) return i;
     }
     return -1;
   }
-  if (partitioning.type === 'LIST') {
+  if (type === 'LIST') {
     let fallback = -1;
     for (let i = 0; i < parts.length; i++) {
       const bounds = parts[i].bounds ?? [];
@@ -50,10 +46,31 @@ export function locatePartition(meta: TableMeta, row: StorageRow): number {
     }
     return fallback;
   }
-  if (partitioning.type === 'HASH') {
+  if (type === 'HASH') {
     return parts.length === 0 ? -1 : hashOf(key[0] ?? null) % parts.length;
   }
   return -1;
+}
+
+export function locatePartition(meta: TableMeta, row: StorageRow): number {
+  const partitioning = meta.partitioning;
+  if (!partitioning) return -1;
+  return locateAmong(partitioning.type, partitioning.partitions, keyOf(meta, row));
+}
+
+export function subpartitionKeyOf(meta: TableMeta, row: StorageRow): CellValue[] {
+  const columns = meta.partitioning?.subpartitioning?.columns ?? [];
+  return columns.map(name => {
+    const at = meta.columns.findIndex(c => c.name.toUpperCase() === name.toUpperCase());
+    return at >= 0 ? row[at] : null;
+  });
+}
+
+export function locateSubpartition(meta: TableMeta, row: StorageRow, partitionIndex: number): number {
+  const subpartitioning = meta.partitioning?.subpartitioning;
+  const subpartitions = meta.partitioning?.partitions[partitionIndex]?.subpartitions;
+  if (!subpartitioning || !subpartitions) return -1;
+  return locateAmong(subpartitioning.type, subpartitions, subpartitionKeyOf(meta, row));
 }
 
 export function isIntervalPartitioned(meta: TableMeta): boolean {

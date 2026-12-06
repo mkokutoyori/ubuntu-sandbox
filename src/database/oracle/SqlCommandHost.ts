@@ -22,6 +22,7 @@ export interface TriggerFiring {
 
 export interface SqlCommandHost {
   runTrigger(executor: BaseExecutor, firing: TriggerFiring): StorageRow | null;
+  compileTrigger(trigger: TriggerMeta): Array<{ line: number; position: number; text: string }>;
   execLockTable(stmt: LockTableStatement, ctx: ExecutionContext): ResultSet;
   execCreateFlashbackArchive(stmt: CreateFlashbackArchiveStatement, ctx: ExecutionContext): ResultSet;
   execDropFlashbackArchive(stmt: DropFlashbackArchiveStatement, ctx: ExecutionContext): ResultSet;

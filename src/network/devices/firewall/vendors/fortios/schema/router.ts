@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import {
   address, addressMask, choice, count, enable, reference, refList, text,
   type FortiTableSpec,
@@ -74,11 +75,11 @@ export const ROUTER_STATIC: FortiTableSpec = {
       parts: [{ name: 'seq-num', type: 'INT', description: 'Sequence number.' }],
     },
     addressMask('dst', 'Destination IP and mask for this route.', ['0.0.0.0', '0.0.0.0']),
-    address('gateway', 'Gateway IP for this route.', '0.0.0.0'),
+    { ...address('gateway', 'Gateway IP for this route.', '0.0.0.0'), rejects: rejections.invalidGateway },
     reference('device', 'Gateway out interface, tunnel, or SD-WAN zone.',
       ['system interface', 'system sdwan zone']),
     count('distance', 'Administrative distance.', 1, 255, 10),
-    count('priority', 'Administrative priority.', 0, 65535, 0),
+    count('priority', 'Administrative priority.', 1, 65535, 0),
     count('weight', 'Administrative weight.', 0, 255, 0),
     count('vrf', 'Virtual Routing Forwarding ID.', 0, 251, 0),
     enable('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).'),
@@ -88,6 +89,9 @@ export const ROUTER_STATIC: FortiTableSpec = {
   ],
   onCommit(object, context) {
     const destination = object.effective('dst');
+    if (object.effective('blackhole')[0] !== 'enable' && (object.effective('device')[0] ?? '') === '') {
+      return "node_check_object fail! for device\nAttribute 'device' MUST be set.";
+    }
     context.device.applyStaticRoute({
       bfd: object.effective('bfd')[0] === 'enable',
       vrf: Number.parseInt(object.effective('vrf')[0] ?? '0', 10),

@@ -88,6 +88,7 @@ export interface FunctionCallExpr extends ASTNode {
   distinct?: boolean;
   /** Analytic window specification */
   over?: WindowSpec;
+  withinGroup?: OrderByItem[];
 }
 
 export interface CaseExpr extends ASTNode {
@@ -190,12 +191,21 @@ export interface TableRef extends ASTNode {
   partitionFor?: Expression[];
   subpartition?: string;
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
+  pivot?: PivotClause;
 }
+
+export interface PivotAggregate { fn: string; column?: string; star?: boolean; alias?: string }
+export interface PivotValue { literal: string | number | null; label?: string }
+
+export type PivotClause =
+  | { kind: 'PIVOT'; aggregates: PivotAggregate[]; forColumns: string[]; values: PivotValue[][] }
+  | { kind: 'UNPIVOT'; includeNulls: boolean; valueColumns: string[]; keyColumns: string[]; entries: { columns: string[]; labels: Array<string | number | null> }[] };
 
 export interface SubqueryTableRef extends ASTNode {
   type: 'SubqueryTableRef';
   query: SelectStatement;
   alias: string;
+  pivot?: PivotClause;
 }
 
 export interface JoinClause extends ASTNode {
@@ -206,7 +216,24 @@ export interface JoinClause extends ASTNode {
   using?: string[];
 }
 
-export type TableReference = TableRef | SubqueryTableRef;
+export interface JsonTableColumn {
+  name: string;
+  kind: 'PATH' | 'EXISTS' | 'ORDINALITY' | 'NESTED';
+  type?: TypeSpec;
+  path?: string;
+  defaultOnEmpty?: string | number | null;
+  nested?: JsonTableColumn[];
+}
+
+export interface JsonTableRef extends ASTNode {
+  type: 'JsonTableRef';
+  document: Expression;
+  path: string;
+  columns: JsonTableColumn[];
+  alias?: string;
+}
+
+export type TableReference = TableRef | SubqueryTableRef | JsonTableRef;
 
 // ── WITH clause (CTE) ──────────────────────────────────────────────
 
@@ -315,6 +342,8 @@ export interface SelectStatement extends ASTNode {
   where?: Expression;
   connectBy?: ConnectByClause;
   groupBy?: Expression[];
+  groupingSets?: Expression[][];
+  orderSiblings?: boolean;
   having?: Expression;
   orderBy?: OrderByItem[];
   fetch?: { offset?: Expression; count?: Expression; percent?: boolean; withTies?: boolean };
@@ -323,8 +352,22 @@ export interface SelectStatement extends ASTNode {
   setOp?: { op: 'UNION' | 'UNION_ALL' | 'INTERSECT' | 'MINUS' | 'EXCEPT'; right: SelectStatement };
 }
 
+export interface MultiInsertTarget {
+  table: TableRef;
+  columns?: string[];
+  values?: Expression[];
+}
+
+export interface MultiInsert {
+  mode: 'ALL' | 'FIRST';
+  clauses: Array<{ when?: Expression; targets: MultiInsertTarget[] }>;
+  otherwise: MultiInsertTarget[];
+  query: SelectStatement;
+}
+
 export interface InsertStatement extends ASTNode {
   type: 'InsertStatement';
+  multi?: MultiInsert;
   table: TableRef;
   columns?: string[];
   values?: Expression[][];
@@ -379,6 +422,20 @@ export interface PartitioningClause {
   interval?: string;
   partitionCount?: number;
   partitions: PartitionSpec[];
+  subpartitioning?: SubpartitioningClause;
+}
+
+export interface SubpartitioningClause {
+  strategy: 'RANGE' | 'LIST' | 'HASH';
+  columns: string[];
+  count?: number;
+  template?: SubpartitionSpec[];
+}
+
+export interface SubpartitionSpec {
+  name: string;
+  boundExprs?: Expression[];
+  tablespace?: string;
 }
 
 export interface PartitionSpec {
@@ -386,6 +443,8 @@ export interface PartitionSpec {
   highValue?: string;
   boundExprs?: Expression[];
   tablespace?: string;
+  subpartitions?: SubpartitionSpec[];
+  subpartitionCount?: number;
 }
 
 export interface RenameStatement extends ASTNode {
@@ -419,9 +478,13 @@ export type AlterTableAction =
   | { action: 'MOVE_COMPRESS'; compressionLevel?: string }
   | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
-  | { action: 'ADD_PARTITION'; name?: string; boundExprs: Expression[]; tablespace?: string }
+  | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }
+  | { action: 'COALESCE_PARTITION' }
   | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[] }
   | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[] }
+  | { action: 'TRUNCATE_SUBPARTITION'; names: string[] }
+  | { action: 'DROP_SUBPARTITION'; names: string[] }
+  | { action: 'RENAME_SUBPARTITION'; oldName: string; newName: string }
   | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
   | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string }
   | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[] }
@@ -503,6 +566,7 @@ export interface CreateViewStatement extends ASTNode {
   query: SelectStatement;
   withCheckOption?: boolean;
   withReadOnly?: boolean;
+  constraintName?: string;
 }
 
 export interface DropViewStatement extends ASTNode {
@@ -894,6 +958,8 @@ export interface CreateTriggerStatement extends ASTNode {
   tableSchema?: string;
   forEachRow?: boolean;
   whenCondition?: string;
+  disabled?: boolean;
+  follows?: Array<{ schema?: string; name: string }>;
   body: string;
 }
 
@@ -901,7 +967,8 @@ export interface AlterTriggerStatement extends ASTNode {
   type: 'AlterTriggerStatement';
   schema?: string;
   name: string;
-  action: 'ENABLE' | 'DISABLE';
+  action: 'ENABLE' | 'DISABLE' | 'COMPILE' | 'RENAME';
+  newName?: string;
 }
 
 export interface DropTriggerStatement extends ASTNode {
@@ -939,6 +1006,12 @@ export interface DropSynonymStatement extends ASTNode {
 }
 
 // ── ALTER SEQUENCE ──────────────────────────────────────────────────
+
+export interface AlterViewStatement extends ASTNode {
+  type: 'AlterViewStatement';
+  schema?: string;
+  name: string;
+}
 
 export interface AlterSequenceStatement extends ASTNode {
   type: 'AlterSequenceStatement';
@@ -1312,7 +1385,7 @@ export type Statement =
   // Synonyms
   | CreateSynonymStatement | DropSynonymStatement
   // Alter
-  | AlterSequenceStatement | AlterIndexStatement
+  | AlterSequenceStatement | AlterViewStatement | AlterIndexStatement
   // Profile
   | CreateProfileStatement | AlterProfileStatement | AlterResourceCostStatement | DropProfileStatement
   // Audit

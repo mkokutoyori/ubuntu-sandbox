@@ -493,7 +493,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
     it('238. Détection BFD sub-seconde : bascule immédiate de route statique lors de la perte de 3 sondes BFD', async () => {
       const { fwMaster } = await creerLaboHA();
       await taper(fwMaster, [
-        'config router static', 'edit 1', 'set bfd enable', 'next', 'end',
+        'config router static', 'edit 1', 'set device "wan1"', 'set gateway 10.0.0.2', 'set bfd enable', 'next', 'end',
       ]);
       const conf = await fwMaster.executeCommand('show router static 1');
       expect(conf).toContain('set bfd enable');
