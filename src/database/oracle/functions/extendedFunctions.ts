@@ -96,6 +96,33 @@ export const extendedFunctions: SqlFunctionBundle = {
     return v > lo ? 0 : v <= hi ? n + 1 : Math.floor(((lo - v) * n) / (lo - hi)) + 1;
   },
 
+  NUMTODSINTERVAL: ([value, unit]) => {
+    if (value == null || unit == null) return null;
+    const seconds = num(value) * ({ DAY: 86400, HOUR: 3600, MINUTE: 60, SECOND: 1 } as Record<string, number>)[String(unit).toUpperCase()];
+    if (Number.isNaN(seconds)) throw new OracleError(1760, 'illegal argument for function');
+    const sign = seconds < 0 ? '-' : '+';
+    const total = Math.abs(seconds);
+    const days = Math.floor(total / 86400);
+    const rest = total - days * 86400;
+    const hours = Math.floor(rest / 3600);
+    const minutes = Math.floor((rest % 3600) / 60);
+    const wholeSeconds = Math.floor(rest % 60);
+    const nanos = Math.round((rest - Math.floor(rest)) * 1e9);
+    return `${sign}${String(days).padStart(9, '0')} ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(wholeSeconds).padStart(2, '0')}.${String(nanos).padStart(9, '0')}`;
+  },
+  NUMTOYMINTERVAL: ([value, unit]) => {
+    if (value == null || unit == null) return null;
+    const months = Math.round(num(value) * (String(unit).toUpperCase() === 'YEAR' ? 12 : String(unit).toUpperCase() === 'MONTH' ? 1 : Number.NaN));
+    if (Number.isNaN(months)) throw new OracleError(1760, 'illegal argument for function');
+    const total = Math.abs(months);
+    return `${months < 0 ? '-' : '+'}${String(Math.floor(total / 12)).padStart(9, '0')}-${String(total % 12).padStart(2, '0')}`;
+  },
+  TZ_OFFSET: ([zone]) => {
+    if (zone == null) return null;
+    const text = String(zone);
+    return /^[+-]\d{2}:\d{2}$/.test(text) || /^(UTC|GMT)$/i.test(text) ? (/^[+-]/.test(text) ? text : '+00:00') : null;
+  },
+
   LNNVL: ([condition]) => condition !== true && condition !== 1,
   STANDARD_HASH: ([value, algorithm]) => {
     if (value == null) return null;
