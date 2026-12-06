@@ -68,3 +68,19 @@ export function invalidPortRange(attribute: string): (value: string) => FortiRej
     };
   };
 }
+
+const MINIMUM_PRESHARED_KEY_LENGTH = 6;
+
+export function shortPresharedKey(attribute: string): (value: string) => FortiRejection | null {
+  return (value) => {
+    if (value.length >= MINIMUM_PRESHARED_KEY_LENGTH) return null;
+    return {
+      lines: [`Minimum ${attribute} length is ${MINIMUM_PRESHARED_KEY_LENGTH}.`, `node_check_object fail! for ${attribute} ${value}`],
+      code: -651,
+    };
+  };
+}
+
+export function emptyPresharedKey(attribute: string): string {
+  return `Minimum ${attribute} length is ${MINIMUM_PRESHARED_KEY_LENGTH}.\nnode_check_object fail! for ${attribute} is empty.\nAttribute '${attribute}' value '<empty>' checking fail -56`;
+}

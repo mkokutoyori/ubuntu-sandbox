@@ -5,6 +5,7 @@ import {
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
 } from './types';
 import { passwordPolicyRefusal } from './passwordPolicy';
+import { emptyPresharedKey, shortPresharedKey } from './rejections';
 import type { PeerType } from '../../../vpn/IpsecTunnelTable';
 
 const POLICY_BASED_HINT = 'policy-based IPsec (`config vpn ipsec phase1`, '
@@ -99,6 +100,7 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     {
       ...text('psksecret', 'Pre-shared secret for PSK authentication.'),
       quoted: true, secret: true,
+      rejects: shortPresharedKey('psksecret'),
       valueRefusal: (value, env) =>
         passwordPolicyRefusal(value, env, 'ipsec-preshared-key'),
     },
@@ -188,6 +190,10 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       if ((object.effective('ppk-secret')[0] ?? '') === '' || (object.effective('ppk-identity')[0] ?? '') === '') {
         return `ppk ${ppkMode} needs both ppk-identity and ppk-secret.`;
       }
+    }
+    if ((object.effective('authmethod')[0] ?? 'psk') === 'psk'
+      && (object.effective('psksecret')[0] ?? '') === '') {
+      return emptyPresharedKey('psksecret');
     }
     context.device.applyPhase1({
       ppk: ppkMode === 'disable' ? undefined : {
@@ -279,6 +285,9 @@ export const VPN_PHASE2_INTERFACE: FortiTableSpec = {
     enable('auto-negotiate', 'Enable/disable automatic initiation.'),
   ],
   onCommit(object, context) {
+    if ((object.effective('phase1name')[0] ?? '') === '') {
+      return "node_check_object fail! for phase1name is empty.\nAttribute 'phase1name' MUST be set.";
+    }
     context.device.applyPhase2({
       name: object.key,
       phase1Name: object.effective('phase1name')[0] ?? '',
@@ -314,6 +323,7 @@ export const VPN_PHASE1_POLICY: FortiTableSpec = {
     {
       ...text('psksecret', 'Pre-shared secret.'),
       quoted: true, secret: true,
+      rejects: shortPresharedKey('psksecret'),
       valueRefusal: (value, env) =>
         passwordPolicyRefusal(value, env, 'ipsec-preshared-key'),
     },

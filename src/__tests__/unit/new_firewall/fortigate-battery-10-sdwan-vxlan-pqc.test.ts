@@ -393,7 +393,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
       const { fw } = await creerLaboSDWAN();
       await taper(fw, [
         'config vpn ipsec phase1-interface', 'edit "PQC_VPN"',
-        'set ike-version 2', 'set ppk require', 'set ppk-identity "PQC-KEY-01"', 'set ppk-secret "QuantumSecret01"', 'next', 'end',
+        'set ike-version 2', 'set psksecret "SecretPartage2026"', 'set ppk require', 'set ppk-identity "PQC-KEY-01"', 'set ppk-secret "QuantumSecret01"', 'next', 'end',
       ]);
       const vpn = await fw.executeCommand('show vpn ipsec phase1-interface PQC_VPN');
       expect(vpn).toContain('set ppk require');

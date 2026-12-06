@@ -63,10 +63,6 @@
   "command": "execute disk list",
   "reason": "real: \"Disk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"Disk Internal(boot) ref: 29.8GB type: SSD [Virtual disk] dev: /dev/sda\""
  },
- "52": {
-  "command": "execute log list",
-  "reason": "real: \"Available categories:\"; simulator: \"0: traffic\""
- },
  "64": {
   "command": "execute usb-device list",
   "reason": "real: \"\"; simulator: \"command parse error before 'usb-device'\""

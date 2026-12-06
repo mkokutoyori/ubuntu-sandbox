@@ -14,8 +14,12 @@
  * `fixtures/fortios-7.6.2-syntax-known-divergences.json` and is a ratchet: an answer that starts to match must leave the list.
  *
  * The second corpus (`fortios-syntax2-corpus.txt`, 325 lines, captured on the same image) adds the `execute`, `diagnose`, pipe and per-table
- * attribute error paths; the answers it still gets wrong (110, value-dependent runtime output, session-state cascades and tables a
+ * attribute error paths; the answers it still gets wrong (109, value-dependent runtime output, session-state cascades and tables a
  * single-vdom FortiGate refuses) are listed with their real and simulated first line in its known-divergences file and ratcheted the same way.
+ *
+ * The third corpus (`fortios-families-corpus.txt`, 287 lines) targets the VPN (IPsec, SSL), SD-WAN, log and user/authentication families:
+ * value rejections, `get`/`diagnose`/`execute` trees and configuration tables; it caught the pre-shared key minimum length, the required
+ * `phase1name`, the free-form `server` of RADIUS and LDAP, and 120 answers still open, each listed with its real and simulated first line.
  *
  * Witness: the first 20 answers (all error taxonomy) are asserted equal outright, so an empty replay cannot pass.
  */
@@ -47,6 +51,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-syntax2-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-syntax2-known-divergences.json'),
   },
+  {
+    name: 'families corpus',
+    corpus: readLines('fortios-families-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-families-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-families-known-divergences.json'),
+  },
 ];
 
 const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n');
@@ -69,8 +79,8 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
     mine.output === answer.output && mine.prompt === answer.prompt;
 
   it('the corpus and the capture line up', () => {
-    expect(corpus.length).toBeGreaterThan(290);
-    expect(capture.length).toBeGreaterThan(290);
+    expect(corpus.length).toBeGreaterThan(250);
+    expect(capture.length).toBeGreaterThan(250);
     expect(capture.every((answer) => corpus[answer.index] === answer.command)).toBe(true);
   });
 
