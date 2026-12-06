@@ -60,7 +60,7 @@ async function labo(extra: readonly string[] = []) {
   }
   await taper(sw, ['enable', 'configure terminal',
     'interface range FastEthernet0/1 - 2', 'channel-group 1 mode active', 'end']);
-  await taper(fw, ['config system interface', 'edit bond1', 'set type aggregate',
+  await taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set type aggregate',
     `set member ${ports[2]} ${ports[3]}`, 'set lacp-mode active', 'set min-links 2',
     ...extra,
     'set ip 10.0.0.1 255.255.255.0', 'next', 'end']);
@@ -77,7 +77,7 @@ describe('`min-links-down` choisit comment l\'agregation descend', () => {
 
   it('`operational` est accepte', async () => {
     const { fw } = await labo();
-    await taper(fw, ['config system interface', 'edit bond1']);
+    await taper(fw, ['config system interface', 'edit bond1', 'set vdom root']);
     expect(await fw.executeCommand('set min-links-down operational')).toBe('');
   }, 30_000);
 
@@ -89,7 +89,7 @@ describe('`min-links-down` choisit comment l\'agregation descend', () => {
 
   it('une valeur inconnue est refusee en nommant les valeurs admises', async () => {
     const { fw } = await labo();
-    await taper(fw, ['config system interface', 'edit bond1']);
+    await taper(fw, ['config system interface', 'edit bond1', 'set vdom root']);
     expect(await fw.executeCommand('set min-links-down zorglub'))
       .toContain('allowed values: operational, administrative');
   }, 30_000);
@@ -145,7 +145,7 @@ describe('`min-links-down` choisit comment l\'agregation descend', () => {
 
   it('un `set status down` de l\'operateur n\'est pas annule', async () => {
     const { fw } = await labo();
-    await taper(fw, ['config system interface', 'edit bond1', 'set status down', 'next', 'end']);
+    await taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set status down', 'next', 'end']);
     await vi.advanceTimersByTimeAsync(PERIODIC_MS);
     expect(fw.getPort('bond1')?.isAdminDown()).toBe(true);
   }, 30_000);

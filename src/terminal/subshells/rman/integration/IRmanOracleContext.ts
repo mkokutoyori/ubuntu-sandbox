@@ -33,6 +33,7 @@ export interface ArchivedLogRecord {
   readonly firstScn: number;
   readonly nextScn:  number;
   readonly firstTime?: number;
+  readonly recid?: number;
 }
 
 export interface ShippedDatafile {

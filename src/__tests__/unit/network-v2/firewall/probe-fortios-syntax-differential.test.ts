@@ -10,7 +10,7 @@
  * end` / `incomplete command in the end` with -160, integer, range, enum, ip, netmask and length errors with their own texts and codes
  * -651, -61, -8, -9, -1, `new entry '<key>' added`, `entry is not found in table`, `delete table entry <key> unset oper error ret=-3`,
  * `Attribute '<name>' MUST be set.` with a discarded entry, `node_check_object fail!` for interface references, CIDR and non-contiguous
- * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (14 answers) is listed with its reason in
+ * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (12 answers) is listed with its reason in
  * `fixtures/fortios-7.6.2-syntax-known-divergences.json` and is a ratchet: an answer that starts to match must leave the list.
  *
  * The first corpus was captured a second time on a box cleaned beforehand (the entries it creates were deleted first), which removed the

@@ -34,11 +34,11 @@ async function lab(keys: Keys = { outA: 0, inA: 0, outB: 0, inB: 0 }) {
   bench.connect(a, 'port1', pcA, 'eth0');
   bench.connect(b, 'port1', pcB, 'eth0');
   const side = (wan: string, peer: string, lan: string, remoteLan: string, tunnelIp: string, remoteTunnel: string, out: number, inn: number) => [
-    'config system interface', 'edit wan1', 'set mode static', `set ip ${wan} 255.255.255.0`, 'set allowaccess ping', 'next',
-    'edit port1', 'set mode static', `set ip ${lan}.1 255.255.255.0`, 'next', 'end',
+    'config system interface', 'edit wan1', 'set vdom root', 'set mode static', `set ip ${wan} 255.255.255.0`, 'set allowaccess ping', 'next',
+    'edit port1', 'set vdom root', 'set mode static', `set ip ${lan}.1 255.255.255.0`, 'next', 'end',
     'config system gre-tunnel', 'edit "g"', 'set interface "wan1"', `set remote-gw ${peer}`, `set local-gw ${wan}`,
     ...(out === 0 ? [] : [`set key-outbound ${out}`]), ...(inn === 0 ? [] : [`set key-inbound ${inn}`]), 'next', 'end',
-    'config system interface', 'edit "g"', `set ip ${tunnelIp} 255.255.255.255`, `set remote-ip ${remoteTunnel} 255.255.255.255`, 'next', 'end',
+    'config system interface', 'edit "g"', 'set vdom root', `set ip ${tunnelIp} 255.255.255.255`, `set remote-ip ${remoteTunnel} 255.255.255.255`, 'next', 'end',
     'config router static', 'edit 1', `set dst ${remoteLan}.0 255.255.255.0`, 'set device "g"', 'next', 'end',
     'config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "g"', 'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next',
     'edit 2', 'set srcintf "g"', 'set dstintf "port1"', 'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end',

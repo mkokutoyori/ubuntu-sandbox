@@ -60,10 +60,12 @@ interface ArchivedLogRow {
   readonly path: string;
   readonly firstScn: number;
   readonly nextScn: number;
+  readonly firstTime?: number;
+  readonly recid?: number;
 }
 
 const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
-  { header: 'Key',      width: 7,  value: row => String(row.sequence) },
+  { header: 'Key',      width: 7,  value: row => String(row.recid ?? row.sequence) },
   { header: 'Thrd',     width: 4,  value: row => String(row.thread) },
   { header: 'Seq',      width: 7,  value: row => String(row.sequence) },
   { header: 'S',        width: 1,  value: () => 'A' },
@@ -89,7 +91,7 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
       lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: `
         + formatOracleDate(wall(set.completionTime)));
     }
-    if (set.type === 'SPFILE') {
+    if (set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true)) {
       lines.push(`  SPFILE Included: Modification time: ${formatOracleDate(wall(set.completionTime))}`);
       lines.push(`  SPFILE db_unique_name: ${ctx?.dbName ?? ''}`);
     }
@@ -107,10 +109,24 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
   return lines;
 }
 
-export function archivedLogLines(logs: ReadonlyArray<ArchivedLogRow>, dbName: string): string[] {
+const ARCHIVED_LOG_COPY_COLUMNS: ReadonlyArray<TableColumn<{ row: ArchivedLogRow; wall: WallOf }>> = [
+  { header: 'Key',      width: 7,  value: ({ row }) => String(row.recid ?? row.sequence) },
+  { header: 'Thrd',     width: 4,  value: ({ row }) => String(row.thread) },
+  { header: 'Seq',      width: 7,  value: ({ row }) => String(row.sequence) },
+  { header: 'S',        width: 1,  value: () => 'A' },
+  { header: 'Low Time', width: 9,  value: ({ row, wall }) => formatOracleDate(wall(row.firstTime ?? 0)) },
+];
+
+export function archivedLogLines(logs: ReadonlyArray<ArchivedLogRow>, dbName: string, ctx?: { hostZoneName?(): string }): string[] {
   if (logs.length === 0) return ['specification does not match any archived log in the repository', ''];
-  return ['', `List of Archived Log Copies for database with db_unique_name ${dbName}`, '=====================================================================',
-    ...renderTable(logs, ARCHIVED_LOG_COLUMNS, RMAN_TABLE), ''];
+  const wall: WallOf = (atMs) => rmanWall(ctx, atMs);
+  const [header, rule] = renderTable([], ARCHIVED_LOG_COPY_COLUMNS, { gap: 1, rule: true, padTrailing: true });
+  const rows = logs.flatMap(row => [
+    ...renderTable([{ row, wall }], ARCHIVED_LOG_COPY_COLUMNS, { gap: 1, rule: false, header: false, padTrailing: false }),
+    `        Name: ${row.path}`,
+    '',
+  ]);
+  return ['', `List of Archived Log Copies for database with db_unique_name ${dbName}`, '=====================================================================', '', header, rule, ...rows, ''];
 }
 
 export function restorePreviewLines(

@@ -20,7 +20,7 @@ const tunnelPhase2 = (name: string, source: string, destination: string): string
 const interfaceBlock = (port: string, address: string, extra: string[] = []): string[] => {
   const wan = port === 'wan1' || port === 'wan2';
   return [
-    'config system interface', `edit ${port}`, 'set mode static', `set ip ${address} 255.255.255.0`,
+    'config system interface', `edit ${port}`, 'set vdom root', 'set mode static', `set ip ${address} 255.255.255.0`,
     `set allowaccess ${wan ? 'ping' : 'ping https ssh'}`, ...extra, 'next', 'end',
   ];
 };

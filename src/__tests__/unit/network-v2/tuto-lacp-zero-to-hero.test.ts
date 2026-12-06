@@ -653,7 +653,7 @@ describe('Partie 6 — LACP sur FortiGate', () => {
 
   it('§6.1 la sequence CLI du tutoriel est acceptee en entier', async () => {
     const fw = new FortiGate('firewall-fortinet', 'FW', 0, 0);
-    const out = await taper(fw, ['config system interface', 'edit bond1',
+    const out = await taper(fw, ['config system interface', 'edit bond1', 'set vdom root',
       'set type aggregate', 'set member port3 port4 port5 port6',
       'set lacp-mode active', 'set ip 10.0.12.1 255.255.255.252',
       'set allowaccess ping https ssh', 'next', 'end']);
@@ -662,7 +662,7 @@ describe('Partie 6 — LACP sur FortiGate', () => {
 
   it('§6.1 la configuration rendue reproduit membres, mode et adresse', async () => {
     const fw = new FortiGate('firewall-fortinet', 'FW', 0, 0);
-    await taper(fw, ['config system interface', 'edit bond1', 'set type aggregate',
+    await taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set type aggregate',
       'set member port3 port4', 'set lacp-mode active',
       'set ip 10.0.12.1 255.255.255.252', 'next', 'end']);
     const cfg = await fw.executeCommand('show system interface bond1');
@@ -674,7 +674,7 @@ describe('Partie 6 — LACP sur FortiGate', () => {
 
   it('§6.2 `diagnose netlink aggregate name` rend le mode, la vitesse et les membres', async () => {
     const fw = new FortiGate('firewall-fortinet', 'FW', 0, 0);
-    await taper(fw, ['config system interface', 'edit bond1', 'set type aggregate',
+    await taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set type aggregate',
       'set member port3 port4', 'set lacp-mode active', 'set lacp-speed fast',
       'next', 'end']);
     const out = await fw.executeCommand('diagnose netlink aggregate name bond1');
@@ -693,7 +693,7 @@ describe('Partie 6 — LACP sur FortiGate', () => {
       cable.connect(fw.getPort('port3')!, sw.getPort('FastEthernet0/1')!);
       new Cable('m2').connect(fw.getPort('port4')!, sw.getPort('FastEthernet0/2')!);
       await joindreGroupe(sw, CISCO_PORTS.slice(0, 2), 'active');
-      await taper(fw, ['config system interface', 'edit bond1', 'set type aggregate',
+      await taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set type aggregate',
         'set member port3 port4', 'set lacp-mode active', 'set min-links 1',
         'next', 'end']);
       await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
