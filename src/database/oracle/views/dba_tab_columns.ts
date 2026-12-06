@@ -10,6 +10,7 @@ const FIXED_LENGTHS: Record<string, number> = {
 function dataLengthOf(type: ColumnDataType): number | null {
   const name = type.name.toUpperCase();
   if (name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR' || name === 'RAW') return type.precision ?? null;
+  if (name === 'CLOB' && type.precision !== undefined) return type.precision;
   return FIXED_LENGTHS[name] ?? null;
 }
 

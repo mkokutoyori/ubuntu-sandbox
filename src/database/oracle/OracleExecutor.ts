@@ -65,12 +65,14 @@ import {
   formatDateValue, coerceDateValue, instantMsOf, isInstantText, wallLiteralText, WallDate,
 } from './functions/dateSupport';
 import { renderDateFormat } from './functions/dateFormatModel';
+import { implicitCharacterText } from './functions/numberFormatModel';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
 import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
 import { InstanceAdminExecutor } from './executor/InstanceAdminExecutor';
 import { ROW_FOOTPRINT_BYTES } from './views/_fileSize';
 import { CallResourceBudget, SessionResourceMeter, type ResourceLimits } from './executor/CallResourceBudget';
+import { commonType, expressionType, maximumBytesPerCharacter } from './executor/ExpressionTypes';
 import { blocksOfRows } from './storage/BlockModel';
 import { describeSegments } from './storage/SegmentCatalog';
 import { PartitionAdmin } from './partitioning/PartitionAdmin';
@@ -141,13 +143,22 @@ const CLOCK_PSEUDO_COLUMNS: Readonly<Record<string, keyof OracleClockReading>> =
   DBTIMEZONE: 'dbTimeZone',
   SESSIONTIMEZONE: 'sessionTimeZone',
 };
-const PSEUDO_COLUMN_NAMES: readonly string[] = [...Object.keys(CLOCK_PSEUDO_COLUMNS), 'USER', 'ROWNUM'];
-const DATE_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'CURRENT_DATE']);
-const TIMESTAMP_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSTIMESTAMP', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP']);
+const PSEUDO_COLUMN_NAMES: readonly string[] = [...Object.keys(CLOCK_PSEUDO_COLUMNS), 'USER', 'UID', 'ROWNUM'];
 
 interface EquiJoinKeys {
   readonly leftIndices: readonly number[];
   readonly rightIndices: readonly number[];
+}
+
+const NO_ROW: Expression = {
+  type: 'BinaryExpr',
+  operator: '=',
+  left: { type: 'Literal', dataType: 'number', value: 1 },
+  right: { type: 'Literal', dataType: 'number', value: 0 },
+} as Expression;
+
+function withoutRows(query: SelectStatement): SelectStatement {
+  return { ...query, where: NO_ROW, having: undefined, setOp: query.setOp ? { ...query.setOp, right: withoutRows(query.setOp.right) } : undefined };
 }
 
 function joinKeyOf(row: StorageRow, indices: readonly number[]): string | null {
@@ -1916,15 +1927,7 @@ export class OracleExecutor extends BaseExecutor {
         _qualifiedNames: ['DUMMY', 'DUAL.DUMMY', ...(dualAlias ? [`${dualAlias}.DUMMY`] : [])],
       }] as unknown as StorageColMeta[];
       const value = item.expr.type === 'Identifier' && item.expr.name.toUpperCase() === 'DUMMY' ? 'X' : this.projectExpression(item.expr, dualRow, dualColumns);
-      // SYSDATE/CURRENT_DATE bare (no TO_CHAR) must render via
-      // NLS_DATE_FORMAT, not the internal storage string — same pseudo-
-      // column type tagging as expandSelectItems() for table-based SELECTs.
-      const pseudoName = item.expr.type === 'Identifier' ? item.expr.name.toUpperCase() : null;
-      const dataType = pseudoName !== null && DATE_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType('DATE')
-        : pseudoName !== null && TIMESTAMP_PSEUDO_COLUMNS.has(pseudoName) ? parseOracleType(pseudoName === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE')
-        : isDummy && !item.alias ? parseOracleType('VARCHAR2', 1)
-        : this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN')
-        : (this.temporalTypeOf(item.expr, dualColumns) ?? this.expressionTextType(item.expr) ?? parseOracleType('VARCHAR2', 4000));
+      const dataType = isDummy && !item.alias ? parseOracleType('VARCHAR2', 1) : this.selectItemType(item.expr, dualColumns);
       columns.push({ name: colName, dataType });
       row.push(value);
     }
@@ -2871,69 +2874,40 @@ export class OracleExecutor extends BaseExecutor {
     return Array.from(groupMap.values());
   }
 
-  private expressionTextType(expr: Expression): import('../engine/catalog/DataType').ColumnDataType | null {
-    if (expr.type === 'Literal' && expr.dataType === 'string' && typeof expr.value === 'string') return parseOracleType('CHAR', Math.max(1, expr.value.length));
-    if (expr.type === 'FunctionCall' && expr.name.toUpperCase() === 'GET_DDL') return parseOracleType('CLOB');
-    return null;
+  private selectItemType(expr: Expression, columns: StorageColMeta[]): ColumnDataType {
+    return this.isPredicateExpression(expr) ? parseOracleType('BOOLEAN') : this.typeOfExpression(expr, columns);
   }
 
-  private temporalTypeOf(expr: Expression, columns: StorageColMeta[]): import('../engine/catalog/DataType').ColumnDataType | null {
-    switch (expr.type) {
-      case 'Literal':
-        return expr.dataType === 'date' ? parseOracleType('DATE') : expr.dataType === 'timestamp' ? parseOracleType(/[+-]\d\d:\d\d$|\bUTC\b/.test(String(expr.value)) ? 'TIMESTAMP WITH TIME ZONE' : 'TIMESTAMP', 9) : null;
-      case 'ParenExpr':
-        return this.temporalTypeOf(expr.expr, columns);
-      case 'CastExpr': {
-        const target = expr.targetType.name.toUpperCase();
-        if (target === 'DATE') return parseOracleType('DATE');
-        return target.startsWith('TIMESTAMP') ? parseOracleType(target, expr.targetType.precision ?? 6) : null;
-      }
-      case 'Identifier': {
-        const type = columns.find(c => c.name.toUpperCase() === expr.name.toUpperCase())?.dataType;
-        if (type?.baseType === 'DATE' || type?.baseType === 'TIMESTAMP') return type;
-        const pseudo = expr.name.toUpperCase();
-        if (!expr.table && TIMESTAMP_PSEUDO_COLUMNS.has(pseudo)) return parseOracleType(pseudo === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE');
-        return null;
-      }
-      case 'BinaryExpr': {
-        if (expr.operator !== '+' && expr.operator !== '-') return null;
-        const left = this.temporalTypeOf(expr.left, columns);
-        const right = this.temporalTypeOf(expr.right, columns);
-        if (expr.operator === '-' && left !== null && right !== null) return null;
-        return left ?? (expr.operator === '+' ? right : null);
-      }
-      case 'FunctionCall': {
-        const name = expr.name.toUpperCase();
-        if (['ADD_MONTHS', 'LAST_DAY', 'NEXT_DAY', 'TO_DATE', 'NEW_TIME'].includes(name)) return parseOracleType('DATE');
-        if (['TRUNC', 'ROUND'].includes(name)) return expr.args[0] !== undefined && this.temporalTypeOf(expr.args[0], columns)?.baseType === 'DATE' ? parseOracleType('DATE') : null;
-        if (name === 'TO_TIMESTAMP') return parseOracleType('TIMESTAMP', 9);
-        if (name === 'FROM_TZ') return parseOracleType('TIMESTAMP WITH TIME ZONE', 9);
-        return null;
-      }
-      default:
-        return null;
-    }
-  }
-
-  private inferGroupedColumnType(
-    expr: Expression,
-    columns: StorageColMeta[],
-  ): import('../engine/catalog/DataType').ColumnDataType {
-    const colType = (name: string) =>
-      columns.find(c => c.name.toUpperCase() === name.toUpperCase())?.dataType;
-    if (expr.type === 'FunctionCall') {
-      const fn = expr.name.toUpperCase();
-      if (fn === 'COUNT' || fn === 'SUM' || fn === 'AVG') return parseOracleType('NUMBER');
-      if (fn === 'MIN' || fn === 'MAX') {
-        const arg = expr.args[0];
-        if (arg?.type === 'Identifier') return colType(arg.name) ?? parseOracleType('VARCHAR2', 4000);
-      }
-    }
-    if (expr.type === 'Identifier') {
-      return colType(expr.name) ?? parseOracleType('VARCHAR2', 4000);
-    }
-    if (this.isPredicateExpression(expr)) return parseOracleType('BOOLEAN');
-    return parseOracleType('VARCHAR2', 4000);
+  private typeOfExpression(expr: Expression, columns: StorageColMeta[]): ColumnDataType {
+    const session = this.context.session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string } | undefined;
+    return expressionType(expr, {
+      columnType: identifier => {
+        try {
+          const index = this.resolveColumnIndex(identifier, columns);
+          return index >= 0 ? columns[index].dataType : undefined;
+        } catch {
+          return undefined;
+        }
+      },
+      subqueryType: query => {
+        try {
+          return this.executeSubquery(query, [], columns).columns[0]?.dataType;
+        } catch {
+          return undefined;
+        }
+      },
+      constantValue: constant => {
+        try {
+          return { value: this.evaluateExpression(constant, [], []) };
+        } catch {
+          return undefined;
+        }
+      },
+      dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
+      timestampFormat: session?.nlsTimestampFormat ?? 'DD-MON-RR HH.MI.SSXFF AM',
+      timestampTzFormat: session?.nlsTimestampTzFormat ?? 'DD-MON-RR HH.MI.SSXFF AM TZR',
+      bytesPerCharacter: maximumBytesPerCharacter(String(this.instance.getParameter('nls_characterset') ?? '')),
+    });
   }
 
   private projectGroupedRows(
@@ -2948,7 +2922,7 @@ export class OracleExecutor extends BaseExecutor {
     for (const item of stmt.columns) {
       const text = this.exprToString(item.expr);
       const name = item.alias || (item.expr.type === 'Identifier' ? text.toUpperCase() : (item.sourceText ?? text).toUpperCase());
-      resultColumns.push({ name, dataType: this.inferGroupedColumnType(item.expr, columns) });
+      resultColumns.push({ name, dataType: this.selectItemType(item.expr, columns) });
     }
 
     for (const group of groups) {
@@ -3305,9 +3279,10 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     const op = stmt.setOp!.op;
+    const setColumns = leftResult.columns.map((column, index) => ({ ...column, dataType: commonType([column.dataType, rightResult.columns[index].dataType], 'case') }));
 
     if (op === 'UNION_ALL') {
-      return queryResult(leftResult.columns, [...leftResult.rows, ...rightResult.rows]);
+      return queryResult(setColumns, [...leftResult.rows, ...rightResult.rows]);
     }
 
     if (op === 'UNION') {
@@ -3319,7 +3294,7 @@ export class OracleExecutor extends BaseExecutor {
         seen.add(key);
         return true;
       });
-      return queryResult(leftResult.columns, unique);
+      return queryResult(setColumns, unique);
     }
 
     if (op === 'INTERSECT') {
@@ -3331,7 +3306,7 @@ export class OracleExecutor extends BaseExecutor {
         if (rightKeys.has(key)) { seen.add(key); return true; }
         return false;
       });
-      return queryResult(leftResult.columns, intersection);
+      return queryResult(setColumns, intersection);
     }
 
     if (op === 'MINUS' || op === 'EXCEPT') {
@@ -3343,7 +3318,7 @@ export class OracleExecutor extends BaseExecutor {
         if (!rightKeys.has(key)) { seen.add(key); return true; }
         return false;
       });
-      return queryResult(leftResult.columns, difference);
+      return queryResult(setColumns, difference);
     }
 
     return leftResult;
@@ -5099,9 +5074,9 @@ export class OracleExecutor extends BaseExecutor {
       described = this.executeSelect(stmt.query);
     } catch (failure) {
       const unresolved = failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904');
-      if (!unresolved) throw failure;
-      if (!stmt.force) throw failure;
-      compilationFailed = true;
+      if (!unresolved) described = this.executeSelect(withoutRows(stmt.query));
+      else if (!stmt.force) throw failure;
+      else compilationFailed = true;
     }
     const columns = stmt.columns?.map(c => c.toUpperCase()) ?? described?.columns.map(c => c.name);
     const written = (stmt as unknown as { sourceText?: string }).sourceText;
@@ -5697,10 +5672,10 @@ export class OracleExecutor extends BaseExecutor {
       case 'BinaryExpr': {
         const left = this.evaluateExpression(expr.left, row, columns);
         const right = this.evaluateExpression(expr.right, row, columns);
-        if (expr.operator === '-' && left !== null && right !== null) {
-          const leftType = this.temporalTypeOf(expr.left, columns);
-          const rightType = this.temporalTypeOf(expr.right, columns);
-          if (leftType?.baseType === 'TIMESTAMP' && rightType?.baseType === 'TIMESTAMP') return this.timestampDifference(left, right, leftType.precision ?? 6);
+        if (expr.operator === '-' && left !== null && right !== null && typeof left !== 'number' && typeof right !== 'number') {
+          const leftType = this.typeOfExpression(expr.left, columns);
+          const rightType = this.typeOfExpression(expr.right, columns);
+          if (leftType.baseType === 'TIMESTAMP' && rightType.baseType === 'TIMESTAMP') return this.timestampDifference(left, right, leftType.precision ?? 6);
         }
         return this.applyBinaryOp(expr.operator, left, right);
       }
@@ -6191,7 +6166,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private applyBinaryOp(op: string, left: CellValue, right: CellValue): CellValue {
-    if (op === '||') return (left != null ? String(left) : '') + (right != null ? String(right) : '');
+    if (op === '||') return (left != null ? implicitCharacterText(left) : '') + (right != null ? implicitCharacterText(right) : '');
     if (left == null || right == null) return null;
     // Date arithmetic: DATE ± NUMBER → DATE, DATE − DATE → NUMBER (days),
     // DATE ± INTERVAL → DATE.
@@ -6356,17 +6331,11 @@ export class OracleExecutor extends BaseExecutor {
             const displayName = table ? `${table}.${name}` : name;
             throw new OracleError(904, `"${displayName}": invalid identifier`);
           }
-          // SYSDATE/CURRENT_DATE are DATE-typed pseudo-columns — tag them
-          // as such so the renderer applies NLS_DATE_FORMAT instead of
-          // printing the internal YYYY-MM-DD HH:MM:SS storage string.
-          const pseudoType = DATE_PSEUDO_COLUMNS.has(name) ? 'DATE'
-            : TIMESTAMP_PSEUDO_COLUMNS.has(name) ? (name === 'LOCALTIMESTAMP' ? 'TIMESTAMP' : 'TIMESTAMP WITH TIME ZONE')
-            : 'VARCHAR2';
-          result.push({ name: item.alias || name, colIndex: -1, dataType: parseOracleType(pseudoType), expr: item.expr });
+          result.push({ name: item.alias || name, colIndex: -1, dataType: this.typeOfExpression(item.expr, columns), expr: item.expr });
         }
       } else {
         const alias = item.alias || (item.sourceText || this.exprToString(item.expr)).toUpperCase();
-        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: (this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN') : (this.temporalTypeOf(item.expr, columns) ?? this.expressionTextType(item.expr) ?? parseOracleType('VARCHAR2'))), expr: item.expr });
+        result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: this.selectItemType(item.expr, columns), expr: item.expr });
       }
     }
     return result;

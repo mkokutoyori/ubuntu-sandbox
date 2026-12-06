@@ -1,10 +1,11 @@
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import type { SqlFunctionBundle } from './types';
+import { implicitCharacterText } from './numberFormatModel';
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const withText = (value: CellValue, fn: (text: string) => CellValue): CellValue =>
-  value == null ? null : fn(String(value));
+  value == null ? null : fn(implicitCharacterText(value));
 
 const padTo = (str: string, targetLength: number, padText: string, left: boolean): CellValue => {
   if (!Number.isFinite(targetLength) || targetLength <= 0) return null;
@@ -23,6 +24,8 @@ export const stringFunctions: SqlFunctionBundle = {
 
   INITCAP: ([v]) => withText(v, t =>
     t.toLowerCase().replace(/[a-z0-9]+/g, w => w.charAt(0).toUpperCase() + w.slice(1))),
+
+  REVERSE: ([v]) => withText(v, t => [...t].reverse().join('')),
 
   LENGTH: ([v]) => withText(v, t => t.length),
 
@@ -101,7 +104,7 @@ export const stringFunctions: SqlFunctionBundle = {
   REPLACE: ([v, search, replacement]) => withText(v, str =>
     str.replaceAll(String(search ?? ''), String(replacement ?? ''))),
 
-  CONCAT: ([a, b]) => (a != null ? String(a) : '') + (b != null ? String(b) : ''),
+  CONCAT: ([a, b]) => (a != null ? implicitCharacterText(a) : '') + (b != null ? implicitCharacterText(b) : ''),
 
   CHR: ([v]) => (v != null ? String.fromCharCode(Number(v)) : null),
 
