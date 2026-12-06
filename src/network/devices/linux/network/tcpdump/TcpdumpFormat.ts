@@ -1449,6 +1449,7 @@ function isoclnsLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRen
     const available = Array.from(frame.raw.slice(frame.rawLinkOffset));
     const declared = frame.length - frame.rawLinkOffset;
     const link = opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : '';
+    if (available.length === 0) signalLongjmp();
     if (declared === 0 || available.length === 0) return `${link} [|isoclns]`;
     return `${link}${isoclnsText(available.slice(1), declared - 1, options)}`;
   }
@@ -1464,6 +1465,7 @@ function macsecLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRend
     linkLevel: opt.linkLevel, source: state.ether(frame.srcMac), destination: state.ether(frame.dstMac),
     dumpSuppressed: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii',
   });
+  if (parsed.consumesCapture === true) frame.consumedLinkBytes = frame.raw.length;
   if (parsed.inner === undefined) return `${link}${parsed.text}`;
   const bytes = Uint8Array.from([...frame.raw.slice(0, 12), ...parsed.inner.bytes]);
   const inner = decodeCapturedBytes(bytes, 12 + parsed.inner.length, frame.iface, frame.direction, new Date(0));
@@ -1493,7 +1495,10 @@ function innerEncapsulatedText(protocol: number, bytes: readonly number[], lengt
 function ethertypePrinter(opt: TcpdumpOptions, state: TcpdumpRenderState): (type: number, bytes: readonly number[], length: number) => string | null {
   const iso = isoclnsOptionsOf(pppContext(opt, state), opt.quiet);
   return (type, bytes, length) => {
-    if (type === 0xfefe) return bytes.length === 0 || length === 0 ? ' [|isoclns]' : isoclnsText(bytes.slice(1), length - 1, iso);
+    if (type === 0xfefe) {
+      if (bytes.length === 0) signalLongjmp();
+      return bytes.length === 0 || length === 0 ? ' [|isoclns]' : isoclnsText(bytes.slice(1), length - 1, iso);
+    }
     if (decodeEncapsulated(type, bytes, length) !== null) return innerEncapsulatedText(type, bytes, length, opt, state, '');
     const framed = decodeCapturedBytes(Uint8Array.from([...new Array<number>(12).fill(0), type >> 8, type & 0xff, ...bytes]), 14 + length, 'eth0', 'in', new Date(0));
     if (framed === null || framed.l3 === 'other') return null;
