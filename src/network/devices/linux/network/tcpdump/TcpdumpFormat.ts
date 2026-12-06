@@ -1130,6 +1130,8 @@ function ipv4UpperDetail(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdum
 }
 
 function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const ipPrefix = opt.linkLevel ? '' : 'IP ';
+  if ((frame.ipHeaderLen ?? 20) < 20) return `${ipPrefix}bad-hlen ${frame.ipHeaderLen}`;
   const cutTransport = transportCut(frame, opt);
   const trunc = cutTransport?.text ?? truncationMarker(frame, opt);
   const withPort = !trunc && (frame.l4 === 'tcp' || frame.l4 === 'udp');
@@ -1145,6 +1147,7 @@ function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderSt
   const wireLength = frame.length - frame.rawLinkOffset;
   const missing = (frame.ipTotalLength ?? 0) - wireLength;
   const truncatedIp = missing > 0 ? `truncated-ip - ${missing} bytes missing! ` : '';
+  if ((frame.ipTotalLength ?? 0) < (frame.ipHeaderLen ?? 20)) return `${ipPrefix}${truncatedIp}bad-len ${frame.ipTotalLength ?? 0}`;
   if (opt.verbose > 0) {
     const offset = (frame.ipFragmentOffset ?? 0) * 8;
     const header = `${opt.linkLevel ? '' : 'IP '}${truncatedIp}(${tosToken(frame)}${(frame.ttl ?? 0) >= 1 ? `, ttl ${frame.ttl}` : ''}, id ${frame.ipId ?? 0}, offset ${offset}, flags [${ipFlagsToken(frame)}], `
@@ -1239,8 +1242,11 @@ function ip6Line(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
   const src = endpoint(state, frame.srcIp, cutTransport?.ports?.[0] ?? dccp?.[0] ?? (withPort ? frame.srcPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const dst = endpoint(state, frame.dstIp, cutTransport?.ports?.[1] ?? dccp?.[1] ?? (withPort ? frame.dstPort : undefined), cutTransport?.protocol ?? transportOf(frame.l4));
   const header = opt.verbose > 0 ? `${ip6VerboseHeader(frame)} ` : '';
+  const declared6 = frame.raw.length >= frame.rawLinkOffset + 6 ? 40 + ((frame.raw[frame.rawLinkOffset + 4] << 8) | frame.raw[frame.rawLinkOffset + 5]) : 40;
+  const missing = declared6 - (frame.length - frame.rawLinkOffset);
+  const truncatedIp6 = missing > 0 ? `truncated-ip6 - ${missing} bytes missing!` : '';
   const rpc = trunc ? null : selfAddressedLine(frame, opt, state);
-  return `${opt.linkLevel ? '' : 'IP6 '}${header}${rpc ?? `${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`}`;
+  return `${opt.linkLevel ? '' : 'IP6 '}${truncatedIp6}${header}${rpc ?? `${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`}`;
 }
 
 function ip6VerboseHeader(frame: CaptureFrame): string {
@@ -1715,7 +1721,9 @@ function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
   return { text: prefix, done: false };
 }
 
-function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
+function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, linked = true): string {
+  const withLink = linked && frame.pppoeLink !== true;
+  if (frame.linkBodyText !== undefined) return frame.linkBodyText;
   if (frame.vsock !== undefined) return vsockLine(frame.vsock, opt);
   if (frame.usb !== undefined) return usbLine(frame.usb, opt);
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
