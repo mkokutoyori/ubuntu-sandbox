@@ -2,7 +2,7 @@
  * SQL*Plus client state against Oracle Database Free 23.26.4 (docker), one script on both sides: bind variables (VARIABLE b NUMBER; EXEC :b := 7; BEGIN :s := 'hi'; END; then PRINT b s and SELECT :b) were declared
  * and never given a value (the block failed with PLS-00103 and a query printed :B), UNDEFINE was an unknown command, SET NUMWIDTH / SHOW NUMWIDTH were refused, and DEFINE listed a value without its (CHAR) type.
  * The SQL buffer editing commands LIST / L n, CHANGE (c/old/new/), APPEND (a text), DEL were unknown commands (SP2-0734).
- * Discrimination (git stash -- src/database): 11 of 12 cases fail before the fixes; the witness (VARIABLE declares silently) passes either way.
+ * Discrimination (git stash -- src/database): 13 of 14 cases fail before the fixes; the witness (VARIABLE declares silently) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -78,5 +78,16 @@ describe('SQL buffer editing', () => {
   });
   it('DEL removes a line', async () => {
     expect(flat(await sql(...statement, 'DEL 2', 'LIST'))).toContain('1 SELECT 1 2* WHERE 1 = 1');
+  });
+});
+
+describe('SET PAGESIZE', () => {
+  const rows = 'SELECT LEVEL id FROM dual CONNECT BY LEVEL <= 7;';
+  it('repeats the heading every pagesize - 3 rows (the blank line and the heading take three)', async () => {
+    expect((await sql('SET PAGESIZE 8', rows)).split('\n').filter(line => line.trim() === 'ID').length).toBe(2);
+    expect((await sql('SET PAGESIZE 4', rows)).split('\n').filter(line => line.trim() === 'ID').length).toBe(7);
+  });
+  it('PAGESIZE 0 prints no heading', async () => {
+    expect((await sql('SET PAGESIZE 0', rows)).split('\n').filter(line => line.trim() === 'ID').length).toBe(0);
   });
 });

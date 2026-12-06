@@ -55,15 +55,17 @@ export class QueryResultRenderer {
     const cells = result.rows.map(row => plan.map(col => this.renderCell(row[col.sourceIndex], col)));
     const output: string[] = [''];
 
-    if (this.settings.heading) output.push(...this.headerLines(plan));
+    const showHeading = this.settings.heading && this.settings.pagesize !== 0;
+    if (showHeading) output.push(...this.headerLines(plan));
 
     let rowCount = 0;
+    const rowsPerPage = this.settings.pagesize > 0 ? Math.max(1, this.settings.pagesize - (showHeading ? 3 : 1)) : 0;
     for (const rowCells of cells) {
       output.push(...this.rowLines(rowCells, plan));
       rowCount++;
-      if (this.settings.pagesize > 0 && rowCount % this.settings.pagesize === 0 && rowCount < cells.length) {
+      if (rowsPerPage > 0 && rowCount % rowsPerPage === 0 && rowCount < cells.length) {
         output.push('');
-        if (this.settings.heading) output.push(...this.headerLines(plan));
+        if (showHeading) output.push(...this.headerLines(plan));
       }
     }
 
