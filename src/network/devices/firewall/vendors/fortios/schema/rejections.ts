@@ -1,0 +1,70 @@
+import type { FortiObjectView, FortiRejection } from './types';
+import { isValidIPv4 } from '../../../../../core/ip';
+
+const HOSTNAME_LABEL = /^[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function validDomain(value: string): boolean {
+  if (value.length === 0 || value.length > 253) return false;
+  return value.split('.').every(label => HOSTNAME_LABEL.test(label));
+}
+
+export function invalidFqdn(value: string): FortiRejection | null {
+  if (validDomain(value) || value.includes('*')) return null;
+  return { lines: ['domain name is not valid.', `node_check_object fail! for fqdn ${value}`], code: -651 };
+}
+
+export function invalidDnsDomain(value: string): FortiRejection | null {
+  if (validDomain(value)) return null;
+  return { lines: [`${value}, is not a valid domain name.`, `node_check_object fail! for domain ${value}`], code: -651 };
+}
+
+export function invalidEmail(attribute: string): (value: string) => FortiRejection | null {
+  return (value) => {
+    if (EMAIL.test(value)) return null;
+    return { lines: [`${value} is not a valid email address.`, `node_check_object fail! for ${attribute} ${value}`], code: -61 };
+  };
+}
+
+export function invalidGateway(value: string): FortiRejection | null {
+  if (isValidIPv4(value)) return null;
+  return { lines: [`node_check_object fail! for gateway ${value}`], code: -8 };
+}
+
+export function outsideVlanRange(value: string): FortiRejection | null {
+  const number = Number(value);
+  if (Number.isInteger(number) && number >= 1 && number <= 4094) return null;
+  return { lines: [`node_check_object fail! for vlanid ${value}`], code: -158 };
+}
+
+export function invalidMtu(value: string, object?: FortiObjectView): FortiRejection | null {
+  if (object?.effective('mode')[0] !== 'dhcp') return null;
+  const number = Number(value);
+  if (Number.isInteger(number) && number >= 576 && number <= 65535) return null;
+  return {
+    lines: ['MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode.', `node_check_object fail! for mtu ${value}`],
+    code: -2,
+  };
+}
+
+export function invalidMappedRange(value: string): FortiRejection | null {
+  const parts = value.split('-');
+  if (parts.length <= 2 && parts.every(isValidIPv4)) return null;
+  return { lines: [`node_check_object fail! for range ${value}`], code: -45 };
+}
+
+export function invalidPortRange(attribute: string): (value: string) => FortiRejection | null {
+  return (value) => {
+    const match = /^(\d+)(?:-(\d+))?$/.exec(value);
+    const low = match === null ? Number.NaN : Number(match[1]);
+    const high = match?.[2] === undefined ? low : Number(match[2]);
+    if (low >= 1 && high <= 65535 && low <= high) return null;
+    return {
+      lines: [
+        'The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.',
+        `node_check_object fail! for ${attribute} ${value}`,
+      ],
+      code: -650,
+    };
+  };
+}

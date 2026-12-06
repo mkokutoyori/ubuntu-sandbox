@@ -12,12 +12,10 @@
  * L'AUTORITE — la reference des commandes FortiOS : `execute ping
  * {<ipv4>|<fqdn>}` et `execute traceroute {<ipv4>|<fqdn>}` ; l'entete d'un
  * ping est `PING <nom> (<adresse>): <n> data bytes`, les reponses nomment
- * l'adresse, les statistiques le nom. Ce qui n'est PAS atteignable d'ici : le
- * texte exact d'un nom irresolvable. La phrase `ping: cannot resolve <nom>:
- * Unknown host` est celle de la memoire d'un FortiGate reel ; elle n'est
- * attestee par aucune source lisible depuis cet environnement, et le
- * commit le dit. Pour traceroute, la phrase `traceroute: unknown host`
- * existait deja dans le code.
+ * l'adresse, les statistiques le nom. Le texte d'un nom irresolvable est
+ * celui qu'un FortiGate 7.6.2 reel a imprime : `Unable to resolve hostname.`
+ * (capture du corpus differentiel). Pour traceroute, la phrase
+ * `traceroute: unknown host` existait deja dans le code.
  *
  * Ecrite a l'aveugle. Le laboratoire est celui de `fortios-vip-fqdn` : un
  * resolveur autoritaire sur le fil, `config system dns` pour le declarer.
@@ -133,14 +131,14 @@ describe('execute ping with a name', () => {
     const { fgt } = await lab();
     const out = await fgt.executeCommand('execute ping nosuchhost.lab.local');
 
-    expect(out).toBe('ping: cannot resolve nosuchhost.lab.local: Unknown host');
+    expect(out).toBe('Unable to resolve hostname.');
   });
 
   it('cannot resolve at all without a declared resolver reaching the name', async () => {
     const { fgt } = await lab(false);
     const out = await fgt.executeCommand('execute ping web.lab.local');
 
-    expect(out).toBe('ping: cannot resolve web.lab.local: Unknown host');
+    expect(out).toBe('Unable to resolve hostname.');
   });
 });
 

@@ -171,9 +171,7 @@ export class FortiNavigator {
 
     const table = frame.table;
     const spec = table.spec;
-    const resolved = spec.keyType === 'integer' && key === '0'
-      ? table.nextFreeIntegerKey()
-      : unquote(key);
+    const resolved = unquote(key);
 
     if (resolved === '') return FortiMessages.valueDetail('empty table name', '', -56);
     if (spec.keyType === 'integer' && !/^\d+$/.test(resolved)) return FortiMessages.invalidInteger(resolved);
@@ -209,7 +207,8 @@ export class FortiNavigator {
       return FortiMessages.unknownAttribute(attribute, object.spec.path.join(' '));
     }
     if (!object.isAvailable(spec)) {
-      return FortiMessages.commandFail(
+      return FortiMessages.parseError(
+        spec.hiddenErrorAt === 'value' ? values[0] ?? attribute : attribute,
         `\`${attribute}\` does not apply in the current configuration of this object.`,
       );
     }
@@ -219,7 +218,7 @@ export class FortiNavigator {
     if (stored) {
       cleaned = [clearOf(`${ENC_PREFIX}${values[1]}`)];
     } else {
-      const verdict = this.deps.validator.validate(spec, values);
+      const verdict = this.deps.validator.validate(spec, values, object);
       if (!verdict.ok) return verdict.error;
       const expanded = verdict.values.map(
         value => this.deps.expandVariables?.(unquote(value)) ?? unquote(value));
@@ -291,6 +290,7 @@ export class FortiNavigator {
     if (frame.kind !== 'object') return FortiMessages.outsideObject('next');
     if (frame.owner === null) return FortiMessages.outsideObject('next');
 
+    this.assignPendingKey(frame);
     const refusal = this.commit(frame.object);
     if (refusal) {
       this.discard(frame);
@@ -300,6 +300,12 @@ export class FortiNavigator {
     this.announce(frame);
     this.stack.pop();
     return EMPTY;
+  }
+
+  private assignPendingKey(frame: ObjectFrame): void {
+    const owner = frame.owner;
+    if (!owner || owner.spec.keyType !== 'integer' || frame.object.key !== '0') return;
+    owner.rename('0', owner.nextFreeIntegerKey());
   }
 
   private discard(frame: ObjectFrame): void {
@@ -313,6 +319,7 @@ export class FortiNavigator {
     if (!frame) return EMPTY;
 
     if (frame.kind === 'object') {
+      this.assignPendingKey(frame);
       const refusal = this.commit(frame.object);
       if (refusal) return FortiMessages.commitFailed(refusal);
 

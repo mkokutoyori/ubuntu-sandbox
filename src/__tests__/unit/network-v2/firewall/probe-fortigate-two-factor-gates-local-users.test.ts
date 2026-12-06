@@ -69,18 +69,18 @@ describe('two-factor on local users', () => {
   });
 
   it('email: the code is mailed over SMTP to email-to, admits once, and cannot be replayed', async () => {
-    const { fw, received } = await lab([...EMAIL_SERVER, ...user('em', 'set two-factor email', 'set email-to "em@lab"')]);
+    const { fw, received } = await lab([...EMAIL_SERVER, ...user('em', 'set two-factor email', 'set email-to "em@lab.local"')]);
     expect(await portal(fw, 'em')).toMatchObject({ ok: false, reason: 'token-required' });
     expect(received).toHaveLength(1);
     const code = /authentication code is (\d{6})/.exec(received[0])?.[1] ?? '';
     expect(code).toMatch(/^\d{6}$/);
-    expect(received[0]).toContain('To: em@lab');
+    expect(received[0]).toContain('To: em@lab.local');
     expect((await portal(fw, 'em', code)).ok).toBe(true);
     expect((await portal(fw, 'em', code)).ok).toBe(false);
   });
 
   it('email with no email server cannot be delivered: the login is refused', async () => {
-    const { fw } = await lab(user('em', 'set two-factor email', 'set email-to "em@lab"'));
+    const { fw } = await lab(user('em', 'set two-factor email', 'set email-to "em@lab.local"'));
     expect(await portal(fw, 'em')).toMatchObject({ ok: false, reason: 'no-second-factor-channel' });
   });
 

@@ -720,7 +720,8 @@ export class FortiShell {
         return FortiMessages.unimplemented(tokens[1], attribute.unimplemented);
       }
       if (!object.isAvailable(attribute)) {
-        return FortiMessages.commandFail(
+        return FortiMessages.parseError(
+          attribute.hiddenErrorAt === 'value' ? tokens[2] ?? tokens[1] : tokens[1],
           `\`${tokens[1]}\` does not apply in the current configuration of this object.`);
       }
       if (tokens[0] === 'unset' && tokens.length > 2) return FortiMessages.parseError(tokens[2]);
@@ -968,6 +969,18 @@ export class FortiShell {
     const path = rest.join(' ');
 
     if (path === 'system status') return this.systemStatus();
+    if (path === 'hardware status') {
+      return [
+        `Model name: ${this.fw.getProfile().model}`,
+        'ASIC version: not available',
+        'CPU: Virtual CPU',
+        'Number of CPUs: 1',
+        'RAM: 2048 MB',
+        'Compact Flash: 2056 MB /dev/vda',
+        'Hard disk: 30720 MB /dev/vdb',
+        'USB Flash: not available',
+      ].join('\n');
+    }
     if (path === 'system performance status') {
       return renderPerformanceStatus({
         load: this.fw.getSystemLoad(),
@@ -1843,7 +1856,7 @@ export class FortiShell {
       case 'date': return runExecuteDate(tail, this.fw);
       case 'ping':
         return tail.length === 0
-          ? FortiMessages.incomplete('a destination')
+          ? 'Usage: execute ping ip-address'
           : this.afterResolving(tail[0], 'ipv4', (target) => this.fw.runPing(target));
       case 'ping6':
         return tail.length === 0

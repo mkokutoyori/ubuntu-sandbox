@@ -59,6 +59,10 @@ export const FortiMessages = {
     return fail(`${detail}\n\nvalue parse error before '${value}'\n${commandFailCode(code)}`, hint);
   },
 
+  rejection(lines: readonly string[], token: string, code: number): string {
+    return this.valueDetail(lines.join('\n'), token, code);
+  },
+
   tooLong(value: string, limit: number): string {
     return fail(`string value is too long. the size is ${value.length}, the limit is ${limit}\n\nvalue parse error before '${value.slice(0, limit + 10)}\n${commandFailCode(-1)}`);
   },
@@ -201,8 +205,8 @@ export const FortiMessages = {
     );
   },
 
-  unknownReference(attribute: string, value: string, target: string, checkedName = attribute): string {
-    if (target === 'system interface') {
+  unknownReference(attribute: string, value: string, target: string, checkedName = attribute, nodeChecked = false): string {
+    if (target === 'system interface' || nodeChecked) {
       return this.valueDetail(`node_check_object fail! for ${checkedName} ${value}`, value, -651,
         `"${value}" does not exist in \`${target}\`; \`set ${attribute}\` references a declared object.`);
     }

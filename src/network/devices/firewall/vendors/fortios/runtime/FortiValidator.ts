@@ -4,7 +4,7 @@ import {
 import { FortiMessages } from '../FortiMessages';
 import {
   attributeArity, attributeMinimumArity, EMPTY_ENVIRONMENT,
-  type FortiAttributeSpec, type FortiSchemaEnvironment,
+  type FortiAttributeSpec, type FortiObjectView, type FortiSchemaEnvironment,
 } from '../schema/types';
 import { reservedCharacterHint, reservedCharacterIn } from '../schema/reservedCharacters';
 
@@ -27,7 +27,7 @@ export class FortiValidator {
     private readonly environment: FortiSchemaEnvironment = EMPTY_ENVIRONMENT,
   ) {}
 
-  validate(spec: FortiAttributeSpec, raw: readonly string[]): ValidationResult {
+  validate(spec: FortiAttributeSpec, raw: readonly string[], object?: FortiObjectView): ValidationResult {
     if (spec.readOnly) return KO(FortiMessages.readOnly(spec.name));
     if (spec.unimplemented) return KO(FortiMessages.unimplemented(spec.name, spec.unimplemented));
     if (raw.length === 0) return KO(FortiMessages.incomplete(`a value for \`${spec.name}\``));
@@ -37,7 +37,7 @@ export class FortiValidator {
 
     const arity = attributeArity(spec);
     const minimum = attributeMinimumArity(spec);
-    if (spec.multiValue) return this.validateList(spec, raw);
+    if (spec.multiValue) return this.validateList(spec, raw, object);
     if (raw.length > arity) return KO(FortiMessages.parseError(quotedContent(raw[arity])));
     const cidr = arity === 2 && raw.length === 1 ? cidrPair(spec, raw[0]) : null;
     if (cidr !== null) return OK(cidr);
@@ -49,17 +49,17 @@ export class FortiValidator {
     }
 
     for (let index = 0; index < raw.length; index++) {
-      const error = this.checkOne(spec, spec.parts[index], raw[index], raw);
+      const error = this.checkOne(spec, spec.parts[index], raw[index], raw, object);
       if (error) return KO(error);
     }
     return OK([...raw]);
   }
 
   private validateList(
-    spec: FortiAttributeSpec, raw: readonly string[],
+    spec: FortiAttributeSpec, raw: readonly string[], object?: FortiObjectView,
   ): ValidationResult {
     for (const value of raw) {
-      const error = this.checkOne(spec, spec.parts[0], value);
+      const error = this.checkOne(spec, spec.parts[0], value, [value], object);
       if (error) return KO(error);
     }
     return OK([...raw]);
@@ -90,14 +90,17 @@ export class FortiValidator {
 
   private checkOne(
     attribute: FortiAttributeSpec, part: ArgumentSpec, value: string, all: readonly string[] = [value],
+    object?: FortiObjectView,
   ): string | null {
     const bare = quotedContent(value);
+    const rejection = attribute.rejects?.(bare, object);
+    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code);
     if (attribute.maxLength !== undefined && bare.length > attribute.maxLength) {
       return FortiMessages.tooLong(bare, attribute.maxLength);
     }
     if (attribute.referenceTo) {
       if (attribute.referenceTo.some(target => this.resolve(target, bare))) return null;
-      return FortiMessages.unknownReference(attribute.name, bare, attribute.referenceTo[0], attribute.checkedName);
+      return FortiMessages.unknownReference(attribute.name, bare, attribute.referenceTo[0], attribute.checkedName, attribute.checkedName !== undefined);
     }
     if (attribute.valueRefusal) {
       const refusal = attribute.valueRefusal(bare, this.environment);
