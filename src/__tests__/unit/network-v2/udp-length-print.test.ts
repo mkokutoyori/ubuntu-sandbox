@@ -35,7 +35,7 @@ async function runPcapng(file: Uint8Array, flags: string, ext: string): Promise<
   return output.split('\n').filter((line) => line !== '' && !line.startsWith('reading from file')).map(stripTime);
 }
 
-describe('captures of the tests tree replayed with -v and -vv, which their own flags never used (UDP checksum text of BOOTP, signed NFS write mode, syslog invalid)', () => {
+describe('captures of the tests tree replayed with -v and -vv, which their own flags never used (UDP checksum text of BOOTP, signed NFS write mode, syslog invalid, the cooked-capture address of halen 0, the ARCNET -e line of a cut AppleTalk packet)', () => {
   for (const entry of differential) {
     it(`reads ${entry.name} with ${entry.flags} like the real tool`, async () => {
       expect(await runPcapng(bytesOf(entry.hex), entry.flags, entry.hex.startsWith('0a0d0d0a') ? 'pcapng' : 'pcap')).toEqual(entry.out.split('\n').filter((line) => line !== '').map(stripTime));

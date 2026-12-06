@@ -216,6 +216,7 @@ export interface CaptureFrame {
   noLinkSource?: boolean;
   pppoeLink?: boolean;
   linkBodyText?: string;
+  cookedAddressLength?: number;
   lan?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk' | 'ipfc' };
   atm?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'rfc1483' | 'clip' | 'sun' };
   fr?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly mfr: boolean };
