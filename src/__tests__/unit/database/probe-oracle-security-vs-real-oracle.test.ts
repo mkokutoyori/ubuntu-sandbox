@@ -12,8 +12,8 @@
  * with its table left behind; GRANT EXECUTE ON SYS.DBMS_OUTPUT answered ORA-00942; USER_USERS listed every user; the CONNECT
  * role lacked SET CONTAINER; the grantor of a privilege granted by a DBA on another schema's object was the DBA, Oracle records
  * the owner; DBA_USERS carried LCOUNT, a column Oracle keeps in SYS.USER$ (which now exists, with the real 35 columns).
- * Four statements still differ and are NOT bugs of this change, each for a stated reason: #20 and #21 (COMMON and INHERITED are
- * YES for Oracle-supplied users and roles in a pluggable database, NO in a non-CDB, which is what the simulator models),
+ * Three statements still differ and are NOT bugs of this change, each for a stated reason: #21 (COMMON and INHERITED are
+ * YES for Oracle-supplied roles in a pluggable database, NO in a non-CDB, which is what the simulator models; #20 closed: COMMON of users is YES for Oracle-maintained and C## users),
  * #27 (INACTIVE_ACCOUNT_TIME defaults to 365 in 23ai and UNLIMITED in 19c, the version the simulator announces) and #30
  * (SESSION_ROLES of SYS after ALTER SESSION SET CONTAINER). 13 of the 38 cases fall before the change; the 25 that pass either
  * way are 21 identical statements (witnesses that the lab itself is sound) and the 4 known-difference cases.
@@ -68,7 +68,6 @@ const REPLAYS: readonly Replay[] = [
   {
     name: 'access management', fixture: accessManagement as unknown as Fixture,
     known: {
-      20: 'COMMON is YES in a pluggable database',
       21: 'COMMON and INHERITED are YES in a pluggable database',
       27: 'INACTIVE_ACCOUNT_TIME default is 365 in 23ai, UNLIMITED in 19c',
       30: 'SESSION_ROLES of SYS after ALTER SESSION SET CONTAINER',

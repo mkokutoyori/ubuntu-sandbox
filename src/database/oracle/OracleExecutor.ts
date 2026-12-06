@@ -2667,6 +2667,9 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(942, `view ${viewMeta.name} has no query`);
     }
     let result: ResultSet;
+    const invoker = { schema: this.context.currentSchema, user: this.context.currentUser };
+    this.context.currentSchema = viewMeta.schema;
+    this.context.currentUser = viewMeta.schema;
     try {
       result = this.executeSelect(viewMeta.queryAST as SelectStatement);
     } catch (error) {
@@ -2674,6 +2677,9 @@ export class OracleExecutor extends BaseExecutor {
         throw new OracleError(4063, `view "${viewMeta.schema}.${viewMeta.name}" has errors`);
       }
       throw error;
+    } finally {
+      this.context.currentSchema = invoker.schema;
+      this.context.currentUser = invoker.user;
     }
 
     // Convert ResultSet rows back to StorageRow format

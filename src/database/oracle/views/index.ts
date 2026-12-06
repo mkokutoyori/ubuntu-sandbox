@@ -10,6 +10,8 @@
 import './dba_tab_comments';
 import './dba_col_comments';
 import './dba_col_privs';
+import './column_privileges_views';
+import './all_tab_privs';
 import './dba_dependencies';
 import './dba_errors';
 import './dba_arguments';

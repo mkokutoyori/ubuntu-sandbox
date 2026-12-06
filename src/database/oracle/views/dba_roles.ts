@@ -32,7 +32,7 @@ registerView({
         index + 1,
         r.authenticationType === 'EXTERNAL' ? 'EXTERNAL' : r.passwordRequired ? 'YES' : 'NO',
         r.authenticationType ?? (r.passwordRequired ? 'PASSWORD' : 'NONE'),
-        'NO',
+        ORACLE_MAINTAINED_ROLES.has(r.name) || r.name.startsWith('C##') ? 'YES' : 'NO',
         ORACLE_MAINTAINED_ROLES.has(r.name) ? 'Y' : 'N',
         'NO',
         'NO',
