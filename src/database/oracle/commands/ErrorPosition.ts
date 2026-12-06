@@ -88,6 +88,14 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '00942': return missingRelation(sql, exists);
     case '00913': case '00947': return afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '02065': case '02095': {
+      const match = /^\s*alter\s+system\s+(?:set|reset)\s+/i.exec(sql);
+      return match === null ? null : match[0].length;
+    }
+    case '02248': {
+      const match = /^\s*alter\s+session\s+set\s+/i.exec(sql);
+      return match === null ? null : match[0].length;
+    }
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
     case '01476': { const slash = sql.indexOf('/'); return slash < 0 ? null : slash; }

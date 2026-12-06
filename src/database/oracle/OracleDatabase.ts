@@ -155,6 +155,8 @@ interface UserPackage {
 
 const MAX_TRIGGER_DEPTH = 50;
 
+const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'STATISTICS_LEVEL', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
+
 export class OracleDatabase implements SqlCommandHost {
   readonly instance: OracleInstance;
   readonly storage: OracleStorage;
@@ -1402,6 +1404,13 @@ export class OracleDatabase implements SqlCommandHost {
       } else if (stmt.param === 'NLS_DATE_FORMAT') {
         const sess = ctx.session as { nlsDateFormat?: string } | undefined;
         if (sess) sess.nlsDateFormat = stmt.value;
+      } else if (stmt.param === 'OPTIMIZER_MODE') {
+        const allowed = ['first_rows_1000', 'first_rows_100', 'first_rows_10', 'first_rows_1', 'first_rows', 'all_rows', 'choose', 'rule'];
+        const given = stmt.value.replace(/^'|'$/g, '');
+        if (!allowed.includes(given.toLowerCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given, 'optimizer_mode', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      }
+      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && !this.instance.hasParameter(stmt.param.toLowerCase())) {
+        throw new OracleError(2248, ORACLE_ERRORS.ORA_02248.replace(/^ORA-\d+: /, ''));
       }
     }
     return emptyResult('Session altered.');
