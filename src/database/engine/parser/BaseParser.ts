@@ -11,6 +11,7 @@
  *   - Error recovery: throws ParserError with position info.
  */
 
+import { RESERVED_WORDS, SEMI_RESERVED_WORDS, WORDS_THAT_FOLLOW_A_SELECT_ITEM } from './ReservedWords';
 import { Token, TokenType } from '../lexer/Token';
 import { ParserError } from './ParserError';
 import type {
@@ -260,7 +261,9 @@ export abstract class BaseParser {
       const unquoted = this.check(TokenType.IDENTIFIER);
       alias = this.expectIdentifierOrString();
       if (unquoted) alias = this.foldUnquotedAlias(alias);
-    } else if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) {
+    } else if (this.check(TokenType.IDENTIFIER) && !RESERVED_WORDS.has(this.current().value.toUpperCase()) && !this.isStatementBoundary()) {
+      alias = this.foldUnquotedAlias(this.advance().value);
+    } else if (this.check(TokenType.KEYWORD) && !RESERVED_WORDS.has(this.current().value.toUpperCase()) && !SEMI_RESERVED_WORDS.has(this.current().value.toUpperCase()) && !WORDS_THAT_FOLLOW_A_SELECT_ITEM.has(this.current().value.toUpperCase()) && !this.isStatementBoundary()) {
       alias = this.foldUnquotedAlias(this.advance().value);
     } else if (this.check(TokenType.QUOTED_IDENTIFIER)) {
       alias = this.advance().value.slice(1, -1); // Remove quotes
