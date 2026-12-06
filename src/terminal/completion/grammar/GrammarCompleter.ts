@@ -12,6 +12,7 @@ export type GrammarProvider = (context: GrammarContext) => readonly string[];
 export interface GrammarCompletion {
   readonly candidates: string[];
   readonly start: number;
+  readonly slots: ReadonlyMap<string, string>;
 }
 
 type Expectation =
@@ -44,11 +45,13 @@ export class GrammarCompleter {
     const expectations = this.sentences.flatMap((sentence) => this.walk(sentence, 0, words, () => []));
     const seen = new Set<string>();
     const candidates: string[] = [];
-    const offer = (text: string): void => {
+    const slots = new Map<string, string>();
+    const offer = (text: string, slot?: string): void => {
       const key = text.toLowerCase();
       if (seen.has(key) || !key.startsWith(scanned.typing.toLowerCase())) return;
       seen.add(key);
       candidates.push(text);
+      if (slot !== undefined) slots.set(text, slot);
     };
     for (const expected of expectations) {
       if (expected.kind === 'end') continue;
@@ -59,9 +62,9 @@ export class GrammarCompleter {
       }
       const provider = this.providers[expected.name];
       if (provider === undefined) continue;
-      for (const value of provider(context)) offer(expected.quoted ? `'${stripOuterQuotes(value)}'` : value);
+      for (const value of provider(context)) offer(expected.quoted ? `'${stripOuterQuotes(value)}'` : value, expected.name);
     }
-    return { candidates, start: scanned.typingStart };
+    return { candidates, start: scanned.typingStart, slots };
   }
 
   isComplete(line: string): boolean {

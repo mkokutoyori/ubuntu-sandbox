@@ -163,7 +163,7 @@ describe('config firewall ippool', () => {
     run(sh, 'config firewall ippool', 'edit "POOL_SORTIE"',
       'set startip 203.0.113.200', 'set endip 203.0.113.210', 'next', 'end');
 
-    const vu = run(sh, 'get firewall ippool POOL_SORTIE');
+    const vu = run(sh, 'config firewall ippool', 'edit POOL_SORTIE', 'get');
     expect(vu).toMatch(/^type\s+: overload$/m);
     expect(vu).toMatch(/^arp-reply\s+: enable$/m);
   });

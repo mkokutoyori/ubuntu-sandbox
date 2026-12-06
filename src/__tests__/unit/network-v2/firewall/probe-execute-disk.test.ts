@@ -107,7 +107,7 @@ describe('execute disk', () => {
   });
 
   it('reclame une operation quand il n\'y en a pas', () => {
-    expect(banc().sh.execute('execute disk')).toContain('command parse error');
+    expect(banc().sh.execute('execute disk')).toContain('no object in the end');
   });
 
   it('reclame une reference de partition', () => {

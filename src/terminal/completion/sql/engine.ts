@@ -155,7 +155,7 @@ export class SqlCompletionEngine {
       case 'none': if (ctx.statementKind === 'DELETE') out.add({ text: 'FROM', kind: 'keyword', tier: 1 }); return;
       case 'after-relation': {
         this.fillAliasSuggestion(ctx, out);
-        const followers = ctx.statementKind === 'UPDATE' ? ['SET'] : ctx.statementKind === 'INSERT' ? ['VALUES', 'SELECT'] : ctx.statementKind === 'DELETE' ? ['WHERE'] : FROM_FOLLOWERS;
+        const followers = ctx.statementKind === 'UPDATE' ? ['SET'] : ctx.statementKind === 'INSERT' ? ['VALUES', 'SELECT'] : ctx.statementKind === 'DELETE' ? ['WHERE'] : ctx.statementKind === 'MERGE' ? [this.clauseOf(ctx) === 'INTO' ? 'USING' : 'ON'] : FROM_FOLLOWERS;
         followers.forEach((text) => out.add({ text, kind: 'keyword', tier: 2 }));
         return;
       }
@@ -309,7 +309,12 @@ export class SqlCompletionEngine {
     if (this.clauseOf(ctx) === 'JOIN') this.fillLinkedRelations(ctx, out, current);
     this.metadata.relations(current).forEach((relation) => out.add({ text: relation.name, kind: relation.kind === 'VIEW' ? 'view' : relation.kind === 'SYNONYM' ? 'synonym' : 'table', detail: `${relation.scope === 'PUBLIC' ? 'PUBLIC ' : ''}${relation.kind}${relation.rows === undefined ? '' : ` · ${relation.rows} rows`} — ${current}`, tier: 1 }));
     this.metadata.schemas().forEach((schema) => out.add({ text: schema, kind: 'schema', tier: 3 }));
-    if (ctx.typing !== '') this.metadata.dictionaryViews().forEach((name) => out.add({ text: name, kind: 'view', tier: 4, detail: 'data dictionary view', documentation: this.metadata.dictionaryViewComment?.(name) || 'data dictionary view' }));
+    if (ctx.typing !== '' && !this.writesRelation(ctx)) this.metadata.dictionaryViews().forEach((name) => out.add({ text: name, kind: 'view', tier: 4, detail: 'data dictionary view', documentation: this.metadata.dictionaryViewComment?.(name) || 'data dictionary view' }));
+  }
+
+  private writesRelation(ctx: SqlCursorContext): boolean {
+    const clause = this.clauseOf(ctx);
+    return clause === 'INTO' || clause === 'UPDATE' || (clause === 'FROM' && ctx.statementKind === 'DELETE' && ctx.clauseWords.length === 1);
   }
 
   private fillLinkedRelations(ctx: SqlCursorContext, out: Collector, current: string): void {

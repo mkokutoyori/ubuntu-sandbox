@@ -674,7 +674,7 @@ describe('Group 6: SQLPlus session management', () => {
 
     session.processLine('SET FEEDBACK OFF');
     const r = session.processLine('SHOW FEEDBACK');
-    expect(r.output.some(l => l.includes('0'))).toBe(true);
+    expect(r.output.some(l => l.includes('feedback OFF'))).toBe(true);
 
     session.processLine('SET FEEDBACK ON');
     const r2 = session.processLine('SHOW FEEDBACK');

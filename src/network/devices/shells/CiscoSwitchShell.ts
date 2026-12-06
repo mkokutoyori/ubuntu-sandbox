@@ -104,7 +104,7 @@ import { categoryOnPlatform } from '../router/diag/RouterDebugService';
 import { buildActorState } from '@/network/lacp/types';
 import { etherChannelLimitFamily } from '@/cli/commands/aggregation/etherChannelLimits';
 import {
-  parseCiscoAce, renderCiscoAce, formatCiscoAclEntry,
+  parseCiscoAce, renderCiscoAce, formatCiscoAclEntry, aceAlreadyListed,
   showAccessListsFrom, isValidIosAclNumber,
   buildNamedStdACLCommands, buildNamedExtACLCommands, standardAclHost, extendedAclHost,
   type NamedAclEditContext,
@@ -763,7 +763,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
 
   // STP state (switch-only, L2)
   private stpMode = 'pvst';
-  private ifStp = new Map<string, string[]>();
+  private ifStp = new Map<string, Map<string, string>>();
   private ifExtra = new Map<string, string[]>();
   /**
    * `config-acl` ne sert plus qu'aux ACL ARP.
@@ -2202,27 +2202,11 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     return lines.join('\n');
   }
 
-  /**
-   * La configuration d'un port oublie le reglage que `no` vient de defaire.
-   *
-   * `ifStp` est un JOURNAL de ce qui a ete tape, et c'est lui que rend
-   * `show running-config` : la negation touchait l'agent et laissait la
-   * ligne positive dans le journal, si bien que `spanning-tree portfast`
-   * puis `no spanning-tree portfast` rendait une configuration ou le
-   * portfast est encore pose — et un import de topologie le reposait
-   * vraiment.
-   */
-  private oublierLigneStp(port: string, tete: string, knob: string): void {
-    const lignes = this.ifStp.get(port);
-    if (!lignes) return;
-    const cible = tete === 'vlan' ? knob : tete;
-    const restantes = lignes.filter(ligne => {
-      const mots = ligne.split(/\s+/).slice(1).map(m => m.toLowerCase());
-      const sienne = mots[0] === 'vlan' ? mots[2] : mots[0];
-      return sienne !== cible;
-    });
-    if (restantes.length === 0) this.ifStp.delete(port);
-    else this.ifStp.set(port, restantes);
+  private forgetStpLine(port: string, knob: string): void {
+    const lines = this.ifStp.get(port);
+    if (!lines) return;
+    lines.delete(knob);
+    if (lines.size === 0) this.ifStp.delete(port);
   }
 
   private registerStpCommands(): void {
@@ -2518,12 +2502,12 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       targetInterfaces: () => this.selectedInterface
         ? [this.selectedInterface] : this.selectedInterfaceRange,
       stpAgent: () => this.requireStp(),
-      recordStpLine: (iface, ligne) => {
-        const l = this.ifStp.get(iface) ?? [];
-        l.push(ligne);
-        this.ifStp.set(iface, l);
+      recordStpLine: (iface, knob, line) => {
+        const lines = this.ifStp.get(iface) ?? new Map<string, string>();
+        lines.set(knob, line);
+        this.ifStp.set(iface, lines);
       },
-      forgetStpLine: (iface, tete, knob) => this.oublierLigneStp(iface, tete, knob),
+      forgetStpLine: (iface, knob) => this.forgetStpLine(iface, knob),
     };
   }
 
@@ -2873,9 +2857,11 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
     const moteur = () => this.d().getVaclEngine();
     return {
       addNumbered: (id, action, queue) => {
-        const parsed = parseCiscoAce(
-          queue.split(/\s+/).filter(Boolean), IOS_ACL_NUMBERING(id));
+        const type = IOS_ACL_NUMBERING(id);
+        const parsed = parseCiscoAce(queue.split(/\s+/).filter(Boolean), type);
         if ('error' in parsed) return parsed.error;
+        const acl = moteur().getAccessListsInternal().find(a => a.id === id);
+        if (aceAlreadyListed(acl, type, action, parsed.opts)) return '';
         moteur().addAccessListEntry(id, action, parsed.opts);
         return '';
       },
@@ -3416,7 +3402,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       this.showMstConfig(true));
     t.registerGreedy('show spanning-tree interface', 'STP for an interface', (a) => {
       const name = this.resolvePortName(a.join(' ')) ?? a.join(' ');
-      const lines = this.ifStp.get(name) ?? [];
+      const lines = [...this.ifStp.get(name)?.values() ?? []];
       return `${name}\n` + (lines.length ? lines.join('\n') : '  (default STP settings)');
     });
     t.register('show spanning-tree', 'Display spanning tree state', () => this.showSpanningTree(this.d()));
@@ -4884,7 +4870,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
       if (macGroup !== undefined) lines.push(` mac access-group ${macGroup} in`);
       for (const l of this.qosRunningConfigLines(cfg)) lines.push(l);
       for (const l of this.ifExtra.get(portName) ?? []) lines.push(` ${l}`);
-      for (const l of this.ifStp.get(portName) ?? []) lines.push(` ${l}`);
+      for (const l of this.ifStp.get(portName)?.values() ?? []) lines.push(` ${l}`);
       if (dai.trustedPorts.has(portName)) {
         lines.push(' ip arp inspection trust');
       }

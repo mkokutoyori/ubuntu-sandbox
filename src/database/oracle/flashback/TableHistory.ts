@@ -22,7 +22,7 @@ export class TableHistory {
     const k = this.key(schema, table);
     let list = this.entries.get(k);
     if (!list) { list = []; this.entries.set(k, list); }
-    list.push({ scn, timeMs: hostNowMs(), rows: rows.map(r => [...r]) });
+    list.push({ scn, timeMs: hostNowMs(), rows: [...rows] });
     if (list.length > MAX_ENTRIES_PER_TABLE) list.shift();
   }
 

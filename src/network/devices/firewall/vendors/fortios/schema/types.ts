@@ -74,12 +74,22 @@ export const EMPTY_ENVIRONMENT: FortiSchemaEnvironment = Object.freeze({
   setting: () => Object.freeze([]),
 });
 
+export interface FortiRejection {
+  readonly lines: readonly string[];
+  readonly code: number;
+}
+
 export interface FortiAttributeSpec {
   readonly name: string;
   readonly help: string;
   readonly parts: readonly ArgumentSpec[];
   readonly optionalParts?: number;
   readonly multiValue?: boolean;
+  readonly maxLength?: number;
+  readonly anyNetmask?: boolean;
+  readonly rejects?: (value: string, object?: FortiObjectView) => FortiRejection | null;
+  readonly hiddenErrorAt?: 'attribute' | 'value';
+  readonly checkedName?: string;
   readonly referenceTo?: readonly string[];
   readonly quoted?: boolean;
   readonly quoteValue?: (value: string) => boolean;
@@ -881,6 +891,7 @@ export interface FortiTableSpec {
   readonly path: readonly string[];
   readonly kind: 'table' | 'object';
   readonly keyType?: 'name' | 'integer' | 'address';
+  readonly keyName?: string;
   readonly quotedKey?: boolean;
   readonly ordered?: boolean;
   readonly scope: FortiScope;

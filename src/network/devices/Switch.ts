@@ -595,6 +595,7 @@ export abstract class Switch extends Equipment {
     getHostname: () => this.getHostname(),
     msOfDay: () => millisecondsSinceUtcMidnight(this.getSystemClockMs()),
     bus: () => this.getBus(),
+    scheduler: () => this.getScheduler(),
     getBridgeMac: () => this.getBridgeMac(),
     overlayForward: (vrf, packet) => this.overlayRouteOut(vrf, packet),
     egressOnVlan: (vlan, frame) => this.egressOnVlan(vlan, frame),

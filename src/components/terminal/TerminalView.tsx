@@ -62,11 +62,21 @@ function CompletionPopupView({ session, theme }: { session: TerminalSession; the
   const visible = popup.items.slice(first, first + windowSize);
   const active = popup.selected >= 0 ? popup.items[popup.selected] : null;
   const width = Math.max(...visible.map((item) => item.text.length)) + 2;
+  const columns = width + Math.max(...visible.map((item) => (item.detail ?? item.kind).length));
   return (
     <div
       data-testid="completion-popup"
-      className="absolute left-0 z-20 whitespace-pre"
-      style={{ top: '100%', background: theme.backgroundColor, color: theme.textColor, fontFamily: 'inherit', fontSize: 'inherit' }}
+      className="absolute z-20 whitespace-pre"
+      style={{
+        top: '100%',
+        left: `max(0px, min(${popup.start}ch, calc(100% - ${columns + 1}ch)))`,
+        background: theme.infoBarBg,
+        border: `1px solid ${theme.infoBarBorder}`,
+        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.45)',
+        color: theme.textColor,
+        fontFamily: 'inherit',
+        fontSize: 'inherit',
+      }}
     >
       {visible.map((item, offset) => {
         const index = first + offset;

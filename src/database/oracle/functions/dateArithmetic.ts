@@ -66,6 +66,34 @@ export function truncateDate(d: Date, unitArg: string | null): Date {
   }
 }
 
+export function roundDate(d: Date, unitArg: string | null): Date {
+  const unit = unitArg === null ? 'DD' : unitArg.toUpperCase();
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  const day = d.getUTCDate();
+  switch (unit) {
+    case 'YYYY': case 'YEAR': case 'YY': case 'Y':
+      return wall(m >= 6 ? y + 1 : y, 0, 1);
+    case 'Q': {
+      const quarterStart = Math.floor(m / 3) * 3;
+      const up = m - quarterStart > 1 || (m - quarterStart === 1 && day >= 16);
+      return wall(y, quarterStart + (up ? 3 : 0), 1);
+    }
+    case 'MM': case 'MONTH': case 'MON':
+      return wall(y, day >= 16 ? m + 1 : m, 1);
+    case 'DAY': case 'D': case 'DY': {
+      const dow = d.getUTCDay();
+      return wall(y, m, day - dow + (dow >= 4 ? 7 : 0));
+    }
+    case 'HH': case 'HH12': case 'HH24':
+      return wall(y, m, day, d.getUTCHours() + (d.getUTCMinutes() >= 30 ? 1 : 0));
+    case 'MI':
+      return wall(y, m, day, d.getUTCHours(), d.getUTCMinutes() + (d.getUTCSeconds() >= 30 ? 1 : 0));
+    default:
+      return wall(y, m, day + (d.getUTCHours() >= 12 ? 1 : 0));
+  }
+}
+
 export function addMonths(d: Date, months: number): Date {
   const whole = Math.trunc(months);
   const target = d.getUTCMonth() + whole;

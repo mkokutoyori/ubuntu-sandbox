@@ -46,7 +46,7 @@ import { createRemoteEditorController } from '@/terminal/editors/RemoteEditorCon
 import { parseEditorLaunch, type NanoLaunch } from '@/network/devices/linux/editors/editorLaunch';
 import { matchFullScreenProgram } from '@/network/devices/linux/editors/FullScreenPrograms';
 import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
-import { describeLineEdit, opensCompletion, rewritesLine } from '@/terminal/completion/popupTyping';
+import { completedWordStart, describeLineEdit, opensCompletion, rewritesLine } from '@/terminal/completion/popupTyping';
 
 // ─── Constants ────────────────────────────────────────────────────
 
@@ -1875,7 +1875,7 @@ export abstract class TerminalSession {
    * `computeGhostSuggestion()`, never this.
    */
   getGhostSuggestion(): string | null {
-    if (!this._ghostTextEnabled) return null;
+    if (!this._ghostTextEnabled || this.lastEditDeleted) return null;
     return this.computeGhostSuggestion();
   }
 
@@ -1894,6 +1894,8 @@ export abstract class TerminalSession {
   private popupTrackedLine: string | null = null;
   private popupTrackedCaret = 0;
   private popupProgrammaticEdit = false;
+  private popupWordStart: number | null = null;
+  private lastEditDeleted = false;
 
   protected popupSource(): CompletionPopupSource | null {
     return null;
@@ -1909,6 +1911,7 @@ export abstract class TerminalSession {
     this.popupActive = false;
     this.popupForced = false;
     this.popupAnchor = null;
+    this.popupWordStart = null;
     this.popupIndex = -1;
   }
 
@@ -1916,6 +1919,7 @@ export abstract class TerminalSession {
     const line = this.popupLineNow?.() ?? null;
     if (line === null) {
       this.popupTrackedLine = null;
+      this.lastEditDeleted = false;
       return;
     }
     const caret = this.caretWithin(line);
@@ -1931,14 +1935,22 @@ export abstract class TerminalSession {
     this.popupProgrammaticEdit = false;
     this.popupIndex = -1;
     const edit = describeLineEdit(previousLine, previousCaret, line);
+    this.lastEditDeleted = !programmatic && edit !== null && edit.inserted === '';
     if (programmatic || edit === null) {
       this.closePopup();
       return;
     }
     this.popupAnchor = edit.anchor;
-    if (edit.inserted === '') return;
-    if (opensCompletion(edit.inserted)) this.popupActive = true;
-    else this.closePopup();
+    if (edit.inserted === '') {
+      if (this.popupWordStart !== null && edit.anchor < this.popupWordStart) this.closePopup();
+      return;
+    }
+    if (!opensCompletion(edit.inserted)) {
+      this.closePopup();
+      return;
+    }
+    this.popupActive = true;
+    this.popupWordStart = completedWordStart(line, edit.anchor);
   }
 
   getCompletionPopup(): CompletionPopup | null {
@@ -1990,9 +2002,11 @@ export abstract class TerminalSession {
     this.trackPopupEdit();
     this.popupProgrammaticEdit = rewritesLine(e);
     if (this._ghostTextEnabled && e.ctrlKey && e.key === ' ') {
-      if (this.popupSource() === null) return false;
+      const source = this.popupSource();
+      if (source === null) return false;
       this.popupActive = true;
       this.popupForced = true;
+      this.popupWordStart = completedWordStart(source.line, this.caretWithin(source.line));
       this.popupIndex = -1;
       this.notify();
       return true;

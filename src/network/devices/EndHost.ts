@@ -1244,7 +1244,13 @@ export abstract class EndHost extends Equipment {
 
   private readonly solicitedNeighbours = new Set<string>();
 
+  private readonly addressesUnderProbe = new Map<string, { readonly iface: string; answered: boolean }>();
+
   protected acceptsUnsolicitedArp(_iface: string, _sender: IPAddress, _gratuitousOrReply: boolean): boolean {
+    return false;
+  }
+
+  protected announcesAssignedAddress(): boolean {
     return true;
   }
 
@@ -1950,8 +1956,7 @@ export abstract class EndHost extends Equipment {
       payload: { ...this.hostRef(), iface: ifName, ip: ip.toString(), cidr: mask.toCIDR(), added: true },
     });
 
-    // Send gratuitous ARP (RFC 5227) to announce new IP and update neighbors' caches
-    this.sendGratuitousArp(ifName, ip, 'request');
+    if (this.announcesAssignedAddress()) this.sendGratuitousArp(ifName, ip, 'request');
 
     return true;
   }
@@ -1989,10 +1994,8 @@ export abstract class EndHost extends Equipment {
     const port = this.ports.get(ifName);
     const target = IPAddress.tryParse(candidate);
     if (!port || !port.isConnected() || target === null) return false;
-    let answered = false;
-    const stop = this.getBus().subscribeWhere('host.arp.entry-learned',
-      (learned) => learned.deviceId === this.id && learned.ip === candidate,
-      () => { answered = true; });
+    const probe = { iface: ifName, answered: false };
+    this.addressesUnderProbe.set(candidate, probe);
     this.sendFrame(ifName, {
       srcMAC: port.getMAC(),
       dstMAC: MACAddress.broadcast(),
@@ -2002,8 +2005,8 @@ export abstract class EndHost extends Equipment {
         targetMAC: MACAddress.broadcast(), targetIP: target,
       } satisfies ARPPacket,
     });
-    stop();
-    return answered;
+    this.addressesUnderProbe.delete(candidate);
+    return probe.answered;
   }
 
   /**
@@ -2721,6 +2724,8 @@ export abstract class EndHost extends Equipment {
     if (!port) return;
 
     const sender = arp.senderIP.toString();
+    const probe = this.addressesUnderProbe.get(sender);
+    if (probe !== undefined && probe.iface === portName) probe.answered = true;
     const existing = this.arpTable.get(sender);
     const isGratuitous = arp.operation === 'request' && arp.senderIP.equals(arp.targetIP);
     const learns = existing !== undefined
@@ -5158,7 +5163,7 @@ export abstract class EndHost extends Equipment {
     }
   }
 
-  private arpWhenNeeded(timeoutMs: number): NeighbourResolver {
+  private resolutionSharedByBackToBackProbes(timeoutMs: number): NeighbourResolver {
     const resolutions = new Map<string, Promise<MACAddress | null>>();
     return (route) => {
       const key = route.nextHopIP.toString();
@@ -5169,6 +5174,10 @@ export abstract class EndHost extends Equipment {
       }
       return resolution;
     };
+  }
+
+  private resolutionPerSpacedProbe(timeoutMs: number): NeighbourResolver {
+    return (route) => this.resolveNeighbour(route, timeoutMs);
   }
 
   private async resolveNeighbour(route: OriginRoute, timeoutMs: number): Promise<MACAddress | null> {
@@ -5447,7 +5456,7 @@ export abstract class EndHost extends Equipment {
   ): Promise<PingResult[]> {
     const opts: EchoOptions = { ...callerOpts, ident: callerOpts?.ident ?? this.allocateEchoIdent() };
     const firstSeq = opts.firstSeq ?? 1;
-    const neighbour = this.arpWhenNeeded(timeoutMs);
+    const neighbour = this.resolutionSharedByBackToBackProbes(timeoutMs);
     // Local delivery without touching the wire: loopback (127/8) and any
     // address owned by one of our interfaces (self-ping), like a real kernel.
     if (this.isLocalAddress(targetIP)) {
@@ -5926,7 +5935,7 @@ export abstract class EndHost extends Equipment {
     const route = this.resolveRoute(targetIP);
     if (!route) return { resolved: false };
 
-    const neighbour = this.arpWhenNeeded(timeoutMs);
+    const neighbour = this.resolutionPerSpacedProbe(timeoutMs);
     for (let seq = 1; (infinite || seq <= count) && !shouldStop(); seq++) {
       let result: PingResult;
       try {
@@ -7431,92 +7440,6 @@ export abstract class EndHost extends Equipment {
     return this.pingEach(
       count, firstSeq, opts?.pauseAfterErrorReplyMs, (seq) => this.sendPing6(portName, targetIP, neighbour, seq, timeoutMs, opts),
     );
-  }
-
-  /**
-   * Real-time streaming IPv6 ping — the `ping6`/`ping -6` counterpart of
-   * `executePingStream()`, with the same `count<=0` = unbounded convention
-   * so the interactive terminal can offer genuine "continuous until
-   * Ctrl+C" behavior for IPv6 too, not just IPv4.
-   */
-  protected async executePing6Stream(
-    targetIP: IPv6Address,
-    opts: {
-      count: number;
-      timeoutMs?: number;
-      intervalMs?: number;
-      onResult: (result: PingResult) => void;
-      shouldStop: () => boolean;
-      sleep: (ms: number) => Promise<void>;
-    },
-  ): Promise<{ resolved: boolean }> {
-    const { count, timeoutMs = 2000, intervalMs = 1000, onResult, shouldStop, sleep } = opts;
-    const infinite = count <= 0;
-    const isLast = (seq: number) => !infinite && seq >= count;
-
-    if (targetIP.isLoopback()) {
-      for (let seq = 1; (infinite || seq <= count) && !shouldStop(); seq++) {
-        onResult({ success: true, rttMs: 0.01, ttl: this.defaultHopLimit, seq, bytes: 64, fromIP: '::1' });
-        if (isLast(seq)) break;
-        await sleep(intervalMs);
-      }
-      return { resolved: true };
-    }
-
-    for (const [, port] of this.ports) {
-      if (port.getIPv6Addresses().some((e) => e.address.equals(targetIP))) {
-        for (let seq = 1; (infinite || seq <= count) && !shouldStop(); seq++) {
-          onResult({ success: true, rttMs: 0.01, ttl: this.defaultHopLimit, seq, bytes: 64, fromIP: targetIP.toString() });
-          if (isLast(seq)) break;
-          await sleep(intervalMs);
-        }
-        return { resolved: true };
-      }
-    }
-
-    const route = this.resolveIPv6Route(targetIP);
-    if (!route) return { resolved: false };
-
-    const portName = route.port.getName();
-    let nextHopMAC: MACAddress;
-    try {
-      nextHopMAC = await this.resolveNDP(portName, route.nextHopIP, timeoutMs);
-    } catch {
-      return { resolved: false };
-    }
-
-    for (let seq = 1; (infinite || seq <= count) && !shouldStop(); seq++) {
-      let result: PingResult;
-      try {
-        result = await this.sendPing6(portName, targetIP, async () => nextHopMAC, seq, timeoutMs);
-      } catch (err: unknown) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        result = { success: false, rttMs: 0, ttl: 0, seq, bytes: 0, fromIP: '', error: errorMsg };
-      }
-      onResult(result);
-      if (isLast(seq) || shouldStop()) break;
-      await sleep(intervalMs);
-    }
-    return { resolved: true };
-  }
-
-  async ping6StreamInSession(
-    targetStr: string,
-    opts: {
-      count: number;
-      timeoutMs?: number;
-      intervalMs?: number;
-      onResolved?: (ip: IPv6Address) => void;
-      onResult: (result: PingResult) => void;
-      shouldStop: () => boolean;
-      sleep: (ms: number) => Promise<void>;
-    },
-  ): Promise<{ resolved: boolean; reason?: 'name' | 'unreachable' }> {
-    const ip = await this.resolveHost6ForCommand(targetStr);
-    if (!ip) return { resolved: false, reason: 'name' };
-    opts.onResolved?.(ip);
-    const outcome = await this.executePing6Stream(ip, opts);
-    return outcome.resolved ? { resolved: true } : { resolved: false, reason: 'unreachable' };
   }
 
   // ─── Router Solicitation ────────────────────────────────────────

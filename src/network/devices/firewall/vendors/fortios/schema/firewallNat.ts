@@ -1,4 +1,6 @@
+import * as rejections from './rejections';
 import { VIP_REFERENCE_ATTRIBUTES } from './firewallVipReference';
+import { ipToUint32 as ipv4Number } from '../../../../../core/ip';
 import {
   address, choice, count, enable, reference, refList, text, word,
   type FortiBalancedVipPatch, type FortiObjectView, type FortiTableSpec,
@@ -216,6 +218,9 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
     if (start === '0.0.0.0') return;
 
     const end = object.effective('endip')[0] ?? start;
+    if (end !== '0.0.0.0' && ipv4Number(end) < ipv4Number(start)) {
+      return 'The endip is smaller than the startip\nobject check operator error, -73, discard the setting';
+    }
     const ranged = hasSourceRange(object);
     const sourceStart = object.effective('source-startip')[0];
     const sourceEnd = object.effective('source-endip')[0];
@@ -319,6 +324,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       name: 'mappedip', help: 'IP address or address range on the destination network '
         + 'to which the external IP address is mapped.',
       quoted: true, multiValue: true,
+      rejects: rejections.invalidMappedRange,
       parts: [{
         name: 'mappedip', type: 'WORD', literal: 'A.B.C.D[-A.B.C.D]',
         description: 'Mapped IP address or range.',
@@ -348,6 +354,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       name: 'extport', help: 'Incoming port number range that you want to map to a '
         + 'port number range on the destination network.',
       quoted: false,
+      rejects: rejections.invalidPortRange('extport'),
       parts: [{
         name: 'extport', type: 'WORD', literal: '<port>[-<port>]',
         description: 'External port or port range.',
@@ -359,6 +366,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       name: 'mappedport', help: 'Port number range on the destination network to which '
         + 'the external port number range is mapped.',
       quoted: false,
+      rejects: rejections.invalidPortRange('mappedport'),
       parts: [{
         name: 'mappedport', type: 'WORD', literal: '<port>[-<port>]',
         description: 'Mapped port or port range.',

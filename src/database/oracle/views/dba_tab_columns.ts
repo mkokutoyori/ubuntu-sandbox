@@ -4,13 +4,30 @@ import { col } from './_columns';
 import { registerView } from './registry';
 
 const FIXED_LENGTHS: Record<string, number> = {
-  NUMBER: 22, FLOAT: 22, BINARY_INTEGER: 22, DATE: 7, TIMESTAMP: 11, CLOB: 4000, NCLOB: 4000, BLOB: 4000, LONG: 0, ROWID: 10,
+  NUMBER: 22, FLOAT: 22, BINARY_INTEGER: 22, DATE: 7, TIMESTAMP: 11, 'TIMESTAMP WITH TIME ZONE': 13, 'TIMESTAMP WITH LOCAL TIME ZONE': 11, BINARY_DOUBLE: 8, BINARY_FLOAT: 4, CLOB: 4000, NCLOB: 4000, BLOB: 4000, LONG: 0, ROWID: 10,
 };
 
 function dataLengthOf(type: ColumnDataType): number | null {
   const name = type.name.toUpperCase();
   if (name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR' || name === 'RAW') return type.precision ?? null;
   return FIXED_LENGTHS[name] ?? null;
+}
+
+function isTimestamp(type: ColumnDataType): boolean {
+  return type.name.toUpperCase().startsWith('TIMESTAMP');
+}
+
+function dataTypeTextOf(type: ColumnDataType): string {
+  if (!isTimestamp(type)) return type.name;
+  const fraction = type.precision ?? 6;
+  return type.name.toUpperCase().replace('TIMESTAMP', `TIMESTAMP(${fraction})`);
+}
+
+function dataScaleOf(type: ColumnDataType): number | null {
+  const name = type.name.toUpperCase();
+  if (isTimestamp(type)) return type.precision ?? 6;
+  if (name === 'NUMBER') return type.scale ?? (type.precision === undefined ? null : 0);
+  return null;
 }
 
 function defaultTextOf(expr: object | undefined, value: unknown): string | null {
@@ -47,8 +64,8 @@ registerView({
         const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
         const defaultText = defaultTextOf(c.defaultExpr, c.defaultValue);
         rows.push([
-          t.schema, t.name, c.name, c.dataType.name, null, null,
-          dataLengthOf(c.dataType), isNumber ? c.dataType.precision ?? null : null, isNumber ? c.dataType.scale ?? null : null,
+          t.schema, t.name, c.name, dataTypeTextOf(c.dataType), null, null,
+          dataLengthOf(c.dataType), isNumber ? c.dataType.precision ?? null : null, dataScaleOf(c.dataType),
           notNull ? 'N' : 'Y', c.ordinalPosition + 1, defaultText === null ? null : defaultText.length, defaultText, defaultText,
           null, null, null, null, null, null, null, null,
           isChar ? 'CHAR_CS' : null, isChar ? c.dataType.precision ?? null : null, 'NO', 'NO', null, isChar ? c.dataType.precision ?? null : 0, isChar ? 'B' : null,
@@ -63,9 +80,9 @@ registerView({
         const isNumber = name === 'NUMBER' || name === 'FLOAT';
         const isChar = name === 'VARCHAR2' || name === 'CHAR' || name === 'NVARCHAR2' || name === 'NCHAR';
         rows.push([
-          view.schema, view.name, columnName, type?.name ?? 'VARCHAR2', null, null,
-          type ? dataLengthOf(type) : null, isNumber ? type?.precision ?? null : null, isNumber ? type?.scale ?? null : null,
-          'Y', index + 1, null, null, null,
+          view.schema, view.name, columnName, type ? dataTypeTextOf(type) : 'VARCHAR2', null, null,
+          type ? dataLengthOf(type) : null, isNumber ? type?.precision ?? null : null, type ? dataScaleOf(type) : null,
+          view.columnNullable?.[index] === false ? 'N' : 'Y', index + 1, null, null, null,
           null, null, null, null, null, null, null, null,
           isChar ? 'CHAR_CS' : null, isChar ? type?.precision ?? null : null, 'NO', 'NO', null, isChar ? type?.precision ?? null : 0, isChar ? 'B' : null,
           'YES', 'NO', 'NONE', 'NO', 'NO', 'NO', 'NO', 'NO', null, null, null, isChar ? 'USING_NLS_COMP' : null, null, null, null, null, null, null,

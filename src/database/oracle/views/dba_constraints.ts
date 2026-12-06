@@ -59,6 +59,14 @@ registerView({
         ]);
       }
     }
+    for (const v of storage.getAllViews()) {
+      if (v.constraintName === undefined) continue;
+      rows.push([
+        v.schema, v.constraintName, v.withReadOnly ? 'O' : 'V', v.name, null, null, null, null, null, null, null, null, 'ENABLED',
+        'NOT DEFERRABLE', 'IMMEDIATE', 'NOT VALIDATED', /^SYS_C\d+$/.test(v.constraintName) ? 'GENERATED NAME' : 'USER NAME',
+        null, null, null, hostNowDate(), null, null, null, null, null,
+      ]);
+    }
     return queryResult(
       [
         { name: 'OWNER', dataType: oracleVarchar2(128) },

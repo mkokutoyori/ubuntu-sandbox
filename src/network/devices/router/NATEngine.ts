@@ -428,7 +428,16 @@ export class NATEngine {
 
   getPoolMisses(name: string): number { return this.poolMisses.get(name) ?? 0; }
 
-  addDynamicRule(rule: NatDynamicRule): void { this.dynamicRules.push(rule); }
+  addDynamicRule(rule: NatDynamicRule): void {
+    const identity = NATEngine.dynamicRuleIdentity(rule);
+    if (this.dynamicRules.some(r => NATEngine.dynamicRuleIdentity(r) === identity)) return;
+    this.dynamicRules.push(rule);
+  }
+
+  private static dynamicRuleIdentity(rule: NatDynamicRule): string {
+    return JSON.stringify([String(rule.aclId), rule.routeMap ?? null, rule.type, rule.poolName ?? null,
+      rule.interfaceName ?? null, rule.overload === true, rule.vrf ?? null]);
+  }
 
   removeDynamicRule(aclId: string | number): void {
     this.dynamicRules = this.dynamicRules.filter(r => String(r.aclId) !== String(aclId));

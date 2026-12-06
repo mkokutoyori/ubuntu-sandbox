@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
@@ -97,6 +98,19 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
   attributes: [
     word('hostname', 'FortiGate unit name.', 'FortiGate'),
     word('alias', 'Alias for this FortiGate unit.'),
+    choice('gui-theme', 'Color scheme for the administration GUI.', [
+      { keyword: 'jade', description: 'Jade theme.' },
+      { keyword: 'neutrino', description: 'Neutrino theme.' },
+      { keyword: 'mariner', description: 'Mariner theme.' },
+      { keyword: 'graphite', description: 'Graphite theme.' },
+      { keyword: 'melongene', description: 'Melongene theme.' },
+      { keyword: 'jet-stream', description: 'Jet Stream theme.' },
+      { keyword: 'security-fabric', description: 'Security Fabric theme.' },
+      { keyword: 'retro', description: 'FortiOS v3 Retro theme.' },
+      { keyword: 'dark-matter', description: 'Dark Matter theme.' },
+      { keyword: 'onyx', description: 'Onyx theme.' },
+      { keyword: 'eclipse', description: 'Eclipse theme.' },
+    ], 'jade'),
     count('admintimeout', 'Number of minutes before an idle administrator times out.',
       1, 480, 5),
     count('admin-sport', 'Administrative access port for HTTPS.', 1, 65535, 443),
@@ -541,8 +555,8 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Interface name.'), readOnly: true },
     { ...word('vdom', 'Interface is in this virtual domain.', 'root'),
-      referenceTo: ['vdom'] },
-    word('alias', 'Alias will be displayed with the interface name.'),
+      referenceTo: ['vdom'], checkedName: 'vdom' },
+    { ...word('alias', 'Alias will be displayed with the interface name.'), maxLength: 25 },
     text('description', 'Description.'),
     choice('role', 'Interface role.', [
       { keyword: 'lan', description: 'Connected to a local network of endpoints.' },
@@ -617,7 +631,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
       ], 'L4'),
       availableWhen: isAggregate,
     },
-    { ...count('vlanid', 'VLAN ID.', 1, 4094, 0), availableWhen: isVlan },
+    { ...count('vlanid', 'VLAN ID.', 0, 4294967295, 0), availableWhen: isVlan, rejects: rejections.outsideVlanRange },
     choice('mode', 'Addressing mode.', [
       { keyword: 'static', description: 'Static addressing.' },
       { keyword: 'dhcp', description: 'DHCP client addressing.' },
@@ -704,7 +718,12 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
     count('vrf', 'Virtual Routing Forwarding ID.', 0, 251, 0),
     enable('explicit-web-proxy', 'Enable/disable the explicit web proxy on this interface.'),
     enable('mtu-override', 'Enable to set a custom MTU for this interface.'),
-    count('mtu', 'MTU value for this interface.', 68, 9216, 1500),
+    {
+      ...count('mtu', 'MTU value for this interface.', 68, 65535, 1500),
+      availableWhen: (object) => object.effective('mtu-override')[0] === 'enable',
+      hiddenErrorAt: 'value',
+      rejects: rejections.invalidMtu,
+    },
     {
       name: 'macaddr', help: 'Change the interface\'s MAC address.', quoted: false,
       parts: [{ name: 'macaddr', type: 'MAC_ADDR', description: 'MAC address.' }],
@@ -728,6 +747,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
   ],
   children: [SYSTEM_INTERFACE_IPV6],
   onCommit(object, context) {
+    if ((object.effective('vdom')[0] ?? '') === '') return "Attribute 'vdom' MUST be set.";
     const mode = object.effective('mode')[0];
     const ip = mode === 'static' && isRouted(object) ? object.effective('ip') : [];
     context.device.applyInterface(object.key, {
@@ -835,7 +855,7 @@ export const SYSTEM_DNS: FortiTableSpec = {
   attributes: [
     address('primary', 'Primary DNS server IP address.', '96.45.45.45'),
     address('secondary', 'Secondary DNS server IP address.', '96.45.46.46'),
-    word('domain', 'Search suffix list for hostname lookup.'),
+    { ...word('domain', 'Search suffix list for hostname lookup.'), rejects: rejections.invalidDnsDomain },
     enable('cache-notfound-responses', 'Enable/disable response from the DNS server when a record is not in cache.'),
     count('dns-cache-ttl', 'Duration in seconds that the DNS cache retains information.', 60, 86400, 1800),
   ],

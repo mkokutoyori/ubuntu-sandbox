@@ -167,7 +167,7 @@ import {
   buildNamedStdACLCommands, buildNamedExtACLCommands,
   buildIPv6ACLGlobalCommands,
   aclShowSpecs,
-  parseCiscoAce, texteDeRemarque, standardAclHost, extendedAclHost, ipv6AclHost,
+  parseCiscoAce, aceAlreadyListed, texteDeRemarque, standardAclHost, extendedAclHost, ipv6AclHost,
   type NamedAclEditContext,
 } from './cisco/CiscoAclCommands';
 import { aclStandardSpecs } from './cisco/aclStandardSpecs';
@@ -1340,9 +1340,11 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
 
   private aclHeadHost(): AclHeadHost {
     const entree = (id: number, action: 'permit' | 'deny', queue: string): string => {
-      const parsed = parseCiscoAce(
-        queue.split(/\s+/).filter(Boolean), IOS_ACL_NUMBERING(id));
+      const type = IOS_ACL_NUMBERING(id);
+      const parsed = parseCiscoAce(queue.split(/\s+/).filter(Boolean), type);
       if ('error' in parsed) return parsed.error;
+      const acl = this.d()._getAccessListsInternal().find(a => a.id === id);
+      if (aceAlreadyListed(acl, type, action, parsed.opts)) return '';
       this.d().addAccessListEntry(id, action, parsed.opts);
       return '';
     };

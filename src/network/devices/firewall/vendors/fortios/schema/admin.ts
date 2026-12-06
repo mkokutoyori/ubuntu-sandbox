@@ -1,6 +1,7 @@
 import { ACCESS_GROUPS } from '../../../authz/AccessMatrix';
 import { parseAuthorizedKeysLine } from '../../../../../protocols/ssh/SshPureUtils';
 import { passwordPolicyRefusal } from './passwordPolicy';
+import * as rejections from './rejections';
 import {
   addressMask, choice, refList, reference, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
@@ -116,6 +117,7 @@ export const SYSTEM_ADMIN: FortiTableSpec = {
     refList('vdom', 'Virtual domains this administrator can access.', ['vdom']),
     ...trustHostAttributes(),
     ...sshPublicKeyAttributes(),
+    { ...text('email-to', 'Two-factor recipient address.'), rejects: rejections.invalidEmail('email-to') },
     {
       ...choice('two-factor', 'Enable/disable two-factor authentication.', [
         { keyword: 'disable', description: 'No second factor.' },

@@ -216,7 +216,7 @@ describe('le delai de session et la creation sans SYN', () => {
   it('un session-ttl de service sous la borne attestee est refuse', async () => {
     const { sh } = await laboratoire();
     const refus = run(sh, 'config firewall service custom', 'edit "MONSERVICE"',
-      'set udp-portrange 5353', 'set session-ttl 100', 'next', 'end');
+      'set udp-portrange 5353', 'set session-ttl 100', 'next');
 
     expect(refus).toContain('300');
     expect(refus).toMatch(/Command fail/);

@@ -3,10 +3,17 @@ export interface LineEdit {
   readonly anchor: number;
 }
 
-const OPENING_CHARACTER = /[\p{L}\p{N}_$#.]$/u;
+const IDENTIFIER_CHARACTERS = '\\p{L}\\p{N}_$#';
+const OPENING_CHARACTER = new RegExp(`[${IDENTIFIER_CHARACTERS}.]$`, 'u');
+const TRAILING_IDENTIFIER = new RegExp(`[${IDENTIFIER_CHARACTERS}]*$`, 'u');
 
 export function opensCompletion(inserted: string): boolean {
   return OPENING_CHARACTER.test(inserted);
+}
+
+export function completedWordStart(line: string, caret: number): number {
+  const before = line.slice(0, caret);
+  return before.length - (TRAILING_IDENTIFIER.exec(before)?.[0].length ?? 0);
 }
 
 const LINE_REWRITING_KEYS: ReadonlySet<string> = new Set(['Tab', 'Enter', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown']);

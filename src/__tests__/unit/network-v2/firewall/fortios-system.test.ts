@@ -128,7 +128,7 @@ describe('config system interface', () => {
   it('`get` rend les defauts que `show` tait', async () => {
     const { sh } = await laboratoireL1();
 
-    const vu = run(sh, 'get system interface port1');
+    const vu = run(sh, 'config system interface', 'edit port1', 'get');
 
     expect(vu).toMatch(/^role\s+: lan$/m);
     expect(vu).toMatch(/^mode\s+: static$/m);
@@ -325,13 +325,13 @@ describe('config router static', () => {
     run(sh, 'config router static', 'edit 1',
       'set dst 10.0.0.0 255.0.0.0', 'set gateway 192.168.1.9', 'next', 'end');
 
-    expect(run(sh, 'get router static 1')).toMatch(/^distance\s+: 10$/m);
+    expect(run(sh, 'config router static', 'edit 1', 'get')).toMatch(/^distance\s+: 10$/m);
   });
 
   it('`status disable` retire la route', async () => {
     const { fw, sh } = await laboratoireL1();
     run(sh, 'config router static', 'edit 1',
-      'set dst 10.0.0.0 255.0.0.0', 'set gateway 192.168.1.9', 'next', 'end');
+      'set dst 10.0.0.0 255.0.0.0', 'set gateway 192.168.1.9', 'set device "port1"', 'next', 'end');
     expect(fw.getRouteTable().resolveNextHop('10.1.1.1')).toBeDefined();
 
     run(sh, 'config router static', 'edit 1', 'set status disable', 'next', 'end');

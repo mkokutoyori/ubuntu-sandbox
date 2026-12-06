@@ -2066,7 +2066,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       && r.network.toString() === network.toString()
       && r.mask.toString() === mask.toString()
       && r.nextHop?.toString() === nextHop.toString()
-      && r.iface === ifaceName);
+      && (r.ifaceConfigured ? r.iface : undefined) === opts?.iface);
     if (same >= 0) this.routingTable[same] = entry;
     else this.routingTable.push(entry);
 
@@ -2354,10 +2354,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   ): boolean {
     const ifaceName = opts?.iface
       ?? (nextHop ? this._findInterfaceForIPv6(nextHop)?.getName() : undefined) ?? '';
-    this.ipv6Engine.addStaticRoute(prefix.getNetworkPrefix(prefixLength), prefixLength, nextHop, ifaceName, metric);
-    const table = this.ipv6Engine.getRoutingTableInternal();
-    const entry = table[table.length - 1];
-    if (entry && opts?.preference !== undefined) entry.preference = opts.preference;
+    const entry = this.ipv6Engine.addStaticRoute(
+      prefix.getNetworkPrefix(prefixLength), prefixLength, nextHop, ifaceName, metric, opts?.iface !== undefined);
+    if (opts?.preference !== undefined) entry.preference = opts.preference;
     Logger.info(this.id, 'router:ipv6-route-add',
       `${this.name}: static route ${prefix}/${prefixLength} via ${nextHop} metric ${metric}`);
     return true;
@@ -6375,24 +6374,17 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     // Determine next-hop IP
     const nextHopIP = this.nextHopTarget(route.nextHop, targetIP);
 
-    const existingArp = this.arpTable.get(nextHopIP.toString());
-    let nextHopMAC: MACAddress | null = existingArp ? existingArp.mac : null;
-    const arpAApprendre = !nextHopMAC;
-
-    if (!nextHopMAC) {
-      nextHopMAC = await this._resolveARPForPing(route.iface, outPort, nextHopIP, timeoutMs);
-      if (!nextHopMAC) return [];
-    }
-
-    // Send pings
     const results: Array<{ success: boolean; rttMs: number; ttl: number; seq: number; fromIP: string; error?: string }> = [];
     for (let seq = 1; seq <= count; seq++) {
       if (hooks?.shouldStop?.()) break;
       let row: { success: boolean; rttMs: number; ttl: number; seq: number; fromIP: string; error?: string };
-      if (seq === 1 && arpAApprendre) {
+      const nextHopMAC = this.arpTable.get(nextHopIP.toString())?.mac;
+      if (nextHopMAC === undefined) {
+        await this._resolveARPForPing(route.iface, outPort, nextHopIP, timeoutMs);
         row = { success: false, rttMs: 0, ttl: 0, seq, fromIP: '', error: 'timeout' };
         results.push(row);
         hooks?.onResult?.(row);
+        await yieldWhenSliceIsSpent();
         continue;
       }
       try {

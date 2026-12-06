@@ -4,7 +4,7 @@ import type { CompletionItem, SqlMetadata } from '@/terminal/completion/sql/type
 import { SQLPLUS_COMMAND_TEMPLATES, SQLPLUS_SQL_TEMPLATES } from './SqlPlusGrammar';
 
 export interface SqlPlusCompletionSources {
-  currentUser(): string;
+  currentSchema(): string;
   schemas(): readonly string[];
   relations(schema: string): readonly string[];
   tables(schema: string): readonly string[];
@@ -12,6 +12,7 @@ export interface SqlPlusCompletionSources {
   dictionaryViews(): readonly string[];
   columns(schema: string, name: string): readonly string[];
   users(): readonly string[];
+  containers(): readonly string[];
   roles(): readonly string[];
   tablespaces(): readonly string[];
   parameters(): readonly string[];
@@ -42,6 +43,30 @@ const ORDER_KEYWORDS = ['BY', 'ASC', 'DESC', 'NULLS', 'FIRST', 'LAST'];
 const PRIVILEGE_WORDS = ['CREATE', 'ALTER', 'DROP', 'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'EXECUTE', 'SESSION', 'TABLE', 'VIEW', 'USER', 'ROLE', 'SEQUENCE', 'ANY', 'SYSTEM', 'DATABASE', 'UNLIMITED', 'TABLESPACE', 'ALL', 'PRIVILEGES'];
 
 const unique = (values: readonly string[]): string[] => [...new Set(values)];
+
+const SLOT_ITEMS: Readonly<Record<string, Pick<CompletionItem, 'kind' | 'detail'>>> = {
+  table: { kind: 'table', detail: 'table' },
+  view: { kind: 'view', detail: 'view' },
+  object: { kind: 'table', detail: 'object' },
+  synonym: { kind: 'synonym', detail: 'synonym' },
+  sequence: { kind: 'sequence', detail: 'sequence' },
+  user: { kind: 'user', detail: 'user' },
+  role: { kind: 'role', detail: 'role' },
+  grantee: { kind: 'user', detail: 'grantee' },
+  tablespace: { kind: 'tablespace', detail: 'tablespace' },
+  parameter: { kind: 'parameter', detail: 'parameter' },
+  assignment: { kind: 'parameter', detail: 'parameter' },
+  directory: { kind: 'directory', detail: 'directory' },
+  profile: { kind: 'value', detail: 'profile' },
+  datafile_number: { kind: 'value', detail: 'datafile' },
+  column: { kind: 'column', detail: 'column' },
+  procedure: { kind: 'function', detail: 'procedure' },
+  variable: { kind: 'value', detail: 'substitution variable' },
+  file: { kind: 'value', detail: 'file' },
+  script: { kind: 'value', detail: 'script' },
+  container: { kind: 'value', detail: 'container' },
+  session_assignment: { kind: 'value', detail: 'session attribute' },
+};
 
 interface RelationRef {
   readonly schema: string;
@@ -80,6 +105,8 @@ export class SqlPlusCompleter {
       tablespace: () => this.sources.tablespaces(),
       parameter: () => this.sources.parameters(),
       assignment: () => this.sources.parameters().map((name) => `${name}=`),
+      container: () => this.sources.containers(),
+      session_assignment: (context) => this.sessionAssignments(context.typing),
       directory: () => this.sources.directories(),
       profile: () => this.sources.profiles(),
       datafile_number: () => this.sources.datafiles().map(String),
@@ -116,14 +143,38 @@ export class SqlPlusCompleter {
     const rich = this.completeItems(line, line.length, false);
     if (rich !== null) {
       const typed = line.slice(rich.start).toLowerCase();
-      return { candidates: unique(rich.items.filter((item) => item.kind !== 'hint').map((item) => item.text).filter((text) => text.toLowerCase().startsWith(typed))), start: rich.start };
+      return { candidates: unique(rich.items.filter((item) => item.kind !== 'hint').map((item) => item.text).filter((text) => text.toLowerCase().startsWith(typed))), start: rich.start, slots: new Map() };
     }
     const scanned = scanWords(line, { quotes: ["'", '"'], breakers: ';', separators: '', escape: null });
     const first = (scanned.done[0] ?? '').toUpperCase();
     if (scanned.done.length === 0 && scanned.typing.startsWith('@')) {
-      return { candidates: unique(this.sources.paths(scanned.typing.slice(1)).filter(isScriptPath).map((path) => `@${path}`)), start: scanned.typingStart };
+      return { candidates: unique(this.sources.paths(scanned.typing.slice(1)).filter(isScriptPath).map((path) => `@${path}`)), start: scanned.typingStart, slots: new Map() };
     }
     return this.grammar.complete(line);
+  }
+
+  grammarItems(line: string): SqlPlusItemCompletion {
+    const { candidates, start, slots } = this.complete(line);
+    return {
+      start,
+      end: line.length,
+      items: candidates.map((text) => {
+        const slot = slots.get(text) ?? '';
+        const described = slot === 'object' ? this.describeObject(text) : SLOT_ITEMS[slot];
+        return described === undefined ? { text, kind: 'keyword' as const } : { text, kind: described.kind, detail: described.detail };
+      }),
+    };
+  }
+
+  private describeObject(text: string): Pick<CompletionItem, 'kind' | 'detail'> {
+    if (text.endsWith('.')) return { kind: 'schema', detail: 'schema' };
+    const dot = text.indexOf('.');
+    const schema = dot < 0 ? this.sources.currentSchema() : text.slice(0, dot).toUpperCase();
+    const name = (dot < 0 ? text : text.slice(dot + 1)).toUpperCase();
+    if (name === 'DUAL' || this.sources.tables(schema).includes(name)) return { kind: 'table', detail: 'table' };
+    if (this.sources.views(schema).includes(name)) return { kind: 'view', detail: 'view' };
+    if (this.sources.dictionaryViews().includes(name)) return { kind: 'view', detail: 'data dictionary view' };
+    return { kind: 'synonym', detail: 'synonym' };
   }
 
   private relationNames(typing: string, namesOf: (schema: string) => readonly string[], withDictionary: boolean): string[] {
@@ -134,18 +185,25 @@ export class SqlPlusCompleter {
       return unique(names).map((name) => `${qualifier}.${name}`);
     }
     return unique([
-      ...namesOf(this.sources.currentUser()),
+      ...namesOf(this.sources.currentSchema()),
       ...(withDictionary ? ['DUAL'] : []),
       ...(typing === '' ? [] : this.sources.dictionaryViews()),
       ...(withDictionary && typing !== '' ? this.sources.schemas().map((schema) => `${schema}.`) : []),
     ]);
   }
 
+  private sessionAssignments(typing: string): string[] {
+    const name = /^(\w+)=/.exec(typing)?.[1]?.toUpperCase();
+    if (name === 'CURRENT_SCHEMA') return this.sources.users().map((user) => `${typing.slice(0, name.length)}=${user}`);
+    if (name === 'CONTAINER') return this.sources.containers().map((container) => `${typing.slice(0, name.length)}=${container}`);
+    return [];
+  }
+
   private tableColumns(context: GrammarContext): string[] {
     const index = context.words.findIndex((word) => word.toUpperCase() === 'TABLE');
     const target = index >= 0 ? context.words[index + 1] : undefined;
     if (target === undefined) return [];
-    const [schema, name] = target.includes('.') ? target.split('.') : [this.sources.currentUser(), target];
+    const [schema, name] = target.includes('.') ? target.split('.') : [this.sources.currentSchema(), target];
     return [...this.sources.columns(schema.toUpperCase(), name.toUpperCase())];
   }
 }

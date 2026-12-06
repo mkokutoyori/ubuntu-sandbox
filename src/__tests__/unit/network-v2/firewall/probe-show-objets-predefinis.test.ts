@@ -137,7 +137,9 @@ describe('les objets predefinis sont des entrees de leur table', () => {
   it('`get firewall service custom HTTP` decrit le service', () => {
     const { sh } = laboratoire();
 
-    const vue = sh.execute('get firewall service custom HTTP');
+    sh.execute('config firewall service custom');
+    sh.execute('edit HTTP');
+    const vue = sh.execute('get');
     expect(vue).toContain('name                : "HTTP"');
     expect(vue).toContain('tcp-portrange       : 80');
   });

@@ -316,6 +316,6 @@ describe('diagnose firewall vip realserver list', () => {
     const { sh } = await laboratoire();
 
     expect(sh.execute('diagnose firewall vip realserver zorglub'))
-      .toContain('unknown command');
+      .toContain("command parse error before 'zorglub'");
   });
 });

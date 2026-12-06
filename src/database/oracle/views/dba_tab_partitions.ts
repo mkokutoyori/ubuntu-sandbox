@@ -30,7 +30,7 @@ registerView({
         const stats = gathered[index];
         const created = partition.segmentCreated === true || populated.has(index);
         objects.push({
-          TABLE_OWNER: table.schema, TABLE_NAME: table.name, COMPOSITE: 'NO', PARTITION_NAME: partition.name, SUBPARTITION_COUNT: 0,
+          TABLE_OWNER: table.schema, TABLE_NAME: table.name, COMPOSITE: partitioning.subpartitioning ? 'YES' : 'NO', PARTITION_NAME: partition.name, SUBPARTITION_COUNT: partition.subpartitions?.length ?? 0,
           HIGH_VALUE: partition.highValue ?? null, HIGH_VALUE_LENGTH: partition.highValue?.length ?? 0, PARTITION_POSITION: index + 1,
           TABLESPACE_NAME: partition.tablespace ?? table.tablespace ?? 'USERS', PCT_FREE: 10, INI_TRANS: 1, MAX_TRANS: 255,
           INITIAL_EXTENT: created ? 8388608 : null, NEXT_EXTENT: created ? 1048576 : null, MIN_EXTENT: created ? 1 : null,

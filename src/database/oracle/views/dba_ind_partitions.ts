@@ -27,7 +27,7 @@ registerView({
           const created = partition.segmentCreated === true;
           const stats = gathered[position]?.stats;
           objects.push({
-            INDEX_OWNER: schema, INDEX_NAME: index.name, COMPOSITE: 'NO', PARTITION_NAME: partition.name, SUBPARTITION_COUNT: 0,
+            INDEX_OWNER: schema, INDEX_NAME: index.name, COMPOSITE: table.partitioning.subpartitioning ? 'YES' : 'NO', PARTITION_NAME: partition.name, SUBPARTITION_COUNT: partition.subpartitions?.length ?? 0,
             HIGH_VALUE: partition.highValue ?? null, HIGH_VALUE_LENGTH: partition.highValue?.length ?? 0, PARTITION_POSITION: position + 1,
             STATUS: index.unusable ? 'UNUSABLE' : 'USABLE', TABLESPACE_NAME: partition.tablespace ?? table.tablespace ?? 'USERS', PCT_FREE: 10, INI_TRANS: 2, MAX_TRANS: 255,
             LOGGING: 'YES', COMPRESSION: 'DISABLED', BUFFER_POOL: 'DEFAULT', FLASH_CACHE: 'DEFAULT', CELL_FLASH_CACHE: 'DEFAULT',

@@ -307,7 +307,11 @@ export function parseAaaMethod(sec: CiscoSecurityConfig, phase: AaaPhase, args: 
   if (methods.length === 0 && recordType !== 'none') return CISCO_ERRORS.INCOMPLETE;
   const incomplet = verifierMethodesAaa(phase, methods);
   if (incomplet) return incomplet;
-  sec.aaaMethods.push({ phase, service, listName, privilegeLevel, recordType, methods });
+  const list = { phase, service, listName, privilegeLevel, recordType, methods };
+  const same = sec.aaaMethods.findIndex((m) => m.phase === phase && m.service === service
+    && m.listName === listName && m.privilegeLevel === privilegeLevel);
+  if (same >= 0) sec.aaaMethods[same] = list;
+  else sec.aaaMethods.push(list);
   return '';
 }
 

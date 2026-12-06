@@ -97,7 +97,7 @@ describe('la pile de navigation', () => {
 
     const dit = run(sh, 'set srcintf port1');
 
-    expect(dit).toContain('Command fail');
+    expect(dit).toContain('Unknown action 0');
     expect(dit).toContain('edit');
   });
 
@@ -152,7 +152,7 @@ describe('`show` rend le MODIFIE, `get` rend TOUT', () => {
     const { sh } = shell();
     politique(sh);
 
-    const vu = run(sh, 'get firewall policy 1');
+    const vu = run(sh, 'config firewall policy', 'edit 1', 'get');
 
     expect(vu).toMatch(/^srcintf\s+: "port1"$/m);
     expect(vu).toMatch(/^status\s+: enable$/m);
@@ -203,7 +203,7 @@ describe('`unset` retablit le DEFAUT, il ne supprime pas', () => {
     run(sh, 'config firewall policy', 'edit 1', 'unset logtraffic', 'next', 'end');
 
     expect(run(sh, 'show firewall policy')).not.toContain('set logtraffic');
-    expect(run(sh, 'get firewall policy 1')).toMatch(/^logtraffic\s+: utm$/m);
+    expect(run(sh, 'config firewall policy', 'edit 1', 'get')).toMatch(/^logtraffic\s+: utm$/m);
   });
 
   it('`unset` d\'un attribut inconnu est refuse', () => {
@@ -372,7 +372,7 @@ describe('la validation vient du schema', () => {
 
     const dit = run(sh, 'set action zorglub');
 
-    expect(dit).toContain('value parse error');
+    expect(dit).toContain('command parse error before \'zorglub\'');
     expect(dit).toContain('accept');
     expect(dit).toContain('deny');
   });
@@ -381,7 +381,7 @@ describe('la validation vient du schema', () => {
     const { sh } = shell();
     run(sh, 'config firewall address', 'edit "A"');
 
-    expect(run(sh, 'set color 99')).toContain('maximum 32');
+    expect(run(sh, 'set color 99')).toContain('must be in the range of 0-32');
   });
 
   it('une adresse mal formee est refusee', () => {
@@ -446,7 +446,7 @@ describe('les attributs conditionnels', () => {
     run(sh, 'config firewall address', 'edit "A"', 'set subnet 10.0.0.0 255.0.0.0',
       'next', 'end');
 
-    const vu = run(sh, 'get firewall address A');
+    const vu = run(sh, 'config firewall address', 'edit A', 'get');
 
     expect(vu).toContain('subnet');
     expect(vu).not.toContain('start-ip');

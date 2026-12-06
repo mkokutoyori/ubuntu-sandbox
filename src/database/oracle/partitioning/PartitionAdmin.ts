@@ -4,7 +4,7 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { compareValues } from '../functions/valueUtils';
 import { DEFAULT_BOUND, MAXVALUE, compareBounds, isDefaultBound, isMaxValue, renderHighValue, renderKey } from './PartitionBounds';
-import { intervalBoundFor, isIntervalPartitioned, keyOf, locatePartition } from './PartitionRouter';
+import { intervalBoundFor, isIntervalPartitioned, keyOf, locatePartition, locateSubpartition, subpartitionKeyOf } from './PartitionRouter';
 
 export type BoundEvaluator = (expression: Expression) => CellValue;
 
@@ -29,6 +29,39 @@ export class PartitionAdmin {
 
   describe(meta: TableMeta, partition: PartitionMeta): void {
     partition.highValue = renderHighValue(partition.bounds ?? [], meta.columns, meta.partitioning!);
+    this.populateSubpartitions(meta, partition);
+  }
+
+  private populateSubpartitions(meta: TableMeta, partition: PartitionMeta): void {
+    const subpartitioning = meta.partitioning?.subpartitioning;
+    if (!subpartitioning) return;
+    const requested = partition.requestedSubpartitions;
+    delete partition.requestedSubpartitions;
+    if (partition.subpartitions === undefined) {
+      if (subpartitioning.template && requested === undefined) {
+        partition.subpartitions = subpartitioning.template.map(t => ({ ...t, name: `${partition.name}_${t.name}`, bounds: t.bounds ? [...t.bounds] : [] }));
+      } else {
+        const count = requested ?? subpartitioning.count;
+        partition.subpartitions = [];
+        for (let i = 0; i < count; i++) {
+          partition.subpartitions.push({ name: this.nextSubpartitionName(meta, partition), bounds: subpartitioning.type === 'HASH' ? [] : [MAXVALUE], tablespace: partition.tablespace });
+        }
+      }
+    }
+    for (const sp of partition.subpartitions) sp.highValue = renderHighValue(sp.bounds ?? [], meta.columns, subpartitioning);
+  }
+
+  private nextSubpartitionName(meta: TableMeta, building?: PartitionMeta): string {
+    let highest = 0;
+    const visit = (p: PartitionMeta) => {
+      for (const sp of p.subpartitions ?? []) {
+        const n = /^SYS_SUBP(\d+)$/.exec(sp.name)?.[1];
+        if (n) highest = Math.max(highest, Number(n));
+      }
+    };
+    for (const table of [...this.storage.getAllTables(), meta]) for (const p of table.partitioning?.partitions ?? []) visit(p);
+    if (building) visit(building);
+    return `SYS_SUBP${highest + 1}`;
   }
 
   private requirePartitioned(meta: TableMeta): void {
@@ -51,15 +84,61 @@ export class PartitionAdmin {
     return this.indexOf(meta, name);
   }
 
-  targetIndex(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, subpartition?: string): number | null {
-    if (subpartition !== undefined) fail(ORACLE_ERRORS.ORA_14251);
+  targetMatcher(meta: TableMeta, name: string | undefined, forExprs: readonly Expression[] | undefined, subpartition?: string): ((row: StorageRow) => boolean) | null {
+    if (subpartition !== undefined) {
+      if (!meta.partitioning?.subpartitioning) fail(ORACLE_ERRORS.ORA_14251);
+      const found = this.findSubpartition(meta, subpartition);
+      return row => locatePartition(meta, row) === found.partition && locateSubpartition(meta, row, found.partition) === found.sub;
+    }
     if (name === undefined && forExprs === undefined) return null;
     if (!meta.partitioning) fail(ORACLE_ERRORS.ORA_02149);
-    return this.resolve(meta, name, forExprs);
+    const index = this.resolve(meta, name, forExprs);
+    return row => locatePartition(meta, row) === index;
   }
 
-  requireInTarget(meta: TableMeta, schema: string, table: string, row: StorageRow, target: number): void {
-    if (locatePartition(meta, row) !== target) {
+  private findSubpartition(meta: TableMeta, name: string): { partition: number; sub: number } {
+    const parts = meta.partitioning?.partitions ?? [];
+    for (let i = 0; i < parts.length; i++) {
+      const sub = (parts[i].subpartitions ?? []).findIndex(s => s.name.toUpperCase() === name.toUpperCase());
+      if (sub >= 0) return { partition: i, sub };
+    }
+    return fail(ORACLE_ERRORS.ORA_14251);
+  }
+
+  private removeSubpartitionRows(meta: TableMeta, schema: string, table: string, at: { partition: number; sub: number }): void {
+    this.storage.rewriteRows(schema, table, rows => {
+      const kept = rows.filter(row => !(locatePartition(meta, row) === at.partition && locateSubpartition(meta, row, at.partition) === at.sub));
+      rows.splice(0, rows.length, ...kept);
+    });
+  }
+
+  truncateSubpartitions(meta: TableMeta, schema: string, table: string, names: readonly string[]): void {
+    this.requirePartitioned(meta);
+    for (const name of names) this.removeSubpartitionRows(meta, schema, table, this.findSubpartition(meta, name));
+  }
+
+  dropSubpartitions(meta: TableMeta, schema: string, table: string, names: readonly string[]): void {
+    this.requirePartitioned(meta);
+    if (meta.partitioning!.subpartitioning?.type === 'HASH') fail(ORACLE_ERRORS.ORA_14206);
+    for (const name of names) {
+      const at = this.findSubpartition(meta, name);
+      const owner = meta.partitioning!.partitions[at.partition];
+      if (owner.subpartitions!.length === 1) fail(ORACLE_ERRORS.ORA_14083);
+      this.removeSubpartitionRows(meta, schema, table, at);
+      owner.subpartitions!.splice(at.sub, 1);
+    }
+  }
+
+  renameSubpartition(meta: TableMeta, oldName: string, newName: string): void {
+    this.requirePartitioned(meta);
+    const at = this.findSubpartition(meta, oldName);
+    const clash = meta.partitioning!.partitions.some(p => (p.subpartitions ?? []).some(s => s.name.toUpperCase() === newName.toUpperCase()));
+    if (clash) fail(ORACLE_ERRORS.ORA_14082);
+    meta.partitioning!.partitions[at.partition].subpartitions![at.sub].name = newName.toUpperCase();
+  }
+
+  requireInTarget(meta: TableMeta, schema: string, table: string, row: StorageRow, target: (row: StorageRow) => boolean): void {
+    if (!target(row)) {
       fail(ORACLE_ERRORS.ORA_14401, renderKey(keyOf(meta, row)[0] ?? null), `${schema}.${table}`);
     }
   }
@@ -70,9 +149,9 @@ export class PartitionAdmin {
     return found;
   }
 
-  private nextSystemName(): string {
+  private nextSystemName(building?: TableMeta): string {
     let highest = 0;
-    for (const table of this.storage.getAllTables()) {
+    for (const table of [...this.storage.getAllTables(), ...(building ? [building] : [])]) {
       for (const p of table.partitioning?.partitions ?? []) {
         const n = /^SYS_P(\d+)$/.exec(p.name)?.[1];
         if (n) highest = Math.max(highest, Number(n));
@@ -94,8 +173,9 @@ export class PartitionAdmin {
       const named = partitioning.partitions;
       partitioning.partitions = [];
       for (let i = 0; i < wanted; i++) {
-        partitioning.partitions.push({ name: named[i]?.name ?? this.nextSystemName(), tablespace: named[i]?.tablespace, bounds: [] });
+        partitioning.partitions.push({ name: named[i]?.name ?? this.nextSystemName(meta), tablespace: named[i]?.tablespace, bounds: [], subpartitions: named[i]?.subpartitions, requestedSubpartitions: named[i]?.requestedSubpartitions });
       }
+      for (const partition of partitioning.partitions) this.describe(meta, partition);
       return;
     }
     let previous: PartitionBound[] | null = null;
@@ -113,12 +193,20 @@ export class PartitionAdmin {
     if (!partitioning) return;
     const located = locatePartition(meta, row);
     if (located >= 0) {
+      if (partitioning.subpartitioning) {
+        const locatedSub = locateSubpartition(meta, row, located);
+        if (locatedSub < 0) {
+          const keys = [...keyOf(meta, row), ...subpartitionKeyOf(meta, row)];
+          fail(ORACLE_ERRORS.ORA_14400, `${schema}.${table}`, `[${keys.map(k => renderKey(k ?? null)).join(', ')}]`);
+        }
+        partitioning.partitions[located].subpartitions![locatedSub].segmentCreated = true;
+      }
       partitioning.partitions[located].segmentCreated = true;
       return;
     }
     const bound = isIntervalPartitioned(meta) ? intervalBoundFor(meta, row) : null;
     if (bound !== null) {
-      const created: PartitionMeta = { name: this.nextSystemName(), bounds: [bound], interval: true, segmentCreated: true, tablespace: meta.tablespace };
+      const created: PartitionMeta = { name: this.nextSystemName(meta), bounds: [bound], interval: true, segmentCreated: true, tablespace: meta.tablespace };
       this.describe(meta, created);
       const parts = partitioning.partitions;
       let at = parts.length;
@@ -126,17 +214,21 @@ export class PartitionAdmin {
       parts.splice(at, 0, created);
       return;
     }
-    const key = keyOf(meta, row)[0];
-    fail(ORACLE_ERRORS.ORA_14400, `${schema}.${table}`, renderKey(key ?? null));
+    const keys = partitioning.subpartitioning ? [...keyOf(meta, row), ...subpartitionKeyOf(meta, row)] : keyOf(meta, row).slice(0, 1);
+    const rendered = keys.map(k => renderKey(k ?? null));
+    fail(ORACLE_ERRORS.ORA_14400, `${schema}.${table}`, rendered.length > 1 ? `[${rendered.join(', ')}]` : rendered[0]);
   }
 
   routeUpdate(meta: TableMeta, schema: string, table: string, oldRow: StorageRow, newRow: StorageRow): void {
     if (!meta.partitioning) return;
     const before = locatePartition(meta, oldRow);
-    const keyChanged = keyOf(meta, oldRow).some((value, i) => compareValues(value, keyOf(meta, newRow)[i]) !== 0);
+    const keyChanged = keyOf(meta, oldRow).some((value, i) => compareValues(value, keyOf(meta, newRow)[i]) !== 0)
+      || subpartitionKeyOf(meta, oldRow).some((value, i) => compareValues(value, subpartitionKeyOf(meta, newRow)[i]) !== 0);
     if (!keyChanged) return;
     this.routeInsert(meta, schema, table, newRow);
-    if (locatePartition(meta, newRow) !== before && meta.rowMovement !== true) fail(ORACLE_ERRORS.ORA_14402);
+    const after = locatePartition(meta, newRow);
+    const moved = after !== before || locateSubpartition(meta, newRow, after) !== locateSubpartition(meta, oldRow, before);
+    if (moved && meta.rowMovement !== true) fail(ORACLE_ERRORS.ORA_14402);
   }
 
   rowsOf(meta: TableMeta, schema: string, table: string, index: number): StorageRow[] {
@@ -150,13 +242,23 @@ export class PartitionAdmin {
     });
   }
 
-  addPartition(meta: TableMeta, name: string | undefined, boundExprs: readonly Expression[], tablespace?: string): void {
+  coalescePartition(meta: TableMeta): void {
+    this.requirePartitioned(meta);
+    const partitioning = meta.partitioning!;
+    if (partitioning.type !== 'HASH') fail(ORACLE_ERRORS.ORA_14259);
+    if (partitioning.partitions.length === 1) fail(ORACLE_ERRORS.ORA_14285);
+    partitioning.partitions.pop();
+  }
+
+  addPartition(meta: TableMeta, name: string | undefined, boundExprs: readonly Expression[] | undefined, tablespace?: string): void {
     this.requirePartitioned(meta);
     const partitioning = meta.partitioning!;
     if (isIntervalPartitioned(meta)) fail(ORACLE_ERRORS.ORA_14760);
-    const partitionName = (name ?? this.nextSystemName()).toUpperCase();
+    if (partitioning.type === 'HASH' && boundExprs !== undefined) fail(ORACLE_ERRORS.ORA_14261);
+    if (partitioning.type !== 'HASH' && boundExprs === undefined) fail(ORACLE_ERRORS.ORA_14018);
+    const partitionName = (name ?? this.nextSystemName(meta)).toUpperCase();
     this.requireFreeName(meta, partitionName);
-    const bounds = this.evaluateBounds(boundExprs);
+    const bounds = this.evaluateBounds(boundExprs ?? []);
     if (partitioning.type === 'RANGE') {
       const last = partitioning.partitions[partitioning.partitions.length - 1];
       if (last?.bounds && compareBounds(bounds, last.bounds) <= 0) fail(ORACLE_ERRORS.ORA_14074);
@@ -209,8 +311,8 @@ export class PartitionAdmin {
     const index = this.resolve(meta, name, forExprs);
     const original = partitioning.partitions[index];
     const cut = this.evaluateBounds(boundExprs);
-    const first = (into[0]?.name ?? this.nextSystemName()).toUpperCase();
-    const second = (into[1]?.name ?? this.nextSystemName()).toUpperCase();
+    const first = (into[0]?.name ?? this.nextSystemName(meta)).toUpperCase();
+    const second = (into[1]?.name ?? this.nextSystemName(meta)).toUpperCase();
     for (const candidate of [first, second]) this.requireFreeName(meta, candidate, original.name);
     if (first === second) fail(ORACLE_ERRORS.ORA_14013);
     let low: PartitionMeta;
@@ -244,7 +346,7 @@ export class PartitionAdmin {
     const indices = names.map(name => this.indexOf(meta, name)).sort((a, b) => a - b);
     for (let i = 1; i < indices.length; i++) if (indices[i] !== indices[i - 1] + 1) fail(ORACLE_ERRORS.ORA_14274);
     const merged = partitioning.partitions.slice(indices[0], indices[indices.length - 1] + 1);
-    const target = (into.name ?? this.nextSystemName()).toUpperCase();
+    const target = (into.name ?? this.nextSystemName(meta)).toUpperCase();
     if (!merged.some(p => p.name.toUpperCase() === target)) this.requireFreeName(meta, target);
     const bounds = partitioning.type === 'LIST' ? merged.flatMap(p => p.bounds ?? []) : merged[merged.length - 1].bounds;
     const created: PartitionMeta = { name: target, bounds, tablespace: into.tablespace?.toUpperCase() ?? merged[0].tablespace };

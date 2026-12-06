@@ -9,6 +9,7 @@
  */
 
 
+import { checkFunctionArity } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
@@ -17,9 +18,13 @@ import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
-import { coerceDateValue as coerceDate, formatDateValue as formatDate } from './dateSupport';
+import { coerceDateValue as coerceDate, formatDateValue as formatDate, formatDateWithPattern } from './dateSupport';
+import { formatNumberModel, parseNumberModel } from './numberFormatModel';
+import { roundNumber, truncateNumber } from './numericFunctions';
+import { createDefaultSqlFunctionRegistry } from './index';
+import type { SqlFunctionContext } from './types';
 import {
-  addMonths, attachTimeZone, extractField, extractUtc, lastDay, monthsBetween, newTime, nextDay, truncateDate,
+  addMonths, attachTimeZone, roundDate, extractField, extractUtc, lastDay, monthsBetween, newTime, nextDay, truncateDate,
 } from './dateArithmetic';
 import { hostNowMs } from '../time/OracleHostClock';
 
@@ -41,6 +46,7 @@ export interface ScalarFunctionHost {
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
   currentScn(): number;
+  userId?(username: string): number | null;
 }
 
 function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
@@ -83,8 +89,12 @@ export class ScalarFunctionEvaluator {
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
+      const packaged = this.registry.resolve(name, qualifier);
+      if (packaged !== undefined) return packaged(args, this.functionContext());
       return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
     }
+
+    checkFunctionArity(name, args.length);
 
     switch (name) {
       // String functions
@@ -184,42 +194,21 @@ export class ScalarFunctionEvaluator {
       case 'CONCAT': return (args[0] != null ? String(args[0]) : '') + (args[1] != null ? String(args[1]) : '');
       case 'CHR': return args[0] != null ? String.fromCharCode(Number(args[0])) : null;
       case 'ASCII': return args[0] != null ? String(args[0]).charCodeAt(0) : null;
-      case 'REGEXP_REPLACE': {
-        if (args[0] == null) return null;
-        const src = String(args[0]);
-        const pat = String(args[1] ?? '');
-        const rep = args[2] != null ? String(args[2]) : '';
-        try { return src.replace(new RegExp(pat, 'g'), rep); } catch { return src; }
-      }
-      case 'REGEXP_SUBSTR': {
-        if (args[0] == null) return null;
-        const src = String(args[0]);
-        const pat = String(args[1] ?? '');
-        try { const m = src.match(new RegExp(pat)); return m ? m[0] : null; } catch { return null; }
-      }
-      case 'REGEXP_INSTR': {
-        if (args[0] == null) return null;
-        const src = String(args[0]);
-        const pat = String(args[1] ?? '');
-        try { const m = src.match(new RegExp(pat)); return m && m.index !== undefined ? m.index + 1 : 0; } catch { return 0; }
-      }
-      case 'REGEXP_COUNT': {
-        if (args[0] == null) return null;
-        const src = String(args[0]);
-        const pat = String(args[1] ?? '');
-        try { const matches = src.match(new RegExp(pat, 'g')); return matches ? matches.length : 0; } catch { return 0; }
-      }
-
       // Numeric functions
       case 'ABS': return args[0] != null ? Math.abs(Number(args[0])) : null;
       case 'CEIL': return args[0] != null ? Math.ceil(Number(args[0])) : null;
       case 'FLOOR': return args[0] != null ? Math.floor(Number(args[0])) : null;
-      case 'ROUND': return args[0] != null ? (args[1] != null ? Number(Number(args[0]).toFixed(Number(args[1]))) : Math.round(Number(args[0]))) : null;
+      case 'ROUND': {
+        if (args[0] == null) return null;
+        const roundedDate = typeof args[0] === 'string' || args[0] instanceof Date ? this.wallDate(args[0]) : null;
+        if (roundedDate != null) return formatDate(roundDate(roundedDate, args[1] != null ? String(args[1]) : null));
+        return roundNumber(Number(args[0]), args[1] != null ? Number(args[1]) : 0);
+      }
       case 'TRUNC': {
         if (args[0] == null) return null;
-        const asDate = this.wallDate(args[0]);
+        const asDate = typeof args[0] === 'string' || args[0] instanceof Date ? this.wallDate(args[0]) : null;
         if (asDate != null) return formatDate(truncateDate(asDate, args[1] != null ? String(args[1]) : null));
-        return Math.trunc(Number(args[0]));
+        return truncateNumber(Number(args[0]), args[1] != null ? Number(args[1]) : 0);
       }
       case 'ADD_MONTHS': {
         if (args[0] == null || args[1] == null) return null;
@@ -274,8 +263,6 @@ export class ScalarFunctionEvaluator {
         const divisor = Number(args[1]);
         return divisor === 0 ? null : n - Math.round(n / divisor) * divisor;
       }
-      case 'POWER': return args[0] != null && args[1] != null ? Math.pow(Number(args[0]), Number(args[1])) : null;
-      case 'SQRT': return args[0] != null ? Math.sqrt(Number(args[0])) : null;
       case 'SIGN': return args[0] != null ? Math.sign(Number(args[0])) : null;
       // Oracle: GREATEST/LEAST return NULL when ANY argument is NULL.
       case 'GREATEST':
@@ -304,16 +291,21 @@ export class ScalarFunctionEvaluator {
       case 'SYSTIMESTAMP': return this.host.clockText().systimestamp;
       case 'TO_CHAR': {
         if (args[0] == null) return null;
+        if (typeof args[0] === 'number' && args[1] != null) return formatNumberModel(args[0], String(args[1]));
         const d = this.wallDate(args[0]);
         if (d) {
           const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
-          const fmt = args[1] != null ? String(args[1]).toUpperCase() : (session?.nlsDateFormat ?? 'DD-MON-RR');
-          return this.host.formatOracleDate(d, fmt);
+          const fmt = args[1] != null ? String(args[1]) : (session?.nlsDateFormat ?? 'DD-MON-RR');
+          const text = typeof args[0] === 'string' ? args[0] : '';
+          const fraction = /\.(\d+)/.exec(text)?.[1];
+          const zone = /([+-]\d{2}:\d{2})\s*$/.exec(text)?.[1];
+          return formatDateWithPattern(d, fmt, fraction, zone);
         }
         return String(args[0]);
       }
       case 'TO_NUMBER': {
         if (args[0] == null) return null;
+        if (args[1] != null) return parseNumberModel(String(args[0]), String(args[1]));
         const n = Number(args[0]);
         if (isNaN(n)) throw new OracleError(1722, 'invalid number');
         return n;
@@ -321,7 +313,8 @@ export class ScalarFunctionEvaluator {
       case 'TO_DATE': {
         if (args[0] == null) return null;
         const dateStr = String(args[0]);
-        const dateFmt = args[1] != null ? String(args[1]).toUpperCase() : 'YYYY-MM-DD';
+        const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
+        const dateFmt = args[1] != null ? String(args[1]) : (session?.nlsDateFormat ?? 'DD-MON-RR');
         return this.host.parseOracleDate(dateStr, dateFmt);
       }
 
@@ -472,9 +465,31 @@ export class ScalarFunctionEvaluator {
       case 'COUNT': return args.length === 0 || (expr.args[0] && expr.args[0].type === 'Star') ? 1 : (args[0] != null ? 1 : 0);
       case 'SUM': case 'AVG': case 'MIN': case 'MAX': return args[0] ?? null;
 
-      default:
+      default: {
+        const shared = qualifier ? undefined : this.registry.resolve(name);
+        if (shared !== undefined) return shared(args, this.functionContext());
         return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args);
+      }
     }
+  }
+
+  private readonly registry = createDefaultSqlFunctionRegistry();
+
+  private functionContext(): SqlFunctionContext {
+    const context = this.host.getContext();
+    return {
+      currentUser: context.currentUser,
+      currentSchema: context.currentSchema,
+      compare: (a, b) => this.host.compareValues(a, b),
+      coerceDate: value => this.wallDate(value as CellValue),
+      clockText: () => this.host.clockText(),
+      formatDate,
+      formatDateWithPattern,
+      parseDateWithPattern: (text, pattern) => this.host.parseOracleDate(text, pattern),
+      userenv: () => undefined,
+      userId: () => this.host.userId?.(context.currentUser) ?? null,
+      metadataDdl: args => this.host.getMetadataDDL(args),
+    };
   }
 
   /**

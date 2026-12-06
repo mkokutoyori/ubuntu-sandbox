@@ -179,7 +179,7 @@ describe('la CLI hierarchique', () => {
   it('`set` hors d\'un objet est refuse', async () => {
     const { shell } = await buildLab();
 
-    expect(run(shell, 'set srcintf port1')).toContain('Command fail');
+    expect(run(shell, 'set srcintf port1')).toContain('Unknown action 0');
   });
 });
 

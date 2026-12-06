@@ -8,7 +8,7 @@ import type { FortiGate } from './FortiGate';
 import { FORTIOS_PROFILE } from './FortiProfile';
 import type { PingOptions } from '../../diag/PingOptions';
 import {
-  FortiMessages, FORTI_COMMAND_FAIL, setHintsEnabled,
+  FortiMessages, FORTI_COMMAND_FAIL, FORTI_CONFIG_RETURN, setHintsEnabled,
 } from './FortiMessages';
 import {
   fortiSystemTime, runExecuteDate, runExecuteTime,
@@ -35,7 +35,7 @@ import {
   BatchMode, renderBatchLog,
 } from './execute/BatchMode';
 import {
-  FORTI_GET_VIEWS, getViewHelp, resolvePathWords, viewContinuations,
+  FORTI_GET_VIEWS, getViewHelp, resolvePathWords, viewContinuations, firstUnknownWord,
 } from './view/pathResolution';
 import { FortiValidator } from './runtime/FortiValidator';
 import { renderPath, renderWholeConfig } from './render/showRenderer';
@@ -623,6 +623,7 @@ export class FortiShell {
       return '';
     }
 
+    if (/^[A-Z]/.test(line.trimStart())) return FortiMessages.unknownCommand(line.trim().split(/\s+/)[0]);
     if (/^write\b/.test(line)) return FortiMessages.noSaveNeeded();
     if (/^show\s+full-configuration\b/.test(line)) {
       return this.show(tokenize(line, FORTI_TOKENS).slice(2), true);
@@ -667,6 +668,7 @@ export class FortiShell {
       this.globalScope = false;
       return '';
     }
+    if (this.nav.frames().length === 0) return FortiMessages.unknownCommand('end');
     return this.nav.end();
   }
 
@@ -718,12 +720,15 @@ export class FortiShell {
         return FortiMessages.unimplemented(tokens[1], attribute.unimplemented);
       }
       if (!object.isAvailable(attribute)) {
-        return FortiMessages.commandFail(
+        return FortiMessages.parseError(
+          attribute.hiddenErrorAt === 'value' ? tokens[2] ?? tokens[1] : tokens[1],
           `\`${tokens[1]}\` does not apply in the current configuration of this object.`);
       }
+      if (tokens[0] === 'unset' && tokens.length > 2) return FortiMessages.parseError(tokens[2]);
       if (tokens[0] !== 'set' && !attribute.multiValue) {
         return FortiMessages.notMultiValue(tokens[0], tokens[1]);
       }
+      if (tokens[0] === 'unset' && tokens.length > 2) return FortiMessages.parseError(tokens[2]);
       return this.nav.set(tokens[1], tokens.slice(2));
     }
 
@@ -731,9 +736,10 @@ export class FortiShell {
     if (canonical[0] === 'execute') return this.executeVerb(canonical.slice(1).concat(tokens.slice(canonical.length)));
 
     if (tokens[0] === 'config') {
-      return FortiMessages.unknownPath(tokens.slice(1).join(' '));
+      return FortiMessages.unknownPath(tokens.slice(1).join(' '), 'config', firstUnknownWord(tokens.slice(1), (prefix) => this.tree.branchNames(prefix)));
     }
     if (tokens[0] === 'edit') {
+      if (!object && this.nav.currentTable()) return this.nav.edit(tokens[1]);
       return object
         ? FortiMessages.notATable(object.spec.path.join(' '))
         : FortiMessages.outsideTable('edit');
@@ -755,7 +761,25 @@ export class FortiShell {
     }
     if (tokens[0] === 'end') return this.leaveOneLevel();
 
+    if (this.hasChildren(tokens[0])) {
+      const code = this.canonicalWords(line)[0] === 'config' ? FORTI_CONFIG_RETURN : -61;
+      return FortiMessages.parseError(this.offendingToken(tokens), undefined, code);
+    }
     return FortiMessages.unknownCommand(this.motInconnu(tokens));
+  }
+
+  private hasChildren(word: string): boolean {
+    return this.socle.suggestions(`${word} `, 'QUESTION_MARK').length > 0;
+  }
+
+  private offendingToken(tokens: readonly string[]): string {
+    for (let at = 1; at < tokens.length; at++) {
+      const prefix = `${tokens.slice(0, at).join(' ')} `;
+      const known = this.socle.suggestions(prefix, 'QUESTION_MARK').filter(entry => !entry.isArgument);
+      const word = tokens[at].toLowerCase();
+      if (known.length === 0 || !known.some(entry => entry.value.toLowerCase().startsWith(word))) return tokens[at];
+    }
+    return tokens[tokens.length - 1];
   }
 
   private applyTableVerb(tokens: readonly string[]): string {
@@ -879,10 +903,10 @@ export class FortiShell {
       if (!this.tree.spec(path)) continue;
       const key = words[take] === undefined ? undefined : unquote(words[take]);
       const lines = renderPath(this.tree, path, options, key);
-      if (lines === null) return FortiMessages.unknownKey(key ?? '');
+      if (lines === null) return FortiMessages.entryNotInTable(key ?? '');
       return lines.join('\n');
     }
-    return FortiMessages.unknownPath(words.join(' '), 'show');
+    return FortiMessages.unknownPath(words.join(' '), 'show', firstUnknownWord(words, (prefix) => this.tree.branchNames(prefix)));
   }
 
   private get(typed: readonly string[]): string {
@@ -911,6 +935,7 @@ export class FortiShell {
       const path = rest.slice(0, take);
       if (!this.tree.spec(path)) continue;
       const key = rest[take] === undefined ? undefined : unquote(rest[take]);
+      if (key !== undefined && this.tree.spec(path)?.kind === 'table') return FortiMessages.parseError(rest[take]);
       if (key !== undefined && this.tree.spec(path)?.kind === 'object') {
         let at = take;
         let prefix: readonly string[] = path;
@@ -927,7 +952,10 @@ export class FortiShell {
     if (this.tree.branchNames(rest).length > 0 || viewContinuations(FORTI_GET_VIEWS, rest).length > 0) {
       return FortiMessages.incomplete('a path');
     }
-    return FortiMessages.unknownPath(rest.join(' '), 'get');
+    return FortiMessages.unknownPath(rest.join(' '), 'get', firstUnknownWord(rest, (prefix) => [
+      ...this.tree.branchNames(prefix),
+      ...viewContinuations(FORTI_GET_VIEWS, prefix),
+    ]));
   }
 
   private adminSessionClock(): { stamp: (at: number) => string; now: () => number } {
@@ -941,6 +969,18 @@ export class FortiShell {
     const path = rest.join(' ');
 
     if (path === 'system status') return this.systemStatus();
+    if (path === 'hardware status') {
+      return [
+        `Model name: ${this.fw.getProfile().model}`,
+        'ASIC version: not available',
+        'CPU: Virtual CPU',
+        'Number of CPUs: 1',
+        'RAM: 2048 MB',
+        'Compact Flash: 2056 MB /dev/vda',
+        'Hard disk: 30720 MB /dev/vdb',
+        'USB Flash: not available',
+      ].join('\n');
+    }
     if (path === 'system performance status') {
       return renderPerformanceStatus({
         load: this.fw.getSystemLoad(),
@@ -1204,7 +1244,7 @@ export class FortiShell {
   private executeBackup(rest: readonly string[]): string {
     if (rest[0] !== 'config' && rest[0] !== 'full-config') {
       return rest[0] === undefined
-        ? FortiMessages.incomplete('what to back up')
+        ? FortiMessages.incompleteSubcommand('what to back up')
         : FortiMessages.unknownAction(`backup ${rest[0]}`);
     }
     if (rest[1] === 'flash') {
@@ -1229,7 +1269,7 @@ export class FortiShell {
   private executeRestore(rest: readonly string[]): string {
     if (rest[0] !== 'config') {
       return rest[0] === undefined
-        ? FortiMessages.incomplete('what to restore')
+        ? FortiMessages.incompleteSubcommand('what to restore')
         : FortiMessages.unknownAction(`restore ${rest[0]}`);
     }
     if (rest[1] === 'flash') return this.restoreRevision(rest[2]);
@@ -1270,12 +1310,12 @@ export class FortiShell {
     const [action, target, raw] = rest;
     if (action !== 'list' && action !== 'delete') {
       return action === undefined
-        ? FortiMessages.incomplete('list or delete')
+        ? FortiMessages.incompleteSubcommand('list or delete')
         : FortiMessages.unknownAction(`revision ${action}`);
     }
     if (target !== 'config') {
       return target === undefined
-        ? FortiMessages.incomplete('config')
+        ? FortiMessages.incompleteSubcommand('config')
         : FortiMessages.unknownAction(`revision ${action} ${target}`);
     }
 
@@ -1349,7 +1389,7 @@ export class FortiShell {
   }
 
   private executeBatch(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('a batch operation');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('a batch operation');
     const resolved = resolvePrefix(rest[0], executeOptionNames('batch'));
     if (resolved.name === undefined) {
       return resolved.candidates.length > 1
@@ -1374,7 +1414,7 @@ export class FortiShell {
   private executeEraseDisk(rest: readonly string[]): string {
     const disk = this.fw.getProfile().logDisk;
     if (disk === undefined) return NO_LOG_DISK;
-    if (rest.length === 0) return FortiMessages.incomplete('a disk name');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('a disk name');
     if (rest[0] !== disk.label) {
       return FortiMessages.valueError(rest[0],
         `this unit has one disk, ${disk.label}.`);
@@ -1383,7 +1423,7 @@ export class FortiShell {
   }
 
   private executeDisk(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('a disk operation');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('a disk operation');
     const resolved = resolvePrefix(rest[0], executeOptionNames('disk'));
     if (resolved.name === undefined) {
       return resolved.candidates.length > 1
@@ -1407,7 +1447,7 @@ export class FortiShell {
   }
 
   private executeCfg(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('`save` or `reload`');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('`save` or `reload`');
     const resolved = resolvePrefix(rest[0], executeOptionNames('cfg'));
     if (resolved.name === undefined) {
       return resolved.candidates.length > 1
@@ -1443,7 +1483,7 @@ export class FortiShell {
   }
 
   private executeSetSystem(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('`system session filter`');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('`system session filter`');
     if (rest[0] !== 'system' || rest[1] !== 'session' || rest[2] !== 'filter') {
       return FortiMessages.unknownAction(`set ${rest.join(' ')}`);
     }
@@ -1520,7 +1560,7 @@ export class FortiShell {
     const [destination, file, server, format] = rest;
     if (destination !== 'tftp') {
       return destination === undefined
-        ? FortiMessages.incomplete('`tftp`')
+        ? FortiMessages.incompleteSubcommand('`tftp`')
         : FortiMessages.unimplementedAction(
           `vpn certificate ${kind} import ${destination}`,
           'this build imports over TFTP only.');
@@ -1774,7 +1814,7 @@ export class FortiShell {
   }
 
   private executeVerb(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('a command');
+    if (rest.length === 0) return FortiMessages.incompleteSubcommand('a command');
 
     const resolved = resolvePrefix(rest[0], executeNames(this.cliScope()));
     if (resolved.name === undefined) {
@@ -1807,7 +1847,7 @@ export class FortiShell {
           ? FortiMessages.incomplete('a destination')
           : this.afterResolving(tail[tail.length - 1], 'ipv6', (target) => this.fw.runTraceroute6(target));
       case 'vpn':
-        if (tail.length === 0) return FortiMessages.incomplete('a VPN operation');
+        if (tail.length === 0) return FortiMessages.incompleteSubcommand('a VPN operation');
         if (tail[0] === 'certificate') return this.executeCertificate(tail.slice(1));
         if (tail[0] === 'ipsec') return this.executeIpsecTunnel(tail.slice(1));
         if (tail[0] === 'sslvpn') return this.executeSslVpn(tail.slice(1));
@@ -1816,7 +1856,7 @@ export class FortiShell {
       case 'date': return runExecuteDate(tail, this.fw);
       case 'ping':
         return tail.length === 0
-          ? FortiMessages.incomplete('a destination')
+          ? 'Usage: execute ping ip-address'
           : this.afterResolving(tail[0], 'ipv4', (target) => this.fw.runPing(target));
       case 'ping6':
         return tail.length === 0

@@ -1,4 +1,4 @@
-import type { CellValue, ColumnMeta, PartitionBound, PartitioningMeta } from '../../engine/storage/BaseStorage';
+import type { CellValue, ColumnMeta, PartitionBound } from '../../engine/storage/BaseStorage';
 import { compareValues } from '../functions/valueUtils';
 
 export const MAXVALUE: PartitionBound = { kind: 'MAXVALUE' };
@@ -29,7 +29,7 @@ export function renderBound(bound: PartitionBound, column: ColumnMeta | undefine
   return `'${String(bound).replace(/'/g, "''")}'`;
 }
 
-export function renderHighValue(bounds: readonly PartitionBound[], columns: readonly ColumnMeta[], partitioning: PartitioningMeta): string {
+export function renderHighValue(bounds: readonly PartitionBound[], columns: readonly ColumnMeta[], partitioning: { readonly columns: readonly string[] }): string {
   return bounds.map((bound, i) => renderBound(bound, columns.find(c => c.name.toUpperCase() === partitioning.columns[Math.min(i, partitioning.columns.length - 1)]?.toUpperCase()))).join(', ');
 }
 
