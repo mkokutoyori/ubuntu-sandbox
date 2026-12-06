@@ -6,6 +6,7 @@
  */
 
 
+import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
 import { KNOWN_PARAMETER_NAMES } from './knownParameterNames';
 import { DEFAULT_HOST_CLOCK, hostOffsetSpec, hostWallDate, type OracleHostClock, hostNowDate, withHostClock } from './time/OracleHostClock';
 import type { OracleTimeZoneSpec } from './time/OracleTimeZone';
@@ -498,7 +499,10 @@ export class OracleInstance {
   private _redoBuffer: RedoRecord[] = [];
 
   appendRedo(changes: readonly UndoRecord[], scn: number): void {
-    for (const change of changes) this._redoBuffer.push({ ...change, scn });
+    for (const change of changes) {
+      for (const row of change.kind === 'update' ? [change.before, change.after] : [change.row]) flattenRowStrings(row);
+      this._redoBuffer.push({ ...change, scn });
+    }
   }
 
   /**
