@@ -33,7 +33,7 @@ import { linkTypeName } from '@/network/capture/pcap/PcapFile';
 import { chdlcLine, chdlcParse, chdlcPayloadFrame } from './TcpdumpChdlc';
 import { arcnetIfText, arcnetLinuxIfText, fddiIfText, ipfcIfText, tokenIfText, type LinkLayerContext } from './TcpdumpLanLinks';
 import { atmIfText, cipIfText, oamText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
-import { frIfText, mfrIfText, type FrContext } from './TcpdumpFr';
+import { frIf, frIfText, mfrIf, mfrIfText, type FrContext } from './TcpdumpFr';
 import { espText } from './TcpdumpEsp';
 import { isAhcpPort, ahcpText } from './TcpdumpAhcp';
 import { isGenevePort, geneveText } from './TcpdumpGeneve';
@@ -1580,7 +1580,7 @@ function frameRelayContext(opt: TcpdumpOptions, state: TcpdumpRenderState): FrCo
   const ethertype = ethertypePrinter(opt, state);
   const llc = llcContext(opt, state, null, null);
   return {
-    verbose: opt.verbose, linkLevel: opt.linkLevel, quiet: opt.quiet, hexSuppressed: opt.hex === 'hex' || opt.hex === 'hexascii',
+    verbose: opt.verbose, linkLevel: opt.linkLevel, quiet: opt.quiet, hexSuppressed: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii', xflag: opt.hex === 'hex',
     ethertype,
     nlpid: (nlpid, bytes, length) => {
       if (nlpid === 0xcc) return innerEncapsulatedText(0x0800, bytes, length, opt, state, '');
@@ -1687,9 +1687,11 @@ function atmLine(meta: NonNullable<CaptureFrame['atm']>, opt: TcpdumpOptions, st
   return atmIfText(meta.bytes, meta.originalLength, context);
 }
 
-function frameRelayLine(meta: NonNullable<CaptureFrame['fr']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+function frameRelayLine(frame: CaptureFrame, meta: NonNullable<CaptureFrame['fr']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const context = frameRelayContext(opt, state);
-  return meta.mfr ? mfrIfText(meta.bytes, meta.originalLength, context) : frIfText(meta.bytes, meta.originalLength, context);
+  const printed = meta.mfr ? mfrIf(meta.bytes, meta.originalLength, context) : frIf(meta.bytes, meta.originalLength, context);
+  frame.consumedLinkBytes = printed.consumed;
+  return printed.text;
 }
 
 const GRE_ISO_PROTOCOL = 0x00fe;
@@ -1737,7 +1739,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
   if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
   if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
-  if (frame.fr !== undefined) return frameRelayLine(frame.fr, opt, state);
+  if (frame.fr !== undefined) return frameRelayLine(frame, frame.fr, opt, state);
   if (frame.atm !== undefined) return atmLine(frame.atm, opt, state);
   if (frame.encap !== undefined) return encapLine(frame.encap, opt, state);
   if (frame.juniper !== undefined) {
