@@ -10,6 +10,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { BackupCommand } from './BackupCommand';
 import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
+import { ARCHIVED_LOG_RANGE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
 import { CrosscheckCommand } from './CrosscheckCommand';
 import { DeleteCommand } from './DeleteCommand';
@@ -183,7 +184,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },
       { pattern: /^LIST BACKUP OF (DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)$/i, command: new ListBackupCommand('OF') },
       { pattern: /^LIST FAILURE$/i,                  command: new ListFailureCommand() },
-      { pattern: /^LIST ARCHIVELOG ALL$/i,       command: new ListBackupCommand('ARCHIVELOG') },
+      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
       { pattern: /^LIST EXPIRED BACKUP(?:\s+(SUMMARY))?$/i,       command: new ListBackupCommand('EXPIRED') },
       { pattern: /^LIST COPY(?:\s+OF\s+(DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|CONTROLFILE|ARCHIVELOG ALL))?$/i, command: new ListBackupCommand('COPY') },
       { pattern: /^LIST BACKUP TAG '?([^'\s]+)'?$/i, command: new ListBackupCommand('TAG') },

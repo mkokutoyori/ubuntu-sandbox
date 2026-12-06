@@ -14,6 +14,7 @@ import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
+import { parseArchivedLogRange, selectArchivedLogs } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
@@ -76,7 +77,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (snap.ok === false) return snap;
 
     if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) {
-      return ok(archivedLogLines(ctx.getArchivedLogs().filter(log => ctx.vfs.fileExists(log.path)), ctx.dbName));
+      return ok(archivedLogLines(selectArchivedLogs(ctx.getArchivedLogs().filter(log => ctx.vfs.fileExists(log.path)), parseArchivedLogRange(args[0] ?? 'ALL')), ctx.dbName, ctx));
     }
     if (this.variant === 'ARCHIVELOG') {
       const arc = snap.value.sets.filter(s => s.type === 'ARCHIVELOG');
