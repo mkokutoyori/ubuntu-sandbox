@@ -3,22 +3,6 @@
   "command": "set member \"zzmissing\"",
   "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for member zzmissing\""
  },
- "26": {
-  "command": "set span-dest-port",
-  "reason": "real: \"command parse error before 'span-dest-port'\"; simulator: \"incomplete command in the end\""
- },
- "27": {
-  "command": "set span-dest-port \"zzmissing\"",
-  "reason": "real: \"command parse error before 'span-dest-port'\"; simulator: \"node_check_object fail! for span-dest-port zzmissing\""
- },
- "28": {
-  "command": "set span-direction",
-  "reason": "real: \"command parse error before 'span-direction'\"; simulator: \"incomplete command in the end\""
- },
- "29": {
-  "command": "set span-direction zorglub",
-  "reason": "real: \"command parse error before 'span-direction'\"; simulator: \"command parse error before 'zorglub'\""
- },
  "48": {
   "command": "set ssh-kex-algo",
   "reason": "real: \"command parse error before 'ssh-kex-algo'\"; simulator: \"incomplete command in the end\""
