@@ -1,6 +1,6 @@
 import type { RmanError } from './RmanError';
 import {
-  RMAN_ERRORS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
+  RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
 } from './RmanMessages';
 
 const REFUSED_SINGLE: ReadonlySet<string> = new Set(['PRINT', 'EXIT', 'QUIT', 'CONNECT', 'REGISTER', 'UNREGISTER', 'IMPORT', 'SPOOL', 'LIST', 'RUN']);
@@ -13,6 +13,14 @@ export interface RefusedStatement {
 
 export function topLevelSyntaxError(found: string): RmanError {
   return rmanFailure(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, found, RMAN_TOP_LEVEL_KEYWORDS);
+}
+
+export function listSyntaxError(found: string, column: number): RmanError {
+  return rmanStack(
+    RMAN_ERRORS.RMAN_00558,
+    rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, found, RMAN_LIST_KEYWORDS),
+    rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, column),
+  );
 }
 
 export function scriptBodySyntaxError(found: string, line: number, column: number): RmanError {

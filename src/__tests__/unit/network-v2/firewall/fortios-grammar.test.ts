@@ -454,7 +454,7 @@ describe('les attributs conditionnels', () => {
 
   it('`poolname` n\'apparait que si `ippool` est actif', () => {
     const { sh } = shell();
-    run(sh, 'config firewall policy', 'edit 1');
+    run(sh, 'config firewall policy', 'edit 1', 'set action accept', 'set nat enable');
     expect(run(sh, 'get')).not.toContain('poolname');
 
     run(sh, 'set ippool enable');
@@ -839,7 +839,7 @@ describe('le moteur de commandes partage', () => {
 
   it('`set ?` decrit chaque attribut, pas son nom', () => {
     const { sh } = shell();
-    run(sh, 'config firewall policy', 'edit 1');
+    run(sh, 'config firewall policy', 'edit 1', 'set action accept');
 
     const aide = run(sh, 'set ?');
 

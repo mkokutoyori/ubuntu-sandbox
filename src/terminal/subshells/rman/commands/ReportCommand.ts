@@ -38,13 +38,10 @@ export class ReportCommand implements IRmanCommand<string[]> {
       if (snap.ok === false) return snap;
       const obsolete = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
       const lines = [
-        'RMAN retention policy will be applied to the command',
-        `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`,
-        'Report of obsolete backups and copies',
-        ...obsoleteTableLines(obsolete, ctx),
+        ...(suffix === '' ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
+        ...(obsolete.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx)]),
+        '',
       ];
-      if (obsolete.length === 0) lines.push('no obsolete backups found');
-      lines.push('');
       return ok(lines);
     }
     if (this.mode === 'UNRECOVERABLE') {
