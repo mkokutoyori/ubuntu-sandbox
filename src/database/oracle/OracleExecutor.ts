@@ -2803,6 +2803,7 @@ export class OracleExecutor extends BaseExecutor {
     if (expr.type === 'Identifier') {
       return colType(expr.name) ?? parseOracleType('VARCHAR2', 4000);
     }
+    if (this.isPredicateExpression(expr)) return parseOracleType('BOOLEAN');
     return parseOracleType('VARCHAR2', 4000);
   }
 
@@ -2825,7 +2826,8 @@ export class OracleExecutor extends BaseExecutor {
       const row: CellValue[] = [];
       this.nulledGroupingKeys = group.nulled ?? null;
       for (const item of stmt.columns) {
-        row.push(this.evaluateExpressionGrouped(item.expr, group.rows, columns));
+        const value = this.evaluateExpressionGrouped(item.expr, group.rows, columns);
+        row.push(this.isPredicateExpression(item.expr) && (value === 0 || value === 1) ? value === 1 : value);
       }
       this.nulledGroupingKeys = null;
       resultRows.push(row);

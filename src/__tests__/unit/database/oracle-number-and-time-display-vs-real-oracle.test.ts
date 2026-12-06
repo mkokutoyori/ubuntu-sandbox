@@ -2,7 +2,7 @@
  * What a query prints, against Oracle Database Free 23.26.4 (docker), values copied from the real run: a NUMBER is rounded to fit the 10 characters of NUMWIDTH (.333333333, 123456789, 1.2346E+10, .3 for 0.1+0.2),
  * the result of ADD_MONTHS / LAST_DAY / NEXT_DAY / TRUNC / TO_DATE / DATE arithmetic is a DATE shown with NLS_DATE_FORMAT (29-FEB-24), and TIMESTAMP columns, literals and SYSTIMESTAMP print with
  * NLS_TIMESTAMP_FORMAT (05-MAR-24 10.11.12.123456 AM, +02:00 for WITH TIME ZONE) instead of the internal ISO text; a timestamp literal keeps its fraction and its offset when stored.
- * Discrimination (git stash -- src/database): 18 of 28 cases fail before the fix; the witness and the ten cases whose output already matched pass either way.
+ * Discrimination (git stash -- src/database): 19 of 29 cases fail before the fix; the witness and the ten cases whose output already matched pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -52,5 +52,12 @@ describe('dates and timestamps', () => {
   it('prints SYSTIMESTAMP with its offset and LOCALTIMESTAMP without', async () => {
     expect(await one('SYSTIMESTAMP')).toMatch(/\d{2}-[A-Z]{3}-\d{2} \d{2}\.\d{2}\.\d{2}\.\d{6} [AP]M \+00:00/);
     expect(await one('LOCALTIMESTAMP')).toMatch(/\d{2}-[A-Z]{3}-\d{2} \d{2}\.\d{2}\.\d{2}\.\d{6} [AP]M\s*$|[AP]M \d+ row/);
+  });
+});
+
+describe('predicates in an aggregate query', () => {
+  it('prints a comparison beside an aggregate as TRUE / FALSE', async () => {
+    expect(flat(await sql('SELECT COUNT(*) > 0 AS has_rows FROM dba_users;'))).toContain('TRUE');
+    expect(flat(await sql('SELECT COUNT(*) < 0 AS neg FROM dba_users;'))).toContain('FALSE');
   });
 });
