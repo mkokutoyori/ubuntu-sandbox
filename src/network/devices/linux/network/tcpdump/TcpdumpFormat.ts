@@ -1,4 +1,4 @@
-import { bootpText } from './TcpdumpBootp';
+import { bootpPadding, bootpText } from './TcpdumpBootp';
 import { ntpText } from './TcpdumpNtp';
 import {
   icmpTimeExceededPhrase, icmpUnreachablePhrase, icmpv6ParameterProblemPhrase, icmpv6TimeExceededPhrase,
@@ -761,7 +761,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${tftpText(frame.appPayload, frame.payloadLength ?? 0)}`;
     }
-    if (frame.bootp && !opt.quiet) return `${opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose)}${bootpText(frame.bootp, opt.verbose, frame.payloadLength ?? 0)}`;
+    if (frame.bootp && !opt.quiet) return `${opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose)}${bootpText(frame.bootp, opt.verbose, frame.payloadLength ?? 0, opt.verbose >= 3 ? bootpPadding(Array.from(frame.raw.slice(frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES, frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + UDP_HEADER_BYTES + datagramDataLength(frame)))) : null)}`;
     if (!opt.quiet && frame.appPayload && (frame.srcPort === RIP_PORT || frame.dstPort === RIP_PORT)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${ripText(frame.appPayload, frame.payloadLength ?? 0, opt.verbose)}`;
