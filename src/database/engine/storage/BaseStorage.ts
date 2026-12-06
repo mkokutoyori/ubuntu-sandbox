@@ -153,6 +153,14 @@ export interface PartitioningMeta {
   hashPartitionCount?: number;
   /** Concrete partitions defined at CREATE time (RANGE / LIST). */
   partitions: PartitionMeta[];
+  subpartitioning?: SubpartitioningMeta;
+}
+
+export interface SubpartitioningMeta {
+  type: 'RANGE' | 'LIST' | 'HASH';
+  columns: string[];
+  count: number;
+  template?: PartitionMeta[];
 }
 
 export type PartitionBound = CellValue | { kind: 'MAXVALUE' } | { kind: 'DEFAULT' };
@@ -165,6 +173,8 @@ export interface PartitionMeta {
   interval?: boolean;
   segmentCreated?: boolean;
   tablespace?: string;
+  subpartitions?: PartitionMeta[];
+  requestedSubpartitions?: number;
 }
 
 export interface TriggerMeta {

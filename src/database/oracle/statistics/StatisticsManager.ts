@@ -193,7 +193,8 @@ export class StatisticsManager {
         this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 1, high, high));
       }
     }
-    const blocks = tableHighWaterBlocks(Math.max(meta.peakRowCount ?? 0, rows.length), avgRowLen);
+    const peakRows = Math.max(meta.peakRowCount ?? 0, rows.length);
+    const blocks = peakRows === 0 ? 0 : tableHighWaterBlocks(peakRows, avgRowLen);
     this.partitionStats.delete(`${owner}.${tableName}`);
     this.partitionColumnStats.delete(`${owner}.${tableName}`);
     if (meta.partitioning) {

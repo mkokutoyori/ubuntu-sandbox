@@ -66,6 +66,7 @@ export interface SQLPlusSettings {
   wrap: boolean;
   underline: string;
   null_display: string;
+  numwidth: number;
 }
 
 const INTERACTIVE_HOST_LAUNCHER = /^(?:su(?:\s+(?:-|-l|--login))?(?:\s+[A-Za-z0-9_.-]+)?|sudo\s+-[is]\S*(?:\s+[A-Za-z0-9_.-]+)?|bash|sh)\s*$/;
@@ -135,6 +136,45 @@ export class SQLPlusSession {
   private defines: Map<string, string> = new Map();
   /** Bind variables (VARIABLE / PRINT) */
   private bindVariables: Map<string, { type: string; value: unknown }> = new Map();
+  private blockSource: { executed: string; written: string } | null = null;
+
+  private referencedBinds(statement: string): string[] {
+    const withoutLiterals = statement.replace(/'(?:[^']|'')*'/g, "''");
+    const names = new Set<string>();
+    for (const match of withoutLiterals.matchAll(/(?<![:\w]):([A-Za-z_]\w*)/g)) {
+      if (this.bindVariables.has(match[1].toUpperCase())) names.add(match[1].toUpperCase());
+    }
+    return [...names];
+  }
+
+  private bindLiteral(value: unknown, type: string): string {
+    if (value === null || value === undefined) return 'NULL';
+    if (typeof value === 'number' || /^(NUMBER|INTEGER|BINARY_)/i.test(type)) return String(value);
+    return `'${String(value).replace(/'/g, "''")}'`;
+  }
+
+  private withBinds(statement: string, isBlock: boolean): string {
+    const names = this.referencedBinds(statement);
+    if (names.length === 0 || !this.executor) return statement;
+    const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined) => {
+      if (literal !== undefined || name === undefined) return whole;
+      const bind = this.bindVariables.get(name.toUpperCase());
+      if (!bind) return whole;
+      return isBlock ? name : this.bindLiteral(bind.value, bind.type);
+    });
+    if (isBlock) {
+      this.executor.sqlplusBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
+    }
+    return replaced;
+  }
+
+  private firstUndeclaredBind(statement: string): string | null {
+    const withoutLiterals = statement.replace(/'(?:[^']|'')*'/g, "''");
+    for (const match of withoutLiterals.matchAll(/(?<![:\w]):([A-Za-z_]\w*)/g)) {
+      if (!this.bindVariables.has(match[1].toUpperCase()) && !this.bindVariables.has(match[1])) return match[1].toUpperCase();
+    }
+    return null;
+  }
   /** Column formatting rules (COLUMN ... FORMAT) */
   private columnFormats: Map<string, ColumnFormat> = new Map();
   /** Optional host-shell executor for HOST / `!` commands. */
@@ -190,6 +230,7 @@ export class SQLPlusSession {
       sqlprompt: 'SQL> ',
       wrap: true,
       underline: '-',
+      numwidth: 10,
       null_display: '',
     };
   }
@@ -821,7 +862,15 @@ export class SQLPlusSession {
       {
         name: 'EXECUTE',
         matches: wordOrPrefix('EXEC', 'EXECUTE'),
-        run: (trimmed) => this.executeSql(trimmed.replace(/;\s*$/, '')),
+        run: (trimmed) => {
+          const undeclared = this.firstUndeclaredBind(trimmed);
+          if (undeclared !== null) return { output: [`SP2-0552: Bind variable "${undeclared}" not declared.`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+          const statement = trimmed.replace(/;\s*$/, '');
+          if (this.referencedBinds(statement).length > 0) {
+            return this.executeSql(`BEGIN ${statement.replace(/^\S+\s+/, '')}; END;`);
+          }
+          return this.executeSql(statement);
+        },
       },
       {
         name: 'START',
@@ -838,6 +887,14 @@ export class SQLPlusSession {
         name: 'DEFINE',
         matches: (u) => u === 'DEFINE' || u.startsWith('DEFINE '),
         run: (trimmed) => this.handleDefine(trimmed.substring(6).trim()),
+      },
+      {
+        name: 'UNDEFINE',
+        matches: (u) => u === 'UNDEFINE' || u.startsWith('UNDEFINE ') || u.startsWith('UNDEF '),
+        run: (trimmed) => {
+          for (const word of trimmed.replace(/^\S+\s*/, '').split(/\s+/).filter(w => w.length > 0)) this.defines.delete(word.toUpperCase());
+          return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+        },
       },
       {
         name: 'VARIABLE',
@@ -937,6 +994,7 @@ export class SQLPlusSession {
 
     // Remove trailing ; from the whole block if present
     const cleanSql = sql.replace(/;\s*$/, '');
+    this.blockSource = { executed: cleanSql, written: sql };
     return this.executeSql(cleanSql);
   }
 
@@ -1002,7 +1060,14 @@ export class SQLPlusSession {
     const substituted = this.substituteDefines(sql);
     sql = substituted.sql;
 
+    if (/^\s*(?:SELECT|INSERT|UPDATE|DELETE|MERGE|WITH|BEGIN|DECLARE|CALL)\b/i.test(sql)) {
+      const undeclared = this.firstUndeclaredBind(sql);
+      if (undeclared !== null) return { output: [`SP2-0552: Bind variable "${undeclared}" not declared.`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    }
+
+    if (this.executor) this.executor.sqlplusBinds = null;
     this.lastStatement = sql;
+    sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE)\b/i.test(sql));
     const output: string[] = [...substituted.verifyLines];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
@@ -1022,8 +1087,14 @@ export class SQLPlusSession {
           for (const line of this.formatQueryResult(result)) output.push(line);
         }
       } else if (result.message) {
-        output.push('');
-        output.push(result.message);
+        const failedBlock = this.blockErrorLines(sql, result.message);
+        if (failedBlock) {
+          if (result.printedBefore) output.push(...result.printedBefore);
+          output.push(...failedBlock);
+        } else {
+          output.push('');
+          output.push(result.message);
+        }
       }
 
       if (result.warnings) {
@@ -1082,6 +1153,17 @@ export class SQLPlusSession {
    * position information (typical of execution-time ORA- errors) point at
    * column 1 of line 1, exactly like the real client.
    */
+  private blockErrorLines(sql: string, message: string): string[] | null {
+    if (!/^\s*(?:DECLARE|BEGIN)\b/i.test(sql) || !/^(?:ORA|PLS)-\d+/.test(message)) return null;
+    const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
+    const lines = written.replace(/\s+$/, '').split('\n');
+    const position = /^ORA-06550: line (\d+), column (\d+)/.exec(message);
+    const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
+    const column = position ? Math.max(Number(position[2]), 1) : 1;
+    const echoed = lines[line - 1] ?? '';
+    return [echoed, `${' '.repeat(Math.min(column - 1, echoed.length))}*`, `ERROR at line ${line}:`, message];
+  }
+
   private renderSqlError(sql: string, err: unknown): string[] {
     const srcLines = sql.replace(/;\s*$/, '').split('\n');
     let line = 1;
@@ -1119,6 +1201,7 @@ export class SQLPlusSession {
         linesize: this.settings.linesize,
         colsep: this.settings.colsep,
         underline: this.settings.underline,
+        numWidth: this.settings.numwidth,
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
         dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
@@ -1227,6 +1310,11 @@ export class SQLPlusSession {
         this.settings.pagesize = isNaN(parsed) ? 14 : parsed;
         break;
       }
+      case 'NUMWIDTH': case 'NUM': {
+        const parsed = parseInt(value);
+        this.settings.numwidth = isNaN(parsed) ? 10 : parsed;
+        break;
+      }
       case 'SERVEROUTPUT': case 'SERVEROUT':
         this.settings.serveroutput = value.toUpperCase() === 'ON';
         if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput });
@@ -1311,6 +1399,9 @@ export class SQLPlusSession {
         break;
       case 'PAGESIZE': case 'PAGES':
         output.push(`pagesize ${this.settings.pagesize}`);
+        break;
+      case 'NUMWIDTH': case 'NUM':
+        output.push(`numwidth ${this.settings.numwidth}`);
         break;
       case 'SERVEROUTPUT': case 'SERVEROUT':
         output.push(`serveroutput ${this.settings.serveroutput ? 'ON' : 'OFF'}`);
@@ -2131,7 +2222,7 @@ export class SQLPlusSession {
       // Show all defines
       const output: string[] = [];
       for (const [name, value] of this.defines) {
-        output.push(`DEFINE ${name}           = "${value}"`);
+        output.push(`DEFINE ${name.padEnd(13)}= "${value}" (CHAR)`);
       }
       if (output.length === 0) {
         // Show built-in defines
@@ -2146,7 +2237,7 @@ export class SQLPlusSession {
       const varName = args.trim().toUpperCase();
       const value = this.defines.get(varName);
       if (value !== undefined) {
-        return { output: [`DEFINE ${varName}           = "${value}"`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+        return { output: [`DEFINE ${varName.padEnd(13)}= "${value}" (CHAR)`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
       }
       return { output: [`SP2-0135: symbol ${varName.toLowerCase()} is UNDEFINED`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
@@ -2188,30 +2279,28 @@ export class SQLPlusSession {
 
   // ── PRINT ──────────────────────────────────────────────────────
 
+  private printBind(name: string, info: { type: string; value: unknown }): string[] {
+    const numeric = /^(NUMBER|INTEGER|BINARY_)/i.test(info.type);
+    const text = info.value !== null && info.value !== undefined ? String(info.value) : '';
+    if (numeric) return ['', name.padStart(10), '-'.repeat(Math.max(10, name.length)), text.padStart(10)];
+    return ['', name, '-'.repeat(32), text];
+  }
+
   private handlePrint(args: string): SQLPlusResult {
+    const result = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
     if (!args) {
-      // Print all bind variables
       const output: string[] = [];
-      for (const [name, info] of this.bindVariables) {
-        output.push('');
-        output.push(name);
-        output.push('-'.repeat(name.length > 10 ? name.length : 10));
-        output.push(info.value !== null && info.value !== undefined ? String(info.value) : '');
-      }
-      return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      for (const [name, info] of this.bindVariables) output.push(...this.printBind(name, info));
+      return result(output);
     }
-
-    const varName = args.toUpperCase();
-    const info = this.bindVariables.get(varName);
-    if (!info) {
-      return { output: [`SP2-0552: Bind variable "${varName}" not declared.`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    const output: string[] = [];
+    for (const word of args.replace(/;\s*$/, '').split(/\s+/)) {
+      const varName = word.replace(/^:/, '').toUpperCase();
+      const info = this.bindVariables.get(varName);
+      if (!info) return result([...output, `SP2-0552: Bind variable "${varName}" not declared.`]);
+      output.push(...this.printBind(varName, info));
     }
-
-    const output: string[] = [''];
-    output.push(varName);
-    output.push('-'.repeat(varName.length > 10 ? varName.length : 10));
-    output.push(info.value !== null && info.value !== undefined ? String(info.value) : '');
-    return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return result(output);
   }
 
   // ── Prompt ───────────────────────────────────────────────────────

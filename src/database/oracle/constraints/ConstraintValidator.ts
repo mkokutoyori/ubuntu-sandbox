@@ -74,7 +74,9 @@ export class ConstraintValidator {
         for (const colName of constraint.columns) {
           const colIdx = tableMeta.columns.findIndex(c => c.name === colName);
           if (colIdx >= 0 && row[colIdx] === null) {
-            throw new OracleError(1400, `cannot insert NULL into ("${schema}"."${tableName}"."${colName}")`);
+            throw excludeRow !== undefined
+              ? new OracleError(1407, `cannot update ("${schema}"."${tableName}"."${colName}") to NULL`)
+              : new OracleError(1400, `cannot insert NULL into ("${schema}"."${tableName}"."${colName}")`);
           }
         }
       }
@@ -173,11 +175,18 @@ export class ConstraintValidator {
   validateDataTypes(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow): void {
     for (let i = 0; i < tableMeta.columns.length; i++) {
       const col = tableMeta.columns[i];
-      const val = row[i];
+      let val = row[i];
       if (val === null) continue;
 
       const dt = col.dataType;
       const typeName = (typeof dt === 'string' ? dt : dt.name)?.toUpperCase();
+
+      if (typeName === 'NUMBER' && typeof val === 'string') {
+        const converted = val.trim() === '' ? Number.NaN : Number(val.trim());
+        if (Number.isNaN(converted)) throw new OracleError(1722, 'invalid number');
+        row[i] = converted;
+        val = converted;
+      }
 
       // VARCHAR2/CHAR length enforcement (ORA-12899)
       if ((typeName === 'VARCHAR2' || typeName === 'NVARCHAR2' || typeName === 'CHAR' || typeName === 'NCHAR') && typeof dt !== 'string') {

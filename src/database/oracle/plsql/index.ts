@@ -50,7 +50,7 @@ export function runAnonymousBlock(source: string, host: PlsqlHost): PlsqlRunOutc
   return step.value;
 }
 
-export function* runAnonymousBlockSteps(source: string, host: PlsqlHost): Generator<void, PlsqlRunOutcome, void> {
+export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?: Map<string, { type: string; value: Scalar }>): Generator<void, PlsqlRunOutcome, void> {
   let block;
   try {
     block = parsePlsql(source);
@@ -60,7 +60,7 @@ export function* runAnonymousBlockSteps(source: string, host: PlsqlHost): Genera
   }
   const interp = new PlsqlInterpreter(host);
   try {
-    yield* interp.runSteps(block);
+    yield* (binds && binds.size > 0 ? interp.runStepsWithBinds(block, binds) : interp.runSteps(block));
     return { ok: true, parseError: false, error: null };
   } catch (e) {
     if (e instanceof PlsqlException) return { ok: false, parseError: false, error: e };

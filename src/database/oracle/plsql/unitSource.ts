@@ -93,8 +93,9 @@ function semanticErrors(unit: StoredUnitLike, program: Block, sourceLines: reado
     const pattern = new RegExp(`(?:^|[^\\w.])${name}\\b`, 'i');
     let line = 2;
     let position = 1;
-    for (let i = 1; i < sourceLines.length; i++) {
-      const match = pattern.exec(sourceLines[i]);
+    for (let i = 0; i < sourceLines.length; i++) {
+      const text = i === 0 ? sourceLines[i].replace(/^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?/i, '') : sourceLines[i];
+      const match = pattern.exec(text);
       if (match) { line = i + 1; position = match.index + (match[0].length - name.length) + 1; break; }
     }
     errors.push({ line, position, text: `PLS-00201: identifier '${name}' must be declared` }, { line, position, text: 'PL/SQL: Statement ignored' });

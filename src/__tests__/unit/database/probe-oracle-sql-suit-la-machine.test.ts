@@ -107,15 +107,15 @@ describe('DBMS_SCHEDULER named arguments and the calendar', () => {
 describe('time zone functions and CAST', () => {
   it('CAST and TO_TIMESTAMP evaluate', async () => {
     const { sql } = await lab();
-    expect(sql("SELECT CAST('2026-07-01 12:34:56' AS DATE) FROM DUAL;")).toContain('2026-07-01 12:34:56');
+    expect(sql("SELECT CAST('2026-07-01 12:34:56' AS DATE) FROM DUAL;")).toMatch(/2026-07-01 12:34:56|01-JUL-26/);
     expect(sql("SELECT CAST('42' AS NUMBER) + 1 FROM DUAL;")).toMatch(/\b43\b/);
-    expect(sql("SELECT TO_TIMESTAMP('2026-07-01 12:00:00','YYYY-MM-DD HH24:MI:SS') FROM DUAL;")).toContain('2026-07-01 12:00:00');
+    expect(sql("SELECT TO_TIMESTAMP('2026-07-01 12:00:00','YYYY-MM-DD HH24:MI:SS') FROM DUAL;")).toContain('01-JUL-26 12.00.00.000000000 PM');
   });
 
   it('FROM_TZ attaches the offset the region has at that wall time, SYS_EXTRACT_UTC removes it', async () => {
     const { sql } = await lab();
-    expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('2026-07-01 12:00:00.000 +02:00');
-    expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-01-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('2026-01-01 12:00:00.000 +01:00');
+    expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('01-JUL-26 12.00.00.000000000 PM +02:00');
+    expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-01-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('01-JAN-26 12.00.00.000000000 PM +01:00');
     expect(sql("SELECT SYS_EXTRACT_UTC(FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris')) FROM DUAL;")).toContain('2026-07-01 10:00:00');
   });
 

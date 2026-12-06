@@ -39,8 +39,9 @@ import { hostNowDate } from './time/OracleHostClock';
 /** Stored PL/SQL unit shape (avoids circular import with OracleDatabase) */
 export interface StoredUnit {
   schema: string; name: string; type: string;
-  parameters: Array<{ name: string; mode: string; dataType: string }>;
+  parameters: Array<{ name: string; mode: string; dataType: string; defaultValue?: string }>;
   returnType?: string; body: string; sourceLines: string[];
+  authid?: 'CURRENT_USER' | 'DEFINER'; deterministic?: boolean; pipelined?: boolean; parallelEnable?: boolean; resultCache?: boolean;
   created: Date; status: 'VALID' | 'INVALID';
 }
 
@@ -57,6 +58,10 @@ export interface PackageMemberRow {
   pkg: string;
   member: string;
   kind: 'PROCEDURE' | 'FUNCTION';
+  overload: number | null;
+  subprogramId: number;
+  returnType?: string;
+  params: Array<{ name: string; mode: 'IN' | 'OUT' | 'IN OUT'; dataType: string; defaulted: boolean }>;
 }
 
 /** A single row produced by `enumerateObjects` (DBA_OBJECTS source). */
@@ -1841,6 +1846,47 @@ export class OracleCatalog extends BaseCatalog {
         temporary: t.temporary ? 'Y' : 'N', generated: 'N', secondary: 'N',
         namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
       });
+      for (const partition of t.partitioning?.partitions ?? []) {
+        out.push({
+          owner: t.schema, name: t.name, subobject: partition.name,
+          objectId: allocId(nextId++), dataObjectId: allocId(nextId++),
+          type: 'TABLE PARTITION', created, lastDdl: created,
+          timestamp: ts(created), status: 'VALID',
+          temporary: 'N', generated: 'N', secondary: 'N',
+          namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        });
+        for (const subpartition of partition.subpartitions ?? []) {
+          out.push({
+            owner: t.schema, name: t.name, subobject: subpartition.name,
+            objectId: allocId(nextId++), dataObjectId: allocId(nextId++),
+            type: 'TABLE SUBPARTITION', created, lastDdl: created,
+            timestamp: ts(created), status: 'VALID',
+            temporary: 'N', generated: 'N', secondary: 'N',
+            namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+          });
+        }
+      }
+      t.columns.forEach((column, position) => {
+        if (!['CLOB', 'BLOB', 'NCLOB'].includes(String(column.dataType.name).toUpperCase())) return;
+        const stem = `${String(id).padStart(10, '0')}C${String(position + 1).padStart(5, '0')}$$`;
+        out.push({
+          owner: t.schema, name: `SYS_LOB${stem}`, subobject: null,
+          objectId: allocId(nextId++), dataObjectId: null,
+          type: 'LOB', created, lastDdl: created,
+          timestamp: ts(created), status: 'VALID',
+          temporary: 'N', generated: 'Y', secondary: 'N',
+          namespace: 8, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        });
+        const indexId = allocId(nextId++);
+        out.push({
+          owner: t.schema, name: `SYS_IL${stem}`, subobject: null,
+          objectId: indexId, dataObjectId: indexId,
+          type: 'INDEX', created, lastDdl: created,
+          timestamp: ts(created), status: 'VALID',
+          temporary: 'N', generated: 'Y', secondary: 'N',
+          namespace: 4, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        });
+      });
     }
 
     // User-defined views.
@@ -1866,7 +1912,7 @@ export class OracleCatalog extends BaseCatalog {
           objectId: id, dataObjectId: id,
           type: 'INDEX', created, lastDdl: created,
           timestamp: ts(created), status: 'VALID',
-          temporary: 'N', generated: 'N', secondary: 'N',
+          temporary: 'N', generated: /^SYS_C\d+$/.test(idx.name) ? 'Y' : 'N', secondary: 'N',
           namespace: 4, oracleMaintained: SYS_SCHEMAS.has(schema) ? 'Y' : 'N',
         });
       }
@@ -1921,6 +1967,19 @@ export class OracleCatalog extends BaseCatalog {
       });
     }
 
+    for (const type of this.instance.types.getObjectTypes()) {
+      if (type.predefined || type.owner === 'SYS') continue;
+      const created = hostNowDate();
+      out.push({
+        owner: type.owner, name: type.typeName, subobject: null,
+        objectId: allocId(nextId++), dataObjectId: null,
+        type: 'TYPE', created, lastDdl: created,
+        timestamp: ts(created), status: 'VALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(type.owner) ? 'Y' : 'N',
+      });
+    }
+
     // Triggers.
     for (const t of this.storage.getAllTriggers()) {
       const created = hostNowDate();
@@ -1930,7 +1989,7 @@ export class OracleCatalog extends BaseCatalog {
         type: 'TRIGGER', created, lastDdl: created,
         timestamp: ts(created), status: t.valid === false ? 'INVALID' : 'VALID',
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
+        namespace: 3, oracleMaintained: SYS_SCHEMAS.has(t.schema) ? 'Y' : 'N',
       });
     }
 
@@ -1943,7 +2002,7 @@ export class OracleCatalog extends BaseCatalog {
         type: u.type, created: u.created, lastDdl: u.created,
         timestamp: ts(u.created), status: u.status,
         temporary: 'N', generated: 'N', secondary: 'N',
-        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(u.schema) ? 'Y' : 'N',
+        namespace: u.type === 'PACKAGE BODY' || u.type === 'TYPE BODY' ? 2 : 1, oracleMaintained: SYS_SCHEMAS.has(u.schema) ? 'Y' : 'N',
       });
     }
     return out;

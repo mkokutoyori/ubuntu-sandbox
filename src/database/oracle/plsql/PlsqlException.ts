@@ -16,6 +16,8 @@ export class PlsqlException extends Error {
   readonly exceptionName: string;
   /** True for user-defined errors raised via RAISE_APPLICATION_ERROR. */
   readonly userDefined: boolean;
+  /** Source line of the innermost statement that raised it (ORA-06512 frame). */
+  line?: number;
 
   constructor(name: string, code: number, message: string, userDefined: boolean = false) {
     super(message);

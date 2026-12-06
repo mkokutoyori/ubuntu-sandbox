@@ -140,6 +140,7 @@ export class SchedulerManager {
     const schedule = this.resolveNamed(init.owner, init.scheduleName);
     if (program && !this.getProgram(program.owner, program.name)) throw new OracleError(27476, `"${program.owner}"."${program.name}" does not exist`);
     if (schedule && !this.getSchedule(schedule.owner, schedule.name)) throw new OracleError(27476, `"${schedule.owner}"."${schedule.name}" does not exist`);
+    if (this.jobs.has(`${init.owner.toUpperCase()}.${init.jobName.toUpperCase()}`)) throw new OracleError(27477, `"${init.owner.toUpperCase()}"."${init.jobName.toUpperCase()}" already exists`);
     const job = new SchedulerJob({ ...init, programName: program?.name ?? null, scheduleName: schedule?.name ?? null, createdAt: init.createdAt ?? this.now() });
     job.programOwner = program?.owner ?? null;
     job.scheduleOwner = schedule?.owner ?? null;
@@ -195,6 +196,7 @@ export class SchedulerManager {
       case 'MAX_RUN_DURATION': j.maxRunDuration = Number(value); break;
       case 'MAX_RUNS':         j.maxRuns = Number(value); break;
       case 'MAX_FAILURES':     j.maxFailures = Number(value); break;
+      case 'AUTO_DROP':        j.autoDrop = /^true$/i.test(String(value)); break;
     }
     if (attr === 'REPEAT_INTERVAL' || attr === 'START_DATE' || attr === 'END_DATE' || attr === 'ENABLED') this.reschedule(j);
     return true;
@@ -281,6 +283,7 @@ export class SchedulerManager {
       } as never,
     });
     void useCurrentSession;
+    if (j.autoDrop && j.state === 'COMPLETED' && j.enabled && !j.repeatInterval) this.jobs.delete(`${j.owner}.${j.jobName}`);
     return run;
   }
 

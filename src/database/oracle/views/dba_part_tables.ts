@@ -23,9 +23,9 @@ registerView({
       if (!partitioning) continue;
       const interval = partitioning.type === 'RANGE' && partitioning.interval ? partitioning.interval : null;
       objects.push({
-        OWNER: table.schema, TABLE_NAME: table.name, PARTITIONING_TYPE: partitioning.type, SUBPARTITIONING_TYPE: 'NONE',
-        PARTITION_COUNT: interval ? 1048575 : partitioning.partitions.length, DEF_SUBPARTITION_COUNT: 0,
-        PARTITIONING_KEY_COUNT: partitioning.columns.length, SUBPARTITIONING_KEY_COUNT: 0, STATUS: 'VALID',
+        OWNER: table.schema, TABLE_NAME: table.name, PARTITIONING_TYPE: partitioning.type, SUBPARTITIONING_TYPE: partitioning.subpartitioning?.type ?? 'NONE',
+        PARTITION_COUNT: interval ? 1048575 : partitioning.partitions.length, DEF_SUBPARTITION_COUNT: partitioning.subpartitioning ? (partitioning.subpartitioning.template?.length ?? partitioning.subpartitioning.count) : 0,
+        PARTITIONING_KEY_COUNT: partitioning.columns.length, SUBPARTITIONING_KEY_COUNT: partitioning.subpartitioning?.columns.length ?? 0, STATUS: 'VALID',
         DEF_TABLESPACE_NAME: table.tablespace ?? 'USERS', DEF_PCT_FREE: 10, DEF_INI_TRANS: 1, DEF_MAX_TRANS: 255,
         DEF_INITIAL_EXTENT: 'DEFAULT', DEF_NEXT_EXTENT: 'DEFAULT', DEF_MIN_EXTENTS: 'DEFAULT', DEF_MAX_EXTENTS: 'DEFAULT', DEF_MAX_SIZE: 'DEFAULT', DEF_PCT_INCREASE: 'DEFAULT',
         DEF_LOGGING: 'NONE', DEF_COMPRESSION: 'NONE', DEF_BUFFER_POOL: 'DEFAULT', DEF_FLASH_CACHE: 'DEFAULT', DEF_CELL_FLASH_CACHE: 'DEFAULT',

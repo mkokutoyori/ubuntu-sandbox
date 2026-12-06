@@ -33,7 +33,7 @@ registerView({
           2, 255, allocated ? 65536 : null, allocated ? 1048576 : null, allocated ? 1 : null, allocated ? 2147483645 : null, null, null, null, null, null, 10,
           idx.logging === false ? 'NO' : 'YES', s?.bLevel ?? null, s?.leafBlocks ?? null, s?.distinctKeys ?? null, s?.avgLeafBlocksPerKey ?? null, s?.avgDataBlocksPerKey ?? null,
           s?.clusterFactor ?? null, idx.local ? 'N/A' : idx.unusable === true ? 'UNUSABLE' : 'VALID', s?.numRows ?? null, s?.sampleSize ?? null, s ? s.lastAnalyzed.toISOString() : null,
-          '1', '1', 'NO', 'N', generated ? 'Y' : 'N', 'N', 'DEFAULT', 'DEFAULT', 'DEFAULT', 'NO', null, null, null, null, null,
+          '1', '1', idx.local ? 'YES' : 'NO', 'N', generated ? 'Y' : 'N', 'N', 'DEFAULT', 'DEFAULT', 'DEFAULT', 'NO', null, null, null, null, null,
           s ? 'YES' : 'NO', null, null, FUNCTION_BASED(idx) ? 'ENABLED' : null, 'NO', 'NO', 'NO', idx.visible === false ? 'INVISIBLE' : 'VISIBLE', null,
           allocated ? 'YES' : 'NO', 'NO', 'FULL', 'NO', keyIndexes.has(idx.name) ? 'YES' : 'NO',
         ]);
