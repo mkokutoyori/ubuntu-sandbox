@@ -1,7 +1,7 @@
 import type { TcpdumpOptions } from './TcpdumpCli';
 import { hexAndAsciiLines } from './TcpdumpHex';
 import { COMMAND_NAMES, FRAME_TYPES, HEADER_IE_NAMES, MLME_LONG_NAMES, MLME_SHORT_NAMES, PAYLOAD_IE_NAMES } from './Tcpdump802154Tables';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export interface Ieee802154Meta {
   readonly bytes: readonly number[];
@@ -84,7 +84,7 @@ class Printer {
   }
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.data.length) throw new Truncated();
+    if (at < 0 || at >= this.data.length) throw new LongjmpTruncated();
     return this.data[at];
   }
 
