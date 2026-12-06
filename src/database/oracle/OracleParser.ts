@@ -232,10 +232,15 @@ export class OracleParser extends BaseParser {
 
   private parseAlterCompile(pos: SourcePosition): import('../engine/parser/ASTNode').AlterCompileStatement {
     const objectKind = this.advance().value.toUpperCase() as 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
-    this.expectIdentifier();
-    if (this.match(TokenType.DOT)) this.expectIdentifier();
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-    return { type: 'AlterCompileStatement', position: pos, objectKind };
+    let name = this.expectIdentifier();
+    let schema: string | undefined;
+    if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    let part: 'SPECIFICATION' | 'BODY' | 'PACKAGE' | undefined;
+    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+      const word = this.advance().value.toUpperCase();
+      if (word === 'SPECIFICATION' || word === 'BODY' || word === 'PACKAGE') part = word;
+    }
+    return { type: 'AlterCompileStatement', position: pos, objectKind, schema: schema?.toUpperCase(), name: name.toUpperCase(), part };
   }
 
   private parseAlterSession(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSessionStatement {
@@ -433,16 +438,24 @@ export class OracleParser extends BaseParser {
           assignments.push({ type: 'Assignment', position: pos, column: colName, value });
         } while (this.match(TokenType.COMMA));
 
-        whenMatched = { assignments };
+        let matchedWhere: Expression | undefined;
+        let deleteWhere: Expression | undefined;
+        if (this.matchKeyword('WHERE')) matchedWhere = this.parseExpression();
+        if (this.matchKeyword('DELETE')) {
+          this.expectKeyword('WHERE');
+          deleteWhere = this.parseExpression();
+        }
+        whenMatched = { assignments, where: matchedWhere, deleteWhere };
       } else if (this.matchKeyword('NOT')) {
         this.expectKeyword('MATCHED');
         this.expectKeyword('THEN');
         this.expectKeyword('INSERT');
 
-        this.expect(TokenType.LPAREN);
         const columns: string[] = [];
-        do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
-        this.expect(TokenType.RPAREN);
+        if (this.match(TokenType.LPAREN)) {
+          do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
+          this.expect(TokenType.RPAREN);
+        }
 
         this.expectKeyword('VALUES');
         this.expect(TokenType.LPAREN);
@@ -450,7 +463,9 @@ export class OracleParser extends BaseParser {
         do { values.push(this.parseExpression()); } while (this.match(TokenType.COMMA));
         this.expect(TokenType.RPAREN);
 
-        whenNotMatched = { columns, values };
+        let insertWhere: Expression | undefined;
+        if (this.matchKeyword('WHERE')) insertWhere = this.parseExpression();
+        whenNotMatched = { columns, values, where: insertWhere };
       }
     }
 

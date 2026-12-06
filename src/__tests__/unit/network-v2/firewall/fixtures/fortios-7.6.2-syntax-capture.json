@@ -1380,7 +1380,8 @@
    "index": 229,
    "command": "show system dns",
    "prompt": "vr-fortinet #",
-   "output": "config system dns\n    set primary 8.8.8.8\n    set secondary 96.45.46.46\nend"
+   "output": null,
+   "excluded": "lab-state: the real box prints its own lab addressing (management address 10.0.0.15 from DHCP, its DNS servers and routes), which no simulated lab shares"
   },
   {
    "index": 230,
@@ -1624,7 +1625,8 @@
    "index": 269,
    "command": "get router info routing-table all",
    "prompt": "vr-fortinet #",
-   "output": "Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\n\n       O - OSPF, IA - OSPF inter area\n\n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n\n       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area\n\n       V - BGP VPNv4\n\n       * - candidate default\n\n\n\nRouting table for VRF=0\n\nS*      0.0.0.0/0 [5/0] via 10.0.0.2, port1, [1/0]\n\nC       10.0.0.0/24 is directly connected, port1"
+   "output": null,
+   "excluded": "lab-state: the real box prints its own lab addressing (management address 10.0.0.15 from DHCP, its DNS servers and routes), which no simulated lab shares"
   },
   {
    "index": 270,
@@ -1654,7 +1656,8 @@
    "index": 274,
    "command": "get system interface physical",
    "prompt": "vr-fortinet #",
-   "output": "== [onboard]\n\t==[port1]\n\t\tmode: dhcp\n\t\tip: 10.0.0.15 255.255.255.0\n\t\tipv6: ::/0\n\t\tstatus: up\n\t\tspeed: 10000Mbps (Duplex: full)\n\t\tFEC: none\n\t\tFEC_cap: none"
+   "output": null,
+   "excluded": "lab-state: the real box prints its own lab addressing (management address 10.0.0.15 from DHCP, its DNS servers and routes), which no simulated lab shares"
   },
   {
    "index": 275,

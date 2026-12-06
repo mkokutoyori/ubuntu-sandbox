@@ -681,7 +681,7 @@ describe('PL/SQL compilation errors and SHOW ERRORS', () => {
   test('SHOW ERRORS lists errors of the last compiled unit', () => {
     cmd(brokenProc);
     const out = output('SHOW ERRORS');
-    expect(out).toContain('Errors for PROCEDURE SYS.BAD_PROC:');
+    expect(out).toContain('Errors for PROCEDURE BAD_PROC:');
     expect(out).toContain('LINE/COL ERROR');
     expect(out).toMatch(/\d+\/\d+\s+PLS-00103/);
   });

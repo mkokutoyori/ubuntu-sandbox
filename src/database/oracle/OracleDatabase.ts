@@ -1116,6 +1116,8 @@ export class OracleDatabase implements SqlCommandHost {
 
     const upper = trimmed.toUpperCase();
 
+    if (/^CALL\s/i.test(trimmed)) return this.executeCall(executor, trimmed);
+
     if ((this.instance.databaseRole === 'PHYSICAL STANDBY' || this.instance.openReadOnly)
       && standbyRefusesStatement(trimmed)) {
       return emptyResult(ORA_16000);
@@ -1369,6 +1371,36 @@ export class OracleDatabase implements SqlCommandHost {
     }
     sess?.setContainer?.(pdb.name, pdb.conId);
     return emptyResult('Session altered.');
+  }
+
+  execAlterCompile(stmt: import('../engine/parser/ASTNode').AlterCompileStatement, ctx: ExecutionContext): ResultSet {
+    const schema = (stmt.schema ?? ctx.currentSchema ?? 'SYS').toUpperCase();
+    const key = `${schema}.${stmt.name}`;
+    const unit = this.storedUnits.get(key);
+    const wanted = stmt.objectKind;
+    if (!unit || unit.type !== wanted) throw new OracleError(4043, `object ${stmt.name} does not exist`);
+    const bodyOnly = wanted === 'PACKAGE' && stmt.part === 'BODY';
+    const label = wanted === 'PROCEDURE' ? 'Procedure' : wanted === 'FUNCTION' ? 'Function' : bodyOnly ? 'Package body' : 'Package';
+    if (wanted === 'PACKAGE') {
+      const compilation = compilePackageSection(unit.body);
+      unit.status = compilation.ok ? 'VALID' : 'INVALID';
+      if (compilation.ok === false) {
+        this.catalog.setCompilationErrors(schema, stmt.name, 'PACKAGE', compilation.errors);
+        return emptyResult(`Warning: ${label} altered with compilation errors.`);
+      }
+      this.catalog.clearCompilationErrors(schema, stmt.name);
+      return emptyResult(`${label} altered.`);
+    }
+    const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
+    const compilation = compileStoredUnit(unit, unit.sourceLines, known);
+    unit.status = compilation.ok ? 'VALID' : 'INVALID';
+    this.lastCompiledUnit = { schema, name: stmt.name, type: unit.type };
+    if (compilation.ok) {
+      this.catalog.clearCompilationErrors(schema, stmt.name);
+      return emptyResult(`${label} altered.`);
+    }
+    this.catalog.setCompilationErrors(schema, stmt.name, unit.type, compilation.errors);
+    return emptyResult(`Warning: ${label} altered with compilation errors.`);
   }
 
   execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext): ResultSet {
@@ -2100,6 +2132,33 @@ export class OracleDatabase implements SqlCommandHost {
       }
     }
     return params;
+  }
+
+  private executeCall(executor: OracleExecutor, sql: string): ResultSet {
+    const match = /^CALL\s+([\w$#]+(?:\.[\w$#]+){0,2})\s*(?:\(([\s\S]*)\))?\s*(?:INTO\s+:?([\w$#]+))?\s*$/i.exec(sql);
+    const notRoutine = (): never => { throw new OracleError(6576, 'not a valid function or procedure name'); };
+    if (!match) return notRoutine();
+    const name = match[1].toUpperCase();
+    const hasParentheses = /\(/.test(sql.slice(match[0].indexOf(match[1]) + match[1].length).trimStart().charAt(0));
+    if (!hasParentheses) return notRoutine();
+    const schema = (executor.getContext().currentSchema || 'SYS').toUpperCase();
+    const unit = this.resolveStoredUnit(schema, name);
+    const isFunction = unit?.type === 'FUNCTION';
+    const into = match[3];
+    if (unit && (unit.type !== 'FUNCTION' && unit.type !== 'PROCEDURE')) return notRoutine();
+    if (isFunction !== (into !== undefined) && unit) return notRoutine();
+    const args = (match[2] ?? '').trim();
+    const block = into ? `BEGIN ${into} := ${name}(${args}); END;` : `BEGIN ${name}(${args}); END;`;
+    const outcome = this.executePLSQL(executor, block);
+    const text = outcome.message ?? '';
+    if (/PLS-00306/.test(text)) throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${name.split('.').pop()}'`);
+    if (/PLS-00(?:201|221|302)/.test(text)) return notRoutine();
+    if (/^(?:ORA|PLS)-\d+/.test(text) && !text.endsWith('PL/SQL procedure successfully completed.')) {
+      const code = /^ORA-(\d+): ?([\s\S]*?)(?:\nORA-06512[\s\S]*)?$/.exec(text);
+      if (code) throw new OracleError(Number(code[1]), code[2]);
+      return outcome;
+    }
+    return emptyResult(text.replace(/PL\/SQL procedure successfully completed\.$/, 'Call completed.'));
   }
 
   /** Execute EXEC[UTE] procedure_name(args) */

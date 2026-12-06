@@ -575,7 +575,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     if (enregistres.length > 0) {
       return enregistres.map(l => ({
         thread: l.thread, sequence: l.sequence, path: l.name,
-        firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime,
+        firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, recid: l.recid,
       }));
     }
     const onDisk = this.vfs.listFilesRecursively?.(ORACLE_CONFIG.ARCHIVELOG_DIR)

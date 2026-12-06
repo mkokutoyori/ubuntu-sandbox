@@ -5,8 +5,8 @@
  * (lower(dummy) gave an empty value and nvl(d.dummy, 'q') gave q).
  * Discrimination (git stash of the tracked sources): see the commit message.
  * UPPER('abc') is a CHAR(3), and Oracle 19c 19.3, the release the simulator announces, cuts its heading to that width: UPP (capture
- * t19k.out); the expectation follows that capture. A literal argument keeps its quotes where the column is wide enough (TO_CHAR(D,'MONTH'),
- * probe-oracle-expression-types-measured-on-oracle-19c).
+ * t19k.out); the expectation follows that capture, and UPPER('abcdefghijklmnop'), a CHAR(16), is cut to UPPER('ABCDEFGHI on 23.26.4.
+ * A literal argument keeps its quotes where the column is wide enough (TO_CHAR(D,'MONTH'), probe-oracle-expression-types-measured-on-oracle-19c).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -37,6 +37,8 @@ describe('headings of unaliased items', () => {
   it('a CASE keeps its words glued, a literal argument keeps its quotes', async () => {
     const out = flat(await sql("SELECT CASE WHEN 1 = 1 THEN 2 END, UPPER('abc'), NVL(NULL, 1) FROM dual;"));
     expect(out).toContain('CASEWHEN1=1THEN2END UPP NVL(NULL,1)');
+    const wide = flat(await sql("SELECT CASE WHEN 1 = 1 THEN 2 END, UPPER('abcdefghijklmnop'), NVL(NULL, 1) FROM dual;"));
+    expect(wide).toContain("CASEWHEN1=1THEN2END UPPER('ABCDEFGHI NVL(NULL,1)");
   });
 
   it('an alias still wins (witness)', async () => {
