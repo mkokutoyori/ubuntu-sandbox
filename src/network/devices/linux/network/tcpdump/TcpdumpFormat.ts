@@ -1425,7 +1425,7 @@ export function hexDump(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdump
   const withLink = opt.hexLink || truncated;
   const pppoeConsumed = frame.pppoeLink === true && !withLink && frame.raw.length > frame.rawLinkOffset
     ? pppoePrint(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, pppContext(opt, state)).headerLength : 0;
-  const network = Array.from(frame.raw.slice(frame.rawLinkOffset + pppoeConsumed));
+  const network = Array.from(frame.consumedLinkBytes !== undefined && !withLink ? frame.raw.slice(frame.consumedLinkBytes) : frame.raw.slice(frame.rawLinkOffset + pppoeConsumed));
   const link = frame.pppoeLink === true ? [] : state.bsd !== null ? [...(frame.linkBytes ?? [])]
     : state.cooked !== null
       ? [...cookedHeader(frame, state.cooked), ...frame.raw.slice(frame.rawLinkOffset - vlanTagLength(frame), frame.rawLinkOffset)]

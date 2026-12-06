@@ -20,6 +20,7 @@ import { SLIP_HEADER_BYTES, slipParse } from './TcpdumpSlip';
 import { ARISTA_ETHERTYPE, aristaParse, aristaRemovedBytes } from './TcpdumpArista';
 import { chdlcParse, chdlcPayloadFrame } from './TcpdumpChdlc';
 import { switchTagLength, type SwitchTagKind } from './TcpdumpDsa';
+import { MONITOR_HEADER_BYTES } from './TcpdumpVsock';
 import {
   SLL2_HEADER_LENGTH, SLL_HEADER_LENGTH, cookedInterfacesOf, cookedLength, cookedRecordBytes, type CookedInterfaces,
 } from './TcpdumpFormat';
@@ -350,6 +351,7 @@ function vsockFrame(record: PcapRecord, instant: Instant): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = 'VSOCK';
   frame.vsock = { bytes: Array.from(record.data) };
+  frame.consumedLinkBytes = Math.min(MONITOR_HEADER_BYTES, record.data.length);
   return frame;
 }
 
