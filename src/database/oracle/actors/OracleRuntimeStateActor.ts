@@ -136,6 +136,13 @@ export class OracleRuntimeStateActor {
         this.state.counters.rollbacks++;
       })),
 
+      this.bus.subscribe('oracle.transaction.undo-measured', scoped<{
+        deviceId: string; txId: number; usedUrec: number; usedUblk: number;
+      }>((p) => {
+        const tx = this.state.transactions.get(p.txId);
+        if (tx) { tx.usedUrec = p.usedUrec; tx.usedUblk = p.usedUblk; }
+      })),
+
       this.bus.subscribe('oracle.dml.executed', scoped<{
         deviceId: string; sessionId: string;
       }>((p) => {

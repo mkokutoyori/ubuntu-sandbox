@@ -154,6 +154,8 @@ export class TransactionManager implements UndoSink {
 
   get isActive(): boolean { return this.active; }
 
+  uncommittedChanges(): readonly UndoRecord[] { return this.active ? this.undoLog : []; }
+
   /** Valid while `isActive`; keeps the last id afterwards (matches event payloads). */
   get activeTxId(): number { return this.txId; }
 
