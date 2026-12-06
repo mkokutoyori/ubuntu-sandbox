@@ -10,14 +10,8 @@ registerView({
   name: 'V$TEMPFILE',
   comment: 'Temporary files',
   query({ storage }) {
-    const rows: (string | number)[][] = [];
-    let fileNum = 1;
-    for (const ts of storage.getAllTablespaces()) {
-      if (ts.type !== 'TEMPORARY') continue;
-      for (const df of ts.datafiles) {
-        rows.push([fileNum++, df.path, ts.name, df.size, df.autoextend ? 'YES' : 'NO']);
-      }
-    }
+    const sizes = new Map(storage.getAllTablespaces().flatMap(ts => ts.datafiles.map(df => [df.path, df.size] as const)));
+    const rows: (string | number)[][] = storage.listTempfiles().map(file => [file.fileNo, file.path, file.tablespace, sizes.get(file.path) ?? '', file.autoextend ? 'YES' : 'NO']);
     return queryResult(
       [
         { name: 'FILE#', dataType: oracleNumber(10) },
