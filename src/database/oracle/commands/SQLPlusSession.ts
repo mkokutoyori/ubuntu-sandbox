@@ -1860,8 +1860,10 @@ export class SQLPlusSession {
       } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
         typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
       } else if (col.precision !== undefined) {
-        if (col.scale !== undefined && col.scale > 0) typeStr += `(${col.precision},${col.scale})`;
+        if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
         else typeStr += `(${col.precision})`;
+      } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
+        typeStr += `(38,${col.scale})`;
       }
       output.push(` ${padToWidth(col.name, 42)}${padToWidth(nullable, 9)}${typeStr}`);
     }

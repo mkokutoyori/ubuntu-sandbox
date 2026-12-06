@@ -1046,11 +1046,18 @@ export abstract class BaseParser {
     let scale: number | undefined;
 
     if (this.match(TokenType.LPAREN)) {
-      precision = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+      if (!this.match(TokenType.STAR)) precision = Number(this.expect(TokenType.NUMBER_LITERAL).value);
       if (this.match(TokenType.COMMA)) {
-        scale = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+        const negative = this.current().type === TokenType.ARITHMETIC_OP && this.current().value === '-';
+        if (negative) this.advance();
+        scale = Number(this.expect(TokenType.NUMBER_LITERAL).value) * (negative ? -1 : 1);
       }
       this.expect(TokenType.RPAREN);
+      if (name === 'TIMESTAMP' && this.matchKeyword('WITH')) {
+        const local = this.matchKeyword('LOCAL');
+        this.expectKeyword('TIME'); this.expectKeyword('ZONE');
+        name = local ? 'TIMESTAMP WITH LOCAL TIME ZONE' : 'TIMESTAMP WITH TIME ZONE';
+      }
     }
 
     return { type: 'TypeSpec', position: pos, name, precision, scale };
