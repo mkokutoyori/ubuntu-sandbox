@@ -479,7 +479,7 @@ function rollLogFiles(deps: FortiDiagDeps): string {
 }
 
 function listLogFiles(raw: string | undefined, deps: FortiDiagDeps): string {
-  if (raw === undefined || raw === '?') return describeLogCategories();
+  if (raw === undefined || raw === '?') return `Available categories:\n${describeLogCategories()}`;
   const category = resolveLogCategory(raw);
   if (!category) {
     return FortiMessages.valueError(raw,
@@ -943,7 +943,7 @@ function diagnoseAuth(rest: readonly string[], deps: FortiDiagDeps): string {
   }
   if (rest[0] === 'clear') {
     identities.clear();
-    return '';
+    return '----- all cleared ------';
   }
   if (rest[0] === 'filter') {
     if (rest[1] === 'clear') {

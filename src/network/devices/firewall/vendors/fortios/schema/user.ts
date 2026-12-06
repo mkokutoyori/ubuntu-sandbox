@@ -162,7 +162,7 @@ export const USER_RADIUS: FortiTableSpec = {
   help: 'Configure RADIUS server entries.',
   attributes: [
     { ...word('name', 'RADIUS server entry name.'), readOnly: true },
-    address('server', 'Primary RADIUS server IP address.'),
+    text('server', 'Primary RADIUS server IP address.'),
     {
       ...text('secret', 'Pre-shared secret to access the RADIUS server.'),
       quoted: true, secret: true,
@@ -258,7 +258,7 @@ export const USER_LDAP: FortiTableSpec = {
   help: 'Configure LDAP server entries.',
   attributes: [
     { ...word('name', 'LDAP server entry name.'), readOnly: true },
-    address('server', 'LDAP server CN domain name or IP.'),
+    text('server', 'LDAP server CN domain name or IP.'),
     count('port', 'Port to be used for communication with the LDAP server.',
       1, 65535, 389),
     { ...text('dn', 'Distinguished name used to look up entries.'), quoted: true },
