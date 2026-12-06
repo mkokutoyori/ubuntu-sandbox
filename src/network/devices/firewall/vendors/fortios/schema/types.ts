@@ -90,6 +90,7 @@ export interface FortiAttributeSpec {
   readonly rejects?: (value: string, object?: FortiObjectView) => FortiRejection | null;
   readonly hiddenErrorAt?: 'attribute' | 'value';
   readonly checkedName?: string;
+  readonly unknownAddressText?: boolean;
   readonly referenceTo?: readonly string[];
   readonly quoted?: boolean;
   readonly quoteValue?: (value: string) => boolean;
