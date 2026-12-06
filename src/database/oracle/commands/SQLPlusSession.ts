@@ -45,6 +45,7 @@ import {
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
 import { formatDateWithPattern } from '../functions/dateSupport';
+import { errorOffset } from './ErrorPosition';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 export type { ColumnFormat } from './QueryResultRenderer';
 
@@ -1249,9 +1250,7 @@ export class SQLPlusSession {
   /**
    * Real SQL*Plus error report for a failed statement: echo the offending
    * source line, point at the error column with an asterisk, then
-   * `ERROR at line N:` followed by the ORA-/PLS- message. Errors without
-   * position information (typical of execution-time ORA- errors) point at
-   * column 1 of line 1, exactly like the real client.
+   * `ERROR at line N:` followed by the ORA-/PLS- message.
    */
   private blockErrorLines(sql: string, message: string): string[] | null {
     if (!/^\s*(?:DECLARE|BEGIN)\b/i.test(sql) || !/^(?:ORA|PLS)-\d+/.test(message)) return null;
@@ -1283,6 +1282,17 @@ export class SQLPlusSession {
     const message = msg.startsWith('ORA-') || msg.startsWith('PLS-')
       ? msg
       : `${ORACLE_ERRORS.ORA_00900}: ${msg}`;
+    if (!(err instanceof ParserError) && !(err instanceof DatabaseError && typeof err.position === 'number')) {
+      const statement = srcLines.join('\n');
+      const offset = errorOffset(statement, message, name => this.relationKnown(name), table => this.columnNamesOf(this.getCurrentSchema(), table));
+      if (offset !== null) {
+        let remaining = offset;
+        for (let i = 0; i < srcLines.length; i++) {
+          if (remaining <= srcLines[i].length) { line = i + 1; column = remaining + 1; break; }
+          remaining -= srcLines[i].length + 1;
+        }
+      }
+    }
     const echoed = srcLines[line - 1] ?? '';
     return [
       echoed,
@@ -1793,6 +1803,11 @@ export class SQLPlusSession {
   private enabledRolesOfSession(): ReadonlySet<string> | null {
     const session = this.executor?.getContext().session as { getEnabledRoles?: () => ReadonlySet<string> | null } | undefined;
     return session?.getEnabledRoles?.() ?? null;
+  }
+
+  private relationKnown(name: string): boolean {
+    const upper = name.toUpperCase();
+    return this.relationColumns(this.getCurrentSchema(), upper) !== null || this.dictionaryColumns('SYS', upper) !== null;
   }
 
   columnNamesOf(schema: string, name: string): string[] {

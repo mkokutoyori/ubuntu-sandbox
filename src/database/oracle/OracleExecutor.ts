@@ -1949,6 +1949,12 @@ export class OracleExecutor extends BaseExecutor {
       if (narrowed) rows = narrowed;
     }
     this.noteLogicalReads(rows.length);
+    if (rows.length === 0 && columns.length > 0) {
+      const probed: Expression[] = [];
+      if (stmt.where) probed.push(stmt.where);
+      for (const ob of stmt.orderBy ?? []) probed.push(ob.expr);
+      this.assertIdentifiersResolve(probed, columns);
+    }
 
     // ── Step 2: WHERE filter ───────────────────────────────────────
     if (stmt.where && !stmt.connectBy) {
@@ -2640,6 +2646,17 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   // ── GROUP BY + Aggregation ─────────────────────────────────────
+
+  private assertIdentifiersResolve(expressions: readonly Expression[], columns: StorageColMeta[]): void {
+    const nullRow: StorageRow = columns.map(() => null);
+    for (const expression of expressions) {
+      try {
+        this.evaluateExpression(expression, nullRow, columns);
+      } catch (failure) {
+        if (failure instanceof OracleError && (failure.code === 'ORA-00904' || failure.code === 'ORA-00918')) throw failure;
+      }
+    }
+  }
 
   private selectHasAggregates(items: SelectItem[]): boolean {
     return items.some(item => this.exprHasAggregate(item.expr));
