@@ -67,10 +67,6 @@
   "command": "show firewall service custom DIFF_SVC",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
  },
- "143": {
-  "command": "set alias \"abcdefghijklmnopqrstuvwxyzabcdefghijklmn\"",
-  "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
- },
  "150": {
   "command": "next",
   "reason": "schema: attribute-specific validation text or range not yet captured in the schema"
@@ -98,10 +94,6 @@
  "229": {
   "command": "show system dns",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "254": {
-  "command": "diagnose sys",
-  "reason": "diagnose-tree: the real tree answers `no attribute input` and kernel route lists"
  },
  "257": {
   "command": "diagnose ip route",
