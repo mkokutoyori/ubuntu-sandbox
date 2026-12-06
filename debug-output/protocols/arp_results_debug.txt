@@ -358,8 +358,8 @@ Total steps: 339
   Internet  172.16.13.1          -              0200.0000.0003    ARPA      GigabitEthernet0/2
   Internet  172.16.13.2          0              0200.0000.000a    ARPA      GigabitEthernet0/2
   Internet  172.16.12.2          0              0200.0000.0006    ARPA      GigabitEthernet0/1
-  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
   Internet  10.1.1.10            0              0200.0000.0047    ARPA      GigabitEthernet0/0
+  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
 
 [43/339] rhq R-HQ# show ip arp
   Protocol  Address              Age(min)       Hardware Addr     Type      Interface
@@ -368,8 +368,8 @@ Total steps: 339
   Internet  172.16.13.1          -              0200.0000.0003    ARPA      GigabitEthernet0/2
   Internet  172.16.13.2          0              0200.0000.000a    ARPA      GigabitEthernet0/2
   Internet  172.16.12.2          0              0200.0000.0006    ARPA      GigabitEthernet0/1
-  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
   Internet  10.1.1.10            0              0200.0000.0047    ARPA      GigabitEthernet0/0
+  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
 
 [44/339] rhq R-HQ# show arp
   Protocol  Address              Age(min)       Hardware Addr     Type      Interface
@@ -378,8 +378,8 @@ Total steps: 339
   Internet  172.16.13.1          -              0200.0000.0003    ARPA      GigabitEthernet0/2
   Internet  172.16.13.2          0              0200.0000.000a    ARPA      GigabitEthernet0/2
   Internet  172.16.12.2          0              0200.0000.0006    ARPA      GigabitEthernet0/1
-  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
   Internet  10.1.1.10            0              0200.0000.0047    ARPA      GigabitEthernet0/0
+  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
 
 [45/339] rhq R-HQ# show arp summary
   Total number of entries in the arp table: 7.
@@ -390,8 +390,8 @@ Total steps: 339
 [46/339] rhq R-HQ# show ip arp GigabitEthernet0/0
   Protocol  Address              Age(min)       Hardware Addr     Type      Interface
   Internet  10.1.1.1             -              0200.0000.0001    ARPA      GigabitEthernet0/0
-  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
   Internet  10.1.1.10            0              0200.0000.0047    ARPA      GigabitEthernet0/0
+  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
 
 [47/339] rdc R-DC# show ip arp
   Protocol  Address              Age(min)       Hardware Addr     Type      Interface
@@ -399,8 +399,9 @@ Total steps: 339
   Internet  172.16.13.2          -              0200.0000.000a    ARPA      GigabitEthernet0/1
   Internet  172.16.23.1          -              0200.0000.000b    ARPA      GigabitEthernet0/2
   Internet  172.16.23.2          0              0200.0000.0007    ARPA      GigabitEthernet0/2
-  Internet  172.16.13.1          0              0200.0000.0003    ARPA      GigabitEthernet0/1
   Internet  10.3.3.10            0              0200.0000.0057    ARPA      GigabitEthernet0/0
+  Internet  10.3.3.11            0              0200.0000.005b    ARPA      GigabitEthernet0/0
+  Internet  172.16.13.1          0              0200.0000.0003    ARPA      GigabitEthernet0/1
 
 [48/339] rdc R-DC# show arp
   Protocol  Address              Age(min)       Hardware Addr     Type      Interface
@@ -408,12 +409,13 @@ Total steps: 339
   Internet  172.16.13.2          -              0200.0000.000a    ARPA      GigabitEthernet0/1
   Internet  172.16.23.1          -              0200.0000.000b    ARPA      GigabitEthernet0/2
   Internet  172.16.23.2          0              0200.0000.0007    ARPA      GigabitEthernet0/2
-  Internet  172.16.13.1          0              0200.0000.0003    ARPA      GigabitEthernet0/1
   Internet  10.3.3.10            0              0200.0000.0057    ARPA      GigabitEthernet0/0
+  Internet  10.3.3.11            0              0200.0000.005b    ARPA      GigabitEthernet0/0
+  Internet  172.16.13.1          0              0200.0000.0003    ARPA      GigabitEthernet0/1
 
 [49/339] rdc R-DC# show arp summary
-  Total number of entries in the arp table: 6.
-  Total number of Dynamic entries: 3.
+  Total number of entries in the arp table: 7.
+  Total number of Dynamic entries: 4.
   Total number of Static entries: 0.
   Total number of Interface entries: 3.
 
@@ -421,21 +423,25 @@ Total steps: 339
   Protocol  Address              Age(min)       Hardware Addr     Type      Interface
   Internet  10.3.3.1             -              0200.0000.0009    ARPA      GigabitEthernet0/0
   Internet  10.3.3.10            0              0200.0000.0057    ARPA      GigabitEthernet0/0
+  Internet  10.3.3.11            0              0200.0000.005b    ARPA      GigabitEthernet0/0
 
 
 --- [51] § ARP — tables initiales (Huawei) ---
 [51/339] rbr <R-BR> display arp
   IP ADDRESS      MAC ADDRESS     EXPIRE(M)  TYPE      INTERFACE
+  10.2.2.11       0200-0000-0053  20         D         GigabitEthernet0/0/0
   10.2.2.10       0200-0000-004f  20         D         GigabitEthernet0/0/0
   172.16.12.1     0200-0000-0002  20         D         GigabitEthernet0/0/1
 
 [52/339] rbr <R-BR> display arp all
   IP ADDRESS      MAC ADDRESS     EXPIRE(M)  TYPE      INTERFACE
+  10.2.2.11       0200-0000-0053  20         D         GigabitEthernet0/0/0
   10.2.2.10       0200-0000-004f  20         D         GigabitEthernet0/0/0
   172.16.12.1     0200-0000-0002  20         D         GigabitEthernet0/0/1
 
 [53/339] rbr <R-BR> display arp dynamic
   IP ADDRESS      MAC ADDRESS     EXPIRE(M)  TYPE      INTERFACE
+  10.2.2.11       0200-0000-0053  20         D         GigabitEthernet0/0/0
   10.2.2.10       0200-0000-004f  20         D         GigabitEthernet0/0/0
   172.16.12.1     0200-0000-0002  20         D         GigabitEthernet0/0/1
 
@@ -448,7 +454,7 @@ Total steps: 339
   No ARP entries found.
 
 [56/339] rbr <R-BR> display arp statistics all
-  Total:2        Dynamic:2        Static:0
+  Total:3        Dynamic:3        Static:0
   Interface:0        OpenFlow:0
 
 
@@ -584,15 +590,25 @@ Total steps: 339
   10.3.3.1         0x1         0x2         02:00:00:00:00:09     *        eth0
 
 [81/339] whq whq$ arp -a
-  No ARP Entries Found.
+  
+  Interface: 10.1.1.11 --- 0x2
+    Internet Address      Physical Address      Type
+    10.1.1.1              02-00-00-00-00-01     dynamic
+    10.1.1.10             02-00-00-00-00-47     dynamic
 
 [82/339] whq whq$ arp -g
-  No ARP Entries Found.
+  
+  Interface: 10.1.1.11 --- 0x2
+    Internet Address      Physical Address      Type
+    10.1.1.1              02-00-00-00-00-01     dynamic
+    10.1.1.10             02-00-00-00-00-47     dynamic
 
 [83/339] whq whq$ netsh interface ip show neighbors
   
   Interface      Internet Address                      Physical Address    Type
   ---------------------------------------------------------------------------------------
+  Ethernet 0     10.1.1.1                              02-00-00-00-00-01   Reachable
+  Ethernet 0     10.1.1.10                             02-00-00-00-00-47   Reachable
   
 
 [84/339] wbr wbr$ arp -a
@@ -600,18 +616,21 @@ Total steps: 339
   Interface: 10.2.2.10 --- 0x2
     Internet Address      Physical Address      Type
     10.2.2.1              02-00-00-00-00-05     dynamic
+    10.2.2.11             02-00-00-00-00-53     dynamic
 
 [85/339] wbr wbr$ arp -g
   
   Interface: 10.2.2.10 --- 0x2
     Internet Address      Physical Address      Type
     10.2.2.1              02-00-00-00-00-05     dynamic
+    10.2.2.11             02-00-00-00-00-53     dynamic
 
 [86/339] wbr wbr$ netsh interface ip show neighbors
   
   Interface      Internet Address                      Physical Address    Type
   ---------------------------------------------------------------------------------------
   Ethernet 0     10.2.2.1                              02-00-00-00-00-05   Reachable
+  Ethernet 0     10.2.2.11                             02-00-00-00-00-53   Reachable
   
 
 
@@ -839,8 +858,8 @@ Total steps: 339
   Internet  172.16.13.1          -              0200.0000.0003    ARPA      GigabitEthernet0/2
   Internet  172.16.13.2          0              0200.0000.000a    ARPA      GigabitEthernet0/2
   Internet  172.16.12.2          0              0200.0000.0006    ARPA      GigabitEthernet0/1
-  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
   Internet  10.1.1.10            0              0200.0000.0047    ARPA      GigabitEthernet0/0
+  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
 
 [136/339] rdc R-DC# show ip arp
   Protocol  Address              Age(min)       Hardware Addr     Type      Interface
@@ -848,15 +867,15 @@ Total steps: 339
   Internet  172.16.13.2          -              0200.0000.000a    ARPA      GigabitEthernet0/1
   Internet  172.16.23.1          -              0200.0000.000b    ARPA      GigabitEthernet0/2
   Internet  172.16.23.2          0              0200.0000.0007    ARPA      GigabitEthernet0/2
-  Internet  172.16.13.1          0              0200.0000.0003    ARPA      GigabitEthernet0/1
   Internet  10.3.3.10            0              0200.0000.0057    ARPA      GigabitEthernet0/0
   Internet  10.3.3.11            0              0200.0000.005b    ARPA      GigabitEthernet0/0
+  Internet  172.16.13.1          0              0200.0000.0003    ARPA      GigabitEthernet0/1
 
 [137/339] rbr <R-BR> display arp all
   IP ADDRESS      MAC ADDRESS     EXPIRE(M)  TYPE      INTERFACE
+  10.2.2.11       0200-0000-0053  20         D         GigabitEthernet0/0/0
   10.2.2.10       0200-0000-004f  20         D         GigabitEthernet0/0/0
   172.16.12.1     0200-0000-0002  20         D         GigabitEthernet0/0/1
-  10.2.2.11       0200-0000-0053  20         D         GigabitEthernet0/0/0
 
 [138/339] rhq R-HQ# show ip arp 10.1.1.10
   Protocol  Address              Age(min)       Hardware Addr     Type      Interface
@@ -867,8 +886,8 @@ Total steps: 339
   Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
 
 [140/339] rbr <R-BR> display arp | include 10.2.2
-  10.2.2.10       0200-0000-004f  20         D         GigabitEthernet0/0/0
   10.2.2.11       0200-0000-0053  20         D         GigabitEthernet0/0/0
+  10.2.2.10       0200-0000-004f  20         D         GigabitEthernet0/0/0
 
 
 --- [141] § ARP statique — Linux (set → show → del) ---
@@ -1239,14 +1258,14 @@ Total steps: 339
 
 [232/339] lhq lhq$ arping -c 1 -D -I eth0 10.1.1.11
   ARPING 10.1.1.11 from 10.1.1.10 eth0
-  Unicast reply from 10.1.1.11 [02:00:00:00:00:4B]  0.875ms
+  Unicast reply from 10.1.1.11 [02:00:00:00:00:4B]  0.761ms
   Sent 1 probes (1 broadcast(s))
   Received 1 response(s)
 
 [233/339] lhq lhq$ arping -c 2 -I eth0 10.1.1.1
   ARPING 10.1.1.1 from 10.1.1.10 eth0
-  Unicast reply from 10.1.1.1 [02:00:00:00:00:01]  0.403ms
-  Unicast reply from 10.1.1.1 [02:00:00:00:00:01]  0.252ms
+  Unicast reply from 10.1.1.1 [02:00:00:00:00:01]  0.521ms
+  Unicast reply from 10.1.1.1 [02:00:00:00:00:01]  0.445ms
   Sent 2 probes (2 broadcast(s))
   Received 2 response(s)
 
@@ -1260,14 +1279,14 @@ Total steps: 339
 
 [236/339] lbr lbr$ arping -c 1 -D -I eth0 10.2.2.10
   ARPING 10.2.2.10 from 10.2.2.11 eth0
-  Unicast reply from 10.2.2.10 [02:00:00:00:00:4F]  0.399ms
+  Unicast reply from 10.2.2.10 [02:00:00:00:00:4F]  0.628ms
   Sent 1 probes (1 broadcast(s))
   Received 1 response(s)
 
 [237/339] lbr lbr$ arping -c 2 -I eth0 10.2.2.1
   ARPING 10.2.2.1 from 10.2.2.11 eth0
-  Unicast reply from 10.2.2.1 [02:00:00:00:00:05]  0.381ms
-  Unicast reply from 10.2.2.1 [02:00:00:00:00:05]  0.174ms
+  Unicast reply from 10.2.2.1 [02:00:00:00:00:05]  0.404ms
+  Unicast reply from 10.2.2.1 [02:00:00:00:00:05]  2.644ms
   Sent 2 probes (2 broadcast(s))
   Received 2 response(s)
 
@@ -1281,14 +1300,14 @@ Total steps: 339
 
 [240/339] ldc ldc$ arping -c 1 -D -I eth0 10.3.3.10
   ARPING 10.3.3.10 from 10.3.3.11 eth0
-  Unicast reply from 10.3.3.10 [02:00:00:00:00:57]  0.391ms
+  Unicast reply from 10.3.3.10 [02:00:00:00:00:57]  0.397ms
   Sent 1 probes (1 broadcast(s))
   Received 1 response(s)
 
 [241/339] ldc ldc$ arping -c 2 -I eth0 10.3.3.1
   ARPING 10.3.3.1 from 10.3.3.11 eth0
-  Unicast reply from 10.3.3.1 [02:00:00:00:00:09]  0.353ms
-  Unicast reply from 10.3.3.1 [02:00:00:00:00:09]  0.168ms
+  Unicast reply from 10.3.3.1 [02:00:00:00:00:09]  0.415ms
+  Unicast reply from 10.3.3.1 [02:00:00:00:00:09]  0.399ms
   Sent 2 probes (2 broadcast(s))
   Received 2 response(s)
 
@@ -1302,14 +1321,14 @@ Total steps: 339
 
 [244/339] srvdc srvdc$ arping -c 1 -D -I eth0 10.3.3.11
   ARPING 10.3.3.11 from 10.3.3.10 eth0
-  Unicast reply from 10.3.3.11 [02:00:00:00:00:5B]  0.208ms
+  Unicast reply from 10.3.3.11 [02:00:00:00:00:5B]  2.729ms
   Sent 1 probes (1 broadcast(s))
   Received 1 response(s)
 
 [245/339] srvdc srvdc$ arping -c 2 -I eth0 10.3.3.1
   ARPING 10.3.3.1 from 10.3.3.10 eth0
-  Unicast reply from 10.3.3.1 [02:00:00:00:00:09]  0.292ms
-  Unicast reply from 10.3.3.1 [02:00:00:00:00:09]  0.215ms
+  Unicast reply from 10.3.3.1 [02:00:00:00:00:09]  0.282ms
+  Unicast reply from 10.3.3.1 [02:00:00:00:00:09]  0.187ms
   Sent 2 probes (2 broadcast(s))
   Received 2 response(s)
 
@@ -1331,8 +1350,8 @@ Total steps: 339
   Internet  172.16.13.1          -              0200.0000.0003    ARPA      GigabitEthernet0/2
   Internet  172.16.13.2          0              0200.0000.000a    ARPA      GigabitEthernet0/2
   Internet  172.16.12.2          0              0200.0000.0006    ARPA      GigabitEthernet0/1
-  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
   Internet  10.1.1.10            0              0200.0000.0047    ARPA      GigabitEthernet0/0
+  Internet  10.1.1.11            0              0200.0000.004b    ARPA      GigabitEthernet0/0
 
 [250/339] rhq R-HQ(config-if)# arp timeout 14400
 <empty>
