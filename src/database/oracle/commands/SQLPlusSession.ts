@@ -33,6 +33,7 @@ import type { HostCommandRunner } from './HostCommandRunner';
 import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
+const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
 const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-02396', 'ORA-02399']);
 
 function connectionWasLost(answer: OracleNetResponse): boolean {
@@ -44,7 +45,7 @@ import {
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
-import { formatDateWithPattern } from '../functions/dateSupport';
+import { renderDateFormat } from '../functions/dateFormatModel';
 import { errorOffset, syntaxErrorMessage } from './ErrorPosition';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 export type { ColumnFormat } from './QueryResultRenderer';
@@ -1305,7 +1306,7 @@ export class SQLPlusSession {
     }
     const echoed = srcLines[line - 1] ?? '';
     const wrapped = this.wrapErrorMessage(message);
-    if (/^ORA-00096:/.test(message)) return ['ERROR:', wrapped];
+    if (SESSION_PARAMETER_STATEMENT.test(sql) && !(err instanceof ParserError) && message !== ORACLE_ERRORS.ORA_02248) return ['ERROR:', wrapped];
     return [
       echoed,
       `${' '.repeat(Math.min(column - 1, Math.max(0, echoed.length - 1)))}*`,
@@ -2280,17 +2281,25 @@ export class SQLPlusSession {
    * prints each script command behind its prompt, exactly like the
    * real client (ECHO never applies to interactive input).
    */
+  private scriptFile(name: string): { path: string; content: string | null | undefined } {
+    let path = name;
+    const base = path.split('/').pop() ?? path;
+    if (!base.includes('.')) path += '.sql';
+    const resolved = this.fileIO ? this.fileIO.resolve(path) : path;
+    return { path, content: this.fileIO?.read(resolved) ?? this.db.instance.readDeviceFile(resolved) };
+  }
+
+  scriptOpenError(name: string): string | null {
+    const { path, content } = this.scriptFile(name);
+    return content === null || content === undefined ? `SP2-0310: unable to open file "${path}"` : null;
+  }
+
   private runScript(cmd: string): SQLPlusResult {
     const name = cmd.startsWith('@')
       ? cmd.replace(/^@@?/, '').trim()
       : cmd.substring(6).trim();
     if (!name) return this.ok(['SP2-0310: unable to open file ""']);
-    let path = name;
-    const base = path.split('/').pop() ?? path;
-    if (!base.includes('.')) path += '.sql';
-    const resolved = this.fileIO ? this.fileIO.resolve(path) : path;
-    const content = this.fileIO?.read(resolved)
-      ?? this.db.instance.readDeviceFile(resolved);
+    const { path, content } = this.scriptFile(name);
     if (content === null || content === undefined) {
       return this.ok([`SP2-0310: unable to open file "${path}"`]);
     }
@@ -2406,7 +2415,7 @@ export class SQLPlusSession {
   private builtinDefines(): Array<[string, string]> {
     const banner = this.db.instance.getVersionBanner();
     return [
-      ['_DATE', formatDateWithPattern(hostNowDate(), 'DD-MON-YY')],
+      ['_DATE', renderDateFormat(hostNowDate(), 'DD-MON-YY', 'date')],
       ['_CONNECT_IDENTIFIER', this.connectIdentifier ?? this.db.instance.config.sid],
       ['_USER', this.currentUser || 'SYS'],
       ['_PRIVILEGE', this.asSysdba ? 'AS SYSDBA' : ''],

@@ -2,7 +2,6 @@ import { SqlFunctionRegistry } from './SqlFunctionRegistry';
 import { stringFunctions } from './stringFunctions';
 import { numericFunctions } from './numericFunctions';
 import { dateFunctions } from './dateFunctions';
-import { conversionFunctions } from './conversionFunctions';
 import { nullFunctions } from './nullFunctions';
 import { systemFunctions } from './systemFunctions';
 import { packageFunctions } from './packageFunctions';
@@ -19,7 +18,6 @@ export function createDefaultSqlFunctionRegistry(): SqlFunctionRegistry {
   registry.registerBundle(stringFunctions);
   registry.registerBundle(numericFunctions);
   registry.registerBundle(dateFunctions);
-  registry.registerBundle(conversionFunctions);
   registry.registerBundle(nullFunctions);
   registry.registerBundle(systemFunctions);
   registry.registerBundle(packageFunctions);

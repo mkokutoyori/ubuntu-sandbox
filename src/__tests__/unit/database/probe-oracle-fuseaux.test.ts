@@ -112,14 +112,12 @@ describe('Oracle porte un fuseau de base et un fuseau de session', () => {
   });
 
   it('une region inconnue est REFUSEE par ORA-01882', () => {
-    const refus = exec("ALTER SESSION SET TIME_ZONE = 'Zorglub/Ville'");
-
-    expect(refus.message ?? refus.error ?? '').toContain('ORA-01882');
+    expect(() => exec("ALTER SESSION SET TIME_ZONE = 'Zorglub/Ville'")).toThrow('ORA-01882');
   });
 
   it('et le refus ne detruit pas le fuseau en place', () => {
     exec("ALTER SESSION SET TIME_ZONE = 'Europe/Paris'");
-    exec("ALTER SESSION SET TIME_ZONE = 'Zorglub/Ville'");
+    expect(() => exec("ALTER SESSION SET TIME_ZONE = 'Zorglub/Ville'")).toThrow('ORA-01882');
 
     expect(scalaire('SELECT SESSIONTIMEZONE FROM DUAL')).toBe('Europe/Paris');
   });

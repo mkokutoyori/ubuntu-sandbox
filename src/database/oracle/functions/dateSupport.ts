@@ -2,13 +2,7 @@
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { offsetMinutesAt, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import { hostNowMs } from '../time/OracleHostClock';
-import { formatDateModel, parseDateModel } from './dateFormatModel';
-
-const MONTH_NAMES = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
-  'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
-const MONTH_ABBREVIATIONS = MONTH_NAMES.map(m => m.slice(0, 3));
-const DAY_NAMES = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-const DAY_ABBREVIATIONS = DAY_NAMES.map(d => d.slice(0, 3));
+import { readDateText, tokenizeDateInputFormat, type DateFormatToken } from './dateFormatModel';
 
 const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
 
@@ -28,23 +22,28 @@ function resolveRRYear(twoDigit: number): number {
   return currentYY <= 49 ? century - 100 + twoDigit : century + twoDigit;
 }
 
+const TIMESTAMP_TEXT_FORMAT = 'YYYY-MM-DD HH24:MI:SSXFF';
 const WALL_TEXT = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)?$/;
 const INSTANT_TEXT = /^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s*(Z|[+-]\d{2}:\d{2})$/;
 
-export class WallDate extends Date {}
+export class WallDate extends Date {
+  constructor(value: number | string, readonly fraction?: string) {
+    super(value);
+  }
+}
 
 function wallOfInstant(instantMs: number, offsetMinutes: number): WallDate {
   return new WallDate(instantMs + offsetMinutes * 60_000);
 }
 
 export function coerceDateValue(value: unknown, zone: TimeZone | null = null): WallDate | null {
-  if (value instanceof WallDate) return new WallDate(value.getTime());
+  if (value instanceof WallDate) return new WallDate(value.getTime(), value.fraction);
   if (value instanceof Date) return wallOfInstant(value.getTime(), zone === null ? 0 : offsetMinutesAt(zone, value.getTime()));
   if (typeof value !== 'string') return null;
   const text = value.trim();
   if (WALL_TEXT.test(text)) {
     const ms = Date.parse(`${text.replace(' ', 'T')}${text.length === 10 ? 'T00:00:00' : ''}Z`);
-    return Number.isNaN(ms) ? null : new WallDate(ms);
+    return Number.isNaN(ms) ? null : new WallDate(ms, fractionTextOf(text));
   }
   const instant = INSTANT_TEXT.exec(text);
   if (instant === null) return null;
@@ -83,16 +82,32 @@ export function instantMsOf(value: unknown, zone: TimeZone | null): number | nul
 }
 
 export function formatDateValue(d: Date): string {
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} `
+  return `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} `
     + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 }
 
-export function formatDateWithPattern(d: Date, fmt: string, fraction?: string, zone?: string): string {
-  return formatDateModel({ wall: d, fraction, zone }, fmt);
+export function fractionTextOf(value: unknown): string | undefined {
+  if (value instanceof WallDate) return value.fraction;
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  const wall = INSTANT_TEXT.exec(text)?.[1] ?? (WALL_TEXT.test(text) ? text : undefined);
+  return wall === undefined ? undefined : /\.(\d+)$/.exec(wall)?.[1];
 }
 
-export function parseDateWithPattern(dateStr: string, fmt: string): string {
-  const parsed = parseDateModel(dateStr, fmt, new Date(hostNowMs()).getUTCFullYear(), resolveRRYear);
-  const wall = `${String(parsed.year).padStart(4, '0')}-${pad(parsed.month)}-${pad(parsed.day)} ${pad(parsed.hour)}:${pad(parsed.minute)}:${pad(parsed.second)}`;
+export function zoneTextOf(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const designator = INSTANT_TEXT.exec(value.trim())?.[2];
+  return designator === 'Z' ? '+00:00' : designator;
+}
+
+export function parseDateText(text: string, format: readonly DateFormatToken[]): string {
+  const now = new Date(hostNowMs());
+  const parsed = readDateText(text, format, { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, rrYear: resolveRRYear });
+  const wall = `${pad(parsed.year, 4)}-${pad(parsed.month)}-${pad(parsed.day)} ${pad(parsed.hour)}:${pad(parsed.minute)}:${pad(parsed.second)}`;
   return parsed.fraction === '' ? wall : `${wall}.${parsed.fraction}`;
+}
+
+export function parseTimestampText(text: string, format = TIMESTAMP_TEXT_FORMAT): string {
+  const wall = parseDateText(text, tokenizeDateInputFormat(format, 'timestamp'));
+  return wall.includes('.') ? wall : `${wall}.000`;
 }
