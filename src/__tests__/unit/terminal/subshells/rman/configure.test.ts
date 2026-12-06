@@ -181,7 +181,7 @@ describe('CONFIGURE — device + compression + encryption + maxsetsize', () => {
     const session = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
     session.connect();
     session.processLine('CONFIGURE MAXSETSIZE TO 5G');
-    expect(showAllLines(session).find(l => /MAXSETSIZE TO 5G/.test(l))).toBeDefined();
+    expect(showAllLines(session).find(l => /MAXSETSIZE TO 5 G/.test(l))).toBeDefined();
   });
 
   it("CONFIGURE COMPRESSION ALGORITHM 'HIGH'", () => {
