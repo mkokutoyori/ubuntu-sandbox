@@ -39,10 +39,6 @@
   "command": "set extintf \"nope\"",
   "reason": "real: \"entry not found in datasource\"; simulator: \"\""
  },
- "229": {
-  "command": "show system dns",
-  "reason": "real: \"config system dns\"; simulator: \"config system dns\""
- },
  "257": {
   "command": "diagnose ip route",
   "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"command parse error before 'route'\""
@@ -50,14 +46,6 @@
  "259": {
   "command": "diagnose ip route list extra",
   "reason": "real: \"\"; simulator: \"command parse error before 'route'\""
- },
- "269": {
-  "command": "get router info routing-table all",
-  "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
- },
- "274": {
-  "command": "get system interface physical",
-  "reason": "real: \"== [onboard]\"; simulator: \"== [onboard]\""
  },
  "277": {
   "command": "get hardware status",
