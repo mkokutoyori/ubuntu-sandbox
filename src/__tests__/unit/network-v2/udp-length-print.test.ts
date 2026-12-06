@@ -3,7 +3,7 @@
  * prints `UDP, bad length N > M`, under 8 prints `truncated-udplength N`, a smaller one shortens the datagram (`UDP, length 2`), and the DNS printer sees the clipped length (`domain [length 9 < 12] (invalid)`
  * where the UDP header claims 57335). Hand-built Ethernet captures over IPv4 and IPv6 and the texts a real tcpdump 4.99.4 (Ubuntu 4.99.4-3ubuntu4, libpcap 1.10.4) printed for them with no flag and -v;
  * timestamps are stripped as in the other oracle probes. Found by replaying the captures of the tests tree with other flags than their own against the real tool (differential run).
- * Discriminated with git stash on src/network: 20 of the 30 first cases fell; the checksum text of BOOTP and of IPv4 fragments (-vv) was added after.
+ * Discriminated with git stash on src/network: 20 of the 30 first cases fell; the checksum text of BOOTP and of IPv4 fragments (-vv) was added after. The VSOCK -x/-xx/-X cases (vsock-1: -x, -X and -v -x dump from the byte after the 32-byte monitor header) fell 4 of 6 before the fix (-x, -X, -v -x and -x -s 40); -xx and -XX start at the record's first byte and pass either way (witnesses).
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -35,7 +35,7 @@ async function runPcapng(file: Uint8Array, flags: string, ext: string): Promise<
   return output.split('\n').filter((line) => line !== '' && !line.startsWith('reading from file')).map(stripTime);
 }
 
-describe('captures of the tests tree replayed with -v and -vv, which their own flags never used (UDP checksum text of BOOTP, signed NFS write mode, syslog invalid)', () => {
+describe('captures of the tests tree replayed with -v and -vv, which their own flags never used (UDP checksum text of BOOTP, signed NFS write mode, syslog invalid, the cooked-capture address of halen 0, the ARCNET -e line of a cut AppleTalk packet, the -x dump of a VSOCK record that starts after the 32-byte monitor header)', () => {
   for (const entry of differential) {
     it(`reads ${entry.name} with ${entry.flags} like the real tool`, async () => {
       expect(await runPcapng(bytesOf(entry.hex), entry.flags, entry.hex.startsWith('0a0d0d0a') ? 'pcapng' : 'pcap')).toEqual(entry.out.split('\n').filter((line) => line !== '').map(stripTime));

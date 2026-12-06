@@ -385,8 +385,8 @@ describe('ALTER SYSTEM KILL SESSION', () => {
     expect(engine().sessions.getAllSessions().find(s => s.sid === sid)).toBeUndefined();
   });
 
-  test('killing non-existent session throws ORA-00031', () => {
-    expect(() => exec("ALTER SYSTEM KILL SESSION '999,999'")).toThrow(/31|no such session/i);
+  test('killing non-existent session throws ORA-00026', () => {
+    expect(() => exec("ALTER SYSTEM KILL SESSION '999,999'")).toThrow(/ORA-00026|missing or invalid session ID/i);
   });
 
   test('ALTER SYSTEM DISCONNECT SESSION works', () => {

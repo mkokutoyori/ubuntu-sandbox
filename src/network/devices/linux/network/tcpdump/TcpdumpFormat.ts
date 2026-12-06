@@ -63,7 +63,7 @@ import { loopbackText } from './TcpdumpLoopback';
 import { msnlbText } from './TcpdumpMsnlb';
 import { isL2tpPort, l2tpText } from './TcpdumpL2tp';
 import { isoclnsOptionsOf, pppHdlcIfText, pppIfText, pppText, type PppContext } from './TcpdumpPpp';
-import { pppoeText } from './TcpdumpPppoe';
+import { pppoePrint, pppoeText } from './TcpdumpPppoe';
 import { ip6ExtensionText, ip6FinalDestination, isIp6ExtensionHeader, ip6FragmentHeaderText } from './TcpdumpIp6Ext';
 import { isHncpPort, hncpText } from './TcpdumpHncp';
 import { DCCP_PROTOCOL, dccpPorts, dccpText } from './TcpdumpDccp';
@@ -1367,12 +1367,13 @@ function cookedPrefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRe
   const detail = opt.quiet ? '' : frame.vlanId !== undefined
     ? `ethertype 802.1Q (0x8100), length ${cookedLength(frame, cooked)}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, ${inner}`
     : `${inner.slice(0, -2)}, length ${cookedLength(frame, cooked)}: `;
+  const address = frame.cookedAddressLength === undefined || frame.cookedAddressLength === 6 ? `${state.ether(frame.srcMac)} ` : '';
   if (cooked.version === 1) {
-    return opt.linkLevel ? `${padToWidth(packetType, 3, 'right')} ${state.ether(frame.srcMac)} ${detail}` : '';
+    return opt.linkLevel ? `${padToWidth(packetType, 3, 'right')} ${address}${detail}` : '';
   }
   const head = `${padToWidth(frame.iface, 5)} ${padToWidth(packetType, 3)} `;
   if (!opt.linkLevel) return head;
-  return `${head}ifindex ${frame.ifindex ?? cooked.index(frame.iface)} ${state.ether(frame.srcMac)} ${detail}`;
+  return `${head}ifindex ${frame.ifindex ?? cooked.index(frame.iface)} ${address}${detail}`;
 }
 
 export function cookedInterfacesOf(
@@ -1421,12 +1422,14 @@ function cookedHeader(frame: CaptureFrame, cooked: CookedInterfaces): number[] {
 }
 
 export function hexDump(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, truncated = false): string[] {
-  const network = Array.from(frame.raw.slice(frame.rawLinkOffset));
-  const link = state.bsd !== null ? [...(frame.linkBytes ?? [])]
+  const withLink = opt.hexLink || truncated;
+  const pppoeConsumed = frame.pppoeLink === true && !withLink && frame.raw.length > frame.rawLinkOffset
+    ? pppoePrint(Array.from(frame.raw.slice(frame.rawLinkOffset)), frame.length - frame.rawLinkOffset, pppContext(opt, state)).headerLength : 0;
+  const network = Array.from(frame.consumedLinkBytes !== undefined && !withLink ? frame.raw.slice(frame.consumedLinkBytes) : frame.raw.slice(frame.rawLinkOffset + pppoeConsumed));
+  const link = frame.pppoeLink === true ? [] : state.bsd !== null ? [...(frame.linkBytes ?? [])]
     : state.cooked !== null
       ? [...cookedHeader(frame, state.cooked), ...frame.raw.slice(frame.rawLinkOffset - vlanTagLength(frame), frame.rawLinkOffset)]
       : Array.from(frame.raw.slice(0, frame.rawLinkOffset));
-  const withLink = opt.hexLink || truncated;
   const bytes = (withLink ? [...link, ...network] : network).slice(0, opt.snaplen);
   if (opt.hex === 'ascii') return bytes.length === 0 || (!withLink && network.length === 0) ? [] : asciiPrintLines(bytes).slice(1).split('\n');
   const text = opt.hex === 'hexascii' ? hexAndAsciiLines(bytes, '\n\t') : hexPrintLines(bytes, '\n\t');
@@ -1459,7 +1462,7 @@ function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: T
 function ipxLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const context = ipxContextOf(opt, state);
   const available = frame.raw.slice(frame.rawLinkOffset);
-  if (frame.etherType >= 0x600) return `${opt.linkLevel ? ethPrefix(frame, opt, state) : ''}${ipxText(Array.from(available), context)}`;
+  if (frame.etherType >= 0x600) return `${opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : ''}${ipxText(Array.from(available), context)}`;
   const llc = frame.raw[frame.rawLinkOffset - 3] === 0xe0 && frame.raw[frame.rawLinkOffset - 2] === 0xe0 && frame.raw[frame.rawLinkOffset - 1] === 0x03;
   const llcBytes = llc ? 3 : 0;
   const lengthField = (frame.raw[frame.rawLinkOffset - llcBytes - 2] << 8) | frame.raw[frame.rawLinkOffset - llcBytes - 1];
@@ -1478,7 +1481,7 @@ function atalkContext(opt: TcpdumpOptions, state: TcpdumpRenderState): AtalkCont
 }
 
 function atalkLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
-  const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
+  const link = opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : '';
   const bytes = Array.from(frame.raw.slice(frame.rawLinkOffset));
   const length = frame.length - frame.rawLinkOffset;
   const context = atalkContext(opt, state);
@@ -1491,7 +1494,7 @@ function isoclnsLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRen
   if (frame.etherType >= 0x600) {
     const available = Array.from(frame.raw.slice(frame.rawLinkOffset));
     const declared = frame.length - frame.rawLinkOffset;
-    const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
+    const link = opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : '';
     if (declared === 0 || available.length === 0) return `${link} [|isoclns]`;
     return `${link}${isoclnsText(available.slice(1), declared - 1, options)}`;
   }
@@ -1502,7 +1505,7 @@ function isoclnsLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRen
 
 function macsecLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const payload = Array.from(frame.raw.slice(frame.rawLinkOffset));
-  const link = opt.linkLevel ? ethPrefix(frame, opt, state) : '';
+  const link = opt.linkLevel && frame.noLinkSource !== true ? ethPrefix(frame, opt, state) : '';
   const parsed = macsecParse(payload, frame.length - frame.rawLinkOffset, {
     linkLevel: opt.linkLevel, source: state.ether(frame.srcMac), destination: state.ether(frame.dstMac),
     dumpSuppressed: opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii',
