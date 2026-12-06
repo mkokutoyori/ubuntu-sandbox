@@ -35,6 +35,7 @@ export interface ArchivedLogRecord {
   readonly firstTime?: number;
   readonly recid?: number;
   readonly nextTime?: number;
+  readonly expired?: boolean;
 }
 
 export interface ShippedDatafile {

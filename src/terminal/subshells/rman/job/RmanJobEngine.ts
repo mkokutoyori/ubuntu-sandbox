@@ -511,6 +511,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
       for (const [i, log] of backedUpLogs.entries()) {
         this._ctx.vfs.deleteFile(log.path);
+        this._ctx.recordArchivedLogDeleted?.(log.path);
         this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: `archived log file name=${log.path} RECID=${log.recid ?? i + 1} STAMP=${stamp}` });
         this._bus.emit({ type: 'ARCHIVELOG_DELETED', jobId: job.id, path: log.path });
       }
@@ -566,6 +567,27 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (declares !== undefined) return [...declares].sort(bySequence);
     const paths = this._ctx.getArchivelogPaths?.() ?? [];
     return paths.map((p, i) => archivedLogFromPath(p, i)).sort(bySequence);
+  }
+
+  private _logsNeededByRecovery(): ReadonlyArray<ArchivedLogRecord> {
+    const known = this._archivedLogs();
+    const snapshot = this._catalog.listAll();
+    if (snapshot.ok === false) return known;
+    const recovered = new Map<string, ArchivedLogRecord>(known.map(log => [`${log.thread}:${log.sequence}`, log]));
+    for (const set of snapshot.value.sets) {
+      if (set.type !== 'ARCHIVELOG') continue;
+      for (const piece of set.pieces) {
+        const read = this._ctx.vfs.readFile(piece.path);
+        if (read.ok === false) continue;
+        const paths = Object.keys(parseBackupPieceImage(new TextDecoder().decode(read.value))?.archivedLogs ?? {});
+        (set.archivedLogs ?? []).forEach((entry, index) => {
+          const key = `${entry.thread}:${entry.sequence}`;
+          if (recovered.has(key) || paths[index] === undefined) return;
+          recovered.set(key, { thread: entry.thread, sequence: entry.sequence, path: paths[index], firstScn: entry.lowScn, nextScn: entry.nextScn, firstTime: entry.lowTime, nextTime: entry.nextTime });
+        });
+      }
+    }
+    return [...recovered.values()].sort(bySequence);
   }
 
   private _readArchivedLogImages(logs: ReadonlyArray<ArchivedLogRecord> = this._archivedLogs()): Record<string, string> {
@@ -1090,7 +1112,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     //    as file /u01/.../arch_1_42_xxx.arc"
     // pour chaque log appliqué pendant le RECOVER. On synthétise un set
     // raisonnable autour des SCN from/to.
-    const logs = this._archivedLogs();
+    const logs = this._logsNeededByRecovery();
     if (this._pendingRecoveryGap && logs.length === 0) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_06054, this._restoredScn));
     }
