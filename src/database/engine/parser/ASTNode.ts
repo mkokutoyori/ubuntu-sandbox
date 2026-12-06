@@ -1284,6 +1284,9 @@ export interface CreateTypeStatement extends ASTNode {
 export interface AlterCompileStatement extends ASTNode {
   type: 'AlterCompileStatement';
   objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
+  schema?: string;
+  name: string;
+  part?: 'SPECIFICATION' | 'BODY' | 'PACKAGE';
 }
 
 /** `ALTER SESSION SET param = value` (and other ALTER SESSION forms, captured loosely). */

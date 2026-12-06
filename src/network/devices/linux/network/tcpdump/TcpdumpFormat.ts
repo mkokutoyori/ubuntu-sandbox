@@ -597,14 +597,14 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
     return ospfText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
   }
-  if (frame.l3 === 'ipv4' && frame.ipProtocol === GRE_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
-    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
-    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+  if ((frame.l3 === 'ipv4' || frame.l3 === 'ipv6') && frame.fragment6 === undefined && frame.ipProtocol === GRE_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     return greText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, opt.linkLevel, (protocol, inner, innerLength) => innerGreText(protocol, inner, innerLength, opt, state), (inner, innerLength) => pppText(inner, innerLength, pppContext(opt, state)));
   }
-  if (frame.l3 === 'ipv4' && frame.ipProtocol === ESP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
-    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
-    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+  if ((frame.l3 === 'ipv4' || frame.l3 === 'ipv6') && frame.fragment6 === undefined && frame.ipProtocol === ESP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     return espText(Array.from(frame.raw.slice(start, start + length)), length);
   }
   if (frame.l3 === 'ipv6' && frame.ipProtocol === OSPF_PROTOCOL && !fragmentedV6 && frame.fragment6 === undefined) {
@@ -612,14 +612,14 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const length = (frame.ipTotalLength ?? 40) - 40;
     return ospf6Text(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
   }
-  if (frame.l3 === 'ipv4' && frame.ipProtocol === EIGRP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
-    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
-    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+  if ((frame.l3 === 'ipv4' || frame.l3 === 'ipv6') && frame.fragment6 === undefined && frame.ipProtocol === EIGRP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     return eigrpText(Array.from(frame.raw.slice(start, start + length)), length, opt.verbose, (address) => state.host(address));
   }
-  if (frame.l3 === 'ipv4' && frame.ipProtocol === PIM_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
-    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
-    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+  if ((frame.l3 === 'ipv4' || frame.l3 === 'ipv6') && frame.fragment6 === undefined && frame.ipProtocol === PIM_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     return pimText(Array.from(frame.raw.slice(start)), length, opt.verbose, (address) => state.host(address));
   }
   if (frame.l3 === 'ipv4' && frame.ipProtocol === IGMP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
@@ -633,9 +633,9 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const start = frame.rawLinkOffset + headerLength;
     return carpText(Array.from(frame.raw.slice(start, start + length)), length, frame.ttl ?? 0, opt.verbose);
   }
-  if (frame.l3 === 'ipv4' && frame.ipProtocol === VRRP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
-    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20);
-    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
+  if ((frame.l3 === 'ipv4' || frame.l3 === 'ipv6') && frame.fragment6 === undefined && frame.ipProtocol === VRRP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
+    const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
+    const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? (frame.l3 === 'ipv6' ? 40 : 20));
     return vrrpText(Array.from(frame.raw.slice(start)), length, frame.ttl ?? 0, opt.verbose, (address) => state.host(address));
   }
   if (frame.l3 === 'ipv4' && frame.ipProtocol === ICMP_PROTOCOL && (frame.ipFragmentOffset ?? 0) === 0) {
@@ -1013,6 +1013,7 @@ const ETHERTYPE_ARP_VALUE = 0x0806;
 const ETHERTYPE_RARP_VALUE = 0x8035;
 const IPV4_HEADER_BYTES = 20;
 const IPV6_HEADER_BYTES = 40;
+const IP6_NO_NEXT_HEADER = 59;
 
 function linkPayloadCut(frame: CaptureFrame, opt: TcpdumpOptions): string | null {
   if (frame.raw === undefined || frame.mplsStack !== undefined) return null;
@@ -1057,6 +1058,15 @@ function ipv4UpperDetail(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdum
   const named = opt.numeric ? null : state.names?.protocol?.(protocol) ?? null;
   const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 20);
   return `${named === null ? ` ip-proto-${protocol}` : ` ${named}`} ${length}`;
+}
+
+function ipv6UpperDetail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const text = l4Detail(frame, opt, state);
+  if (text !== `length ${frame.payloadLength ?? frame.length}`) return text;
+  const protocol = frame.ipProtocol ?? 0;
+  if (protocol === IP6_NO_NEXT_HEADER) return 'no next header';
+  const named = opt.numeric ? null : state.names?.protocol?.(protocol) ?? null;
+  return `${named === null ? ` ip-proto-${protocol}` : ` ${named}`} ${(frame.ipTotalLength ?? IPV6_HEADER_BYTES) - IPV6_HEADER_BYTES}`;
 }
 
 function ipLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
@@ -1175,7 +1185,7 @@ function ip6Line(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderS
   const missing = (frame.ipTotalLength ?? 40) - (frame.length - frame.rawLinkOffset);
   const truncatedIp6 = missing > 0 ? `truncated-ip6 - ${missing} bytes missing!` : '';
   const rpc = trunc ? null : selfAddressedLine(frame, opt, state);
-  return `${opt.linkLevel ? '' : 'IP6 '}${truncatedIp6}${header}${rpc ?? `${src} > ${dst}: ${trunc ?? l4Detail(frame, opt, state)}`}`;
+  return `${opt.linkLevel ? '' : 'IP6 '}${truncatedIp6}${header}${rpc ?? `${src} > ${dst}: ${trunc ?? ipv6UpperDetail(frame, opt, state)}`}`;
 }
 
 function ip6VerboseHeader(frame: CaptureFrame): string {
