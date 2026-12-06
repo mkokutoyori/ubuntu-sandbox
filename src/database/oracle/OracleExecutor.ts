@@ -1977,6 +1977,7 @@ export class OracleExecutor extends BaseExecutor {
     // ── Step 3: GROUP BY + aggregation ─────────────────────────────
     const hasAggregates = this.selectHasAggregates(stmt.columns);
     if (stmt.groupBy || hasAggregates) {
+      if (stmt.forUpdate) throw new OracleError(1786, 'FOR UPDATE cannot be used with aggregate function');
       // ORA-00979: validate that non-aggregate SELECT items are in GROUP BY
       this.validateGroupByExpressions(stmt, columns);
       const grouped = this.performGroupBy(rows, columns, stmt);
@@ -2657,20 +2658,21 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private validateGroupByExpressions(stmt: SelectStatement, columns: StorageColMeta[]): void {
-    if (!stmt.groupBy || stmt.groupBy.length === 0) return; // Pure aggregate (no GROUP BY) is always valid
+    const withoutGroupBy = !stmt.groupBy || stmt.groupBy.length === 0;
+    if (withoutGroupBy && !stmt.columns.some(item => item.expr.type !== 'Star' && this.exprHasAggregate(item.expr))) return;
     // Collect normalized GROUP BY expression keys
     const groupByKeys = new Set<string>();
-    for (const gExpr of stmt.groupBy) {
+    for (const gExpr of stmt.groupBy ?? []) {
       groupByKeys.add(this.normalizeExprKey(gExpr));
     }
     // Validate each SELECT item
     for (const item of stmt.columns) {
       if (item.expr.type === 'Star') continue; // SELECT * with GROUP BY is unusual but skip validation
-      this.validateExprInGroupBy(item.expr, groupByKeys);
+      this.validateExprInGroupBy(item.expr, groupByKeys, withoutGroupBy);
     }
   }
 
-  private validateExprInGroupBy(expr: Expression, groupByKeys: Set<string>): void {
+  private validateExprInGroupBy(expr: Expression, groupByKeys: Set<string>, withoutGroupBy = false): void {
     // If this expression is an aggregate, it's fine
     if (this.exprHasAggregate(expr)) return;
     // If it's a literal, it's fine
@@ -2679,25 +2681,25 @@ export class OracleExecutor extends BaseExecutor {
     if (groupByKeys.has(this.normalizeExprKey(expr))) return;
     // Binary expression: check both sides
     if (expr.type === 'BinaryExpr') {
-      this.validateExprInGroupBy(expr.left, groupByKeys);
-      this.validateExprInGroupBy(expr.right, groupByKeys);
+      this.validateExprInGroupBy(expr.left, groupByKeys, withoutGroupBy);
+      this.validateExprInGroupBy(expr.right, groupByKeys, withoutGroupBy);
       return;
     }
     // Function call (non-aggregate): check args
     if (expr.type === 'FunctionCall') {
-      for (const arg of expr.args) this.validateExprInGroupBy(arg, groupByKeys);
+      for (const arg of expr.args) this.validateExprInGroupBy(arg, groupByKeys, withoutGroupBy);
       return;
     }
     // Paren expression
     if (expr.type === 'ParenExpr') {
-      this.validateExprInGroupBy(expr.expr, groupByKeys);
+      this.validateExprInGroupBy(expr.expr, groupByKeys, withoutGroupBy);
       return;
     }
     // Case expression
     if (expr.type === 'CaseExpr') return; // CASE is complex; skip deep validation
     // Identifier that's not in GROUP BY
     if (expr.type === 'Identifier') {
-      throw new OracleError(979, `not a GROUP BY expression`);
+      throw withoutGroupBy ? new OracleError(937, 'not a single-group group function') : new OracleError(979, `not a GROUP BY expression`);
     }
   }
 
@@ -3107,7 +3109,9 @@ export class OracleExecutor extends BaseExecutor {
   ): number {
     // By column position number
     if (expr.type === 'Literal' && expr.dataType === 'number') {
-      return Number(expr.value) - 1;
+      const position = Number(expr.value);
+      if (position < 1 || position > selectCols.length) throw new OracleError(1785, 'ORDER BY item must be the number of a SELECT-list expression');
+      return position - 1;
     }
     // By name/alias in SELECT list first
     if (expr.type === 'Identifier') {
@@ -3138,7 +3142,9 @@ export class OracleExecutor extends BaseExecutor {
     sourceCols: StorageColMeta[]
   ): number {
     if (expr.type === 'Literal' && expr.dataType === 'number') {
-      return Number(expr.value) - 1;
+      const position = Number(expr.value);
+      if (position < 1 || position > selectItems.length) throw new OracleError(1785, 'ORDER BY item must be the number of a SELECT-list expression');
+      return position - 1;
     }
     if (expr.type === 'Identifier') {
       const name = expr.name.toUpperCase();
@@ -3743,9 +3749,9 @@ export class OracleExecutor extends BaseExecutor {
         const row = this.buildInsertRow(tableMeta, stmt.columns, valueList);
         this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE', null, row);
         requireWritable(row);
+        this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
         this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
         this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
-        this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
         this.insertRowChecked(schema, tableName, tableMeta, row, targetPartition);
         this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
         insertedCount++;
@@ -3785,9 +3791,9 @@ export class OracleExecutor extends BaseExecutor {
             this.applyColumnDefaults(tableMeta, row, provided);
             this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE', null, row);
             requireWritable(row);
-            this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
-        this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
             this.constraints.validateDataTypes(schema, tableName, tableMeta, row);
+        this.constraints.validateConstraints(schema, tableName, tableMeta, row, undefined, this.deferredConstraintPredicate);
+            this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, row);
             this.insertRowChecked(schema, tableName, tableMeta, row, targetPartition);
             this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
             job.inserted++;
@@ -3941,9 +3947,9 @@ export class OracleExecutor extends BaseExecutor {
       // Pass the pre-update row so uniqueness checks can exclude it
       // from the existing-row set (otherwise an UPDATE that leaves
       // the PK column unchanged would self-conflict).
+      this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
       this.constraints.validateConstraints(schema, tableName, tableMeta, newRow, row, this.deferredConstraintPredicate);
       this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
-      this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
       this.partitions.routeUpdate(tableMeta, schema, tableName, row, newRow);
       this.fireRowTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', row, newRow, updatedColumns);
       return newRow;
@@ -4287,6 +4293,17 @@ export class OracleExecutor extends BaseExecutor {
     // à côté de la table, nommée `ISEQ$$_<objet>`. On fait pareil plutôt
     // que d'ajouter un second compteur : `NEXTVAL`, le cache, le cycle
     // et la vue `USER_SEQUENCES` marchent alors sans rien de nouveau.
+    const seenColumns = new Set<string>();
+    for (const col of stmt.columns) {
+      const key = col.name.toUpperCase();
+      if (seenColumns.has(key)) throw new OracleError(957, 'duplicate column name');
+      seenColumns.add(key);
+      const typeName = col.dataType.name.toUpperCase();
+      if (typeName === 'NUMBER' && col.dataType.precision !== undefined && (col.dataType.precision < 1 || col.dataType.precision > 38)) {
+        throw new OracleError(1727, 'numeric precision specifier is out of range (1 to 38)');
+      }
+      if (/^(VARCHAR2|NVARCHAR2|CHAR|NCHAR)$/.test(typeName) && col.dataType.precision === 0) throw new OracleError(1723, 'zero-length columns are not allowed');
+    }
     const columns: StorageColMeta[] = stmt.columns.map((col, i) => {
       const meta: StorageColMeta = {
         name: col.name.toUpperCase(),
@@ -5550,6 +5567,7 @@ export class OracleExecutor extends BaseExecutor {
         // Scalar subquery — execute and return single value
         const subResult = this.executeSubquery(expr.query, row, columns);
         if (subResult.rows.length === 0) return null;
+        if (subResult.rows.length > 1) throw new OracleError(1427, 'single-row subquery returns more than one row');
         return subResult.rows[0][0];
       }
 
@@ -6097,6 +6115,10 @@ export class OracleExecutor extends BaseExecutor {
 
   private applyComparison(op: string, left: CellValue, right: CellValue): boolean {
     if (left === null || right === null) return false;
+    if ((typeof left === 'number' && typeof right === 'string') || (typeof left === 'string' && typeof right === 'number')) {
+      const text = typeof left === 'string' ? left : (right as string);
+      if (text.trim() === '' || Number.isNaN(Number(text.trim()))) throw new OracleError(1722, 'invalid number');
+    }
     const cmp = this.compareValues(left, right);
     switch (op) {
       case '=': return cmp === 0;
