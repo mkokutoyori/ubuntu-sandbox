@@ -95,18 +95,6 @@
   "command": "diagnose firewall iprope list abc",
   "reason": "real: \"\"; simulator: \"entry not found in datasource\""
  },
- "105": {
-  "command": "diagnose vpn ike gateway list name nope",
-  "reason": "real: \"\"; simulator: \"entry not found in datasource\""
- },
- "107": {
-  "command": "diagnose vpn tunnel list",
-  "reason": "real: \"list all ipsec tunnel in vd 0\"; simulator: \"\""
- },
- "108": {
-  "command": "diagnose vpn tunnel list name nope",
-  "reason": "real: \"list ipsec tunnel by names in vd 0\"; simulator: \"entry not found in datasource\""
- },
  "113": {
   "command": "diagnose debug flow filter",
   "reason": "real: \"vf: any\"; simulator: \"vd: any\""

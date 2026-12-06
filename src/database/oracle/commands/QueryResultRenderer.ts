@@ -210,12 +210,13 @@ export class QueryResultRenderer {
     const integerDigits = abs >= 1 ? Math.floor(Math.log10(abs)) + 1 : 0;
     if (integerDigits > room) return scientific();
     const decimals = Math.max(0, abs >= 1 ? room - integerDigits - 1 : room - 1);
-    const fixed = (Math.round(Number((abs * 10 ** decimals).toPrecision(15))) / 10 ** decimals).toFixed(decimals);
+    const rounded = Number((Math.round(Number((abs * 10 ** decimals).toPrecision(15))) / 10 ** decimals).toPrecision(15));
+    const fixed = /e/i.test(String(rounded)) ? rounded.toLocaleString('en-US', { useGrouping: false, minimumFractionDigits: 0, maximumFractionDigits: 20 }) : String(rounded);
     const [whole, fraction = ''] = fixed.split('.');
     if (whole.replace(/^0+/, '').length > room) return scientific();
     if (abs < 1 && whole === '0') {
       const significant = fraction.replace(/^0+/, '').length;
-      if (significant === 0 || (significant < 5 && Number(fixed) !== abs)) return scientific();
+      if (significant === 0 || (significant < 5 && Number(fixed) !== Number(abs.toPrecision(15)))) return scientific();
     }
     const trimmed = fraction.replace(/0+$/, '');
     const text = `${whole === '0' ? '' : whole}${trimmed ? `.${trimmed}` : ''}`;

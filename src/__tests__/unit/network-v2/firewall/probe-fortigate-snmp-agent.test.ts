@@ -146,7 +146,7 @@ describe('a FortiGate answers SNMP the way config system snmp says', () => {
     const status = await firewall.executeCommand('get system status');
     const version = /^Version: FortiGate-VM64 (.+)$/m.exec(status)?.[1];
     const serial = /^Serial-Number: (\S+)$/m.exec(status)?.[1];
-    expect(version).toMatch(/^v7\.6\.3,build\d+,\d{6} \(/);
+    expect(version).toMatch(/^v7\.6\.2,build\d+,\d{6} \(/);
     expect(await walk(nms, '-v2c -c public 10.0.0.1 1.3.6.1.4.1.12356.101.4.1.1'))
       .toContain(`iso.3.6.1.4.1.12356.101.4.1.1.0 = STRING: "${version}"`);
     expect(await walk(nms, '-v2c -c public 10.0.0.1 1.3.6.1.4.1.12356.100.1.1.1'))

@@ -233,7 +233,14 @@ export interface JsonTableRef extends ASTNode {
   alias?: string;
 }
 
-export type TableReference = TableRef | SubqueryTableRef | JsonTableRef;
+export interface TableFunctionRef extends ASTNode {
+  type: 'TableFunctionRef';
+  name: string[];
+  args: Expression[];
+  alias?: string;
+}
+
+export type TableReference = TableRef | SubqueryTableRef | JsonTableRef | TableFunctionRef;
 
 // ── WITH clause (CTE) ──────────────────────────────────────────────
 

@@ -103,22 +103,6 @@
   "command": "diagnose ip route list extra",
   "reason": "diagnose-tree: the real tree answers `no attribute input` and kernel route lists"
  },
- "265": {
-  "command": "execute ping 127.0.0.1",
-  "reason": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
- },
- "266": {
-  "command": "execute date",
-  "reason": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
- },
- "267": {
-  "command": "execute date 2020-13-45",
-  "reason": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
- },
- "268": {
-  "command": "execute time 25:61:61",
-  "reason": "runtime-state: wall-clock, DNS resolution and reachability of the lab"
- },
  "269": {
   "command": "get router info routing-table all",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
@@ -135,34 +119,6 @@
   "command": "sh sys glo",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
  },
- "283": {
-  "command": "get system  status",
-  "reason": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
- },
- "286": {
-  "command": "get system status | grep Version",
-  "reason": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
- },
- "287": {
-  "command": "get system status | grep",
-  "reason": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
- },
- "288": {
-  "command": "get system status | bogus",
-  "reason": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
- },
- "289": {
-  "command": "get system status | grep -z",
-  "reason": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
- },
- "290": {
-  "command": "get system status | grep -i VERSION",
-  "reason": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
- },
- "291": {
-  "command": "get system status | grep -v Version | grep -c .",
-  "reason": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
- },
  "293": {
   "command": "show system global | grep hostname",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
@@ -174,13 +130,5 @@
  "295": {
   "command": "show system interface | grep -f port1",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "296": {
-  "command": "config system global",
-  "reason": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
- },
- "298": {
-  "command": "end",
-  "reason": "session-context: the real session was still inside `config system global` (typed `conf sys glo` before), the simulator answers as at top level"
  }
 }

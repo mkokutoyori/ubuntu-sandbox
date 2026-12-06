@@ -309,6 +309,8 @@ export abstract class BaseParser {
       return { type: 'SubqueryTableRef', position: pos, query, alias, pivot: pivot ?? this.parseOptionalPivot() };
     }
 
+    if (this.checkKeyword('TABLE') && this.peekNext()?.type === TokenType.LPAREN) return this.parseTableFunction(pos);
+
     if (this.current().value.toUpperCase() === 'JSON_TABLE' && this.peekNext()?.type === TokenType.LPAREN) return this.parseJsonTable(pos);
 
     // schema.table or just table
@@ -352,6 +354,22 @@ export abstract class BaseParser {
     if (!this.matchWord(word)) {
       throw new Error(`Expected '${word}' but found '${this.current().value}'`);
     }
+  }
+
+  private parseTableFunction(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').TableFunctionRef {
+    this.advance();
+    this.expect(TokenType.LPAREN);
+    const name = [this.expectIdentifier()];
+    while (this.match(TokenType.DOT)) name.push(this.expectIdentifier());
+    const args: import('./ASTNode').Expression[] = [];
+    if (this.match(TokenType.LPAREN)) {
+      if (!this.check(TokenType.RPAREN)) {
+        do { args.push(this.parseExpression()); } while (this.match(TokenType.COMMA));
+      }
+      this.expect(TokenType.RPAREN);
+    }
+    this.expect(TokenType.RPAREN);
+    return { type: 'TableFunctionRef', position: pos, name, args, alias: this.parseOptionalAlias() };
   }
 
   private parseJsonTable(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').JsonTableRef {

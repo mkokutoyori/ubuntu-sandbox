@@ -226,6 +226,10 @@ export const FortiMessages = {
     return fail(`${FORTI_DUPLICATE}\n${FORTI_COMMAND_FAIL}`, `"${key}" already exists.`);
   },
 
+  unknownPhase2(name: string): string {
+    return `Unknown phase2: ${name}\n${commandFailCode(-3)}`;
+  },
+
   unknownKey(key: string): string {
     return fail(`${FORTI_NOT_FOUND}\n${FORTI_COMMAND_FAIL}`, `"${key}" does not exist.`);
   },

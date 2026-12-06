@@ -49,9 +49,10 @@ class DeleteIndexStats implements IPackageRoutine {
 
 class GatherTableStats implements IPackageRoutine {
   readonly fullName = 'DBMS_STATS.GATHER_TABLE_STATS';
+  readonly parameters = ['OWNNAME', 'TABNAME', 'PARTNAME', 'ESTIMATE_PERCENT', 'BLOCK_SAMPLE', 'METHOD_OPT', 'DEGREE', 'GRANULARITY', 'CASCADE', 'STATTAB', 'STATID', 'STATOWN', 'NO_INVALIDATE', 'STATTYPE', 'FORCE'];
   invoke(args: string[], ctx: PackageCallContext): string | null {
     const m = stats(ctx); if (!m) return null;
-    const ok = m.gatherTableStats(args[0] ?? '', args[1] ?? '');
+    const ok = m.gatherTableStats(args[0] ?? '', args[1] ?? '', 1.0, args[5]);
     return ok ? 'PL/SQL procedure successfully completed.' : null;
   }
 }

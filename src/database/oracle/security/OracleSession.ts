@@ -76,6 +76,7 @@ export interface OracleSessionInit {
 }
 
 export class OracleSession {
+  readonly explainedPlans: { statementId: string | null; plan: import('../plan/ExecutionPlan').ExecutionPlan }[] = [];
   // ── Identity ────────────────────────────────────────────────────
   readonly sid: number;
   readonly serial: number;

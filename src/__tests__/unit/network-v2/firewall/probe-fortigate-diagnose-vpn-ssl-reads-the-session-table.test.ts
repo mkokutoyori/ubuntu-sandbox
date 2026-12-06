@@ -35,7 +35,7 @@ describe('diagnose vpn ssl', () => {
     const { sh } = lab();
     expect(sh.execute('diagnose vpn ssl statistics')).toContain('web sessions: 1');
     sh.execute('execute vpn sslvpn del-all');
-    expect(sh.execute('diagnose vpn ssl statistics')).toContain('total sessions: 0');
+    expect(sh.execute('diagnose vpn ssl statistics')).toContain('No data yet.');
     expect(sh.execute('diagnose vpn ssl list')).not.toContain('alice');
   });
 });

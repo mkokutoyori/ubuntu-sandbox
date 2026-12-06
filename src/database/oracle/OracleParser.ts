@@ -1268,11 +1268,7 @@ export class OracleParser extends BaseParser {
       if (this.current().type === TokenType.COMPARISON_OP && this.current().value === '=') {
         this.advance();
       }
-      const tok = this.current();
-      if (tok.type === TokenType.STRING_LITERAL) {
-        statementId = tok.value;
-        this.advance();
-      }
+      statementId = this.expectStringLiteralText();
     }
 
     let targetTable: string | undefined;
