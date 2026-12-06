@@ -93,6 +93,7 @@ export const RMAN_ERRORS = {
   RMAN_20201: 'RMAN-20201: datafile not found in the recovery catalog',
   RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
   RMAN_20215: 'RMAN-20215: backup set not found',
+  RMAN_20242: 'RMAN-20242: specification does not match any archived log in the repository',
   RMAN_06159: 'RMAN-06159: error while looking up backup set',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
   RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',

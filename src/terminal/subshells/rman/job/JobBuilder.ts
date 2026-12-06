@@ -3,6 +3,7 @@
  * Oracle step messages. Each builder returns a frozen RmanJob.
  */
 
+import type { ArchivedLogRange } from '../core/archivedLogRange';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { RmanJob, JobStep } from './types';
@@ -45,12 +46,17 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupArchivelog(opts: { deleteInput?: boolean; tag?: string; format?: string; fromScn?: number } = {}): RmanJob {
+  backupArchivelog(opts: { deleteInput?: boolean; tag?: string; format?: string; fromScn?: number; range?: ArchivedLogRange; archiveCurrent?: boolean } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (opts.deleteInput)        params.deleteInput = 'true';
     if (opts.tag)                params.tag         = opts.tag;
     if (opts.format)             params.format      = opts.format;
     if (opts.fromScn !== undefined) params.fromScn  = String(opts.fromScn);
+    if (opts.range?.fromSequence !== undefined)  params.fromSequence  = String(opts.range.fromSequence);
+    if (opts.range?.untilSequence !== undefined) params.untilSequence = String(opts.range.untilSequence);
+    if (opts.range?.sequence !== undefined)      params.sequence      = String(opts.range.sequence);
+    if (opts.range?.thread !== undefined)        params.thread        = String(opts.range.thread);
+    if (opts.archiveCurrent)                     params.archiveCurrent = 'true';
     return _make('BACKUP_ARCHIVELOG', [
       { name: 'start_archivelog', pct: 10, message: 'channel ORA_DISK_1: starting archived log backup set' },
       { name: 'specify_archivelogs', pct: 30, message: 'channel ORA_DISK_1: specifying archived log(s) in backup set' },
