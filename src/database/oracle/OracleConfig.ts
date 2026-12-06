@@ -81,6 +81,8 @@ export const ORACLE_ERRORS = {
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s"',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',
+  ORA_01730: 'ORA-01730: invalid number of column names specified',
+  ORA_12081: 'ORA-12081: update operation not allowed on table "%s"."%s"',
   ORA_54013: 'ORA-54013: INSERT operation disallowed on virtual columns',
   ORA_54017: 'ORA-54017: UPDATE operation disallowed on virtual columns',
   ORA_02183: 'ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }',

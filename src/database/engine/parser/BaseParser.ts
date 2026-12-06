@@ -772,8 +772,11 @@ export abstract class BaseParser {
     const orReplace = this.matchKeyword('OR') ? (this.expectKeyword('REPLACE'), true) : false;
     const force = this.parseCreateViewModifiers();
 
-    if (this.matchKeyword('TABLE') || (this.matchKeyword('GLOBAL') && (this.expectKeyword('TEMPORARY'), this.expectKeyword('TABLE'), true))) {
-      return this.parseCreateTable(pos, orReplace);
+    if (this.matchKeyword('TABLE')) return this.parseCreateTable(pos, orReplace);
+    if (this.matchKeyword('GLOBAL')) {
+      this.expectKeyword('TEMPORARY');
+      this.expectKeyword('TABLE');
+      return { ...this.parseCreateTable(pos, orReplace), temporary: true };
     }
     if (this.matchKeyword('VIEW')) return this.parseCreateView(pos, orReplace, force);
     if (this.matchKeyword('INDEX')) return this.parseCreateIndex(pos, false, false);
@@ -823,10 +826,18 @@ export abstract class BaseParser {
     let name = this.expectIdentifier();
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
 
+    let asSelectColumns: string[] | undefined;
+    if (this.check(TokenType.LPAREN) && this.looksLikeColumnNameList()) {
+      this.advance();
+      asSelectColumns = [];
+      do { asSelectColumns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
+      this.expect(TokenType.RPAREN);
+    }
+
     // AS SELECT
     if (this.matchKeyword('AS')) {
       const asSelect = this.parseSelect();
-      return { type: 'CreateTableStatement', position: pos, schema, name, columns: [], constraints: [], asSelect };
+      return { type: 'CreateTableStatement', position: pos, schema, name, columns: [], constraints: [], asSelect, asSelectColumns };
     }
 
     this.expect(TokenType.LPAREN);
@@ -846,9 +857,23 @@ export abstract class BaseParser {
 
     let tablespace: string | undefined;
     let partitioning: import('./ASTNode').PartitioningClause | undefined;
+    let onCommit: 'DELETE_ROWS' | 'PRESERVE_ROWS' | undefined;
+    let organizationIndex: boolean | undefined;
     let safety = 1000;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       if (this.matchKeyword('TABLESPACE')) { tablespace = this.expectIdentifier(); continue; }
+      if (this.checkKeyword('ON') && this.peekNext()?.value.toUpperCase() === 'COMMIT') {
+        this.advance(); this.advance();
+        onCommit = this.matchKeyword('PRESERVE') ? 'PRESERVE_ROWS' : (this.expectKeyword('DELETE'), 'DELETE_ROWS');
+        this.matchKeyword('ROWS');
+        continue;
+      }
+      if (this.checkIdentifierOrKeyword('ORGANIZATION')) {
+        this.advance();
+        if (this.matchKeyword('INDEX')) organizationIndex = true;
+        else this.advance();
+        continue;
+      }
       if (this.matchKeyword('PARTITION')) {
         this.expectKeyword('BY');
         partitioning = this.parsePartitioningClause();
@@ -870,8 +895,19 @@ export abstract class BaseParser {
 
     return {
       type: 'CreateTableStatement', position: pos, schema, name,
-      columns, constraints, tablespace, partitioning,
+      columns, constraints, tablespace, partitioning, onCommit, organizationIndex,
     };
+  }
+
+  private looksLikeColumnNameList(): boolean {
+    let at = this.pos + 1;
+    for (;;) {
+      const word = this.tokens[at];
+      if (!word || (word.type !== TokenType.IDENTIFIER && word.type !== TokenType.QUOTED_IDENTIFIER)) return false;
+      const next = this.tokens[at + 1];
+      if (next?.type === TokenType.COMMA) { at += 2; continue; }
+      return next?.type === TokenType.RPAREN && this.tokens[at + 2]?.value.toUpperCase() === 'AS';
+    }
   }
 
   /**
@@ -1850,6 +1886,9 @@ export abstract class BaseParser {
     } else if (this.matchKeyword('DISABLE')) {
       if (this.matchKeyword('ALL')) { this.expectKeyword('TRIGGERS'); actions.push({ action: 'ALL_TRIGGERS', enabled: false }); }
       else { this.expectKeyword('ROW'); this.expectKeyword('MOVEMENT'); actions.push({ action: 'ROW_MOVEMENT', enabled: false }); }
+    } else if (this.checkIdentifierOrKeyword('READ') && ['ONLY', 'WRITE'].includes(this.peekNext()?.value?.toUpperCase() ?? '')) {
+      this.advance();
+      actions.push({ action: 'READ_ONLY', readOnly: this.advance().value.toUpperCase() === 'ONLY' });
     } else if (this.matchKeyword('ROW')) {
       // ROW STORE COMPRESS [ADVANCED|BASIC]
       this.matchKeyword('STORE');
