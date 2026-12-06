@@ -579,10 +579,14 @@ export class OracleExecutor extends BaseExecutor {
     });
   }
 
+  private pendingTransactionName: string | null = null;
+
   private emitTxnStarted(txId: number): void {
+    const name = this.pendingTransactionName;
+    this.pendingTransactionName = null;
     this.bus.publish({
       topic: 'oracle.transaction.started',
-      payload: { ...this.ref(), txId, readOnly: this.readOnlyTransaction },
+      payload: { ...this.ref(), txId, readOnly: this.readOnlyTransaction, ...(name === null ? {} : { name }) },
     });
   }
 
@@ -1488,11 +1492,13 @@ export class OracleExecutor extends BaseExecutor {
     if (this.txn.isActive) {
       throw new OracleError(1453, 'SET TRANSACTION must be first statement of transaction');
     }
+    this.pendingTransactionName = stmt.name ?? null;
     if (stmt.readOnly === true) {
       this.readOnlyTransaction = true;
       this.txn.begin();
     } else {
       this.readOnlyTransaction = false;
+      if (stmt.name !== undefined) this.txn.begin();
     }
     return emptyResult('Transaction set.');
   }
@@ -1545,7 +1551,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private requireWritableTransaction(): void {
     if (this.readOnlyTransaction) {
-      throw new OracleError(1456, 'may not perform insert/delete/update operation inside a READ ONLY transaction');
+      throw new OracleError(1456, 'may not perform insert, delete, update operation inside a READ ONLY transaction');
     }
   }
 
@@ -1982,7 +1988,7 @@ export class OracleExecutor extends BaseExecutor {
         continue;
       }
       const isDummy = item.expr.type === 'Identifier' && item.expr.name.toUpperCase() === 'DUMMY';
-      const colName = item.alias || (isDummy ? 'DUMMY' : (item.sourceText || this.exprToString(item.expr)).toUpperCase());
+      const colName = item.alias || (isDummy ? 'DUMMY' : item.expr.type === 'Identifier' && item.expr.table ? item.expr.name.toUpperCase() : (item.sourceText || this.exprToString(item.expr)).toUpperCase());
       const dualAlias = stmt.from?.[0]?.type === 'TableRef' ? stmt.from[0].alias?.toUpperCase() : undefined;
       const dualColumns = [{
         name: 'DUMMY', dataType: parseOracleType('VARCHAR2', 1), ordinalPosition: 0,

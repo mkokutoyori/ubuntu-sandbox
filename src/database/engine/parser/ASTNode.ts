@@ -748,6 +748,7 @@ export interface SetTransactionStatement extends ASTNode {
   type: 'SetTransactionStatement';
   isolationLevel?: 'READ_COMMITTED' | 'SERIALIZABLE';
   readOnly?: boolean;
+  name?: string;
 }
 
 /**

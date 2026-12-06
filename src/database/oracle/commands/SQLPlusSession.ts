@@ -1306,7 +1306,7 @@ export class SQLPlusSession {
     }
     const echoed = srcLines[line - 1] ?? '';
     const wrapped = this.wrapErrorMessage(message);
-    if (SESSION_PARAMETER_STATEMENT.test(sql) && !(err instanceof ParserError) && message !== ORACLE_ERRORS.ORA_02248) return ['ERROR:', wrapped];
+    if (SESSION_PARAMETER_STATEMENT.test(sql) && !(err instanceof ParserError) && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183) return ['ERROR:', wrapped];
     return [
       echoed,
       `${' '.repeat(Math.min(column - 1, Math.max(0, echoed.length - 1)))}*`,
