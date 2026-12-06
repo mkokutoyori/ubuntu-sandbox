@@ -4250,8 +4250,8 @@ export class OracleExecutor extends BaseExecutor {
       // the PK column unchanged would self-conflict).
       this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
       this.constraints.validateConstraints(schema, tableName, tableMeta, newRow, row, this.deferredConstraintPredicate);
-      this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
       this.partitions.routeUpdate(tableMeta, schema, tableName, row, newRow);
+      this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
       this.fireRowTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', row, newRow, updatedColumns);
       return newRow;
     };
@@ -4285,6 +4285,7 @@ export class OracleExecutor extends BaseExecutor {
     if (this.storage.viewExists(schema, tableName)) return this.executeViewDelete(stmt, schema, tableName);
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTablespaceOnline(schema, tableName);
+    this.requireUsableUniqueIndexes(schema, tableName);
     this.captureFlashbackImage(schema, tableName);
     this.privileges.requireObjectAccess(schema, tableName, 'DELETE');
 
@@ -4980,16 +4981,25 @@ export class OracleExecutor extends BaseExecutor {
         this.partitions.coalescePartition(this.requireTableMeta(schema, tableName));
       } else if (action.action === 'DROP_PARTITION') {
         this.partitions.dropPartitions(this.requireTableMeta(schema, tableName), schema, tableName, action.names, action.forExprs);
+        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'TRUNCATE_PARTITION') {
         this.partitions.truncatePartitions(this.requireTableMeta(schema, tableName), schema, tableName, action.names, action.forExprs);
+        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
+      } else if (action.action === 'EXCHANGE_PARTITION') {
+        const peer = this.resolveTableTarget(action.schema, action.table);
+        this.partitions.exchangePartition(this.requireTableMeta(schema, tableName), schema, tableName, action.name, action.forExprs, this.requireTableMeta(peer.schema, peer.name), action.validation);
+        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'RENAME_PARTITION') {
         this.partitions.renamePartition(this.requireTableMeta(schema, tableName), action.oldName, action.forExprs, action.newName);
       } else if (action.action === 'MOVE_PARTITION') {
         this.partitions.movePartition(this.requireTableMeta(schema, tableName), action.name, action.forExprs, action.tablespace);
+        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'SPLIT_PARTITION') {
         this.partitions.splitPartition(this.requireTableMeta(schema, tableName), action.name, action.forExprs, action.boundExprs, action.into);
+        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'MERGE_PARTITIONS') {
         this.partitions.mergePartitions(this.requireTableMeta(schema, tableName), action.names, action.into);
+        if (!action.updateIndexes) this.invalidateGlobalIndexes(schema, tableName);
       } else if (action.action === 'SHRINK_SPACE') {
         // No persisted state changes in the simulator; the operation
         // succeeds the same way it does on a real instance with no rows.
@@ -5157,6 +5167,17 @@ export class OracleExecutor extends BaseExecutor {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
     return rows.filter(() => next() * 100 < sample.percent);
+  }
+
+  private requireUsableUniqueIndexes(schema: string, tableName: string): void {
+    const unusable = this.storage.getIndexes(schema, tableName).find(index => index.unique && index.unusable === true);
+    if (unusable) throw new OracleError(1502, `index '${schema}.${unusable.name}' or partition of such index is in unusable state`);
+  }
+
+  private invalidateGlobalIndexes(schema: string, tableName: string): void {
+    for (const index of this.storage.getIndexes(schema)) {
+      if (index.tableName.toUpperCase() === tableName.toUpperCase() && !index.local) index.unusable = true;
+    }
   }
 
   private requireTablespace(name: string | undefined): void {

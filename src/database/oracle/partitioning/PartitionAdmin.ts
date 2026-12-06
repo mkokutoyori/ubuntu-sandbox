@@ -225,6 +225,11 @@ export class PartitionAdmin {
     const keyChanged = keyOf(meta, oldRow).some((value, i) => compareValues(value, keyOf(meta, newRow)[i]) !== 0)
       || subpartitionKeyOf(meta, oldRow).some((value, i) => compareValues(value, subpartitionKeyOf(meta, newRow)[i]) !== 0);
     if (!keyChanged) return;
+    if (meta.rowMovement !== true) {
+      const target = locatePartition(meta, newRow);
+      const lands = target >= 0 ? target !== before : isIntervalPartitioned(meta) && intervalBoundFor(meta, newRow) !== null;
+      if (lands) fail(ORACLE_ERRORS.ORA_14402);
+    }
     this.routeInsert(meta, schema, table, newRow);
     const after = locatePartition(meta, newRow);
     const moved = after !== before || locateSubpartition(meta, newRow, after) !== locateSubpartition(meta, oldRow, before);
@@ -242,6 +247,28 @@ export class PartitionAdmin {
     });
   }
 
+  exchangePartition(
+    meta: TableMeta, schema: string, table: string, name: string | undefined, forExprs: readonly Expression[] | undefined,
+    other: TableMeta, validation: boolean,
+  ): void {
+    this.requirePartitioned(meta);
+    const index = this.resolve(meta, name, forExprs);
+    if (other.partitioning) fail(ORACLE_ERRORS.ORA_14095);
+    if (other.columns.length !== meta.columns.length) fail(ORACLE_ERRORS.ORA_14096);
+    const mismatch = meta.columns.some((column, i) => {
+      const peer = other.columns[i];
+      return column.dataType.name !== peer.dataType.name || (column.dataType.precision ?? null) !== (peer.dataType.precision ?? null) || (column.dataType.scale ?? null) !== (peer.dataType.scale ?? null);
+    });
+    if (mismatch) fail(ORACLE_ERRORS.ORA_14097);
+    const incoming = this.storage.getRows(other.schema, other.name).map(row => [...row] as StorageRow);
+    if (validation && !meta.partitioning!.subpartitioning && incoming.some(row => locatePartition(meta, row) !== index)) fail(ORACLE_ERRORS.ORA_14099);
+    const outgoing = this.rowsOf(meta, schema, table, index).map(row => [...row] as StorageRow);
+    this.removeRows(meta, schema, table, index);
+    this.storage.rewriteRows(schema, table, rows => { rows.push(...incoming); });
+    this.storage.rewriteRows(other.schema, other.name, rows => { rows.splice(0, rows.length, ...outgoing); });
+    meta.partitioning!.partitions[index].segmentCreated = true;
+  }
+
   coalescePartition(meta: TableMeta): void {
     this.requirePartitioned(meta);
     const partitioning = meta.partitioning!;
@@ -256,6 +283,7 @@ export class PartitionAdmin {
     if (isIntervalPartitioned(meta)) fail(ORACLE_ERRORS.ORA_14760);
     if (partitioning.type === 'HASH' && boundExprs !== undefined) fail(ORACLE_ERRORS.ORA_14261);
     if (partitioning.type !== 'HASH' && boundExprs === undefined) fail(ORACLE_ERRORS.ORA_14018);
+    if (partitioning.type === 'LIST' && partitioning.partitions.some(p => (p.bounds ?? []).some(isDefaultBound))) fail(ORACLE_ERRORS.ORA_14323);
     const partitionName = (name ?? this.nextSystemName(meta)).toUpperCase();
     this.requireFreeName(meta, partitionName);
     const bounds = this.evaluateBounds(boundExprs ?? []);

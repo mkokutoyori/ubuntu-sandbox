@@ -489,15 +489,16 @@ export type AlterTableAction =
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }
   | { action: 'COALESCE_PARTITION' }
-  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[] }
-  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[] }
+  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
+  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
   | { action: 'TRUNCATE_SUBPARTITION'; names: string[] }
   | { action: 'DROP_SUBPARTITION'; names: string[] }
   | { action: 'RENAME_SUBPARTITION'; oldName: string; newName: string }
   | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
-  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string }
-  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[] }
-  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string } }
+  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: boolean }
+  | { action: 'EXCHANGE_PARTITION'; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; updateIndexes: boolean }
+  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: boolean }
+  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string }; updateIndexes?: boolean }
   | { action: 'ALL_TRIGGERS'; enabled: boolean }
   | { action: 'ADD_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string; columns: string[]; always: boolean }
   | { action: 'DROP_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string }

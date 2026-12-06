@@ -422,6 +422,11 @@ export const ORACLE_ERRORS = {
   ORA_14702: 'ORA-14702: The partition number is invalid or out-of-range',
   ORA_14016: 'ORA-14016: underlying table of a LOCAL partitioned index must be partitioned',
   ORA_14039: 'ORA-14039: partitioning columns must form a subset of key columns of a UNIQUE index',
+  ORA_14323: 'ORA-14323: cannot add partition when DEFAULT partition exists',
+  ORA_14095: 'ORA-14095: ALTER TABLE EXCHANGE requires a non-partitioned, non-clustered table',
+  ORA_14096: 'ORA-14096: tables in ALTER TABLE EXCHANGE PARTITION must have the same number of columns',
+  ORA_14097: 'ORA-14097: column type or size mismatch in ALTER TABLE EXCHANGE PARTITION',
+  ORA_14099: 'ORA-14099: all rows in table do not qualify for specified partition',
   ORA_14312: 'ORA-14312: Value already exists in partition %s.',
 } as const;
 
