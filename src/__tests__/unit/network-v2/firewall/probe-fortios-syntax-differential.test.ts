@@ -10,7 +10,7 @@
  * end` / `incomplete command in the end` with -160, integer, range, enum, ip, netmask and length errors with their own texts and codes
  * -651, -61, -8, -9, -1, `new entry '<key>' added`, `entry is not found in table`, `delete table entry <key> unset oper error ret=-3`,
  * `Attribute '<name>' MUST be set.` with a discarded entry, `node_check_object fail!` for interface references, CIDR and non-contiguous
- * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (33 answers) is listed with its reason in
+ * masks on an address, case-sensitive verbs, `get <table> <key>` refused). What is left (30 answers) is listed with its reason in
  * `fixtures/fortios-7.6.2-syntax-known-divergences.json` and is a ratchet: an answer that starts to match must leave the list.
  *
  * Thirteen captured answers of the first corpus are excluded (`output: null`, each with its `excluded` reason in the capture file): nine were
@@ -62,7 +62,8 @@ const SETS: FixtureSet[] = [
   },
 ];
 
-const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n');
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n').replace(UUID, '<uuid>');
 
 beforeEach(() => { setHintsEnabled(false); });
 
@@ -79,7 +80,7 @@ async function replay(corpus: string[]): Promise<Map<number, { prompt: string; o
 
 describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malformed and misplaced commands ($name)', ({ corpus, capture, known }) => {
   const matches = (answer: CapturedAnswer, mine: { prompt: string; output: string }): boolean =>
-    mine.output === answer.output && mine.prompt === answer.prompt;
+    mine.output === normalise(answer.output ?? '') && mine.prompt === answer.prompt;
 
   it('the corpus and the capture line up', () => {
     expect(corpus.length).toBeGreaterThan(250);
@@ -111,7 +112,7 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
     expect(firstTwenty.length).toBe(20);
     for (const answer of firstTwenty) {
       if (known[String(answer.index)] !== undefined) continue;
-      expect(answers.get(answer.index)!.output, answer.command).toBe(answer.output);
+      expect(answers.get(answer.index)!.output, answer.command).toBe(normalise(answer.output ?? ''));
     }
     expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(5);
   }, 120_000);

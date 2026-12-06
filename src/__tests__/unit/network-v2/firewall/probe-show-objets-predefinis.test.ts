@@ -140,7 +140,7 @@ describe('les objets predefinis sont des entrees de leur table', () => {
     sh.execute('config firewall service custom');
     sh.execute('edit HTTP');
     const vue = sh.execute('get');
-    expect(vue).toContain('name                : "HTTP"');
+    expect(vue).toContain('name                : HTTP');
     expect(vue).toContain('tcp-portrange       : 80');
   });
 

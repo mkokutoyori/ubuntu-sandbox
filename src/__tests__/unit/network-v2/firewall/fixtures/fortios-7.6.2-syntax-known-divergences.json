@@ -3,24 +3,12 @@
   "command": "show",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
  },
- "60": {
-  "command": "show",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
  "61": {
   "command": "get",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
  },
  "68": {
   "command": "get",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "69": {
-  "command": "show",
-  "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
- },
- "72": {
-  "command": "show firewall address DIFF_A",
   "reason": "platform-defaults: the real image prints its own default configuration and runtime values"
  },
  "76": {
