@@ -1,5 +1,5 @@
 import { bitTokens, type BitToken } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export interface JuniperContext {
   readonly verbose: number;
@@ -157,7 +157,7 @@ class Printer {
   }
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
@@ -168,7 +168,7 @@ class Printer {
   }
 
   private check(at: number, length: number): void {
-    if (at < 0 || at + length > this.bytes.length) throw new Truncated();
+    if (at < 0 || at + length > this.bytes.length) throw new LongjmpTruncated();
   }
 
   private slice(at: number): readonly number[] {
