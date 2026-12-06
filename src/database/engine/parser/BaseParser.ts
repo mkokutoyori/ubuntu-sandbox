@@ -1413,6 +1413,7 @@ export abstract class BaseParser {
           } while (depth > 0 && !this.check(TokenType.EOF));
         }
       }
+      else if (this.checkIdentifierOrKeyword('GLOBAL') && this.peekNext()?.value?.toUpperCase() !== 'PARTITION') this.advance();
       else if (this.matchKeyword('TABLESPACE')) tablespace = this.expectIdentifier();
       else if (this.matchKeyword('INVISIBLE')) visible = false;
       else if (this.matchKeyword('VISIBLE')) visible = true;
@@ -1716,8 +1717,8 @@ export abstract class BaseParser {
         const target = this.parsePartitionTarget();
         const names = target.name ? [target.name] : [];
         while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
-        this.consumeRestOfStatement();
-        actions.push({ action: 'DROP_PARTITION', names, forExprs: target.forExprs });
+        const updateIndexes = this.consumeRestNoticingUpdateIndexes();
+        actions.push({ action: 'DROP_PARTITION', names, forExprs: target.forExprs, updateIndexes });
       } else if (this.matchKeyword('SUBPARTITION')) {
         const names = [this.expectIdentifier()];
         while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
@@ -1763,8 +1764,8 @@ export abstract class BaseParser {
         this.advance();
         const target = this.parsePartitionTarget();
         const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
-        this.consumeRestOfStatement();
-        actions.push({ action: 'MOVE_PARTITION', name: target.name, forExprs: target.forExprs, tablespace });
+        const updateIndexes = this.consumeRestNoticingUpdateIndexes();
+        actions.push({ action: 'MOVE_PARTITION', name: target.name, forExprs: target.forExprs, tablespace, updateIndexes });
       } else if (this.checkIdentifierOrKeyword('LOB')
           || this.checkIdentifierOrKeyword('SUBPARTITION')) {
         this.consumeRestOfStatement();
@@ -1825,8 +1826,8 @@ export abstract class BaseParser {
       const target = this.parsePartitionTarget();
       const names = target.name ? [target.name] : [];
       while (this.match(TokenType.COMMA)) names.push(this.expectIdentifier());
-      this.consumeRestOfStatement();
-      actions.push({ action: 'TRUNCATE_PARTITION', names, forExprs: target.forExprs });
+      const updateIndexes = this.consumeRestNoticingUpdateIndexes();
+      actions.push({ action: 'TRUNCATE_PARTITION', names, forExprs: target.forExprs, updateIndexes });
     } else if (this.checkIdentifierOrKeyword('TRUNCATE') && this.peekNext()?.value?.toUpperCase() === 'SUBPARTITION') {
       this.advance(); this.advance();
       const names = [this.expectIdentifier()];
@@ -1848,8 +1849,8 @@ export abstract class BaseParser {
         into.push({ name: intoName, tablespace });
       } while (this.match(TokenType.COMMA));
       this.expect(TokenType.RPAREN);
-      this.consumeRestOfStatement();
-      actions.push({ action: 'SPLIT_PARTITION', name: splitTarget.name, forExprs: splitTarget.forExprs, boundExprs, into });
+      const updateIndexes = this.consumeRestNoticingUpdateIndexes();
+      actions.push({ action: 'SPLIT_PARTITION', name: splitTarget.name, forExprs: splitTarget.forExprs, boundExprs, into, updateIndexes });
     } else if (this.checkIdentifierOrKeyword('MERGE') && this.peekNext()?.value?.toUpperCase() === 'PARTITIONS') {
       this.advance(); this.advance();
       const names = [this.expectIdentifier()];
@@ -1858,8 +1859,22 @@ export abstract class BaseParser {
       this.expectKeyword('PARTITION');
       const intoName = this.checkKeyword('TABLESPACE') ? undefined : this.expectIdentifier();
       const tablespace = this.matchKeyword('TABLESPACE') ? this.expectIdentifier() : undefined;
-      this.consumeRestOfStatement();
-      actions.push({ action: 'MERGE_PARTITIONS', names, into: { name: intoName, tablespace } });
+      const updateIndexes = this.consumeRestNoticingUpdateIndexes();
+      actions.push({ action: 'MERGE_PARTITIONS', names, into: { name: intoName, tablespace }, updateIndexes });
+    } else if (this.checkIdentifierOrKeyword('EXCHANGE') && this.peekNext()?.value?.toUpperCase() === 'PARTITION') {
+      this.advance(); this.advance();
+      const target = this.parsePartitionTarget();
+      this.expectKeyword('WITH');
+      this.expectKeyword('TABLE');
+      let table = this.expectIdentifier();
+      let exchangeSchema: string | undefined;
+      if (this.match(TokenType.DOT)) { exchangeSchema = table; table = this.expectIdentifier(); }
+      let validation = true;
+      const rest: string[] = [];
+      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) rest.push(this.advance().value.toUpperCase());
+      const text = rest.join(' ');
+      if (/\bWITHOUT VALIDATION\b/.test(text)) validation = false;
+      actions.push({ action: 'EXCHANGE_PARTITION', name: target.name, forExprs: target.forExprs, schema: exchangeSchema, table, validation, updateIndexes: /\bUPDATE (GLOBAL )?INDEXES\b/.test(text) });
     } else if (
       this.matchKeyword('TRUNCATE') ||
       this.matchKeyword('SPLIT')    || this.matchKeyword('MERGE') ||
@@ -3250,6 +3265,12 @@ export abstract class BaseParser {
    * SEMICOLON / EOF. Handy when a DDL clause is recognised but the
    * simulator has no use for its details (partitioning, LOB storage…).
    */
+  protected consumeRestNoticingUpdateIndexes(): boolean {
+    const words: string[] = [];
+    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) words.push(this.advance().value.toUpperCase());
+    return /\bUPDATE (GLOBAL )?INDEXES\b/.test(words.join(' '));
+  }
+
   protected consumeRestOfStatement(): void {
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       this.advance();
