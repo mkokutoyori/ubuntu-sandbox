@@ -119,20 +119,6 @@ export class OracleParser extends BaseParser {
     return { type: 'LockTableStatement', position: pos, schema, table, lockMode, nowait };
   }
 
-  /** Match a word that may tokenize as a keyword OR a bare identifier
-   *  (used for clause words the lexer does not reserve: ARCHIVE,
-   *  PLUGGABLE, RETENTION, …). */
-  private matchWord(word: string): boolean {
-    if (this.checkIdentifierOrKeyword(word)) { this.advance(); return true; }
-    return false;
-  }
-
-  private expectWord(word: string): void {
-    if (!this.matchWord(word)) {
-      throw new Error(`Expected '${word}' but found '${this.current().value}'`);
-    }
-  }
-
   private parseCreateFlashbackArchive(pos: SourcePosition): import('../engine/parser/ASTNode').CreateFlashbackArchiveStatement {
     this.expectWord('ARCHIVE');
     const isDefault = this.matchKeyword('DEFAULT');

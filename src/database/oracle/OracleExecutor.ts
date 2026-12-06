@@ -5,6 +5,7 @@
  */
 
 
+import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import type { AuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
@@ -2099,11 +2100,18 @@ export class OracleExecutor extends BaseExecutor {
 
     // Handle additional FROM references (comma-separated → implicit CROSS JOIN)
     for (let i = 1; i < stmt.from!.length; i++) {
-      const right = this.loadTableReference(stmt.from![i]);
       const crossJoin = {
         joinType: 'CROSS',
         table: stmt.from![i],
       };
+      const reference = stmt.from![i];
+      if (reference.type === 'JsonTableRef') {
+        const applied = this.applyJsonTable(rows, columns, reference, crossJoin as unknown as import('../engine/parser/ASTNode').JoinClause);
+        rows = applied.rows;
+        columns = applied.columns;
+        continue;
+      }
+      const right = this.loadTableReference(stmt.from![i]);
       const result = this.performJoin(rows, columns, right.rows, right.columns, crossJoin as unknown as import('../engine/parser/ASTNode').JoinClause);
       rows = result.rows;
       columns = result.columns;
@@ -2112,6 +2120,12 @@ export class OracleExecutor extends BaseExecutor {
     // Process JOINs
     if (stmt.joins) {
       for (const join of stmt.joins) {
+        if (join.table.type === 'JsonTableRef') {
+          const applied = this.applyJsonTable(rows, columns, join.table, join);
+          rows = applied.rows;
+          columns = applied.columns;
+          continue;
+        }
         const right = this.loadTableReference(join.table);
         const result = this.performJoin(rows, columns, right.rows, right.columns, join);
         rows = result.rows;
@@ -2365,6 +2379,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private loadTableReference(ref: import('../engine/parser/ASTNode').TableReference): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    if (ref.type === 'JsonTableRef') return this.jsonTableFor(ref, [], []);
     if (ref.type === 'TableRef') {
       const loaded = this.loadTable(ref);
       return ref.pivot ? applyPivot(loaded, ref.pivot, (ref.alias ?? ref.name).toUpperCase()) as typeof loaded : loaded;
@@ -2380,6 +2395,93 @@ export class OracleExecutor extends BaseExecutor {
     } as unknown as StorageColMeta & { _qualifiedNames: string[] }));
     const rows: StorageRow[] = result.rows.map((r: Row) => [...r]);
     return ref.pivot ? applyPivot({ rows, columns }, ref.pivot, alias) as { rows: StorageRow[]; columns: StorageColMeta[] } : { rows, columns };
+  }
+
+  private jsonTableColumns(ref: import('../engine/parser/ASTNode').JsonTableRef): StorageColMeta[] {
+    const alias = ref.alias?.toUpperCase();
+    const leaves: import('../engine/parser/ASTNode').JsonTableColumn[] = [];
+    const collect = (columns: import('../engine/parser/ASTNode').JsonTableColumn[]): void => {
+      for (const column of columns) {
+        if (column.kind === 'NESTED') collect(column.nested ?? []); else leaves.push(column);
+      }
+    };
+    collect(ref.columns);
+    return leaves.map((column, index) => ({
+      name: column.name,
+      dataType: column.kind === 'ORDINALITY' || (column.kind === 'EXISTS' && column.type === undefined) ? parseOracleType('NUMBER') : parseOracleType(column.type!.name, column.type!.precision, column.type!.scale),
+      ordinalPosition: index,
+      _qualifiedNames: alias === undefined ? [column.name] : [column.name, `${alias}.${column.name}`],
+    } as unknown as StorageColMeta));
+  }
+
+  private jsonTableCell(column: import('../engine/parser/ASTNode').JsonTableColumn, context: JsonValue): CellValue {
+    const type = column.type;
+    const found = jsonPathMatches(context, column.path ?? '$')[0];
+    if (column.kind === 'EXISTS') {
+      const exists = found !== undefined;
+      return type !== undefined && /CHAR/i.test(type.name) ? (exists ? 'true' : 'false') : (exists ? 1 : 0);
+    }
+    if (found === undefined) return column.defaultOnEmpty ?? null;
+    if (found === null || typeof found === 'object') return null;
+    const name = type?.name.toUpperCase() ?? 'VARCHAR2';
+    if (/CHAR/.test(name)) {
+      const text = typeof found === 'boolean' ? String(found) : String(found);
+      return type?.precision !== undefined && text.length > type.precision ? null : text;
+    }
+    if (name === 'NUMBER' || name === 'INTEGER' || name === 'FLOAT') {
+      const number = typeof found === 'number' ? found : typeof found === 'string' && found.trim() !== '' ? Number(found) : Number.NaN;
+      return Number.isNaN(number) ? null : number;
+    }
+    return typeof found === 'boolean' ? String(found) : found;
+  }
+
+  private jsonTableRowsOf(columns: import('../engine/parser/ASTNode').JsonTableColumn[], contexts: JsonValue[]): CellValue[][] {
+    const rows: CellValue[][] = [];
+    contexts.forEach((context, index) => {
+      let partial: CellValue[][] = [[]];
+      for (const column of columns) {
+        if (column.kind === 'NESTED') {
+          const nestedContexts = jsonPathMatches(context, column.path ?? '$');
+          const nestedRows = this.jsonTableRowsOf(column.nested ?? [], nestedContexts);
+          const width = this.jsonTableWidth(column.nested ?? []);
+          const expansion = nestedRows.length > 0 ? nestedRows : [new Array<CellValue>(width).fill(null)];
+          partial = partial.flatMap(prefix => expansion.map(row => [...prefix, ...row]));
+        } else {
+          const cell = column.kind === 'ORDINALITY' ? index + 1 : this.jsonTableCell(column, context);
+          partial = partial.map(prefix => [...prefix, cell]);
+        }
+      }
+      rows.push(...partial);
+    });
+    return rows;
+  }
+
+  private jsonTableWidth(columns: import('../engine/parser/ASTNode').JsonTableColumn[]): number {
+    return columns.reduce((sum, column) => sum + (column.kind === 'NESTED' ? this.jsonTableWidth(column.nested ?? []) : 1), 0);
+  }
+
+  private jsonTableFor(ref: import('../engine/parser/ASTNode').JsonTableRef, outerRow: StorageRow, outerColumns: StorageColMeta[]): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    const columns = this.jsonTableColumns(ref);
+    const document = this.evaluateExpression(ref.document, outerRow, outerColumns);
+    const parsed = document === null || document === undefined ? undefined : parseJson(String(document));
+    if (parsed === undefined) return { rows: [], columns };
+    return { rows: this.jsonTableRowsOf(ref.columns, jsonPathMatches(parsed, ref.path)) as StorageRow[], columns };
+  }
+
+  private applyJsonTable(
+    leftRows: StorageRow[], leftColumns: StorageColMeta[], ref: import('../engine/parser/ASTNode').JsonTableRef,
+    join: import('../engine/parser/ASTNode').JoinClause,
+  ): { rows: StorageRow[]; columns: StorageColMeta[] } {
+    let columns = leftColumns;
+    const rows: StorageRow[] = [];
+    for (const row of leftRows) {
+      const right = this.jsonTableFor(ref, row, leftColumns);
+      const joined = this.performJoin([row], leftColumns, right.rows, right.columns, join);
+      columns = joined.columns;
+      rows.push(...joined.rows);
+    }
+    if (leftRows.length === 0) columns = [...leftColumns, ...this.jsonTableColumns(ref)];
+    return { rows, columns };
   }
 
   private loadTable(ref: import('../engine/parser/ASTNode').TableRef): { rows: StorageRow[]; columns: StorageColMeta[] } {
@@ -3398,8 +3500,11 @@ export class OracleExecutor extends BaseExecutor {
       const loaded = this.loadTable(stmt.source);
       sourceRows = loaded.rows;
       sourceCols = loaded.columns;
+    } else if (stmt.source.type === 'JsonTableRef') {
+      const loaded = this.loadTableReference(stmt.source);
+      sourceRows = loaded.rows;
+      sourceCols = loaded.columns;
     } else {
-      // Subquery source
       const subResult = this.executeSelect(stmt.source.query);
       sourceRows = subResult.rows as StorageRow[];
       sourceCols = subResult.columns.map((c, i) => ({

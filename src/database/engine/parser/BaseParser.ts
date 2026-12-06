@@ -306,6 +306,8 @@ export abstract class BaseParser {
       return { type: 'SubqueryTableRef', position: pos, query, alias, pivot: pivot ?? this.parseOptionalPivot() };
     }
 
+    if (this.current().value.toUpperCase() === 'JSON_TABLE' && this.peekNext()?.type === TokenType.LPAREN) return this.parseJsonTable(pos);
+
     // schema.table or just table
     let schema: string | undefined;
     let name = this.expectIdentifier();
@@ -333,6 +335,70 @@ export abstract class BaseParser {
     const pivot = this.parseOptionalPivot();
     const alias = this.parseOptionalAlias();
     return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition, asOf, pivot: pivot ?? this.parseOptionalPivot() };
+  }
+
+  /** Match a word that may tokenize as a keyword OR a bare identifier
+   *  (used for clause words the lexer does not reserve: ARCHIVE,
+   *  PLUGGABLE, RETENTION, COLUMNS, ORDINALITY, …). */
+  protected matchWord(word: string): boolean {
+    if (this.checkIdentifierOrKeyword(word)) { this.advance(); return true; }
+    return false;
+  }
+
+  protected expectWord(word: string): void {
+    if (!this.matchWord(word)) {
+      throw new Error(`Expected '${word}' but found '${this.current().value}'`);
+    }
+  }
+
+  private parseJsonTable(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').JsonTableRef {
+    this.advance();
+    this.expect(TokenType.LPAREN);
+    const document = this.parseExpression();
+    if (this.matchWord('FORMAT')) this.expectWord('JSON');
+    this.expect(TokenType.COMMA);
+    const path = this.expectStringLiteralText();
+    while (!this.checkIdentifierOrKeyword('COLUMNS') && !this.check(TokenType.EOF)) this.advance();
+    this.expectWord('COLUMNS');
+    const columns = this.parseJsonTableColumns();
+    this.expect(TokenType.RPAREN);
+    return { type: 'JsonTableRef', position: pos, document, path, columns, alias: this.parseOptionalAlias() };
+  }
+
+  private parseJsonTableColumns(): import('./ASTNode').JsonTableColumn[] {
+    this.expect(TokenType.LPAREN);
+    const columns: import('./ASTNode').JsonTableColumn[] = [];
+    do {
+      if (this.checkIdentifierOrKeyword('NESTED')) {
+        this.advance();
+        this.matchWord('PATH');
+        const path = this.expectStringLiteralText();
+        this.expectWord('COLUMNS');
+        columns.push({ name: '', kind: 'NESTED', path, nested: this.parseJsonTableColumns() });
+        continue;
+      }
+      const name = this.expectIdentifier();
+      if (this.matchWord('FOR')) {
+        this.expectWord('ORDINALITY');
+        columns.push({ name: name.toUpperCase(), kind: 'ORDINALITY' });
+        continue;
+      }
+      const type = this.parseTypeSpec();
+      const exists = this.matchWord('EXISTS');
+      if (this.matchWord('FORMAT')) this.expectWord('JSON');
+      this.expectWord('PATH');
+      const path = this.expectStringLiteralText();
+      let defaultOnEmpty: string | number | null | undefined;
+      while (!this.check(TokenType.COMMA) && !this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) {
+        if (this.matchWord('DEFAULT')) {
+          const literal = this.advance();
+          defaultOnEmpty = literal.type === TokenType.NUMBER_LITERAL ? Number(literal.value) : literal.value.slice(1, -1).replace(/''/g, "'");
+        } else this.advance();
+      }
+      columns.push({ name: name.toUpperCase(), kind: exists ? 'EXISTS' : 'PATH', type, path, defaultOnEmpty });
+    } while (this.match(TokenType.COMMA));
+    this.expect(TokenType.RPAREN);
+    return columns;
   }
 
   private pivotAhead(): boolean {
@@ -3193,6 +3259,11 @@ export abstract class BaseParser {
       return t.type === TokenType.QUOTED_IDENTIFIER ? t.value.slice(1, -1) : t.value.toUpperCase();
     }
     throw this.error('Expected identifier or keyword', 'IDENTIFIER', `${t.type}:${t.value}`);
+  }
+
+  protected expectStringLiteralText(): string {
+    const token = this.expect(TokenType.STRING_LITERAL);
+    return token.value.slice(1, -1).replace(/''/g, "'");
   }
 
   protected expectIdentifierOrString(): string {
