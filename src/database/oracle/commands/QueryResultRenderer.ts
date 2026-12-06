@@ -72,8 +72,8 @@ export class QueryResultRenderer {
   private planColumns(result: ResultSet): RenderColumn[] {
     const plan: RenderColumn[] = [];
     result.columns.forEach((col, i) => {
-      const displayName = (col.alias || col.name).toUpperCase();
-      const fmt = this.columnFormats.get(displayName);
+      const displayName = col.alias || col.name;
+      const fmt = this.columnFormats.get(displayName.toUpperCase());
       if (fmt?.noprint) return;
 
       const numeric = this.isNumericColumn(result, i);

@@ -1907,7 +1907,7 @@ export class OracleExecutor extends BaseExecutor {
         continue;
       }
       const isDummy = item.expr.type === 'Identifier' && item.expr.name.toUpperCase() === 'DUMMY';
-      const colName = item.alias || (isDummy ? 'DUMMY' : item.sourceText || this.exprToString(item.expr));
+      const colName = item.alias || (isDummy ? 'DUMMY' : (item.sourceText || this.exprToString(item.expr)).toUpperCase());
       const dualAlias = stmt.from?.[0]?.type === 'TableRef' ? stmt.from[0].alias?.toUpperCase() : undefined;
       const dualColumns = [{
         name: 'DUMMY', dataType: parseOracleType('VARCHAR2', 1), ordinalPosition: 0,
@@ -2821,7 +2821,7 @@ export class OracleExecutor extends BaseExecutor {
     // Build column metadata from first call
     for (const item of stmt.columns) {
       const text = this.exprToString(item.expr);
-      const name = item.alias || (item.expr.type === 'Identifier' ? text.toUpperCase() : item.sourceText ?? text);
+      const name = item.alias || (item.expr.type === 'Identifier' ? text.toUpperCase() : (item.sourceText ?? text).toUpperCase());
       resultColumns.push({ name, dataType: this.inferGroupedColumnType(item.expr, columns) });
     }
 
@@ -6257,7 +6257,7 @@ export class OracleExecutor extends BaseExecutor {
           result.push({ name: item.alias || name, colIndex: -1, dataType: parseOracleType(pseudoType), expr: item.expr });
         }
       } else {
-        const alias = item.alias || item.sourceText || this.exprToString(item.expr);
+        const alias = item.alias || (item.sourceText || this.exprToString(item.expr)).toUpperCase();
         result.push({ name: alias, alias: item.alias, colIndex: -1, dataType: (this.isPredicateExpression(item.expr) ? parseOracleType('BOOLEAN') : (this.temporalTypeOf(item.expr, columns) ?? parseOracleType('VARCHAR2'))), expr: item.expr });
       }
     }

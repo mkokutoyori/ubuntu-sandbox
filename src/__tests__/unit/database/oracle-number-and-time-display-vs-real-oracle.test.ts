@@ -2,7 +2,7 @@
  * What a query prints, against Oracle Database Free 23.26.4 (docker), values copied from the real run: a NUMBER is rounded to fit the 10 characters of NUMWIDTH (.333333333, 123456789, 1.2346E+10, .3 for 0.1+0.2),
  * the result of ADD_MONTHS / LAST_DAY / NEXT_DAY / TRUNC / TO_DATE / DATE arithmetic is a DATE shown with NLS_DATE_FORMAT (29-FEB-24), and TIMESTAMP columns, literals and SYSTIMESTAMP print with
  * NLS_TIMESTAMP_FORMAT (05-MAR-24 10.11.12.123456 AM, +02:00 for WITH TIME ZONE) instead of the internal ISO text; a timestamp literal keeps its fraction and its offset when stored.
- * Discrimination (git stash -- src/database): 27 of 39 cases fail before the whole series (3 of them are the timestamp subtraction); the witness and the ten cases whose output already matched pass either way.
+ * Discrimination (git stash -- src/database): 28 of 41 cases fail before the whole series (3 of them are the timestamp subtraction); the witness and the ten cases whose output already matched pass either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -78,5 +78,15 @@ describe('DATE and INTERVAL arithmetic', () => {
   ])('%s prints %s', async (expression, printed) => { expect(await one(expression)).toContain(printed); });
   it('refuses a month shift that lands on a day the month does not have', async () => {
     expect(await one("DATE '2024-01-31' + INTERVAL '1' MONTH")).toContain('ORA-01839');
+  });
+});
+
+describe('quoted column aliases keep their case', () => {
+  it('prints "abc" and "Mixed Case" as written and an unquoted alias upper-cased', async () => {
+    const out = flat(await sql('SELECT 1 "abc", 2 Def, 3 "Mixed Case", COUNT(*) c FROM dual;'));
+    expect(out).toContain('abc DEF Mixed Case C');
+  });
+  it('lets a later query use the quoted alias', async () => {
+    expect(flat(await sql('SELECT "d" FROM (SELECT dummy "d" FROM dual);'))).toMatch(/\bd\b -+ X/);
   });
 });

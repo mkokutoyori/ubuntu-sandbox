@@ -1,7 +1,7 @@
 /**
  * Recursive WITH, PIVOT and UNPIVOT against Oracle Database Free 23.26.4 (docker), one script on both sides: `WITH t(n) AS (anchor UNION ALL step referencing t)` was ORA-00942, and PIVOT / UNPIVOT
  * were parse errors. Covers an Oracle-style recursive CTE (no RECURSIVE keyword, a column list, a join in the step, an earlier CTE feeding the anchor), PIVOT with one or several aggregates, aliased and unaliased
- * IN values (the unaliased string value names its column 'x' with the quotes; the case is not kept, see TODO.md on quoted identifiers), PIVOT over a table and an inline view, UNPIVOT with and without INCLUDE NULLS, labels, and the multi-column form.
+ * IN values (the unaliased string value names its column 'x' with the quotes), PIVOT over a table and an inline view, UNPIVOT with and without INCLUDE NULLS, labels, and the multi-column form.
  * Discrimination (git stash -- src/database): 7 of 8 cases fail before the fix; the witness passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -53,7 +53,7 @@ describe('PIVOT and UNPIVOT', () => {
     expect(flat(await sql("SELECT * FROM (SELECT dept, job, sal FROM zp) PIVOT (SUM(sal) AS s, COUNT(*) AS c FOR job IN ('x' AS jx, 'y' AS jy)) ORDER BY dept;"))).toMatch(/A 15 2 20 1 B 30 1 1 row|A 15 2 20 1 B 30 1 0/);
   });
   it('names an unaliased string value with its quotes', async () => {
-    expect(flat(await sql("SELECT * FROM (SELECT dept, job, sal FROM zp) PIVOT (MAX(sal) FOR job IN ('x', 'y')) ORDER BY 1;"))).toMatch(/DEPT\s+'x'\s+'y'/i);
+    expect(flat(await sql("SELECT * FROM (SELECT dept, job, sal FROM zp) PIVOT (MAX(sal) FOR job IN ('x', 'y')) ORDER BY 1;"))).toMatch(/DEPT\s+'x'\s+'y'/);
   });
   it('unpivots to key and value rows, skipping NULL unless INCLUDE NULLS', async () => {
     expect(flat(await sql('SELECT * FROM zu UNPIVOT (amount FOR quarter IN (q1, q2, q3)) ORDER BY id, quarter;'))).toMatch(/1 Q1 10 1 Q3 30 2 Q1 5 2 Q2 6 2 Q3 7 5 rows selected/);

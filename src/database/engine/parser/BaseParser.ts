@@ -344,6 +344,12 @@ export abstract class BaseParser {
     return false;
   }
 
+  private pivotLabel(): string {
+    const quoted = this.check(TokenType.QUOTED_IDENTIFIER) || this.check(TokenType.STRING_LITERAL);
+    const label = this.expectIdentifierOrString();
+    return quoted ? label : label.toUpperCase();
+  }
+
   protected parseOptionalPivot(): import('./ASTNode').PivotClause | undefined {
     if (!this.pivotAhead()) return undefined;
     const unpivot = this.current().value.toUpperCase() === 'UNPIVOT';
@@ -397,7 +403,7 @@ export abstract class BaseParser {
       let star = false;
       if (this.match(TokenType.STAR)) star = true; else column = this.expectIdentifier();
       this.expect(TokenType.RPAREN);
-      const alias = this.matchKeyword('AS') ? this.expectIdentifierOrString() : (this.check(TokenType.IDENTIFIER) && !this.checkKeyword('FOR') && this.current().value.toUpperCase() !== 'FOR' ? this.advance().value : undefined);
+      const alias = this.matchKeyword('AS') ? this.pivotLabel() : (this.check(TokenType.IDENTIFIER) && !this.checkKeyword('FOR') && this.current().value.toUpperCase() !== 'FOR' ? this.advance().value.toUpperCase() : undefined);
       aggregates.push({ fn, column, star, alias });
     } while (this.match(TokenType.COMMA));
     this.expectKeyword('FOR');
@@ -410,8 +416,8 @@ export abstract class BaseParser {
       const parenthesised = this.match(TokenType.LPAREN);
       do { group.push({ literal: literalOf() }); } while (parenthesised && this.match(TokenType.COMMA));
       if (parenthesised) this.expect(TokenType.RPAREN);
-      if (this.matchKeyword('AS')) group[0].label = this.expectIdentifierOrString();
-      else if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) group[0].label = this.advance().value;
+      if (this.matchKeyword('AS')) group[0].label = this.pivotLabel();
+      else if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) group[0].label = this.advance().value.toUpperCase();
       values.push(group);
     } while (this.match(TokenType.COMMA));
     this.expect(TokenType.RPAREN);
