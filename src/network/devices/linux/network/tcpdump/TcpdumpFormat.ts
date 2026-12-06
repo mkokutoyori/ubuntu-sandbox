@@ -107,7 +107,7 @@ import { LMP_PORT, lmpText } from './TcpdumpLmp';
 import { ZEPHYR_CLIENT_PORT, ZEPHYR_SERVER_PORT, zephyrText } from './TcpdumpZephyr';
 import { hsrpText } from './TcpdumpHsrp';
 import { asciiPrintLines, hexAndAsciiLines, hexPrintLines } from './TcpdumpHex';
-import { LENGTH_AFTER_TYPE, icmp6Text } from './TcpdumpIcmp6';
+import { icmp6Text } from './TcpdumpIcmp6';
 import { domainText } from './TcpdumpDomain';
 import { isTimedPort, timedText } from './TcpdumpTimed';
 import { resetDataText, sipText, tcpApplicationText } from './TcpdumpTextProtocols';
@@ -874,12 +874,11 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
     const fragmented = fragmentedV6 || ((frame.ipFlags ?? 0) & 1) !== 0 || (frame.ipFragmentOffset ?? 0) > 0;
     return `${cksum}${declared > clipped && !fragmented ? `UDP, bad length ${declared} > ${clipped}` : `UDP, length ${declared}`}`;
   }
-  const emptyIcmp6 = frame.l3 === 'ipv6' && frame.ipProtocol === IP_PROTO_ICMPV6 && (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 40) <= 0;
-  if (frame.l4 === 'icmp6' || emptyIcmp6) {
+  if (frame.l3 === 'ipv6' && frame.ipProtocol === IP_PROTO_ICMPV6 && (frame.l4 === 'icmp6' || frame.fragment6 === undefined)) {
     const start = frame.rawLinkOffset + (frame.ipHeaderLen ?? 40) + (fragmentedV6 ? IPV6_FRAGMENT_HEADER_BYTES : 0);
     const length = (frame.ipTotalLength ?? 0) - (frame.ipHeaderLen ?? 40) - (fragmentedV6 ? IPV6_FRAGMENT_HEADER_BYTES : 0);
-    return icmp6Text(frame.raw.slice(start, start + length), {
-      verbose: opt.verbose, sourceIp: frame.srcIp ?? '', destinationIp: frame.dstIp ?? '', fragmented: fragmentedV6, declaredLength: length,
+    return icmp6Text(frame.raw.slice(start), length, {
+      verbose: opt.verbose, sourceIp: frame.srcIp ?? '', destinationIp: frame.dstIp ?? '', fragmented: fragmentedV6,
       host: (address) => state.host(address), port: (port, protocol) => state.port(port, protocol),
     });
   }
@@ -1008,11 +1007,6 @@ const ARP_PAYLOAD_BYTES = 28;
 const ETHERTYPE_ARP_VALUE = 0x0806;
 const IPV4_HEADER_BYTES = 20;
 const IPV6_HEADER_BYTES = 40;
-const ICMP6_MINIMUM_BYTES: Readonly<Record<number, number>> = { 128: 8, 129: 8, 130: 24, 131: 24, 133: 8, 134: 16, 135: 24, 136: 24, 137: 40 };
-const ICMP6_CUT_NAMES: Readonly<Record<number, string>> = {
-  128: 'echo request', 129: 'echo reply', 130: 'multicast listener query', 131: 'multicast listener report', 133: 'router solicitation',
-  134: 'router advertisement', 135: 'neighbor solicitation', 136: 'neighbor advertisement', 137: 'redirect',
-};
 
 function linkPayloadCut(frame: CaptureFrame, opt: TcpdumpOptions): string | null {
   if (frame.raw === undefined || frame.mplsStack !== undefined) return null;
@@ -1048,16 +1042,6 @@ function transportCut(frame: CaptureFrame, opt: TcpdumpOptions, extraBytes = 0):
   const protocol = frame.ipProtocol;
   if (protocol === IP_PROTO_TCP && available < 20) return { ports, protocol: 'tcp', text: ports === null ? '[|tcp]' : ' [|tcp]' };
   if (protocol === IP_PROTO_UDP && available < 8) return { ports, protocol: 'udp', text: ' [|udp]' };
-  if (protocol === IP_PROTO_ICMP && frame.l3 === 'ipv4' && available < 8) return { ports: null, protocol: 'other', text: ' [|icmp]' };
-  if (protocol === IP_PROTO_ICMPV6 && frame.l3 === 'ipv6') {
-    if (available === 0) return { ports: null, protocol: 'other', text: ' [|icmp6]' };
-    const type = frame.raw[start];
-    const needed = ICMP6_MINIMUM_BYTES[type];
-    if (needed !== undefined && available < needed) {
-      const length = opt.verbose > 0 && LENGTH_AFTER_TYPE.has(type) ? `, length ${(frame.ipTotalLength ?? IPV6_HEADER_BYTES) - IPV6_HEADER_BYTES - extraBytes}` : '';
-      return { ports: null, protocol: 'other', text: `ICMP6, ${ICMP6_CUT_NAMES[type]}${length} [|icmp6]` };
-    }
-  }
   return null;
 }
 
