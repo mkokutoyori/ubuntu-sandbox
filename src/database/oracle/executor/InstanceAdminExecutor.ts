@@ -267,7 +267,7 @@ export class InstanceAdminExecutor {
     const databaseZone = /^\s*SET\s+TIME_ZONE\s*=\s*(.+)$/i.exec(stmt.action);
     if (databaseZone) {
       const spec = parseOracleTimeZone(databaseZone[1]);
-      if (spec === null) return emptyResult('ORA-01882: timezone region not found');
+      if (spec === null) return emptyResult(ORACLE_ERRORS.ORA_01882);
       this.instance.requestDatabaseTimeZone(spec);
       return emptyResult('Database altered.');
     }

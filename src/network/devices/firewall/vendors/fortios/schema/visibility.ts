@@ -41,7 +41,11 @@ const GATES: readonly Gate[] = [
       'firewall-session-dirty', 'policy-expiry-date', 'policy-expiry-date-utc'],
     when: equals('action', 'accept'),
   },
-  { path: 'firewall policy', names: ['ippool', 'fixedport'], when: equals('nat', 'enable') },
+  {
+    path: 'firewall policy',
+    names: ['ippool', 'fixedport'],
+    when: (object) => value(object, 'nat') === 'enable' || value(object, 'nat64') === 'enable',
+  },
   {
     path: 'router bgp',
     names: ['dampening-max-suppress-time', 'dampening-reachability-half-life', 'dampening-reuse',

@@ -25,6 +25,7 @@ import { isoclnsText } from './TcpdumpIsis';
 import { aarpText, atalkText, llapIfText, type AtalkContext } from './TcpdumpAtalk';
 import { decnetText } from './TcpdumpDecnet';
 import { juniperIfText, type JuniperContext } from './TcpdumpJuniper';
+import { tcpdumpBuild } from './TcpdumpBuild';
 import { SmbState, ipxNetbiosText, nbtTcpText, nbtUdp137Text, nbtUdp138Text, netbeuiText, smbTcpText } from './TcpdumpSmb';
 import { pktapIfText, ppiIfText, type EncapLinkContext } from './TcpdumpEncapLinks';
 import { PRINTED_LINK_TYPES } from './TcpdumpPrinterTable';
@@ -790,7 +791,7 @@ function l4Detail(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       return `${cksum}${l2tpText(frame.appPayload, datagramDataLength(frame), pppContext(opt, state))}`;
     }
-    if (!opt.quiet && frame.appPayload && eitherPort((port) => port === 137 || port === 138)) {
+    if (tcpdumpBuild.smb && !opt.quiet && frame.appPayload && eitherPort((port) => port === 137 || port === 138)) {
       const cksum = opt.skipChecksumCheck ? '' : udpSumToken(frame, opt.verbose);
       const text = eitherPort((port) => port === 137) ? nbtUdp137Text : nbtUdp138Text;
       return `${cksum}${text(frame.appPayload, datagramDataLength(frame), { verbose: opt.verbose, state: state.smb })}`;
@@ -1539,7 +1540,7 @@ function ethertypePrinter(opt: TcpdumpOptions, state: TcpdumpRenderState): (type
 function ipxContextOf(opt: TcpdumpOptions, state: TcpdumpRenderState): IpxContext {
   return {
     linkLevel: opt.linkLevel, verbose: opt.verbose, numeric: opt.numeric, host: (address: string) => state.host(address),
-    netbios: (bytes, length) => ipxNetbiosText(bytes, length, { verbose: opt.verbose, state: state.smb }),
+    netbios: tcpdumpBuild.smb ? (bytes, length) => ipxNetbiosText(bytes, length, { verbose: opt.verbose, state: state.smb }) : undefined,
   };
 }
 
@@ -1721,7 +1722,9 @@ function slipHead(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRender
   return { text: prefix, done: false };
 }
 
-function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, withLink = true): string {
+function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, linked = true): string {
+  const withLink = linked && frame.pppoeLink !== true;
+  if (frame.linkBodyText !== undefined) return frame.linkBodyText;
   if (frame.vsock !== undefined) return vsockLine(frame.vsock, opt);
   if (frame.usb !== undefined) return usbLine(frame.usb, opt);
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);

@@ -18,7 +18,9 @@ import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
-import { coerceDateValue as coerceDate, formatDateValue as formatDate, formatDateWithPattern } from './dateSupport';
+import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
+import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
+import { oracleErrorCode } from '../OracleConfig';
 import { formatNumberModel, parseNumberModel } from './numberFormatModel';
 import { roundNumber, truncateNumber } from './numericFunctions';
 import { createDefaultSqlFunctionRegistry } from './index';
@@ -35,8 +37,6 @@ export { coerceDate, formatDate };
 export interface ScalarFunctionHost {
   evaluateExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue;
   compareValues(a: CellValue, b: CellValue): number;
-  formatOracleDate(d: Date, fmt: string): string;
-  parseOracleDate(dateStr: string, fmt: string): string;
   getMetadataDDL(args: CellValue[]): CellValue;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
@@ -79,6 +79,16 @@ export class ScalarFunctionEvaluator {
 
   private wallDate(value: CellValue): Date | null {
     return coerceDate(value, this.host.serverZone());
+  }
+
+  private atArgument<T>(expr: FunctionCallExpr, index: number, evaluate: () => T): T {
+    try {
+      return evaluate();
+    } catch (error) {
+      const argument = expr.args[index];
+      if (!(error instanceof OracleError) || error.position !== undefined || argument === undefined) throw error;
+      throw new OracleError(oracleErrorCode(error.message), error.message, argument.position.offset);
+    }
   }
 
   evaluate(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
@@ -233,9 +243,9 @@ export class ScalarFunctionEvaluator {
         return base ? formatDate(lastDay(base)) : null;
       }
       case 'TO_TIMESTAMP': {
-        if (args[0] == null) return null;
-        const wall = this.host.parseOracleDate(String(args[0]), args[1] != null ? String(args[1]).toUpperCase() : 'YYYY-MM-DD HH24:MI:SS');
-        return `${wall}${/\.\d+/.exec(String(args[0]))?.[0] ?? '.000'}`;
+        if (args[0] == null || args[0] === '') return null;
+        const text = String(args[0]);
+        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : undefined));
       }
       case 'FROM_TZ': {
         if (args[0] == null || args[1] == null) return null;
@@ -295,11 +305,10 @@ export class ScalarFunctionEvaluator {
         const d = this.wallDate(args[0]);
         if (d) {
           const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
-          const fmt = args[1] != null ? String(args[1]) : (session?.nlsDateFormat ?? 'DD-MON-RR');
-          const text = typeof args[0] === 'string' ? args[0] : '';
-          const fraction = /\.(\d+)/.exec(text)?.[1];
-          const zone = /([+-]\d{2}:\d{2})\s*$/.exec(text)?.[1];
-          return formatDateWithPattern(d, fmt, fraction, zone);
+          if (args[1] != null) {
+            return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]) }));
+          }
+          return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date');
         }
         return String(args[0]);
       }
@@ -311,11 +320,12 @@ export class ScalarFunctionEvaluator {
         return n;
       }
       case 'TO_DATE': {
-        if (args[0] == null) return null;
-        const dateStr = String(args[0]);
+        if (args[0] == null || args[0] === '') return null;
         const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
-        const dateFmt = args[1] != null ? String(args[1]) : (session?.nlsDateFormat ?? 'DD-MON-RR');
-        return this.host.parseOracleDate(dateStr, dateFmt);
+        const format = args[1] != null
+          ? this.atArgument(expr, 1, () => tokenizeDateInputFormat(String(args[1])))
+          : tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR');
+        return this.atArgument(expr, 0, () => parseDateText(String(args[0]), format));
       }
 
       // System functions
@@ -484,8 +494,6 @@ export class ScalarFunctionEvaluator {
       coerceDate: value => this.wallDate(value as CellValue),
       clockText: () => this.host.clockText(),
       formatDate,
-      formatDateWithPattern,
-      parseDateWithPattern: (text, pattern) => this.host.parseOracleDate(text, pattern),
       userenv: () => undefined,
       userId: () => this.host.userId?.(context.currentUser) ?? null,
       metadataDdl: args => this.host.getMetadataDDL(args),

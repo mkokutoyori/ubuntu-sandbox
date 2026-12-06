@@ -176,7 +176,7 @@ describe('execute ha manage — la session distante est reelle', () => {
     run(a.sh, 'config system ha', 'set mode standalone', 'end');
 
     expect(run(a.sh, 'execute ha manage 1 admin'))
-      .toMatch(/not part of a cluster/i);
+      .toContain("command parse error before 'manage'");
   });
 
   it('cable coupe, la voie de commande ne repond plus', () => {

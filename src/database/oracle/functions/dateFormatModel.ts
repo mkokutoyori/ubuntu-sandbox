@@ -1,338 +1,634 @@
 import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const ORDINAL_WORDS = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN',
-  'SIXTEEN', 'SEVENTEEN', 'EIGHTEEN', 'NINETEEN'];
-const TENS_WORDS = ['', '', 'TWENTY', 'THIRTY', 'FORTY', 'FIFTY', 'SIXTY', 'SEVENTY', 'EIGHTY', 'NINETY'];
+export const MONTH_NAMES: readonly string[] = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+  'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+export const DAY_NAMES: readonly string[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+export const MONTH_ABBREVIATIONS: readonly string[] = MONTH_NAMES.map((name) => name.slice(0, 3));
+export const DAY_ABBREVIATIONS: readonly string[] = DAY_NAMES.map((name) => name.slice(0, 3));
 
-export type DateToken =
-  | { kind: 'text'; text: string }
-  | { kind: 'field'; name: string; written: string; suffix: string };
+const ROMAN_MONTHS: readonly string[] = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const LONGEST_NAME = 9;
+const LONGEST_ROMAN_MONTH = 4;
+const ORDINAL_SUFFIX_CHARACTERS = 2;
+const SPELLED_YEAR_CHARACTERS = 42;
 
-const FIELD_NAMES = [
-  'SYYYY', 'YYYY', 'YYY', 'YY', 'Y', 'RRRR', 'RR', 'IYYY', 'IYY', 'IY', 'MONTH', 'MON', 'MM', 'RM', 'MI', 'DDD', 'DD', 'DAY', 'DY', 'DL', 'DS', 'TS', 'D',
-  'HH24', 'HH12', 'HH', 'SSSSS', 'SS', 'FF9', 'FF8', 'FF7', 'FF6', 'FF5', 'FF4', 'FF3', 'FF2', 'FF1', 'FF', 'A.M.', 'P.M.', 'AM', 'PM', 'A.D.', 'B.C.', 'AD', 'BC',
-  'WW', 'IW', 'W', 'Q', 'J', 'SCC', 'CC', 'TZH', 'TZM', 'TZR', 'TZD', 'X', 'I',
-];
+export type DateFormatSubject = 'date' | 'timestamp';
+type TextCase = 'upper' | 'capitalized' | 'lower';
+type NumberSuffix = 'TH' | 'SP' | 'SPTH';
 
-export function tokenizeDateFormat(model: string): DateToken[] {
-  const tokens: DateToken[] = [];
-  let at = 0;
-  while (at < model.length) {
-    const ch = model[at];
-    if (ch === '"') {
-      const end = model.indexOf('"', at + 1);
-      const text = end < 0 ? model.slice(at + 1) : model.slice(at + 1, end);
-      tokens.push({ kind: 'text', text });
-      at = end < 0 ? model.length : end + 1;
-      continue;
-    }
-    const rest = model.slice(at);
-    const upper = rest.toUpperCase();
-    if (upper.startsWith('FM')) { tokens.push({ kind: 'field', name: 'FM', written: rest.slice(0, 2), suffix: '' }); at += 2; continue; }
-    if (upper.startsWith('FX')) { at += 2; continue; }
-    const name = FIELD_NAMES.find(candidate => upper.startsWith(candidate));
-    if (name === undefined) {
-      tokens.push({ kind: 'text', text: ch });
-      at += 1;
-      continue;
-    }
-    let length = name.length;
-    let suffix = '';
-    const after = upper.slice(length);
-    for (const candidate of ['SPTH', 'THSP', 'TH', 'SP']) {
-      if (after.startsWith(candidate)) { suffix = candidate; length += candidate.length; break; }
-    }
-    tokens.push({ kind: 'field', name, written: rest.slice(0, name.length), suffix });
-    at += length;
-  }
-  return tokens;
+interface NumericElement {
+  readonly kind: 'numeric';
+  readonly characters: number;
+  readonly spelledCharacters: number;
+  readonly signed: boolean;
+  value(d: Date): number;
+  digits?(value: number): string;
 }
 
-function matchCase(written: string, value: string): string {
-  const letters = written.replace(/[^A-Za-z]/g, '');
-  if (letters.length === 0) return value;
-  if (letters === letters.toUpperCase()) return value.toUpperCase();
-  if (letters === letters.toLowerCase()) return value.toLowerCase();
-  return value;
+interface TextElement {
+  readonly kind: 'text';
+  readonly characters: number;
+  readonly textual: boolean;
+  render(d: Date, fill: boolean, textCase: TextCase): string;
+}
+
+type ElementSpec = NumericElement | TextElement;
+
+function cased(text: string, textCase: TextCase): string {
+  if (textCase === 'upper') return text;
+  if (textCase === 'lower') return text.toLowerCase();
+  return text.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_match, before: string, letter: string) => before + letter.toUpperCase());
+}
+
+function padded(text: string, width: number, fill: boolean): string {
+  return fill ? text.padEnd(width) : text;
+}
+
+function numeric(characters: number, spelledCharacters: number, value: (d: Date) => number,
+  extra: Partial<Pick<NumericElement, 'signed' | 'digits'>> = {}): NumericElement {
+  return { kind: 'numeric', characters, spelledCharacters, signed: false, value, ...extra };
+}
+
+function text(characters: number, textual: boolean, render: TextElement['render']): TextElement {
+  return { kind: 'text', characters, textual, render };
+}
+
+function utcMidnight(year: number, month: number, day: number): Date {
+  const midnight = new Date(0);
+  midnight.setUTCFullYear(year, month, day);
+  return midnight;
+}
+
+const midnightOf = (d: Date): Date => utcMidnight(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+
+function dayOfYear(d: Date): number {
+  return Math.round((midnightOf(d).getTime() - utcMidnight(d.getUTCFullYear(), 0, 1).getTime()) / 86_400_000) + 1;
+}
+
+function isoWeekThursday(d: Date): Date {
+  const day = midnightOf(d);
+  day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
+  return day;
+}
+
+function isoWeek(d: Date): number {
+  const thursday = isoWeekThursday(d);
+  return Math.ceil(((thursday.getTime() - utcMidnight(thursday.getUTCFullYear(), 0, 1).getTime()) / 86_400_000 + 1) / 7);
+}
+
+const isoYear = (d: Date): number => isoWeekThursday(d).getUTCFullYear();
+const century = (d: Date): number => Math.floor((d.getUTCFullYear() - 1) / 100) + 1;
+
+function julianDay(d: Date): number {
+  return Math.floor(midnightOf(d).getTime() / 86_400_000) + 2_440_588;
+}
+
+function meridian(d: Date, dotted: boolean, textCase: TextCase): string {
+  const marker = d.getUTCHours() < 12 ? 'AM' : 'PM';
+  return cased(dotted ? `${marker[0]}.${marker[1]}.` : marker, textCase === 'capitalized' ? 'upper' : textCase);
+}
+
+function era(d: Date, dotted: boolean, textCase: TextCase): string {
+  const marker = d.getUTCFullYear() > 0 ? 'AD' : 'BC';
+  return cased(dotted ? `${marker[0]}.${marker[1]}.` : marker, textCase);
+}
+
+const UNITS = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN',
+  'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN', 'SIXTEEN', 'SEVENTEEN', 'EIGHTEEN', 'NINETEEN'];
+const TENS = ['', '', 'TWENTY', 'THIRTY', 'FORTY', 'FIFTY', 'SIXTY', 'SEVENTY', 'EIGHTY', 'NINETY'];
+const SCALES: readonly [number, string][] = [[1_000_000_000, 'BILLION'], [1_000_000, 'MILLION'], [1_000, 'THOUSAND']];
+const IRREGULAR_ORDINALS: Readonly<Record<string, string>> = {
+  ONE: 'FIRST', TWO: 'SECOND', THREE: 'THIRD', FIVE: 'FIFTH', EIGHT: 'EIGHTH', NINE: 'NINTH', TWELVE: 'TWELFTH',
+};
+
+function spellBelowThousand(n: number): string[] {
+  const words: string[] = [];
+  if (n >= 100) {
+    words.push(UNITS[Math.floor(n / 100)], 'HUNDRED');
+    n %= 100;
+  }
+  if (n >= 20) words.push(TENS[Math.floor(n / 10)] + (n % 10 === 0 ? '' : `-${UNITS[n % 10]}`));
+  else if (n > 0) words.push(UNITS[n]);
+  return words;
+}
+
+function spell(n: number): string {
+  if (n === 0) return UNITS[0];
+  const words: string[] = [];
+  let rest = n;
+  for (const [scale, name] of SCALES) {
+    if (rest >= scale) {
+      words.push(...spellBelowThousand(Math.floor(rest / scale)), name);
+      rest %= scale;
+    }
+  }
+  words.push(...spellBelowThousand(rest));
+  return words.join(' ');
+}
+
+function spellYear(year: number): string {
+  const high = Math.floor(year / 100);
+  const low = year % 100;
+  return high === 0 || low < 10 ? spell(year) : `${spell(high)} ${spell(low)}`;
+}
+
+function ordinalWord(cardinal: string): string {
+  const parts = cardinal.split(/([\s-])/);
+  const last = parts[parts.length - 1];
+  const ordinal = IRREGULAR_ORDINALS[last] ?? (last.endsWith('Y') ? `${last.slice(0, -1)}IETH` : `${last}TH`);
+  return [...parts.slice(0, -1), ordinal].join('');
 }
 
 function ordinalSuffix(n: number): string {
   const lastTwo = n % 100;
   if (lastTwo >= 11 && lastTwo <= 13) return 'TH';
-  return ({ 1: 'ST', 2: 'ND', 3: 'RD' } as Record<number, string>)[n % 10] ?? 'TH';
+  return ['TH', 'ST', 'ND', 'RD'][n % 10] ?? 'TH';
 }
 
-function spell(n: number): string {
-  if (n < 20) return ORDINAL_WORDS[n];
-  if (n < 100) return `${TENS_WORDS[Math.floor(n / 10)]}${n % 10 ? `-${ORDINAL_WORDS[n % 10]}` : ''}`;
-  if (n < 1000) return `${ORDINAL_WORDS[Math.floor(n / 100)]} HUNDRED${n % 100 ? ` ${spell(n % 100)}` : ''}`;
-  return `${spell(Math.floor(n / 1000))} THOUSAND${n % 1000 ? ` ${spell(n % 1000)}` : ''}`;
+const year = (d: Date): number => d.getUTCFullYear();
+const signOf = (value: number): string => (value < 0 ? '-' : ' ');
+
+const ELEMENTS: ReadonlyMap<string, ElementSpec> = new Map<string, ElementSpec>([
+  ['Y,YYY', numeric(5, SPELLED_YEAR_CHARACTERS, year, { digits: (v) => `${Math.floor(v / 1000)},${String(v % 1000).padStart(3, '0')}` })],
+  ['SYEAR', text(SPELLED_YEAR_CHARACTERS + 1, false, (d, _fill, textCase) => signOf(year(d)) + cased(spellYear(Math.abs(year(d))), textCase))],
+  ['SYYYY', numeric(5, SPELLED_YEAR_CHARACTERS + 1, year, { signed: true })],
+  ['SSSSS', numeric(5, 50, (d) => d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds())],
+  ['MONTH', text(LONGEST_NAME, true, (d, fill, textCase) => cased(padded(MONTH_NAMES[d.getUTCMonth()], LONGEST_NAME, fill), textCase))],
+  ['YEAR', text(SPELLED_YEAR_CHARACTERS, false, (d, _fill, textCase) => cased(spellYear(year(d)), textCase))],
+  ['YYYY', numeric(4, SPELLED_YEAR_CHARACTERS, year)],
+  ['RRRR', numeric(4, SPELLED_YEAR_CHARACTERS, year)],
+  ['IYYY', numeric(4, SPELLED_YEAR_CHARACTERS, isoYear)],
+  ['HH24', numeric(2, 12, (d) => d.getUTCHours())],
+  ['HH12', numeric(2, 6, (d) => d.getUTCHours() % 12 || 12)],
+  ['A.M.', text(4, false, (d, _fill, textCase) => meridian(d, true, textCase))],
+  ['P.M.', text(4, false, (d, _fill, textCase) => meridian(d, true, textCase))],
+  ['A.D.', text(4, false, (d, _fill, textCase) => era(d, true, textCase))],
+  ['B.C.', text(4, false, (d, _fill, textCase) => era(d, true, textCase))],
+  ['YYY', numeric(3, 27, (d) => year(d) % 1000)],
+  ['IYY', numeric(3, 27, (d) => isoYear(d) % 1000)],
+  ['SCC', numeric(3, 14, century, { signed: true })],
+  ['MON', text(3, true, (d, _fill, textCase) => cased(MONTH_ABBREVIATIONS[d.getUTCMonth()], textCase))],
+  ['DAY', text(LONGEST_NAME, true, (d, fill, textCase) => cased(padded(DAY_NAMES[d.getUTCDay()], LONGEST_NAME, fill), textCase))],
+  ['DDD', numeric(3, 27, dayOfYear)],
+  ['YY', numeric(2, 13, (d) => year(d) % 100)],
+  ['RR', numeric(2, 13, (d) => year(d) % 100)],
+  ['IY', numeric(2, 13, (d) => isoYear(d) % 100)],
+  ['MM', numeric(2, 6, (d) => d.getUTCMonth() + 1)],
+  ['DD', numeric(2, 12, (d) => d.getUTCDate())],
+  ['DY', text(3, true, (d, _fill, textCase) => cased(DAY_ABBREVIATIONS[d.getUTCDay()], textCase))],
+  ['HH', numeric(2, 6, (d) => d.getUTCHours() % 12 || 12)],
+  ['MI', numeric(2, 12, (d) => d.getUTCMinutes())],
+  ['SS', numeric(2, 12, (d) => d.getUTCSeconds())],
+  ['AM', text(2, false, (d, _fill, textCase) => meridian(d, false, textCase))],
+  ['PM', text(2, false, (d, _fill, textCase) => meridian(d, false, textCase))],
+  ['AD', text(2, false, (d, _fill, textCase) => era(d, false, textCase))],
+  ['BC', text(2, false, (d, _fill, textCase) => era(d, false, textCase))],
+  ['RM', text(LONGEST_ROMAN_MONTH, false, (d, fill, textCase) => cased(padded(ROMAN_MONTHS[d.getUTCMonth()], LONGEST_ROMAN_MONTH, fill), textCase))],
+  ['WW', numeric(2, 12, (d) => Math.floor((dayOfYear(d) - 1) / 7) + 1)],
+  ['IW', numeric(2, 12, isoWeek)],
+  ['CC', numeric(2, 13, century)],
+  ['Y', numeric(1, 5, (d) => year(d) % 10)],
+  ['I', numeric(1, 5, (d) => isoYear(d) % 10)],
+  ['Q', numeric(1, 5, (d) => Math.floor(d.getUTCMonth() / 3) + 1)],
+  ['W', numeric(1, 5, (d) => Math.floor((d.getUTCDate() - 1) / 7) + 1)],
+  ['D', numeric(1, 5, (d) => d.getUTCDay() + 1)],
+  ['J', numeric(7, 78, julianDay)],
+  ['X', text(1, false, () => '.')],
+]);
+
+const MACROS: ReadonlyMap<string, string> = new Map([
+  ['DL', 'fmDay, Month fmDD, YYYY'],
+  ['DS', 'fmMM/DD/YYYYfm'],
+  ['TS', 'HH:MI:SS AM'],
+]);
+
+const TIMESTAMP_ONLY_ELEMENTS: ReadonlySet<string> = new Set(['X']);
+const ZONE_ELEMENTS = ['TZH', 'TZM', 'TZR', 'TZD'] as const;
+type ZoneElement = typeof ZONE_ELEMENTS[number];
+const ZONE_CHARACTERS: Readonly<Record<ZoneElement, number>> = { TZH: 3, TZM: 2, TZR: 32, TZD: 6 };
+const CANDIDATE_NAMES = [...ELEMENTS.keys(), ...MACROS.keys()];
+const SEPARATOR = '|';
+
+export type DateFormatToken =
+  | { readonly kind: 'element'; readonly name: string; readonly textCase: TextCase; readonly suffix?: NumberSuffix }
+  | { readonly kind: 'fraction'; readonly digits: number }
+  | { readonly kind: 'zone'; readonly name: ZoneElement }
+  | { readonly kind: 'fill' }
+  | { readonly kind: 'exact' }
+  | { readonly kind: 'literal'; readonly text: string };
+
+export interface DateValueDetail {
+  readonly fraction?: string;
+  readonly zone?: string;
 }
 
-function isoWeekOf(d: Date): { week: number; year: number } {
-  const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const dayNumber = (target.getUTCDay() + 6) % 7;
-  target.setUTCDate(target.getUTCDate() - dayNumber + 3);
-  const firstThursday = new Date(Date.UTC(target.getUTCFullYear(), 0, 4));
-  const week = 1 + Math.round(((target.getTime() - firstThursday.getTime()) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
-  return { week, year: target.getUTCFullYear() };
+function caseOf(written: string): TextCase {
+  const first = written.charAt(0);
+  const second = written.charAt(1);
+  if (first !== first.toUpperCase()) return 'lower';
+  return second !== '' && second !== second.toUpperCase() ? 'capitalized' : 'upper';
 }
 
-function dayOfYear(d: Date): number {
-  return Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000) + 1;
+function catalogued(message: string): OracleError {
+  return new OracleError(oracleErrorCode(message), message);
 }
 
-const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-
-export interface DateFormatInput {
-  wall: Date;
-  fraction?: string;
-  zone?: string;
+function formatNotRecognized(): OracleError {
+  return catalogued(ORACLE_ERRORS.ORA_01821);
 }
 
-export function formatDateModel(input: DateFormatInput, model: string): string {
-  const d = input.wall;
-  const tokens = tokenizeDateFormat(model);
+function suffixAt(upper: string): NumberSuffix | undefined {
+  if (upper.startsWith('SPTH') || upper.startsWith('THSP')) return 'SPTH';
+  if (upper.startsWith('SP')) return 'SP';
+  if (upper.startsWith('TH')) return 'TH';
+  return undefined;
+}
+
+function longestElementAt(upper: string): { name: string; suffix?: NumberSuffix; written: number } | undefined {
+  let best: { name: string; suffix?: NumberSuffix; written: number } | undefined;
+  for (const name of CANDIDATE_NAMES) {
+    if (!upper.startsWith(name)) continue;
+    const spec = ELEMENTS.get(name);
+    const suffix = spec?.kind === 'numeric' ? suffixAt(upper.slice(name.length)) : undefined;
+    const written = name.length + (suffix === undefined ? 0 : suffix.length);
+    if (best === undefined || written > best.written) best = { name, ...(suffix === undefined ? {} : { suffix }), written };
+  }
+  return best;
+}
+
+export function tokenizeDateFormat(format: string, subject: DateFormatSubject = 'timestamp'): DateFormatToken[] {
+  const tokens: DateFormatToken[] = [];
+  let pipeIsSeparator = true;
+  let index = 0;
+  while (index < format.length) {
+    const rest = format.slice(index);
+    const upper = rest.toUpperCase();
+    if (rest.startsWith('"')) {
+      const close = rest.indexOf('"', 1);
+      tokens.push({ kind: 'literal', text: close < 0 ? rest.slice(1) : rest.slice(1, close) });
+      index += close < 0 ? rest.length : close + 1;
+      pipeIsSeparator = false;
+      continue;
+    }
+    if (upper.startsWith('FM') || upper.startsWith('FX')) {
+      tokens.push({ kind: upper.startsWith('FM') ? 'fill' : 'exact' });
+      index += 2;
+      continue;
+    }
+    const zone = ZONE_ELEMENTS.find((name) => upper.startsWith(name));
+    if (zone !== undefined) {
+      if (subject === 'date') throw formatNotRecognized();
+      tokens.push({ kind: 'zone', name: zone });
+      index += zone.length;
+      pipeIsSeparator = true;
+      continue;
+    }
+    const fraction = /^FF([1-9])?/.exec(upper);
+    if (fraction !== null) {
+      if (subject === 'date') throw formatNotRecognized();
+      tokens.push({ kind: 'fraction', digits: fraction[1] === undefined ? 9 : Number(fraction[1]) });
+      index += fraction[0].length;
+      pipeIsSeparator = true;
+      continue;
+    }
+    if (upper.startsWith('E')) throw catalogued(ORACLE_ERRORS.ORA_01822);
+    const found = longestElementAt(upper);
+    if (found !== undefined) {
+      if (subject === 'date' && TIMESTAMP_ONLY_ELEMENTS.has(found.name)) throw formatNotRecognized();
+      const macro = MACROS.get(found.name);
+      if (macro !== undefined) tokens.push(...tokenizeDateFormat(macro, subject));
+      else tokens.push({ kind: 'element', name: found.name, textCase: caseOf(rest.slice(0, found.name.length)), ...(found.suffix === undefined ? {} : { suffix: found.suffix }) });
+      index += found.written;
+      pipeIsSeparator = true;
+      continue;
+    }
+    if (/^[A-Za-z0-9]/.test(rest)) throw formatNotRecognized();
+    if (rest.startsWith(SEPARATOR) && pipeIsSeparator) pipeIsSeparator = false;
+    else {
+      tokens.push({ kind: 'literal', text: rest.charAt(0) });
+      pipeIsSeparator = false;
+    }
+    index += 1;
+  }
+  return tokens;
+}
+
+function renderNumeric(spec: NumericElement, d: Date, fill: boolean, textCase: TextCase, suffix: NumberSuffix | undefined): string {
+  const value = spec.value(d);
+  if (suffix === 'SP' || suffix === 'SPTH') {
+    const spelled = spell(Math.abs(value));
+    return cased(suffix === 'SPTH' ? ordinalWord(spelled) : spelled, textCase);
+  }
+  const magnitude = Math.abs(value);
+  const digits = spec.digits?.(magnitude) ?? String(magnitude);
+  const body = fill ? digits.padStart(spec.characters - (spec.signed ? 1 : 0), '0') : digits;
+  const signed = spec.signed ? signOf(value) + body : body;
+  if (suffix !== 'TH') return signed;
+  const ordinal = ordinalSuffix(magnitude);
+  const written = textCase === 'upper' ? ordinal : ordinal.toLowerCase();
+  return signed + (spec.signed ? written.charAt(0) : written);
+}
+
+function fractionDigits(d: Date, digits: number, fraction: string | undefined): string {
+  return (fraction ?? String(d.getUTCMilliseconds()).padStart(3, '0')).padEnd(digits, '0').slice(0, digits);
+}
+
+function renderZone(name: ZoneElement, zone: string | undefined): string {
+  if (zone === undefined) throw formatNotRecognized();
+  if (name === 'TZH') return zone.slice(0, 3);
+  if (name === 'TZM') return zone.slice(4, 6);
+  return name === 'TZR' ? zone : '';
+}
+
+export function renderDateFormat(d: Date, format: string, subject: DateFormatSubject = 'timestamp', value: DateValueDetail = {}): string {
   let fill = true;
-  let out = '';
-  const num = (value: number, width: number, token: DateToken & { kind: 'field' }): string => {
-    let text = fill ? String(value).padStart(width, '0') : String(value);
-    if (token.suffix.includes('SP')) text = spell(value);
-    if (token.suffix.includes('TH')) text += matchCase(token.written, ordinalSuffix(value));
-    return text;
-  };
-  const name = (value: string, width: number, token: DateToken & { kind: 'field' }): string => {
-    const cased = matchCase(token.written, value);
-    return fill ? cased.padEnd(width, ' ') : cased;
-  };
-  const fraction = (digits: number): string => (input.fraction ?? '').padEnd(digits, '0').slice(0, digits);
-  for (const token of tokens) {
-    if (token.kind === 'text') { out += token.text; continue; }
-    const field = token;
-    const hour = d.getUTCHours();
-    switch (field.name) {
-      case 'FM': fill = !fill; break;
-      case 'SYYYY': out += (d.getUTCFullYear() < 0 ? '-' : '') + String(Math.abs(d.getUTCFullYear())).padStart(4, '0'); break;
-      case 'YYYY': out += num(d.getUTCFullYear(), 4, field); break;
-      case 'YYY': out += String(d.getUTCFullYear() % 1000).padStart(3, '0'); break;
-      case 'YY': out += String(d.getUTCFullYear() % 100).padStart(2, '0'); break;
-      case 'Y': out += String(d.getUTCFullYear() % 10); break;
-      case 'RRRR': out += String(d.getUTCFullYear()).padStart(4, '0'); break;
-      case 'RR': out += String(d.getUTCFullYear() % 100).padStart(2, '0'); break;
-      case 'IYYY': out += String(isoWeekOf(d).year).padStart(4, '0'); break;
-      case 'IYY': out += String(isoWeekOf(d).year % 1000).padStart(3, '0'); break;
-      case 'IY': out += String(isoWeekOf(d).year % 100).padStart(2, '0'); break;
-      case 'I': out += String(isoWeekOf(d).year % 10); break;
-      case 'MONTH': out += name(MONTHS[d.getUTCMonth()], 9, field); break;
-      case 'MON': out += matchCase(field.written, MONTHS[d.getUTCMonth()].slice(0, 3)); break;
-      case 'MM': out += num(d.getUTCMonth() + 1, 2, field); break;
-      case 'RM': out += matchCase(field.written, ROMAN_MONTHS[d.getUTCMonth()]); break;
-      case 'MI': out += num(d.getUTCMinutes(), 2, field); break;
-      case 'DDD': out += num(dayOfYear(d), 3, field); break;
-      case 'DD': out += num(d.getUTCDate(), 2, field); break;
-      case 'DAY': out += name(DAYS[d.getUTCDay()], 9, field); break;
-      case 'DY': out += matchCase(field.written, DAYS[d.getUTCDay()].slice(0, 3)); break;
-      case 'D': out += String(d.getUTCDay() + 1); break;
-      case 'DL': out += `${DAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, '0')}, ${d.getUTCFullYear()}`; break;
-      case 'DS': out += `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}/${d.getUTCFullYear()}`; break;
-      case 'TS': out += `${String(hour % 12 || 12).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}:${String(d.getUTCSeconds()).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`; break;
-      case 'HH24': out += num(hour, 2, field); break;
-      case 'HH12': case 'HH': out += num(hour % 12 || 12, 2, field); break;
-      case 'SSSSS': out += String(hour * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds()).padStart(5, '0'); break;
-      case 'SS': out += num(d.getUTCSeconds(), 2, field); break;
-      case 'FF': out += fraction(6); break;
-      case 'AM': case 'PM': out += matchCase(field.written, hour < 12 ? 'AM' : 'PM'); break;
-      case 'A.M.': case 'P.M.': out += matchCase(field.written, hour < 12 ? 'A.M.' : 'P.M.'); break;
-      case 'AD': case 'BC': out += matchCase(field.written, d.getUTCFullYear() > 0 ? 'AD' : 'BC'); break;
-      case 'A.D.': case 'B.C.': out += matchCase(field.written, d.getUTCFullYear() > 0 ? 'A.D.' : 'B.C.'); break;
-      case 'WW': out += num(Math.floor((dayOfYear(d) - 1) / 7) + 1, 2, field); break;
-      case 'IW': out += num(isoWeekOf(d).week, 2, field); break;
-      case 'W': out += String(Math.floor((d.getUTCDate() - 1) / 7) + 1); break;
-      case 'Q': out += String(Math.floor(d.getUTCMonth() / 3) + 1); break;
-      case 'J': out += String(Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 86400000) + 2440588); break;
-      case 'CC': case 'SCC': out += String(Math.ceil(d.getUTCFullYear() / 100)).padStart(2, '0'); break;
-      case 'TZH': out += (input.zone ?? '+00:00').slice(0, 3); break;
-      case 'TZM': out += (input.zone ?? '+00:00').slice(4, 6); break;
-      case 'TZR': case 'TZD': out += input.zone ?? '+00:00'; break;
-      case 'X': out += '.'; break;
-      default:
-        if (field.name.startsWith('FF')) out += fraction(Number(field.name.slice(2)));
+  let rendered = '';
+  for (const token of tokenizeDateFormat(format, subject)) {
+    if (token.kind === 'fill') fill = !fill;
+    else if (token.kind === 'exact') continue;
+    else if (token.kind === 'literal') rendered += token.text;
+    else if (token.kind === 'fraction') rendered += fractionDigits(d, token.digits, value.fraction);
+    else if (token.kind === 'zone') rendered += renderZone(token.name, value.zone);
+    else {
+      const spec = ELEMENTS.get(token.name)!;
+      rendered += spec.kind === 'numeric'
+        ? renderNumeric(spec, d, fill, token.textCase, token.suffix)
+        : spec.render(d, fill, token.textCase);
     }
   }
-  return out;
+  return rendered;
+}
+
+export function dateFormatLength(format: string, bytesPerCharacter: number, subject: DateFormatSubject = 'timestamp'): number {
+  let length = 0;
+  for (const token of tokenizeDateFormat(format, subject)) {
+    if (token.kind === 'literal') length += token.text.length;
+    else if (token.kind === 'fraction') length += token.digits;
+    else if (token.kind === 'zone') length += ZONE_CHARACTERS[token.name];
+    else if (token.kind === 'element') {
+      const spec = ELEMENTS.get(token.name)!;
+      if (spec.kind === 'text') length += spec.characters * (spec.textual ? bytesPerCharacter : 1);
+      else if (token.suffix === 'SP') length += spec.spelledCharacters;
+      else if (token.suffix === 'SPTH') length += spec.spelledCharacters + ORDINAL_SUFFIX_CHARACTERS;
+      else length += spec.characters + (token.suffix === 'TH' ? ORDINAL_SUFFIX_CHARACTERS : 0);
+    }
+  }
+  return length;
+}
+
+const INPUT_REFUSED_ELEMENTS: ReadonlySet<string> = new Set(['Q', 'W', 'WW', 'IW', 'CC', 'SCC', 'IYYY', 'IYY', 'IY', 'I', 'YEAR', 'SYEAR']);
+const MERIDIAN_ELEMENTS: readonly string[] = ['AM', 'PM', 'A.M.', 'P.M.'];
+const DAY_OF_WEEK_ELEMENTS: ReadonlySet<string> = new Set(['D', 'DAY', 'DY']);
+const TIME_OF_DAY_ELEMENTS: ReadonlySet<string> = new Set(['HH', 'HH12', 'HH24', 'MI', 'SS', 'SSSSS', 'X', ...MERIDIAN_ELEMENTS]);
+const TWO_DIGIT_YEARS: ReadonlySet<string> = new Set(['YY', 'RR']);
+const LONGEST_YEAR_DIGITS = 4;
+const JULIAN_DAY_OF_EPOCH = 2_440_588;
+const DAY_MS = 86_400_000;
+
+export function tokenizeDateInputFormat(format: string, subject: DateFormatSubject = 'date'): DateFormatToken[] {
+  const tokens = tokenizeDateFormat(format, subject);
+  const seen = new Set<string>();
+  let dayOfWeekSeen = false;
+  for (const token of tokens) {
+    if (token.kind === 'zone') throw formatNotRecognized();
+    if (token.kind !== 'element') continue;
+    if (INPUT_REFUSED_ELEMENTS.has(token.name)) throw catalogued(ORACLE_ERRORS.ORA_01820);
+    if (seen.has(token.name)) throw catalogued(ORACLE_ERRORS.ORA_01810);
+    if (DAY_OF_WEEK_ELEMENTS.has(token.name)) {
+      if (dayOfWeekSeen) throw catalogued(ORACLE_ERRORS.ORA_01817);
+      dayOfWeekSeen = true;
+    }
+    seen.add(token.name);
+  }
+  if (seen.has('HH24') && MERIDIAN_ELEMENTS.some((name) => seen.has(name))) throw catalogued(ORACLE_ERRORS.ORA_01818);
+  return tokens;
 }
 
 export interface ParsedDate {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+  readonly hour: number;
+  readonly minute: number;
+  readonly second: number;
+  readonly fraction: string;
+}
+
+export interface DateInputDefaults {
+  readonly year: number;
+  readonly month: number;
+  rrYear(twoDigits: number): number;
+}
+
+interface DateFields {
+  year?: number;
+  month?: number;
+  day?: number;
+  dayOfYear?: number;
+  julian?: number;
+  dayOfWeek?: number;
+  hour?: number;
+  twelveHourClock: boolean;
+  afternoon: boolean;
+  minute?: number;
+  second?: number;
+  secondsOfDay?: number;
+  beforeChrist: boolean;
   fraction: string;
 }
 
-const MONTH_MATCH = MONTHS.map(m => m.toUpperCase());
-const DAY_MATCH = DAYS.map(m => m.toUpperCase());
+const isDateElement = (token: DateFormatToken): boolean => token.kind === 'element' && !TIME_OF_DAY_ELEMENTS.has(token.name);
+const isField = (token: DateFormatToken): boolean => token.kind === 'element' || token.kind === 'fraction' || token.kind === 'zone';
+const isNumberedToken = (token: DateFormatToken | undefined): boolean =>
+  token?.kind === 'fraction' || (token?.kind === 'element' && ELEMENTS.get(token.name)?.kind === 'numeric');
+const daysInMonth = (year: number, month: number): number => utcMidnight(year, month, 0).getUTCDate();
 
-export function parseDateModel(text: string, model: string, currentYear: number, rrYear: (twoDigit: number) => number): ParsedDate {
-  const tokens = tokenizeDateFormat(model);
-  const result: ParsedDate = { year: currentYear, month: new Date().getUTCMonth() + 1, day: 1, hour: 0, minute: 0, second: 0, fraction: '' };
-  let monthSet = false;
-  let pm: boolean | null = null;
-  let hour12 = false;
-  let julian: number | null = null;
-  let dayOfYearValue: number | null = null;
-  let at = 0;
-  const upper = text.toUpperCase();
-  const readNumber = (maxDigits: number, minDigits = 1): number => {
-    const match = new RegExp(`^\\d{${minDigits},${maxDigits}}`).exec(text.slice(at));
-    if (match === null) throw new OracleError(1861, 'literal does not match format string');
-    at += match[0].length;
-    return Number(match[0]);
-  };
-  const failFormat = (): never => { throw new OracleError(1861, 'literal does not match format string'); };
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
-    if (token.kind === 'text') {
-      if (/^\s+$/.test(token.text)) { while (at < text.length && /\s/.test(text[at])) at++; continue; }
-      if (text[at] !== token.text) {
-        if (/^[^A-Za-z0-9]$/.test(token.text) && /[^A-Za-z0-9]/.test(text[at] ?? '')) { at++; continue; }
-        failFormat();
+class DateTextReader {
+  private at = 0;
+  private exact = false;
+  private fill = true;
+  private readonly fields: DateFields = { twelveHourClock: false, afternoon: false, beforeChrist: false, fraction: '' };
+
+  constructor(private readonly text: string, private readonly tokens: readonly DateFormatToken[], private readonly defaults: DateInputDefaults) {}
+
+  read(): ParsedDate {
+    for (let index = 0; index < this.tokens.length; index++) {
+      const token = this.tokens[index];
+      if (token.kind === 'exact') this.exact = !this.exact;
+      else if (token.kind === 'fill') this.fill = !this.fill;
+      else if (token.kind === 'zone') throw formatNotRecognized();
+      else if (token.kind === 'literal') this.matchLiteral(token.text, isNumberedToken(this.tokens.slice(index + 1).find(isField)));
+      else {
+        this.skipSpaces();
+        if (this.at >= this.text.length) {
+          if (this.exact || this.tokens.slice(index).some(isDateElement)) throw catalogued(ORACLE_ERRORS.ORA_01840);
+          break;
+        }
+        if (token.kind === 'fraction') this.fields.fraction = this.readDigits(token.digits);
+        else this.readElement(token.name, isNumberedToken(this.tokens[index + 1]));
       }
-      at++;
-      continue;
     }
-    switch (token.name) {
-      case 'FM': break;
-      case 'YYYY': case 'SYYYY': case 'RRRR': {
-        const match = /^\d{1,4}/.exec(text.slice(at));
-        if (match === null) failFormat();
-        at += match![0].length;
-        const value = Number(match![0]);
-        result.year = token.name === 'RRRR' && match![0].length <= 2 ? rrYear(value) : value;
-        if (value === 0) throw new OracleError(1841, '(full) year must be between -4713 and +9999, and not be 0');
+    this.skipSpaces();
+    if (this.at < this.text.length) throw catalogued(ORACLE_ERRORS.ORA_01830);
+    return this.resolve();
+  }
+
+  private skipSpaces(): boolean {
+    const start = this.at;
+    if (!this.exact) while (/\s/.test(this.text.charAt(this.at))) this.at += 1;
+    return this.at > start;
+  }
+
+  private matchLiteral(literal: string, beforeNumber: boolean): void {
+    if (this.at >= this.text.length) {
+      if (this.exact) throw catalogued(ORACLE_ERRORS.ORA_01840);
+      return;
+    }
+    if (this.exact) {
+      if (!this.text.startsWith(literal, this.at)) throw catalogued(ORACLE_ERRORS.ORA_01861);
+      this.at += literal.length;
+      return;
+    }
+    if (/^[^A-Za-z0-9]$/.test(literal)) {
+      const skipped = this.skipSpaces();
+      const next = this.text.charAt(this.at);
+      if (next !== '' && !/[A-Za-z0-9]/.test(next)) this.at += 1;
+      else if (next !== '' && !skipped && !(beforeNumber && /[0-9]/.test(next))) throw catalogued(ORACLE_ERRORS.ORA_01861);
+      return;
+    }
+    if (this.text.slice(this.at, this.at + literal.length).toUpperCase() !== literal.toUpperCase()) throw catalogued(ORACLE_ERRORS.ORA_01861);
+    this.at += literal.length;
+  }
+
+  private readNumber(width: number, exactDigits = width, nonNumeric: string = ORACLE_ERRORS.ORA_01858): { value: number; digits: number; negative: boolean } {
+    const start = this.at;
+    const sign = this.text.charAt(this.at);
+    const negative = sign === '-';
+    if (negative || sign === '+') this.at += 1;
+    const digits = this.readDigits(width - (this.at - start));
+    if (digits === '') throw catalogued(nonNumeric);
+    if (this.exact && this.fill && digits.length !== exactDigits) throw catalogued(ORACLE_ERRORS.ORA_01862);
+    return { value: Number(digits), digits: digits.length, negative };
+  }
+
+  private readDigits(width: number): string {
+    const start = this.at;
+    while (this.at - start < width && /[0-9]/.test(this.text.charAt(this.at))) this.at += 1;
+    return this.text.slice(start, this.at);
+  }
+
+  private readName(candidates: readonly string[], error: string): number {
+    let found = -1;
+    candidates.forEach((candidate, index) => {
+      const typed = this.text.slice(this.at, this.at + candidate.length).toUpperCase();
+      if (typed === candidate && (found < 0 || candidate.length > candidates[found].length)) found = index;
+    });
+    if (found < 0) throw catalogued(error);
+    this.at += candidates[found].length;
+    return found;
+  }
+
+  private readRange(width: number, min: number, max: number, error: string): number {
+    const { value } = this.readNumber(width);
+    if (value < min || value > max) throw catalogued(error);
+    return value;
+  }
+
+  private readElement(name: string, followedByNumber: boolean): void {
+    const fields = this.fields;
+    switch (name) {
+      case 'MM': fields.month = this.readRange(2, 1, 12, ORACLE_ERRORS.ORA_01843); break;
+      case 'MONTH': case 'MON': fields.month = this.readName([...MONTH_NAMES, ...MONTH_ABBREVIATIONS], ORACLE_ERRORS.ORA_01843) % 12 + 1; break;
+      case 'RM': fields.month = this.readName(ROMAN_MONTHS, ORACLE_ERRORS.ORA_01843) + 1; break;
+      case 'DD': fields.day = this.readRange(2, 1, 31, ORACLE_ERRORS.ORA_01847); break;
+      case 'DDD': fields.dayOfYear = this.readNumber(3).value; break;
+      case 'J': fields.julian = this.readNumber(7).value; break;
+      case 'D': fields.dayOfWeek = this.readRange(1, 1, 7, ORACLE_ERRORS.ORA_01846) - 1; break;
+      case 'DAY': fields.dayOfWeek = this.readName(DAY_NAMES, ORACLE_ERRORS.ORA_01846); break;
+      case 'DY': fields.dayOfWeek = this.readName(DAY_ABBREVIATIONS, ORACLE_ERRORS.ORA_01846); break;
+      case 'HH24': fields.hour = this.readRange(2, 0, 23, ORACLE_ERRORS.ORA_01850); break;
+      case 'HH': case 'HH12':
+        fields.hour = this.readRange(2, 1, 12, ORACLE_ERRORS.ORA_01849);
+        fields.twelveHourClock = true;
         break;
-      }
-      case 'YYY': result.year = Math.floor(currentYear / 1000) * 1000 + readNumber(3); break;
-      case 'YY': result.year = Math.floor(currentYear / 100) * 100 + readNumber(2); break;
-      case 'Y': result.year = Math.floor(currentYear / 10) * 10 + readNumber(1); break;
-      case 'RR': {
-        const digits = /^\d{1,2}/.exec(text.slice(at));
-        if (digits === null) failFormat();
-        at += digits![0].length;
-        result.year = digits![0].length === 2 ? rrYear(Number(digits![0])) : Number(digits![0]);
-        break;
-      }
-      case 'MM': {
-        const value = readNumber(2);
-        if (value < 1 || value > 12) throw new OracleError(1843, 'not a valid month');
-        result.month = value;
-        monthSet = true;
-        break;
-      }
-      case 'MONTH': case 'MON': {
-        const names = token.name === 'MON' ? MONTH_MATCH.map(m => m.slice(0, 3)) : MONTH_MATCH;
-        let found = -1;
-        for (let m = 0; m < 12; m++) {
-          if (upper.startsWith(names[m], at)) { found = m; at += names[m].length; break; }
-        }
-        if (found < 0 && token.name === 'MONTH') {
-          for (let m = 0; m < 12; m++) {
-            if (upper.startsWith(MONTH_MATCH[m].slice(0, 3), at)) { found = m; at += 3; break; }
-          }
-        }
-        if (found < 0) throw new OracleError(1843, 'not a valid month');
-        result.month = found + 1;
-        monthSet = true;
-        break;
-      }
-      case 'DD': {
-        const value = readNumber(2);
-        if (value < 1 || value > 31) throw new OracleError(1847, 'day of month must be between 1 and last day of month');
-        result.day = value;
-        break;
-      }
-      case 'DDD': dayOfYearValue = readNumber(3); break;
-      case 'DAY': case 'DY': {
-        const names = token.name === 'DY' ? DAY_MATCH.map(m => m.slice(0, 3)) : DAY_MATCH;
-        const found = names.findIndex(candidate => upper.startsWith(candidate, at));
-        if (found < 0) throw new OracleError(1846, 'not a valid day of the week');
-        at += names[found].length;
-        break;
-      }
-      case 'D': readNumber(1); break;
-      case 'HH24': {
-        const value = readNumber(2);
-        if (value > 23) throw new OracleError(1850, 'hour must be between 0 and 23');
-        result.hour = value;
-        break;
-      }
-      case 'HH': case 'HH12': {
-        const value = readNumber(2);
-        if (value < 1 || value > 12) throw new OracleError(1849, 'hour must be between 1 and 12');
-        result.hour = value;
-        hour12 = true;
-        break;
-      }
-      case 'MI': {
-        const value = readNumber(2);
-        if (value > 59) throw new OracleError(1851, 'minutes must be between 0 and 59');
-        result.minute = value;
-        break;
-      }
-      case 'SS': {
-        const value = readNumber(2);
-        if (value > 59) throw new OracleError(1852, 'seconds must be between 0 and 59');
-        result.second = value;
-        break;
-      }
-      case 'SSSSS': {
-        const value = readNumber(5);
-        result.hour = Math.floor(value / 3600);
-        result.minute = Math.floor((value % 3600) / 60);
-        result.second = value % 60;
-        break;
-      }
-      case 'AM': case 'PM': case 'A.M.': case 'P.M.': {
-        const compact = upper.slice(at, at + 4).replace(/\./g, '');
-        if (compact.startsWith('PM')) pm = true;
-        else if (compact.startsWith('AM')) pm = false;
-        else throw new OracleError(1855, 'AM/A.M. or PM/P.M. required');
-        at += token.name.includes('.') ? 4 : 2;
-        break;
-      }
-      case 'J': julian = readNumber(7); break;
-      case 'Q': case 'W': case 'WW': case 'IW': readNumber(2); break;
-      case 'X': if (text[at] === '.' || text[at] === ',') at++; break;
-      default:
-        if (token.name.startsWith('FF')) {
-          const digits = /^\d{1,9}/.exec(text.slice(at));
-          if (digits !== null) { result.fraction = digits[0]; at += digits[0].length; }
-        } else if (token.name === 'TZH' || token.name === 'TZM') {
-          readNumber(2);
-        }
+      case 'MI': fields.minute = this.readRange(2, 0, 59, ORACLE_ERRORS.ORA_01851); break;
+      case 'SS': fields.second = this.readRange(2, 0, 59, ORACLE_ERRORS.ORA_01852); break;
+      case 'SSSSS': fields.secondsOfDay = this.readNumber(5).value; break;
+      case 'AM': case 'PM': fields.afternoon = this.readName(['AM', 'PM'], ORACLE_ERRORS.ORA_01855) === 1; break;
+      case 'A.M.': case 'P.M.': fields.afternoon = this.readName(['A.M.', 'P.M.'], ORACLE_ERRORS.ORA_01855) === 1; break;
+      case 'AD': case 'BC': fields.beforeChrist = this.readName(['AD', 'BC'], ORACLE_ERRORS.ORA_01856) === 1; break;
+      case 'A.D.': case 'B.C.': fields.beforeChrist = this.readName(['A.D.', 'B.C.'], ORACLE_ERRORS.ORA_01856) === 1; break;
+      case 'X': if (/[.,]/.test(this.text.charAt(this.at))) this.at += 1; break;
+      case 'Y,YYY': fields.year = this.readGroupedYear(); break;
+      default: fields.year = this.readYear(name, followedByNumber);
     }
   }
-  if (at < text.length) throw new OracleError(1830, 'date format picture ends before converting entire input string');
-  if (hour12) {
-    if (pm === null) pm = false;
-    result.hour = (result.hour % 12) + (pm ? 12 : 0);
-  } else if (pm !== null && result.hour > 12) {
-    throw new OracleError(1849, 'hour must be between 1 and 12');
+
+  private readGroupedYear(): number {
+    const start = this.at;
+    while (this.at - start < 5 && /[0-9,]/.test(this.text.charAt(this.at))) this.at += 1;
+    const digits = this.text.slice(start, this.at).replace(/,/g, '');
+    if (digits === '') throw catalogued(ORACLE_ERRORS.ORA_01858);
+    return Number(digits);
   }
-  if (julian !== null) {
-    const date = new Date((julian - 2440588) * 86400000);
-    result.year = date.getUTCFullYear(); result.month = date.getUTCMonth() + 1; result.day = date.getUTCDate();
-  } else if (dayOfYearValue !== null) {
-    const date = new Date(Date.UTC(result.year, 0, dayOfYearValue));
-    result.month = date.getUTCMonth() + 1; result.day = date.getUTCDate();
-  } else if (!monthSet && tokens.some(t => t.kind === 'field' && /^(DD|YYYY|YY|RR)/.test(t.name))) {
-    result.month = new Date().getUTCMonth() + 1;
+
+  private readYear(name: string, followedByNumber: boolean): number {
+    const spec = ELEMENTS.get(name) as NumericElement;
+    const twoDigits = TWO_DIGIT_YEARS.has(name);
+    const width = twoDigits && !followedByNumber ? LONGEST_YEAR_DIGITS : spec.characters;
+    const yearError = spec.signed ? ORACLE_ERRORS.ORA_01858 : ORACLE_ERRORS.ORA_01841;
+    const { value, digits, negative } = this.readNumber(width, spec.characters - (spec.signed ? 1 : 0), yearError);
+    if (negative && !spec.signed) throw catalogued(ORACLE_ERRORS.ORA_01841);
+    const current = this.defaults.year;
+    let year = negative ? -value : value;
+    if (name === 'YY' && digits <= 2) year = Math.floor(current / 100) * 100 + value;
+    else if ((name === 'RR' || name === 'RRRR') && digits <= 2) year = this.defaults.rrYear(value);
+    else if (name === 'YYY') year = Math.floor(current / 1000) * 1000 + value;
+    else if (name === 'Y') year = Math.floor(current / 10) * 10 + value;
+    if (year === 0) throw catalogued(ORACLE_ERRORS.ORA_01841);
+    return year;
   }
-  const lastDay = new Date(Date.UTC(result.year, result.month, 0)).getUTCDate();
-  if (result.day > lastDay) throw new OracleError(1839, 'date not valid for month specified');
-  return result;
+
+  private resolve(): ParsedDate {
+    const fields = this.fields;
+    let hour = fields.hour ?? 0;
+    if (fields.twelveHourClock) hour = (hour % 12) + (fields.afternoon ? 12 : 0);
+    let minute = fields.minute ?? 0;
+    let second = fields.second ?? 0;
+    if (fields.secondsOfDay !== undefined) {
+      const ofDay = fields.secondsOfDay;
+      if (fields.hour !== undefined && hour !== Math.floor(ofDay / 3600)) throw catalogued(ORACLE_ERRORS.ORA_01836);
+      if (fields.minute !== undefined && minute !== Math.floor((ofDay % 3600) / 60)) throw catalogued(ORACLE_ERRORS.ORA_01837);
+      if (fields.second !== undefined && second !== ofDay % 60) throw catalogued(ORACLE_ERRORS.ORA_01838);
+      hour = Math.floor(ofDay / 3600);
+      minute = Math.floor((ofDay % 3600) / 60);
+      second = ofDay % 60;
+    }
+    const typedYear = fields.year === undefined ? undefined : (fields.beforeChrist ? -fields.year : fields.year);
+    let year = typedYear ?? this.defaults.year;
+    let month = fields.month ?? this.defaults.month;
+    let day = fields.day ?? 1;
+    const counted = fields.julian !== undefined
+      ? new Date((fields.julian - JULIAN_DAY_OF_EPOCH) * DAY_MS)
+      : fields.dayOfYear !== undefined ? utcMidnight(year, 0, fields.dayOfYear) : undefined;
+    if (counted !== undefined) {
+      if (fields.julian !== undefined && typedYear !== undefined && typedYear !== counted.getUTCFullYear()) throw catalogued(ORACLE_ERRORS.ORA_01831);
+      if (fields.month !== undefined && fields.month !== counted.getUTCMonth() + 1) throw catalogued(ORACLE_ERRORS.ORA_01833);
+      if (fields.day !== undefined && fields.day !== counted.getUTCDate()) throw catalogued(ORACLE_ERRORS.ORA_01834);
+      year = counted.getUTCFullYear();
+      month = counted.getUTCMonth() + 1;
+      day = counted.getUTCDate();
+    } else if (day > daysInMonth(year, month)) {
+      throw catalogued(ORACLE_ERRORS.ORA_01839);
+    }
+    if (fields.dayOfWeek !== undefined && utcMidnight(year, month - 1, day).getUTCDay() !== fields.dayOfWeek) {
+      throw catalogued(ORACLE_ERRORS.ORA_01835);
+    }
+    return { year, month, day, hour, minute, second, fraction: fields.fraction };
+  }
+}
+
+export function readDateText(text: string, tokens: readonly DateFormatToken[], defaults: DateInputDefaults): ParsedDate {
+  return new DateTextReader(text, tokens, defaults).read();
 }

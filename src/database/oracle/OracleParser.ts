@@ -252,8 +252,10 @@ export class OracleParser extends BaseParser {
       param = this.expectIdentifierOrKeyword().toUpperCase();
       this.matchOperator(TokenType.COMPARISON_OP, '=');
       if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
-        const raw = this.advance().value;
-        value = raw.replace(/^['"]|['"]$/g, '').toUpperCase();
+        const token = this.advance();
+        value = param === 'NLS_DATE_FORMAT' && token.type === TokenType.STRING_LITERAL
+          ? token.value.slice(1, -1).replace(/''/g, "'")
+          : token.value.replace(/^['"]|['"]$/g, '').toUpperCase();
       }
     }
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
