@@ -337,9 +337,10 @@ export abstract class BaseParser {
       asOf = { kind: kind as 'SCN' | 'TIMESTAMP', expr: this.parseExpression() };
     }
 
+    const sample = this.parseOptionalSample();
     const pivot = this.parseOptionalPivot();
     const alias = this.parseOptionalAlias();
-    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition, asOf, pivot: pivot ?? this.parseOptionalPivot() };
+    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition, asOf, sample, pivot: pivot ?? this.parseOptionalPivot() };
   }
 
   /** Match a word that may tokenize as a keyword OR a bare identifier
@@ -354,6 +355,22 @@ export abstract class BaseParser {
     if (!this.matchWord(word)) {
       throw new Error(`Expected '${word}' but found '${this.current().value}'`);
     }
+  }
+
+  private parseOptionalSample(): import('./ASTNode').TableRef['sample'] {
+    if (!this.checkIdentifierOrKeyword('SAMPLE') || this.peekNext()?.type !== TokenType.LPAREN && !(this.peekNext()?.value.toUpperCase() === 'BLOCK')) return undefined;
+    this.advance();
+    const block = this.matchWord('BLOCK');
+    this.expect(TokenType.LPAREN);
+    const percent = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+    this.expect(TokenType.RPAREN);
+    let seed: number | undefined;
+    if (this.matchWord('SEED')) {
+      this.expect(TokenType.LPAREN);
+      seed = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+      this.expect(TokenType.RPAREN);
+    }
+    return { percent, block, seed };
   }
 
   private parseTableFunction(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').TableFunctionRef {

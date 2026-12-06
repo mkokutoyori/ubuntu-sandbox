@@ -63,7 +63,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     },
     word('name', 'Policy name.'),
     {
-      name: 'uuid', help: 'Universally Unique Identifier.', readOnly: true, quoted: false,
+      name: 'uuid', help: 'Universally Unique Identifier.', quoted: false,
       parts: [{ name: 'uuid', type: 'WORD', description: 'UUID.' }],
     },
     { ...refList('srcintf', 'Incoming (ingress) interface.', INTERFACE_TARGETS), checkedName: 'name' },

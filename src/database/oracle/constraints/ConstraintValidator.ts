@@ -80,7 +80,7 @@ export class ConstraintValidator {
           }
         }
       }
-      if (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') {
+      if ((constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && !isDeferred?.(constraint)) {
         this.assertUniqueKey(schema, tableName, tableMeta, constraint.columns, constraint.name, row, excludeRow);
       }
       if (constraint.type === 'FOREIGN_KEY' && constraint.refTable && constraint.refColumns) {
@@ -90,7 +90,7 @@ export class ConstraintValidator {
         }
       }
       // CHECK constraint — parsed once per expression, evaluated per row.
-      if (constraint.type === 'CHECK' && constraint.checkExpression) {
+      if (constraint.type === 'CHECK' && constraint.checkExpression && !isDeferred?.(constraint)) {
         const where = parseCheckExpression(constraint.checkExpression);
         if (!where) continue;
         try {
@@ -155,17 +155,44 @@ export class ConstraintValidator {
       refColIndexes.every((ri, i) => ri >= 0 && compareValues(pRow[ri], fkValues[i]) === 0));
   }
 
-  findDeferredForeignKeyViolation(select: (c: ConstraintMeta) => boolean): string | null {
+  findDeferredViolation(select: (c: ConstraintMeta) => boolean): { code: number; text: string } | null {
     for (const schema of this.storage.getSchemas()) {
       for (const tableName of this.storage.getTableNames(schema)) {
         const meta = this.storage.getTableMeta(schema, tableName);
         if (!meta) continue;
         for (const constraint of meta.constraints) {
-          if (constraint.type !== 'FOREIGN_KEY' || constraint.enabled === false || !select(constraint)) continue;
+          if (constraint.enabled === false || !select(constraint)) continue;
           for (const row of this.storage.getRows(schema, tableName)) {
-            if (!this.isForeignKeySatisfied(schema, meta, constraint, row)) return `${schema}.${constraint.name}`;
+            const violation = this.violationOf(schema, tableName, meta, constraint, row);
+            if (violation) return violation;
           }
         }
+      }
+    }
+    return null;
+  }
+
+  private violationOf(
+    schema: string, tableName: string, meta: TableMeta, constraint: ConstraintMeta, row: StorageRow,
+  ): { code: number; text: string } | null {
+    if (constraint.type === 'FOREIGN_KEY') {
+      return this.isForeignKeySatisfied(schema, meta, constraint, row)
+        ? null : { code: 2291, text: `integrity constraint (${schema}.${constraint.name}) violated - parent key not found` };
+    }
+    if (constraint.type === 'CHECK' && constraint.checkExpression) {
+      const where = parseCheckExpression(constraint.checkExpression);
+      try {
+        return where && !this.evaluateCondition(where, row, meta.columns)
+          ? { code: 2290, text: `check constraint (${schema}.${constraint.name}) violated` } : null;
+      } catch {
+        return null;
+      }
+    }
+    if (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') {
+      try {
+        this.assertUniqueKey(schema, tableName, meta, constraint.columns, constraint.name, row, row);
+      } catch {
+        return { code: 1, text: `unique constraint (${schema}.${constraint.name}) violated` };
       }
     }
     return null;
