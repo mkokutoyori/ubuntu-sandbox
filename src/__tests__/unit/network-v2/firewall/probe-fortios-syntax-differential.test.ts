@@ -26,9 +26,9 @@
  * value rejections, `get`/`diagnose`/`execute` trees and configuration tables; it caught the pre-shared key minimum length, the required
  * `phase1name`, the free-form `server` of RADIUS and LDAP, and 106 answers still open, each listed with its real and simulated first line.
  *
- * Two corpora generated from the schema (`fortios-tables1-corpus.txt`, `fortios-tables4-corpus.txt`: for every table, the value errors of its
- * first attributes) are replayed too; the three others generated the same way (tables 0, 2 and 3) lose their context at the first
- * refused `edit` of the real box and need a resynchronised regeneration before they can be ratcheted (TODO.md).
+ * Four corpora generated from the schema are replayed too (`fortios-tables1`, `fortios-tables4`: for every table, the value errors of its first
+ * attributes; `fortios-resync0`, `fortios-resync1`: the same for the tables the real box lets you edit, resynchronised with two `end` before
+ * every `config` so that a refused `edit` cannot shift the following answers). Their ratchets list what is still different.
  *
  * Witness: the first 20 answers (all error taxonomy) are asserted equal outright, so an empty replay cannot pass.
  */
@@ -76,6 +76,17 @@ const SETS: FixtureSet[] = [
     corpus: readLines('fortios-tables4-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-tables4-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-tables4-known-divergences.json'),
+  },  {
+    name: 'resynchronised tables corpus 0',
+    corpus: readLines('fortios-resync0-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-resync0-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-resync0-known-divergences.json'),
+  },
+  {
+    name: 'resynchronised tables corpus 1',
+    corpus: readLines('fortios-resync1-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-resync1-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-resync1-known-divergences.json'),
   },
 ];
 

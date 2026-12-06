@@ -1,0 +1,190 @@
+{
+ "19": {
+  "command": "set member \"zzmissing\"",
+  "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for member zzmissing\""
+ },
+ "26": {
+  "command": "set span-dest-port",
+  "reason": "real: \"command parse error before 'span-dest-port'\"; simulator: \"incomplete command in the end\""
+ },
+ "27": {
+  "command": "set span-dest-port \"zzmissing\"",
+  "reason": "real: \"command parse error before 'span-dest-port'\"; simulator: \"node_check_object fail! for span-dest-port zzmissing\""
+ },
+ "28": {
+  "command": "set span-direction",
+  "reason": "real: \"command parse error before 'span-direction'\"; simulator: \"incomplete command in the end\""
+ },
+ "29": {
+  "command": "set span-direction zorglub",
+  "reason": "real: \"command parse error before 'span-direction'\"; simulator: \"command parse error before 'zorglub'\""
+ },
+ "48": {
+  "command": "set ssh-kex-algo",
+  "reason": "real: \"command parse error before 'ssh-kex-algo'\"; simulator: \"incomplete command in the end\""
+ },
+ "49": {
+  "command": "set ssh-kex-algo zorglub",
+  "reason": "real: \"command parse error before 'ssh-kex-algo'\"; simulator: \"command parse error before 'zorglub'\""
+ },
+ "50": {
+  "command": "set ssh-enc-algo",
+  "reason": "real: \"command parse error before 'ssh-enc-algo'\"; simulator: \"incomplete command in the end\""
+ },
+ "51": {
+  "command": "set ssh-enc-algo zorglub",
+  "reason": "real: \"command parse error before 'ssh-enc-algo'\"; simulator: \"command parse error before 'zorglub'\""
+ },
+ "84": {
+  "command": "set mode",
+  "reason": "real: \"command parse error before 'mode'\"; simulator: \"incomplete command in the end\""
+ },
+ "85": {
+  "command": "set mode zorglub",
+  "reason": "real: \"command parse error before 'mode'\"; simulator: \"command parse error before 'zorglub'\""
+ },
+ "86": {
+  "command": "set baudrate",
+  "reason": "real: \"command parse error before 'baudrate'\"; simulator: \"incomplete command in the end\""
+ },
+ "87": {
+  "command": "set baudrate zorglub",
+  "reason": "real: \"command parse error before 'baudrate'\"; simulator: \"command parse error before 'zorglub'\""
+ },
+ "92": {
+  "command": "set fortiexplorer",
+  "reason": "real: \"command parse error before 'fortiexplorer'\"; simulator: \"incomplete command in the end\""
+ },
+ "93": {
+  "command": "set fortiexplorer zorglub",
+  "reason": "real: \"command parse error before 'fortiexplorer'\"; simulator: \"Command fail. Return code -61\""
+ },
+ "100": {
+  "command": "set reply-to",
+  "reason": "real: \"command parse error before 'reply-to'\"; simulator: \"incomplete command in the end\""
+ },
+ "108": {
+  "command": "set inspection-mode",
+  "reason": "real: \"command parse error before 'inspection-mode'\"; simulator: \"incomplete command in the end\""
+ },
+ "109": {
+  "command": "set inspection-mode zorglub",
+  "reason": "real: \"command parse error before 'inspection-mode'\"; simulator: \"command parse error before 'zorglub'\""
+ },
+ "148": {
+  "command": "set interface \"zzmissing\"",
+  "reason": "real: \"node_check_object fail! for interface zzmissing\"; simulator: \"entry not found in datasource\""
+ },
+ "158": {
+  "command": "set remote-ip 999.9.9.9",
+  "reason": "real: \"node_check_object fail! for ip is empty.\"; simulator: \"invalid ip address\""
+ },
+ "159": {
+  "command": "set learn-from-traffic",
+  "reason": "real: \"command parse error before 'learn-from-traffic'\"; simulator: \"incomplete command in the end\""
+ },
+ "160": {
+  "command": "set learn-from-traffic zorglub",
+  "reason": "real: \"command parse error before 'learn-from-traffic'\"; simulator: \"command parse error before 'zorglub'\""
+ },
+ "162": {
+  "command": "set evpn-id abc",
+  "reason": "real: \"invalid unsigned integer value: abc\"; simulator: \"Command fail. Return code -61\""
+ },
+ "163": {
+  "command": "set evpn-id 65536",
+  "reason": "real: \"The evpn-id value 65536 must be in the range of 1-65535.\"; simulator: \"Command fail. Return code -61\""
+ },
+ "164": {
+  "command": "set multicast-ttl",
+  "reason": "real: \"command parse error before 'multicast-ttl'\"; simulator: \"incomplete command in the end\""
+ },
+ "165": {
+  "command": "set multicast-ttl abc",
+  "reason": "real: \"command parse error before 'multicast-ttl'\"; simulator: \"Command fail. Return code -61\""
+ },
+ "166": {
+  "command": "set multicast-ttl 256",
+  "reason": "real: \"command parse error before 'multicast-ttl'\"; simulator: \"Command fail. Return code -61\""
+ },
+ "213": {
+  "command": "set ip 999.9.9.9",
+  "reason": "real: \"node_check_object fail! for ip 999.9.9.9\"; simulator: \"invalid ip address\""
+ },
+ "215": {
+  "command": "set end-ip 999.9.9.9",
+  "reason": "real: \"node_check_object fail! for end-ip 999.9.9.9\"; simulator: \"invalid ip address\""
+ },
+ "223": {
+  "command": "set interface \"zzmissing\"",
+  "reason": "real: \"node_check_object fail! for interface is empty.\"; simulator: \"entry not found in datasource\""
+ },
+ "227": {
+  "command": "set local-gw 999.9.9.9",
+  "reason": "real: \"invalid gateway address!\"; simulator: \"invalid ip address\""
+ },
+ "229": {
+  "command": "set remote-gw 999.9.9.9",
+  "reason": "real: \"invalid gateway address!\"; simulator: \"invalid ip address\""
+ },
+ "332": {
+  "command": "set group-id 256",
+  "reason": "real: \"\"; simulator: \"The group-id value 256 must be in the range of 0-255.\""
+ },
+ "352": {
+  "command": "set http-incoming-port",
+  "reason": "real: \"command parse error before 'http-incoming-port'\"; simulator: \"incomplete command in the end\""
+ },
+ "353": {
+  "command": "set http-incoming-port abc",
+  "reason": "real: \"command parse error before 'http-incoming-port'\"; simulator: \"invalid unsigned integer value: abc\""
+ },
+ "354": {
+  "command": "set http-incoming-port 65536",
+  "reason": "real: \"command parse error before 'http-incoming-port'\"; simulator: \"The http-incoming-port value 65536 must be in the range of 0-65535.\""
+ },
+ "355": {
+  "command": "set sec-default-action",
+  "reason": "real: \"command parse error before 'sec-default-action'\"; simulator: \"incomplete command in the end\""
+ },
+ "356": {
+  "command": "set sec-default-action zorglub",
+  "reason": "real: \"command parse error before 'sec-default-action'\"; simulator: \"command parse error before 'zorglub'\""
+ },
+ "365": {
+  "command": "set srcintf",
+  "reason": "real: \"command parse error before 'srcintf'\"; simulator: \"incomplete command in the end\""
+ },
+ "366": {
+  "command": "set srcintf \"zzmissing\"",
+  "reason": "real: \"command parse error before 'srcintf'\"; simulator: \"node_check_object fail! for srcintf zzmissing\""
+ },
+ "368": {
+  "command": "set dstintf \"zzmissing\"",
+  "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for dstintf zzmissing\""
+ },
+ "436": {
+  "command": "set router-id 999.9.9.9",
+  "reason": "real: \"Invalid ip address\"; simulator: \"invalid ip address\""
+ },
+ "448": {
+  "command": "set as abc",
+  "reason": "real: \"The AS value must be <0-4294967295> or asdot/asdot+ format.\"; simulator: \"invalid unsigned integer value: abc\""
+ },
+ "449": {
+  "command": "set as 4294967296",
+  "reason": "real: \"The AS value must be <0-4294967295> or asdot/asdot+ format.\"; simulator: \"The as value 4294967296 must be in the range of 0-4294967295.\""
+ },
+ "451": {
+  "command": "set router-id 999.9.9.9",
+  "reason": "real: \"node_check_object fail! for router-id 999.9.9.9\"; simulator: \"invalid ip address\""
+ },
+ "558": {
+  "command": "set session-ttl abc",
+  "reason": "real: \"The value must be between 300 and 2764800\"; simulator: \"invalid unsigned integer value: abc\""
+ },
+ "559": {
+  "command": "set session-ttl 604801",
+  "reason": "real: \"\"; simulator: \"The session-ttl value 604801 must be in the range of 0-604800.\""
+ }
+}

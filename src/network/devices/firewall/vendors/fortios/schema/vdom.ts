@@ -97,10 +97,13 @@ export const SYSTEM_VDOM_LINK: FortiTableSpec = {
   help: 'Configure VDOM links.',
   attributes: [
     { ...word('name', 'VDOM link name.'), readOnly: true },
-    choice('vcluster', 'Virtual cluster.', [
-      { keyword: 'vcluster1', description: 'Virtual cluster 1.' },
-      { keyword: 'vcluster2', description: 'Virtual cluster 2.' },
-    ], 'vcluster1'),
+    {
+      ...choice('vcluster', 'Virtual cluster.', [
+        { keyword: 'vcluster1', description: 'Virtual cluster 1.' },
+        { keyword: 'vcluster2', description: 'Virtual cluster 2.' },
+      ], 'vcluster1'),
+      availableWhen: (object) => (object.setting('system ha', 'mode')[0] ?? 'standalone') !== 'standalone',
+    },
     enable('type', 'VDOM link type.'),
   ],
   onCommit(object, context) {
