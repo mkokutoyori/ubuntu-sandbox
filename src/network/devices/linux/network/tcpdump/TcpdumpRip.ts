@@ -124,8 +124,8 @@ export function ripText(bytes: readonly number[], length: number, verbose: numbe
     while (remaining !== 0) {
       const entry = version === 1 ? entryV1(bytes, at, remaining) : entryV2(bytes, at, remaining);
       if (entry === null) return `${text}[|rip]`;
-      if (remaining < entry.size) return `${text} [remaining entries length ${remaining} < ${entry.size}] (invalid)`;
       text += entry.text;
+      if (remaining < entry.size) return `${text} [remaining entries length ${remaining} < ${entry.size}] (invalid)`;
       at += entry.size;
       remaining -= entry.size;
     }
