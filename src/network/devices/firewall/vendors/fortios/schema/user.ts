@@ -326,13 +326,54 @@ export const USER_SETTING: FortiTableSpec = {
   renderOrder: 550,
   help: 'Configure user authentication setting.',
   attributes: [
+    {
+      name: 'auth-type', help: 'Supported firewall policy authentication protocols/methods.',
+      quoted: false, multiValue: true,
+      parts: [{
+        name: 'auth-type', type: 'ENUM', description: 'Authentication protocol.',
+        values: ['http', 'https', 'ftp', 'telnet'].map(keyword => ({ keyword, description: keyword })),
+      }],
+      defaultValue: ['http', 'https', 'ftp', 'telnet'],
+    },
+    word('auth-cert', 'HTTPS server certificate for policy authentication.', 'Fortinet_Factory'),
+    word('auth-ca-cert', 'HTTPS CA certificate for policy authentication.'),
+    enable('auth-secure-http', 'Enable/disable redirecting the login page to HTTPS.', false),
+    enable('auth-http-basic', 'Enable/disable use of HTTP basic authentication for identity-based firewall policies.'),
+    enable('auth-ssl-allow-renegotiation', 'Allow/forbid SSL re-negotiation for HTTPS authentication.'),
+    enable('auth-src-mac', 'Enable/disable source MAC for user identification.', true),
+    choice('auth-on-demand', 'Always/implicitly trigger firewall authentication on demand.', [
+      { keyword: 'always', description: 'Always trigger firewall authentication on demand.' },
+      { keyword: 'implicitly', description: 'Implicitly trigger firewall authentication on demand.' },
+    ], 'implicitly'),
     count('auth-timeout', 'Authentication timeout in minutes.', 1, 1440, 5),
     choice('auth-timeout-type', 'How the timeout is counted.', [
       { keyword: 'idle-timeout', description: 'Reset on traffic.' },
       { keyword: 'hard-timeout', description: 'Absolute, from authentication.' },
       { keyword: 'new-session', description: 'Reset on a new session.' },
     ], 'idle-timeout'),
-    enable('auth-secure-http', 'Enable/disable redirecting the login page to HTTPS.', false),
+    count('auth-portal-timeout', 'Time in minutes before the firewall disconnects an idle user.', 1, 30, 3),
+    choice('radius-ses-timeout-act', 'Set the RADIUS session timeout to a hard timeout or to ignore RADIUS server session timeouts.', [
+      { keyword: 'hard-timeout', description: 'Use the RADIUS server timeout attributes as hard timeouts.' },
+      { keyword: 'ignore-timeout', description: 'Ignore the RADIUS server timeout attributes.' },
+    ], 'hard-timeout'),
+    count('auth-blackout-time', 'Number of seconds an IP address is denied access after failing to authenticate five times within one minute.', 0, 3600, 0),
+    count('auth-invalid-max', 'Maximum number of failed authentication attempts before the user is blocked.', 1, 100, 5),
+    count('auth-lockout-threshold', 'Maximum number of failed login attempts before login lockout is triggered.', 1, 10, 3),
+    count('auth-lockout-duration', 'Lockout period in seconds after too many login failures.', 0, 4294967295, 0),
+    enable('per-policy-disclaimer', 'Enable/disable per policy disclaimer.'),
+    choice('auth-ssl-min-proto-version', 'Minimum supported protocol version for SSL/TLS connections.', [
+      { keyword: 'default', description: 'Follow system global setting.' },
+      { keyword: 'SSLv3', description: 'SSLv3.' },
+      { keyword: 'TLSv1', description: 'TLSv1.' },
+      { keyword: 'TLSv1-1', description: 'TLSv1.1.' },
+      { keyword: 'TLSv1-2', description: 'TLSv1.2.' },
+      { keyword: 'TLSv1-3', description: 'TLSv1.3.' },
+    ], 'default'),
+    choice('auth-ssl-sigalgs', 'Set signature algorithms related to HTTPS authentication.', [
+      { keyword: 'no-rsa-pss', description: 'Disable RSA-PSS signature algorithms for HTTPS authentication.' },
+      { keyword: 'all', description: 'Enable all supported signature algorithms for HTTPS authentication.' },
+    ], 'all'),
+    word('default-user-password-policy', 'Default password policy to apply to all local users unless otherwise specified.'),
   ],
   onCommit(object, context) {
     context.device.applyAuthSetting({

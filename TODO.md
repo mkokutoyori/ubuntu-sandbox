@@ -5236,3 +5236,13 @@ only when `diffserv` is enabled; `address6` `invalid ipv6 prefix` (-8); addrgrp 
 Still open: the vip `Attribute 'extintf' MUST be set.` check (it broke 22 battery cases whose labs create VIPs with no external interface; fix those labs first), the address6 `::/0` confirmation,
 onetime `next` accepted by the real box with `start` unset, `show` of a shaper after refused values (the simulator prints values set to their default, the real box does not: a first attempt to hide
 them broke more than 20 tests asserting the opposite), and the whole `ssl-ssh-profile` branch (a second profile is refused with `Return code -4`, `Unknown action 0` after it).
+
+## FortiOS log and user setting attributes stored but not enforced
+
+Added from `get` and `set ?` captured on FortiOS 7.6.2: `log setting` (resolve-port, log-user-in-upper, fwpolicy6-implicit-log, extended-log, local-in-policy-log, local-out-ioc-detection, daemon-log,
+neighbor-event, brief-traffic-format, user-anonymize, expolicy-implicit-log, log-policy-comment, rest-api-set/get, long-live-session-stat, extended-utm-log), `log disk setting` (status, ips-archive, quotas, maximum-log-age,
+upload, the three warning thresholds, max-log-file-size 1-100, roll-schedule, roll-time, diskfull), the new `log eventfilter` object (16 category flags) and `user setting` (auth-type, auth-cert, auth-ca-cert, auth-http-basic,
+auth-ssl-allow-renegotiation, auth-src-mac, auth-on-demand, auth-portal-timeout, radius-ses-timeout-act, the blackout and lockout counters, per-policy-disclaimer, the SSL version and signature settings, default-user-password-policy).
+No engine reads them: the logger does not apply the eventfilter categories, the disk-log settings do not drive rolling or the full-disk action, and the authentication portal ignores the lockout counters. The ranges of the quotas,
+`maximum-log-age` (0-3650), the three thresholds (1-100), `auth-portal-timeout` (1-30), `auth-blackout-time`, `auth-invalid-max` and `auth-lockout-threshold` come from the FortiOS reference, not from a capture; the real
+`max-policy-packet-capture-size` default is 100, the simulator keeps 0 because `applyPolicyCaptureSize` and its tests read it.
