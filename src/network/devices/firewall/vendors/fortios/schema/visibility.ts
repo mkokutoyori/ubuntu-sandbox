@@ -21,6 +21,12 @@ const syslogCollectors = ['syslogd', 'syslogd2', 'syslogd3', 'syslogd4'];
 
 const GATES: readonly Gate[] = [
   {
+    path: 'router static',
+    names: ['gateway', 'preferred-source', 'device', 'dynamic-gateway', 'sdwan-zone', 'dstaddr',
+      'internet-service', 'internet-service-custom', 'bfd'],
+    when: (object) => value(object, 'blackhole') !== 'enable',
+  },
+  {
     path: 'system password-policy',
     names: ['apply-to', 'minimum-length', 'min-lower-case-letter', 'min-upper-case-letter',
       'min-non-alphanumeric', 'min-number', 'min-change-characters', 'expire-status',

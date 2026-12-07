@@ -5213,3 +5213,13 @@ unknown path. The battery 10 lab (`fortigate-battery-10-sdwan-vxlan-pqc`) types 
 `wan1` object uncommitted, the following `next`/`end` are refused) and the lab only worked because `show` and `get` with a path used to be accepted inside a config
 context, which the real image refuses. Not closed: a secondary address needs a second `IPAddress` on the interface, route and ARP ownership for it, and the
 `config secondaryip` table with its own validation read from the real image. Rewriting the lab without those lines broke 11 other battery 10 cases that depend on the lax state.
+
+## FortiOS `router static` vrf visibility and service custom timers
+
+The real `get router static <id>` lists `vrf : unspecified` only for a blackhole route and no `vrf` line otherwise (capture, second corpus cases 25 and 221); the simulator
+lists it for every route because the existing VRF probe (`probe-fortigate-vrf`) sets `vrf` on a normal route and whether the real box accepts that is not measured. Capture
+`set vrf 1` on a gatewayed static route to settle it. Also stored and rendered but not enforced by any engine: the `firewall service custom` timers
+(`tcp-halfclose-timer`, `tcp-halfopen-timer`, `tcp-timewait-timer`, `tcp-rst-timer`, `udp-idle-timer`), `helper` (free text, not validated against the real helper list),
+`check-reset-range`, `udplite-portrange`, and the router static `preferred-source`, `dynamic-gateway`, `sdwan-zone`, `dstaddr`, `internet-service*`, `link-monitor-exempt`, `tag`.
+Their ranges come from the FortiOS reference, not from a capture. Firewall address `get` still lacks `tagging`, `allow-routing` and `fabric-object` (the last two exist as
+unimplemented attributes that the real box accepts).

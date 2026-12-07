@@ -293,11 +293,25 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
   predefined: PREDEFINED_SERVICE_NAMES,
   attributes: [
     { ...word('name', 'Custom service name.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
+    enable('proxy', 'Enable/disable web proxy service.'),
+    reference('category', 'Service category.', ['firewall service category']),
     choice('protocol', 'Protocol type based on IANA numbers.', [
-      { keyword: 'TCP/UDP/SCTP', description: 'TCP, UDP and SCTP.' },
+      { keyword: 'TCP/UDP/UDP-Lite/SCTP', description: 'TCP, UDP, UDP-Lite and SCTP.' },
       { keyword: 'ICMP', description: 'ICMP.' },
       { keyword: 'IP', description: 'Other IP protocol.' },
-    ], 'TCP/UDP/SCTP'),
+    ], 'TCP/UDP/UDP-Lite/SCTP'),
+    word('helper', 'Helper name.', 'auto'),
+    choice('check-reset-range', 'Configure the type of ICMP error message verification.', [
+      { keyword: 'disable', description: 'Disable RST range check.' },
+      { keyword: 'strict', description: 'Check RST range strictly.' },
+      { keyword: 'default', description: 'Using system default setting.' },
+    ], 'default'),
+    text('comment', 'Comment.'),
+    count('color', 'Color of icon on the GUI.', 0, 32, 0),
+    enable('fabric-object', 'Security Fabric global object setting.'),
+    address('iprange', 'Start and end of the IP range associated with service.', '0.0.0.0'),
+    word('fqdn', 'Fully qualified domain name.'),
     {
       name: 'tcp-portrange', help: 'Multiple TCP port ranges.', quoted: false,
       multiValue: true,
@@ -316,18 +330,39 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
         description: 'UDP port range.',
       }],
     },
+    {
+      name: 'udplite-portrange', help: 'Multiple UDP-Lite port ranges.', quoted: false,
+      multiValue: true,
+      rejects: rejections.invalidServiceRange('udplite-portrange'),
+      parts: [{
+        name: 'udplite-portrange', type: 'WORD', literal: 'dst[-dst]:src[-src]',
+        description: 'UDP-Lite port range.',
+      }],
+    },
+    {
+      name: 'sctp-portrange', help: 'Multiple SCTP port ranges.', quoted: false,
+      multiValue: true,
+      rejects: rejections.invalidServiceRange('sctp-portrange'),
+      parts: [{
+        name: 'sctp-portrange', type: 'WORD', literal: 'dst[-dst]:src[-src]',
+        description: 'SCTP port range.',
+      }],
+    },
     count('icmptype', 'ICMP type.', 0, 255, 0),
     count('icmpcode', 'ICMP code.', 0, 255, 0),
     count('protocol-number', 'IP protocol number.', 0, 254, 0),
-    reference('category', 'Service category.', ['firewall service category']),
+    count('tcp-halfclose-timer', 'Wait time to close a TCP session waiting for an unanswered FIN packet (1 - 86400 sec, 0 = default).', 0, 86400, 0),
+    count('tcp-halfopen-timer', 'Wait time to close a TCP session waiting for an unanswered open session packet (1 - 86400 sec, 0 = default).', 0, 86400, 0),
+    count('tcp-timewait-timer', 'Set the length of the TCP TIME-WAIT state in seconds (1 - 300 sec, 0 = default).', 0, 300, 0),
+    count('tcp-rst-timer', 'Set the length of the TCP CLOSE state in seconds (5 - 300 sec, 0 = default).', 0, 300, 0),
+    count('udp-idle-timer', 'Number of seconds before an idle UDP connection times out (0 - 86400 sec, 0 = default).', 0, 86400, 0),
     {
       ...count('session-ttl',
         'Session TTL in seconds, 0 to use the policy or VDOM setting.',
         0, 604800, 0),
       availableWhen: (object) =>
-        (object.effective('protocol')[0] ?? 'TCP/UDP/SCTP') === 'TCP/UDP/SCTP',
+        (object.effective('protocol')[0] ?? 'TCP/UDP/UDP-Lite/SCTP') === 'TCP/UDP/UDP-Lite/SCTP',
     },
-    text('comment', 'Comment.'),
   ],
   onCommit(object, context) {
     const ttl = Number.parseInt(object.effective('session-ttl')[0] ?? '0', 10);

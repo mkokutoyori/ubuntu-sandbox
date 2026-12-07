@@ -1,8 +1,4 @@
 {
- "25": {
-  "command": "get",
-  "reason": "real: \"seq-num             : 2\"; simulator: \"seq-num             : 2\""
- },
  "29": {
   "command": "get router info routing-table static",
   "reason": "real: \"Routing table for VRF=0\"; simulator: \"Routing table for VRF=0\""

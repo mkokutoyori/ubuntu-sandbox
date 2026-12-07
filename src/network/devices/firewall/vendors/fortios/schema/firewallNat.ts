@@ -205,13 +205,13 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
       availableWhen: isBlockPool,
     },
     enable('permit-any-host', 'Enable/disable full cone NAT.'),
-    enable('nat64', 'Enable/disable NAT64.'),
     enable('arp-reply', 'Enable/disable replying to ARP requests when an IP pool '
       + 'is added to a policy.', true),
     reference('arp-intf', 'Select an interface from available options that will reply '
       + 'to ARP requests.', INTERFACE_TARGETS),
     reference('associated-interface', 'Associated interface name.', INTERFACE_TARGETS),
     text('comments', 'Comment.'),
+    enable('nat64', 'Enable/disable NAT64.'),
   ],
   onCommit(object, context) {
     const start = object.effective('startip')[0] ?? '0.0.0.0';
