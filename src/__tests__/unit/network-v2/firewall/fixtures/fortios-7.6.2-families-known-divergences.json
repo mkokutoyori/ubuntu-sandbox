@@ -147,10 +147,6 @@
   "command": "set password abc",
   "reason": "real: \"ambiguous command before 'password'\"; simulator: \"\""
  },
- "220": {
-  "command": "set server 999.9.9.9",
-  "reason": "real: \"\"; simulator: \"invalid ip address\""
- },
  "245": {
   "command": "set server 999.9.9.9",
   "reason": "real: \"\"; simulator: \"command parse error before 'server'\""

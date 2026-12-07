@@ -252,7 +252,7 @@ export const USER_TACACS: FortiTableSpec = {
   help: 'Configure TACACS+ server entries.',
   attributes: [
     { ...word('name', 'TACACS+ server entry name.'), readOnly: true },
-    address('server', 'Primary TACACS+ server IP address.'),
+    word('server', 'Primary TACACS+ server CN domain name or IP address.'),
     { ...text('key', 'Key to access the primary server.'), quoted: true },
     count('port', 'Port number of the TACACS+ server.', 1, 65535, 49),
     choice('authen-type', 'Authentication type.', [
