@@ -167,7 +167,7 @@ export const USER_RADIUS: FortiTableSpec = {
       ...text('secret', 'Pre-shared secret to access the RADIUS server.'),
       quoted: true, secret: true,
     },
-    address('secondary-server', 'Secondary RADIUS server IP address, tried when the primary does not answer.'),
+    text('secondary-server', 'Secondary RADIUS server IP address, tried when the primary does not answer.'),
     {
       ...text('secondary-secret', 'Secret key to access the secondary server.'),
       quoted: true, secret: true,
@@ -199,10 +199,14 @@ export const USER_RADIUS: FortiTableSpec = {
     address('nas-ip', 'IP address used to communicate with the RADIUS server and used as NAS-IP-Address and Called-Station-ID attributes.', '0.0.0.0'),
     choice('nas-id-type', 'NAS identifier type configuration (default = legacy).', [{ keyword: 'legacy', description: 'legacy.' }, { keyword: 'custom', description: 'custom.' }, { keyword: 'hostname', description: 'hostname.' }], 'legacy'),
     choice('call-station-id-type', 'Calling & Called station identifier type configuration (default = legacy), this only applies to nas-ip configuration in the following cases.', [{ keyword: 'legacy', description: 'legacy.' }, { keyword: 'IP', description: 'IP.' }, { keyword: 'MAC', description: 'MAC.' }], 'legacy'),
-    count('acct-interim-interval', 'Time in seconds between each accounting interim update message.', 0, 4294967295, 0),
+    {
+      ...count('acct-interim-interval', 'Time in seconds between each accounting interim update message.', 60, 86400, 0),
+      rejects: (value: string) => (/^\d+$/.test(value) && (Number(value) < 60 || Number(value) > 86400)
+        ? { lines: [`The acct-interim-interval value ${value} must be in the range of 60-86400.`], code: -61 } : null),
+    },
     enable('radius-coa', 'Enable to allow a mechanism to change the attributes of an authentication, authorization, and accounting session after it is authenticated.'),
     enable('h3c-compatibility', 'Enable/disable compatibility with the H3C, a mechanism that can authenticate multiple users in a single request.'),
-    word('source-ip', 'Source IP address for communications to the RADIUS server.'),
+    { ...word('source-ip', 'Source IP address for communications to the RADIUS server.'), rejects: rejections.nodeCheckedAddress('source-ip') },
     word('source-ip-interface', 'Source interface for communication with the RADIUS server.'),
     enable('username-case-sensitive', 'Enable/disable case sensitive user names.'),
     choice('group-override-attr-type', 'RADIUS attribute type to override user group information.', [{ keyword: 'filter-Id', description: 'filter-Id.' }, { keyword: 'class', description: 'class.' }], ''),
@@ -223,6 +227,11 @@ export const USER_RADIUS: FortiTableSpec = {
     enable('rsso', 'Enable/disable RADIUS based single sign on feature.'),
   ],
   onCommit(object, context) {
+    if ((object.effective('server')[0] ?? '') === '') return "node_check_object fail! for server\nAttribute 'server' MUST be set.";
+    const secondary = object.effective('secondary-server')[0] ?? '';
+    if (secondary !== '' && (object.effective('secondary-secret')[0] ?? '') === '') {
+      return `Please set secret key for secondary radius server '${secondary}'.\nobject set operator error, -56 discard the setting`;
+    }
     context.device.applyRemoteAuthServer({
       name: object.key,
       kind: 'radius',
@@ -303,7 +312,7 @@ export const USER_LDAP: FortiTableSpec = {
     word('secondary-server', 'Secondary LDAP server CN domain name or IP.'),
     word('tertiary-server', 'Tertiary LDAP server CN domain name or IP.'),
     count('status-ttl', 'Time for which server reachability is cached so that when a server is unreachable, it will not be retried for at least this period of time (0 = cache disabled, default = 300).', 0, 600, 300),
-    word('source-ip', 'FortiGate IP address to be used for communication with the LDAP server.'),
+    { ...word('source-ip', 'FortiGate IP address to be used for communication with the LDAP server.'), rejects: rejections.nodeCheckedAddress('source-ip') },
     word('source-ip-interface', 'Source interface for communication with the LDAP server.'),
     count('source-port', 'Source port to be used for communication with the LDAP server.', 0, 65535, 0),
     enable('two-factor', 'Enable/disable two-factor authentication.'),
@@ -386,8 +395,8 @@ export const USER_SETTING: FortiTableSpec = {
       }],
       defaultValue: ['http', 'https', 'ftp', 'telnet'],
     },
-    word('auth-cert', 'HTTPS server certificate for policy authentication.', 'Fortinet_Factory'),
-    word('auth-ca-cert', 'HTTPS CA certificate for policy authentication.'),
+    { ...reference('auth-cert', 'HTTPS server certificate for policy authentication.', ['vpn certificate local'], 'Fortinet_Factory'), certificateReference: true },
+    { ...reference('auth-ca-cert', 'HTTPS CA certificate for policy authentication.', ['vpn certificate ca']), certificateReference: true },
     enable('auth-secure-http', 'Enable/disable redirecting the login page to HTTPS.', false),
     enable('auth-http-basic', 'Enable/disable use of HTTP basic authentication for identity-based firewall policies.'),
     enable('auth-ssl-allow-renegotiation', 'Allow/forbid SSL re-negotiation for HTTPS authentication.'),
@@ -461,9 +470,16 @@ export const USER_PEER: FortiTableSpec = {
     reference('ca', 'Name of the CA certificate that must have issued the peer certificate.', ['vpn certificate ca']),
     text('subject', 'Peer certificate name constraints (the full subject).'),
     text('cn', 'Peer certificate common name.'),
+    choice('cn-type', 'Peer certificate common name type.', [
+      { keyword: 'string', description: 'Normal string.' }, { keyword: 'email', description: 'E-mail address.' },
+      { keyword: 'FQDN', description: 'Fully Qualified Domain Name.' }, { keyword: 'ipv4', description: 'IPv4 address.' },
+      { keyword: 'ipv6', description: 'IPv6 address.' },
+    ], 'string'),
+    enable('mandatory-ca-verify', 'Determine what happens to the peer if the CA certificate is not installed.', true),
     reference('ocsp-override-server', 'Online Certificate Status Protocol (OCSP) server used instead of the default one.', ['vpn certificate ocsp-server']),
   ],
   onCommit(object, context) {
+    if (field(object, 'ca') === '') return `${object.key} must have certificate CA\nobject check operator error, -56, discard the setting`;
     context.device.applyPkiPeer({
       name: object.key, ca: field(object, 'ca'), subject: field(object, 'subject'), cn: field(object, 'cn'),
       ocspOverrideServer: field(object, 'ocsp-override-server'),

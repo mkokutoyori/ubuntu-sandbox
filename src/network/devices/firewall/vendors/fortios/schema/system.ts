@@ -137,9 +137,12 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
       'Enable/disable Link Layer Discovery Protocol (LLDP) transmission.'),
     enable('lldp-reception',
       'Enable/disable Link Layer Discovery Protocol (LLDP) reception.'),
-    reference('admin-server-cert',
-      'Server certificate that the HTTPS administrative access presents.',
-      ['vpn certificate local'], 'self-sign'),
+    {
+      ...reference('admin-server-cert',
+        'Server certificate that the HTTPS administrative access presents.',
+        ['vpn certificate local'], 'self-sign'),
+      certificateReference: true,
+    },
     enable('revision-backup-on-logout',
       'Enable/disable back-up of the configuration to a revision when an'
       + ' administrator logs out.'),

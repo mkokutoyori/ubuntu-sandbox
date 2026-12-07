@@ -1,0 +1,208 @@
+config system console
+set output standard
+end
+config user local
+edit "zzu1"
+set status bogus
+set type bogus
+set passwd a
+set passwd "longenoughpass1"
+set email-to "x"
+set email-to "a@b.co"
+set sms-phone "x"
+set two-factor bogus
+set two-factor email
+set two-factor fortitoken
+set fortitoken "nope"
+set ldap-server "nope"
+set radius-server "nope"
+set tacacs+-server "nope"
+set workstation "x"
+set auth-concurrent-override bogus
+set auth-concurrent-value 0
+set auth-concurrent-value 100000
+set username-sensitivity bogus
+set type ldap
+set type radius
+set type password
+get
+show
+next
+edit ""
+edit "a b"
+edit "zzu1"
+show
+next
+delete "zzu1"
+delete "zznope"
+end
+config user group
+edit "zzg1"
+set group-type bogus
+set authtimeout 0
+set authtimeout 100000
+set auth-concurrent-override bogus
+set auth-concurrent-value 100000
+set http-digest-realm "r"
+set sso-attribute-value "x"
+set member "nope"
+set member "guest"
+set user-id bogus
+set match "nope"
+config match
+edit 1
+set server-name "nope"
+set group-name "g"
+set group-name ""
+next
+end
+config guest
+edit "g1"
+set user-id bogus
+set name "n"
+set password bogus
+next
+end
+get
+show
+next
+delete "zzg1"
+end
+config user ldap
+edit "zzl1"
+set server "999.1.1.1"
+set server "10.0.0.5"
+set secondary-server "999.1.1.1"
+set port 0
+set port 70000
+set cnid "cn"
+set dn "dc=x,dc=y"
+set type bogus
+set type regular
+set username "u"
+set password a
+set secure bogus
+set secure ldaps
+set ca-cert "nope"
+set group-member-check bogus
+set group-search-base "x"
+set member-attr "x"
+set password-expiry-warning bogus
+set password-renewal bogus
+set account-key-processing bogus
+set search-type bogus
+set source-ip 999.1.1.1
+set interface-select-method bogus
+set interface "nope"
+set connect-timeout 0
+set connect-timeout 100000
+set antiphish bogus
+set server-identity-check bogus
+get
+show
+next
+delete "zzl1"
+end
+config user radius
+edit "zzr1"
+set server "999.1.1.1"
+set server "10.0.0.6"
+set secret a
+set secret "radiussecret1"
+set secondary-server "999.1.1.1"
+set auth-type bogus
+set auth-type pap
+set nas-ip 999.1.1.1
+set radius-port 0
+set radius-port 70000
+set timeout 0
+set timeout 100000
+set all-usergroup bogus
+set use-management-vdom bogus
+set username-case-sensitive bogus
+set acct-interim-interval 0
+set acct-interim-interval 100000
+set radius-coa bogus
+set radius-coa enable
+set interface-select-method bogus
+set source-ip 999.1.1.1
+set switch-controller-service-type bogus
+config accounting-server
+edit 1
+set status bogus
+set server "999.1.1.1"
+next
+end
+get
+show
+next
+delete "zzr1"
+end
+config user peer
+edit "zzp1"
+set ca "nope"
+set subject "x"
+set cn bogus
+set cn-type bogus
+set mandatory-ca-verify bogus
+set ldap-server "nope"
+set ldap-mode bogus
+set two-factor bogus
+set passwd "x"
+show
+next
+delete "zzp1"
+end
+config user peergrp
+edit "zzpg1"
+set member "nope"
+show
+next
+delete "zzpg1"
+end
+config user password-policy
+edit "zzpp1"
+set expire-days 0
+set expire-days 100000
+set warn-days 0
+set warn-days 1000
+set expired-password-renewal bogus
+set reuse-password bogus
+set reuse-password-limit 0
+show
+next
+delete "zzpp1"
+end
+config user setting
+set auth-type bogus
+set auth-cert "nope"
+set auth-ca-cert "nope"
+set auth-secure-http bogus
+set auth-http-basic bogus
+set auth-timeout 0
+set auth-timeout 100000
+set auth-timeout-type bogus
+set auth-portal-timeout 0
+set auth-portal-timeout 100000
+set radius-ses-timeout-act bogus
+set auth-blackout-time 0
+set auth-blackout-time 100000
+set auth-invalid-max 0
+set auth-invalid-max 1000
+set auth-lockout-threshold 0
+set auth-lockout-duration 0
+set per-policy-disclaimer bogus
+show
+end
+config user radius
+edit "zzr9"
+show
+next
+delete "zzr9"
+end
+get user local
+get user group
+get user ldap
+get user radius
+get user setting
+exit

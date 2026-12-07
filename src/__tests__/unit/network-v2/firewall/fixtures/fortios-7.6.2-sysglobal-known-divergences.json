@@ -3,10 +3,6 @@
     "command": "set admin-https-redirect bogus",
     "reason": "real: \"command parse error before 'admin-https-redirect'\"; simulator: \"command parse error before 'bogus'\""
   },
-  "49": {
-    "command": "set admin-server-cert \"nope\"",
-    "reason": "real: \"Invalid certificate name nope\"; simulator: \"entry not found in datasource\""
-  },
   "70": {
     "command": "set server \"999.1.1.1\"",
     "reason": "real: \"command parse error before '999.1.1.1'\"; simulator: \"command parse error before 'server'\""

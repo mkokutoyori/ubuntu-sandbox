@@ -106,6 +106,7 @@ export interface FortiAttributeSpec {
     values: readonly string[], context: FortiCommitContext,
   ) => void;
   readonly datasourceReference?: boolean;
+  readonly certificateReference?: boolean;
   readonly acceptsValue?: (value: string) => boolean;
   readonly expectedValue?: string;
   readonly valueRefusal?: (

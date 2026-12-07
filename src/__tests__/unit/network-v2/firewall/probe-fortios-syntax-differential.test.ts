@@ -40,6 +40,13 @@
  * `type custom`, the empty SNMP community name, node-checked source addresses, the HA group-id range. 77 stay listed: the tables
  * `snmp user`, `fortiguard`, `central-management` and `replacemsg-group` do not exist here (each needs the engine behind it first).
  *
+ * The users corpus (`fortios-users-corpus.txt`, 207 lines) targets `config user` local, group, ldap, radius, peer, peergrp, password-policy and
+ * setting. Measured on its first replay: 62 of 207 answers differed; fixed: the certificate references (`Invalid certificate name`, -651, the
+ * default `Fortinet_Factory`), the RADIUS accounting interval range, the node-checked source addresses of RADIUS and LDAP, the RADIUS server and
+ * secondary secret requirements at `next`, the peer CA requirement, the peer `cn-type` and `mandatory-ca-verify`. 48 stay listed: the
+ * `password-policy` table and the RADIUS `accounting-server` table are missing, a share of the attributes are gated on values this simulator
+ * does not model, and the predefined `guest` user and groups are not seeded.
+ *
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,
  * bgp, policy, bfd, multicast, key-chain, community-list, aspath-list. Measured on its first replay: 86 of 201 answers differed from the real
  * image; the cause of most was an address-keyed `edit` (ospf area, bgp neighbor) accepting a key that is not an address, which left the session
@@ -144,6 +151,12 @@ const SETS: FixtureSet[] = [
     corpus: readLines('fortios-sysglobal-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysglobal-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-sysglobal-known-divergences.json'),
+  },
+  {
+    name: 'users corpus',
+    corpus: readLines('fortios-users-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-users-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-users-known-divergences.json'),
   },
 ];
 
