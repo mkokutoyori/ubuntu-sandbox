@@ -49,7 +49,7 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 02:51:44\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 03:21:20\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
@@ -127,10 +127,6 @@
   "command": "diagnose test application",
   "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"Command fail. Return code -61\""
  },
- "138": {
-  "command": "get router info routing-table",
-  "reason": "real: \"Command fail. Return code -9999\"; simulator: \"no object in the end\""
- },
  "139": {
   "command": "get router info routing-table details",
   "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Routing entry for 192.168.1.0/24\""
@@ -155,26 +151,6 @@
   "command": "get router info routing-table details 10.0.0.1",
   "reason": "real: \"Routing table for VRF=0\"; simulator: \"% Network not in table\""
  },
- "147": {
-  "command": "get router info ospf",
-  "reason": "real: \"Command fail. Return code -9999\"; simulator: \"no object in the end\""
- },
- "148": {
-  "command": "get router info ospf neighbor",
-  "reason": "real: \"\"; simulator: \"OSPF process 1:\""
- },
- "149": {
-  "command": "get router info bgp",
-  "reason": "real: \"Command fail. Return code -9999\"; simulator: \"no object in the end\""
- },
- "150": {
-  "command": "get router info bgp summary",
-  "reason": "real: \"\"; simulator: \"BGP router identifier 0.0.0.0, local AS number 0\""
- },
- "151": {
-  "command": "get router info bgp neighbors",
-  "reason": "real: \"% No neighbor exist\"; simulator: \"No BGP neighbors configured.\""
- },
  "154": {
   "command": "get router info6 routing-table",
   "reason": "real: \"IPv6 Routing Table\"; simulator: \"Codes: K - kernel route, C - connected, S - static, R - RIPng, O - OSP\""
@@ -186,10 +162,6 @@
  "156": {
   "command": "get system ha status",
   "reason": "real: \"HA Health Status: OK\"; simulator: \"HA Health Status: OK\""
- },
- "157": {
-  "command": "get system session",
-  "reason": "real: \"\"; simulator: \"no object in the end\""
  },
  "158": {
   "command": "get system session list",
@@ -242,10 +214,6 @@
  "191": {
   "command": "get user group",
   "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"\""
- },
- "192": {
-  "command": "get user adgrp",
-  "reason": "real: \"\"; simulator: \"command parse error before 'adgrp'\""
  },
  "195": {
   "command": "get",

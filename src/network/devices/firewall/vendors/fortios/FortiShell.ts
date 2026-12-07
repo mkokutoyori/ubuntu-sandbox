@@ -1056,7 +1056,13 @@ export class FortiShell {
     if (path === 'system interface physical') {
       return renderInterfacePhysical(this.interfaceStatusFacts());
     }
+    if (path === 'router info routing-table' || path === 'router info ospf' || path === 'router info bgp') {
+      return `Command fail. Return code -9999`;
+    }
+    if (path === 'system session') return '';
+    if (path === 'user adgrp') return '';
     if (path === 'router info ospf neighbor') {
+      if (this.fw.getRouting().ospfStatus() === null) return '';
       return renderOspfNeighbors(this.fw.getRouting().ospfNeighbors());
     }
     if (path === 'router info ospf status') {
@@ -1084,10 +1090,12 @@ export class FortiShell {
       return renderIpv6RoutingTable(this.fw.getIpv6().dataPlane().getRoutingTable());
     }
     if (path === 'router info bgp summary') {
-      return renderBgpSummary(this.fw.getRouting().getBgp().summaryFacts());
+      const facts = this.fw.getRouting().getBgp().summaryFacts();
+      return facts.localAs === 0 ? '' : renderBgpSummary(facts);
     }
     if (path === 'router info bgp neighbors') {
-      return renderBgpNeighbors(this.fw.getRouting().getBgp().summaryFacts());
+      const facts = this.fw.getRouting().getBgp().summaryFacts();
+      return facts.neighbours.length === 0 ? '% No neighbor exist' : renderBgpNeighbors(facts);
     }
     const advertised = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3}) advertised-routes$/.exec(path);
     if (advertised) {

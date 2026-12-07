@@ -17,6 +17,7 @@ const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['hardware', 'status'], help: 'Model, CPU, memory and disks.' },
   { words: ['system', 'performance', 'status'], help: 'CPU, memory and throughput.' },
   { words: ['system', 'arp'], help: 'ARP cache.' },
+  { words: ['user', 'adgrp'], help: 'Active Directory groups.' },
   { words: ['system', 'source-ip'], help: 'Source address of local traffic.' },
   { words: ['system', 'auto-update'], help: 'FortiGuard update state.' },
   { words: ['system', 'ha', 'status'], help: 'Cluster members and their roles.' },
