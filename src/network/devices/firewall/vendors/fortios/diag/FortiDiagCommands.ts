@@ -556,8 +556,9 @@ export function runExecuteLog(rest: readonly string[], deps: FortiDiagDeps): str
     fields: view.fields,
   };
   const found = deps.fw.getLogStore().countMatching(selection);
-  const records = deps.fw.getLogStore()
-    .select({ ...selection, viewLines: view.viewLines });
+  const selected = deps.fw.getLogStore().select({ ...selection, viewLines: 0 });
+  const first = view.startLine - 1;
+  const records = view.viewLines > 0 ? selected.slice(first, first + view.viewLines) : selected.slice(first);
 
   const entete = [`${found} logs found.`, `${records.length} logs returned.`];
   if (records.length === 0) return entete.join('\n');
@@ -1179,6 +1180,19 @@ function setLogFilter(words: readonly string[], deps: FortiDiagDeps): string {
     view.subtype = category.subtype;
     return '';
   }
+  if (name === 'start-line') {
+    const first = Number(tail[0] ?? '');
+    if (!Number.isInteger(first) || first < 1) return commandFailCode(FORTI_VALUE_RETURN);
+    view.startLine = first;
+    return '';
+  }
+  if (name === 'dump') {
+    return [
+      `category: ${view.category}`, 'device: disk', `start-line: ${view.startLine}`,
+      `view-lines: ${view.viewLines > 0 ? view.viewLines : 10}`, 'max-checklines: 0', 'HA member:',
+      'log search mode: on-demand', 'pre-fetch-pages: 2', 'Oftp search string:',
+    ].join('\n');
+  }
   if (name === 'view-lines') {
     const lines = Number(tail[0] ?? '');
     if (!Number.isInteger(lines) || lines < LOG_VIEW_LINES_MIN || lines > LOG_VIEW_LINES_MAX) {
@@ -1195,7 +1209,7 @@ function setLogFilter(words: readonly string[], deps: FortiDiagDeps): string {
     return '';
   }
   return FortiMessages.parseError(name,
-    'known filters: category, field, view-lines, reset.');
+    'known filters: category, field, start-line, view-lines, dump, reset.');
 }
 
 export function splitSnifferArguments(

@@ -83,18 +83,6 @@
     "command": "execute log filter field bogus",
     "reason": "real: \"Invalid field: bogus\"; simulator: \"\""
   },
-  "158": {
-    "command": "execute log filter start-line 0",
-    "reason": "real: \"Command fail. Return code -651\"; simulator: \"command parse error before 'start-line'\""
-  },
-  "159": {
-    "command": "execute log filter start-line abc",
-    "reason": "real: \"Command fail. Return code -651\"; simulator: \"command parse error before 'start-line'\""
-  },
-  "162": {
-    "command": "execute log filter dump",
-    "reason": "real: \"category: traffic\"; simulator: \"command parse error before 'dump'\""
-  },
   "165": {
     "command": "execute log delete",
     "reason": "real: \"command parse error before 'delete'\"; simulator: \"0: traffic\""
