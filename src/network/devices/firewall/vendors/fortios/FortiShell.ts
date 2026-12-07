@@ -1,3 +1,4 @@
+import { procCpuinfoLines, procMeminfoLines } from './diag/systemLoad';
 import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from './diag/kernelViews';
 import { ipToUint32 } from '../../../../core/ip';
 import { generateApiKey } from '../../identity/AdminAccounts';
@@ -980,6 +981,8 @@ export class FortiShell {
     const path = rest.join(' ');
 
     if (path === 'system status') return this.systemStatus();
+    if (path === 'hardware cpu') return procCpuinfoLines(this.fw.getProfile().chassis.cpuCount).join('\n');
+    if (path === 'hardware memory') return procMeminfoLines(this.fw.getSystemLoad()).join('\n');
     if (path === 'hardware status') {
       return [
         `Model name: ${this.fw.getProfile().model}`,

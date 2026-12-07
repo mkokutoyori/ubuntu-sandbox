@@ -30,6 +30,8 @@ const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['system', 'session-info', 'ttl'], help: 'Configured session timeouts.' },
   { words: ['system', 'fortiguard-service', 'status'], help: 'FortiGuard contract state.' },
   { words: ['hardware', 'nic'], help: 'Network interface counters.' },
+  { words: ['hardware', 'cpu'], help: 'Processor information.' },
+  { words: ['hardware', 'memory'], help: 'Memory counters.' },
   { words: ['vpn', 'ipsec', 'stats', 'tunnel'],
     help: 'How many tunnels and selectors, and how many are up.' },
   { words: ['vpn', 'ipsec', 'tunnel', 'summary'], help: 'One line per tunnel.' },
