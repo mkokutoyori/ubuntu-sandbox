@@ -5205,3 +5205,11 @@ most of the real attributes (`set options`, `web-content-log`, `web-url-log`, `m
 the `config web` branch `blocklist`/`bword-threshold`), `ips sensor` does not validate an entry `severity`, a dangling reference answers differently
 (`entry not found in datasource` for `urlfilter-table` and `domain-filter-table`), and the real box refuses a second `ssl-ssh-profile` (`Return code -4`). Not closed: each table needs
 its vocabulary read from the real image with `set ?` first. The last 91 corpus lines were not captured (the real session ended after `config firewall ssl-ssh-profile`).
+
+## FortiOS interface secondary addresses are not modelled
+
+`set secondary-IP enable` and `config secondaryip` (an `edit <id>` table of `ip` addresses under a `system interface` entry) are refused as unknown attribute and
+unknown path. The battery 10 lab (`fortigate-battery-10-sdwan-vxlan-pqc`) types them for `wan1`; the refusal cascades (`edit 1` answers `Unknown action 0` and drops the
+`wan1` object uncommitted, the following `next`/`end` are refused) and the lab only worked because `show` and `get` with a path used to be accepted inside a config
+context, which the real image refuses. Not closed: a secondary address needs a second `IPAddress` on the interface, route and ARP ownership for it, and the
+`config secondaryip` table with its own validation read from the real image. Rewriting the lab without those lines broke 11 other battery 10 cases that depend on the lax state.
