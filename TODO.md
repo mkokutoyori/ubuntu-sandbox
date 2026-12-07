@@ -5260,3 +5260,10 @@ below 10485760 or above 104532992, because about twenty tests (conserve mode, me
 `config log threat-weight` exists (status, the four connection scores, the `level` object with low/medium/high/critical) from the real `get`; the enumeration of the scores (disable, low, medium, high, critical)
 and the 1-100 range of the levels come from the FortiOS reference, not from a capture (only `set level bogus`, `config log threat-weight` and `end` are captured). Stored and rendered, not enforced:
 no engine computes a threat score from these settings, and the `web`, `malware`, `ips`, `geolocation` and `application` sub-tables of the real object are absent.
+
+## `config user fsso` is refused on purpose; the real vocabulary is measured
+
+`get` and `set ?` on FortiOS 7.6.2 give the entry: name, type (default), server/port (8000)/password and the same triplet for 2 to 5, logon-timeout 5, ldap-server, group-poll-interval 0, user-info-server, ssl,
+source-ip, source-ip6, interface-select-method, vrf-select. The simulator refuses the whole table (`unimplemented`, no collector agent and no logon event source exist), which is why families corpus cases 245-248
+(`set server 999.9.9.9` accepted, `port` 1-65535, `password` accepted) keep diverging. Storing the entry without a collector would be a criterion nobody evaluates (CLAUDE.md rule 6); the alternative the rule allows,
+storing and rendering a configuration the real box accepts so that an imported topology keeps it, is a decision to take before adding the attributes.
