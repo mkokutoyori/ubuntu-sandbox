@@ -1004,6 +1004,18 @@ export class FortiShell {
 
     if (path === 'vpn ssl monitor' || path === 'vpn ike gateway') return '';
     if (path === 'system source-ip' || path === 'system auto-update') return FortiMessages.incompleteObject();
+    if (path === 'vpn status' || path === 'log fortianalyzer') return FortiMessages.incompleteObject();
+    if (path === 'router info vrrp') return '';
+    if (path === 'router info multicast') return 'Command fail. Return code -9999';
+    if (path === 'system source-ip status') {
+      return [
+        'The following services force their communication to use',
+        'a specific source IP address:',
+        '',
+        '',
+        '=======finished getting system source-ip status=======',
+      ].join('\n');
+    }
     if (path === 'vpn ipsec tunnel summary') {
       return renderVpnTunnelSummary(this.fw.getTunnelTable());
     }
