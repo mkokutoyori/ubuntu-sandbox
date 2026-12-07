@@ -137,6 +137,9 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
   RMAN_ERRORS.RMAN_00571,
 ];
 
+export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the above objects (enter YES or NO)? ';
+export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
+
 export function rmanMessage(template: string, ...values: readonly (string | number)[]): string {
   return oracleError(template, ...values);
 }

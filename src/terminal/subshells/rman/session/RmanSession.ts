@@ -12,6 +12,7 @@
  *   any ──dispose()/EXIT──▶ DISCONNECTED
  */
 
+import type { DeletionPreview } from '../commands/DeleteCommand';
 import { classifyRmanCommand, rmanOutcomeCode } from '../audit/RmanAuditClassifier';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
@@ -317,6 +318,12 @@ export class RmanSession implements IRmanSession {
     const dispatched = this._dispatchAudited(cleaned);
     this._implicitResync(dispatched.ok);
     return dispatched;
+  }
+
+  deletionPreview(line: string): Result<DeletionPreview | null, RmanError> {
+    const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
+    if (this._inBlock || this._scriptCapture !== null || (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB')) return ok(null);
+    return this._dispatcher.preview(cleaned, this._cmdCtx());
   }
 
   private _captureScriptLine(trimmed: string, raw: string): Result<string[], RmanError> {
