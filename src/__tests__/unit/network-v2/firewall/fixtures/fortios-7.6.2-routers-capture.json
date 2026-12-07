@@ -1,0 +1,1212 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "config router static",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (static) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 5,
+   "command": "set dst 10.50.0.0 255.255.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 6,
+   "command": "set gateway 10.0.0.2",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 7,
+   "command": "set device \"port1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 8,
+   "command": "set distance 300",
+   "prompt": "vr-fortinet (1) #",
+   "output": "The distance value 300 must be in the range of 1-255.\n\nvalue parse error before '300'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 9,
+   "command": "set priority 70000",
+   "prompt": "vr-fortinet (1) #",
+   "output": "The priority value 70000 must be in the range of 1-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 10,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 11,
+   "command": "set blackhole bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 12,
+   "command": "set dst 999.1.1.1 255.0.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": "invalid ip address\n\nvalue parse error before '255.0.0.0'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 13,
+   "command": "set gateway 300.1.1.1",
+   "prompt": "vr-fortinet (1) #",
+   "output": "node_check_object fail! for gateway 300.1.1.1\n\nvalue parse error before '300.1.1.1'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 14,
+   "command": "set device \"nope\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "node_check_object fail! for device nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 15,
+   "command": "set comment \"route one\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 16,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config router static\n    edit 1\n        set dst 10.50.0.0 255.255.0.0\n        set gateway 10.0.0.2\n        set device \"port1\"\n        set comment \"route one\"\n    next\nend"
+  },
+  {
+   "index": 17,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 18,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (static) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 19,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "node_check_object fail! for device\nAttribute 'device' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 20,
+   "command": "end",
+   "prompt": "vr-fortinet (static) #",
+   "output": ""
+  },
+  {
+   "index": 21,
+   "command": "config router static",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 22,
+   "command": "edit 2",
+   "prompt": "vr-fortinet (static) #",
+   "output": "new entry '2' added"
+  },
+  {
+   "index": 23,
+   "command": "set dst 10.60.0.0 255.255.255.0",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 24,
+   "command": "set blackhole enable",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 25,
+   "command": "get",
+   "prompt": "vr-fortinet (2) #",
+   "output": "seq-num             : 2\nstatus              : enable\ndst                 : 10.60.0.0 255.255.255.0\ndistance            : 10\nweight              : 0\npriority            : 1\ncomment             :\nblackhole           : enable\nlink-monitor-exempt : disable\ntag                 : 0\nvrf                 : unspecified"
+  },
+  {
+   "index": 26,
+   "command": "show",
+   "prompt": "vr-fortinet (2) #",
+   "output": "config router static\n    edit 2\n        set dst 10.60.0.0 255.255.255.0\n        set blackhole enable\n    next\nend"
+  },
+  {
+   "index": 27,
+   "command": "next",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 28,
+   "command": "end",
+   "prompt": "vr-fortinet (static) #",
+   "output": ""
+  },
+  {
+   "index": 29,
+   "command": "get router info routing-table static",
+   "prompt": "vr-fortinet #",
+   "output": "Routing table for VRF=0\n\nS*      0.0.0.0/0 [5/0] via 10.0.0.2, port1, [1/0]"
+  },
+  {
+   "index": 30,
+   "command": "config router prefix-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 31,
+   "command": "edit \"pl1\"",
+   "prompt": "vr-fortinet (prefix-list) #",
+   "output": "new entry 'pl1' added"
+  },
+  {
+   "index": 32,
+   "command": "config rule",
+   "prompt": "vr-fortinet (pl1) #",
+   "output": ""
+  },
+  {
+   "index": 33,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 34,
+   "command": "set prefix 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 35,
+   "command": "set action permit",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 36,
+   "command": "set ge 8",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 37,
+   "command": "set le 40",
+   "prompt": "vr-fortinet (1) #",
+   "output": "The le value 40 must be in the range of 0-32.\n\nvalue parse error before '40'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 38,
+   "command": "set prefix 999.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Invalid ip address\nnode_check_object fail! for prefix 999.0.0.0\n\nvalue parse error before '999.0.0.0'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 39,
+   "command": "set action maybe",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 40,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Invalid prefix range -- make sure: len < ge-value <= le-valueobject check operator error, -650, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 41,
+   "command": "end",
+   "prompt": "vr-fortinet (rule) #",
+   "output": ""
+  },
+  {
+   "index": 42,
+   "command": "show",
+   "prompt": "vr-fortinet (pl1) #",
+   "output": "config router prefix-list\n    edit \"pl1\"\n    next\nend"
+  },
+  {
+   "index": 43,
+   "command": "next",
+   "prompt": "vr-fortinet (pl1) #",
+   "output": ""
+  },
+  {
+   "index": 44,
+   "command": "end",
+   "prompt": "vr-fortinet (prefix-list) #",
+   "output": ""
+  },
+  {
+   "index": 45,
+   "command": "config router access-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 46,
+   "command": "edit \"acl1\"",
+   "prompt": "vr-fortinet (access-list) #",
+   "output": "new entry 'acl1' added"
+  },
+  {
+   "index": 47,
+   "command": "config rule",
+   "prompt": "vr-fortinet (acl1) #",
+   "output": ""
+  },
+  {
+   "index": 48,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 49,
+   "command": "set prefix 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 50,
+   "command": "set action deny",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 51,
+   "command": "set exact-match enable",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 52,
+   "command": "set wildcard 0.0.0.255",
+   "prompt": "vr-fortinet (1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 53,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 54,
+   "command": "end",
+   "prompt": "vr-fortinet (rule) #",
+   "output": ""
+  },
+  {
+   "index": 55,
+   "command": "show",
+   "prompt": "vr-fortinet (acl1) #",
+   "output": "config router access-list\n    edit \"acl1\"\n        config rule\n            edit 1\n                set action deny\n                set prefix 10.0.0.0 255.0.0.0\n                set exact-match enable\n            next\n        end\n    next\nend"
+  },
+  {
+   "index": 56,
+   "command": "next",
+   "prompt": "vr-fortinet (acl1) #",
+   "output": ""
+  },
+  {
+   "index": 57,
+   "command": "end",
+   "prompt": "vr-fortinet (access-list) #",
+   "output": ""
+  },
+  {
+   "index": 58,
+   "command": "config router route-map",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 59,
+   "command": "edit \"rm1\"",
+   "prompt": "vr-fortinet (route-map) #",
+   "output": "new entry 'rm1' added"
+  },
+  {
+   "index": 60,
+   "command": "config rule",
+   "prompt": "vr-fortinet (rm1) #",
+   "output": ""
+  },
+  {
+   "index": 61,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 62,
+   "command": "set action permit",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 63,
+   "command": "set match-ip-address \"pl1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 64,
+   "command": "set match-ip-address \"nope\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 65,
+   "command": "set set-metric 99999999999",
+   "prompt": "vr-fortinet (1) #",
+   "output": "The set-metric value 99999999999 must be in the range of 0-4294967295.\n\nvalue parse error before '99999999999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 66,
+   "command": "set set-local-preference 100",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 67,
+   "command": "set set-weight 70000",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 68,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 69,
+   "command": "end",
+   "prompt": "vr-fortinet (rule) #",
+   "output": ""
+  },
+  {
+   "index": 70,
+   "command": "show",
+   "prompt": "vr-fortinet (rm1) #",
+   "output": "config router route-map\n    edit \"rm1\"\n        config rule\n            edit 1\n                set match-ip-address \"pl1\"\n                unset set-ip-prefsrc\n                set set-local-preference 100\n                set set-weight 70000\n            next\n        end\n    next\nend"
+  },
+  {
+   "index": 71,
+   "command": "next",
+   "prompt": "vr-fortinet (rm1) #",
+   "output": ""
+  },
+  {
+   "index": 72,
+   "command": "end",
+   "prompt": "vr-fortinet (route-map) #",
+   "output": ""
+  },
+  {
+   "index": 73,
+   "command": "config router rip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 74,
+   "command": "set default-information-originate enable",
+   "prompt": "vr-fortinet (rip) #",
+   "output": ""
+  },
+  {
+   "index": 75,
+   "command": "set version 3",
+   "prompt": "vr-fortinet (rip) #",
+   "output": "command parse error before '3'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 76,
+   "command": "set version 9",
+   "prompt": "vr-fortinet (rip) #",
+   "output": "command parse error before '9'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 77,
+   "command": "set update-timer 5",
+   "prompt": "vr-fortinet (rip) #",
+   "output": ""
+  },
+  {
+   "index": 78,
+   "command": "set update-timer 0",
+   "prompt": "vr-fortinet (rip) #",
+   "output": "The update-timer value 0 must be in the range of 1-2147483647.\n\nvalue parse error before '0'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 79,
+   "command": "config network",
+   "prompt": "vr-fortinet (rip) #",
+   "output": ""
+  },
+  {
+   "index": 80,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (network) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 81,
+   "command": "set prefix 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 82,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 83,
+   "command": "end",
+   "prompt": "vr-fortinet (network) #",
+   "output": ""
+  },
+  {
+   "index": 84,
+   "command": "show",
+   "prompt": "vr-fortinet (rip) #",
+   "output": "config router rip\n    set default-information-originate enable\n    config network\n        edit 1\n            set prefix 10.0.0.0 255.0.0.0\n        next\n    end\n    config redistribute \"connected\"\n    end\n    config redistribute \"static\"\n    end\n    config redistribute \"ospf\"\n    end\n    config redistribute \"bgp\"\n    end\n    config redistribute \"isis\"\n    end\n    set update-timer 5\nend"
+  },
+  {
+   "index": 85,
+   "command": "end",
+   "prompt": "vr-fortinet (rip) #",
+   "output": ""
+  },
+  {
+   "index": 86,
+   "command": "config router ospf",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 87,
+   "command": "set router-id 1.1.1.1",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": ""
+  },
+  {
+   "index": 88,
+   "command": "set router-id 999.1.1.1",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "Invalid ip address\nnode_check_object fail! for router-id 999.1.1.1\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 89,
+   "command": "set abr-type bogus",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 90,
+   "command": "set default-information-originate maybe",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 91,
+   "command": "set auto-cost-ref-bandwidth 0",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "The auto-cost-ref-bandwidth value 0 must be in the range of 1-1000000.\n\nvalue parse error before '0'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 92,
+   "command": "set auto-cost-ref-bandwidth 9999999",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "The auto-cost-ref-bandwidth value 9999999 must be in the range of 1-1000000.\n\nvalue parse error before '9999999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 93,
+   "command": "config area",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": ""
+  },
+  {
+   "index": 94,
+   "command": "edit 0.0.0.1",
+   "prompt": "vr-fortinet (area) #",
+   "output": "new entry '0.0.0.1' added"
+  },
+  {
+   "index": 95,
+   "command": "set type nssa",
+   "prompt": "vr-fortinet (0.0.0.1) #",
+   "output": ""
+  },
+  {
+   "index": 96,
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (0.0.0.1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 97,
+   "command": "next",
+   "prompt": "vr-fortinet (0.0.0.1) #",
+   "output": ""
+  },
+  {
+   "index": 98,
+   "command": "edit 999.1.1.1",
+   "prompt": "vr-fortinet (area) #",
+   "output": "Invalid ip address\nnode_check_object fail! for id 999.1.1.1\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 99,
+   "command": "next",
+   "prompt": "vr-fortinet (area) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 100,
+   "command": "end",
+   "prompt": "vr-fortinet (area) #",
+   "output": ""
+  },
+  {
+   "index": 101,
+   "command": "config network",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": ""
+  },
+  {
+   "index": 102,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (network) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 103,
+   "command": "set prefix 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 104,
+   "command": "set area 0.0.0.1",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 105,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 106,
+   "command": "end",
+   "prompt": "vr-fortinet (network) #",
+   "output": ""
+  },
+  {
+   "index": 107,
+   "command": "config ospf-interface",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": ""
+  },
+  {
+   "index": 108,
+   "command": "edit \"oi1\"",
+   "prompt": "vr-fortinet (ospf-interface) #",
+   "output": "new entry 'oi1' added"
+  },
+  {
+   "index": 109,
+   "command": "set interface \"port1\"",
+   "prompt": "vr-fortinet (oi1) #",
+   "output": ""
+  },
+  {
+   "index": 110,
+   "command": "set cost 70000",
+   "prompt": "vr-fortinet (oi1) #",
+   "output": "The cost value 70000 must be in the range of 0-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 111,
+   "command": "set hello-interval 0",
+   "prompt": "vr-fortinet (oi1) #",
+   "output": ""
+  },
+  {
+   "index": 112,
+   "command": "set dead-interval 99999",
+   "prompt": "vr-fortinet (oi1) #",
+   "output": "The dead-interval value 99999 must be in the range of 0-65535.\n\nvalue parse error before '99999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 113,
+   "command": "set network-type bogus",
+   "prompt": "vr-fortinet (oi1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 114,
+   "command": "next",
+   "prompt": "vr-fortinet (oi1) #",
+   "output": ""
+  },
+  {
+   "index": 115,
+   "command": "end",
+   "prompt": "vr-fortinet (ospf-interface) #",
+   "output": ""
+  },
+  {
+   "index": 116,
+   "command": "show",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "config router ospf\n    set router-id 1.1.1.1\n    config area\n        edit 0.0.0.1\n            set type nssa\n        next\n    end\n    config ospf-interface\n        edit \"oi1\"\n            set interface \"port1\"\n        next\n    end\n    config network\n        edit 1\n            set prefix 10.0.0.0 255.0.0.0\n            set area 0.0.0.1\n        next\n    end\n    config redistribute \"connected\"\n    end\n    config redistribute \"static\"\n    end\n    config redistribute \"rip\"\n    end\n    config redistribute \"bgp\"\n    end\n    config redistribute \"isis\"\n    end\nend"
+  },
+  {
+   "index": 117,
+   "command": "end",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": ""
+  },
+  {
+   "index": 118,
+   "command": "config router bgp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 119,
+   "command": "set as 65001",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": ""
+  },
+  {
+   "index": 120,
+   "command": "set as 0",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": ""
+  },
+  {
+   "index": 121,
+   "command": "set as 4294967296",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "The AS value must be <0-4294967295> or asdot/asdot+ format.\n\nincomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 122,
+   "command": "set router-id 2.2.2.2",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": ""
+  },
+  {
+   "index": 123,
+   "command": "set keepalive-timer 70000",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "The keepalive-timer value 70000 must be in the range of 0-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 124,
+   "command": "set holdtime-timer 2",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "The holdtime-timer value 2 must be in the range of 3-65535 or =0.\n\nvalue parse error before '2'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 125,
+   "command": "set graceful-restart enable",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": ""
+  },
+  {
+   "index": 126,
+   "command": "config neighbor",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": ""
+  },
+  {
+   "index": 127,
+   "command": "edit 10.0.0.2",
+   "prompt": "vr-fortinet (neighbor) #",
+   "output": "new entry '10.0.0.2' added"
+  },
+  {
+   "index": 128,
+   "command": "set remote-as 65002",
+   "prompt": "vr-fortinet (10.0.0.2) #",
+   "output": ""
+  },
+  {
+   "index": 129,
+   "command": "set remote-as 0",
+   "prompt": "vr-fortinet (10.0.0.2) #",
+   "output": "The remote-as value cannot be 0.\n\nincomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 130,
+   "command": "set ebgp-enforce-multihop maybe",
+   "prompt": "vr-fortinet (10.0.0.2) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 131,
+   "command": "set weight 70000",
+   "prompt": "vr-fortinet (10.0.0.2) #",
+   "output": "The weight value 70000 must be in the range of 0-65535 or =4294967295.\n\nvalue parse error before '70000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 132,
+   "command": "set interface \"nope\"",
+   "prompt": "vr-fortinet (10.0.0.2) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 133,
+   "command": "next",
+   "prompt": "vr-fortinet (10.0.0.2) #",
+   "output": ""
+  },
+  {
+   "index": 134,
+   "command": "edit 999.0.0.1",
+   "prompt": "vr-fortinet (neighbor) #",
+   "output": "Invalid IP or IPv6 address\nnode_check_object fail! for ip 999.0.0.1\n\nvalue parse error before '999.0.0.1'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 135,
+   "command": "next",
+   "prompt": "vr-fortinet (neighbor) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 136,
+   "command": "end",
+   "prompt": "vr-fortinet (neighbor) #",
+   "output": ""
+  },
+  {
+   "index": 137,
+   "command": "config network",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": ""
+  },
+  {
+   "index": 138,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (network) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 139,
+   "command": "set prefix 10.1.0.0 255.255.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 140,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 141,
+   "command": "end",
+   "prompt": "vr-fortinet (network) #",
+   "output": ""
+  },
+  {
+   "index": 142,
+   "command": "show",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "config router bgp\n    set router-id 2.2.2.2\n    set graceful-restart enable\n    config neighbor\n        edit \"10.0.0.2\"\n            set remote-as 65002\n        next\n    end\n    config network\n        edit 1\n            set prefix 10.1.0.0 255.255.0.0\n        next\n    end\n    config redistribute \"connected\"\n    end\n    config redistribute \"rip\"\n    end\n    config redistribute \"ospf\"\n    end\n    config redistribute \"static\"\n    end\n    config redistribute \"isis\"\n    end\n    config redistribute6 \"connected\"\n    end\n    config redistribute6 \"rip\"\n    end\n    config redistribute6 \"ospf\"\n    end\n    config redistribute6 \"static\"\n    end\n    config redistribute6 \"isis\"\n    end\nend"
+  },
+  {
+   "index": 143,
+   "command": "end",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": ""
+  },
+  {
+   "index": 144,
+   "command": "get router info bgp summary",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 145,
+   "command": "get router info ospf status",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 146,
+   "command": "get router info rip database",
+   "prompt": "vr-fortinet #",
+   "output": "Codes: R - RIP, Rc - RIP connected, Rs - RIP static, K - Kernel,\n\n       C - Connected, S - Static, O - OSPF, I - IS-IS, B - BGP\n\n\n\n   Network            Next Hop         Metric From            If     Time\n\nRs 0.0.0.0/0                                1                  --\n\nRc 10.0.0.0/24                              1                 port1"
+  },
+  {
+   "index": 147,
+   "command": "config router policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 148,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 149,
+   "command": "set input-device \"port1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 150,
+   "command": "set src 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": "node_check_object fail! for subnet 10.0.0.0\n\nvalue parse error before '10.0.0.0'\nCommand fail. Return code -45"
+  },
+  {
+   "index": 151,
+   "command": "set protocol 6",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 152,
+   "command": "set start-port 80",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 153,
+   "command": "set end-port 70000",
+   "prompt": "vr-fortinet (1) #",
+   "output": "The end-port value 70000 must be in the range of 0-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 154,
+   "command": "set gateway 10.0.0.2",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 155,
+   "command": "set output-device \"port1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 156,
+   "command": "set action bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 157,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 158,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 159,
+   "command": "config router bfd",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 160,
+   "command": "config neighbor",
+   "prompt": "vr-fortinet (bfd) #",
+   "output": ""
+  },
+  {
+   "index": 161,
+   "command": "edit 10.0.0.2",
+   "prompt": "vr-fortinet (neighbor) #",
+   "output": "new entry '10.0.0.2' added"
+  },
+  {
+   "index": 162,
+   "command": "set interface \"port1\"",
+   "prompt": "vr-fortinet (10.0.0.2) #",
+   "output": ""
+  },
+  {
+   "index": 163,
+   "command": "next",
+   "prompt": "vr-fortinet (10.0.0.2) #",
+   "output": ""
+  },
+  {
+   "index": 164,
+   "command": "end",
+   "prompt": "vr-fortinet (neighbor) #",
+   "output": ""
+  },
+  {
+   "index": 165,
+   "command": "show",
+   "prompt": "vr-fortinet (bfd) #",
+   "output": "config router bfd\n    config neighbor\n        edit 10.0.0.2\n            set interface \"port1\"\n        next\n    end\nend"
+  },
+  {
+   "index": 166,
+   "command": "end",
+   "prompt": "vr-fortinet (bfd) #",
+   "output": ""
+  },
+  {
+   "index": 167,
+   "command": "config router multicast",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 168,
+   "command": "set route-threshold 2000000",
+   "prompt": "vr-fortinet (multicast) #",
+   "output": ""
+  },
+  {
+   "index": 169,
+   "command": "end",
+   "prompt": "vr-fortinet (multicast) #",
+   "output": ""
+  },
+  {
+   "index": 170,
+   "command": "config router key-chain",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 171,
+   "command": "edit \"kc1\"",
+   "prompt": "vr-fortinet (key-chain) #",
+   "output": "new entry 'kc1' added"
+  },
+  {
+   "index": 172,
+   "command": "config key",
+   "prompt": "vr-fortinet (kc1) #",
+   "output": ""
+  },
+  {
+   "index": 173,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (key) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 174,
+   "command": "set key-string \"secret\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 175,
+   "command": "set accept-lifetime 25:00:00 1 1 2030",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Invalid time values\nnode_check_object fail! for accept-lifetime 25:00:00\n\nvalue parse error before '25:00:00'\nCommand fail. Return code -134"
+  },
+  {
+   "index": 176,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "accept-lifetime must be set\nobject set operator error, -56 discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 177,
+   "command": "end",
+   "prompt": "vr-fortinet (key) #",
+   "output": ""
+  },
+  {
+   "index": 178,
+   "command": "next",
+   "prompt": "vr-fortinet (kc1) #",
+   "output": ""
+  },
+  {
+   "index": 179,
+   "command": "end",
+   "prompt": "vr-fortinet (key-chain) #",
+   "output": ""
+  },
+  {
+   "index": 180,
+   "command": "config router community-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 181,
+   "command": "edit \"cl1\"",
+   "prompt": "vr-fortinet (community-list) #",
+   "output": "new entry 'cl1' added"
+  },
+  {
+   "index": 182,
+   "command": "config rule",
+   "prompt": "vr-fortinet (cl1) #",
+   "output": ""
+  },
+  {
+   "index": 183,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 184,
+   "command": "set action permit",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 185,
+   "command": "set match \"65000:100\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 186,
+   "command": "set match \"bogus\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Invalid or incomplete community string\nnode_check_object fail! for match bogus\n\nvalue parse error before 'bogus'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 187,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 188,
+   "command": "end",
+   "prompt": "vr-fortinet (rule) #",
+   "output": ""
+  },
+  {
+   "index": 189,
+   "command": "next",
+   "prompt": "vr-fortinet (cl1) #",
+   "output": ""
+  },
+  {
+   "index": 190,
+   "command": "end",
+   "prompt": "vr-fortinet (community-list) #",
+   "output": ""
+  },
+  {
+   "index": 191,
+   "command": "config router aspath-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 192,
+   "command": "edit \"ap1\"",
+   "prompt": "vr-fortinet (aspath-list) #",
+   "output": "new entry 'ap1' added"
+  },
+  {
+   "index": 193,
+   "command": "config rule",
+   "prompt": "vr-fortinet (ap1) #",
+   "output": ""
+  },
+  {
+   "index": 194,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 195,
+   "command": "set action permit",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 196,
+   "command": "set regexp \"^65000_\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 197,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 198,
+   "command": "end",
+   "prompt": "vr-fortinet (rule) #",
+   "output": ""
+  },
+  {
+   "index": 199,
+   "command": "next",
+   "prompt": "vr-fortinet (ap1) #",
+   "output": ""
+  },
+  {
+   "index": 200,
+   "command": "end",
+   "prompt": "vr-fortinet (aspath-list) #",
+   "output": ""
+  }
+ ]
+}

@@ -26,6 +26,11 @@
  * value rejections, `get`/`diagnose`/`execute` trees and configuration tables; it caught the pre-shared key minimum length, the required
  * `phase1name`, the free-form `server` of RADIUS and LDAP, and 98 answers still open, each listed with its real and simulated first line.
  *
+ * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,
+ * bgp, policy, bfd, multicast, key-chain, community-list, aspath-list. Measured on its first replay: 86 of 201 answers differ from the real
+ * image (rip/ospf/bgp attribute vocabulary and range wording, `policy`, `bfd`, `multicast`, `key-chain`, `community-list`, `aspath-list`
+ * tables absent, a bgp session that never closes). They are listed with real and simulated first line in
+ * `fixtures/fortios-7.6.2-routers-known-divergences.json` and ratcheted like the other sets.
  * Four corpora generated from the schema are replayed too (`fortios-tables1`, `fortios-tables4`: for every table, the value errors of its first
  * attributes; `fortios-resync0`, `fortios-resync1`: the same for the tables the real box lets you edit, resynchronised with two `end` before
  * every `config` so that a refused `edit` cannot shift the following answers). Their ratchets list what is still different.
@@ -88,6 +93,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-resync1-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-resync1-known-divergences.json'),
   },
+  {
+    name: 'routers corpus',
+    corpus: readLines('fortios-routers-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-routers-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-routers-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -111,8 +122,8 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
     mine.output === normalise(answer.output ?? '') && mine.prompt === answer.prompt;
 
   it('the corpus and the capture line up', () => {
-    expect(corpus.length).toBeGreaterThan(250);
-    expect(capture.length).toBeGreaterThan(250);
+    expect(corpus.length).toBeGreaterThan(150);
+    expect(capture.length).toBeGreaterThan(150);
     expect(capture.every((answer) => corpus[answer.index] === answer.command)).toBe(true);
   });
 

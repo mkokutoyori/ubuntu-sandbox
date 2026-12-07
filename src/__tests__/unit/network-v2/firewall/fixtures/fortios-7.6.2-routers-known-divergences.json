@@ -1,0 +1,346 @@
+{
+ "25": {
+  "command": "get",
+  "reason": "real: \"seq-num             : 2\"; simulator: \"seq-num             : 2\""
+ },
+ "29": {
+  "command": "get router info routing-table static",
+  "reason": "real: \"Routing table for VRF=0\"; simulator: \"Routing table for VRF=0\""
+ },
+ "38": {
+  "command": "set prefix 999.0.0.0 255.0.0.0",
+  "reason": "real: \"Invalid ip address\"; simulator: \"value parse error before '999.0.0.0'\""
+ },
+ "40": {
+  "command": "next",
+  "reason": "real: \"Invalid prefix range -- make sure: len < ge-value <= le-valueobject ch\"; simulator: \"\""
+ },
+ "42": {
+  "command": "show",
+  "reason": "real: \"config router prefix-list\"; simulator: \"config router prefix-list\""
+ },
+ "52": {
+  "command": "set wildcard 0.0.0.255",
+  "reason": "real: \"incomplete command in the end\"; simulator: \"\""
+ },
+ "55": {
+  "command": "show",
+  "reason": "real: \"config router access-list\"; simulator: \"config router access-list\""
+ },
+ "70": {
+  "command": "show",
+  "reason": "real: \"config router route-map\"; simulator: \"config router route-map\""
+ },
+ "77": {
+  "command": "set update-timer 5",
+  "reason": "real: \"\"; simulator: \"command parse error before 'update-timer'\""
+ },
+ "78": {
+  "command": "set update-timer 0",
+  "reason": "real: \"The update-timer value 0 must be in the range of 1-2147483647.\"; simulator: \"command parse error before 'update-timer'\""
+ },
+ "84": {
+  "command": "show",
+  "reason": "real: \"config router rip\"; simulator: \"config router rip\""
+ },
+ "88": {
+  "command": "set router-id 999.1.1.1",
+  "reason": "real: \"Invalid ip address\"; simulator: \"invalid ip address\""
+ },
+ "89": {
+  "command": "set abr-type bogus",
+  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'abr-type'\""
+ },
+ "90": {
+  "command": "set default-information-originate maybe",
+  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'default-information-originate'\""
+ },
+ "91": {
+  "command": "set auto-cost-ref-bandwidth 0",
+  "reason": "real: \"The auto-cost-ref-bandwidth value 0 must be in the range of 1-1000000.\"; simulator: \"command parse error before 'auto-cost-ref-bandwidth'\""
+ },
+ "92": {
+  "command": "set auto-cost-ref-bandwidth 9999999",
+  "reason": "real: \"The auto-cost-ref-bandwidth value 9999999 must be in the range of 1-10\"; simulator: \"command parse error before 'auto-cost-ref-bandwidth'\""
+ },
+ "98": {
+  "command": "edit 999.1.1.1",
+  "reason": "real: \"Invalid ip address\"; simulator: \"new entry '999.1.1.1' added\""
+ },
+ "99": {
+  "command": "next",
+  "reason": "real: \"Unknown action 0\"; simulator: \"\""
+ },
+ "111": {
+  "command": "set hello-interval 0",
+  "reason": "real: \"\"; simulator: \"The hello-interval value 0 must be in the range of 1-65535.\""
+ },
+ "112": {
+  "command": "set dead-interval 99999",
+  "reason": "real: \"The dead-interval value 99999 must be in the range of 0-65535.\"; simulator: \"The dead-interval value 99999 must be in the range of 1-65535.\""
+ },
+ "116": {
+  "command": "show",
+  "reason": "real: \"config router ospf\"; simulator: \"config router ospf\""
+ },
+ "121": {
+  "command": "set as 4294967296",
+  "reason": "real: \"The AS value must be <0-4294967295> or asdot/asdot+ format.\"; simulator: \"The as value 4294967296 must be in the range of 0-4294967295.\""
+ },
+ "123": {
+  "command": "set keepalive-timer 70000",
+  "reason": "real: \"The keepalive-timer value 70000 must be in the range of 0-65535.\"; simulator: \"command parse error before 'keepalive-timer'\""
+ },
+ "124": {
+  "command": "set holdtime-timer 2",
+  "reason": "real: \"The holdtime-timer value 2 must be in the range of 3-65535 or =0.\"; simulator: \"command parse error before 'holdtime-timer'\""
+ },
+ "129": {
+  "command": "set remote-as 0",
+  "reason": "real: \"The remote-as value cannot be 0.\"; simulator: \"The remote-as value 0 must be in the range of 1-4294967295.\""
+ },
+ "130": {
+  "command": "set ebgp-enforce-multihop maybe",
+  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'ebgp-enforce-multihop'\""
+ },
+ "131": {
+  "command": "set weight 70000",
+  "reason": "real: \"The weight value 70000 must be in the range of 0-65535 or =4294967295.\"; simulator: \"The weight value 70000 must be in the range of 0-65535.\""
+ },
+ "132": {
+  "command": "set interface \"nope\"",
+  "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'interface'\""
+ },
+ "134": {
+  "command": "edit 999.0.0.1",
+  "reason": "real: \"Invalid IP or IPv6 address\"; simulator: \"new entry '999.0.0.1' added\""
+ },
+ "135": {
+  "command": "next",
+  "reason": "real: \"Unknown action 0\"; simulator: \"\""
+ },
+ "142": {
+  "command": "show",
+  "reason": "real: \"config router bgp\"; simulator: \"config router bgp\""
+ },
+ "143": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ },
+ "144": {
+  "command": "get router info bgp summary",
+  "reason": "real: \"\"; simulator: \"\""
+ },
+ "146": {
+  "command": "get router info rip database",
+  "reason": "real: \"Codes: R - RIP, Rc - RIP connected, Rs - RIP static, K - Kernel,\"; simulator: \"command parse error before 'rip'\""
+ },
+ "147": {
+  "command": "config router policy",
+  "reason": "real: \"\"; simulator: \"command parse error before 'policy'\""
+ },
+ "148": {
+  "command": "edit 1",
+  "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+ },
+ "149": {
+  "command": "set input-device \"port1\"",
+  "reason": "real: \"\"; simulator: \"command parse error before 'input-device'\""
+ },
+ "150": {
+  "command": "set src 10.0.0.0 255.0.0.0",
+  "reason": "real: \"node_check_object fail! for subnet 10.0.0.0\"; simulator: \"command parse error before 'src'\""
+ },
+ "151": {
+  "command": "set protocol 6",
+  "reason": "real: \"\"; simulator: \"command parse error before 'protocol'\""
+ },
+ "152": {
+  "command": "set start-port 80",
+  "reason": "real: \"\"; simulator: \"command parse error before 'start-port'\""
+ },
+ "153": {
+  "command": "set end-port 70000",
+  "reason": "real: \"The end-port value 70000 must be in the range of 0-65535.\"; simulator: \"command parse error before 'end-port'\""
+ },
+ "154": {
+  "command": "set gateway 10.0.0.2",
+  "reason": "real: \"\"; simulator: \"command parse error before 'gateway'\""
+ },
+ "155": {
+  "command": "set output-device \"port1\"",
+  "reason": "real: \"\"; simulator: \"command parse error before 'output-device'\""
+ },
+ "156": {
+  "command": "set action bogus",
+  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'action'\""
+ },
+ "157": {
+  "command": "next",
+  "reason": "real: \"\"; simulator: \"Unknown action 0\""
+ },
+ "158": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ },
+ "159": {
+  "command": "config router bfd",
+  "reason": "real: \"\"; simulator: \"command parse error before 'bfd'\""
+ },
+ "160": {
+  "command": "config neighbor",
+  "reason": "real: \"\"; simulator: \"\""
+ },
+ "161": {
+  "command": "edit 10.0.0.2",
+  "reason": "real: \"new entry '10.0.0.2' added\"; simulator: \"\""
+ },
+ "162": {
+  "command": "set interface \"port1\"",
+  "reason": "real: \"\"; simulator: \"command parse error before 'interface'\""
+ },
+ "165": {
+  "command": "show",
+  "reason": "real: \"config router bfd\"; simulator: \"config router bgp\""
+ },
+ "166": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ },
+ "167": {
+  "command": "config router multicast",
+  "reason": "real: \"\"; simulator: \"command parse error before 'multicast'\""
+ },
+ "168": {
+  "command": "set route-threshold 2000000",
+  "reason": "real: \"\"; simulator: \"command parse error before 'route-threshold'\""
+ },
+ "169": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ },
+ "170": {
+  "command": "config router key-chain",
+  "reason": "real: \"\"; simulator: \"command parse error before 'key-chain'\""
+ },
+ "171": {
+  "command": "edit \"kc1\"",
+  "reason": "real: \"new entry 'kc1' added\"; simulator: \"Unknown action 0\""
+ },
+ "172": {
+  "command": "config key",
+  "reason": "real: \"\"; simulator: \"command parse error before 'key'\""
+ },
+ "173": {
+  "command": "edit 1",
+  "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+ },
+ "174": {
+  "command": "set key-string \"secret\"",
+  "reason": "real: \"\"; simulator: \"command parse error before 'key-string'\""
+ },
+ "175": {
+  "command": "set accept-lifetime 25:00:00 1 1 2030",
+  "reason": "real: \"Invalid time values\"; simulator: \"command parse error before 'accept-lifetime'\""
+ },
+ "176": {
+  "command": "next",
+  "reason": "real: \"accept-lifetime must be set\"; simulator: \"Unknown action 0\""
+ },
+ "177": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ },
+ "178": {
+  "command": "next",
+  "reason": "real: \"\"; simulator: \"Unknown action 0\""
+ },
+ "179": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ },
+ "180": {
+  "command": "config router community-list",
+  "reason": "real: \"\"; simulator: \"command parse error before 'community-list'\""
+ },
+ "181": {
+  "command": "edit \"cl1\"",
+  "reason": "real: \"new entry 'cl1' added\"; simulator: \"Unknown action 0\""
+ },
+ "182": {
+  "command": "config rule",
+  "reason": "real: \"\"; simulator: \"command parse error before 'rule'\""
+ },
+ "183": {
+  "command": "edit 1",
+  "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+ },
+ "184": {
+  "command": "set action permit",
+  "reason": "real: \"\"; simulator: \"command parse error before 'action'\""
+ },
+ "185": {
+  "command": "set match \"65000:100\"",
+  "reason": "real: \"\"; simulator: \"command parse error before 'match'\""
+ },
+ "186": {
+  "command": "set match \"bogus\"",
+  "reason": "real: \"Invalid or incomplete community string\"; simulator: \"command parse error before 'match'\""
+ },
+ "187": {
+  "command": "next",
+  "reason": "real: \"\"; simulator: \"Unknown action 0\""
+ },
+ "188": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ },
+ "189": {
+  "command": "next",
+  "reason": "real: \"\"; simulator: \"Unknown action 0\""
+ },
+ "190": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ },
+ "191": {
+  "command": "config router aspath-list",
+  "reason": "real: \"\"; simulator: \"command parse error before 'aspath-list'\""
+ },
+ "192": {
+  "command": "edit \"ap1\"",
+  "reason": "real: \"new entry 'ap1' added\"; simulator: \"Unknown action 0\""
+ },
+ "193": {
+  "command": "config rule",
+  "reason": "real: \"\"; simulator: \"command parse error before 'rule'\""
+ },
+ "194": {
+  "command": "edit 1",
+  "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+ },
+ "195": {
+  "command": "set action permit",
+  "reason": "real: \"\"; simulator: \"command parse error before 'action'\""
+ },
+ "196": {
+  "command": "set regexp \"^65000_\"",
+  "reason": "real: \"\"; simulator: \"command parse error before 'regexp'\""
+ },
+ "197": {
+  "command": "next",
+  "reason": "real: \"\"; simulator: \"Unknown action 0\""
+ },
+ "198": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ },
+ "199": {
+  "command": "next",
+  "reason": "real: \"\"; simulator: \"Unknown action 0\""
+ },
+ "200": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"a local AS number is required before a neighbor can be configured.\""
+ }
+}
