@@ -5187,12 +5187,16 @@ The two resynchronised corpora (1115 answers, 93 differences kept in their ratch
 
 ## FortiOS `config router` family measured against the real image
 
-The routers corpus (`fortios-routers-corpus.txt`, captured on FortiOS 7.6.2 build3462) replays 201 lines of `config router`; 18 answers still differ
+The routers corpus (`fortios-routers-corpus.txt`, captured on FortiOS 7.6.2 build3462) replays 201 lines of `config router`; 16 answers still differ
 (`fixtures/fortios-7.6.2-routers-known-divergences.json`, first replay: 86). Closed: address-keyed `edit` refuses a non-address key (ospf area, bgp neighbor),
 a bgp `end` with neighbors and no `set as` is accepted, and the measured attributes `update-timer`, `timeout-timer`, `garbage-timer`, `default-metric`,
 `max-out-metric` (rip), `abr-type`, `auto-cost-ref-bandwidth`, `default-information-originate` (ospf), `keepalive-timer` (bgp), `ebgp-enforce-multihop`
 and `interface` (bgp neighbor) exist. These attributes are STORED AND RENDERED, not enforced: the RIP, OSPF and BGP engines do not read the timers, the
 ABR type, the reference bandwidth or the multi-hop flag yet (a command the real image accepts but this engine cannot honour, kept so that an imported
 configuration is not lost). Still open: the `holdtime-timer`/`weight` range wording (`or =0`, `or =4294967295`), `as`/`remote-as` messages,
-`key-chain` `accept-lifetime`, prefix-list `ge`/`le` checks at `next`, `router access-list` `wildcard` refused when `prefix` is set, `get router info rip database`,
+`key-chain` `accept-lifetime`, `router access-list` `wildcard` refused when `prefix` is set, `get router info rip database`,
 and the real vocabulary of 129 bgp-neighbor, 23 ospf, 37 bgp and 18 ospf-interface attributes (captured with `set ?`), most of which are absent.
+
+The prefix-list rule check at `next` (`Invalid prefix range -- make sure: len < ge-value <= le-value`) is measured on ONE case only: `ge 8` on a /8 with `le`
+unset is refused by the real image. Whether `ge == len` is also refused when `le` is set is not measured (probe-router-prefix-list uses `ge 24 le 32` on a /24
+and `ge 16 le 24` on a /16), so the simulator refuses only `ge` alone with `ge <= len`, and `ge > le`. Capture `ge == len` with `le` set to settle it.

@@ -81,6 +81,8 @@ export const ROUTER_ACCESS_LIST: FortiTableSpec = {
   },
 };
 
+const INVALID_PREFIX_RANGE = 'Invalid prefix range -- make sure: len < ge-value <= le-valueobject check operator error, -650, discard the setting';
+
 const PREFIX_LIST_RULE: FortiTableSpec = {
   path: ['router', 'prefix-list', 'rule'],
   kind: 'table',
@@ -110,6 +112,15 @@ const PREFIX_LIST_RULE: FortiTableSpec = {
     count('ge', 'Minimum prefix length to be matched.', 0, 32, 0),
     count('le', 'Maximum prefix length to be matched.', 0, 32, 0),
   ],
+  onCommit(object) {
+    const [, mask] = object.effective('prefix');
+    const length = mask !== undefined && isValidSubnetMask(mask) ? maskPrefixLength(mask) : 0;
+    const greaterEqual = Number.parseInt(object.effective('ge')[0] ?? '0', 10);
+    const lessEqual = Number.parseInt(object.effective('le')[0] ?? '0', 10);
+    const inverted = greaterEqual > 0
+      && ((lessEqual === 0 && greaterEqual <= length) || (lessEqual > 0 && greaterEqual > lessEqual));
+    if (inverted) return INVALID_PREFIX_RANGE;
+  },
 };
 
 export const ROUTER_PREFIX_LIST: FortiTableSpec = {

@@ -29,7 +29,7 @@
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,
  * bgp, policy, bfd, multicast, key-chain, community-list, aspath-list. Measured on its first replay: 86 of 201 answers differed from the real
  * image; the cause of most was an address-keyed `edit` (ospf area, bgp neighbor) accepting a key that is not an address, which left the session
- * inside a table and shifted every later answer, plus missing rip/ospf/bgp attributes and a bgp `end` the real image accepts. 18 remain. They are listed with real and simulated first line in
+ * inside a table and shifted every later answer, plus missing rip/ospf/bgp attributes and a bgp `end` the real image accepts. 16 remain. They are listed with real and simulated first line in
  * `fixtures/fortios-7.6.2-routers-known-divergences.json` and ratcheted like the other sets.
  * Four corpora generated from the schema are replayed too (`fortios-tables1`, `fortios-tables4`: for every table, the value errors of its first
  * attributes; `fortios-resync0`, `fortios-resync1`: the same for the tables the real box lets you edit, resynchronised with two `end` before

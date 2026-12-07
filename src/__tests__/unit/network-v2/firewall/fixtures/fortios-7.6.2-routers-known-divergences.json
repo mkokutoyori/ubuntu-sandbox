@@ -7,14 +7,6 @@
   "command": "get router info routing-table static",
   "reason": "real: \"Routing table for VRF=0\"; simulator: \"Routing table for VRF=0\""
  },
- "40": {
-  "command": "next",
-  "reason": "real: \"Invalid prefix range -- make sure: len < ge-value <= le-valueobject ch\"; simulator: \"\""
- },
- "42": {
-  "command": "show",
-  "reason": "real: \"config router prefix-list\"; simulator: \"config router prefix-list\""
- },
  "52": {
   "command": "set wildcard 0.0.0.255",
   "reason": "real: \"incomplete command in the end\"; simulator: \"\""
