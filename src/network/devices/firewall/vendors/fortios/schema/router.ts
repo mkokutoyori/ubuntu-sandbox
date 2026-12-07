@@ -95,6 +95,7 @@ export const ROUTER_STATIC: FortiTableSpec = {
     {
       ...count('vrf', 'Virtual Routing Forwarding ID.', 0, 251, 0),
       defaultValue: ['unspecified'],
+      availableWhen: (object) => object.effective('blackhole')[0] === 'enable',
     },
     enable('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).'),
   ],

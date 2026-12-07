@@ -5219,14 +5219,10 @@ context, which the real image refuses. Not closed: a secondary address needs a s
 
 ## FortiOS `router static` vrf visibility and service custom timers
 
-The real `get router static <id>` lists `vrf : unspecified` only for a blackhole route and no `vrf` line otherwise (capture, second corpus cases 25 and 221); the simulator
-lists it for every route because the existing VRF probe (`probe-fortigate-vrf`) sets `vrf` on a normal route and whether the real box accepts that is not measured. Capture
-`set vrf 1` on a gatewayed static route to settle it. Also stored and rendered but not enforced by any engine: the `firewall service custom` timers
+The real `get router static <id>` lists `vrf : unspecified` only for a blackhole route and `set vrf` is refused otherwise; the simulator now does the same. Also stored and rendered but not enforced by any engine: the `firewall service custom` timers
 (`tcp-halfclose-timer`, `tcp-halfopen-timer`, `tcp-timewait-timer`, `tcp-rst-timer`, `udp-idle-timer`), `helper` (free text, not validated against the real helper list),
 `check-reset-range`, `udplite-portrange`, and the router static `preferred-source`, `dynamic-gateway`, `sdwan-zone`, `dstaddr`, `internet-service*`, `link-monitor-exempt`, `tag`.
 Their ranges come from the FortiOS reference, not from a capture. Firewall address `get` still lacks `tagging`, `allow-routing` and `fabric-object` (the last two exist as
 unimplemented attributes that the real box accepts).
 
-Measured on the real image after the vrf entry above: `set vrf 1` on a gatewayed static route answers `command parse error before 'vrf'`, and `get` of a normal route has no `vrf` line.
-`probe-fortigate-vrf` (`a static route belongs to the VRF it names`) sets `vrf` on such a route and encodes the opposite: the simulator keeps accepting it until that probe is rewritten
-to put the route in a VRF through its interface (or a blackhole route), the only ways the real image allows.
+The `vrf` attribute of `router static` exists only for a blackhole route, as measured (`set vrf 1` on a gatewayed route is `command parse error before 'vrf'`); `probe-fortigate-vrf` now uses a blackhole route.

@@ -163,10 +163,6 @@
   "command": "get",
   "reason": "real: \"name                : zzaddr\"; simulator: \"name                : zzaddr\""
  },
- "221": {
-  "command": "get",
-  "reason": "real: \"seq-num             : 4001\"; simulator: \"seq-num             : 4001\""
- },
  "225": {
   "command": "get",
   "reason": "real: \"name                : zzvip\"; simulator: \"name                : zzvip\""
