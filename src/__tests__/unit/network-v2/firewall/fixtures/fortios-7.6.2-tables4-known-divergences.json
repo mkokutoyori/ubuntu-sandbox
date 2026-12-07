@@ -7,38 +7,6 @@
   "command": "set ha-mgmt-intf-only zorglub",
   "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"command parse error before 'zorglub'\""
  },
- "121": {
-  "command": "set source-ip",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
- },
- "122": {
-  "command": "set source-ip 999.9.9.9",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
- "152": {
-  "command": "set source-ip",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
- },
- "153": {
-  "command": "set source-ip 999.9.9.9",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
- "183": {
-  "command": "set source-ip",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
- },
- "184": {
-  "command": "set source-ip 999.9.9.9",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
- "214": {
-  "command": "set source-ip",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
- },
- "215": {
-  "command": "set source-ip 999.9.9.9",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
  "231": {
   "command": "set max-policy-packet-capture-size abc",
   "reason": "real: \"Invalid value abc\"; simulator: \"invalid unsigned integer value: abc\""

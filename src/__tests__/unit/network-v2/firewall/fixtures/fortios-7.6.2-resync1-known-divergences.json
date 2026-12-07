@@ -95,30 +95,6 @@
   "command": "set source-ip 999.9.9.9",
   "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"Command fail. Return code -61\""
  },
- "406": {
-  "command": "set source-ip",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
- },
- "407": {
-  "command": "set source-ip 999.9.9.9",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
- "443": {
-  "command": "set source-ip",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
- },
- "444": {
-  "command": "set source-ip 999.9.9.9",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
- "480": {
-  "command": "set source-ip",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
- },
- "481": {
-  "command": "set source-ip 999.9.9.9",
-  "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
  "503": {
   "command": "set max-policy-packet-capture-size abc",
   "reason": "real: \"Invalid value abc\"; simulator: \"invalid unsigned integer value: abc\""
@@ -154,5 +130,9 @@
  "548": {
   "command": "set log-invalid-packet zorglub",
   "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"command parse error before 'zorglub'\""
+ },
+ "369": {
+  "command": "set source-ip",
+  "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'source-ip'\" (the real box keeps status enabled from an earlier run)"
  }
 }

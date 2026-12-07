@@ -40,7 +40,7 @@ const GATES: readonly Gate[] = [
   },
   ...syslogCollectors.map((collector) => ({
     path: `log ${collector} setting`,
-    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format'],
+    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format', 'source-ip'],
     when: equals('status', 'enable'),
   })),
   {
