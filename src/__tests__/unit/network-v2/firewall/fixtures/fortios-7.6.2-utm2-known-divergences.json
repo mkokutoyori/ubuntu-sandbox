@@ -1,0 +1,114 @@
+{
+ "4": {
+  "command": "edit \"ssl1\"",
+  "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"new entry 'ssl1' added\""
+ },
+ "5": {
+  "command": "set comment \"s\"",
+  "reason": "real: \"Unknown action 0\"; simulator: \"\""
+ },
+ "6": {
+  "command": "set supported-alpn bogus",
+  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'supported-alpn'\""
+ },
+ "7": {
+  "command": "set untrusted-caname \"nope\"",
+  "reason": "real: \"Unknown action 0\"; simulator: \"entry not found in datasource\""
+ },
+ "8": {
+  "command": "config https",
+  "reason": "real: \"Unknown action 0\"; simulator: \"\""
+ },
+ "9": {
+  "command": "set ports 70000",
+  "reason": "real: \"Unknown action 0\"; simulator: \"The ports value 70000 must be in the range of 1-65535.\""
+ },
+ "10": {
+  "command": "set status bogus",
+  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
+ },
+ "11": {
+  "command": "set client-cert-request bogus",
+  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'client-cert-request'\""
+ },
+ "12": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"\""
+ },
+ "14": {
+  "command": "next",
+  "reason": "real: \"Unknown action 0\"; simulator: \"\""
+ },
+ "15": {
+  "command": "end",
+  "reason": "real: \"Unknown action 0\"; simulator: \"\""
+ },
+ "18": {
+  "command": "set start 25:00 2030/01/01",
+  "reason": "real: \"Invalid time value\"; simulator: \"value parse error before '25:00'\""
+ },
+ "21": {
+  "command": "set expiration-days 999",
+  "reason": "real: \"The expiration-days value 999 must be in the range of 0-100.\"; simulator: \"command parse error before 'expiration-days'\""
+ },
+ "22": {
+  "command": "show",
+  "reason": "real: \"config firewall schedule onetime\"; simulator: \"config firewall schedule onetime\""
+ },
+ "23": {
+  "command": "next",
+  "reason": "real: \"\"; simulator: \"start and end must read hh:mm yyyy/mm/dd, end after start.\""
+ },
+ "27": {
+  "command": "set start 25:61",
+  "reason": "real: \"node_check_object fail! for start 25:61\"; simulator: \"value parse error before '25:61'\""
+ },
+ "31": {
+  "command": "show",
+  "reason": "real: \"config firewall schedule recurring\"; simulator: \"config firewall schedule recurring\""
+ },
+ "41": {
+  "command": "set diffservcode 1111111",
+  "reason": "real: \"command parse error before 'diffservcode'\"; simulator: \"value parse error before '1111111'\""
+ },
+ "42": {
+  "command": "show",
+  "reason": "real: \"config firewall shaper traffic-shaper\"; simulator: \"config firewall shaper traffic-shaper\""
+ },
+ "60": {
+  "command": "next",
+  "reason": "real: \"The startip is not set\"; simulator: \"\""
+ },
+ "72": {
+  "command": "next",
+  "reason": "real: \"Attribute 'extintf' MUST be set.\"; simulator: \"\""
+ },
+ "78": {
+  "command": "show",
+  "reason": "real: \"config firewall service group\"; simulator: \"config firewall service group\""
+ },
+ "79": {
+  "command": "next",
+  "reason": "real: \"Service groups cannot be empty.\"; simulator: \"\""
+ },
+ "84": {
+  "command": "set allow-routing maybe",
+  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'allow-routing'\""
+ },
+ "85": {
+  "command": "show",
+  "reason": "real: \"config firewall addrgrp\"; simulator: \"config firewall addrgrp\""
+ },
+ "91": {
+  "command": "set ip6 zzzz",
+  "reason": "real: \"invalid ipv6 prefix\"; simulator: \"value parse error before 'zzzz'\""
+ },
+ "92": {
+  "command": "set ip6 2001:db8::/129",
+  "reason": "real: \"invalid ipv6 prefix\"; simulator: \"value parse error before '2001:db8::/129'\""
+ },
+ "94": {
+  "command": "next",
+  "reason": "real: \"The IPv6 address is set to ::/0 which means all IPv6 addresses.\"; simulator: \"\""
+ }
+}

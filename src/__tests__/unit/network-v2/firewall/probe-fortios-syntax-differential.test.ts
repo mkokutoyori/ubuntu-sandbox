@@ -35,6 +35,10 @@
  * ips sensor, application list, dnsfilter, ssl-ssh-profile, and (first lines) the prefix-list rule range. 27 answers differed at the first replay, 15 remain
  * (webfilter/antivirus/dnsfilter/application attribute vocabulary was absent, `ips sensor` entry `severity` unchecked, the real box refuses a second
  * ssl-ssh-profile with -4). The prefix-list lines settled `len < ge <= le`: the real image refuses `ge 8` and `ge 8 le 16` on a /8 and `le 7`.
+ * The schedules, shapers and objects corpus (`fortios-utm2-corpus.txt`, 95 lines) targets the ssl-ssh-profile branch, firewall schedule onetime/recurring,
+ * traffic-shaper, per-ip-shaper, ippool, vip, service group, addrgrp and address6: 28 answers differ at the first replay (a second ssl-ssh-profile
+ * refused with -4, uuid not shown for several tables, schedule time and expiration-days checks, ip6 and commit-time checks such as `startip is not set`,
+ * `Attribute 'extintf' MUST be set.`, `Service groups cannot be empty.`).
  * Four corpora generated from the schema are replayed too (`fortios-tables1`, `fortios-tables4`: for every table, the value errors of its first
  * attributes; `fortios-resync0`, `fortios-resync1`: the same for the tables the real box lets you edit, resynchronised with two `end` before
  * every `config` so that a refused `edit` cannot shift the following answers). Their ratchets list what is still different.
@@ -109,6 +113,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-utm-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-utm-known-divergences.json'),
   },
+  {
+    name: 'schedules, shapers and objects corpus',
+    corpus: readLines('fortios-utm2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-utm2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-utm2-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -132,8 +142,8 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
     mine.output === normalise(answer.output ?? '') && mine.prompt === answer.prompt;
 
   it('the corpus and the capture line up', () => {
-    expect(corpus.length).toBeGreaterThan(100);
-    expect(capture.length).toBeGreaterThan(100);
+    expect(corpus.length).toBeGreaterThan(90);
+    expect(capture.length).toBeGreaterThan(90);
     expect(capture.every((answer) => corpus[answer.index] === answer.command)).toBe(true);
   });
 

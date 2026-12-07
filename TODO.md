@@ -5226,3 +5226,11 @@ Their ranges come from the FortiOS reference, not from a capture. Firewall addre
 unimplemented attributes that the real box accepts).
 
 The `vrf` attribute of `router static` exists only for a blackhole route, as measured (`set vrf 1` on a gatewayed route is `command parse error before 'vrf'`); `probe-fortigate-vrf` now uses a blackhole route.
+
+## FortiOS schedules, shapers and objects measured against the real image
+
+The utm2 corpus (`fortios-utm2-corpus.txt`, 95 lines of the 104 typed from `ssl-ssh-profile` on; the answers after `config firewall multicast-address` drifted and are not kept)
+has 28 answers that differ (`fixtures/fortios-7.6.2-utm2-known-divergences.json`): `show` omits `set uuid` for schedule, service group and addrgrp entries; schedule `start`
+errors read `Invalid time value ... node_check_object` and onetime `expiration-days` (0-100) is absent; `traffic-shaper` `diffservcode` is an attribute the simulator lacks; the commit checks
+`The startip is not set` (ippool, -16), `Attribute 'extintf' MUST be set.` (vip), `Service groups cannot be empty.` (service group, -56) and the address6 `::/0` confirmation are not
+enforced at `next`; `address6` `ip6` errors read `invalid ipv6 prefix`; and the whole `ssl-ssh-profile` branch (a second profile is refused, `Unknown action 0` after it). Not closed.
