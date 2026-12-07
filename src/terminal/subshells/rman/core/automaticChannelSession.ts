@@ -12,7 +12,10 @@ export class AutomaticChannelSession {
   apply(command: string, lines: readonly string[]): string[] {
     const fresh = FRESH_CHANNEL_COMMAND.test(command);
     const reused = !fresh && REUSED_CHANNEL_COMMAND.test(command);
-    if (!fresh && !reused) return [...lines];
+    if (!fresh && !reused) {
+      if (lines.some(line => line === ALLOCATED || line === REUSED)) this.open = true;
+      return [...lines];
+    }
     const marker = lines.findIndex(line => line === ALLOCATED || line === REUSED);
     if (marker < 0) return [...lines];
     const hasDetail = lines[marker] === ALLOCATED && CHANNEL_DETAIL.test(lines[marker + 1] ?? '');
@@ -20,7 +23,7 @@ export class AutomaticChannelSession {
     const width = hasDetail ? 2 : 1;
     const before = lines.slice(0, marker);
     const after = lines.slice(marker + width);
-    if (reused && this.open) return [...before, ...after];
+    if (reused && this.open) return [...before, REUSED, ...after];
     const announced = [...(fresh && this.open ? [RELEASED] : []), ALLOCATED, this.detail];
     this.open = true;
     return [...before, ...announced, ...after];
