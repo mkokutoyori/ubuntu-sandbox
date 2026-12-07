@@ -512,6 +512,11 @@ export class FortiSocle {
         ['diagnose', 'netlink', 'interface', 'list'],
         'List the interfaces with their kernel counters.',
         () => this.deps.diagnose(['netlink', 'interface', 'list'])),
+      this.withArgument('diagnose netlink interface list name',
+        ['diagnose', 'netlink', 'interface', 'list', rest('rest', '<interface>')],
+        'Show one interface with its kernel counters.',
+        (_session, args) =>
+          this.deps.diagnose(['netlink', 'interface', 'list', ...words(args.rest)])),
       this.plain('diagnose netlink aggregate list',
         ['diagnose', 'netlink', 'aggregate', 'list'],
         'List the aggregate interfaces of this virtual domain.',

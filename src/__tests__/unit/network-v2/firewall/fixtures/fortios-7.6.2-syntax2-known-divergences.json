@@ -107,10 +107,6 @@
   "command": "diagnose netlink interface list port1",
   "reason": "real: \"if=port1 family=00 type=1 index=3 mtu=1500 link=0 master=0\"; simulator: \"command parse error before 'port1'\""
  },
- "135": {
-  "command": "diagnose netlink interface list nope",
-  "reason": "real: \"\"; simulator: \"command parse error before 'nope'\""
- },
  "137": {
   "command": "diagnose test application",
   "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"Command fail. Return code -61\""
