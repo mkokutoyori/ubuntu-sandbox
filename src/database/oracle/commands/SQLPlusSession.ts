@@ -31,6 +31,7 @@ import type { RecoveryRunner } from './RecoveryRunner';
 import type { HostCommandRunner } from './HostCommandRunner';
 
 import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
+import { ReportSpecs } from './ReportSpecs';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
@@ -213,6 +214,7 @@ export class SQLPlusSession {
   }
   /** Column formatting rules (COLUMN ... FORMAT) */
   private columnFormats: Map<string, ColumnFormat> = new Map();
+  private readonly reportSpecs = new ReportSpecs();
   /** Optional host-shell executor for HOST / `!` commands. */
   private hostRunner: HostCommandRunner | null = null;
   private recoveryRunner: RecoveryRunner | null = null;
@@ -915,7 +917,17 @@ export class SQLPlusSession {
       {
         name: 'CLEAR',
         matches: prefixOnly('CLEAR'),
-        run: () => this.ok(),
+        run: (trimmed) => this.handleClear(trimmed.substring(6).trim().replace(/;$/, '')),
+      },
+      {
+        name: 'BREAK',
+        matches: wordOrPrefix('BREAK', 'BRE', 'BREA'),
+        run: (trimmed) => this.ok(this.reportSpecs.runBreak(trimmed.replace(/;$/, '').replace(/^\S+\s*/, '').trim()).output),
+      },
+      {
+        name: 'COMPUTE',
+        matches: wordOrPrefix('COMPUTE', 'COMP', 'COMPU', 'COMPUT'),
+        run: (trimmed) => this.ok(this.reportSpecs.runCompute(trimmed.replace(/;$/, '').replace(/^\S+\s*/, '').trim()).output),
       },
       {
         name: 'SPOOL',
@@ -1351,6 +1363,8 @@ export class SQLPlusSession {
         underline: this.settings.underline,
         recsep: this.settings.recsep,
         recsepchar: this.settings.recsepchar,
+        breaks: this.reportSpecs.breakSpecs(),
+        computes: this.reportSpecs.computeSpecs(),
         numWidth: this.settings.numwidth,
         longLength: this.settings.long,
         nullDisplay: this.settings.null_display,
@@ -1706,6 +1720,16 @@ export class SQLPlusSession {
     const session = this.executor?.getContext().session as { nlsDateFormat?: string } | undefined;
     if (session?.nlsDateFormat !== undefined && params.has('nls_date_format')) params.set('nls_date_format', session.nlsDateFormat);
     return params;
+  }
+
+  private handleClear(option: string): SQLPlusResult {
+    const word = option.split(/\s+/)[0].toUpperCase();
+    const is = (full: string, minimum: number): boolean => word.length >= minimum && full.startsWith(word);
+    if (is('BREAKS', 3)) this.reportSpecs.clearBreaks();
+    else if (is('COMPUTES', 4)) this.reportSpecs.clearComputes();
+    else if (is('COLUMNS', 3)) this.columnFormats.clear();
+    else if (!(is('BUFFER', 4) || is('SCREEN', 3) || is('SQL', 3) || is('TIMING', 4))) return this.setRefusal(`SP2-0158: unknown CLEAR option "${option.split(/\s+/)[0].toLowerCase()}"`);
+    return this.ok();
   }
 
   private setRefusal(line: string): SQLPlusResult {
