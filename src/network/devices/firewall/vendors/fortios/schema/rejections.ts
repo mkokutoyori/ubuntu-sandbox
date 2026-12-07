@@ -156,3 +156,30 @@ export function zeroRemoteAs(value: string): FortiRejection | null {
   if (value !== '0') return null;
   return { lines: ['The remote-as value cannot be 0.'], code: FORTI_INCOMPLETE };
 }
+
+const CAPTURE_QUOTA_MAX = 30108;
+const MEMORY_LOG_MIN = 10485760;
+const MEMORY_LOG_MAX = 104532992;
+const UINT32_MAX = 4294967295;
+
+function integerRejection(value: string, text: string, name: string, code: number): FortiRejection {
+  return { lines: [text, `node_check_object fail! for ${name} ${value}`], code };
+}
+
+export function invalidCaptureSize(value: string): FortiRejection | null {
+  if (!/^\d+$/.test(value)) return integerRejection(value, `Invalid value ${value}`, 'max-policy-packet-capture-size', -651);
+  if (Number(value) > CAPTURE_QUOTA_MAX) {
+    return integerRejection(value, `invalid quota-number, range: 1 - ${CAPTURE_QUOTA_MAX}`, 'max-policy-packet-capture-size', -651);
+  }
+  return null;
+}
+
+export function invalidMemoryLogSize(value: string): FortiRejection | null {
+  if (/^\d+$/.test(value) && Number(value) <= UINT32_MAX) return null;
+  return integerRejection(value, `invalid input. (min:${MEMORY_LOG_MIN}, max:${MEMORY_LOG_MAX})`, 'max-size', -651);
+}
+
+export function invalidSessionTtl(value: string): FortiRejection | null {
+  if (/^\d+$/.test(value)) return null;
+  return integerRejection(value, 'The value must be between 300 and 2764800', 'session-ttl', -2);
+}

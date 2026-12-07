@@ -362,7 +362,8 @@ export const FIREWALL_SERVICE_CUSTOM: FortiTableSpec = {
     {
       ...count('session-ttl',
         'Session TTL in seconds, 0 to use the policy or VDOM setting.',
-        0, 604800, 0),
+        0, 2764800, 0),
+      rejects: rejections.invalidSessionTtl,
       availableWhen: (object) =>
         (object.effective('protocol')[0] ?? 'TCP/UDP/UDP-Lite/SCTP') === 'TCP/UDP/UDP-Lite/SCTP',
     },

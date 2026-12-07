@@ -59,14 +59,6 @@
   "command": "set router-id 999.9.9.9",
   "reason": "real: \"node_check_object fail! for router-id 999.9.9.9\"; simulator: \"invalid ip address\""
  },
- "288": {
-  "command": "set session-ttl abc",
-  "reason": "real: \"The value must be between 300 and 2764800\"; simulator: \"invalid unsigned integer value: abc\""
- },
- "289": {
-  "command": "set session-ttl 604801",
-  "reason": "real: \"\"; simulator: \"The session-ttl value 604801 must be in the range of 0-604800.\""
- },
  "297": {
   "command": "exit",
   "reason": "real: \"Connection to 127.0.0.1 closed.\"; simulator: \"\""

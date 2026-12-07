@@ -7,14 +7,6 @@
   "command": "set ha-mgmt-intf-only zorglub",
   "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"command parse error before 'zorglub'\""
  },
- "231": {
-  "command": "set max-policy-packet-capture-size abc",
-  "reason": "real: \"Invalid value abc\"; simulator: \"invalid unsigned integer value: abc\""
- },
- "232": {
-  "command": "set max-policy-packet-capture-size 4294967296",
-  "reason": "real: \"invalid quota-number, range: 1 - 30108\"; simulator: \"The max-policy-packet-capture-size value 4294967296 must be in the ran\""
- },
  "237": {
   "command": "set diskfull",
   "reason": "real: \"command parse error before 'diskfull'\"; simulator: \"incomplete command in the end\""
@@ -26,14 +18,6 @@
  "239": {
   "command": "set diskfull 2",
   "reason": "real: \"command parse error before 'diskfull'\"; simulator: \"The diskfull value 2 must be in the range of 0-1.\""
- },
- "243": {
-  "command": "set max-size abc",
-  "reason": "real: \"invalid input. (min:10485760, max:104532992)\"; simulator: \"invalid unsigned integer value: abc\""
- },
- "244": {
-  "command": "set max-size 4294967296",
-  "reason": "real: \"invalid input. (min:10485760, max:104532992)\"; simulator: \"The max-size value 4294967296 must be in the range of 0-4294967295.\""
  },
  "266": {
   "command": "set log-invalid-packet",

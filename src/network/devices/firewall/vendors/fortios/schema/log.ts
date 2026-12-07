@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import {
   address, choice, count, enable, reference, word,
   type FortiTableSpec,
@@ -170,8 +171,8 @@ export const LOG_MEMORY_GLOBAL_SETTING: FortiTableSpec = {
   renderOrder: 350,
   help: 'Global settings for memory logging.',
   attributes: [
-    count('max-size', 'Maximum memory used for logging, in bytes.',
-      0, 4294967295, 98304),
+    { ...count('max-size', 'Maximum memory used for logging, in bytes.',
+      0, 4294967295, 98304), rejects: rejections.invalidMemoryLogSize },
     count('full-first-warning-threshold',
       'Log full first warning threshold as a percentage.', 1, 98, 75),
     count('full-second-warning-threshold',
@@ -209,9 +210,12 @@ export const LOG_DISK_SETTING: FortiTableSpec = {
   attributes: [
     enable('status', 'Enable/disable local disk logging.', true),
     enable('ips-archive', 'Enable/disable IPS packet archiving to the local disk.', true),
-    count('max-policy-packet-capture-size',
-      'Maximum size of policy sniffer in MB, 0 for unlimited.',
-      0, 4294967295, 0),
+    {
+      ...count('max-policy-packet-capture-size',
+        'Maximum size of policy sniffer in MB, 0 for unlimited.',
+        0, 4294967295, 0),
+      rejects: rejections.invalidCaptureSize,
+    },
     count('log-quota', 'Disk log quota (MB).', 0, 4294967295, 0),
     count('dlp-archive-quota', 'DLP archive quota (MB).', 0, 4294967295, 0),
     count('report-quota', 'Report db quota (MB).', 0, 4294967295, 0),

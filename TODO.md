@@ -5253,3 +5253,6 @@ No engine reads them: the logger does not apply the eventfilter categories, the 
 (`get` and `set ?`). The IKE engine negotiates main mode only and reads the selectors as subnets, so `aggressive` and the other proxy-id types are stored, rendered and not honoured.
 The real trial image offers only the `des-*` proposals (`set proposal aes128-sha256` is a parse error there) and hides `pfs` on phase 2; that restriction comes from the image, not from FortiOS 7.6.2,
 and is deliberately not copied (families corpus cases 8, 20 and 21 keep diverging for that reason).
+
+The real `log memory global-setting max-size` answers `invalid input. (min:10485760, max:104532992)` to `abc` and to 4294967296; the simulator refuses a non-integer and a value above 4294967295, and still accepts a value
+below 10485760 or above 104532992, because about twenty tests (conserve mode, memory log thresholds, SNMP traps) use `max-size` as their memory-pressure lever with sizes outside that window (a few kilobytes to shrink the buffer, gigabytes to exhaust RAM). The bounds are not enforced until those tests use a legal size.
