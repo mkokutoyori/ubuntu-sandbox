@@ -349,7 +349,28 @@ function diagnoseCheckused(rest: readonly string[], deps: FortiDiagDeps): string
   return FortiMessages.unknownPath(datasource);
 }
 
+function diagnoseAuthserver(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest.length === 0) return FortiMessages.incompleteSubcommand('a server type');
+  if (rest[0] === 'local') {
+    return rest.length < 4 ? '<group_name> <username> <password> [more_group_names]...' : FortiMessages.unimplemented('test authserver local', 'the local user database is not tested through this command in this simulator.');
+  }
+  if (rest[0] !== 'radius') return FortiMessages.parseError(rest[0]);
+  if (rest.length < 5) return FortiMessages.incompleteSubcommand('a RADIUS test');
+  const known = deps.configTree().existingTable(['user', 'radius'])?.has(rest[1]) ?? false;
+  if (!known) return `'${rest[1]}' is not a valid radius server name`;
+  return FortiMessages.unimplemented('test authserver radius', 'the RADIUS exchange of this command is not built; the authentication portal and `execute radius-test` reach the same server.');
+}
+
+function diagnoseAuthd(rest: readonly string[]): string {
+  if (rest.length === 0) return FortiMessages.incompleteSubcommand('a daemon view');
+  if (rest[0] !== 'fsso') return FortiMessages.parseError(rest[0]);
+  if (rest[1] === 'list') return ['----FSSO logons----', 'Total number of logons listed: 0, filtered: 0', '----end of FSSO logons----'].join('\n');
+  if (rest[1] === 'server-status' || rest[1] === 'summary') return '';
+  return rest[1] === undefined ? FortiMessages.incompleteSubcommand('an FSSO view') : FortiMessages.parseError(rest[1]);
+}
+
 function diagnoseTest(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'authserver') return diagnoseAuthserver(rest.slice(1), deps);
   if (rest[0] !== 'application') {
     return FortiMessages.unknownPath(`test ${rest.join(' ')}`);
   }
@@ -755,6 +776,7 @@ function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
   const state = deps.state.debugFlow;
 
   if (rest[0] === 'reset') { deps.state.resetDebug(); deps.fw.getDhcpDebug().reset(); return ''; }
+  if (rest[0] === 'authd') return diagnoseAuthd(rest.slice(1));
   if (rest[0] === 'application') return setDebugApplication(rest.slice(1), deps);
   if (rest[0] === 'console') return setDebugConsole(rest.slice(1), deps);
   if (rest[0] === 'enable') {

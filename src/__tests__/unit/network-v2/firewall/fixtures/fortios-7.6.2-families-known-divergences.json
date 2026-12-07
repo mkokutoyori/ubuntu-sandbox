@@ -379,37 +379,9 @@
   "command": "diagnose test authserver radius r1 pap u1 abc",
   "reason": "real: \"authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085\"; simulator: \"command parse error before 'authserver'\""
  },
- "270": {
-  "command": "diagnose test authserver radius bogus pap u1 abc",
-  "reason": "real: \"'bogus' is not a valid radius server name\"; simulator: \"command parse error before 'authserver'\""
- },
  "271": {
   "command": "diagnose test authserver ldap l1 u1 abc",
   "reason": "real: \"authenticate 'u1' against 'l1' failed!\"; simulator: \"command parse error before 'authserver'\""
- },
- "272": {
-  "command": "diagnose test authserver local u1 abc",
-  "reason": "real: \"<group_name> <username> <password> [more_group_names]...\"; simulator: \"command parse error before 'authserver'\""
- },
- "273": {
-  "command": "diagnose test authserver bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'authserver'\""
- },
- "274": {
-  "command": "diagnose debug authd fsso list",
-  "reason": "real: \"----FSSO logons----\"; simulator: \"command parse error before 'authd'\""
- },
- "275": {
-  "command": "diagnose debug authd fsso server-status",
-  "reason": "real: \"\"; simulator: \"command parse error before 'authd'\""
- },
- "276": {
-  "command": "diagnose debug authd fsso summary",
-  "reason": "real: \"\"; simulator: \"command parse error before 'authd'\""
- },
- "277": {
-  "command": "diagnose debug authd bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'authd'\""
  },
  "282": {
   "command": "execute fortitoken bogus",
