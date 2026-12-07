@@ -24,7 +24,7 @@
  *
  * The third corpus (`fortios-families-corpus.txt`, 287 lines) targets the VPN (IPsec, SSL), SD-WAN, log and user/authentication families:
  * value rejections, `get`/`diagnose`/`execute` trees and configuration tables; it caught the pre-shared key minimum length, the required
- * `phase1name`, the free-form `server` of RADIUS and LDAP, and 106 answers still open, each listed with its real and simulated first line.
+ * `phase1name`, the free-form `server` of RADIUS and LDAP, and 105 answers still open, each listed with its real and simulated first line.
  *
  * Four corpora generated from the schema are replayed too (`fortios-tables1`, `fortios-tables4`: for every table, the value errors of its first
  * attributes; `fortios-resync0`, `fortios-resync1`: the same for the tables the real box lets you edit, resynchronised with two `end` before

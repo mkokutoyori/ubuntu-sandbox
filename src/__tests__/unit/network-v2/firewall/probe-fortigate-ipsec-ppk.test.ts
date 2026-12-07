@@ -95,7 +95,7 @@ describe('ipsec ppk (RFC 8784)', () => {
     const fw = new FortiGate('firewall-fortinet', 'F', 0, 0);
     const sh = new FortiShell(fw);
     const v1 = run(sh, 'config vpn ipsec phase1-interface', 'edit "x"', 'set interface "port2"', 'set ike-version 1', 'set ppk allow', 'next', 'end');
-    expect(v1).toMatch(/IKEv2 extension \(RFC 8784\)/);
+    expect(v1).toMatch(/command parse error before 'ppk'/);
     const none = run(sh, 'config vpn ipsec phase1-interface', 'edit "y"', 'set interface "port2"', 'set ike-version 2', 'set ppk require', 'next', 'end');
     expect(none).toMatch(/needs both ppk-identity and ppk-secret/);
   });
