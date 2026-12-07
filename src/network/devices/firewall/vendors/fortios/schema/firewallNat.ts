@@ -383,6 +383,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
   onCommit(object, context) {
     const kind = object.effective('type')[0] ?? 'static-nat';
     const external = splitRange(object.effective('extip')[0] ?? '');
+    if (kind !== 'access-proxy' && (object.effective('extintf')[0] ?? '') === '') return "Attribute 'extintf' MUST be set.";
     if (external.from === '') return;
     if (object.effective('status')[0] === 'disable') {
       context.device.removeVip(object.key);

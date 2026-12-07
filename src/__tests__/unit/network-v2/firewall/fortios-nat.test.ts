@@ -237,7 +237,7 @@ describe('config firewall vip', () => {
     const { sh } = await laboratoire();
 
     run(sh, 'config firewall vip', 'edit "V"',
-      'set extip 203.0.113.100', 'set mappedip "192.168.1.10"');
+      'set extintf "any"', 'set extip 203.0.113.100', 'set mappedip "192.168.1.10"');
     const refuse = run(sh, 'set extport 8080');
     run(sh, 'set portforward enable');
     const accepte = run(sh, 'set extport 8080');
@@ -303,7 +303,7 @@ describe('config firewall vip', () => {
     const { fw, sh } = await laboratoire();
 
     run(sh, 'config firewall vip', 'edit "VIP_WEB"',
-      'set extip 203.0.113.100', 'set mappedip "192.168.1.10"',
+      'set extintf "any"', 'set extip 203.0.113.100', 'set mappedip "192.168.1.10"',
       'set extintf "port2"', 'set portforward enable',
       'set protocol tcp', 'set extport 8080', 'set mappedport 80', 'next', 'end');
     politiqueVersVip(sh);
@@ -340,7 +340,7 @@ describe('config firewall vip', () => {
     const { fw, sh, poste } = await laboratoireHairpin();
 
     run(sh, 'config firewall vip', 'edit "VIP_WEB"',
-      'set extip 203.0.113.100', 'set mappedip "192.168.1.10"', 'next', 'end');
+      'set extintf "any"', 'set extip 203.0.113.100', 'set mappedip "192.168.1.10"', 'next', 'end');
     run(sh, 'config firewall policy', 'edit 1',
       'set srcintf "port1"', 'set dstintf "port1"',
       'set srcaddr "all"', 'set dstaddr "VIP_WEB"',
