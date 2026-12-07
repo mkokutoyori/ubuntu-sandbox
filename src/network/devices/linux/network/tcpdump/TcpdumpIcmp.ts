@@ -146,7 +146,7 @@ class Printer {
     const covered = this.bytes.slice(0, this.plen);
     const computed = internetChecksum(covered);
     if (computed === 0) return '';
-    const stored = (covered[2] << 8) | covered[3];
+    const stored = this.u16(2);
     const total = stored + computed;
     return ` (wrong icmp cksum ${stored.toString(16)} (->${(((total & 0xffff) + (total >>> 16)) & 0xffff).toString(16)})!)`;
   }

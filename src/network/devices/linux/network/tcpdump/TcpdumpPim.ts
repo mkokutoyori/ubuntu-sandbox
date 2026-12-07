@@ -9,6 +9,9 @@ type PacketPrinter = (protocol: 4 | 6, bytes: readonly number[], length: number)
 type AddressKind = 'unicast' | 'group' | 'source';
 
 const TRUNCATED = ' [|pim]';
+const TRUNCATED_V2 = ' [|pimv2]';
+
+class Version2Truncated extends Truncated {}
 const INVALID = ' (invalid)';
 const FAMILY_IPV4 = 1;
 const FAMILY_IPV6 = 2;
@@ -339,21 +342,26 @@ function print(bytes: readonly number[], length: number, verbose: number, name: 
     return;
   }
   emit(`PIMv2, length ${length}\n\t${MESSAGE_NAMES[type] ?? 'Unknown Type'}`);
-  if (length < 2) {
-    emit(`[length ${length} < 2]`);
-    throw new Invalid();
+  try {
+    if (length < 2) {
+      emit(`[length ${length} < 2]`);
+      throw new Invalid();
+    }
+    if ((u8(bytes, 1) & 0x0f) !== 0) emit(', RFC2117-encoding');
+    if (length < 4) {
+      emit(`[length ${length} < 4]`);
+      throw new Invalid();
+    }
+    const checksum = u16(bytes, 2);
+    emit(`, cksum 0x${hex(checksum, 4)} `);
+    if (checksum === 0) emit('(unverified)');
+    else if (bytes.length < length) emit('(unverified)');
+    else emit(internetChecksum(bytes.slice(0, length)) === 0 ? '(correct)' : '(incorrect)');
+    body(bytes, 4, length - 4, type, verbose, name, emit, printPacket);
+  } catch (error) {
+    if (error instanceof Truncated && !(error instanceof Version2Truncated)) throw new Version2Truncated();
+    throw error;
   }
-  if ((u8(bytes, 1) & 0x0f) !== 0) emit(', RFC2117-encoding');
-  if (length < 4) {
-    emit(`[length ${length} < 4]`);
-    throw new Invalid();
-  }
-  const checksum = u16(bytes, 2);
-  emit(`, cksum 0x${hex(checksum, 4)} `);
-  if (checksum === 0) emit('(unverified)');
-  else if (bytes.length < length) emit('(unverified)');
-  else emit(internetChecksum(bytes.slice(0, length)) === 0 ? '(correct)' : '(incorrect)');
-  body(bytes, 4, length - 4, type, verbose, name, emit, printPacket);
 }
 
 export function pimText(bytes: readonly number[], length: number, verbose: number, name: AddressName, printPacket: PacketPrinter = () => ''): string {
@@ -361,6 +369,7 @@ export function pimText(bytes: readonly number[], length: number, verbose: numbe
   try {
     print(bytes, length, verbose, name, (piece) => { text += piece; }, printPacket);
   } catch (error) {
+    if (error instanceof Version2Truncated) return `${text}${TRUNCATED_V2}`;
     if (error instanceof Truncated) return `${text}${TRUNCATED}`;
     if (error instanceof Invalid) return `${text}${INVALID}`;
     throw error;
