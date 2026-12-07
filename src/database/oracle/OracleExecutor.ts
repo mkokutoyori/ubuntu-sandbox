@@ -4586,7 +4586,7 @@ export class OracleExecutor extends BaseExecutor {
       this.storage.ensureSchema(schema);
       this.storage.createTable({
         schema, name: tableName, columns, constraints: [],
-        tablespace: stmt.tablespace?.toUpperCase() || 'USERS',
+        tablespace: stmt.tablespace?.toUpperCase() || this.defaultTablespaceOf(schema),
         temporary: stmt.temporary,
         onCommit: stmt.temporary ? stmt.onCommit ?? 'DELETE_ROWS' : undefined,
         organizationIndex: stmt.organizationIndex,
@@ -4693,7 +4693,7 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.ensureSchema(schema);
     const newTable: TableMeta = {
       schema, name: tableName, columns, constraints,
-      tablespace: stmt.tablespace?.toUpperCase() || 'USERS',
+      tablespace: stmt.tablespace?.toUpperCase() || this.defaultTablespaceOf(schema),
       temporary: stmt.temporary,
       onCommit: stmt.temporary ? stmt.onCommit ?? 'DELETE_ROWS' : undefined,
       organizationIndex: stmt.organizationIndex,
@@ -4772,7 +4772,7 @@ export class OracleExecutor extends BaseExecutor {
 
     // Unless PURGE is specified, soft-drop into the recyclebin so
     // FLASHBACK TABLE … TO BEFORE DROP can restore it.
-    if (!stmt.purge) {
+    if (!stmt.purge && this.recyclesDroppedTables(this.storage.getTableMeta(schema, tableName)?.tablespace)) {
       const meta = this.storage.getTableMeta(schema, tableName)!;
       const rows = this.storage.getRows(schema, tableName);
       const catalog = this.catalog as OracleCatalog;
@@ -5218,6 +5218,15 @@ export class OracleExecutor extends BaseExecutor {
     for (const index of this.storage.getIndexes(schema)) {
       if (index.tableName.toUpperCase() === tableName.toUpperCase() && !index.local) index.unusable = true;
     }
+  }
+
+  private defaultTablespaceOf(schema: string): string {
+    return this.catalog.getUser(schema)?.defaultTablespace ?? 'USERS';
+  }
+
+  private recyclesDroppedTables(tablespace: string | undefined): boolean {
+    if (String(this.instance.getParameter('recyclebin') ?? 'ON').toUpperCase() === 'OFF') return false;
+    return !['SYSTEM', 'SYSAUX'].includes((tablespace ?? 'USERS').toUpperCase());
   }
 
   private requireTablespace(name: string | undefined): void {

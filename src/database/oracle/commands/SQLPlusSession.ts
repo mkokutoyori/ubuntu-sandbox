@@ -31,6 +31,7 @@ import type { RecoveryRunner } from './RecoveryRunner';
 import type { HostCommandRunner } from './HostCommandRunner';
 
 import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
+import { ReportSpecs } from './ReportSpecs';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
@@ -138,6 +139,7 @@ export class SQLPlusSession {
   private currentUser: string = '';
   /** Active SPOOL capture (absolute path + everything shown so far). */
   private spool: { path: string; lines: string[] } | null = null;
+  private lastSqlCode = 0;
   /** Set by SPOOL OFF so the closing command itself lands in the file. */
   private spoolClosing = false;
   /** Device VFS surface for SPOOL/@ — injected by the sub-shell. */
@@ -213,6 +215,7 @@ export class SQLPlusSession {
   }
   /** Column formatting rules (COLUMN ... FORMAT) */
   private columnFormats: Map<string, ColumnFormat> = new Map();
+  private readonly reportSpecs = new ReportSpecs();
   /** Optional host-shell executor for HOST / `!` commands. */
   private hostRunner: HostCommandRunner | null = null;
   private recoveryRunner: RecoveryRunner | null = null;
@@ -915,7 +918,17 @@ export class SQLPlusSession {
       {
         name: 'CLEAR',
         matches: prefixOnly('CLEAR'),
-        run: () => this.ok(),
+        run: (trimmed) => this.handleClear(trimmed.substring(6).trim().replace(/;$/, '')),
+      },
+      {
+        name: 'BREAK',
+        matches: wordOrPrefix('BREAK', 'BRE', 'BREA'),
+        run: (trimmed) => this.ok(this.reportSpecs.runBreak(trimmed.replace(/;$/, '').replace(/^\S+\s*/, '').trim()).output),
+      },
+      {
+        name: 'COMPUTE',
+        matches: wordOrPrefix('COMPUTE', 'COMP', 'COMPU', 'COMPUT'),
+        run: (trimmed) => this.ok(this.reportSpecs.runCompute(trimmed.replace(/;$/, '').replace(/^\S+\s*/, '').trim()).output),
       },
       {
         name: 'SPOOL',
@@ -1185,6 +1198,7 @@ export class SQLPlusSession {
     const startTime = hostNowMs();
 
     const finish = (result: ResultSet): SQLPlusResult => {
+      this.lastSqlCode = 0;
       const elapsed = hostNowMs() - startTime;
 
       if (result.isQuery && result.columns.length > 0) {
@@ -1228,6 +1242,7 @@ export class SQLPlusSession {
 
     const fail = (err: unknown): SQLPlusResult => {
       output.push(...this.renderSqlError(sql, err));
+      this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
       if (SERVER_TERMINATION_CODES.has((err as { code?: string }).code ?? '')) {
         this.connected = false;
       }
@@ -1351,6 +1366,8 @@ export class SQLPlusSession {
         underline: this.settings.underline,
         recsep: this.settings.recsep,
         recsepchar: this.settings.recsepchar,
+        breaks: this.reportSpecs.breakSpecs(),
+        computes: this.reportSpecs.computeSpecs(),
         numWidth: this.settings.numwidth,
         longLength: this.settings.long,
         nullDisplay: this.settings.null_display,
@@ -1648,6 +1665,24 @@ export class SQLPlusSession {
       case 'RELEASE':
         output.push('release 1903000000');
         break;
+      case 'SQLCODE':
+        output.push(`sqlcode ${this.lastSqlCode}`);
+        break;
+      case 'SPOOL':
+        output.push(this.spool === null ? 'spool OFF' : `spool ON`);
+        break;
+      case 'RECYCLEBIN': case 'RECYC': case 'RECYCLE': case 'RECYCLEB': case 'RECYCLEBI': {
+        if (!this.connected || !this.executor) { output.push('ERROR:', ORACLE_ERRORS.ORA_01012); break; }
+        const owner = this.executor.getContext().currentSchema;
+        const dropped = this.db.catalog.getRecyclebin()
+          .filter(entry => entry.owner === owner && entry.type === 'TABLE')
+          .sort((a, b) => a.originalName.localeCompare(b.originalName) || a.droptime.getTime() - b.droptime.getTime());
+        if (dropped.length === 0) break;
+        output.push('ORIGINAL NAME    RECYCLEBIN NAME                OBJECT TYPE  DROP TIME');
+        output.push(`${'-'.repeat(16)} ${'-'.repeat(30)} ${'-'.repeat(12)} ${'-'.repeat(19)}`);
+        for (const entry of dropped) output.push(`${padToWidth(entry.originalName, 16)} ${padToWidth(entry.objectName, 30)} ${padToWidth(entry.type, 12)} ${entry.droptime.toISOString().slice(0, 19).replace('T', ':')}`);
+        break;
+      }
       case 'SQLPROMPT':
         output.push(`sqlprompt "${this.settings.sqlprompt}"`);
         break;
@@ -1706,6 +1741,16 @@ export class SQLPlusSession {
     const session = this.executor?.getContext().session as { nlsDateFormat?: string } | undefined;
     if (session?.nlsDateFormat !== undefined && params.has('nls_date_format')) params.set('nls_date_format', session.nlsDateFormat);
     return params;
+  }
+
+  private handleClear(option: string): SQLPlusResult {
+    const word = option.split(/\s+/)[0].toUpperCase();
+    const is = (full: string, minimum: number): boolean => word.length >= minimum && full.startsWith(word);
+    if (is('BREAKS', 3)) this.reportSpecs.clearBreaks();
+    else if (is('COMPUTES', 4)) this.reportSpecs.clearComputes();
+    else if (is('COLUMNS', 3)) this.columnFormats.clear();
+    else if (!(is('BUFFER', 4) || is('SCREEN', 3) || is('SQL', 3) || is('TIMING', 4))) return this.setRefusal(`SP2-0158: unknown CLEAR option "${option.split(/\s+/)[0].toLowerCase()}"`);
+    return this.ok();
   }
 
   private setRefusal(line: string): SQLPlusResult {
