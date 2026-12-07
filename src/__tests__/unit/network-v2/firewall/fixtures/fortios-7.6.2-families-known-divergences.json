@@ -107,14 +107,6 @@
   "command": "execute log roll",
   "reason": "real: \"command parse error before 'roll'\"; simulator: \"\""
  },
- "168": {
-  "command": "execute log fortianalyzer test-connectivity",
-  "reason": "real: \"No FAZ is enabled.\"; simulator: \"command parse error before 'log'\""
- },
- "169": {
-  "command": "execute log bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'log'\""
- },
  "170": {
   "command": "diagnose log kernel-stats",
   "reason": "real: \"fgtlog: 2\"; simulator: \"command parse error before 'kernel-stats'\""

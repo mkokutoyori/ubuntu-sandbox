@@ -515,6 +515,7 @@ function listLogFiles(raw: string | undefined, deps: FortiDiagDeps): string {
 }
 
 const WHOLE_LOG_SEARCHED = 100;
+const NO_FAZ_ENABLED = 'No FAZ is enabled.';
 const LOG_VIEW_LINES_MIN = 1;
 const LOG_VIEW_LINES_MAX = 1000;
 const FORTI_VALUE_RETURN = -651;
@@ -540,10 +541,11 @@ export function runExecuteLog(rest: readonly string[], deps: FortiDiagDeps): str
     return `${removed} log entries deleted`;
   }
   if (rest[0] === 'roll') return rollLogFiles(deps);
+  if (rest[0] === 'fortianalyzer' && rest[1] === 'test-connectivity') return NO_FAZ_ENABLED;
   if (rest[0] === 'list') return listLogFiles(rest[1], deps);
   if (rest[0] === 'filter' && rest.length === 1) return FortiMessages.incompleteSubcommand('a log filter');
   if (rest[0] === 'filter') return setLogFilter(rest.slice(1), deps);
-  if (rest[0] !== 'display') return FortiMessages.unknownPath(`log ${rest.join(' ')}`);
+  if (rest[0] !== 'display') return FortiMessages.parseError(rest[0]);
 
   const selection = {
     type: view.category,
