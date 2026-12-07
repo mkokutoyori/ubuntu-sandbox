@@ -1006,6 +1006,11 @@ export class FortiShell {
     if (path === 'system source-ip' || path === 'system auto-update') return FortiMessages.incompleteObject();
     if (path === 'vpn status' || path === 'log fortianalyzer') return FortiMessages.incompleteObject();
     if (path === 'router info vrrp') return '';
+    if (path === 'system fips-cc' || path === 'system ip-conflict status' || path === 'system ipv6-neighbor-cache') return '';
+    if (path === 'system security-rating') return FortiMessages.incompleteObject();
+    if (path === 'system ha-monitor') return 'monitor-vlan        : disable';
+    if (path === 'system speed-test-setting') return 'latency-threshold   : 60\nmultiple-tcp-stream : 4';
+    if (path === 'system fortiguard-log-service status') return 'FortiCloud info is unavailable.';
     if (path === 'router info multicast') return 'Command fail. Return code -9999';
     if (path === 'system source-ip status') {
       return [
