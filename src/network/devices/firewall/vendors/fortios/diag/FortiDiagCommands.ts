@@ -1049,7 +1049,24 @@ function diagnoseVpn(rest: readonly string[], deps: FortiDiagDeps): string {
   return FortiMessages.unknownPath(`vpn tunnel ${rest.slice(1).join(' ')}`);
 }
 
+const IKE_LOG_FILTER_FIELDS: readonly string[] = [
+  'name', 'interface index', 'IPv4 local gw', 'multiple IPv4 local gw', 'IPv4 remote gw',
+  'multiple IPv4 remote gw', 'IPv6 local gw', 'multiple IPv6 local gw', 'IPv6 remote gw',
+  'multiple IPv6 remote gw', 'dest port',
+];
+
+function renderIkeStatus(deps: FortiDiagDeps): string {
+  const tunnels = deps.fw.getTunnelTable();
+  const established = tunnels.all().filter(tunnel => tunnels.stateOf(tunnel.name)?.establishedAt != null).length;
+  return `IKE SA: created ${established}/${established}\nIPsec SA: created ${established}/${established}`;
+}
+
 function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'status') return renderIkeStatus(deps);
+  if (rest[0] === 'counts' || (rest[0] === 'config' && rest[1] === 'list')) return '';
+  if (rest[0] === 'log' && rest[1] === 'filter' && rest.length === 2) {
+    return ['vd: any', ...IKE_LOG_FILTER_FIELDS.map(field => `\t${field}: any`)].join('\n');
+  }
   if (rest[0] !== 'gateway') return FortiMessages.unknownPath(`vpn ike ${rest.join(' ')}`);
 
   const tunnels = deps.fw.getTunnelTable();

@@ -1011,7 +1011,7 @@ export class FortiShell {
       });
     }
 
-    if (path === 'vpn ssl monitor' || path === 'vpn ike gateway') return '';
+    if (path === 'vpn ssl monitor' || path === 'vpn ike gateway' || path === 'vpn ike gateway list') return '';
     if (path === 'system source-ip' || path === 'system auto-update') return FortiMessages.incompleteObject();
     if (path === 'vpn status' || path === 'log fortianalyzer') return FortiMessages.incompleteObject();
     if (path === 'router info vrrp') return '';

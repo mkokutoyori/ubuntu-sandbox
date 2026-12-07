@@ -23,22 +23,6 @@
   "command": "get vpn ipsec stats tunnel",
   "reason": "real: \"tunnels\"; simulator: \"tunnels\""
  },
- "34": {
-  "command": "get vpn ike gateway list",
-  "reason": "real: \"\"; simulator: \"command parse error before 'ike'\""
- },
- "39": {
-  "command": "diagnose vpn ike log filter",
-  "reason": "real: \"vd: any\"; simulator: \"command parse error before 'log'\""
- },
- "42": {
-  "command": "diagnose vpn ike status",
-  "reason": "real: \"IKE SA: created 0/0\"; simulator: \"command parse error before 'status'\""
- },
- "44": {
-  "command": "diagnose vpn ike config list",
-  "reason": "real: \"\"; simulator: \"command parse error before 'config'\""
- },
  "58": {
   "command": "execute vpn certificate local list",
   "reason": "real: \"command parse error before 'list'\"; simulator: \"Command fail. Return code -61\""
