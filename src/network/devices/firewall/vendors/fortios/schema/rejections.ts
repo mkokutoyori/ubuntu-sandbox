@@ -1,5 +1,5 @@
 import type { FortiObjectView, FortiRejection } from './types';
-import { isValidIPv4 } from '../../../../../core/ip';
+import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 
 const HOSTNAME_LABEL = /^[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -98,5 +98,12 @@ export function invalidServiceRange(attribute: string): (value: string) => Forti
       if (low > high) return failure(-650);
     }
     return null;
+  };
+}
+
+export function invalidAddressKey(keyName: string, text: string, code: number, allowIpv6: boolean): (key: string) => FortiRejection | null {
+  return (key) => {
+    if (isValidIPv4(key) || (allowIpv6 && isValidIPv6(key))) return null;
+    return { lines: [text, `node_check_object fail! for ${keyName} ${key}`], code };
   };
 }

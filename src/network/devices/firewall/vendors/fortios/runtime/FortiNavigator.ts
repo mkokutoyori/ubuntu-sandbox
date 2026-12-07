@@ -179,6 +179,9 @@ export class FortiNavigator {
       return FortiMessages.outOfRange(spec.keyName ?? 'id', resolved, 0, 4294967294);
     }
 
+    const keyRejection = spec.keyRejects?.(resolved);
+    if (keyRejection) return FortiMessages.rejection(keyRejection.lines, resolved, keyRejection.code);
+
     const refusedKey = this.refusedKey(resolved);
     if (refusedKey) return refusedKey;
 

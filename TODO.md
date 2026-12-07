@@ -5187,10 +5187,12 @@ The two resynchronised corpora (1115 answers, 93 differences kept in their ratch
 
 ## FortiOS `config router` family measured against the real image
 
-The routers corpus (`fortios-routers-corpus.txt`, captured on FortiOS 7.6.2 build3462) replays 201 lines of `config router` and 86 answers differ
-(`fixtures/fortios-7.6.2-routers-known-divergences.json`): the `rip`, `ospf` and `bgp` singletons lack most of the real attributes and answer
-`command parse error before '<attribute>'` where the real image validates the value (`update-timer`, `abr-type`, `auto-cost-ref-bandwidth`, `keepalive-timer`,
-`holdtime-timer`, `ebgp-enforce-multihop`); `router policy`, `router bfd`, `router multicast`, `router key-chain`, `router community-list` and `router aspath-list`
-are refused as unknown paths; an `edit` key that is not an address (`999.1.1.1`) is accepted where the real image refuses it with `node_check_object fail!`;
-a bgp `end` without `set as` answers an error the real image does not give. Not closed: each needs its table and attributes read from the real image first.
-- [oracle-scheduler] Measured on Oracle Free 23.26.4 (b32): DBMS_SCHEDULER.ENABLE on a job with no schedule starts it at once (the job reads RUNNING, then DISABLED/SUCCEEDED, and every run adds a row to USER_SCHEDULER_JOB_RUN_DETAILS, DBMS_SCHEDULER.RUN_JOB included); the simulator keeps it ENABLED/SCHEDULED until its sweep and records no run for RUN_JOB made from a session. The STATE column is 20 characters wide in the real view, 15 here. A view text that holds `select *` is stored expanded by 23ai (`select "A","B" from t1`, TEXT_LENGTH 22), 19c keeps it as typed. USER_OBJECTS in the real database also lists the two SYS_C indexes of a table with a primary key and a materialized view (here one index only).
+The routers corpus (`fortios-routers-corpus.txt`, captured on FortiOS 7.6.2 build3462) replays 201 lines of `config router`; 27 answers still differ
+(`fixtures/fortios-7.6.2-routers-known-divergences.json`, first replay: 86). Closed: address-keyed `edit` refuses a non-address key (ospf area, bgp neighbor),
+a bgp `end` with neighbors and no `set as` is accepted, and the measured attributes `update-timer`, `timeout-timer`, `garbage-timer`, `default-metric`,
+`max-out-metric` (rip), `abr-type`, `auto-cost-ref-bandwidth`, `default-information-originate` (ospf), `keepalive-timer` (bgp), `ebgp-enforce-multihop`
+and `interface` (bgp neighbor) exist. These attributes are STORED AND RENDERED, not enforced: the RIP, OSPF and BGP engines do not read the timers, the
+ABR type, the reference bandwidth or the multi-hop flag yet (a command the real image accepts but this engine cannot honour, kept so that an imported
+configuration is not lost). Still open: the `holdtime-timer`/`weight` range wording (`or =0`, `or =4294967295`), `as`/`remote-as` messages,
+`router multicast`, `key-chain` `accept-lifetime`, `community-list` match validation, prefix-list `ge`/`le` checks at `next`, `get router info rip database`,
+and the real vocabulary of 129 bgp-neighbor, 23 ospf, 37 bgp and 18 ospf-interface attributes (captured with `set ?`), most of which are absent.

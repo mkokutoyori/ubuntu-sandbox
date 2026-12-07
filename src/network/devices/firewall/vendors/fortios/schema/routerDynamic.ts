@@ -7,6 +7,7 @@ import {
   maskPrefixLength, parseAccessListPrefix, type AccessListRule,
 } from '../../../routing/AccessList';
 import type { IpPrefixEntry } from '../../../../router/policy/IpPrefixList';
+import { invalidAddressKey } from './rejections';
 import { isValidIPv4, isValidSubnetMask } from '../../../../../core/ip';
 
 const ACCESS_LIST_RULE: FortiTableSpec = {
@@ -211,6 +212,11 @@ export const ROUTER_RIP: FortiTableSpec = {
     ], '2'),
     enable('default-information-originate', 'Advertise a default route.'),
     text('passive-interface', 'Interfaces that listen without advertising.'),
+    count('default-metric', 'Default metric.', 1, 16, 1),
+    count('max-out-metric', "Maximum metric allowed to output(0 means 'not set').", 0, 16, 0),
+    count('update-timer', 'Update timer in seconds.', 1, 2147483647, 30),
+    count('timeout-timer', 'Timeout timer in seconds.', 1, 2147483647, 180),
+    count('garbage-timer', 'Garbage timer in seconds.', 1, 2147483647, 120),
   ],
   children: [RIP_NETWORK, RIP_INTERFACE],
   onCommit(object, context) {
@@ -243,6 +249,7 @@ const OSPF_AREA: FortiTableSpec = {
   path: ['router', 'ospf', 'area'],
   kind: 'table',
   keyType: 'address',
+  keyRejects: invalidAddressKey('id', 'Invalid ip address', -8, false),
   ordered: false,
   scope: 'vdom',
   accessGroup: 'netgrp',
@@ -346,6 +353,18 @@ export const ROUTER_OSPF: FortiTableSpec = {
     },
     reference('distribute-list-in', 'Filter incoming routes.',
       ['router access-list', 'router prefix-list']),
+    choice('abr-type', 'Area border router type.', [
+      { keyword: 'cisco', description: 'Cisco.' },
+      { keyword: 'ibm', description: 'IBM.' },
+      { keyword: 'shortcut', description: 'Shortcut.' },
+      { keyword: 'standard', description: 'Standard.' },
+    ], 'standard'),
+    count('auto-cost-ref-bandwidth', 'Reference bandwidth in terms of megabits per second.', 1, 1000000, 1000),
+    choice('default-information-originate', 'Enable/disable generation of default route.', [
+      { keyword: 'enable', description: 'Enable generation of default route.' },
+      { keyword: 'always', description: 'Always generate the default route.' },
+      { keyword: 'disable', description: 'Disable generation of default route.' },
+    ], 'disable'),
   ],
   children: [OSPF_AREA, OSPF_NETWORK, OSPF_INTERFACE],
   onCommit(object, context) {
@@ -395,6 +414,7 @@ const BGP_NEIGHBOR: FortiTableSpec = {
   path: ['router', 'bgp', 'neighbor'],
   kind: 'table',
   keyType: 'address',
+  keyRejects: invalidAddressKey('ip', 'Invalid IP or IPv6 address', -651, true),
   quotedKey: true,
   ordered: false,
   scope: 'vdom',
@@ -408,6 +428,8 @@ const BGP_NEIGHBOR: FortiTableSpec = {
       0, 65535, 0),
     enable('shutdown', 'Enable/disable shutdown this neighbor.'),
     enable('bfd', 'Enable/disable BFD for this neighbor.'),
+    enable('ebgp-enforce-multihop', 'Enable/disable allow multi-hop EBGP neighbors.'),
+    reference('interface', 'Specify outgoing interface for peer connection.', ['system interface']),
     reference('prefix-list-in', 'Inbound filter for updates from this neighbor.', ['router prefix-list']),
     reference('prefix-list-out', 'Outbound filter for updates to this neighbor.', ['router prefix-list']),
     reference('route-map-in', 'Inbound route map filter.', ['router route-map']),
@@ -486,6 +508,7 @@ export const ROUTER_BGP: FortiTableSpec = {
     count('as', 'Local autonomous system number.', 0, AS_NUMBER_MAX, 0),
     address('router-id', 'Router ID, in dotted form.', '0.0.0.0'),
     count('default-local-preference', 'Default local preference.', 0, 4294967295, 100),
+    count('keepalive-timer', 'Frequency to send keep alive requests.', 0, 65535, 60),
     enable('dampening', 'Enable/disable route-flap dampening.'),
     count('dampening-max-suppress-time', 'Maximum minutes a route can be suppressed.', 1, 255, 60),
     count('dampening-reachability-half-life', 'Reachability half-life time for penalty (min).', 1, 45, 15),
@@ -515,9 +538,6 @@ export const ROUTER_BGP: FortiTableSpec = {
     context.device.applyVrfLeaks(leaks);
     const neighbours = object.childEntries('neighbor');
 
-    if (neighbours.length > 0 && asn === 0) {
-      return 'a local AS number is required before a neighbor can be configured.';
-    }
     for (const entry of neighbours) {
       if (Number.parseInt(entry.effective('remote-as')[0] ?? '0', 10) === 0) {
         return `neighbor ${entry.key} has no remote-as.`;
