@@ -1,98 +1,94 @@
 {
- "19": {
-  "command": "set member \"zzmissing\"",
-  "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for member zzmissing\""
- },
- "48": {
-  "command": "set ssh-kex-algo",
-  "reason": "real: \"command parse error before 'ssh-kex-algo'\"; simulator: \"incomplete command in the end\""
- },
- "49": {
-  "command": "set ssh-kex-algo zorglub",
-  "reason": "real: \"command parse error before 'ssh-kex-algo'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "50": {
-  "command": "set ssh-enc-algo",
-  "reason": "real: \"command parse error before 'ssh-enc-algo'\"; simulator: \"incomplete command in the end\""
- },
- "51": {
-  "command": "set ssh-enc-algo zorglub",
-  "reason": "real: \"command parse error before 'ssh-enc-algo'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "84": {
-  "command": "set mode",
-  "reason": "real: \"command parse error before 'mode'\"; simulator: \"incomplete command in the end\""
- },
- "85": {
-  "command": "set mode zorglub",
-  "reason": "real: \"command parse error before 'mode'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "86": {
-  "command": "set baudrate",
-  "reason": "real: \"command parse error before 'baudrate'\"; simulator: \"incomplete command in the end\""
- },
- "87": {
-  "command": "set baudrate zorglub",
-  "reason": "real: \"command parse error before 'baudrate'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "92": {
-  "command": "set fortiexplorer",
-  "reason": "real: \"command parse error before 'fortiexplorer'\"; simulator: \"incomplete command in the end\""
- },
- "93": {
-  "command": "set fortiexplorer zorglub",
-  "reason": "real: \"command parse error before 'fortiexplorer'\"; simulator: \"Command fail. Return code -61\""
- },
- "100": {
-  "command": "set reply-to",
-  "reason": "real: \"command parse error before 'reply-to'\"; simulator: \"incomplete command in the end\""
- },
- "108": {
-  "command": "set inspection-mode",
-  "reason": "real: \"command parse error before 'inspection-mode'\"; simulator: \"incomplete command in the end\""
- },
- "109": {
-  "command": "set inspection-mode zorglub",
-  "reason": "real: \"command parse error before 'inspection-mode'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "148": {
-  "command": "set interface \"zzmissing\"",
-  "reason": "real: \"node_check_object fail! for interface zzmissing\"; simulator: \"entry not found in datasource\""
- },
- "158": {
-  "command": "set remote-ip 999.9.9.9",
-  "reason": "real: \"node_check_object fail! for ip is empty.\"; simulator: \"invalid ip address\""
- },
- "159": {
-  "command": "set learn-from-traffic",
-  "reason": "real: \"command parse error before 'learn-from-traffic'\"; simulator: \"incomplete command in the end\""
- },
- "160": {
-  "command": "set learn-from-traffic zorglub",
-  "reason": "real: \"command parse error before 'learn-from-traffic'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "223": {
-  "command": "set interface \"zzmissing\"",
-  "reason": "real: \"node_check_object fail! for interface is empty.\"; simulator: \"entry not found in datasource\""
- },
- "332": {
-  "command": "set group-id 256",
-  "reason": "real: \"\"; simulator: \"The group-id value 256 must be in the range of 0-255.\""
- },
- "365": {
-  "command": "set srcintf",
-  "reason": "real: \"command parse error before 'srcintf'\"; simulator: \"incomplete command in the end\""
- },
- "366": {
-  "command": "set srcintf \"zzmissing\"",
-  "reason": "real: \"command parse error before 'srcintf'\"; simulator: \"node_check_object fail! for srcintf zzmissing\""
- },
- "368": {
-  "command": "set dstintf \"zzmissing\"",
-  "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for dstintf zzmissing\""
- },
- "451": {
-  "command": "set router-id 999.9.9.9",
-  "reason": "real: \"node_check_object fail! for router-id 999.9.9.9\"; simulator: \"invalid ip address\""
- }
+  "19": {
+    "command": "set member \"zzmissing\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for member zzmissing\""
+  },
+  "48": {
+    "command": "set ssh-kex-algo",
+    "reason": "real: \"command parse error before 'ssh-kex-algo'\"; simulator: \"incomplete command in the end\""
+  },
+  "49": {
+    "command": "set ssh-kex-algo zorglub",
+    "reason": "real: \"command parse error before 'ssh-kex-algo'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "50": {
+    "command": "set ssh-enc-algo",
+    "reason": "real: \"command parse error before 'ssh-enc-algo'\"; simulator: \"incomplete command in the end\""
+  },
+  "51": {
+    "command": "set ssh-enc-algo zorglub",
+    "reason": "real: \"command parse error before 'ssh-enc-algo'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "84": {
+    "command": "set mode",
+    "reason": "real: \"command parse error before 'mode'\"; simulator: \"incomplete command in the end\""
+  },
+  "85": {
+    "command": "set mode zorglub",
+    "reason": "real: \"command parse error before 'mode'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "86": {
+    "command": "set baudrate",
+    "reason": "real: \"command parse error before 'baudrate'\"; simulator: \"incomplete command in the end\""
+  },
+  "87": {
+    "command": "set baudrate zorglub",
+    "reason": "real: \"command parse error before 'baudrate'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "92": {
+    "command": "set fortiexplorer",
+    "reason": "real: \"command parse error before 'fortiexplorer'\"; simulator: \"incomplete command in the end\""
+  },
+  "93": {
+    "command": "set fortiexplorer zorglub",
+    "reason": "real: \"command parse error before 'fortiexplorer'\"; simulator: \"Command fail. Return code -61\""
+  },
+  "100": {
+    "command": "set reply-to",
+    "reason": "real: \"command parse error before 'reply-to'\"; simulator: \"incomplete command in the end\""
+  },
+  "108": {
+    "command": "set inspection-mode",
+    "reason": "real: \"command parse error before 'inspection-mode'\"; simulator: \"incomplete command in the end\""
+  },
+  "109": {
+    "command": "set inspection-mode zorglub",
+    "reason": "real: \"command parse error before 'inspection-mode'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "148": {
+    "command": "set interface \"zzmissing\"",
+    "reason": "real: \"node_check_object fail! for interface zzmissing\"; simulator: \"entry not found in datasource\""
+  },
+  "158": {
+    "command": "set remote-ip 999.9.9.9",
+    "reason": "real: \"node_check_object fail! for ip is empty.\"; simulator: \"invalid ip address\""
+  },
+  "159": {
+    "command": "set learn-from-traffic",
+    "reason": "real: \"command parse error before 'learn-from-traffic'\"; simulator: \"incomplete command in the end\""
+  },
+  "160": {
+    "command": "set learn-from-traffic zorglub",
+    "reason": "real: \"command parse error before 'learn-from-traffic'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "223": {
+    "command": "set interface \"zzmissing\"",
+    "reason": "real: \"node_check_object fail! for interface is empty.\"; simulator: \"entry not found in datasource\""
+  },
+  "365": {
+    "command": "set srcintf",
+    "reason": "real: \"command parse error before 'srcintf'\"; simulator: \"incomplete command in the end\""
+  },
+  "366": {
+    "command": "set srcintf \"zzmissing\"",
+    "reason": "real: \"command parse error before 'srcintf'\"; simulator: \"node_check_object fail! for srcintf zzmissing\""
+  },
+  "368": {
+    "command": "set dstintf \"zzmissing\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for dstintf zzmissing\""
+  },
+  "451": {
+    "command": "set router-id 999.9.9.9",
+    "reason": "real: \"node_check_object fail! for router-id 999.9.9.9\"; simulator: \"invalid ip address\""
+  }
 }

@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import { IPAddress, SubnetMask } from '../../../../../core/types';
 import { PortNumber } from '../../../../../core/ports/PortNumber';
 import {
@@ -182,7 +183,7 @@ const SNMP_COMMUNITY_HOSTS: FortiTableSpec = {
       availableWhen: (object) => object.effective('interface-select-method')[0] === 'specify',
     },
     addressMask('ip', 'IPv4 address of the SNMP manager (host).', ['0.0.0.0', '0.0.0.0']),
-    address('source-ip', 'Source IPv4 address for SNMP traps.', '0.0.0.0'),
+    { ...address('source-ip', 'Source IPv4 address for SNMP traps.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
     count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
   ],
 };
@@ -232,7 +233,7 @@ export const SYSTEM_SNMP_COMMUNITY: FortiTableSpec = {
   attributes: [
     { ...word('id', 'Community ID.'), readOnly: true },
     reference('mib-view', 'SNMP access control MIB view.', ['system snmp mib-view']),
-    word('name', 'Community name.'),
+    { ...word('name', 'Community name.'), rejects: rejections.emptyCommunityName },
     count('query-v1-port', 'SNMP v1 query port (default = 161).', 1, 65535, 161),
     enable('query-v1-status', 'Enable/disable SNMP v1 queries.', true),
     count('query-v2c-port', 'SNMP v2c query port (default = 161).', 0, 65535, 161),

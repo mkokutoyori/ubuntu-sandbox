@@ -211,3 +211,16 @@ export function invalidSshPublicKey(attribute: string): (value: string) => Forti
   return (value) => (value === '' || parseAuthorizedKeysLine(value) !== null ? null
     : { lines: ['SSH key is invalid.', 'Invalid SSH public key.', `node_check_object fail! for ${attribute} ${value}`], code: -651 });
 }
+
+export function invalidHostname(value: string): FortiRejection | null {
+  if (value === '') return { lines: ['Hostname value cannot be empty!', 'node_check_object fail! for hostname is empty.'], code: -56 };
+  if (/^[A-Za-z0-9_-]+$/.test(value) || value.includes('$')) return null;
+  return {
+    lines: ['The legal characters are numbers(0-9), letters(A-Z, a-z) and special characters - and _.', `node_check_object fail! for hostname ${value}`],
+    code: -651,
+  };
+}
+
+export function emptyCommunityName(value: string): FortiRejection | null {
+  return value === '' ? { lines: ['community name can not be empty', 'node_check_object fail! for name is empty.'], code: -56 } : null;
+}

@@ -96,7 +96,7 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
   renderOrder: 10,
   help: 'Configure global attributes.',
   attributes: [
-    word('hostname', 'FortiGate unit name.', 'FortiGate'),
+    { ...word('hostname', 'FortiGate unit name.', 'FortiGate'), rejects: rejections.invalidHostname },
     word('alias', 'Alias for this FortiGate unit.'),
     choice('gui-theme', 'Color scheme for the administration GUI.', [
       { keyword: 'jade', description: 'Jade theme.' },
@@ -200,9 +200,42 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
         description: 'Time zone index or IANA name.',
       }],
       defaultValue: ['4'],
+      rejects: (value) => (resolveFortiTimezone(value) !== null ? null : { lines: ['entry not found in datasource'], code: -3 }),
       acceptsValue: (value) => resolveFortiTimezone(value) !== null,
       expectedValue: 'a time zone index <0-86> or an IANA name such as `Europe/Paris`.',
       unimplementedValues: unimplementedFortiIndexes(),
+    },
+    choice('language', 'GUI display language.', [
+      { keyword: 'english', description: 'English.' }, { keyword: 'french', description: 'French.' },
+      { keyword: 'spanish', description: 'Spanish.' }, { keyword: 'portuguese', description: 'Portuguese.' },
+      { keyword: 'japanese', description: 'Japanese.' }, { keyword: 'trach', description: 'Traditional Chinese.' },
+      { keyword: 'simch', description: 'Simplified Chinese.' }, { keyword: 'korean', description: 'Korean.' },
+    ], 'english'),
+    choice('ssl-min-proto-version', 'Minimum supported protocol version for SSL/TLS connections.', [
+      { keyword: 'SSLv3', description: 'SSLv3.' }, { keyword: 'TLSv1', description: 'TLSv1.' },
+      { keyword: 'TLSv1-1', description: 'TLSv1.1.' }, { keyword: 'TLSv1-2', description: 'TLSv1.2.' },
+      { keyword: 'TLSv1-3', description: 'TLSv1.3.' },
+    ], 'TLSv1-2'),
+    enable('admin-ssh-v1', 'Enable/disable SSH v1 compatibility.'),
+    enable('daily-restart', 'Enable/disable daily restart of FortiGate unit.'),
+    choice('check-reset-range', 'Configure ICMP error message verification.', [
+      { keyword: 'strict', description: 'Check that the packet matches the session.' },
+      { keyword: 'disable', description: 'Do not check.' },
+      { keyword: 'default', description: 'Use the default behaviour.' },
+    ], 'default'),
+    enable('wireless-controller', 'Enable/disable the wireless controller feature.', true),
+    choice('traffic-priority', 'Choose Type of Service (ToS) or Differentiated Services Code Point (DSCP) for traffic prioritization.', [
+      { keyword: 'tos', description: 'ToS.' }, { keyword: 'dscp', description: 'DSCP.' },
+    ], 'tos'),
+    enable('gui-ipv6', 'Enable/disable IPv6 settings on the GUI.'),
+    count('remoteauthtimeout', 'Number of seconds that the FortiGate waits for responses from remote RADIUS, LDAP, or TACACS+ authentication servers.', 1, 300, 5),
+    count('ldapconntimeout', 'Global timeout for connections with remote LDAP servers in milliseconds.', 1, 300000, 500),
+    count('proxy-auth-timeout', 'Authentication timeout in minutes for authenticated users.', 1, 300, 10),
+    count('refresh', 'Statistics refresh interval second(s) in GUI.', 0, 4294967295, 0),
+    {
+      ...count('admin-console-timeout', 'Console login timeout that overrides the admin timeout value (15 - 300 seconds, default = 0, which disables the timeout).', 15, 300, 0),
+      rejects: (value: string) => (/^\d+$/.test(value) && (Number(value) === 0 || (Number(value) >= 15 && Number(value) <= 300)) ? null
+        : /^\d+$/.test(value) ? { lines: [`The admin-console-timeout value ${value} must be in the range of 15-300 or =0.`], code: -61 } : null),
     },
     enable('pre-login-banner',
       'Enable/disable the disclaimer shown before the login prompt.'),
@@ -1414,7 +1447,7 @@ export const SYSTEM_NTP: FortiTableSpec = {
     choice('key-type', 'Key type for authentication (MD5, SHA1, SHA256).', NTP_KEY_TYPES, 'MD5'),
     enable('ntpsync', 'Enable/disable setting the FortiGate system time by synchronizing with an NTP Server.'),
     enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.'),
-    address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'),
+    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
     { ...text('source-ip6', 'Source IPv6 address for communication to the NTP server.', '::'), quoted: false },
     count('syncinterval', 'NTP synchronization interval (1 - 1440 min).', 1, 1440, 60),
     choice('type', 'Use the FortiGuard NTP server or any other available NTP Server.', [
@@ -1425,6 +1458,7 @@ export const SYSTEM_NTP: FortiTableSpec = {
   children: [
     {
       path: ['ntpserver'],
+      availableWhen: (parent: FortiObjectView) => parent.effective('type')[0] === 'custom',
       kind: 'table',
       keyType: 'integer',
       ordered: false,

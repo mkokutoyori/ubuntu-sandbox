@@ -1,0 +1,310 @@
+{
+  "15": {
+    "command": "set admin-https-redirect bogus",
+    "reason": "real: \"command parse error before 'admin-https-redirect'\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "49": {
+    "command": "set admin-server-cert \"nope\"",
+    "reason": "real: \"Invalid certificate name nope\"; simulator: \"entry not found in datasource\""
+  },
+  "50": {
+    "command": "set management-vdom \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'management-vdom'\""
+  },
+  "67": {
+    "command": "config ntpserver",
+    "reason": "real: \"command parse error before 'ntpserver'\"; simulator: \"\""
+  },
+  "68": {
+    "command": "edit 0",
+    "reason": "real: \"Unknown action 0\"; simulator: \"new entry '0' added\""
+  },
+  "69": {
+    "command": "edit 1",
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+  },
+  "70": {
+    "command": "set server \"999.1.1.1\"",
+    "reason": "real: \"command parse error before '999.1.1.1'\"; simulator: \"\""
+  },
+  "71": {
+    "command": "set server \"pool.ntp.org\"",
+    "reason": "real: \"command parse error before 'pool.ntp.org'\"; simulator: \"\""
+  },
+  "72": {
+    "command": "set ntpv3 bogus",
+    "reason": "real: \"command parse error before 'ntpv3'\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "73": {
+    "command": "set authentication bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "74": {
+    "command": "set key-id 0",
+    "reason": "real: \"command parse error before 'key-id'\"; simulator: \"\""
+  },
+  "75": {
+    "command": "set key-id 99999999999",
+    "reason": "real: \"command parse error before 'key-id'\"; simulator: \"The key-id value 99999999999 must be in the range of 0-4294967295.\""
+  },
+  "76": {
+    "command": "set interface-select-method bogus",
+    "reason": "real: \"command parse error before 'interface-select-method'\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "77": {
+    "command": "set interface \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "78": {
+    "command": "show",
+    "reason": "real: \"config system ntp\"; simulator: \"\""
+  },
+  "79": {
+    "command": "next",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "80": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"\""
+  },
+  "82": {
+    "command": "end",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "88": {
+    "command": "set engine-id \"e\"",
+    "reason": "real: \"\"; simulator: \"command parse error before 'engine-id'\""
+  },
+  "89": {
+    "command": "set engine-id-type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'engine-id-type'\""
+  },
+  "94": {
+    "command": "show",
+    "reason": "real: \"config system snmp sysinfo\"; simulator: \"config system snmp sysinfo\""
+  },
+  "100": {
+    "command": "set name \"pub\"",
+    "reason": "real: \"this community name already exists\"; simulator: \"\""
+  },
+  "113": {
+    "command": "set ip 999.1.1.1",
+    "reason": "real: \"Invalid ip address\"; simulator: \"incomplete command in the end\""
+  },
+  "114": {
+    "command": "set ip 10.0.0.1",
+    "reason": "real: \"\"; simulator: \"incomplete command in the end\""
+  },
+  "117": {
+    "command": "set interface \"nope\"",
+    "reason": "real: \"command parse error before 'nope'\"; simulator: \"command parse error before 'interface'\""
+  },
+  "120": {
+    "command": "show",
+    "reason": "real: \"config system snmp community\"; simulator: \"config system snmp community\""
+  },
+  "121": {
+    "command": "next",
+    "reason": "real: \"community name can not be empty\"; simulator: \"\""
+  },
+  "123": {
+    "command": "config system snmp user",
+    "reason": "real: \"\"; simulator: \"command parse error before 'user'\""
+  },
+  "124": {
+    "command": "edit \"u1\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "125": {
+    "command": "set status bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "126": {
+    "command": "set security-level bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "127": {
+    "command": "set auth-proto bogus",
+    "reason": "real: \"command parse error before 'auth-proto'\"; simulator: \"Unknown action 0\""
+  },
+  "128": {
+    "command": "set auth-pwd short",
+    "reason": "real: \"command parse error before 'auth-pwd'\"; simulator: \"Unknown action 0\""
+  },
+  "129": {
+    "command": "set priv-proto bogus",
+    "reason": "real: \"command parse error before 'priv-proto'\"; simulator: \"Unknown action 0\""
+  },
+  "130": {
+    "command": "set priv-pwd short",
+    "reason": "real: \"command parse error before 'priv-pwd'\"; simulator: \"Unknown action 0\""
+  },
+  "131": {
+    "command": "set queries bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "132": {
+    "command": "set query-port 0",
+    "reason": "real: \"The query-port value 0 must be in the range of 1-65535.\"; simulator: \"Unknown action 0\""
+  },
+  "133": {
+    "command": "set notify-hosts 999.1.1.1",
+    "reason": "real: \"invalid ip address\"; simulator: \"Unknown action 0\""
+  },
+  "134": {
+    "command": "set source-ip 999.1.1.1",
+    "reason": "real: \"node_check_object fail! for source-ip 999.1.1.1\"; simulator: \"Unknown action 0\""
+  },
+  "135": {
+    "command": "show",
+    "reason": "real: \"config system snmp user\"; simulator: \"config vdom\""
+  },
+  "136": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "137": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "138": {
+    "command": "config system fortiguard",
+    "reason": "real: \"\"; simulator: \"command parse error before 'fortiguard'\""
+  },
+  "139": {
+    "command": "set port bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "140": {
+    "command": "set protocol bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "141": {
+    "command": "set update-server-location bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "142": {
+    "command": "set webfilter-cache bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "143": {
+    "command": "set webfilter-timeout 0",
+    "reason": "real: \"The webfilter-timeout value 0 must be in the range of 1-30.\"; simulator: \"Unknown action 0\""
+  },
+  "144": {
+    "command": "set webfilter-timeout 100",
+    "reason": "real: \"The webfilter-timeout value 100 must be in the range of 1-30.\"; simulator: \"Unknown action 0\""
+  },
+  "145": {
+    "command": "set antispam-timeout 0",
+    "reason": "real: \"The antispam-timeout value 0 must be in the range of 1-30.\"; simulator: \"Unknown action 0\""
+  },
+  "146": {
+    "command": "set outbreak-prevention-timeout 0",
+    "reason": "real: \"The outbreak-prevention-timeout value 0 must be in the range of 1-30.\"; simulator: \"Unknown action 0\""
+  },
+  "147": {
+    "command": "set interface-select-method bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "148": {
+    "command": "set sandbox-region \"x\"",
+    "reason": "real: \"Sandbox region can only be set by 'exec forticloud-sandbox region'.\"; simulator: \"Unknown action 0\""
+  },
+  "149": {
+    "command": "set auto-firmware-upgrade bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "150": {
+    "command": "show",
+    "reason": "real: \"config system fortiguard\"; simulator: \"config vdom\""
+  },
+  "151": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "152": {
+    "command": "config system central-management",
+    "reason": "real: \"\"; simulator: \"command parse error before 'central-management'\""
+  },
+  "153": {
+    "command": "set mode bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "154": {
+    "command": "set type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "155": {
+    "command": "set fmg \"999.1.1.1\"",
+    "reason": "real: \"command parse error before '999.1.1.1'\"; simulator: \"Unknown action 0\""
+  },
+  "156": {
+    "command": "set serial-number \"x\"",
+    "reason": "real: \"command parse error before 'serial-number'\"; simulator: \"Unknown action 0\""
+  },
+  "157": {
+    "command": "show",
+    "reason": "real: \"config system central-management\"; simulator: \"config vdom\""
+  },
+  "158": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "173": {
+    "command": "config system replacemsg-group",
+    "reason": "real: \"\"; simulator: \"command parse error before 'replacemsg-group'\""
+  },
+  "174": {
+    "command": "edit \"g1\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "175": {
+    "command": "set comment \"c\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "176": {
+    "command": "set group-type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "177": {
+    "command": "show",
+    "reason": "real: \"config system replacemsg-group\"; simulator: \"config vdom\""
+  },
+  "178": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "179": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "184": {
+    "command": "set group-name \"\"",
+    "reason": "real: \"\"; simulator: \"value parse error before ''\""
+  },
+  "188": {
+    "command": "set hbdev \"nope\"",
+    "reason": "real: \"'nope' is not a valid interface\"; simulator: \"\""
+  },
+  "191": {
+    "command": "set sync-config bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'sync-config'\""
+  },
+  "193": {
+    "command": "show",
+    "reason": "real: \"config system ha\"; simulator: \"config system ha\""
+  },
+  "194": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"`nope` is not an interface of this unit.\""
+  },
+  "196": {
+    "command": "get system ntp",
+    "reason": "real: \"ntpsync             : enable\"; simulator: \"command parse error before 'system'\""
+  },
+  "197": {
+    "command": "get system snmp sysinfo",
+    "reason": "real: \"status              : disable\"; simulator: \"command parse error before 'system'\""
+  }
+}

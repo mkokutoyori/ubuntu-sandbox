@@ -33,6 +33,13 @@
  * error lines, the zone attribute order. 23 stay listed with their reason (`custom` access rights are now real: the authorisation engine evaluates the per-area permission objects), and a share of the
  * rest reflects the state of the real box (a pre-existing fortilink DHCP server, an interface held by another object).
  *
+ * The system settings corpus (`fortios-sysglobal-corpus.txt`, 200 lines) targets `config system` global, ntp (with ntpserver), snmp sysinfo,
+ * community and user, fortiguard, central-management, auto-update, replacemsg-group and ha. Measured on its first replay: 159 of 199 answers
+ * differed, most of them because a hostname with a space was accepted and changed the prompt of every later answer; fixed: the hostname
+ * grammar (-56, -651), the timezone datasource error, the console timeout range, nine global settings that were unknown, the ntpserver gate on
+ * `type custom`, the empty SNMP community name, node-checked source addresses, the HA group-id range. 77 stay listed: the tables
+ * `snmp user`, `fortiguard`, `central-management` and `replacemsg-group` do not exist here (each needs the engine behind it first).
+ *
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,
  * bgp, policy, bfd, multicast, key-chain, community-list, aspath-list. Measured on its first replay: 86 of 201 answers differed from the real
  * image; the cause of most was an address-keyed `edit` (ospf area, bgp neighbor) accepting a key that is not an address, which left the session
@@ -131,6 +138,12 @@ const SETS: FixtureSet[] = [
     corpus: readLines('fortios-sysobj-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysobj-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-sysobj-known-divergences.json'),
+  },
+  {
+    name: 'system settings corpus',
+    corpus: readLines('fortios-sysglobal-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysglobal-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-sysglobal-known-divergences.json'),
   },
 ];
 
