@@ -5279,3 +5279,7 @@ Measured against FortiOS 7.6.2 build3462. Accepted by the real box, stored and r
 ## FortiOS users (corpus `fortios-users-corpus.txt`, 26 answers listed)
 
 Measured against FortiOS 7.6.2 build3462. Missing: the expiry and history attributes of `user password-policy` are stored but not evaluated (only the complexity rules are, through the local user `passwd-policy`), the predefined local user `guest` and the groups `Guest-group` and `SSO_Guest_Users`, LDAP `ca-cert`, `search-type`, `server-identity-check` and the `port is set to default 636.` notice of `secure ldaps`, group `http-digest-realm` and `config guest`, user `auth-concurrent-override`, the FortiToken existence check (-651 / -7522) of a local user.
+
+## FortiOS firewall tables absent (corpus `fortios-fwobj2-corpus.txt`, 190 answers listed)
+
+Captured on FortiOS 7.6.2 build3462, each refused here with `command parse error before '<table>'`: `firewall multicast-policy` (needs a multicast forwarding decision in the policy engine), `interface-policy` (UTM applied at an interface, no policy), `proxy-address` (a proxy-policy matcher: host, path, query, header), `wildcard-fqdn custom`, `internet-service-custom` (with `entry`, `port-range`, `dst` children), `ip-translation`, `ippool6` and `vip6` (an IPv6 NAT engine), `auth-portal`, `ssl setting`, `ipmacbinding setting|table` (an IP-to-MAC check on forwarded traffic) and `sniffer` (a capture profile on an interface). Each needs the engine behind it before its grammar is declared: the captured transcript is the contract (rule 6).

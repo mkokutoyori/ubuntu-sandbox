@@ -46,6 +46,12 @@
  * secondary secret requirements at `next`, the peer CA requirement, the peer `cn-type` and `mandatory-ca-verify`. then the `password-policy` table (evaluated by the local user `passwd-policy`) and the RADIUS `accounting-server` table; 26 stay listed: the
  * predefined `guest` user and groups are not seeded, LDAP and group vocabulary gaps, and the FortiToken existence check.
  *
+ * The firewall objects corpus (`fortios-fwobj2-corpus.txt`, 246 lines) targets the firewall tables this simulator does not have:
+ * multicast-policy, interface-policy, proxy-address, wildcard-fqdn custom, internet-service-custom, ip-translation, ippool6, vip6,
+ * auth-portal, ssl setting, ipmacbinding setting and table, sniffer (policy6 and addrgrp6 are refused by both, IPv6 being off). Measured on its
+ * first replay: 190 of 245 answers differed, all of them for one reason, the table is absent; the ratchet pins that state so that adding a
+ * table moves its answers out of the list.
+ *
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,
  * bgp, policy, bfd, multicast, key-chain, community-list, aspath-list. Measured on its first replay: 86 of 201 answers differed from the real
  * image; the cause of most was an address-keyed `edit` (ospf area, bgp neighbor) accepting a key that is not an address, which left the session
@@ -156,6 +162,12 @@ const SETS: FixtureSet[] = [
     corpus: readLines('fortios-users-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-users-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-users-known-divergences.json'),
+  },
+  {
+    name: 'firewall objects corpus',
+    corpus: readLines('fortios-fwobj2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-fwobj2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-fwobj2-known-divergences.json'),
   },
 ];
 
