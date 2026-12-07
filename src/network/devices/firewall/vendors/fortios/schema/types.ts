@@ -105,6 +105,7 @@ export interface FortiAttributeSpec {
   readonly appliesImmediately?: (
     values: readonly string[], context: FortiCommitContext,
   ) => void;
+  readonly datasourceReference?: boolean;
   readonly acceptsValue?: (value: string) => boolean;
   readonly expectedValue?: string;
   readonly valueRefusal?: (

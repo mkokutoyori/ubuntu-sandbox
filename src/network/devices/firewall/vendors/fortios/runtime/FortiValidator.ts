@@ -103,6 +103,7 @@ export class FortiValidator {
     }
     if (attribute.referenceTo) {
       if (attribute.referenceTo.some(target => this.resolve(target, bare))) return null;
+      if (attribute.datasourceReference === true) return FortiMessages.valueDetail('entry not found in datasource', bare, -3);
       if (attribute.unknownAddressText === true) return FortiMessages.unknownAddress(bare);
       return FortiMessages.unknownReference(attribute.name, bare, attribute.referenceTo[0], attribute.checkedName, attribute.checkedName !== undefined);
     }

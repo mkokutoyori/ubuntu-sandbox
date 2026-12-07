@@ -1,3 +1,4 @@
+import { parseAuthorizedKeysLine } from '../../../../../protocols/ssh/SshPureUtils';
 import type { FortiObjectView, FortiRejection } from './types';
 import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 
@@ -192,4 +193,21 @@ export function nodeCheckedAddress(name: string): (value: string) => FortiReject
 export function invalidGatewayAddress(name: string): (value: string) => FortiRejection | null {
   return (value) => (isValidIPv4(value) ? null
     : { lines: ['invalid gateway address!', `node_check_object fail! for ${name} ${value}`], code: -61 });
+}
+
+export function invalidLeaseTime(value: string): FortiRejection | null {
+  if (!/^\d+$/.test(value)) return null;
+  const seconds = Number(value);
+  if (seconds === 0 || (seconds >= 300 && seconds <= 8640000)) return null;
+  return { lines: [`The lease-time value ${value} must be in the range of 300-8640000 or =0.`], code: -61 };
+}
+
+export function invalidMacAddress(value: string): FortiRejection | null {
+  return /^[0-9a-fA-F]{12}$/.test(value.replace(/[:.-]/g, '')) && /^[0-9a-fA-F:.-]+$/.test(value) ? null
+    : { lines: ['invalid format of mac address'], code: -33 };
+}
+
+export function invalidSshPublicKey(attribute: string): (value: string) => FortiRejection | null {
+  return (value) => (value === '' || parseAuthorizedKeysLine(value) !== null ? null
+    : { lines: ['SSH key is invalid.', 'Invalid SSH public key.', `node_check_object fail! for ${attribute} ${value}`], code: -651 });
 }

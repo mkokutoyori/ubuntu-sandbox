@@ -825,12 +825,12 @@ export const SYSTEM_ZONE: FortiTableSpec = {
   help: 'Configure zones to group two or more interfaces.',
   attributes: [
     { ...word('name', 'Zone name.'), readOnly: true },
-    refList('interface', 'Add interfaces to this zone.', ['system interface']),
+    text('description', 'Description.'),
     choice('intrazone', 'Allow or deny traffic routing between interfaces of this zone.', [
       { keyword: 'allow', description: 'Allow intra-zone traffic.' },
       { keyword: 'deny', description: 'Deny intra-zone traffic.' },
     ], 'deny'),
-    text('description', 'Description.'),
+    refList('interface', 'Add interfaces to this zone.', ['system interface']),
   ],
   onCommit(object, context) {
     for (const iface of object.effective('interface')) {
@@ -996,9 +996,13 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
     reference('interface', 'DHCP server can assign IP configurations to clients '
       + 'connected to this interface.', ['system interface']),
     address('default-gateway', 'Default gateway IP address assigned by the DHCP server.'),
-    address('netmask', 'Netmask assigned by the DHCP server.'),
+    {
+      name: 'netmask', help: 'Netmask assigned by the DHCP server.', quoted: false,
+      parts: [{ name: 'netmask', type: 'SUBNET_MASK', description: 'Netmask assigned by the DHCP server.' }],
+    },
     {
       ...count('lease-time', 'Lease time in seconds, 0 means unlimited.', 0, 8640000, 604800),
+      rejects: rejections.invalidLeaseTime,
       acceptsValue: (value: string) => {
         const seconds = Number(value);
         return seconds === 0 || (seconds >= 300 && seconds <= 8640000);
@@ -1157,6 +1161,7 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
             name: 'mac', type: 'MAC_ADDR',
             description: 'MAC address of the client.',
           }],
+          rejects: rejections.invalidMacAddress,
           availableWhen: (object: FortiObjectView) => object.effective('type')[0] !== 'option82',
         },
         {
@@ -1550,7 +1555,7 @@ export const SYSTEM_SESSION_HELPER: FortiTableSpec = {
       FORTIOS_SESSION_HELPER_NAMES.map(keyword => ({ keyword, description: `${keyword} session helper.` })),
       'ftp'),
     count('protocol', 'Protocol number.', 0, 255, 0),
-    count('port', 'Protocol port.', 0, 65535, 0),
+    count('port', 'Protocol port.', 1, 65535, 0),
   ],
   onCommit(object, context) {
     context.device.applySessionHelper({
@@ -1672,7 +1677,9 @@ export const SYSTEM_LINK_MONITOR: FortiTableSpec = {
         http: LINK_MONITOR_NON_PING, twamp: LINK_MONITOR_NON_PING,
       },
     },
-    reference('srcintf', 'Interface that sends the probes.', ['system interface']),
+    { ...reference('srcintf', 'Interface that sends the probes.', ['system interface']), datasourceReference: true },
+    count('ha-priority', 'HA election priority being monitored.', 1, 50, 1),
+    { ...count('port', 'Port number of the traffic to monitor.', 1, 65535, 0), availableWhen: (object: FortiObjectView) => object.effective('protocol')[0] !== 'ping' },
     {
       name: 'server',
       help: 'IP addresses of the servers to probe.',
@@ -1683,8 +1690,7 @@ export const SYSTEM_LINK_MONITOR: FortiTableSpec = {
     },
     address('gateway-ip', 'Gateway IP address used to probe the server.', '0.0.0.0'),
     address('source-ip', 'Source IP address used in the probe packets.', '0.0.0.0'),
-    count('port', 'Port number of the traffic to monitor.', 0, 65535, 0),
-    count('interval', 'Detection interval in milliseconds.', 500, 3600000, 500),
+    count('interval', 'Detection interval in milliseconds.', 20, 3600000, 500),
     count('probe-timeout', 'Time to wait before a probe packet is considered lost, in milliseconds.',
       500, 3600000, 500),
     count('failtime', 'Number of failures before the server is down.', 1, 3600, 5),

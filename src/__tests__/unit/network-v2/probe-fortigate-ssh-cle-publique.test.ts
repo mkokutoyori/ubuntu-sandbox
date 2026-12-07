@@ -81,7 +81,7 @@ describe('la cle est saisie et rendue comme un attribut de l\'administrateur', (
   it('une valeur qui n\'est pas une cle SSH est refusee a la saisie', async () => {
     await fortigate.executeCommand('config system admin');
     await fortigate.executeCommand(`edit ${ADMIN}`);
-    expect(await fortigate.executeCommand('set ssh-public-key1 "not a key"')).toMatch(/not an SSH public key/);
+    expect(await fortigate.executeCommand('set ssh-public-key1 "not a key"')).toMatch(/Invalid SSH public key/);
   });
 
   it('`show system admin` rend la cle', async () => {

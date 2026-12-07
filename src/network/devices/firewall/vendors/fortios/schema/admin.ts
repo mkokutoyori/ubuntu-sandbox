@@ -1,5 +1,4 @@
 import { ACCESS_GROUPS } from '../../../authz/AccessMatrix';
-import { parseAuthorizedKeysLine } from '../../../../../protocols/ssh/SshPureUtils';
 import { passwordPolicyRefusal } from './passwordPolicy';
 import * as rejections from './rejections';
 import {
@@ -38,8 +37,7 @@ function sshPublicKeyAttributes(): FortiAttributeSpec[] {
   for (let index = 1; index <= SSH_PUBLIC_KEY_COUNT; index++) {
     out.push({
       ...text(`ssh-public-key${index}`, `Public key ${index} of the administrator, for SSH public-key login.`),
-      valueRefusal: (value) => (value === '' || parseAuthorizedKeysLine(value) !== null
-        ? null : 'the value is not an SSH public key (expected "<key type> <base64 key>").'),
+      rejects: rejections.invalidSshPublicKey(`ssh-public-key${index}`),
     });
   }
   return out;

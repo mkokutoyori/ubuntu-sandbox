@@ -1,0 +1,282 @@
+{
+  "11": {
+    "command": "set loggrp custom",
+    "reason": "real: \"\"; simulator: \"command parse error before 'custom'\""
+  },
+  "12": {
+    "command": "set fwgrp custom",
+    "reason": "real: \"\"; simulator: \"command parse error before 'custom'\""
+  },
+  "15": {
+    "command": "set wifi read",
+    "reason": "real: \"\"; simulator: \"command parse error before 'wifi'\""
+  },
+  "17": {
+    "command": "set admintimeout 0",
+    "reason": "real: \"command parse error before '0'\"; simulator: \"command parse error before 'admintimeout'\""
+  },
+  "18": {
+    "command": "set admintimeout-override bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'admintimeout-override'\""
+  },
+  "20": {
+    "command": "show",
+    "reason": "real: \"config system accprofile\"; simulator: \"config system accprofile\""
+  },
+  "25": {
+    "command": "config fwgrp-permission",
+    "reason": "real: \"\"; simulator: \"command parse error before 'fwgrp-permission'\""
+  },
+  "26": {
+    "command": "set policy bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'policy'\""
+  },
+  "27": {
+    "command": "set address read",
+    "reason": "real: \"\"; simulator: \"command parse error before 'address'\""
+  },
+  "28": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"\""
+  },
+  "29": {
+    "command": "config loggrp-permission",
+    "reason": "real: \"\"; simulator: \"command parse error before 'loggrp-permission'\""
+  },
+  "30": {
+    "command": "set config bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "31": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "32": {
+    "command": "config utmgrp-permission",
+    "reason": "real: \"command parse error before 'utmgrp-permission'\"; simulator: \"command parse error before 'utmgrp-permission'\""
+  },
+  "33": {
+    "command": "set antivirus bogus",
+    "reason": "real: \"command parse error before 'antivirus'\"; simulator: \"Unknown action 0\""
+  },
+  "34": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "48": {
+    "command": "set interface \"port2\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "57": {
+    "command": "set timezone-option bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'timezone-option'\""
+  },
+  "61": {
+    "command": "set auto-configuration bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'auto-configuration'\""
+  },
+  "80": {
+    "command": "show",
+    "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
+  },
+  "81": {
+    "command": "next",
+    "reason": "real: \"Attribute 'interface' MUST be set.\"; simulator: \"\""
+  },
+  "85": {
+    "command": "show",
+    "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
+  },
+  "88": {
+    "command": "get system dhcp server",
+    "reason": "real: \"== [ 1 ]\"; simulator: \"== [ 1 ]\""
+  },
+  "92": {
+    "command": "set api-key bogus",
+    "reason": "real: \"node_check_object fail! for api-key *\"; simulator: \"\""
+  },
+  "95": {
+    "command": "set vdom \"nope\"",
+    "reason": "real: \"command parse error before 'vdom'\"; simulator: \"entry not found in datasource\""
+  },
+  "96": {
+    "command": "set schedule \"nope\"",
+    "reason": "real: \"node_check_object fail! for schedule nope\"; simulator: \"command parse error before 'schedule'\""
+  },
+  "97": {
+    "command": "set cors-allow-origin \"x\"",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cors-allow-origin'\""
+  },
+  "98": {
+    "command": "set peer-auth bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'peer-auth'\""
+  },
+  "106": {
+    "command": "get",
+    "reason": "real: \"name                : api1\"; simulator: \"name                : api1\""
+  },
+  "107": {
+    "command": "show",
+    "reason": "real: \"config system api-user\"; simulator: \"config system api-user\""
+  },
+  "114": {
+    "command": "set server \"999.1.1.1\"",
+    "reason": "real: \"999.1.1.1 is not an IP address; Please ensure it is a valid FQDN.\"; simulator: \"invalid ip address\""
+  },
+  "131": {
+    "command": "get",
+    "reason": "real: \"name                : lm1\"; simulator: \"name                : lm1\""
+  },
+  "145": {
+    "command": "show",
+    "reason": "real: \"config system session-helper\"; simulator: \"config system session-helper\""
+  },
+  "146": {
+    "command": "next",
+    "reason": "real: \"Duplicate entry found.\"; simulator: \"\""
+  },
+  "156": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
+  },
+  "157": {
+    "command": "delete \"Z1\"",
+    "reason": "real: \"\"; simulator: \"delete table entry Z1 unset oper error ret=-3\""
+  },
+  "159": {
+    "command": "config system automation-trigger",
+    "reason": "real: \"\"; simulator: \"command parse error before 'automation-trigger'\""
+  },
+  "160": {
+    "command": "edit \"T1\"",
+    "reason": "real: \"new entry 'T1' added\"; simulator: \"Unknown action 0\""
+  },
+  "161": {
+    "command": "set event-type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "162": {
+    "command": "set event-type event-log",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "163": {
+    "command": "set logid 0",
+    "reason": "real: \"unrecognized logid:0\"; simulator: \"Unknown action 0\""
+  },
+  "164": {
+    "command": "set logid 20",
+    "reason": "real: \"unrecognized logid:20\"; simulator: \"Unknown action 0\""
+  },
+  "165": {
+    "command": "set description \"d\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "166": {
+    "command": "show",
+    "reason": "real: \"config system automation-trigger\"; simulator: \"config vdom\""
+  },
+  "167": {
+    "command": "next",
+    "reason": "real: \"logid should be set for event-log trigger.\"; simulator: \"Unknown action 0\""
+  },
+  "168": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "169": {
+    "command": "config system automation-action",
+    "reason": "real: \"\"; simulator: \"command parse error before 'automation-action'\""
+  },
+  "170": {
+    "command": "edit \"A1\"",
+    "reason": "real: \"new entry 'A1' added\"; simulator: \"Unknown action 0\""
+  },
+  "171": {
+    "command": "set action-type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "172": {
+    "command": "set action-type email",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "173": {
+    "command": "set email-to \"x\"",
+    "reason": "real: \"x is not a valid email address.\"; simulator: \"Unknown action 0\""
+  },
+  "174": {
+    "command": "set email-subject \"s\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "175": {
+    "command": "set minimum-interval 0",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "176": {
+    "command": "set minimum-interval 99999",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "177": {
+    "command": "show",
+    "reason": "real: \"config system automation-action\"; simulator: \"config vdom\""
+  },
+  "178": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "179": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "180": {
+    "command": "config system automation-stitch",
+    "reason": "real: \"\"; simulator: \"command parse error before 'automation-stitch'\""
+  },
+  "181": {
+    "command": "edit \"S1\"",
+    "reason": "real: \"new entry 'S1' added\"; simulator: \"Unknown action 0\""
+  },
+  "182": {
+    "command": "set trigger \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "183": {
+    "command": "set trigger \"T1\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "184": {
+    "command": "set action \"nope\"",
+    "reason": "real: \"command parse error before 'action'\"; simulator: \"Unknown action 0\""
+  },
+  "185": {
+    "command": "set action \"A1\"",
+    "reason": "real: \"command parse error before 'action'\"; simulator: \"Unknown action 0\""
+  },
+  "186": {
+    "command": "set status bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "187": {
+    "command": "show",
+    "reason": "real: \"config system automation-stitch\"; simulator: \"config vdom\""
+  },
+  "188": {
+    "command": "next",
+    "reason": "real: \"Attribute 'trigger' MUST be set.\"; simulator: \"Unknown action 0\""
+  },
+  "189": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "197": {
+    "command": "set allow-remove-admin-session bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'allow-remove-admin-session'\""
+  },
+  "203": {
+    "command": "set remote-auth bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'remote-auth'\""
+  },
+  "207": {
+    "command": "show",
+    "reason": "real: \"config system admin\"; simulator: \"config system admin\""
+  }
+}
