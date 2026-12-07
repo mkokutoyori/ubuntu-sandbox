@@ -810,7 +810,7 @@ function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
 
 function setDebugApplication(words: readonly string[], deps: FortiDiagDeps): string {
   const [name, raw] = words;
-  if (name === undefined) return FortiMessages.incomplete('a daemon name');
+  if (name === undefined) return '';
   if (!isDhcpDebugApplication(name)) {
     return FortiMessages.parseError(name, `known daemons: ${DHCP_DEBUG_APPLICATIONS.join(', ')}.`);
   }

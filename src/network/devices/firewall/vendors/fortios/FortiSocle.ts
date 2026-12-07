@@ -724,6 +724,8 @@ export class FortiSocle {
         'Enable debug output.', () => this.deps.diagnose(['debug', 'enable'])),
       this.plain('diagnose debug disable', ['diagnose', 'debug', 'disable'],
         'Disable debug output.', () => this.deps.diagnose(['debug', 'disable'])),
+      this.plain('diagnose debug application show', ['diagnose', 'debug', 'application'],
+        'Show the debug levels of the daemons.', () => this.deps.diagnose(['debug', 'application'])),
       this.withArgument('diagnose debug application',
         ['diagnose', 'debug', 'application', keywords('rest', '`<daemon> <level>`, e.g. `dhcps -1`.', debugApplicationWords())],
         'Set the debug level of a daemon.', run(['debug', 'application'])),

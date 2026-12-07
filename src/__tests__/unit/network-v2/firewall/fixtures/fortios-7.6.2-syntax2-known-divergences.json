@@ -83,10 +83,6 @@
   "command": "diagnose debug reset",
   "reason": "real: \"command parse error before 'debug'\"; simulator: \"\""
  },
- "120": {
-  "command": "diagnose debug application",
-  "reason": "real: \"\"; simulator: \"incomplete command in the end\""
- },
  "126": {
   "command": "diagnose hardware deviceinfo disk",
   "reason": "real: \"Disk SYSTEM(boot)               2.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"command parse error before 'disk'\""
