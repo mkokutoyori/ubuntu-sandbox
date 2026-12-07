@@ -1768,7 +1768,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.usb !== undefined) return usbLine(frame.usb, opt);
   if (frame.bluetooth !== undefined) return bluetoothLine(frame.bluetooth, opt);
   if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
-  if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes, opt);
+  if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes);
   if (frame.fr !== undefined) return frameRelayLine(frame, frame.fr, opt, state);
   if (frame.atm !== undefined) return atmLine(frame, frame.atm, opt, state);
   if (frame.encap !== undefined) return encapLine(frame.encap, opt, state);

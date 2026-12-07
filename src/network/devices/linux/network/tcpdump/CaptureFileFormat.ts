@@ -56,6 +56,8 @@ export interface CaptureFileContext {
 const DEFAULT_HEADER: CaptureFileHeader = { linkType: 'EN10MB', snaplen: 262144, interfaces: [] };
 const ETHERNET_LINK_TYPE = 'EN10MB';
 const ETHERNET_HEADER_BYTES = 14;
+export const ASSIGNED_LINK_TYPES_FIRST = 104;
+export const ASSIGNED_LINK_TYPES_LAST = 289;
 const DLT_ATM_CLIP = 19;
 const LINKTYPE_ATM_CLIP = 106;
 const COOKED_PACKET_TYPE = { host: 0, broadcast: 1, multicast: 2, otherHost: 3, outgoing: 4 } as const;
@@ -302,6 +304,7 @@ function unsupportedFrame(record: PcapRecord, instant: Instant, linkType: string
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = linkType;
   frame.unsupported = { bytes: Array.from(record.data) };
+  frame.consumedLinkBytes = 0;
   return frame;
 }
 
@@ -640,9 +643,10 @@ export function deserializeCaptureFile(content: string, context: CaptureFileCont
   if (read.kind === 'unreadable') return { kind: 'unreadable', message: read.message };
   const name = linkTypeName(read.header.linkType === DLT_ATM_CLIP ? LINKTYPE_ATM_CLIP : read.header.linkType);
   const linkType = name ?? String(read.header.linkType);
+  const unnamedButAssigned = name === null && read.header.linkType >= ASSIGNED_LINK_TYPES_FIRST && read.header.linkType <= ASSIGNED_LINK_TYPES_LAST;
   const frames: CaptureFrame[] = [];
   for (const record of read.records) {
-    const frame = frameOf(record, name, read.header.nanosecond, context);
+    const frame = frameOf(record, unnamedButAssigned ? linkType : name, read.header.nanosecond, context);
     if (frame !== null) frames.push(frame);
   }
   return {
