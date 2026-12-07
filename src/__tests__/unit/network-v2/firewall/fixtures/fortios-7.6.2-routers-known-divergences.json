@@ -1,54 +1,50 @@
 {
- "29": {
-  "command": "get router info routing-table static",
-  "reason": "real: \"Routing table for VRF=0\"; simulator: \"Routing table for VRF=0\""
- },
- "52": {
-  "command": "set wildcard 0.0.0.255",
-  "reason": "real: \"incomplete command in the end\"; simulator: \"\""
- },
- "55": {
-  "command": "show",
-  "reason": "real: \"config router access-list\"; simulator: \"config router access-list\""
- },
- "70": {
-  "command": "show",
-  "reason": "real: \"config router route-map\"; simulator: \"config router route-map\""
- },
- "84": {
-  "command": "show",
-  "reason": "real: \"config router rip\"; simulator: \"config router rip\""
- },
- "116": {
-  "command": "show",
-  "reason": "real: \"config router ospf\"; simulator: \"config router ospf\""
- },
- "124": {
-  "command": "set holdtime-timer 2",
-  "reason": "real: \"The holdtime-timer value 2 must be in the range of 3-65535 or =0.\"; simulator: \"command parse error before 'holdtime-timer'\""
- },
- "131": {
-  "command": "set weight 70000",
-  "reason": "real: \"The weight value 70000 must be in the range of 0-65535 or =4294967295.\"; simulator: \"The weight value 70000 must be in the range of 0-65535.\""
- },
- "142": {
-  "command": "show",
-  "reason": "real: \"config router bgp\"; simulator: \"config router bgp\""
- },
- "146": {
-  "command": "get router info rip database",
-  "reason": "real: \"Codes: R - RIP, Rc - RIP connected, Rs - RIP static, K - Kernel,\"; simulator: \"command parse error before 'rip'\""
- },
- "150": {
-  "command": "set src 10.0.0.0 255.0.0.0",
-  "reason": "real: \"node_check_object fail! for subnet 10.0.0.0\"; simulator: \"\""
- },
- "175": {
-  "command": "set accept-lifetime 25:00:00 1 1 2030",
-  "reason": "real: \"Invalid time values\"; simulator: \"command parse error before 'accept-lifetime'\""
- },
- "176": {
-  "command": "next",
-  "reason": "real: \"accept-lifetime must be set\"; simulator: \"\""
- }
+  "29": {
+    "command": "get router info routing-table static",
+    "reason": "real: \"Routing table for VRF=0\"; simulator: \"Routing table for VRF=0\""
+  },
+  "52": {
+    "command": "set wildcard 0.0.0.255",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"\""
+  },
+  "55": {
+    "command": "show",
+    "reason": "real: \"config router access-list\"; simulator: \"config router access-list\""
+  },
+  "70": {
+    "command": "show",
+    "reason": "real: \"config router route-map\"; simulator: \"config router route-map\""
+  },
+  "84": {
+    "command": "show",
+    "reason": "real: \"config router rip\"; simulator: \"config router rip\""
+  },
+  "116": {
+    "command": "show",
+    "reason": "real: \"config router ospf\"; simulator: \"config router ospf\""
+  },
+  "124": {
+    "command": "set holdtime-timer 2",
+    "reason": "real: \"The holdtime-timer value 2 must be in the range of 3-65535 or =0.\"; simulator: \"command parse error before 'holdtime-timer'\""
+  },
+  "142": {
+    "command": "show",
+    "reason": "real: \"config router bgp\"; simulator: \"config router bgp\""
+  },
+  "146": {
+    "command": "get router info rip database",
+    "reason": "real: \"Codes: R - RIP, Rc - RIP connected, Rs - RIP static, K - Kernel,\"; simulator: \"command parse error before 'rip'\""
+  },
+  "150": {
+    "command": "set src 10.0.0.0 255.0.0.0",
+    "reason": "real: \"node_check_object fail! for subnet 10.0.0.0\"; simulator: \"\""
+  },
+  "175": {
+    "command": "set accept-lifetime 25:00:00 1 1 2030",
+    "reason": "real: \"Invalid time values\"; simulator: \"command parse error before 'accept-lifetime'\""
+  },
+  "176": {
+    "command": "next",
+    "reason": "real: \"accept-lifetime must be set\"; simulator: \"\""
+  }
 }

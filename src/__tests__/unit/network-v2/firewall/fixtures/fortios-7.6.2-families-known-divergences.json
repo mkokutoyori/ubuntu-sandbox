@@ -111,10 +111,6 @@
     "command": "get log disk setting",
     "reason": "real: \"status              : enable\"; simulator: \"max-policy-packet-capture-size: 0\""
   },
-  "178": {
-    "command": "get log memory setting",
-    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
-  },
   "179": {
     "command": "get log syslogd setting",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""

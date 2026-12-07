@@ -436,8 +436,11 @@ const BGP_NEIGHBOR: FortiTableSpec = {
   attributes: [
     { ...word('ip', 'Neighbor address.'), readOnly: true },
     { ...count('remote-as', 'Autonomous system of the neighbor.', 1, AS_NUMBER_MAX, 0), rejects: (value) => zeroRemoteAs(value) ?? invalidAsNumber(value) },
-    count('weight', 'Weight applied to routes learned from this neighbor.',
-      0, 65535, 0),
+    {
+      ...count('weight', 'Weight applied to routes learned from this neighbor.', 0, 65535, 0),
+      rejects: (value: string) => (/^\d+$/.test(value) && Number(value) > 65535 && Number(value) !== 4294967295
+        ? { lines: [`The weight value ${value} must be in the range of 0-65535 or =4294967295.`], code: -61 } : null),
+    },
     enable('shutdown', 'Enable/disable shutdown this neighbor.'),
     enable('bfd', 'Enable/disable BFD for this neighbor.'),
     enable('ebgp-enforce-multihop', 'Enable/disable allow multi-hop EBGP neighbors.'),

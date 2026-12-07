@@ -1,122 +1,110 @@
 {
- "128": {
-  "command": "edit \"zzp1\"",
-  "reason": "real: \"new entry 'zzp1' added\" at vr-fortinet (access-proxy-vir~ost) #; simulator: \"new entry 'zzp1' added\" at vr-fortinet (access-proxy-virtual-host) #"
- },
- "175": {
-  "command": "set safesearch-str",
-  "reason": "real: \"command parse error before 'safesearch-str'\"; simulator: \"incomplete command in the end\""
- },
- "176": {
-  "command": "set charset",
-  "reason": "real: \"command parse error before 'charset'\"; simulator: \"incomplete command in the end\""
- },
- "177": {
-  "command": "set charset zorglub",
-  "reason": "real: \"command parse error before 'charset'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "196": {
-  "command": "set unclassified-action",
-  "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"incomplete command in the end\""
- },
- "197": {
-  "command": "set unclassified-action zorglub",
-  "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "205": {
-  "command": "set unclassified-action",
-  "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"incomplete command in the end\""
- },
- "206": {
-  "command": "set unclassified-action zorglub",
-  "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "256": {
-  "command": "set ha-mgmt-intf-only",
-  "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"incomplete command in the end\""
- },
- "257": {
-  "command": "set ha-mgmt-intf-only zorglub",
-  "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "356": {
-  "command": "set server",
-  "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'server'\""
- },
- "357": {
-  "command": "set port",
-  "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'port'\""
- },
- "358": {
-  "command": "set port abc",
-  "reason": "real: \"invalid unsigned integer value: abc\"; simulator: \"command parse error before 'port'\""
- },
- "359": {
-  "command": "set port 65536",
-  "reason": "real: \"The port value 65536 must be in the range of 0-65535.\"; simulator: \"command parse error before 'port'\""
- },
- "360": {
-  "command": "set mode",
-  "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'mode'\""
- },
- "361": {
-  "command": "set mode zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"command parse error before 'mode'\""
- },
- "362": {
-  "command": "set facility",
-  "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'facility'\""
- },
- "363": {
-  "command": "set facility zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"command parse error before 'facility'\""
- },
- "364": {
-  "command": "set max-log-rate",
-  "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'max-log-rate'\""
- },
- "365": {
-  "command": "set max-log-rate abc",
-  "reason": "real: \"invalid unsigned integer value: abc\"; simulator: \"command parse error before 'max-log-rate'\""
- },
- "366": {
-  "command": "set max-log-rate 100001",
-  "reason": "real: \"The max-log-rate value 100001 must be in the range of 0-100000.\"; simulator: \"command parse error before 'max-log-rate'\""
- },
- "367": {
-  "command": "set format",
-  "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'format'\""
- },
- "368": {
-  "command": "set format zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"command parse error before 'format'\""
- },
- "370": {
-  "command": "set source-ip 999.9.9.9",
-  "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"Command fail. Return code -61\""
- },
- "512": {
-  "command": "set diskfull",
-  "reason": "real: \"command parse error before 'diskfull'\"; simulator: \"incomplete command in the end\""
- },
- "513": {
-  "command": "set diskfull abc",
-  "reason": "real: \"command parse error before 'diskfull'\"; simulator: \"invalid unsigned integer value: abc\""
- },
- "514": {
-  "command": "set diskfull 2",
-  "reason": "real: \"command parse error before 'diskfull'\"; simulator: \"The diskfull value 2 must be in the range of 0-1.\""
- },
- "547": {
-  "command": "set log-invalid-packet",
-  "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"incomplete command in the end\""
- },
- "548": {
-  "command": "set log-invalid-packet zorglub",
-  "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "369": {
-  "command": "set source-ip",
-  "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'source-ip'\" (the real box keeps status enabled from an earlier run)"
- }
+  "128": {
+    "command": "edit \"zzp1\"",
+    "reason": "real: \"new entry 'zzp1' added\" at vr-fortinet (access-proxy-vir~ost) #; simulator: \"new entry 'zzp1' added\" at vr-fortinet (access-proxy-virtual-host) #"
+  },
+  "175": {
+    "command": "set safesearch-str",
+    "reason": "real: \"command parse error before 'safesearch-str'\"; simulator: \"incomplete command in the end\""
+  },
+  "176": {
+    "command": "set charset",
+    "reason": "real: \"command parse error before 'charset'\"; simulator: \"incomplete command in the end\""
+  },
+  "177": {
+    "command": "set charset zorglub",
+    "reason": "real: \"command parse error before 'charset'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "196": {
+    "command": "set unclassified-action",
+    "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"incomplete command in the end\""
+  },
+  "197": {
+    "command": "set unclassified-action zorglub",
+    "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "205": {
+    "command": "set unclassified-action",
+    "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"incomplete command in the end\""
+  },
+  "206": {
+    "command": "set unclassified-action zorglub",
+    "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "256": {
+    "command": "set ha-mgmt-intf-only",
+    "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"incomplete command in the end\""
+  },
+  "257": {
+    "command": "set ha-mgmt-intf-only zorglub",
+    "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "356": {
+    "command": "set server",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'server'\""
+  },
+  "357": {
+    "command": "set port",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'port'\""
+  },
+  "358": {
+    "command": "set port abc",
+    "reason": "real: \"invalid unsigned integer value: abc\"; simulator: \"command parse error before 'port'\""
+  },
+  "359": {
+    "command": "set port 65536",
+    "reason": "real: \"The port value 65536 must be in the range of 0-65535.\"; simulator: \"command parse error before 'port'\""
+  },
+  "360": {
+    "command": "set mode",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'mode'\""
+  },
+  "361": {
+    "command": "set mode zorglub",
+    "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"command parse error before 'mode'\""
+  },
+  "362": {
+    "command": "set facility",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'facility'\""
+  },
+  "363": {
+    "command": "set facility zorglub",
+    "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"command parse error before 'facility'\""
+  },
+  "364": {
+    "command": "set max-log-rate",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'max-log-rate'\""
+  },
+  "365": {
+    "command": "set max-log-rate abc",
+    "reason": "real: \"invalid unsigned integer value: abc\"; simulator: \"command parse error before 'max-log-rate'\""
+  },
+  "366": {
+    "command": "set max-log-rate 100001",
+    "reason": "real: \"The max-log-rate value 100001 must be in the range of 0-100000.\"; simulator: \"command parse error before 'max-log-rate'\""
+  },
+  "367": {
+    "command": "set format",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'format'\""
+  },
+  "368": {
+    "command": "set format zorglub",
+    "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"command parse error before 'format'\""
+  },
+  "370": {
+    "command": "set source-ip 999.9.9.9",
+    "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"Command fail. Return code -61\""
+  },
+  "547": {
+    "command": "set log-invalid-packet",
+    "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"incomplete command in the end\""
+  },
+  "548": {
+    "command": "set log-invalid-packet zorglub",
+    "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "369": {
+    "command": "set source-ip",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'source-ip'\" (the real box keeps status enabled from an earlier run)"
+  }
 }

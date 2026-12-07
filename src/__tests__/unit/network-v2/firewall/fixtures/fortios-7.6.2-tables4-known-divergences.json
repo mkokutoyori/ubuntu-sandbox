@@ -1,34 +1,22 @@
 {
- "23": {
-  "command": "set ha-mgmt-intf-only",
-  "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"incomplete command in the end\""
- },
- "24": {
-  "command": "set ha-mgmt-intf-only zorglub",
-  "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "237": {
-  "command": "set diskfull",
-  "reason": "real: \"command parse error before 'diskfull'\"; simulator: \"incomplete command in the end\""
- },
- "238": {
-  "command": "set diskfull abc",
-  "reason": "real: \"command parse error before 'diskfull'\"; simulator: \"invalid unsigned integer value: abc\""
- },
- "239": {
-  "command": "set diskfull 2",
-  "reason": "real: \"command parse error before 'diskfull'\"; simulator: \"The diskfull value 2 must be in the range of 0-1.\""
- },
- "266": {
-  "command": "set log-invalid-packet",
-  "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"incomplete command in the end\""
- },
- "267": {
-  "command": "set log-invalid-packet zorglub",
-  "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "271": {
-  "command": "exit",
-  "reason": "real: \"Connection to 127.0.0.1 closed.\"; simulator: \"\""
- }
+  "23": {
+    "command": "set ha-mgmt-intf-only",
+    "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"incomplete command in the end\""
+  },
+  "24": {
+    "command": "set ha-mgmt-intf-only zorglub",
+    "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "266": {
+    "command": "set log-invalid-packet",
+    "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"incomplete command in the end\""
+  },
+  "267": {
+    "command": "set log-invalid-packet zorglub",
+    "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"command parse error before 'zorglub'\""
+  },
+  "271": {
+    "command": "exit",
+    "reason": "real: \"Connection to 127.0.0.1 closed.\"; simulator: \"\""
+  }
 }

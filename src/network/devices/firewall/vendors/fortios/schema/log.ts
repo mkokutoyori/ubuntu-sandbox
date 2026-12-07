@@ -154,7 +154,6 @@ export const LOG_MEMORY_SETTING: FortiTableSpec = {
   help: 'Settings for memory buffer.',
   attributes: [
     enable('status', 'Enable/disable logging to the FortiGate memory.', true),
-    count('diskfull', 'Action to take when memory is full.', 0, 1, 0),
   ],
   onCommit(object, context) {
     context.device.applyMemoryLog({
