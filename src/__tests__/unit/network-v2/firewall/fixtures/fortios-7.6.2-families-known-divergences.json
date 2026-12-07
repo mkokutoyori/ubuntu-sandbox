@@ -123,10 +123,6 @@
   "command": "end",
   "reason": "real: \"\" at vr-fortinet (threat-weight) #; simulator: \"Unknown action 0\" at vr-fortinet #"
  },
- "156": {
-  "command": "execute log filter category 99",
-  "reason": "real: \"Available categories:\"; simulator: \"value parse error before '99'\""
- },
  "157": {
   "command": "execute log filter field bogus",
   "reason": "real: \"Invalid field: bogus\"; simulator: \"\""
@@ -138,14 +134,6 @@
  "159": {
   "command": "execute log filter start-line abc",
   "reason": "real: \"Command fail. Return code -651\"; simulator: \"command parse error before 'start-line'\""
- },
- "160": {
-  "command": "execute log filter view-lines 0",
-  "reason": "real: \"Command fail. Return code -651\"; simulator: \"\""
- },
- "161": {
-  "command": "execute log filter view-lines 9999",
-  "reason": "real: \"Command fail. Return code -651\"; simulator: \"\""
  },
  "162": {
   "command": "execute log filter dump",

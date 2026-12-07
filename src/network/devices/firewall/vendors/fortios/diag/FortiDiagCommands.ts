@@ -11,7 +11,7 @@ import type { PacketContext } from '../../../pipeline/PacketContext';
 import {
   portsOf,
 } from '../../../diag/PacketCapture';
-import { FortiMessages, FORTI_COMMAND_FAIL } from '../FortiMessages';
+import { FortiMessages, FORTI_COMMAND_FAIL, commandFailCode } from '../FortiMessages';
 import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 import { parseAuthFilter, renderAuthList } from './authListRenderer';
 import { renderIkeGatewayList, renderVpnTunnelList } from './vpnTunnelRenderer';
@@ -515,6 +515,9 @@ function listLogFiles(raw: string | undefined, deps: FortiDiagDeps): string {
 }
 
 const WHOLE_LOG_SEARCHED = 100;
+const LOG_VIEW_LINES_MIN = 1;
+const LOG_VIEW_LINES_MAX = 1000;
+const FORTI_VALUE_RETURN = -651;
 
 export function runExecuteLog(rest: readonly string[], deps: FortiDiagDeps): string {
   const view = deps.state.logFilter;
@@ -1132,18 +1135,15 @@ function setLogFilter(words: readonly string[], deps: FortiDiagDeps): string {
     const raw = tail[0];
     if (raw === '?') return describeLogCategories();
     const category = raw === undefined ? undefined : resolveLogCategory(raw);
-    if (!category) {
-      return FortiMessages.valueError(raw ?? '',
-        `known categories:\n${describeLogCategories()}`);
-    }
+    if (!category) return `Available categories:\n${describeLogCategories()}`;
     view.category = category.type;
     view.subtype = category.subtype;
     return '';
   }
   if (name === 'view-lines') {
-    const lines = Number.parseInt(tail[0] ?? '', 10);
-    if (!Number.isFinite(lines)) {
-      return FortiMessages.valueError(tail[0] ?? '', 'a line count is expected.');
+    const lines = Number(tail[0] ?? '');
+    if (!Number.isInteger(lines) || lines < LOG_VIEW_LINES_MIN || lines > LOG_VIEW_LINES_MAX) {
+      return commandFailCode(FORTI_VALUE_RETURN);
     }
     view.viewLines = lines;
     return '';

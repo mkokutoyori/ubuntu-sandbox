@@ -630,6 +630,6 @@ describe('les journaux', () => {
 
     const vu = run(sh, 'execute log filter category nimportequoi');
 
-    expect(vu).toContain('value parse error');
+    expect(vu).toContain('Available categories:');
   });
 });
