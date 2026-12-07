@@ -805,6 +805,7 @@ export class FortiSocle {
       description: spec.keyType === 'integer' ? 'Entry ID.' : 'Entry name.',
     };
 
+    const verbs = spec.verbs;
     const out: CommandSpec[] = [
       this.withArgument('edit', ['edit', { ...keyArgument, alternatives: keys }],
         'Add/edit a table value.', (_s, args) => this.deps.nav.edit(args.key)),
@@ -812,21 +813,26 @@ export class FortiSocle {
         'Delete a table value.', (_s, args) => this.deps.nav.delete(args.key)),
       this.plain('purge', ['purge'], 'Purge all the table entries.',
         () => this.deps.nav.purge()),
-      this.withArgument('clone', ['clone',
-        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
-        { ...keyArgument, name: 'to' }],
-        'Clone an object instance.',
-        (_s, args) => this.deps.nav.clone([args.from, 'to', args.to])),
-      this.withArgument('rename', ['rename',
-        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
-        { ...keyArgument, name: 'to' }],
-        'Rename a table value.',
-        (_s, args) => this.deps.nav.rename([args.from, 'to', args.to])),
       this.plain('end', ['end'], 'End and save.', () => this.deps.nav.end()),
       this.plain('abort', ['abort'], 'Exit without saving.', () => this.deps.nav.abort()),
     ];
 
-    if (spec.ordered) {
+    if (verbs?.clone !== false) {
+      out.push(this.withArgument('clone', ['clone',
+        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
+        { ...keyArgument, name: 'to' }],
+        'Clone an object instance.',
+        (_s, args) => this.deps.nav.clone([args.from, 'to', args.to])));
+    }
+    if (verbs?.rename !== false) {
+      out.push(this.withArgument('rename', ['rename',
+        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
+        { ...keyArgument, name: 'to' }],
+        'Rename a table value.',
+        (_s, args) => this.deps.nav.rename([args.from, 'to', args.to])));
+    }
+
+    if (verbs?.move === undefined ? spec.ordered : verbs.move) {
       out.push(this.withArgument('move', ['move',
         { ...keyArgument, name: 'from', alternatives: keys },
         {

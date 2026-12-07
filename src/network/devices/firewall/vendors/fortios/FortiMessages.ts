@@ -232,6 +232,18 @@ export const FortiMessages = {
     return fail(`${FORTI_DUPLICATE}\n${FORTI_COMMAND_FAIL}`, `"${key}" already exists.`);
   },
 
+  cloneToItself(): string {
+    return `Can not clone a table entry to itself\n${commandFailCode(-651)}`;
+  },
+
+  tableEntryNotFound(kind: 'entry' | 'name', key: string): string {
+    return `table ${kind} '${key}' is not found!\n${commandFailCode(2)}`;
+  },
+
+  moveFailed(): string {
+    return commandFailCode(1);
+  },
+
   unknownPhase2(name: string): string {
     return `Unknown phase2: ${name}\n${commandFailCode(-3)}`;
   },

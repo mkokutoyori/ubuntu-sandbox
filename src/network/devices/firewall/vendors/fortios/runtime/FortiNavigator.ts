@@ -420,13 +420,15 @@ export class FortiNavigator {
 
   clone(words: readonly string[]): string {
     const table = this.currentTable();
-    if (!table) return FortiMessages.outsideTable('clone');
+    if (!table || table.spec.verbs?.clone === false) return FortiMessages.outsideTable('clone');
 
     const parsed = parsePair(words, 'to');
     if (!parsed) return FortiMessages.incomplete('`clone <key> to <new-key>`');
+    if (parsed.from === parsed.to) return FortiMessages.cloneToItself();
     const refused = this.refusedKey(parsed.to);
     if (refused) return refused;
-    if (!table.has(parsed.from)) return FortiMessages.unknownKey(parsed.from);
+    if (table.spec.keyType === 'integer' && !/^\d+$/.test(parsed.to)) return FortiMessages.invalidInteger(parsed.to);
+    if (!table.has(parsed.from)) return FortiMessages.tableEntryNotFound('entry', parsed.from);
     if (table.has(parsed.to)) return FortiMessages.duplicate(parsed.to);
 
     const copy = table.clone(parsed.from, parsed.to);
@@ -438,13 +440,13 @@ export class FortiNavigator {
 
   rename(words: readonly string[]): string {
     const table = this.currentTable();
-    if (!table) return FortiMessages.outsideTable('rename');
+    if (!table || table.spec.verbs?.rename === false) return FortiMessages.outsideTable('rename');
 
     const parsed = parsePair(words, 'to');
     if (!parsed) return FortiMessages.incomplete('`rename <key> to <new-key>`');
     const refused = this.refusedKey(parsed.to);
     if (refused) return refused;
-    if (!table.has(parsed.from)) return FortiMessages.unknownKey(parsed.from);
+    if (!table.has(parsed.from)) return FortiMessages.tableEntryNotFound('name', parsed.from);
     if (table.has(parsed.to)) return FortiMessages.duplicate(parsed.to);
 
     table.spec.onDelete?.(parsed.from, this.deps.commitContext());
@@ -456,8 +458,8 @@ export class FortiNavigator {
 
   move(words: readonly string[]): string {
     const table = this.currentTable();
-    if (!table) return FortiMessages.outsideTable('move');
-    if (!table.spec.ordered) {
+    if (!table || table.spec.verbs?.move === false) return FortiMessages.outsideTable('move');
+    if (!table.spec.ordered && table.spec.verbs?.move !== true) {
       return FortiMessages.notOrdered('move', table.spec.path.join(' '));
     }
 
@@ -466,10 +468,10 @@ export class FortiNavigator {
       return FortiMessages.incomplete('`move <key> {before|after} <key>`');
     }
     if (positionWord !== 'before' && positionWord !== 'after') {
-      return FortiMessages.valueError(positionWord, 'expected `before` or `after`.');
+      return FortiMessages.parseError(positionWord, 'expected `before` or `after`.');
     }
     if (!table.move(unquote(key), positionWord as MovePosition, unquote(target))) {
-      return FortiMessages.unknownKey(unquote(key));
+      return FortiMessages.moveFailed();
     }
 
     this.recommitTable(table);

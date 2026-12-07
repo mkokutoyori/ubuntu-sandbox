@@ -76,11 +76,12 @@ export type RmanEvent =
   | { type: 'BACKUP_SET_COMPLETE';  jobId: string; bsKey: number; tag: RmanTag; sizeBytes: number; elapsedMs: number }
   | { type: 'BACKUP_VALIDATED';     jobId: string; what: string }
   | { type: 'BLOCK_RESTORED';       jobId: string; fileNo: number; blocks: number; from: string }
-  | { type: 'CROSSCHECK_PIECE';     jobId: string; kind: 'backup piece' | 'archived log'; status: 'AVAILABLE' | 'EXPIRED'; path?: string; recid?: number; stamp?: number; thread?: number; sequence?: number }
+  | { type: 'CROSSCHECK_PIECE';     jobId: string; kind: 'backup piece' | 'archived log' | 'datafile copy'; status: 'AVAILABLE' | 'EXPIRED'; path?: string; recid?: number; stamp?: number; thread?: number; sequence?: number }
   | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number }
   | { type: 'ARCHIVELOG_DELETED';   jobId: string; path: string }
   | { type: 'BACKUP_PIECE_DELETED'; jobId: string; path: string; bpKey: number; stamp: number }
-  | { type: 'DELETE_DONE';          deleted: number; emptyMessage?: string }
+  | { type: 'DELETE_LISTING';       pieces: ReadonlyArray<{ bpKey: number; bsKey: number; pieceNo: number; status: string; path: string }> }
+  | { type: 'DELETE_DONE';          deleted: number; emptyMessage?: string; kind?: 'EXPIRED' }
   // Restore / Recover
   | { type: 'RESTORE_DATAFILE_STARTED';   jobId: string; channelId: string; fileNo: number; to: string }
   | { type: 'RESTORE_DATAFILE_COMPLETED'; jobId: string; fileNo: number; elapsedMs: number }

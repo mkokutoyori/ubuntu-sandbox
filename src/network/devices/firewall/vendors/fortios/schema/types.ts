@@ -895,6 +895,7 @@ export interface FortiTableSpec {
   readonly keyName?: string;
   readonly quotedKey?: boolean;
   readonly ordered?: boolean;
+  readonly verbs?: { readonly clone: boolean; readonly rename: boolean; readonly move: boolean };
   readonly scope: FortiScope;
   readonly accessGroup: FortiAccessGroup;
   readonly help: string;

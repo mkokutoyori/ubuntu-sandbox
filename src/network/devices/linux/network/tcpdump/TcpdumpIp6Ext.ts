@@ -254,8 +254,9 @@ class Printer {
 
   private routing(at: number): number {
     this.label = 'rt6';
+    this.emit('RT6');
     const length = this.u8(at + 1);
-    this.emit(`RT6 (len=${length}`);
+    this.emit(` (len=${length}`);
     const type = this.u8(at + 2);
     this.emit(`, type=${type}`);
     if (type === 0) this.emit(' [Deprecated]');

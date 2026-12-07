@@ -1,4 +1,4 @@
-import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated, signalLongjmp } from './TcpdumpTruncated';
 
 export interface LinkLayerContext {
   readonly linkLevel: boolean;
@@ -186,12 +186,25 @@ export function arcnetIfText(bytes: readonly number[], length: number, context: 
   }
 }
 
+export function arcnetLinuxHeaderBytes(bytes: readonly number[]): number {
+  if (bytes.length < ARC_LINUX_HDRLEN) return 0;
+  const type = bytes[4];
+  if (type === ARCTYPE_IP_OLD || type === ARCTYPE_ARP_OLD || type === ARCTYPE_DIAGNOSE) return ARC_LINUX_HDRLEN;
+  return bytes.length < ARC_LINUX_HDRNEWLEN ? 0 : ARC_LINUX_HDRNEWLEN;
+}
+
 export function arcnetLinuxIfText(bytes: readonly number[], length: number, context: LinkLayerContext): string {
-  if (bytes.length < ARC_LINUX_HDRLEN) return ' [|arcnet_linux]';
+  if (bytes.length < ARC_LINUX_HDRLEN) {
+    signalLongjmp();
+    return ' [|arcnet_linux]';
+  }
   const type = bytes[4];
   let headerLength = ARC_LINUX_HDRNEWLEN;
   if (type === ARCTYPE_IP_OLD || type === ARCTYPE_ARP_OLD || type === ARCTYPE_DIAGNOSE) headerLength = ARC_LINUX_HDRLEN;
-  else if (bytes.length < ARC_LINUX_HDRNEWLEN) return ' [|arcnet_linux]';
+  else if (bytes.length < ARC_LINUX_HDRNEWLEN) {
+    signalLongjmp();
+    return ' [|arcnet_linux]';
+  }
   const text = context.linkLevel ? arcnetHeader(bytes, length, false, 0, 0, context) : '';
   const body = bytes.slice(headerLength);
   const printed = arcnetEncapsulated(type, body, length - headerLength, context);

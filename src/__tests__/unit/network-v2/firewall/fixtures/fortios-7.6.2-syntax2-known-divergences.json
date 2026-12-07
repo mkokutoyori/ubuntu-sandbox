@@ -45,27 +45,19 @@
  },
  "33": {
   "command": "execute date",
-  "reason": "real: \"current date is: 2026-12-05\"; simulator: \"current date is: 2026-12-06\""
+  "reason": "real: \"current date is: 2026-12-05\"; simulator: \"current date is: 2026-12-07\""
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 23:30:50\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 06:39:50\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
   "reason": "real: \"Command fail. Return code -61\"; simulator: \"Value out of range.\""
  },
- "47": {
-  "command": "execute cli",
-  "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'cli'\""
- },
  "48": {
   "command": "execute disk list",
   "reason": "real: \"Disk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"Disk Internal(boot) ref: 29.8GB type: SSD [Virtual disk] dev: /dev/sda\""
- },
- "64": {
-  "command": "execute usb-device list",
-  "reason": "real: \"\"; simulator: \"command parse error before 'usb-device'\""
  },
  "72": {
   "command": "execute ha failover",
@@ -135,10 +127,6 @@
   "command": "diagnose test application",
   "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"Command fail. Return code -61\""
  },
- "138": {
-  "command": "get router info routing-table",
-  "reason": "real: \"Command fail. Return code -9999\"; simulator: \"no object in the end\""
- },
  "139": {
   "command": "get router info routing-table details",
   "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Routing entry for 192.168.1.0/24\""
@@ -163,30 +151,6 @@
   "command": "get router info routing-table details 10.0.0.1",
   "reason": "real: \"Routing table for VRF=0\"; simulator: \"% Network not in table\""
  },
- "146": {
-  "command": "get router info routing-table details 999.0.0.1",
-  "reason": "real: \"% Invalid input\"; simulator: \"command parse error before '999.0.0.1'\""
- },
- "147": {
-  "command": "get router info ospf",
-  "reason": "real: \"Command fail. Return code -9999\"; simulator: \"no object in the end\""
- },
- "148": {
-  "command": "get router info ospf neighbor",
-  "reason": "real: \"\"; simulator: \"OSPF process 1:\""
- },
- "149": {
-  "command": "get router info bgp",
-  "reason": "real: \"Command fail. Return code -9999\"; simulator: \"no object in the end\""
- },
- "150": {
-  "command": "get router info bgp summary",
-  "reason": "real: \"\"; simulator: \"BGP router identifier 0.0.0.0, local AS number 0\""
- },
- "151": {
-  "command": "get router info bgp neighbors",
-  "reason": "real: \"% No neighbor exist\"; simulator: \"No BGP neighbors configured.\""
- },
  "154": {
   "command": "get router info6 routing-table",
   "reason": "real: \"IPv6 Routing Table\"; simulator: \"Codes: K - kernel route, C - connected, S - static, R - RIPng, O - OSP\""
@@ -198,10 +162,6 @@
  "156": {
   "command": "get system ha status",
   "reason": "real: \"HA Health Status: OK\"; simulator: \"HA Health Status: OK\""
- },
- "157": {
-  "command": "get system session",
-  "reason": "real: \"\"; simulator: \"no object in the end\""
  },
  "158": {
   "command": "get system session list",
@@ -231,21 +191,13 @@
   "command": "get system performance firewall packet-distribution",
   "reason": "real: \"getting packet distribution statistics...\"; simulator: \"command parse error before 'firewall'\""
  },
- "168": {
-  "command": "get system source-ip",
-  "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'source-ip'\""
- },
  "169": {
   "command": "get system ntp",
   "reason": "real: \"ntpsync             : enable\"; simulator: \"authentication      : disable\""
  },
- "171": {
-  "command": "get system auto-update",
-  "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'auto-update'\""
- },
  "173": {
   "command": "get system auto-update status",
-  "reason": "real: \"FDN availability:  unavailable at Sat Dec  5 19:56:07 2026\"; simulator: \"command parse error before 'auto-update'\""
+  "reason": "real: \"FDN availability:  unavailable at Sat Dec  5 19:56:07 2026\"; simulator: \"command parse error before 'status'\""
  },
  "175": {
   "command": "get firewall address",
@@ -262,10 +214,6 @@
  "191": {
   "command": "get user group",
   "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"\""
- },
- "192": {
-  "command": "get user adgrp",
-  "reason": "real: \"\"; simulator: \"command parse error before 'adgrp'\""
  },
  "195": {
   "command": "get",
@@ -299,29 +247,9 @@
   "command": "get",
   "reason": "real: \"name                : zzpool\"; simulator: \"name                : zzpool\""
  },
- "239": {
-  "command": "clone c1 to c2",
-  "reason": "real: \"Unknown action 0\"; simulator: \"\""
- },
- "240": {
-  "command": "clone c1",
-  "reason": "real: \"Unknown action 0\"; simulator: \"incomplete command in the end\""
- },
- "241": {
-  "command": "clone c1 to",
-  "reason": "real: \"Unknown action 0\"; simulator: \"incomplete command in the end\""
- },
- "242": {
-  "command": "clone nope to c3",
-  "reason": "real: \"Unknown action 0\"; simulator: \"entry not found in datasource\""
- },
  "243": {
   "command": "get c1",
   "reason": "real: \"name                : c1\"; simulator: \"name                : c1\""
- },
- "247": {
-  "command": "edit \"c2\"",
-  "reason": "real: \"new entry 'c2' added\"; simulator: \"\""
  },
  "250": {
   "command": "rename c1 to c2",
@@ -334,62 +262,6 @@
  "254": {
   "command": "edit \"c1\"",
   "reason": "real: \"new entry 'c1' added\"; simulator: \"\""
- },
- "258": {
-  "command": "rename nope to c8",
-  "reason": "real: \"table name 'nope' is not found!\"; simulator: \"entry not found in datasource\""
- },
- "277": {
-  "command": "clone g1 to g2",
-  "reason": "real: \"Unknown action 0\"; simulator: \"\""
- },
- "278": {
-  "command": "move g1 before g2",
-  "reason": "real: \"Unknown action 0\"; simulator: \"Command fail. Return code -61\""
- },
- "280": {
-  "command": "delete g2",
-  "reason": "real: \"delete table entry g2 unset oper error ret=-3\"; simulator: \"\""
- },
- "293": {
-  "command": "clone 4001 to 4001",
-  "reason": "real: \"Can not clone a table entry to itself\"; simulator: \"duplicate name\""
- },
- "294": {
-  "command": "clone 4001 to abc",
-  "reason": "real: \"invalid unsigned integer value: abc\"; simulator: \"\""
- },
- "295": {
-  "command": "clone 4009 to 4010",
-  "reason": "real: \"table entry '4009' is not found!\"; simulator: \"entry not found in datasource\""
- },
- "298": {
-  "command": "move 4001 before 9999",
-  "reason": "real: \"Command fail. Return code 1\"; simulator: \"entry not found in datasource\""
- },
- "299": {
-  "command": "move 4001 sideways 4002",
-  "reason": "real: \"command parse error before 'sideways'\"; simulator: \"value parse error before 'sideways'\""
- },
- "312": {
-  "command": "clone 4001 to 4002",
-  "reason": "real: \"Unknown action 0\"; simulator: \"\""
- },
- "313": {
-  "command": "move 4001 before 4002",
-  "reason": "real: \"Unknown action 0\"; simulator: \"Command fail. Return code -61\""
- },
- "315": {
-  "command": "delete 4002",
-  "reason": "real: \"delete table entry 4002 unset oper error ret=-3\"; simulator: \"\""
- },
- "320": {
-  "command": "clone z1 to z2",
-  "reason": "real: \"Unknown action 0\"; simulator: \"\""
- },
- "322": {
-  "command": "delete z2",
-  "reason": "real: \"delete table entry z2 unset oper error ret=-3\"; simulator: \"\""
  },
  "324": {
   "command": "exit",

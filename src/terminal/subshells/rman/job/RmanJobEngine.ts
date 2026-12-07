@@ -1393,20 +1393,58 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _doCrosscheck(job?: RmanJob): Result<void, RmanError> {
     const scope = (job?.params?.scope ?? 'BACKUP').toUpperCase();
     let available = 0, expired = 0;
-    if (scope === 'ARCHIVELOG') {
-      if (this._archivedLogs().length === 0) {
-        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job?.id ?? '', stepName: 'crosscheck_archivelog', pct: 50, message: 'specification does not match any archived log in the repository' });
-        return ok(undefined);
-      }
+    const jobId = job?.id ?? '';
+    const crosscheckArchivedLogs = (): void => {
       for (const log of this._archivedLogs()) {
         const present = this._ctx.vfs.fileExists(log.path);
         if (present) available++;
         else { expired++; this._ctx.recordArchivedLogExpired?.(log.path); }
         this._bus.emit({
-          type: 'CROSSCHECK_PIECE', jobId: job?.id ?? '', kind: 'archived log',
+          type: 'CROSSCHECK_PIECE', jobId, kind: 'archived log',
           status: present ? 'AVAILABLE' : 'EXPIRED', path: log.path, thread: log.thread, sequence: log.sequence,
+          recid: log.recid, stamp: oracleStamp(log.nextTime ?? 0),
         });
       }
+    };
+    const crosscheckDatafileCopies = (): boolean => {
+      const copies = this._catalog.listAll();
+      if (copies.ok === false) return false;
+      for (const set of copies.value.sets.filter(entry => entry.type === 'DATAFILECOPY')) {
+        const piece = set.pieces[0];
+        const present = this._ctx.vfs.fileExists(piece.path);
+        if (present) available++;
+        else { this._catalog.expirePiece(piece.key); expired++; }
+        this._bus.emit({
+          type: 'CROSSCHECK_PIECE', jobId, kind: 'datafile copy',
+          status: present ? 'AVAILABLE' : 'EXPIRED', path: piece.path, recid: piece.key.bpKey, stamp: oracleStamp(piece.completionTime),
+        });
+      }
+      return true;
+    };
+    const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId, stepName: 'crosscheck', pct: 50, message }); };
+    if (scope === 'COPY') {
+      say('specification does not match any control file copy in the repository');
+      crosscheckDatafileCopies();
+      crosscheckArchivedLogs();
+      this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
+      return ok(undefined);
+    }
+    if (scope === 'DATAFILECOPY') {
+      const copies = this._catalog.listAll();
+      if (copies.ok === false || !copies.value.sets.some(entry => entry.type === 'DATAFILECOPY')) {
+        say('specification does not match any datafile copy in the repository');
+        return ok(undefined);
+      }
+      crosscheckDatafileCopies();
+      this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
+      return ok(undefined);
+    }
+    if (scope === 'ARCHIVELOG') {
+      if (this._archivedLogs().length === 0) {
+        say('specification does not match any archived log in the repository');
+        return ok(undefined);
+      }
+      crosscheckArchivedLogs();
       this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
       return ok(undefined);
     }
@@ -1442,7 +1480,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const expired = this._catalog.listExpired();
     if (expired.ok === false) return expired;
     const keys = [...new Set(expired.value.map(p => p.bsKey))];
-    return this._deleteBackupSets(job, keys, 'specification does not match any backup in the repository');
+    return this._deleteBackupSets(job, keys, 'specification does not match any backup in the repository', true);
   }
 
   private _doDeleteObsolete(job: RmanJob): Result<void, RmanError> {
@@ -1454,12 +1492,20 @@ export class RmanJobEngine implements IRmanJobEngine {
         return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
       }
     }
-    return this._deleteBackupSets(job, keys, job.params?.emptyMessage);
+    return this._deleteBackupSets(job, keys, job.params?.emptyMessage, job.params?.expired === 'true');
   }
 
-  private _deleteBackupSets(job: RmanJob, bsKeys: readonly number[], emptyMessage?: string): Result<void, RmanError> {
+  private _deleteBackupSets(job: RmanJob, bsKeys: readonly number[], emptyMessage?: string, expired = false): Result<void, RmanError> {
     const snapshot = this._catalog.listAll();
     if (snapshot.ok === false) return snapshot;
+    const doomed = bsKeys.flatMap(bsKey => snapshot.value.sets.find(s => s.bsKey === bsKey) ?? []);
+    const expiredList = expired ? this._catalog.listExpired() : null;
+    const expiredKeys = new Set(expiredList?.ok === true ? expiredList.value.map(piece => piece.key.bpKey) : []);
+    const listed = doomed.flatMap(set => set.pieces.flatMap((piece, index) => (expired && !expiredKeys.has(piece.key.bpKey) ? [] : [{
+      bpKey: piece.key.bpKey, bsKey: set.bsKey, pieceNo: index + 1, status: expired ? 'EXPIRED' : piece.status, path: piece.path,
+    }])));
+    if (listed.length > 0 && job.params?.pieceListing !== 'false') this._bus.emit({ type: 'DELETE_LISTING', pieces: listed });
+    if (job.params?.preview === 'true') return ok(undefined);
     let deleted = 0;
     for (const bsKey of bsKeys) {
       const set = snapshot.value.sets.find(s => s.bsKey === bsKey);
@@ -1472,7 +1518,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         deleted++;
       }
     }
-    this._bus.emit({ type: 'DELETE_DONE', deleted, emptyMessage: deleted === 0 ? emptyMessage : undefined });
+    this._bus.emit({ type: 'DELETE_DONE', deleted, emptyMessage: deleted === 0 ? emptyMessage : undefined, ...(expired ? { kind: 'EXPIRED' as const } : {}) });
     return ok(undefined);
   }
 

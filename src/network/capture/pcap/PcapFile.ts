@@ -167,7 +167,7 @@ export function decodePcap(bytes: Uint8Array): PcapRead {
       return fail(`truncated dump file; tried to read ${recordHeaderBytes} header bytes, only got ${remaining}`);
     }
     const seconds = view.getInt32(at, little);
-    const subsecond = view.getInt32(at + 4, little);
+    const subsecond = view.getUint32(at + 4, little);
     let capturedLength = view.getUint32(at + 8, little);
     let originalLength = view.getUint32(at + 12, little);
     if (swapMode === 'always' || (swapMode === 'maybe' && capturedLength > originalLength)) {

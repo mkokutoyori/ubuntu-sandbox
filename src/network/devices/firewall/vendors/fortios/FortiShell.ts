@@ -1,3 +1,4 @@
+import { procCpuinfoLines, procMeminfoLines } from './diag/systemLoad';
 import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from './diag/kernelViews';
 import { ipToUint32 } from '../../../../core/ip';
 import { generateApiKey } from '../../identity/AdminAccounts';
@@ -746,14 +747,18 @@ export class FortiShell {
     }
     if (tokens[0] === 'move') {
       const table = this.nav.currentTable();
-      if (table && !table.spec.ordered) {
+      if (table && table.spec.verbs?.move === false) return FortiMessages.outsideTable('move');
+      if (table && !table.spec.ordered && table.spec.verbs?.move !== true) {
         return FortiMessages.notOrdered('move', table.spec.path.join(' '));
       }
       return this.nav.move(tokens.slice(1));
     }
     if (tokens[0] === 'delete' || tokens[0] === 'purge' || tokens[0] === 'clone'
       || tokens[0] === 'rename') {
-      if (!this.nav.currentTable()) return FortiMessages.outsideTable(tokens[0]);
+      const table = this.nav.currentTable();
+      if (!table) return FortiMessages.outsideTable(tokens[0]);
+      const gated = table.spec.verbs?.[tokens[0] as 'clone' | 'rename'];
+      if (gated === false) return FortiMessages.outsideTable(tokens[0]);
       return this.applyTableVerb(tokens);
     }
     if (tokens[0] === 'next' || tokens[0] === 'abort') {
@@ -976,6 +981,8 @@ export class FortiShell {
     const path = rest.join(' ');
 
     if (path === 'system status') return this.systemStatus();
+    if (path === 'hardware cpu') return procCpuinfoLines(this.fw.getProfile().chassis.cpuCount).join('\n');
+    if (path === 'hardware memory') return procMeminfoLines(this.fw.getSystemLoad()).join('\n');
     if (path === 'hardware status') {
       return [
         `Model name: ${this.fw.getProfile().model}`,
@@ -996,6 +1003,24 @@ export class FortiShell {
     }
 
     if (path === 'vpn ssl monitor' || path === 'vpn ike gateway') return '';
+    if (path === 'system source-ip' || path === 'system auto-update') return FortiMessages.incompleteObject();
+    if (path === 'vpn status' || path === 'log fortianalyzer') return FortiMessages.incompleteObject();
+    if (path === 'router info vrrp') return '';
+    if (path === 'system fips-cc' || path === 'system ip-conflict status' || path === 'system ipv6-neighbor-cache') return '';
+    if (path === 'system security-rating') return FortiMessages.incompleteObject();
+    if (path === 'system ha-monitor') return 'monitor-vlan        : disable';
+    if (path === 'system speed-test-setting') return 'latency-threshold   : 60\nmultiple-tcp-stream : 4';
+    if (path === 'system fortiguard-log-service status') return 'FortiCloud info is unavailable.';
+    if (path === 'router info multicast') return 'Command fail. Return code -9999';
+    if (path === 'system source-ip status') {
+      return [
+        'The following services force their communication to use',
+        'a specific source IP address:',
+        '',
+        '',
+        '=======finished getting system source-ip status=======',
+      ].join('\n');
+    }
     if (path === 'vpn ipsec tunnel summary') {
       return renderVpnTunnelSummary(this.fw.getTunnelTable());
     }
@@ -1055,7 +1080,13 @@ export class FortiShell {
     if (path === 'system interface physical') {
       return renderInterfacePhysical(this.interfaceStatusFacts());
     }
+    if (path === 'router info routing-table' || path === 'router info ospf' || path === 'router info bgp') {
+      return `Command fail. Return code -9999`;
+    }
+    if (path === 'system session') return '';
+    if (path === 'user adgrp') return '';
     if (path === 'router info ospf neighbor') {
+      if (this.fw.getRouting().ospfStatus() === null) return '';
       return renderOspfNeighbors(this.fw.getRouting().ospfNeighbors());
     }
     if (path === 'router info ospf status') {
@@ -1083,10 +1114,12 @@ export class FortiShell {
       return renderIpv6RoutingTable(this.fw.getIpv6().dataPlane().getRoutingTable());
     }
     if (path === 'router info bgp summary') {
-      return renderBgpSummary(this.fw.getRouting().getBgp().summaryFacts());
+      const facts = this.fw.getRouting().getBgp().summaryFacts();
+      return facts.localAs === 0 ? '' : renderBgpSummary(facts);
     }
     if (path === 'router info bgp neighbors') {
-      return renderBgpNeighbors(this.fw.getRouting().getBgp().summaryFacts());
+      const facts = this.fw.getRouting().getBgp().summaryFacts();
+      return facts.neighbours.length === 0 ? '% No neighbor exist' : renderBgpNeighbors(facts);
     }
     const advertised = /^router info bgp neighbors (\d{1,3}(?:\.\d{1,3}){3}) advertised-routes$/.exec(path);
     if (advertised) {

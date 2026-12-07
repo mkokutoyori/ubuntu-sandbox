@@ -3,22 +3,6 @@
   "command": "set member \"zzmissing\"",
   "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for member zzmissing\""
  },
- "26": {
-  "command": "set span-dest-port",
-  "reason": "real: \"command parse error before 'span-dest-port'\"; simulator: \"incomplete command in the end\""
- },
- "27": {
-  "command": "set span-dest-port \"zzmissing\"",
-  "reason": "real: \"command parse error before 'span-dest-port'\"; simulator: \"node_check_object fail! for span-dest-port zzmissing\""
- },
- "28": {
-  "command": "set span-direction",
-  "reason": "real: \"command parse error before 'span-direction'\"; simulator: \"incomplete command in the end\""
- },
- "29": {
-  "command": "set span-direction zorglub",
-  "reason": "real: \"command parse error before 'span-direction'\"; simulator: \"command parse error before 'zorglub'\""
- },
  "48": {
   "command": "set ssh-kex-algo",
   "reason": "real: \"command parse error before 'ssh-kex-algo'\"; simulator: \"incomplete command in the end\""
@@ -95,18 +79,6 @@
   "command": "set evpn-id 65536",
   "reason": "real: \"The evpn-id value 65536 must be in the range of 1-65535.\"; simulator: \"Command fail. Return code -61\""
  },
- "164": {
-  "command": "set multicast-ttl",
-  "reason": "real: \"command parse error before 'multicast-ttl'\"; simulator: \"incomplete command in the end\""
- },
- "165": {
-  "command": "set multicast-ttl abc",
-  "reason": "real: \"command parse error before 'multicast-ttl'\"; simulator: \"Command fail. Return code -61\""
- },
- "166": {
-  "command": "set multicast-ttl 256",
-  "reason": "real: \"command parse error before 'multicast-ttl'\"; simulator: \"Command fail. Return code -61\""
- },
  "213": {
   "command": "set ip 999.9.9.9",
   "reason": "real: \"node_check_object fail! for ip 999.9.9.9\"; simulator: \"invalid ip address\""
@@ -130,26 +102,6 @@
  "332": {
   "command": "set group-id 256",
   "reason": "real: \"\"; simulator: \"The group-id value 256 must be in the range of 0-255.\""
- },
- "352": {
-  "command": "set http-incoming-port",
-  "reason": "real: \"command parse error before 'http-incoming-port'\"; simulator: \"incomplete command in the end\""
- },
- "353": {
-  "command": "set http-incoming-port abc",
-  "reason": "real: \"command parse error before 'http-incoming-port'\"; simulator: \"invalid unsigned integer value: abc\""
- },
- "354": {
-  "command": "set http-incoming-port 65536",
-  "reason": "real: \"command parse error before 'http-incoming-port'\"; simulator: \"The http-incoming-port value 65536 must be in the range of 0-65535.\""
- },
- "355": {
-  "command": "set sec-default-action",
-  "reason": "real: \"command parse error before 'sec-default-action'\"; simulator: \"incomplete command in the end\""
- },
- "356": {
-  "command": "set sec-default-action zorglub",
-  "reason": "real: \"command parse error before 'sec-default-action'\"; simulator: \"command parse error before 'zorglub'\""
  },
  "365": {
   "command": "set srcintf",

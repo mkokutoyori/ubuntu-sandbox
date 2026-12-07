@@ -13,7 +13,7 @@ import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
 import { ARCHIVED_LOG_RANGE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
 import { CrosscheckCommand } from './CrosscheckCommand';
-import { DeleteCommand } from './DeleteCommand';
+import { DeleteCommand, type DeletionPreview } from './DeleteCommand';
 import { ListBackupCommand } from './ListBackupCommand';
 import { ReportCommand } from './ReportCommand';
 import { ShowCommand } from './ShowCommand';
@@ -96,6 +96,19 @@ export class RmanCommandDispatcher {
       return err(listSyntaxError(listWord.toLowerCase(), trimmed.indexOf(listWord) + 1));
     }
     return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed));
+  }
+
+  preview(line: string, cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
+    const trimmed = line.trim();
+    if (!/^DELETE\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
+    for (const { pattern, command } of this._entries) {
+      if (!(command instanceof DeleteCommand)) continue;
+      const matched = trimmed.toUpperCase().match(pattern);
+      if (matched === null) continue;
+      const args = (trimmed.match(pattern) ?? matched).slice(1).filter((x): x is string => x !== undefined);
+      return command.preview(args, cmdCtx);
+    }
+    return ok(null);
   }
 
   private _registerDefaults(): void {
@@ -232,6 +245,10 @@ export class RmanCommandDispatcher {
       { pattern: /^SHOW ARCHIVELOG DELETION POLICY$/i, command: new ShowCommand('ARCHIVELOG_DELETION_POLICY') },
       { pattern: /^SHOW CHANNEL(?:\s+FOR DEVICE TYPE (DISK|SBT))?$/i, command: new ShowCommand('CHANNEL') },
       { pattern: /^CROSSCHECK ARCHIVELOG ALL$/i,      command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: /^CROSSCHECK COPY OF ARCHIVELOG ALL$/i, command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: /^CHANGE ARCHIVELOG ALL CROSSCHECK$/i, command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: /^CROSSCHECK COPY$/i,                command: new CrosscheckCommand('COPY') },
+      { pattern: /^CROSSCHECK DATAFILECOPY ALL$/i,    command: new CrosscheckCommand('DATAFILECOPY') },
       { pattern: /^HELP$/i,                      command: new HelpCommand() },
       // CONFIGURE — capture the everything after the keyword in args[0]
       { pattern: /^CONFIGURE (.+)$/i,            command: new ConfigureCommand() },

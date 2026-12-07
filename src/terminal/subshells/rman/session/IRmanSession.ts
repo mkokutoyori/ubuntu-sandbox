@@ -8,6 +8,7 @@ import type { RmanObservable } from '../reactive/RmanSubject';
 import type { RmanEvent } from '../core/types';
 import type { RmanSessionState } from './types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
+import type { DeletionPreview } from '../commands/DeleteCommand';
 
 export interface IRmanSession {
   readonly events$: RmanObservable<RmanEvent>;
@@ -15,6 +16,7 @@ export interface IRmanSession {
   readonly usesRecoveryCatalog?: boolean;
   connect(target?: string): Result<void, RmanError>;
   processLine(line: string): Result<string[], RmanError>;
+  deletionPreview?(line: string): Result<DeletionPreview | null, RmanError>;
   getBanner(): string[];
   dispose(): void;
   ownsPendingShutdown?(): boolean;

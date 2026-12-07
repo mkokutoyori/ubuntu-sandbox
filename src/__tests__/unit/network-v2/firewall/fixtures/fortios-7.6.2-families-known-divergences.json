@@ -299,10 +299,6 @@
   "command": "set secure bogus",
   "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'secure'\""
  },
- "214": {
-  "command": "set username \"cn=a\"",
-  "reason": "real: \"command parse error before 'username'\"; simulator: \"\""
- },
  "215": {
   "command": "set password abc",
   "reason": "real: \"ambiguous command before 'password'\"; simulator: \"\""

@@ -3,7 +3,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 
-export type CrosscheckScope = 'BACKUP' | 'ARCHIVELOG';
+export type CrosscheckScope = 'BACKUP' | 'ARCHIVELOG' | 'COPY' | 'DATAFILECOPY';
 
 export class CrosscheckCommand implements IRmanCommand<void> {
   readonly name = 'CROSSCHECK';
