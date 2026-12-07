@@ -49,23 +49,15 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 02:22:02\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 02:51:44\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
   "reason": "real: \"Command fail. Return code -61\"; simulator: \"Value out of range.\""
  },
- "47": {
-  "command": "execute cli",
-  "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'cli'\""
- },
  "48": {
   "command": "execute disk list",
   "reason": "real: \"Disk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"Disk Internal(boot) ref: 29.8GB type: SSD [Virtual disk] dev: /dev/sda\""
- },
- "64": {
-  "command": "execute usb-device list",
-  "reason": "real: \"\"; simulator: \"command parse error before 'usb-device'\""
  },
  "72": {
   "command": "execute ha failover",
@@ -227,21 +219,13 @@
   "command": "get system performance firewall packet-distribution",
   "reason": "real: \"getting packet distribution statistics...\"; simulator: \"command parse error before 'firewall'\""
  },
- "168": {
-  "command": "get system source-ip",
-  "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'source-ip'\""
- },
  "169": {
   "command": "get system ntp",
   "reason": "real: \"ntpsync             : enable\"; simulator: \"authentication      : disable\""
  },
- "171": {
-  "command": "get system auto-update",
-  "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'auto-update'\""
- },
  "173": {
   "command": "get system auto-update status",
-  "reason": "real: \"FDN availability:  unavailable at Sat Dec  5 19:56:07 2026\"; simulator: \"command parse error before 'auto-update'\""
+  "reason": "real: \"FDN availability:  unavailable at Sat Dec  5 19:56:07 2026\"; simulator: \"command parse error before 'status'\""
  },
  "175": {
   "command": "get firewall address",

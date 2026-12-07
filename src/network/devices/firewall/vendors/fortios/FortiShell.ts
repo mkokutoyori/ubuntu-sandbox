@@ -996,6 +996,7 @@ export class FortiShell {
     }
 
     if (path === 'vpn ssl monitor' || path === 'vpn ike gateway') return '';
+    if (path === 'system source-ip' || path === 'system auto-update') return FortiMessages.incompleteObject();
     if (path === 'vpn ipsec tunnel summary') {
       return renderVpnTunnelSummary(this.fw.getTunnelTable());
     }

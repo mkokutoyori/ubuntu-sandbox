@@ -103,6 +103,8 @@ export const FORTI_EXECUTE_COMMANDS: readonly FortiExecuteCommand[] = Object.fre
     options: pingOptionKeywords('ipv4'), scope: 'vdom' },
   { name: 'ping6-options', help: 'Set IPv6 ICMP echo request (ping6) options.',
     options: pingOptionKeywords('ipv6'), scope: 'vdom' },
+  { name: 'cli', help: 'CLI operations.' },
+  { name: 'usb-device', help: 'USB device operations.' },
   { name: 'reboot', help: 'Reboot this device.' },
   { name: 'restore', help: 'Restore the configuration from a remote server.',
     options: [{ keyword: 'config', description: 'Restore the configuration.',
