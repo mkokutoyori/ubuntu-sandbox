@@ -269,6 +269,40 @@ export const LOG_EVENTFILTER: FortiTableSpec = {
   onCommit() {},
 };
 
+export const LOG_THREAT_WEIGHT: FortiTableSpec = {
+  path: ['log', 'threat-weight'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'loggrp',
+  renderOrder: 363,
+  help: 'Configure threat weight settings.',
+  attributes: [
+    enable('status', 'Enable/disable the threat weight feature.', true),
+    choice('blocked-connection', 'Threat weight score for blocked connections.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'low', description: 'low.' }, { keyword: 'medium', description: 'medium.' }, { keyword: 'high', description: 'high.' }, { keyword: 'critical', description: 'critical.' }], 'high'),
+    choice('failed-connection', 'Threat weight score for failed connections.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'low', description: 'low.' }, { keyword: 'medium', description: 'medium.' }, { keyword: 'high', description: 'high.' }, { keyword: 'critical', description: 'critical.' }], 'low'),
+    choice('url-block-detected', 'Threat weight score for URL blocking.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'low', description: 'low.' }, { keyword: 'medium', description: 'medium.' }, { keyword: 'high', description: 'high.' }, { keyword: 'critical', description: 'critical.' }], 'high'),
+    choice('botnet-connection-detected', 'Threat weight score for detected botnet connections.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'low', description: 'low.' }, { keyword: 'medium', description: 'medium.' }, { keyword: 'high', description: 'high.' }, { keyword: 'critical', description: 'critical.' }], 'critical'),
+  ],
+  children: [
+    {
+      path: ['level'],
+      kind: 'object',
+      scope: 'vdom',
+      accessGroup: 'loggrp',
+      renderOrder: 364,
+      help: 'Score mapping for threat weight levels.',
+      attributes: [
+        count('low', 'Low level score value.', 1, 100, 5),
+        count('medium', 'Medium level score value.', 1, 100, 10),
+        count('high', 'High level score value.', 1, 100, 30),
+        count('critical', 'Critical level score value.', 1, 100, 50),
+      ],
+      onCommit() {},
+    },
+  ],
+  onCommit() {},
+};
+
 export const LOG_SETTING: FortiTableSpec = {
   path: ['log', 'setting'],
   kind: 'object',
@@ -326,4 +360,5 @@ export const LOG_SPECS: readonly FortiTableSpec[] = Object.freeze([
   LOG_MEMORY_GLOBAL_SETTING,
   LOG_SETTING,
   LOG_EVENTFILTER,
+  LOG_THREAT_WEIGHT,
 ]);

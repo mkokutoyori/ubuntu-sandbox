@@ -5256,3 +5256,7 @@ and is deliberately not copied (families corpus cases 8, 20 and 21 keep divergin
 
 The real `log memory global-setting max-size` answers `invalid input. (min:10485760, max:104532992)` to `abc` and to 4294967296; the simulator refuses a non-integer and a value above 4294967295, and still accepts a value
 below 10485760 or above 104532992, because about twenty tests (conserve mode, memory log thresholds, SNMP traps) use `max-size` as their memory-pressure lever with sizes outside that window (a few kilobytes to shrink the buffer, gigabytes to exhaust RAM). The bounds are not enforced until those tests use a legal size.
+
+`config log threat-weight` exists (status, the four connection scores, the `level` object with low/medium/high/critical) from the real `get`; the enumeration of the scores (disable, low, medium, high, critical)
+and the 1-100 range of the levels come from the FortiOS reference, not from a capture (only `set level bogus`, `config log threat-weight` and `end` are captured). Stored and rendered, not enforced:
+no engine computes a threat score from these settings, and the `web`, `malware`, `ips`, `geolocation` and `application` sub-tables of the real object are absent.

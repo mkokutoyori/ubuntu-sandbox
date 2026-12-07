@@ -87,18 +87,6 @@
   "command": "end",
   "reason": "real: \"Port 0 is different from default port 514.\"; simulator: \"\""
  },
- "150": {
-  "command": "config log threat-weight",
-  "reason": "real: \"\"; simulator: \"command parse error before 'threat-weight'\""
- },
- "151": {
-  "command": "set level bogus",
-  "reason": "real: \"command parse error before 'level'\" at vr-fortinet (threat-weight) #; simulator: \"Unknown action 0\" at vr-fortinet #"
- },
- "152": {
-  "command": "end",
-  "reason": "real: \"\" at vr-fortinet (threat-weight) #; simulator: \"Unknown action 0\" at vr-fortinet #"
- },
  "157": {
   "command": "execute log filter field bogus",
   "reason": "real: \"Invalid field: bogus\"; simulator: \"\""
