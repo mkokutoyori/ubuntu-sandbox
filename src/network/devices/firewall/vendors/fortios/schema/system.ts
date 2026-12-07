@@ -216,6 +216,7 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
       { keyword: 'TLSv1-1', description: 'TLSv1.1.' }, { keyword: 'TLSv1-2', description: 'TLSv1.2.' },
       { keyword: 'TLSv1-3', description: 'TLSv1.3.' },
     ], 'TLSv1-2'),
+    { ...reference('management-vdom', 'Management virtual domain name.', ['vdom'], 'root'), datasourceReference: true },
     enable('admin-ssh-v1', 'Enable/disable SSH v1 compatibility.'),
     enable('daily-restart', 'Enable/disable daily restart of FortiGate unit.'),
     choice('check-reset-range', 'Configure ICMP error message verification.', [

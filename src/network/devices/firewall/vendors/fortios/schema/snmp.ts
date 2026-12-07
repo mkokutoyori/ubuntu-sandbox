@@ -87,6 +87,11 @@ export const SYSTEM_SNMP_SYSINFO: FortiTableSpec = {
   renderOrder: 80,
   help: 'SNMP system info configuration.',
   attributes: [
+    choice('engine-id-type', 'Local SNMP engineID type (text/hex/mac).', [
+      { keyword: 'text', description: 'Use text engineID.' }, { keyword: 'hex', description: 'Use hex engineID.' },
+      { keyword: 'mac', description: 'Use MAC address engineID.' },
+    ], 'text'),
+    { ...text('engine-id', 'Local SNMP engineID string (maximum 27 characters).'), quoted: true, maxLength: 27 },
     text('contact-info', 'Contact information.'),
     text('description', 'System description.'),
     text('location', 'System location.'),
@@ -97,6 +102,8 @@ export const SYSTEM_SNMP_SYSINFO: FortiTableSpec = {
     count('trap-high-cpu-threshold', 'CPU usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 80),
     count('trap-log-full-threshold', 'Log disk usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 90),
     count('trap-low-memory-threshold', 'Memory usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 80),
+    enable('append-index', 'Enable/disable allowance of appending vdom or interface index in some RFC tables.'),
+    enable('non-mgmt-vdom-query', 'Enable/disable allowance of SNMPv3 query from non-management vdoms.'),
   ],
   onCommit(object, context) {
     context.device.applySnmpSysinfo({

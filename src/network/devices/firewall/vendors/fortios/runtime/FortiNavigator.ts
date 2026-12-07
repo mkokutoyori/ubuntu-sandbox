@@ -160,6 +160,9 @@ export class FortiNavigator {
 
     const child = parent.child(words[0]);
     if (!child) return FortiMessages.unknownPath(words[0]);
+    if (child.spec.availableWhen !== undefined && !child.spec.availableWhen(parent)) {
+      return FortiMessages.unknownPath(words[0]);
+    }
 
     this.stack.push({ kind: 'table', table: child });
     return EMPTY;
