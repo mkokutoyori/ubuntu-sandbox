@@ -1,0 +1,756 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "config router prefix-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "edit \"plx\"",
+   "prompt": "vr-fortinet (prefix-list) #",
+   "output": "new entry 'plx' added"
+  },
+  {
+   "index": 5,
+   "command": "config rule",
+   "prompt": "vr-fortinet (plx) #",
+   "output": ""
+  },
+  {
+   "index": 6,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 7,
+   "command": "set prefix 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 8,
+   "command": "set ge 8",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 9,
+   "command": "set le 16",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 10,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Invalid prefix range -- make sure: len < ge-value <= le-valueobject check operator error, -650, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 11,
+   "command": "edit 2",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '2' added"
+  },
+  {
+   "index": 12,
+   "command": "set prefix 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 13,
+   "command": "set ge 8",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 14,
+   "command": "set le 8",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 15,
+   "command": "next",
+   "prompt": "vr-fortinet (2) #",
+   "output": "Invalid prefix range -- make sure: len < ge-value <= le-valueobject check operator error, -650, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 16,
+   "command": "edit 3",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '3' added"
+  },
+  {
+   "index": 17,
+   "command": "set prefix 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (3) #",
+   "output": ""
+  },
+  {
+   "index": 18,
+   "command": "set ge 7",
+   "prompt": "vr-fortinet (3) #",
+   "output": ""
+  },
+  {
+   "index": 19,
+   "command": "next",
+   "prompt": "vr-fortinet (3) #",
+   "output": "Invalid prefix range -- make sure: len < ge-value <= le-valueobject check operator error, -650, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 20,
+   "command": "edit 4",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '4' added"
+  },
+  {
+   "index": 21,
+   "command": "set prefix 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (4) #",
+   "output": ""
+  },
+  {
+   "index": 22,
+   "command": "set le 7",
+   "prompt": "vr-fortinet (4) #",
+   "output": ""
+  },
+  {
+   "index": 23,
+   "command": "next",
+   "prompt": "vr-fortinet (4) #",
+   "output": "Invalid prefix range -- make sure: len < ge-value <= le-valueobject check operator error, -650, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 24,
+   "command": "edit 5",
+   "prompt": "vr-fortinet (rule) #",
+   "output": "new entry '5' added"
+  },
+  {
+   "index": 25,
+   "command": "set prefix 10.0.0.0 255.0.0.0",
+   "prompt": "vr-fortinet (5) #",
+   "output": ""
+  },
+  {
+   "index": 26,
+   "command": "set ge 9",
+   "prompt": "vr-fortinet (5) #",
+   "output": ""
+  },
+  {
+   "index": 27,
+   "command": "next",
+   "prompt": "vr-fortinet (5) #",
+   "output": ""
+  },
+  {
+   "index": 28,
+   "command": "end",
+   "prompt": "vr-fortinet (rule) #",
+   "output": ""
+  },
+  {
+   "index": 29,
+   "command": "show",
+   "prompt": "vr-fortinet (plx) #",
+   "output": "config router prefix-list\n    edit \"plx\"\n        config rule\n            edit 5\n                set prefix 10.0.0.0 255.0.0.0\n                set ge 9\n                unset le\n            next\n        end\n    next\nend"
+  },
+  {
+   "index": 30,
+   "command": "next",
+   "prompt": "vr-fortinet (plx) #",
+   "output": ""
+  },
+  {
+   "index": 31,
+   "command": "end",
+   "prompt": "vr-fortinet (prefix-list) #",
+   "output": ""
+  },
+  {
+   "index": 32,
+   "command": "config webfilter profile",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 33,
+   "command": "edit \"wf1\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry 'wf1' added"
+  },
+  {
+   "index": 34,
+   "command": "set comment \"x\"",
+   "prompt": "vr-fortinet (wf1) #",
+   "output": ""
+  },
+  {
+   "index": 35,
+   "command": "set options bogus",
+   "prompt": "vr-fortinet (wf1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 36,
+   "command": "set web-content-log maybe",
+   "prompt": "vr-fortinet (wf1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 37,
+   "command": "set log-all-url maybe",
+   "prompt": "vr-fortinet (wf1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 38,
+   "command": "set web-url-log disable",
+   "prompt": "vr-fortinet (wf1) #",
+   "output": ""
+  },
+  {
+   "index": 39,
+   "command": "config web",
+   "prompt": "vr-fortinet (wf1) #",
+   "output": ""
+  },
+  {
+   "index": 40,
+   "command": "set blocklist enable",
+   "prompt": "vr-fortinet (web) #",
+   "output": ""
+  },
+  {
+   "index": 41,
+   "command": "set urlfilter-table 9999",
+   "prompt": "vr-fortinet (web) #",
+   "output": "entry not found in datasource\n\nvalue parse error before '9999'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 42,
+   "command": "set bword-threshold 99999999999",
+   "prompt": "vr-fortinet (web) #",
+   "output": "The bword-threshold value 99999999999 must be in the range of 0-2147483647.\n\nvalue parse error before '99999999999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 43,
+   "command": "set safe-search bogus",
+   "prompt": "vr-fortinet (web) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 44,
+   "command": "end",
+   "prompt": "vr-fortinet (web) #",
+   "output": ""
+  },
+  {
+   "index": 45,
+   "command": "show",
+   "prompt": "vr-fortinet (wf1) #",
+   "output": null
+  },
+  {
+   "index": 46,
+   "command": "next",
+   "prompt": "vr-fortinet (wf1) #",
+   "output": ""
+  },
+  {
+   "index": 47,
+   "command": "end",
+   "prompt": "vr-fortinet (profile) #",
+   "output": ""
+  },
+  {
+   "index": 48,
+   "command": "config webfilter urlfilter",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 49,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (urlfilter) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 50,
+   "command": "set name \"uf1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 51,
+   "command": "config entries",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 52,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (entries) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 53,
+   "command": "set url \"example.com\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 54,
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 55,
+   "command": "set action bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 56,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 57,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 58,
+   "command": "end",
+   "prompt": "vr-fortinet (entries) #",
+   "output": ""
+  },
+  {
+   "index": 59,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config webfilter urlfilter\n    edit 1\n        set name \"uf1\"\n        config entries\n            edit 1\n                set url \"example.com\"\n            next\n        end\n    next\nend"
+  },
+  {
+   "index": 60,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 61,
+   "command": "end",
+   "prompt": "vr-fortinet (urlfilter) #",
+   "output": ""
+  },
+  {
+   "index": 62,
+   "command": "config antivirus profile",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 63,
+   "command": "edit \"av1\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry 'av1' added"
+  },
+  {
+   "index": 64,
+   "command": "set comment \"a\"",
+   "prompt": "vr-fortinet (av1) #",
+   "output": ""
+  },
+  {
+   "index": 65,
+   "command": "set analytics-max-upload 0",
+   "prompt": "vr-fortinet (av1) #",
+   "output": "command parse error before 'analytics-max-upload'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 66,
+   "command": "set analytics-max-upload 99999999",
+   "prompt": "vr-fortinet (av1) #",
+   "output": "command parse error before 'analytics-max-upload'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 67,
+   "command": "set feature-set bogus",
+   "prompt": "vr-fortinet (av1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 68,
+   "command": "set mobile-malware-db maybe",
+   "prompt": "vr-fortinet (av1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 69,
+   "command": "show",
+   "prompt": "vr-fortinet (av1) #",
+   "output": "config antivirus profile\n    edit \"av1\"\n        set comment \"a\"\n    next\nend"
+  },
+  {
+   "index": 70,
+   "command": "next",
+   "prompt": "vr-fortinet (av1) #",
+   "output": ""
+  },
+  {
+   "index": 71,
+   "command": "end",
+   "prompt": "vr-fortinet (profile) #",
+   "output": ""
+  },
+  {
+   "index": 72,
+   "command": "config ips sensor",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 73,
+   "command": "edit \"ips1\"",
+   "prompt": "vr-fortinet (sensor) #",
+   "output": "new entry 'ips1' added"
+  },
+  {
+   "index": 74,
+   "command": "set comment \"i\"",
+   "prompt": "vr-fortinet (ips1) #",
+   "output": ""
+  },
+  {
+   "index": 75,
+   "command": "set block-malicious-url maybe",
+   "prompt": "vr-fortinet (ips1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 76,
+   "command": "set scan-botnet-connections bogus",
+   "prompt": "vr-fortinet (ips1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 77,
+   "command": "config entries",
+   "prompt": "vr-fortinet (ips1) #",
+   "output": ""
+  },
+  {
+   "index": 78,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (entries) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 79,
+   "command": "set severity bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "user define attr severity parse operator return error bogus\n\ninternal error in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 80,
+   "command": "set action bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 81,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 82,
+   "command": "set log maybe",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 83,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 84,
+   "command": "end",
+   "prompt": "vr-fortinet (entries) #",
+   "output": ""
+  },
+  {
+   "index": 85,
+   "command": "show",
+   "prompt": "vr-fortinet (ips1) #",
+   "output": "config ips sensor\n    edit \"ips1\"\n        set comment \"i\"\n        config entries\n            edit 1\n            next\n        end\n    next\nend"
+  },
+  {
+   "index": 86,
+   "command": "next",
+   "prompt": "vr-fortinet (ips1) #",
+   "output": ""
+  },
+  {
+   "index": 87,
+   "command": "end",
+   "prompt": "vr-fortinet (sensor) #",
+   "output": ""
+  },
+  {
+   "index": 88,
+   "command": "config application list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 89,
+   "command": "edit \"app1\"",
+   "prompt": "vr-fortinet (list) #",
+   "output": "new entry 'app1' added"
+  },
+  {
+   "index": 90,
+   "command": "set comment \"c\"",
+   "prompt": "vr-fortinet (app1) #",
+   "output": ""
+  },
+  {
+   "index": 91,
+   "command": "set other-application-action bogus",
+   "prompt": "vr-fortinet (app1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 92,
+   "command": "set unknown-application-log maybe",
+   "prompt": "vr-fortinet (app1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 93,
+   "command": "set p2p-black-list bogus",
+   "prompt": "vr-fortinet (app1) #",
+   "output": "command parse error before 'p2p-black-list'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 94,
+   "command": "config entries",
+   "prompt": "vr-fortinet (app1) #",
+   "output": ""
+  },
+  {
+   "index": 95,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (entries) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 96,
+   "command": "set category 99999",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 97,
+   "command": "set action bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 98,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 99,
+   "command": "end",
+   "prompt": "vr-fortinet (entries) #",
+   "output": ""
+  },
+  {
+   "index": 100,
+   "command": "show",
+   "prompt": "vr-fortinet (app1) #",
+   "output": "config application list\n    edit \"app1\"\n        set comment \"c\"\n        config entries\n            edit 1\n                set category 99999\n            next\n        end\n    next\nend"
+  },
+  {
+   "index": 101,
+   "command": "next",
+   "prompt": "vr-fortinet (app1) #",
+   "output": ""
+  },
+  {
+   "index": 102,
+   "command": "end",
+   "prompt": "vr-fortinet (list) #",
+   "output": ""
+  },
+  {
+   "index": 103,
+   "command": "config dnsfilter profile",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 104,
+   "command": "edit \"dns1\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry 'dns1' added"
+  },
+  {
+   "index": 105,
+   "command": "set comment \"d\"",
+   "prompt": "vr-fortinet (dns1) #",
+   "output": ""
+  },
+  {
+   "index": 106,
+   "command": "set log-all-domain maybe",
+   "prompt": "vr-fortinet (dns1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 107,
+   "command": "set block-botnet maybe",
+   "prompt": "vr-fortinet (dns1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 108,
+   "command": "config domain-filter",
+   "prompt": "vr-fortinet (dns1) #",
+   "output": ""
+  },
+  {
+   "index": 109,
+   "command": "set domain-filter-table 99999",
+   "prompt": "vr-fortinet (domain-filter) #",
+   "output": "entry not found in datasource\n\nvalue parse error before '99999'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 110,
+   "command": "end",
+   "prompt": "vr-fortinet (domain-filter) #",
+   "output": ""
+  },
+  {
+   "index": 111,
+   "command": "show",
+   "prompt": "vr-fortinet (dns1) #",
+   "output": "config dnsfilter profile\n    edit \"dns1\"\n        set comment \"d\"\n        config ftgd-dns\n            config filters\n                edit 1\n                    set category 26\n                    set action block\n                next\n                edit 2\n                    set category 61\n                    set action block\n                next\n                edit 3\n                    set category 86\n                    set action block\n                next\n                edit 4\n                    set category 88\n                    set action block\n                next\n            end\n        end\n    next\nend"
+  },
+  {
+   "index": 112,
+   "command": "next",
+   "prompt": "vr-fortinet (dns1) #",
+   "output": ""
+  },
+  {
+   "index": 113,
+   "command": "end",
+   "prompt": "vr-fortinet (profile) #",
+   "output": ""
+  },
+  {
+   "index": 114,
+   "command": "config firewall ssl-ssh-profile",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 115,
+   "command": "edit \"ssl1\"",
+   "prompt": "vr-fortinet (ssl-ssh-profile) #",
+   "output": "Command fail. Return code -4 (reached the maximum number of entries)"
+  },
+  {
+   "index": 116,
+   "command": "set comment \"s\"",
+   "prompt": "vr-fortinet (ssl-ssh-profile) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 117,
+   "command": "set supported-alpn bogus",
+   "prompt": "vr-fortinet (ssl-ssh-profile) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 118,
+   "command": "set untrusted-caname \"nope\"",
+   "prompt": "vr-fortinet (ssl-ssh-profile) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 119,
+   "command": "config https",
+   "prompt": "vr-fortinet (ssl-ssh-profile) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 120,
+   "command": "set ports 70000",
+   "prompt": "vr-fortinet (ssl-ssh-profile) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 121,
+   "command": "set status bogus",
+   "prompt": "vr-fortinet (ssl-ssh-profile) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 122,
+   "command": "set client-cert-request bogus",
+   "prompt": "vr-fortinet (ssl-ssh-profile) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 123,
+   "command": "end",
+   "prompt": "vr-fortinet (ssl-ssh-profile) #",
+   "output": ""
+  },
+  {
+   "index": 124,
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null
+  }
+ ]
+}

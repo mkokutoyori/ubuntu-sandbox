@@ -117,8 +117,8 @@ const PREFIX_LIST_RULE: FortiTableSpec = {
     const length = mask !== undefined && isValidSubnetMask(mask) ? maskPrefixLength(mask) : 0;
     const greaterEqual = Number.parseInt(object.effective('ge')[0] ?? '0', 10);
     const lessEqual = Number.parseInt(object.effective('le')[0] ?? '0', 10);
-    const inverted = greaterEqual > 0
-      && ((lessEqual === 0 && greaterEqual <= length) || (lessEqual > 0 && greaterEqual > lessEqual));
+    const inverted = (greaterEqual > 0 && (greaterEqual <= length || (lessEqual > 0 && greaterEqual > lessEqual)))
+      || (lessEqual > 0 && lessEqual < length);
     if (inverted) return INVALID_PREFIX_RANGE;
   },
 };

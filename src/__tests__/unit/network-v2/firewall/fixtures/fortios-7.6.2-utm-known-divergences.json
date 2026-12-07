@@ -1,0 +1,110 @@
+{
+ "29": {
+  "command": "show",
+  "reason": "real: \"config router prefix-list\"; simulator: \"config router prefix-list\""
+ },
+ "35": {
+  "command": "set options bogus",
+  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'options'\""
+ },
+ "36": {
+  "command": "set web-content-log maybe",
+  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'web-content-log'\""
+ },
+ "38": {
+  "command": "set web-url-log disable",
+  "reason": "real: \"\"; simulator: \"command parse error before 'web-url-log'\""
+ },
+ "40": {
+  "command": "set blocklist enable",
+  "reason": "real: \"\"; simulator: \"command parse error before 'blocklist'\""
+ },
+ "41": {
+  "command": "set urlfilter-table 9999",
+  "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+ },
+ "42": {
+  "command": "set bword-threshold 99999999999",
+  "reason": "real: \"The bword-threshold value 99999999999 must be in the range of 0-214748\"; simulator: \"command parse error before 'bword-threshold'\""
+ },
+ "68": {
+  "command": "set mobile-malware-db maybe",
+  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'mobile-malware-db'\""
+ },
+ "75": {
+  "command": "set block-malicious-url maybe",
+  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"Command fail. Return code -61\""
+ },
+ "76": {
+  "command": "set scan-botnet-connections bogus",
+  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Command fail. Return code -61\""
+ },
+ "79": {
+  "command": "set severity bogus",
+  "reason": "real: \"user define attr severity parse operator return error bogus\"; simulator: \"\""
+ },
+ "85": {
+  "command": "show",
+  "reason": "real: \"config ips sensor\"; simulator: \"config ips sensor\""
+ },
+ "92": {
+  "command": "set unknown-application-log maybe",
+  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'unknown-application-log'\""
+ },
+ "96": {
+  "command": "set category 99999",
+  "reason": "real: \"\"; simulator: \"command parse error before 'category'\""
+ },
+ "100": {
+  "command": "show",
+  "reason": "real: \"config application list\"; simulator: \"config application list\""
+ },
+ "107": {
+  "command": "set block-botnet maybe",
+  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"Command fail. Return code -61\""
+ },
+ "109": {
+  "command": "set domain-filter-table 99999",
+  "reason": "real: \"entry not found in datasource\"; simulator: \"The domain-filter-table value 99999 must be in the range of 0-65535.\""
+ },
+ "111": {
+  "command": "show",
+  "reason": "real: \"config dnsfilter profile\"; simulator: \"config dnsfilter profile\""
+ },
+ "115": {
+  "command": "edit \"ssl1\"",
+  "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"new entry 'ssl1' added\""
+ },
+ "116": {
+  "command": "set comment \"s\"",
+  "reason": "real: \"Unknown action 0\"; simulator: \"\""
+ },
+ "117": {
+  "command": "set supported-alpn bogus",
+  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'supported-alpn'\""
+ },
+ "118": {
+  "command": "set untrusted-caname \"nope\"",
+  "reason": "real: \"Unknown action 0\"; simulator: \"entry not found in datasource\""
+ },
+ "119": {
+  "command": "config https",
+  "reason": "real: \"Unknown action 0\"; simulator: \"\""
+ },
+ "120": {
+  "command": "set ports 70000",
+  "reason": "real: \"Unknown action 0\"; simulator: \"The ports value 70000 must be in the range of 1-65535.\""
+ },
+ "121": {
+  "command": "set status bogus",
+  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
+ },
+ "122": {
+  "command": "set client-cert-request bogus",
+  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'client-cert-request'\""
+ },
+ "123": {
+  "command": "end",
+  "reason": "real: \"\"; simulator: \"\""
+ }
+}

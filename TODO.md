@@ -5197,6 +5197,11 @@ configuration is not lost). Still open: the `holdtime-timer`/`weight` range word
 `key-chain` `accept-lifetime`, `router access-list` `wildcard` refused when `prefix` is set, `get router info rip database`,
 and the real vocabulary of 129 bgp-neighbor, 23 ospf, 37 bgp and 18 ospf-interface attributes (captured with `set ?`), most of which are absent.
 
-The prefix-list rule check at `next` (`Invalid prefix range -- make sure: len < ge-value <= le-value`) is measured on ONE case only: `ge 8` on a /8 with `le`
-unset is refused by the real image. Whether `ge == len` is also refused when `le` is set is not measured (probe-router-prefix-list uses `ge 24 le 32` on a /24
-and `ge 16 le 24` on a /16), so the simulator refuses only `ge` alone with `ge <= len`, and `ge > le`. Capture `ge == len` with `le` set to settle it.
+## FortiOS UTM family measured against the real image
+
+The utm corpus (`fortios-utm-corpus.txt`, 125 lines replayed on FortiOS 7.6.2 build3462) has 27 answers that differ
+(`fixtures/fortios-7.6.2-utm-known-divergences.json`): the `webfilter profile`, `antivirus profile`, `dnsfilter profile`, `application list` and `ssl-ssh-profile` tables lack
+most of the real attributes (`set options`, `web-content-log`, `web-url-log`, `mobile-malware-db`, `unknown-application-log`, `block-botnet`, `supported-alpn`,
+the `config web` branch `blocklist`/`bword-threshold`), `ips sensor` does not validate an entry `severity`, a dangling reference answers differently
+(`entry not found in datasource` for `urlfilter-table` and `domain-filter-table`), and the real box refuses a second `ssl-ssh-profile` (`Return code -4`). Not closed: each table needs
+its vocabulary read from the real image with `set ?` first. The last 91 corpus lines were not captured (the real session ended after `config firewall ssl-ssh-profile`).

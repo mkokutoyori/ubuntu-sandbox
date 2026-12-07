@@ -31,6 +31,10 @@
  * image; the cause of most was an address-keyed `edit` (ospf area, bgp neighbor) accepting a key that is not an address, which left the session
  * inside a table and shifted every later answer, plus missing rip/ospf/bgp attributes and a bgp `end` the real image accepts. 16 remain. They are listed with real and simulated first line in
  * `fixtures/fortios-7.6.2-routers-known-divergences.json` and ratcheted like the other sets.
+ * The utm corpus (`fortios-utm-corpus.txt`, 125 lines of the 216 typed; the real session ended early) targets webfilter profile and urlfilter, antivirus,
+ * ips sensor, application list, dnsfilter, ssl-ssh-profile, and (first lines) the prefix-list rule range. 27 answers differ at the first replay
+ * (webfilter/antivirus/dnsfilter/application attribute vocabulary absent, `ips sensor` entry `severity` unchecked, the real box refuses a second
+ * ssl-ssh-profile with -4). The prefix-list lines settled `len < ge <= le`: the real image refuses `ge 8` and `ge 8 le 16` on a /8 and `le 7`.
  * Four corpora generated from the schema are replayed too (`fortios-tables1`, `fortios-tables4`: for every table, the value errors of its first
  * attributes; `fortios-resync0`, `fortios-resync1`: the same for the tables the real box lets you edit, resynchronised with two `end` before
  * every `config` so that a refused `edit` cannot shift the following answers). Their ratchets list what is still different.
@@ -99,6 +103,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-routers-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-routers-known-divergences.json'),
   },
+  {
+    name: 'utm corpus',
+    corpus: readLines('fortios-utm-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-utm-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-utm-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -122,8 +132,8 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
     mine.output === normalise(answer.output ?? '') && mine.prompt === answer.prompt;
 
   it('the corpus and the capture line up', () => {
-    expect(corpus.length).toBeGreaterThan(150);
-    expect(capture.length).toBeGreaterThan(150);
+    expect(corpus.length).toBeGreaterThan(100);
+    expect(capture.length).toBeGreaterThan(100);
     expect(capture.every((answer) => corpus[answer.index] === answer.command)).toBe(true);
   });
 
@@ -153,6 +163,6 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
       if (known[String(answer.index)] !== undefined) continue;
       expect(answers.get(answer.index)!.output, answer.command).toBe(normalise(answer.output ?? ''));
     }
-    expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(5);
+    expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(2);
   }, 120_000);
 });
