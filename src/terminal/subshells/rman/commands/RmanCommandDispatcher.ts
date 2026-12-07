@@ -13,7 +13,7 @@ import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
 import { ARCHIVED_LOG_RANGE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
 import { CrosscheckCommand } from './CrosscheckCommand';
-import { DeleteCommand } from './DeleteCommand';
+import { DeleteCommand, type DeletionPreview } from './DeleteCommand';
 import { ListBackupCommand } from './ListBackupCommand';
 import { ReportCommand } from './ReportCommand';
 import { ShowCommand } from './ShowCommand';
@@ -96,6 +96,19 @@ export class RmanCommandDispatcher {
       return err(listSyntaxError(listWord.toLowerCase(), trimmed.indexOf(listWord) + 1));
     }
     return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed));
+  }
+
+  preview(line: string, cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
+    const trimmed = line.trim();
+    if (!/^DELETE\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
+    for (const { pattern, command } of this._entries) {
+      if (!(command instanceof DeleteCommand)) continue;
+      const matched = trimmed.toUpperCase().match(pattern);
+      if (matched === null) continue;
+      const args = (trimmed.match(pattern) ?? matched).slice(1).filter((x): x is string => x !== undefined);
+      return command.preview(args, cmdCtx);
+    }
+    return ok(null);
   }
 
   private _registerDefaults(): void {

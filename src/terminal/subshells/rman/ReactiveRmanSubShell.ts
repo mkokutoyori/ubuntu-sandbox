@@ -35,7 +35,9 @@ import { DeviceConfigRegistry } from './session/DeviceConfigRegistry';
 import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
-import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanMessage } from './core/RmanMessages';
+import { backupPieceListing } from './core/backupPieceListing';
+import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, rmanMessage } from './core/RmanMessages';
+import type { DeletionPreview } from './commands/DeleteCommand';
 
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
@@ -49,6 +51,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   private readonly _loggerActor:   RmanLoggerActor | null;
   private readonly _oracleWatcher: OracleInstanceWatcherActor | null;
   private _shouldExit = false;
+  private _pendingDeletion: DeletionPreview | null = null;
   private _hostShellRequested = false;
   private _disposed   = false;
   private readonly _completer: RmanCompleter | null;
@@ -143,7 +146,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
   // ── ISubShell ────────────────────────────────────────────────────
 
-  getPrompt(): string { return 'RMAN> '; }
+  getPrompt(): string { return this._pendingDeletion === null ? 'RMAN> ' : RMAN_DELETE_CONFIRMATION_PROMPT; }
 
   getCompletions(line: string): string[] {
     return this._completer?.complete(line).candidates ?? [];
@@ -172,6 +175,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   }
 
   processLine(line: string): SubShellResult {
+    if (this._pendingDeletion !== null) return this._answerDeletion(line);
     const trimmed = line.trim();
     if (!trimmed) return { output: [], exit: false, prompt: this.getPrompt() };
 
@@ -181,6 +185,15 @@ export class ReactiveRmanSubShell implements ISubShell {
     if (this._spool.isCommand(trimmed)) {
       const failure = this._spool.apply(trimmed);
       return { output: failure === null ? [] : [failure], exit: false, prompt: this.getPrompt() };
+    }
+
+    const preview = this._session.deletionPreview?.(trimmed);
+    if (preview?.ok === true && preview.value !== null) {
+      this._pendingDeletion = preview.value;
+      const shown = this._channels.apply(trimmed.toUpperCase(), [...preview.value.listing, ...this._outputBuffer]);
+      this._outputBuffer.length = 0;
+      this._spool.record(shown);
+      return { output: shown, exit: false, prompt: this.getPrompt() };
     }
 
     const result = this._session.processLine(line);
@@ -210,6 +223,25 @@ export class ReactiveRmanSubShell implements ISubShell {
     const hostShell = this._hostShellRequested;
     this._hostShellRequested = false;
     return { output, exit: exitNow, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
+  }
+
+  private _answerDeletion(answer: string): SubShellResult {
+    const pending = this._pendingDeletion!;
+    if (answer === '') return { output: [], exit: false, prompt: this.getPrompt() };
+    if (/^(?:no|n)$/i.test(answer)) {
+      this._pendingDeletion = null;
+      return { output: [], exit: false, prompt: this.getPrompt() };
+    }
+    if (!/^(?:yes|y)$/i.test(answer)) {
+      return { output: [rmanMessage(RMAN_INVALID_RESPONSE, answer)], exit: false, prompt: this.getPrompt() };
+    }
+    this._pendingDeletion = null;
+    this._outputBuffer.length = 0;
+    const result = pending.proceed();
+    const lines = result.ok === false ? this._formatRmanError(result.error) : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
+    this._outputBuffer.length = 0;
+    this._spool.record(lines);
+    return { output: lines, exit: false, prompt: this.getPrompt() };
   }
 
   dispose(): void {
@@ -337,8 +369,11 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push('deleted backup piece');
         this._push(`backup piece handle=${e.path} RECID=${e.bpKey} STAMP=${e.stamp}`);
         break;
+      case 'DELETE_LISTING':
+        for (const line of backupPieceListing(e.pieces)) this._push(line);
+        break;
       case 'DELETE_DONE':
-        if (e.deleted > 0) this._push(`Deleted ${e.deleted} objects`);
+        if (e.deleted > 0) this._push(`Deleted ${e.deleted} ${e.kind === 'EXPIRED' ? 'EXPIRED ' : ''}objects`);
         else if (e.emptyMessage) this._push(e.emptyMessage);
         break;
       case 'CROSSCHECK_PIECE':

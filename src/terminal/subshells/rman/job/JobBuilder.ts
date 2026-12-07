@@ -318,10 +318,13 @@ export const JobBuilder = {
    * deleteObsolete with an explicit set of bsKeys to delete. Callers
    * (DeleteCommand) compute the list via the active IRetentionPolicy.
    */
-  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; requireKeys?: boolean; policyDescription?: string; listing?: ReadonlyArray<string> } = {}): RmanJob {
+  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; requireKeys?: boolean; policyDescription?: string; listing?: ReadonlyArray<string>; preview?: boolean; expired?: boolean; silentListing?: boolean } = {}): RmanJob {
     const params: Record<string, string> = { setKeys: setKeys.join(',') };
     if (emptyMessage) params.emptyMessage = emptyMessage;
     if (mode.requireKeys) params.requireKeys = 'true';
+    if (mode.preview) params.preview = 'true';
+    if (mode.expired) params.expired = 'true';
+    if (mode.retention || mode.silentListing) params.pieceListing = 'false';
     return _make('DELETE_OBSOLETE', mode.retention ? [
       { name: 'retention_policy', pct: 30, message: 'RMAN retention policy will be applied to the command' },
       ...(mode.policyDescription ? [{ name: 'retention_policy_value', pct: 40, message: `RMAN retention policy is set to ${mode.policyDescription}` }] : []),
