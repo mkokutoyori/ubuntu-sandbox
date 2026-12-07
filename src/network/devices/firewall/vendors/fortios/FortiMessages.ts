@@ -281,6 +281,10 @@ export const FortiMessages = {
     return fail(`no object in the end\n${commandFailCode(FORTI_INCOMPLETE_RETURN)}`, `${what} is missing.`);
   },
 
+  sdwanDaemonNotRunning(): string {
+    return 'SD-WAN daemon is not running.';
+  },
+
   noAttributeInput(): string {
     return `command_cli_diag:6215 no attribute input.\n${FORTI_COMMAND_FAIL}`;
   },

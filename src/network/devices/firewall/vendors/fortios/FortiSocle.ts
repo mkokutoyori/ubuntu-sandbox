@@ -1,7 +1,7 @@
 import { executeCommandsIn, executeLeaves, executeLegends, missingKeywords, offeredIn, type CliScope } from './execute/executeVocabulary';
 import { SNIFFER_SCOPE } from './diag/FortiDiagCommands';
 import {
-  authFilterWords, debugApplicationWords, debugConsoleWords, flowFilterWords, flowShowWords, flowTraceWords,
+  authFilterWords, debugApplicationWords, debugAuthdWords, testAuthserverWords, debugConsoleWords, flowFilterWords, flowShowWords, flowTraceWords,
   datasourceWords, gatewayClearWords, ipropeGroupWords, ipropeListWords, logFilterWords, sessionFilterWords, synchronizeWords, testApplicationWords,
 } from './diag/diagVocabulary';
 import { LOG_CATEGORIES } from './log/logCategories';
@@ -69,6 +69,8 @@ const LEGENDS: ReadonlyArray<readonly [readonly string[], string]> = Object.free
   [['diagnose', 'hardware', 'deviceinfo'], 'Hardware device information.'],
   [['diagnose', 'test'], 'Application test facility.'],
   [['diagnose', 'test', 'application'], 'Test a daemon.'],
+  [['diagnose', 'test', 'authserver'], 'Test an authentication server.'],
+  [['diagnose', 'debug', 'authd'], 'Authentication daemon state.'],
   [['execute', 'ping'], 'Send ICMP echo requests.'],
   [['execute', 'ping6'], 'Send IPv6 ICMP echo requests.'],
   [['diagnose', 'ipv6'], 'IPv6 diagnostics.'],
@@ -510,6 +512,11 @@ export class FortiSocle {
         ['diagnose', 'netlink', 'interface', 'list'],
         'List the interfaces with their kernel counters.',
         () => this.deps.diagnose(['netlink', 'interface', 'list'])),
+      this.withArgument('diagnose netlink interface list name',
+        ['diagnose', 'netlink', 'interface', 'list', rest('rest', '<interface>')],
+        'Show one interface with its kernel counters.',
+        (_session, args) =>
+          this.deps.diagnose(['netlink', 'interface', 'list', ...words(args.rest)])),
       this.plain('diagnose netlink aggregate list',
         ['diagnose', 'netlink', 'aggregate', 'list'],
         'List the aggregate interfaces of this virtual domain.',
@@ -549,6 +556,12 @@ export class FortiSocle {
         ['diagnose', 'autoupdate', 'versions'],
         'Show the FortiGuard database versions.',
         () => this.deps.diagnose(['autoupdate', 'versions'])),
+      this.withArgument('diagnose test authserver',
+        ['diagnose', 'test', 'authserver', keywords('rest', '<server type> ...', testAuthserverWords())],
+        'Test an authentication server.', run(['test', 'authserver'])),
+      this.withArgument('diagnose debug authd',
+        ['diagnose', 'debug', 'authd', keywords('rest', 'fsso <list|server-status|summary>', debugAuthdWords())],
+        'Authentication daemon state.', run(['debug', 'authd'])),
       this.withArgument('diagnose test application',
         ['diagnose', 'test', 'application', keywords('rest', '<daemon> <level>', testApplicationWords())],
         'Query a daemon.', run(['test', 'application'])),

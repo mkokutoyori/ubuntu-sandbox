@@ -243,10 +243,15 @@ export type RoutingView = 'all' | 'static' | 'connected' | 'database'
 const ROUTE_CODE_LEGEND: readonly string[] = Object.freeze([
   'Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP',
   '       O - OSPF, IA - OSPF inter area',
+  '       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2',
   '       E1 - OSPF external type 1, E2 - OSPF external type 2',
+  '       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area',
+  '       V - BGP VPNv4',
 ]);
 
 const DEFAULT_ROUTING_VRF = 'Routing table for VRF=0';
+const NO_ROUTE_AVAILABLE = 'No route available';
+const ROUTING_LINE_SEPARATOR = '\n\n';
 
 function routeLegend(lastLine: string): string[] {
   return [...ROUTE_CODE_LEGEND, `       ${lastLine}`, ''];
@@ -255,34 +260,20 @@ function routeLegend(lastLine: string): string[] {
 export function renderRoutingTable(routes: RouteTable, view: RoutingView, now: number): string {
   if (view === 'database') return renderRoutingDatabase(routes, now);
 
-  const lines = [...routeLegend('* - candidate default'), DEFAULT_ROUTING_VRF];
-
-  const rows = routes.selected()
+  const listed = (vrf: number): string[] => routes.selected(vrf)
     .filter(route => keptBy(view, route))
-    .map(route => ({
-      code: routeCode(route),
-      destination: `${route.network}/${prefixLength(route.mask)} ${reachedBy(route, now)}`,
-    }));
+    .map(route => `${routeCode(route).padEnd(8)}${route.network}/${prefixLength(route.mask)} ${reachedBy(route, now)}`);
 
-  lines.push(...renderTable(rows, [
-    { header: '', width: 8, value: row => row.code },
-    { header: '', width: 0, value: row => row.destination },
-  ], FIXED_TABLE).filter(line => line.trim().length > 0));
-
-  for (const vrf of routes.vrfs().filter(id => id !== 0)) {
-    const vrfRows = routes.selected(vrf)
-      .filter(route => keptBy(view, route))
-      .map(route => ({
-        code: routeCode(route),
-        destination: `${route.network}/${prefixLength(route.mask)} ${reachedBy(route, now)}`,
-      }));
-    lines.push('', `Routing table for VRF=${vrf}`, ...renderTable(vrfRows, [
-      { header: '', width: 8, value: row => row.code },
-      { header: '', width: 0, value: row => row.destination },
-    ], FIXED_TABLE).filter(line => line.trim().length > 0));
+  const filtered = view !== 'all';
+  const main = listed(0);
+  if (filtered && main.length === 0 && routes.vrfs().every(id => id === 0 || listed(id).length === 0)) {
+    return NO_ROUTE_AVAILABLE;
   }
-
-  return lines.join('\n');
+  const lines = [...(filtered ? [] : routeLegend('* - candidate default')), DEFAULT_ROUTING_VRF, ...main];
+  for (const vrf of routes.vrfs().filter(id => id !== 0)) {
+    lines.push(`Routing table for VRF=${vrf}`, ...listed(vrf));
+  }
+  return lines.join(ROUTING_LINE_SEPARATOR);
 }
 
 const KNOWN_VIA: Readonly<Record<string, string>> = { connected: 'connected', static: 'static', default: 'static' };
@@ -311,11 +302,13 @@ export function renderRoutingDetails(routes: RouteTable, address: string | undef
   const route = wanted === undefined
     ? routes.lookup(host)
     : routes.selected().find(candidate => candidate.network === host && prefixLength(candidate.mask) === wanted);
-  return route === undefined ? '% Network not in table' : routeEntryLines(routes, route).join('\n');
+  if (route === undefined) return '% Network not in table';
+  const entry = routeEntryLines(routes, route).filter((line, index, all) => !(line === '' && index === all.length - 1));
+  return [DEFAULT_ROUTING_VRF, ...entry].join(ROUTING_LINE_SEPARATOR);
 }
 
 export function renderRoutingDatabase(routes: RouteTable, now: number): string {
-  const lines = routeLegend('> - selected route, * - FIB route');
+  const lines = [...routeLegend('> - selected route, * - FIB route, p - stale info'), DEFAULT_ROUTING_VRF];
 
   for (const route of routes.all()) {
     const kept = routes.isSelected(route);
@@ -323,7 +316,7 @@ export function renderRoutingDatabase(routes: RouteTable, now: number): string {
       + `${route.network}/${prefixLength(route.mask)} ${reachedBy(route, now)}`
       + (kept ? '' : ' inactive'));
   }
-  return lines.join('\n');
+  return lines.join(ROUTING_LINE_SEPARATOR);
 }
 
 function keptBy(view: RoutingView, route: FirewallRoute): boolean {
@@ -365,7 +358,8 @@ function reachedBy(route: FirewallRoute, now: number): string {
       ? `is directly connected, ${route.iface}`
       : `${metric} is directly connected, ${route.iface}${age}`;
   }
-  return `${metric} via ${route.nextHop}, ${route.iface}${age}`;
+  const weight = route.protocol === undefined ? ', [1/0]' : '';
+  return `${metric} via ${route.nextHop}, ${route.iface}${age}${weight}`;
 }
 
 export function renderOspfNeighbors(

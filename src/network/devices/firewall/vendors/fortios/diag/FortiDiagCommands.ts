@@ -134,8 +134,8 @@ function diagnoseNetlink(rest: readonly string[], deps: FortiDiagDeps): string {
     return FortiMessages.unknownPath(`netlink aggregate ${tail.join(' ')}`);
   }
 
-  if (family === 'interface' && tail[0] === 'list' && tail.length === 1) {
-    return renderNetlinkInterfaceList(deps.fw);
+  if (family === 'interface' && tail[0] === 'list' && tail.length <= 2) {
+    return renderNetlinkInterfaceList(deps.fw, tail[1]);
   }
 
   if (family === 'port' && tail[0] !== undefined) {
@@ -349,7 +349,28 @@ function diagnoseCheckused(rest: readonly string[], deps: FortiDiagDeps): string
   return FortiMessages.unknownPath(datasource);
 }
 
+function diagnoseAuthserver(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest.length === 0) return FortiMessages.incompleteSubcommand('a server type');
+  if (rest[0] === 'local') {
+    return rest.length < 4 ? '<group_name> <username> <password> [more_group_names]...' : FortiMessages.unimplemented('test authserver local', 'the local user database is not tested through this command in this simulator.');
+  }
+  if (rest[0] !== 'radius') return FortiMessages.parseError(rest[0]);
+  if (rest.length < 5) return FortiMessages.incompleteSubcommand('a RADIUS test');
+  const known = deps.configTree().existingTable(['user', 'radius'])?.has(rest[1]) ?? false;
+  if (!known) return `'${rest[1]}' is not a valid radius server name`;
+  return FortiMessages.unimplemented('test authserver radius', 'the RADIUS exchange of this command is not built; the authentication portal and `execute radius-test` reach the same server.');
+}
+
+function diagnoseAuthd(rest: readonly string[]): string {
+  if (rest.length === 0) return FortiMessages.incompleteSubcommand('a daemon view');
+  if (rest[0] !== 'fsso') return FortiMessages.parseError(rest[0]);
+  if (rest[1] === 'list') return ['----FSSO logons----', 'Total number of logons listed: 0, filtered: 0', '----end of FSSO logons----'].join('\n');
+  if (rest[1] === 'server-status' || rest[1] === 'summary') return '';
+  return rest[1] === undefined ? FortiMessages.incompleteSubcommand('an FSSO view') : FortiMessages.parseError(rest[1]);
+}
+
 function diagnoseTest(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'authserver') return diagnoseAuthserver(rest.slice(1), deps);
   if (rest[0] !== 'application') {
     return FortiMessages.unknownPath(`test ${rest.join(' ')}`);
   }
@@ -739,15 +760,23 @@ function renderSessionFilter(filter: SessionFilter): string {
     value === undefined || value === null || Number.isNaN(value) ? 'any' : String(value);
 
   return [
-    `vd: ${shown(filter.vd)}`,
-    `sintf: any`,
-    `dintf: any`,
-    `src: ${shown(filter.src)}`,
-    `dst: ${shown(filter.dst)}`,
-    `src-port: ${shown(filter.sport)}`,
-    `dst-port: ${shown(filter.dport)}`,
-    `proto: ${shown(filter.proto)}`,
-    `policy: ${shown(filter.policy)}`,
+    'session filter:',
+    `\tvd: ${shown(filter.vd)}`,
+    '\tsintf: any',
+    '\tdintf: any',
+    `\tproto: ${shown(filter.proto)}`,
+    '\tproto-state: any',
+    `\tsource ip: ${shown(filter.src)}`,
+    "\tNAT'd source ip: any",
+    `\tdest ip: ${shown(filter.dst)}`,
+    `\tsource port: ${shown(filter.sport)}`,
+    "\tNAT'd source port: any",
+    `\tdest port: ${shown(filter.dport)}`,
+    `\tpolicy id: ${shown(filter.policy)}`,
+    '\texpire: any',
+    '\tduration: any',
+    '\tstate1: any',
+    '\tstate2: any',
   ].join('\n');
 }
 
@@ -755,6 +784,7 @@ function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
   const state = deps.state.debugFlow;
 
   if (rest[0] === 'reset') { deps.state.resetDebug(); deps.fw.getDhcpDebug().reset(); return ''; }
+  if (rest[0] === 'authd') return diagnoseAuthd(rest.slice(1));
   if (rest[0] === 'application') return setDebugApplication(rest.slice(1), deps);
   if (rest[0] === 'console') return setDebugConsole(rest.slice(1), deps);
   if (rest[0] === 'enable') {
@@ -835,14 +865,14 @@ function renderFlowFilter(deps: FortiDiagDeps): string {
       ? fallback : String(value);
 
   return [
-    `vd: ${shown(filter.vd, 'any')}`,
-    `addr: ${shown(filter.addr, '0.0.0.0')}`,
-    `saddr: ${shown(filter.saddr, '0.0.0.0')}`,
-    `daddr: ${shown(filter.daddr, '0.0.0.0')}`,
-    `port: ${shown(filter.port, '0')}`,
-    `sport: ${shown(filter.sport, '0')}`,
-    `dport: ${shown(filter.dport, '0')}`,
-    `proto: ${shown(filter.proto, '0')}`,
+    `vf: ${shown(filter.vd, 'any')}`,
+    `\tproto: ${shown(filter.proto, 'any')}`,
+    `\tHost addr: ${shown(filter.addr, 'any')}`,
+    `\tHost saddr: ${shown(filter.saddr, 'any')}`,
+    `\tHost daddr: ${shown(filter.daddr, 'any')}`,
+    `\tport: ${shown(filter.port, 'any')}`,
+    `\tsport: ${shown(filter.sport, 'any')}`,
+    `\tdport: ${shown(filter.dport, 'any')}`,
   ].join('\n');
 }
 

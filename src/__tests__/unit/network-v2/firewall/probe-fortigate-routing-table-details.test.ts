@@ -39,10 +39,11 @@ describe('get router info routing-table details', () => {
     expect(out).toContain('* is directly connected, port1');
   });
 
-  it('without an address lists every route', async () => {
+  it('without an address prints the routing table, as the real image does', async () => {
     const out = await (await fgt()).executeCommand('get router info routing-table details');
-    expect(out).toContain('Routing entry for 10.9.0.0/16');
-    expect(out).toContain('Routing entry for 10.0.0.0/24');
+    expect(out).toContain('Routing table for VRF=0');
+    expect(out).toContain('10.9.0.0/16');
+    expect(out).toContain('10.0.0.0/24 is directly connected, port1');
   });
 
   it('an address that matches nothing says so', async () => {
