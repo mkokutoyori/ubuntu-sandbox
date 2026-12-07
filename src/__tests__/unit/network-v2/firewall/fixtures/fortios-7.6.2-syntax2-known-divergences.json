@@ -51,10 +51,6 @@
   "command": "execute time",
   "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 07:40:50\""
  },
- "40": {
-  "command": "execute ping-options df-bit maybe",
-  "reason": "real: \"Command fail. Return code -61\"; simulator: \"Value out of range.\""
- },
  "48": {
   "command": "execute disk list",
   "reason": "real: \"Disk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"Disk Internal(boot) ref: 29.8GB type: SSD [Virtual disk] dev: /dev/sda\""
