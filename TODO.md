@@ -5199,12 +5199,15 @@ and the real vocabulary of 129 bgp-neighbor, 23 ospf, 37 bgp and 18 ospf-interfa
 
 ## FortiOS UTM family measured against the real image
 
-The utm corpus (`fortios-utm-corpus.txt`, 125 lines replayed on FortiOS 7.6.2 build3462) has 27 answers that differ
-(`fixtures/fortios-7.6.2-utm-known-divergences.json`): the `webfilter profile`, `antivirus profile`, `dnsfilter profile`, `application list` and `ssl-ssh-profile` tables lack
-most of the real attributes (`set options`, `web-content-log`, `web-url-log`, `mobile-malware-db`, `unknown-application-log`, `block-botnet`, `supported-alpn`,
-the `config web` branch `blocklist`/`bword-threshold`), `ips sensor` does not validate an entry `severity`, a dangling reference answers differently
-(`entry not found in datasource` for `urlfilter-table` and `domain-filter-table`), and the real box refuses a second `ssl-ssh-profile` (`Return code -4`). Not closed: each table needs
-its vocabulary read from the real image with `set ?` first. The last 91 corpus lines were not captured (the real session ended after `config firewall ssl-ssh-profile`).
+The utm corpus (`fortios-utm-corpus.txt`, 125 lines replayed on FortiOS 7.6.2 build3462) has 15 answers that differ at the second pass
+(`fixtures/fortios-7.6.2-utm-known-divergences.json`; first replay: 27). Closed from `set ?` and `get` captured on the real image: the scalar attributes and enumerations of
+`webfilter profile` (and its `web` branch), `antivirus profile`, `dnsfilter profile`, `application list` and its entries' `category`, with their real defaults; and an `unimplemented`
+attribute now checks the value shape first (a bad enum is a parse error, as on the real image) before the refusal. These attributes are STORED AND RENDERED, not enforced: no engine reads
+`options`, `ovrd-perm`, `post-action`, `wisp`, the `*-log` flags, `mobile-malware-db`, `strip-ech`, `unknown-application-*`, `deep-app-inspection` and the like yet.
+Still open: `urlfilter-table` and `domain-filter-table` are range-checked integers here and references on the real image (`entry not found in datasource`); `ips sensor`
+entry `severity` is not validated (`user define attr severity parse operator return error`); the real image refuses a second `ssl-ssh-profile` (`Return code -4`) and the
+whole `config firewall ssl-ssh-profile` branch differs; `get` of these tables lacks the real child objects (`override`, `ftgd-wf`, per-protocol `http`/`ftp`/... blocks, `dns-translation`).
+The last 91 corpus lines were not captured (the real session ended after `config firewall ssl-ssh-profile`).
 
 ## FortiOS interface secondary addresses are not modelled
 
@@ -5223,3 +5226,7 @@ lists it for every route because the existing VRF probe (`probe-fortigate-vrf`) 
 `check-reset-range`, `udplite-portrange`, and the router static `preferred-source`, `dynamic-gateway`, `sdwan-zone`, `dstaddr`, `internet-service*`, `link-monitor-exempt`, `tag`.
 Their ranges come from the FortiOS reference, not from a capture. Firewall address `get` still lacks `tagging`, `allow-routing` and `fabric-object` (the last two exist as
 unimplemented attributes that the real box accepts).
+
+Measured on the real image after the vrf entry above: `set vrf 1` on a gatewayed static route answers `command parse error before 'vrf'`, and `get` of a normal route has no `vrf` line.
+`probe-fortigate-vrf` (`a static route belongs to the VRF it names`) sets `vrf` on such a route and encodes the opposite: the simulator keeps accepting it until that probe is rewritten
+to put the route in a VRF through its interface (or a blackhole route), the only ways the real image allows.

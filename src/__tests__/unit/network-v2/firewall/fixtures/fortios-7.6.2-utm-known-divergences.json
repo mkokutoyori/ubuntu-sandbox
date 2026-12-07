@@ -3,41 +3,9 @@
   "command": "show",
   "reason": "real: \"config router prefix-list\"; simulator: \"config router prefix-list\""
  },
- "35": {
-  "command": "set options bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'options'\""
- },
- "36": {
-  "command": "set web-content-log maybe",
-  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'web-content-log'\""
- },
- "38": {
-  "command": "set web-url-log disable",
-  "reason": "real: \"\"; simulator: \"command parse error before 'web-url-log'\""
- },
- "40": {
-  "command": "set blocklist enable",
-  "reason": "real: \"\"; simulator: \"command parse error before 'blocklist'\""
- },
  "41": {
   "command": "set urlfilter-table 9999",
   "reason": "real: \"entry not found in datasource\"; simulator: \"\""
- },
- "42": {
-  "command": "set bword-threshold 99999999999",
-  "reason": "real: \"The bword-threshold value 99999999999 must be in the range of 0-214748\"; simulator: \"command parse error before 'bword-threshold'\""
- },
- "68": {
-  "command": "set mobile-malware-db maybe",
-  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'mobile-malware-db'\""
- },
- "75": {
-  "command": "set block-malicious-url maybe",
-  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"Command fail. Return code -61\""
- },
- "76": {
-  "command": "set scan-botnet-connections bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Command fail. Return code -61\""
  },
  "79": {
   "command": "set severity bogus",
@@ -46,22 +14,6 @@
  "85": {
   "command": "show",
   "reason": "real: \"config ips sensor\"; simulator: \"config ips sensor\""
- },
- "92": {
-  "command": "set unknown-application-log maybe",
-  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'unknown-application-log'\""
- },
- "96": {
-  "command": "set category 99999",
-  "reason": "real: \"\"; simulator: \"command parse error before 'category'\""
- },
- "100": {
-  "command": "show",
-  "reason": "real: \"config application list\"; simulator: \"config application list\""
- },
- "107": {
-  "command": "set block-botnet maybe",
-  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"Command fail. Return code -61\""
  },
  "109": {
   "command": "set domain-filter-table 99999",

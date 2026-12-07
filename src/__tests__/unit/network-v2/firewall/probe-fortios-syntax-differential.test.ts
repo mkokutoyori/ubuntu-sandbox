@@ -32,8 +32,8 @@
  * inside a table and shifted every later answer, plus missing rip/ospf/bgp attributes and a bgp `end` the real image accepts. 16 remain. They are listed with real and simulated first line in
  * `fixtures/fortios-7.6.2-routers-known-divergences.json` and ratcheted like the other sets.
  * The utm corpus (`fortios-utm-corpus.txt`, 125 lines of the 216 typed; the real session ended early) targets webfilter profile and urlfilter, antivirus,
- * ips sensor, application list, dnsfilter, ssl-ssh-profile, and (first lines) the prefix-list rule range. 27 answers differ at the first replay
- * (webfilter/antivirus/dnsfilter/application attribute vocabulary absent, `ips sensor` entry `severity` unchecked, the real box refuses a second
+ * ips sensor, application list, dnsfilter, ssl-ssh-profile, and (first lines) the prefix-list rule range. 27 answers differed at the first replay, 15 remain
+ * (webfilter/antivirus/dnsfilter/application attribute vocabulary was absent, `ips sensor` entry `severity` unchecked, the real box refuses a second
  * ssl-ssh-profile with -4). The prefix-list lines settled `len < ge <= le`: the real image refuses `ge 8` and `ge 8 le 16` on a /8 and `le 7`.
  * Four corpora generated from the schema are replayed too (`fortios-tables1`, `fortios-tables4`: for every table, the value errors of its first
  * attributes; `fortios-resync0`, `fortios-resync1`: the same for the tables the real box lets you edit, resynchronised with two `end` before

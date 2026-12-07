@@ -15,10 +15,6 @@
   "command": "set source-ip 999.9.9.9",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
  },
- "134": {
-  "command": "set sniffer-traffic zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
- },
  "152": {
   "command": "set source-ip",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
@@ -26,10 +22,6 @@
  "153": {
   "command": "set source-ip 999.9.9.9",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
- "165": {
-  "command": "set sniffer-traffic zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
  },
  "183": {
   "command": "set source-ip",
@@ -39,10 +31,6 @@
   "command": "set source-ip 999.9.9.9",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
  },
- "196": {
-  "command": "set sniffer-traffic zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
- },
  "214": {
   "command": "set source-ip",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
@@ -50,10 +38,6 @@
  "215": {
   "command": "set source-ip 999.9.9.9",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
- "227": {
-  "command": "set sniffer-traffic zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
  },
  "231": {
   "command": "set max-policy-packet-capture-size abc",
@@ -90,10 +74,6 @@
  "267": {
   "command": "set log-invalid-packet zorglub",
   "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "269": {
-  "command": "set resolve-ip zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
  },
  "271": {
   "command": "exit",

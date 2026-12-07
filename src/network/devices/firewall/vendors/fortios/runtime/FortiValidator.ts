@@ -29,7 +29,10 @@ export class FortiValidator {
 
   validate(spec: FortiAttributeSpec, raw: readonly string[], object?: FortiObjectView): ValidationResult {
     if (spec.readOnly) return KO(FortiMessages.readOnly(spec.name));
-    if (spec.unimplemented) return KO(FortiMessages.unimplemented(spec.name, spec.unimplemented));
+    if (spec.unimplemented) {
+      const shape = this.validate({ ...spec, unimplemented: undefined }, raw, object);
+      return shape.ok ? KO(FortiMessages.unimplemented(spec.name, spec.unimplemented)) : shape;
+    }
     if (raw.length === 0) return KO(FortiMessages.incomplete(`a value for \`${spec.name}\``));
 
     const refused = this.refusedValue(spec, raw);

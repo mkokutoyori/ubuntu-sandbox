@@ -25,7 +25,7 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 11:48:41\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 12:27:21\""
  },
  "48": {
   "command": "execute disk list",

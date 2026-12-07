@@ -71,14 +71,6 @@
   "command": "set learn-from-traffic zorglub",
   "reason": "real: \"command parse error before 'learn-from-traffic'\"; simulator: \"command parse error before 'zorglub'\""
  },
- "162": {
-  "command": "set evpn-id abc",
-  "reason": "real: \"invalid unsigned integer value: abc\"; simulator: \"Command fail. Return code -61\""
- },
- "163": {
-  "command": "set evpn-id 65536",
-  "reason": "real: \"The evpn-id value 65536 must be in the range of 1-65535.\"; simulator: \"Command fail. Return code -61\""
- },
  "213": {
   "command": "set ip 999.9.9.9",
   "reason": "real: \"node_check_object fail! for ip 999.9.9.9\"; simulator: \"invalid ip address\""

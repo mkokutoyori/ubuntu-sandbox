@@ -1,8 +1,4 @@
 {
- "120": {
-  "command": "set interface \"zzmissing\"",
-  "reason": "real: \"entry not found in datasource\"; simulator: \"Command fail. Return code -61\""
- },
  "128": {
   "command": "edit \"zzp1\"",
   "reason": "real: \"new entry 'zzp1' added\" at vr-fortinet (access-proxy-vir~ost) #; simulator: \"new entry 'zzp1' added\" at vr-fortinet (access-proxy-virtual-host) #"
@@ -34,10 +30,6 @@
  "206": {
   "command": "set unclassified-action zorglub",
   "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "215": {
-  "command": "set block-botnet zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
  },
  "256": {
   "command": "set ha-mgmt-intf-only",
@@ -103,10 +95,6 @@
   "command": "set source-ip 999.9.9.9",
   "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"Command fail. Return code -61\""
  },
- "385": {
-  "command": "set sniffer-traffic zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
- },
  "406": {
   "command": "set source-ip",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
@@ -114,10 +102,6 @@
  "407": {
   "command": "set source-ip 999.9.9.9",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
- "422": {
-  "command": "set sniffer-traffic zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
  },
  "443": {
   "command": "set source-ip",
@@ -127,10 +111,6 @@
   "command": "set source-ip 999.9.9.9",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
  },
- "459": {
-  "command": "set sniffer-traffic zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
- },
  "480": {
   "command": "set source-ip",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"incomplete command in the end\""
@@ -138,10 +118,6 @@
  "481": {
   "command": "set source-ip 999.9.9.9",
   "reason": "real: \"command parse error before 'source-ip'\"; simulator: \"Command fail. Return code -61\""
- },
- "496": {
-  "command": "set sniffer-traffic zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
  },
  "503": {
   "command": "set max-policy-packet-capture-size abc",
@@ -178,9 +154,5 @@
  "548": {
   "command": "set log-invalid-packet zorglub",
   "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"command parse error before 'zorglub'\""
- },
- "550": {
-  "command": "set resolve-ip zorglub",
-  "reason": "real: \"command parse error before 'zorglub'\"; simulator: \"Command fail. Return code -61\""
  }
 }

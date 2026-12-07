@@ -48,6 +48,18 @@ function scanChannel(name: string, help: string): FortiTableSpec {
   };
 }
 
+function multiChoice(
+  name: string, help: string, values: readonly string[], defaults: readonly string[] = [],
+): FortiAttributeSpec {
+  return {
+    name, help, quoted: false, multiValue: true,
+    parts: [{ name, type: 'ENUM', description: help, values: values.map(keyword => ({ keyword, description: help })) }],
+    defaultValue: [...defaults],
+  };
+}
+
+const ENABLED = true;
+
 export const ANTIVIRUS_PROFILE: FortiTableSpec = {
   path: ['antivirus', 'profile'],
   kind: 'table',
@@ -60,10 +72,19 @@ export const ANTIVIRUS_PROFILE: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Profile name.'), readOnly: true },
     text('comment', 'Comment.'),
+    word('replacemsg-group', 'Replacement message group customized for this profile.'),
     choice('feature-set', 'Flow/proxy feature set.', [
       { keyword: 'flow', description: 'Flow-based inspection.' },
       { keyword: 'proxy', description: 'Proxy-based inspection.' },
     ], 'flow'),
+    choice('mobile-malware-db', 'Enable/disable using the mobile malware signature database.', [
+      { keyword: 'disable', description: 'Do not use the mobile malware signature database.' },
+      { keyword: 'enable', description: 'Also use the mobile malware signature database.' },
+    ], 'enable'),
+    enable('outbreak-prevention-archive-scan', 'Enable/disable outbreak-prevention archive scanning.', ENABLED),
+    enable('external-blocklist-enable-all', 'Enable/disable all external blocklists.'),
+    enable('av-virus-log', 'Enable/disable AntiVirus logging.', ENABLED),
+    enable('extended-log', 'Enable/disable extended logging.'),
   ],
   children: [
     scanChannel('http', 'Configure HTTP AntiVirus options.'),
@@ -103,6 +124,27 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
     enable('log-all-url', 'Enable/disable logging all URLs visited.'),
     choice('unclassified-action', 'Action for domains this build cannot classify.',
       FILTER_ACTIONS, 'allow'),
+    word('replacemsg-group', 'Replacement message group.'),
+    multiChoice('options', 'Options.', ['cookiefilter', 'block-invalid-url']),
+    enable('https-replacemsg', 'Enable replacement messages for HTTPS.', ENABLED),
+    choice('web-flow-log-encoding', 'Log encoding in flow mode.', [
+      { keyword: 'utf-8', description: 'UTF-8 encoding.' },
+      { keyword: 'punycode', description: 'Punycode encoding.' },
+    ], 'utf-8'),
+    multiChoice('ovrd-perm', 'Permitted override types.',
+      ['bannedword-override', 'urlfilter-override', 'fortiguard-wf-override', 'contenttype-check-override']),
+    choice('post-action', 'Action taken for HTTP POST traffic.', [
+      { keyword: 'normal', description: 'Normal, POST requests are allowed.' },
+      { keyword: 'block', description: 'POST requests are blocked.' },
+    ], 'normal'),
+    enable('wisp', 'Enable/disable web proxy WISP.'),
+    enable('web-content-log', 'Enable/disable logging logging blocked web content.', ENABLED),
+    enable('web-filter-command-block-log', 'Enable/disable logging blocked commands.', ENABLED),
+    enable('web-filter-cookie-log', 'Enable/disable logging cookie filtering.', ENABLED),
+    enable('web-url-log', 'Enable/disable logging URL filtering.', ENABLED),
+    enable('web-invalid-domain-log', 'Enable/disable logging invalid domain names.', ENABLED),
+    enable('web-ftgd-err-log', 'Enable/disable logging rating errors.', ENABLED),
+    enable('extended-log', 'Enable/disable extended logging.'),
   ],
   children: [
     {
@@ -113,6 +155,10 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
       renderOrder: 411,
       help: 'Configure web content filtering.',
       attributes: [
+        count('bword-threshold', 'Banned word score threshold.', 0, 2147483647, 10),
+        count('bword-table', 'Banned word table ID.', 0, 4294967295, 0),
+        count('content-header-list', 'Content header list.', 0, 4294967295, 0),
+        enable('blocklist', 'Enable/disable automatic addition of URLs detected by FortiSandbox to blocklist.'),
         count('urlfilter-table', 'URL filter table ID.', 0, 65535, 0),
         {
           name: 'safe-search', help: 'Safe search type.', quoted: false, multiValue: true,
@@ -194,6 +240,16 @@ export const DNSFILTER_PROFILE: FortiTableSpec = {
       defaultValue: ['::'],
     },
     { ...enable('block-botnet', 'Enable/disable blocking botnet C&C DNS lookups.', false), unimplemented: DNS_NO_BOTNET_FEED },
+    enable('sdns-ftgd-err-log', 'Enable/disable FortiGuard SDNS rating error logging.', ENABLED),
+    enable('sdns-domain-log', 'Enable/disable domain filtering and botnet domain logging.', ENABLED),
+    choice('safe-search', 'Enable/disable Google, Bing, YouTube, Qwant, DuckDuckGo safe search.', [
+      { keyword: 'disable', description: 'Disable Google, Bing, YouTube, Qwant, DuckDuckGo safe search.' },
+      { keyword: 'enable', description: 'Enable Google, Bing, YouTube, Qwant, DuckDuckGo safe search.' },
+    ], 'disable'),
+    choice('strip-ech', 'Enable/disable removal of the encrypted client hello service parameter.', [
+      { keyword: 'disable', description: 'Disable removal of the encrypted client hello service parameter.' },
+      { keyword: 'enable', description: 'Enable removal of the encrypted client hello service parameter.' },
+    ], 'enable'),
   ],
   children: [
     {
@@ -570,6 +626,22 @@ export const APPLICATION_LIST: FortiTableSpec = {
       { keyword: 'pass', description: 'Let it through.' },
       { keyword: 'block', description: 'Block it.' },
     ], 'pass'),
+    word('replacemsg-group', 'Replacement message group.'),
+    enable('extended-log', 'Enable/disable extended logging.'),
+    enable('app-replacemsg', 'Enable/disable replacement messages for blocked applications.', ENABLED),
+    enable('other-application-log', 'Enable/disable logging for other applications.'),
+    enable('enforce-default-app-port', 'Enable/disable default application port enforcement for allowed applications.'),
+    enable('force-inclusion-ssl-di-sigs', 'Enable/disable forced inclusion of SSL deep inspection signatures.'),
+    choice('unknown-application-action', 'Pass or block traffic from unknown applications.', [
+      { keyword: 'pass', description: 'Pass or allow unknown applications.' },
+      { keyword: 'block', description: 'Drop or block unknown applications.' },
+    ], 'pass'),
+    enable('unknown-application-log', 'Enable/disable logging for unknown applications.'),
+    multiChoice('p2p-block-list', 'P2P applications to be blocked.', ['skype', 'edonkey', 'bittorrent']),
+    enable('deep-app-inspection', 'Enable/disable deep application inspection.', ENABLED),
+    multiChoice('options', 'Basic application protocol signatures allowed by default.',
+      ['allow-dns', 'allow-icmp', 'allow-http', 'allow-ssl'], ['allow-dns']),
+    enable('control-default-network-services', 'Enable/disable enforcement of protocols over selected ports.'),
   ],
   children: [
     {
@@ -594,6 +666,11 @@ export const APPLICATION_LIST: FortiTableSpec = {
               keyword: signature.name, description: signature.description,
             })),
           }],
+          defaultValue: [],
+        },
+        {
+          name: 'category', help: 'Category ID list.', quoted: false, multiValue: true,
+          parts: [{ name: 'category', type: 'WORD', description: 'Category ID.' }],
           defaultValue: [],
         },
         choice('action', 'Action taken for the matched application.', [

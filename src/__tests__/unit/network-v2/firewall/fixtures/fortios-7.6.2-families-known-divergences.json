@@ -119,10 +119,6 @@
   "command": "diagnose sys link-monitor status",
   "reason": "real: \"link-monitor daemon is not running.\"; simulator: \"\""
  },
- "114": {
-  "command": "set resolve-ip bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Command fail. Return code -61\""
- },
  "115": {
   "command": "set log-user-in-upper maybe",
   "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'log-user-in-upper'\""
