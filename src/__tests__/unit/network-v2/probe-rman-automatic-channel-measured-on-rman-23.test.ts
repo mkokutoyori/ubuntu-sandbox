@@ -6,6 +6,7 @@
  * CROSSCHECK COPY prints `specification does not match any control file copy in the repository`, then for each datafile copy and each archived log `validation succeeded for datafile copy` /
  * `archived log` and `... file name=<path> RECID=n STAMP=n`, then `Crosschecked n objects`; CROSSCHECK COPY OF ARCHIVELOG ALL and CROSSCHECK DATAFILECOPY ALL select one kind. The RECID and
  * STAMP of an archived log replace the thread and sequence the simulator printed. Inferred, not measured: CROSSCHECK DATAFILECOPY ALL with no datafile copy answers the specification message.
+ * DELETE BACKUPSET, DELETE BACKUP TAG, DELETE OBSOLETE and CHANGE BACKUPSET ... AVAILABLE reuse an open channel like CROSSCHECK BACKUP (ten more sequences).
  * RESTORE ... VALIDATE and VALIDATE BACKUPSET behave like BACKUP (they allocate when nothing is open, print `using channel` on an open one and leave it open); CHANGE ARCHIVELOG ALL CROSSCHECK is CROSSCHECK ARCHIVELOG ALL.
  * A BACKUP leaves its channel open: CROSSCHECK ARCHIVELOG after BACKUP CURRENT CONTROLFILE prints `released channel` then allocates, CROSSCHECK BACKUP after it prints `using channel`.
  * Discriminated with git stash on src/terminal against the commit that first added the channel session: 3 of 7 fall (the reuse that prints `using channel`, CROSSCHECK BACKUP after CROSSCHECK ARCHIVELOG, the BACKUP interaction); the other 4 are witnesses of that commit (the first allocation, the release cases, CROSSCHECK COPY, LIST and REPORT).
@@ -79,6 +80,13 @@ describe('automatic channel of one RMAN session', () => {
     expect(count(output, RELEASED)).toBe(1);
     expect(count(output, ALLOCATED)).toBe(2);
     expect(output).toMatch(/validation succeeded for archived log/);
+  });
+
+  it('the other DELETE and CHANGE forms reuse an open channel', () => {
+    const output = session('CROSSCHECK BACKUP;', "DELETE NOPROMPT BACKUP TAG 'NOSUCH';", 'DELETE NOPROMPT OBSOLETE REDUNDANCY 100;', 'CHANGE BACKUPSET 99999 AVAILABLE;');
+    expect(count(output, ALLOCATED)).toBe(1);
+    expect(count(output, RELEASED)).toBe(0);
+    expect(count(output, 'using channel ORA_DISK_1')).toBeGreaterThanOrEqual(2);
   });
 
   it('WITNESS: LIST and REPORT commands do not touch the channel', () => {
