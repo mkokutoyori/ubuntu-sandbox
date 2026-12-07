@@ -58,6 +58,9 @@ const GATES: readonly Gate[] = [
     when: equals('graceful-restart', 'enable'),
   },
   { path: 'firewall address', names: ['cache-ttl'], when: equals('type', 'fqdn') },
+  { path: 'web-proxy explicit', names: ['http-incoming-port', 'sec-default-action'], when: equals('status', 'enable') },
+  { path: 'system vxlan', names: ['multicast-ttl'], when: oneOf('ip-version', ['ipv4-multicast', 'ipv6-multicast']) },
+  { path: 'webfilter search-engine', names: ['safesearch-str'], when: oneOf('safesearch', ['translate', 'url']) },
   { path: 'firewall service custom', names: ['icmptype', 'icmpcode'], when: equals('protocol', 'ICMP') },
   { path: 'firewall service custom', names: ['protocol-number'], when: equals('protocol', 'IP') },
   {
