@@ -75,10 +75,6 @@
   "command": "show",
   "reason": "real: \"config firewall shaper traffic-shaper\"; simulator: \"config firewall shaper traffic-shaper\""
  },
- "60": {
-  "command": "next",
-  "reason": "real: \"The startip is not set\"; simulator: \"\""
- },
  "72": {
   "command": "next",
   "reason": "real: \"Attribute 'extintf' MUST be set.\"; simulator: \"\""
@@ -86,10 +82,6 @@
  "78": {
   "command": "show",
   "reason": "real: \"config firewall service group\"; simulator: \"config firewall service group\""
- },
- "79": {
-  "command": "next",
-  "reason": "real: \"Service groups cannot be empty.\"; simulator: \"\""
  },
  "84": {
   "command": "set allow-routing maybe",

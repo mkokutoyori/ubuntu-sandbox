@@ -440,7 +440,7 @@ export const FIREWALL_SERVICE_GROUP: FortiTableSpec = {
   onCommit(object, context) {
     context.objects.removeServiceGroup(object.key);
     const members = object.effective('member');
-    if (members.length === 0) return;
+    if (members.length === 0) return 'Service groups cannot be empty.\nobject check operator error, -56, discard the setting';
     context.objects.addServiceGroup(object.key, members,
       object.effective('comment')[0] || undefined);
   },

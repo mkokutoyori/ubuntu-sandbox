@@ -215,7 +215,7 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
   ],
   onCommit(object, context) {
     const start = object.effective('startip')[0] ?? '0.0.0.0';
-    if (start === '0.0.0.0') return;
+    if (start === '0.0.0.0') return 'The startip is not set\nobject check operator error, -16, discard the setting';
 
     const end = object.effective('endip')[0] ?? start;
     if (end !== '0.0.0.0' && ipv4Number(end) < ipv4Number(start)) {
