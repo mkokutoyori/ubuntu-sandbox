@@ -111,14 +111,6 @@
   "command": "diagnose log kernel-stats",
   "reason": "real: \"fgtlog: 2\"; simulator: \"command parse error before 'kernel-stats'\""
  },
- "173": {
-  "command": "diagnose test application miglogd 1",
-  "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
- },
- "174": {
-  "command": "diagnose test application bogus 1",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Command fail. Return code -61\""
- },
  "175": {
   "command": "diagnose debug application miglogd 1",
   "reason": "real: \"Debug messages will be on for 30 minutes.\"; simulator: \"command parse error before 'miglogd'\""

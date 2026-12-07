@@ -383,6 +383,8 @@ function diagnoseTest(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[1] === 'miglogd' && rest[2] === '55') {
     return renderIpConflictProbes(deps.fw.getIpConflictDetection().probe());
   }
+  if (rest[1] === 'miglogd') return '';
+  if (!isDhcpDebugApplication(rest[1])) return FortiMessages.parseError(rest[1]);
   return FortiMessages.unimplemented(`test application ${rest.slice(1).join(' ')}`,
     'only `dnsproxy` and `miglogd` 54 and 55 are modelled in this simulator.');
 }
