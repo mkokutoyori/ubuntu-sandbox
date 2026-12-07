@@ -159,14 +159,6 @@
   "command": "get user group",
   "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"\""
  },
- "195": {
-  "command": "get",
-  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : zzsvc\""
- },
- "205": {
-  "command": "get",
-  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : zzsvc\""
- },
  "209": {
   "command": "get",
   "reason": "real: \"name                : zzaddr\"; simulator: \"name                : zzaddr\""
