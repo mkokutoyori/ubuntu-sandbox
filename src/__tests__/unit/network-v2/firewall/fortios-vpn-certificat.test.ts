@@ -198,7 +198,7 @@ describe('authmethod signature', () => {
     const { a } = await laboratoire();
 
     const aide = run(a.sh,
-      'config vpn ipsec phase1-interface', 'edit "T"', 'set certificate ?');
+      'config vpn ipsec phase1-interface', 'edit "T"', 'set authmethod signature', 'set certificate ?');
 
     expect(aide).toMatch(/FGT_A/);
     run(a.sh, 'abort');
