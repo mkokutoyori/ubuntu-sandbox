@@ -62,6 +62,9 @@ export const FortiMessages = {
   },
 
   rejection(lines: readonly string[], token: string, code: number): string {
+    if (code === FORTI_INCOMPLETE_RETURN) {
+      return fail(`${lines.join('\n')}\n\nincomplete command in the end\n${commandFailCode(code)}`);
+    }
     return this.valueDetail(lines.join('\n'), token, code);
   },
 

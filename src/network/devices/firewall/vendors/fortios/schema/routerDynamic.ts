@@ -7,7 +7,7 @@ import {
   maskPrefixLength, parseAccessListPrefix, type AccessListRule,
 } from '../../../routing/AccessList';
 import type { IpPrefixEntry } from '../../../../router/policy/IpPrefixList';
-import { invalidAddressKey, invalidAddressValue, invalidCommunity } from './rejections';
+import { invalidAddressKey, invalidAddressValue, invalidAsNumber, invalidCommunity, zeroRemoteAs } from './rejections';
 import { isValidIPv4, isValidSubnetMask } from '../../../../../core/ip';
 
 const ACCESS_LIST_RULE: FortiTableSpec = {
@@ -435,7 +435,7 @@ const BGP_NEIGHBOR: FortiTableSpec = {
   help: 'BGP neighbor table.',
   attributes: [
     { ...word('ip', 'Neighbor address.'), readOnly: true },
-    count('remote-as', 'Autonomous system of the neighbor.', 1, AS_NUMBER_MAX, 0),
+    { ...count('remote-as', 'Autonomous system of the neighbor.', 1, AS_NUMBER_MAX, 0), rejects: (value) => zeroRemoteAs(value) ?? invalidAsNumber(value) },
     count('weight', 'Weight applied to routes learned from this neighbor.',
       0, 65535, 0),
     enable('shutdown', 'Enable/disable shutdown this neighbor.'),
@@ -517,7 +517,7 @@ export const ROUTER_BGP: FortiTableSpec = {
   renderOrder: 236,
   help: 'Configure BGP.',
   attributes: [
-    count('as', 'Local autonomous system number.', 0, AS_NUMBER_MAX, 0),
+    { ...count('as', 'Local autonomous system number.', 0, AS_NUMBER_MAX, 0), rejects: invalidAsNumber },
     { ...address('router-id', 'Router ID, in dotted form.', '0.0.0.0'), rejects: invalidAddressValue('router-id') },
     count('default-local-preference', 'Default local preference.', 0, 4294967295, 100),
     count('keepalive-timer', 'Frequency to send keep alive requests.', 0, 65535, 60),

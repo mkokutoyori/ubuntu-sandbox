@@ -23,17 +23,9 @@
   "command": "show",
   "reason": "real: \"config router ospf\"; simulator: \"config router ospf\""
  },
- "121": {
-  "command": "set as 4294967296",
-  "reason": "real: \"The AS value must be <0-4294967295> or asdot/asdot+ format.\"; simulator: \"The as value 4294967296 must be in the range of 0-4294967295.\""
- },
  "124": {
   "command": "set holdtime-timer 2",
   "reason": "real: \"The holdtime-timer value 2 must be in the range of 3-65535 or =0.\"; simulator: \"command parse error before 'holdtime-timer'\""
- },
- "129": {
-  "command": "set remote-as 0",
-  "reason": "real: \"The remote-as value cannot be 0.\"; simulator: \"The remote-as value 0 must be in the range of 1-4294967295.\""
  },
  "131": {
   "command": "set weight 70000",

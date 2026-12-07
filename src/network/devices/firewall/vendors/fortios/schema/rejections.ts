@@ -142,3 +142,17 @@ export function invalidIpv6Prefix(value: string): FortiRejection | null {
     && (length === undefined || (/^\d+$/.test(length) && bits <= 128));
   return valid ? null : { lines: ['invalid ipv6 prefix'], code: -8 };
 }
+
+const AS_NUMBER_LIMIT = 4294967295;
+const FORTI_INCOMPLETE = -160;
+
+export function invalidAsNumber(value: string): FortiRejection | null {
+  const number = Number(value);
+  if (/^\d+$/.test(value) && number <= AS_NUMBER_LIMIT) return null;
+  return { lines: ['The AS value must be <0-4294967295> or asdot/asdot+ format.'], code: FORTI_INCOMPLETE };
+}
+
+export function zeroRemoteAs(value: string): FortiRejection | null {
+  if (value !== '0') return null;
+  return { lines: ['The remote-as value cannot be 0.'], code: FORTI_INCOMPLETE };
+}
