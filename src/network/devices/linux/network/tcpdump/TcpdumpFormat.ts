@@ -1832,8 +1832,9 @@ export function formatFrame(
   state.count++;
   const number = opt.packetNumbers ? `${padToWidth(String(state.count), 5, 'right')}  ` : '';
   const signals = truncationSignals();
-  const body = frameBody(frame, opt, state);
+  const linkState = frame.chdlc !== undefined && state.bsd === null ? state.forLink('C_HDLC') : state;
+  const body = frameBody(frame, opt, linkState);
   const lines = [`${number}${ts}${body}`];
-  if (opt.hex !== 'none') lines.push(...hexDump(frame, opt, state, truncationSignals() !== signals || TRUNCATION_MARKER.test(body)));
+  if (opt.hex !== 'none') lines.push(...hexDump(frame, opt, linkState, truncationSignals() !== signals || TRUNCATION_MARKER.test(body)));
   return lines.join('\n');
 }
