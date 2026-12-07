@@ -1100,7 +1100,10 @@ export class FortiShell {
     if (path === 'router info ospf interface' || path.startsWith('router info ospf interface ')) {
       return this.ospfInterfaceView(path.slice('router info ospf interface'.length).trim());
     }
-    if (path === 'router info routing-table details' || path.startsWith('router info routing-table details ')) {
+    if (path === 'router info routing-table details') {
+      return renderRoutingTable(this.fw.getRouteTable(), 'all', this.fw.getMonotonicClockMs());
+    }
+    if (path.startsWith('router info routing-table details ')) {
       return renderRoutingDetails(this.fw.getRouteTable(), path.slice('router info routing-table details'.length).trim());
     }
     if (path.startsWith('router info routing-table ')) {

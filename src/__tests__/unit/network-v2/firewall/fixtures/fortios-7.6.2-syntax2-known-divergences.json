@@ -127,10 +127,6 @@
   "command": "get router info routing-table connected",
   "reason": "real: \"Routing table for VRF=0\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
  },
- "143": {
-  "command": "get router info routing-table bgp",
-  "reason": "real: \"No route available\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
- },
  "145": {
   "command": "get router info routing-table details 10.0.0.1",
   "reason": "real: \"Routing table for VRF=0\"; simulator: \"% Network not in table\""
