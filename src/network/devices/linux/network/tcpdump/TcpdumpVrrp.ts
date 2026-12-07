@@ -1,6 +1,6 @@
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { nullPaddedText } from './TcpdumpHex';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -13,7 +13,7 @@ const HEADER_BYTES = 8;
 const AUTH_DATA_BYTES = 8;
 
 function u8(bytes: readonly number[], at: number): number {
-  if (at >= bytes.length) throw new Truncated();
+  if (at >= bytes.length) throw new LongjmpTruncated();
   return bytes[at];
 }
 

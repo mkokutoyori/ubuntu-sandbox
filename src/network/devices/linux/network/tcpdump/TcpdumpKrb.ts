@@ -1,5 +1,5 @@
 import { printableByte } from './TcpdumpHex';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const KERBEROS_PORT = 88;
 const KERBEROS_SECONDARY_PORT = 750;
@@ -31,7 +31,7 @@ class Printer {
   }
 
   private u8(at: number): number {
-    if (at >= this.bytes.length) throw new Truncated();
+    if (at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 

@@ -1,5 +1,5 @@
 import { hexAndAsciiLines } from './TcpdumpHex';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export interface DecnetContext {
   readonly verbose: number;
@@ -132,7 +132,7 @@ class Printer {
   constructor(private readonly bytes: readonly number[], private readonly ctx: DecnetContext) {}
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
@@ -141,7 +141,7 @@ class Printer {
   }
 
   private check(at: number, length: number): void {
-    if (at < 0 || at + length > this.bytes.length) throw new Truncated();
+    if (at < 0 || at + length > this.bytes.length) throw new LongjmpTruncated();
   }
 
   private defaultPrint(at: number, length: number): void {

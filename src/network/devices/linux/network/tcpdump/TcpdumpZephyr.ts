@@ -1,5 +1,5 @@
 import { printableByte } from './TcpdumpHex';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const ZEPHYR_SERVER_PORT = 2103;
 export const ZEPHYR_CLIENT_PORT = 2104;
@@ -54,7 +54,7 @@ export function zephyrText(bytes: readonly number[], length: number): string {
         lose = true;
         return '';
       }
-      if (cursor >= bytes.length) throw new Truncated();
+      if (cursor >= bytes.length) throw new LongjmpTruncated();
       const byte = bytes[cursor];
       cursor++;
       remaining--;

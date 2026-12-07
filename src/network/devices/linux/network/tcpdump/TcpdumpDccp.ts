@@ -1,5 +1,5 @@
 export const DCCP_PROTOCOL = 33;
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const GENERIC_BYTES = 12;
 const EXTENDED_BYTES = 16;
@@ -44,7 +44,7 @@ class Printer {
   constructor(private readonly bytes: readonly number[], private readonly context: DccpContext) {}
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 

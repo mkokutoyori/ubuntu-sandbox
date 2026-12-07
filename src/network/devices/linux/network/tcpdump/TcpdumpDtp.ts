@@ -1,5 +1,5 @@
 import { nullPaddedText } from './TcpdumpHex';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 type EtherName = (mac: string) => string;
 
@@ -11,7 +11,7 @@ const TRUNCATED = ' [|dtp]';
 const TLV_NAMES: Readonly<Record<number, string>> = { 1: 'Domain', 2: 'Status', 3: 'DTP type', 4: 'Neighbor' };
 
 function u8(bytes: readonly number[], at: number): number {
-  if (at >= bytes.length) throw new Truncated();
+  if (at >= bytes.length) throw new LongjmpTruncated();
   return bytes[at];
 }
 

@@ -955,7 +955,7 @@ const EIGRP_PROTOCOL = 88;
 const VRRP_PROTOCOL = 112;
 const IGMP_PROTOCOL = 2;
 const PIM_PROTOCOL = 103;
-const TRUNCATION_MARKER = /\[\|(ospf2|ospf3|stp|vtp|udld|slow|gre)\]|\[remaining caplen\(\d+\) < header length\(\d+\)\] \[\|ip\]/;
+const TRUNCATION_MARKER = /\[\|(ospf2|ospf3|stp|vtp|udld|slow)\]|\[remaining caplen\(\d+\) < header length\(\d+\)\] \[\|ip\]/;
 
 const IP_PROTO_NAMES: Readonly<Record<number, string>> = {
   0: 'Options', [IP_PROTO_ICMP]: 'ICMP', 2: 'IGMP', 4: 'IPIP', [IP_PROTO_TCP]: 'TCP', 8: 'EGP', 9: 'IGRP', [IP_PROTO_UDP]: 'UDP',
@@ -1409,6 +1409,7 @@ function unknownEthertypeLine(frame: CaptureFrame, opt: TcpdumpOptions, state: T
     const bytes = Array.from(frame.raw.slice(frame.rawLinkOffset, frame.rawLinkOffset + declared));
     const head = opt.linkLevel ? ieee8023Head(frame, opt, state, declared) : '';
     const printed = llcPrint(bytes, declared, llcContext(opt, state, state.ether(frame.srcMac), state.ether(frame.dstMac)));
+    frame.consumedLinkBytes = frame.rawLinkOffset + Math.abs(printed.headerLength);
     const dump = printed.headerLength < 0 && !(opt.quiet || opt.hex === 'hex' || opt.hex === 'hexascii') && bytes.length > 0 ? hexAndAsciiLines(bytes, '\n\t') : '';
     return `${head}${printed.text}${dump}`;
   }
