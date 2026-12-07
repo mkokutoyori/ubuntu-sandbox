@@ -24,7 +24,7 @@ class Invalid extends Error {}
 
 function reader(bytes: readonly number[]): { byteAt: (index: number) => number; u16: (index: number) => number; u32: (index: number) => number; need: (index: number, count: number) => void } {
   const byteAt = (index: number): number => {
-    if (index >= bytes.length) throw new Truncated();
+    if (index >= bytes.length) throw new LongjmpTruncated();
     return bytes[index];
   };
   return {
@@ -32,7 +32,7 @@ function reader(bytes: readonly number[]): { byteAt: (index: number) => number; 
     u16: (index) => (byteAt(index) << 8) | byteAt(index + 1),
     u32: (index) => ((byteAt(index) << 24) | (byteAt(index + 1) << 16) | (byteAt(index + 2) << 8) | byteAt(index + 3)) >>> 0,
     need: (index, count) => {
-      if (index + count > bytes.length) throw new Truncated();
+      if (index + count > bytes.length) throw new LongjmpTruncated();
     },
   };
 }

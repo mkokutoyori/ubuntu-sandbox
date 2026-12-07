@@ -1,5 +1,5 @@
 export const IGRP_PROTOCOL = 9;
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 12;
 const ENTRY_BYTES = 14;
@@ -9,7 +9,7 @@ const OPERATIONS: Readonly<Record<number, string>> = { 1: 'update', 2: 'request'
 
 function entryText(bytes: readonly number[], at: number): string {
   const byteAt = (index: number): number => {
-    if (index >= bytes.length) throw new Truncated();
+    if (index >= bytes.length) throw new LongjmpTruncated();
     return bytes[index];
   };
   const delay = (byteAt(at + 3) << 16) | (byteAt(at + 4) << 8) | byteAt(at + 5);
@@ -25,7 +25,7 @@ function entryText(bytes: readonly number[], at: number): string {
 export function igrpText(bytes: readonly number[], length: number, verbose: number): string {
   let text = 'igrp:';
   const byteAt = (index: number): number => {
-    if (index >= bytes.length) throw new Truncated();
+    if (index >= bytes.length) throw new LongjmpTruncated();
     return bytes[index];
   };
   const u16 = (index: number): number => (byteAt(index) << 8) | byteAt(index + 1);
