@@ -857,14 +857,14 @@ function renderFlowFilter(deps: FortiDiagDeps): string {
       ? fallback : String(value);
 
   return [
-    `vd: ${shown(filter.vd, 'any')}`,
-    `addr: ${shown(filter.addr, '0.0.0.0')}`,
-    `saddr: ${shown(filter.saddr, '0.0.0.0')}`,
-    `daddr: ${shown(filter.daddr, '0.0.0.0')}`,
-    `port: ${shown(filter.port, '0')}`,
-    `sport: ${shown(filter.sport, '0')}`,
-    `dport: ${shown(filter.dport, '0')}`,
-    `proto: ${shown(filter.proto, '0')}`,
+    `vf: ${shown(filter.vd, 'any')}`,
+    `\tproto: ${shown(filter.proto, 'any')}`,
+    `\tHost addr: ${shown(filter.addr, 'any')}`,
+    `\tHost saddr: ${shown(filter.saddr, 'any')}`,
+    `\tHost daddr: ${shown(filter.daddr, 'any')}`,
+    `\tport: ${shown(filter.port, 'any')}`,
+    `\tsport: ${shown(filter.sport, 'any')}`,
+    `\tdport: ${shown(filter.dport, 'any')}`,
   ].join('\n');
 }
 

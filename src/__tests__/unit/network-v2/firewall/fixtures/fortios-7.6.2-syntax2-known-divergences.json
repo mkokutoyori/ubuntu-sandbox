@@ -75,10 +75,6 @@
   "command": "diagnose sys ntp status",
   "reason": "real: \"synchronized: no, ntpsync: enabled, server-mode: enabled\"; simulator: \"synchronized: no, ntpsync: disabled, server-mode: disabled\""
  },
- "93": {
-  "command": "diagnose sys sdwan member",
-  "reason": "real: \"SD-WAN daemon is not running.\"; simulator: \"\""
- },
  "97": {
   "command": "diagnose firewall iprope list 100000",
   "reason": "real: \"policy index=4294967295 uuid_idx=0 action=drop\"; simulator: \"entry not found in datasource\""
@@ -86,10 +82,6 @@
  "98": {
   "command": "diagnose firewall iprope list abc",
   "reason": "real: \"\"; simulator: \"entry not found in datasource\""
- },
- "113": {
-  "command": "diagnose debug flow filter",
-  "reason": "real: \"vf: any\"; simulator: \"vd: any\""
  },
  "116": {
   "command": "diagnose debug flow show",
