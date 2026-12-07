@@ -47,22 +47,6 @@
   "command": "execute vpn certificate ca list",
   "reason": "real: \"command parse error before 'list'\"; simulator: \"Command fail. Return code -61\""
  },
- "72": {
-  "command": "set cost 10",
-  "reason": "real: \"\"; simulator: \"command parse error before 'cost'\""
- },
- "73": {
-  "command": "set cost 99999999",
-  "reason": "real: \"\"; simulator: \"command parse error before 'cost'\""
- },
- "74": {
-  "command": "set priority 0",
-  "reason": "real: \"The priority value 0 must be in the range of 1-65535.\"; simulator: \"\""
- },
- "75": {
-  "command": "set priority 99999",
-  "reason": "real: \"The priority value 99999 must be in the range of 1-65535.\"; simulator: \"The priority value 99999 must be in the range of 0-65535.\""
- },
  "76": {
   "command": "set volume-ratio 0",
   "reason": "real: \"command parse error before 'volume-ratio'\"; simulator: \"\""
