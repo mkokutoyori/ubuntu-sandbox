@@ -25,7 +25,8 @@ export interface MacsecContext {
 export interface MacsecResult {
   readonly text: string;
   readonly consumesCapture?: boolean;
-  readonly inner?: { readonly bytes: readonly number[]; readonly length: number };
+  readonly headerBytes?: number;
+  readonly inner?: { readonly bytes: readonly number[]; readonly length: number; readonly headerBytes: number };
 }
 
 function headerText(payload: readonly number[], shortLength: number): string {
@@ -58,7 +59,7 @@ export function macsecParse(payload: readonly number[], length: number, context:
   let available = captured - sectagLength;
   if (tci & TCI_CONFIDENTIALITY) {
     const lead = context.linkLevel ? text : `${context.source} > ${context.destination} 802.1AE MACsec, ${header}`;
-    return { text: context.dumpSuppressed ? lead : lead + hexAndAsciiLines(payload.slice(sectagLength), '\n\t') };
+    return { text: context.dumpSuppressed ? lead : lead + hexAndAsciiLines(payload.slice(sectagLength), '\n\t'), headerBytes: sectagLength };
   }
   if (remaining < ICV_BYTES || available < ICV_BYTES) return { text: text + TRUNCATED, consumesCapture: true };
   remaining -= ICV_BYTES;
@@ -69,5 +70,5 @@ export function macsecParse(payload: readonly number[], length: number, context:
     available = Math.min(available, shortLength);
   }
   if (available < 2) return { text: text + TRUNCATED_ETHER };
-  return { text, inner: { bytes: payload.slice(sectagLength, sectagLength + available), length: remaining } };
+  return { text, inner: { bytes: payload.slice(sectagLength, sectagLength + available), length: remaining, headerBytes: sectagLength } };
 }

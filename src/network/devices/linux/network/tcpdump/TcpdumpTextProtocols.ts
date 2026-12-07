@@ -161,7 +161,11 @@ export function tcpApplicationText(
   printNetbios: (kind: 'nbt' | 'smb', packet: readonly number[], packetLength: number) => string,
 ): string | null {
   const on = (port: number): boolean => sourcePort === port || destinationPort === port;
+  if (on(23)) return telnetText(bytes, length);
   if (on(25)) return `: ${textProtocol('SMTP', bytes, length, null, verbose)}`;
+  if (on(43)) return `: ${textProtocol('WHOIS', bytes, length, null, verbose)}`;
+  if (on(179)) return bgpText(bytes, verbose, name);
+  if (on(PPTP_PORT)) return pptpText(bytes, verbose);
   if (on(REDIS_PORT)) return respText(bytes, length);
   if (on(22)) return sshVersion(bytes, length);
   if (tcpdumpBuild.smb && on(139)) return printNetbios('nbt', bytes, length);
@@ -170,13 +174,9 @@ export function tcpApplicationText(
   if (on(OPENFLOW_PORT_OLD) || on(OPENFLOW_PORT_IANA)) return printOpenflow(bytes, length);
   if (on(21)) return `: ${textProtocol('FTP', bytes, length, null, verbose)}`;
   if (on(80) || on(8080)) return `: ${textProtocol('HTTP', bytes, length, HTTP_COMMANDS, verbose)}`;
-  if (on(23)) return telnetText(bytes, length);
-  if (on(43)) return `: ${textProtocol('WHOIS', bytes, length, null, verbose)}`;
-  if (on(179)) return bgpText(bytes, verbose, name);
-  if (on(PPTP_PORT)) return pptpText(bytes, verbose);
+  if (on(554) || on(8554)) return `: ${textProtocol('RTSP', bytes, length, RTSP_COMMANDS, verbose)}`;
   if (on(MSDP_PORT)) return msdpText(bytes, length, verbose, name, printPacket);
   if (on(RPKI_RTR_PORT)) return rpkiRtrText(bytes, length, verbose, name);
   if (on(646)) return `: ${ldpText(bytes, length, verbose, name)}`;
-  if (on(554) || on(8554)) return `: ${textProtocol('RTSP', bytes, length, RTSP_COMMANDS, verbose)}`;
   return null;
 }

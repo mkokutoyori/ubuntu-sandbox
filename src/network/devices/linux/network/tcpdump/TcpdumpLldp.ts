@@ -1,4 +1,6 @@
+import { ADDRESS_FAMILY_NAMES } from './TcpdumpAf';
 import { ouiName } from './TcpdumpOui';
+import { private8021, private8023 } from './TcpdumpLldpPrivate';
 import { bitTokens, ipv6Text } from './TcpdumpTokens';
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
 
@@ -24,15 +26,8 @@ const CAPABILITIES: ReadonlyArray<readonly [number, string]> = [
 
 const OUI_IEEE_8021 = 0x0080c2;
 const OUI_IEEE_8023 = 0x00120f;
-const SUBTYPES_8021: Readonly<Record<number, string>> = {
-  1: 'Port VLAN Id', 2: 'Port and Protocol VLAN ID', 3: 'VLAN name', 4: 'Protocol Identity',
-};
-const SUBTYPES_8023: Readonly<Record<number, string>> = {
-  1: 'MAC/PHY configuration/status', 2: 'Power via MDI', 3: 'Link aggregation', 4: 'Max frame size',
-};
-const AUTONEGOTIATION: ReadonlyArray<readonly [number, string]> = [[0x01, 'supported'], [0x02, 'enabled']];
+const OUI_IANA = 0x00005e;
 const INTERFACE_NUMBERING: Readonly<Record<number, string>> = { 2: 'Interface Index', 3: 'System Port Number' };
-const ADDRESS_FAMILIES: Readonly<Record<number, string>> = { 1: 'IPv4', 2: 'IPv6', 6: '802' };
 const INTERFACE_NUMBER_BYTES = 5;
 
 function u16(bytes: readonly number[], at: number): number {
@@ -68,71 +63,51 @@ function networkAddress(bytes: readonly number[], at: number, length: number, na
     if (rest < 6) return null;
     printed = macText(bytes, at + 1, ether);
   }
-  const label = ADDRESS_FAMILIES[family] ?? 'Unknown';
+  const label = ADDRESS_FAMILY_NAMES[family] ?? 'Unknown';
   return printed === null ? `AFI ${label} (${family}), no AF printer !` : `AFI ${label} (${family}): ${printed}`;
 }
 
-function managementAddress(value: readonly number[], name: (a: string) => string, ether: EtherName): string | null {
-  if (value.length < 1) return null;
+function managementAddress(value: readonly number[], name: (a: string) => string, ether: EtherName): { text: string; complete: boolean } {
+  let text = '';
+  if (value.length < 1) return { text, complete: false };
   const addressLength = value[0];
-  if (value.length - 1 < addressLength) return null;
+  if (value.length - 1 < addressLength) return { text, complete: false };
   const address = networkAddress(value, 1, addressLength, name, ether);
-  if (address === null) return null;
-  let text = `\n\t  Management Address length ${addressLength}, ${address}`;
+  if (address === null) return { text, complete: false };
+  text += `\n\t  Management Address length ${addressLength}, ${address}`;
   const numbering = 1 + addressLength;
-  if (value.length - numbering < INTERFACE_NUMBER_BYTES) return null;
+  if (value.length - numbering < INTERFACE_NUMBER_BYTES) return { text, complete: false };
   text += `\n\t  ${INTERFACE_NUMBERING[value[numbering]] ?? 'Unknown'} Interface Numbering (${value[numbering]}): ${u32(value, numbering + 1)}`;
   const oid = numbering + INTERFACE_NUMBER_BYTES;
   if (value.length > oid) {
     const oidLength = value[oid];
-    if (value.length - oid < 1 + oidLength) return null;
+    if (value.length - oid < 1 + oidLength) return { text, complete: false };
     if (oidLength !== 0) text += `\n\t  OID length ${oidLength}${nullPaddedText(value.slice(oid + 1, oid + 1 + oidLength))}`;
   }
-  return text;
+  return { text, complete: true };
 }
 
 function organizationSpecific(value: readonly number[]): { text: string; hexdump: boolean } | null {
   if (value.length < 3) return null;
   const oui = (value[0] << 16) | u16(value, 1);
-  let text = `: OUI ${ouiName(oui) ?? 'Unknown'} (0x${hex(oui, 6)})`;
-  if ((oui !== OUI_IEEE_8021 && oui !== OUI_IEEE_8023) || value.length < 4) return { text, hexdump: true };
-  const subtype = value[3];
-  if (oui === OUI_IEEE_8021) {
-    text += `\n\t  ${SUBTYPES_8021[subtype] ?? 'unknown'} Subtype (${subtype})`;
-    if (subtype === 1) {
-      if (value.length < 6) return { text, hexdump: false };
-      return { text: `${text}\n\t    port vlan id (PVID): ${u16(value, 4)}`, hexdump: false };
-    }
-    if (subtype === 3) {
-      if (value.length < 6) return { text, hexdump: false };
-      text += `\n\t    vlan id (VID): ${u16(value, 4)}`;
-      if (value.length < 7) return { text, hexdump: false };
-      const nameLength = value[6];
-      if (value.length < 7 + nameLength) return { text, hexdump: false };
-      return { text: `${text}\n\t    vlan name: ${nullPaddedText(value.slice(7, 7 + nameLength))}`, hexdump: false };
-    }
-    return { text, hexdump: true };
+  const text = `: OUI ${ouiName(oui) ?? 'Unknown'} (0x${hex(oui, 6)})`;
+  if (oui === OUI_IANA) {
+    if (value.length < 8) return { text, hexdump: false };
+    const subtype = value[3];
+    const header = `${text}\n\t  ${subtype === 1 ? 'MUD-URL' : 'unknown'} Subtype (${subtype})`;
+    return subtype === 1 ? { text: `${header}\n\t  MUD-URL=${nullPaddedText(value.slice(4))}`, hexdump: false } : { text: header, hexdump: true };
   }
-  text += `\n\t  ${SUBTYPES_8023[subtype] ?? 'unknown'} Subtype (${subtype})`;
-  if (subtype === 1) {
-    if (value.length < 9) return { text, hexdump: false };
-    text += `\n\t    autonegotiation [${bitTokens(AUTONEGOTIATION, value[4], 'none')}] (0x${hex(value[4], 2)})`;
-    text += `\n\t    PMD autoneg capability [unknown] (0x${hex(u16(value, 5), 4)})`;
-    text += `\n\t    MAU type ${u16(value, 7) === 0 ? 'Unknown' : 'unknown'} (0x${hex(u16(value, 7), 4)})`;
-    return { text, hexdump: false };
-  }
-  if (subtype === 4) {
-    if (value.length < 6) return { text, hexdump: false };
-    return { text: `${text}\n\t    MTU size ${u16(value, 4)}`, hexdump: false };
-  }
-  return { text, hexdump: true };
+  if (oui !== OUI_IEEE_8021 && oui !== OUI_IEEE_8023) return { text, hexdump: true };
+  const printed = oui === OUI_IEEE_8021 ? private8021(value, nullPaddedText) : private8023(value);
+  return { text: text + printed.text, hexdump: printed.hexdump };
 }
 
-export function lldpText(payload: readonly number[], verbose: number, name: (address: string) => string, ether: EtherName): string {
-  let text = `LLDP, length ${payload.length}`;
+export function lldpText(payload: readonly number[], verbose: number, name: (address: string) => string, ether: EtherName, wireLength: number = payload.length): string {
+  let text = `LLDP, length ${wireLength}`;
   let at = 0;
-  let left = payload.length;
+  let left = wireLength;
   while (left >= 2) {
+    if (at + 2 > payload.length) return `${text} [|lldp]`;
     const header = u16(payload, at);
     const type = header >>> 9;
     const length = header & 0x1ff;
@@ -140,14 +115,14 @@ export function lldpText(payload: readonly number[], verbose: number, name: (add
     at += 2;
     if (verbose > 0) text += `\n\t${TLV_NAMES[type] ?? 'Unknown'} TLV (${type}), length ${length}`;
     if (type === 0 || length === 0) break;
-    if (left < length) return `${text}[|lldp]`;
+    if (left < length || at + length > payload.length) return `${text} [|lldp]`;
     const value = payload.slice(at, at + length);
     let hexdump = false;
     switch (type) {
       case 1:
       case 2: {
         if (verbose === 0) break;
-        if (length < 2) return `${text}[|lldp]`;
+        if (length < 2) return `${text} [|lldp]`;
         const subtype = value[0];
         const names = type === 1 ? CHASSIS_SUBTYPES : PORT_SUBTYPES;
         const macSubtype = type === 1 ? 4 : 3;
@@ -155,13 +130,13 @@ export function lldpText(payload: readonly number[], verbose: number, name: (add
         const textSubtypes = type === 1 ? [6, 7, 1, 2, 3] : [5, 7, 6, 1, 2];
         text += `\n\t  Subtype ${names[subtype] ?? 'Unknown'} (${subtype}): `;
         if (subtype === macSubtype) {
-          if (length < 7) return `${text}[|lldp]`;
+          if (length < 7) return `${text} [|lldp]`;
           text += macText(value, 1, ether);
         } else if (textSubtypes.includes(subtype)) {
           text += nullPaddedText(value.slice(1));
         } else if (subtype === addressSubtype) {
           const address = networkAddress(value, 1, length - 1, name, ether);
-          if (address === null) return `${text}[|lldp]`;
+          if (address === null) return `${text} [|lldp]`;
           text += address;
         } else {
           hexdump = true;
@@ -170,7 +145,7 @@ export function lldpText(payload: readonly number[], verbose: number, name: (add
       }
       case 3:
         if (verbose > 0) {
-          if (length < 2) return `${text}[|lldp]`;
+          if (length < 2) return `${text} [|lldp]`;
           text += `: TTL ${u16(value, 0)}s`;
         }
         break;
@@ -185,7 +160,7 @@ export function lldpText(payload: readonly number[], verbose: number, name: (add
         break;
       case 7:
         if (verbose > 0) {
-          if (length < 4) return `${text}[|lldp]`;
+          if (length < 4) return `${text} [|lldp]`;
           const capable = u16(value, 0);
           const enabled = u16(value, 2);
           text += `\n\t  System  Capabilities [${bitTokens(CAPABILITIES, capable, 'none')}] (0x${hex(capable, 4)})`;
@@ -195,14 +170,14 @@ export function lldpText(payload: readonly number[], verbose: number, name: (add
       case 8:
         if (verbose > 0) {
           const printed = managementAddress(value, name, ether);
-          if (printed === null) return `${text}[|lldp]`;
-          text += printed;
+          text += printed.text;
+          if (!printed.complete) return `${text} [|lldp]`;
         }
         break;
       case 127:
         if (verbose > 0) {
           const printed = organizationSpecific(value);
-          if (printed === null) return `${text}[|lldp]`;
+          if (printed === null) return `${text} [|lldp]`;
           text += printed.text;
           hexdump = printed.hexdump;
         }
