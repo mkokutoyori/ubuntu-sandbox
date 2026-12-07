@@ -15,14 +15,6 @@
   "command": "get vpn ipsec stats tunnel",
   "reason": "real: \"tunnels\"; simulator: \"tunnels\""
  },
- "58": {
-  "command": "execute vpn certificate local list",
-  "reason": "real: \"command parse error before 'list'\"; simulator: \"Command fail. Return code -61\""
- },
- "59": {
-  "command": "execute vpn certificate ca list",
-  "reason": "real: \"command parse error before 'list'\"; simulator: \"Command fail. Return code -61\""
- },
  "76": {
   "command": "set volume-ratio 0",
   "reason": "real: \"command parse error before 'volume-ratio'\"; simulator: \"\""

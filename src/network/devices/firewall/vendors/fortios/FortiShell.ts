@@ -1691,8 +1691,10 @@ export class FortiShell {
       return this.executeCertificateImport(rest.slice(2), rest[0]);
     }
     if ((rest[0] !== 'local' && rest[0] !== 'ca') || rest[1] !== 'export') {
-      return FortiMessages.commandFail(
-        'only `export`, `import` and `generate` are available here.');
+      const offending = rest[0] === 'local' || rest[0] === 'ca' ? rest[1] : rest[0];
+      return offending === undefined
+        ? FortiMessages.incompleteSubcommand('a certificate operation')
+        : FortiMessages.parseError(offending);
     }
     const [destination, name, file, server] = rest.slice(2);
     if (!destination || !name || !file) {
