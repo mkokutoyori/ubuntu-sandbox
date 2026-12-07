@@ -7,10 +7,6 @@
   "command": "get router info routing-table static",
   "reason": "real: \"Routing table for VRF=0\"; simulator: \"Routing table for VRF=0\""
  },
- "38": {
-  "command": "set prefix 999.0.0.0 255.0.0.0",
-  "reason": "real: \"Invalid ip address\"; simulator: \"value parse error before '999.0.0.0'\""
- },
  "40": {
   "command": "next",
   "reason": "real: \"Invalid prefix range -- make sure: len < ge-value <= le-valueobject ch\"; simulator: \"\""
@@ -34,18 +30,6 @@
  "84": {
   "command": "show",
   "reason": "real: \"config router rip\"; simulator: \"config router rip\""
- },
- "88": {
-  "command": "set router-id 999.1.1.1",
-  "reason": "real: \"Invalid ip address\"; simulator: \"invalid ip address\""
- },
- "111": {
-  "command": "set hello-interval 0",
-  "reason": "real: \"\"; simulator: \"The hello-interval value 0 must be in the range of 1-65535.\""
- },
- "112": {
-  "command": "set dead-interval 99999",
-  "reason": "real: \"The dead-interval value 99999 must be in the range of 0-65535.\"; simulator: \"The dead-interval value 99999 must be in the range of 1-65535.\""
  },
  "116": {
   "command": "show",
@@ -79,22 +63,6 @@
   "command": "set src 10.0.0.0 255.0.0.0",
   "reason": "real: \"node_check_object fail! for subnet 10.0.0.0\"; simulator: \"\""
  },
- "165": {
-  "command": "show",
-  "reason": "real: \"config router bfd\"; simulator: \"config router bfd\""
- },
- "167": {
-  "command": "config router multicast",
-  "reason": "real: \"\"; simulator: \"command parse error before 'multicast'\""
- },
- "168": {
-  "command": "set route-threshold 2000000",
-  "reason": "real: \"\"; simulator: \"Unknown action 0\""
- },
- "169": {
-  "command": "end",
-  "reason": "real: \"\"; simulator: \"Unknown action 0\""
- },
  "175": {
   "command": "set accept-lifetime 25:00:00 1 1 2030",
   "reason": "real: \"Invalid time values\"; simulator: \"command parse error before 'accept-lifetime'\""
@@ -102,9 +70,5 @@
  "176": {
   "command": "next",
   "reason": "real: \"accept-lifetime must be set\"; simulator: \"\""
- },
- "186": {
-  "command": "set match \"bogus\"",
-  "reason": "real: \"Invalid or incomplete community string\"; simulator: \"\""
  }
 }

@@ -115,10 +115,6 @@
   "command": "set dstintf \"zzmissing\"",
   "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for dstintf zzmissing\""
  },
- "436": {
-  "command": "set router-id 999.9.9.9",
-  "reason": "real: \"Invalid ip address\"; simulator: \"invalid ip address\""
- },
  "448": {
   "command": "set as abc",
   "reason": "real: \"The AS value must be <0-4294967295> or asdot/asdot+ format.\"; simulator: \"invalid unsigned integer value: abc\""

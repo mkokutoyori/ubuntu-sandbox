@@ -107,3 +107,18 @@ export function invalidAddressKey(keyName: string, text: string, code: number, a
     return { lines: [text, `node_check_object fail! for ${keyName} ${key}`], code };
   };
 }
+
+export function invalidAddressValue(name: string): (value: string) => FortiRejection | null {
+  return (value) => {
+    if (isValidIPv4(value)) return null;
+    return { lines: ['Invalid ip address', `node_check_object fail! for ${name} ${value}`], code: -8 };
+  };
+}
+
+const WELL_KNOWN_COMMUNITIES: readonly string[] = ['internet', 'local-AS', 'no-advertise', 'no-export'];
+const COMMUNITY_PAIR = /^\d{1,5}:\d{1,5}$/;
+
+export function invalidCommunity(value: string): FortiRejection | null {
+  if (WELL_KNOWN_COMMUNITIES.includes(value) || COMMUNITY_PAIR.test(value)) return null;
+  return { lines: ['Invalid or incomplete community string', `node_check_object fail! for match ${value}`], code: -651 };
+}
