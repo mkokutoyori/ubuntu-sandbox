@@ -18,6 +18,7 @@ import {
 import { SYSTEM_SPECS } from './system';
 import { AUTOMATION_SPECS } from './automation';
 import { SYSTEM_MISC_SPECS } from './systemMisc';
+import { IPMACBINDING_SPECS } from './ipMacBinding';
 import { ROUTER_SPECS } from './router';
 import { LOG_SPECS } from './log';
 import { VDOM_SPECS } from './vdom';
@@ -39,6 +40,7 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...SYSTEM_SPECS,
   ...AUTOMATION_SPECS,
   ...SYSTEM_MISC_SPECS,
+  ...IPMACBINDING_SPECS,
   ...SNMP_SPECS,
   ...SDWAN_SPECS,
   ...HA_SPECS,

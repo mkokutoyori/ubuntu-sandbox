@@ -4,6 +4,7 @@ import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits'
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
 import type { SshAlgorithmPreferences } from '../../../../../protocols/ssh/transport/SshTransport';
 import type { SessionHelperEntry } from '../../../session/SessionHelperTable';
+import type { IpMacBindingEntry, IpMacBindingSetting } from '../../../session/IpMacBindings';
 import type { ConfigSaveMode } from '../../../config/ConfigSaveMode';
 import type { ConserveThresholds } from '../../../health/SystemLoad';
 import type { LdbMonitorType } from '../../../health/LdbMonitor';
@@ -460,6 +461,9 @@ export interface FortiCommitDevice {
   applySessionHelper(entry: SessionHelperEntry): void;
   removeSessionHelper(id: number): void;
   hasSessionHelperTwin(entry: SessionHelperEntry): boolean;
+  applyIpMacBindingSetting(setting: IpMacBindingSetting): void;
+  applyIpMacBinding(entry: IpMacBindingEntry): void;
+  removeIpMacBinding(id: number): void;
   applyDnsZone(zone: FortiDnsZonePatch): void;
   removeDnsZone(name: string): void;
   resolveFqdnNow(fqdn: string): void;

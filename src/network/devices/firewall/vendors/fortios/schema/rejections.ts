@@ -224,3 +224,8 @@ export function invalidHostname(value: string): FortiRejection | null {
 export function emptyCommunityName(value: string): FortiRejection | null {
   return value === '' ? { lines: ['community name can not be empty', 'node_check_object fail! for name is empty.'], code: -56 } : null;
 }
+
+export function invalidBindingMac(value: string): FortiRejection | null {
+  return /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/.test(value) ? null
+    : { lines: ['Invalid mac address', `node_check_object fail! for mac ${value}`], code: -651 };
+}

@@ -60,6 +60,7 @@ import {
 } from './l3/IngressInterfaceOptions';
 import { isIPv4Fragment } from '../../core/Ipv4Fragmentation';
 import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHelperTable';
+import { IpMacBindings } from './session/IpMacBindings';
 import { SystemLoad, type InspectionPosture, type MemoryWorkload } from './health/SystemLoad';
 import { conserveLogDraft } from './health/ConserveEvent';
 import { vdomFootprint, cacheFootprint } from './health/MemoryFootprint';
@@ -322,6 +323,7 @@ export class Firewall extends Equipment {
   private readonly fragments = new FragmentReassembly();
   private readonly sessionTimers: { -readonly [K in keyof SessionTimeoutProfile]: number };
   private readonly sessionHelpers: SessionHelperTable;
+  private readonly ipMacBindings = new IpMacBindings();
   private ingressOptions: IngressInterfaceOptionsReader =
     () => INGRESS_INTERFACE_DEFAULTS;
 
@@ -2088,6 +2090,7 @@ export class Firewall extends Equipment {
   now(): number { return this.services.now(); }
 
   getSessionHelpers(): SessionHelperTable { return this.sessionHelpers; }
+  getIpMacBindings(): IpMacBindings { return this.ipMacBindings; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
     Object.assign(this.sessionTimers, timers);
@@ -3467,6 +3470,10 @@ export class Firewall extends Equipment {
     if (decision.kind === 'decapsulated') {
       this.handleIpv4Frame(decision.tunnel, decision.inner);
       return;
+    }
+    if (frame !== undefined) {
+      const scope = decision.kind === 'local' ? 'to' : 'through';
+      if (!this.ipMacBindings.permits(packet.sourceIP, frame.srcMAC, scope)) return;
     }
     if (decision.kind === 'local') { this.deliverLocally(portName, packet); return; }
 
