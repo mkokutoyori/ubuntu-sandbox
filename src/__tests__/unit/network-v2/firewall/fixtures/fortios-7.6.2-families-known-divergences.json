@@ -3,10 +3,6 @@
   "command": "set proposal aes128-sha256",
   "reason": "real: \"command parse error before 'aes128-sha256'\"; simulator: \"\""
  },
- "14": {
-  "command": "set mode bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'mode'\""
- },
  "20": {
   "command": "set proposal bogus",
   "reason": "real: \"command parse error before 'bogus'\"; simulator: \"\""
@@ -14,10 +10,6 @@
  "21": {
   "command": "set pfs maybe",
   "reason": "real: \"command parse error before 'pfs'\"; simulator: \"command parse error before 'maybe'\""
- },
- "23": {
-  "command": "set src-addr-type bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'src-addr-type'\""
  },
  "29": {
   "command": "get vpn ipsec stats tunnel",

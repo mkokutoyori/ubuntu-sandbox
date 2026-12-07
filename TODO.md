@@ -5246,3 +5246,10 @@ auth-ssl-allow-renegotiation, auth-src-mac, auth-on-demand, auth-portal-timeout,
 No engine reads them: the logger does not apply the eventfilter categories, the disk-log settings do not drive rolling or the full-disk action, and the authentication portal ignores the lockout counters. The ranges of the quotas,
 `maximum-log-age` (0-3650), the three thresholds (1-100), `auth-portal-timeout` (1-30), `auth-blackout-time`, `auth-invalid-max` and `auth-lockout-threshold` come from the FortiOS reference, not from a capture; the real
 `max-policy-packet-capture-size` default is 100, the simulator keeps 0 because `applyPolicyCaptureSize` and its tests read it.
+
+## FortiOS IPsec attributes stored but not evaluated, and image-specific proposals
+
+`vpn ipsec phase1-interface` `mode` (main, aggressive) and `phase2-interface` `src-addr-type` / `dst-addr-type` (subnet, range, ip, name, subnet6, range6, ip6, name6) were added from the real image
+(`get` and `set ?`). The IKE engine negotiates main mode only and reads the selectors as subnets, so `aggressive` and the other proxy-id types are stored, rendered and not honoured.
+The real trial image offers only the `des-*` proposals (`set proposal aes128-sha256` is a parse error there) and hides `pfs` on phase 2; that restriction comes from the image, not from FortiOS 7.6.2,
+and is deliberately not copied (families corpus cases 8, 20 and 21 keep diverging for that reason).
