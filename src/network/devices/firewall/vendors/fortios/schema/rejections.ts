@@ -183,3 +183,13 @@ export function invalidSessionTtl(value: string): FortiRejection | null {
   if (/^\d+$/.test(value)) return null;
   return integerRejection(value, 'The value must be between 300 and 2764800', 'session-ttl', -2);
 }
+
+export function nodeCheckedAddress(name: string): (value: string) => FortiRejection | null {
+  return (value) => (isValidIPv4(value) ? null
+    : { lines: [`node_check_object fail! for ${name} ${value}`], code: -8 });
+}
+
+export function invalidGatewayAddress(name: string): (value: string) => FortiRejection | null {
+  return (value) => (isValidIPv4(value) ? null
+    : { lines: ['invalid gateway address!', `node_check_object fail! for ${name} ${value}`], code: -61 });
+}

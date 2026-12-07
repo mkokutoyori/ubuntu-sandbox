@@ -1,23 +1,7 @@
 {
- "16": {
-  "command": "set ip 999.9.9.9",
-  "reason": "real: \"node_check_object fail! for ip 999.9.9.9\"; simulator: \"invalid ip address\""
- },
- "18": {
-  "command": "set end-ip 999.9.9.9",
-  "reason": "real: \"node_check_object fail! for end-ip 999.9.9.9\"; simulator: \"invalid ip address\""
- },
  "23": {
   "command": "set interface \"zzmissing\"",
   "reason": "real: \"node_check_object fail! for interface is empty.\"; simulator: \"entry not found in datasource\""
- },
- "27": {
-  "command": "set local-gw 999.9.9.9",
-  "reason": "real: \"invalid gateway address!\"; simulator: \"invalid ip address\""
- },
- "29": {
-  "command": "set remote-gw 999.9.9.9",
-  "reason": "real: \"invalid gateway address!\"; simulator: \"invalid ip address\""
  },
  "114": {
   "command": "set group-id 256",

@@ -1764,8 +1764,8 @@ export const SYSTEM_PROXY_ARP: FortiTableSpec = {
   attributes: [
     { ...word('id', 'Unique integer ID of the entry.'), readOnly: true },
     reference('interface', 'Interface acting proxy-ARP.', INTERFACE_ONLY),
-    address('ip', 'IP address or start IP to be proxied.', '0.0.0.0'),
-    address('end-ip', 'End IP of IP range to be proxied.', '0.0.0.0'),
+    { ...address('ip', 'IP address or start IP to be proxied.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('ip') },
+    { ...address('end-ip', 'End IP of IP range to be proxied.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('end-ip') },
   ],
   onCommit(object, context) {
     const iface = object.effective('interface')[0] ?? '';
@@ -1897,8 +1897,8 @@ export const SYSTEM_GRE_TUNNEL: FortiTableSpec = {
       { keyword: '4', description: 'Use IPv4 addressing for gateways.' },
       { keyword: '6', description: 'Use IPv6 addressing for gateways.' },
     ], '4'),
-    address('local-gw', 'IP address of the local gateway.', '0.0.0.0'),
-    address('remote-gw', 'IP address of the remote gateway.', '0.0.0.0'),
+    { ...address('local-gw', 'IP address of the local gateway.', '0.0.0.0'), rejects: rejections.invalidGatewayAddress('local-gw') },
+    { ...address('remote-gw', 'IP address of the remote gateway.', '0.0.0.0'), rejects: rejections.invalidGatewayAddress('remote-gw') },
     count('key-inbound', 'Require received GRE packets to contain this key.', 0, 4294967295, 0),
     count('key-outbound', 'Include this key in transmitted GRE packets.', 0, 4294967295, 0),
     enable('checksum-transmission', 'Enable/disable including of checksums in transmitted packets.'),
