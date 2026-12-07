@@ -85,11 +85,11 @@ describe('system vxlan', () => {
     expect(replies.join('\n')).toMatch(/already carried by vxlan100/);
   });
 
-  it('IPv6 and multicast addressing, evpn-id and multicast-ttl are refused naming the missing brick', async () => {
+  it('IPv6 and multicast addressing and evpn-id are refused naming the missing brick, multicast-ttl stays hidden like on the real image', async () => {
     const a = new FortiGate('firewall-fortinet', 'A', 0, 0);
     const replies = await type(a, ['config system vxlan', 'edit "v"', 'set ip-version ipv6-unicast', 'set evpn-id 5', 'set multicast-ttl 10']);
     expect(replies[2]).toMatch(/IPv4 only/);
     expect(replies[3]).toMatch(/no BGP EVPN control plane/);
-    expect(replies[4]).toMatch(/multicast VXLAN is not built/);
+    expect(replies[4]).toMatch(/command parse error before 'multicast-ttl'/);
   });
 });

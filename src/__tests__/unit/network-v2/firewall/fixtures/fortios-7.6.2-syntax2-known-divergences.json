@@ -49,7 +49,7 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 00:28:56\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 01:48:51\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
