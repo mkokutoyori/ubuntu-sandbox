@@ -24,6 +24,7 @@ import type {
   FortiCommitContext, FortiCommitDevice, FortiTableSpec,
 } from './schema/types';
 import type { AccessIntent, AccessVerdict } from '../../authz/AccessMatrix';
+import { accessAreaOf } from '../../authz/AccessAreas';
 import { FortiConfigTree } from './runtime/FortiConfigTree';
 import {
   FortiNavigator, unquote, type FortiConfigChange,
@@ -657,7 +658,8 @@ export class FortiShell {
     const admin = this.fw.getAccessMatrix().getAdmin(this.adminName);
     if (!admin) return 'absent';
 
-    return this.fw.getAccessMatrix().authorize(admin.profile, spec.accessGroup, intent);
+    return this.fw.getAccessMatrix().authorize(
+      admin.profile, spec.accessGroup, intent, accessAreaOf(spec.accessGroup, spec.path));
   }
 
   private motInconnu(tokens: readonly string[]): string {

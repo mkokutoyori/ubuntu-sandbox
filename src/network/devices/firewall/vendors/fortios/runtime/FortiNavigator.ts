@@ -147,6 +147,9 @@ export class FortiNavigator {
     if (words.length !== 1) return FortiMessages.unknownPath(words.join(' '));
 
     const single = parent.childObject(words[0]);
+    if (single && single.spec.availableWhen !== undefined && !single.spec.availableWhen(parent)) {
+      return FortiMessages.unknownPath(words[0]);
+    }
     if (single) {
       this.stack.push({
         kind: 'object', object: single, existed: true,

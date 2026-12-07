@@ -756,6 +756,7 @@ export interface FortiAuthSettingPatch {
 export interface FortiAccessProfilePatch {
   readonly name: string;
   readonly rights: Readonly<Record<string, string>>;
+  readonly permissions?: Readonly<Record<string, string>>;
   readonly comments?: string;
 }
 
@@ -905,6 +906,7 @@ export interface FortiTableSpec {
   readonly renderOrder: number;
   readonly attributes: readonly FortiAttributeSpec[];
   readonly children?: readonly FortiTableSpec[];
+  readonly availableWhen?: (parent: FortiObjectView) => boolean;
   readonly predefined?: readonly string[];
   readonly fixedKeys?: readonly string[];
   readonly keyOnConfigLine?: boolean;

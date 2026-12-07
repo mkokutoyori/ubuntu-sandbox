@@ -30,8 +30,7 @@
  * dhcp server, api-user, link-monitor, session-helper, zone, automation-trigger/action/stitch and admin. Measured on its first replay: 85 of 212
  * answers differed; fixed (the three automation tables, `edit 0` resolved at `show`, duplicate session helper -15, key label of `get` listings): the lease-time range text, the netmask and MAC address errors, the datasource error of a link-monitor interface, the
  * link-monitor `interval` minimum (20), `ha-priority` (1-50), `port` hidden under `ping` (1-65535), the session-helper port minimum, the SSH key
- * error lines, the zone attribute order. 36 stay listed with their reason: `custom` access rights (loggrp, fwgrp, utmgrp) need per-area
- * permission tables that the authorisation engine must evaluate first, and a share of the
+ * error lines, the zone attribute order. 23 stay listed with their reason (`custom` access rights are now real: the authorisation engine evaluates the per-area permission objects), and a share of the
  * rest reflects the state of the real box (a pre-existing fortilink DHCP server, an interface held by another object).
  *
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,

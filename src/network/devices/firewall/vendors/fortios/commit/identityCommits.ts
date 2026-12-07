@@ -100,6 +100,9 @@ export function identityCommitHandlers(fw: Firewall): IdentityHandlers {
     fw.getAccessMatrix().setProfile({
       name: profile.name,
       rights: accessRights(profile.rights),
+      customGroups: ACCESS_GROUPS.filter(group => profile.rights[group] === 'custom'),
+      permissions: Object.fromEntries(Object.entries(profile.permissions ?? {}).map(
+        ([key, value]) => [key, value === 'read' || value === 'read-write' ? value : 'none'])) as Record<string, AccessRight>,
       comments: profile.comments,
     });
   },

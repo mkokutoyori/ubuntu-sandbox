@@ -1,16 +1,4 @@
 {
-  "11": {
-    "command": "set loggrp custom",
-    "reason": "real: \"\"; simulator: \"command parse error before 'custom'\""
-  },
-  "12": {
-    "command": "set fwgrp custom",
-    "reason": "real: \"\"; simulator: \"command parse error before 'custom'\""
-  },
-  "15": {
-    "command": "set wifi read",
-    "reason": "real: \"\"; simulator: \"command parse error before 'wifi'\""
-  },
   "17": {
     "command": "set admintimeout 0",
     "reason": "real: \"command parse error before '0'\"; simulator: \"command parse error before 'admintimeout'\""
@@ -22,46 +10,6 @@
   "20": {
     "command": "show",
     "reason": "real: \"config system accprofile\"; simulator: \"config system accprofile\""
-  },
-  "25": {
-    "command": "config fwgrp-permission",
-    "reason": "real: \"\"; simulator: \"command parse error before 'fwgrp-permission'\""
-  },
-  "26": {
-    "command": "set policy bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'policy'\""
-  },
-  "27": {
-    "command": "set address read",
-    "reason": "real: \"\"; simulator: \"command parse error before 'address'\""
-  },
-  "28": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"\""
-  },
-  "29": {
-    "command": "config loggrp-permission",
-    "reason": "real: \"\"; simulator: \"command parse error before 'loggrp-permission'\""
-  },
-  "30": {
-    "command": "set config bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "31": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "32": {
-    "command": "config utmgrp-permission",
-    "reason": "real: \"command parse error before 'utmgrp-permission'\"; simulator: \"command parse error before 'utmgrp-permission'\""
-  },
-  "33": {
-    "command": "set antivirus bogus",
-    "reason": "real: \"command parse error before 'antivirus'\"; simulator: \"Unknown action 0\""
-  },
-  "34": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
   "48": {
     "command": "set interface \"port2\"",
