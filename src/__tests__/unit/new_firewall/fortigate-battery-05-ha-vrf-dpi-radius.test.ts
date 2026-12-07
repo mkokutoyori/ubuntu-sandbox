@@ -483,7 +483,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { fwMaster } = await creerLaboHA();
       await taper(fwMaster, [
         'config router bfd',
-        'config neighbor', 'edit 10.0.0.10', 'next', 'end',
+        'config neighbor', 'edit 10.0.0.10', 'set interface \"port1\"', 'next', 'end',
         'end',
       ]);
       const bfd = await fwMaster.executeCommand('get router info bfd neighbor');

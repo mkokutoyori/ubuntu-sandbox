@@ -171,10 +171,11 @@ describe('2. `set hostname` prend effet a `end`, pas avant', () => {
     const avant = fw.getHostname();
     await taper(fw, ['config system global', 'set hostname MANDENG']);
     const pendant = await fw.executeCommand('get system status');
+    expect(fw.getHostname()).toBe(avant);
     await fw.executeCommand('end');
     const apres = await fw.executeCommand('get system status');
 
-    expect(pendant).toMatch(new RegExp(avant));
+    expect(pendant).toMatch(/command parse error before 'system'/);
     expect(apres).toMatch(/MANDENG/);
   });
 

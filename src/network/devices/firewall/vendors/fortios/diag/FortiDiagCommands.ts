@@ -374,6 +374,7 @@ function diagnoseTest(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] !== 'application') {
     return FortiMessages.unknownPath(`test ${rest.join(' ')}`);
   }
+  if (rest[1] === undefined) return FortiMessages.noAttributeInput();
   if (rest[1] === 'dnsproxy') return renderDnsProxy(deps.fw, deps.vdom());
   if (rest[1] === 'miglogd' && rest[2] === '54') {
     return renderIpConflictCache(deps.fw.getIpConflictDetection().cache(),

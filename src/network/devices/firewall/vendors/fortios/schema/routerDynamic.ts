@@ -859,7 +859,7 @@ export const ROUTER_MULTICAST: FortiTableSpec = {
   kind: 'object',
   scope: 'vdom',
   accessGroup: 'netgrp',
-  renderOrder: 247,
+  renderOrder: 248,
   help: 'Configure router multicast.',
   attributes: [
     count('route-threshold', 'Generate warnings when the number of multicast routes exceeds this number, must not be greater than route-limit.', 1, 2147483647, 2147483647),

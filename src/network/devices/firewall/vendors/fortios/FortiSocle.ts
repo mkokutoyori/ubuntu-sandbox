@@ -562,6 +562,8 @@ export class FortiSocle {
       this.withArgument('diagnose debug authd',
         ['diagnose', 'debug', 'authd', keywords('rest', 'fsso <list|server-status|summary>', debugAuthdWords())],
         'Authentication daemon state.', run(['debug', 'authd'])),
+      this.plain('diagnose test application show', ['diagnose', 'test', 'application'],
+        'Test a daemon.', () => this.deps.diagnose(['test', 'application'])),
       this.withArgument('diagnose test application',
         ['diagnose', 'test', 'application', keywords('rest', '<daemon> <level>', testApplicationWords())],
         'Query a daemon.', run(['test', 'application'])),

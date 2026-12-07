@@ -19,37 +19,13 @@
   "command": "sh sys glo",
   "reason": "real: \"config system global\"; simulator: \"config system global\""
  },
- "22": {
-  "command": "get system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
- },
- "23": {
-  "command": "show system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"command parse error before 'status'\""
- },
- "28": {
-  "command": "config system zorglub",
-  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'zorglub'\""
- },
- "29": {
-  "command": "config system interface",
-  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'interface'\""
- },
- "30": {
-  "command": "get system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
- },
- "31": {
-  "command": "show system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"command parse error before 'status'\""
- },
  "33": {
   "command": "execute date",
   "reason": "real: \"current date is: 2026-12-05\"; simulator: \"current date is: 2026-12-07\""
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 07:40:50\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 11:11:55\""
  },
  "48": {
   "command": "execute disk list",
@@ -97,15 +73,11 @@
  },
  "134": {
   "command": "diagnose netlink interface list port1",
-  "reason": "real: \"if=port1 family=00 type=1 index=3 mtu=1500 link=0 master=0\"; simulator: \"command parse error before 'port1'\""
- },
- "137": {
-  "command": "diagnose test application",
-  "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"Command fail. Return code -61\""
+  "reason": "real: \"if=port1 family=00 type=1 index=3 mtu=1500 link=0 master=0\"; simulator: \"if=port1 family=00 type=1 index=1 mtu=1500 link=0 master=0\""
  },
  "139": {
   "command": "get router info routing-table details",
-  "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Routing entry for 192.168.1.0/24\""
+  "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
  },
  "140": {
   "command": "get router info routing-table database",
@@ -113,11 +85,11 @@
  },
  "141": {
   "command": "get router info routing-table static",
-  "reason": "real: \"Routing table for VRF=0\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
+  "reason": "real: \"Routing table for VRF=0\"; simulator: \"No route available\""
  },
  "142": {
   "command": "get router info routing-table connected",
-  "reason": "real: \"Routing table for VRF=0\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
+  "reason": "real: \"Routing table for VRF=0\"; simulator: \"Routing table for VRF=0\""
  },
  "145": {
   "command": "get router info routing-table details 10.0.0.1",

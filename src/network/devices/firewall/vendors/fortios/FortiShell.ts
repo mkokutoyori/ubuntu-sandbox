@@ -738,6 +738,9 @@ export class FortiShell {
     const canonical = this.canonicalWords(line);
     if (canonical[0] === 'execute') return this.executeVerb(canonical.slice(1).concat(tokens.slice(canonical.length)));
 
+    if (tokens[0] === 'config' && object && !object.spec.scopeOnly && tokens.length > 2) {
+      return FortiMessages.outsideTable('config');
+    }
     if (tokens[0] === 'config') {
       return FortiMessages.unknownPath(tokens.slice(1).join(' '), 'config', firstUnknownWord(tokens.slice(1), (prefix) => this.tree.branchNames(prefix)));
     }
@@ -894,6 +897,8 @@ export class FortiShell {
     }
     const words = resolution.words;
 
+    if (words.length > 0 && this.nav.currentObject() !== undefined) return FortiMessages.parseError(typed[0]);
+
     if (words.length === 0) {
       const object = this.nav.currentObject();
       if (object) {
@@ -925,7 +930,9 @@ export class FortiShell {
       return FortiMessages.incomplete('a path');
     }
 
-    const scopedTable = this.nav.currentObject() === undefined ? this.nav.currentTable() : undefined;
+    if (this.nav.currentObject() !== undefined) return FortiMessages.parseError(typed[0]);
+
+    const scopedTable = this.nav.currentTable();
     if (scopedTable && typed.length === 1) {
       const key = unquote(typed[0]);
       if (!scopedTable.has(key)) return FortiMessages.entryNotInTable(key);

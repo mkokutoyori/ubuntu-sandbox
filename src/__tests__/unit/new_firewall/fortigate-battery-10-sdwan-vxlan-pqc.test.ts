@@ -119,9 +119,9 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
         'config members',
         'edit 1', 'set interface "wan1"', 'set zone "WAN_ZONE"', 'next',
         'edit 2', 'set interface "wan2"', 'set zone "WAN_ZONE"', 'next',
-        'end', 'end',
+        'end',
       ]);
-      const sdwan = await fw.executeCommand('show system sdwan');
+      const sdwan = await fw.executeCommand('show');
       expect(sdwan).toContain('WAN_ZONE');
     });
 
@@ -178,9 +178,9 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
         'config system sdwan',
         'set load-balance-mode usage-based',
         'config members', 'edit 1', 'set spillover-threshold 8000',
-        'next', 'end', 'end',
+        'next', 'end',
       ]);
-      const sp = await fw.executeCommand('show system sdwan');
+      const sp = await fw.executeCommand('show');
       expect(sp).toContain('usage-based');
       expect(sp).toContain('spillover-threshold 8000');
     });
