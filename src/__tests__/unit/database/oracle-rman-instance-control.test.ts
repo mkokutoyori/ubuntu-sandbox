@@ -82,7 +82,7 @@ describe('RMAN conduit vraiment son instance', () => {
 
   it("SQL '...' execute l ordre au lieu de l imprimer", () => {
     const dbf = '/u01/app/oracle/oradata/ORCL/users01.dbf';
-    lab.sql(lab.prod, 'CREATE TABLE jalon (x NUMBER);');
+    lab.sql(lab.prod, 'CREATE TABLE jalon (x NUMBER) TABLESPACE users;');
     lab.sql(lab.prod, 'INSERT INTO jalon VALUES (7);');
     lab.sql(lab.prod, 'COMMIT;');
     expect(lab.sh(lab.prod, `cat ${dbf}`)).not.toContain('JALON');

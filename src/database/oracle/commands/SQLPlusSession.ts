@@ -139,6 +139,7 @@ export class SQLPlusSession {
   private currentUser: string = '';
   /** Active SPOOL capture (absolute path + everything shown so far). */
   private spool: { path: string; lines: string[] } | null = null;
+  private lastSqlCode = 0;
   /** Set by SPOOL OFF so the closing command itself lands in the file. */
   private spoolClosing = false;
   /** Device VFS surface for SPOOL/@ — injected by the sub-shell. */
@@ -1197,6 +1198,7 @@ export class SQLPlusSession {
     const startTime = hostNowMs();
 
     const finish = (result: ResultSet): SQLPlusResult => {
+      this.lastSqlCode = 0;
       const elapsed = hostNowMs() - startTime;
 
       if (result.isQuery && result.columns.length > 0) {
@@ -1240,6 +1242,7 @@ export class SQLPlusSession {
 
     const fail = (err: unknown): SQLPlusResult => {
       output.push(...this.renderSqlError(sql, err));
+      this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
       if (SERVER_TERMINATION_CODES.has((err as { code?: string }).code ?? '')) {
         this.connected = false;
       }
@@ -1662,6 +1665,24 @@ export class SQLPlusSession {
       case 'RELEASE':
         output.push('release 1903000000');
         break;
+      case 'SQLCODE':
+        output.push(`sqlcode ${this.lastSqlCode}`);
+        break;
+      case 'SPOOL':
+        output.push(this.spool === null ? 'spool OFF' : `spool ON`);
+        break;
+      case 'RECYCLEBIN': case 'RECYC': case 'RECYCLE': case 'RECYCLEB': case 'RECYCLEBI': {
+        if (!this.connected || !this.executor) { output.push('ERROR:', ORACLE_ERRORS.ORA_01012); break; }
+        const owner = this.executor.getContext().currentSchema;
+        const dropped = this.db.catalog.getRecyclebin()
+          .filter(entry => entry.owner === owner && entry.type === 'TABLE')
+          .sort((a, b) => a.originalName.localeCompare(b.originalName) || a.droptime.getTime() - b.droptime.getTime());
+        if (dropped.length === 0) break;
+        output.push('ORIGINAL NAME    RECYCLEBIN NAME                OBJECT TYPE  DROP TIME');
+        output.push(`${'-'.repeat(16)} ${'-'.repeat(30)} ${'-'.repeat(12)} ${'-'.repeat(19)}`);
+        for (const entry of dropped) output.push(`${padToWidth(entry.originalName, 16)} ${padToWidth(entry.objectName, 30)} ${padToWidth(entry.type, 12)} ${entry.droptime.toISOString().slice(0, 19).replace('T', ':')}`);
+        break;
+      }
       case 'SQLPROMPT':
         output.push(`sqlprompt "${this.settings.sqlprompt}"`);
         break;

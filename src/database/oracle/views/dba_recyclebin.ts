@@ -27,8 +27,8 @@ registerView({
       catalog.getRecyclebin().map(r => [
         r.owner, r.objectName, r.originalName,
         'DROP', r.type, r.tsName,
-        r.droptime.toISOString().slice(0, 19).replace('T', ' '),
-        r.droptime.toISOString().slice(0, 19).replace('T', ' '),
+        r.droptime.toISOString().slice(0, 19).replace('T', ':'),
+        r.droptime.toISOString().slice(0, 19).replace('T', ':'),
         r.space,
       ]),
     );
