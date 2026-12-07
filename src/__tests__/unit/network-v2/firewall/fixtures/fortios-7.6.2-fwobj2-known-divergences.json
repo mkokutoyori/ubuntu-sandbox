@@ -551,82 +551,6 @@
     "command": "show",
     "reason": "real: \"config firewall addrgrp6\"; simulator: \"config firewall addrgrp6\""
   },
-  "193": {
-    "command": "config firewall auth-portal",
-    "reason": "real: \"\"; simulator: \"command parse error before 'auth-portal'\""
-  },
-  "194": {
-    "command": "set groups \"nope\"",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "195": {
-    "command": "set portal-addr \"x\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "196": {
-    "command": "set identity-based-route \"nope\"",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "197": {
-    "command": "show",
-    "reason": "real: \"config firewall auth-portal\"; simulator: \"config vdom\""
-  },
-  "198": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "199": {
-    "command": "config firewall ssl setting",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ssl'\""
-  },
-  "200": {
-    "command": "set proxy-connect-timeout 0",
-    "reason": "real: \"The proxy-connect-timeout value 0 must be in the range of 1-60.\"; simulator: \"Unknown action 0\""
-  },
-  "201": {
-    "command": "set proxy-connect-timeout 1000",
-    "reason": "real: \"The proxy-connect-timeout value 1000 must be in the range of 1-60.\"; simulator: \"Unknown action 0\""
-  },
-  "202": {
-    "command": "set ssl-dh-bits bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "203": {
-    "command": "set ssl-send-empty-frags bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "204": {
-    "command": "set no-matching-cipher-action bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "205": {
-    "command": "set cert-cache-capacity 0",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "206": {
-    "command": "set cert-cache-timeout 0",
-    "reason": "real: \"The cert-cache-timeout value 0 must be in the range of 1-120.\"; simulator: \"Unknown action 0\""
-  },
-  "207": {
-    "command": "set session-cache-capacity 0",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "208": {
-    "command": "set session-cache-timeout 0",
-    "reason": "real: \"The session-cache-timeout value 0 must be in the range of 1-60.\"; simulator: \"Unknown action 0\""
-  },
-  "209": {
-    "command": "set abbreviate-handshake bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "210": {
-    "command": "show",
-    "reason": "real: \"config firewall ssl setting\"; simulator: \"config vdom\""
-  },
-  "211": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "230": {
     "command": "config firewall sniffer",
     "reason": "real: \"\"; simulator: \"command parse error before 'sniffer'\""
@@ -682,9 +606,5 @@
   "244": {
     "command": "get firewall multicast-policy",
     "reason": "real: \"\"; simulator: \"command parse error before 'multicast-policy'\""
-  },
-  "245": {
-    "command": "get firewall ssl setting",
-    "reason": "real: \"proxy-connect-timeout: 30\"; simulator: \"command parse error before 'setting'\""
   }
 }
