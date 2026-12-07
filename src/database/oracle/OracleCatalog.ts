@@ -1985,6 +1985,29 @@ export class OracleCatalog extends BaseCatalog {
       });
     }
 
+    for (const mv of this.getMaterializedViews()) {
+      const created = hostNowDate();
+      out.push({
+        owner: mv.owner, name: mv.name, subobject: null,
+        objectId: allocId(nextId++), dataObjectId: null,
+        type: 'MATERIALIZED VIEW', created, lastDdl: created,
+        timestamp: ts(created), status: 'VALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: 1, oracleMaintained: SYS_SCHEMAS.has(mv.owner) ? 'Y' : 'N',
+      });
+    }
+
+    for (const link of this.getDbLinks()) {
+      out.push({
+        owner: link.owner, name: link.name, subobject: null,
+        objectId: allocId(nextId++), dataObjectId: null,
+        type: 'DATABASE LINK', created: link.created, lastDdl: link.created,
+        timestamp: ts(link.created), status: 'VALID',
+        temporary: 'N', generated: 'N', secondary: 'N',
+        namespace: 5, oracleMaintained: 'N',
+      });
+    }
+
     for (const d of this.getDirectories()) {
       out.push({
         owner: 'SYS', name: d.name, subobject: null,

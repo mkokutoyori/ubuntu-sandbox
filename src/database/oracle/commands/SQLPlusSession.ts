@@ -140,6 +140,11 @@ export class SQLPlusSession {
   /** Active SPOOL capture (absolute path + everything shown so far). */
   private spool: { path: string; lines: string[] } | null = null;
   private lastSqlCode = 0;
+  private silent = false;
+
+  setSilent(silent: boolean): void {
+    this.silent = silent;
+  }
   /** Set by SPOOL OFF so the closing command itself lands in the file. */
   private spoolClosing = false;
   /** Device VFS surface for SPOOL/@ — injected by the sub-shell. */
@@ -907,7 +912,8 @@ export class SQLPlusSession {
         matches: prefixOnly('CONN', 'CONNECT'),
         run: (trimmed, upper) => {
           const args = upper.startsWith('CONN ') ? trimmed.substring(5).trim() : trimmed.substring(8).trim();
-          return this.handleConnect(args);
+          const connected = this.handleConnect(args);
+          return this.silent ? { ...connected, output: connected.output.filter(line => line !== 'Connected.') } : connected;
         },
       },
       {
@@ -1217,7 +1223,7 @@ export class SQLPlusSession {
         if (failedBlock) {
           if (result.printedBefore) output.push(...result.printedBefore);
           output.push(...failedBlock);
-        } else {
+        } else if (this.settings.feedback) {
           output.push('');
           output.push(result.message);
         }

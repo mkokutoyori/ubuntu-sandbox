@@ -77,8 +77,9 @@ export class QueryResultRenderer {
     const budget = this.settings.pagesize > 0 ? Math.max(1, this.settings.pagesize - (showHeading ? 3 : 1)) : 0;
     const body = this.bodyLines(result, plan, cells);
     let used = 0;
+    const lastContent = body.findLastIndex(rest => rest !== PAGE_BREAK && rest.replace(CONTINUATION, '').trim() !== '');
     body.forEach((line, index) => {
-      const more = body.slice(index).some(rest => rest !== PAGE_BREAK && rest.replace(CONTINUATION, '').trim() !== '');
+      const more = index <= lastContent;
       if (line === PAGE_BREAK) {
         if (more) { output.push('', ...header); used = 0; }
         return;
