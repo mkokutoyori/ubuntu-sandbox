@@ -49,7 +49,7 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 03:21:20\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 03:57:11\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
@@ -261,7 +261,7 @@
  },
  "242": {
   "command": "clone nope to c3",
-  "reason": "real: \"Unknown action 0\"; simulator: \"entry not found in datasource\""
+  "reason": "real: \"Unknown action 0\"; simulator: \"table entry 'nope' is not found!\""
  },
  "243": {
   "command": "get c1",
@@ -283,10 +283,6 @@
   "command": "edit \"c1\"",
   "reason": "real: \"new entry 'c1' added\"; simulator: \"\""
  },
- "258": {
-  "command": "rename nope to c8",
-  "reason": "real: \"table name 'nope' is not found!\"; simulator: \"entry not found in datasource\""
- },
  "277": {
   "command": "clone g1 to g2",
   "reason": "real: \"Unknown action 0\"; simulator: \"\""
@@ -298,26 +294,6 @@
  "280": {
   "command": "delete g2",
   "reason": "real: \"delete table entry g2 unset oper error ret=-3\"; simulator: \"\""
- },
- "293": {
-  "command": "clone 4001 to 4001",
-  "reason": "real: \"Can not clone a table entry to itself\"; simulator: \"duplicate name\""
- },
- "294": {
-  "command": "clone 4001 to abc",
-  "reason": "real: \"invalid unsigned integer value: abc\"; simulator: \"\""
- },
- "295": {
-  "command": "clone 4009 to 4010",
-  "reason": "real: \"table entry '4009' is not found!\"; simulator: \"entry not found in datasource\""
- },
- "298": {
-  "command": "move 4001 before 9999",
-  "reason": "real: \"Command fail. Return code 1\"; simulator: \"entry not found in datasource\""
- },
- "299": {
-  "command": "move 4001 sideways 4002",
-  "reason": "real: \"command parse error before 'sideways'\"; simulator: \"value parse error before 'sideways'\""
  },
  "312": {
   "command": "clone 4001 to 4002",
