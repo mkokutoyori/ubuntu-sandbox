@@ -1,4 +1,5 @@
 import * as rejections from './rejections';
+import { namedPasswordPolicyRefusal } from './passwordPolicy';
 import {
   address, choice, count, enable, refList, reference, text, word,
   type FortiObjectView, type FortiTableSpec,
@@ -31,7 +32,15 @@ export const USER_LOCAL: FortiTableSpec = {
   attributes: [
     { ...word('name', 'User name.'), readOnly: true },
     choice('type', 'Authentication method.', USER_TYPES, 'password'),
-    { ...text('passwd', 'User password.'), quoted: true, secret: true },
+    {
+      ...text('passwd', 'User password.'), quoted: true, secret: true,
+      rejects: (value: string, object?: FortiObjectView) => {
+        const refusal = object === undefined ? null
+          : namedPasswordPolicyRefusal(value, object.effective('passwd-policy')[0] ?? '', { setting: (path, attribute) => object.setting(path, attribute) });
+        return refusal === null ? null : { lines: [refusal], code: -651 };
+      },
+    },
+    { ...reference('passwd-policy', 'Password policy to apply to this user, as defined in config user password-policy.', ['user password-policy']), quoted: true },
     reference('radius-server', 'Name of the RADIUS server.', ['user radius']),
     reference('tacacs+-server', 'Name of the TACACS+ server.', ['user tacacs+']),
     reference('ldap-server', 'Name of the LDAP server.', ['user ldap']),
@@ -226,6 +235,28 @@ export const USER_RADIUS: FortiTableSpec = {
     choice('account-key-cert-field', 'Define subject identity field in certificate for user access right checking.', [{ keyword: 'othername', description: 'othername.' }, { keyword: 'rfc822name', description: 'rfc822name.' }, { keyword: 'dnsname', description: 'dnsname.' }, { keyword: 'cn', description: 'cn.' }], 'othername'),
     enable('rsso', 'Enable/disable RADIUS based single sign on feature.'),
   ],
+  children: [{
+    path: ['accounting-server'],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'authgrp',
+    renderOrder: 118.12,
+    help: 'Additional accounting servers.',
+    attributes: [
+      { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+      enable('status', 'Status.'),
+      count('port', 'RADIUS accounting port number.', 0, 65535, 0),
+      choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [
+        { keyword: 'auto', description: 'Set outgoing interface automatically.' },
+        { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' },
+        { keyword: 'specify', description: 'Set outgoing interface manually.' },
+      ], 'auto'),
+      count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
+    ],
+    onCommit() {},
+  }],
   onCommit(object, context) {
     if ((object.effective('server')[0] ?? '') === '') return "node_check_object fail! for server\nAttribute 'server' MUST be set.";
     const secondary = object.effective('secondary-server')[0] ?? '';
@@ -511,6 +542,45 @@ export const USER_PEERGRP: FortiTableSpec = {
   },
 };
 
+export const USER_PASSWORD_POLICY: FortiTableSpec = {
+  path: ['user', 'password-policy'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'authgrp',
+  renderOrder: 118.7,
+  help: 'Configure user password policy.',
+  attributes: [
+    { ...word('name', 'Password policy name.'), readOnly: true },
+    count('minimum-length', 'Minimum password length (8 - 128, default = 8).', 8, 128, 8),
+    count('min-lower-case-letter', 'Minimum number of lowercase characters in password (0 - 128, default = 0).', 0, 128, 0),
+    count('min-upper-case-letter', 'Minimum number of uppercase characters in password (0 - 128, default = 0).', 0, 128, 0),
+    count('min-non-alphanumeric', 'Minimum number of non-alphanumeric characters in password (0 - 128, default = 0).', 0, 128, 0),
+    count('min-number', 'Minimum number of numeric characters in password (0 - 128, default = 0).', 0, 128, 0),
+    count('min-change-characters', 'Minimum number of unique characters in new password which do not exist in old password (0 - 128, default = 0).', 0, 128, 0),
+    enable('expire-status', 'Enable/disable password expiration.'),
+    {
+      ...count('expire-days', 'Time in days before the user\'s password expires.', 1, 999, 90),
+      availableWhen: (object: FortiObjectView) => object.effective('expire-status')[0] === 'enable',
+    },
+    {
+      ...count('warn-days', 'Time in days before a password expiration warning message is displayed to the user upon login.', 0, 30, 14),
+      availableWhen: (object: FortiObjectView) => object.effective('expire-status')[0] === 'enable',
+    },
+    {
+      ...enable('expired-password-renewal', 'Enable/disable renewal of a password that already is expired.'),
+      availableWhen: (object: FortiObjectView) => object.effective('expire-status')[0] === 'enable',
+    },
+    enable('reuse-password', 'Enable/disable reuse of password.', true),
+    {
+      ...count('reuse-password-limit', 'Number of times passwords can be reused (0 - 20, default = 0).', 0, 20, 0),
+      availableWhen: (object: FortiObjectView) => object.effective('reuse-password')[0] === 'disable',
+    },
+  ],
+  onCommit() {},
+};
+
 export const USER_SPECS: readonly FortiTableSpec[] = Object.freeze([
   USER_PEER,
   USER_PEERGRP,
@@ -523,6 +593,7 @@ export const USER_SPECS: readonly FortiTableSpec[] = Object.freeze([
   USER_FSSO,
   USER_SAML,
   USER_SETTING,
+  USER_PASSWORD_POLICY,
 ]);
 
 export { NO_FSSO, NO_SAML };

@@ -43,9 +43,8 @@
  * The users corpus (`fortios-users-corpus.txt`, 207 lines) targets `config user` local, group, ldap, radius, peer, peergrp, password-policy and
  * setting. Measured on its first replay: 62 of 207 answers differed; fixed: the certificate references (`Invalid certificate name`, -651, the
  * default `Fortinet_Factory`), the RADIUS accounting interval range, the node-checked source addresses of RADIUS and LDAP, the RADIUS server and
- * secondary secret requirements at `next`, the peer CA requirement, the peer `cn-type` and `mandatory-ca-verify`. 48 stay listed: the
- * `password-policy` table and the RADIUS `accounting-server` table are missing, a share of the attributes are gated on values this simulator
- * does not model, and the predefined `guest` user and groups are not seeded.
+ * secondary secret requirements at `next`, the peer CA requirement, the peer `cn-type` and `mandatory-ca-verify`. then the `password-policy` table (evaluated by the local user `passwd-policy`) and the RADIUS `accounting-server` table; 26 stay listed: the
+ * predefined `guest` user and groups are not seeded, LDAP and group vocabulary gaps, and the FortiToken existence check.
  *
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,
  * bgp, policy, bfd, multicast, key-chain, community-list, aspath-list. Measured on its first replay: 86 of 201 answers differed from the real
