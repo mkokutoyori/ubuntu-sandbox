@@ -231,22 +231,6 @@
   "command": "set auth-concurrent-override bogus",
   "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'auth-concurrent-override'\""
  },
- "200": {
-  "command": "set timeout 0",
-  "reason": "real: \"The timeout value 0 must be in the range of 1-300.\"; simulator: \"command parse error before 'timeout'\""
- },
- "201": {
-  "command": "set timeout 999",
-  "reason": "real: \"The timeout value 999 must be in the range of 1-300.\"; simulator: \"command parse error before 'timeout'\""
- },
- "203": {
-  "command": "set nas-ip 999.9.9.9",
-  "reason": "real: \"invalid ip address\"; simulator: \"command parse error before 'nas-ip'\""
- },
- "213": {
-  "command": "set secure bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'secure'\""
- },
  "215": {
   "command": "set password abc",
   "reason": "real: \"ambiguous command before 'password'\"; simulator: \"\""
