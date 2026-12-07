@@ -119,6 +119,7 @@ async function laboratoire(): Promise<{ fgt: FortiGate; pc: LinuxPC }> {
     'set srcaddr "all"', 'set dstaddr "all"',
     'set service "ALL"', 'set action accept', 'next', 'end',
   ]);
+  await fgt.executeCommand('execute ping 192.168.100.1');
   return { fgt, pc };
 }
 
