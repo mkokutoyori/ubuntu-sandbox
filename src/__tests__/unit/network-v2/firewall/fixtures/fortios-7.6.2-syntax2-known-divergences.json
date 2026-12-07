@@ -49,7 +49,7 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 03:57:11\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 05:00:18\""
  },
  "40": {
   "command": "execute ping-options df-bit maybe",
@@ -247,29 +247,9 @@
   "command": "get",
   "reason": "real: \"name                : zzpool\"; simulator: \"name                : zzpool\""
  },
- "239": {
-  "command": "clone c1 to c2",
-  "reason": "real: \"Unknown action 0\"; simulator: \"\""
- },
- "240": {
-  "command": "clone c1",
-  "reason": "real: \"Unknown action 0\"; simulator: \"incomplete command in the end\""
- },
- "241": {
-  "command": "clone c1 to",
-  "reason": "real: \"Unknown action 0\"; simulator: \"incomplete command in the end\""
- },
- "242": {
-  "command": "clone nope to c3",
-  "reason": "real: \"Unknown action 0\"; simulator: \"table entry 'nope' is not found!\""
- },
  "243": {
   "command": "get c1",
   "reason": "real: \"name                : c1\"; simulator: \"name                : c1\""
- },
- "247": {
-  "command": "edit \"c2\"",
-  "reason": "real: \"new entry 'c2' added\"; simulator: \"\""
  },
  "250": {
   "command": "rename c1 to c2",
@@ -282,38 +262,6 @@
  "254": {
   "command": "edit \"c1\"",
   "reason": "real: \"new entry 'c1' added\"; simulator: \"\""
- },
- "277": {
-  "command": "clone g1 to g2",
-  "reason": "real: \"Unknown action 0\"; simulator: \"\""
- },
- "278": {
-  "command": "move g1 before g2",
-  "reason": "real: \"Unknown action 0\"; simulator: \"Command fail. Return code -61\""
- },
- "280": {
-  "command": "delete g2",
-  "reason": "real: \"delete table entry g2 unset oper error ret=-3\"; simulator: \"\""
- },
- "312": {
-  "command": "clone 4001 to 4002",
-  "reason": "real: \"Unknown action 0\"; simulator: \"\""
- },
- "313": {
-  "command": "move 4001 before 4002",
-  "reason": "real: \"Unknown action 0\"; simulator: \"Command fail. Return code -61\""
- },
- "315": {
-  "command": "delete 4002",
-  "reason": "real: \"delete table entry 4002 unset oper error ret=-3\"; simulator: \"\""
- },
- "320": {
-  "command": "clone z1 to z2",
-  "reason": "real: \"Unknown action 0\"; simulator: \"\""
- },
- "322": {
-  "command": "delete z2",
-  "reason": "real: \"delete table entry z2 unset oper error ret=-3\"; simulator: \"\""
  },
  "324": {
   "command": "exit",

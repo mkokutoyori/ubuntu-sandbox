@@ -420,7 +420,7 @@ export class FortiNavigator {
 
   clone(words: readonly string[]): string {
     const table = this.currentTable();
-    if (!table) return FortiMessages.outsideTable('clone');
+    if (!table || table.spec.verbs?.clone === false) return FortiMessages.outsideTable('clone');
 
     const parsed = parsePair(words, 'to');
     if (!parsed) return FortiMessages.incomplete('`clone <key> to <new-key>`');
@@ -440,7 +440,7 @@ export class FortiNavigator {
 
   rename(words: readonly string[]): string {
     const table = this.currentTable();
-    if (!table) return FortiMessages.outsideTable('rename');
+    if (!table || table.spec.verbs?.rename === false) return FortiMessages.outsideTable('rename');
 
     const parsed = parsePair(words, 'to');
     if (!parsed) return FortiMessages.incomplete('`rename <key> to <new-key>`');
@@ -458,8 +458,8 @@ export class FortiNavigator {
 
   move(words: readonly string[]): string {
     const table = this.currentTable();
-    if (!table) return FortiMessages.outsideTable('move');
-    if (!table.spec.ordered) {
+    if (!table || table.spec.verbs?.move === false) return FortiMessages.outsideTable('move');
+    if (!table.spec.ordered && table.spec.verbs?.move !== true) {
       return FortiMessages.notOrdered('move', table.spec.path.join(' '));
     }
 

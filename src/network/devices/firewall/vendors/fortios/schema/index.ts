@@ -30,6 +30,7 @@ import { WEB_PROXY_SPECS } from './webProxy';
 import { ROUTER_DYNAMIC_SPECS } from './routerDynamic';
 import { SNMP_SPECS } from './snmp';
 import { applyVisibility } from './visibility';
+import { applyTableVerbs } from './tableVerbs';
 
 const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...VDOM_SPECS,
@@ -71,7 +72,7 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...LOG_SPECS,
 ];
 
-export const FORTIOS_SCHEMA: readonly FortiTableSpec[] = Object.freeze(applyVisibility(UNGATED_SCHEMA));
+export const FORTIOS_SCHEMA: readonly FortiTableSpec[] = Object.freeze(applyTableVerbs(applyVisibility(UNGATED_SCHEMA)));
 
 export function schemaIndex(
   specs: readonly FortiTableSpec[] = FORTIOS_SCHEMA,

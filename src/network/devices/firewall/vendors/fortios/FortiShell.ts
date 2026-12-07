@@ -746,14 +746,18 @@ export class FortiShell {
     }
     if (tokens[0] === 'move') {
       const table = this.nav.currentTable();
-      if (table && !table.spec.ordered) {
+      if (table && table.spec.verbs?.move === false) return FortiMessages.outsideTable('move');
+      if (table && !table.spec.ordered && table.spec.verbs?.move !== true) {
         return FortiMessages.notOrdered('move', table.spec.path.join(' '));
       }
       return this.nav.move(tokens.slice(1));
     }
     if (tokens[0] === 'delete' || tokens[0] === 'purge' || tokens[0] === 'clone'
       || tokens[0] === 'rename') {
-      if (!this.nav.currentTable()) return FortiMessages.outsideTable(tokens[0]);
+      const table = this.nav.currentTable();
+      if (!table) return FortiMessages.outsideTable(tokens[0]);
+      const gated = table.spec.verbs?.[tokens[0] as 'clone' | 'rename'];
+      if (gated === false) return FortiMessages.outsideTable(tokens[0]);
       return this.applyTableVerb(tokens);
     }
     if (tokens[0] === 'next' || tokens[0] === 'abort') {

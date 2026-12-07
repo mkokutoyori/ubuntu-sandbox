@@ -352,8 +352,7 @@ describe('les verbes de table', () => {
 
     const dit = run(sh, 'move "B" before "A"');
 
-    expect(dit).toContain('Command fail');
-    expect(dit).toContain('is not ordered');
+    expect(dit).toContain('Unknown action 0');
   });
 
   it('`clone` vers une cle existante est refuse', () => {
