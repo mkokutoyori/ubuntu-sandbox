@@ -1,5 +1,5 @@
 import { hexPrintLines } from './TcpdumpHex';
-import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated, signalLongjmp } from './TcpdumpTruncated';
 
 export interface AtmContext {
   readonly linkLevel: boolean;
@@ -271,7 +271,10 @@ const CLASSICAL_IP_LLC: readonly number[] = [0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00]
 
 export function cipIfText(bytes: readonly number[], originalLength: number, context: AtmContext): string {
   const prefix = context.linkLevel ? `${originalLength}: ` : '';
-  if (bytes.length < CLASSICAL_IP_LLC.length) return `${prefix} [|cip]`;
+  if (bytes.length < CLASSICAL_IP_LLC.length) {
+    signalLongjmp();
+    return `${prefix} [|cip]`;
+  }
   if (CLASSICAL_IP_LLC.every((byte, index) => bytes[index] === byte)) return prefix + context.llc(bytes, originalLength);
   return prefix + context.ip(bytes, originalLength);
 }

@@ -56,6 +56,8 @@ export interface CaptureFileContext {
 const DEFAULT_HEADER: CaptureFileHeader = { linkType: 'EN10MB', snaplen: 262144, interfaces: [] };
 const ETHERNET_LINK_TYPE = 'EN10MB';
 const ETHERNET_HEADER_BYTES = 14;
+const DLT_ATM_CLIP = 19;
+const LINKTYPE_ATM_CLIP = 106;
 const COOKED_PACKET_TYPE = { host: 0, broadcast: 1, multicast: 2, otherHost: 3, outgoing: 4 } as const;
 const BROADCAST_MAC = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
 const MULTICAST_MAC = [0x01, 0x00, 0x5e, 0x00, 0x00, 0x00];
@@ -585,6 +587,12 @@ function frameOf(
   if (linkType !== null && isBsdLink(linkType)) return stamped(loopbackFrame(record, linkType, instant), instant);
   if (linkType !== null && !C_PRINTER_LINK_TYPES.has(linkType)) return stamped(unsupportedFrame(record, instant, linkType), instant);
   if (linkType !== ETHERNET_LINK_TYPE) return null;
+  if (record.data.length < ETHERNET_HEADER_BYTES) {
+    const cut = truncatedLinkFrame(record, instant);
+    cut.linkType = ETHERNET_LINK_TYPE;
+    cut.consumedLinkBytes = record.data.length;
+    return stamped(cut, instant);
+  }
   if (record.data.length >= ETHERNET_HEADER_BYTES && ((record.data[12] << 8) | record.data[13]) === ARISTA_ETHERTYPE) return stamped(aristaFrame(record, instant), instant);
   return stamped(
     decodeCapturedBytes(record.data, record.originalLength, '', 'in', instant.at, instant.atMicros) ?? truncatedLinkFrame(record, instant),
@@ -630,7 +638,7 @@ export function deserializeCaptureFile(content: string, context: CaptureFileCont
   if (legacy !== null) return legacy;
   const read = decodePcap(fileTextToBytes(content));
   if (read.kind === 'unreadable') return { kind: 'unreadable', message: read.message };
-  const name = linkTypeName(read.header.linkType);
+  const name = linkTypeName(read.header.linkType === DLT_ATM_CLIP ? LINKTYPE_ATM_CLIP : read.header.linkType);
   const linkType = name ?? String(read.header.linkType);
   const frames: CaptureFrame[] = [];
   for (const record of read.records) {
