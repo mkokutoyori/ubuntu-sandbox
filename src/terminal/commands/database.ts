@@ -282,6 +282,7 @@ export interface SqlPlusInvocation {
   readonly sqlSource: string;
   readonly isSysdba: boolean;
   readonly startScript: string | null;
+  readonly silent: boolean;
 }
 
 export function readsStandardInput(line: string): boolean {
@@ -306,7 +307,7 @@ export function parseSqlPlusInvocation(args: readonly string[], stdin?: string):
     ? options.find(a => !a.startsWith('-') && !SQL_ARGUMENT.test(a) && !/^(as|sysdba|sysoper)$/i.test(a))
     : undefined;
   const connArgs = isSysdba ? ['/', 'as', 'sysdba'] : connectArg ? [connectArg] : bareUser ? [bareUser] : null;
-  return { connArgs, sqlSource, isSysdba, startScript };
+  return { connArgs, sqlSource, isSysdba, startScript, silent: isSilentSqlPlus(args) };
 }
 
 export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource: string, startScript: string | null = null, osCtx?: OsSecurityContext, options: SqlPlusSessionOptions = {}): string {
@@ -341,6 +342,7 @@ export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource
  */
 export interface SqlPlusSessionOptions {
   readonly clientOnly?: boolean;
+  readonly silent?: boolean;
 }
 
 export function createSQLPlusSession(
@@ -412,6 +414,7 @@ export function createSQLPlusSession(
       resolveOracleConnectTarget(localDevice, id, getOracleDatabase));
   }
 
+  session.setSilent(options.silent === true);
   const banner = session.getBanner();
   let loginOutput: string[] = [];
 

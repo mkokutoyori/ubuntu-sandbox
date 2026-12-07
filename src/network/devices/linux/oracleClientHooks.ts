@@ -16,8 +16,8 @@ export function installOracleClientHooks(
     return lines.join('\n');
   };
   executor._oracleBootstrap = (args, stdin) => {
-    const { connArgs, sqlSource, startScript } = parseSqlPlusInvocation(args, stdin);
+    const { connArgs, sqlSource, startScript, silent } = parseSqlPlusInvocation(args, stdin);
     if (!connArgs || !connArgs[0].includes('@')) return null;
-    return runSqlPlusScript(deviceId, connArgs, sqlSource, startScript, undefined, options);
+    return runSqlPlusScript(deviceId, connArgs, sqlSource, startScript, undefined, { ...options, silent });
   };
 }
