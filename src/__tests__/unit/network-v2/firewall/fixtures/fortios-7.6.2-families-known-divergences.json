@@ -235,18 +235,6 @@
   "command": "show user radius",
   "reason": "real: \"config user radius\"; simulator: \"config user radius\""
  },
- "266": {
-  "command": "diagnose firewall auth filter",
-  "reason": "real: \"Current filters used to list authenticated policies:\"; simulator: \"\""
- },
- "267": {
-  "command": "diagnose firewall auth filter bogus",
-  "reason": "real: \"command parse error before 'bogus'\"; simulator: \"\""
- },
- "268": {
-  "command": "diagnose firewall auth filter src 999.9.9.9",
-  "reason": "real: \"command parse error before 'src'\"; simulator: \"\""
- },
  "269": {
   "command": "diagnose test authserver radius r1 pap u1 abc",
   "reason": "real: \"authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085\"; simulator: \"command parse error before 'authserver'\""

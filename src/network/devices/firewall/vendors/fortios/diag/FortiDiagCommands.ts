@@ -969,6 +969,21 @@ function diagnoseIprope(rest: readonly string[], deps: FortiDiagDeps): string {
   return FortiMessages.unknownPath(rest.join(' '));
 }
 
+const AUTH_FILTER_CRITERIA: readonly string[] = ['user', 'group', 'policy'];
+
+function renderAuthFilter(filter: { user?: string; group?: string; policyId?: string }): string {
+  return [
+    'Current filters used to list authenticated policies:',
+    `\tPolicy ID: ${filter.policyId ?? 'any'}`,
+    `\tUser: ${filter.user ?? 'any'}`,
+    `\tGroup: ${filter.group ?? 'any'}`,
+    '\tSource(IPv4): any',
+    '\tSource(IPv6): any',
+    '\tMAC: any',
+    '\tMethod: any',
+  ].join('\n');
+}
+
 function diagnoseAuth(rest: readonly string[], deps: FortiDiagDeps): string {
   const identities = deps.fw.getIdentityTable();
 
@@ -984,6 +999,9 @@ function diagnoseAuth(rest: readonly string[], deps: FortiDiagDeps): string {
       deps.state.authFilter = {};
       return '';
     }
+    if (rest.length === 1) return renderAuthFilter(deps.state.authFilter ?? {});
+    const unknown = AUTH_FILTER_CRITERIA.includes(rest[1]) ? undefined : rest[1];
+    if (unknown !== undefined) return FortiMessages.parseError(unknown);
     deps.state.authFilter = parseAuthFilter(rest.slice(1));
     return '';
   }
