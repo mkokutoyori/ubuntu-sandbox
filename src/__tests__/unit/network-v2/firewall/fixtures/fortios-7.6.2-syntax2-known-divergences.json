@@ -63,10 +63,6 @@
   "command": "execute ha failover",
   "reason": "real: \"command parse error before 'failover'\"; simulator: \"no object in the end\""
  },
- "79": {
-  "command": "diagnose sys session filter",
-  "reason": "real: \"session filter:\"; simulator: \"vd: any\""
- },
  "86": {
   "command": "diagnose sys ha status",
   "reason": "real: \"HA information\"; simulator: \"HA Health Status: OK\""

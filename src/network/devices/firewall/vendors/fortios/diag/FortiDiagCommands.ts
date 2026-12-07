@@ -760,15 +760,23 @@ function renderSessionFilter(filter: SessionFilter): string {
     value === undefined || value === null || Number.isNaN(value) ? 'any' : String(value);
 
   return [
-    `vd: ${shown(filter.vd)}`,
-    `sintf: any`,
-    `dintf: any`,
-    `src: ${shown(filter.src)}`,
-    `dst: ${shown(filter.dst)}`,
-    `src-port: ${shown(filter.sport)}`,
-    `dst-port: ${shown(filter.dport)}`,
-    `proto: ${shown(filter.proto)}`,
-    `policy: ${shown(filter.policy)}`,
+    'session filter:',
+    `\tvd: ${shown(filter.vd)}`,
+    '\tsintf: any',
+    '\tdintf: any',
+    `\tproto: ${shown(filter.proto)}`,
+    '\tproto-state: any',
+    `\tsource ip: ${shown(filter.src)}`,
+    "\tNAT'd source ip: any",
+    `\tdest ip: ${shown(filter.dst)}`,
+    `\tsource port: ${shown(filter.sport)}`,
+    "\tNAT'd source port: any",
+    `\tdest port: ${shown(filter.dport)}`,
+    `\tpolicy id: ${shown(filter.policy)}`,
+    '\texpire: any',
+    '\tduration: any',
+    '\tstate1: any',
+    '\tstate2: any',
   ].join('\n');
 }
 
