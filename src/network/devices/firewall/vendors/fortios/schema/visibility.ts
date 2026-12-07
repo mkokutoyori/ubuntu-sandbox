@@ -21,6 +21,11 @@ const syslogCollectors = ['syslogd', 'syslogd2', 'syslogd3', 'syslogd4'];
 
 const GATES: readonly Gate[] = [
   {
+    path: 'firewall shaper traffic-shaper',
+    names: ['diffservcode'],
+    when: equals('diffserv', 'enable'),
+  },
+  {
     path: 'router static',
     names: ['gateway', 'preferred-source', 'device', 'dynamic-gateway', 'sdwan-zone', 'dstaddr',
       'internet-service', 'internet-service-custom', 'bfd'],

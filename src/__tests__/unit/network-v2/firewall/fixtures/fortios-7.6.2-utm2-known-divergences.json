@@ -43,33 +43,9 @@
   "command": "end",
   "reason": "real: \"Unknown action 0\"; simulator: \"\""
  },
- "18": {
-  "command": "set start 25:00 2030/01/01",
-  "reason": "real: \"Invalid time value\"; simulator: \"value parse error before '25:00'\""
- },
- "21": {
-  "command": "set expiration-days 999",
-  "reason": "real: \"The expiration-days value 999 must be in the range of 0-100.\"; simulator: \"command parse error before 'expiration-days'\""
- },
- "22": {
-  "command": "show",
-  "reason": "real: \"config firewall schedule onetime\"; simulator: \"config firewall schedule onetime\""
- },
  "23": {
   "command": "next",
   "reason": "real: \"\"; simulator: \"start and end must read hh:mm yyyy/mm/dd, end after start.\""
- },
- "27": {
-  "command": "set start 25:61",
-  "reason": "real: \"node_check_object fail! for start 25:61\"; simulator: \"value parse error before '25:61'\""
- },
- "31": {
-  "command": "show",
-  "reason": "real: \"config firewall schedule recurring\"; simulator: \"config firewall schedule recurring\""
- },
- "41": {
-  "command": "set diffservcode 1111111",
-  "reason": "real: \"command parse error before 'diffservcode'\"; simulator: \"value parse error before '1111111'\""
  },
  "42": {
   "command": "show",
@@ -78,26 +54,6 @@
  "72": {
   "command": "next",
   "reason": "real: \"Attribute 'extintf' MUST be set.\"; simulator: \"\""
- },
- "78": {
-  "command": "show",
-  "reason": "real: \"config firewall service group\"; simulator: \"config firewall service group\""
- },
- "84": {
-  "command": "set allow-routing maybe",
-  "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'allow-routing'\""
- },
- "85": {
-  "command": "show",
-  "reason": "real: \"config firewall addrgrp\"; simulator: \"config firewall addrgrp\""
- },
- "91": {
-  "command": "set ip6 zzzz",
-  "reason": "real: \"invalid ipv6 prefix\"; simulator: \"value parse error before 'zzzz'\""
- },
- "92": {
-  "command": "set ip6 2001:db8::/129",
-  "reason": "real: \"invalid ipv6 prefix\"; simulator: \"value parse error before '2001:db8::/129'\""
  },
  "94": {
   "command": "next",

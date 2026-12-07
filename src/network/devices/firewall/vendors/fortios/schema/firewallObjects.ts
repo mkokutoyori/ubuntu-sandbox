@@ -173,6 +173,7 @@ export const FIREWALL_ADDRESS6: FortiTableSpec = {
       }],
       defaultValue: ['::/0'],
       availableWhen: isKind('ipprefix'),
+      rejects: rejections.invalidIpv6Prefix,
       acceptsValue: (value) => parseIpv6Prefix(value) !== null,
       expectedValue: 'an IPv6 prefix such as `2001:db8::/64`.',
     },
@@ -255,6 +256,7 @@ export const FIREWALL_ADDRGRP: FortiTableSpec = {
   help: 'Configure IPv4 address groups.',
   attributes: [
     { ...word('name', 'Address group name.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     refList('member', 'Address objects contained within the group.',
       ['firewall address', 'firewall addrgrp']),
     enable('exclude', 'Enable/disable address exclusion.'),
@@ -262,6 +264,7 @@ export const FIREWALL_ADDRGRP: FortiTableSpec = {
       ...refList('exclude-member', 'Address exclusion member.', ['firewall address']),
       availableWhen: (object) => object.effective('exclude')[0] === 'enable',
     },
+    enable('allow-routing', 'Enable/disable use of this group in routing configurations.'),
     text('comment', 'Comment.'),
   ],
   onCommit(object, context) {
@@ -433,6 +436,7 @@ export const FIREWALL_SERVICE_GROUP: FortiTableSpec = {
   help: 'Configure service groups.',
   attributes: [
     { ...word('name', 'Service group name.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     refList('member', 'Service objects contained within the group.',
       ['firewall service custom', 'firewall service group']),
     text('comment', 'Comment.'),
@@ -473,14 +477,15 @@ export const FIREWALL_SCHEDULE_RECURRING: FortiTableSpec = {
   predefined: ['always'],
   attributes: [
     { ...word('name', 'Recurring schedule name.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
     {
       name: 'day', help: 'One or more days of the week.', quoted: false,
       multiValue: true,
       parts: [{ name: 'day', type: 'ENUM', description: 'Day of the week.', values: DAYS }],
       defaultValue: ['none'],
     },
-    clock('start', 'Time of day to start the schedule, format hh:mm.', '00:00'),
-    clock('end', 'Time of day to end the schedule, format hh:mm.', '00:00'),
+    { ...clock('start', 'Time of day to start the schedule, format hh:mm.', '00:00'), rejects: rejections.invalidClock('start', false) },
+    { ...clock('end', 'Time of day to end the schedule, format hh:mm.', '00:00'), rejects: rejections.invalidClock('end', false) },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
   ],
   onCommit(object, context) {
@@ -509,9 +514,11 @@ export const FIREWALL_SCHEDULE_ONETIME: FortiTableSpec = {
   help: 'Onetime schedule configuration.',
   attributes: [
     { ...word('name', 'Onetime schedule name.'), readOnly: true },
-    moment('start', 'Schedule start date and time, format hh:mm yyyy/mm/dd.'),
-    moment('end', 'Schedule end date and time, format hh:mm yyyy/mm/dd.'),
+    { ...word('uuid', 'Universally Unique Identifier.'), quoted: false },
+    { ...moment('start', 'Schedule start date and time, format hh:mm yyyy/mm/dd.'), rejects: rejections.invalidClock('start', true) },
+    { ...moment('end', 'Schedule end date and time, format hh:mm yyyy/mm/dd.'), rejects: rejections.invalidClock('end', true) },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
+    count('expiration-days', 'Write an event log message this many days before the schedule expires (0 - 100, 0 = never).', 0, 100, 3),
   ],
   onCommit(object, context) {
     const start = object.effective('start').join(' ');

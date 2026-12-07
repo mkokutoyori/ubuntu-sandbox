@@ -122,3 +122,23 @@ export function invalidCommunity(value: string): FortiRejection | null {
   if (WELL_KNOWN_COMMUNITIES.includes(value) || COMMUNITY_PAIR.test(value)) return null;
   return { lines: ['Invalid or incomplete community string', `node_check_object fail! for match ${value}`], code: -651 };
 }
+
+const CLOCK_TOKEN = /^\d{1,2}:\d{1,2}$/;
+
+export function invalidClock(name: string, announced: boolean): (value: string) => FortiRejection | null {
+  return (value) => {
+    if (!CLOCK_TOKEN.test(value)) return null;
+    const [hours, minutes] = value.split(':').map(Number);
+    if (hours <= 23 && minutes <= 59) return null;
+    const check = `node_check_object fail! for ${name} ${value}`;
+    return { lines: announced ? ['Invalid time value', check] : [check], code: -651 };
+  };
+}
+
+export function invalidIpv6Prefix(value: string): FortiRejection | null {
+  const [address, length, extra] = value.split('/');
+  const bits = length === undefined ? 0 : Number(length);
+  const valid = extra === undefined && isValidIPv6(address)
+    && (length === undefined || (/^\d+$/.test(length) && bits <= 128));
+  return valid ? null : { lines: ['invalid ipv6 prefix'], code: -8 };
+}

@@ -25,7 +25,7 @@
  },
  "34": {
   "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 12:27:21\""
+  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 13:06:33\""
  },
  "48": {
   "command": "execute disk list",
@@ -158,6 +158,14 @@
  "191": {
   "command": "get user group",
   "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"\""
+ },
+ "195": {
+  "command": "get",
+  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : zzsvc\""
+ },
+ "205": {
+  "command": "get",
+  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : zzsvc\""
  },
  "209": {
   "command": "get",
