@@ -283,7 +283,7 @@ export const JobBuilder = {
     ], params);
   },
 
-  crosscheck(scope: 'BACKUP' | 'ARCHIVELOG' = 'BACKUP', of: { fileNos?: string; tablespaces?: string } = {}): RmanJob {
+  crosscheck(scope: 'BACKUP' | 'ARCHIVELOG' | 'COPY' | 'DATAFILECOPY' = 'BACKUP', of: { fileNos?: string; tablespaces?: string } = {}): RmanJob {
     return _make('CROSSCHECK', [], { scope, ...(of.fileNos ? { fileNos: of.fileNos } : {}), ...(of.tablespaces ? { tablespaces: of.tablespaces } : {}) });
   },
 

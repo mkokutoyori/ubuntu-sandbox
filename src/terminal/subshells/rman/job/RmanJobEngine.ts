@@ -1393,20 +1393,58 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _doCrosscheck(job?: RmanJob): Result<void, RmanError> {
     const scope = (job?.params?.scope ?? 'BACKUP').toUpperCase();
     let available = 0, expired = 0;
-    if (scope === 'ARCHIVELOG') {
-      if (this._archivedLogs().length === 0) {
-        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job?.id ?? '', stepName: 'crosscheck_archivelog', pct: 50, message: 'specification does not match any archived log in the repository' });
-        return ok(undefined);
-      }
+    const jobId = job?.id ?? '';
+    const crosscheckArchivedLogs = (): void => {
       for (const log of this._archivedLogs()) {
         const present = this._ctx.vfs.fileExists(log.path);
         if (present) available++;
         else { expired++; this._ctx.recordArchivedLogExpired?.(log.path); }
         this._bus.emit({
-          type: 'CROSSCHECK_PIECE', jobId: job?.id ?? '', kind: 'archived log',
+          type: 'CROSSCHECK_PIECE', jobId, kind: 'archived log',
           status: present ? 'AVAILABLE' : 'EXPIRED', path: log.path, thread: log.thread, sequence: log.sequence,
+          recid: log.recid, stamp: oracleStamp(log.nextTime ?? 0),
         });
       }
+    };
+    const crosscheckDatafileCopies = (): boolean => {
+      const copies = this._catalog.listAll();
+      if (copies.ok === false) return false;
+      for (const set of copies.value.sets.filter(entry => entry.type === 'DATAFILECOPY')) {
+        const piece = set.pieces[0];
+        const present = this._ctx.vfs.fileExists(piece.path);
+        if (present) available++;
+        else { this._catalog.expirePiece(piece.key); expired++; }
+        this._bus.emit({
+          type: 'CROSSCHECK_PIECE', jobId, kind: 'datafile copy',
+          status: present ? 'AVAILABLE' : 'EXPIRED', path: piece.path, recid: piece.key.bpKey, stamp: oracleStamp(piece.completionTime),
+        });
+      }
+      return true;
+    };
+    const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId, stepName: 'crosscheck', pct: 50, message }); };
+    if (scope === 'COPY') {
+      say('specification does not match any control file copy in the repository');
+      crosscheckDatafileCopies();
+      crosscheckArchivedLogs();
+      this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
+      return ok(undefined);
+    }
+    if (scope === 'DATAFILECOPY') {
+      const copies = this._catalog.listAll();
+      if (copies.ok === false || !copies.value.sets.some(entry => entry.type === 'DATAFILECOPY')) {
+        say('specification does not match any datafile copy in the repository');
+        return ok(undefined);
+      }
+      crosscheckDatafileCopies();
+      this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
+      return ok(undefined);
+    }
+    if (scope === 'ARCHIVELOG') {
+      if (this._archivedLogs().length === 0) {
+        say('specification does not match any archived log in the repository');
+        return ok(undefined);
+      }
+      crosscheckArchivedLogs();
       this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
       return ok(undefined);
     }

@@ -232,6 +232,10 @@ export class RmanCommandDispatcher {
       { pattern: /^SHOW ARCHIVELOG DELETION POLICY$/i, command: new ShowCommand('ARCHIVELOG_DELETION_POLICY') },
       { pattern: /^SHOW CHANNEL(?:\s+FOR DEVICE TYPE (DISK|SBT))?$/i, command: new ShowCommand('CHANNEL') },
       { pattern: /^CROSSCHECK ARCHIVELOG ALL$/i,      command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: /^CROSSCHECK COPY OF ARCHIVELOG ALL$/i, command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: /^CHANGE ARCHIVELOG ALL CROSSCHECK$/i, command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: /^CROSSCHECK COPY$/i,                command: new CrosscheckCommand('COPY') },
+      { pattern: /^CROSSCHECK DATAFILECOPY ALL$/i,    command: new CrosscheckCommand('DATAFILECOPY') },
       { pattern: /^HELP$/i,                      command: new HelpCommand() },
       // CONFIGURE — capture the everything after the keyword in args[0]
       { pattern: /^CONFIGURE (.+)$/i,            command: new ConfigureCommand() },

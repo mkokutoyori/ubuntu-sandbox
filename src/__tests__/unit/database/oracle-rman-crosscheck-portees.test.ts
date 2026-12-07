@@ -65,7 +65,7 @@ describe('les deux portees de CROSSCHECK', () => {
     twoKindsOfBackup();
     const out = rman('CROSSCHECK ARCHIVELOG ALL;');
     expect(out).toContain('validation succeeded for archived log');
-    expect(out).toMatch(/archived log file name=\/u01\/app\/oracle\/archivelog\/\S+\.arc thread=1 sequence=\d+/);
+    expect(out).toMatch(/archived log file name=\/u01\/app\/oracle\/archivelog\/\S+\.arc RECID=\d+ STAMP=\d+/);
     expect(out).not.toContain('backup piece handle=');
   });
 
