@@ -2,8 +2,9 @@ import { hexAndAsciiLines, printableByte } from './TcpdumpHex';
 import { ouiName } from './TcpdumpOui';
 import { bitTokens, type BitToken } from './TcpdumpTokens';
 import * as T from './TcpdumpOpenflowTables';
+import { LongjmpTruncated } from './TcpdumpTruncated';
 
-export class OfTruncated extends Error {}
+export class OfTruncated extends LongjmpTruncated {}
 
 export const OF_HEADER_BYTES = 8;
 export const ONF_EXPERIMENTERS: Readonly<Record<number, string>> = {

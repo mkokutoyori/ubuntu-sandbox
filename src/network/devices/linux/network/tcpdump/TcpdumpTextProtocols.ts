@@ -8,6 +8,7 @@ import { MSDP_PORT, msdpText } from './TcpdumpMsdp';
 import { OPENFLOW_PORT_IANA, OPENFLOW_PORT_OLD } from './TcpdumpOpenflow';
 import { PPTP_PORT, pptpText } from './TcpdumpPptp';
 import { telnetText } from './TcpdumpTelnet';
+import { signalLongjmp } from './TcpdumpTruncated';
 const HTTP_COMMANDS = new Set([
   'GET', 'PUT', 'COPY', 'HEAD', 'LOCK', 'MOVE', 'POLL', 'POST', 'BCOPY', 'BMOVE', 'MKCOL', 'TRACE', 'LABEL', 'MERGE', 'DELETE',
   'SEARCH', 'UNLOCK', 'REPORT', 'UPDATE', 'NOTIFY', 'BDELETE', 'CONNECT', 'OPTIONS', 'CHECKIN', 'PROPFIND', 'CHECKOUT', 'CCM_POST',
@@ -106,7 +107,11 @@ function textProtocol(
 }
 
 function sshVersion(bytes: readonly number[], length: number): string {
-  const byteAt = (index: number): number | null => (index < bytes.length ? bytes[index] : null);
+  const byteAt = (index: number): number | null => {
+    if (index < bytes.length) return bytes[index];
+    signalLongjmp();
+    return null;
+  };
   for (let index = 0; index < 4; index++) {
     const c = byteAt(index);
     if (c === null) return ' [|ssh]';

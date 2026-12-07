@@ -1,6 +1,6 @@
 import { printableByte } from './TcpdumpHex';
 import { type PppContext, pppPrint } from './TcpdumpPpp';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const L2TP_PORT = 1701;
 const FLAG_TYPE = 0x8000;
@@ -44,7 +44,7 @@ class Printer {
   constructor(private readonly bytes: readonly number[], private readonly ppp: PppContext) {}
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
