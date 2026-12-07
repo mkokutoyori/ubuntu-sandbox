@@ -9,7 +9,7 @@ import type { FortiGate } from './FortiGate';
 import { FORTIOS_PROFILE } from './FortiProfile';
 import type { PingOptions } from '../../diag/PingOptions';
 import {
-  FortiMessages, FORTI_COMMAND_FAIL, FORTI_CONFIG_RETURN, setHintsEnabled,
+  FortiMessages, FORTI_COMMAND_FAIL, FORTI_CONFIRM, FORTI_RENAME_OVERWRITE, FORTI_CONFIG_RETURN, setHintsEnabled,
 } from './FortiMessages';
 import {
   fortiSystemTime, runExecuteDate, runExecuteTime,
@@ -1799,6 +1799,7 @@ export class FortiShell {
 
   interactionPlanFor(commandLine: string): CommandInteractionPlan | null {
     const words = commandLine.trim().split(/\s+/);
+    if (words[0] === 'rename') return this.renameInteraction(words.slice(1));
     if (words[0] !== 'execute') return null;
     const resolved = resolvePrefix(words[1] ?? '', executeNames(this.cliScope()));
     const plan = this.planDestructif(resolved.name, words.slice(2));
@@ -1818,6 +1819,24 @@ export class FortiShell {
             if ((runtime.values.get('forti_power_confirm') ?? '') !== 'yes') return;
             for (const line of plan.after) runtime.output(line);
             this.accomplirAction(plan.action);
+          },
+        },
+      ],
+    };
+  }
+
+  private renameInteraction(rest: readonly string[]): CommandInteractionPlan | null {
+    const pair = this.nav.renameOverwritePair(rest);
+    if (pair === null) return null;
+    return {
+      steps: [
+        { kind: 'output', lines: [FORTI_RENAME_OVERWRITE] },
+        { kind: 'confirmation', prompt: FORTI_CONFIRM, storeAs: 'forti_rename_confirm' },
+        {
+          kind: 'run',
+          run: async (runtime) => {
+            if ((runtime.values.get('forti_rename_confirm') ?? '') !== 'yes') return;
+            this.nav.overwriteRename(pair.from, pair.to);
           },
         },
       ],

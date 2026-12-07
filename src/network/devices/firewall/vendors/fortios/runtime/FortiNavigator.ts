@@ -460,13 +460,29 @@ export class FortiNavigator {
     const refused = this.refusedKey(parsed.to);
     if (refused) return refused;
     if (!table.has(parsed.from)) return FortiMessages.tableEntryNotFound('name', parsed.from);
-    if (table.has(parsed.to)) return FortiMessages.duplicate(parsed.to);
+    if (table.has(parsed.to)) return FortiMessages.renameOverwriteQuestion();
 
     table.spec.onDelete?.(parsed.from, this.deps.commitContext());
     table.rename(parsed.from, parsed.to);
     const renamed = table.get(parsed.to);
     if (renamed) this.commit(renamed, table);
     return EMPTY;
+  }
+
+  renameOverwritePair(words: readonly string[]): { from: string; to: string } | null {
+    const table = this.currentTable();
+    if (!table || table.spec.verbs?.rename === false) return null;
+    const parsed = parsePair(words, 'to');
+    if (!parsed || this.refusedKey(parsed.to)) return null;
+    return table.has(parsed.from) && table.has(parsed.to) ? { from: parsed.from, to: parsed.to } : null;
+  }
+
+  overwriteRename(from: string, to: string): void {
+    const table = this.currentTable();
+    if (!table) return;
+    table.spec.onDelete?.(to, this.deps.commitContext());
+    table.remove(to);
+    this.rename([from, 'to', to]);
   }
 
   move(words: readonly string[]): string {
