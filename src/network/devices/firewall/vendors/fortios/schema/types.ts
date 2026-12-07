@@ -458,6 +458,7 @@ export interface FortiCommitDevice {
   removeSessionTtlPort(id: string): void;
   applySessionHelper(entry: SessionHelperEntry): void;
   removeSessionHelper(id: number): void;
+  hasSessionHelperTwin(entry: SessionHelperEntry): boolean;
   applyDnsZone(zone: FortiDnsZonePatch): void;
   removeDnsZone(name: string): void;
   resolveFqdnNow(fqdn: string): void;

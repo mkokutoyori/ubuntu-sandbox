@@ -19,6 +19,7 @@ export interface ObjectFrame {
   readonly existed: boolean;
   readonly snapshot: FortiObjectSnapshot;
   readonly owner: FortiTable | null;
+  promptLabel?: string;
 }
 
 export type FortiFrame = TableFrame | ObjectFrame;
@@ -95,7 +96,7 @@ export class FortiNavigator {
     if (!frame) return null;
     if (frame.kind === 'table') return lastPathWord(frame.table.spec);
     const spec = frame.object.spec;
-    return spec.kind === 'object' ? lastPathWord(spec) : frame.object.key;
+    return spec.kind === 'object' ? lastPathWord(spec) : frame.promptLabel ?? frame.object.key;
   }
 
   descend(words: readonly string[]): string {
@@ -305,9 +306,15 @@ export class FortiNavigator {
     return EMPTY;
   }
 
+  settlePendingKey(): void {
+    const frame = this.top();
+    if (frame?.kind === 'object') this.assignPendingKey(frame);
+  }
+
   private assignPendingKey(frame: ObjectFrame): void {
     const owner = frame.owner;
     if (!owner || owner.spec.keyType !== 'integer' || frame.object.key !== '0') return;
+    frame.promptLabel = '0';
     owner.rename('0', owner.nextFreeIntegerKey());
   }
 

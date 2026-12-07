@@ -35,7 +35,8 @@ export function renderTableKeys(table: FortiTable): string[] {
   const out: string[] = [];
   for (const object of table.all()) {
     out.push(`== [ ${object.key} ]`);
-    const label = table.spec.keyType === 'integer' ? 'policyid' : 'name';
+    const keyAttribute = table.spec.attributes.find(attribute => attribute.readOnly === true);
+    const label = keyAttribute?.name ?? (table.spec.keyType === 'integer' ? 'policyid' : 'name');
     out.push(`${label}: ${object.key}`);
   }
   return out;

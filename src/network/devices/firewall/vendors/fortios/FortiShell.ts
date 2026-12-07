@@ -900,6 +900,7 @@ export class FortiShell {
     if (words.length > 0 && this.nav.currentObject() !== undefined) return FortiMessages.parseError(typed[0]);
 
     if (words.length === 0) {
+      this.nav.settlePendingKey();
       const object = this.nav.currentObject();
       if (object) {
         const only = object.spec.kind === 'table' ? object.key : undefined;

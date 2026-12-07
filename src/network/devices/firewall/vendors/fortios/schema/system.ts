@@ -1558,12 +1558,14 @@ export const SYSTEM_SESSION_HELPER: FortiTableSpec = {
     count('port', 'Protocol port.', 1, 65535, 0),
   ],
   onCommit(object, context) {
-    context.device.applySessionHelper({
+    const entry = {
       id: Number(object.key),
       name: object.effective('name')[0] ?? 'ftp',
       protocol: Number(object.effective('protocol')[0] ?? '0'),
       port: Number(object.effective('port')[0] ?? '0'),
-    });
+    };
+    if (context.device.hasSessionHelperTwin(entry)) return 'Duplicate entry found.\nobject check operator error, -15, discard the setting';
+    context.device.applySessionHelper(entry);
   },
   onDelete(key, context) {
     context.device.removeSessionHelper(Number(key));

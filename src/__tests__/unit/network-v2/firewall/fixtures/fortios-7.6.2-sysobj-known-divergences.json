@@ -87,10 +87,6 @@
     "command": "show",
     "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
   },
-  "88": {
-    "command": "get system dhcp server",
-    "reason": "real: \"== [ 1 ]\"; simulator: \"== [ 1 ]\""
-  },
   "92": {
     "command": "set api-key bogus",
     "reason": "real: \"node_check_object fail! for api-key *\"; simulator: \"\""
@@ -127,14 +123,6 @@
     "command": "get",
     "reason": "real: \"name                : lm1\"; simulator: \"name                : lm1\""
   },
-  "145": {
-    "command": "show",
-    "reason": "real: \"config system session-helper\"; simulator: \"config system session-helper\""
-  },
-  "146": {
-    "command": "next",
-    "reason": "real: \"Duplicate entry found.\"; simulator: \"\""
-  },
   "156": {
     "command": "next",
     "reason": "real: \"\"; simulator: \"entry not found in datasource\""
@@ -142,130 +130,6 @@
   "157": {
     "command": "delete \"Z1\"",
     "reason": "real: \"\"; simulator: \"delete table entry Z1 unset oper error ret=-3\""
-  },
-  "159": {
-    "command": "config system automation-trigger",
-    "reason": "real: \"\"; simulator: \"command parse error before 'automation-trigger'\""
-  },
-  "160": {
-    "command": "edit \"T1\"",
-    "reason": "real: \"new entry 'T1' added\"; simulator: \"Unknown action 0\""
-  },
-  "161": {
-    "command": "set event-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "162": {
-    "command": "set event-type event-log",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "163": {
-    "command": "set logid 0",
-    "reason": "real: \"unrecognized logid:0\"; simulator: \"Unknown action 0\""
-  },
-  "164": {
-    "command": "set logid 20",
-    "reason": "real: \"unrecognized logid:20\"; simulator: \"Unknown action 0\""
-  },
-  "165": {
-    "command": "set description \"d\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "166": {
-    "command": "show",
-    "reason": "real: \"config system automation-trigger\"; simulator: \"config vdom\""
-  },
-  "167": {
-    "command": "next",
-    "reason": "real: \"logid should be set for event-log trigger.\"; simulator: \"Unknown action 0\""
-  },
-  "168": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "169": {
-    "command": "config system automation-action",
-    "reason": "real: \"\"; simulator: \"command parse error before 'automation-action'\""
-  },
-  "170": {
-    "command": "edit \"A1\"",
-    "reason": "real: \"new entry 'A1' added\"; simulator: \"Unknown action 0\""
-  },
-  "171": {
-    "command": "set action-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "172": {
-    "command": "set action-type email",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "173": {
-    "command": "set email-to \"x\"",
-    "reason": "real: \"x is not a valid email address.\"; simulator: \"Unknown action 0\""
-  },
-  "174": {
-    "command": "set email-subject \"s\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "175": {
-    "command": "set minimum-interval 0",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "176": {
-    "command": "set minimum-interval 99999",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "177": {
-    "command": "show",
-    "reason": "real: \"config system automation-action\"; simulator: \"config vdom\""
-  },
-  "178": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "179": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "180": {
-    "command": "config system automation-stitch",
-    "reason": "real: \"\"; simulator: \"command parse error before 'automation-stitch'\""
-  },
-  "181": {
-    "command": "edit \"S1\"",
-    "reason": "real: \"new entry 'S1' added\"; simulator: \"Unknown action 0\""
-  },
-  "182": {
-    "command": "set trigger \"nope\"",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "183": {
-    "command": "set trigger \"T1\"",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "184": {
-    "command": "set action \"nope\"",
-    "reason": "real: \"command parse error before 'action'\"; simulator: \"Unknown action 0\""
-  },
-  "185": {
-    "command": "set action \"A1\"",
-    "reason": "real: \"command parse error before 'action'\"; simulator: \"Unknown action 0\""
-  },
-  "186": {
-    "command": "set status bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "187": {
-    "command": "show",
-    "reason": "real: \"config system automation-stitch\"; simulator: \"config vdom\""
-  },
-  "188": {
-    "command": "next",
-    "reason": "real: \"Attribute 'trigger' MUST be set.\"; simulator: \"Unknown action 0\""
-  },
-  "189": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
   "197": {
     "command": "set allow-remove-admin-session bogus",

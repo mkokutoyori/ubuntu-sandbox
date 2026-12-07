@@ -325,6 +325,9 @@ export function buildCommitDevice(
       removeSessionHelper(id) {
         fw.getSessionHelpers().remove(id);
       },
+      hasSessionHelperTwin(entry) {
+        return fw.getSessionHelpers().hasTwin(entry);
+      },
       applyLdbMonitor(monitor) {
         fw.getLdbMonitors().set(monitor);
       },
