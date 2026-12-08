@@ -1,95 +1,11 @@
 {
-  "43": {
-    "command": "config firewall multicast-policy",
-    "reason": "real: \"\"; simulator: \"command parse error before 'multicast-policy'\""
-  },
-  "44": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
   "45": {
     "command": "set srcintf \"nope\"",
     "reason": "real: \"node_check_object fail! for srcintf nope\"; simulator: \"Unknown action 0\""
   },
-  "46": {
-    "command": "set srcintf \"port1\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "47": {
     "command": "set dstintf \"nope\"",
     "reason": "real: \"node_check_object fail! for dstintf nope\"; simulator: \"Unknown action 0\""
-  },
-  "48": {
-    "command": "set srcaddr \"nope\"",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "49": {
-    "command": "set dstaddr \"nope\"",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "50": {
-    "command": "set srcaddr \"all\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "51": {
-    "command": "set dstaddr \"all\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "52": {
-    "command": "set action bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "53": {
-    "command": "set status bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "54": {
-    "command": "set protocol 300",
-    "reason": "real: \"The protocol value 300 must be in the range of 0-255.\"; simulator: \"Unknown action 0\""
-  },
-  "55": {
-    "command": "set start-port 0",
-    "reason": "real: \"command parse error before 'start-port'\"; simulator: \"Unknown action 0\""
-  },
-  "56": {
-    "command": "set start-port 70000",
-    "reason": "real: \"command parse error before 'start-port'\"; simulator: \"Unknown action 0\""
-  },
-  "57": {
-    "command": "set end-port 70000",
-    "reason": "real: \"command parse error before 'end-port'\"; simulator: \"Unknown action 0\""
-  },
-  "58": {
-    "command": "set snat bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "59": {
-    "command": "set snat-ip 999.1.1.1",
-    "reason": "real: \"command parse error before 'snat-ip'\"; simulator: \"Unknown action 0\""
-  },
-  "60": {
-    "command": "set logtraffic bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "61": {
-    "command": "set auto-asic-offload bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "62": {
-    "command": "show",
-    "reason": "real: \"config firewall multicast-policy\"; simulator: \"config vdom\""
-  },
-  "63": {
-    "command": "next",
-    "reason": "real: \"node_check_object fail! for dstintf\"; simulator: \"Unknown action 0\""
-  },
-  "64": {
-    "command": "delete 1",
-    "reason": "real: \"delete table entry 1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
-  },
-  "65": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
   "66": {
     "command": "config firewall interface-policy",
@@ -402,9 +318,5 @@
   "189": {
     "command": "show",
     "reason": "real: \"config firewall addrgrp6\"; simulator: \"config firewall addrgrp6\""
-  },
-  "244": {
-    "command": "get firewall multicast-policy",
-    "reason": "real: \"\"; simulator: \"command parse error before 'multicast-policy'\""
   }
 }

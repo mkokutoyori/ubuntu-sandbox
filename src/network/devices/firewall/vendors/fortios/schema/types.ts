@@ -8,6 +8,7 @@ import type { ProxyAddress } from '../../../proxy/ProxyAddresses';
 import type { SnifferProfile } from '../../../inspection/PacketSniffers';
 import type { InternetServiceCustom } from '../../../model/InternetServiceCustom';
 import type { IpMacBindingEntry, IpMacBindingSetting } from '../../../session/IpMacBindings';
+import type { MulticastPolicy } from '../../../session/MulticastPolicies';
 import type { ConfigSaveMode } from '../../../config/ConfigSaveMode';
 import type { ConserveThresholds } from '../../../health/SystemLoad';
 import type { LdbMonitorType } from '../../../health/LdbMonitor';
@@ -467,6 +468,9 @@ export interface FortiCommitDevice {
   hasSessionHelperTwin(entry: SessionHelperEntry): boolean;
   applyIpMacBindingSetting(setting: IpMacBindingSetting): void;
   applyIpMacBinding(entry: IpMacBindingEntry): void;
+  applyMulticastPolicy(policy: MulticastPolicy): void;
+  removeMulticastPolicy(id: number): void;
+  applyMulticastRouting(enabled: boolean): void;
   removeIpMacBinding(id: number): void;
   applyDnsZone(zone: FortiDnsZonePatch): void;
   removeDnsZone(name: string): void;

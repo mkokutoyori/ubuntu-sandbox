@@ -328,6 +328,15 @@ export function buildCommitDevice(
       applyIpMacBindingSetting(setting) {
         fw.getIpMacBindings().configure(setting);
       },
+      applyMulticastPolicy(policy) {
+        fw.getMulticastPolicies().upsert(policy);
+      },
+      removeMulticastPolicy(id) {
+        fw.getMulticastPolicies().remove(id);
+      },
+      applyMulticastRouting(enabled) {
+        fw.getMulticastPolicies().setRouting(enabled);
+      },
       applyIpMacBinding(entry) {
         fw.getIpMacBindings().upsert(entry);
       },
