@@ -220,7 +220,10 @@ export class PlsqlInterpreter {
     if (base === 'BOOLEAN') return typeof value === 'boolean' ? value : null;
     if (base.startsWith('VARCHAR') || base.startsWith('CHAR') || base.startsWith('NVARCHAR')
       || base.startsWith('NCHAR') || base === 'STRING' || base === 'CLOB' || base === 'LONG') {
-      return value instanceof Date ? value.toISOString() : String(value);
+      const text = value instanceof Date ? value.toISOString() : String(value);
+      const limit = base.startsWith('VARCHAR') || base.startsWith('NVARCHAR') ? type.args[0] : undefined;
+      if (limit !== undefined && text.length > limit) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: character string buffer too small');
+      return text;
     }
     if (base === 'DATE' || base.startsWith('TIMESTAMP')) {
       if (value instanceof Date) return value;
