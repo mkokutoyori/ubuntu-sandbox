@@ -189,6 +189,10 @@ export const ORACLE_ERRORS = {
   /** Integrity constraint violated - child record found */
   ORA_02292: 'ORA-02292: integrity constraint (%s) violated - child record found',
   /** Name already used by an existing constraint */
+  ORA_02256: 'ORA-02256: number of referencing columns must match referenced columns',
+  ORA_02267: 'ORA-02267: column type incompatible with referenced column type',
+  ORA_02270: 'ORA-02270: no matching unique or primary key for this column-list',
+  ORA_02275: 'ORA-02275: such a referential constraint already exists in the table',
   ORA_02264: 'ORA-02264: name already used by an existing constraint',
   /** Cannot drop parent key — child records exist */
   ORA_02449: 'ORA-02449: unique/primary keys in table referenced by foreign keys',

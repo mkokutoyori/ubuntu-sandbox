@@ -4861,11 +4861,19 @@ export class OracleExecutor extends BaseExecutor {
     const constraints: ConstraintMeta[] = [];
     const nextSysC = () => `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`;
     const pendingIndexes = new Map<ConstraintMeta, import('../engine/parser/ASTNode').ConstraintIndexClause>();
+    const generatedNames = new Map<object, string>();
+    for (const kind of ['NOT_NULL', 'CHECK', 'PRIMARY_KEY', 'UNIQUE', 'REFERENCES']) {
+      for (const col of stmt.columns) {
+        for (const cc of col.constraints) {
+          if (cc.constraintType === kind && !cc.constraintName) generatedNames.set(cc, nextSysC());
+        }
+      }
+    }
     // Column-level constraints
     for (const col of stmt.columns) {
       for (const cc of col.constraints) {
         // Unquoted identifiers are uppercase in the dictionary.
-        const name = (cc.constraintName || nextSysC()).toUpperCase();
+        const name = (cc.constraintName || generatedNames.get(cc) || nextSysC()).toUpperCase();
         if (cc.constraintType === 'CHECK' && cc.checkExpr) {
           constraints.push({
             name, type: 'CHECK', columns: [col.name.toUpperCase()],
@@ -4905,6 +4913,10 @@ export class OracleExecutor extends BaseExecutor {
       const built = this.constraintFromDefinition(tc, (tc.constraintName || nextSysC()).toUpperCase());
       constraints.push(built);
       if (tc.usingIndex) pendingIndexes.set(built, tc.usingIndex);
+    }
+
+    for (const constraint of constraints) {
+      if (constraint.type === 'FOREIGN_KEY') this.resolveForeignKey(schema, tableName, columns, constraints, constraint);
     }
 
     this.storage.ensureSchema(schema);
@@ -5351,6 +5363,43 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.dropColumn(schema, tableName, columnName);
   }
 
+  private resolveForeignKey(
+    schema: string, tableName: string, ownColumns: readonly StorageColMeta[], ownConstraints: readonly ConstraintMeta[], fk: ConstraintMeta,
+  ): void {
+    const fail = (message: string): never => { throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, '')); };
+    const parentName = fk.refTable ?? '';
+    const parent = parentName === tableName
+      ? { columns: ownColumns, constraints: ownConstraints }
+      : this.storage.getTableMeta(schema, parentName);
+    if (!parent) throw new OracleError(942, 'table or view does not exist');
+    for (const column of fk.columns) {
+      if (!ownColumns.some(own => own.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
+    }
+    const primary = parent.constraints.find(c => c.type === 'PRIMARY_KEY');
+    const referenced = fk.refColumns ?? primary?.columns;
+    if (referenced === undefined) fail(ORACLE_ERRORS.ORA_02270);
+    const refColumns = referenced as string[];
+    for (const column of refColumns) {
+      if (!parent.columns.some(candidate => candidate.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
+    }
+    if (refColumns.length !== fk.columns.length) fail(ORACLE_ERRORS.ORA_02256);
+    const family = (column: StorageColMeta | undefined): string => {
+      const base = column?.dataType.baseType ?? 'NULL';
+      if (['INTEGER', 'SMALLINT', 'BIGINT', 'NUMERIC', 'DECIMAL', 'FLOAT', 'DOUBLE', 'REAL'].includes(base)) return 'NUMBER';
+      if (base === 'CHAR' || base === 'VARCHAR') return 'CHARACTER';
+      if (base === 'TIMESTAMP' || base === 'TIMESTAMP_TZ') return 'TIMESTAMP';
+      return base;
+    };
+    fk.columns.forEach((column, index) => {
+      const own = ownColumns.find(candidate => candidate.name.toUpperCase() === column);
+      const target = parent.columns.find(candidate => candidate.name.toUpperCase() === refColumns[index]);
+      if (family(own) !== family(target)) fail(ORACLE_ERRORS.ORA_02267);
+    });
+    const sameSet = (left: readonly string[], right: readonly string[]): boolean => left.length === right.length && left.every(column => right.includes(column));
+    if (!parent.constraints.some(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && sameSet(c.columns, refColumns))) fail(ORACLE_ERRORS.ORA_02270);
+    fk.refColumns = refColumns;
+  }
+
   private addTableConstraint(schema: string, tableName: string, tc: import('../engine/parser/ASTNode').TableConstraint): void {
     const meta = this.requireTableMeta(schema, tableName);
     const cname = (tc.constraintName
@@ -5359,6 +5408,14 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(2264, 'name already used by an existing constraint');
     }
     const newC = this.constraintFromDefinition(tc, cname);
+    if (newC.type === 'FOREIGN_KEY') {
+      this.resolveForeignKey(schema, tableName, meta.columns, meta.constraints, newC);
+      const sameKey = (c: ConstraintMeta): boolean => c.type === 'FOREIGN_KEY' && c.refTable === newC.refTable
+        && c.columns.join(',') === newC.columns.join(',') && (c.refColumns ?? []).join(',') === (newC.refColumns ?? []).join(',');
+      if (meta.constraints.some(sameKey)) {
+        throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_02275), ORACLE_ERRORS.ORA_02275.replace(/^ORA-\d+: /, ''));
+      }
+    }
     // Real Oracle validates current data before enabling the constraint
     // (ORA-02437 / ORA-00001 / ORA-02298 / ORA-02293).
     const probeMeta: TableMeta = { ...meta, constraints: [newC] };
