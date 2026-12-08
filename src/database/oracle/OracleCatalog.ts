@@ -1588,6 +1588,11 @@ export class OracleCatalog extends BaseCatalog {
     }));
   }
 
+  /** Does the dictionary answer for `name` (V$, DBA_/ALL_/USER_, DUAL, registry views)? */
+  catalogViewExists(name: string, user: string): boolean {
+    return this.queryCatalogView(name, user) !== null;
+  }
+
   /** Is `name` a known built-in dictionary view? */
   isBuiltinCatalogView(name: string): boolean {
     return this.mergedCatalogViews().has(name.toUpperCase());
@@ -2232,6 +2237,7 @@ export class OracleCatalog extends BaseCatalog {
       const principalIdx = principalColumn === undefined ? -1 : result.columns.findIndex(c => c.name === principalColumn);
       if (principalIdx >= 0) {
         result.rows = result.rows.filter(r => String(r[principalIdx]).toUpperCase() === currentUser.toUpperCase());
+        result.columns = result.columns.map((column, index) => (index === principalIdx ? { ...column, name: 'USERNAME' } : column));
       }
     }
     return result;

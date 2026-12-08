@@ -38,6 +38,8 @@ export interface ResultSet {
   message?: string;
   /** Lines the statement printed before it failed (DBMS_OUTPUT of an anonymous block). */
   printedBefore?: string[];
+  /** Lines DBMS_OUTPUT collected while an anonymous block ran; the message repeats them before its status line. */
+  serverOutputLines?: string[];
   /** Warning messages. */
   warnings?: string[];
   /** Row count reported by some producers (EXPLAIN PLAN, utilities). */

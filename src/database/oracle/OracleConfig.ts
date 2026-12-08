@@ -78,7 +78,7 @@ export const ORACLE_ERRORS = {
   ORA_00909: 'ORA-00909: invalid number of arguments',
   ORA_00026: 'ORA-00026: missing or invalid session ID',
   ORA_00030: 'ORA-00030: User session ID does not exist.',
-  ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s"',
+  ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',
   ORA_01730: 'ORA-01730: invalid number of column names specified',

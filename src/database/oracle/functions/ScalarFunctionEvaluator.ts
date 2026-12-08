@@ -415,7 +415,7 @@ export class ScalarFunctionEvaluator {
   private resolveNonBuiltin(fullName: string, args: CellValue[]): CellValue {
     const bridged = this.host.callStoredFunction?.(fullName, args);
     if (bridged?.handled) return bridged.value;
-    throw new OracleError(904, `"${fullName}": invalid identifier`);
+    throw new OracleError(904, `${fullName.split(".").map(part => `"${part}"`).join(".")}: invalid identifier`);
   }
 
   private evaluateDecode(args: CellValue[]): CellValue {

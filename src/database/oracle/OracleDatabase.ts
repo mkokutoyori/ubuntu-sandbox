@@ -79,7 +79,9 @@ import { PlsqlException, findPredefinedException } from './plsql/PlsqlException'
 import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type PlsqlRunOutcome } from './plsql';
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import { compilePackageSection, declarationNames } from './plsql';
-import { compileStoredUnit } from './plsql/unitSource';
+import { renderDateFormat } from './functions/dateFormatModel';
+import { compileStoredUnit, type RelationCheck } from './plsql/unitSource';
+import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
 import { parsePlsql } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
 import { PlsqlLexParseError } from './plsql/PlsqlLexer';
@@ -1392,7 +1394,7 @@ export class OracleDatabase implements SqlCommandHost {
       return emptyResult(`${label} altered.`);
     }
     const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
-    const compilation = compileStoredUnit(unit, unit.sourceLines, known);
+    const compilation = compileStoredUnit(unit, unit.sourceLines, known, this.relationCheckFor(unit.schema));
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.lastCompiledUnit = { schema, name: stmt.name, type: unit.type };
     if (compilation.ok) {
@@ -1488,7 +1490,7 @@ export class OracleDatabase implements SqlCommandHost {
         return failed;
       }
       if (ctx.serverOutput && output.length > 0) {
-        return emptyResult(output.join('\n') + '\n\nPL/SQL procedure successfully completed.');
+        return { ...emptyResult(output.join('\n') + '\n\nPL/SQL procedure successfully completed.'), serverOutputLines: [...output] };
       }
       return emptyResult('PL/SQL procedure successfully completed.');
     };
@@ -1510,6 +1512,14 @@ export class OracleDatabase implements SqlCommandHost {
   private buildPlsqlHost(executor: OracleExecutor, output: string[]): { host: PlsqlHost; flush: () => void } {
     const ctx = executor.getContext();
     const buf = { pending: '' };
+    let used = 0;
+    const reserve = (length: number): void => {
+      const limit = ctx.serverOutputLimit;
+      used += length;
+      if (ctx.serverOutput && typeof limit === 'number' && used > limit) {
+        throw new Error(`ORA-20000: ORU-10027: buffer overflow, limit of ${limit} bytes\nORA-06512: at "SYS.DBMS_OUTPUT", line 32\nORA-06512: at "SYS.DBMS_OUTPUT", line 145\nORA-06512: at "SYS.DBMS_OUTPUT", line 167`);
+      }
+    };
     const host: PlsqlHost = {
       runSql: (s: string) => {
         let r: ReturnType<typeof this.executeSql>;
@@ -1530,9 +1540,11 @@ export class OracleDatabase implements SqlCommandHost {
           message: r.message,
         };
       },
-      putLine: (t: string) => { output.push(buf.pending + t); buf.pending = ''; },
-      put: (t: string) => { buf.pending += t; },
+      putLine: (t: string) => { reserve(t.length); output.push(buf.pending + t); buf.pending = ''; },
+      put: (t: string) => { reserve(t.length); buf.pending += t; },
+      takeOutputLines: (count: number) => { const taken = output.splice(0, count); output.length = 0; return taken; },
       isServerOutput: () => !!ctx.serverOutput,
+      formatDate: (date: Date) => renderDateFormat(date, (ctx.session as { nlsDateFormat?: string } | undefined)?.nlsDateFormat ?? 'DD-MON-RR', 'date'),
       currentSchema: () => ctx.currentSchema ?? 'SYS',
       oracleClock: () => executor.oracleClock(),
       lookupUnit: (name: string) => this.lookupUnitForPlsql(executor, name),
@@ -2056,7 +2068,7 @@ export class OracleDatabase implements SqlCommandHost {
    */
   private storeCompiledUnit(key: string, unit: StoredPLSQLUnit): ResultSet {
     const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
-    const compilation = compileStoredUnit(unit, unit.sourceLines, known);
+    const compilation = compileStoredUnit(unit, unit.sourceLines, known, this.relationCheckFor(unit.schema));
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.storedUnits.set(key, unit);
     this.lastCompiledUnit = { schema: unit.schema, name: unit.name, type: unit.type };
@@ -2068,6 +2080,13 @@ export class OracleDatabase implements SqlCommandHost {
     this.catalog.setCompilationErrors(unit.schema, unit.name, unit.type, compilation.errors);
     const label = unit.type === 'FUNCTION' ? 'Function' : 'Procedure';
     return emptyResult(`Warning: ${label} created with compilation errors.`);
+  }
+
+  private relationCheckFor(schema: string): RelationCheck {
+    return {
+      exists: (qualifier, name) => relationVisible(this.storage, this.catalog, schema, qualifier, name),
+      columns: (qualifier, name) => tableColumnNames(this.storage, this.catalog, schema, qualifier, name),
+    };
   }
 
   getLastCompiledUnit(): { schema: string; name: string; type: string } | null {

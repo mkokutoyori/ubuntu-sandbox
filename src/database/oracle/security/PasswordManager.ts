@@ -23,6 +23,8 @@ export class PasswordManager {
   private lastChanged = new Map<string, Date>();
   /** username (upper) → manually expired flag */
   private forceExpired = new Set<string>();
+  /** username (upper) → instant PASSWORD EXPIRE was issued (the EXPIRY_DATE of a forced expiry) */
+  private expiredAt = new Map<string, Date>();
 
   // ── Setting passwords ─────────────────────────────────────────────
 
@@ -37,6 +39,7 @@ export class PasswordManager {
 
   expirePassword(username: string): void {
     this.forceExpired.add(username.toUpperCase());
+    this.expiredAt.set(username.toUpperCase(), hostNowDate());
   }
 
   clearExpired(username: string): void {
@@ -77,6 +80,7 @@ export class PasswordManager {
 
   /** Compute the expiry date given lifetime. Returns null if UNLIMITED. */
   computeExpiryDate(username: string, lifetimeDays: number): Date | null {
+    if (this.forceExpired.has(username.toUpperCase())) return this.expiredAt.get(username.toUpperCase()) ?? null;
     if (lifetimeDays === Infinity) return null;
     const changed = this.lastChanged.get(username.toUpperCase());
     if (!changed) return null;
