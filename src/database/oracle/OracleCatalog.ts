@@ -1,3 +1,4 @@
+import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { relationReferences } from './plsql/SqlRelationReferences';
 /**
  * OracleCatalog — Oracle data dictionary implementation.
@@ -2233,6 +2234,10 @@ export class OracleCatalog extends BaseCatalog {
     const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER' || c.name === 'SEQUENCE_OWNER');
     if (ownerIdx >= 0) {
       result.rows = result.rows.filter(r => String(r[ownerIdx]).toUpperCase() === currentUser.toUpperCase());
+      if (result.columns[ownerIdx].name === 'OWNER' && !USER_VIEWS_KEEPING_OWNER.has(viewName)) {
+        result.columns = result.columns.filter((_, index) => index !== ownerIdx);
+        result.rows = result.rows.map(row => row.filter((_, index) => index !== ownerIdx));
+      }
     } else {
       const principalColumn = OracleCatalog.USER_VIEW_PRINCIPAL_COLUMN[viewName];
       const principalIdx = principalColumn === undefined ? -1 : result.columns.findIndex(c => c.name === principalColumn);
