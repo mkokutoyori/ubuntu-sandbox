@@ -78,7 +78,7 @@ describe('DBMS_SCHEDULER', () => {
     const db = (await import('@/terminal/commands/database')).getRegisteredOracleDatabase(deviceId)!;
     db.instance.scheduler!.sweep();
     const out = run(sh, 'SELECT COUNT(*) FROM SWEPT_T;');
-    expect(out).toMatch(/\s1\s/);
+    expect(out).toMatch(/\s1\s*$/);
     sh.dispose();
   });
 });

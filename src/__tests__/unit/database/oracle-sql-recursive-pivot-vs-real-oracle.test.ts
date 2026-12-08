@@ -21,7 +21,7 @@ beforeEach(() => {
   server = new LinuxServer('linux-server', 'ORA');
 });
 
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nSET FEEDBACK ON\n${lines.join('\n')}\nEXIT\nEOF`);
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 
 describe('recursive WITH', () => {

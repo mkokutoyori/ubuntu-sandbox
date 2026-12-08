@@ -13,6 +13,7 @@ interface FieldRow {
 
 function fieldValue(spec: FortiAttributeSpec, values: readonly string[]): string {
   if (values.length === 0) return '';
+  if (values[0]?.startsWith('ENC ') === true) return '*';
   if (!spec.multiValue || (spec.referenceTo === undefined && !isQuoted(spec))) return values.join(' ');
   return values.map(v => `"${v}"`).join(' ');
 }

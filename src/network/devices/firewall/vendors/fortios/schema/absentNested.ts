@@ -25,6 +25,7 @@ export const EXTENSION_CONTROLLER_EXTENDER_NESTED: FortiTableSpec = {
     choice("authorized", "FortiExtender Administration (enable or disable).", [{ keyword: "discovered", description: "Controller discovered this FortiExtender." },{ keyword: "disable", description: "Controller is configured to not provide service to this FortiExtender." },{ keyword: "enable", description: "Controller is configured to provide service to this FortiExtender." }], "discovered"),
     { ...text("ext-name", "FortiExtender name."), quoted: true },
     { ...text("description", "Description."), quoted: true },
+    { ...count('vdom', 'vdom', 0, 4294967295, 1), hidden: true },
     count("device-id", "Device ID.", 0, 4294967295, 1026),
     multiChoice("extension-type", "Extension type for this FortiExtender.", [["wan-extension", "FortiExtender WAN extension mode."],["lan-extension", "FortiExtender LAN extension mode."]], []),
     { ...text("profile", "FortiExtender profile configuration."), quoted: true },
@@ -59,7 +60,7 @@ export const EXTENSION_CONTROLLER_EXTENDER_NESTED: FortiTableSpec = {
     ],
   }],
   onCommit(object) {
-    if ((object.effective("id")[0] ?? '') === '') return "Attribute 'id' MUST be set."; if ((object.effective("authorized")[0] ?? '') === '') return "Attribute 'authorized' MUST be set."; if ((object.effective("extension-type")[0] ?? '') === '') return "Attribute 'extension-type' MUST be set."; if ((object.effective("login-password")[0] ?? '') === '') return "Attribute 'login-password' MUST be set."; if ((object.effective("bandwidth-limit")[0] ?? '') === '') return "Attribute 'bandwidth-limit' MUST be set.";
+    if ((object.effective("id")[0] ?? '') === '') return "SN must have 16 bytes length.\nnode_check_object fail! for id\nAttribute 'id' MUST be set.\n@end -7"; if ((object.effective("authorized")[0] ?? '') === '') return "Attribute 'authorized' MUST be set."; if ((object.effective("extension-type")[0] ?? '') === '') return "Attribute 'extension-type' MUST be set."; if ((object.effective("login-password")[0] ?? '') === '') return "Attribute 'login-password' MUST be set."; if ((object.effective("bandwidth-limit")[0] ?? '') === '') return "Attribute 'bandwidth-limit' MUST be set.";
     return undefined;
   },
 };
@@ -98,6 +99,7 @@ export const EXTENSION_CONTROLLER_FORTIGATE_PROFILE_NESTED: FortiTableSpec = {
   help: "extension-controller fortigate-profile",
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
+    { ...choice('extension', 'Extension.', [{ keyword: 'lan-extension', description: 'LAN extension.' }], 'lan-extension'), hidden: true },
     count("id", "ID.", 0, 102400000, 32),
   ],
   children: [{

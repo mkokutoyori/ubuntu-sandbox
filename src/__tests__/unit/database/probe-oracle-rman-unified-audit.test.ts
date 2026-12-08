@@ -77,7 +77,7 @@ describe('RMAN in UNIFIED_AUDIT_TRAIL', () => {
     await l.rman('BACKUP DATABASE;\nBACKUP SPFILE;');
     await l.rman('BACKUP CURRENT CONTROLFILE;');
     const out = l.sql("SELECT COUNT(DISTINCT rman_session_recid) FROM unified_audit_trail WHERE audit_type = 'RMAN_AUDIT';");
-    expect(out).toMatch(/\n\s+2\n/);
+    expect(out).toMatch(/\n\s+2\s*$/);
   });
 
   it('records a failed operation with the RMAN error number as return code', async () => {
@@ -91,6 +91,6 @@ describe('RMAN in UNIFIED_AUDIT_TRAIL', () => {
     const l = lab();
     await l.rman('BACKUP DATABASE;');
     const out = l.sql("SELECT COUNT(*) FROM unified_audit_trail WHERE audit_type <> 'RMAN_AUDIT' AND rman_operation IS NOT NULL;");
-    expect(out).toMatch(/\n\s+0\n/);
+    expect(out).toMatch(/\n\s+0\s*$/);
   });
 });

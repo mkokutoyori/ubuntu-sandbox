@@ -120,7 +120,7 @@ describe('DBMS_STATS', () => {
     sh.processLine('CREATE INDEX GI_T_CAT ON GI_T(cat);');
     sh.processLine("BEGIN DBMS_STATS.GATHER_INDEX_STATS('SYS', 'GI_T_CAT'); END;");
     const out = run(sh, "SELECT DISTINCT_KEYS FROM DBA_IND_STATISTICS WHERE INDEX_NAME='GI_T_CAT';");
-    expect(out).toMatch(/\s4\s/);
+    expect(out).toMatch(/\s4\s*$/);
     sh.processLine("BEGIN DBMS_STATS.DELETE_INDEX_STATS('SYS', 'GI_T_CAT'); END;");
     sh.processLine('/');
     const out2 = run(sh, "SELECT COUNT(DISTINCT_KEYS) AS KEYS, GLOBAL_STATS FROM DBA_IND_STATISTICS WHERE INDEX_NAME='GI_T_CAT' GROUP BY GLOBAL_STATS;");
