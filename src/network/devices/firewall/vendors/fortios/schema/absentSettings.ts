@@ -139,22 +139,23 @@ export const DPDK_GLOBAL: FortiTableSpec = {
   attributes: [
     enable('status', 'Enable/disable DPDK operation for the entire system.'),
     { name: 'interface', help: 'Physical interfaces that enable DPDK.', quoted: true, multiValue: true, referenceTo: ['system interface'], parts: [{ name: 'interface', type: 'WORD', description: 'Interface name.' }] },
-    enable('multiqueue', 'Enable/disable multi-queue RX/TX support for all DPDK ports.'),
-    enable('sleep-on-idle', 'Enable/disable sleep-on-idle support for all FDH engines.'),
-    enable('elasticbuffer', 'Enable/disable elasticbuffer support for all DPDK ports.'),
-    { ...text('protects', 'Special arguments for device'), quoted: false },
-    choice('per-session-accounting', 'Enable/disable per-session accounting.', [
+    { ...enable('multiqueue', 'Enable/disable multi-queue RX/TX support for all DPDK ports.'), showDefault: true },
+    { ...enable('sleep-on-idle', 'Enable/disable sleep-on-idle support for all FDH engines.'), showDefault: true },
+    { ...enable('elasticbuffer', 'Enable/disable elasticbuffer support for all DPDK ports.'), showDefault: true },
+    { ...text('protects', 'Special arguments for device'), quoted: false, showDefault: true },
+    { ...choice('per-session-accounting', 'Enable/disable per-session accounting.', [
       { keyword: 'disable', description: 'Disable per-session accounting.' },
       { keyword: 'traffic-log-only', description: 'Enable per-session accounting only for VNP sessions with traffic logging turned on in firewall policy.' },
       { keyword: 'enable', description: 'Enable per-session accounting for all VNP sessions. *Affect performance.' },
-    ], 'traffic-log-only'),
-    enable('ipsec-offload', 'Enable/disable DPDK IPsec phase 2 offloading.'),
+    ], 'traffic-log-only'), showDefault: true },
+    { ...enable('ipsec-offload', 'Enable/disable DPDK IPsec phase 2 offloading.'), showDefault: true },
     {
       ...count('hugepage-percentage', 'Percentage of main memory allocated to hugepages, which are available for DPDK operation.', 15, 50, 30),
+      showDefault: true,
       rejects: (value: string) => value === '0' ? { lines: ['node_check_object fail! for hugepage-percentage 0'], code: -89 } : null,
     },
-    count('mbufpool-percentage', 'Percentage of main memory allocated to DPDK packet buffer.', 5, 50, 25),
-    count('session-table-percentage', 'Percentage of main memory allocated to DPDK session table.', 3, 15, 5),
+    { ...count('mbufpool-percentage', 'Percentage of main memory allocated to DPDK packet buffer.', 5, 50, 25), showDefault: true },
+    { ...count('session-table-percentage', 'Percentage of main memory allocated to DPDK session table.', 3, 15, 5), showDefault: true },
   ],
 };
 
@@ -178,7 +179,7 @@ export const WANOPT_SETTINGS: FortiTableSpec = {
   renderOrder: 268,
   help: 'Configure WAN optimization settings.',
   attributes: [
-    { ...text('host-id', "Local host ID (must also be entered in the remote FortiGate's peer list)."), quoted: true, defaultValue: ['default-id'], rejects: (value: string) => value === '' ? { lines: [], code: -56 } : null },
+    { ...text('host-id', "Local host ID (must also be entered in the remote FortiGate's peer list)."), quoted: true, showDefault: true, defaultValue: ['default-id'], rejects: (value: string) => value === '' ? { lines: [], code: -56 } : null },
     choice('tunnel-ssl-algorithm', 'Relative strength of encryption algorithms accepted during tunnel negotiation.', [
       { keyword: 'low', description: 'Low encryption algorithms accepted in tunnel negotiation.' },
     ], 'low'),

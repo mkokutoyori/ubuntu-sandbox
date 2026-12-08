@@ -134,14 +134,10 @@ export const EMAILFILTER_FORTISHIELD: FortiTableSpec = {
   renderOrder: 470.07,
   help: "emailfilter fortishield",
   attributes: [
-    { ...text("spam-submit-srv", "Hostname of the spam submission server."), quoted: true },
+    { ...text("spam-submit-srv", "Hostname of the spam submission server."), quoted: true, defaultValue: ["www.nospammer.net"] },
     enable("spam-submit-force", "Enable/disable force insertion of a new mime entity for the submission text.", true),
     enable("spam-submit-txt2htm", "Enable/disable conversion of text email to HTML email.", true),
   ],
-  onCommit(object) {
-    if ((object.effective("spam-submit-srv")[0] ?? '') === '') return "Attribute 'spam-submit-srv' MUST be set.";
-    return undefined;
-  },
 };
 
 export const EMAILFILTER_IPTRUST: FortiTableSpec = {
@@ -208,12 +204,12 @@ export const DPDK_CPUS: FortiTableSpec = {
   renderOrder: 470.11,
   help: "dpdk cpus",
   attributes: [
-    { ...text("rx-cpus", "CPUs enabled to run DPDK RX engines."), quoted: true },
-    { ...text("vnp-cpus", "CPUs enabled to run DPDK VNP engines."), quoted: true },
-    { ...text("vnpsp-cpus", "CPUs enabled to run DPDK VNP slow path."), quoted: true },
-    { ...text("ips-cpus", "CPUs enabled to run DPDK IPS engines."), quoted: true },
-    { ...text("tx-cpus", "CPUs enabled to run DPDK TX engines."), quoted: true },
-    { ...text("isolated-cpus", "CPUs isolated to run only the DPDK engines with the exception of processes that have affinity explicitly set by either a user configuration or by their implementation."), quoted: true },
+    { ...text("rx-cpus", "CPUs enabled to run DPDK RX engines."), quoted: true, defaultValue: ["all"], showDefault: true },
+    { ...text("vnp-cpus", "CPUs enabled to run DPDK VNP engines."), quoted: true, defaultValue: ["all"], showDefault: true },
+    { ...text("vnpsp-cpus", "CPUs enabled to run DPDK VNP slow path."), quoted: true, defaultValue: ["all"], showDefault: true },
+    { ...text("ips-cpus", "CPUs enabled to run DPDK IPS engines."), quoted: true, defaultValue: ["all"], showDefault: true },
+    { ...text("tx-cpus", "CPUs enabled to run DPDK TX engines."), quoted: true, defaultValue: ["all"], showDefault: true },
+    { ...text("isolated-cpus", "CPUs isolated to run only the DPDK engines with the exception of processes that have affinity explicitly set by either a user configuration or by their implementation."), quoted: true, defaultValue: ["none"] },
   ],
 };
 
@@ -257,6 +253,7 @@ export const CASB_SAAS_APPLICATION: FortiTableSpec = {
   kind: 'table',
   keyType: 'name',
   ordered: false,
+  noAutoUuid: true,
   scope: 'vdom',
   accessGroup: 'utmgrp',
   renderOrder: 470.14,
@@ -276,6 +273,7 @@ export const CASB_USER_ACTIVITY: FortiTableSpec = {
   kind: 'table',
   keyType: 'name',
   ordered: false,
+  noAutoUuid: true,
   scope: 'vdom',
   accessGroup: 'utmgrp',
   renderOrder: 470.15,

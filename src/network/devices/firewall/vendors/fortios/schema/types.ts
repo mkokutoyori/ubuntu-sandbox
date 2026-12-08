@@ -104,6 +104,7 @@ export interface FortiAttributeSpec {
   readonly defaultValue?: readonly string[];
   readonly availableWhen?: (object: FortiObjectView) => boolean;
   readonly unimplemented?: string;
+  readonly showDefault?: boolean;
   readonly unimplementedValues?: Readonly<Record<string, string>>;
   readonly readOnly?: boolean;
   readonly hidden?: boolean;
@@ -940,6 +941,7 @@ export interface FortiTableSpec {
   readonly scopeOnly?: boolean;
   readonly unavailable?: string;
   readonly requiresMultiVdom?: boolean;
+  readonly noAutoUuid?: boolean;
   readonly getAfter?: string;
   readonly showWhenEmpty?: boolean;
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
