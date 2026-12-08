@@ -18,6 +18,7 @@
 
 
 
+import { NlsSettings } from '../nls/NlsSettings';
 import type { OsSecurityContext } from './types';
 import {
   oracleZoneLabel, UTC_SPEC, type OracleTimeZoneSpec,
@@ -150,17 +151,28 @@ export class OracleSession {
   clientIdentifier: string | null;
 
   // ── NLS settings (mutable via ALTER SESSION SET NLS_*) ──────────
-  nlsLanguage: string;
-  nlsTerritory: string;
-  nlsCurrency: string;
-  nlsCalendar: string;
-  nlsDateFormat: string;
-  nlsDateLanguage: string;
-  nlsSort: string;
-  nlsTimestampFormat: string;
+  readonly nls = new NlsSettings();
   timeZone: OracleTimeZoneSpec | null;
-  nlsTimestampTzFormat: string;
-  nlsNumericCharacters: string;
+  get nlsLanguage(): string { return this.nls.get('NLS_LANGUAGE'); }
+  set nlsLanguage(value: string) { this.nls.set('NLS_LANGUAGE', value); }
+  get nlsTerritory(): string { return this.nls.get('NLS_TERRITORY'); }
+  set nlsTerritory(value: string) { this.nls.set('NLS_TERRITORY', value); }
+  get nlsCurrency(): string { return this.nls.get('NLS_CURRENCY'); }
+  set nlsCurrency(value: string) { this.nls.set('NLS_CURRENCY', value); }
+  get nlsCalendar(): string { return this.nls.get('NLS_CALENDAR'); }
+  set nlsCalendar(value: string) { this.nls.set('NLS_CALENDAR', value); }
+  get nlsDateFormat(): string { return this.nls.get('NLS_DATE_FORMAT'); }
+  set nlsDateFormat(value: string) { this.nls.set('NLS_DATE_FORMAT', value); }
+  get nlsDateLanguage(): string { return this.nls.get('NLS_DATE_LANGUAGE'); }
+  set nlsDateLanguage(value: string) { this.nls.set('NLS_DATE_LANGUAGE', value); }
+  get nlsSort(): string { return this.nls.get('NLS_SORT'); }
+  set nlsSort(value: string) { this.nls.set('NLS_SORT', value); }
+  get nlsTimestampFormat(): string { return this.nls.get('NLS_TIMESTAMP_FORMAT'); }
+  set nlsTimestampFormat(value: string) { this.nls.set('NLS_TIMESTAMP_FORMAT', value); }
+  get nlsTimestampTzFormat(): string { return this.nls.get('NLS_TIMESTAMP_TZ_FORMAT'); }
+  set nlsTimestampTzFormat(value: string) { this.nls.set('NLS_TIMESTAMP_TZ_FORMAT', value); }
+  get nlsNumericCharacters(): string { return this.nls.get('NLS_NUMERIC_CHARACTERS'); }
+  set nlsNumericCharacters(value: string) { this.nls.set('NLS_NUMERIC_CHARACTERS', value); }
 
   // ── Background-job metadata ─────────────────────────────────────
   bgJobId: number | null;
@@ -224,17 +236,7 @@ export class OracleSession {
 
     // NLS defaults align with the AMERICAN_AMERICA territory used by
     // the simulator. Mutating ALTER SESSION SET NLS_* updates these.
-    this.nlsLanguage = 'AMERICAN';
-    this.nlsTerritory = 'AMERICA';
-    this.nlsCurrency = '$';
-    this.nlsCalendar = 'GREGORIAN';
-    this.nlsDateFormat = 'DD-MON-RR';
     this.timeZone = null;
-    this.nlsDateLanguage = 'AMERICAN';
-    this.nlsSort = 'BINARY';
-    this.nlsTimestampFormat = 'DD-MON-RR HH.MI.SSXFF AM';
-    this.nlsTimestampTzFormat = 'DD-MON-RR HH.MI.SSXFF AM TZR';
-    this.nlsNumericCharacters = '.,';
 
     this.bgJobId = null;
     this.fgJobId = null;

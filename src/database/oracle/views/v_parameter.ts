@@ -9,7 +9,7 @@ import { buildVParameter } from './_params';
 registerView({
   name: 'V$PARAMETER',
   comment: 'System parameters',
-  query({ instance, sessionNlsDateFormat }) {
-    return buildVParameter(instance, sessionNlsDateFormat === undefined ? undefined : new Map([['nls_date_format', sessionNlsDateFormat]]));
+  query({ instance, sessionNls }) {
+    return buildVParameter(instance, sessionNls === undefined ? undefined : sessionNls.typedOverrides());
   },
 });

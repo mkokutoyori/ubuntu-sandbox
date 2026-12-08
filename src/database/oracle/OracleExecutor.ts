@@ -2636,8 +2636,8 @@ export class OracleExecutor extends BaseExecutor {
     // them exactly like a real table.
     const catalogName = ref.schema?.toUpperCase() === 'SYS' ? `SYS.${tableName}` : tableName;
     const session = this.context.session as
-      { getEnabledRoles?: () => ReadonlySet<string> | null; nlsDateFormat?: string } | undefined;
-    const catalogResult = (this.catalog as OracleCatalog).withQuerySession({ nlsDateFormat: session?.nlsDateFormat, sid: this.boundSid || undefined }, () => (this.catalog as OracleCatalog).queryCatalogView(
+      { getEnabledRoles?: () => ReadonlySet<string> | null; nls?: import('./nls/NlsSettings').NlsSettings } | undefined;
+    const catalogResult = (this.catalog as OracleCatalog).withQuerySession({ nls: session?.nls, sid: this.boundSid || undefined }, () => (this.catalog as OracleCatalog).queryCatalogView(
       catalogName, this.context.currentUser, session?.getEnabledRoles?.() ?? null, this.instance));
     if (catalogResult && catalogResult.isQuery) {
       const prefix = alias || tableName;

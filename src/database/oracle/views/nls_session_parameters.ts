@@ -5,33 +5,16 @@
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
+import { NLS_SESSION_PARAMETER_ORDER, NlsSettings } from '../nls/NlsSettings';
 
 registerView({
   name: 'NLS_SESSION_PARAMETERS',
   comment: 'Session-level NLS parameters',
-  query({ instance, sessionNlsDateFormat }) {
-    const rows: (string | null)[][] = [
-      ['NLS_LANGUAGE', instance.getParameter('nls_language') ?? 'AMERICAN'],
-      ['NLS_TERRITORY', instance.getParameter('nls_territory') ?? 'AMERICA'],
-      ['NLS_CURRENCY', '$'],
-      ['NLS_ISO_CURRENCY', 'AMERICA'],
-      ['NLS_NUMERIC_CHARACTERS', '.,'],
-      ['NLS_CALENDAR', 'GREGORIAN'],
-      ['NLS_DATE_FORMAT', sessionNlsDateFormat ?? instance.getParameter('nls_date_format') ?? 'DD-MON-RR'],
-      ['NLS_DATE_LANGUAGE', 'AMERICAN'],
-      ['NLS_SORT', 'BINARY'],
-      ['NLS_TIME_FORMAT', 'HH.MI.SSXFF AM'],
-      ['NLS_TIMESTAMP_FORMAT', 'DD-MON-RR HH.MI.SSXFF AM'],
-      ['NLS_TIME_TZ_FORMAT', 'HH.MI.SSXFF AM TZR'],
-      ['NLS_TIMESTAMP_TZ_FORMAT', 'DD-MON-RR HH.MI.SSXFF AM TZR'],
-      ['NLS_DUAL_CURRENCY', '$'],
-      ['NLS_COMP', 'BINARY'],
-      ['NLS_LENGTH_SEMANTICS', 'BYTE'],
-      ['NLS_NCHAR_CONV_EXCP', 'FALSE'],
-    ];
+  query({ sessionNls }) {
+    const settings = sessionNls ?? new NlsSettings();
     return queryResult(
       [col.str('PARAMETER', 30), col.str('VALUE', 64)],
-      rows
+      NLS_SESSION_PARAMETER_ORDER.map(name => [name, settings.get(name)])
     );
   },
 });

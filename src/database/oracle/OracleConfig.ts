@@ -133,6 +133,8 @@ export const ORACLE_ERRORS = {
   ORA_01438: 'ORA-01438: value larger than specified precision allowed for this column',
   /** Divisor is equal to zero */
   ORA_01476: 'ORA-01476: divisor is equal to zero',
+  ORA_12705: 'ORA-12705: Cannot access NLS data files or invalid environment specified',
+  ORA_00922: 'ORA-00922: missing or invalid option',
   ORA_08181: 'ORA-08181: specified number is not a valid system change number',
   ORA_08186: 'ORA-08186: invalid timestamp specified',
   /** Snapshot too old */

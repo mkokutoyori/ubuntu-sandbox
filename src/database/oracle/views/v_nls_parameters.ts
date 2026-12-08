@@ -4,34 +4,28 @@
 
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
+import { col } from './_columns';
 import { registerView } from './registry';
+import { NlsSettings, type NlsParameterName } from '../nls/NlsSettings';
+
+const ROWS: ReadonlyArray<NlsParameterName | readonly [string, string]> = [
+  'NLS_LANGUAGE', 'NLS_TERRITORY', 'NLS_CURRENCY', 'NLS_ISO_CURRENCY', 'NLS_NUMERIC_CHARACTERS', 'NLS_CALENDAR', 'NLS_DATE_FORMAT', 'NLS_DATE_LANGUAGE',
+  ['NLS_CHARACTERSET', 'AL32UTF8'], 'NLS_SORT', 'NLS_TIME_FORMAT', 'NLS_TIMESTAMP_FORMAT', 'NLS_TIME_TZ_FORMAT', 'NLS_TIMESTAMP_TZ_FORMAT', 'NLS_DUAL_CURRENCY',
+  ['NLS_NCHAR_CHARACTERSET', 'AL16UTF16'], 'NLS_COMP', 'NLS_LENGTH_SEMANTICS', 'NLS_NCHAR_CONV_EXCP',
+];
 
 registerView({
   name: 'V$NLS_PARAMETERS',
   comment: 'NLS parameters',
-  query({ sessionNlsDateFormat }) {
+  query({ sessionNls }) {
+    const settings = sessionNls ?? new NlsSettings();
     return queryResult(
       [
         { name: 'PARAMETER', dataType: oracleVarchar2(64) },
         { name: 'VALUE', dataType: oracleVarchar2(64) },
+        col.num('CON_ID'),
       ],
-      [
-        ['NLS_LANGUAGE', 'AMERICAN'],
-        ['NLS_TERRITORY', 'AMERICA'],
-        ['NLS_CURRENCY', '$'],
-        ['NLS_ISO_CURRENCY', 'AMERICA'],
-        ['NLS_NUMERIC_CHARACTERS', '.,'],
-        ['NLS_CHARACTERSET', 'AL32UTF8'],
-        ['NLS_CALENDAR', 'GREGORIAN'],
-        ['NLS_DATE_FORMAT', sessionNlsDateFormat ?? 'DD-MON-RR'],
-        ['NLS_DATE_LANGUAGE', 'AMERICAN'],
-        ['NLS_SORT', 'BINARY'],
-        ['NLS_COMP', 'BINARY'],
-        ['NLS_TIMESTAMP_FORMAT', 'DD-MON-RR HH.MI.SSXFF AM'],
-        ['NLS_TIME_FORMAT', 'HH.MI.SSXFF AM'],
-        ['NLS_NCHAR_CHARACTERSET', 'AL16UTF16'],
-        ['NLS_LENGTH_SEMANTICS', 'BYTE'],
-      ]
+      ROWS.map(row => typeof row === 'string' ? [row, settings.get(row), 1] : [row[0], row[1], 1])
     );
   },
 });
