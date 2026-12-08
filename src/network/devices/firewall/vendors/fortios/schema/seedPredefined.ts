@@ -5,6 +5,7 @@ import { FIREWALL_ADDRESS, FIREWALL_ADDRESS6, FIREWALL_SERVICE_CUSTOM } from './
 import { PREDEFINED_ADDRESSES, PREDEFINED_SERVICES } from './predefined';
 import { SYSTEM_SESSION_HELPER } from './system';
 import { ENDPOINT_CONTROL_FCTEMS } from './absentGenerated';
+import { SWITCH_CONTROLLER_REMOTE_LOG } from './absentMore';
 import { FIREWALL_MULTICAST_ADDRESS } from './multicastPolicy';
 import { PREDEFINED_MULTICAST_ADDRESSES } from '../../../session/MulticastPolicies';
 import { schemaIndex } from './index';
@@ -64,6 +65,7 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
     for (const [name, values] of addressSettings(address)) object.set(name, values);
   }
 
+  for (const id of SWITCH_CONTROLLER_REMOTE_LOG.predefined ?? []) tree.table(effective(SWITCH_CONTROLLER_REMOTE_LOG)).ensure(id);
   for (const id of ENDPOINT_CONTROL_FCTEMS.predefined ?? []) tree.table(effective(ENDPOINT_CONTROL_FCTEMS)).ensure(id);
 
   for (const entry of PREDEFINED_MULTICAST_ADDRESSES) {
