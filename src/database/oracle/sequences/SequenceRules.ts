@@ -3,6 +3,7 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import type { SequenceMeta } from '../../engine/storage/BaseStorage';
 
 export const SEQUENCE_CEILING = 1e28;
+export const SEQUENCE_CEILING_TEXT = '9999999999999999999999999999';
 export const DEFAULT_SEQUENCE_CACHE = 20;
 
 export interface SequenceOptions {
@@ -23,6 +24,7 @@ function refuse(template: string): never {
 function validateBounds(spec: { incrementBy: number; minValue: number; maxValue: number; cache: number }, current?: number): void {
   if (spec.incrementBy === 0) refuse(ORACLE_ERRORS.ORA_04002);
   if (spec.minValue >= spec.maxValue) refuse(ORACLE_ERRORS.ORA_04004);
+  if (Math.abs(spec.incrementBy) > spec.maxValue - spec.minValue) refuse(ORACLE_ERRORS.ORA_04005);
   if (current !== undefined && spec.minValue > current) refuse(ORACLE_ERRORS.ORA_04007);
   if (current !== undefined && spec.maxValue < current) refuse(ORACLE_ERRORS.ORA_04009);
   if (Math.abs(spec.incrementBy) >= spec.maxValue - spec.minValue) refuse(ORACLE_ERRORS.ORA_04005);
