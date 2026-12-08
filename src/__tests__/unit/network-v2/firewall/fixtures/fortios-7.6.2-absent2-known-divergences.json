@@ -1,11 +1,7 @@
 {
-  "24": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"new entry 'zz1' added\""
-  },
   "27": {
     "command": "show",
-    "reason": "real: \"config extension-controller extender\"; simulator: \"config extension-controller extender-vap\""
+    "reason": "real: \"config extension-controller extender\"; simulator: \"config extension-controller extender\""
   },
   "28": {
     "command": "get",
@@ -13,55 +9,19 @@
   },
   "29": {
     "command": "next",
-    "reason": "real: \"SN must have 16 bytes length.\"; simulator: \"Attribute 'type' MUST be set.\""
-  },
-  "30": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"new entry '1' added\""
+    "reason": "real: \"SN must have 16 bytes length.\"; simulator: \"Attribute 'id' MUST be set.\""
   },
   "32": {
     "command": "end",
-    "reason": "real: \"SN must have 16 bytes length.\"; simulator: \"Attribute 'type' MUST be set.\""
-  },
-  "33": {
-    "command": "config extension-controller extender-profile",
-    "reason": "real: \"\"; simulator: \"command parse error before 'extender-profile'\""
-  },
-  "34": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "35": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "36": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"SN must have 16 bytes length.\"; simulator: \"Attribute 'id' MUST be set.\""
   },
   "37": {
     "command": "show",
-    "reason": "real: \"config extension-controller extender-profile\"; simulator: \"config system global\""
+    "reason": "real: \"config extension-controller extender-profile\"; simulator: \"config extension-controller extender-profile\""
   },
   "38": {
     "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"no object in the end\""
-  },
-  "39": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "40": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "41": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "42": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
   "47": {
     "command": "show",
@@ -83,45 +43,9 @@
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
-  "63": {
-    "command": "config extension-controller fortigate-profile",
-    "reason": "real: \"\"; simulator: \"command parse error before 'fortigate-profile'\""
-  },
-  "64": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "65": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "66": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "67": {
-    "command": "show",
-    "reason": "real: \"config extension-controller fortigate-profile\"; simulator: \"config system global\""
-  },
   "68": {
     "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"no object in the end\""
-  },
-  "69": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "70": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "71": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "72": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
   "73": {
     "command": "config rule fmwp",
@@ -163,45 +87,21 @@
     "command": "get",
     "reason": "real: \"sample-mode         : perimeter\"; simulator: \"sample-mode         : perimeter\""
   },
-  "163": {
-    "command": "config switch-controller fortilink-settings",
-    "reason": "real: \"\"; simulator: \"command parse error before 'fortilink-settings'\""
-  },
-  "164": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "165": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "166": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
   "167": {
     "command": "show",
-    "reason": "real: \"config switch-controller fortilink-settings\"; simulator: \"config system global\""
+    "reason": "real: \"config switch-controller fortilink-settings\"; simulator: \"config switch-controller fortilink-settings\""
   },
   "168": {
     "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"no object in the end\""
+    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
   "169": {
     "command": "next",
-    "reason": "real: \"Onboarding VLAN cannot be empty\"; simulator: \"Unknown action 0\""
-  },
-  "170": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "171": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"Onboarding VLAN cannot be empty\"; simulator: \"\""
   },
   "172": {
     "command": "end",
-    "reason": "real: \"Onboarding VLAN cannot be empty\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"Onboarding VLAN cannot be empty\"; simulator: \"\""
   },
   "178": {
     "command": "get",
@@ -211,41 +111,9 @@
     "command": "config switch-controller initial-config",
     "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'initial-config'\""
   },
-  "203": {
-    "command": "config switch-controller lldp-profile",
-    "reason": "real: \"\"; simulator: \"command parse error before 'lldp-profile'\""
-  },
-  "204": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "205": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "206": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
   "207": {
     "command": "show",
-    "reason": "real: \"config switch-controller lldp-profile\"; simulator: \"config system global\""
-  },
-  "209": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "210": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "211": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "212": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"config switch-controller lldp-profile\"; simulator: \"config switch-controller lldp-profile\""
   },
   "223": {
     "command": "config switch-controller location",
@@ -286,42 +154,6 @@
   "237": {
     "command": "show",
     "reason": "real: \"config switch-controller mac-policy\"; simulator: \"config switch-controller mac-policy\""
-  },
-  "243": {
-    "command": "config switch-controller managed-switch",
-    "reason": "real: \"\"; simulator: \"command parse error before 'managed-switch'\""
-  },
-  "244": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "245": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "246": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "247": {
-    "command": "show",
-    "reason": "real: \"config switch-controller managed-switch\"; simulator: \"config system global\""
-  },
-  "249": {
-    "command": "next",
-    "reason": "real: \"Attribute 'sn' MUST be set.\"; simulator: \"Unknown action 0\""
-  },
-  "250": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "251": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "252": {
-    "command": "end",
-    "reason": "real: \"Attribute 'sn' MUST be set.\"; simulator: \"Unknown action 0\""
   },
   "263": {
     "command": "config switch-controller ptp",
@@ -519,37 +351,33 @@
     "command": "end",
     "reason": "real: \"Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits.\"; simulator: \"Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits\""
   },
-  "703": {
-    "command": "config wireless-controller wtp",
-    "reason": "real: \"\"; simulator: \"command parse error before 'wtp'\""
-  },
   "704": {
     "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"new entry 'zz1' added\"; simulator: \"new entry 'zz1' added\""
   },
   "705": {
     "command": "set bogus 1",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
   },
   "706": {
     "command": "unset bogus",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
   },
   "707": {
     "command": "show",
-    "reason": "real: \"config wireless-controller wtp\"; simulator: \"config system global\""
+    "reason": "real: \"config wireless-controller wtp\"; simulator: \"config wireless-controller wtp-profile\""
   },
   "708": {
     "command": "get",
-    "reason": "real: \"\"; simulator: \"no object in the end\""
+    "reason": "real: \"\"; simulator: \"name                : zz1\""
   },
   "709": {
     "command": "next",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
   },
   "710": {
     "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"new entry '1' added\"; simulator: \"new entry '1' added\""
   },
   "711": {
     "command": "delete \"zz1\"",
@@ -557,7 +385,7 @@
   },
   "712": {
     "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"\"; simulator: \"\""
   },
   "713": {
     "command": "config wireless-controller wtp-group",
@@ -599,40 +427,16 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
-  "723": {
-    "command": "config wireless-controller wtp-profile",
-    "reason": "real: \"\"; simulator: \"command parse error before 'wtp-profile'\""
-  },
   "724": {
     "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "725": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "726": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"new entry 'zz1' added\"; simulator: \"\""
   },
   "727": {
     "command": "show",
-    "reason": "real: \"config wireless-controller wtp-profile\"; simulator: \"config system global\""
-  },
-  "729": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"config wireless-controller wtp-profile\"; simulator: \"config wireless-controller wtp-profile\""
   },
   "730": {
     "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "731": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "732": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"new entry '1' added\"; simulator: \"\""
   }
 }
