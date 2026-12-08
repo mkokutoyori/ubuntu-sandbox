@@ -941,6 +941,7 @@ export interface FortiTableSpec {
   readonly unavailable?: string;
   readonly requiresMultiVdom?: boolean;
   readonly getAfter?: string;
+  readonly showWhenEmpty?: boolean;
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly maxEntries?: (context: FortiCommitContext) => number;

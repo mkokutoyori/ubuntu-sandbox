@@ -1,5 +1,5 @@
 import { renderTable, FIXED_TABLE } from '../../../../shells/cli/TextTable';
-import { isQuoted, type FortiAttributeSpec } from '../schema/types';
+import { isQuoted, type FortiAttributeSpec, type FortiTableSpec } from '../schema/types';
 import type { FortiConfigTree } from '../runtime/FortiConfigTree';
 import type { FortiObject } from '../runtime/FortiObject';
 import type { FortiTable } from '../runtime/FortiTable';
@@ -33,10 +33,15 @@ export function renderObjectFields(object: FortiObject): string[] {
     .filter(child => child.availableWhen === undefined || child.availableWhen(object));
   const placed = new Map<string, string[]>();
   const trailing: string[] = [];
-  for (const child of children) {
+  const blockOf = (child: FortiTableSpec): string[] => {
     const header = `${child.path[child.path.length - 1]}:`;
-    if (child.getAfter === undefined) { trailing.push(header); continue; }
-    placed.set(child.getAfter, [...(placed.get(child.getAfter) ?? []), header]);
+    const nested = child.kind === 'object' ? object.childObject(child.path[child.path.length - 1]) : undefined;
+    if (nested === undefined) return [header];
+    return [header, ...renderObjectFields(nested).map(line => `    ${line}`)];
+  };
+  for (const child of children) {
+    if (child.getAfter === undefined) { trailing.push(...blockOf(child)); continue; }
+    placed.set(child.getAfter, [...(placed.get(child.getAfter) ?? []), ...blockOf(child)]);
   }
   const out: string[] = [];
   rows.forEach((row, index) => {

@@ -1,40 +1,4 @@
 {
-  "103": {
-    "command": "config voip profile",
-    "reason": "real: \"\"; simulator: \"command parse error before 'voip'\""
-  },
-  "104": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "105": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "106": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "107": {
-    "command": "show",
-    "reason": "real: \"config voip profile\"; simulator: \"config system global\""
-  },
-  "109": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "110": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "111": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "112": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "128": {
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
@@ -55,45 +19,9 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"Attribute 'spam-submit-srv' MUST be set.\""
   },
-  "213": {
-    "command": "config emailfilter profile",
-    "reason": "real: \"\"; simulator: \"command parse error before 'profile'\""
-  },
-  "214": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "215": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "216": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "217": {
-    "command": "show",
-    "reason": "real: \"config emailfilter profile\"; simulator: \"config system global\""
-  },
   "218": {
     "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"no object in the end\""
-  },
-  "219": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "220": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "221": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "222": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
   "227": {
     "command": "show",
@@ -199,120 +127,12 @@
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
-  "383": {
-    "command": "config wanopt profile",
-    "reason": "real: \"\"; simulator: \"command parse error before 'profile'\""
-  },
-  "384": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "385": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "386": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "387": {
-    "command": "show",
-    "reason": "real: \"config wanopt profile\"; simulator: \"config system global\""
-  },
-  "389": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "390": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "391": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "392": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "407": {
     "command": "show",
     "reason": "real: \"config wanopt settings\"; simulator: \"config wanopt settings\""
   },
-  "423": {
-    "command": "config waf profile",
-    "reason": "real: \"\"; simulator: \"command parse error before 'waf'\""
-  },
-  "424": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "425": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "426": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "427": {
-    "command": "show",
-    "reason": "real: \"config waf profile\"; simulator: \"config system global\""
-  },
-  "429": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "430": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "431": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "432": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "433": {
-    "command": "config report layout",
-    "reason": "real: \"\"; simulator: \"command parse error before 'layout'\""
-  },
-  "434": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "435": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "436": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "437": {
-    "command": "show",
-    "reason": "real: \"config report layout\"; simulator: \"config system global\""
-  },
   "438": {
     "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"no object in the end\""
-  },
-  "439": {
-    "command": "next",
-    "reason": "real: \"Attribute 'style-theme' MUST be set.\"; simulator: \"Unknown action 0\""
-  },
-  "440": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "441": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "442": {
-    "command": "end",
-    "reason": "real: \"Attribute 'style-theme' MUST be set.\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   }
 }

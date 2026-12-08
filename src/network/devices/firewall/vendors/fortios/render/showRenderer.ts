@@ -72,7 +72,7 @@ function childLines(object: FortiObject, options: ShowOptions, indent: string): 
     if (!single) continue;
 
     const body = objectLines(single, options, indent + STEP);
-    if (body.length === 0) continue;
+    if (body.length === 0 && single.spec.showWhenEmpty !== true) continue;
 
     out.push(`${indent}config ${name}`);
     out.push(...body);
