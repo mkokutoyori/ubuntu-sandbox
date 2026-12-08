@@ -9,6 +9,7 @@
  *   - OracleExecutor (statement execution)
  */
 
+import { isNlsParameter, type NlsSettings } from './nls/NlsSettings';
 import { followSynonyms } from './naming/SynonymResolution';
 import { hostOffsetSpec, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
@@ -1434,10 +1435,9 @@ export class OracleDatabase implements SqlCommandHost {
         if (spec === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01882), ORACLE_ERRORS.ORA_01882);
         const sess = ctx.session as { timeZone?: OracleTimeZoneSpec } | undefined;
         if (sess) sess.timeZone = spec;
-      } else if (stmt.param === 'NLS_DATE_FORMAT') {
-        tokenizeDateFormat(stmt.value, 'date');
-        const sess = ctx.session as { nlsDateFormat?: string } | undefined;
-        if (sess) sess.nlsDateFormat = stmt.value;
+      } else if (stmt.param.startsWith('NLS_')) {
+        if (!isNlsParameter(stmt.param)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00922), ORACLE_ERRORS.ORA_00922.replace(/^ORA-\d+: /, ''));
+        (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.apply(stmt.param, stmt.value);
       } else if (stmt.param === 'ISOLATION_LEVEL') {
         if (!['SERIALIZABLE', 'READ COMMITTED'].includes(stmt.value.replace(/^'|'$/g, '').trim().toUpperCase().replace(/\s+/g, ' '))) {
           throw new OracleError(2183, ORACLE_ERRORS.ORA_02183.replace(/^ORA-\d+: /, ''));

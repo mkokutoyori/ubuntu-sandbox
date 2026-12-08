@@ -1827,8 +1827,8 @@ export class SQLPlusSession {
 
   private sessionParameters(): Map<string, string> {
     const params = new Map(this.db.instance.getAllParameters());
-    const session = this.executor?.getContext().session as { nlsDateFormat?: string } | undefined;
-    if (session?.nlsDateFormat !== undefined && params.has('nls_date_format')) params.set('nls_date_format', session.nlsDateFormat);
+    const session = this.executor?.getContext().session as { nls?: { typedOverrides(): Map<string, string> } } | undefined;
+    for (const [name, value] of session?.nls?.typedOverrides() ?? []) params.set(name, value);
     return params;
   }
 

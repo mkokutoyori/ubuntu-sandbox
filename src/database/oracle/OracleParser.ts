@@ -262,7 +262,7 @@ export class OracleParser extends BaseParser {
           const words = [token.value];
           while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) words.push(this.advance().value);
           value = words.join(' ').toUpperCase();
-        } else value = param === 'NLS_DATE_FORMAT' && token.type === TokenType.STRING_LITERAL
+        } else value = param.startsWith('NLS_') && token.type === TokenType.STRING_LITERAL
           ? token.value.slice(1, -1).replace(/''/g, "'")
           : token.value.replace(/^['"]|['"]$/g, '').toUpperCase();
       }

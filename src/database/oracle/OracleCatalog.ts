@@ -7,6 +7,7 @@
 
 
 
+import type { NlsSettings } from './nls/NlsSettings';
 import { PrivilegeCaptureManager } from './security/PrivilegeCaptureManager';
 import type { UnifiedAuditPolicy } from './security/audit/unified/UnifiedAuditPolicy';
 import type { AuditManagement } from './security/audit/management/AuditManagement';
@@ -393,17 +394,17 @@ export class OracleCatalog extends BaseCatalog {
     this.storedUnitsProvider = provider;
   }
 
-  private queryingSessionNlsDateFormat: string | undefined;
+  private queryingSessionNls: NlsSettings | undefined;
 
   private queryingSessionSid: number | undefined;
 
-  withQuerySession<T>(session: { nlsDateFormat?: string; sid?: number }, run: () => T): T {
-    const previousFormat = this.queryingSessionNlsDateFormat;
+  withQuerySession<T>(session: { nls?: NlsSettings; sid?: number }, run: () => T): T {
+    const previousNls = this.queryingSessionNls;
     const previousSid = this.queryingSessionSid;
-    this.queryingSessionNlsDateFormat = session.nlsDateFormat;
+    this.queryingSessionNls = session.nls;
     this.queryingSessionSid = session.sid;
     try { return run(); } finally {
-      this.queryingSessionNlsDateFormat = previousFormat;
+      this.queryingSessionNls = previousNls;
       this.queryingSessionSid = previousSid;
     }
   }
@@ -1729,7 +1730,7 @@ export class OracleCatalog extends BaseCatalog {
       catalog: this,
       currentUser,
       enabledRoles,
-      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionNls: this.queryingSessionNls,
       sessionSid: this.queryingSessionSid,
     });
     if (fromRegistry) return fromRegistry;
@@ -1756,7 +1757,7 @@ export class OracleCatalog extends BaseCatalog {
       runtime: inst.getRuntimeState(),
       catalog: this,
       currentUser: _currentUser,
-      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionNls: this.queryingSessionNls,
       sessionSid: this.queryingSessionSid,
     });
     if (fromRegistry) return fromRegistry;
@@ -1779,7 +1780,7 @@ export class OracleCatalog extends BaseCatalog {
       runtime: this.instance.getRuntimeState(),
       catalog: this,
       currentUser,
-      sessionNlsDateFormat: this.queryingSessionNlsDateFormat,
+      sessionNls: this.queryingSessionNls,
       sessionSid: this.queryingSessionSid,
     });
     return fromRegistry ?? null; // Unknown view — fall through to table lookup

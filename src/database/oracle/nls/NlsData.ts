@@ -1,0 +1,2307 @@
+export type TerritoryDefaults = readonly [currency: string, isoCurrency: string, dualCurrency: string, numericCharacters: string, dateFormat: string, timeFormat: string, timestampFormat: string, timeTzFormat: string, timestampTzFormat: string, calendar: string];
+
+export const TERRITORIES: Readonly<Record<string, TerritoryDefaults>> = {
+ "AFGHANISTAN": [
+  "؋",
+  "AFGHANISTAN",
+  "؋",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "ALBANIA": [
+  "Lek",
+  "ALBANIA",
+  "Lek",
+  ",.",
+  "DD.MM.RRRR",
+  "HH:MI:SS AM",
+  "DD.MM.RRRR HH:MI:SSXFF AM",
+  "HH:MI:SS AM TZR",
+  "DD.MM.RRRR HH:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ALGERIA": [
+  "د.ج.",
+  "ALGERIA",
+  "د.ج.",
+  ".,",
+  "DD-MM-RR",
+  "HH12:MI:SSXFF PM",
+  "DD-MM-RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD-MM-RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "AMERICA": [
+  "$",
+  "AMERICA",
+  "$",
+  ".,",
+  "DD-MON-RR",
+  "HH.MI.SSXFF AM",
+  "DD-MON-RR HH.MI.SSXFF AM",
+  "HH.MI.SSXFF AM TZR",
+  "DD-MON-RR HH.MI.SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ANGOLA": [
+  "Kz",
+  "ANGOLA",
+  "Kz",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ANTIGUA AND BARBUDA": [
+  "$",
+  "ANTIGUA AND BARBUDA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ARGENTINA": [
+  "$",
+  "ARGENTINA",
+  "$",
+  ",.",
+  "DD/MM/RRRR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RRRR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RRRR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ARMENIA": [
+  "դր.",
+  "ARMENIA",
+  "դր.",
+  ".,",
+  "DD.fmMM.RRRR",
+  "fmHH24:fmMI:SS",
+  "DD.fmMM.RRRR fmHH24:fmMI:SS",
+  "fmHH24:fmMI:SS TZR",
+  "DD.fmMM.RRRR fmHH24:fmMI:SS TZR",
+  "GREGORIAN"
+ ],
+ "ARUBA": [
+  "Afl.",
+  "ARUBA",
+  "Afl.",
+  ",.",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "AUSTRALIA": [
+  "$",
+  "AUSTRALIA",
+  "$",
+  ".,",
+  "DD/MON/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MON/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MON/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "AUSTRIA": [
+  "€",
+  "AUSTRIA",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "AZERBAIJAN": [
+  "₼",
+  "AZERBAIJAN",
+  "Manat",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BAHAMAS": [
+  "B$",
+  "BAHAMAS",
+  "B$",
+  ".,",
+  "DD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "BAHRAIN": [
+  "د.ب.",
+  "BAHRAIN",
+  "د.ب.",
+  ".,",
+  "DD-MM-RR",
+  "HH12:MI:SSXFF PM",
+  "DD-MM-RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD-MM-RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "BANGLADESH": [
+  "৳",
+  "BANGLADESH",
+  "৳",
+  ".,",
+  "DD-MM-RRRR",
+  "HH12:MI:SSXFF",
+  "DD-MM-RRRR HH12:MI:SSXFF",
+  "HH12:MI:SSXFF TZR",
+  "DD-MM-RRRR HH12:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BARBADOS": [
+  "$",
+  "BARBADOS",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "BELARUS": [
+  "р.",
+  "BELARUS",
+  "р.",
+  ", ",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BELGIUM": [
+  "€",
+  "BELGIUM",
+  "€",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BELIZE": [
+  "BZ$",
+  "BELIZE",
+  "BZ$",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "BERMUDA": [
+  "BD$",
+  "BERMUDA",
+  "B$",
+  ".,",
+  "DD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "BOLIVIA": [
+  "B$",
+  "BOLIVIA",
+  "B$",
+  ",.",
+  "fmDD-MM-RR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD-MM-RR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD-MM-RR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "BOSNIA AND HERZEGOVINA": [
+  "КМ",
+  "BOSNIA AND HERZEGOVINA",
+  "КМ",
+  ",.",
+  "fmMM.DD.RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmMM.DD.RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmMM.DD.RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "BOTSWANA": [
+  "P",
+  "BOTSWANA",
+  "P",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BRAZIL": [
+  "R$",
+  "BRAZIL",
+  "Cr$",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BULGARIA": [
+  "лв",
+  "BULGARIA",
+  "лв",
+  ".,",
+  "RRRR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RRRR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RRRR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CAMBODIA": [
+  "៛",
+  "CAMBODIA",
+  "៛",
+  ".,",
+  "RRRR-fmMM-DD",
+  "fmHH12:fmMI:SS AM",
+  "RRRR-fmMM-DD fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "RRRR-fmMM-DD fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "CAMEROON": [
+  "CFA",
+  "CAMEROON",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "CANADA": [
+  "$",
+  "CANADA",
+  "$",
+  ", ",
+  "RR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CATALONIA": [
+  "€",
+  "CATALONIA",
+  "PTA",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CAYMAN ISLANDS": [
+  "$",
+  "CAYMAN ISLANDS",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "CHILE": [
+  "$",
+  "CHILE",
+  "$",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CHINA": [
+  "￥",
+  "CHINA",
+  "￥",
+  ".,",
+  "DD-MON-RR",
+  "HH.MI.SSXFF AM",
+  "DD-MON-RR HH.MI.SSXFF AM",
+  "HH.MI.SSXFF AM TZR",
+  "DD-MON-RR HH.MI.SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "CIS": [
+  "р.",
+  "CIS",
+  "р.",
+  ", ",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "COLOMBIA": [
+  "$",
+  "COLOMBIA",
+  "$",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "CONGO BRAZZAVILLE": [
+  "CFA",
+  "CONGO BRAZZAVILLE",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "CONGO KINSHASA": [
+  "FrCD",
+  "CONGO KINSHASA",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "COSTA RICA": [
+  "C",
+  "COSTA RICA",
+  "C",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "CROATIA": [
+  "€",
+  "CROATIA",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CURACAO": [
+  "NAf.",
+  "CURACAO",
+  "NAf.",
+  ",.",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CYPRUS": [
+  "£",
+  "CYPRUS",
+  "£",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CZECH REPUBLIC": [
+  "Kč",
+  "CZECH REPUBLIC",
+  "Kč",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CZECHOSLOVAKIA": [
+  "Kčs",
+  "CZECHOSLOVAKIA",
+  "Kčs",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "DENMARK": [
+  "kr",
+  "DENMARK",
+  "€",
+  ",.",
+  "RR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "DJIBOUTI": [
+  "ف.ج.",
+  "DJIBOUTI",
+  "ف.ج.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "DOMINICA": [
+  "$",
+  "DOMINICA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "DOMINICAN REPUBLIC": [
+  "$",
+  "DOMINICAN REPUBLIC",
+  "$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "fmHH12:fmMI:SSXFF AM",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ECUADOR": [
+  "$",
+  "ECUADOR",
+  "$",
+  ",.",
+  "DD/MM/RRRR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RRRR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RRRR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "EGYPT": [
+  "ج.م.",
+  "EGYPT",
+  "ج.م.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "EL SALVADOR": [
+  "C",
+  "EL SALVADOR",
+  "C",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ESTONIA": [
+  "€",
+  "ESTONIA",
+  "€",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ETHIOPIA": [
+  "ብር",
+  "ETHIOPIA",
+  "ብር",
+  ".,",
+  "fmDD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "FINLAND": [
+  "€",
+  "FINLAND",
+  "€",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "FRANCE": [
+  "€",
+  "FRANCE",
+  "€",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "FYR MACEDONIA": [
+  "ден.",
+  "FYR MACEDONIA",
+  "den.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZH:TZM",
+  "DD/MM/RR HH24:MI:SSXFF TZH:TZM",
+  "GREGORIAN"
+ ],
+ "GABON": [
+  "CFA",
+  "GABON",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "GEORGIA": [
+  "₾",
+  "GEORGIA",
+  "GEL",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "GERMANY": [
+  "€",
+  "GERMANY",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "GHANA": [
+  "GH₵",
+  "GHANA",
+  "GH鈧�",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "GREECE": [
+  "€",
+  "GREECE",
+  "€",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "GRENADA": [
+  "$",
+  "GRENADA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "GUATEMALA": [
+  "Q",
+  "GUATEMALA",
+  "Q",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "GUYANA": [
+  "$",
+  "GUYANA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "HAITI": [
+  "G",
+  "HAITI",
+  "G",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "HONDURAS": [
+  "L",
+  "HONDURAS",
+  "L",
+  ".,",
+  "DD/MM/RR",
+  "fmHH:fmMI:SS AM",
+  "DD.MM.RRRR fmHH:fmMI:SS AM",
+  "fmHH:fmMI:SS AM TZR",
+  "DD.MM.RRRR fmHH:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "HONG KONG": [
+  "$",
+  "HONG KONG",
+  "$",
+  ".,",
+  "DD-MON-RR",
+  "HH.MI.SSXFF AM",
+  "DD-MON-RR HH.MI.SSXFF AM",
+  "HH.MI.SSXFF AM TZR",
+  "DD-MON-RR HH.MI.SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "HUNGARY": [
+  "Ft",
+  "HUNGARY",
+  "Ft",
+  ", ",
+  "RR-MON-DD",
+  "HH24.MI.SSXFF",
+  "RR-MON-DD HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "RR-MON-DD HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ICELAND": [
+  "kr.",
+  "ICELAND",
+  "kr.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "INDIA": [
+  "₹",
+  "INDIA",
+  "Rs",
+  ".,",
+  "DD-MM-RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD-MM-RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD-MM-RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "INDONESIA": [
+  "Rp",
+  "INDONESIA",
+  "Rp",
+  ",.",
+  "DD-MM-RRRR",
+  "HH24.MI.SSXFF",
+  "DD-MM-RRRR HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "DD-MM-RRRR HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "IRAN": [
+  "ريال",
+  "IRAN",
+  "ريال",
+  ".,",
+  "RRRR/fmMM/fmDD",
+  "fmHH12:MI:SS AM",
+  "RRRR/fmMM/fmDD fmHH12:MI:SS AM",
+  "fmHH12:MI:SS AM TZR",
+  "RRRR/fmMM/fmDD fmHH12:MI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "IRAQ": [
+  "د.ع.",
+  "IRAQ",
+  "د.ع.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "IRELAND": [
+  "€",
+  "IRELAND",
+  "€",
+  ".,",
+  "DD-MON-RR",
+  "HH12:MI:SSXFF AM",
+  "DD-MON-RR HH24:MI:SSXFF",
+  "HH12:MI:SSXFF AM TZR",
+  "DD-MON-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ISRAEL": [
+  "ש\"ח",
+  "ISRAEL",
+  "₪",
+  ".,",
+  "DD-MON-RRRR",
+  "HH24:MI:SSXFF",
+  "DD-MON-RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MON-RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ITALY": [
+  "€",
+  "ITALY",
+  "€",
+  ",.",
+  "DD-MON-RR",
+  "HH24:MI:SSXFF",
+  "DD-MON-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MON-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "IVORY COAST": [
+  "CFA",
+  "IVORY COAST",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "JAMAICA": [
+  "$",
+  "JAMAICA",
+  "$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "fmHH12:fmMI:SSXFF AM",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "JAPAN": [
+  "¥",
+  "JAPAN",
+  "\\",
+  ".,",
+  "RR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "JORDAN": [
+  "د.ا.‏",
+  "JORDAN",
+  "د.ا.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "KAZAKHSTAN": [
+  "KZT",
+  "KAZAKHSTAN",
+  "KZT",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "KENYA": [
+  "S",
+  "KENYA",
+  "S",
+  ".,",
+  "fmMM/DD/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmMM/DD/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmMM/DD/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "KOREA": [
+  "￦",
+  "KOREA",
+  "￦",
+  ".,",
+  "RR/MM/DD",
+  "HH24:MI:SSXFF",
+  "RR/MM/DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR/MM/DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "KUWAIT": [
+  "د.ك.",
+  "KUWAIT",
+  "د.ك.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "KYRGYZSTAN": [
+  "сом",
+  "KYRGYZSTAN",
+  "KGS",
+  ", ",
+  "DD/MM/RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "LAOS": [
+  "₭",
+  "LAOS",
+  "₭",
+  ".,",
+  "DD/fmMM/RRRR",
+  "HH24:MI:SS",
+  "DD/MM/RRRR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RRRR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "LATVIA": [
+  "€",
+  "LATVIA",
+  "€",
+  ", ",
+  "RRRR.MM.DD",
+  "HH24:MI:SSXFF",
+  "RRRR.MM.DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RRRR.MM.DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "LEBANON": [
+  "ل.ل.",
+  "LEBANON",
+  "ل.ل.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "LIBYA": [
+  "د.ل.",
+  "LIBYA",
+  "د.ل.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "LIECHTENSTEIN": [
+  "CHF",
+  "LIECHTENSTEIN",
+  "CHF",
+  ".'",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "LITHUANIA": [
+  "€",
+  "LITHUANIA",
+  "€",
+  ", ",
+  "RRRR.MM.DD",
+  "HH24:MI:SSXFF",
+  "RRRR.MM.DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RRRR.MM.DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "LUXEMBOURG": [
+  "€",
+  "LUXEMBOURG",
+  "€",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MACAO": [
+  "MOP$",
+  "MACAO",
+  "MOP$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "AMfmHH12:fmMI:SSXFF",
+  "fmDD/MM/fmRR AMfmHH12:fmMI:SSXFF",
+  "AMfmHH12:fmMI:SSXFF TZR",
+  "fmDD/MM/fmRR AMfmHH12:fmMI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MACEDONIA": [
+  "den.",
+  "MACEDONIA",
+  "den.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZH:TZM",
+  "DD/MM/RR HH24:MI:SSXFF TZH:TZM",
+  "GREGORIAN"
+ ],
+ "MALAWI": [
+  "MK",
+  "MALAWI",
+  "MK",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "MALAYSIA": [
+  "RM",
+  "MALAYSIA",
+  "RM",
+  ".,",
+  "DD/MM/RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MALDIVES": [
+  "ރ.",
+  "MALDIVES",
+  "ރ.",
+  ".,",
+  "fmDD/fmMM/RR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/fmMM/RR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/fmMM/RR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "MALTA": [
+  "€",
+  "MALTA",
+  "€",
+  ".,",
+  "fmDD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "MAURITANIA": [
+  "UM",
+  "MAURITANIA",
+  "ا.م.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "MAURITIUS": [
+  "Rs",
+  "MAURITIUS",
+  "Rs",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MEXICO": [
+  "$",
+  "MEXICO",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MOLDOVA": [
+  "L",
+  "MOLDOVA",
+  "L",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MONTENEGRO": [
+  "€",
+  "MONTENEGRO",
+  "€",
+  ",.",
+  "DD.MM.RRRR.",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR. HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR. HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MOROCCO": [
+  "د.م.",
+  "MOROCCO",
+  "د.م.",
+  ".,",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MOZAMBIQUE": [
+  "MTn",
+  "MOZAMBIQUE",
+  "MTn",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MYANMAR": [
+  "K",
+  "MYANMAR",
+  "K",
+  ".,",
+  "DD-MM-RRRR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "NAMIBIA": [
+  "$",
+  "NAMIBIA",
+  "$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "fmHH12:fmMI:SSXFF AM",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "NEPAL": [
+  "र",
+  "NEPAL",
+  "र",
+  ".,",
+  "fmDD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "NEW ZEALAND": [
+  "$",
+  "NEW ZEALAND",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "NICARAGUA": [
+  "C$",
+  "NICARAGUA",
+  "C$",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "NIGERIA": [
+  "₦",
+  "NIGERIA",
+  "R",
+  ".,",
+  "DD/fmMM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/fmMM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/fmMM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "NORWAY": [
+  "kr",
+  "NORWAY",
+  "Kr.",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24.MI.SSXFF",
+  "DD.MM.RRRR HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "DD.MM.RRRR HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "OMAN": [
+  "ر.ع.",
+  "OMAN",
+  "ر.ع.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "PAKISTAN": [
+  "Rs",
+  "PAKISTAN",
+  "Rs",
+  ".,",
+  "DD-MON-RR",
+  "fmHH:fmMI:SS AM",
+  "DD/MM/RRRR fmHH:fmMI:SS AM",
+  "fmHH:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "PANAMA": [
+  "B/",
+  "PANAMA",
+  "B/",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "PARAGUAY": [
+  "G",
+  "PARAGUAY",
+  "L",
+  ",.",
+  "fmDD/MM/RR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/MM/RR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/MM/RR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "PERU": [
+  "S/",
+  "PERU",
+  "S/",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "PHILIPPINES": [
+  "Php",
+  "PHILIPPINES",
+  "$",
+  ".,",
+  "MM/DD/RRRR",
+  "HH12:MI:SSXFF AM",
+  "MM/DD/RRRR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "MM/DD/RRRR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "POLAND": [
+  "zł",
+  "POLAND",
+  "zł",
+  ", ",
+  "RR/MM/DD",
+  "HH24:MI:SSXFF",
+  "RR/MM/DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR/MM/DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "PORTUGAL": [
+  "€",
+  "PORTUGAL",
+  "€",
+  ",.",
+  "RR.MM.DD",
+  "HH24:MI:SSXFF",
+  "RR.MM.DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR.MM.DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "PUERTO RICO": [
+  "$",
+  "PUERTO RICO",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "QATAR": [
+  "ر.ق.",
+  "QATAR",
+  "ر.ق.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "ROMANIA": [
+  "LEI",
+  "ROMANIA",
+  "LEI",
+  ",.",
+  "DD-MM-RRRR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "RUSSIA": [
+  "₽",
+  "RUSSIA",
+  "₽",
+  ", ",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SAINT KITTS AND NEVIS": [
+  "$",
+  "SAINT KITTS AND NEVIS",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SAINT LUCIA": [
+  "$",
+  "SAINT LUCIA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SAUDI ARABIA": [
+  "ر.س.",
+  "SAUDI ARABIA",
+  "ر.س.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "SENEGAL": [
+  "CFA",
+  "SENEGAL",
+  "CFA",
+  ", ",
+  "DD/MM/RRRR",
+  "fmHH24:fmMI:SS",
+  "DD/MM/RRRR fmHH24:fmMI:SS",
+  "fmHH24:fmMI:SS TZR",
+  "DD/MM/RRRR fmHH24:fmMI:SS TZR",
+  "GREGORIAN"
+ ],
+ "SERBIA": [
+  "RSD",
+  "SERBIA",
+  "RSD",
+  ",.",
+  "DD.MM.RRRR.",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR. HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR. HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SERBIA AND MONTENEGRO": [
+  "din.",
+  "SERBIA AND MONTENEGRO",
+  "din.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SIERRA LEONE": [
+  "Le",
+  "SIERRA LEONE",
+  "Le",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SINGAPORE": [
+  "S$",
+  "SINGAPORE",
+  "S$",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SLOVAKIA": [
+  "€",
+  "SLOVAKIA",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SLOVENIA": [
+  "€",
+  "SLOVENIA",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SOMALIA": [
+  "ش.ص.",
+  "SOMALIA",
+  "ش.ص.",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SOUTH AFRICA": [
+  "R",
+  "SOUTH AFRICA",
+  "R",
+  ", ",
+  "DD/MON/RR",
+  "HH24:MI:SSXFF",
+  "DD/MON/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MON/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SOUTH SUDAN": [
+  "拢",
+  "SOUTH SUDAN",
+  "拢",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SPAIN": [
+  "€",
+  "SPAIN",
+  "€",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SRI LANKA": [
+  "ريال",
+  "SRI LANKA",
+  "ريال",
+  ".,",
+  "RRRR/fmMM/fmDD",
+  "fmHH12:MI:SS AM",
+  "RRRR/fmMM/fmDD fmHH12:MI:SS AM",
+  "fmHH12:MI:SS AM TZR",
+  "RRRR/fmMM/fmDD fmHH12:MI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "SUDAN": [
+  "ج.س.",
+  "SUDAN",
+  "ج.س.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "SURINAME": [
+  "$",
+  "SURINAME",
+  "$",
+  ",.",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SWAZILAND": [
+  "E",
+  "SWAZILAND",
+  "E",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SWEDEN": [
+  "Kr",
+  "SWEDEN",
+  "€",
+  ",.",
+  "RRRR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RRRR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RRRR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SWITZERLAND": [
+  "SFr.",
+  "SWITZERLAND",
+  "SF",
+  ".'",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SYRIA": [
+  "ل.س.",
+  "SYRIA",
+  "ل.س.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "TAIWAN": [
+  "NT$",
+  "TAIWAN",
+  "NT$",
+  ".,",
+  "DD-MON-RR",
+  "HH.MI.SSXFF AM",
+  "DD-MON-RR HH.MI.SSXFF AM",
+  "HH.MI.SSXFF AM TZR",
+  "DD-MON-RR HH.MI.SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "TANZANIA": [
+  "TSh",
+  "TANZANIA",
+  "S",
+  ".,",
+  "fmMM/DD/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmMM/DD/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmMM/DD/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "THAILAND": [
+  "฿",
+  "THAILAND",
+  "฿",
+  ".,",
+  "DD MON RRRR",
+  "HH24.MI.SSXFF",
+  "DD MON RRRR HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "DD MON RRRR HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "THE NETHERLANDS": [
+  "€",
+  "THE NETHERLANDS",
+  "€",
+  ",.",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "TRINIDAD AND TOBAGO": [
+  "$",
+  "TRINIDAD AND TOBAGO",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "TUNISIA": [
+  "د.ت.",
+  "TUNISIA",
+  "د.ت.",
+  ".,",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "TURKEY": [
+  "₺",
+  "TURKEY",
+  "TL",
+  ",.",
+  "DD/MM/RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "TURKMENISTAN": [
+  "m.",
+  "TURKMENISTAN",
+  "m.",
+  ", ",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "UGANDA": [
+  "USh",
+  "UGANDA",
+  "R",
+  ".,",
+  "DD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "UKRAINE": [
+  "грн.",
+  "UKRAINE",
+  "крб.",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "UNITED ARAB EMIRATES": [
+  "د.إ.",
+  "UNITED ARAB EMIRATES",
+  "د.إ.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "UNITED KINGDOM": [
+  "£",
+  "UNITED KINGDOM",
+  "€",
+  ".,",
+  "DD-MON-RR",
+  "HH24.MI.SSXFF",
+  "DD-MON-RR HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "DD-MON-RR HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "URUGUAY": [
+  "NU$",
+  "URUGUAY",
+  "NU$",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SS AM",
+  "DD/MM/RR HH12:MI:SS AM",
+  "HH12:MI:SS AM TZR",
+  "DD/MM/RR HH12:MI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "UZBEKISTAN": [
+  "UZS",
+  "UZBEKISTAN",
+  "UZS",
+  ",.",
+  "DD/MON/RR",
+  "HH24:MI:SSXFF",
+  "DD/MON/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MON/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "VENEZUELA": [
+  "Bs",
+  "VENEZUELA",
+  "Bs",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "VIETNAM": [
+  "₫",
+  "VIETNAM",
+  "₫",
+  ",.",
+  "DD-MM-RRRR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "YEMEN": [
+  "ر.ي.",
+  "YEMEN",
+  "ر.ي.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "YUGOSLAVIA": [
+  "din.",
+  "YUGOSLAVIA",
+  "din.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ZAMBIA": [
+  "ZK",
+  "ZAMBIA",
+  "R",
+  ".,",
+  "DD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "ZIMBABWE": [
+  "$",
+  "ZIMBABWE",
+  "$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "HH24:MI:SSXFF",
+  "fmDD/MM/fmRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "fmDD/MM/fmRR HH24:MI:SSXFF",
+  "GREGORIAN"
+ ]
+};
+
+export const LANGUAGES: Readonly<Record<string, readonly [dateLanguage: string, sort: string]>> = {
+ "ALBANIAN": [
+  "ALBANIAN",
+  "GENERIC_M"
+ ],
+ "AMERICAN": [
+  "AMERICAN",
+  "BINARY"
+ ],
+ "AMHARIC": [
+  "AMHARIC",
+  "GENERIC_M"
+ ],
+ "ARABIC": [
+  "ARABIC",
+  "ARABIC"
+ ],
+ "ARMENIAN": [
+  "ARMENIAN",
+  "GENERIC_M"
+ ],
+ "ASSAMESE": [
+  "ASSAMESE",
+  "BINARY"
+ ],
+ "AZERBAIJANI": [
+  "AZERBAIJANI",
+  "AZERBAIJANI"
+ ],
+ "BANGLA": [
+  "BANGLA",
+  "BINARY"
+ ],
+ "BASQUE": [
+  "BASQUE",
+  "GENERIC_M"
+ ],
+ "BELARUSIAN": [
+  "BELARUSIAN",
+  "RUSSIAN"
+ ],
+ "BENGALI": [
+  "BENGALI",
+  "BENGALI"
+ ],
+ "BRAZILIAN PORTUGUESE": [
+  "BRAZILIAN PORTUGUESE",
+  "WEST_EUROPEAN"
+ ],
+ "BULGARIAN": [
+  "BULGARIAN",
+  "BULGARIAN"
+ ],
+ "BURMESE": [
+  "BURMESE",
+  "GENERIC_M"
+ ],
+ "CANADIAN FRENCH": [
+  "CANADIAN FRENCH",
+  "CANADIAN_M"
+ ],
+ "CATALAN": [
+  "CATALAN",
+  "CATALAN"
+ ],
+ "CROATIAN": [
+  "CROATIAN",
+  "CROATIAN"
+ ],
+ "CYRILLIC KAZAKH": [
+  "CYRILLIC KAZAKH",
+  "GENERIC_M"
+ ],
+ "CYRILLIC SERBIAN": [
+  "CYRILLIC SERBIAN",
+  "GENERIC_M"
+ ],
+ "CYRILLIC UZBEK": [
+  "CYRILLIC UZBEK",
+  "GENERIC_M"
+ ],
+ "CZECH": [
+  "CZECH",
+  "CZECH"
+ ],
+ "DANISH": [
+  "DANISH",
+  "DANISH"
+ ],
+ "DARI": [
+  "DARI",
+  "GENERIC_M"
+ ],
+ "DIVEHI": [
+  "DIVEHI",
+  "GENERIC_M"
+ ],
+ "DUTCH": [
+  "DUTCH",
+  "DUTCH"
+ ],
+ "EGYPTIAN": [
+  "EGYPTIAN",
+  "ARABIC"
+ ],
+ "ENGLISH": [
+  "ENGLISH",
+  "BINARY"
+ ],
+ "ESTONIAN": [
+  "ESTONIAN",
+  "ESTONIAN"
+ ],
+ "FINNISH": [
+  "FINNISH",
+  "FINNISH"
+ ],
+ "FRENCH": [
+  "FRENCH",
+  "FRENCH"
+ ],
+ "GEORGIAN": [
+  "GEORGIAN",
+  "GENERIC_M"
+ ],
+ "GERMAN": [
+  "GERMAN",
+  "GERMAN"
+ ],
+ "GERMAN DIN": [
+  "GERMAN DIN",
+  "GERMAN"
+ ],
+ "GREEK": [
+  "GREEK",
+  "GREEK"
+ ],
+ "GUJARATI": [
+  "GUJARATI",
+  "BINARY"
+ ],
+ "HEBREW": [
+  "HEBREW",
+  "HEBREW"
+ ],
+ "HINDI": [
+  "HINDI",
+  "BINARY"
+ ],
+ "HUNGARIAN": [
+  "HUNGARIAN",
+  "HUNGARIAN"
+ ],
+ "ICELANDIC": [
+  "ICELANDIC",
+  "ICELANDIC"
+ ],
+ "INDONESIAN": [
+  "INDONESIAN",
+  "INDONESIAN"
+ ],
+ "IRISH": [
+  "IRISH",
+  "BINARY"
+ ],
+ "ITALIAN": [
+  "ITALIAN",
+  "WEST_EUROPEAN"
+ ],
+ "JAPANESE": [
+  "JAPANESE",
+  "BINARY"
+ ],
+ "KANNADA": [
+  "KANNADA",
+  "BINARY"
+ ],
+ "KHMER": [
+  "KHMER",
+  "GENERIC_M"
+ ],
+ "KOREAN": [
+  "KOREAN",
+  "BINARY"
+ ],
+ "KYRGYZ": [
+  "KYRGYZ",
+  "GENERIC_M"
+ ],
+ "LAO": [
+  "LAO",
+  "GENERIC_M"
+ ],
+ "LATIN AMERICAN SPANISH": [
+  "LATIN AMERICAN SPANISH",
+  "SPANISH"
+ ],
+ "LATIN BOSNIAN": [
+  "LATIN BOSNIAN",
+  "GENERIC_M"
+ ],
+ "LATIN SERBIAN": [
+  "LATIN SERBIAN",
+  "BINARY"
+ ],
+ "LATIN UZBEK": [
+  "LATIN UZBEK",
+  "GENERIC_M"
+ ],
+ "LATVIAN": [
+  "LATVIAN",
+  "LATVIAN"
+ ],
+ "LITHUANIAN": [
+  "LITHUANIAN",
+  "LITHUANIAN"
+ ],
+ "MACEDONIAN": [
+  "MACEDONIAN",
+  "BINARY"
+ ],
+ "MALAY": [
+  "MALAY",
+  "MALAY"
+ ],
+ "MALAYALAM": [
+  "MALAYALAM",
+  "BINARY"
+ ],
+ "MALTESE": [
+  "MALTESE",
+  "GENERIC_M"
+ ],
+ "MARATHI": [
+  "MARATHI",
+  "BINARY"
+ ],
+ "MEXICAN SPANISH": [
+  "MEXICAN SPANISH",
+  "WEST_EUROPEAN"
+ ],
+ "NEPALI": [
+  "NEPALI",
+  "GENERIC_M"
+ ],
+ "NORWEGIAN": [
+  "NORWEGIAN",
+  "NORWEGIAN"
+ ],
+ "ORIYA": [
+  "ORIYA",
+  "BINARY"
+ ],
+ "PERSIAN": [
+  "PERSIAN",
+  "GENERIC_M"
+ ],
+ "POLISH": [
+  "POLISH",
+  "POLISH"
+ ],
+ "PORTUGUESE": [
+  "PORTUGUESE",
+  "WEST_EUROPEAN"
+ ],
+ "PUNJABI": [
+  "PUNJABI",
+  "BINARY"
+ ],
+ "ROMANIAN": [
+  "ROMANIAN",
+  "ROMANIAN"
+ ],
+ "RUSSIAN": [
+  "RUSSIAN",
+  "RUSSIAN"
+ ],
+ "SIMPLIFIED CHINESE": [
+  "SIMPLIFIED CHINESE",
+  "BINARY"
+ ],
+ "SINHALA": [
+  "SINHALA",
+  "GENERIC_M"
+ ],
+ "SLOVAK": [
+  "SLOVAK",
+  "SLOVAK"
+ ],
+ "SLOVENIAN": [
+  "SLOVENIAN",
+  "SLOVENIAN"
+ ],
+ "SPANISH": [
+  "SPANISH",
+  "SPANISH"
+ ],
+ "SWAHILI": [
+  "SWAHILI",
+  "GENERIC_M"
+ ],
+ "SWEDISH": [
+  "SWEDISH",
+  "SWEDISH"
+ ],
+ "TAMIL": [
+  "TAMIL",
+  "BINARY"
+ ],
+ "TELUGU": [
+  "TELUGU",
+  "BINARY"
+ ],
+ "THAI": [
+  "THAI",
+  "THAI_DICTIONARY"
+ ],
+ "TRADITIONAL CHINESE": [
+  "TRADITIONAL CHINESE",
+  "BINARY"
+ ],
+ "TURKISH": [
+  "TURKISH",
+  "TURKISH"
+ ],
+ "TURKMEN": [
+  "TURKMEN",
+  "GENERIC_M"
+ ],
+ "UKRAINIAN": [
+  "UKRAINIAN",
+  "UKRAINIAN"
+ ],
+ "URDU": [
+  "URDU",
+  "GENERIC_M"
+ ],
+ "VIETNAMESE": [
+  "VIETNAMESE",
+  "VIETNAMESE"
+ ]
+};
+
+export const SORTS: readonly string[] = ["ARABIC", "ARABIC_ABJ_MATCH", "ARABIC_ABJ_SORT", "ARABIC_MATCH", "ASCII7", "AZERBAIJANI", "BENGALI", "BIG5", "BINARY", "BIN_IBM1026", "BIN_IBM1140", "BIN_IBM1141", "BIN_IBM1142", "BIN_IBM1143", "BIN_IBM1144", "BIN_IBM1145", "BIN_IBM1146", "BIN_IBM1147", "BIN_IBM1148", "BIN_IBM273", "BIN_IBM277", "BIN_IBM278", "BIN_IBM280", "BIN_IBM284", "BIN_IBM285", "BIN_IBM297", "BIN_IBM37", "BIN_IBM420", "BIN_IBM500", "BIN_IBM875", "BSEBCDIC", "BSEBCDIC037", "BSEBCDIC285", "BSEBCDIC500", "BULGARIAN", "CANADIAN FRENCH", "CANADIAN_M", "CATALAN", "CROATIAN", "CZECH", "CZECH_PUNCTUATION", "DANISH", "DANISH_M", "DUTCH", "EBCDIC", "EEC_EURO", "EEC_EUROPA3", "ESTONIAN", "FINNISH", "FRENCH", "FRENCH_M", "GBK", "GENERIC_BASELETTER", "GENERIC_M", "GERMAN", "GERMAN_DIN", "GREEK", "HEBREW", "HKSCS", "HUNGARIAN", "ICELANDIC", "ICELANDIC_IST", "INDONESIAN", "ITALIAN", "JAPANESE", "JAPANESE_M", "KOREAN_M", "LATIN", "LATVIAN", "LITHUANIAN", "MALAY", "NORWEGIAN", "POLISH", "PUNCTUATION", "ROMANIAN", "RUSSIAN", "SCHINESE_PINYIN_M", "SCHINESE_RADICAL_M", "SCHINESE_STROKE_M", "SLOVAK", "SLOVENIAN", "SPANISH", "SPANISH_M", "SWEDISH", "SWISS", "TCHINESE_RADICAL_M", "TCHINESE_STROKE_M", "THAI_DICTIONARY", "THAI_M", "THAI_TELEPHONE", "TURKISH", "UCA0610_CFRENCH", "UCA0610_DANISH", "UCA0610_DUCET", "UCA0610_JAPANESE", "UCA0610_KOREAN", "UCA0610_ROOT", "UCA0610_SCHINESE", "UCA0610_SCHINESE1", "UCA0610_SCHINESE2", "UCA0610_SPANISH", "UCA0610_TCHINESE", "UCA0610_TCHINESE1", "UCA0610_THAI", "UCA0610_TSPANISH", "UCA0620_CFRENCH", "UCA0620_DANISH", "UCA0620_DUCET", "UCA0620_JAPANESE", "UCA0620_KOREAN", "UCA0620_ROOT", "UCA0620_SCHINESE", "UCA0620_SCHINESE1", "UCA0620_SCHINESE2", "UCA0620_SPANISH", "UCA0620_TCHINESE", "UCA0620_TCHINESE1", "UCA0620_THAI", "UCA0620_TSPANISH", "UCA0700_CFRENCH", "UCA0700_DANISH", "UCA0700_DUCET", "UCA0700_JAPANESE", "UCA0700_KOREAN", "UCA0700_ORADUCET", "UCA0700_ORAROOT", "UCA0700_ROOT", "UCA0700_SCHINESE", "UCA0700_SCHINESE1", "UCA0700_SCHINESE2", "UCA0700_SPANISH", "UCA0700_TCHINESE", "UCA0700_TCHINESE1", "UCA0700_THAI", "UCA0700_TSPANISH", "UCA1210_CFRENCH", "UCA1210_DANISH", "UCA1210_DUCET", "UCA1210_JAPANESE", "UCA1210_JAPANESE_IVS", "UCA1210_KOREAN", "UCA1210_ORADUCET", "UCA1210_ORAROOT", "UCA1210_ROOT", "UCA1210_SCHINESE", "UCA1210_SCHINESE1", "UCA1210_SCHINESE2", "UCA1210_SPANISH", "UCA1210_TCHINESE", "UCA1210_TCHINESE1", "UCA1210_THAI", "UCA1210_TSPANISH", "UKRAINIAN", "UNICODE_BINARY", "VIETNAMESE", "WEST_EUROPEAN", "XAZERBAIJANI", "XCATALAN", "XCROATIAN", "XCZECH", "XCZECH_PUNCTUATION", "XDANISH", "XDUTCH", "XFRENCH", "XGERMAN", "XGERMAN_DIN", "XGERMAN_DIN_S", "XGERMAN_S", "XHUNGARIAN", "XPUNCTUATION", "XSLOVAK", "XSLOVENIAN", "XSPANISH", "XSWISS", "XTURKISH", "XWEST_EUROPEAN"];
+
+export const CHARACTER_SETS: readonly string[] = ["AL16UTF16", "AL24UTFFSS", "AL32UTF8", "AR8ADOS710", "AR8ADOS710T", "AR8ADOS720", "AR8ADOS720T", "AR8APTEC715", "AR8APTEC715T", "AR8ARABICMAC", "AR8ARABICMACS", "AR8ARABICMACT", "AR8ASMO708PLUS", "AR8ASMO8X", "AR8EBCDICX", "AR8EBCDIC420S", "AR8HPARABIC8T", "AR8ISO8859P6", "AR8MSWIN1256", "AR8MUSSAD768", "AR8MUSSAD768T", "AR8NAFITHA711", "AR8NAFITHA711T", "AR8NAFITHA721", "AR8NAFITHA721T", "AR8SAKHR706", "AR8SAKHR707", "AR8SAKHR707T", "AR8XBASIC", "AZ8ISO8859P9E", "BG8MSWIN", "BG8PC437S", "BLT8CP921", "BLT8EBCDIC1112", "BLT8EBCDIC1112S", "BLT8ISO8859P13", "BLT8MSWIN1257", "BLT8PC775", "BN8BSCII", "CDN8PC863", "CEL8ISO8859P14", "CE8BS2000", "CH7DEC", "CL8BS2000", "CL8EBCDIC1025", "CL8EBCDIC1025C", "CL8EBCDIC1025R", "CL8EBCDIC1025S", "CL8EBCDIC1025X", "CL8EBCDIC1158", "CL8EBCDIC1158R", "CL8ISOIR111", "CL8ISO8859P5", "CL8KOI8R", "CL8KOI8U", "CL8MACCYRILLIC", "CL8MACCYRILLICS", "CL8MSWIN1251", "DK7SIEMENS9780X", "DK8BS2000", "DK8EBCDIC1142", "DK8EBCDIC277", "D7DEC", "D7SIEMENS9780X", "D8BS2000", "D8EBCDIC1141", "D8EBCDIC273", "EEC8EUROASCI", "EEC8EUROPA3", "EE8BS2000", "EE8EBCDIC870", "EE8EBCDIC870C", "EE8EBCDIC870S", "EE8ISO8859P2", "EE8MACCE", "EE8MACCES", "EE8MACCROATIAN", "EE8MACCROATIANS", "EE8MSWIN1250", "EE8PC852", "EL8DEC", "EL8EBCDIC423R", "EL8EBCDIC875", "EL8EBCDIC875R", "EL8EBCDIC875S", "EL8GCOS7", "EL8ISO8859P7", "EL8MACGREEK", "EL8MACGREEKS", "EL8MSWIN1253", "EL8PC437S", "EL8PC737", "EL8PC851", "EL8PC869", "ET8MSWIN923", "E7DEC", "E7SIEMENS9780X", "E8BS2000", "F7DEC", "F7SIEMENS9780X", "F8BS2000", "F8EBCDIC1147", "F8EBCDIC297", "HU8ABMOD", "HU8CWI2", "IBM1026", "IBM1140", "IBM1141", "IBM1142", "IBM1143", "IBM1144", "IBM1145", "IBM1146", "IBM1147", "IBM1148", "IBM273", "IBM277", "IBM278", "IBM280", "IBM284", "IBM285", "IBM297", "IBM37", "IBM420", "IBM500", "IBM875", "IN8ISCII", "IS8MACICELANDIC", "IS8MACICELANDICS", "IS8PC861", "IW7IS960", "IW8EBCDIC1086", "IW8EBCDIC424", "IW8EBCDIC424S", "IW8ISO8859P8", "IW8MACHEBREW", "IW8MACHEBREWS", "IW8MSWIN1255", "IW8PC1507", "I7DEC", "I7SIEMENS9780X", "I8EBCDIC1144", "I8EBCDIC280", "JA16DBCS", "JA16DBCSFIXED", "JA16EBCDIC930", "JA16EUC", "JA16EUCFIXED", "JA16EUCTILDE", "JA16EUCYEN", "JA16MACSJIS", "JA16SJIS", "JA16SJISFIXED", "JA16SJISTILDE", "JA16SJISYEN", "JA16VMS", "KO16DBCS", "KO16DBCSFIXED", "KO16KSCCS", "KO16KSC5601", "KO16KSC5601FIXED", "KO16MSWIN949", "LA8ISO6937", "LA8PASSPORT", "LT8MSWIN921", "LT8PC772", "LT8PC774", "LV8PC1117", "LV8PC8LR", "LV8RST104090", "NDK7DEC", "NEE8ISO8859P4", "NE8ISO8859P10", "NL7DEC", "N7SIEMENS9780X", "N8PC865", "RU8BESTA", "RU8PC855", "RU8PC866", "SE8ISO8859P3", "SF7ASCII", "SF7DEC", "S7DEC", "S7SIEMENS9780X", "S8BS2000", "S8EBCDIC1143", "S8EBCDIC278", "TH8MACTHAI", "TH8MACTHAIS", "TH8TISASCII", "TH8TISEBCDIC", "TH8TISEBCDICS", "TR7DEC", "TR8DEC", "TR8EBCDIC1026", "TR8EBCDIC1026S", "TR8MACTURKISH", "TR8MACTURKISHS", "TR8MSWIN1254", "TR8PC857", "US7ASCII", "US8BS2000", "US8ICL", "US8PC437", "UTFE", "UTF8", "VN8MSWIN1258", "VN8VN3", "WE8BS2000", "WE8BS2000E", "WE8BS2000L5", "WE8DEC", "WE8DG", "WE8EBCDIC1047", "WE8EBCDIC1047E", "WE8EBCDIC1140", "WE8EBCDIC1140C", "WE8EBCDIC1145", "WE8EBCDIC1146", "WE8EBCDIC1148", "WE8EBCDIC1148C", "WE8EBCDIC284", "WE8EBCDIC285", "WE8EBCDIC37", "WE8EBCDIC37C", "WE8EBCDIC500", "WE8EBCDIC500C", "WE8EBCDIC871", "WE8EBCDIC924", "WE8GCOS7", "WE8HP", "WE8ICL", "WE8ISOICLUK", "WE8ISO8859P1", "WE8ISO8859P15", "WE8ISO8859P9", "WE8MACROMAN8", "WE8MACROMAN8S", "WE8MSWIN1252", "WE8NCR4970", "WE8NEXTSTEP", "WE8PC850", "WE8PC858", "WE8PC860", "WE8ROMAN8", "YUG7ASCII", "ZHS16CGB231280", "ZHS16CGB231280FIXED", "ZHS16DBCS", "ZHS16DBCSFIXED", "ZHS16GBK", "ZHS16GBKFIXED", "ZHS16MACCGB231280", "ZHS32GB18030", "ZHT16BIG5", "ZHT16BIG5FIXED", "ZHT16CCDC", "ZHT16DBCS", "ZHT16DBCSFIXED", "ZHT16DBT", "ZHT16HKSCS", "ZHT16HKSCS31", "ZHT16MSWIN950", "ZHT32EUC", "ZHT32EUCFIXED", "ZHT32SOPS", "ZHT32TRIS", "ZHT32TRISFIXED"];
