@@ -334,6 +334,12 @@ export function buildCommitDevice(
       removeMulticastPolicy(id) {
         fw.getMulticastPolicies().remove(id);
       },
+      applyInterfacePolicy(policy) {
+        fw.getInterfacePolicies().upsert(policy);
+      },
+      removeInterfacePolicy(id) {
+        fw.getInterfacePolicies().remove(id);
+      },
       applyMulticastRouting(enabled) {
         fw.getMulticastPolicies().setRouting(enabled);
       },

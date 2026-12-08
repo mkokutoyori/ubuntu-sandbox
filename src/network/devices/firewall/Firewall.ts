@@ -63,6 +63,7 @@ import { isIPv4Fragment } from '../../core/Ipv4Fragmentation';
 import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHelperTable';
 import { IpMacBindings } from './session/IpMacBindings';
 import { MulticastPolicies } from './session/MulticastPolicies';
+import { InterfacePolicies, type InterfacePolicy } from './inspection/InterfacePolicies';
 import { PacketSniffers, type SnifferProfile } from './inspection/PacketSniffers';
 import { SystemLoad, type InspectionPosture, type MemoryWorkload } from './health/SystemLoad';
 import { conserveLogDraft } from './health/ConserveEvent';
@@ -329,6 +330,7 @@ export class Firewall extends Equipment {
   private readonly sessionHelpers: SessionHelperTable;
   private readonly ipMacBindings = new IpMacBindings();
   private readonly multicastPolicies = new MulticastPolicies();
+  private readonly interfacePolicies = new InterfacePolicies();
   private readonly sniffers = new PacketSniffers();
   private ingressOptions: IngressInterfaceOptionsReader =
     () => INGRESS_INTERFACE_DEFAULTS;
@@ -2098,6 +2100,7 @@ export class Firewall extends Equipment {
   getSessionHelpers(): SessionHelperTable { return this.sessionHelpers; }
   getIpMacBindings(): IpMacBindings { return this.ipMacBindings; }
   getMulticastPolicies(): MulticastPolicies { return this.multicastPolicies; }
+  getInterfacePolicies(): InterfacePolicies { return this.interfacePolicies; }
   getSniffers(): PacketSniffers { return this.sniffers; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
@@ -3254,24 +3257,38 @@ export class Firewall extends Equipment {
     if (frame.etherType !== ETHERTYPE_IPV4) return;
     const packet = frame.payload as IPv4Packet;
     if (!packet || packet.type !== 'ipv4' || ipv4HeaderProblem(packet)) return;
+    for (const profile of profiles) {
+      if (this.sniffers.selects(profile, packet)) this.inspectPassively(portName, packet, profile);
+    }
+  }
 
+  private monitorOnInterface(portName: string, packet: IPv4Packet): void {
+    const vdom = this.vdoms.contextOfInterface(portName);
+    const chosen = this.interfacePolicies.selecting(portName, packet, {
+      addresses: (names, address) => names.some(name => name === 'all' || vdom.objects.matchesAddress(name, address)),
+      services: (names, probe) => names.some(name => name === 'ALL' || vdom.objects.matchesService(name, probe)),
+    });
+    for (const policy of chosen) this.inspectPassively(portName, packet, policy);
+  }
+
+  private inspectPassively(
+    portName: string, packet: IPv4Packet,
+    profile: Pick<InterfacePolicy, 'logTraffic' | 'applicationList' | 'ipsSensor' | 'antivirusProfile' | 'webFilterProfile'> & { readonly fileFilterProfile?: string },
+  ): void {
     const utm = this.vdoms.contextOfInterface(portName).utm;
     if (utm === undefined) return;
-    for (const profile of profiles) {
-      if (!this.sniffers.selects(profile, packet)) continue;
-      const options = utm.getProtocolOptions(undefined);
-      const flow = inspectedFlowOf(packet, options, (key, chunk, limitMb) => this.streams.append(key, chunk, oversizeLimitBytes(limitMb)));
-      if (flow === undefined) continue;
-      const transport = packet.protocol === IP_PROTO_TCP ? 'tcp' : packet.protocol === IP_PROTO_UDP ? 'udp' : undefined;
-      const verdict = firstBlocking(flow, {
-        antivirusProfile: profile.antivirusProfile, webFilterProfile: profile.webFilterProfile,
-        fileFilterProfile: profile.fileFilterProfile, applicationList: profile.applicationList,
-        ipsSensor: profile.ipsSensor,
-      } as SecurityRule, utm, undefined, transport, true);
-      if (verdict === undefined || profile.logTraffic === 'disable') continue;
-      const context = makePacketContext({ ingressPort: portName, packet, arrivedAt: this.services.now() });
-      this.trafficLogger?.onSniffed?.(context, { ...verdict, blocked: false });
-    }
+    const options = utm.getProtocolOptions(undefined);
+    const flow = inspectedFlowOf(packet, options, (key, chunk, limitMb) => this.streams.append(key, chunk, oversizeLimitBytes(limitMb)));
+    if (flow === undefined) return;
+    const transport = packet.protocol === IP_PROTO_TCP ? 'tcp' : packet.protocol === IP_PROTO_UDP ? 'udp' : undefined;
+    const verdict = firstBlocking(flow, {
+      antivirusProfile: profile.antivirusProfile, webFilterProfile: profile.webFilterProfile,
+      fileFilterProfile: profile.fileFilterProfile, applicationList: profile.applicationList,
+      ipsSensor: profile.ipsSensor,
+    } as SecurityRule, utm, undefined, transport, true);
+    if (verdict === undefined || profile.logTraffic === 'disable') return;
+    const context = makePacketContext({ ingressPort: portName, packet, arrivedAt: this.services.now() });
+    this.trafficLogger?.onSniffed?.(context, { ...verdict, blocked: false });
   }
 
   private acceptsAtLinkLayer(portName: string, frame: EthernetFrame): boolean {
@@ -3515,6 +3532,7 @@ export class Firewall extends Equipment {
       const scope = decision.kind === 'local' ? 'to' : 'through';
       if (!this.ipMacBindings.permits(packet.sourceIP, frame.srcMAC, scope)) return;
     }
+    this.monitorOnInterface(portName, packet);
     if (decision.kind === 'local') { this.deliverLocally(portName, packet); return; }
 
     if (this.carriesRoutedMulticast(packet)) { this.forwardMulticast(portName, packet); return; }
