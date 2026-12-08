@@ -5352,3 +5352,11 @@ Second absent-branches corpus (`fortios-absent2-corpus.txt`, 73 paths of diamete
 - `wireless-controller wtp`: the real box accepts `edit "zz1"` then answers `Invalid wtp-id: zz1` / `-651` at `next`; the simulator has no wtp table (the entry key is a serial, validated against the FortiAP model list).
 - `switch-controller` branches `acl`, `auto-config`, `initial-config`, `ptp`, `qos`, `security-policy` and `rule` `fmwp`/`otdt`/`otvp` are branches with deeper sub-paths on the real box (`no object` / `incomplete command`); the simulator answers `command parse error`.
 - Mandatory-attribute messages that are table-specific on the real box (`SN must have 16 bytes length.`, `VAP type not set.`, `Onboarding VLAN cannot be empty`) are still the generic `Attribute 'x' MUST be set.`.
+
+## FortiOS swctl corpus — leftovers
+
+- `switch-controller initial-config template`: `unset vlanid` is refused on the real box with `Cannot unset vlanid ...... there is no default vlanid value for this template`; the simulator accepts it.
+- `switch-controller security-policy 802-1X`: a `set user-group` naming an unknown group answers `node_check_object fail! for name <x>` (-651) on the real box, the simulator the generic `entry not found in datasource` (-3).
+- `rule fmwp|otdt|otvp`: branches of IPS/OT signature tables (`incomplete command` / `no object`); not declared.
+- The predefined entries of the qos/ptp/auto-config tables (voice-dot1p, voice-qos, pse …) are seeded by name only; their attribute values are not reproduced.
+- `user group`: the real box also ships the predefined `Guest-group` (member `guest`, a predefined `user local`); only `SSO_Guest_Users` is seeded.

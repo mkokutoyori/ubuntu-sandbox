@@ -1,0 +1,376 @@
+config system console
+set output standard
+end
+config switch-controller acl group
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set ingress zzz-bad
+set ingress
+unset ingress
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller acl ingress
+edit 1
+set bogus 1
+unset bogus
+show
+get
+set description zzz-bad
+set description
+unset description
+next
+edit
+edit "zz1"
+delete "zz9"
+delete 1
+get
+show
+end
+config switch-controller auto-config custom
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller auto-config default
+get
+show
+set bogus 1
+unset bogus
+set fgt-policy zzz-bad
+set fgt-policy
+unset fgt-policy
+set isl-policy zzz-bad
+set isl-policy
+unset isl-policy
+set icl-policy zzz-bad
+set icl-policy
+unset icl-policy
+end
+config switch-controller auto-config policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set qos-policy zzz-bad
+set qos-policy
+unset qos-policy
+set storm-control-policy zzz-bad
+set storm-control-policy
+unset storm-control-policy
+set poe-status zzz-bad
+set poe-status
+unset poe-status
+set igmp-flood-report zzz-bad
+set igmp-flood-report
+unset igmp-flood-report
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller initial-config template
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set vlanid zzz-bad
+set vlanid
+unset vlanid
+set allowaccess zzz-bad
+set allowaccess
+unset allowaccess
+set dhcp-server zzz-bad
+set dhcp-server
+unset dhcp-server
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller initial-config vlans
+get
+show
+set bogus 1
+unset bogus
+set default-vlan zzz-bad
+set default-vlan
+unset default-vlan
+set quarantine zzz-bad
+set quarantine
+unset quarantine
+set rspan zzz-bad
+set rspan
+unset rspan
+set voice zzz-bad
+set voice
+unset voice
+end
+config switch-controller ptp interface-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set description zzz-bad
+set description
+unset description
+set vlan zzz-bad
+set vlan
+unset vlan
+set vlan-pri zzz-bad
+set vlan-pri
+unset vlan-pri
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller ptp profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set description zzz-bad
+set description
+unset description
+set mode zzz-bad
+set mode
+unset mode
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller qos dot1p-map
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set description zzz-bad
+set description
+unset description
+set egress-pri-tagging zzz-bad
+set egress-pri-tagging
+unset egress-pri-tagging
+set priority-0 zzz-bad
+set priority-0
+unset priority-0
+set priority-1 zzz-bad
+set priority-1
+unset priority-1
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller qos ip-dscp-map
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set description zzz-bad
+set description
+unset description
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller qos qos-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set default-cos zzz-bad
+set default-cos
+unset default-cos
+set trust-dot1p-map zzz-bad
+set trust-dot1p-map
+unset trust-dot1p-map
+set trust-ip-dscp-map zzz-bad
+set trust-ip-dscp-map
+unset trust-ip-dscp-map
+set queue-policy zzz-bad
+set queue-policy
+unset queue-policy
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller qos queue-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set schedule zzz-bad
+set schedule
+unset schedule
+set rate-by zzz-bad
+set rate-by
+unset rate-by
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller security-policy 802-1X
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set security-mode zzz-bad
+set security-mode
+unset security-mode
+set user-group zzz-bad
+set user-group
+unset user-group
+set mac-auth-bypass zzz-bad
+set mac-auth-bypass
+unset mac-auth-bypass
+set open-auth zzz-bad
+set open-auth
+unset open-auth
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller security-policy local-access
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+set mgmt-allowaccess zzz-bad
+set mgmt-allowaccess
+unset mgmt-allowaccess
+set internal-allowaccess zzz-bad
+set internal-allowaccess
+unset internal-allowaccess
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config rule fmwp
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config rule otdt
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config rule otvp
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit
+edit 1
+delete "zz9"
+delete "zz1"
+get
+show
+end
+config switch-controller storm-control-policy
+edit "zz1"
+set bogus 1
+show
+get
+set storm-control-mode zzz-bad
+set storm-control-mode override
+set description
+next
+edit "default"
+get
+set storm-control-mode
+delete "zz1"
+end
+config switch-controller acl
+config switch-controller qos
+config switch-controller ptp
+config switch-controller qos bogus
+config rule
+config rule fmwp
+get
+show
+end
