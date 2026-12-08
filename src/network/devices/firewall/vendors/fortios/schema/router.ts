@@ -1,6 +1,6 @@
 import * as rejections from './rejections';
 import {
-  address, addressMask, choice, count, enable, reference, refList, text,
+  address, addressMask, choice, count, enable, reference, refList, text, word,
   type FortiTableSpec,
 } from './types';
 import { FortiMessages } from '../FortiMessages';
@@ -74,18 +74,30 @@ export const ROUTER_STATIC: FortiTableSpec = {
       name: 'seq-num', help: 'Sequence number.', readOnly: true, quoted: false,
       parts: [{ name: 'seq-num', type: 'INT', description: 'Sequence number.' }],
     },
+    enable('status', 'Enable/disable this static route.', true),
     addressMask('dst', 'Destination IP and mask for this route.', ['0.0.0.0', '0.0.0.0']),
     { ...address('gateway', 'Gateway IP for this route.', '0.0.0.0'), rejects: rejections.invalidGateway },
+    address('preferred-source', 'Preferred source IP for this route.', '0.0.0.0'),
+    count('distance', 'Administrative distance.', 1, 255, 10),
+    count('weight', 'Administrative weight.', 0, 255, 0),
+    count('priority', 'Administrative priority.', 1, 65535, 1),
     reference('device', 'Gateway out interface, tunnel, or SD-WAN zone.',
       ['system interface', 'system sdwan zone']),
-    count('distance', 'Administrative distance.', 1, 255, 10),
-    count('priority', 'Administrative priority.', 1, 65535, 0),
-    count('weight', 'Administrative weight.', 0, 255, 0),
-    count('vrf', 'Virtual Routing Forwarding ID.', 0, 251, 0),
-    enable('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).'),
-    enable('blackhole', 'Enable/disable black hole.'),
-    enable('status', 'Enable/disable this static route.', true),
     text('comment', 'Optional comments.'),
+    enable('blackhole', 'Enable/disable black hole.'),
+    enable('dynamic-gateway', 'Enable use of dynamic gateway retrieved from a DHCP or PPP server.'),
+    word('sdwan-zone', 'Choose SD-WAN Zone.'),
+    reference('dstaddr', 'Name of firewall address or address group.', ['firewall address', 'firewall addrgrp']),
+    count('internet-service', 'Application ID in the Internet service database.', 0, 4294967295, 0),
+    word('internet-service-custom', 'Application name in the Internet service custom database.'),
+    enable('link-monitor-exempt', 'Enable/disable withdrawal of this static route when link monitor or health check is down.'),
+    count('tag', 'Route tag.', 0, 4294967295, 0),
+    {
+      ...count('vrf', 'Virtual Routing Forwarding ID.', 0, 251, 0),
+      defaultValue: ['unspecified'],
+      availableWhen: (object) => object.effective('blackhole')[0] === 'enable',
+    },
+    enable('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).'),
   ],
   onCommit(object, context) {
     const destination = object.effective('dst');
@@ -94,7 +106,7 @@ export const ROUTER_STATIC: FortiTableSpec = {
     }
     context.device.applyStaticRoute({
       bfd: object.effective('bfd')[0] === 'enable',
-      vrf: Number.parseInt(object.effective('vrf')[0] ?? '0', 10),
+      vrf: Number.parseInt(object.effective('vrf')[0] ?? '0', 10) || 0,
       id: object.key,
       destination: destination[0] ?? '0.0.0.0',
       mask: destination[1] ?? '0.0.0.0',

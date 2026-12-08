@@ -37,8 +37,8 @@ async function lab(dstaddr: string) {
     'edit port1', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'next',
     'edit port2', 'set mode static', 'set ip 192.168.2.1 255.255.255.0', 'next',
     'edit wan1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'next', 'end',
-    'config firewall vip', 'edit "VIP_A"', 'set extip 203.0.113.11', 'set mappedip "192.168.1.10"', 'next',
-    'edit "VIP_B"', 'set extip 203.0.113.12', 'set mappedip "192.168.2.10"', 'next', 'end',
+    'config firewall vip', 'edit "VIP_A"', 'set extintf "any"', 'set extip 203.0.113.11', 'set mappedip "192.168.1.10"', 'next',
+    'edit "VIP_B"', 'set extintf "any"', 'set extip 203.0.113.12', 'set mappedip "192.168.2.10"', 'next', 'end',
     'config firewall vipgrp', 'edit "GRP_A"', 'set member "VIP_A"', 'next', 'end',
     'config firewall policy',
     'edit 1', 'set srcintf "wan1"', 'set dstintf "port1"', 'set srcaddr "all"', `set dstaddr "${dstaddr}"`, 'set action accept', 'set schedule "always"', 'set service "HTTP"', 'next',
@@ -94,7 +94,7 @@ describe('firewall vipgrp', () => {
   it('le groupe survit a la sauvegarde du lab', async () => {
     EquipmentRegistry.resetInstance(); resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset();
     const fw = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
-    await type(fw, ['config firewall vip', 'edit "VIP_A"', 'set extip 203.0.113.11', 'set mappedip "192.168.1.10"', 'next', 'end',
+    await type(fw, ['config firewall vip', 'edit "VIP_A"', 'set extintf "any"', 'set extip 203.0.113.11', 'set mappedip "192.168.1.10"', 'next', 'end',
       'config firewall vipgrp', 'edit "GRP_A"', 'set comments "web"', 'set member "VIP_A"', 'next', 'end']);
     const saved = JSON.parse(JSON.stringify(exportTopology('lab', new Map<string, Equipment>([[fw.getId(), fw as Equipment]]), [])));
     EquipmentRegistry.resetInstance(); resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset();

@@ -13,6 +13,7 @@ export const FORTI_NOT_FOUND = 'entry not found in datasource';
 export const FORTI_DUPLICATE = 'duplicate name';
 export const FORTI_IN_USE = 'Cannot delete entry: it is used by other entries';
 export const FORTI_PERMISSION = 'Permission denied';
+export const FORTI_RENAME_OVERWRITE = 'There already exists an entry with the same name, this operation will overwrite the entry!';
 export const FORTI_CONFIRM = 'Do you want to continue? (y/n)';
 
 export const HINT_PREFIX = 'NOTE:';
@@ -62,6 +63,9 @@ export const FortiMessages = {
   },
 
   rejection(lines: readonly string[], token: string, code: number): string {
+    if (code === FORTI_INCOMPLETE_RETURN) {
+      return fail(`${lines.join('\n')}\n\nincomplete command in the end\n${commandFailCode(code)}`);
+    }
     return this.valueDetail(lines.join('\n'), token, code);
   },
 
@@ -226,6 +230,10 @@ export const FortiMessages = {
       `${FORTI_NOT_FOUND}\nvalue parse error before '${value}'\n${FORTI_COMMAND_FAIL}`,
       hint,
     );
+  },
+
+  renameOverwriteQuestion(): string {
+    return `${FORTI_RENAME_OVERWRITE}\n${FORTI_CONFIRM}`;
   },
 
   duplicate(key: string): string {

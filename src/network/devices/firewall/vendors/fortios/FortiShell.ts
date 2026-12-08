@@ -9,7 +9,7 @@ import type { FortiGate } from './FortiGate';
 import { FORTIOS_PROFILE } from './FortiProfile';
 import type { PingOptions } from '../../diag/PingOptions';
 import {
-  FortiMessages, FORTI_COMMAND_FAIL, FORTI_CONFIG_RETURN, setHintsEnabled,
+  FortiMessages, FORTI_COMMAND_FAIL, FORTI_CONFIRM, FORTI_RENAME_OVERWRITE, FORTI_CONFIG_RETURN, setHintsEnabled,
 } from './FortiMessages';
 import {
   fortiSystemTime, runExecuteDate, runExecuteTime,
@@ -24,6 +24,7 @@ import type {
   FortiCommitContext, FortiCommitDevice, FortiTableSpec,
 } from './schema/types';
 import type { AccessIntent, AccessVerdict } from '../../authz/AccessMatrix';
+import { accessAreaOf } from '../../authz/AccessAreas';
 import { FortiConfigTree } from './runtime/FortiConfigTree';
 import {
   FortiNavigator, unquote, type FortiConfigChange,
@@ -657,7 +658,8 @@ export class FortiShell {
     const admin = this.fw.getAccessMatrix().getAdmin(this.adminName);
     if (!admin) return 'absent';
 
-    return this.fw.getAccessMatrix().authorize(admin.profile, spec.accessGroup, intent);
+    return this.fw.getAccessMatrix().authorize(
+      admin.profile, spec.accessGroup, intent, accessAreaOf(spec.accessGroup, spec.path));
   }
 
   private motInconnu(tokens: readonly string[]): string {
@@ -738,6 +740,9 @@ export class FortiShell {
     const canonical = this.canonicalWords(line);
     if (canonical[0] === 'execute') return this.executeVerb(canonical.slice(1).concat(tokens.slice(canonical.length)));
 
+    if (tokens[0] === 'config' && object && !object.spec.scopeOnly && tokens.length > 2) {
+      return FortiMessages.outsideTable('config');
+    }
     if (tokens[0] === 'config') {
       return FortiMessages.unknownPath(tokens.slice(1).join(' '), 'config', firstUnknownWord(tokens.slice(1), (prefix) => this.tree.branchNames(prefix)));
     }
@@ -894,7 +899,10 @@ export class FortiShell {
     }
     const words = resolution.words;
 
+    if (words.length > 0 && this.nav.currentObject() !== undefined) return FortiMessages.parseError(typed[0]);
+
     if (words.length === 0) {
+      this.nav.settlePendingKey();
       const object = this.nav.currentObject();
       if (object) {
         const only = object.spec.kind === 'table' ? object.key : undefined;
@@ -925,7 +933,9 @@ export class FortiShell {
       return FortiMessages.incomplete('a path');
     }
 
-    const scopedTable = this.nav.currentObject() === undefined ? this.nav.currentTable() : undefined;
+    if (this.nav.currentObject() !== undefined) return FortiMessages.parseError(typed[0]);
+
+    const scopedTable = this.nav.currentTable();
     if (scopedTable && typed.length === 1) {
       const key = unquote(typed[0]);
       if (!scopedTable.has(key)) return FortiMessages.entryNotInTable(key);
@@ -1004,7 +1014,7 @@ export class FortiShell {
       });
     }
 
-    if (path === 'vpn ssl monitor' || path === 'vpn ike gateway') return '';
+    if (path === 'vpn ssl monitor' || path === 'vpn ike gateway' || path === 'vpn ike gateway list') return '';
     if (path === 'system source-ip' || path === 'system auto-update') return FortiMessages.incompleteObject();
     if (path === 'vpn status' || path === 'log fortianalyzer') return FortiMessages.incompleteObject();
     if (path === 'router info vrrp') return '';
@@ -1684,8 +1694,10 @@ export class FortiShell {
       return this.executeCertificateImport(rest.slice(2), rest[0]);
     }
     if ((rest[0] !== 'local' && rest[0] !== 'ca') || rest[1] !== 'export') {
-      return FortiMessages.commandFail(
-        'only `export`, `import` and `generate` are available here.');
+      const offending = rest[0] === 'local' || rest[0] === 'ca' ? rest[1] : rest[0];
+      return offending === undefined
+        ? FortiMessages.incompleteSubcommand('a certificate operation')
+        : FortiMessages.parseError(offending);
     }
     const [destination, name, file, server] = rest.slice(2);
     if (!destination || !name || !file) {
@@ -1787,6 +1799,7 @@ export class FortiShell {
 
   interactionPlanFor(commandLine: string): CommandInteractionPlan | null {
     const words = commandLine.trim().split(/\s+/);
+    if (words[0] === 'rename') return this.renameInteraction(words.slice(1));
     if (words[0] !== 'execute') return null;
     const resolved = resolvePrefix(words[1] ?? '', executeNames(this.cliScope()));
     const plan = this.planDestructif(resolved.name, words.slice(2));
@@ -1806,6 +1819,24 @@ export class FortiShell {
             if ((runtime.values.get('forti_power_confirm') ?? '') !== 'yes') return;
             for (const line of plan.after) runtime.output(line);
             this.accomplirAction(plan.action);
+          },
+        },
+      ],
+    };
+  }
+
+  private renameInteraction(rest: readonly string[]): CommandInteractionPlan | null {
+    const pair = this.nav.renameOverwritePair(rest);
+    if (pair === null) return null;
+    return {
+      steps: [
+        { kind: 'output', lines: [FORTI_RENAME_OVERWRITE] },
+        { kind: 'confirmation', prompt: FORTI_CONFIRM, storeAs: 'forti_rename_confirm' },
+        {
+          kind: 'run',
+          run: async (runtime) => {
+            if ((runtime.values.get('forti_rename_confirm') ?? '') !== 'yes') return;
+            this.nav.overwriteRename(pair.from, pair.to);
           },
         },
       ],

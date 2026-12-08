@@ -55,6 +55,7 @@ const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['vpn', 'ipsec', 'stats', 'crypto'], help: 'Crypto counters per algorithm.' },
   { words: ['vpn', 'ssl', 'monitor'], help: 'SSL VPN monitor.' },
   { words: ['vpn', 'ike', 'gateway'], help: 'IKE gateways.' },
+  { words: ['vpn', 'ike', 'gateway', 'list'], help: 'List the IKE gateways.' },
   { words: ['router', 'info', 'routing-table', 'all'], help: 'Every route.' },
   { words: ['router', 'info', 'routing-table', 'static'], help: 'Static routes only.' },
   { words: ['router', 'info', 'routing-table', 'connected'], help: 'Connected routes only.' },

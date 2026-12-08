@@ -106,7 +106,7 @@ describe('la premiere requete d un client', () => {
 describe('lease-time', () => {
   it('3 secondes est refuse : la plage est 300 a 8640000, ou 0', async () => {
     const { fw, configured } = await lab(3);
-    expect(configured.join('\n')).toMatch(/range\[300-8640000\]/);
+    expect(configured.join('\n')).toMatch(/range of 300-8640000 or =0/);
     expect(await fw.executeCommand('show system dhcp server')).not.toMatch(/lease-time 3\b/);
   });
 

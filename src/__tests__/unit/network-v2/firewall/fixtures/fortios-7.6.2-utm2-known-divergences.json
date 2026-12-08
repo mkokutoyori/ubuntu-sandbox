@@ -1,0 +1,58 @@
+{
+  "4": {
+    "command": "edit \"ssl1\"",
+    "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"new entry 'ssl1' added\""
+  },
+  "5": {
+    "command": "set comment \"s\"",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "6": {
+    "command": "set supported-alpn bogus",
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'supported-alpn'\""
+  },
+  "7": {
+    "command": "set untrusted-caname \"nope\"",
+    "reason": "real: \"Unknown action 0\"; simulator: \"entry not found in datasource\""
+  },
+  "8": {
+    "command": "config https",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "9": {
+    "command": "set ports 70000",
+    "reason": "real: \"Unknown action 0\"; simulator: \"The ports value 70000 must be in the range of 1-65535.\""
+  },
+  "10": {
+    "command": "set status bogus",
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "11": {
+    "command": "set client-cert-request bogus",
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'client-cert-request'\""
+  },
+  "12": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"\""
+  },
+  "14": {
+    "command": "next",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "15": {
+    "command": "end",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "23": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"start and end must read hh:mm yyyy/mm/dd, end after start.\""
+  },
+  "42": {
+    "command": "show",
+    "reason": "real: \"config firewall shaper traffic-shaper\"; simulator: \"config firewall shaper traffic-shaper\""
+  },
+  "94": {
+    "command": "next",
+    "reason": "real: \"The IPv6 address is set to ::/0 which means all IPv6 addresses.\"; simulator: \"\""
+  }
+}

@@ -1,0 +1,1248 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "command": "config system console",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 0
+  },
+  {
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 1
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 2
+  },
+  {
+   "command": "config user local",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 3
+  },
+  {
+   "command": "edit \"zzu1\"",
+   "prompt": "vr-fortinet (local) #",
+   "output": "new entry 'zzu1' added",
+   "index": 4
+  },
+  {
+   "command": "set status bogus",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 5
+  },
+  {
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 6
+  },
+  {
+   "command": "set passwd a",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "",
+   "index": 7
+  },
+  {
+   "command": "set passwd \"longenoughpass1\"",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "",
+   "index": 8
+  },
+  {
+   "command": "set email-to \"x\"",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "x is not a valid email address.\nnode_check_object fail! for email-to x\n\nvalue parse error before 'x'\nCommand fail. Return code -61",
+   "index": 9
+  },
+  {
+   "command": "set email-to \"a@b.co\"",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "",
+   "index": 10
+  },
+  {
+   "command": "set sms-phone \"x\"",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "",
+   "index": 11
+  },
+  {
+   "command": "set two-factor bogus",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 12
+  },
+  {
+   "command": "set two-factor email",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "",
+   "index": 13
+  },
+  {
+   "command": "set two-factor fortitoken",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "",
+   "index": 14
+  },
+  {
+   "command": "set fortitoken \"nope\"",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "FortiToken nope is invalid.\nnode_check_object fail! for fortitoken nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651",
+   "index": 15
+  },
+  {
+   "command": "set ldap-server \"nope\"",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'ldap-server'\nCommand fail. Return code -61",
+   "index": 16
+  },
+  {
+   "command": "set radius-server \"nope\"",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'radius-server'\nCommand fail. Return code -61",
+   "index": 17
+  },
+  {
+   "command": "set tacacs+-server \"nope\"",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'tacacs+-server'\nCommand fail. Return code -61",
+   "index": 18
+  },
+  {
+   "command": "set workstation \"x\"",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'workstation'\nCommand fail. Return code -61",
+   "index": 19
+  },
+  {
+   "command": "set auth-concurrent-override bogus",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 20
+  },
+  {
+   "command": "set auth-concurrent-value 0",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'auth-concurrent-value'\nCommand fail. Return code -61",
+   "index": 21
+  },
+  {
+   "command": "set auth-concurrent-value 100000",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'auth-concurrent-value'\nCommand fail. Return code -61",
+   "index": 22
+  },
+  {
+   "command": "set username-sensitivity bogus",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "command parse error before 'username-sensitivity'\nCommand fail. Return code -61",
+   "index": 23
+  },
+  {
+   "command": "set type ldap",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "",
+   "index": 24
+  },
+  {
+   "command": "set type radius",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "",
+   "index": 25
+  },
+  {
+   "command": "set type password",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "",
+   "index": 26
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "name                : zzu1\nid                  : 0\nstatus              : enable\ntype                : password\ntwo-factor          : fortitoken\nfortitoken          :\nemail-to            : a@b.co\nsms-server          : fortiguard\nsms-phone           : x\npasswd-policy       :\npasswd-time         : 0000-00-00 00:00:00\nauthtimeout         : 0\nauth-concurrent-override: disable\nppk-secret          : *\nppk-identity        :\nqkd-profile         :\npasswd              : *",
+   "index": 27
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "config user local\n    edit \"zzu1\"\n        set type password\n        set two-factor fortitoken\n        set email-to \"a@b.co\"\n        set sms-phone \"x\"\n        set passwd ENC x3+2w4C/PIdxaalHYBowjpkmMex1/+0B521YYMw081OW7fa/pq8X32BuATScheFNH0aMwveu4gFAHCvNNhCVfYRCnxlWF35IpbTaPT3y5QveOSveyoKNwcbV8MFnD4YcEXUncm7a042CZDJGA/4OLAX/wFbu7DpDTu3OB5aYMoPJFvCbW1I+OSETMwTYdSUS5tR1U1lmMjY3dkVA\n    next\nend",
+   "index": 28
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zzu1) #",
+   "output": "Invalid fortitoken id.\nobject set operator error, -7522 discard the setting\nCommand fail. Return code 1",
+   "index": 29
+  },
+  {
+   "command": "edit \"\"",
+   "prompt": "vr-fortinet (local) #",
+   "output": "empty table name\n\nvalue parse error before ''\nCommand fail. Return code -56",
+   "index": 30
+  },
+  {
+   "command": "edit \"a b\"",
+   "prompt": "vr-fortinet (local) #",
+   "output": "new entry 'a b' added",
+   "index": 31
+  },
+  {
+   "command": "edit \"zzu1\"",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "Unknown action 0",
+   "index": 32
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "config user local\n    edit \"a b\"\n        set type password\n    next\nend",
+   "index": 33
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (a b) #",
+   "output": "",
+   "index": 34
+  },
+  {
+   "command": "delete \"zzu1\"",
+   "prompt": "vr-fortinet (local) #",
+   "output": "delete table entry zzu1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 35
+  },
+  {
+   "command": "delete \"zznope\"",
+   "prompt": "vr-fortinet (local) #",
+   "output": "delete table entry zznope unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 36
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (local) #",
+   "output": "",
+   "index": 37
+  },
+  {
+   "command": "config user group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 38
+  },
+  {
+   "command": "edit \"zzg1\"",
+   "prompt": "vr-fortinet (group) #",
+   "output": "new entry 'zzg1' added",
+   "index": 39
+  },
+  {
+   "command": "set group-type bogus",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 40
+  },
+  {
+   "command": "set authtimeout 0",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "",
+   "index": 41
+  },
+  {
+   "command": "set authtimeout 100000",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "The authtimeout value 100000 must be in the range of 0-43200.\n\nvalue parse error before '100000'\nCommand fail. Return code -61",
+   "index": 42
+  },
+  {
+   "command": "set auth-concurrent-override bogus",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 43
+  },
+  {
+   "command": "set auth-concurrent-value 100000",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'auth-concurrent-value'\nCommand fail. Return code -61",
+   "index": 44
+  },
+  {
+   "command": "set http-digest-realm \"r\"",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "",
+   "index": 45
+  },
+  {
+   "command": "set sso-attribute-value \"x\"",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'sso-attribute-value'\nCommand fail. Return code -61",
+   "index": 46
+  },
+  {
+   "command": "set member \"nope\"",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3",
+   "index": 47
+  },
+  {
+   "command": "set member \"guest\"",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "",
+   "index": 48
+  },
+  {
+   "command": "set user-id bogus",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'user-id'\nCommand fail. Return code -61",
+   "index": 49
+  },
+  {
+   "command": "set match \"nope\"",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'match'\nCommand fail. Return code -61",
+   "index": 50
+  },
+  {
+   "command": "config match",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "",
+   "index": 51
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (match) #",
+   "output": "new entry '1' added",
+   "index": 52
+  },
+  {
+   "command": "set server-name \"nope\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3",
+   "index": 53
+  },
+  {
+   "command": "set group-name \"g\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 54
+  },
+  {
+   "command": "set group-name \"\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "value parse error before ''\nCommand fail. Return code -56",
+   "index": 55
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Attribute 'server-name' MUST be set.\nCommand fail. Return code 1",
+   "index": 56
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (match) #",
+   "output": "",
+   "index": 57
+  },
+  {
+   "command": "config guest",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'guest'\nCommand fail. Return code 1",
+   "index": 58
+  },
+  {
+   "command": "edit \"g1\"",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "Unknown action 0",
+   "index": 59
+  },
+  {
+   "command": "set user-id bogus",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'user-id'\nCommand fail. Return code -61",
+   "index": 60
+  },
+  {
+   "command": "set name \"n\"",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'name'\nCommand fail. Return code -61",
+   "index": 61
+  },
+  {
+   "command": "set password bogus",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "command parse error before 'password'\nCommand fail. Return code -61",
+   "index": 62
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zzg1) #",
+   "output": "",
+   "index": 63
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (group) #",
+   "output": "",
+   "index": 64
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 65
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 66
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 67
+  },
+  {
+   "command": "delete \"zzg1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 68
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 69
+  },
+  {
+   "command": "config user ldap",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 70
+  },
+  {
+   "command": "edit \"zzl1\"",
+   "prompt": "vr-fortinet (ldap) #",
+   "output": "new entry 'zzl1' added",
+   "index": 71
+  },
+  {
+   "command": "set server \"999.1.1.1\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 72
+  },
+  {
+   "command": "set server \"10.0.0.5\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 73
+  },
+  {
+   "command": "set secondary-server \"999.1.1.1\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 74
+  },
+  {
+   "command": "set port 0",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "The port value 0 must be in the range of 1-65535.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 75
+  },
+  {
+   "command": "set port 70000",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "The port value 70000 must be in the range of 1-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61",
+   "index": 76
+  },
+  {
+   "command": "set cnid \"cn\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 77
+  },
+  {
+   "command": "set dn \"dc=x,dc=y\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 78
+  },
+  {
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 79
+  },
+  {
+   "command": "set type regular",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 80
+  },
+  {
+   "command": "set username \"u\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 81
+  },
+  {
+   "command": "set password a",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 82
+  },
+  {
+   "command": "set secure bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 83
+  },
+  {
+   "command": "set secure ldaps",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "port is set to default 636.",
+   "index": 84
+  },
+  {
+   "command": "set ca-cert \"nope\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3",
+   "index": 85
+  },
+  {
+   "command": "set group-member-check bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 86
+  },
+  {
+   "command": "set group-search-base \"x\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 87
+  },
+  {
+   "command": "set member-attr \"x\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 88
+  },
+  {
+   "command": "set password-expiry-warning bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 89
+  },
+  {
+   "command": "set password-renewal bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 90
+  },
+  {
+   "command": "set account-key-processing bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 91
+  },
+  {
+   "command": "set search-type bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 92
+  },
+  {
+   "command": "set source-ip 999.1.1.1",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "node_check_object fail! for source-ip 999.1.1.1\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8",
+   "index": 93
+  },
+  {
+   "command": "set interface-select-method bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 94
+  },
+  {
+   "command": "set interface \"nope\"",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'nope'\nCommand fail. Return code -61",
+   "index": 95
+  },
+  {
+   "command": "set connect-timeout 0",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'connect-timeout'\nCommand fail. Return code -61",
+   "index": 96
+  },
+  {
+   "command": "set connect-timeout 100000",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'connect-timeout'\nCommand fail. Return code -61",
+   "index": 97
+  },
+  {
+   "command": "set antiphish bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 98
+  },
+  {
+   "command": "set server-identity-check bogus",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 99
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": null,
+   "index": 100
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "config user ldap\n    edit \"zzl1\"\n        set server \"10.0.0.5\"\n        set secondary-server \"999.1.1.1\"\n        set cnid \"cn\"\n        set dn \"dc=x,dc=y\"\n        set type regular\n        set username \"u\"\n        set password ENC LXNoYdEw4C347R27PY0SEWrmTKThzCqA6L/PEqDWWlvnExqHWA/+ByP0FxIYDuk9imT1mJA1NOHtYiU3g31YfjDQ1lodkXubj7Rafbko6eYN5faKTQspAxTmTcN3DjDnTW7xRWufrS7szJrfMAG3YQz95DQZIEnyoCSRMar97zEwECcQmCtnnJoFocmuEYlA4YyqWVlmMjY3dkVA\n        set group-search-base \"x\"\n        set secure ldaps\n        set port 636\n        set member-attr \"x\"\n    next\nend",
+   "index": 101
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zzl1) #",
+   "output": "",
+   "index": 102
+  },
+  {
+   "command": "delete \"zzl1\"",
+   "prompt": "vr-fortinet (ldap) #",
+   "output": "",
+   "index": 103
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (ldap) #",
+   "output": "",
+   "index": 104
+  },
+  {
+   "command": "config user radius",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 105
+  },
+  {
+   "command": "edit \"zzr1\"",
+   "prompt": "vr-fortinet (radius) #",
+   "output": "new entry 'zzr1' added",
+   "index": 106
+  },
+  {
+   "command": "set server \"999.1.1.1\"",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "",
+   "index": 107
+  },
+  {
+   "command": "set server \"10.0.0.6\"",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "",
+   "index": 108
+  },
+  {
+   "command": "set secret a",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "",
+   "index": 109
+  },
+  {
+   "command": "set secret \"radiussecret1\"",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "",
+   "index": 110
+  },
+  {
+   "command": "set secondary-server \"999.1.1.1\"",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "",
+   "index": 111
+  },
+  {
+   "command": "set auth-type bogus",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 112
+  },
+  {
+   "command": "set auth-type pap",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "",
+   "index": 113
+  },
+  {
+   "command": "set nas-ip 999.1.1.1",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "invalid ip address\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8",
+   "index": 114
+  },
+  {
+   "command": "set radius-port 0",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "",
+   "index": 115
+  },
+  {
+   "command": "set radius-port 70000",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "The radius-port value 70000 must be in the range of 0-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61",
+   "index": 116
+  },
+  {
+   "command": "set timeout 0",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "The timeout value 0 must be in the range of 1-300.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 117
+  },
+  {
+   "command": "set timeout 100000",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "The timeout value 100000 must be in the range of 1-300.\n\nvalue parse error before '100000'\nCommand fail. Return code -61",
+   "index": 118
+  },
+  {
+   "command": "set all-usergroup bogus",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 119
+  },
+  {
+   "command": "set use-management-vdom bogus",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 120
+  },
+  {
+   "command": "set username-case-sensitive bogus",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 121
+  },
+  {
+   "command": "set acct-interim-interval 0",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "The acct-interim-interval value 0 must be in the range of 60-86400.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 122
+  },
+  {
+   "command": "set acct-interim-interval 100000",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "The acct-interim-interval value 100000 must be in the range of 60-86400.\n\nvalue parse error before '100000'\nCommand fail. Return code -61",
+   "index": 123
+  },
+  {
+   "command": "set radius-coa bogus",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 124
+  },
+  {
+   "command": "set radius-coa enable",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "",
+   "index": 125
+  },
+  {
+   "command": "set interface-select-method bogus",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 126
+  },
+  {
+   "command": "set source-ip 999.1.1.1",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "node_check_object fail! for source-ip 999.1.1.1\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8",
+   "index": 127
+  },
+  {
+   "command": "set switch-controller-service-type bogus",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 128
+  },
+  {
+   "command": "config accounting-server",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "",
+   "index": 129
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (accounting-server) #",
+   "output": "new entry '1' added",
+   "index": 130
+  },
+  {
+   "command": "set status bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 131
+  },
+  {
+   "command": "set server \"999.1.1.1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'server'\nCommand fail. Return code -61",
+   "index": 132
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 133
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (accounting-server) #",
+   "output": "",
+   "index": 134
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": null,
+   "index": 135
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "config user radius\n    edit \"zzr1\"\n        set server \"10.0.0.6\"\n        set secret ENC fz+EQrIapyYOrXwuWhA+jrUoiOPPONaXR68f5y4cnnHVGfV4cB/hDy+Nt1OIETmlaT6A0AkrNzggkwOiKCFk4klc8CMGUy9qXVTc7tHDXfDPkJTP3EBXBENiwJ9OZ5h7L/ZLCAIwUqJY4vZfqcse86Ex2KYMJq/3CFWPrdPP9RrAJEFl+RR5Cz481OfqXD/lKRSrz1lmMjY3dkVA\n        set radius-coa enable\n        set auth-type pap\n        set secondary-server \"999.1.1.1\"\n        config accounting-server\n            edit 1\n            next\n        end\n    next\nend",
+   "index": 136
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zzr1) #",
+   "output": "Please set secret key for secondary radius server '999.1.1.1'.\nobject set operator error, -56 discard the setting\nCommand fail. Return code 1",
+   "index": 137
+  },
+  {
+   "command": "delete \"zzr1\"",
+   "prompt": "vr-fortinet (radius) #",
+   "output": "delete table entry zzr1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 138
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (radius) #",
+   "output": "",
+   "index": 139
+  },
+  {
+   "command": "config user peer",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 140
+  },
+  {
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (peer) #",
+   "output": "new entry 'zzp1' added",
+   "index": 141
+  },
+  {
+   "command": "set ca \"nope\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3",
+   "index": 142
+  },
+  {
+   "command": "set subject \"x\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "",
+   "index": 143
+  },
+  {
+   "command": "set cn bogus",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "",
+   "index": 144
+  },
+  {
+   "command": "set cn-type bogus",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 145
+  },
+  {
+   "command": "set mandatory-ca-verify bogus",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 146
+  },
+  {
+   "command": "set ldap-server \"nope\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'ldap-server'\nCommand fail. Return code -61",
+   "index": 147
+  },
+  {
+   "command": "set ldap-mode bogus",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'ldap-mode'\nCommand fail. Return code -61",
+   "index": 148
+  },
+  {
+   "command": "set two-factor bogus",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 149
+  },
+  {
+   "command": "set passwd \"x\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'passwd'\nCommand fail. Return code -61",
+   "index": 150
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "config user peer\n    edit \"zzp1\"\n        set subject \"x\"\n        set cn \"bogus\"\n    next\nend",
+   "index": 151
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "zzp1 must have certificate CA\nobject check operator error, -56, discard the setting\nCommand fail. Return code 1",
+   "index": 152
+  },
+  {
+   "command": "delete \"zzp1\"",
+   "prompt": "vr-fortinet (peer) #",
+   "output": "delete table entry zzp1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 153
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (peer) #",
+   "output": "",
+   "index": 154
+  },
+  {
+   "command": "config user peergrp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 155
+  },
+  {
+   "command": "edit \"zzpg1\"",
+   "prompt": "vr-fortinet (peergrp) #",
+   "output": "new entry 'zzpg1' added",
+   "index": 156
+  },
+  {
+   "command": "set member \"nope\"",
+   "prompt": "vr-fortinet (zzpg1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3",
+   "index": 157
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zzpg1) #",
+   "output": "config user peergrp\n    edit \"zzpg1\"\n    next\nend",
+   "index": 158
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zzpg1) #",
+   "output": "",
+   "index": 159
+  },
+  {
+   "command": "delete \"zzpg1\"",
+   "prompt": "vr-fortinet (peergrp) #",
+   "output": "",
+   "index": 160
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (peergrp) #",
+   "output": "",
+   "index": 161
+  },
+  {
+   "command": "config user password-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 162
+  },
+  {
+   "command": "edit \"zzpp1\"",
+   "prompt": "vr-fortinet (password-policy) #",
+   "output": "new entry 'zzpp1' added",
+   "index": 163
+  },
+  {
+   "command": "set expire-days 0",
+   "prompt": "vr-fortinet (zzpp1) #",
+   "output": "command parse error before 'expire-days'\nCommand fail. Return code -61",
+   "index": 164
+  },
+  {
+   "command": "set expire-days 100000",
+   "prompt": "vr-fortinet (zzpp1) #",
+   "output": "command parse error before 'expire-days'\nCommand fail. Return code -61",
+   "index": 165
+  },
+  {
+   "command": "set warn-days 0",
+   "prompt": "vr-fortinet (zzpp1) #",
+   "output": "command parse error before 'warn-days'\nCommand fail. Return code -61",
+   "index": 166
+  },
+  {
+   "command": "set warn-days 1000",
+   "prompt": "vr-fortinet (zzpp1) #",
+   "output": "command parse error before 'warn-days'\nCommand fail. Return code -61",
+   "index": 167
+  },
+  {
+   "command": "set expired-password-renewal bogus",
+   "prompt": "vr-fortinet (zzpp1) #",
+   "output": "command parse error before 'expired-password-renewal'\nCommand fail. Return code -61",
+   "index": 168
+  },
+  {
+   "command": "set reuse-password bogus",
+   "prompt": "vr-fortinet (zzpp1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 169
+  },
+  {
+   "command": "set reuse-password-limit 0",
+   "prompt": "vr-fortinet (zzpp1) #",
+   "output": "command parse error before 'reuse-password-limit'\nCommand fail. Return code -61",
+   "index": 170
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zzpp1) #",
+   "output": "config user password-policy\n    edit \"zzpp1\"\n    next\nend",
+   "index": 171
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zzpp1) #",
+   "output": "",
+   "index": 172
+  },
+  {
+   "command": "delete \"zzpp1\"",
+   "prompt": "vr-fortinet (password-policy) #",
+   "output": "",
+   "index": 173
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (password-policy) #",
+   "output": "",
+   "index": 174
+  },
+  {
+   "command": "config user setting",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 175
+  },
+  {
+   "command": "set auth-type bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 176
+  },
+  {
+   "command": "set auth-cert \"nope\"",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "Invalid certificate name nope\nnode_check_object fail! for auth-cert nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651",
+   "index": 177
+  },
+  {
+   "command": "set auth-ca-cert \"nope\"",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "Invalid certificate name nope\nnode_check_object fail! for auth-ca-cert nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651",
+   "index": 178
+  },
+  {
+   "command": "set auth-secure-http bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 179
+  },
+  {
+   "command": "set auth-http-basic bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 180
+  },
+  {
+   "command": "set auth-timeout 0",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The auth-timeout value 0 must be in the range of 1-1440.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 181
+  },
+  {
+   "command": "set auth-timeout 100000",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The auth-timeout value 100000 must be in the range of 1-1440.\n\nvalue parse error before '100000'\nCommand fail. Return code -61",
+   "index": 182
+  },
+  {
+   "command": "set auth-timeout-type bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 183
+  },
+  {
+   "command": "set auth-portal-timeout 0",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The auth-portal-timeout value 0 must be in the range of 1-30.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 184
+  },
+  {
+   "command": "set auth-portal-timeout 100000",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The auth-portal-timeout value 100000 must be in the range of 1-30.\n\nvalue parse error before '100000'\nCommand fail. Return code -61",
+   "index": 185
+  },
+  {
+   "command": "set radius-ses-timeout-act bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 186
+  },
+  {
+   "command": "set auth-blackout-time 0",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "",
+   "index": 187
+  },
+  {
+   "command": "set auth-blackout-time 100000",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The auth-blackout-time value 100000 must be in the range of 0-3600.\n\nvalue parse error before '100000'\nCommand fail. Return code -61",
+   "index": 188
+  },
+  {
+   "command": "set auth-invalid-max 0",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The auth-invalid-max value 0 must be in the range of 1-100.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 189
+  },
+  {
+   "command": "set auth-invalid-max 1000",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The auth-invalid-max value 1000 must be in the range of 1-100.\n\nvalue parse error before '1000'\nCommand fail. Return code -61",
+   "index": 190
+  },
+  {
+   "command": "set auth-lockout-threshold 0",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The auth-lockout-threshold value 0 must be in the range of 1-10.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 191
+  },
+  {
+   "command": "set auth-lockout-duration 0",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "",
+   "index": 192
+  },
+  {
+   "command": "set per-policy-disclaimer bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 193
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "config user setting\n    set auth-cert \"Fortinet_Factory\"\nend",
+   "index": 194
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "",
+   "index": 195
+  },
+  {
+   "command": "config user radius",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 196
+  },
+  {
+   "command": "edit \"zzr9\"",
+   "prompt": "vr-fortinet (radius) #",
+   "output": "new entry 'zzr9' added",
+   "index": 197
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zzr9) #",
+   "output": "config user radius\n    edit \"zzr9\"\n    next\nend",
+   "index": 198
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zzr9) #",
+   "output": "node_check_object fail! for server\nAttribute 'server' MUST be set.\nCommand fail. Return code 1",
+   "index": 199
+  },
+  {
+   "command": "delete \"zzr9\"",
+   "prompt": "vr-fortinet (radius) #",
+   "output": "delete table entry zzr9 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 200
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (radius) #",
+   "output": "",
+   "index": 201
+  },
+  {
+   "command": "get user local",
+   "prompt": "vr-fortinet #",
+   "output": "== [ guest ]\nname: guest   id: 16777217\n== [ a b ]\nname: a b   id: 16777218",
+   "index": 202
+  },
+  {
+   "command": "get user group",
+   "prompt": "vr-fortinet #",
+   "output": "== [ SSO_Guest_Users ]\nname: SSO_Guest_Users   id: 16777215\n== [ Guest-group ]\nname: Guest-group   id: 1\n== [ zzg1 ]\nname: zzg1   id: 2",
+   "index": 203
+  },
+  {
+   "command": "get user ldap",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 204
+  },
+  {
+   "command": "get user radius",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 205
+  },
+  {
+   "command": "get user setting",
+   "prompt": "vr-fortinet #",
+   "output": "auth-type           : http https ftp telnet\nauth-cert           : Fortinet_Factory\nauth-ca-cert        :\nauth-secure-http    : disable\nauth-http-basic     : disable\nauth-ssl-allow-renegotiation: disable\nauth-src-mac        : enable\nauth-on-demand      : implicitly\nauth-timeout        : 5\nauth-timeout-type   : idle-timeout\nauth-portal-timeout : 3\nradius-ses-timeout-act: hard-timeout\nauth-blackout-time  : 0\nauth-invalid-max    : 5\nauth-lockout-threshold: 3\nauth-lockout-duration: 0\nper-policy-disclaimer: disable\nauth-ports:\nauth-ssl-min-proto-version: default\nauth-ssl-max-proto-version:\nauth-ssl-sigalgs    : all\ndefault-user-password-policy:",
+   "index": 206
+  }
+ ]
+}

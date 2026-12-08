@@ -83,6 +83,9 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { CertificateAuthority } from '@/network/pki/CertificateAuthority';
+import { certToPem } from '@/network/pki/pem';
+import { flat, NOW } from './_fortiCertificateLab';
 
 beforeEach(() => {
   resetCounters();
@@ -136,6 +139,11 @@ function tunnelDistant(
     'set psksecret "SecretPartage2026"',
     'set proposal aes256-sha256', 'set dhgrp 14', ...extra, 'next', 'end');
   phase2(s.sh, name, local, remote);
+}
+
+function installerAutorite(site: { sh: FortiShell }): void {
+  const pem = flat(certToPem(CertificateAuthority.generate('CN = Labo', { now: NOW - 86_400_000 }).rootCertificate));
+  run(site.sh, 'config vpn certificate ca', 'edit "CA_Cert_1"', `set ca "${pem}"`, 'next', 'end');
 }
 
 function paire() {
@@ -228,7 +236,8 @@ describe('l_identite de pair IKE', () => {
 
   it('peertype peer est accepte, avec un objet `user peer` a designer', () => {
     const { a } = paire();
-    run(a.sh, 'config user peer', 'edit "p"', 'set cn "x"', 'next', 'end');
+    installerAutorite(a);
+    run(a.sh, 'config user peer', 'edit "p"', 'set ca "CA_Cert_1"', 'set cn "x"', 'next', 'end');
     run(a.sh, 'config vpn ipsec phase1-interface', 'edit "t"');
 
     expect(a.sh.execute('set peertype peer')).not.toMatch(/Command fail/);
@@ -238,7 +247,8 @@ describe('l_identite de pair IKE', () => {
 
   it('peertype peergrp est accepte, avec un objet `user peergrp` a designer', () => {
     const { a } = paire();
-    run(a.sh, 'config user peer', 'edit "p"', 'set cn "x"', 'next', 'end',
+    installerAutorite(a);
+    run(a.sh, 'config user peer', 'edit "p"', 'set ca "CA_Cert_1"', 'set cn "x"', 'next', 'end',
       'config user peergrp', 'edit "g"', 'set member "p"', 'next', 'end');
     run(a.sh, 'config vpn ipsec phase1-interface', 'edit "t"');
 

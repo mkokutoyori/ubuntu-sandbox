@@ -1,246 +1,182 @@
 {
- "6": {
-  "command": "get system status | grep Version",
-  "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
- },
- "10": {
-  "command": "get system status | grep -i VERSION",
-  "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
- },
- "14": {
-  "command": "show full-configuration system global | grep hostname",
-  "reason": "real: \"set gui-display-hostname disable\"; simulator: \"set hostname \\\"vr-fortinet\\\"\""
- },
- "15": {
-  "command": "show system interface | grep -f port1",
-  "reason": "real: \"config system interface\"; simulator: \"edit \\\"port1\\\"\""
- },
- "19": {
-  "command": "sh sys glo",
-  "reason": "real: \"config system global\"; simulator: \"config system global\""
- },
- "22": {
-  "command": "get system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
- },
- "23": {
-  "command": "show system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"command parse error before 'status'\""
- },
- "28": {
-  "command": "config system zorglub",
-  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'zorglub'\""
- },
- "29": {
-  "command": "config system interface",
-  "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'interface'\""
- },
- "30": {
-  "command": "get system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
- },
- "31": {
-  "command": "show system status",
-  "reason": "real: \"command parse error before 'system'\"; simulator: \"command parse error before 'status'\""
- },
- "33": {
-  "command": "execute date",
-  "reason": "real: \"current date is: 2026-12-05\"; simulator: \"current date is: 2026-12-07\""
- },
- "34": {
-  "command": "execute time",
-  "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 07:40:50\""
- },
- "48": {
-  "command": "execute disk list",
-  "reason": "real: \"Disk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"Disk Internal(boot) ref: 29.8GB type: SSD [Virtual disk] dev: /dev/sda\""
- },
- "72": {
-  "command": "execute ha failover",
-  "reason": "real: \"command parse error before 'failover'\"; simulator: \"no object in the end\""
- },
- "86": {
-  "command": "diagnose sys ha status",
-  "reason": "real: \"HA information\"; simulator: \"HA Health Status: OK\""
- },
- "89": {
-  "command": "diagnose sys ntp status",
-  "reason": "real: \"synchronized: no, ntpsync: enabled, server-mode: enabled\"; simulator: \"synchronized: no, ntpsync: disabled, server-mode: disabled\""
- },
- "97": {
-  "command": "diagnose firewall iprope list 100000",
-  "reason": "real: \"policy index=4294967295 uuid_idx=0 action=drop\"; simulator: \"entry not found in datasource\""
- },
- "98": {
-  "command": "diagnose firewall iprope list abc",
-  "reason": "real: \"\"; simulator: \"entry not found in datasource\""
- },
- "116": {
-  "command": "diagnose debug flow show",
-  "reason": "real: \"show function name\"; simulator: \"command parse error before 'show'\""
- },
- "119": {
-  "command": "diagnose debug reset",
-  "reason": "real: \"command parse error before 'debug'\"; simulator: \"\""
- },
- "120": {
-  "command": "diagnose debug application",
-  "reason": "real: \"\"; simulator: \"incomplete command in the end\""
- },
- "126": {
-  "command": "diagnose hardware deviceinfo disk",
-  "reason": "real: \"Disk SYSTEM(boot)               2.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"command parse error before 'disk'\""
- },
- "129": {
-  "command": "diagnose ip arp list",
-  "reason": "real: \"index=9 ifname=fortilink 224.0.0.22 01:00:5e:00:00:16 state=00000040 u\"; simulator: \"\""
- },
- "130": {
-  "command": "diagnose ip address list",
-  "reason": "real: \"IP=10.0.0.15->10.0.0.15/255.255.255.0 index=3 devname=port1\"; simulator: \"IP=192.168.1.99->192.168.1.99/24 index=1 devname=port1\""
- },
- "134": {
-  "command": "diagnose netlink interface list port1",
-  "reason": "real: \"if=port1 family=00 type=1 index=3 mtu=1500 link=0 master=0\"; simulator: \"command parse error before 'port1'\""
- },
- "137": {
-  "command": "diagnose test application",
-  "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"Command fail. Return code -61\""
- },
- "139": {
-  "command": "get router info routing-table details",
-  "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Routing entry for 192.168.1.0/24\""
- },
- "140": {
-  "command": "get router info routing-table database",
-  "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
- },
- "141": {
-  "command": "get router info routing-table static",
-  "reason": "real: \"Routing table for VRF=0\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
- },
- "142": {
-  "command": "get router info routing-table connected",
-  "reason": "real: \"Routing table for VRF=0\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
- },
- "145": {
-  "command": "get router info routing-table details 10.0.0.1",
-  "reason": "real: \"Routing table for VRF=0\"; simulator: \"% Network not in table\""
- },
- "154": {
-  "command": "get router info6 routing-table",
-  "reason": "real: \"IPv6 Routing Table\"; simulator: \"Codes: K - kernel route, C - connected, S - static, R - RIPng, O - OSP\""
- },
- "155": {
-  "command": "get system arp",
-  "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
- },
- "156": {
-  "command": "get system ha status",
-  "reason": "real: \"HA Health Status: OK\"; simulator: \"HA Health Status: OK\""
- },
- "158": {
-  "command": "get system session list",
-  "reason": "real: \"PROTO   EXPIRE SOURCE           SOURCE-NAT       DESTINATION      DEST\"; simulator: \"PROTO     EXPIRE  SOURCE         SOURCE-NAT   DESTINATION    DESTINATI\""
- },
- "159": {
-  "command": "get system session status",
-  "reason": "real: \"The total number of IPv4 sessions for the current VDOM: 6\"; simulator: \"The total number of sessions for the current VDOM: 0\""
- },
- "160": {
-  "command": "get system admin status",
-  "reason": "real: \"username: admin\"; simulator: \"No administrative session is open.\""
- },
- "161": {
-  "command": "get system admin list",
-  "reason": "real: \"username             local          device                         vdo\"; simulator: \"username local device remote started\""
- },
- "162": {
-  "command": "get system dns",
-  "reason": "real: \"primary             : 96.45.45.45\"; simulator: \"primary             : 96.45.45.45\""
- },
- "166": {
-  "command": "get system performance firewall statistics",
-  "reason": "real: \"getting traffic statistics...\"; simulator: \"command parse error before 'firewall'\""
- },
- "167": {
-  "command": "get system performance firewall packet-distribution",
-  "reason": "real: \"getting packet distribution statistics...\"; simulator: \"command parse error before 'firewall'\""
- },
- "169": {
-  "command": "get system ntp",
-  "reason": "real: \"ntpsync             : enable\"; simulator: \"authentication      : disable\""
- },
- "173": {
-  "command": "get system auto-update status",
-  "reason": "real: \"FDN availability:  unavailable at Sat Dec  5 19:56:07 2026\"; simulator: \"command parse error before 'status'\""
- },
- "175": {
-  "command": "get firewall address",
-  "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ all ]\""
- },
- "179": {
-  "command": "get firewall proute",
-  "reason": "real: \"list route policy info(vf=root):\"; simulator: \"command parse error before 'proute'\""
- },
- "190": {
-  "command": "get user local",
-  "reason": "real: \"== [ guest ]\"; simulator: \"\""
- },
- "191": {
-  "command": "get user group",
-  "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"\""
- },
- "195": {
-  "command": "get",
-  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : zzsvc\""
- },
- "196": {
-  "command": "set protocol TCP/UDP/SCTP",
-  "reason": "real: \"command parse error before 'TCP/UDP/SCTP'\"; simulator: \"\""
- },
- "204": {
-  "command": "set sctp-portrange 80",
-  "reason": "real: \"\"; simulator: \"command parse error before 'sctp-portrange'\""
- },
- "205": {
-  "command": "get",
-  "reason": "real: \"name                : zzsvc\"; simulator: \"name                : zzsvc\""
- },
- "209": {
-  "command": "get",
-  "reason": "real: \"name                : zzaddr\"; simulator: \"name                : zzaddr\""
- },
- "221": {
-  "command": "get",
-  "reason": "real: \"seq-num             : 4001\"; simulator: \"seq-num             : 4001\""
- },
- "225": {
-  "command": "get",
-  "reason": "real: \"name                : zzvip\"; simulator: \"name                : zzvip\""
- },
- "229": {
-  "command": "get",
-  "reason": "real: \"name                : zzpool\"; simulator: \"name                : zzpool\""
- },
- "243": {
-  "command": "get c1",
-  "reason": "real: \"name                : c1\"; simulator: \"name                : c1\""
- },
- "250": {
-  "command": "rename c1 to c2",
-  "reason": "real: \"There already exists an entry with the same name, this operation will \"; simulator: \"duplicate name\""
- },
- "252": {
-  "command": "rename c1 to c2",
-  "reason": "real: \"There already exists an entry with the same name, this operation will \"; simulator: \"duplicate name\""
- },
- "254": {
-  "command": "edit \"c1\"",
-  "reason": "real: \"new entry 'c1' added\"; simulator: \"\""
- },
- "324": {
-  "command": "exit",
-  "reason": "real: \"Connection to 127.0.0.1 closed.\"; simulator: \"\""
- }
+  "6": {
+    "command": "get system status | grep Version",
+    "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
+  },
+  "10": {
+    "command": "get system status | grep -i VERSION",
+    "reason": "real: \"Version: FortiGate-VM64-KVM v7.6.2,build3462,250127 (GA.F)\"; simulator: \"Version: FortiGate-VM64 v7.6.2,build3462,250127 (GA.F)\""
+  },
+  "14": {
+    "command": "show full-configuration system global | grep hostname",
+    "reason": "real: \"set gui-display-hostname disable\"; simulator: \"set hostname \\\"vr-fortinet\\\"\""
+  },
+  "15": {
+    "command": "show system interface | grep -f port1",
+    "reason": "real: \"config system interface\"; simulator: \"edit \\\"port1\\\"\""
+  },
+  "19": {
+    "command": "sh sys glo",
+    "reason": "real: \"config system global\"; simulator: \"config system global\""
+  },
+  "33": {
+    "command": "execute date",
+    "reason": "real: \"current date is: 2026-12-05\"; simulator: \"current date is: 2026-12-07\""
+  },
+  "34": {
+    "command": "execute time",
+    "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 14:00:47\""
+  },
+  "48": {
+    "command": "execute disk list",
+    "reason": "real: \"Disk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"Disk Internal(boot) ref: 29.8GB type: SSD [Virtual disk] dev: /dev/sda\""
+  },
+  "72": {
+    "command": "execute ha failover",
+    "reason": "real: \"command parse error before 'failover'\"; simulator: \"no object in the end\""
+  },
+  "86": {
+    "command": "diagnose sys ha status",
+    "reason": "real: \"HA information\"; simulator: \"HA Health Status: OK\""
+  },
+  "89": {
+    "command": "diagnose sys ntp status",
+    "reason": "real: \"synchronized: no, ntpsync: enabled, server-mode: enabled\"; simulator: \"synchronized: no, ntpsync: disabled, server-mode: disabled\""
+  },
+  "97": {
+    "command": "diagnose firewall iprope list 100000",
+    "reason": "real: \"policy index=4294967295 uuid_idx=0 action=drop\"; simulator: \"entry not found in datasource\""
+  },
+  "98": {
+    "command": "diagnose firewall iprope list abc",
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
+  },
+  "116": {
+    "command": "diagnose debug flow show",
+    "reason": "real: \"show function name\"; simulator: \"command parse error before 'show'\""
+  },
+  "119": {
+    "command": "diagnose debug reset",
+    "reason": "real: \"command parse error before 'debug'\"; simulator: \"\""
+  },
+  "126": {
+    "command": "diagnose hardware deviceinfo disk",
+    "reason": "real: \"Disk SYSTEM(boot)               2.0GiB    type: IDE [Virtio Disk] dev:\"; simulator: \"command parse error before 'disk'\""
+  },
+  "129": {
+    "command": "diagnose ip arp list",
+    "reason": "real: \"index=9 ifname=fortilink 224.0.0.22 01:00:5e:00:00:16 state=00000040 u\"; simulator: \"\""
+  },
+  "130": {
+    "command": "diagnose ip address list",
+    "reason": "real: \"IP=10.0.0.15->10.0.0.15/255.255.255.0 index=3 devname=port1\"; simulator: \"IP=192.168.1.99->192.168.1.99/24 index=1 devname=port1\""
+  },
+  "134": {
+    "command": "diagnose netlink interface list port1",
+    "reason": "real: \"if=port1 family=00 type=1 index=3 mtu=1500 link=0 master=0\"; simulator: \"if=port1 family=00 type=1 index=1 mtu=1500 link=0 master=0\""
+  },
+  "139": {
+    "command": "get router info routing-table details",
+    "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
+  },
+  "140": {
+    "command": "get router info routing-table database",
+    "reason": "real: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\"; simulator: \"Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP\""
+  },
+  "141": {
+    "command": "get router info routing-table static",
+    "reason": "real: \"Routing table for VRF=0\"; simulator: \"No route available\""
+  },
+  "142": {
+    "command": "get router info routing-table connected",
+    "reason": "real: \"Routing table for VRF=0\"; simulator: \"Routing table for VRF=0\""
+  },
+  "145": {
+    "command": "get router info routing-table details 10.0.0.1",
+    "reason": "real: \"Routing table for VRF=0\"; simulator: \"% Network not in table\""
+  },
+  "154": {
+    "command": "get router info6 routing-table",
+    "reason": "real: \"IPv6 Routing Table\"; simulator: \"Codes: K - kernel route, C - connected, S - static, R - RIPng, O - OSP\""
+  },
+  "155": {
+    "command": "get system arp",
+    "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
+  },
+  "156": {
+    "command": "get system ha status",
+    "reason": "real: \"HA Health Status: OK\"; simulator: \"HA Health Status: OK\""
+  },
+  "158": {
+    "command": "get system session list",
+    "reason": "real: \"PROTO   EXPIRE SOURCE           SOURCE-NAT       DESTINATION      DEST\"; simulator: \"PROTO     EXPIRE  SOURCE         SOURCE-NAT   DESTINATION    DESTINATI\""
+  },
+  "159": {
+    "command": "get system session status",
+    "reason": "real: \"The total number of IPv4 sessions for the current VDOM: 6\"; simulator: \"The total number of sessions for the current VDOM: 0\""
+  },
+  "160": {
+    "command": "get system admin status",
+    "reason": "real: \"username: admin\"; simulator: \"No administrative session is open.\""
+  },
+  "161": {
+    "command": "get system admin list",
+    "reason": "real: \"username             local          device                         vdo\"; simulator: \"username local device remote started\""
+  },
+  "162": {
+    "command": "get system dns",
+    "reason": "real: \"primary             : 96.45.45.45\"; simulator: \"primary             : 96.45.45.45\""
+  },
+  "166": {
+    "command": "get system performance firewall statistics",
+    "reason": "real: \"getting traffic statistics...\"; simulator: \"command parse error before 'firewall'\""
+  },
+  "167": {
+    "command": "get system performance firewall packet-distribution",
+    "reason": "real: \"getting packet distribution statistics...\"; simulator: \"command parse error before 'firewall'\""
+  },
+  "169": {
+    "command": "get system ntp",
+    "reason": "real: \"ntpsync             : enable\"; simulator: \"authentication      : disable\""
+  },
+  "173": {
+    "command": "get system auto-update status",
+    "reason": "real: \"FDN availability:  unavailable at Sat Dec  5 19:56:07 2026\"; simulator: \"command parse error before 'status'\""
+  },
+  "175": {
+    "command": "get firewall address",
+    "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ all ]\""
+  },
+  "179": {
+    "command": "get firewall proute",
+    "reason": "real: \"list route policy info(vf=root):\"; simulator: \"command parse error before 'proute'\""
+  },
+  "190": {
+    "command": "get user local",
+    "reason": "real: \"== [ guest ]\"; simulator: \"\""
+  },
+  "191": {
+    "command": "get user group",
+    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"\""
+  },
+  "209": {
+    "command": "get",
+    "reason": "real: \"name                : zzaddr\"; simulator: \"name                : zzaddr\""
+  },
+  "225": {
+    "command": "get",
+    "reason": "real: \"name                : zzvip\"; simulator: \"name                : zzvip\""
+  },
+  "243": {
+    "command": "get c1",
+    "reason": "real: \"name                : c1\"; simulator: \"name                : c1\""
+  },
+  "254": {
+    "command": "edit \"c1\"",
+    "reason": "real: \"new entry 'c1' added\"; simulator: \"\""
+  },
+  "324": {
+    "command": "exit",
+    "reason": "real: \"Connection to 127.0.0.1 closed.\"; simulator: \"\""
+  }
 }

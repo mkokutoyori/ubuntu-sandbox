@@ -4,6 +4,7 @@ import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits'
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
 import type { SshAlgorithmPreferences } from '../../../../../protocols/ssh/transport/SshTransport';
 import type { SessionHelperEntry } from '../../../session/SessionHelperTable';
+import type { IpMacBindingEntry, IpMacBindingSetting } from '../../../session/IpMacBindings';
 import type { ConfigSaveMode } from '../../../config/ConfigSaveMode';
 import type { ConserveThresholds } from '../../../health/SystemLoad';
 import type { LdbMonitorType } from '../../../health/LdbMonitor';
@@ -105,6 +106,8 @@ export interface FortiAttributeSpec {
   readonly appliesImmediately?: (
     values: readonly string[], context: FortiCommitContext,
   ) => void;
+  readonly datasourceReference?: boolean;
+  readonly certificateReference?: boolean;
   readonly acceptsValue?: (value: string) => boolean;
   readonly expectedValue?: string;
   readonly valueRefusal?: (
@@ -457,6 +460,10 @@ export interface FortiCommitDevice {
   removeSessionTtlPort(id: string): void;
   applySessionHelper(entry: SessionHelperEntry): void;
   removeSessionHelper(id: number): void;
+  hasSessionHelperTwin(entry: SessionHelperEntry): boolean;
+  applyIpMacBindingSetting(setting: IpMacBindingSetting): void;
+  applyIpMacBinding(entry: IpMacBindingEntry): void;
+  removeIpMacBinding(id: number): void;
   applyDnsZone(zone: FortiDnsZonePatch): void;
   removeDnsZone(name: string): void;
   resolveFqdnNow(fqdn: string): void;
@@ -754,6 +761,7 @@ export interface FortiAuthSettingPatch {
 export interface FortiAccessProfilePatch {
   readonly name: string;
   readonly rights: Readonly<Record<string, string>>;
+  readonly permissions?: Readonly<Record<string, string>>;
   readonly comments?: string;
 }
 
@@ -892,6 +900,7 @@ export interface FortiTableSpec {
   readonly path: readonly string[];
   readonly kind: 'table' | 'object';
   readonly keyType?: 'name' | 'integer' | 'address';
+  readonly keyRejects?: (key: string) => FortiRejection | null;
   readonly keyName?: string;
   readonly quotedKey?: boolean;
   readonly ordered?: boolean;
@@ -902,6 +911,7 @@ export interface FortiTableSpec {
   readonly renderOrder: number;
   readonly attributes: readonly FortiAttributeSpec[];
   readonly children?: readonly FortiTableSpec[];
+  readonly availableWhen?: (parent: FortiObjectView) => boolean;
   readonly predefined?: readonly string[];
   readonly fixedKeys?: readonly string[];
   readonly keyOnConfigLine?: boolean;

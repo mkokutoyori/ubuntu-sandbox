@@ -28,7 +28,7 @@ export const SYSTEM_HA: FortiTableSpec = {
   help: 'Configure HA.',
   attributes: [
     { ...text('group-name', 'Cluster group name.'), quoted: true },
-    count('group-id', 'Cluster group identifier.', 0, 255, 0),
+    count('group-id', 'Cluster group identifier.', 0, 1023, 0),
     choice('mode', 'HA mode.', [
       { keyword: 'standalone', description: 'Not part of a cluster.' },
       { keyword: 'a-a', description: 'Active-active.' },

@@ -1,0 +1,1200 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "command": "config system console",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 0
+  },
+  {
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 1
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 2
+  },
+  {
+   "command": "config system global",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 3
+  },
+  {
+   "command": "set admintimeout 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admintimeout value 0 must be in the range of 1-480.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 4
+  },
+  {
+   "command": "set admintimeout 100000",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admintimeout value 100000 must be in the range of 1-480.\n\nvalue parse error before '100000'\nCommand fail. Return code -61",
+   "index": 5
+  },
+  {
+   "command": "set admin-sport 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-sport value 0 must be in the range of 1-65535.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 6
+  },
+  {
+   "command": "set admin-sport 70000",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-sport value 70000 must be in the range of 1-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61",
+   "index": 7
+  },
+  {
+   "command": "set admin-port 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-port value 0 must be in the range of 1-65535.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 8
+  },
+  {
+   "command": "set admin-ssh-port 70000",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-ssh-port value 70000 must be in the range of 1-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61",
+   "index": 9
+  },
+  {
+   "command": "set admin-telnet-port 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-telnet-port value 0 must be in the range of 1-65535.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 10
+  },
+  {
+   "command": "set timezone 99",
+   "prompt": "vr-fortinet (global) #",
+   "output": "entry not found in datasource\n\nvalue parse error before '99'\nCommand fail. Return code -3",
+   "index": 11
+  },
+  {
+   "command": "set timezone bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3",
+   "index": 12
+  },
+  {
+   "command": "set hostname \"\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Hostname value cannot be empty!\nnode_check_object fail! for hostname is empty.\n\nvalue parse error before ''\nCommand fail. Return code -56",
+   "index": 13
+  },
+  {
+   "command": "set hostname \"a b\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The legal characters are numbers(0-9), letters(A-Z, a-z) and special characters - and _.\nnode_check_object fail! for hostname a b\n\nvalue parse error before 'a b'\nCommand fail. Return code -651",
+   "index": 14
+  },
+  {
+   "command": "set admin-https-redirect bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'admin-https-redirect'\nCommand fail. Return code -61",
+   "index": 15
+  },
+  {
+   "command": "set admin-lockout-threshold 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-lockout-threshold value 0 must be in the range of 1-10.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 16
+  },
+  {
+   "command": "set admin-lockout-threshold 100",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-lockout-threshold value 100 must be in the range of 1-10.\n\nvalue parse error before '100'\nCommand fail. Return code -61",
+   "index": 17
+  },
+  {
+   "command": "set admin-lockout-duration 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-lockout-duration value 0 must be in the range of 1-2147483647.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 18
+  },
+  {
+   "command": "set admin-lockout-duration 100000",
+   "prompt": "vr-fortinet (global) #",
+   "output": "",
+   "index": 19
+  },
+  {
+   "command": "set language bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 20
+  },
+  {
+   "command": "set gui-theme bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 21
+  },
+  {
+   "command": "set strong-crypto bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'strong-crypto'\nCommand fail. Return code -61",
+   "index": 22
+  },
+  {
+   "command": "set ssl-min-proto-version bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 23
+  },
+  {
+   "command": "set admin-ssh-v1 bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 24
+  },
+  {
+   "command": "set cfg-save bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 25
+  },
+  {
+   "command": "set alias \"x\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "",
+   "index": 26
+  },
+  {
+   "command": "set revision-backup-on-logout bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 27
+  },
+  {
+   "command": "set daily-restart bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 28
+  },
+  {
+   "command": "set restart-time 99:99",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'restart-time'\nCommand fail. Return code -61",
+   "index": 29
+  },
+  {
+   "command": "set restart-time 03:00",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'restart-time'\nCommand fail. Return code -61",
+   "index": 30
+  },
+  {
+   "command": "set check-reset-range bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 31
+  },
+  {
+   "command": "set tcp-halfclose-timer 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The tcp-halfclose-timer value 0 must be in the range of 1-86400.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 32
+  },
+  {
+   "command": "set tcp-halfclose-timer 99999",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The tcp-halfclose-timer value 99999 must be in the range of 1-86400.\n\nvalue parse error before '99999'\nCommand fail. Return code -61",
+   "index": 33
+  },
+  {
+   "command": "set tcp-halfopen-timer 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The tcp-halfopen-timer value 0 must be in the range of 1-86400.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 34
+  },
+  {
+   "command": "set tcp-timewait-timer 100",
+   "prompt": "vr-fortinet (global) #",
+   "output": "",
+   "index": 35
+  },
+  {
+   "command": "set udp-idle-timer 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The udp-idle-timer value 0 must be in the range of 1-86400.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 36
+  },
+  {
+   "command": "set udp-idle-timer 99999",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The udp-idle-timer value 99999 must be in the range of 1-86400.\n\nvalue parse error before '99999'\nCommand fail. Return code -61",
+   "index": 37
+  },
+  {
+   "command": "set admin-console-timeout 10",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-console-timeout value 10 must be in the range of 15-300 or =0.\n\nvalue parse error before '10'\nCommand fail. Return code -61",
+   "index": 38
+  },
+  {
+   "command": "set admin-console-timeout 99999",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The admin-console-timeout value 99999 must be in the range of 15-300 or =0.\n\nvalue parse error before '99999'\nCommand fail. Return code -61",
+   "index": 39
+  },
+  {
+   "command": "set remoteauthtimeout 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The remoteauthtimeout value 0 must be in the range of 1-300.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 40
+  },
+  {
+   "command": "set remoteauthtimeout 1000",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The remoteauthtimeout value 1000 must be in the range of 1-300.\n\nvalue parse error before '1000'\nCommand fail. Return code -61",
+   "index": 41
+  },
+  {
+   "command": "set ldapconntimeout 10",
+   "prompt": "vr-fortinet (global) #",
+   "output": "",
+   "index": 42
+  },
+  {
+   "command": "set ldapconntimeout 999999",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The ldapconntimeout value 999999 must be in the range of 1-300000.\n\nvalue parse error before '999999'\nCommand fail. Return code -61",
+   "index": 43
+  },
+  {
+   "command": "set auth-timeout 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'auth-timeout'\nCommand fail. Return code -61",
+   "index": 44
+  },
+  {
+   "command": "set refresh 100000",
+   "prompt": "vr-fortinet (global) #",
+   "output": "",
+   "index": 45
+  },
+  {
+   "command": "set dst bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'dst'\nCommand fail. Return code -61",
+   "index": 46
+  },
+  {
+   "command": "set wireless-controller bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 47
+  },
+  {
+   "command": "set user-server-cert \"nope\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'user-server-cert'\nCommand fail. Return code -61",
+   "index": 48
+  },
+  {
+   "command": "set admin-server-cert \"nope\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Invalid certificate name nope\nnode_check_object fail! for admin-server-cert nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651",
+   "index": 49
+  },
+  {
+   "command": "set management-vdom \"nope\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3",
+   "index": 50
+  },
+  {
+   "command": "set virtual-server-count 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'virtual-server-count'\nCommand fail. Return code -61",
+   "index": 51
+  },
+  {
+   "command": "set traffic-priority bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 52
+  },
+  {
+   "command": "set gui-ipv6 bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 53
+  },
+  {
+   "command": "set proxy-auth-timeout 0",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The proxy-auth-timeout value 0 must be in the range of 1-300.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 54
+  },
+  {
+   "command": "set proxy-auth-timeout 99999",
+   "prompt": "vr-fortinet (global) #",
+   "output": "The proxy-auth-timeout value 99999 must be in the range of 1-300.\n\nvalue parse error before '99999'\nCommand fail. Return code -61",
+   "index": 55
+  },
+  {
+   "command": "set show",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'show'\nCommand fail. Return code -61",
+   "index": 56
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (global) #",
+   "output": null,
+   "index": 57
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (global) #",
+   "output": "",
+   "index": 58
+  },
+  {
+   "command": "config system ntp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 59
+  },
+  {
+   "command": "set ntpsync bogus",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 60
+  },
+  {
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 61
+  },
+  {
+   "command": "set syncinterval 0",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "The syncinterval value 0 must be in the range of 1-1440.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 62
+  },
+  {
+   "command": "set syncinterval 99999",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "The syncinterval value 99999 must be in the range of 1-1440.\n\nvalue parse error before '99999'\nCommand fail. Return code -61",
+   "index": 63
+  },
+  {
+   "command": "set server-mode bogus",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 64
+  },
+  {
+   "command": "set source-ip 999.1.1.1",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "node_check_object fail! for source-ip 999.1.1.1\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8",
+   "index": 65
+  },
+  {
+   "command": "set interface \"nope\"",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3",
+   "index": 66
+  },
+  {
+   "command": "config ntpserver",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'ntpserver'\nCommand fail. Return code 1",
+   "index": 67
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "Unknown action 0",
+   "index": 68
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "Unknown action 0",
+   "index": 69
+  },
+  {
+   "command": "set server \"999.1.1.1\"",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before '999.1.1.1'\nCommand fail. Return code -61",
+   "index": 70
+  },
+  {
+   "command": "set server \"pool.ntp.org\"",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'pool.ntp.org'\nCommand fail. Return code -61",
+   "index": 71
+  },
+  {
+   "command": "set ntpv3 bogus",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'ntpv3'\nCommand fail. Return code -61",
+   "index": 72
+  },
+  {
+   "command": "set authentication bogus",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 73
+  },
+  {
+   "command": "set key-id 0",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'key-id'\nCommand fail. Return code -61",
+   "index": 74
+  },
+  {
+   "command": "set key-id 99999999999",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'key-id'\nCommand fail. Return code -61",
+   "index": 75
+  },
+  {
+   "command": "set interface-select-method bogus",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "command parse error before 'interface-select-method'\nCommand fail. Return code -61",
+   "index": 76
+  },
+  {
+   "command": "set interface \"nope\"",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3",
+   "index": 77
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "config system ntp\n    set ntpsync enable\n    set server-mode enable\n    set interface \"fortilink\"\nend",
+   "index": 78
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "Unknown action 0",
+   "index": 79
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (ntp) #",
+   "output": "",
+   "index": 80
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 81
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 82
+  },
+  {
+   "command": "config system snmp sysinfo",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 83
+  },
+  {
+   "command": "set status bogus",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 84
+  },
+  {
+   "command": "set description \"d\"",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "",
+   "index": 85
+  },
+  {
+   "command": "set contact-info \"c\"",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "",
+   "index": 86
+  },
+  {
+   "command": "set location \"l\"",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "",
+   "index": 87
+  },
+  {
+   "command": "set engine-id \"e\"",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "",
+   "index": 88
+  },
+  {
+   "command": "set engine-id-type bogus",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 89
+  },
+  {
+   "command": "set trap-high-cpu-threshold 0",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "The trap-high-cpu-threshold value 0 must be in the range of 1-100.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 90
+  },
+  {
+   "command": "set trap-high-cpu-threshold 101",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "The trap-high-cpu-threshold value 101 must be in the range of 1-100.\n\nvalue parse error before '101'\nCommand fail. Return code -61",
+   "index": 91
+  },
+  {
+   "command": "set trap-low-memory-threshold 0",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "The trap-low-memory-threshold value 0 must be in the range of 1-100.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 92
+  },
+  {
+   "command": "set trap-log-full-threshold 101",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "The trap-log-full-threshold value 101 must be in the range of 1-100.\n\nvalue parse error before '101'\nCommand fail. Return code -61",
+   "index": 93
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "config system snmp sysinfo\n    set engine-id \"e\"\n    set description \"d\"\n    set contact-info \"c\"\n    set location \"l\"\nend",
+   "index": 94
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "",
+   "index": 95
+  },
+  {
+   "command": "config system snmp community",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 96
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (community) #",
+   "output": "new entry '0' added",
+   "index": 97
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 98
+  },
+  {
+   "command": "set name \"\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "community name can not be empty\nnode_check_object fail! for name is empty.\n\nvalue parse error before ''\nCommand fail. Return code -56",
+   "index": 99
+  },
+  {
+   "command": "set name \"pub\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "this community name already exists\nnode_check_object fail! for name pub\n\nvalue parse error before 'pub'\nCommand fail. Return code -5",
+   "index": 100
+  },
+  {
+   "command": "set status bogus",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 101
+  },
+  {
+   "command": "set query-v1-status bogus",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 102
+  },
+  {
+   "command": "set query-v1-port 0",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The query-v1-port value 0 must be in the range of 1-65535.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 103
+  },
+  {
+   "command": "set query-v1-port 70000",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The query-v1-port value 70000 must be in the range of 1-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61",
+   "index": 104
+  },
+  {
+   "command": "set query-v2c-port 70000",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The query-v2c-port value 70000 must be in the range of 0-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61",
+   "index": 105
+  },
+  {
+   "command": "set trap-v1-lport 0",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The trap-v1-lport value 0 must be in the range of 1-65535.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 106
+  },
+  {
+   "command": "set trap-v2c-rport 70000",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The trap-v2c-rport value 70000 must be in the range of 1-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61",
+   "index": 107
+  },
+  {
+   "command": "set events bogus",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 108
+  },
+  {
+   "command": "set events cpu-high",
+   "prompt": "vr-fortinet (0) #",
+   "output": "",
+   "index": 109
+  },
+  {
+   "command": "set hosts bogus",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'hosts'\nCommand fail. Return code -61",
+   "index": 110
+  },
+  {
+   "command": "config hosts",
+   "prompt": "vr-fortinet (0) #",
+   "output": "",
+   "index": 111
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (hosts) #",
+   "output": "new entry '1' added",
+   "index": 112
+  },
+  {
+   "command": "set ip 999.1.1.1",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Invalid ip address\nnode_check_object fail! for ip 999.1.1.1\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8",
+   "index": 113
+  },
+  {
+   "command": "set ip 10.0.0.1",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 114
+  },
+  {
+   "command": "set source-ip 999.1.1.1",
+   "prompt": "vr-fortinet (1) #",
+   "output": "node_check_object fail! for source-ip 999.1.1.1\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8",
+   "index": 115
+  },
+  {
+   "command": "set host-type bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 116
+  },
+  {
+   "command": "set interface \"nope\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'nope'\nCommand fail. Return code -61",
+   "index": 117
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 118
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (hosts) #",
+   "output": "",
+   "index": 119
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (0) #",
+   "output": "config system snmp community\n    edit 2\n        config hosts\n            edit 1\n                set ip 10.0.0.1 255.255.255.255\n            next\n        end\n        set events cpu-high\n    next\nend",
+   "index": 120
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "community name can not be empty\nnode_check_object fail! for name is empty.\nAttribute 'name' MUST be set.\nCommand fail. Return code 1",
+   "index": 121
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (community) #",
+   "output": "",
+   "index": 122
+  },
+  {
+   "command": "config system snmp user",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 123
+  },
+  {
+   "command": "edit \"u1\"",
+   "prompt": "vr-fortinet (user) #",
+   "output": "",
+   "index": 124
+  },
+  {
+   "command": "set status bogus",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 125
+  },
+  {
+   "command": "set security-level bogus",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 126
+  },
+  {
+   "command": "set auth-proto bogus",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "command parse error before 'auth-proto'\nCommand fail. Return code -61",
+   "index": 127
+  },
+  {
+   "command": "set auth-pwd short",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "command parse error before 'auth-pwd'\nCommand fail. Return code -61",
+   "index": 128
+  },
+  {
+   "command": "set priv-proto bogus",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "command parse error before 'priv-proto'\nCommand fail. Return code -61",
+   "index": 129
+  },
+  {
+   "command": "set priv-pwd short",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "command parse error before 'priv-pwd'\nCommand fail. Return code -61",
+   "index": 130
+  },
+  {
+   "command": "set queries bogus",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 131
+  },
+  {
+   "command": "set query-port 0",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "The query-port value 0 must be in the range of 1-65535.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 132
+  },
+  {
+   "command": "set notify-hosts 999.1.1.1",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "invalid ip address\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8",
+   "index": 133
+  },
+  {
+   "command": "set source-ip 999.1.1.1",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "node_check_object fail! for source-ip 999.1.1.1\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8",
+   "index": 134
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "config system snmp user\n    edit \"u1\"\n    next\nend",
+   "index": 135
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (u1) #",
+   "output": "",
+   "index": 136
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (user) #",
+   "output": "",
+   "index": 137
+  },
+  {
+   "command": "config system fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 138
+  },
+  {
+   "command": "set port bogus",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 139
+  },
+  {
+   "command": "set protocol bogus",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 140
+  },
+  {
+   "command": "set update-server-location bogus",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 141
+  },
+  {
+   "command": "set webfilter-cache bogus",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 142
+  },
+  {
+   "command": "set webfilter-timeout 0",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "The webfilter-timeout value 0 must be in the range of 1-30.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 143
+  },
+  {
+   "command": "set webfilter-timeout 100",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "The webfilter-timeout value 100 must be in the range of 1-30.\n\nvalue parse error before '100'\nCommand fail. Return code -61",
+   "index": 144
+  },
+  {
+   "command": "set antispam-timeout 0",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "The antispam-timeout value 0 must be in the range of 1-30.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 145
+  },
+  {
+   "command": "set outbreak-prevention-timeout 0",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "The outbreak-prevention-timeout value 0 must be in the range of 1-30.\n\nvalue parse error before '0'\nCommand fail. Return code -61",
+   "index": 146
+  },
+  {
+   "command": "set interface-select-method bogus",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 147
+  },
+  {
+   "command": "set sandbox-region \"x\"",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "Sandbox region can only be set by 'exec forticloud-sandbox region'.\nnode_check_object fail! for sandbox-region x\n\nvalue parse error before 'x'\nCommand fail. Return code -39",
+   "index": 148
+  },
+  {
+   "command": "set auto-firmware-upgrade bogus",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 149
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "config system fortiguard\n    set update-server-location usa\n    set sdns-server-ip \"208.91.112.220\"\nend",
+   "index": 150
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (fortiguard) #",
+   "output": "",
+   "index": 151
+  },
+  {
+   "command": "config system central-management",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 152
+  },
+  {
+   "command": "set mode bogus",
+   "prompt": "vr-fortinet (central-management) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 153
+  },
+  {
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (central-management) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 154
+  },
+  {
+   "command": "set fmg \"999.1.1.1\"",
+   "prompt": "vr-fortinet (central-management) #",
+   "output": "command parse error before '999.1.1.1'\nCommand fail. Return code -61",
+   "index": 155
+  },
+  {
+   "command": "set serial-number \"x\"",
+   "prompt": "vr-fortinet (central-management) #",
+   "output": "command parse error before 'serial-number'\nCommand fail. Return code -61",
+   "index": 156
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (central-management) #",
+   "output": "config system central-management\nend",
+   "index": 157
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (central-management) #",
+   "output": "",
+   "index": 158
+  },
+  {
+   "command": "config system auto-update schedule",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'auto-update'\nCommand fail. Return code 1",
+   "index": 159
+  },
+  {
+   "command": "set status bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 160
+  },
+  {
+   "command": "set frequency bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 161
+  },
+  {
+   "command": "set time 99:99",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 162
+  },
+  {
+   "command": "set day bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 163
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 164
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 165
+  },
+  {
+   "command": "config system auto-update tunneling",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'auto-update'\nCommand fail. Return code 1",
+   "index": 166
+  },
+  {
+   "command": "set status bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 167
+  },
+  {
+   "command": "set address \"x\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 168
+  },
+  {
+   "command": "set port 0",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 169
+  },
+  {
+   "command": "set port 70000",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 170
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 171
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 172
+  },
+  {
+   "command": "config system replacemsg-group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 173
+  },
+  {
+   "command": "edit \"g1\"",
+   "prompt": "vr-fortinet (replacemsg-group) #",
+   "output": "",
+   "index": 174
+  },
+  {
+   "command": "set comment \"c\"",
+   "prompt": "vr-fortinet (g1) #",
+   "output": "",
+   "index": 175
+  },
+  {
+   "command": "set group-type bogus",
+   "prompt": "vr-fortinet (g1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 176
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (g1) #",
+   "output": "config system replacemsg-group\n    edit \"g1\"\n        set comment \"c\"\n        set group-type auth\n    next\nend",
+   "index": 177
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (g1) #",
+   "output": "",
+   "index": 178
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (replacemsg-group) #",
+   "output": "",
+   "index": 179
+  },
+  {
+   "command": "config system ha",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 180
+  },
+  {
+   "command": "set mode bogus",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 181
+  },
+  {
+   "command": "set group-id 0",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "",
+   "index": 182
+  },
+  {
+   "command": "set group-id 1000",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "",
+   "index": 183
+  },
+  {
+   "command": "set group-name \"\"",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "",
+   "index": 184
+  },
+  {
+   "command": "set password a",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "",
+   "index": 185
+  },
+  {
+   "command": "set priority 0",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "",
+   "index": 186
+  },
+  {
+   "command": "set priority 300",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "The priority value 300 must be in the range of 0-255.\n\nvalue parse error before '300'\nCommand fail. Return code -61",
+   "index": 187
+  },
+  {
+   "command": "set hbdev \"nope\"",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "'nope' is not a valid interface\nnode_check_object fail! for hbdev nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651",
+   "index": 188
+  },
+  {
+   "command": "set session-pickup bogus",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 189
+  },
+  {
+   "command": "set override bogus",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 190
+  },
+  {
+   "command": "set sync-config bogus",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 191
+  },
+  {
+   "command": "set heartbeat-gateway 999.1.1.1",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "command parse error before 'heartbeat-gateway'\nCommand fail. Return code -61",
+   "index": 192
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "config system ha\n    set group-id 1000\n    set password ENC yrWB+RftVME7nfYY/2Ic3HNVg3UxC8n6kuEyGDOayS/EHa5gLiOwiSv/IDzZEx6DeP58SQXlNt3+aH9hhsc2NlsUBfryESBwHlsyY10C+mAmn1C/xrRuLJ7YzHWDso9Lt5+zWiKRs3SqsbmtMIubCr87YGTO/acfSm3miMOrpT9gfwLdzB9N1p1Uo3UL9EBxZoPMu1lmMjY3dkVA\n    set override disable\n    set priority 0\nend",
+   "index": 193
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "",
+   "index": 194
+  },
+  {
+   "command": "get system global",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 195
+  },
+  {
+   "command": "get system ntp",
+   "prompt": "vr-fortinet #",
+   "output": "ntpsync             : enable\ntype                : fortiguard\nsyncinterval        : 60\nsource-ip           : 0.0.0.0\nsource-ip6          : ::\nserver-mode         : enable\nauthentication      : disable\ninterface           : \"fortilink\"",
+   "index": 196
+  },
+  {
+   "command": "get system snmp sysinfo",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\nengine-id-type      : text\nengine-id           : e\ndescription         : d\ncontact-info        : c\nlocation            : l\ntrap-high-cpu-threshold: 80\ntrap-low-memory-threshold: 80\ntrap-log-full-threshold: 90\ntrap-free-memory-threshold: 5\ntrap-freeable-memory-threshold: 60\nappend-index        : disable\nnon-mgmt-vdom-query : disable",
+   "index": 197
+  },
+  {
+   "command": "get system fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 198
+  }
+ ]
+}

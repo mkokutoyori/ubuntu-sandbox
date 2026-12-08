@@ -71,6 +71,10 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       { keyword: 'ddns', description: 'Remote gateway is named by dynamic DNS.' },
     ], 'static'),
     address('remote-gw', 'Remote VPN gateway address.', '0.0.0.0'),
+    choice('mode', 'ID protection mode used to establish a secure channel.', [
+      { keyword: 'aggressive', description: 'Aggressive mode.' },
+      { keyword: 'main', description: 'Main mode.' },
+    ], 'main'),
     {
       ...choice('peertype', 'Accept this peer type.', [
         { keyword: 'any', description: 'Accept any peer ID.' },
@@ -279,6 +283,8 @@ export const VPN_PHASE2_INTERFACE: FortiTableSpec = {
       ['0.0.0.0', '0.0.0.0']),
     addressMask('dst-subnet', 'Remote IP and mask carried by the tunnel.',
       ['0.0.0.0', '0.0.0.0']),
+    choice('src-addr-type', 'Local proxy ID type.', [{ keyword: 'subnet', description: 'Subnet.' }, { keyword: 'range', description: 'IP range.' }, { keyword: 'ip', description: 'IP address.' }, { keyword: 'name', description: 'Firewall address object name.' }, { keyword: 'subnet6', description: 'IPv6 subnet.' }, { keyword: 'range6', description: 'IPv6 IP range.' }, { keyword: 'ip6', description: 'IPv6 address.' }, { keyword: 'name6', description: 'IPv6 firewall address object name.' }], 'subnet'),
+    choice('dst-addr-type', 'Remote proxy ID type.', [{ keyword: 'subnet', description: 'Subnet.' }, { keyword: 'range', description: 'IP range.' }, { keyword: 'ip', description: 'IP address.' }, { keyword: 'name', description: 'Firewall address object name.' }, { keyword: 'subnet6', description: 'IPv6 subnet.' }, { keyword: 'range6', description: 'IPv6 IP range.' }, { keyword: 'ip6', description: 'IPv6 address.' }, { keyword: 'name6', description: 'IPv6 firewall address object name.' }], 'subnet'),
     enable('pfs', 'Enable/disable perfect forward secrecy.', true),
     dhGroupAttribute(),
     count('keylifeseconds', 'Phase 2 key life in seconds.', 120, 172800, 43200),

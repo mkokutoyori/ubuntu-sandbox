@@ -1,0 +1,610 @@
+{
+  "43": {
+    "command": "config firewall multicast-policy",
+    "reason": "real: \"\"; simulator: \"command parse error before 'multicast-policy'\""
+  },
+  "44": {
+    "command": "edit 1",
+    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+  },
+  "45": {
+    "command": "set srcintf \"nope\"",
+    "reason": "real: \"node_check_object fail! for srcintf nope\"; simulator: \"Unknown action 0\""
+  },
+  "46": {
+    "command": "set srcintf \"port1\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "47": {
+    "command": "set dstintf \"nope\"",
+    "reason": "real: \"node_check_object fail! for dstintf nope\"; simulator: \"Unknown action 0\""
+  },
+  "48": {
+    "command": "set srcaddr \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "49": {
+    "command": "set dstaddr \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "50": {
+    "command": "set srcaddr \"all\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "51": {
+    "command": "set dstaddr \"all\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "52": {
+    "command": "set action bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "53": {
+    "command": "set status bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "54": {
+    "command": "set protocol 300",
+    "reason": "real: \"The protocol value 300 must be in the range of 0-255.\"; simulator: \"Unknown action 0\""
+  },
+  "55": {
+    "command": "set start-port 0",
+    "reason": "real: \"command parse error before 'start-port'\"; simulator: \"Unknown action 0\""
+  },
+  "56": {
+    "command": "set start-port 70000",
+    "reason": "real: \"command parse error before 'start-port'\"; simulator: \"Unknown action 0\""
+  },
+  "57": {
+    "command": "set end-port 70000",
+    "reason": "real: \"command parse error before 'end-port'\"; simulator: \"Unknown action 0\""
+  },
+  "58": {
+    "command": "set snat bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "59": {
+    "command": "set snat-ip 999.1.1.1",
+    "reason": "real: \"command parse error before 'snat-ip'\"; simulator: \"Unknown action 0\""
+  },
+  "60": {
+    "command": "set logtraffic bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "61": {
+    "command": "set auto-asic-offload bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "62": {
+    "command": "show",
+    "reason": "real: \"config firewall multicast-policy\"; simulator: \"config vdom\""
+  },
+  "63": {
+    "command": "next",
+    "reason": "real: \"node_check_object fail! for dstintf\"; simulator: \"Unknown action 0\""
+  },
+  "64": {
+    "command": "delete 1",
+    "reason": "real: \"delete table entry 1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
+  },
+  "65": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "66": {
+    "command": "config firewall interface-policy",
+    "reason": "real: \"\"; simulator: \"command parse error before 'interface-policy'\""
+  },
+  "67": {
+    "command": "edit 1",
+    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+  },
+  "68": {
+    "command": "set interface \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "69": {
+    "command": "set interface \"port1\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "70": {
+    "command": "set srcaddr \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "71": {
+    "command": "set dstaddr \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "72": {
+    "command": "set service \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "73": {
+    "command": "set application-list-status bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "74": {
+    "command": "set ips-sensor-status bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "75": {
+    "command": "set av-profile-status bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "76": {
+    "command": "set status bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "77": {
+    "command": "set logtraffic bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "78": {
+    "command": "set scan-botnet-connections bogus",
+    "reason": "real: \"command parse error before 'scan-botnet-connections'\"; simulator: \"Unknown action 0\""
+  },
+  "79": {
+    "command": "show",
+    "reason": "real: \"config firewall interface-policy\"; simulator: \"config vdom\""
+  },
+  "80": {
+    "command": "next",
+    "reason": "real: \"Attribute 'srcaddr' MUST be set.\"; simulator: \"Unknown action 0\""
+  },
+  "81": {
+    "command": "delete 1",
+    "reason": "real: \"delete table entry 1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
+  },
+  "82": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "83": {
+    "command": "config firewall proxy-address",
+    "reason": "real: \"\"; simulator: \"command parse error before 'proxy-address'\""
+  },
+  "84": {
+    "command": "edit \"zzpa1\"",
+    "reason": "real: \"new entry 'zzpa1' added\"; simulator: \"Unknown action 0\""
+  },
+  "85": {
+    "command": "set type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "86": {
+    "command": "set host \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "87": {
+    "command": "set host-regex \"(\"",
+    "reason": "real: \"command parse error before 'host-regex'\"; simulator: \"Unknown action 0\""
+  },
+  "88": {
+    "command": "set path \"x\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "89": {
+    "command": "set query \"x\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "90": {
+    "command": "set referrer bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "91": {
+    "command": "set category \"nope\"",
+    "reason": "real: \"command parse error before 'category'\"; simulator: \"Unknown action 0\""
+  },
+  "92": {
+    "command": "set method bogus",
+    "reason": "real: \"command parse error before 'method'\"; simulator: \"Unknown action 0\""
+  },
+  "93": {
+    "command": "set ua bogus",
+    "reason": "real: \"command parse error before 'ua'\"; simulator: \"Unknown action 0\""
+  },
+  "94": {
+    "command": "set header-name \"x\"",
+    "reason": "real: \"command parse error before 'header-name'\"; simulator: \"Unknown action 0\""
+  },
+  "95": {
+    "command": "set header \"x\"",
+    "reason": "real: \"command parse error before 'header'\"; simulator: \"Unknown action 0\""
+  },
+  "96": {
+    "command": "set case-sensitivity bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "97": {
+    "command": "set visibility bogus",
+    "reason": "real: \"command parse error before 'visibility'\"; simulator: \"Unknown action 0\""
+  },
+  "98": {
+    "command": "set color 99",
+    "reason": "real: \"The color value 99 must be in the range of 0-32.\"; simulator: \"Unknown action 0\""
+  },
+  "99": {
+    "command": "set comment \"c\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "100": {
+    "command": "show",
+    "reason": "real: \"config firewall proxy-address\"; simulator: \"config vdom\""
+  },
+  "101": {
+    "command": "next",
+    "reason": "real: \"Attribute 'host' MUST be set.\"; simulator: \"Unknown action 0\""
+  },
+  "102": {
+    "command": "delete \"zzpa1\"",
+    "reason": "real: \"delete table entry zzpa1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
+  },
+  "103": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "104": {
+    "command": "config firewall wildcard-fqdn custom",
+    "reason": "real: \"\"; simulator: \"command parse error before 'wildcard-fqdn'\""
+  },
+  "105": {
+    "command": "edit \"zzwf1\"",
+    "reason": "real: \"new entry 'zzwf1' added\"; simulator: \"Unknown action 0\""
+  },
+  "106": {
+    "command": "set wildcard-fqdn \"nope\"",
+    "reason": "real: \"Warning: invalid wildcard-fqdn 'nope'\"; simulator: \"Unknown action 0\""
+  },
+  "107": {
+    "command": "set wildcard-fqdn \"*.example.com\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "108": {
+    "command": "set color 99",
+    "reason": "real: \"The color value 99 must be in the range of 0-32.\"; simulator: \"Unknown action 0\""
+  },
+  "109": {
+    "command": "set comment \"c\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "110": {
+    "command": "set visibility bogus",
+    "reason": "real: \"command parse error before 'visibility'\"; simulator: \"Unknown action 0\""
+  },
+  "111": {
+    "command": "show",
+    "reason": "real: \"config firewall wildcard-fqdn custom\"; simulator: \"config vdom\""
+  },
+  "112": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "113": {
+    "command": "delete \"zzwf1\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "114": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "115": {
+    "command": "config firewall internet-service-custom",
+    "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-custom'\""
+  },
+  "116": {
+    "command": "edit \"zzisc1\"",
+    "reason": "real: \"new entry 'zzisc1' added\"; simulator: \"Unknown action 0\""
+  },
+  "117": {
+    "command": "set reputation 0",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "118": {
+    "command": "set reputation 100",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "119": {
+    "command": "set comment \"c\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "120": {
+    "command": "config entry",
+    "reason": "real: \"\"; simulator: \"command parse error before 'entry'\""
+  },
+  "121": {
+    "command": "edit 1",
+    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+  },
+  "122": {
+    "command": "set protocol 300",
+    "reason": "real: \"The protocol value 300 must be in the range of 0-255.\"; simulator: \"Unknown action 0\""
+  },
+  "123": {
+    "command": "set protocol 6",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "124": {
+    "command": "set port-range 1",
+    "reason": "real: \"command parse error before 'port-range'\"; simulator: \"Unknown action 0\""
+  },
+  "125": {
+    "command": "config port-range",
+    "reason": "real: \"\"; simulator: \"command parse error before 'port-range'\""
+  },
+  "126": {
+    "command": "edit 1",
+    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+  },
+  "127": {
+    "command": "set start-port 0",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "128": {
+    "command": "set end-port 70000",
+    "reason": "real: \"The end-port value 70000 must be in the range of 0-65535.\"; simulator: \"Unknown action 0\""
+  },
+  "129": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "130": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "131": {
+    "command": "config dst",
+    "reason": "real: \"command parse error before 'dst'\"; simulator: \"command parse error before 'dst'\""
+  },
+  "132": {
+    "command": "edit 1",
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+  },
+  "133": {
+    "command": "set addr-mode bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "134": {
+    "command": "set ip-range-name \"nope\"",
+    "reason": "real: \"command parse error before 'ip-range-name'\"; simulator: \"Unknown action 0\""
+  },
+  "135": {
+    "command": "next",
+    "reason": "real: \"Please input destination address.\"; simulator: \"Unknown action 0\""
+  },
+  "136": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "137": {
+    "command": "next",
+    "reason": "real: \"Custom internet service must have at least one entry.\"; simulator: \"Unknown action 0\""
+  },
+  "138": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "143": {
+    "command": "config firewall ip-translation",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ip-translation'\""
+  },
+  "144": {
+    "command": "edit 1",
+    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+  },
+  "145": {
+    "command": "set type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "146": {
+    "command": "set startip 999.1.1.1",
+    "reason": "real: \"invalid ip address\"; simulator: \"Unknown action 0\""
+  },
+  "147": {
+    "command": "set endip 999.1.1.1",
+    "reason": "real: \"invalid ip address\"; simulator: \"Unknown action 0\""
+  },
+  "148": {
+    "command": "set map-startip 999.1.1.1",
+    "reason": "real: \"invalid ip address\"; simulator: \"Unknown action 0\""
+  },
+  "149": {
+    "command": "show",
+    "reason": "real: \"config firewall ip-translation\"; simulator: \"config vdom\""
+  },
+  "150": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "151": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "152": {
+    "command": "config firewall ippool6",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ippool6'\""
+  },
+  "153": {
+    "command": "edit \"zzip61\"",
+    "reason": "real: \"new entry 'zzip61' added\"; simulator: \"Unknown action 0\""
+  },
+  "154": {
+    "command": "set startip 999::1",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "155": {
+    "command": "set endip 999::2",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "156": {
+    "command": "set startip 2001:db8::1",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "157": {
+    "command": "set endip 2001:db8::10",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "158": {
+    "command": "set type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "159": {
+    "command": "set comments \"c\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "160": {
+    "command": "set nat46 bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "161": {
+    "command": "show",
+    "reason": "real: \"config firewall ippool6\"; simulator: \"config vdom\""
+  },
+  "162": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "163": {
+    "command": "delete \"zzip61\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "164": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "165": {
+    "command": "config firewall vip6",
+    "reason": "real: \"\"; simulator: \"command parse error before 'vip6'\""
+  },
+  "166": {
+    "command": "edit \"zzv61\"",
+    "reason": "real: \"new entry 'zzv61' added\"; simulator: \"Unknown action 0\""
+  },
+  "167": {
+    "command": "set extip 999::1",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "168": {
+    "command": "set extip 2001:db8::1",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "169": {
+    "command": "set mappedip 999::1",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "170": {
+    "command": "set mappedip 2001:db8::2",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "171": {
+    "command": "set portforward bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "172": {
+    "command": "set protocol bogus",
+    "reason": "real: \"command parse error before 'protocol'\"; simulator: \"Unknown action 0\""
+  },
+  "173": {
+    "command": "set extport 0",
+    "reason": "real: \"command parse error before 'extport'\"; simulator: \"Unknown action 0\""
+  },
+  "174": {
+    "command": "set extport 70000",
+    "reason": "real: \"command parse error before 'extport'\"; simulator: \"Unknown action 0\""
+  },
+  "175": {
+    "command": "set mappedport 70000",
+    "reason": "real: \"command parse error before 'mappedport'\"; simulator: \"Unknown action 0\""
+  },
+  "176": {
+    "command": "set type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "177": {
+    "command": "set comment \"c\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "178": {
+    "command": "set color 99",
+    "reason": "real: \"The color value 99 must be in the range of 0-32.\"; simulator: \"Unknown action 0\""
+  },
+  "179": {
+    "command": "show",
+    "reason": "real: \"config firewall vip6\"; simulator: \"config vdom\""
+  },
+  "180": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "181": {
+    "command": "delete \"zzv61\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "182": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "187": {
+    "command": "set color 99",
+    "reason": "real: \"The color value 99 must be in the range of 0-32.\"; simulator: \"command parse error before 'color'\""
+  },
+  "189": {
+    "command": "show",
+    "reason": "real: \"config firewall addrgrp6\"; simulator: \"config firewall addrgrp6\""
+  },
+  "230": {
+    "command": "config firewall sniffer",
+    "reason": "real: \"\"; simulator: \"command parse error before 'sniffer'\""
+  },
+  "231": {
+    "command": "edit 1",
+    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+  },
+  "232": {
+    "command": "set status bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "233": {
+    "command": "set logtraffic bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "234": {
+    "command": "set interface \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "235": {
+    "command": "set ipv6 bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "236": {
+    "command": "set max-packet-count 0",
+    "reason": "real: \"command parse error before 'max-packet-count'\"; simulator: \"Unknown action 0\""
+  },
+  "237": {
+    "command": "set max-packet-count 99999999",
+    "reason": "real: \"command parse error before 'max-packet-count'\"; simulator: \"Unknown action 0\""
+  },
+  "238": {
+    "command": "set non-ip bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
+  },
+  "239": {
+    "command": "show",
+    "reason": "real: \"config firewall sniffer\"; simulator: \"config vdom\""
+  },
+  "240": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "241": {
+    "command": "delete 1",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "242": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "244": {
+    "command": "get firewall multicast-policy",
+    "reason": "real: \"\"; simulator: \"command parse error before 'multicast-policy'\""
+  }
+}

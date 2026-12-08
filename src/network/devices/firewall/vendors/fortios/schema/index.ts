@@ -16,6 +16,10 @@ import {
   FIREWALL_CENTRAL_SNAT_MAP, FIREWALL_IPPOOL, FIREWALL_VIP, FIREWALL_VIPGRP, LDB_MONITOR,
 } from './firewallNat';
 import { SYSTEM_SPECS } from './system';
+import { AUTOMATION_SPECS } from './automation';
+import { SYSTEM_MISC_SPECS } from './systemMisc';
+import { IPMACBINDING_SPECS } from './ipMacBinding';
+import { FIREWALL_MISC_SPECS } from './firewallMisc';
 import { ROUTER_SPECS } from './router';
 import { LOG_SPECS } from './log';
 import { VDOM_SPECS } from './vdom';
@@ -35,6 +39,10 @@ import { applyTableVerbs } from './tableVerbs';
 const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...VDOM_SPECS,
   ...SYSTEM_SPECS,
+  ...AUTOMATION_SPECS,
+  ...SYSTEM_MISC_SPECS,
+  ...IPMACBINDING_SPECS,
+  ...FIREWALL_MISC_SPECS,
   ...SNMP_SPECS,
   ...SDWAN_SPECS,
   ...HA_SPECS,

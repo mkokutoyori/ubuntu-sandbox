@@ -179,7 +179,7 @@ describe('Batterie 11 : Tests 501 à 550 — Cloud Hybride, EVPN-VXLAN, K8s, API
       const { fw } = await creerLaboCloudHybride();
       await taper(fw, [
         'config router bfd',
-        'config neighbor', 'edit 172.16.200.2', 'next', 'end',
+        'config neighbor', 'edit 172.16.200.2', 'set interface \"port1\"', 'next', 'end',
         'end',
       ]);
       const bfd = await fw.executeCommand('get router info bfd neighbor');

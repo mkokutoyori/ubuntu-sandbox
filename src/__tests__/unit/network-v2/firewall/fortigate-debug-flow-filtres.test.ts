@@ -92,7 +92,7 @@ describe('diagnose debug flow filter : sport, dport, vd', () => {
   it('vd est lu : le filtre affiche le domaine retenu, et un autre domaine ne retient rien', async () => {
     const { fgt, pcLan } = await laboratoire();
     await taper(fgt, ['diagnose debug flow filter vd root']);
-    expect(await fgt.executeCommand('diagnose debug flow filter')).toContain('vd: root');
+    expect(await fgt.executeCommand('diagnose debug flow filter')).toContain('vf: root');
     expect(await trace(fgt, pcLan, ['diagnose debug flow filter vd other'])).not.toContain('trace_id=');
     expect(await trace(fgt, pcLan, ['diagnose debug flow filter vd root'])).toContain('trace_id=');
   });

@@ -5188,3 +5188,105 @@ The two resynchronised corpora (1115 answers, 93 differences kept in their ratch
 - [oracle-scheduler] Measured on Oracle Free 23.26.4 (b32): DBMS_SCHEDULER.ENABLE on a job with no schedule starts it at once (the job reads RUNNING, then DISABLED/SUCCEEDED, and every run adds a row to USER_SCHEDULER_JOB_RUN_DETAILS, DBMS_SCHEDULER.RUN_JOB included); the simulator keeps it ENABLED/SCHEDULED until its sweep and records no run for RUN_JOB made from a session. The STATE column is 20 characters wide in the real view, 15 here. A view text that holds `select *` is stored expanded by 23ai (`select "A","B" from t1`, TEXT_LENGTH 22), 19c keeps it as typed. USER_OBJECTS in the real database also lists the two SYS_C indexes of a table with a primary key and a materialized view (here one index only).
 
 - [oracle-plsql-compile] Measured on Oracle Free 23.26.4 (b36/b37): the compile pass of a stored procedure checks the tables (ORA-00942) and the columns of a plain UPDATE / SELECT INTO (ORA-00904) of its static SQL; not closed: the columns of joins, views, INSERT and MERGE are not checked (they need the parsed statement and the PL/SQL variables in scope, not a regular expression over the text); USER_DEPENDENCIES is empty (real lists the STANDARD package, every table and every called unit with HARD); USER_PROCEDURES lists INVALID units where the real view does not; USER_TRIGGER_COLS lacks the NEW/OUT row of the column a trigger assigns (`:new.b := ...`) and COLUMN_LIST reads NO for it; the order of the PLS-00201 pair differs: 23ai lists `PL/SQL: Statement ignored` first, the simulator (and its 19c-worded tests) `PLS-00201` first, to settle with a 19c capture.
+## FortiOS `config router` family measured against the real image
+
+The routers corpus (`fortios-routers-corpus.txt`, captured on FortiOS 7.6.2 build3462) replays 201 lines of `config router`; 16 answers still differ
+(`fixtures/fortios-7.6.2-routers-known-divergences.json`, first replay: 86). Closed: address-keyed `edit` refuses a non-address key (ospf area, bgp neighbor),
+a bgp `end` with neighbors and no `set as` is accepted, and the measured attributes `update-timer`, `timeout-timer`, `garbage-timer`, `default-metric`,
+`max-out-metric` (rip), `abr-type`, `auto-cost-ref-bandwidth`, `default-information-originate` (ospf), `keepalive-timer` (bgp), `ebgp-enforce-multihop`
+and `interface` (bgp neighbor) exist. These attributes are STORED AND RENDERED, not enforced: the RIP, OSPF and BGP engines do not read the timers, the
+ABR type, the reference bandwidth or the multi-hop flag yet (a command the real image accepts but this engine cannot honour, kept so that an imported
+configuration is not lost). Still open: the `holdtime-timer`/`weight` range wording (`or =0`, `or =4294967295`), `as`/`remote-as` messages,
+`key-chain` `accept-lifetime`, `router access-list` `wildcard` refused when `prefix` is set, `get router info rip database`,
+and the real vocabulary of 129 bgp-neighbor, 23 ospf, 37 bgp and 18 ospf-interface attributes (captured with `set ?`), most of which are absent.
+
+## FortiOS UTM family measured against the real image
+
+The utm corpus (`fortios-utm-corpus.txt`, 125 lines replayed on FortiOS 7.6.2 build3462) has 15 answers that differ at the second pass
+(`fixtures/fortios-7.6.2-utm-known-divergences.json`; first replay: 27). Closed from `set ?` and `get` captured on the real image: the scalar attributes and enumerations of
+`webfilter profile` (and its `web` branch), `antivirus profile`, `dnsfilter profile`, `application list` and its entries' `category`, with their real defaults; and an `unimplemented`
+attribute now checks the value shape first (a bad enum is a parse error, as on the real image) before the refusal. These attributes are STORED AND RENDERED, not enforced: no engine reads
+`options`, `ovrd-perm`, `post-action`, `wisp`, the `*-log` flags, `mobile-malware-db`, `strip-ech`, `unknown-application-*`, `deep-app-inspection` and the like yet.
+Still open: `urlfilter-table` and `domain-filter-table` are range-checked integers here and references on the real image (`entry not found in datasource`); `ips sensor`
+entry `severity` is not validated (`user define attr severity parse operator return error`); the real image refuses a second `ssl-ssh-profile` (`Return code -4`) and the
+whole `config firewall ssl-ssh-profile` branch differs; `get` of these tables lacks the real child objects (`override`, `ftgd-wf`, per-protocol `http`/`ftp`/... blocks, `dns-translation`).
+The last 91 corpus lines were not captured (the real session ended after `config firewall ssl-ssh-profile`).
+
+## FortiOS interface secondary addresses are not modelled
+
+`set secondary-IP enable` and `config secondaryip` (an `edit <id>` table of `ip` addresses under a `system interface` entry) are refused as unknown attribute and
+unknown path. The battery 10 lab (`fortigate-battery-10-sdwan-vxlan-pqc`) types them for `wan1`; the refusal cascades (`edit 1` answers `Unknown action 0` and drops the
+`wan1` object uncommitted, the following `next`/`end` are refused) and the lab only worked because `show` and `get` with a path used to be accepted inside a config
+context, which the real image refuses. Not closed: a secondary address needs a second `IPAddress` on the interface, route and ARP ownership for it, and the
+`config secondaryip` table with its own validation read from the real image. Rewriting the lab without those lines broke 11 other battery 10 cases that depend on the lax state.
+
+## FortiOS `router static` vrf visibility and service custom timers
+
+The real `get router static <id>` lists `vrf : unspecified` only for a blackhole route and `set vrf` is refused otherwise; the simulator now does the same. Also stored and rendered but not enforced by any engine: the `firewall service custom` timers
+(`tcp-halfclose-timer`, `tcp-halfopen-timer`, `tcp-timewait-timer`, `tcp-rst-timer`, `udp-idle-timer`), `helper` (free text, not validated against the real helper list),
+`check-reset-range`, `udplite-portrange`, and the router static `preferred-source`, `dynamic-gateway`, `sdwan-zone`, `dstaddr`, `internet-service*`, `link-monitor-exempt`, `tag`.
+Their ranges come from the FortiOS reference, not from a capture. Firewall address `get` still lacks `tagging`, `allow-routing` and `fabric-object` (the last two exist as
+unimplemented attributes that the real box accepts).
+
+The `vrf` attribute of `router static` exists only for a blackhole route, as measured (`set vrf 1` on a gatewayed route is `command parse error before 'vrf'`); `probe-fortigate-vrf` now uses a blackhole route.
+
+## FortiOS schedules, shapers and objects measured against the real image
+
+The utm2 corpus (`fortios-utm2-corpus.txt`, 95 lines of the 104 typed from `ssl-ssh-profile` on; the answers after `config firewall multicast-address` drifted and are not kept)
+has 15 answers that differ (`fixtures/fortios-7.6.2-utm2-known-divergences.json`; first replay: 28). Closed: `set uuid` shown for schedule, service group and addrgrp entries; the
+`Invalid time value` / `node_check_object` refusal of a schedule time; onetime `expiration-days` (0-100, default 3 from the FortiOS reference, not captured); `traffic-shaper` `diffservcode`
+only when `diffserv` is enabled; `address6` `invalid ipv6 prefix` (-8); addrgrp `allow-routing`; the `next` refusals of an ippool without `startip` and an empty service group.
+Still open: the vip `Attribute 'extintf' MUST be set.` check (it broke 22 battery cases whose labs create VIPs with no external interface; fix those labs first), the address6 `::/0` confirmation,
+onetime `next` accepted by the real box with `start` unset, `show` of a shaper after refused values (the simulator prints values set to their default, the real box does not: a first attempt to hide
+them broke more than 20 tests asserting the opposite), and the whole `ssl-ssh-profile` branch (a second profile is refused with `Return code -4`, `Unknown action 0` after it).
+
+## FortiOS log and user setting attributes stored but not enforced
+
+Added from `get` and `set ?` captured on FortiOS 7.6.2: `log setting` (resolve-port, log-user-in-upper, fwpolicy6-implicit-log, extended-log, local-in-policy-log, local-out-ioc-detection, daemon-log,
+neighbor-event, brief-traffic-format, user-anonymize, expolicy-implicit-log, log-policy-comment, rest-api-set/get, long-live-session-stat, extended-utm-log), `log disk setting` (status, ips-archive, quotas, maximum-log-age,
+upload, the three warning thresholds, max-log-file-size 1-100, roll-schedule, roll-time, diskfull), the new `log eventfilter` object (16 category flags) and `user setting` (auth-type, auth-cert, auth-ca-cert, auth-http-basic,
+auth-ssl-allow-renegotiation, auth-src-mac, auth-on-demand, auth-portal-timeout, radius-ses-timeout-act, the blackout and lockout counters, per-policy-disclaimer, the SSL version and signature settings, default-user-password-policy).
+No engine reads them: the logger does not apply the eventfilter categories, the disk-log settings do not drive rolling or the full-disk action, and the authentication portal ignores the lockout counters. The ranges of the quotas,
+`maximum-log-age` (0-3650), the three thresholds (1-100), `auth-portal-timeout` (1-30), `auth-blackout-time`, `auth-invalid-max` and `auth-lockout-threshold` come from the FortiOS reference, not from a capture; the real
+`max-policy-packet-capture-size` default is 100, the simulator keeps 0 because `applyPolicyCaptureSize` and its tests read it.
+
+## FortiOS IPsec attributes stored but not evaluated, and image-specific proposals
+
+`vpn ipsec phase1-interface` `mode` (main, aggressive) and `phase2-interface` `src-addr-type` / `dst-addr-type` (subnet, range, ip, name, subnet6, range6, ip6, name6) were added from the real image
+(`get` and `set ?`). The IKE engine negotiates main mode only and reads the selectors as subnets, so `aggressive` and the other proxy-id types are stored, rendered and not honoured.
+The real trial image offers only the `des-*` proposals (`set proposal aes128-sha256` is a parse error there) and hides `pfs` on phase 2; that restriction comes from the image, not from FortiOS 7.6.2,
+and is deliberately not copied (families corpus cases 8, 20 and 21 keep diverging for that reason).
+
+The real `log memory global-setting max-size` answers `invalid input. (min:10485760, max:104532992)` to `abc` and to 4294967296; the simulator refuses a non-integer and a value above 4294967295, and still accepts a value
+below 10485760 or above 104532992, because about twenty tests (conserve mode, memory log thresholds, SNMP traps) use `max-size` as their memory-pressure lever with sizes outside that window (a few kilobytes to shrink the buffer, gigabytes to exhaust RAM). The bounds are not enforced until those tests use a legal size.
+
+`config log threat-weight` exists (status, the four connection scores, the `level` object with low/medium/high/critical) from the real `get`; the enumeration of the scores (disable, low, medium, high, critical)
+and the 1-100 range of the levels come from the FortiOS reference, not from a capture (only `set level bogus`, `config log threat-weight` and `end` are captured). Stored and rendered, not enforced:
+no engine computes a threat score from these settings, and the `web`, `malware`, `ips`, `geolocation` and `application` sub-tables of the real object are absent.
+
+## `config user fsso` is refused on purpose; the real vocabulary is measured
+
+`get` and `set ?` on FortiOS 7.6.2 give the entry: name, type (default), server/port (8000)/password and the same triplet for 2 to 5, logon-timeout 5, ldap-server, group-poll-interval 0, user-info-server, ssl,
+source-ip, source-ip6, interface-select-method, vrf-select. The simulator refuses the whole table (`unimplemented`, no collector agent and no logon event source exist), which is why families corpus cases 245-248
+(`set server 999.9.9.9` accepted, `port` 1-65535, `password` accepted) keep diverging. Storing the entry without a collector would be a criterion nobody evaluates (CLAUDE.md rule 6); the alternative the rule allows,
+storing and rendering a configuration the real box accepts so that an imported topology keeps it, is a decision to take before adding the attributes.
+
+## FortiOS system objects (corpus `fortios-sysobj-corpus.txt`, 23 answers listed)
+
+Measured against FortiOS 7.6.2 build3462. Not closed: access profile `admintimeout` / `admintimeout-override` (the administrative session timeout is not read from the profile); the real `show` of an access profile omits a value explicitly set to its default (authgrp none, utmgrp none), which this simulator renders; The tables `config system automation-trigger|action|stitch` are stored and rendered with the real grammar but nothing runs a stitch yet (an event engine is missing: accepted by the real box, stored here by the rule-6 nuance; the event log id catalogue behind `logid` is the eleven ids the simulator emits); `set remote-auth`, `allow-remove-admin-session` and `dhcp server` `timezone-option` / `auto-configuration` / `ip-mode` (their effect belongs to the remote-authentication and DHCP engines); api-user `schedule`, `cors-allow-origin`, `peer-auth` and `api-key` shape; link-monitor `get` full attribute list; the real box seeds a `fortilink` DHCP server with id 1 and `edit 0` behaves differently there.
+
+## FortiOS system settings (corpus `fortios-sysglobal-corpus.txt`, 25 answers listed)
+
+Measured against FortiOS 7.6.2 build3462. Accepted by the real box, stored and rendered here, read by no engine yet (rule-6 nuance): the tables `system fortiguard`, `system central-management` and `system replacemsg-group`; the global settings `language`, `ssl-min-proto-version`, `admin-ssh-v1`, `daily-restart`, `check-reset-range`, `wireless-controller`, `traffic-priority`, `gui-ipv6`, `remoteauthtimeout`, `ldapconntimeout`, `proxy-auth-timeout`, `refresh`, `admin-console-timeout`, `management-vdom`; the sysinfo `engine-id`, `engine-id-type`, `append-index`, `non-mgmt-vdom-query`. `system snmp user` exists but REFUSES `auth-no-priv` and `auth-priv`: the agent has no SNMPv3 user-based security model, and storing credentials nobody checks would be worse than refusing them. Not closed: duplicate SNMP community name (-5, needs the sibling entries in the commit context), the single-address form of an SNMP host `ip`, HA `hbdev` interface check at `set` time, the `ntpserver` attribute set, `get system ntp` and `get system snmp sysinfo` listings, `admin-server-cert` node check, `admin-https-redirect` gate, entries `g1`/`u1` left by an earlier capture on the real box.
+
+## FortiOS users (corpus `fortios-users-corpus.txt`, 26 answers listed)
+
+Measured against FortiOS 7.6.2 build3462. Missing: the expiry and history attributes of `user password-policy` are stored but not evaluated (only the complexity rules are, through the local user `passwd-policy`), the predefined local user `guest` and the groups `Guest-group` and `SSO_Guest_Users`, LDAP `ca-cert`, `search-type`, `server-identity-check` and the `port is set to default 636.` notice of `secure ldaps`, group `http-digest-realm` and `config guest`, user `auth-concurrent-override`, the FortiToken existence check (-651 / -7522) of a local user.
+
+## FortiOS firewall tables absent (corpus `fortios-fwobj2-corpus.txt`, 152 answers listed)
+
+Captured on FortiOS 7.6.2 build3462, each refused here with `command parse error before '<table>'`: `firewall multicast-policy` (needs a multicast forwarding decision in the policy engine), `interface-policy` (UTM applied at an interface, no policy), `proxy-address` (a proxy-policy matcher: host, path, query, header), `wildcard-fqdn custom`, `internet-service-custom` (with `entry`, `port-range`, `dst` children), `ip-translation`, `ippool6` and `vip6` (an IPv6 NAT engine) and `sniffer` (`ipmacbinding` is built: its setting and table decide on real frames; `ssl setting` and `auth-portal` accept the real vocabulary and are stored, rendered and read by no engine yet: the deep inspection keeps no certificate cache and no portal consults `auth-portal`) (a capture profile on an interface). Each needs the engine behind it before its grammar is declared: the captured transcript is the contract (rule 6).
+
+## Attributes the real 7.6.2 build does not carry, kept here on purpose
+
+Captured with `set ?` on FortiOS 7.6.2 build3462: `config firewall local-in-policy` has no `ha-mgmt-intf-only`, `config system console` has only `output` and `login` (no `mode`, `baudrate`, `fortiexplorer`), `config log setting` has no `log-invalid-packet`, `config system email-server` has no `reply-to`, `config system global` hides `ssh-kex-algo` and `config system settings` hides `inspection-mode`. The simulator keeps them because each one is EVALUATED by an engine and exercised by existing probes (HA management interface exemption, SSH key-exchange list, console speed, invalid-packet logging, inspection mode of a VDOM): they exist on other FortiOS builds, and removing them would delete working behaviour to match one image. About twenty answers of the older ratchets (resync0, tables4, resync1) are exactly these. Closing them means choosing a build to follow; that is a decision for the owner, not a silent change.

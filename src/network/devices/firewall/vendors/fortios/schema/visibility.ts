@@ -21,6 +21,17 @@ const syslogCollectors = ['syslogd', 'syslogd2', 'syslogd3', 'syslogd4'];
 
 const GATES: readonly Gate[] = [
   {
+    path: 'firewall shaper traffic-shaper',
+    names: ['diffservcode'],
+    when: equals('diffserv', 'enable'),
+  },
+  {
+    path: 'router static',
+    names: ['gateway', 'preferred-source', 'device', 'dynamic-gateway', 'sdwan-zone', 'dstaddr',
+      'internet-service', 'internet-service-custom', 'bfd'],
+    when: (object) => value(object, 'blackhole') !== 'enable',
+  },
+  {
     path: 'system password-policy',
     names: ['apply-to', 'minimum-length', 'min-lower-case-letter', 'min-upper-case-letter',
       'min-non-alphanumeric', 'min-number', 'min-change-characters', 'expire-status',
@@ -29,7 +40,7 @@ const GATES: readonly Gate[] = [
   },
   ...syslogCollectors.map((collector) => ({
     path: `log ${collector} setting`,
-    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format'],
+    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format', 'source-ip'],
     when: equals('status', 'enable'),
   })),
   {

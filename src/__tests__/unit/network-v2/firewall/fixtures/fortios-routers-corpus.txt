@@ -1,0 +1,201 @@
+config system console
+set output standard
+end
+config router static
+edit 1
+set dst 10.50.0.0 255.255.0.0
+set gateway 10.0.0.2
+set device "port1"
+set distance 300
+set priority 70000
+set status maybe
+set blackhole bogus
+set dst 999.1.1.1 255.0.0.0
+set gateway 300.1.1.1
+set device "nope"
+set comment "route one"
+show
+next
+edit 0
+next
+end
+config router static
+edit 2
+set dst 10.60.0.0 255.255.255.0
+set blackhole enable
+get
+show
+next
+end
+get router info routing-table static
+config router prefix-list
+edit "pl1"
+config rule
+edit 1
+set prefix 10.0.0.0 255.0.0.0
+set action permit
+set ge 8
+set le 40
+set prefix 999.0.0.0 255.0.0.0
+set action maybe
+next
+end
+show
+next
+end
+config router access-list
+edit "acl1"
+config rule
+edit 1
+set prefix 10.0.0.0 255.0.0.0
+set action deny
+set exact-match enable
+set wildcard 0.0.0.255
+next
+end
+show
+next
+end
+config router route-map
+edit "rm1"
+config rule
+edit 1
+set action permit
+set match-ip-address "pl1"
+set match-ip-address "nope"
+set set-metric 99999999999
+set set-local-preference 100
+set set-weight 70000
+next
+end
+show
+next
+end
+config router rip
+set default-information-originate enable
+set version 3
+set version 9
+set update-timer 5
+set update-timer 0
+config network
+edit 1
+set prefix 10.0.0.0 255.0.0.0
+next
+end
+show
+end
+config router ospf
+set router-id 1.1.1.1
+set router-id 999.1.1.1
+set abr-type bogus
+set default-information-originate maybe
+set auto-cost-ref-bandwidth 0
+set auto-cost-ref-bandwidth 9999999
+config area
+edit 0.0.0.1
+set type nssa
+set type bogus
+next
+edit 999.1.1.1
+next
+end
+config network
+edit 1
+set prefix 10.0.0.0 255.0.0.0
+set area 0.0.0.1
+next
+end
+config ospf-interface
+edit "oi1"
+set interface "port1"
+set cost 70000
+set hello-interval 0
+set dead-interval 99999
+set network-type bogus
+next
+end
+show
+end
+config router bgp
+set as 65001
+set as 0
+set as 4294967296
+set router-id 2.2.2.2
+set keepalive-timer 70000
+set holdtime-timer 2
+set graceful-restart enable
+config neighbor
+edit 10.0.0.2
+set remote-as 65002
+set remote-as 0
+set ebgp-enforce-multihop maybe
+set weight 70000
+set interface "nope"
+next
+edit 999.0.0.1
+next
+end
+config network
+edit 1
+set prefix 10.1.0.0 255.255.0.0
+next
+end
+show
+end
+get router info bgp summary
+get router info ospf status
+get router info rip database
+config router policy
+edit 1
+set input-device "port1"
+set src 10.0.0.0 255.0.0.0
+set protocol 6
+set start-port 80
+set end-port 70000
+set gateway 10.0.0.2
+set output-device "port1"
+set action bogus
+next
+end
+config router bfd
+config neighbor
+edit 10.0.0.2
+set interface "port1"
+next
+end
+show
+end
+config router multicast
+set route-threshold 2000000
+end
+config router key-chain
+edit "kc1"
+config key
+edit 1
+set key-string "secret"
+set accept-lifetime 25:00:00 1 1 2030
+next
+end
+next
+end
+config router community-list
+edit "cl1"
+config rule
+edit 1
+set action permit
+set match "65000:100"
+set match "bogus"
+next
+end
+next
+end
+config router aspath-list
+edit "ap1"
+config rule
+edit 1
+set action permit
+set regexp "^65000_"
+next
+end
+next
+end

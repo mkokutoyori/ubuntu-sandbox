@@ -325,6 +325,18 @@ export function buildCommitDevice(
       removeSessionHelper(id) {
         fw.getSessionHelpers().remove(id);
       },
+      applyIpMacBindingSetting(setting) {
+        fw.getIpMacBindings().configure(setting);
+      },
+      applyIpMacBinding(entry) {
+        fw.getIpMacBindings().upsert(entry);
+      },
+      removeIpMacBinding(id) {
+        fw.getIpMacBindings().remove(id);
+      },
+      hasSessionHelperTwin(entry) {
+        return fw.getSessionHelpers().hasTwin(entry);
+      },
       applyLdbMonitor(monitor) {
         fw.getLdbMonitors().set(monitor);
       },
