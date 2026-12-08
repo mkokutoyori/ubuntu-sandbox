@@ -140,6 +140,13 @@ export const FortiMessages = {
     );
   },
 
+  unmodelledDiagnose(path: string, verb = 'diagnose'): string {
+    return fail(
+      FORTI_COMMAND_FAIL,
+      `\`${verb} ${path}\` exists on a real FortiGate; the simulator does not model it.`,
+    );
+  },
+
   needsConsole(action: string): string {
     return fail(
       FORTI_COMMAND_FAIL,
@@ -322,7 +329,7 @@ export const FortiMessages = {
 
   ambiguous(word: string, candidates: readonly string[]): string {
     return fail(
-      FORTI_COMMAND_FAIL,
+      `ambiguous command before '${word}'\n${commandFailCode(-7)}`,
       `"${word}" is ambiguous: ${candidates.join(', ')}.`,
     );
   },

@@ -12,6 +12,7 @@ import { keywordMatches, parseCommand } from '../../../../../cli/CommandParser';
 import { complete, type CompletionTrigger, type Suggestion } from '../../../../../cli/CompletionEngine';
 import { FortiMessages, FORTI_CONFIG_RETURN } from './FortiMessages';
 import { bareDiagnoseBranch } from './diag/bareBranches';
+import { DIAGNOSE_BRANCHES, DIAGNOSE_OBJECT_BRANCHES, GET_BRANCHES } from './diag/diagnoseBranches';
 import type { FortiAttributeSpec, FortiTableSpec } from './schema/types';
 import type { AccessIntent, AccessVerdict } from '../../authz/AccessMatrix';
 import type { FortiConfigTree } from './runtime/FortiConfigTree';
@@ -358,11 +359,44 @@ export class FortiSocle {
       ...this.eraseDiskSpecs(),
       ...this.adminSessionSpecs(),
     ];
+    out.push(...this.vocabularySpecs(out));
     out.push(...this.executeSpecs(new Set(out.map(spec => spec.id))));
     out.push(this.withArgument('execute', ['execute',
       { name: 'command', type: 'REST', description: 'Command to execute.' }],
       'Execute static commands.',
       (_s, args) => this.deps.runExecute((args.command ?? '').split(/\s+/).filter(Boolean))));
+    return out;
+  }
+
+  private vocabularySpecs(existing: readonly CommandSpec[]): CommandSpec[] {
+    const declared = new Set<string>();
+    const prefixes = new Set<string>();
+    for (const spec of existing) {
+      declared.add(spec.id);
+      const words = spec.path.filter((part): part is string => typeof part === 'string');
+      for (let length = 1; length <= words.length; length++) prefixes.add(words.slice(0, length).join(' '));
+    }
+    const out: CommandSpec[] = [];
+    const absent = (key: string): boolean => !prefixes.has(key) && !declared.has(key);
+    for (const [verb, branches] of [['diagnose', DIAGNOSE_BRANCHES], ['get', GET_BRANCHES]] as const) {
+      for (const [word, help, children] of branches) {
+        const branchKey = `${verb} ${word}`;
+        if (!absent(branchKey)) continue;
+        {
+          const bare = verb === 'get' || DIAGNOSE_OBJECT_BRANCHES.includes(word)
+            ? () => FortiMessages.incompleteObject()
+            : () => FortiMessages.noAttributeInput();
+          out.push(this.plain(branchKey, [verb, word], help, bare));
+        }
+        for (const [child, childHelp] of children) {
+          const childKey = `${branchKey} ${child}`;
+          if (!absent(childKey)) continue;
+          out.push(this.withArgument(childKey, [verb, word, child,
+            { name: 'rest', type: 'REST', optional: true, description: childHelp }],
+          childHelp, () => FortiMessages.unmodelledDiagnose(`${word} ${child}`, verb)));
+        }
+      }
+    }
     return out;
   }
 

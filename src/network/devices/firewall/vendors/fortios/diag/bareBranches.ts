@@ -9,6 +9,7 @@ const SILENT: readonly string[] = [
 const NO_ATTRIBUTE: readonly string[] = [
   'sys', 'ip route', 'firewall', 'vpn ike', 'vpn tunnel', 'debug', 'hardware',
   'ip arp', 'netlink interface', 'test application',
+  'autoupdate', 'lldprx', 'log', 'sniffer', 'user',
 ];
 
 export function bareDiagnoseBranch(words: readonly string[]): string | undefined {

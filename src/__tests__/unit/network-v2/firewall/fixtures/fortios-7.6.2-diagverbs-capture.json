@@ -1,0 +1,1326 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "command": "config system console",
+   "prompt": "",
+   "output": null,
+   "index": 0
+  },
+  {
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 1
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 2
+  },
+  {
+   "command": "diagnose alertconsole",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 3
+  },
+  {
+   "command": "diagnose alertconsole zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 4
+  },
+  {
+   "command": "diagnose antivirus",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 5
+  },
+  {
+   "command": "diagnose antivirus zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 6
+  },
+  {
+   "command": "diagnose automation",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 7
+  },
+  {
+   "command": "diagnose automation zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 8
+  },
+  {
+   "command": "diagnose autoupdate",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 9
+  },
+  {
+   "command": "diagnose autoupdate zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 10
+  },
+  {
+   "command": "diagnose casb",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 11
+  },
+  {
+   "command": "diagnose casb zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 12
+  },
+  {
+   "command": "diagnose central-mgmt",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 13
+  },
+  {
+   "command": "diagnose central-mgmt zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 14
+  },
+  {
+   "command": "diagnose cid",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 15
+  },
+  {
+   "command": "diagnose cid zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 16
+  },
+  {
+   "command": "diagnose clearpass",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 17
+  },
+  {
+   "command": "diagnose clearpass zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 18
+  },
+  {
+   "command": "diagnose debug",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 19
+  },
+  {
+   "command": "diagnose debug zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 20
+  },
+  {
+   "command": "diagnose dpdk",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 21
+  },
+  {
+   "command": "diagnose dpdk zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 22
+  },
+  {
+   "command": "diagnose emailfilter",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 23
+  },
+  {
+   "command": "diagnose emailfilter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 24
+  },
+  {
+   "command": "diagnose endpoint",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 25
+  },
+  {
+   "command": "diagnose endpoint zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 26
+  },
+  {
+   "command": "diagnose extender",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 27
+  },
+  {
+   "command": "diagnose extender zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 28
+  },
+  {
+   "command": "diagnose fdsm",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 29
+  },
+  {
+   "command": "diagnose fdsm zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 30
+  },
+  {
+   "command": "diagnose ffdb-fqdn",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 31
+  },
+  {
+   "command": "diagnose ffdb-fqdn zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 32
+  },
+  {
+   "command": "diagnose firewall",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 33
+  },
+  {
+   "command": "diagnose firewall zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 34
+  },
+  {
+   "command": "diagnose forticare",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 35
+  },
+  {
+   "command": "diagnose forticare zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 36
+  },
+  {
+   "command": "diagnose fortiguard-resources",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 37
+  },
+  {
+   "command": "diagnose fortiguard-resources zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 38
+  },
+  {
+   "command": "diagnose fortitoken",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 39
+  },
+  {
+   "command": "diagnose fortitoken zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 40
+  },
+  {
+   "command": "diagnose fortitoken-cloud",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 41
+  },
+  {
+   "command": "diagnose fortitoken-cloud zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 42
+  },
+  {
+   "command": "diagnose fortiview",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 43
+  },
+  {
+   "command": "diagnose fortiview zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 44
+  },
+  {
+   "command": "diagnose geoip",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 45
+  },
+  {
+   "command": "diagnose geoip zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 46
+  },
+  {
+   "command": "diagnose hardware",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 47
+  },
+  {
+   "command": "diagnose hardware zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 48
+  },
+  {
+   "command": "diagnose internet-service",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 49
+  },
+  {
+   "command": "diagnose internet-service zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 50
+  },
+  {
+   "command": "diagnose internet-service-name",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 51
+  },
+  {
+   "command": "diagnose internet-service-name zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 52
+  },
+  {
+   "command": "diagnose internet-service6",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 53
+  },
+  {
+   "command": "diagnose internet-service6 zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 54
+  },
+  {
+   "command": "diagnose ip",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 55
+  },
+  {
+   "command": "diagnose ip zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 56
+  },
+  {
+   "command": "diagnose ips",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 57
+  },
+  {
+   "command": "diagnose ips zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 58
+  },
+  {
+   "command": "diagnose ipv6",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 59
+  },
+  {
+   "command": "diagnose ipv6 zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 60
+  },
+  {
+   "command": "diagnose l2vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 61
+  },
+  {
+   "command": "diagnose l2vpn zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 62
+  },
+  {
+   "command": "diagnose lldprx",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 63
+  },
+  {
+   "command": "diagnose lldprx zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 64
+  },
+  {
+   "command": "diagnose lldptx",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 65
+  },
+  {
+   "command": "diagnose lldptx zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 66
+  },
+  {
+   "command": "diagnose log",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 67
+  },
+  {
+   "command": "diagnose log zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 68
+  },
+  {
+   "command": "diagnose netlink",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 69
+  },
+  {
+   "command": "diagnose netlink zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 70
+  },
+  {
+   "command": "diagnose nodejs",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 71
+  },
+  {
+   "command": "diagnose nodejs zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 72
+  },
+  {
+   "command": "diagnose oci",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 73
+  },
+  {
+   "command": "diagnose oci zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 74
+  },
+  {
+   "command": "diagnose on-demand-sniffer",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 75
+  },
+  {
+   "command": "diagnose on-demand-sniffer zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 76
+  },
+  {
+   "command": "diagnose radiusd",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 77
+  },
+  {
+   "command": "diagnose radiusd zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 78
+  },
+  {
+   "command": "diagnose report",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 79
+  },
+  {
+   "command": "diagnose report zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 80
+  },
+  {
+   "command": "diagnose report-runner",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 81
+  },
+  {
+   "command": "diagnose report-runner zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 82
+  },
+  {
+   "command": "diagnose report-runner-v2",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 83
+  },
+  {
+   "command": "diagnose report-runner-v2 zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 84
+  },
+  {
+   "command": "diagnose rsso",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 85
+  },
+  {
+   "command": "diagnose rsso zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 86
+  },
+  {
+   "command": "diagnose saas",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 87
+  },
+  {
+   "command": "diagnose saas zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 88
+  },
+  {
+   "command": "diagnose settings",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 89
+  },
+  {
+   "command": "diagnose settings zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 90
+  },
+  {
+   "command": "diagnose sladb",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 91
+  },
+  {
+   "command": "diagnose sladb zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 92
+  },
+  {
+   "command": "diagnose sniffer",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 93
+  },
+  {
+   "command": "diagnose sniffer zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 94
+  },
+  {
+   "command": "diagnose snmp",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 95
+  },
+  {
+   "command": "diagnose snmp zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 96
+  },
+  {
+   "command": "diagnose switch-controller",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 97
+  },
+  {
+   "command": "diagnose switch-controller zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 98
+  },
+  {
+   "command": "diagnose sys",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 99
+  },
+  {
+   "command": "diagnose sys zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 100
+  },
+  {
+   "command": "diagnose traffictest",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 101
+  },
+  {
+   "command": "diagnose traffictest zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 102
+  },
+  {
+   "command": "diagnose user",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 103
+  },
+  {
+   "command": "diagnose user zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 104
+  },
+  {
+   "command": "diagnose user-device-store",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 105
+  },
+  {
+   "command": "diagnose user-device-store zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 106
+  },
+  {
+   "command": "diagnose vendor-mac",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 107
+  },
+  {
+   "command": "diagnose vendor-mac zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 108
+  },
+  {
+   "command": "diagnose vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 109
+  },
+  {
+   "command": "diagnose vpn zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 110
+  },
+  {
+   "command": "diagnose wacs",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 111
+  },
+  {
+   "command": "diagnose wacs zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 112
+  },
+  {
+   "command": "diagnose wad",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 113
+  },
+  {
+   "command": "diagnose wad zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 114
+  },
+  {
+   "command": "diagnose wadbd",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 115
+  },
+  {
+   "command": "diagnose wadbd zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 116
+  },
+  {
+   "command": "diagnose waf",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 117
+  },
+  {
+   "command": "diagnose waf zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 118
+  },
+  {
+   "command": "diagnose web-ui",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 119
+  },
+  {
+   "command": "diagnose web-ui zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 120
+  },
+  {
+   "command": "diagnose webfilter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 121
+  },
+  {
+   "command": "diagnose webfilter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 122
+  },
+  {
+   "command": "diagnose wireless-controller",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 123
+  },
+  {
+   "command": "diagnose wireless-controller zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 124
+  },
+  {
+   "command": "diagnose wpa",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 125
+  },
+  {
+   "command": "diagnose wpa zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 126
+  },
+  {
+   "command": "get alertemail",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 127
+  },
+  {
+   "command": "get alertemail zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 128
+  },
+  {
+   "command": "get antivirus",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 129
+  },
+  {
+   "command": "get antivirus zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 130
+  },
+  {
+   "command": "get application",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 131
+  },
+  {
+   "command": "get application zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 132
+  },
+  {
+   "command": "get authentication",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 133
+  },
+  {
+   "command": "get authentication zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 134
+  },
+  {
+   "command": "get automation",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 135
+  },
+  {
+   "command": "get automation zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 136
+  },
+  {
+   "command": "get casb",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 137
+  },
+  {
+   "command": "get casb zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 138
+  },
+  {
+   "command": "get diameter-filter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 139
+  },
+  {
+   "command": "get diameter-filter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 140
+  },
+  {
+   "command": "get dlp",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 141
+  },
+  {
+   "command": "get dlp zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 142
+  },
+  {
+   "command": "get dnsfilter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 143
+  },
+  {
+   "command": "get dnsfilter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 144
+  },
+  {
+   "command": "get dpdk",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 145
+  },
+  {
+   "command": "get dpdk zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 146
+  },
+  {
+   "command": "get emailfilter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 147
+  },
+  {
+   "command": "get emailfilter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 148
+  },
+  {
+   "command": "get endpoint-control",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 149
+  },
+  {
+   "command": "get endpoint-control zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 150
+  },
+  {
+   "command": "get extender",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 151
+  },
+  {
+   "command": "get extender zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 152
+  },
+  {
+   "command": "get extension-controller",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 153
+  },
+  {
+   "command": "get extension-controller zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 154
+  },
+  {
+   "command": "get file-filter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 155
+  },
+  {
+   "command": "get file-filter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 156
+  },
+  {
+   "command": "get firewall",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 157
+  },
+  {
+   "command": "get firewall zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 158
+  },
+  {
+   "command": "get ftp-proxy",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 159
+  },
+  {
+   "command": "get ftp-proxy zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 160
+  },
+  {
+   "command": "get hardware",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 161
+  },
+  {
+   "command": "get hardware zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 162
+  },
+  {
+   "command": "get icap",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 163
+  },
+  {
+   "command": "get icap zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 164
+  },
+  {
+   "command": "get ips",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 165
+  },
+  {
+   "command": "get ips zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 166
+  },
+  {
+   "command": "get ipsec",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 167
+  },
+  {
+   "command": "get ipsec zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 168
+  },
+  {
+   "command": "get l2vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 169
+  },
+  {
+   "command": "get l2vpn zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 170
+  },
+  {
+   "command": "get log",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 171
+  },
+  {
+   "command": "get log zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 172
+  },
+  {
+   "command": "get mgmt-data",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 173
+  },
+  {
+   "command": "get mgmt-data zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 174
+  },
+  {
+   "command": "get oaas",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 175
+  },
+  {
+   "command": "get oaas zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 176
+  },
+  {
+   "command": "get report",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 177
+  },
+  {
+   "command": "get report zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 178
+  },
+  {
+   "command": "get router",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 179
+  },
+  {
+   "command": "get router zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 180
+  },
+  {
+   "command": "get rule",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 181
+  },
+  {
+   "command": "get rule zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 182
+  },
+  {
+   "command": "get sctp-filter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 183
+  },
+  {
+   "command": "get sctp-filter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 184
+  },
+  {
+   "command": "get ssh-filter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 185
+  },
+  {
+   "command": "get ssh-filter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 186
+  },
+  {
+   "command": "get switch-controller",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 187
+  },
+  {
+   "command": "get switch-controller zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 188
+  },
+  {
+   "command": "get system",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 189
+  },
+  {
+   "command": "get system zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 190
+  },
+  {
+   "command": "get user",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 191
+  },
+  {
+   "command": "get user zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 192
+  },
+  {
+   "command": "get videofilter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 193
+  },
+  {
+   "command": "get videofilter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 194
+  },
+  {
+   "command": "get virtual-patch",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 195
+  },
+  {
+   "command": "get virtual-patch zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 196
+  },
+  {
+   "command": "get voip",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 197
+  },
+  {
+   "command": "get voip zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 198
+  },
+  {
+   "command": "get vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 199
+  },
+  {
+   "command": "get vpn zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 200
+  },
+  {
+   "command": "get waf",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 201
+  },
+  {
+   "command": "get waf zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 202
+  },
+  {
+   "command": "get wanopt",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 203
+  },
+  {
+   "command": "get wanopt zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 204
+  },
+  {
+   "command": "get web-proxy",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 205
+  },
+  {
+   "command": "get web-proxy zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 206
+  },
+  {
+   "command": "get webfilter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 207
+  },
+  {
+   "command": "get webfilter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 208
+  },
+  {
+   "command": "get wireless-controller",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 209
+  },
+  {
+   "command": "get wireless-controller zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 210
+  },
+  {
+   "command": "get ztna",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 211
+  },
+  {
+   "command": "get ztna zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 212
+  },
+  {
+   "command": "get zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 213
+  },
+  {
+   "command": "diagnose zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 214
+  },
+  {
+   "command": "execute zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 215
+  },
+  {
+   "command": "get s",
+   "prompt": "vr-fortinet #",
+   "output": "ambiguous command before 's'\nCommand fail. Return code -7",
+   "index": 216
+  },
+  {
+   "command": "get sys",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 217
+  },
+  {
+   "command": "diagnose sy",
+   "prompt": "vr-fortinet #",
+   "output": "command_cli_diag:6215 no attribute input.\nCommand fail. Return code -61",
+   "index": 218
+  },
+  {
+   "command": "execute pi",
+   "prompt": "vr-fortinet #",
+   "output": "ambiguous command before 'pi'\nCommand fail. Return code -7",
+   "index": 219
+  }
+ ]
+}
