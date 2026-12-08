@@ -9,6 +9,7 @@ import { LacpAgent } from '@/network/lacp/LacpAgent';
 import type { BgpConfiguration } from './routing/DynamicRoutingTypes';
 import { BfdAgent } from '@/network/bfd/BfdAgent';
 import { VxlanAgent } from '@/network/vxlan/VxlanAgent';
+import { ProxyAddresses } from './proxy/ProxyAddresses';
 import { ExplicitWebProxy, type ExplicitProxySettings, type ProxyPolicy } from './proxy/ExplicitWebProxy';
 import { SdwanDuplication, type DuplicationRule } from './sdwan/SdwanDuplication';
 import { GreAgent } from '@/network/gre/GreAgent';
@@ -2640,7 +2641,13 @@ export class Firewall extends Equipment {
     zoneOf: (iface) => this.getVdom().zones.zoneOf(iface),
     matchesAddress: (names, candidate) => this.getVdom().objects.matchesAnyAddress(names, candidate),
     scheduleActive: (name) => this.getVdom().schedules?.activeAt(name, this.services.now()) ?? name === 'always',
+    proxyAddresses: () => this.proxyAddresses,
   });
+  private readonly proxyAddresses = new ProxyAddresses({
+    matchesAddress: (names, candidate) => this.getVdom().objects.matchesAnyAddress(names, candidate),
+  });
+
+  getProxyAddresses(): ProxyAddresses { return this.proxyAddresses; }
 
   applyExplicitProxy(settings: ExplicitProxySettings): void { this.explicitProxy.apply(settings); }
 

@@ -97,7 +97,7 @@ export class FortiValidator {
   ): string | null {
     const bare = quotedContent(value);
     const rejection = attribute.rejects?.(bare, object);
-    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code);
+    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code, rejection.compact === true);
     if (attribute.maxLength !== undefined && bare.length > attribute.maxLength) {
       return FortiMessages.tooLong(bare, attribute.maxLength);
     }

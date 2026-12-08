@@ -4,6 +4,7 @@ import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits'
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
 import type { SshAlgorithmPreferences } from '../../../../../protocols/ssh/transport/SshTransport';
 import type { SessionHelperEntry } from '../../../session/SessionHelperTable';
+import type { ProxyAddress } from '../../../proxy/ProxyAddresses';
 import type { IpMacBindingEntry, IpMacBindingSetting } from '../../../session/IpMacBindings';
 import type { ConfigSaveMode } from '../../../config/ConfigSaveMode';
 import type { ConserveThresholds } from '../../../health/SystemLoad';
@@ -78,6 +79,7 @@ export const EMPTY_ENVIRONMENT: FortiSchemaEnvironment = Object.freeze({
 export interface FortiRejection {
   readonly lines: readonly string[];
   readonly code: number;
+  readonly compact?: boolean;
 }
 
 export interface FortiAttributeSpec {
@@ -493,6 +495,8 @@ export interface FortiCommitDevice {
   applyExplicitProxy(settings: { status: boolean; port: number; defaultAction: 'accept' | 'deny' }): void;
   applyProxyPolicy(id: string, policy: { id: string; name: string; srcIntf: readonly string[]; dstIntf: readonly string[]; srcAddr: readonly string[]; dstAddr: readonly string[]; schedule: string; action: 'accept' | 'deny'; enabled: boolean }): void;
   removeProxyPolicy(id: string): void;
+  applyProxyAddress(entry: ProxyAddress): void;
+  removeProxyAddress(name: string): void;
   applyVxlan(name: string, device: { interface: string; vni: number; port: number; remoteIps: readonly string[]; learn: boolean }): string | void;
   removeVxlan(name: string): void;
   applyIpsecConcentrator(id: number, concentrator: { name: string; members: readonly string[]; srcCheck: boolean }): string | void;

@@ -62,7 +62,8 @@ export const FortiMessages = {
     return fail(`${detail}\n\nvalue parse error before '${value}'\n${commandFailCode(code)}`, hint);
   },
 
-  rejection(lines: readonly string[], token: string, code: number): string {
+  rejection(lines: readonly string[], token: string, code: number, compact = false): string {
+    if (compact) return fail(`${lines.join('\n')}\nvalue parse error before '${token}'\n${commandFailCode(code)}`);
     if (code === FORTI_INCOMPLETE_RETURN) {
       return fail(`${lines.join('\n')}\n\nincomplete command in the end\n${commandFailCode(code)}`);
     }

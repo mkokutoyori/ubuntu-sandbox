@@ -159,89 +159,13 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
-  "83": {
-    "command": "config firewall proxy-address",
-    "reason": "real: \"\"; simulator: \"command parse error before 'proxy-address'\""
-  },
-  "84": {
-    "command": "edit \"zzpa1\"",
-    "reason": "real: \"new entry 'zzpa1' added\"; simulator: \"Unknown action 0\""
-  },
-  "85": {
-    "command": "set type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "86": {
-    "command": "set host \"nope\"",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "87": {
-    "command": "set host-regex \"(\"",
-    "reason": "real: \"command parse error before 'host-regex'\"; simulator: \"Unknown action 0\""
-  },
-  "88": {
-    "command": "set path \"x\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "89": {
-    "command": "set query \"x\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "90": {
-    "command": "set referrer bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "91": {
-    "command": "set category \"nope\"",
-    "reason": "real: \"command parse error before 'category'\"; simulator: \"Unknown action 0\""
-  },
-  "92": {
-    "command": "set method bogus",
-    "reason": "real: \"command parse error before 'method'\"; simulator: \"Unknown action 0\""
-  },
-  "93": {
-    "command": "set ua bogus",
-    "reason": "real: \"command parse error before 'ua'\"; simulator: \"Unknown action 0\""
-  },
-  "94": {
-    "command": "set header-name \"x\"",
-    "reason": "real: \"command parse error before 'header-name'\"; simulator: \"Unknown action 0\""
-  },
-  "95": {
-    "command": "set header \"x\"",
-    "reason": "real: \"command parse error before 'header'\"; simulator: \"Unknown action 0\""
-  },
-  "96": {
-    "command": "set case-sensitivity bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "97": {
-    "command": "set visibility bogus",
-    "reason": "real: \"command parse error before 'visibility'\"; simulator: \"Unknown action 0\""
-  },
-  "98": {
-    "command": "set color 99",
-    "reason": "real: \"The color value 99 must be in the range of 0-32.\"; simulator: \"Unknown action 0\""
-  },
-  "99": {
-    "command": "set comment \"c\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "100": {
-    "command": "show",
-    "reason": "real: \"config firewall proxy-address\"; simulator: \"config vdom\""
-  },
   "101": {
     "command": "next",
-    "reason": "real: \"Attribute 'host' MUST be set.\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"Attribute 'host' MUST be set.\"; simulator: \"\""
   },
   "102": {
     "command": "delete \"zzpa1\"",
-    "reason": "real: \"delete table entry zzpa1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
-  },
-  "103": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"delete table entry zzpa1 unset oper error ret=-3\"; simulator: \"\""
   },
   "104": {
     "command": "config firewall wildcard-fqdn custom",

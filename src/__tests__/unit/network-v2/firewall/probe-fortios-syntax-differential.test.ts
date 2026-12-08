@@ -47,9 +47,9 @@
  * predefined `guest` user and groups are not seeded, LDAP and group vocabulary gaps, and the FortiToken existence check.
  *
  * The firewall objects corpus (`fortios-fwobj2-corpus.txt`, 246 lines) targets the firewall tables this simulator does not have:
- * multicast-policy, interface-policy, proxy-address, wildcard-fqdn custom, internet-service-custom, ip-translation, ippool6, vip6,
+ * multicast-policy, interface-policy, proxy-address (since built: the explicit web proxy decides on the real request), wildcard-fqdn custom, internet-service-custom, ip-translation, ippool6, vip6,
  * sniffer (ipmacbinding setting and table have since been built, with an engine that checks real frames; ssl setting and auth-portal are declared with the real vocabulary, stored and not yet read by an engine) (policy6 and addrgrp6 are refused by both, IPv6 being off). Measured on its
- * first replay: 190 of 245 answers differed (152 after ipmacbinding, ssl setting and auth-portal), all of them for one reason, the table is absent; the ratchet pins that state so that adding a
+ * first replay: 190 of 245 answers differed (134 after ipmacbinding, ssl setting, auth-portal and proxy-address), all of them for one reason, the table is absent; the ratchet pins that state so that adding a
  * table moves its answers out of the list.
  *
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,

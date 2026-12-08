@@ -466,6 +466,12 @@ export function buildCommitDevice(
       removeProxyPolicy(id) {
         fw.removeProxyPolicy(id);
       },
+      applyProxyAddress(entry) {
+        fw.getProxyAddresses().upsert(entry);
+      },
+      removeProxyAddress(name) {
+        fw.getProxyAddresses().remove(name);
+      },
       applyVxlan(name, device) {
         return fw.applyVxlan(name, device);
       },
