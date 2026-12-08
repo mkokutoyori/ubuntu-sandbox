@@ -57,6 +57,6 @@ describe('a booted but untouched Oracle server comes back with its Oracle identi
     const server = byName('BOOTED');
     const session = server.openShellSession({ user: 'oracle' });
     const output = await server.executeCommandInSession("sqlplus -s / as sysdba <<'EOF'\nSELECT 1 FROM dual;\nEOF", session);
-    expect(output).toContain('1 row selected');
+    expect(output).toMatch(/-{10}\s+1\b/);
   });
 });

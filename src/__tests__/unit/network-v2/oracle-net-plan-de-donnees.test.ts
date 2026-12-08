@@ -188,7 +188,7 @@ describe('un ordre SQL distant voyage vraiment', () => {
     const { subShell } = SqlPlusSubShell.create(client, ['system/oracle@ORCLDB']);
     const rows = subShell.processLine(SHORT_STATEMENT).output ?? [];
     subShell.dispose();
-    expect(rows.join('\n')).toContain('1 row selected.');
+    expect(rows.join('\n')).toMatch(/-{10}\s+1\b/);
   });
 });
 

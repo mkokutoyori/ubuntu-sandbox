@@ -35,7 +35,7 @@ const asSysdba = (shell: string) => server.executeCommand(`${shell}sqlplus -s / 
 describe('qui est OSDBA', () => {
   it('TEMOIN — oracle, du groupe dba, se connecte', async () => {
     await asSysdba('');
-    expect(await server.executeCommand("su - oracle -c \"sqlplus -s / as sysdba <<'E'\nSELECT 7 AS n FROM dual;\nE\"")).toContain('1 row selected');
+    expect(await server.executeCommand("su - oracle -c \"sqlplus -s / as sysdba <<'E'\nSELECT 7 AS n FROM dual;\nE\"")).toMatch(/-{10}\s+7\b/);
   });
 
   it('root est refuse : ORA-01031', async () => {
