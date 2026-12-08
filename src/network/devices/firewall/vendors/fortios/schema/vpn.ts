@@ -416,6 +416,17 @@ export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {
       { keyword: 'user', description: 'Imported by an operator.' },
       { keyword: 'bundle', description: 'Part of a bundle.' },
     ], 'user'),
+    { name: 'source-ip', help: 'Source IP address for communications to the SCEP server.', quoted: false, parts: [{ name: 'source-ip', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    choice('ike-localid-type', 'IKE local ID type.', [
+      { keyword: 'asn1dn', description: 'ASN.1 distinguished name.' },
+      { keyword: 'fqdn', description: 'Fully qualified domain name.' },
+    ], 'asn1dn'),
+    choice('enroll-protocol', 'Certificate enrollment protocol.', [
+      { keyword: 'none', description: 'None (default).' },
+      { keyword: 'scep', description: 'Simple Certificate Enrollment Protocol.' },
+      { keyword: 'cmpv2', description: 'Certificate Management Protocol Version 2.' },
+      { keyword: 'est', description: 'Enrollment over Secure Transport.' },
+    ], 'none'),
   ],
   onCommit(object, context) {
     if ((object.effective('private-key')[0] ?? '') === '') return "The field private-key is empty!\nnode_check_object fail! for private-key\nAttribute 'private-key' MUST be set.\n@end -145";
