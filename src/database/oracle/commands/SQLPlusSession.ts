@@ -33,6 +33,7 @@ import type { HostCommandRunner } from './HostCommandRunner';
 import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
 import { ReportSpecs } from './ReportSpecs';
 import { applyColumnOptions, columnListing } from './ColumnCommand';
+import { describeServerOutput, formatServerOutput, parseServerOutput, type ServerOutputFormat } from './ServerOutput';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
@@ -56,6 +57,8 @@ export interface SQLPlusSettings {
   linesize: number;
   pagesize: number;
   serveroutput: boolean;
+  serveroutputSize: number | null;
+  serveroutputFormat: ServerOutputFormat;
   feedback: boolean;
   feedbackRows: number;
   timing: boolean;
@@ -261,6 +264,8 @@ export class SQLPlusSession {
       linesize: 80,
       pagesize: 14,
       serveroutput: false,
+      serveroutputSize: null,
+      serveroutputFormat: 'WORD_WRAPPED',
       feedback: true,
       feedbackRows: 1,
       timing: false,
@@ -562,6 +567,7 @@ export class SQLPlusSession {
       if (this.executor) {
         this.executor.updateContext({
           serverOutput: this.settings.serveroutput,
+          serverOutputLimit: this.settings.serveroutputSize,
           feedback: this.settings.feedback,
           timing: this.settings.timing,
           autoCommit: this.settings.autocommit,
@@ -1233,8 +1239,11 @@ export class SQLPlusSession {
       } else if (result.message) {
         const failedBlock = this.blockErrorLines(sql, result.message);
         if (failedBlock) {
-          if (result.printedBefore) output.push(...result.printedBefore);
+          if (result.printedBefore) output.push(...formatServerOutput(result.printedBefore, this.settings.serveroutputFormat, this.settings.linesize));
           output.push(...failedBlock);
+        } else if (result.serverOutputLines !== undefined) {
+          output.push(...formatServerOutput(result.serverOutputLines, this.settings.serveroutputFormat, this.settings.linesize));
+          if (this.settings.feedback) output.push('', result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, ''));
         } else if (this.settings.feedback) {
           output.push('');
           output.push(result.message);
@@ -1507,10 +1516,15 @@ export class SQLPlusSession {
         this.settings.long = isNaN(parsed) ? 80 : parsed;
         break;
       }
-      case 'SERVEROUTPUT': case 'SERVEROUT':
-        this.settings.serveroutput = value.toUpperCase() === 'ON';
-        if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput });
+      case 'SERVEROUTPUT': case 'SERVEROUT': {
+        const parsed = parseServerOutput(value, { enabled: this.settings.serveroutput, size: this.settings.serveroutputSize, format: this.settings.serveroutputFormat });
+        if (!parsed.ok) return this.ok(parsed.lines);
+        this.settings.serveroutput = parsed.settings.enabled;
+        this.settings.serveroutputSize = parsed.settings.size;
+        this.settings.serveroutputFormat = parsed.settings.format;
+        if (this.executor) this.executor.updateContext({ serverOutput: this.settings.serveroutput, serverOutputLimit: this.settings.serveroutputSize });
         break;
+      }
       case 'FEEDBACK': case 'FEED':
         if (value.toUpperCase() === 'OFF') this.settings.feedbackRows = 0;
         else if (value.toUpperCase() === 'ON') this.settings.feedbackRows = 1;
@@ -1622,7 +1636,7 @@ export class SQLPlusSession {
         output.push(`long ${this.settings.long}`);
         break;
       case 'SERVEROUTPUT': case 'SERVEROUT':
-        output.push(`serveroutput ${this.settings.serveroutput ? 'ON' : 'OFF'}`);
+        output.push(this.describeServerOutput());
         break;
       case 'FEEDBACK': case 'FEED':
         output.push(this.settings.feedbackRows > 0 ? `FEEDBACK ON for ${this.settings.feedbackRows} or more rows SQL_ID OFF` : 'feedback OFF SQL_ID OFF');
@@ -1672,7 +1686,7 @@ export class SQLPlusSession {
         output.push(`linesize ${this.settings.linesize}`);
         output.push(`null "${this.settings.null_display}"`);
         output.push(`pagesize ${this.settings.pagesize}`);
-        output.push(`serveroutput ${this.settings.serveroutput ? 'ON' : 'OFF'}`);
+        output.push(this.describeServerOutput());
         output.push(`timing ${this.settings.timing ? 'ON' : 'OFF'}`);
         output.push(`verify ${this.settings.verify ? 'ON' : 'OFF'}`);
         output.push(`wrap ${this.settings.wrap ? 'ON' : 'OFF'}`);
@@ -1769,6 +1783,10 @@ export class SQLPlusSession {
     else if (is('COLUMNS', 3)) this.columnFormats.clear();
     else if (!(is('BUFFER', 4) || is('SCREEN', 3) || is('SQL', 3) || is('TIMING', 4))) return this.setRefusal(`SP2-0158: unknown CLEAR option "${option.split(/\s+/)[0].toLowerCase()}"`);
     return this.ok();
+  }
+
+  private describeServerOutput(): string {
+    return describeServerOutput({ enabled: this.settings.serveroutput, size: this.settings.serveroutputSize, format: this.settings.serveroutputFormat });
   }
 
   private setRefusal(line: string): SQLPlusResult {

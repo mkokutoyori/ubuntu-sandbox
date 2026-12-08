@@ -189,6 +189,7 @@ export interface PlsqlHost {
     message?: string;
   };
   putLine(text: string): void;
+  formatDate?(date: Date): string;
   put(text: string): void;
   isServerOutput(): boolean;
   currentSchema(): string;

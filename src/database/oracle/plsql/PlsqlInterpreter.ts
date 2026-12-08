@@ -1381,7 +1381,7 @@ export class PlsqlInterpreter {
     if (v === null) return '';
     if (v === true) return 'TRUE';
     if (v === false) return 'FALSE';
-    if (v instanceof Date) return v.toISOString();
+    if (v instanceof Date) return this.host.formatDate?.(v) ?? v.toISOString();
     if (typeof v === 'number') return this.numberToText(v);
     return String(v);
   }

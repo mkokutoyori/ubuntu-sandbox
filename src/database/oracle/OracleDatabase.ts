@@ -79,6 +79,7 @@ import { PlsqlException, findPredefinedException } from './plsql/PlsqlException'
 import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type PlsqlRunOutcome } from './plsql';
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import { compilePackageSection, declarationNames } from './plsql';
+import { renderDateFormat } from './functions/dateFormatModel';
 import { compileStoredUnit, type RelationCheck } from './plsql/unitSource';
 import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
 import { parsePlsql } from './plsql/PlsqlParser';
@@ -1489,7 +1490,7 @@ export class OracleDatabase implements SqlCommandHost {
         return failed;
       }
       if (ctx.serverOutput && output.length > 0) {
-        return emptyResult(output.join('\n') + '\n\nPL/SQL procedure successfully completed.');
+        return { ...emptyResult(output.join('\n') + '\n\nPL/SQL procedure successfully completed.'), serverOutputLines: [...output] };
       }
       return emptyResult('PL/SQL procedure successfully completed.');
     };
@@ -1511,6 +1512,14 @@ export class OracleDatabase implements SqlCommandHost {
   private buildPlsqlHost(executor: OracleExecutor, output: string[]): { host: PlsqlHost; flush: () => void } {
     const ctx = executor.getContext();
     const buf = { pending: '' };
+    let used = 0;
+    const reserve = (length: number): void => {
+      const limit = ctx.serverOutputLimit;
+      used += length;
+      if (ctx.serverOutput && typeof limit === 'number' && used > limit) {
+        throw new Error(`ORA-20000: ORU-10027: buffer overflow, limit of ${limit} bytes\nORA-06512: at "SYS.DBMS_OUTPUT", line 32\nORA-06512: at "SYS.DBMS_OUTPUT", line 145\nORA-06512: at "SYS.DBMS_OUTPUT", line 167`);
+      }
+    };
     const host: PlsqlHost = {
       runSql: (s: string) => {
         let r: ReturnType<typeof this.executeSql>;
@@ -1531,9 +1540,10 @@ export class OracleDatabase implements SqlCommandHost {
           message: r.message,
         };
       },
-      putLine: (t: string) => { output.push(buf.pending + t); buf.pending = ''; },
-      put: (t: string) => { buf.pending += t; },
+      putLine: (t: string) => { reserve(t.length); output.push(buf.pending + t); buf.pending = ''; },
+      put: (t: string) => { reserve(t.length); buf.pending += t; },
       isServerOutput: () => !!ctx.serverOutput,
+      formatDate: (date: Date) => renderDateFormat(date, (ctx.session as { nlsDateFormat?: string } | undefined)?.nlsDateFormat ?? 'DD-MON-RR', 'date'),
       currentSchema: () => ctx.currentSchema ?? 'SYS',
       oracleClock: () => executor.oracleClock(),
       lookupUnit: (name: string) => this.lookupUnitForPlsql(executor, name),

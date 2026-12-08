@@ -82,6 +82,8 @@ import { describeSegments } from './storage/SegmentCatalog';
 import { PartitionAdmin } from './partitioning/PartitionAdmin';
 import { locatePartition } from './partitioning/PartitionRouter';
 
+const quotedIdentifier = (name: string): string => name.split('.').map(part => `"${part}"`).join('.');
+
 /**
  * Statement types Oracle classifies as DDL (SQL Language Reference,
  * "Types of SQL Statements"): CREATE/ALTER/DROP/TRUNCATE plus GRANT,
@@ -3114,7 +3116,7 @@ export class OracleExecutor extends BaseExecutor {
       const impl = resolveWindowFunction(funcName);
       // Real Oracle rejects an unknown analytic function instead of
       // silently producing NULLs.
-      if (!impl) throw new OracleError(904, `"${funcName}": invalid identifier`);
+      if (!impl) throw new OracleError(904, `${quotedIdentifier(funcName)}: invalid identifier`);
 
       // For each partition, sort indices by window ORDER BY and compute
       for (const [, indices] of partitions) {
@@ -3761,7 +3763,7 @@ export class OracleExecutor extends BaseExecutor {
             // ORA-00904: column not found in catalog view
             const knownPseudo = PSEUDO_COLUMN_NAMES.includes(colName);
             if (!knownPseudo) {
-              throw new OracleError(904, `"${colName}": invalid identifier`);
+              throw new OracleError(904, `${quotedIdentifier(colName)}: invalid identifier`);
             }
             colIndices.push(-1);
             projectedCols.push({ name: selCol.alias?.toUpperCase() || colName, dataType: { type: 'VARCHAR2', length: 30 } as unknown as ColumnDataType });
@@ -3873,7 +3875,7 @@ export class OracleExecutor extends BaseExecutor {
   /** Resolve a column name to its ordinal or raise ORA-00904. */
   private requireColumnIndex(tableMeta: TableMeta, colName: string): number {
     const idx = this.findColumnIndex(tableMeta, colName);
-    if (idx < 0) throw new OracleError(904, `"${colName.toUpperCase()}": invalid identifier`);
+    if (idx < 0) throw new OracleError(904, `${quotedIdentifier(colName.toUpperCase())}: invalid identifier`);
     return idx;
   }
 
@@ -3917,7 +3919,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private viewBaseColumn(target: UpdatableView, written: string): string {
     const index = target.viewColumns.findIndex(c => c.toUpperCase() === written.toUpperCase());
-    if (index < 0) throw new OracleError(904, `"${written.toUpperCase()}": invalid identifier`);
+    if (index < 0) throw new OracleError(904, `${quotedIdentifier(written.toUpperCase())}: invalid identifier`);
     const base = target.baseColumns[index];
     if (base === null) refuseIndex(ORACLE_ERRORS.ORA_01733);
     return base;
@@ -5947,7 +5949,7 @@ export class OracleExecutor extends BaseExecutor {
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
         if (columns.length > 0) {
           const displayName = pkgName ? `${pkgName}.${idName}` : idName;
-          throw new OracleError(904, `"${displayName}": invalid identifier`);
+          throw new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
         }
         return null;
       }
@@ -6315,7 +6317,7 @@ export class OracleExecutor extends BaseExecutor {
         if (columns.length > 0 || outerColumns.length > 0) {
           const tbl = (expr as IdentifierExpr).table?.toUpperCase();
           const displayName = tbl ? `${tbl}.${name}` : name;
-          throw new OracleError(904, `"${displayName}": invalid identifier`);
+          throw new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
         }
         return null;
       }
@@ -6616,7 +6618,7 @@ export class OracleExecutor extends BaseExecutor {
           const knownPackage = !!table && ['DBMS_RANDOM', 'DBMS_UTILITY', 'DBMS_LOB'].includes(table);
           if (!knownPseudo && !knownPackage && columns.length > 0) {
             const displayName = table ? `${table}.${name}` : name;
-            throw new OracleError(904, `"${displayName}": invalid identifier`);
+            throw new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
           }
           result.push({ name: item.alias || name, colIndex: -1, dataType: this.typeOfExpression(item.expr, columns), expr: item.expr });
         }
