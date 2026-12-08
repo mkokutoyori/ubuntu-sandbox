@@ -79,7 +79,8 @@ import { PlsqlException, findPredefinedException } from './plsql/PlsqlException'
 import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type PlsqlRunOutcome } from './plsql';
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import { compilePackageSection, declarationNames } from './plsql';
-import { compileStoredUnit } from './plsql/unitSource';
+import { compileStoredUnit, type RelationCheck } from './plsql/unitSource';
+import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
 import { parsePlsql } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
 import { PlsqlLexParseError } from './plsql/PlsqlLexer';
@@ -1392,7 +1393,7 @@ export class OracleDatabase implements SqlCommandHost {
       return emptyResult(`${label} altered.`);
     }
     const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
-    const compilation = compileStoredUnit(unit, unit.sourceLines, known);
+    const compilation = compileStoredUnit(unit, unit.sourceLines, known, this.relationCheckFor(unit.schema));
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.lastCompiledUnit = { schema, name: stmt.name, type: unit.type };
     if (compilation.ok) {
@@ -2056,7 +2057,7 @@ export class OracleDatabase implements SqlCommandHost {
    */
   private storeCompiledUnit(key: string, unit: StoredPLSQLUnit): ResultSet {
     const known = new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
-    const compilation = compileStoredUnit(unit, unit.sourceLines, known);
+    const compilation = compileStoredUnit(unit, unit.sourceLines, known, this.relationCheckFor(unit.schema));
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.storedUnits.set(key, unit);
     this.lastCompiledUnit = { schema: unit.schema, name: unit.name, type: unit.type };
@@ -2068,6 +2069,13 @@ export class OracleDatabase implements SqlCommandHost {
     this.catalog.setCompilationErrors(unit.schema, unit.name, unit.type, compilation.errors);
     const label = unit.type === 'FUNCTION' ? 'Function' : 'Procedure';
     return emptyResult(`Warning: ${label} created with compilation errors.`);
+  }
+
+  private relationCheckFor(schema: string): RelationCheck {
+    return {
+      exists: (qualifier, name) => relationVisible(this.storage, this.catalog, schema, qualifier, name),
+      columns: (qualifier, name) => tableColumnNames(this.storage, this.catalog, schema, qualifier, name),
+    };
   }
 
   getLastCompiledUnit(): { schema: string; name: string; type: string } | null {

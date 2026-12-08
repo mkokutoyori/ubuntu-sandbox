@@ -1588,6 +1588,11 @@ export class OracleCatalog extends BaseCatalog {
     }));
   }
 
+  /** Does the dictionary answer for `name` (V$, DBA_/ALL_/USER_, DUAL, registry views)? */
+  catalogViewExists(name: string, user: string): boolean {
+    return this.queryCatalogView(name, user) !== null;
+  }
+
   /** Is `name` a known built-in dictionary view? */
   isBuiltinCatalogView(name: string): boolean {
     return this.mergedCatalogViews().has(name.toUpperCase());

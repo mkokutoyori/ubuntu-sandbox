@@ -55,7 +55,7 @@ import { OracleError } from '../engine/types/DatabaseError';
 import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
 import { STATISTICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
 import { isAggregateFunction } from './functions/aggregateFunctions';
-import { followSynonyms, type ObjectName } from './naming/SynonymResolution';
+import { followSynonyms, isRelation, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer } from './security/PrivilegeEnforcer';
@@ -3823,10 +3823,7 @@ export class OracleExecutor extends BaseExecutor {
    */
   private resolveTableTarget(qualifier: string | null | undefined, name: string): ObjectName {
     return followSynonyms(this.storage, { schema: this.resolveSchema(qualifier), name: name.toUpperCase() }, {
-      exists: ({ schema, name: objectName }) =>
-        this.storage.tableExists(schema, objectName)
-        || this.storage.viewExists(schema, objectName)
-        || this.catalog.getMaterializedView(schema, objectName) !== undefined,
+      exists: target => isRelation(this.storage, this.catalog, target),
       publicFallback: !qualifier,
     });
   }
