@@ -582,8 +582,8 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
   attributes: [
     enable('status', 'Enable/disable the SSL-VPN portal.'),
     count('port', 'Port the portal listens on.', 1, 65535, 10443),
-    reference('servercert', 'Certificate the portal presents.',
-      ['vpn certificate local']),
+    { ...reference('servercert', 'Certificate the portal presents.',
+      ['vpn certificate local']), showDefault: true },
     refList('source-interface', 'Interfaces the portal listens on.',
       ['system interface']),
     count('login-timeout', 'Seconds a login may take.', 10, 180, 30),

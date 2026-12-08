@@ -77,6 +77,7 @@ export const USER_FORTITOKEN: FortiTableSpec = {
   path: ['user', 'fortitoken'],
   kind: 'table',
   keyType: 'name',
+  keyRejects: (key: string) => /^FT[A-Z0-9]{8,}$/.test(key) ? null : { lines: ['Wrong FortiToken serial number.', `node_check_object fail! for serial-number ${key}`], code: -651 },
   ordered: false,
   scope: 'vdom',
   accessGroup: 'authgrp',

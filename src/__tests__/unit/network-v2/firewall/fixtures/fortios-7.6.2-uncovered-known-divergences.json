@@ -27,10 +27,6 @@
     "command": "show",
     "reason": "real: \"config ips custom\"; simulator: \"config ips custom\""
   },
-  "123": {
-    "command": "get",
-    "reason": "real: \"tag                 : zz1\"; simulator: \"tag                 : zz1\""
-  },
   "134": {
     "command": "get",
     "reason": "real: \"fail-open           : disable\"; simulator: \"fail-open           : disable\""
@@ -38,54 +34,6 @@
   "135": {
     "command": "show full-configuration",
     "reason": "real: \"config ips global\"; simulator: \"config ips global\""
-  },
-  "142": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"\""
-  },
-  "150": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"Wrong FortiToken serial number.\"; simulator: \"new entry 'zz1' added\""
-  },
-  "151": {
-    "command": "set bogus 1",
-    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
-  },
-  "152": {
-    "command": "unset bogus",
-    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
-  },
-  "153": {
-    "command": "show",
-    "reason": "real: \"config user fortitoken\"; simulator: \"config user fortitoken\""
-  },
-  "154": {
-    "command": "get",
-    "reason": "real: \"\"; simulator: \"serial-number       : zz1\""
-  },
-  "155": {
-    "command": "next",
-    "reason": "real: \"Unknown action 0\"; simulator: \"\""
-  },
-  "156": {
-    "command": "show",
-    "reason": "real: \"config user fortitoken\"; simulator: \"config user fortitoken\""
-  },
-  "157": {
-    "command": "edit 0",
-    "reason": "real: \"Wrong FortiToken serial number.\"; simulator: \"new entry '0' added\""
-  },
-  "158": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"delete table entry zz1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
-  },
-  "159": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"delete table entry zz1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
-  },
-  "160": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"\""
   },
   "174": {
     "command": "edit \"zz1\"",
