@@ -324,12 +324,19 @@ export class OracleExecutor extends BaseExecutor {
     };
   }
 
-  private castValue(value: CellValue, target: string): CellValue {
+  private castValue(value: CellValue, target: string, spec?: { precision?: number; scale?: number }): CellValue {
     if (value === null || value === undefined) return null;
     if (/^(NUMBER|INTEGER|INT|SMALLINT|FLOAT|DECIMAL|NUMERIC|BINARY_DOUBLE|BINARY_FLOAT|DOUBLE PRECISION|REAL)$/.test(target)) {
       const number = typeof value === 'number' ? value : Number(String(value).trim());
       if (Number.isNaN(number)) throw new OracleError(1722, 'invalid number');
-      return /^(INTEGER|INT|SMALLINT)$/.test(target) ? roundNumber(number, 0) : number;
+      if (/^(INTEGER|INT|SMALLINT)$/.test(target)) return roundNumber(number, 0);
+      if (target === 'NUMBER' && spec?.precision !== undefined) {
+        const scale = spec.scale ?? 0;
+        const rounded = roundNumber(number, scale);
+        if (Math.abs(rounded) >= 10 ** (spec.precision - scale)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01438), ORACLE_ERRORS.ORA_01438.replace(/^ORA-\d+: /, ''));
+        return rounded;
+      }
+      return number;
     }
     const wall = (): WallDate => {
       const converted = coerceDateValue(value, this.serverZone());
@@ -347,9 +354,14 @@ export class OracleExecutor extends BaseExecutor {
     if (/^(VARCHAR2|VARCHAR|NVARCHAR2|CHAR|NCHAR)$/.test(target)) {
       if (value instanceof Date) {
         const session = this.context.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
-        return renderDateFormat(wall(), session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
+        const text = renderDateFormat(wall(), session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
+        if (spec?.precision !== undefined && text.length > spec.precision) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01801), ORACLE_ERRORS.ORA_01801.replace(/^ORA-\d+: /, ''));
+        return text;
       }
-      return String(value);
+      const text = implicitCharacterText(value);
+      if (spec?.precision === undefined || text.length <= spec.precision) return text;
+      if (typeof value === 'number') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_25137), ORACLE_ERRORS.ORA_25137.replace(/^ORA-\d+: /, ''));
+      return text.slice(0, spec.precision);
     }
     throw new OracleError(902, 'invalid datatype');
   }
@@ -6021,8 +6033,15 @@ export class OracleExecutor extends BaseExecutor {
       case 'ParenExpr':
         return this.evaluateExpression(expr.expr, row, columns);
 
-      case 'CastExpr':
-        return this.castValue(this.evaluateExpression(expr.expr, row, columns), expr.targetType.name.toUpperCase());
+      case 'CastExpr': {
+        const operand = this.evaluateExpression(expr.expr, row, columns);
+        try {
+          return this.castValue(operand, expr.targetType.name.toUpperCase(), expr.targetType);
+        } catch (error) {
+          if (!(error instanceof OracleError) || error.position !== undefined) throw error;
+          throw new OracleError(oracleErrorCode(error.message), error.message, expr.expr.position.offset);
+        }
+      }
 
       case 'SequenceExpr': {
         const seqSchema = expr.schema || this.context.currentSchema;

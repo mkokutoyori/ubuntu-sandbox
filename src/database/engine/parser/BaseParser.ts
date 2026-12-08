@@ -2791,18 +2791,14 @@ export abstract class BaseParser {
 
   protected parseAddition(): Expression {
     let left = this.parseMultiplication();
-    while (this.check(TokenType.ARITHMETIC_OP) && (this.current().value === '+' || this.current().value === '-')) {
+    const isAdditive = (): boolean => this.check(TokenType.CONCAT_OP)
+      || (this.check(TokenType.ARITHMETIC_OP) && (this.current().value === '+' || this.current().value === '-'));
+    while (isAdditive()) {
       const pos = this.current().position;
-      const op = this.advance().value;
-      const right = this.parseMultiplication();
-      left = { type: 'BinaryExpr', position: pos, operator: op, left, right };
-    }
-    // String concatenation ||
-    while (this.check(TokenType.CONCAT_OP)) {
-      const pos = this.current().position;
+      const op = this.check(TokenType.CONCAT_OP) ? '||' : this.current().value;
       this.advance();
       const right = this.parseMultiplication();
-      left = { type: 'BinaryExpr', position: pos, operator: '||', left, right };
+      left = { type: 'BinaryExpr', position: pos, operator: op, left, right };
     }
     return left;
   }

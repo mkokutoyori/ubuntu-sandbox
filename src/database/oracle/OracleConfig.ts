@@ -133,6 +133,8 @@ export const ORACLE_ERRORS = {
   ORA_01438: 'ORA-01438: value larger than specified precision allowed for this column',
   /** Divisor is equal to zero */
   ORA_01476: 'ORA-01476: divisor is equal to zero',
+  ORA_25137: 'ORA-25137: Data value out of range',
+  ORA_01801: 'ORA-01801: date format is too long for internal buffer',
   ORA_12702: 'ORA-12702: invalid NLS parameter string used in SQL function',
   ORA_12705: 'ORA-12705: Cannot access NLS data files or invalid environment specified',
   ORA_00922: 'ORA-00922: missing or invalid option',

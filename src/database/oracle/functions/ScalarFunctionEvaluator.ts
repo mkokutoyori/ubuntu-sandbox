@@ -196,7 +196,10 @@ export class ScalarFunctionEvaluator {
       case 'EXTRACT': {
         if (args.length < 2 || args[1] == null) return null;
         const d = this.wallDate(args[1]);
-        return d === null ? null : extractField(d, String(args[0]));
+        if (d === null) return null;
+        const field = String(args[0]);
+        const fraction = field.toUpperCase() === 'SECOND' ? fractionTextOf(args[1]) : undefined;
+        return fraction === undefined ? extractField(d, field) : Number(`${d.getUTCSeconds()}.${fraction}`);
       }
 
       // Date functions
