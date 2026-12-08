@@ -4,6 +4,7 @@ import type { FortiConfigTree } from '../runtime/FortiConfigTree';
 import { FIREWALL_ADDRESS, FIREWALL_ADDRESS6, FIREWALL_SERVICE_CUSTOM } from './firewallObjects';
 import { PREDEFINED_ADDRESSES, PREDEFINED_SERVICES } from './predefined';
 import { SYSTEM_SESSION_HELPER } from './system';
+import { ENDPOINT_CONTROL_FCTEMS } from './absentGenerated';
 import { FIREWALL_MULTICAST_ADDRESS } from './multicastPolicy';
 import { PREDEFINED_MULTICAST_ADDRESSES } from '../../../session/MulticastPolicies';
 import { schemaIndex } from './index';
@@ -62,6 +63,8 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
     const object = tree.table(effective(spec)).ensure(address.name);
     for (const [name, values] of addressSettings(address)) object.set(name, values);
   }
+
+  for (const id of ENDPOINT_CONTROL_FCTEMS.predefined ?? []) tree.table(effective(ENDPOINT_CONTROL_FCTEMS)).ensure(id);
 
   for (const entry of PREDEFINED_MULTICAST_ADDRESSES) {
     const object = tree.table(effective(FIREWALL_MULTICAST_ADDRESS)).ensure(entry.name);
