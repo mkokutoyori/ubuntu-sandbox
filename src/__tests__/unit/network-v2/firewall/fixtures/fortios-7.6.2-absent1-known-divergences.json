@@ -1,51 +1,11 @@
 {
-  "128": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "129": {
-    "command": "next",
-    "reason": "real: \"ERROR: Must define at least one filter.\"; simulator: \"\""
-  },
-  "132": {
-    "command": "end",
-    "reason": "real: \"ERROR: Must define at least one filter.\"; simulator: \"\""
-  },
-  "178": {
-    "command": "get",
-    "reason": "real: \"spam-submit-srv     : www.nospammer.net\"; simulator: \"spam-submit-srv     :\""
-  },
-  "182": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Attribute 'spam-submit-srv' MUST be set.\""
-  },
   "218": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "227": {
-    "command": "show",
-    "reason": "real: \"config dpdk cpus\"; simulator: \"config dpdk cpus\""
-  },
-  "228": {
-    "command": "get",
-    "reason": "real: \"rx-cpus             : all\"; simulator: \"rx-cpus             :\""
-  },
-  "237": {
-    "command": "show",
-    "reason": "real: \"config dpdk global\"; simulator: \"config dpdk global\""
-  },
-  "258": {
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
   "268": {
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "277": {
-    "command": "show",
-    "reason": "real: \"config casb saas-application\"; simulator: \"config casb saas-application\""
   },
   "278": {
     "command": "get",
@@ -58,10 +18,6 @@
   "282": {
     "command": "end",
     "reason": "real: \"The saas-application must have at least one domain!\"; simulator: \"\""
-  },
-  "287": {
-    "command": "show",
-    "reason": "real: \"config casb user-activity\"; simulator: \"config casb user-activity\""
   },
   "288": {
     "command": "get",
@@ -111,25 +67,13 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
-  "338": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
   "348": {
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
-  "358": {
-    "command": "get",
-    "reason": "real: \"prefer-scenario     : balance\"; simulator: \"prefer-scenario     : balance\""
-  },
   "368": {
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "407": {
-    "command": "show",
-    "reason": "real: \"config wanopt settings\"; simulator: \"config wanopt settings\""
   },
   "438": {
     "command": "get",

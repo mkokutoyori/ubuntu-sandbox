@@ -47,11 +47,12 @@ function attributeLines(
     if (!object.isAvailable(spec)) continue;
     if (spec.unimplemented) continue;
     if (spec.hidden === true && options.exported !== true) continue;
-    if (!options.full && !object.isExplicit(spec.name)) continue;
+    if (!options.full && !object.isExplicit(spec.name) && spec.showDefault !== true) continue;
 
     const values = object.effective(spec.name);
     if (values.length === 0) continue;
-    out.push(`${indent}set ${spec.name} ${renderValue(spec, values)}`);
+    const rendered = renderValue(spec, values);
+    out.push(`${indent}set ${spec.name} ${rendered === '' ? "''" : rendered}`);
   }
   return out;
 }
