@@ -2,6 +2,7 @@ import { parsePlsql } from './PlsqlParser';
 import { PlsqlLexParseError } from './PlsqlLexer';
 import type { StoredUnitLike } from './PlsqlValue';
 import type { Block, Declaration, Stmt } from './PlsqlAst';
+import { PSEUDO_COLUMNS, relationReferences } from './SqlRelationReferences';
 
 export interface PlsqlCompilationError {
   line: number;
@@ -52,16 +53,6 @@ function staticSqlOfBlock(block: Block, out: string[]): void {
   for (const handler of block.handlers) for (const statement of handler.body) staticSqlOf(statement, out);
 }
 
-const RELATION_REFERENCE = /\b(?:FROM|JOIN|UPDATE)\s+(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?/gi;
-const INSERT_TARGET = /\b(?:INSERT\s+INTO|MERGE\s+INTO)\s+(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?/gi;
-const NON_RELATIONS = new Set(['DUAL', 'SELECT', 'TABLE', 'THE', 'ONLY', 'LATERAL', 'XMLTABLE', 'JSON_TABLE']);
-
-function commonTableNames(sql: string): Set<string> {
-  const names = new Set<string>();
-  for (const match of sql.matchAll(/(?:\bWITH\s+|,\s*)(\w+)\s*(?:\([^)]*\)\s*)?AS\s*\(/gi)) names.add(match[1].toUpperCase());
-  return names;
-}
-
 function flatSource(sourceLines: readonly string[]): { text: string; lineStarts: number[] } {
   const lines = sourceLines.map((line, i) => (i === 0 ? line.replace(/^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?/i, '') : line));
   const lineStarts: number[] = [];
@@ -75,8 +66,6 @@ function positionOf(offset: number, lineStarts: readonly number[]): { line: numb
   while (line > 0 && lineStarts[line] > offset) line--;
   return { line: line + 1, position: offset - lineStarts[line] + 1 };
 }
-
-const PSEUDO_COLUMNS = new Set(['ROWNUM', 'ROWID', 'LEVEL', 'SYSDATE', 'SYSTIMESTAMP', 'USER', 'NULL', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'SESSIONTIMEZONE', 'DBTIMEZONE', 'UID', 'DEFAULT']);
 
 function unknownColumn(sql: string, table: string[]): { name: string; offset: number } | null {
   const known = new Set(table);
@@ -111,28 +100,18 @@ function staticSqlErrors(program: Block, sourceLines: readonly string[], relatio
     if (found === null) continue;
     const statementStart = cursor + found.index;
     cursor = statementStart + found[0].length;
-    const ctes = commonTableNames(sql);
     sql = sql.replace(/\u0000FROM/, 'FROM');
-    let tableMissing = false;
-    for (const reference of [...found[0].matchAll(INSERT_TARGET), ...found[0].matchAll(RELATION_REFERENCE)]) {
-      const qualifier = reference[1] ?? null;
-      const name = reference[2];
-      const before = found[0].slice(0, reference.index);
-      const after = found[0].slice(reference.index + reference[0].length);
-      if (NON_RELATIONS.has(name.toUpperCase()) || PSEUDO_COLUMNS.has(name.toUpperCase()) || (qualifier === null && ctes.has(name.toUpperCase()))) continue;
-      if (/\bFOR\s+$/i.test(before) || /\b(?:EXTRACT|TRIM)\s*\([^()]*$/i.test(before) || after.startsWith('@')) continue;
-      if (relationExists.exists(qualifier, name)) continue;
-      const nameOffset = statementStart + reference.index + reference[0].length - name.length - (reference[0].endsWith('"') ? 1 : 0);
+    const references = relationReferences(found[0]);
+    const missing = references.find(reference => !relationExists.exists(reference.qualifier, reference.name));
+    if (missing !== undefined) {
       errors.push(
         { ...positionOf(statementStart, lineStarts), text: 'PL/SQL: SQL Statement ignored' },
-        { ...positionOf(nameOffset, lineStarts), text: 'PL/SQL: ORA-00942: table or view does not exist' },
+        { ...positionOf(statementStart + missing.nameIndex, lineStarts), text: 'PL/SQL: ORA-00942: table or view does not exist' },
       );
-      tableMissing = true;
-      break;
+      continue;
     }
-    if (tableMissing) continue;
-    const first = [...found[0].matchAll(RELATION_REFERENCE)][0];
-    const columns = first === undefined ? null : relationExists.columns(first[1] ?? null, first[2]);
+    const first = references[0];
+    const columns = first === undefined ? null : relationExists.columns(first.qualifier, first.name);
     if (columns === null || /^\s*(?:INSERT|MERGE|DELETE)\b/i.test(sql)) continue;
     const unknown = unknownColumn(found[0], columns);
     if (unknown !== null) {
