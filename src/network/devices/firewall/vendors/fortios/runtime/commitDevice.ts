@@ -466,6 +466,12 @@ export function buildCommitDevice(
       removeProxyPolicy(id) {
         fw.removeProxyPolicy(id);
       },
+      applySniffer(profile) {
+        fw.getSniffers().upsert(profile);
+      },
+      removeSniffer(id) {
+        fw.getSniffers().remove(id);
+      },
       applyInternetServiceCustom(service) {
         fw.getVdom().objects.internetServices.upsert(service);
       },

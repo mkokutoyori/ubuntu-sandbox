@@ -48,8 +48,8 @@
  *
  * The firewall objects corpus (`fortios-fwobj2-corpus.txt`, 246 lines) targets the firewall tables this simulator does not have:
  * multicast-policy, interface-policy, proxy-address (since built: the explicit web proxy decides on the real request), wildcard-fqdn custom, internet-service-custom, ip-translation, ippool6, vip6,
- * sniffer (ipmacbinding setting and table have since been built, with an engine that checks real frames; ssl setting and auth-portal are declared with the real vocabulary, stored and not yet read by an engine) (policy6 and addrgrp6 are refused by both, IPv6 being off). Measured on its
- * first replay: 190 of 245 answers differed (116 after ipmacbinding, ssl setting, auth-portal, proxy-address and internet-service-custom), all of them for one reason, the table is absent; the ratchet pins that state so that adding a
+ * sniffer (built since: an enabled sniffer inspects the IPv4 frames of its interface with the named profiles and logs the security events; ipmacbinding setting and table have since been built, with an engine that checks real frames; ssl setting and auth-portal are declared with the real vocabulary, stored and not yet read by an engine) (policy6 and addrgrp6 are refused by both, IPv6 being off). Measured on its
+ * first replay: 190 of 245 answers differed (102 after ipmacbinding, ssl setting, auth-portal, proxy-address, internet-service-custom and sniffer), all of them for one reason, the table is absent; the ratchet pins that state so that adding a
  * table moves its answers out of the list.
  *
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,

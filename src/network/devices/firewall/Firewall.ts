@@ -62,6 +62,7 @@ import {
 import { isIPv4Fragment } from '../../core/Ipv4Fragmentation';
 import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHelperTable';
 import { IpMacBindings } from './session/IpMacBindings';
+import { PacketSniffers, type SnifferProfile } from './inspection/PacketSniffers';
 import { SystemLoad, type InspectionPosture, type MemoryWorkload } from './health/SystemLoad';
 import { conserveLogDraft } from './health/ConserveEvent';
 import { vdomFootprint, cacheFootprint } from './health/MemoryFootprint';
@@ -103,7 +104,7 @@ import { makePacketContext, type PacketContext } from './pipeline/PacketContext'
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
 import { withHostHeader, safeSearchRewrite, translatedRequest } from './inspection/ContentInspector';
-import { createCoreStages, type FirewallServices, firstBlocking } from './pipeline/stages/coreStages';
+import { createCoreStages, type FirewallServices, firstBlocking, inspectedFlowOf } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
   UnknownSimulationInterfaceError,
@@ -271,6 +272,7 @@ export interface TrafficLogger {
   onDenied(context: PacketContext): void;
   onDosAnomaly?(finding: DosFinding, iface: string, traffic: DosTraffic): void;
   onLocalTraffic?(facts: LocalTrafficFacts): void;
+  onSniffed?(context: PacketContext, verdict: UtmVerdict): void;
 }
 
 const ETHERNET_OVERHEAD_BYTES = 18;
@@ -325,6 +327,7 @@ export class Firewall extends Equipment {
   private readonly sessionTimers: { -readonly [K in keyof SessionTimeoutProfile]: number };
   private readonly sessionHelpers: SessionHelperTable;
   private readonly ipMacBindings = new IpMacBindings();
+  private readonly sniffers = new PacketSniffers();
   private ingressOptions: IngressInterfaceOptionsReader =
     () => INGRESS_INTERFACE_DEFAULTS;
 
@@ -2092,6 +2095,7 @@ export class Firewall extends Equipment {
 
   getSessionHelpers(): SessionHelperTable { return this.sessionHelpers; }
   getIpMacBindings(): IpMacBindings { return this.ipMacBindings; }
+  getSniffers(): PacketSniffers { return this.sniffers; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
     Object.assign(this.sessionTimers, timers);
@@ -3120,6 +3124,8 @@ export class Firewall extends Equipment {
       at: this.services.now(), iface: portName, direction: 'in', frame,
     });
     this.bridgeOf(portName).learn(frame.srcMAC.toString(), portName);
+    const sniffing = this.sniffers.listening(portName);
+    if (sniffing.length > 0) { this.sniffFrame(portName, frame, sniffing); return; }
     if (this.bridgeSoftSwitch(portName, frame) === 'consumed') return;
     if (!this.acceptsAtLinkLayer(portName, frame)) return;
 
@@ -3239,6 +3245,30 @@ export class Firewall extends Equipment {
 
   private ownsMac(destination: MACAddress): boolean {
     return this.getPorts().some(port => port.getMAC().equals(destination));
+  }
+
+  private sniffFrame(portName: string, frame: EthernetFrame, profiles: readonly SnifferProfile[]): void {
+    if (frame.etherType !== ETHERTYPE_IPV4) return;
+    const packet = frame.payload as IPv4Packet;
+    if (!packet || packet.type !== 'ipv4' || ipv4HeaderProblem(packet)) return;
+
+    const utm = this.vdoms.contextOfInterface(portName).utm;
+    if (utm === undefined) return;
+    for (const profile of profiles) {
+      if (!this.sniffers.selects(profile, packet)) continue;
+      const options = utm.getProtocolOptions(undefined);
+      const flow = inspectedFlowOf(packet, options, (key, chunk, limitMb) => this.streams.append(key, chunk, oversizeLimitBytes(limitMb)));
+      if (flow === undefined) continue;
+      const transport = packet.protocol === IP_PROTO_TCP ? 'tcp' : packet.protocol === IP_PROTO_UDP ? 'udp' : undefined;
+      const verdict = firstBlocking(flow, {
+        antivirusProfile: profile.antivirusProfile, webFilterProfile: profile.webFilterProfile,
+        fileFilterProfile: profile.fileFilterProfile, applicationList: profile.applicationList,
+        ipsSensor: profile.ipsSensor,
+      } as SecurityRule, utm, undefined, transport, true);
+      if (verdict === undefined || profile.logTraffic === 'disable') continue;
+      const context = makePacketContext({ ingressPort: portName, packet, arrivedAt: this.services.now() });
+      this.trafficLogger?.onSniffed?.(context, { ...verdict, blocked: false });
+    }
   }
 
   private acceptsAtLinkLayer(portName: string, frame: EthernetFrame): boolean {

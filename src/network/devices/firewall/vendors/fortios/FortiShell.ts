@@ -378,6 +378,10 @@ export class FortiShell {
         this.fw.getLogStore().append(
           anomalyLog(finding, iface, packet, this.fw.now()));
       },
+      onSniffed: (context, verdict) => {
+        const draft = utmLog(context, verdict, this.fw.now());
+        if (draft) this.fw.getLogStore().append(draft);
+      },
       onDenied: (context) => {
         const utm = context.utmVerdict === undefined
           ? undefined : utmLog(context, context.utmVerdict, this.fw.now());

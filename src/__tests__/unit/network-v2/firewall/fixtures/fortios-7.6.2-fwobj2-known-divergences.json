@@ -403,58 +403,6 @@
     "command": "show",
     "reason": "real: \"config firewall addrgrp6\"; simulator: \"config firewall addrgrp6\""
   },
-  "230": {
-    "command": "config firewall sniffer",
-    "reason": "real: \"\"; simulator: \"command parse error before 'sniffer'\""
-  },
-  "231": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "232": {
-    "command": "set status bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "233": {
-    "command": "set logtraffic bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "234": {
-    "command": "set interface \"nope\"",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "235": {
-    "command": "set ipv6 bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "236": {
-    "command": "set max-packet-count 0",
-    "reason": "real: \"command parse error before 'max-packet-count'\"; simulator: \"Unknown action 0\""
-  },
-  "237": {
-    "command": "set max-packet-count 99999999",
-    "reason": "real: \"command parse error before 'max-packet-count'\"; simulator: \"Unknown action 0\""
-  },
-  "238": {
-    "command": "set non-ip bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "239": {
-    "command": "show",
-    "reason": "real: \"config firewall sniffer\"; simulator: \"config vdom\""
-  },
-  "240": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "241": {
-    "command": "delete 1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "242": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "244": {
     "command": "get firewall multicast-policy",
     "reason": "real: \"\"; simulator: \"command parse error before 'multicast-policy'\""
