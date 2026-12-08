@@ -1,5 +1,6 @@
 import type { TcpListener, TcpSocket, TcpStack } from '../../../tcp/TcpStack';
 import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
+import type { ProxyAddresses, ProxyRequestView } from './ProxyAddresses';
 
 export type ProxyAction = 'accept' | 'deny';
 
@@ -32,6 +33,7 @@ export interface ExplicitProxyHost {
   readonly matchesAddress: (names: readonly string[], candidate: string) => boolean;
   readonly scheduleActive: (name: string) => boolean;
   readonly onDecision?: (verdict: ProxyVerdict) => void;
+  readonly proxyAddresses?: () => ProxyAddresses;
 }
 
 export interface ProxyVerdict {
@@ -137,7 +139,7 @@ export class ExplicitWebProxy {
     client.close();
   }
 
-  private matches(policy: ProxyPolicy, ingress: string, destination: string, egress: string | undefined, client: string): boolean {
+  private matches(policy: ProxyPolicy, ingress: string, destination: string, egress: string | undefined, client: string, request: ProxyRequestView): boolean {
     if (!policy.enabled || !this.host.scheduleActive(policy.schedule)) return false;
     const names = (iface: string | undefined): readonly string[] => {
       if (iface === undefined) return [];
@@ -147,8 +149,16 @@ export class ExplicitWebProxy {
     if (policy.srcIntf.length > 0 && !names(ingress).some(name => policy.srcIntf.includes(name))) return false;
     if (policy.dstIntf.length > 0 && !names(egress).some(name => policy.dstIntf.includes(name))) return false;
     if (policy.srcAddr.length > 0 && !this.host.matchesAddress(policy.srcAddr, client)) return false;
-    if (policy.dstAddr.length > 0 && !this.host.matchesAddress(policy.dstAddr, destination)) return false;
+    if (policy.dstAddr.length > 0 && !this.matchesDestination(policy.dstAddr, destination, request)) return false;
     return true;
+  }
+
+  private matchesDestination(names: readonly string[], destination: string, request: ProxyRequestView): boolean {
+    const proxyAddresses = this.host.proxyAddresses?.();
+    const proxyNames = proxyAddresses === undefined ? [] : names.filter(name => proxyAddresses.has(name));
+    const plain = names.filter(name => !proxyNames.includes(name));
+    if (plain.length > 0 && this.host.matchesAddress(plain, destination)) return true;
+    return proxyAddresses !== undefined && proxyNames.some(name => proxyAddresses.matches(name, request));
   }
 
   private async handle(client: TcpSocket, request: ProxiedRequest): Promise<TcpSocket | null> {
@@ -161,7 +171,9 @@ export class ExplicitWebProxy {
 
     const ingress = this.host.ingressInterface(client.localIp) ?? '';
     const egress = this.host.egressInterface(destination);
-    const policy = this.policies.find(entry => this.matches(entry, ingress, destination, egress, client.remoteIp));
+    const policy = this.policies.find(entry => this.matches(entry, ingress, destination, egress, client.remoteIp, {
+      method: request.method, host: name, target: request.target, headers: request.headers, destination,
+    }));
     const action = policy?.action ?? this.settings.defaultAction;
     this.host.onDecision?.({ client: client.remoteIp, host: name, policyId: policy?.id, action });
     if (action === 'deny') { this.finish(client, reply(403, 'Forbidden', DENIED_BODY)); return null; }
