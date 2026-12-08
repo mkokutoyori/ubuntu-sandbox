@@ -32,6 +32,7 @@ import { ABSENT_FABRIC_SPECS } from './absentFabric';
 import { ABSENT_NESTED_SPECS } from './absentNested';
 import { ABSENT_MORE_SPECS } from './absentMore';
 import { ABSENT_SWITCH_SPECS } from './absentSwitch';
+import { ATTACHED_CHILDREN } from './absentChildren';
 import { FIREWALL_IP_TRANSLATION, FIREWALL_IPPOOL6, FIREWALL_VIP6 } from './natAddressing';
 import { FIREWALL_WILDCARD_FQDN_CUSTOM, FIREWALL_WILDCARD_FQDN_GROUP } from './wildcardFqdn';
 import { ROUTER_SPECS } from './router';
@@ -112,7 +113,14 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...LOG_SPECS,
 ];
 
-export const FORTIOS_SCHEMA: readonly FortiTableSpec[] = Object.freeze(applyTableVerbs(applyVisibility(UNGATED_SCHEMA)));
+function attachChildren(specs: readonly FortiTableSpec[]): FortiTableSpec[] {
+  return specs.map(spec => {
+    const extra = ATTACHED_CHILDREN[pathKey(spec.path)];
+    return extra === undefined ? spec : { ...spec, children: [...(spec.children ?? []), ...extra] };
+  });
+}
+
+export const FORTIOS_SCHEMA: readonly FortiTableSpec[] = Object.freeze(applyTableVerbs(applyVisibility(attachChildren(UNGATED_SCHEMA))));
 
 export function schemaIndex(
   specs: readonly FortiTableSpec[] = FORTIOS_SCHEMA,

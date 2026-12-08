@@ -83,6 +83,12 @@ export interface SQLPlusSettings {
   long: number;
 }
 
+const RECORD_SEPARATOR_MODES: readonly { readonly keyword: string; readonly shortest: number; readonly setting: SQLPlusSettings['recsep'] }[] = [
+  { keyword: 'WRAPPED', shortest: 2, setting: 'WRAP' },
+  { keyword: 'EACH', shortest: 2, setting: 'EACH' },
+  { keyword: 'OFF', shortest: 3, setting: 'OFF' },
+];
+
 const unquoted = (text: string): string => text.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
 
 const INTERACTIVE_HOST_LAUNCHER = /^(?:su(?:\s+(?:-|-l|--login))?(?:\s+[A-Za-z0-9_.-]+)?|sudo\s+-[is]\S*(?:\s+[A-Za-z0-9_.-]+)?|bash|sh)\s*$/;
@@ -268,7 +274,7 @@ export class SQLPlusSession {
       serveroutputSize: null,
       serveroutputFormat: 'WORD_WRAPPED',
       feedback: true,
-      feedbackRows: 1,
+      feedbackRows: 6,
       timing: false,
       heading: true,
       echo: false,
@@ -1639,10 +1645,13 @@ export class SQLPlusSession {
         this.settings.headsep = value.toUpperCase() === 'OFF' ? '' : unquoted(value);
         break;
       }
-      case 'RECSEP':
-        if (!['WRAP', 'EACH', 'OFF'].includes(value.toUpperCase())) return this.setRefusal(`SP2-0158: unknown SET recsep option "${value}"`);
-        this.settings.recsep = value.toUpperCase() as SQLPlusSettings['recsep'];
+      case 'RECSEP': {
+        const typed = value.toUpperCase();
+        const mode = RECORD_SEPARATOR_MODES.find(candidate => typed.length >= candidate.shortest && candidate.keyword.startsWith(typed));
+        if (mode === undefined) return this.setRefusal(`SP2-0158: unknown SET recsep option "${value}"`);
+        this.settings.recsep = mode.setting;
         break;
+      }
       case 'RECSEPCHAR': {
         const refusal = this.singleCharacterOption(value);
         if (refusal) return refusal;

@@ -27,7 +27,11 @@ beforeEach(() => {
   Logger.reset();
 });
 
-const sysdba = (name: string) => SqlPlusSubShell.create(new LinuxServer('linux-server', name, 100, 100), ['/', 'as', 'sysdba']).subShell;
+const sysdba = (name: string) => {
+  const shell = SqlPlusSubShell.create(new LinuxServer('linux-server', name, 100, 100), ['/', 'as', 'sysdba']).subShell;
+  shell.processLine('SET FEEDBACK ON');
+  return shell;
+};
 const run = (sh: ReturnType<typeof sysdba>, sql: string): string => sh.processLine(sql).output.join('\n');
 const countIs = (out: string, n: number): boolean => new RegExp(`-+\\s*\\n\\s*${n}\\s*\\n`).test(out);
 const capture = (action: string, args: string): string => `BEGIN DBMS_PRIVILEGE_CAPTURE.${action}(${args}); END;`;

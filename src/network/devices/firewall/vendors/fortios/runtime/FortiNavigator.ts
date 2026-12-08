@@ -184,6 +184,8 @@ export class FortiNavigator {
     const resolved = unquote(key);
 
     if (resolved === '') return FortiMessages.valueDetail('empty table name', '', -56);
+    const earlyRejection = spec.keyType === 'integer' ? spec.keyRejects?.(resolved) : null;
+    if (earlyRejection) return FortiMessages.rejection(earlyRejection.lines, resolved, earlyRejection.code);
     if (spec.keyType === 'integer' && !/^\d+$/.test(resolved)) return FortiMessages.invalidInteger(resolved);
     if (spec.keyType === 'integer' && Number(resolved) > 4294967294) {
       return FortiMessages.outOfRange(spec.keyName ?? 'id', resolved, 0, 4294967294);
@@ -191,6 +193,9 @@ export class FortiNavigator {
 
     const keyRejection = spec.keyRejects?.(resolved);
     if (keyRejection) return FortiMessages.rejection(keyRejection.lines, resolved, keyRejection.code);
+
+    const lateRejection = spec.keyRefusedAfterAdd?.(resolved);
+    if (lateRejection && !table.has(resolved)) return FortiMessages.addedThenRejected(resolved, lateRejection.lines, lateRejection.code);
 
     const keyAttribute = spec.attributes[0];
     if (keyAttribute?.referenceTo !== undefined && keyAttribute.datasourceReference === true && !table.has(resolved)) {
@@ -434,6 +439,7 @@ export class FortiNavigator {
     const context = { ...this.deps.commitContext(), position: -1 };
     const ceiling = table.spec.maxEntries?.(context);
     if (ceiling !== undefined && table.keys().length >= ceiling) {
+      if (table.spec.maxEntriesAsReturnCode === true) return FortiMessages.maxEntriesReached();
       return FortiMessages.commandFail(
         `maximum number of entries has been reached (${ceiling}).`);
     }
