@@ -126,6 +126,7 @@ export const SWITCH_CONTROLLER_FORTILINK_SETTINGS_NESTED: FortiTableSpec = {
   accessGroup: 'wifi',
   renderOrder: 490.043,
   help: "switch-controller fortilink-settings",
+  creationDefaults: { fortilink: ['fortilink'] },
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     { ...text("fortilink", "FortiLink interface to which this fortilink-setting belongs."), quoted: true, defaultValue: ["fortilink"] },
@@ -143,6 +144,8 @@ export const SWITCH_CONTROLLER_FORTILINK_SETTINGS_NESTED: FortiTableSpec = {
     attributes: [
       { ...text("onboarding-vlan", "Default NAC Onboarding VLAN when NAC devices are discovered."), quoted: true },
       choice("lan-segment", "Enable/disable LAN segment feature on the FortiLink interface.", [{ keyword: "enabled", description: "Enable lan-segment on this interface." },{ keyword: "disabled", description: "Disable lan-segment on this interface." }], "disabled"),
+      { ...count('parent-key', 'Parent key.', 0, 4294967295, 0), hidden: true, defaultValue: [''] },
+      { ...count('member-change', 'Member change.', 0, 4294967295, 0), hidden: true },
     ],
   }],
 };
