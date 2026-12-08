@@ -219,6 +219,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     if (printsNotice) this._repositoryNoticePrinted = true;
     const output = this._channels.apply(upper, [...(printsNotice ? [REPOSITORY_NOTICE] : []), ...result.value, ...this._outputBuffer]);
     this._outputBuffer.length = 0;
+    this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._spool.record(output);
     const hostShell = this._hostShellRequested;
     this._hostShellRequested = false;
@@ -228,17 +229,15 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _answerDeletion(answer: string): SubShellResult {
     const pending = this._pendingDeletion!;
     if (answer === '') return { output: [], exit: false, prompt: this.getPrompt() };
-    if (/^(?:no|n)$/i.test(answer)) {
-      this._pendingDeletion = null;
-      return { output: [], exit: false, prompt: this.getPrompt() };
-    }
-    if (!/^(?:yes|y)$/i.test(answer)) {
+    const declined = /^(?:no|n)$/i.test(answer);
+    if (!declined && !/^(?:yes|y)$/i.test(answer)) {
       return { output: [rmanMessage(RMAN_INVALID_RESPONSE, answer)], exit: false, prompt: this.getPrompt() };
     }
     this._pendingDeletion = null;
     this._outputBuffer.length = 0;
-    const result = pending.proceed();
-    const lines = result.ok === false ? this._formatRmanError(result.error) : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
+    const result = declined ? pending.declined?.() : pending.proceed();
+    const lines = result === undefined ? [] : result.ok === false ? this._formatRmanError(result.error) : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
+    this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._outputBuffer.length = 0;
     this._spool.record(lines);
     return { output: lines, exit: false, prompt: this.getPrompt() };

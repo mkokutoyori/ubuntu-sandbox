@@ -108,6 +108,7 @@ export class RmanSession implements IRmanSession {
   /** Lines accumulated inside an active RUN { ... } block. */
   private readonly _block:      string[] = [];
   private _inBlock = false;
+  private _suspendedDeletion: DeletionPreview | null = null;
   private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; lines: string[]; lineNo: number } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
@@ -320,6 +321,12 @@ export class RmanSession implements IRmanSession {
     return dispatched;
   }
 
+  takeSuspendedDeletion(): DeletionPreview | null {
+    const suspended = this._suspendedDeletion;
+    this._suspendedDeletion = null;
+    return suspended;
+  }
+
   deletionPreview(line: string): Result<DeletionPreview | null, RmanError> {
     const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
     if (this._inBlock || this._scriptCapture !== null || (this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB')) return ok(null);
@@ -434,7 +441,21 @@ export class RmanSession implements IRmanSession {
     const output: string[] = [];
     this._engine.scriptName = scriptName ?? null;
     try {
-      for (const cmd of lines) {
+      for (const [index, cmd] of lines.entries()) {
+        const asked = /^DELETE\b/i.test(cmd) && !/\bNOPROMPT\b/i.test(cmd) ? this._dispatcher.preview(cmd, this._cmdCtx()) : null;
+        if (asked?.ok === true && asked.value !== null) {
+          const shown = asked.value;
+          const rest = lines.slice(index + 1);
+          const resume = (): Result<string[], RmanError> => this._runBlock(rest, scriptName);
+          const followedBy = (done: Result<string[] | void, RmanError>): Result<string[], RmanError> => {
+            if (done.ok === false) return done;
+            const more = resume();
+            return more.ok === false ? more : ok([...(Array.isArray(done.value) ? done.value : []), ...more.value]);
+          };
+          this._suspendedDeletion = { listing: [], proceed: () => followedBy(shown.proceed()), declined: resume };
+          output.push(...shown.listing);
+          return ok(output);
+        }
         const r = this._dispatchAudited(cmd);
         if (!r.ok) return r;
         output.push(...r.value);
@@ -442,11 +463,12 @@ export class RmanSession implements IRmanSession {
       return ok(output);
     } finally {
       this._engine.scriptName = null;
-      // RUN-block-scoped bindings die with the block, like Oracle's RMAN.
-      this._setNewname.clear();
-      this._setMaxCorrupt.clear();
-      this._setUntil.untilTime = undefined;
-      this._setUntil.untilScn  = undefined;
+      if (this._suspendedDeletion === null) {
+        this._setNewname.clear();
+        this._setMaxCorrupt.clear();
+        this._setUntil.untilTime = undefined;
+        this._setUntil.untilScn  = undefined;
+      }
     }
   }
 
