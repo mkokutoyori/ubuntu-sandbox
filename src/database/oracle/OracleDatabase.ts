@@ -1906,7 +1906,7 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   private dropType(executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^DROP\s+TYPE\s+(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?(\s+FORCE|\s+VALIDATE)?/i);
+    const match = sql.match(/^DROP\s+TYPE\s+(?:"?([\w$#]+)"?\s*\.\s*)?"?([\w$#]+)"?(\s+FORCE|\s+VALIDATE)?/i);
     if (!match) return emptyResult('ORA-00900: invalid SQL statement');
     const owner = (match[1] ?? executor.getContext().currentSchema).toUpperCase();
     const name = match[2].toUpperCase();
@@ -1947,7 +1947,7 @@ export class OracleDatabase implements SqlCommandHost {
    */
   private createExternalTable(executor: OracleExecutor, sql: string): ResultSet {
     const ctx = executor.getContext();
-    const head = sql.match(/^CREATE\s+TABLE\s+(?:(\w+)\s*\.\s*)?(\w+)\b/i);
+    const head = sql.match(/^CREATE\s+TABLE\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\b/i);
     if (!head) return emptyResult('ORA-00942: table or view does not exist');
     const owner = (head[1] ?? ctx.currentSchema).toUpperCase();
     const name = head[2].toUpperCase();
@@ -2038,7 +2038,7 @@ export class OracleDatabase implements SqlCommandHost {
   private createStoredProcedure(executor: OracleExecutor, sql: string): ResultSet {
     // Accept `schema.name` as well as bare `name`. The qualified form
     // takes precedence over the connected schema (real Oracle behaviour).
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PROCEDURE\s+(?:(\w+)\s*\.\s*)?(\w+)\s*(?:\(([\s\S]*?)\))?\s*((?:AUTHID\s+(?:CURRENT_USER|DEFINER)\s*)?)(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PROCEDURE\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\s*(?:\(([\s\S]*?)\))?\s*((?:AUTHID\s+(?:CURRENT_USER|DEFINER)\s*)?)(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
@@ -2098,7 +2098,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Parse and store a CREATE [OR REPLACE] FUNCTION */
   private createStoredFunction(executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+(?:(\w+)\s*\.\s*)?(\w+)\s*(?:\(([\s\S]*?)\))?\s*RETURN\s+(\w+(?:\([^)]*\))?)\s*((?:(?:DETERMINISTIC|PIPELINED|RESULT_CACHE|PARALLEL_ENABLE(?:\s*\([^)]*\))?|AUTHID\s+(?:CURRENT_USER|DEFINER))\s*)*)(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\s*(?:\(([\s\S]*?)\))?\s*RETURN\s+(\w+(?:\([^)]*\))?)\s*((?:(?:DETERMINISTIC|PIPELINED|RESULT_CACHE|PARALLEL_ENABLE(?:\s*\([^)]*\))?|AUTHID\s+(?:CURRENT_USER|DEFINER))\s*)*)(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
@@ -2304,7 +2304,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** DROP PROCEDURE/FUNCTION/PACKAGE BODY */
   private dropStoredUnit(_executor: OracleExecutor, sql: string, type: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE BODY'): ResultSet {
-    const match = sql.match(/^DROP\s+(?:PROCEDURE|FUNCTION|PACKAGE\s+BODY)\s+(?:(\w+)\s*\.\s*)?(\w+)/i);
+    const match = sql.match(/^DROP\s+(?:PROCEDURE|FUNCTION|PACKAGE\s+BODY)\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)/i);
     if (!match) return emptyResult(ORACLE_ERRORS.ORA_00900);
 
     const ctxSchema = _executor.getContext().currentSchema ?? 'SYS';
@@ -2356,7 +2356,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Compile and store a CREATE [OR REPLACE] PACKAGE (specification) */
   private createPackageSpec(executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PACKAGE\s+(?:(\w+)\s*\.\s*)?(\w+)\s+(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PACKAGE\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\s+(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
@@ -2400,7 +2400,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Compile and store a CREATE [OR REPLACE] PACKAGE BODY */
   private createPackageBody(executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PACKAGE\s+BODY\s+(?:(\w+)\s*\.\s*)?(\w+)\s+(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PACKAGE\s+BODY\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\s+(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
@@ -2448,7 +2448,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** DROP PACKAGE — drops spec and body */
   private dropPackage(_executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^DROP\s+PACKAGE\s+(?:(\w+)\s*\.\s*)?(\w+)/i);
+    const match = sql.match(/^DROP\s+PACKAGE\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)/i);
     if (!match) return emptyResult(ORACLE_ERRORS.ORA_00900);
 
     const ctxSchema = _executor.getContext().currentSchema || 'SYS';
@@ -2580,7 +2580,7 @@ export class OracleDatabase implements SqlCommandHost {
     // System-level event triggers come first so the DML-trigger regex
     // does not steal them.
     const sys = sql.match(
-      /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\s+(?:(\w+)\.)?(\w+)\s+(BEFORE|AFTER)\s+(STARTUP|SHUTDOWN|LOGON|LOGOFF|SERVERERROR|CREATE|ALTER|DROP)\s+ON\s+(DATABASE|SCHEMA|(\w+)\.SCHEMA)\s+([\s\S]*)$/i,
+      /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\s+(?:([\w$#]+)\.)?([\w$#]+)\s+(BEFORE|AFTER)\s+(STARTUP|SHUTDOWN|LOGON|LOGOFF|SERVERERROR|CREATE|ALTER|DROP)\s+ON\s+(DATABASE|SCHEMA|([\w$#]+)\.SCHEMA)\s+([\s\S]*)$/i,
     );
     if (sys) {
       const owner = (sys[1] || executor.getContext().currentSchema || 'SYS').toUpperCase();
@@ -2601,7 +2601,7 @@ export class OracleDatabase implements SqlCommandHost {
       return 'UPDATE';
     });
     const match = sql.match(
-      /^CREATE\s+(OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\s+(?:"?(\w+)"?\.)?"?(\w+)"?\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+(INSERT|UPDATE|DELETE)(?:\s+OR\s+(INSERT|UPDATE|DELETE))?(?:\s+OR\s+(INSERT|UPDATE|DELETE))?\s+ON\s+(?:"?(\w+)"?\.)?"?(\w+)"?(?:\s+FOR\s+EACH\s+ROW)?\s*([\s\S]*)$/i
+      /^CREATE\s+(OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\s+(?:"?([\w$#]+)"?\.)?"?([\w$#]+)"?\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+(INSERT|UPDATE|DELETE)(?:\s+OR\s+(INSERT|UPDATE|DELETE))?(?:\s+OR\s+(INSERT|UPDATE|DELETE))?\s+ON\s+(?:"?([\w$#]+)"?\.)?"?([\w$#]+)"?(?:\s+FOR\s+EACH\s+ROW)?\s*([\s\S]*)$/i
     );
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 

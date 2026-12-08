@@ -1199,6 +1199,8 @@ export abstract class BaseParser {
       name = this.expectIdentifierOrKeyword();
     }
 
+    let intervalLeading: number | undefined;
+    let intervalFraction: number | undefined;
     // Multi-word types: TIMESTAMP WITH TIME ZONE, INTERVAL YEAR TO MONTH, etc.
     if (name === 'TIMESTAMP' && this.matchKeyword('WITH')) {
       if (this.matchKeyword('LOCAL')) {
@@ -1209,11 +1211,20 @@ export abstract class BaseParser {
         name = 'TIMESTAMP WITH TIME ZONE';
       }
     } else if (name === 'INTERVAL') {
+      const readPrecision = (): number | undefined => {
+        if (!this.match(TokenType.LPAREN)) return undefined;
+        const value = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+        this.expect(TokenType.RPAREN);
+        return value;
+      };
       if (this.matchKeyword('YEAR')) {
+        intervalLeading = readPrecision();
         this.expectKeyword('TO'); this.expectKeyword('MONTH');
         name = 'INTERVAL YEAR TO MONTH';
       } else if (this.matchKeyword('DAY')) {
+        intervalLeading = readPrecision();
         this.expectKeyword('TO'); this.expectKeyword('SECOND');
+        intervalFraction = readPrecision();
         name = 'INTERVAL DAY TO SECOND';
       }
     } else if (name === 'DOUBLE') {
@@ -1223,8 +1234,8 @@ export abstract class BaseParser {
       if (this.matchKeyword('RAW')) name = 'LONG RAW';
     }
 
-    let precision: number | undefined;
-    let scale: number | undefined;
+    let precision: number | undefined = intervalLeading;
+    let scale: number | undefined = intervalFraction;
     let lengthUnit: 'CHAR' | 'BYTE' | undefined;
 
     if (this.match(TokenType.LPAREN)) {

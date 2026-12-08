@@ -1932,6 +1932,15 @@ export class SQLPlusSession {
     const dictCols = this.dictionaryColumns(schema, name);
     if (dictCols !== null) return this.formatDescribe(dictCols);
 
+    const objectType = this.db.instance.types.getObjectTypes().find(candidate => candidate.owner === schema && candidate.typeName === name && candidate.typeCode === 'OBJECT');
+    if (objectType !== undefined) {
+      return this.formatDescribe(objectType.attributes.map((attribute): DescribedColumn => ({
+        name: attribute.name, nullable: true, type: attribute.typeName,
+        ...(attribute.precision !== null ? { precision: attribute.precision } : attribute.length !== null ? { precision: attribute.length } : {}),
+        ...(attribute.scale !== null ? { scale: attribute.scale } : {}),
+      })));
+    }
+
     if (this.db.storage.getSequence(schema, name)) {
       return { output: ['SP2-0381: DESCRIBE sequence is not available'], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
