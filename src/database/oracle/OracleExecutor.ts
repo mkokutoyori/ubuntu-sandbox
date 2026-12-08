@@ -5060,7 +5060,7 @@ export class OracleExecutor extends BaseExecutor {
     throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
   }
 
-  private dropConstraintChecked(schema: string, tableName: string, target: ConstraintMeta, cascade: boolean): void {
+  private dropConstraintChecked(schema: string, tableName: string, target: ConstraintMeta, cascade: boolean, indexAction?: 'KEEP' | 'DROP'): void {
     const meta = this.requireTableMeta(schema, tableName);
     if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {
       const dependants: Array<{ meta: TableMeta; constraint: ConstraintMeta }> = [];
@@ -5074,7 +5074,8 @@ export class OracleExecutor extends BaseExecutor {
       }
       if (dependants.length > 0 && !cascade) this.refuse(ORACLE_ERRORS.ORA_02273);
       for (const { meta: childMeta, constraint } of dependants) childMeta.constraints = childMeta.constraints.filter(c => c !== constraint);
-      this.storage.dropIndex(schema, target.indexName ?? target.name);
+      const dropsIndex = indexAction === 'DROP' || (indexAction === undefined && target.indexReused !== true);
+      if (dropsIndex) this.storage.dropIndex(schema, target.indexName ?? target.name);
     }
     meta.constraints = meta.constraints.filter(c => c !== target);
   }
@@ -5296,13 +5297,13 @@ export class OracleExecutor extends BaseExecutor {
         const meta = this.requireTableMeta(schema, tableName);
         const target = meta.constraints.find(c => c.name === action.constraintName.toUpperCase());
         if (!target) this.refuse(ORACLE_ERRORS.ORA_02443);
-        this.dropConstraintChecked(schema, tableName, target, action.cascade === true);
+        this.dropConstraintChecked(schema, tableName, target, action.cascade === true, action.indexAction);
       } else if (action.action === 'DROP_KEY') {
         const meta = this.requireTableMeta(schema, tableName);
         const wanted = action.columns?.map(c => c.toUpperCase()).join(',');
         const target = meta.constraints.find(c => action.key === 'PRIMARY' ? c.type === 'PRIMARY_KEY' : c.type === 'UNIQUE' && c.columns.join(',') === wanted);
         if (!target) this.refuse(action.key === 'PRIMARY' ? ORACLE_ERRORS.ORA_02441 : ORACLE_ERRORS.ORA_02442);
-        this.dropConstraintChecked(schema, tableName, target, action.cascade === true);
+        this.dropConstraintChecked(schema, tableName, target, action.cascade === true, action.indexAction);
       } else if (action.action === 'RENAME_CONSTRAINT') {
         const meta = this.requireTableMeta(schema, tableName);
         const target = meta.constraints.find(c => c.name === action.oldName.toUpperCase());
@@ -5423,7 +5424,17 @@ export class OracleExecutor extends BaseExecutor {
       this.constraints.validateConstraints(schema, tableName, probeMeta, row, row);
     }
     meta.constraints.push(newC);
-    if (newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE') this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace);
+    if (newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE') {
+      const reusable = tc.usingIndex === undefined
+        ? this.storage.getIndexes(schema).find(index => index.tableName === tableName && !index.expressions?.some(Boolean) && index.columns.join(',') === newC.columns.join(','))
+        : undefined;
+      if (reusable !== undefined) {
+        newC.indexName = reusable.name;
+        newC.indexReused = true;
+      } else {
+        this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace);
+      }
+    }
   }
 
   private constraintStateOf(c: { enabled?: boolean; validated?: boolean; deferrable?: boolean; initiallyDeferred?: boolean; constraintName?: string }): Partial<ConstraintMeta> {

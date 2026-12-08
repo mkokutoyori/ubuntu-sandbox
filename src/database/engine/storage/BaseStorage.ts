@@ -87,6 +87,7 @@ export interface ConstraintMeta {
   validated?: boolean;
   generated?: boolean;
   indexName?: string;
+  indexReused?: boolean;
   lastChange?: Date;
 }
 

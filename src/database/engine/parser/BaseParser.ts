@@ -1781,15 +1781,17 @@ export abstract class BaseParser {
       } else if (this.matchKeyword('CONSTRAINT')) {
         const constraintName = this.expectIdentifier();
         const cascade = this.matchKeyword('CASCADE');
-        actions.push({ action: 'DROP_CONSTRAINT', constraintName, cascade: cascade || undefined });
+        actions.push({ action: 'DROP_CONSTRAINT', constraintName, cascade: cascade || undefined, indexAction: this.parseKeepOrDropIndex() });
       } else if (this.matchKeyword('PRIMARY')) {
         this.expectKeyword('KEY');
-        actions.push({ action: 'DROP_KEY', key: 'PRIMARY', cascade: this.matchKeyword('CASCADE') || undefined });
+        const cascade = this.matchKeyword('CASCADE');
+        actions.push({ action: 'DROP_KEY', key: 'PRIMARY', cascade: cascade || undefined, indexAction: this.parseKeepOrDropIndex() });
       } else if (this.matchKeyword('UNIQUE')) {
         this.expect(TokenType.LPAREN);
         const columns = this.parseIdentifierList();
         this.expect(TokenType.RPAREN);
-        actions.push({ action: 'DROP_KEY', key: 'UNIQUE', columns, cascade: this.matchKeyword('CASCADE') || undefined });
+        const cascade = this.matchKeyword('CASCADE');
+        actions.push({ action: 'DROP_KEY', key: 'UNIQUE', columns, cascade: cascade || undefined, indexAction: this.parseKeepOrDropIndex() });
       } else if (this.matchKeyword('PARTITION')) {
         const target = this.parsePartitionTarget();
         const names = target.name ? [target.name] : [];
@@ -2787,6 +2789,14 @@ export abstract class BaseParser {
     }
 
     return left;
+  }
+
+  private parseKeepOrDropIndex(): 'KEEP' | 'DROP' | undefined {
+    const word = this.checkIdentifierOrKeyword('KEEP') ? 'KEEP' : this.checkIdentifierOrKeyword('DROP') && this.peekNext()?.value?.toUpperCase() === 'INDEX' ? 'DROP' : undefined;
+    if (word === undefined) return undefined;
+    this.advance();
+    this.expectKeyword('INDEX');
+    return word;
   }
 
   protected parseAddition(): Expression {
