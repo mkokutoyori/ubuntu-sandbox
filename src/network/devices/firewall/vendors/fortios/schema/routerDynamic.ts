@@ -869,6 +869,9 @@ export const ROUTER_MULTICAST: FortiTableSpec = {
     count('route-limit', 'Maximum number of multicast routes.', 1, 2147483647, 2147483647),
     enable('multicast-routing', 'Enable/disable IP multicast routing.'),
   ],
+  onCommit(object, context) {
+    context.device.applyMulticastRouting(object.effective('multicast-routing')[0] === 'enable');
+  },
 };
 
 export const ROUTER_BFD: FortiTableSpec = {

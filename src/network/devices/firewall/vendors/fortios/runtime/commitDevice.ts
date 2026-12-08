@@ -328,6 +328,21 @@ export function buildCommitDevice(
       applyIpMacBindingSetting(setting) {
         fw.getIpMacBindings().configure(setting);
       },
+      applyMulticastPolicy(policy) {
+        fw.getMulticastPolicies().upsert(policy);
+      },
+      removeMulticastPolicy(id) {
+        fw.getMulticastPolicies().remove(id);
+      },
+      applyInterfacePolicy(policy) {
+        fw.getInterfacePolicies().upsert(policy);
+      },
+      removeInterfacePolicy(id) {
+        fw.getInterfacePolicies().remove(id);
+      },
+      applyMulticastRouting(enabled) {
+        fw.getMulticastPolicies().setRouting(enabled);
+      },
       applyIpMacBinding(entry) {
         fw.getIpMacBindings().upsert(entry);
       },
@@ -465,6 +480,12 @@ export function buildCommitDevice(
       },
       removeProxyPolicy(id) {
         fw.removeProxyPolicy(id);
+      },
+      applySniffer(profile) {
+        fw.getSniffers().upsert(profile);
+      },
+      removeSniffer(id) {
+        fw.getSniffers().remove(id);
       },
       applyInternetServiceCustom(service) {
         fw.getVdom().objects.internetServices.upsert(service);

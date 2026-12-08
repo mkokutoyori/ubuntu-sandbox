@@ -62,6 +62,9 @@ import {
 import { isIPv4Fragment } from '../../core/Ipv4Fragmentation';
 import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHelperTable';
 import { IpMacBindings } from './session/IpMacBindings';
+import { MulticastPolicies } from './session/MulticastPolicies';
+import { InterfacePolicies, type InterfacePolicy } from './inspection/InterfacePolicies';
+import { PacketSniffers, type SnifferProfile } from './inspection/PacketSniffers';
 import { SystemLoad, type InspectionPosture, type MemoryWorkload } from './health/SystemLoad';
 import { conserveLogDraft } from './health/ConserveEvent';
 import { vdomFootprint, cacheFootprint } from './health/MemoryFootprint';
@@ -103,7 +106,7 @@ import { makePacketContext, type PacketContext } from './pipeline/PacketContext'
 import { blockedDnsReply } from './inspection/DnsBlockReply';
 import type { UtmVerdict } from './inspection/ContentInspector';
 import { withHostHeader, safeSearchRewrite, translatedRequest } from './inspection/ContentInspector';
-import { createCoreStages, type FirewallServices, firstBlocking } from './pipeline/stages/coreStages';
+import { createCoreStages, type FirewallServices, firstBlocking, inspectedFlowOf } from './pipeline/stages/coreStages';
 import { buildSimulatedPacket } from './pipeline/SimulatedPacket';
 import {
   UnknownSimulationInterfaceError,
@@ -118,7 +121,7 @@ import {
 import { ROOT_VDOM, VdomRegistry, type VdomContext } from './vdom/VdomRegistry';
 import { VdomLinkTable } from './vdom/VdomLinkTable';
 import { clusterVirtualMac } from './ha/clusterVirtualMac';
-import { ipv4HeaderProblem } from '../../layers/internet/InternetLayer';
+import { decrementForForwarding, ipv4HeaderProblem } from '../../layers/internet/InternetLayer';
 import { GeoIpOverrides, type GeoIpOverride } from './model/GeoIpOverrides';
 import {
   SwitchGroupTable, spanCopies,
@@ -186,7 +189,7 @@ import type { IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
 import type { NtpAgent } from '../../ntp/NtpAgent';
 import { FirewallPing, hostAddressOf, isPingRefusal, type FirewallPingEgress } from './diag/FirewallPing';
 import type { TracedRoute } from './diag/FirewallTraceroute';
-import { isValidIPv4, isValidIPv6 } from '../../core/ip';
+import { ipv4MulticastToMac, isMulticastIpv4, isValidIPv4, isValidIPv6 } from '../../core/ip';
 import { Logger } from '../../core/Logger';
 import { Nat64Prefix } from '@/network/nat/nat64/Nat64Prefix';
 import { FirewallNat64 } from './nat/FirewallNat64';
@@ -271,6 +274,7 @@ export interface TrafficLogger {
   onDenied(context: PacketContext): void;
   onDosAnomaly?(finding: DosFinding, iface: string, traffic: DosTraffic): void;
   onLocalTraffic?(facts: LocalTrafficFacts): void;
+  onSniffed?(context: PacketContext, verdict: UtmVerdict): void;
 }
 
 const ETHERNET_OVERHEAD_BYTES = 18;
@@ -325,6 +329,9 @@ export class Firewall extends Equipment {
   private readonly sessionTimers: { -readonly [K in keyof SessionTimeoutProfile]: number };
   private readonly sessionHelpers: SessionHelperTable;
   private readonly ipMacBindings = new IpMacBindings();
+  private readonly multicastPolicies = new MulticastPolicies();
+  private readonly interfacePolicies = new InterfacePolicies();
+  private readonly sniffers = new PacketSniffers();
   private ingressOptions: IngressInterfaceOptionsReader =
     () => INGRESS_INTERFACE_DEFAULTS;
 
@@ -2092,6 +2099,9 @@ export class Firewall extends Equipment {
 
   getSessionHelpers(): SessionHelperTable { return this.sessionHelpers; }
   getIpMacBindings(): IpMacBindings { return this.ipMacBindings; }
+  getMulticastPolicies(): MulticastPolicies { return this.multicastPolicies; }
+  getInterfacePolicies(): InterfacePolicies { return this.interfacePolicies; }
+  getSniffers(): PacketSniffers { return this.sniffers; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
     Object.assign(this.sessionTimers, timers);
@@ -3120,6 +3130,8 @@ export class Firewall extends Equipment {
       at: this.services.now(), iface: portName, direction: 'in', frame,
     });
     this.bridgeOf(portName).learn(frame.srcMAC.toString(), portName);
+    const sniffing = this.sniffers.listening(portName);
+    if (sniffing.length > 0) { this.sniffFrame(portName, frame, sniffing); return; }
     if (this.bridgeSoftSwitch(portName, frame) === 'consumed') return;
     if (!this.acceptsAtLinkLayer(portName, frame)) return;
 
@@ -3239,6 +3251,44 @@ export class Firewall extends Equipment {
 
   private ownsMac(destination: MACAddress): boolean {
     return this.getPorts().some(port => port.getMAC().equals(destination));
+  }
+
+  private sniffFrame(portName: string, frame: EthernetFrame, profiles: readonly SnifferProfile[]): void {
+    if (frame.etherType !== ETHERTYPE_IPV4) return;
+    const packet = frame.payload as IPv4Packet;
+    if (!packet || packet.type !== 'ipv4' || ipv4HeaderProblem(packet)) return;
+    for (const profile of profiles) {
+      if (this.sniffers.selects(profile, packet)) this.inspectPassively(portName, packet, profile);
+    }
+  }
+
+  private monitorOnInterface(portName: string, packet: IPv4Packet): void {
+    const vdom = this.vdoms.contextOfInterface(portName);
+    const chosen = this.interfacePolicies.selecting(portName, packet, {
+      addresses: (names, address) => names.some(name => name === 'all' || vdom.objects.matchesAddress(name, address)),
+      services: (names, probe) => names.some(name => name === 'ALL' || vdom.objects.matchesService(name, probe)),
+    });
+    for (const policy of chosen) this.inspectPassively(portName, packet, policy);
+  }
+
+  private inspectPassively(
+    portName: string, packet: IPv4Packet,
+    profile: Pick<InterfacePolicy, 'logTraffic' | 'applicationList' | 'ipsSensor' | 'antivirusProfile' | 'webFilterProfile'> & { readonly fileFilterProfile?: string },
+  ): void {
+    const utm = this.vdoms.contextOfInterface(portName).utm;
+    if (utm === undefined) return;
+    const options = utm.getProtocolOptions(undefined);
+    const flow = inspectedFlowOf(packet, options, (key, chunk, limitMb) => this.streams.append(key, chunk, oversizeLimitBytes(limitMb)));
+    if (flow === undefined) return;
+    const transport = packet.protocol === IP_PROTO_TCP ? 'tcp' : packet.protocol === IP_PROTO_UDP ? 'udp' : undefined;
+    const verdict = firstBlocking(flow, {
+      antivirusProfile: profile.antivirusProfile, webFilterProfile: profile.webFilterProfile,
+      fileFilterProfile: profile.fileFilterProfile, applicationList: profile.applicationList,
+      ipsSensor: profile.ipsSensor,
+    } as SecurityRule, utm, undefined, transport, true);
+    if (verdict === undefined || profile.logTraffic === 'disable') return;
+    const context = makePacketContext({ ingressPort: portName, packet, arrivedAt: this.services.now() });
+    this.trafficLogger?.onSniffed?.(context, { ...verdict, blocked: false });
   }
 
   private acceptsAtLinkLayer(portName: string, frame: EthernetFrame): boolean {
@@ -3482,7 +3532,10 @@ export class Firewall extends Equipment {
       const scope = decision.kind === 'local' ? 'to' : 'through';
       if (!this.ipMacBindings.permits(packet.sourceIP, frame.srcMAC, scope)) return;
     }
+    this.monitorOnInterface(portName, packet);
     if (decision.kind === 'local') { this.deliverLocally(portName, packet); return; }
+
+    if (this.carriesRoutedMulticast(packet)) { this.forwardMulticast(portName, packet); return; }
 
     if (this.discardsDuplicate(portName, packet)) return;
     if (this.deepInspection.owns(packet)) {
@@ -3536,6 +3589,35 @@ export class Firewall extends Equipment {
       bridgedFrameOf(frame, forwarded.bridged === true
         || vdom.settings.opmode === 'transparent'));
     this.duplicateOverZone(portName, forwarded.egressPort, recorded);
+  }
+
+  private carriesRoutedMulticast(packet: IPv4Packet): boolean {
+    const destination = packet.destinationIP.toString();
+    return isMulticastIpv4(destination) && !destination.startsWith('224.0.0.');
+  }
+
+  private forwardMulticast(portName: string, packet: IPv4Packet): void {
+    if (!this.multicastPolicies.routingEnabled()) return;
+    const vdom = this.vdoms.contextOfInterface(portName);
+    if (vdom.routes.resolveNextHop(packet.sourceIP.toString())?.iface !== portName) return;
+    const verdict = this.multicastPolicies.decide(portName, packet, {
+      matches: (names, address) => names.some(name => name === 'all' || vdom.objects.matchesAddress(name, address)),
+    });
+    if (verdict.kind !== 'accept') return;
+    const egress = verdict.policy.dstIntf;
+    if (!this.interfaces.isUp(egress)) return;
+    const aged = decrementForForwarding(packet);
+    if (aged.kind === 'expired') return;
+    const translated = this.multicastPolicies.translate(verdict.policy, aged.packet, this.interfaces.get(egress)?.ip);
+    const destination = new MACAddress(ipv4MulticastToMac(translated.destinationIP.toString()));
+    for (const piece of this.fittingPieces(egress, translated)) {
+      const frame: EthernetFrame = {
+        srcMAC: this.portMac(egress), dstMAC: destination, etherType: ETHERTYPE_IPV4, payload: piece,
+      };
+      this.load.recordBytes('out', frameBytes(frame));
+      this.capture.record({ at: this.services.now(), iface: egress, direction: 'out', frame });
+      this.sendFrame(egress, frame);
+    }
   }
 
   private timestampStampFor(address: IPAddress): TimestampStamp {
