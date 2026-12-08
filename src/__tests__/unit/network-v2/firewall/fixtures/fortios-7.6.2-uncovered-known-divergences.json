@@ -91,26 +91,6 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"\""
   },
-  "165": {
-    "command": "show",
-    "reason": "real: \"config user saml\"; simulator: \"config user saml\""
-  },
-  "166": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"\""
-  },
-  "167": {
-    "command": "next",
-    "reason": "real: \"node_check_object fail! for entity-id is empty.\"; simulator: \"\""
-  },
-  "168": {
-    "command": "show",
-    "reason": "real: \"config user saml\"; simulator: \"config user saml\""
-  },
-  "172": {
-    "command": "end",
-    "reason": "real: \"node_check_object fail! for entity-id is empty.\"; simulator: \"\""
-  },
   "174": {
     "command": "edit \"zz1\"",
     "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"new entry 'zz1' added\""
@@ -158,10 +138,6 @@
   "188": {
     "command": "show",
     "reason": "real: \"config vpn ssl settings\"; simulator: \"config vpn ssl settings\""
-  },
-  "197": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
   "227": {
     "command": "show",

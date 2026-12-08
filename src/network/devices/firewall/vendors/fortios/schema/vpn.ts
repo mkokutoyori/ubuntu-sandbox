@@ -445,8 +445,6 @@ export const VPN_CERTIFICATE_CA: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Name of the CA certificate.'), readOnly: true },
     { ...text('ca', 'PEM-encoded CA certificate.'), quoted: true },
-    { ...text('certificate', 'PEM-encoded CA certificate.'), quoted: true },
-    enable('trusted', 'Enable/disable as a trusted CA.', true),
     choice('range', 'Scope this certificate is visible in.', [
       { keyword: 'global', description: 'Visible to every VDOM.' },
       { keyword: 'vdom', description: 'Visible to this VDOM only.' },
@@ -456,13 +454,19 @@ export const VPN_CERTIFICATE_CA: FortiTableSpec = {
       { keyword: 'user', description: 'Imported by an operator.' },
       { keyword: 'bundle', description: 'Part of a bundle.' },
     ], 'user'),
+    enable('ssl-inspection-trusted', 'Enable/disable this CA as a trusted CA for SSL inspection.', true),
+    text('scep-url', 'URL of the SCEP server.'),
+    text('est-url', 'URL of the EST server.'),
+    { name: 'source-ip', help: 'Source IP address for communications to the SCEP server.', quoted: false, parts: [{ name: 'source-ip', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    text('ca-identifier', 'CA identifier of the SCEP server.'),
+    enable('fabric-ca', 'Enable/disable synchronization of CA across Security Fabric.'),
   ],
   onCommit(object, context) {
-    if ((object.effective('certificate')[0] ?? '') === '' && (object.effective('ca')[0] ?? '') === '') return "The field ca is empty!\nnode_check_object fail! for ca\nAttribute 'ca' MUST be set.\n@end -146";
+    if ((object.effective('ca')[0] ?? '') === '') return "The field ca is empty!\nnode_check_object fail! for ca\nAttribute 'ca' MUST be set.\n@end -146";
     const refusal = context.device.applyCaCertificate({
       name: object.key,
-      certificatePem: object.effective('certificate')[0] || object.effective('ca')[0] || '',
-      trusted: object.effective('trusted')[0] !== 'disable',
+      certificatePem: object.effective('ca')[0] ?? '',
+      trusted: object.effective('ssl-inspection-trusted')[0] !== 'disable',
     });
     if (refusal) return refusal;
   },

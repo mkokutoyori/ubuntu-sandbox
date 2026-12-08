@@ -891,6 +891,31 @@ export const IPS_GLOBAL: FortiTableSpec = {
     enable('fail-open',
       'Enable to allow new sessions through when the IPS engine cannot scan'
       + ' them. Disabled by default, so flow-based inspection fails CLOSED.'),
+    choice('database', 'Regular or extended IPS database. Regular protects against the latest common and in-the-wild attacks. Extended includes protection from legacy attacks.', [
+      { keyword: 'regular', description: 'IPS regular database package.' },
+      { keyword: 'extended', description: 'IPS extended database package.' },
+    ], 'extended'),
+    enable('traffic-submit', 'Enable/disable submitting attack data found by this FortiGate to FortiGuard.'),
+    choice('anomaly-mode', 'Global blocking mode for rate-based anomalies.', [
+      { keyword: 'periodical', description: 'After an anomaly is detected, allow the number of packets per second according to the anomaly configuration.' },
+      { keyword: 'continuous', description: 'Block packets once an anomaly is detected. Overrides individual anomaly settings.' },
+    ], 'continuous'),
+    choice('session-limit-mode', 'Method of counting concurrent sessions used by session limit anomalies. Choose between greater accuracy (accurate) or improved performance (heuristics).', [
+      { keyword: 'accurate', description: 'Accurately count concurrent sessions, demands more resources.' },
+      { keyword: 'heuristic', description: 'Use heuristics to estimate the number of concurrent sessions. Acceptable in most cases.' },
+    ], 'heuristic'),
+    count('socket-size', 'IPS socket buffer size. Max and default value depend on available memory. Can be changed to tune performance.', 0, 256, 128),
+    count('engine-count', 'Number of IPS engines running. If set to the default value of 0, FortiOS sets the number to optimize performance depending on the number of CPU cores.', 0, 255, 0),
+    enable('sync-session-ttl', 'Enable/disable use of kernel session TTL for IPS sessions.', true),
+    count('deep-app-insp-timeout', 'Timeout for Deep application inspection (1 - 2147483647 sec., 0 = use recommended setting).', 0, 2147483647, 86400),
+    count('deep-app-insp-db-limit', 'Limit on number of entries in deep application inspection database (1 - 2147483647, use recommended setting = 0).', 0, 2147483647, 100000),
+    choice('exclude-signatures', 'Excluded signatures.', [
+      { keyword: 'none', description: 'No signatures excluded.' },
+      { keyword: 'ot', description: 'Exclude ot signatures.' },
+    ], 'ot'),
+    count('packet-log-queue-depth', 'Packet/pcap log queue depth per IPS engine.', 128, 4096, 128),
+    count('ngfw-max-scan-range', 'NGFW policy-mode app detection threshold.', 0, 4096, 4096),
+    { ...count('av-mem-limit', 'Maximum percentage of system memory allowed for use on AV scanning (10 - 50, default = zero). To disable set to zero. When disabled, there is no limit on the AV memory usage.', 0, 50, 0), rejects: (value: string) => Number(value) === 0 || (Number(value) >= 10 && Number(value) <= 50) ? null : { lines: ['The av-mem-limit value ' + value + ' must be in the range of 10-50 or =0.'], code: -61 } },
   ],
   onCommit(object, context) {
     context.device.applyIpsGlobal({
