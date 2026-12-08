@@ -86,6 +86,13 @@ describe('ALTER SESSION SET NLS_*', () => {
     const out = await sql("select 'V=' || count(*) || '/' || max(con_id) from v$nls_parameters;");
     expect(read(out)).toBe('19/1');
   });
+  it('NLS_DATABASE_PARAMETERS ignores the session settings and keeps the database defaults', async () => {
+    const out = await sql("alter session set nls_territory='GERMANY';", "select 'V=' || parameter || '=' || value from nls_database_parameters where parameter in ('NLS_TERRITORY','NLS_DATE_FORMAT','NLS_CURRENCY','NLS_CHARACTERSET');");
+    expect(out).toContain('V=NLS_TERRITORY=AMERICA');
+    expect(out).toContain('V=NLS_DATE_FORMAT=DD-MON-RR');
+    expect(out).toContain('V=NLS_CURRENCY=$');
+    expect(out).toContain('V=NLS_CHARACTERSET=AL32UTF8');
+  });
   it('V$NLS_VALID_VALUES carries the real tables', async () => {
     const out = await sql("select 'V=' || parameter || '=' || count(*) from v$nls_valid_values group by parameter order by 1;");
     expect(out).toContain('V=CHARACTERSET=268');
