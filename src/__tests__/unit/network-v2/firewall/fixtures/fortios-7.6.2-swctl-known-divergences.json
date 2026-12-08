@@ -1,0 +1,30 @@
+{
+  "100": {
+    "command": "unset vlanid",
+    "reason": "real: \"Cannot unset vlanid ...... there is no default vlanid value for this template\"; simulator: \"\""
+  },
+  "274": {
+    "command": "set user-group zzz-bad",
+    "reason": "real: \"node_check_object fail! for name zzz-bad\"; simulator: \"entry not found in datasource\""
+  },
+  "311": {
+    "command": "config rule fmwp",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
+  },
+  "325": {
+    "command": "config rule otdt",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
+  },
+  "339": {
+    "command": "config rule otvp",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
+  },
+  "371": {
+    "command": "config rule",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'rule'\""
+  },
+  "372": {
+    "command": "config rule fmwp",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
+  }
+}
