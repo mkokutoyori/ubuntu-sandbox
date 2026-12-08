@@ -282,8 +282,50 @@ export const SCTP_FILTER_PROFILE: FortiTableSpec = {
   children: [PPID_FILTERS],
 };
 
+const BOOKMARKS: FortiTableSpec = {
+  path: ['bookmarks'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'fwgrp',
+  renderOrder: 460.71,
+  help: 'Bookmark table.',
+  attributes: [
+    named('name', 'Bookmark name.'),
+    choice('apptype', 'Application type.', [
+      { keyword: 'ftp', description: 'FTP.' }, { keyword: 'rdp', description: 'RDP.' }, { keyword: 'sftp', description: 'SFTP.' },
+      { keyword: 'smb', description: 'SMB/CIFS.' }, { keyword: 'ssh', description: 'SSH.' }, { keyword: 'telnet', description: 'Telnet.' },
+      { keyword: 'vnc', description: 'VNC.' }, { keyword: 'web', description: 'HTTP/HTTPS.' },
+    ], 'web'),
+    { ...text('url', 'URL parameter.'), quoted: true },
+    { ...text('description', 'Description.'), quoted: true },
+    enable('sso', 'Single sign-on.'),
+  ],
+  onCommit(object) {
+    return (object.effective('apptype')[0] ?? '') === '' ? "Attribute 'apptype' MUST be set." : undefined;
+  },
+};
+
+export const ZTNA_WEB_PORTAL_BOOKMARK: FortiTableSpec = {
+  path: ['ztna', 'web-portal-bookmark'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'fwgrp',
+  renderOrder: 460.7,
+  help: 'Configure ztna web-portal bookmark.',
+  attributes: [
+    named('name', 'Bookmark name.'),
+    { ...refList('users', 'User name.', ['user local']), datasourceReference: true },
+    { ...refList('groups', 'User groups.', ['user group']), datasourceReference: true },
+  ],
+  children: [BOOKMARKS],
+};
+
 export const ABSENT_TABLE_SPECS: readonly FortiTableSpec[] = [
-  AUTHENTICATION_SCHEME, AUTHENTICATION_RULE, ICAP_SERVER, ICAP_SERVER_GROUP, ICAP_PROFILE, SSH_FILTER_PROFILE, SCTP_FILTER_PROFILE,
+  AUTHENTICATION_SCHEME, AUTHENTICATION_RULE, ICAP_SERVER, ICAP_SERVER_GROUP, ICAP_PROFILE, SSH_FILTER_PROFILE, SCTP_FILTER_PROFILE, ZTNA_WEB_PORTAL_BOOKMARK,
 ];
 
 export type { FortiObjectView };
