@@ -211,101 +211,29 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
-  "115": {
-    "command": "config firewall internet-service-custom",
-    "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-custom'\""
-  },
   "116": {
     "command": "edit \"zzisc1\"",
-    "reason": "real: \"new entry 'zzisc1' added\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"new entry 'zzisc1' added\"; simulator: \"new entry 'zzisc1' added\""
   },
   "117": {
     "command": "set reputation 0",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"entry not found in datasource\"; simulator: \"The reputation value 0 must be in the range of 1-5.\""
   },
   "118": {
     "command": "set reputation 100",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "119": {
-    "command": "set comment \"c\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "120": {
-    "command": "config entry",
-    "reason": "real: \"\"; simulator: \"command parse error before 'entry'\""
-  },
-  "121": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "122": {
-    "command": "set protocol 300",
-    "reason": "real: \"The protocol value 300 must be in the range of 0-255.\"; simulator: \"Unknown action 0\""
-  },
-  "123": {
-    "command": "set protocol 6",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "124": {
-    "command": "set port-range 1",
-    "reason": "real: \"command parse error before 'port-range'\"; simulator: \"Unknown action 0\""
-  },
-  "125": {
-    "command": "config port-range",
-    "reason": "real: \"\"; simulator: \"command parse error before 'port-range'\""
-  },
-  "126": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"entry not found in datasource\"; simulator: \"The reputation value 100 must be in the range of 1-5.\""
   },
   "127": {
     "command": "set start-port 0",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"\"; simulator: \"The start-port value 0 must be in the range of 1-65535.\""
   },
   "128": {
     "command": "set end-port 70000",
-    "reason": "real: \"The end-port value 70000 must be in the range of 0-65535.\"; simulator: \"Unknown action 0\""
-  },
-  "129": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "130": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "131": {
-    "command": "config dst",
-    "reason": "real: \"command parse error before 'dst'\"; simulator: \"command parse error before 'dst'\""
-  },
-  "132": {
-    "command": "edit 1",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "133": {
-    "command": "set addr-mode bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "134": {
-    "command": "set ip-range-name \"nope\"",
-    "reason": "real: \"command parse error before 'ip-range-name'\"; simulator: \"Unknown action 0\""
-  },
-  "135": {
-    "command": "next",
-    "reason": "real: \"Please input destination address.\"; simulator: \"Unknown action 0\""
-  },
-  "136": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "137": {
-    "command": "next",
-    "reason": "real: \"Custom internet service must have at least one entry.\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"The end-port value 70000 must be in the range of 0-65535.\"; simulator: \"The end-port value 70000 must be in the range of 1-65535.\""
   },
   "138": {
     "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"\"; simulator: \"\""
   },
   "143": {
     "command": "config firewall ip-translation",

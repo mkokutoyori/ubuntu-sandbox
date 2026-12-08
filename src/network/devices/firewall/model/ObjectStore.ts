@@ -1,3 +1,4 @@
+import { InternetServiceCustoms } from './InternetServiceCustom';
 import {
   addressObjectMatches,
   anyAddress,
@@ -59,6 +60,7 @@ const DEFAULT_MAX_NESTING = 8;
 
 export class ObjectStore {
   private readonly addresses = new Map<string, AddressObject>();
+  readonly internetServices = new InternetServiceCustoms();
   private readonly services = new Map<string, ServiceObject>();
   private readonly addressGroups = new Map<string, GroupRecord>();
   private readonly serviceGroups = new Map<string, GroupRecord>();
@@ -194,6 +196,12 @@ export class ObjectStore {
 
   matchesAddress(name: string, candidate: string, sourceMac?: string): boolean {
     return this.matchAddressWithDepth(name, candidate, 0, new Set(), sourceMac);
+  }
+
+  matchesInternetServiceCustom(names: readonly string[], destination: string, probe: ServiceProbe): boolean {
+    return this.internetServices.matches(names, destination, probe, {
+      matchesAnyAddress: (addressNames, candidate) => this.matchesAnyAddress(addressNames, candidate),
+    });
   }
 
   matchesAnyAddress(names: readonly string[], candidate: string, sourceMac?: string): boolean {

@@ -5,6 +5,7 @@ import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
 import type { SshAlgorithmPreferences } from '../../../../../protocols/ssh/transport/SshTransport';
 import type { SessionHelperEntry } from '../../../session/SessionHelperTable';
 import type { ProxyAddress } from '../../../proxy/ProxyAddresses';
+import type { InternetServiceCustom } from '../../../model/InternetServiceCustom';
 import type { IpMacBindingEntry, IpMacBindingSetting } from '../../../session/IpMacBindings';
 import type { ConfigSaveMode } from '../../../config/ConfigSaveMode';
 import type { ConserveThresholds } from '../../../health/SystemLoad';
@@ -495,6 +496,8 @@ export interface FortiCommitDevice {
   applyExplicitProxy(settings: { status: boolean; port: number; defaultAction: 'accept' | 'deny' }): void;
   applyProxyPolicy(id: string, policy: { id: string; name: string; srcIntf: readonly string[]; dstIntf: readonly string[]; srcAddr: readonly string[]; dstAddr: readonly string[]; schedule: string; action: 'accept' | 'deny'; enabled: boolean }): void;
   removeProxyPolicy(id: string): void;
+  applyInternetServiceCustom(service: InternetServiceCustom): void;
+  removeInternetServiceCustom(name: string): void;
   applyProxyAddress(entry: ProxyAddress): void;
   removeProxyAddress(name: string): void;
   applyVxlan(name: string, device: { interface: string; vni: number; port: number; remoteIps: readonly string[]; learn: boolean }): string | void;
