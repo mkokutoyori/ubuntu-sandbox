@@ -2167,6 +2167,11 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── USER_ views (current user's objects) ─────────────────────────
 
+  private static readonly USER_VIEW_ADDED_COLUMNS: Readonly<Record<string, { name: string; before: string; length: number; value: string | null }>> = {
+    USER_DB_LINKS: { name: 'PASSWORD', before: 'CREDENTIAL_NAME', length: 128, value: null },
+    USER_ROLE_PRIVS: { name: 'OS_GRANTED', before: 'COMMON', length: 3, value: 'NO' },
+  };
+
   private static readonly USER_VIEW_DROPPED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     USER_AQ_AGENT_PRIVS: ['DB_USERNAME'],
     USER_AUDIT_POLICIES: ['OBJECT_SCHEMA'],
@@ -2268,6 +2273,14 @@ export class OracleCatalog extends BaseCatalog {
       if (principalIdx >= 0) {
         result.rows = result.rows.filter(r => String(r[principalIdx]).toUpperCase() === currentUser.toUpperCase());
         result.columns = result.columns.map((column, index) => (index === principalIdx ? { ...column, name: 'USERNAME' } : column));
+      }
+    }
+    const added = OracleCatalog.USER_VIEW_ADDED_COLUMNS[viewName];
+    if (added) {
+      const position = result.columns.findIndex(c => c.name === added.before);
+      if (position >= 0) {
+        result.columns = [...result.columns.slice(0, position), { name: added.name, dataType: oracleVarchar2(added.length) }, ...result.columns.slice(position)];
+        result.rows = result.rows.map(row => [...row.slice(0, position), added.value, ...row.slice(position)]);
       }
     }
     const droppedColumns = OracleCatalog.USER_VIEW_DROPPED_COLUMNS[viewName];
