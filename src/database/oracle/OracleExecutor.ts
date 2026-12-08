@@ -3879,6 +3879,9 @@ export class OracleExecutor extends BaseExecutor {
             const mergedColumns = stmt.whenMatched.assignments.map((assign) => assign.column.toUpperCase());
             const previousRow = current[tIdx]!;
             this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'BEFORE', previousRow, newRow, mergedColumns);
+            this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
+            this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, previousRow, this.deferredConstraintPredicate);
+            this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow, previousRow);
             this.storage.updateRows(targetSchema, targetName,
               (row) => JSON.stringify(row) === JSON.stringify(previousRow),
               () => newRow
@@ -3905,13 +3908,19 @@ export class OracleExecutor extends BaseExecutor {
         const newRow: StorageRow = new Array(targetMeta.columns.length).fill(null);
         const combinedRow = insertCombined;
         const insertColumns = stmt.whenNotMatched.columns.length > 0 ? stmt.whenNotMatched.columns : targetMeta.columns.map(c => c.name);
+        const providedColumns = new Set<number>();
         for (let i = 0; i < insertColumns.length && i < stmt.whenNotMatched.values.length; i++) {
           const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === insertColumns[i].toUpperCase());
-          if (colIdx >= 0) {
+          if (colIdx >= 0 && !isDefaultKeyword(stmt.whenNotMatched.values[i])) {
             newRow[colIdx] = this.evaluateExpression(stmt.whenNotMatched.values[i], combinedRow, combinedCols);
+            providedColumns.add(colIdx);
           }
         }
+        this.applyColumnDefaults(targetMeta, newRow, providedColumns);
         this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'BEFORE', null, newRow);
+        this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
+        this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, undefined, this.deferredConstraintPredicate);
+        this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow);
         this.insertRowChecked(targetSchema, targetName, targetMeta, newRow);
         this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'AFTER', null, newRow);
         insertedCount++;
