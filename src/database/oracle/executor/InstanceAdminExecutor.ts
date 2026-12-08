@@ -316,7 +316,7 @@ export class InstanceAdminExecutor {
     const state = designator.startsWith("'")
       ? this.storage.datafileStateByPath(designator.slice(1, -1))
       : this.storage.datafileState(Number(designator));
-    if (state === null) throw new OracleError(1516, `nonexistent log, data, or temporary file "${designator.replace(/'/g, '')}"`);
+    if (state === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01516), oracleError(ORACLE_ERRORS.ORA_01516, designator.replace(/'/g, '')).replace(/^ORA-\d+: /, ''));
     if (online) {
       this.requireDatafileUsable(state.fileNo, state.path);
       state.entry.offline = false;

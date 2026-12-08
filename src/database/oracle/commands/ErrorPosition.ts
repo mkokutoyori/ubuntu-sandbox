@@ -106,6 +106,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '02183': case '02298': case '02443': case '01418': return 1;
     case '00959': {
+      if (/^\s*(?:drop|alter)\s+tablespace\b/i.test(sql)) return 0;
       const match = /\btablespace\s+/i.exec(sql);
       return match === null ? null : match.index + match[0].length;
     }
