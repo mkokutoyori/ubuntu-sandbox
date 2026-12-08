@@ -9,6 +9,7 @@ export const col = {
   str: (name: string, len = 30): ColumnMeta => ({ name, dataType: oracleVarchar2(len) }),
   num: (name: string, precision = 10): ColumnMeta => ({ name, dataType: oracleNumber(precision) }),
   date: (name: string): ColumnMeta => ({ name, dataType: oracleDate() }),
+  long: (name: string): ColumnMeta => ({ name, dataType: { name: 'LONG', baseType: 'CLOB', nullable: true } }),
 };
 
 export type ColumnSpec = readonly [name: string, kind: 'str' | 'num' | 'date', width?: number];

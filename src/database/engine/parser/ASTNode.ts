@@ -323,6 +323,7 @@ export interface ColumnDefinition extends ASTNode {
   name: string;
   dataType: TypeSpec;
   defaultValue?: Expression;
+  defaultText?: string;
   /**
    * `GENERATED [ALWAYS|BY DEFAULT] AS IDENTITY`. `always` interdit de
    * fournir la valeur soi-même ; les deux nombres viennent des options

@@ -31,7 +31,7 @@ registerView({
       }
     }));
     return queryResult(
-      TAB_COLS_LAYOUT.map(name => (NUMBER_COLUMNS.has(name) ? col.num(name) : DATE_COLUMNS.has(name) ? col.date(name) : col.str(name, name === 'DATA_DEFAULT' || name === 'QUALIFIED_COL_NAME' || name === 'DATA_DEFAULT_VC' ? 4000 : 128))),
+      TAB_COLS_LAYOUT.map(name => (name === 'DATA_DEFAULT' ? col.long(name) : NUMBER_COLUMNS.has(name) ? col.num(name) : DATE_COLUMNS.has(name) ? col.date(name) : col.str(name, name === 'DATA_DEFAULT' || name === 'QUALIFIED_COL_NAME' || name === 'DATA_DEFAULT_VC' ? 4000 : 128))),
       rows,
     );
   },
