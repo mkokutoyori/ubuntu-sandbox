@@ -63,6 +63,7 @@ import { isIPv4Fragment } from '../../core/Ipv4Fragmentation';
 import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHelperTable';
 import { IpMacBindings } from './session/IpMacBindings';
 import { MulticastPolicies } from './session/MulticastPolicies';
+import { DnsObservations } from './inspection/DnsObservations';
 import { InterfacePolicies, type InterfacePolicy } from './inspection/InterfacePolicies';
 import { PacketSniffers, type SnifferProfile } from './inspection/PacketSniffers';
 import { SystemLoad, type InspectionPosture, type MemoryWorkload } from './health/SystemLoad';
@@ -331,6 +332,7 @@ export class Firewall extends Equipment {
   private readonly ipMacBindings = new IpMacBindings();
   private readonly multicastPolicies = new MulticastPolicies();
   private readonly interfacePolicies = new InterfacePolicies();
+  private readonly dnsObservations = new DnsObservations();
   private readonly sniffers = new PacketSniffers();
   private ingressOptions: IngressInterfaceOptionsReader =
     () => INGRESS_INTERFACE_DEFAULTS;
@@ -579,6 +581,7 @@ export class Firewall extends Equipment {
       tcpSessionWithoutSyn: !profile.tcpSynCheckDefault,
       resolveFqdn: (fqdn) => this.dnsClient.resolve(fqdn),
       countryOf: (candidate) => this.geoIp.countryOf(candidate),
+      observedNames: (candidate) => this.dnsObservations.namesOf(candidate, this.services.now()),
       predefinedAddresses: profile.predefinedAddresses,
       predefinedServices: profile.predefinedServices,
       connectedRoutes: (vdom) => this.interfaces.connectedRoutes()
@@ -3576,6 +3579,7 @@ export class Firewall extends Equipment {
       return;
     }
 
+    this.dnsObservations.observe(packet, this.services.now());
     const forwarded = outcome.payload ?? context;
     if (this.interceptForDeepInspection(portName, packet, context)) return;
     if (this.interceptForClearHttp(portName, packet, context)) return;

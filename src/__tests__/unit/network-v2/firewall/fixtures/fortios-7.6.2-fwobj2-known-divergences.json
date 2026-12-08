@@ -15,50 +15,6 @@
     "command": "delete \"zzpa1\"",
     "reason": "real: \"delete table entry zzpa1 unset oper error ret=-3\"; simulator: \"\""
   },
-  "104": {
-    "command": "config firewall wildcard-fqdn custom",
-    "reason": "real: \"\"; simulator: \"command parse error before 'wildcard-fqdn'\""
-  },
-  "105": {
-    "command": "edit \"zzwf1\"",
-    "reason": "real: \"new entry 'zzwf1' added\"; simulator: \"Unknown action 0\""
-  },
-  "106": {
-    "command": "set wildcard-fqdn \"nope\"",
-    "reason": "real: \"Warning: invalid wildcard-fqdn 'nope'\"; simulator: \"Unknown action 0\""
-  },
-  "107": {
-    "command": "set wildcard-fqdn \"*.example.com\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "108": {
-    "command": "set color 99",
-    "reason": "real: \"The color value 99 must be in the range of 0-32.\"; simulator: \"Unknown action 0\""
-  },
-  "109": {
-    "command": "set comment \"c\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "110": {
-    "command": "set visibility bogus",
-    "reason": "real: \"command parse error before 'visibility'\"; simulator: \"Unknown action 0\""
-  },
-  "111": {
-    "command": "show",
-    "reason": "real: \"config firewall wildcard-fqdn custom\"; simulator: \"config vdom\""
-  },
-  "112": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "113": {
-    "command": "delete \"zzwf1\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "114": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "116": {
     "command": "edit \"zzisc1\"",
     "reason": "real: \"new entry 'zzisc1' added\"; simulator: \"new entry 'zzisc1' added\""

@@ -73,7 +73,7 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     { ...refList('srcintf', 'Incoming (ingress) interface.', INTERFACE_TARGETS), checkedName: 'name' },
     { ...refList('dstintf', 'Outgoing (egress) interface.', INTERFACE_TARGETS), checkedName: 'name' },
     refList('srcaddr', 'Source address and address group names.', ADDRESS_TARGETS),
-    refList('dstaddr', 'Destination address and address group names.', ADDRESS_TARGETS),
+    refList('dstaddr', 'Destination address and address group names.', [...ADDRESS_TARGETS, 'firewall wildcard-fqdn custom', 'firewall wildcard-fqdn group']),
     refList('srcaddr6', 'Source IPv6 address and address group names.',
       ADDRESS6_TARGETS),
     refList('dstaddr6', 'Destination IPv6 address and address group names.',

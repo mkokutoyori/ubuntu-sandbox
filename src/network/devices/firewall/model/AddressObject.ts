@@ -5,6 +5,7 @@ export type AddressObjectKind =
   | 'subnet'
   | 'range'
   | 'fqdn'
+  | 'wildcard-fqdn'
   | 'wildcard'
   | 'geography'
   | 'dynamic'
@@ -36,6 +37,8 @@ export interface AddressMatchContext {
   resolveFqdn?: (fqdn: string, cacheTtlSec?: number) => readonly string[];
   countryOf?: (ip: string) => string | undefined;
   addressesWithTags?: (filter: string) => readonly string[];
+  observedNames?: (ip: string) => readonly string[];
+  wildcardMatches?: (pattern: string, name: string) => boolean;
   sourceMac?: string;
 }
 
@@ -89,6 +92,10 @@ export function rangeAddress(
 
 export function fqdnAddress(name: string, fqdn: string, options: AddressObjectOptions = {}): AddressObject {
   return build({ name, kind: 'fqdn', fqdn }, options);
+}
+
+export function wildcardFqdnAddress(name: string, pattern: string, options: AddressObjectOptions = {}): AddressObject {
+  return build({ name, kind: 'wildcard-fqdn', fqdn: pattern }, options);
 }
 
 export function geographyAddress(
@@ -205,6 +212,9 @@ export function addressObjectMatches(
       return matchesRange(candidate, object.value, object.endValue);
     case 'fqdn':
       return matchesResolved(candidate, object.fqdn, context.resolveFqdn, object.cacheTtlSec);
+    case 'wildcard-fqdn':
+      return object.fqdn !== undefined && (context.observedNames?.(candidate) ?? [])
+        .some(name => context.wildcardMatches?.(object.fqdn!, name) === true);
     case 'geography':
       return object.countryCode !== undefined
         && context.countryOf?.(candidate) === object.countryCode;
