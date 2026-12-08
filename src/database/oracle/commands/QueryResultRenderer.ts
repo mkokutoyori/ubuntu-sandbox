@@ -31,6 +31,7 @@ export interface RenderSettings {
   underline: string;
   recsep: 'WRAP' | 'EACH' | 'OFF';
   recsepchar: string;
+  newpage: number | 'NONE';
   breaks: readonly BreakSpec[];
   computes: readonly ComputeSpec[];
   numWidth?: number;
@@ -77,9 +78,15 @@ function wordWrap(text: string, width: number): string[] {
   return lines.length === 0 ? [''] : lines;
 }
 
-const PAGE_BREAK = '\u0000page';
+type BodyEntry =
+  | { readonly kind: 'row'; readonly lines: readonly string[]; readonly atPageTop: readonly string[] }
+  | { readonly kind: 'line'; readonly text: string }
+  | { readonly kind: 'skip' }
+  | { readonly kind: 'page' };
 
-const CONTINUATION = '\u0001';
+const MINIMUM_LINES_FOR_HEADINGS = 2;
+
+const FORM_FEED = '\f';
 
 const DATETIME_DISPLAY_WIDTH = 75;
 
@@ -98,32 +105,57 @@ export class QueryResultRenderer {
     if (plan.length === 0) return [];
 
     const cells = result.rows.map(row => plan.map(col => this.renderCell(row[col.sourceIndex], col)));
-    const output: string[] = [''];
+    const body = this.bodyEntries(result, plan, cells);
+    if (this.settings.pagesize === 0) return body.flatMap(entry => (entry.kind === 'row' ? entry.lines : entry.kind === 'line' ? [entry.text] : entry.kind === 'skip' ? [''] : []));
+    return this.paginate(body, this.headerLines(plan));
+  }
 
-    const showHeading = this.settings.heading && this.settings.pagesize !== 0;
-    const header = showHeading ? this.headerLines(plan) : [];
-    output.push(...header);
-
-    const budget = this.settings.pagesize > 0 ? Math.max(1, this.settings.pagesize - (showHeading ? 3 : 1)) : 0;
-    const body = this.bodyLines(result, plan, cells);
+  private paginate(body: readonly BodyEntry[], header: readonly string[]): string[] {
+    const { pagesize, newpage } = this.settings;
+    const blankLines = newpage === 'NONE' ? 0 : newpage;
+    const headings = this.settings.heading && pagesize - blankLines >= MINIMUM_LINES_FOR_HEADINGS ? header : [];
+    const capacity = Math.max(1, pagesize - blankLines - headings.length);
+    const output: string[] = [];
+    let formFeedPending = false;
     let used = 0;
-    const lastContent = body.findLastIndex(rest => rest !== PAGE_BREAK && rest.replace(CONTINUATION, '').trim() !== '');
-    body.forEach((line, index) => {
-      const more = index <= lastContent;
-      if (line === PAGE_BREAK) {
-        if (more) { output.push('', ...header); used = 0; }
-        return;
-      }
-      if (budget > 0 && used === budget && more) { output.push('', ...header); used = 0; }
-      const continued = line.startsWith(CONTINUATION);
-      output.push(continued ? line.slice(1) : line);
-      if (!continued) used++;
-    });
+    let rowPlaced = false;
+    let trailingRoom: boolean | undefined;
+    const emit = (text: string): void => {
+      output.push(formFeedPending ? FORM_FEED + text : text);
+      formFeedPending = false;
+    };
+    const openPage = (): void => {
+      for (let line = 0; line < blankLines; line++) output.push('');
+      formFeedPending = newpage === 0;
+      headings.forEach(emit);
+      used = 0;
+      rowPlaced = false;
+    };
+    const place = (text: string): void => {
+      if (used >= capacity) openPage();
+      emit(text);
+      used++;
+    };
+    const lastPrinted = body.findLastIndex(entry => entry.kind === 'row' || entry.kind === 'line');
 
+    openPage();
+    body.forEach((entry, index) => {
+      if (entry.kind === 'page') {
+        if (index < lastPrinted && used > 0) openPage();
+      } else if (entry.kind === 'skip') {
+        if (index < lastPrinted) place('');
+        else if ((trailingRoom ??= used < capacity)) { emit(''); used++; }
+      } else if (entry.kind === 'line') {
+        place(entry.text);
+      } else {
+        (used >= capacity || !rowPlaced ? entry.atPageTop : entry.lines).forEach(place);
+        rowPlaced = true;
+      }
+    });
     return output;
   }
 
-  private bodyLines(result: ResultSet, plan: RenderColumn[], cells: string[][][]): string[] {
+  private bodyEntries(result: ResultSet, plan: RenderColumn[], cells: string[][][]): BodyEntry[] {
     const specs = this.settings.breaks;
     const levels = specs
       .filter(spec => spec.target.kind === 'column')
@@ -132,10 +164,11 @@ export class QueryResultRenderer {
       .filter((level): level is typeof level & { col: RenderColumn } => level.col !== undefined);
     const reportSpec = specs.find(spec => spec.target.kind === 'report');
     const rowSpec = specs.find(spec => spec.target.kind === 'row');
-    const lines: string[] = [];
+    const entries: BodyEntry[] = [];
     const starts = levels.map(() => 0);
     const textOf = (row: number, col: RenderColumn): string => cells[row][plan.indexOf(col)].join('\n');
-    const skipLines = (spec: BreakSpec): string[] => (spec.skip === 'PAGE' ? [PAGE_BREAK] : Array.from({ length: spec.skip }, () => ''));
+    const skipEntries = (spec: BreakSpec): BodyEntry[] => (spec.skip === 'PAGE' ? [{ kind: 'page' }] : Array.from({ length: spec.skip }, () => ({ kind: 'skip' as const })));
+    const printedLines = (lines: readonly string[]): BodyEntry[] => lines.map(text => ({ kind: 'line' as const, text }));
 
     cells.forEach((rowCells, r) => {
       let firstChanged = 0;
@@ -143,7 +176,7 @@ export class QueryResultRenderer {
         firstChanged = levels.findIndex(level => textOf(r, level.col) !== textOf(r - 1, level.col));
         if (firstChanged < 0) firstChanged = levels.length;
         for (let k = levels.length - 1; k >= firstChanged; k--) {
-          lines.push(...this.groupEnd(result, plan, cells, levels[k].spec, starts[k], r, levels[k].col), ...skipLines(levels[k].spec));
+          entries.push(...printedLines(this.groupEnd(result, plan, cells, levels[k].spec, starts[k], r, levels[k].col)), ...skipEntries(levels[k].spec));
           starts[k] = r;
         }
       }
@@ -151,18 +184,18 @@ export class QueryResultRenderer {
         const k = levels.findIndex(level => plan.indexOf(level.col) === colIdx);
         return k >= firstChanged || k < 0 || r === 0 || levels[k].spec.duplicates ? cell : [''];
       });
-      lines.push(...this.rowLines(shown, plan).map((line, index) => (index === 0 ? line : CONTINUATION + line)));
-      if (this.recordSeparatorFollows(rowCells, plan)) lines.push(this.settings.recsepchar.repeat(this.settings.linesize).trimEnd());
-      if (rowSpec) lines.push(...skipLines(rowSpec));
+      entries.push({ kind: 'row', lines: this.rowLines(shown, plan), atPageTop: this.rowLines(rowCells, plan) });
+      if (this.recordSeparatorFollows(rowCells, plan)) entries.push({ kind: 'line', text: this.settings.recsepchar.repeat(this.settings.linesize).trimEnd() });
+      if (rowSpec) entries.push(...skipEntries(rowSpec));
     });
 
     if (cells.length > 0) {
       for (let k = levels.length - 1; k >= 0; k--) {
-        lines.push(...this.groupEnd(result, plan, cells, levels[k].spec, starts[k], cells.length, levels[k].col), ...skipLines(levels[k].spec));
+        entries.push(...printedLines(this.groupEnd(result, plan, cells, levels[k].spec, starts[k], cells.length, levels[k].col)), ...skipEntries(levels[k].spec));
       }
-      if (reportSpec) lines.push(...this.groupEnd(result, plan, cells, reportSpec, 0, cells.length, undefined), ...skipLines(reportSpec));
+      if (reportSpec) entries.push(...printedLines(this.groupEnd(result, plan, cells, reportSpec, 0, cells.length, undefined)), ...skipEntries(reportSpec));
     }
-    return lines;
+    return entries;
   }
 
   private groupEnd(result: ResultSet, plan: RenderColumn[], cells: string[][][], spec: BreakSpec, start: number, end: number, breakColumn: RenderColumn | undefined): string[] {
@@ -175,8 +208,8 @@ export class QueryResultRenderer {
     const joinCells = (parts: string[]): string => parts.join(this.settings.colsep);
     const lines: string[] = [];
     const mark = (col: RenderColumn): string => {
-      if (breakColumn === col) return '*'.repeat(col.width);
       if (applicable.some(item => item.index === col.sourceIndex)) return '-'.repeat(col.width);
+      if (breakColumn === col) return '*'.repeat(col.width);
       return ' '.repeat(col.width);
     };
     lines.push(joinCells(this.columnGroups(plan).flat().map(mark)).trimEnd());
@@ -187,7 +220,7 @@ export class QueryResultRenderer {
         const here = applicable.find(item => item.index === col.sourceIndex && item.compute.entries.some(entry => entry.fn === fn));
         const text = here ? this.aggregateText(fn, rows.map(row => row[col.sourceIndex]), rows.length, col) : '';
         const labelled = (breakColumn !== undefined ? col === breakColumn : col === plan[0]) ? label : undefined;
-        if (labelled !== undefined) return padToWidth(labelled.slice(0, col.width), col.width);
+        if (labelled !== undefined && here === undefined) return padToWidth(labelled.slice(0, col.width), col.width);
         return padToWidth(text, col.width, 'right');
       });
       lines.push(joinCells(parts).trimEnd());

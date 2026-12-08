@@ -11,6 +11,8 @@ const TCP_CUT_PCAP = '\\xd4\\xc3\\xb2\\xa1\\x02\\x00\\x04\\x00\\x30\\x30\\x30\\x
 const UNSUPPORTED_PCAP = '\\xd4\\xc3\\xb2\\xa1\\x02\\x00\\x04\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x90\\x01\\x00\\xa0\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x17\\x00\\x00\\x00\\x17\\x00\\x00\\x00\\x49\\x0c\\x62\\x09\\x69\\x23\\x34\\xe8\\xef\\xd3\\xa7\\xbf\\x4e\\xc0\\xfd\\x3b\\x43\\xe0\\x0b\\x2b\\x2b\\x2b\\x2b';
 const SLIP_CUT_PCAP = '\\xd4\\xc3\\xb2\\xa1\\x02\\x00\\x04\\x00\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x10\\x00\\x00\\x00\\x08\\x00\\x00\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x10\\x00\\x00\\x00\\x00\\x00\\x04\\x00\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30\\x30';
 
+const RADIOTAP_PCAP = '\\xd4\\xc3\\xb2\\xa1\\x02\\x00\\x04\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xff\\xff\\x00\\x00\\x7f\\x00\\x00\\x00\\xe8\\x03\\x00\\x00\\x00\\x00\\x00\\x00\\x4f\\x00\\x00\\x00\\x4f\\x00\\x00\\x00\\x00\\x00\\x16\\x00\\x0f\\x00\\x00\\x00\\x0f\\x27\\x00\\x00\\x00\\x00\\x00\\x00\\x10\\x16\\x85\\x09\\x80\\x04\\x80\\x00\\x3a\\x01\\xff\\xff\\xff\\xff\\xff\\xff\\x00\\x11\\x22\\x33\\x44\\x02\\x00\\x11\\x22\\x33\\x44\\x03\\x30\\x12\\x05\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x64\\x00\\x31\\x04\\x00\\x06\\x6d\\x79\\x2d\\x6e\\x65\\x74\\x01\\x04\\x82\\x84\\x8b\\x96\\x03\\x01\\x06\\xde\\xad\\xbe\\xef\\xe9\\x03\\x00\\x00\\x00\\x00\\x00\\x00\\x24\\x00\\x00\\x00\\x24\\x00\\x00\\x00\\x00\\x00\\x16\\x00\\x0f\\x00\\x00\\x00\\x0f\\x27\\x00\\x00\\x00\\x00\\x00\\x00\\x10\\x16\\x85\\x09\\x80\\x04\\xd4\\x00\\x3a\\x01\\x00\\x11\\x22\\x33\\x44\\x01\\xde\\xad\\xbe\\xef';
+
 async function waitForStore(page: Page): Promise<void> {
   await page.waitForFunction(() => !!(window as Record<string, unknown>).__networkStore, { timeout: 45_000 });
 }
@@ -120,5 +122,16 @@ test.describe('tcpdump : captures replayed against the real tool in the terminal
     const text = await output(page, 'tcpdump -nn -x -r /tmp/slip-cut.pcap');
     expect(text).toContain("[|slip]");
     expect(text).toContain("0x0000:  3030 3030 3030 3030 3030 3030 3030 3030");
+  });
+
+  test('802.11 behind a radiotap header: the radiotap fields, the beacon with its elements, the acknowledgment, and the header under -e', async ({ page }) => {
+    await writeCapture(page, pcId, '/tmp/radiotap.pcap', RADIOTAP_PCAP);
+    const text = await output(page, 'tcpdump -nn -r /tmp/radiotap.pcap');
+    expect(text).toContain('link-type IEEE802_11_RADIO (802.11 plus radiotap header)');
+    expect(text).toContain('9999us tsft 11.0 Mb/s 2437 MHz 11g Beacon (my-net) [1.0* 2.0* 5.5* 11.0* Mbit] ESS CH: 6, PRIVACY');
+    expect(text).toContain('9999us tsft 11.0 Mb/s 2437 MHz 11g Acknowledgment RA:00:11:22:33:44:01');
+    const linkLevel = await output(page, 'tcpdump -nn -e -r /tmp/radiotap.pcap');
+    expect(linkLevel).toContain('11g BSSID:00:11:22:33:44:03 DA:ff:ff:ff:ff:ff:ff SA:00:11:22:33:44:02 Beacon (my-net)');
+    expect(linkLevel).toContain('11g RA:00:11:22:33:44:01 Acknowledgment');
   });
 });
