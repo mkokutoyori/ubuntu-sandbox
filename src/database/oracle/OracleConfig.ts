@@ -402,6 +402,7 @@ export const ORACLE_ERRORS = {
   ORA_01114: 'ORA-01114: IO error writing block to file %s (block # %s)',
   SP2_0157: 'SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus',
   SP2_0640: 'SP2-0640: Not connected',
+  SP2_0641: 'SP2-0641: "%s" requires connection to server',
   SP2_0650: 'SP2-0650: New passwords do not match',
   ORA_12560: 'ORA-12560: TNS:protocol adapter error',
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
