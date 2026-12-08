@@ -380,9 +380,13 @@ function tcpChecksumToken(frame: CaptureFrame): string {
 }
 
 function udpSumToken(frame: CaptureFrame, verbose: number): string {
-  if (verbose === 0 || frame.udpChecksum === undefined) return '';
+  if (verbose === 0) return '';
   if (frame.l3 === 'ipv4' && (((frame.ipFlags ?? 0) & 1) !== 0 || (frame.ipFragmentOffset ?? 0) > 0)) return '';
   const hex = (n: number): string => `0x${n.toString(16).padStart(4, '0')}`;
+  if (frame.udpChecksum === undefined) {
+    const at = frame.rawLinkOffset + (frame.ipHeaderLen ?? 20) + 6;
+    return frame.l3 === 'ipv4' && verbose >= 2 && frame.raw.length >= at + 2 && frame.raw[at] === 0 && frame.raw[at + 1] === 0 ? '[no cksum] ' : '';
+  }
   if (frame.l3 === 'ipv4') {
     if (verbose < 2) return '';
     if (frame.udpChecksum === 0) return '[no cksum] ';
@@ -1291,10 +1295,17 @@ function etherTypeText(name: string, hex: string, quiet: boolean): string {
   return quiet ? name : `ethertype ${name} (${hex})`;
 }
 
+const VLAN_TPID_NAMES: Readonly<Record<number, string>> = { 0x8100: '802.1Q', 0x9100: '802.1Q-9100', 0x88a8: '802.1Q-QinQ', 0x9200: '802.1Q-9200' };
+
+function vlanEtherTypeText(frame: CaptureFrame, quiet: boolean): string {
+  const tpid = frame.vlanTpid ?? 0x8100;
+  return etherTypeText(VLAN_TPID_NAMES[tpid] ?? '802.1Q', `0x${tpid.toString(16).padStart(4, '0')}`, quiet);
+}
+
 function ieee8023Head(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, lengthField: number): string {
   const head = linkHead(frame, opt, state);
   if (frame.vlanId === undefined) return `${head}802.3, length ${lengthField}: `;
-  return `${head}${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${frame.length}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, 802.3`;
+  return `${head}${vlanEtherTypeText(frame, opt.quiet)}, length ${frame.length}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, 802.3`;
 }
 
 function ieee8023Prefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState, lengthField: number, payloadLength: number): string {
@@ -1304,7 +1315,7 @@ function ieee8023Prefix(frame: CaptureFrame, opt: TcpdumpOptions, state: Tcpdump
 function cdpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const { lengthField, declaredBytes, payload } = ieee8023(frame);
   const text = cdpText(payload, Math.min(declaredBytes, frame.length - frame.rawLinkOffset), opt.verbose, (address) => state.host(address));
-  return opt.linkLevel ? `${ieee8023Prefix(frame, opt, state, lengthField, payload.length)}${text}` : text;
+  return opt.linkLevel ? `${ieee8023Prefix(frame, opt, state, lengthField, Math.min(declaredBytes, frame.length - frame.rawLinkOffset))}${text}` : text;
 }
 
 function dtpLine(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
@@ -1347,7 +1358,7 @@ function ethPrefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   const type = etherTypeOf(frame);
   const head = linkHead(frame, opt, state);
   if (frame.vlanId !== undefined) {
-    return `${head}${etherTypeText('802.1Q', '0x8100', opt.quiet)}, length ${wireLengthWithTag(frame)}: `
+    return `${head}${vlanEtherTypeText(frame, opt.quiet)}, length ${wireLengthWithTag(frame)}: `
       + `vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, ${etherTypeText(type.name, type.hex, opt.quiet)}, `;
   }
   return `${head}${etherTypeText(type.name, type.hex, opt.quiet)}, length ${wireLengthWithTag(frame)}: `;
@@ -1372,7 +1383,7 @@ function cookedPrefix(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRe
   const type = etherTypeOf(frame);
   const inner = `ethertype ${type.name} (${type.hex}), `;
   const detail = opt.quiet ? '' : frame.vlanId !== undefined
-    ? `ethertype 802.1Q (0x8100), length ${cookedLength(frame, cooked)}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, ${inner}`
+    ? `${vlanEtherTypeText(frame, false)}, length ${cookedLength(frame, cooked)}: vlan ${frame.vlanId}, p ${frame.vlanPriority ?? 0}, ${inner}`
     : `${inner.slice(0, -2)}, length ${cookedLength(frame, cooked)}: `;
   const address = frame.cookedAddressLength === undefined || frame.cookedAddressLength === 6 ? `${state.ether(frame.srcMac)} ` : '';
   if (cooked.version === 1) {

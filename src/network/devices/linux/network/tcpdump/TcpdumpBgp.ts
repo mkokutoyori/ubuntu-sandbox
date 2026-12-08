@@ -684,6 +684,7 @@ function attributeText(type: number, bytes: readonly number[], at: number, lengt
       for (let remaining = length, cursor = at; remaining !== 0; remaining -= 12, cursor += 12) {
         text += `${u32(bytes, cursor)}:${u32(bytes, cursor + 4)}:${u32(bytes, cursor + 8)}${remaining > 12 ? ', ' : ''}`;
       }
+      trailing = 0;
       break;
     }
     case ATTRIBUTE_PMSI_TUNNEL: {
