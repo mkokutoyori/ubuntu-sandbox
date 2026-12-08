@@ -50,7 +50,11 @@ export const ORACLE_ERRORS = {
   /** Invalid identifier */
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
+  ORA_00906: 'ORA-00906: missing left parenthesis',
   ORA_00907: 'ORA-00907: missing right parenthesis',
+  ORA_00927: 'ORA-00927: missing equal sign',
+  ORA_00928: 'ORA-00928: SELECT keyword missing',
+  ORA_02000: 'ORA-02000: missing AND keyword',
   ORA_01756: "ORA-01756: quoted string not properly terminated",
   /** Invalid character */
   ORA_00911: 'ORA-00911: invalid character',
@@ -91,6 +95,7 @@ export const ORACLE_ERRORS = {
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
   ORA_02263: 'ORA-02263: need to specify the data type for this column',
   ORA_03048: "ORA-03048: SQL reserved word '%s' is not syntactically valid following '%s'",
+  ORA_03049: "ORA-03049: SQL keyword '%s' is not syntactically valid following '%s'",
   ORA_00938: 'ORA-00938: not enough arguments for function',
   ORA_00939: 'ORA-00939: too many arguments for function',
   /** Not a single-group group function */
