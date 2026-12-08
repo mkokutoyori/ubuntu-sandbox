@@ -107,6 +107,7 @@ export const SWITCH_CONTROLLER_VLAN_POLICY: FortiTableSpec = {
   accessGroup: 'wifi',
   renderOrder: 495.3,
   help: 'Configure VLAN policy to be applied on the managed FortiSwitch ports through dynamic-port-policy.',
+  creationDefaults: { fortilink: ['fortilink'] },
   attributes: [
     { ...word('name', 'VLAN policy name.'), readOnly: true },
     { ...text('description', 'Description for the VLAN policy.'), quoted: true },

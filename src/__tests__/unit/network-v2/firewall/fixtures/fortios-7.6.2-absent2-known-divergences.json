@@ -7,14 +7,6 @@
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
-  "29": {
-    "command": "next",
-    "reason": "real: \"SN must have 16 bytes length.\"; simulator: \"Attribute 'id' MUST be set.\""
-  },
-  "32": {
-    "command": "end",
-    "reason": "real: \"SN must have 16 bytes length.\"; simulator: \"Attribute 'id' MUST be set.\""
-  },
   "37": {
     "command": "show",
     "reason": "real: \"config extension-controller extender-profile\"; simulator: \"config extension-controller extender-profile\""
@@ -27,10 +19,6 @@
     "command": "show",
     "reason": "real: \"config extension-controller extender-vap\"; simulator: \"config extension-controller extender-vap\""
   },
-  "48": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
   "49": {
     "command": "next",
     "reason": "real: \"VAP type not set. Please set VAP type.\"; simulator: \"Attribute 'type' MUST be set.\""
@@ -38,10 +26,6 @@
   "52": {
     "command": "end",
     "reason": "real: \"VAP type not set. Please set VAP type.\"; simulator: \"Attribute 'type' MUST be set.\""
-  },
-  "58": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
   "68": {
     "command": "get",
@@ -58,26 +42,6 @@
   "93": {
     "command": "config rule otvp",
     "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
-  },
-  "108": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "138": {
-    "command": "get",
-    "reason": "real: \"command-name        : zz1\"; simulator: \"name                : zz1\""
-  },
-  "147": {
-    "command": "show",
-    "reason": "real: \"config switch-controller dynamic-port-policy\"; simulator: \"config switch-controller dynamic-port-policy\""
-  },
-  "148": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "158": {
-    "command": "get",
-    "reason": "real: \"sample-mode         : perimeter\"; simulator: \"sample-mode         : perimeter\""
   },
   "167": {
     "command": "show",
@@ -103,10 +67,6 @@
     "command": "show",
     "reason": "real: \"config switch-controller lldp-profile\"; simulator: \"config switch-controller lldp-profile\""
   },
-  "237": {
-    "command": "show",
-    "reason": "real: \"config switch-controller mac-policy\"; simulator: \"config switch-controller mac-policy\""
-  },
   "284": {
     "command": "edit \"zz1\"",
     "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"Command fail. Return code -61\""
@@ -123,33 +83,13 @@
     "command": "edit \"zz1\"",
     "reason": "real: \"please enter a value of 1 to 14.\"; simulator: \"invalid unsigned integer value: zz1\""
   },
-  "398": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "402": {
-    "command": "end",
-    "reason": "real: \"FortiLink interface should not be empty ..\"; simulator: \"FortiLink interface should not be empty ..\""
-  },
   "447": {
     "command": "show",
     "reason": "real: \"config switch-controller traffic-policy\"; simulator: \"config switch-controller traffic-policy\""
   },
-  "448": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
   "458": {
     "command": "get",
     "reason": "real: \"mode                : erspan-auto\"; simulator: \"mode                : erspan-auto\""
-  },
-  "477": {
-    "command": "show",
-    "reason": "real: \"config switch-controller vlan-policy\"; simulator: \"config switch-controller vlan-policy\""
-  },
-  "488": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
   "508": {
     "command": "get",
@@ -163,10 +103,6 @@
     "command": "get",
     "reason": "real: \"inter-controller-mode: disable\"; simulator: \"inter-controller-mode: disable\""
   },
-  "578": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
   "617": {
     "command": "show",
     "reason": "real: \"config wireless-controller setting\"; simulator: \"config wireless-controller setting\""
@@ -174,18 +110,6 @@
   "618": {
     "command": "get",
     "reason": "real: \"account-id          :\"; simulator: \"account-id          :\""
-  },
-  "628": {
-    "command": "get",
-    "reason": "real: \"engine-id           :\"; simulator: \"engine-id           :\""
-  },
-  "669": {
-    "command": "next",
-    "reason": "real: \"Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits.\"; simulator: \"Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits\""
-  },
-  "672": {
-    "command": "end",
-    "reason": "real: \"Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits.\"; simulator: \"Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits\""
   },
   "703": {
     "command": "config wireless-controller wtp",
