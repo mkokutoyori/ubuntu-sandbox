@@ -173,6 +173,26 @@ export const SWITCH_CONTROLLER_REMOTE_LOG: FortiTableSpec = {
   predefined: ['syslogd', 'syslogd2'],
 };
 
+function signatureRule(name: string, keyHelp: string, help: string, order: number): FortiTableSpec {
+  return {
+    path: ['rule', name],
+    kind: 'table',
+    keyType: 'name',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'utmgrp',
+    renderOrder: order,
+    keyOnConfigLine: true,
+    help,
+    attributes: [{ ...word('name', keyHelp), readOnly: true }],
+  };
+}
+
+export const RULE_FMWP = signatureRule('fmwp', 'Rule name.', 'Show FMWP signatures.', 495.71);
+export const RULE_OTDT = signatureRule('otdt', 'Application name.', 'Show OT detection signatures.', 495.72);
+export const RULE_OTVP = signatureRule('otvp', 'Rule name.', 'Show OT patch signatures.', 495.73);
+
 export const ABSENT_MORE_SPECS: readonly FortiTableSpec[] = [
   SWITCH_CONTROLLER_LOCATION, SWITCH_CONTROLLER_SWITCH_INTERFACE_TAG, SWITCH_CONTROLLER_VLAN_POLICY, WIRELESS_CONTROLLER_WTP_GROUP, SWITCH_CONTROLLER_REMOTE_LOG, WIRELESS_CONTROLLER_WTP,
+  RULE_FMWP, RULE_OTDT, RULE_OTVP,
 ];

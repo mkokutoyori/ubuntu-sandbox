@@ -138,6 +138,39 @@ const WIRELESS_SNMP_COMMUNITY: FortiTableSpec = {
   ],
 };
 
+const APCFG_COMMAND_LIST: FortiTableSpec = {
+  path: ['command-list'], kind: 'table', keyType: 'integer', ordered: false, scope: 'vdom', accessGroup: 'wifi', renderOrder: 495.611,
+  help: 'AP local configuration command list.',
+  attributes: [
+    integerKey('Command ID.'),
+    choice('type', 'The command type (default = non-password).', [{ keyword: 'non-password', description: 'Non-password command.' }, { keyword: 'password', description: 'Password command.' }], 'non-password'),
+    { ...text('name', 'AP local configuration command name.'), quoted: true },
+    { ...text('value', 'AP local configuration command value.'), quoted: true },
+  ],
+};
+
+const BONJOUR_POLICY_LIST: FortiTableSpec = {
+  path: ['policy-list'], kind: 'table', keyType: 'integer', ordered: false, scope: 'vdom', accessGroup: 'wifi', renderOrder: 495.612,
+  help: 'Bonjour policy list.',
+  attributes: [
+    integerKey('Policy ID.'),
+    { ...text('description', 'Description.'), quoted: true },
+    { ...text('from-vlan', 'VLAN ID from which the Bonjour service is advertised (0 - 4094, default = 0).'), quoted: true, defaultValue: ['0'] },
+    { ...text('to-vlan', 'VLAN ID to which the Bonjour service is made available (0 - 4094, default = all).'), quoted: true, defaultValue: ['all'] },
+    { ...text('services', 'Bonjour services for the VLAN connecting to the Bonjour network.'), quoted: false, multiValue: true, defaultValue: ['all'] },
+  ],
+};
+
+const INTER_CONTROLLER_PEER: FortiTableSpec = {
+  path: ['inter-controller-peer'], kind: 'table', keyType: 'integer', ordered: false, scope: 'vdom', accessGroup: 'wifi', renderOrder: 495.613,
+  help: 'Fast failover peer wireless controller list.',
+  attributes: [
+    integerKey('ID.'),
+    { name: 'peer-ip', help: "Peer wireless controller's IP address.", quoted: false, parts: [{ name: 'peer-ip', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    count('peer-port', "Port used by the wireless controller's for inter-controller communications (1024 - 49150, default = 5246).", 1024, 49150, 5246),
+  ],
+};
+
 export const ATTACHED_CHILDREN: Readonly<Record<string, readonly FortiTableSpec[]>> = {
   'virtual-patch profile': [VIRTUAL_PATCH_EXEMPTION],
   'switch-controller dynamic-port-policy': [DYNAMIC_PORT_POLICY_POLICY],
@@ -145,5 +178,8 @@ export const ATTACHED_CHILDREN: Readonly<Record<string, readonly FortiTableSpec[
   'switch-controller traffic-sniffer': [SNIFFER_TARGET_MAC, SNIFFER_TARGET_IP],
   'wireless-controller access-control-list': [accessRules('4', 495.601), accessRules('6', 495.602)],
   'wireless-controller mpsk-profile': [MPSK_GROUP],
+  'wireless-controller apcfg-profile': [APCFG_COMMAND_LIST],
+  'wireless-controller bonjour-profile': [BONJOUR_POLICY_LIST],
+  'wireless-controller inter-controller': [INTER_CONTROLLER_PEER],
   'wireless-controller snmp': [WIRELESS_SNMP_COMMUNITY, WIRELESS_SNMP_USER],
 };

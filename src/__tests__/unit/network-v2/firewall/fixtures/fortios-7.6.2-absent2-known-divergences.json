@@ -3,10 +3,6 @@
     "command": "show",
     "reason": "real: \"config extension-controller extender\"; simulator: \"config extension-controller extender\""
   },
-  "28": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
   "37": {
     "command": "show",
     "reason": "real: \"config extension-controller extender-profile\"; simulator: \"config extension-controller extender-profile\""
@@ -18,30 +14,6 @@
   "47": {
     "command": "show",
     "reason": "real: \"config extension-controller extender-vap\"; simulator: \"config extension-controller extender-vap\""
-  },
-  "49": {
-    "command": "next",
-    "reason": "real: \"VAP type not set. Please set VAP type.\"; simulator: \"Attribute 'type' MUST be set.\""
-  },
-  "52": {
-    "command": "end",
-    "reason": "real: \"VAP type not set. Please set VAP type.\"; simulator: \"Attribute 'type' MUST be set.\""
-  },
-  "68": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "73": {
-    "command": "config rule fmwp",
-    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
-  },
-  "83": {
-    "command": "config rule otdt",
-    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
-  },
-  "93": {
-    "command": "config rule otvp",
-    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
   },
   "169": {
     "command": "next",
@@ -70,18 +42,6 @@
   "458": {
     "command": "get",
     "reason": "real: \"mode                : erspan-auto\"; simulator: \"mode                : erspan-auto\""
-  },
-  "508": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "538": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "558": {
-    "command": "get",
-    "reason": "real: \"inter-controller-mode: disable\"; simulator: \"inter-controller-mode: disable\""
   },
   "617": {
     "command": "show",
