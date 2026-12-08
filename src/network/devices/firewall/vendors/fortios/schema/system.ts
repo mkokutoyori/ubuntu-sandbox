@@ -1649,6 +1649,7 @@ export const SYSTEM_GEOIP_OVERRIDE: FortiTableSpec = {
   scope: 'global',
   accessGroup: 'netgrp',
   renderOrder: 64,
+  commitDefaults: { 'country-id': ['A0'] },
   help: 'Configure geographical location mapping for IP addresses.',
   attributes: [
     { ...word('name', 'Location name.'), readOnly: true },

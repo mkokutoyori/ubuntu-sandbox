@@ -20,6 +20,7 @@ export const ROUTER_STATIC6: FortiTableSpec = {
       name: 'seq-num', help: 'Sequence number.', readOnly: true, quoted: false,
       parts: [{ name: 'seq-num', type: 'INT', description: 'Sequence number.' }],
     },
+    enable('status', 'Enable/disable this static route.', true),
     {
       name: 'dst', help: 'Destination IPv6 prefix.', quoted: false,
       parts: [{
@@ -39,8 +40,16 @@ export const ROUTER_STATIC6: FortiTableSpec = {
     },
     reference('device', 'Gateway out interface or tunnel.', ['system interface']),
     count('distance', 'Administrative distance.', 1, 255, 10),
-    enable('status', 'Enable/disable this static route.', true),
+    count('weight', 'Administrative weight (0 - 255).', 0, 255, 0),
+    count('priority', 'Administrative priority (1 - 65535).', 1, 65535, 1024),
     text('comment', 'Optional comments.'),
+    enable('blackhole', 'Enable/disable black hole.'),
+    enable('dynamic-gateway', 'Enable use of dynamic gateway retrieved from a DHCP or PPP server.'),
+    reference('sdwan-zone', 'Choose SD-WAN Zone.', ['system sdwan zone']),
+    reference('dstaddr', 'Name of firewall address or address group.', ['firewall address6', 'firewall addrgrp6']),
+    enable('link-monitor-exempt', 'Enable/disable withdrawal of this static route when link monitor or health check is down.'),
+    enable('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).'),
+    count('tag', 'Route tag.', 0, 4294967295, 0),
   ],
   onCommit(object, context) {
     if ((object.effective('device')[0] ?? '') === '' && object.effective('blackhole')[0] !== 'enable') return "Attribute 'device' MUST be set.";

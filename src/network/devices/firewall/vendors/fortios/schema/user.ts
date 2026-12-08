@@ -403,10 +403,35 @@ export const USER_SAML: FortiTableSpec = {
   accessGroup: 'authgrp',
   renderOrder: 118.15,
   help: 'Configure SAML service provider entries.',
+  creationDefaults: { 'digest-method': ['sha1'] },
   attributes: [
-    { ...word('name', 'SAML entry name.'), unimplemented: NO_SAML },
+    { ...word('name', 'SAML server entry name.'), readOnly: true },
+    { ...reference('cert', 'Certificate to sign SAML messages.', ['vpn certificate local']), datasourceReference: true },
+    text('entity-id', 'SP entity ID.'),
+    text('single-sign-on-url', 'SP single sign-on URL.'),
+    text('single-logout-url', 'SP single logout URL.'),
+    text('idp-entity-id', 'IDP entity ID.'),
+    text('idp-single-sign-on-url', 'IDP single sign-on URL.'),
+    text('idp-single-logout-url', 'IDP single logout url.'),
+    { ...reference('idp-cert', 'IDP Certificate name.', ['vpn certificate remote']), datasourceReference: true },
+    text('scim-client', 'SCIM client name.'),
+    text('user-name', 'User name in assertion statement.'),
+    text('group-name', 'Group name in assertion statement.'),
+    choice('digest-method', 'Digest method algorithm (default = sha1).', [
+      { keyword: 'sha1', description: 'Digest Method Algorithm is SHA1.' },
+      { keyword: 'sha256', description: 'Digest Method Algorithm is SHA256.' },
+    ], 'sha1'),
+    enable('limit-relaystate', 'Enable/disable limiting of relay-state parameter when it exceeds SAML 2.0 specification limits (80 bytes).'),
+    count('clock-tolerance', 'Clock skew tolerance in seconds (0 - 300, default = 15, 0 = no tolerance).', 0, 300, 15),
+    enable('adfs-claim', 'Enable/disable ADFS Claim for user/group attribute in assertion statement (default = disable).'),
+    enable('reauth', 'Enable/disable signalling of IDP to force user re-authentication (default = disable).'),
   ],
-  onCommit() {},
+  onCommit(object) {
+    for (const required of ['entity-id', 'single-sign-on-url', 'idp-entity-id', 'idp-single-sign-on-url', 'idp-cert']) {
+      if ((object.effective(required)[0] ?? '') === '') return `node_check_object fail! for ${required} is empty.\nAttribute '${required}' MUST be set.`;
+    }
+    return undefined;
+  },
 };
 
 export const USER_SETTING: FortiTableSpec = {
