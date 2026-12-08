@@ -2144,6 +2144,16 @@ export class OracleCatalog extends BaseCatalog {
     return this.visibleToUser(rows, currentUser);
   }
 
+  private withSchemaId(result: ResultSet): ResultSet {
+    const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER');
+    const position = result.columns.findIndex(c => c.name === 'DEPENDENCY_TYPE');
+    if (ownerIdx < 0 || position < 0) return result;
+    const ids = new Map(this.getAllUsers().map(u => [u.username.toUpperCase(), u.userId] as const));
+    const columns = [...result.columns.slice(0, position), { name: 'SCHEMAID', dataType: oracleNumber(10) }, ...result.columns.slice(position)];
+    const rows = result.rows.map(row => [...row.slice(0, position), ids.get(String(row[ownerIdx]).toUpperCase()) ?? null, ...row.slice(position)]);
+    return queryResult(columns, rows);
+  }
+
   private visibleToUser(result: ResultSet, currentUser: string): ResultSet {
     const upper = currentUser.toUpperCase();
     if (this.canAccessDictionaryViews(upper)) return result;
@@ -2257,8 +2267,9 @@ export class OracleCatalog extends BaseCatalog {
 
     // USER_ views show objects owned by the current user
     const dbaName = viewName.replace('USER_', 'DBA_');
-    const result = this.dictionaryRows(dbaName, currentUser);
-    if (!result || !result.isQuery) return result;
+    const derived = this.dictionaryRows(dbaName, currentUser);
+    if (!derived || !derived.isQuery) return derived;
+    const result = viewName === 'USER_DEPENDENCIES' ? this.withSchemaId(derived) : derived;
     // Filter to current user's schema
     const ownerIdx = result.columns.findIndex(c => c.name === 'OWNER' || c.name === 'SEQUENCE_OWNER');
     if (ownerIdx >= 0) {
