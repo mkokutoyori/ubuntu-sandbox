@@ -45,6 +45,32 @@ export const VIDEOFILTER_PROFILE: FortiTableSpec = {
     { ...text("comment", "Comment."), quoted: true },
     { ...text("replacemsg-group", "Replacement message group."), quoted: true },
   ],
+  onCommit(object) {
+    return object.childEntries('filters').length === 0 ? 'ERROR: Must define at least one filter.\nobject set operator error, -56 discard the setting' : undefined;
+  },
+  children: [{
+    path: ["filters"],
+    getAfter: 'comment',
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'utmgrp',
+    renderOrder: 472.001,
+    help: "filters",
+    attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    { ...text("comment", "Comment."), quoted: true },
+      choice("type", "Filter type.", [{ keyword: "category", description: "Filter videos by FortiGuard category." },{ keyword: "channel", description: "Filter videos by channel ID." },{ keyword: "title", description: "Filter videos by title." },{ keyword: "description", description: "Filter videos by description." }], "category"),
+      { ...text("category", "FortiGuard category ID."), quoted: true },
+      choice("action", "Video filter action.", [{ keyword: "allow", description: "Allow videos to be accessed." },{ keyword: "monitor", description: "Monitor videos." },{ keyword: "block", description: "Block videos." }], "monitor"),
+      enable("log", "Enable/disable logging.", true),
+    ],
+    onCommit(object) {
+      if ((object.effective("type")[0] ?? '') === '') return "Attribute 'type' MUST be set."; if ((object.effective("category")[0] ?? '') === '') return "Attribute 'category' MUST be set.";
+      return undefined;
+    },
+  }],
 };
 
 export const VIDEOFILTER_YOUTUBE_KEY: FortiTableSpec = {
@@ -231,6 +257,23 @@ export const CASB_ATTRIBUTE_MATCH: FortiTableSpec = {
     if ((object.effective("application")[0] ?? '') === '') return "Attribute 'application' MUST be set.";
     return undefined;
   },
+  children: [{
+    path: ["attribute"],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'utmgrp',
+    renderOrder: 472.002,
+    help: "attribute",
+    attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    choice("match-pattern", "CASB attribute match pattern.", [{ keyword: "simple", description: "Exact string match pattern." },{ keyword: "substr", description: "Sub-string pattern." },{ keyword: "regexp", description: "Regular expression pattern." }], "simple"),
+      { ...text("match-value", "CASB attribute match value."), quoted: true },
+      enable("case-sensitive", "CASB attribute match case sensitive."),
+      enable("negate", "Enable/disable what the matching strategy must not be."),
+    ],
+  }],
 };
 
 export const CASB_PROFILE: FortiTableSpec = {
@@ -266,6 +309,44 @@ export const CASB_SAAS_APPLICATION: FortiTableSpec = {
     { ...text("description", "SaaS application description."), quoted: true },
     choice("domains", "SaaS application domain list.", [{ keyword: "*domain", description: "Domain list separated by space." }], "*domain"),
   ],
+  onCommit(object) {
+    return object.effective('domains').length === 0 ? 'The saas-application must have at least one domain!\nobject set operator error, -651 discard the setting\n@end -651' : undefined;
+  },
+  children: [{
+    path: ["output-attributes"],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'utmgrp',
+    renderOrder: 472.003,
+    help: "output-attributes",
+    attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    choice("attr-type", "CASB attribute type.", [{ keyword: "tenant", description: "Tenant attribute type." }], "tenant"),
+      { ...text("description", "CASB attribute description."), quoted: true },
+      choice("type", "CASB attribute format type.", [{ keyword: "string", description: "String type." },{ keyword: "string-list", description: "String list type." },{ keyword: "integer", description: "Integer type." },{ keyword: "integer-list", description: "Integer list type." },{ keyword: "boolean", description: "Boolean type." }], "string"),
+      enable("required", "CASB attribute required.", true),
+    ],
+  }, {
+    path: ["input-attributes"],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'utmgrp',
+    renderOrder: 472.004,
+    help: "input-attributes",
+    attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    choice("attr-type", "CASB attribute type.", [{ keyword: "tenant", description: "Tenant attribute type." }], "tenant"),
+      { ...text("description", "CASB attribute description."), quoted: true },
+      choice("type", "CASB attribute format type.", [{ keyword: "string", description: "String type." },{ keyword: "string-list", description: "String list type." },{ keyword: "integer", description: "Integer type." },{ keyword: "integer-list", description: "Integer list type." },{ keyword: "boolean", description: "Boolean type." }], "string"),
+      enable("required", "CASB attribute required."),
+      choice("default", "CASB attribute default value.", [{ keyword: "string", description: "String type." },{ keyword: "string-list", description: "String list type." }], "string"),
+      enable("fallback-input", "CASB attribute legacy input."),
+    ],
+  }],
 };
 
 export const CASB_USER_ACTIVITY: FortiTableSpec = {
@@ -408,6 +489,63 @@ export const ZTNA_WEB_PROXY: FortiTableSpec = {
     if ((object.effective('vip')[0] ?? '') === '' && (object.effective('vip6')[0] ?? '') === '') return 'At least one of vip or vip6 must be set.\nobject set operator error, -39 discard the setting\n@end -39';
     return undefined;
   },
+  children: [{
+    path: ["api-gateway"],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'fwgrp',
+    renderOrder: 472.005,
+    help: "api-gateway",
+    attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    { ...text("url-map", "URL pattern to match."), quoted: true, defaultValue: ["/"] },
+      choice("service", "Service.", [{ keyword: "http", description: "HTTP." },{ keyword: "https", description: "HTTPS." }], "https"),
+      choice("ldb-method", "Method used to distribute sessions to real servers.", [{ keyword: "static", description: "Distribute to servers based on source IP." },{ keyword: "round-robin", description: "Distribute to servers based on round-robin order." },{ keyword: "weighted", description: "Distribute to servers based on weight." },{ keyword: "first-alive", description: "Distribute to the first server that is alive." },{ keyword: "http-host", description: "Distribute to servers based on the host field in HTTP header." }], "static"),
+      choice("url-map-type", "Type of url-map.", [{ keyword: "sub-string", description: "Match the pattern if a string contains the sub-string." },{ keyword: "wildcard", description: "Match the pattern with wildcards." },{ keyword: "regex", description: "Match the pattern with a regular expression." }], "sub-string"),
+      enable("h2-support", "HTTP2 support, default=Enable.", true),
+      enable("h3-support", "HTTP3/QUIC support, default=Disable."),
+      choice("persistence", "Configure how to make sure that clients connect to the same server every time they make a request that is part of the same session.", [{ keyword: "none", description: "None." },{ keyword: "http-cookie", description: "HTTP cookie." }], "none"),
+      choice("ssl-dh-bits", "Number of bits to use in the Diffie-Hellman exchange for RSA encryption of SSL sessions.", [{ keyword: "768", description: "768-bit Diffie-Hellman prime." },{ keyword: "1024", description: "1024-bit Diffie-Hellman prime." },{ keyword: "1536", description: "1536-bit Diffie-Hellman prime." },{ keyword: "2048", description: "2048-bit Diffie-Hellman prime." },{ keyword: "3072", description: "3072-bit Diffie-Hellman prime." },{ keyword: "4096", description: "4096-bit Diffie-Hellman prime." }], "2048"),
+      choice("ssl-algorithm", "Permitted encryption algorithms for the server side of SSL full mode sessions according to encryption strength.", [{ keyword: "high", description: "High encryption. Allow only AES and ChaCha." },{ keyword: "medium", description: "Medium encryption. Allow AES, ChaCha, 3DES, and RC4." },{ keyword: "low", description: "Low encryption. Allow AES, ChaCha, 3DES, RC4, and DES." }], "high"),
+      choice("ssl-min-version", "Lowest SSL/TLS version acceptable from a server.", [{ keyword: "tls-1.0", description: "TLS 1.0." },{ keyword: "tls-1.1", description: "TLS 1.1." },{ keyword: "tls-1.2", description: "TLS 1.2." }], "tls-1.0"),
+      choice("ssl-max-version", "Highest SSL/TLS version acceptable from a server.", [{ keyword: "tls-1.0", description: "TLS 1.0." },{ keyword: "tls-1.1", description: "TLS 1.1." },{ keyword: "tls-1.2", description: "TLS 1.2." }], "tls-1.2"),
+      enable("ssl-renegotiation", "Enable/disable secure renegotiation to comply with RFC 5746.", true),
+    ],
+    onCommit(object) {
+      if ((object.effective("url-map")[0] ?? '') === '') return "Attribute 'url-map' MUST be set."; if ((object.effective("service")[0] ?? '') === '') return "Attribute 'service' MUST be set."; if ((object.effective("url-map-type")[0] ?? '') === '') return "Attribute 'url-map-type' MUST be set.";
+      return undefined;
+    },
+  }, {
+    path: ["api-gateway6"],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'fwgrp',
+    renderOrder: 472.006,
+    help: "api-gateway6",
+    attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    { ...text("url-map", "URL pattern to match."), quoted: true, defaultValue: ["/"] },
+      choice("service", "Service.", [{ keyword: "http", description: "HTTP." },{ keyword: "https", description: "HTTPS." }], "https"),
+      choice("ldb-method", "Method used to distribute sessions to real servers.", [{ keyword: "static", description: "Distribute to servers based on source IP." },{ keyword: "round-robin", description: "Distribute to servers based on round-robin order." },{ keyword: "weighted", description: "Distribute to servers based on weight." },{ keyword: "first-alive", description: "Distribute to the first server that is alive." },{ keyword: "http-host", description: "Distribute to servers based on the host field in HTTP header." }], "static"),
+      choice("url-map-type", "Type of url-map.", [{ keyword: "sub-string", description: "Match the pattern if a string contains the sub-string." },{ keyword: "wildcard", description: "Match the pattern with wildcards." },{ keyword: "regex", description: "Match the pattern with a regular expression." }], "sub-string"),
+      enable("h2-support", "HTTP2 support, default=Enable.", true),
+      enable("h3-support", "HTTP3/QUIC support, default=Disable."),
+      choice("persistence", "Configure how to make sure that clients connect to the same server every time they make a request that is part of the same session.", [{ keyword: "none", description: "None." },{ keyword: "http-cookie", description: "HTTP cookie." }], "none"),
+      choice("ssl-dh-bits", "Number of bits to use in the Diffie-Hellman exchange for RSA encryption of SSL sessions.", [{ keyword: "768", description: "768-bit Diffie-Hellman prime." },{ keyword: "1024", description: "1024-bit Diffie-Hellman prime." },{ keyword: "1536", description: "1536-bit Diffie-Hellman prime." },{ keyword: "2048", description: "2048-bit Diffie-Hellman prime." },{ keyword: "3072", description: "3072-bit Diffie-Hellman prime." },{ keyword: "4096", description: "4096-bit Diffie-Hellman prime." }], "2048"),
+      choice("ssl-algorithm", "Permitted encryption algorithms for the server side of SSL full mode sessions according to encryption strength.", [{ keyword: "high", description: "High encryption. Allow only AES and ChaCha." },{ keyword: "medium", description: "Medium encryption. Allow AES, ChaCha, 3DES, and RC4." },{ keyword: "low", description: "Low encryption. Allow AES, ChaCha, 3DES, RC4, and DES." }], "high"),
+      choice("ssl-min-version", "Lowest SSL/TLS version acceptable from a server.", [{ keyword: "tls-1.0", description: "TLS 1.0." },{ keyword: "tls-1.1", description: "TLS 1.1." },{ keyword: "tls-1.2", description: "TLS 1.2." }], "tls-1.0"),
+      choice("ssl-max-version", "Highest SSL/TLS version acceptable from a server.", [{ keyword: "tls-1.0", description: "TLS 1.0." },{ keyword: "tls-1.1", description: "TLS 1.1." },{ keyword: "tls-1.2", description: "TLS 1.2." }], "tls-1.2"),
+      enable("ssl-renegotiation", "Enable/disable secure renegotiation to comply with RFC 5746.", true),
+    ],
+    onCommit(object) {
+      if ((object.effective("url-map")[0] ?? '') === '') return "Attribute 'url-map' MUST be set."; if ((object.effective("service")[0] ?? '') === '') return "Attribute 'service' MUST be set."; if ((object.effective("url-map-type")[0] ?? '') === '') return "Attribute 'url-map-type' MUST be set.";
+      return undefined;
+    },
+  }],
 };
 
 export const WANOPT_AUTH_GROUP: FortiTableSpec = {
@@ -421,9 +559,9 @@ export const WANOPT_AUTH_GROUP: FortiTableSpec = {
   help: "wanopt auth-group",
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
-    choice("auth-method", "Select certificate or pre-shared key authentication for this authentication group.", [{ keyword: "cert", description: "Certificate authentication." },{ keyword: "psk", description: "Pre-shared secret key authentication." }], "cert"),
-    { ...reference("cert", "Name of certificate to identify this peer.", ["vpn certificate local"]), datasourceReference: true },
     choice("peer-accept", "Determine if this auth group accepts, any peer, a list of defined peers, or just one peer.", [{ keyword: "any", description: "Accept any peer that can authenticate with this auth group." },{ keyword: "defined", description: "Accept only the peers added with the wanopt peer command." },{ keyword: "one", description: "Accept the peer added to this auth group using the peer option." }], "any"),
+    { ...reference("cert", "Name of certificate to identify this peer.", ["vpn certificate local"]), datasourceReference: true },
+    choice("auth-method", "Select certificate or pre-shared key authentication for this authentication group.", [{ keyword: "cert", description: "Certificate authentication." },{ keyword: "psk", description: "Pre-shared secret key authentication." }], "cert"),
   ],
   onCommit(object) {
     if ((object.effective("cert")[0] ?? '') === '') return "Attribute 'cert' MUST be set.";
@@ -441,9 +579,42 @@ export const WANOPT_CACHE_SERVICE: FortiTableSpec = {
   attributes: [
     choice("prefer-scenario", "Set the preferred cache behavior towards the balance between latency and hit-ratio.", [{ keyword: "balance", description: "Balance between speed and cache hit ratio." },{ keyword: "prefer-speed", description: "Prefer response speed at the expense of increased cache bypasses." },{ keyword: "prefer-cache", description: "Prefer improving hit-ratio through increasing latency tolerance." }], "balance"),
     enable("collaboration", "Enable/disable cache-collaboration between cache-service clusters."),
-    { ...text("device-id", "Set identifier for this cache device."), quoted: true },
+    { ...text("device-id", "Set identifier for this cache device."), quoted: true, defaultValue: ["default_dev_id"] },
     choice("acceptable-connections", "Set strategy when accepting cache collaboration connection.", [{ keyword: "any", description: "We can accept any cache-collaboration connection." },{ keyword: "peers", description: "We can only accept connections that are already in src-peers." }], "any"),
   ],
+  children: [{
+    path: ["dst-peer"],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'global',
+    accessGroup: 'wanoptgrp',
+    renderOrder: 472.007,
+    help: "dst-peer",
+    attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    count("auth-type", "Set authentication type for this peer.", 0, 255, 0),
+      count("encode-type", "Set encode type for this peer.", 0, 255, 0),
+      count("priority", "Set priority for this peer.", 0, 255, 1),
+      { name: "ip", help: "Set cluster IP address of this peer.", quoted: false, parts: [{ name: "ip", type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    ],
+  }, {
+    path: ["src-peer"],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'global',
+    accessGroup: 'wanoptgrp',
+    renderOrder: 472.008,
+    help: "src-peer",
+    attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    count("auth-type", "Set authentication type for this peer.", 0, 255, 0),
+      count("encode-type", "Set encode type for this peer.", 0, 255, 0),
+      count("priority", "Set priority for this peer.", 0, 255, 1),
+      { name: "ip", help: "Set cluster IP address of this peer.", quoted: false, parts: [{ name: "ip", type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    ],
+  }],
 };
 
 export const WANOPT_CONTENT_DELIVERY_NETWORK_RULE: FortiTableSpec = {

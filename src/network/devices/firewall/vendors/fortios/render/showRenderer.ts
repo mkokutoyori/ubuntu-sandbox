@@ -51,7 +51,8 @@ function attributeLines(
 
     const values = object.effective(spec.name);
     if (values.length === 0) continue;
-    out.push(`${indent}set ${spec.name} ${renderValue(spec, values)}`);
+    const rendered = renderValue(spec, values);
+    out.push(`${indent}set ${spec.name} ${rendered === '' ? "''" : rendered}`);
   }
   return out;
 }

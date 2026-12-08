@@ -1,25 +1,5 @@
 {
-  "128": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "129": {
-    "command": "next",
-    "reason": "real: \"ERROR: Must define at least one filter.\"; simulator: \"\""
-  },
-  "132": {
-    "command": "end",
-    "reason": "real: \"ERROR: Must define at least one filter.\"; simulator: \"\""
-  },
   "218": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "237": {
-    "command": "show",
-    "reason": "real: \"config dpdk global\"; simulator: \"config dpdk global\""
-  },
-  "258": {
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
@@ -87,17 +67,9 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
-  "338": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
   "348": {
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "358": {
-    "command": "get",
-    "reason": "real: \"prefer-scenario     : balance\"; simulator: \"prefer-scenario     : balance\""
   },
   "368": {
     "command": "get",
