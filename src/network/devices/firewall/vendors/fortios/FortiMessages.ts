@@ -71,6 +71,14 @@ export const FortiMessages = {
     return this.valueDetail(lines.join('\n'), token, code);
   },
 
+  addedThenRejected(key: string, lines: readonly string[], code: number): string {
+    return fail(`new entry '${key}' added\n${lines.join('\n')}\n${commandFailCode(code)}`);
+  },
+
+  maxEntriesReached(): string {
+    return fail('Command fail. Return code -4 (reached the maximum number of entries)');
+  },
+
   tooLong(value: string, limit: number): string {
     return fail(`string value is too long. the size is ${value.length}, the limit is ${limit}\n\nvalue parse error before '${value.slice(0, VALUE_ECHO_WIDTH)}\n${commandFailCode(-1)}`);
   },

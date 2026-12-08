@@ -17,6 +17,7 @@ export interface IRmanSession {
   connect(target?: string): Result<void, RmanError>;
   processLine(line: string): Result<string[], RmanError>;
   deletionPreview?(line: string): Result<DeletionPreview | null, RmanError>;
+  takeSuspendedDeletion?(): DeletionPreview | null;
   getBanner(): string[];
   dispose(): void;
   ownsPendingShutdown?(): boolean;

@@ -18,6 +18,7 @@ import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type Archived
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
+import { datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
@@ -167,45 +168,22 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
   }
 
   private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean): Result<string[], RmanError> {
-    const NO_DATAFILE = 'specification does not match any datafile copy in the repository';
-    const NO_CONTROLFILE = 'specification does not match any control file copy in the repository';
-    const NO_ARCHIVELOG = 'specification does not match any archived log in the repository';
     const wanted = specification?.toUpperCase();
-    if (wanted === 'CONTROLFILE') return ok([NO_CONTROLFILE, '']);
+    if (wanted === 'CONTROLFILE') return ok([NO_CONTROLFILE_COPY, '']);
     if (wanted?.startsWith('ARCHIVELOG') && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(specification ?? ''), sets, ctx));
-    if (wanted === 'ARCHIVELOG ALL') return ok([NO_ARCHIVELOG, '']);
+    if (wanted === 'ARCHIVELOG ALL') return ok([NO_ARCHIVED_LOG, '']);
     const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification ?? '')?.[1]?.toUpperCase();
     const fileNo = /^DATAFILE\s+(\d+)$/i.exec(specification ?? '')?.[1];
     const unknown = unknownTargetFailure(ctx.getDatafiles(), { fileNo, tablespace },
       [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))], viaCatalog);
     if (unknown !== null) return err(unknown);
-    const tablespaceFiles = new Set(ctx.getDatafiles().filter(file => file.tablespace.toUpperCase() === tablespace).map(file => file.fileNo));
-    const copies = sets.filter(set => set.type === 'DATAFILECOPY'
-      && (fileNo === undefined || set.datafiles.some(entry => entry.fileNo === Number(fileNo)))
-      && (tablespace === undefined || set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo))));
+    const copies = selectDatafileCopies(sets, ctx, { fileNo, tablespace });
     const lines: string[] = [];
     const archivedCopies = specification === undefined && ctx.getArchivedLogs ? this._archivedLogCopies({}, sets, ctx) : [];
     const hasArchivedCopies = archivedCopies[0] === '';
-    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE] : []), NO_CONTROLFILE, ...(hasArchivedCopies ? [] : [NO_ARCHIVELOG]));
-    else if (copies.length === 0) return ok([NO_DATAFILE, '']);
-    const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
-    const statusCode = (set: BackupSet): string => ({ AVAILABLE: 'A', EXPIRED: 'X', UNAVAILABLE: 'U', DELETED: 'D' } as const)[set.pieces[0]?.status ?? 'AVAILABLE'];
-    const columns: ReadonlyArray<TableColumn<BackupSet>> = [
-      { header: 'Key',             width: 7,  value: set => String(set.bsKey) },
-      { header: 'File',            width: 4,  value: set => String(set.datafiles[0]?.fileNo ?? 0) },
-      { header: 'S',               width: 1,  value: statusCode },
-      { header: 'Completion Time', width: 15, value: set => shortDate(set.completionTime) },
-      { header: 'Ckp SCN',         width: 10, value: set => String(set.datafiles[0]?.ckpScn.value ?? 0) },
-      { header: 'Ckp Time',        width: 15, value: set => shortDate(set.datafiles[0]?.ckpTime ?? set.completionTime) },
-      { header: 'Sparse',          width: 6,  value: () => 'NO' },
-    ];
-    const rows = copies.flatMap(set => [
-      ...renderTable([set], columns, { gap: 1, rule: false, header: false, padTrailing: true }),
-      `        Name: ${set.pieces[0].path}`,
-      `        Tag: ${set.tag.label}`,
-    ]);
-    const [header, rule] = renderTable([], columns, { gap: 1, rule: true, padTrailing: false });
-    lines.push('List of Datafile Copies', '=======================', '', header, rule, ...rows);
+    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE_COPY] : []), NO_CONTROLFILE_COPY, ...(hasArchivedCopies ? [] : [NO_ARCHIVED_LOG]));
+    else if (copies.length === 0) return ok([NO_DATAFILE_COPY, '']);
+    lines.push(...datafileCopyLines(copies, ctx));
     lines.push(...(hasArchivedCopies ? archivedCopies : ['']));
     return ok(lines);
   }

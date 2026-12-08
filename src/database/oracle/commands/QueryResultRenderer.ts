@@ -4,6 +4,7 @@ import type { TimeZone } from '@/network/core/time/TimeZone';
 import { coerceDateValue } from '../functions/dateSupport';
 import { renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { formatInterval, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from '../functions/intervalValue';
 import { FUNCTION_ORDER, type BreakSpec, type ComputeFunction, type ComputeSpec } from './ReportSpecs';
 
 export interface ColumnFormat {
@@ -53,6 +54,7 @@ interface RenderColumn {
   format?: string;
   isDate: boolean;
   timestamp?: TimestampDisplay;
+  interval?: IntervalPrecision;
   isLong?: boolean;
   justify?: 'LEFT' | 'CENTER' | 'RIGHT';
   nullText?: string;
@@ -79,7 +81,7 @@ const PAGE_BREAK = '\u0000page';
 
 const CONTINUATION = '\u0001';
 
-const TIMESTAMP_DISPLAY_WIDTH = 75;
+const DATETIME_DISPLAY_WIDTH = 75;
 
 const BOOLEAN_DISPLAY_WIDTH = 11;
 
@@ -150,7 +152,7 @@ export class QueryResultRenderer {
         return k >= firstChanged || k < 0 || r === 0 || levels[k].spec.duplicates ? cell : [''];
       });
       lines.push(...this.rowLines(shown, plan).map((line, index) => (index === 0 ? line : CONTINUATION + line)));
-      if (this.recordSeparatorFollows(rowCells)) lines.push(this.settings.recsepchar.repeat(this.settings.linesize).trimEnd());
+      if (this.recordSeparatorFollows(rowCells, plan)) lines.push(this.settings.recsepchar.repeat(this.settings.linesize).trimEnd());
       if (rowSpec) lines.push(...skipLines(rowSpec));
     });
 
@@ -227,12 +229,14 @@ export class QueryResultRenderer {
       const isDate = col.dataType?.baseType === 'DATE';
       const isLong = col.dataType?.baseType === 'CLOB';
       const timestamp = col.dataType?.baseType === 'TIMESTAMP' ? { precision: col.dataType.precision ?? 6, zone: col.dataType.name === 'TIMESTAMP WITH TIME ZONE' } : undefined;
+      const interval = intervalPrecisionOf(col.dataType?.name ?? '') ?? undefined;
       const header = this.headingLines(fmt?.heading ?? displayName);
       const headerWidth = Math.max(...header.map(line => line.length));
 
       let width = fmt?.width ?? 0;
       if (!width) {
-        const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined && col.dataType.precision < 4000 ? col.dataType.precision : undefined;
+        const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined ? col.dataType.precision
+          : col.dataType?.baseType === 'RAW' && col.dataType.precision !== undefined ? 2 * col.dataType.precision : undefined;
         width = declared !== undefined && !fmt?.heading ? declared : headerWidth;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = 80;
@@ -242,15 +246,15 @@ export class QueryResultRenderer {
           const dateWidth = renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
           width = fmt?.heading === undefined ? dateWidth : Math.max(headerWidth, dateWidth);
         }
-        if (timestamp !== undefined && !columnFormat) width = TIMESTAMP_DISPLAY_WIDTH;
+        if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         for (const row of result.rows) {
-          const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText).length;
+          const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval).length;
           if (len > width) width = len;
         }
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: columnFormat, isDate, timestamp, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
+      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: columnFormat, isDate, timestamp, interval, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
     });
     return plan;
   }
@@ -271,9 +275,9 @@ export class QueryResultRenderer {
     return groups;
   }
 
-  private recordSeparatorFollows(rowCells: string[][]): boolean {
+  private recordSeparatorFollows(rowCells: string[][], plan: RenderColumn[]): boolean {
     if (this.settings.recsep === 'OFF') return false;
-    return this.settings.recsep === 'EACH' || Math.max(...rowCells.map(c => c.length)) > 1;
+    return this.settings.recsep === 'EACH' || Math.max(...rowCells.map(c => c.length)) > 1 || this.columnGroups(plan).length > 1;
   }
 
   private justifyHeading(name: string, col: RenderColumn): string {
@@ -321,7 +325,7 @@ export class QueryResultRenderer {
   }
 
   private renderCell(value: unknown, col: RenderColumn): string[] {
-    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText);
+    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText, col.interval);
     if (col.isLong === true && text.includes('\n')) {
       return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
     }
@@ -348,8 +352,12 @@ export class QueryResultRenderer {
     return `${renderDateFormat(wall, 'DD-MON-RR', 'date')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
   }
 
-  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string): string {
+  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string, interval?: IntervalPrecision): string {
     if (value === null || value === undefined) return nullText ?? this.settings.nullDisplay;
+    if (interval !== undefined && typeof value === 'string') {
+      const parsed = parseIntervalText(value);
+      if (parsed !== null) return formatInterval(parsed, interval);
+    }
     if (longText && typeof value === 'string') return value.slice(0, this.settings.longLength ?? 80);
     if (timestamp !== undefined && !format && (typeof value === 'string' || value instanceof Date)) {
       const rendered = this.renderTimestamp(value instanceof Date ? `${value.toISOString().slice(0, 19).replace('T', ' ')}.${String(value.getUTCMilliseconds()).padStart(3, '0')}` : value, timestamp);

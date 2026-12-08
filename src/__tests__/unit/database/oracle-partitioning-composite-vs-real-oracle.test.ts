@@ -67,7 +67,7 @@ describe('composite partitioning', () => {
     expect(flat(await sql("SELECT partition_name, composite, subpartition_count FROM dba_tab_partitions WHERE table_name = 'C' ORDER BY partition_position;"))).toMatch(/PE YES 2 PO YES 1/);
   });
   it('lists template and explicit subpartitions with their high value', async () => {
-    const out = flat(await sql("SELECT subpartition_name, high_value FROM dba_tab_subpartitions WHERE table_name IN ('B', 'C') ORDER BY table_name, partition_position, subpartition_position;"));
+    const out = flat(await sql('SET PAGESIZE 1000', "SELECT subpartition_name, high_value FROM dba_tab_subpartitions WHERE table_name IN ('B', 'C') ORDER BY table_name, partition_position, subpartition_position;"));
     expect(out).toContain("P1_SE 'E' P1_SO default P2_SE 'E' P2_SO default PE_LO 10 PE_HI MAXVALUE PO_ALL MAXVALUE");
   });
   it('reports the subpartitioning in DBA_PART_TABLES and DBA_SUBPART_KEY_COLUMNS', async () => {
