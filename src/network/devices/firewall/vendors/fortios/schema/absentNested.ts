@@ -41,6 +41,7 @@ export const EXTENSION_CONTROLLER_EXTENDER_NESTED: FortiTableSpec = {
   ],
   children: [{
     path: ["wan-extension"],
+    getAfter: 'bandwidth-limit',
     kind: 'object',
     scope: 'global',
     accessGroup: 'sysgrp',
@@ -99,8 +100,8 @@ export const EXTENSION_CONTROLLER_FORTIGATE_PROFILE_NESTED: FortiTableSpec = {
   help: "extension-controller fortigate-profile",
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
-    { ...choice('extension', 'Extension.', [{ keyword: 'lan-extension', description: 'LAN extension.' }], 'lan-extension'), hidden: true },
     count("id", "ID.", 0, 102400000, 32),
+    { ...choice('extension', 'Extension.', [{ keyword: 'lan-extension', description: 'LAN extension.' }], 'lan-extension'), hidden: true },
   ],
   children: [{
     path: ["lan-extension"],

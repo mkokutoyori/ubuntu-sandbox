@@ -61,7 +61,7 @@ export const EXTENSION_CONTROLLER_DATAPLAN: FortiTableSpec = {
     enable("private-network", "Enable/disable dataplan private network support."),
   ],
   onCommit(object) {
-    if ((object.effective("type")[0] ?? '') === '') return "VAP type not set. Please set VAP type.\nnode_check_object fail! for type\nAttribute 'type' MUST be set.\n@end -651";
+    if ((object.effective("type")[0] ?? '') === '') return "Attribute 'type' MUST be set.";
     return undefined;
   },
 };
@@ -95,7 +95,7 @@ export const EXTENSION_CONTROLLER_EXTENDER_VAP: FortiTableSpec = {
     multiChoice("allowaccess", "Control management access to the managed extender. Separate entries with a space.", [["ping", "PING access."],["telnet", "TELNET access."],["http", "HTTP access."],["https", "HTTPS access."],["ssh", "SSH access."],["snmp", "SNMP access."]], []),
   ],
   onCommit(object) {
-    if ((object.effective("type")[0] ?? '') === '') return "Attribute 'type' MUST be set."; if ((object.effective("ssid")[0] ?? '') === '') return "Attribute 'ssid' MUST be set."; if ((object.effective("security")[0] ?? '') === '') return "Attribute 'security' MUST be set."; if ((object.effective("passphrase")[0] ?? '') === '') return "Attribute 'passphrase' MUST be set.";
+    if ((object.effective("type")[0] ?? '') === '') return "VAP type not set. Please set VAP type.\nnode_check_object fail! for type\nAttribute 'type' MUST be set.\n@end -651"; if ((object.effective("ssid")[0] ?? '') === '') return "Attribute 'ssid' MUST be set."; if ((object.effective("security")[0] ?? '') === '') return "Attribute 'security' MUST be set."; if ((object.effective("passphrase")[0] ?? '') === '') return "Attribute 'passphrase' MUST be set.";
     return undefined;
   },
 };

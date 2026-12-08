@@ -124,9 +124,13 @@ describe('FortiGate : les mises a jour FortiGuard', () => {
       .toEqual(Array(6).fill('Last Update Attempt: n/a'));
   });
 
+  it('`update-list` est accepte en silence, comme sur le boitier 7.6.2 (la capture contredisait l ancienne prémisse)', () => {
+    const sh = boitier();
+    expect(sh.execute('execute update-list')).toBe('');
+  });
+
   it('les bases que ce simulateur ne porte pas restent REFUSEES', () => {
     const sh = boitier();
-    expect(sh.execute('execute update-list')).toContain('unknown action');
     expect(sh.execute('execute update-src-vis')).toContain('unknown action');
   });
 
@@ -142,10 +146,10 @@ describe('FortiGate : les mises a jour FortiGuard', () => {
     expect(vue.indexOf(tentees[0])).toBeGreaterThan(vue.indexOf('IP Geography DB'));
   });
 
-  it('l aide nomme les quatre commandes de mise a jour ouvertes', () => {
+  it('l aide nomme les commandes de mise a jour ouvertes, `update-list` comprise (silencieuse sur 7.6.2)', () => {
     const sh = boitier();
     const mots = sh.help('execute up').map(l => l.trim().split(/\s{2,}/)[0]);
     expect(mots.filter(mot => mot.startsWith('update-')))
-      .toEqual(['update-av', 'update-geo-ip', 'update-ips', 'update-now']);
+      .toEqual(['update-av', 'update-geo-ip', 'update-ips', 'update-list', 'update-now']);
   });
 });

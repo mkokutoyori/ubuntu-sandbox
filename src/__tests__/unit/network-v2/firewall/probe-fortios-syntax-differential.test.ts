@@ -213,6 +213,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-diagverbs-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-diagverbs-known-divergences.json'),
   },
+  {
+    name: 'execute branch vocabulary corpus',
+    corpus: readLines('fortios-execverbs-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-execverbs-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-execverbs-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;

@@ -63,3 +63,37 @@ export const GET_BRANCHES: readonly DiagnoseBranch[] = [
   ["oaas", "oaas", [["status", "Display detailed overlay-as-a-service status."]]],
   ["rule", "rule", [["fmwp", "Show FMWP signatures."], ["otdt", "Show OT detection signatures."], ["otvp", "Show OT patch signatures."]]],
 ];
+
+export const EXECUTE_BRANCHES: readonly DiagnoseBranch[] = [
+  ["central-mgmt", "central-mgmt", [["register-device", "Register device to FortiManager from unregistered device list."], ["set-mgmt-id", "Management ID of Central Management Service."], ["unregister-device", "Remove device from its manager's device list."]]],
+  ["cpu", "cpu", [["add", "Activate new CPU."], ["show", "Show CPU number."]]],
+  ["extender", "extender", [["delete-fortiextender-image", "Delete FortiExtender images."], ["install-forticloud-mdm-package", "Install FortiExtender modem package from Cloud."], ["install-forticloud-os-image", "Install FortiExtender OS image from Cloud."], ["list-fortiextender-image", "List FortiExtender images."], ["lte-carrier", "lte-carrier"], ["lte-simmap", "lte-simmap"], ["push-fortiextender-image", "Push FortiExtender image to a managed FortiExtender."], ["push-fortiextender-stage-image", "Push FortiExtender stage image to a managed FortiExtender."], ["query-forticloud-mdmpkg-image", "Query FortiExtender modem packages on Cloud."], ["query-forticloud-os-image", "Query FortiExtender OS images on Cloud."], ["reset-fortiextender", "Restart managed FortiExtender."], ["restart-fortiextender-daemon", "Restart ForExtender AC daemon."], ["upload-fortiextender-image", "upload-fortiextender-image"]]],
+  ["fabric-vpn", "fabric-vpn", [["flush-setup", "Remove fabric VPN settings."], ["update-setup", "Update fabric VPN setup."]]],
+  ["firewall", "firewall", [["ssh", "ssh"]]],
+  ["fortitoken", "fortitoken", [["activate", "Activate FortiToken(s) with FortiGuard."], ["import", "import"], ["import-sn-file", "Import FTK_200 serial number from FortiCare."], ["sync", "Synchronize FortiToken by adjusting for drift of internal clock."]]],
+  ["fsso", "Fortinet Single Sign-On.", [["refresh", "Refresh FSSO groups."]]],
+  ["internet-service4", "internet-service4", [["refresh", "Refresh Internet Service Database(IPV4)."]]],
+  ["internet-service6", "internet-service6", [["refresh", "Refresh Internet Service Database(IPV6)."]]],
+  ["ipam", "ipam", [["create-dhcp-server", "Create a DHCP server managed by IPAM."]]],
+  ["mem", "mem", [["add", "Online new memory blocks."]]],
+  ["mrouter", "mrouter", [["clear", "clear"]]],
+  ["mrouter6", "mrouter6", [["clear", "clear"]]],
+  ["report", "report", []],
+  ["sdn", "SDN service.", [["tag", "SDN tag service."]]],
+  ["sdn-vpn", "Public Cloud VPN.", [["discover", "Discover public cloud VPN resources."]]],
+  ["speed-test-options", "speed-test-options", [["blksize", "Set blksize."], ["burst", "Set number of burst packet in UDP test."], ["ctrl-port", "Set test controller port."], ["duration", "Set test duration in seconds."], ["get-token", "Obtain test token via ipsec tunnel."], ["max-down", "Set maximum downloading rate (kbps)."], ["max-up", "Set maximum uploading rate (kbps)."], ["protocol", "Set protocol."], ["reset", "Reset options to default."], ["reset-token", "Reset saved token."], ["server-port", "Set test server port."], ["set-shaper", "Notify server to set egress shaper based on test results."], ["show", "Show options."], ["tos", "Set TOS."]]],
+  ["ssh-options", "SSH options.", [["interface", "Auto | <outgoing interface>."], ["reset", "Reset settings."], ["source", "Auto | <source interface IP>."], ["view-settings", "View the current settings for SSH option."]]],
+  ["switch-controller", "switch-controller", [["custom-command", "Push a FortiSwitch custom command to a FortiSwitch device."], ["diagnose-connection", "Get FortiSwitch connection diagnostics."], ["diagnose-connection-v6", "Get FortiSwitch IPv6 connection diagnostics."], ["flapguard", "Flap guard."], ["get-conn-status", "Get FortiSwitch connection status."], ["get-physical-conn", "Get FortiLink connectivity graph."], ["get-sync-status", "Get current status of all synchronization processes."], ["get-upgrade-status", "Get FortiSwitch upgrade status."], ["ssh", "SSH to FortiSwitch."], ["switch-action", "Feature actions on FortiSwitch units."], ["switch-software", "FortiSwitch software image management."], ["virtual-port-pool", "Operation on virtual ports in pool."]]],
+  ["telnet-options", "telnet-options", [["interface", "Auto | <outgoing interface>."], ["reset", "Reset settings."], ["source", "Auto | <source interface IP>."], ["view-settings", "View the current settings for TELNET option."]]],
+  ["traceroute-options", "traceroute-options", [["device", "Auto | <ifname>."], ["queries", "Integer value to specify number of queries per hop."], ["reset", "Reset settings."], ["source", "Auto | <source interface IP>."], ["use-sdwan", "Use SD-WAN rules to get output interface <yes | no>."], ["view-settings", "View the current options of traceroute."], ["vrf", "VRF ID."]]],
+  ["usb-disk", "usb-disk", [["delete", "Delete file from the USB disk."], ["eject", "Eject the USB disk."], ["format", "Format the USB disk."], ["list", "Display the contents of the USB disk."], ["rename", "Rename file in the USB disk."]]],
+  ["webfilter", "webfilter", [["quota-reset", "Reset the WF quota for a given user."]]],
+  ["wireless-controller", "wireless-controller", [["create-sae-pk", "Create SAE PK keys."], ["delete-wtp-image", "Delete WTP images."], ["hs20-aoc", "hs20-aoc"], ["hs20-icon", "hs20-icon"], ["led-blink", "Blink status LED or power LED of managed FortiAP."], ["list-wtp-image", "List WTP images."], ["mpsk-key", "mpsk-key"], ["reset-wtp", "Restart managed WTP."], ["restart-acd", "Restart wireless controller daemon."], ["rolling-wtp-upgrade", "Rolling upgrade managed WTP."], ["spectral-scan", "Enable/disable spectral scan."], ["upload-wtp-image", "upload-wtp-image"]]],
+  ["system", "system", [["custom-language", "custom-language"], ["fortisandbox", "fortisandbox"]]],
+  ["tac", "tac", [["report", "Debug report."]]],
+  ["fortitoken-mobile", "fortitoken-mobile", [["import", "Import a list of tokens from FortiGuard to the FortiGate unit."], ["poll", "Poll soft token states."], ["provision", "Provision a soft token."], ["renew", "Renew a locked mobile FortiToken."]]],
+  ["fortitoken-cloud", "fortitoken-cloud", [["migrate-ftm", "Migrate FortiToken service to FortiToken Cloud."], ["new", "Send new activation code for a user."], ["show", "Show service status of this FortiGate."], ["sync", "Synchronize users to FortiToken Cloud."], ["trial", "Activate free trial."], ["update", "Update VDOM list to FortiToken Cloud."]]],
+  ["update-list", "Download update server list.", []],
+];
+
+export const EXECUTE_SILENT_BRANCHES: readonly string[] = ['update-list'];

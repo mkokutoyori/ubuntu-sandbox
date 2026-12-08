@@ -25,7 +25,7 @@
   },
   "78": {
     "command": "set source 999.9.9.9",
-    "reason": "real: \"node_check_object fail! for source 999.9.9.9\"; simulator: \"command parse error before 'source'\""
+    "reason": "real: \"node_check_object fail! for source 999.9.9.9\"; simulator: \"Invalid ip address\""
   },
   "100": {
     "command": "get system sdwan",
@@ -33,7 +33,7 @@
   },
   "101": {
     "command": "diagnose sys sdwan member",
-    "reason": "real: \"Failed to send command. errno: 107\"; simulator: \"Member(1): interface: port1, gateway: 10.0.0.1, priority: 0\""
+    "reason": "real: \"Failed to send command. errno: 107\"; simulator: \"Member(1): interface: port1, gateway: 10.0.0.1, priority: 1\""
   },
   "102": {
     "command": "diagnose sys sdwan service",
@@ -73,7 +73,7 @@
   },
   "139": {
     "command": "set source-ip 999.9.9.9",
-    "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"Command fail. Return code -61\""
+    "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"invalid ip address\""
   },
   "140": {
     "command": "end",
@@ -89,7 +89,7 @@
   },
   "166": {
     "command": "execute log delete-all",
-    "reason": "real: \"command parse error before 'delete-all'\"; simulator: \"9 log entries deleted\""
+    "reason": "real: \"command parse error before 'delete-all'\"; simulator: \"11 log entries deleted\""
   },
   "167": {
     "command": "execute log roll",
@@ -105,11 +105,11 @@
   },
   "176": {
     "command": "get log setting",
-    "reason": "real: \"resolve-ip          : disable\"; simulator: \"fwpolicy-implicit-log: disable\""
+    "reason": "real: \"resolve-ip          : disable\"; simulator: \"resolve-port        : enable\""
   },
   "177": {
     "command": "get log disk setting",
-    "reason": "real: \"status              : enable\"; simulator: \"max-policy-packet-capture-size: 0\""
+    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
   },
   "179": {
     "command": "get log syslogd setting",
@@ -129,7 +129,7 @@
   },
   "215": {
     "command": "set password abc",
-    "reason": "real: \"ambiguous command before 'password'\"; simulator: \"\""
+    "reason": "real: \"ambiguous command before 'password'\"; simulator: \"command parse error before 'password'\""
   },
   "245": {
     "command": "set server 999.9.9.9",
@@ -157,11 +157,11 @@
   },
   "259": {
     "command": "get user group",
-    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ g1 ]\""
+    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ SSO_Guest_Users ]\""
   },
   "260": {
     "command": "get user setting",
-    "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-timeout        : 5\""
+    "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-type           : http https ftp telnet\""
   },
   "261": {
     "command": "show user local",
@@ -177,18 +177,10 @@
   },
   "269": {
     "command": "diagnose test authserver radius r1 pap u1 abc",
-    "reason": "real: \"authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085\"; simulator: \"command parse error before 'authserver'\""
+    "reason": "real: \"authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085395890177 session_timeout=0 secs idle_timeout=0 secs!\"; simulator: \"Command fail. Return code -61\""
   },
   "271": {
     "command": "diagnose test authserver ldap l1 u1 abc",
-    "reason": "real: \"authenticate 'u1' against 'l1' failed!\"; simulator: \"command parse error before 'authserver'\""
-  },
-  "282": {
-    "command": "execute fortitoken bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'fortitoken'\""
-  },
-  "283": {
-    "command": "execute fortitoken-mobile bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'fortitoken-mobile'\""
+    "reason": "real: \"authenticate 'u1' against 'l1' failed!\"; simulator: \"command parse error before 'ldap'\""
   }
 }
