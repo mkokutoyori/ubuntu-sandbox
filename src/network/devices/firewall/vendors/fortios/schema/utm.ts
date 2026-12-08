@@ -744,6 +744,7 @@ export const IPS_CUSTOM: FortiTableSpec = {
   ],
   onCommit(object, context) {
     const source = (object.effective('signature')[0] ?? '').replace(/^'|'$/g, '');
+    if (source === '') return 'object set operator error, -714 discard the setting\n@end -714';
     const parsed = parseIpsSignature(source);
     if (!parsed.ok) return parsed.error;
     return context.device.applyIpsCustom({

@@ -11,12 +11,13 @@ const spanEnabled = (object: FortiObjectView): boolean => object.effective('span
 
 export const SYSTEM_VDOM: FortiTableSpec = {
   path: ['vdom'],
+  requiresMultiVdom: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
   scope: 'global',
   accessGroup: 'sysgrp',
-  renderOrder: 5,
+  renderOrder: 10.1,
   help: 'Configure virtual domain.',
   predefined: ['root'],
   scopeOnly: true,
@@ -62,12 +63,13 @@ const RESOURCE_HELP: Readonly<Record<VdomResource, string>> = {
 
 export const SYSTEM_VDOM_PROPERTY: FortiTableSpec = {
   path: ['system', 'vdom-property'],
+  requiresMultiVdom: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
   scope: 'global',
   accessGroup: 'sysgrp',
-  renderOrder: 6,
+  renderOrder: 10.2,
   help: 'Configure VDOM property.',
   attributes: [
     { ...word('name', 'VDOM name.'), readOnly: true },

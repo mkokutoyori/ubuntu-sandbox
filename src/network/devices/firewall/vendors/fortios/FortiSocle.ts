@@ -176,7 +176,11 @@ export class FortiSocle {
   private incompleteFor(line: string): string {
     const verb = this.canonicalWords(line.trim().split(/\s+/).slice(0, 1))[0];
     if (verb === 'edit') return '';
-    if (verb === 'config') return FortiMessages.incompleteObject(FORTI_CONFIG_RETURN);
+    if (verb === 'config') {
+      const typed = this.canonicalWords(line.trim().split(/\s+/)).slice(1);
+      if (this.deps.tree.spec(typed)?.keyOnConfigLine === true) return FortiMessages.incompleteConfigKey();
+      return FortiMessages.incompleteObject(FORTI_CONFIG_RETURN);
+    }
     if (verb === 'diagnose') {
       const typed = line.trim().split(/\s+/);
       const bare = bareDiagnoseBranch(this.canonicalWords(typed).slice(1));

@@ -919,6 +919,7 @@ export const SYSTEM_DNS_SERVER: FortiTableSpec = {
   attributes: [
     {
       ...reference('name', 'DNS server name.', ['system interface']),
+      datasourceReference: true,
       readOnly: true,
     },
     choice('mode', 'DNS server mode.', [
@@ -992,6 +993,7 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
     },
   ],
   onCommit(object, context) {
+    if ((object.effective('domain')[0] ?? '') === '') return "node_check_object fail! for domain is empty.\nAttribute 'domain' MUST be set.";
     context.device.applyDnsZone({
       name: object.key,
       domain: object.effective('domain')[0] ?? '',
@@ -1403,6 +1405,7 @@ export const SYSTEM_DHCP6_SERVER: FortiTableSpec = {
     },
   ],
   onCommit(object, context) {
+    if ((object.effective('interface')[0] ?? '') === '') return "Attribute 'interface' MUST be set.";
     context.device.applyDhcp6Scope({
       id: object.key,
       enabled: object.effective('status')[0] !== 'disable',
@@ -1670,10 +1673,8 @@ export const SYSTEM_GEOIP_OVERRIDE: FortiTableSpec = {
     },
   ],
   onCommit(object, context) {
-    const countryId = object.effective('country-id')[0] ?? '';
-    if (countryId.length !== 2) {
-      return 'a geoip override needs `set country-id <two letters>`.';
-    }
+    const countryId = object.effective('country-id')[0] || 'A0';
+    if (countryId.length !== 2) return 'a geoip override needs `set country-id <two letters>`.';
     context.device.applyGeoIpOverride({
       name: object.key,
       countryId,

@@ -117,6 +117,9 @@ export class FortiNavigator {
       return this.descendWithKeyOnConfigLine(words);
     }
     if (spec.unavailable) return FortiMessages.commandFail(spec.unavailable);
+    if (spec.requiresMultiVdom === true && (this.deps.tree.setting('system global', 'vdom-mode')[0] ?? 'no-vdom') === 'no-vdom') {
+      return FortiMessages.unknownPath(words.join(' '), 'config', words[words.length - 1]);
+    }
 
     if (spec.kind === 'object') {
       const object = this.deps.tree.singleton(spec);
@@ -188,6 +191,11 @@ export class FortiNavigator {
 
     const keyRejection = spec.keyRejects?.(resolved);
     if (keyRejection) return FortiMessages.rejection(keyRejection.lines, resolved, keyRejection.code);
+
+    const keyAttribute = spec.attributes[0];
+    if (keyAttribute?.referenceTo !== undefined && keyAttribute.datasourceReference === true && !table.has(resolved)) {
+      if (!this.deps.validator.referenceResolves(keyAttribute, resolved)) return FortiMessages.valueDetail('entry not found in datasource', resolved, -3);
+    }
 
     const refusedKey = this.refusedKey(resolved);
     if (refusedKey) return refusedKey;
@@ -337,7 +345,10 @@ export class FortiNavigator {
     if (frame.kind === 'object') {
       this.assignPendingKey(frame);
       const refusal = this.commit(frame.object);
-      if (refusal) return FortiMessages.commitFailed(refusal);
+      if (refusal) {
+        this.abort();
+        return FortiMessages.endRefused(refusal);
+      }
 
       this.announce(frame);
       this.stack.pop();
@@ -379,6 +390,9 @@ export class FortiNavigator {
     if (key === undefined) return FortiMessages.incomplete('the key to delete');
 
     const resolved = unquote(key);
+    const deletedKeyAttribute = table.spec.attributes[0];
+    if (!table.has(resolved) && deletedKeyAttribute?.datasourceReference === true && deletedKeyAttribute.referenceTo !== undefined
+      && !this.deps.validator.referenceResolves(deletedKeyAttribute, resolved)) return FortiMessages.valueDetail('entry not found in datasource', resolved, -3);
     if (!table.has(resolved)) return FortiMessages.deleteMissing(resolved);
     if (isPredefined(table, resolved)) {
       return FortiMessages.commandFail(

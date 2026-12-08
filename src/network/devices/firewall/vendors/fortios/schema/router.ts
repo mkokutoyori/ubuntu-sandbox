@@ -43,6 +43,7 @@ export const ROUTER_STATIC6: FortiTableSpec = {
     text('comment', 'Optional comments.'),
   ],
   onCommit(object, context) {
+    if ((object.effective('device')[0] ?? '') === '' && object.effective('blackhole')[0] !== 'enable') return "Attribute 'device' MUST be set.";
     const destination = parseIpv6Prefix(object.effective('dst')[0] ?? '::/0');
     if (!destination) return FortiMessages.valueError(object.effective('dst')[0] ?? '');
     context.device.applyIpv6StaticRoute({

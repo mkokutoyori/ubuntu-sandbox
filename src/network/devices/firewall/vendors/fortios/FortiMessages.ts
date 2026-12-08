@@ -4,6 +4,7 @@ const VALUE_ECHO_WIDTH = 37;
 const DATASOURCE_INTERFACE_REFERENCES: readonly string[] = ['interface', 'associated-interface', 'extintf'];
 export const FORTI_INCOMPLETE_RETURN = -160;
 export const FORTI_CONFIG_RETURN = 1;
+const END_CODE_MARKER = /\n@end -\d+/;
 
 export function commandFailCode(code: number): string {
   return `Command fail. Return code ${code}`;
@@ -262,7 +263,12 @@ export const FortiMessages = {
   },
 
   commitFailed(refusal: string): string {
-    return fail(`${refusal}\n${commandFailCode(FORTI_CONFIG_RETURN)}`);
+    return fail(`${refusal.replace(END_CODE_MARKER, '')}\n${commandFailCode(FORTI_CONFIG_RETURN)}`);
+  },
+
+  endRefused(refusal: string): string {
+    const code = /\n@end (-\d+)/.exec(refusal)?.[1] ?? '-56';
+    return fail(`${refusal.replace(END_CODE_MARKER, '')}\n${commandFailCode(Number(code))}`);
   },
 
   entryNotInTable(key: string): string {
@@ -284,6 +290,10 @@ export const FortiMessages = {
     return what === 'a path'
       ? this.incompleteObject()
       : fail(`incomplete command in the end\n${commandFailCode(FORTI_INCOMPLETE_RETURN)}`, `${what} is missing.`);
+  },
+
+  incompleteConfigKey(): string {
+    return fail(`incomplete command in the end\n${commandFailCode(FORTI_CONFIG_RETURN)}`, 'the key is missing.');
   },
 
   incompleteSubcommand(what: string): string {

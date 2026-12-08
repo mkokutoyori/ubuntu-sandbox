@@ -337,6 +337,7 @@ export const VPN_PHASE1_POLICY: FortiTableSpec = {
     dhGroupAttribute(),
   ],
   onCommit(object, context) {
+    if ((object.effective('interface')[0] ?? '') === '' && object.effective('type')[0] !== 'dynamic') return "node_check_object fail! for interface\nAttribute 'interface' MUST be set.\n@end -651";
     if (object.effective('authmethod')[0] === 'signature'
       && (object.effective('certificate')[0] ?? '') === '') {
       return 'a signature phase 1 needs `set certificate <local-certificate>`.';
@@ -416,6 +417,7 @@ export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {
     ], 'user'),
   ],
   onCommit(object, context) {
+    if ((object.effective('private-key')[0] ?? '') === '') return "The field private-key is empty!\nnode_check_object fail! for private-key\nAttribute 'private-key' MUST be set.\n@end -145";
     const refusal = context.device.applyLocalCertificate({
       name: object.key,
       certificatePem: object.effective('certificate')[0] ?? '',
@@ -454,6 +456,7 @@ export const VPN_CERTIFICATE_CA: FortiTableSpec = {
     ], 'user'),
   ],
   onCommit(object, context) {
+    if ((object.effective('certificate')[0] ?? '') === '' && (object.effective('ca')[0] ?? '') === '') return "The field ca is empty!\nnode_check_object fail! for ca\nAttribute 'ca' MUST be set.\n@end -146";
     const refusal = context.device.applyCaCertificate({
       name: object.key,
       certificatePem: object.effective('certificate')[0] || object.effective('ca')[0] || '',
@@ -485,6 +488,7 @@ export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
     ], 'revoke'),
   ],
   onCommit(object, context) {
+    if ((object.effective('url')[0] ?? '') === '') return 'The server URL must not be empty\nobject set operator error, -56 discard the setting';
     context.device.applyOcspServer({
       name: object.key, url: object.effective('url')[0] ?? '', secondaryUrl: object.effective('secondary-url')[0] ?? '',
       unavailableAction: object.effective('unavail-action')[0] === 'ignore' ? 'ignore' : 'revoke',
@@ -621,7 +625,6 @@ export const VPN_IPSEC_CONCENTRATOR: FortiTableSpec = {
   ],
   onCommit(object, context) {
     const members = [...object.effective('member')];
-    if (members.length < 2) return 'a concentrator needs at least two member tunnels.';
     return context.device.applyIpsecConcentrator(Number(object.key), {
       name: object.effective('name')[0] ?? '',
       members,
