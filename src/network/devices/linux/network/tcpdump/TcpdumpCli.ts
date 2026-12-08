@@ -28,6 +28,7 @@ export interface TcpdumpOptions {
   skipChecksumCheck: boolean;
   packetNumbers: boolean;
   monitorMode: boolean;
+  meshHeader: boolean;
   nanoPrecision: boolean;
   countOnly: boolean;
   printWhileWriting: boolean;
@@ -118,6 +119,7 @@ function defaults(): TcpdumpOptions {
     skipChecksumCheck: false,
     packetNumbers: false,
     monitorMode: false,
+    meshHeader: false,
     nanoPrecision: false,
     countOnly: false,
     printWhileWriting: false,
@@ -231,7 +233,8 @@ function applyFlag(state: ParseState, ch: string): Invocation | null {
     case 'd': return missingBrick('-d', 'BPF code generator to dump');
     case 'J': return missingBrick('-J', 'time stamp type other than the host clock');
     case 'u': opt.undecodedNfs = true; return null;
-    case 'a': case 'b': case 'H': case 'l': case 'O': case 'U': case 'Y':
+    case 'H': opt.meshHeader = true; return null;
+    case 'a': case 'b': case 'l': case 'O': case 'U': case 'Y':
       return null;
     default:
       return usageError(`tcpdump: invalid option -- '${ch}'`);

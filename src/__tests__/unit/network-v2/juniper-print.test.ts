@@ -113,7 +113,9 @@ describe('Juniper link types (print-juniper.c)', () => {
     expect(await first(132, [...MGC, 0x30, ...header, ...ipv4], '-e')).toBe('Out ES-PIC, cookie-len 0: hlen 4, proto 0x0001, ES SA, index 1, ttl 64 type ESP ENCR-AUTH (1), length 44');
   });
 
-  it('witness: a link type with a C printer that is still not ported stays refused', async () => {
-    expect(await runRaw(savefile(105, [1, 2, 3, 4]), '')).toContain('this simulator has no');
+  it('witness: 802.11, the last link type with a C printer that was not ported, is printed now', async () => {
+    const output = await runRaw(savefile(105, [1, 2, 3, 4]), '');
+    expect(output).not.toContain('this simulator has no');
+    expect(output).toContain('[|802.11]');
   });
 });

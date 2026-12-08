@@ -104,8 +104,8 @@ const PID_ETHERNET_FCS = 0x0001;
 const PID_ETHERNET_NOFCS = 0x0007;
 const PID_BPDU = 0x000e;
 
-function dumpOf(bytes: readonly number[], context: LlcContext): string {
-  return bytes.length === 0 || context.hexSuppressed ? '' : hexAndAsciiLines(bytes, '\n\t');
+function dumpOf(bytes: readonly number[]): string {
+  return bytes.length === 0 ? '' : hexAndAsciiLines(bytes, '\n\t');
 }
 
 function twoDigits(value: number): string {
@@ -156,14 +156,14 @@ export function snapText(bytes: readonly number[], length: number, context: LlcC
 
 export function llcPrint(bytes: readonly number[], length: number, context: LlcContext): LlcResult {
   const caplen = bytes.length;
-  if (caplen < 3 || length < 3) return { text: ` [|llc]${dumpOf(bytes, context)}`, headerLength: Math.min(caplen, length) };
+  if (caplen < 3 || length < 3) return { text: ` [|llc]${dumpOf(bytes)}`, headerLength: Math.min(caplen, length) };
   const dsapField = bytes[0];
   const ssapField = bytes[1];
   let control = bytes[2];
   let isU = true;
   let headerLength = 3;
   if ((control & LLC_U_FMT) !== LLC_U_FMT) {
-    if (caplen < 4 || length < 4) return { text: ` [|llc]${dumpOf(bytes, context)}`, headerLength: Math.min(caplen, length) };
+    if (caplen < 4 || length < 4) return { text: ` [|llc]${dumpOf(bytes)}`, headerLength: Math.min(caplen, length) };
     control = bytes[2] | (bytes[3] << 8);
     isU = false;
     headerLength = 4;
@@ -204,7 +204,7 @@ export function llcPrint(bytes: readonly number[], length: number, context: LlcC
       if (bodyLength === 0) return { text, headerLength };
       if (body.length < 1) return { text: `${text} [|llc]`, headerLength };
       if (body[0] === LLC_XID_FI) {
-        if (body.length < 3 || bodyLength < 3) return { text: `${text} [|llc]${dumpOf(body, context)}`, headerLength };
+        if (body.length < 3 || bodyLength < 3) return { text: `${text} [|llc]${dumpOf(body)}`, headerLength };
         return { text: `${text}: ${twoDigits(body[1])} ${twoDigits(body[2])}`, headerLength };
       }
     }

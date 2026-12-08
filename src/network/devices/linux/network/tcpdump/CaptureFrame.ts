@@ -220,6 +220,7 @@ export interface CaptureFrame {
   cookedAddressLength?: number;
   lan?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk' | 'ipfc' };
   atm?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'rfc1483' | 'clip' | 'sun' };
+  wlan?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'plain' | 'radiotap' | 'avs' | 'prism' };
   fr?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly mfr: boolean };
   ppp?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly hdlc: boolean };
   encap?: { readonly bytes: readonly number[]; readonly originalLength: number; readonly kind: 'ppi' | 'pktap' };
