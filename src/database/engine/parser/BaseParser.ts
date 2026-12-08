@@ -3068,13 +3068,26 @@ export abstract class BaseParser {
         this.expect(TokenType.RPAREN);
       }
 
+      let keep: { rank: 'FIRST' | 'LAST'; orderBy: OrderByItem[] } | undefined;
+      if (this.checkIdentifierOrKeyword('KEEP') && this.peekNext()?.type === TokenType.LPAREN) {
+        this.advance();
+        this.expect(TokenType.LPAREN);
+        this.expectKeyword('DENSE_RANK');
+        const rank = this.advance().value.toUpperCase();
+        if (rank !== 'FIRST' && rank !== 'LAST') throw this.error('Expected FIRST or LAST');
+        this.expectKeyword('ORDER');
+        this.expectKeyword('BY');
+        keep = { rank, orderBy: this.parseOrderByList() };
+        this.expect(TokenType.RPAREN);
+      }
+
       // Analytic window: OVER (...)
       let over: import('./ASTNode').WindowSpec | undefined;
       if (this.matchKeyword('OVER')) {
         over = this.parseWindowSpec();
       }
 
-      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}) };
+      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}), ...(keep ? { keep } : {}) };
     }
 
     // Dotted reference: schema.table.column or table.column or seq.NEXTVAL

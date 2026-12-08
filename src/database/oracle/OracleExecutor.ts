@@ -2115,6 +2115,12 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
 
+    const nestedWindows = this.nestedWindowCalls(stmt.columns);
+    const nestedValues: Row[] = nestedWindows.length === 0 ? [] : rows.map(() => new Array(nestedWindows.length).fill(null));
+    if (nestedWindows.length > 0) {
+      this.evaluateWindowFunctions(nestedValues, rows, columns, nestedWindows.map(call => ({ expr: call }) as SelectItem), nestedWindows.map((_, index) => index));
+    }
+
     let resultRows: Row[] = [];
     for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
       if ((rowIndex & 255) === 255 && this.sliceSpent()) yield;
@@ -2125,6 +2131,7 @@ export class OracleExecutor extends BaseExecutor {
         if (col.expr) {
           // Skip window function evaluation here — handled below
           if (col.expr.type === 'FunctionCall' && (col.expr as FunctionCallExpr).over) return null;
+          if (nestedWindows.length > 0) return this.projectExpression(this.withWindowValues(col.expr, nestedWindows, nestedValues[rowIndex]), row, columns);
           return this.projectExpression(col.expr, row, columns);
         }
         return null;
@@ -3155,12 +3162,13 @@ export class OracleExecutor extends BaseExecutor {
           for (let k = 0; k < keyed.length; k++) indices[k] = keyed[k].index;
         }
 
+        const peers = this.windowPeers(windowSpec, indices, sourceRows, sourceColumns);
         const partition: WindowPartition = {
           size: indices.length,
           argCount: funcExpr.args.length,
           star: funcExpr.args.length === 0 || funcExpr.args[0]?.type === 'Star',
           arg: (i, pos) => this.evaluateExpression(funcExpr.args[i], sourceRows[indices[pos]], sourceColumns),
-          frame: (pos) => this.resolveFrameRange(windowSpec, indices.length, pos),
+          frame: (pos) => this.resolveFrameRange(windowSpec, indices.length, pos, peers),
           rowsEqual: (a, b) => this.windowRowsEqual(windowSpec, sourceRows[indices[a]], sourceRows[indices[b]], sourceColumns),
           compare: (a, b) => this.compareValues(a, b),
         };
@@ -3187,38 +3195,138 @@ export class OracleExecutor extends BaseExecutor {
     return true;
   }
 
+  private windowPeers(
+    windowSpec: import('../engine/parser/ASTNode').WindowSpec,
+    indices: number[],
+    sourceRows: StorageRow[],
+    sourceColumns: StorageColMeta[],
+  ): { start: number[]; end: number[]; key: (position: number) => CellValue } {
+    const size = indices.length;
+    const start: number[] = new Array(size);
+    const end: number[] = new Array(size);
+    for (let position = 0; position < size; position++) {
+      start[position] = position > 0 && this.windowRowsEqual(windowSpec, sourceRows[indices[position - 1]], sourceRows[indices[position]], sourceColumns) ? start[position - 1] : position;
+    }
+    for (let position = size - 1; position >= 0; position--) {
+      end[position] = position < size - 1 && this.windowRowsEqual(windowSpec, sourceRows[indices[position]], sourceRows[indices[position + 1]], sourceColumns) ? end[position + 1] : position;
+    }
+    const first = windowSpec.orderBy?.[0];
+    return {
+      start, end,
+      key: position => (first === undefined ? null : this.evaluateExpression(first.expr, sourceRows[indices[position]], sourceColumns)),
+    };
+  }
+
   private resolveFrameRange(
     windowSpec: import('../engine/parser/ASTNode').WindowSpec,
     partitionSize: number,
-    posInPartition: number
+    posInPartition: number,
+    peers: { start: number[]; end: number[]; key: (position: number) => CellValue },
   ): FrameRange {
     const frame = windowSpec.frame;
-    if (!frame) {
-      // Default frame: if ORDER BY present, UNBOUNDED PRECEDING to CURRENT ROW; else whole partition
-      const hasOrderBy = windowSpec.orderBy && windowSpec.orderBy.length > 0;
-      return { start: 0, end: hasOrderBy ? posInPartition : partitionSize - 1 };
-    }
-    const resolveBound = (bound: import('../engine/parser/ASTNode').FrameBound): number => {
+    const hasOrderBy = windowSpec.orderBy !== undefined && windowSpec.orderBy.length > 0;
+    if (!frame) return { start: 0, end: hasOrderBy ? peers.end[posInPartition] : partitionSize - 1 };
+    const range = frame.type === 'RANGE';
+    const descending = windowSpec.orderBy?.[0]?.direction === 'DESC';
+    const offsetOf = (bound: import('../engine/parser/ASTNode').FrameBound): number => (bound.value ? Number(this.evaluateExpression(bound.value, [], [])) : 1);
+    const resolveBound = (bound: import('../engine/parser/ASTNode').FrameBound, isEnd: boolean): number => {
       switch (bound.type) {
         case 'UNBOUNDED_PRECEDING': return 0;
         case 'UNBOUNDED_FOLLOWING': return partitionSize - 1;
-        case 'CURRENT_ROW': return posInPartition;
-        case 'PRECEDING': {
-          const n = bound.value ? Number(this.evaluateExpression(bound.value, [], [])) : 1;
-          return posInPartition - n;
-        }
-        case 'FOLLOWING': {
-          const n = bound.value ? Number(this.evaluateExpression(bound.value, [], [])) : 1;
-          return posInPartition + n;
+        case 'CURRENT_ROW': return range ? (isEnd ? peers.end[posInPartition] : peers.start[posInPartition]) : posInPartition;
+        case 'PRECEDING': case 'FOLLOWING': {
+          const n = offsetOf(bound);
+          const key = range ? peers.key(posInPartition) : null;
+          if (!range || typeof key !== 'number') return bound.type === 'PRECEDING' ? posInPartition - n : posInPartition + n;
+          const sign = (bound.type === 'PRECEDING' ? -1 : 1) * (descending ? -1 : 1);
+          const target = key + sign * n;
+          const within = (position: number): boolean => {
+            const value = peers.key(position);
+            if (typeof value !== 'number') return false;
+            return descending ? value <= target : value >= target;
+          };
+          if (!isEnd) {
+            for (let position = 0; position < partitionSize; position++) if (within(position)) return position;
+            return partitionSize;
+          }
+          for (let position = partitionSize - 1; position >= 0; position--) {
+            const value = peers.key(position);
+            if (typeof value === 'number' && (descending ? value >= target : value <= target)) return position;
+          }
+          return -1;
         }
       }
     };
-    const start = resolveBound(frame.start);
-    const end = frame.end ? resolveBound(frame.end) : posInPartition; // single bound defaults end to CURRENT ROW
+    const start = resolveBound(frame.start, false);
+    const end = frame.end ? resolveBound(frame.end, true) : (range ? peers.end[posInPartition] : posInPartition);
     return { start: Math.max(0, start), end: Math.min(partitionSize - 1, end) };
   }
 
   private nulledGroupingKeys: ReadonlySet<string> | null = null;
+
+  private nestedWindowCalls(items: SelectItem[]): FunctionCallExpr[] {
+    const found: FunctionCallExpr[] = [];
+    const walk = (node: unknown, top: boolean): void => {
+      if (Array.isArray(node)) { node.forEach(child => walk(child, false)); return; }
+      if (node === null || typeof node !== 'object') return;
+      const candidate = node as Expression & { over?: unknown };
+      if (candidate.type === 'SubqueryExpr') return;
+      if (candidate.type === 'FunctionCall' && candidate.over !== undefined && !top) { found.push(candidate as FunctionCallExpr); return; }
+      for (const value of Object.values(node)) walk(value, false);
+    };
+    for (const item of items) {
+      const expression = item.expr as Expression & { over?: unknown };
+      if (expression.type === 'FunctionCall' && expression.over !== undefined) {
+        for (const argument of (expression as FunctionCallExpr).args) walk(argument, false);
+      } else walk(expression, true);
+    }
+    return found;
+  }
+
+  private withWindowValues(expr: Expression, calls: FunctionCallExpr[], values: Row): Expression {
+    const walk = (node: unknown): unknown => {
+      if (Array.isArray(node)) return node.map(walk);
+      if (node === null || typeof node !== 'object') return node;
+      const index = calls.indexOf(node as FunctionCallExpr);
+      if (index >= 0) {
+        const value = values[index];
+        const position = (node as Expression).position;
+        if (value === null) return { type: 'Literal', position, dataType: 'null', value: null };
+        if (typeof value === 'number') return { type: 'Literal', position, dataType: 'number', value };
+        if (typeof value === 'string') return { type: 'Literal', position, dataType: 'string', value };
+        return node;
+      }
+      if ((node as Expression).type === 'SubqueryExpr') return node;
+      return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, walk(child)]));
+    };
+    return walk(expr) as Expression;
+  }
+
+  private groundGrouped(expr: Expression, groupRows: StorageRow[], columns: StorageColMeta[]): Expression {
+    const literalOf = (value: CellValue, position: Expression['position']): Expression | null => {
+      if (value === null) return { type: 'Literal', position, dataType: 'null', value: null } as Expression;
+      if (typeof value === 'number') return { type: 'Literal', position, dataType: 'number', value } as Expression;
+      if (typeof value === 'string') return { type: 'Literal', position, dataType: 'string', value } as Expression;
+      return null;
+    };
+    const walk = (node: unknown): unknown => {
+      if (Array.isArray(node)) return node.map(walk);
+      if (node === null || typeof node !== 'object') return node;
+      const candidate = node as Expression & { over?: unknown };
+      if (typeof candidate.type === 'string') {
+        if (candidate.type === 'SubqueryExpr' || candidate.type === 'Literal') return node;
+        if (this.nulledGroupingKeys?.has(this.normalizeExprKey(candidate))) return literalOf(null, candidate.position);
+        if (candidate.type === 'FunctionCall' && candidate.over === undefined) {
+          const name = candidate.name.toUpperCase();
+          if (name === 'GROUPING' || name === 'GROUPING_ID' || isAggregateFunction(name)) {
+            return literalOf(this.evaluateExpressionGrouped(candidate, groupRows, columns), candidate.position) ?? node;
+          }
+        }
+      }
+      return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, walk(value)]));
+    };
+    return walk(expr) as Expression;
+  }
 
   private evaluateExpressionGrouped(expr: Expression, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
     if (this.nulledGroupingKeys !== null && expr.type !== 'FunctionCall' && this.nulledGroupingKeys.has(this.normalizeExprKey(expr))) return null;
@@ -3229,8 +3337,10 @@ export class OracleExecutor extends BaseExecutor {
       if (isAggregateFunction(name)) {
         return this.evaluateAggregate(name, expr, groupRows, columns);
       }
-      // Non-aggregate function: evaluate using first row
-      return this.evaluateExpression(expr, groupRows[0] || [], columns);
+      return this.evaluateExpression(this.groundGrouped(expr, groupRows, columns), groupRows[0] || [], columns);
+    }
+    if (expr.type === 'CaseExpr' || expr.type === 'ParenExpr' || expr.type === 'UnaryExpr' || expr.type === 'CastExpr') {
+      return this.evaluateExpression(this.groundGrouped(expr, groupRows, columns), groupRows[0] || [], columns);
     }
     if (expr.type === 'BinaryExpr') {
       const left = this.evaluateExpressionGrouped(expr.left, groupRows, columns);
@@ -3241,7 +3351,23 @@ export class OracleExecutor extends BaseExecutor {
     return this.evaluateExpression(expr, groupRows[0] || [], columns);
   }
 
-  private evaluateAggregate(name: string, expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+  private keptRows(expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): StorageRow[] {
+    const keep = expr.keep;
+    if (keep === undefined || groupRows.length === 0) return groupRows;
+    const compareRows = (a: StorageRow, b: StorageRow): number => {
+      for (const item of keep.orderBy) {
+        const order = this.compareWithOrderSpec(this.evaluateExpression(item.expr, a, columns), this.evaluateExpression(item.expr, b, columns), item);
+        if (order !== 0) return order;
+      }
+      return 0;
+    };
+    const sign = keep.rank === 'FIRST' ? 1 : -1;
+    const best = groupRows.reduce((current, row) => (sign * compareRows(row, current) < 0 ? row : current));
+    return groupRows.filter(row => compareRows(row, best) === 0);
+  }
+
+  private evaluateAggregate(name: string, expr: FunctionCallExpr, allRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+    const groupRows = this.keptRows(expr, allRows, columns);
     if (name === 'COUNT') {
       if (expr.args.length === 0 || (expr.args[0] && expr.args[0].type === 'Star')) {
         return groupRows.length;
@@ -3264,10 +3390,18 @@ export class OracleExecutor extends BaseExecutor {
     if (STATISTICAL_AGGREGATES.has(name)) return this.evaluateStatisticalAggregate(name, expr, groupRows, columns);
 
     // Collect non-null values
+    if (expr.distinct && name === 'MEDIAN') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_30482), ORACLE_ERRORS.ORA_30482.replace(/^ORA-\d+: /, ''), expr.position.offset);
     const values: number[] = [];
+    const distinctSeen = new Set<string>();
     for (const row of groupRows) {
       const val = this.evaluateExpression(expr.args[0], row, columns);
-      if (val != null) values.push(Number(val));
+      if (val == null) continue;
+      if (expr.distinct && name !== 'MIN' && name !== 'MAX') {
+        const identity = JSON.stringify(val);
+        if (distinctSeen.has(identity)) continue;
+        distinctSeen.add(identity);
+      }
+      values.push(Number(val));
     }
 
     if (values.length === 0) return null;
@@ -6480,8 +6614,12 @@ export class OracleExecutor extends BaseExecutor {
 
   private applyBinaryOp(op: string, left: CellValue, right: CellValue): CellValue {
     if (op === '||') {
-      const locale = (this.context.session as { nls?: NlsSettings } | undefined)?.nls?.numberLocale();
-      return (left != null ? implicitCharacterText(left, locale) : '') + (right != null ? implicitCharacterText(right, locale) : '');
+      const session = this.context.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+      const locale = session?.nls?.numberLocale();
+      const text = (value: CellValue): string => (value instanceof Date
+        ? renderDateFormat(coerceDateValue(value, this.serverZone()) ?? value, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') })
+        : implicitCharacterText(value, locale));
+      return (left != null ? text(left) : '') + (right != null ? text(right) : '');
     }
     if (left == null || right == null) return null;
     // Date arithmetic: DATE ± NUMBER → DATE, DATE − DATE → NUMBER (days),
