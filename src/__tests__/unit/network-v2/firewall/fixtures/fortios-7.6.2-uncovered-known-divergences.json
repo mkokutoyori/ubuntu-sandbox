@@ -7,17 +7,9 @@
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
-  "70": {
-    "command": "show",
-    "reason": "real: \"config system geoip-override\"; simulator: \"config system geoip-override\""
-  },
   "80": {
     "command": "get",
     "reason": "real: \"id                  : 1\"; simulator: \"id                  : 1\""
-  },
-  "91": {
-    "command": "get",
-    "reason": "real: \"default             : 3600\"; simulator: \"default             : 3600\""
   },
   "114": {
     "command": "edit 0",
@@ -167,15 +159,7 @@
     "command": "show",
     "reason": "real: \"config vpn ssl settings\"; simulator: \"config vpn ssl settings\""
   },
-  "196": {
-    "command": "show",
-    "reason": "real: \"config vpn certificate ca\"; simulator: \"config vpn certificate ca\""
-  },
   "197": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "209": {
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
@@ -190,13 +174,5 @@
   "239": {
     "command": "show",
     "reason": "real: \"config vpn ipsec phase1\"; simulator: \"config vpn ipsec phase1\""
-  },
-  "252": {
-    "command": "get",
-    "reason": "real: \"id                  : 1\"; simulator: \"id                  : 1\""
-  },
-  "264": {
-    "command": "get",
-    "reason": "real: \"seq-num             : 1\"; simulator: \"seq-num             : 1\""
   }
 }

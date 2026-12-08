@@ -940,6 +940,8 @@ export interface FortiTableSpec {
   readonly scopeOnly?: boolean;
   readonly unavailable?: string;
   readonly requiresMultiVdom?: boolean;
+  readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
+  readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly maxEntries?: (context: FortiCommitContext) => number;
   readonly maxUserEntries?: (context: FortiCommitContext) => number | undefined;
   readonly onCommit?: (

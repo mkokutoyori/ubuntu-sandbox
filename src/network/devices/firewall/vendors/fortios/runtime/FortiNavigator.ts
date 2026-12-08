@@ -209,6 +209,9 @@ export class FortiNavigator {
 
     const existed = table.has(resolved);
     const object = table.ensure(resolved);
+    if (!existed) {
+      for (const [name, values] of Object.entries(spec.creationDefaults ?? {})) object.set(name, [...values]);
+    }
     this.stack.push({
       kind: 'object', object, existed, snapshot: object.snapshot(), owner: table,
     });
@@ -553,7 +556,13 @@ export class FortiNavigator {
   private commit(object: FortiObject, owner?: FortiTable | null): string | void {
     const table = owner ?? this.ownerOf(object);
     const position = table ? table.keys().indexOf(object.key) : -1;
-    return object.spec.onCommit?.(object, { ...this.deps.commitContext(), position });
+    const refusal = object.spec.onCommit?.(object, { ...this.deps.commitContext(), position });
+    if (!refusal) {
+      for (const [name, values] of Object.entries(object.spec.commitDefaults ?? {})) {
+        if (!object.isExplicit(name)) object.set(name, [...values]);
+      }
+    }
+    return refusal;
   }
 
   private announce(frame: ObjectFrame): void {

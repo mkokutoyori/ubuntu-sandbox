@@ -25,10 +25,14 @@ export function renderObjectFields(object: FortiObject): string[] {
     rows.push({ name: spec.name, value: fieldValue(spec, object.effective(spec.name)) });
   }
 
-  return renderTable<FieldRow>(rows, [
+  const fields = renderTable<FieldRow>(rows, [
     { header: '', width: FIELD_WIDTH, value: r => r.name },
     { header: '', width: 0, value: r => `: ${r.value}` },
   ], FIXED_TABLE).slice(1);
+  const children = (object.spec.children ?? [])
+    .filter(child => child.availableWhen === undefined || child.availableWhen(object))
+    .map(child => `${child.path[child.path.length - 1]}:`);
+  return [...fields, ...children];
 }
 
 export function renderTableKeys(table: FortiTable): string[] {

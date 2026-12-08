@@ -394,6 +394,7 @@ export function validateProposals(values: readonly string[]): string | null {
 
 export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {
   path: ['vpn', 'certificate', 'local'],
+  creationDefaults: { range: ['global'] },
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -433,6 +434,7 @@ export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {
 
 export const VPN_CERTIFICATE_CA: FortiTableSpec = {
   path: ['vpn', 'certificate', 'ca'],
+  creationDefaults: { range: ['global'] },
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -481,11 +483,14 @@ export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
   attributes: [
     { ...word('name', 'OCSP server entry name.'), readOnly: true },
     text('url', 'OCSP server URL.'),
+    { ...reference('cert', 'OCSP server certificate.', ['vpn certificate remote', 'vpn certificate ca']), quoted: true },
     text('secondary-url', 'Secondary OCSP server URL.'),
+    { ...reference('secondary-cert', 'Secondary OCSP server certificate.', ['vpn certificate remote', 'vpn certificate ca']), quoted: true },
     choice('unavail-action', 'Action when server is unavailable (revoke the certificate or ignore the result of the check).', [
       { keyword: 'revoke', description: 'Revoke certificate if server is unavailable.' },
       { keyword: 'ignore', description: 'Ignore OCSP check if server is unavailable.' },
     ], 'revoke'),
+    { name: 'source-ip', help: 'Source IP address for dynamic AIA and OCSP queries.', quoted: false, parts: [{ name: 'source-ip', type: 'WORD', description: 'IP address or interface name.' }] },
   ],
   onCommit(object, context) {
     if ((object.effective('url')[0] ?? '') === '') return 'The server URL must not be empty\nobject set operator error, -56 discard the setting';
@@ -620,15 +625,15 @@ export const VPN_IPSEC_CONCENTRATOR: FortiTableSpec = {
       parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }],
     },
     text('name', 'Concentrator name.'),
+    enable('src-check', 'Enable/disable source IP check between concentrator members.'),
     refList('member', 'IPsec tunnels to concentrate.', ['vpn ipsec phase1-interface']),
-    enable('src-check', 'Enable/disable source IP check between concentrator members.', true),
   ],
   onCommit(object, context) {
     const members = [...object.effective('member')];
     return context.device.applyIpsecConcentrator(Number(object.key), {
       name: object.effective('name')[0] ?? '',
       members,
-      srcCheck: object.effective('src-check')[0] !== 'disable',
+      srcCheck: object.effective('src-check')[0] === 'enable',
     });
   },
   onDelete(key, context) {
