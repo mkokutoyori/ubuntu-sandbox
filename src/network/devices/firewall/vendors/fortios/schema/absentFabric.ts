@@ -351,6 +351,7 @@ export const SWITCH_CONTROLLER_SNMP_COMMUNITY: FortiTableSpec = {
     multiChoice("events", "SNMP notifications (traps) to send.", [["cpu-high", "Send a trap when CPU usage too high."],["mem-low", "Send a trap when available memory is low."],["log-full", "Send a trap when log disk space becomes low."],["intf-ip", "Send a trap when an interface IP address is changed."],["ent-conf-change", "Send a trap when an entity MIB change occurs (RFC4133)."],["l2mac", "Send a trap for Learning event (add/delete/movefrom/moveto)."]], ["cpu-high", "mem-low", "log-full", "intf-ip", "ent-conf-change", "l2mac"]),
   ],
   onCommit(object) {
+    if ((object.effective('name')[0] ?? '') === '') return 'SNMP community name can not be empty.\nnode_check_object fail! for name is empty.\nAttribute \'name\' MUST be set.';
     if ((object.effective("name")[0] ?? '') === '') return "Attribute 'name' MUST be set.";
     return undefined;
   },
@@ -438,6 +439,7 @@ export const SWITCH_CONTROLLER_STP_INSTANCE: FortiTableSpec = {
   path: ["switch-controller", "stp-instance"],
   kind: 'table',
   keyType: 'integer',
+  keyRejects: (key: string) => Number(key) >= 1 && Number(key) <= 14 ? null : { lines: ['please enter a value of 1 to 14.', `node_check_object fail! for id ${key}`], code: -651 },
   ordered: false,
   scope: 'vdom',
   accessGroup: 'wifi',
@@ -445,7 +447,7 @@ export const SWITCH_CONTROLLER_STP_INSTANCE: FortiTableSpec = {
   help: "switch-controller stp-instance",
   attributes: [
     { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
-    choice("vlan-range", "Configure VLAN range for STP instance.", [{ keyword: "*vlan-name", description: "VLAN name." }], "*vlan-name"),
+    { ...text("vlan-range", "Configure VLAN range for STP instance."), quoted: true, multiValue: true, defaultValue: [] },
   ],
 };
 
@@ -481,6 +483,10 @@ export const SWITCH_CONTROLLER_SWITCH_GROUP: FortiTableSpec = {
     { ...text("fortilink", "FortiLink interface to which switch group members belong."), quoted: true },
     choice("members", "FortiSwitch members belonging to this switch group.", [{ keyword: "switch-id", description: "Managed device ID." }], "switch-id"),
   ],
+  onCommit(object) {
+    if ((object.effective('fortilink')[0] ?? '') === '') return 'FortiLink interface should not be empty ..\nobject set operator error, -9999 discard the setting';
+    return undefined;
+  },
 };
 
 export const SWITCH_CONTROLLER_SWITCH_LOG: FortiTableSpec = {
@@ -614,6 +620,10 @@ export const WIRELESS_CONTROLLER_AP_STATUS: FortiTableSpec = {
     { ...text("ssid", "Access Point's (AP's) SSID."), quoted: true },
     choice("status", "Access Point's (AP's) status: rogue, accepted, or suppressed.", [{ keyword: "rogue", description: "Rogue AP." },{ keyword: "accepted", description: "Accepted AP." },{ keyword: "suppressed", description: "Suppressed AP." }], "rogue"),
   ],
+  onCommit(object) {
+    if ((object.effective('bssid')[0] ?? '') === '00:00:00:00:00:00') return 'Invalid bssid value\nobject set operator error, -33 discard the setting\n@end -33';
+    return undefined;
+  },
 };
 
 export const WIRELESS_CONTROLLER_APCFG_PROFILE: FortiTableSpec = {
@@ -805,6 +815,10 @@ export const WIRELESS_CONTROLLER_MPSK_PROFILE: FortiTableSpec = {
     enable("mpsk-external-server-auth", "Enable/Disable MPSK external server authentication (default = disable)."),
     choice("mpsk-type", "Select the security type of keys for this profile.", [{ keyword: "wpa2-personal", description: "WPA2 personal." },{ keyword: "wpa3-sae", description: "WPA3 SAE." },{ keyword: "wpa3-sae-transition", description: "WPA3 SAE transition." }], "wpa2-personal"),
   ],
+  onCommit(object) {
+    if (object.effective('mpsk-group').length === 0) return 'At least one MPSK group should be configured.\nobject set operator error, -651 discard the setting\n@end -651';
+    return undefined;
+  },
 };
 
 export const WIRELESS_CONTROLLER_NAC_PROFILE: FortiTableSpec = {
@@ -821,6 +835,10 @@ export const WIRELESS_CONTROLLER_NAC_PROFILE: FortiTableSpec = {
     { ...text("comment", "Comment."), quoted: true },
     { ...text("onboarding-vlan", "VLAN interface name."), quoted: true },
   ],
+  onCommit(object) {
+    if ((object.effective('onboarding-vlan')[0] ?? '') === '') return 'onboarding-vlan must be configured.\nobject set operator error, -651 discard the setting\n@end -651';
+    return undefined;
+  },
 };
 
 export const WIRELESS_CONTROLLER_QOS_PROFILE: FortiTableSpec = {
@@ -886,7 +904,7 @@ export const WIRELESS_CONTROLLER_SETTING: FortiTableSpec = {
     enable("firmware-provision-on-authorization", "Enable/disable automatic provisioning of latest firmware on authorization."),
     enable("rolling-wtp-upgrade", "Enable/disable rolling WTP upgrade (default = disable)."),
     count("darrp-optimize", "Time for running Distributed Automatic Radio Resource Provisioning (DARRP) optimizations (0 - 86400 sec, default = 86400, 0 = disable).", 0, 86400, 86400),
-    choice("darrp-optimize-schedules", "Firewall schedules for DARRP running time. DARRP will run periodically based on darrp-optimize within the schedules. Separate multiple schedule names with a space.", [{ keyword: "*name", description: "Schedule name." }], "*name"),
+    { ...text("darrp-optimize-schedules", "Firewall schedules for DARRP running time. DARRP will run periodically based on darrp-optimize within the schedules. Separate multiple schedule names with a space."), quoted: true, multiValue: true, defaultValue: [] },
   ],
 };
 
@@ -919,6 +937,10 @@ export const WIRELESS_CONTROLLER_SSID_POLICY: FortiTableSpec = {
     { ...text("description", "Description."), quoted: true },
     { ...text("vlan", "VLAN interface name."), quoted: true },
   ],
+  onCommit(object) {
+    if ((object.effective('vlan')[0] ?? '') === '') return 'vlan must be configured.\nobject set operator error, -651 discard the setting\n@end -651';
+    return undefined;
+  },
 };
 
 export const WIRELESS_CONTROLLER_SYSLOG_PROFILE: FortiTableSpec = {
@@ -1017,7 +1039,7 @@ export const WIRELESS_CONTROLLER_VAP: FortiTableSpec = {
     enable("local-bridging", "Enable/disable bridging of wireless and Ethernet interfaces on the FortiAP (default = disable)."),
     enable("captive-portal", "Enable/disable captive portal."),
     enable("intra-vap-privacy", "Enable/disable blocking communication between clients on the same SSID (called intra-SSID privacy) (default = disable)."),
-    choice("schedule", "Firewall schedules for enabling this VAP on the FortiAP. This VAP will be enabled when at least one of the schedules is valid. Separate multiple schedule names with a space.", [{ keyword: "*name", description: "Schedule name." }], "*name"),
+    { ...text("schedule", "Firewall schedules for enabling this VAP on the FortiAP. This VAP will be enabled when at least one of the schedules is valid. Separate multiple schedule names with a space."), quoted: true, multiValue: true, defaultValue: [] },
     choice("ldpc", "VAP low-density parity-check (LDPC) coding configuration.", [{ keyword: "disable", description: "Disable LDPC." },{ keyword: "rx", description: "Enable LDPC when receiving traffic." },{ keyword: "tx", description: "Enable LDPC when transmitting traffic." },{ keyword: "rxtx", description: "Enable LDPC when both receiving and transmitting traffic." }], "rxtx"),
     enable("high-efficiency", "Enable/disable 802.11ax high efficiency (default = enable).", true),
     enable("target-wake-time", "Enable/disable 802.11ax target wake time (default = enable).", true),
@@ -1062,6 +1084,10 @@ export const WIRELESS_CONTROLLER_VAP: FortiTableSpec = {
     enable("application-detection-engine", "Enable/disable application detection engine (default = disable)."),
     enable("l3-roaming", "Enable/disable layer 3 roaming (default = disable)."),
   ],
+  onCommit(object) {
+    if (String(object.effective('security')[0] ?? '').includes('personal') && !/^(.{8,63}|[0-9A-Fa-f]{64})$/.test(object.effective('passphrase')[0] ?? '')) return 'Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits\nobject set operator error, -651 discard the setting\n@end -651';
+    return undefined;
+  },
 };
 
 export const WIRELESS_CONTROLLER_VAP_GROUP: FortiTableSpec = {
@@ -1076,7 +1102,7 @@ export const WIRELESS_CONTROLLER_VAP_GROUP: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     { ...text("comment", "Comment."), quoted: true },
-    choice("vaps", "List of SSIDs to be included in the VAP group.", [{ keyword: "*name", description: "VAP name." }], "*name"),
+    { ...text("vaps", "List of SSIDs to be included in the VAP group."), quoted: true, multiValue: true, defaultValue: [] },
   ],
 };
 
