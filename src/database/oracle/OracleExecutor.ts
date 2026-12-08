@@ -1644,11 +1644,15 @@ export class OracleExecutor extends BaseExecutor {
     const history = (this.catalog as OracleCatalog).tableHistory;
     if (asOf.kind === 'SCN') {
       const scn = Number(value);
-      if (!Number.isFinite(scn)) throw new OracleError(8181, 'specified number is not a valid system change number');
+      if (!Number.isFinite(scn) || scn < this.instance.getInitialScn() || scn > this.instance.getCurrentScn()) {
+        throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_08181), oracleError(ORACLE_ERRORS.ORA_08181).replace(/^ORA-\d+: /, ''));
+      }
       return history.stateAtScn(schema, table, scn);
     }
     const ms = instantMsOf(value, this.serverZone());
-    if (ms === null) throw new OracleError(8186, 'invalid timestamp specified');
+    if (ms === null || ms > hostNowMs()) {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_08186), oracleError(ORACLE_ERRORS.ORA_08186).replace(/^ORA-\d+: /, ''));
+    }
     return history.stateAtTime(schema, table, ms);
   }
 

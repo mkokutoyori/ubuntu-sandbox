@@ -133,6 +133,8 @@ export const ORACLE_ERRORS = {
   ORA_01438: 'ORA-01438: value larger than specified precision allowed for this column',
   /** Divisor is equal to zero */
   ORA_01476: 'ORA-01476: divisor is equal to zero',
+  ORA_08181: 'ORA-08181: specified number is not a valid system change number',
+  ORA_08186: 'ORA-08186: invalid timestamp specified',
   /** Snapshot too old */
   ORA_01555: 'ORA-01555: snapshot too old: rollback segment number %s with name "%s" too small',
   /** Unable to extend temp segment */
