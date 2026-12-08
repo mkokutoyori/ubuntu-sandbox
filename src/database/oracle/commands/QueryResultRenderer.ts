@@ -37,6 +37,8 @@ export interface RenderSettings {
   wrap: boolean;
   /** NLS_DATE_FORMAT — applied to DATE columns with no explicit TO_CHAR/COLUMN format. */
   dateFormat: string;
+  decimalCharacter?: string;
+  dateLanguage?: string;
   serverZone?: TimeZone;
 }
 
@@ -233,7 +235,7 @@ export class QueryResultRenderer {
         if (isLong) width = 80;
         if (numeric && !fmt?.format) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
         if (isDate && !fmt?.format) {
-          const dateWidth = renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date').length;
+          const dateWidth = renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
           width = fmt?.heading === undefined ? dateWidth : Math.max(headerWidth, dateWidth);
         }
         if (timestamp !== undefined && !fmt?.format) width = TIMESTAMP_DISPLAY_WIDTH;
@@ -351,16 +353,19 @@ export class QueryResultRenderer {
     }
     if (isDate && !format) {
       const d = coerceDateValue(value, this.settings.serverZone ?? null);
-      if (d) return renderDateFormat(d, this.settings.dateFormat, 'date');
+      if (d) return renderDateFormat(d, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage });
     }
     if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
     if (value instanceof Date) {
-      return renderDateFormat(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat, 'date');
+      return renderDateFormat(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage });
     }
     if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
       return this.applyNumericMask(value, format);
     }
-    if (typeof value === 'number') return this.renderNumberToWidth(value, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+    if (typeof value === 'number') {
+      const text = this.renderNumberToWidth(value, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+      return this.settings.decimalCharacter === undefined || this.settings.decimalCharacter === '.' ? text : text.replace('.', this.settings.decimalCharacter);
+    }
     return String(value);
   }
 

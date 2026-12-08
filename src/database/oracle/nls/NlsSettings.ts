@@ -1,7 +1,17 @@
 import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 import { tokenizeDateFormat } from '../functions/dateFormatModel';
-import { LANGUAGES, SORTS, TERRITORIES } from './NlsData';
+import { ISO_CURRENCY_CODES, LANGUAGES, SORTS, TERRITORIES } from './NlsData';
+
+export interface NumberLocale {
+  readonly decimal: string;
+  readonly group: string;
+  readonly currency: string;
+  readonly dualCurrency: string;
+  readonly isoCurrency: string;
+}
+
+export const DEFAULT_NUMBER_LOCALE: NumberLocale = { decimal: '.', group: ',', currency: '$', dualCurrency: '$', isoCurrency: 'USD' };
 
 export const NLS_SESSION_PARAMETER_ORDER = [
   'NLS_LANGUAGE', 'NLS_TERRITORY', 'NLS_CURRENCY', 'NLS_ISO_CURRENCY', 'NLS_NUMERIC_CHARACTERS', 'NLS_CALENDAR', 'NLS_DATE_FORMAT',
@@ -98,6 +108,14 @@ export class NlsSettings {
     return Object.fromEntries(NLS_SESSION_PARAMETER_ORDER.map(name => [name, this.get(name)]));
   }
 
+  numberLocale(): NumberLocale {
+    const [decimal, group] = [...this.get('NLS_NUMERIC_CHARACTERS')];
+    return {
+      decimal, group, currency: this.get('NLS_CURRENCY'), dualCurrency: this.get('NLS_DUAL_CURRENCY'),
+      isoCurrency: ISO_CURRENCY_CODES[this.get('NLS_ISO_CURRENCY').toUpperCase()] ?? this.get('NLS_ISO_CURRENCY'),
+    };
+  }
+
   typedOverrides(): Map<string, string> {
     return new Map([...this.typed].map(([name, value]) => [name.toLowerCase(), value]));
   }
@@ -124,4 +142,53 @@ export class NlsSettings {
     };
     for (const [key, value] of Object.entries(derived)) this.effective.set(key, value);
   }
+}
+
+export function nlsParameterString(text: string, allowed: readonly string[]): Map<string, string> {
+  const found = new Map<string, string>();
+  const pattern = /\s*([A-Za-z_]+)\s*=\s*(?:'([^']*)'|([^\s']+))/y;
+  let position = 0;
+  while (position < text.length) {
+    pattern.lastIndex = position;
+    const match = pattern.exec(text);
+    const name = match?.[1].toUpperCase();
+    if (match === null || name === undefined || !allowed.includes(name)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_12702), ORACLE_ERRORS.ORA_12702.replace(/^ORA-\d+: /, ''));
+    found.set(name, match[2] ?? match[3]);
+    position = pattern.lastIndex;
+    while (text[position] === ' ') position++;
+  }
+  return found;
+}
+
+const DATE_FUNCTION_PARAMETERS: readonly string[] = ['NLS_DATE_LANGUAGE', 'NLS_CALENDAR'];
+
+export function dateLanguageWith(parameterString: string): string | undefined {
+  const language = nlsParameterString(parameterString, DATE_FUNCTION_PARAMETERS).get('NLS_DATE_LANGUAGE');
+  if (language === undefined) return undefined;
+  try { return oneOf(language, Object.keys(LANGUAGES)); } catch { throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_12702), ORACLE_ERRORS.ORA_12702.replace(/^ORA-\d+: /, '')); }
+}
+
+const NUMBER_FUNCTION_PARAMETERS: readonly string[] = ['NLS_NUMERIC_CHARACTERS', 'NLS_CURRENCY', 'NLS_ISO_CURRENCY', 'NLS_DUAL_CURRENCY'];
+
+export function numberLocaleWith(base: NumberLocale, parameterString: string): NumberLocale {
+  const given = nlsParameterString(parameterString, NUMBER_FUNCTION_PARAMETERS);
+  let locale = base;
+  const numeric = given.get('NLS_NUMERIC_CHARACTERS');
+  if (numeric !== undefined) {
+    let checked: string;
+    try { checked = numericCharacters(numeric); } catch { throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_12702), ORACLE_ERRORS.ORA_12702.replace(/^ORA-\d+: /, '')); }
+    const [decimal, group] = [...checked];
+    locale = { ...locale, decimal, group };
+  }
+  const currency = given.get('NLS_CURRENCY');
+  if (currency !== undefined) locale = { ...locale, currency };
+  const dual = given.get('NLS_DUAL_CURRENCY');
+  if (dual !== undefined) locale = { ...locale, dualCurrency: dual };
+  const iso = given.get('NLS_ISO_CURRENCY');
+  if (iso !== undefined) {
+    const territory = Object.keys(TERRITORIES).find(name => name === iso.toUpperCase());
+    if (territory === undefined) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_12702), ORACLE_ERRORS.ORA_12702.replace(/^ORA-\d+: /, ''));
+    locale = { ...locale, isoCurrency: ISO_CURRENCY_CODES[territory] ?? territory };
+  }
+  return locale;
 }

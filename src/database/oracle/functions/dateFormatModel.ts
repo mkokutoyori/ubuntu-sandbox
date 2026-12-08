@@ -1,5 +1,6 @@
 import { OracleError } from '../../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { DATE_NAMES, type DateNameTable } from '../nls/NlsData';
 
 export const MONTH_NAMES: readonly string[] = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
   'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
@@ -30,10 +31,37 @@ interface TextElement {
   readonly kind: 'text';
   readonly characters: number;
   readonly textual: boolean;
-  render(d: Date, fill: boolean, textCase: TextCase): string;
+  render(d: Date, fill: boolean, textCase: TextCase, names: LanguageNames): string;
 }
 
 type ElementSpec = NumericElement | TextElement;
+
+interface LanguageNames {
+  readonly table: DateNameTable;
+  readonly longestDay: number;
+  readonly longestMonth: number;
+  readonly longestDayAbbreviation: number;
+  readonly longestMonthAbbreviation: number;
+}
+
+const NAME_CACHE = new Map<string, LanguageNames>();
+
+function languageNames(language: string | undefined): LanguageNames {
+  const key = language?.toUpperCase() ?? 'AMERICAN';
+  let found = NAME_CACHE.get(key);
+  if (found === undefined) {
+    const table = DATE_NAMES[key] ?? DATE_NAMES.AMERICAN;
+    found = { table, longestDay: Math.max(...table.dc.map(name => [...name].length)), longestMonth: Math.max(...table.mc.map(name => [...name].length)), longestDayAbbreviation: Math.max(...table.ac.map(name => [...name].length)), longestMonthAbbreviation: Math.max(...table.bc.map(name => [...name].length)) };
+    NAME_CACHE.set(key, found);
+  }
+  return found;
+}
+
+function localized(capitalized: readonly string[], upper: readonly string[], index: number, textCase: TextCase): string {
+  if (textCase === 'upper') return upper[index];
+  if (textCase === 'lower') return capitalized[index].toLowerCase();
+  return capitalized[index];
+}
 
 function cased(text: string, textCase: TextCase): string {
   if (textCase === 'upper') return text;
@@ -84,13 +112,15 @@ function julianDay(d: Date): number {
   return Math.floor(midnightOf(d).getTime() / 86_400_000) + 2_440_588;
 }
 
-function meridian(d: Date, dotted: boolean, textCase: TextCase): string {
-  const marker = d.getUTCHours() < 12 ? 'AM' : 'PM';
+function meridian(d: Date, dotted: boolean, textCase: TextCase, names: LanguageNames): string {
+  const marker = names.table.x[d.getUTCHours() < 12 ? 0 : 1];
+  if (!/^[AP]M$/.test(marker)) return textCase === 'lower' ? marker.toLowerCase() : marker;
   return cased(dotted ? `${marker[0]}.${marker[1]}.` : marker, textCase === 'capitalized' ? 'upper' : textCase);
 }
 
-function era(d: Date, dotted: boolean, textCase: TextCase): string {
-  const marker = d.getUTCFullYear() > 0 ? 'AD' : 'BC';
+function era(d: Date, dotted: boolean, textCase: TextCase, names: LanguageNames): string {
+  const marker = names.table.x[d.getUTCFullYear() > 0 ? 2 : 3];
+  if (!/^(AD|BC)$/.test(marker)) return textCase === 'lower' ? marker.toLowerCase() : marker;
   return cased(dotted ? `${marker[0]}.${marker[1]}.` : marker, textCase);
 }
 
@@ -154,36 +184,36 @@ const ELEMENTS: ReadonlyMap<string, ElementSpec> = new Map<string, ElementSpec>(
   ['SYEAR', text(SPELLED_YEAR_CHARACTERS + 1, false, (d, _fill, textCase) => signOf(year(d)) + cased(spellYear(Math.abs(year(d))), textCase))],
   ['SYYYY', numeric(5, SPELLED_YEAR_CHARACTERS + 1, year, { signed: true })],
   ['SSSSS', numeric(5, 50, (d) => d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds())],
-  ['MONTH', text(LONGEST_NAME, true, (d, fill, textCase) => cased(padded(MONTH_NAMES[d.getUTCMonth()], LONGEST_NAME, fill), textCase))],
+  ['MONTH', text(LONGEST_NAME, true, (d, fill, textCase, names) => padded(localized(names.table.mc, names.table.mu, d.getUTCMonth(), textCase), names.longestMonth, fill))],
   ['YEAR', text(SPELLED_YEAR_CHARACTERS, false, (d, _fill, textCase) => cased(spellYear(year(d)), textCase))],
   ['YYYY', numeric(4, SPELLED_YEAR_CHARACTERS, year)],
   ['RRRR', numeric(4, SPELLED_YEAR_CHARACTERS, year)],
   ['IYYY', numeric(4, SPELLED_YEAR_CHARACTERS, isoYear)],
   ['HH24', numeric(2, 12, (d) => d.getUTCHours())],
   ['HH12', numeric(2, 6, (d) => d.getUTCHours() % 12 || 12)],
-  ['A.M.', text(4, false, (d, _fill, textCase) => meridian(d, true, textCase))],
-  ['P.M.', text(4, false, (d, _fill, textCase) => meridian(d, true, textCase))],
-  ['A.D.', text(4, false, (d, _fill, textCase) => era(d, true, textCase))],
-  ['B.C.', text(4, false, (d, _fill, textCase) => era(d, true, textCase))],
+  ['A.M.', text(4, false, (d, _fill, textCase, names) => meridian(d, true, textCase, names))],
+  ['P.M.', text(4, false, (d, _fill, textCase, names) => meridian(d, true, textCase, names))],
+  ['A.D.', text(4, false, (d, _fill, textCase, names) => era(d, true, textCase, names))],
+  ['B.C.', text(4, false, (d, _fill, textCase, names) => era(d, true, textCase, names))],
   ['YYY', numeric(3, 27, (d) => year(d) % 1000)],
   ['IYY', numeric(3, 27, (d) => isoYear(d) % 1000)],
   ['SCC', numeric(3, 14, century, { signed: true })],
-  ['MON', text(3, true, (d, _fill, textCase) => cased(MONTH_ABBREVIATIONS[d.getUTCMonth()], textCase))],
-  ['DAY', text(LONGEST_NAME, true, (d, fill, textCase) => cased(padded(DAY_NAMES[d.getUTCDay()], LONGEST_NAME, fill), textCase))],
+  ['MON', text(3, true, (d, fill, textCase, names) => padded(localized(names.table.bc, names.table.bu, d.getUTCMonth(), textCase), names.longestMonthAbbreviation, fill))],
+  ['DAY', text(LONGEST_NAME, true, (d, fill, textCase, names) => padded(localized(names.table.dc, names.table.du, d.getUTCDay(), textCase), names.longestDay, fill))],
   ['DDD', numeric(3, 27, dayOfYear)],
   ['YY', numeric(2, 13, (d) => year(d) % 100)],
   ['RR', numeric(2, 13, (d) => year(d) % 100)],
   ['IY', numeric(2, 13, (d) => isoYear(d) % 100)],
   ['MM', numeric(2, 6, (d) => d.getUTCMonth() + 1)],
   ['DD', numeric(2, 12, (d) => d.getUTCDate())],
-  ['DY', text(3, true, (d, _fill, textCase) => cased(DAY_ABBREVIATIONS[d.getUTCDay()], textCase))],
+  ['DY', text(3, true, (d, fill, textCase, names) => padded(localized(names.table.ac, names.table.au, d.getUTCDay(), textCase), names.longestDayAbbreviation, fill))],
   ['HH', numeric(2, 6, (d) => d.getUTCHours() % 12 || 12)],
   ['MI', numeric(2, 12, (d) => d.getUTCMinutes())],
   ['SS', numeric(2, 12, (d) => d.getUTCSeconds())],
-  ['AM', text(2, false, (d, _fill, textCase) => meridian(d, false, textCase))],
-  ['PM', text(2, false, (d, _fill, textCase) => meridian(d, false, textCase))],
-  ['AD', text(2, false, (d, _fill, textCase) => era(d, false, textCase))],
-  ['BC', text(2, false, (d, _fill, textCase) => era(d, false, textCase))],
+  ['AM', text(2, false, (d, _fill, textCase, names) => meridian(d, false, textCase, names))],
+  ['PM', text(2, false, (d, _fill, textCase, names) => meridian(d, false, textCase, names))],
+  ['AD', text(2, false, (d, _fill, textCase, names) => era(d, false, textCase, names))],
+  ['BC', text(2, false, (d, _fill, textCase, names) => era(d, false, textCase, names))],
   ['RM', text(LONGEST_ROMAN_MONTH, false, (d, fill, textCase) => cased(padded(ROMAN_MONTHS[d.getUTCMonth()], LONGEST_ROMAN_MONTH, fill), textCase))],
   ['WW', numeric(2, 12, (d) => Math.floor((dayOfYear(d) - 1) / 7) + 1)],
   ['IW', numeric(2, 12, isoWeek)],
@@ -219,6 +249,7 @@ export type DateFormatToken =
   | { readonly kind: 'literal'; readonly text: string };
 
 export interface DateValueDetail {
+  readonly language?: string;
   readonly fraction?: string;
   readonly zone?: string;
 }
@@ -344,6 +375,7 @@ function renderZone(name: ZoneElement, zone: string | undefined): string {
 export function renderDateFormat(d: Date, format: string, subject: DateFormatSubject = 'timestamp', value: DateValueDetail = {}): string {
   let fill = true;
   let rendered = '';
+  const names = languageNames(value.language);
   for (const token of tokenizeDateFormat(format, subject)) {
     if (token.kind === 'fill') fill = !fill;
     else if (token.kind === 'exact') continue;
@@ -354,7 +386,7 @@ export function renderDateFormat(d: Date, format: string, subject: DateFormatSub
       const spec = ELEMENTS.get(token.name)!;
       rendered += spec.kind === 'numeric'
         ? renderNumeric(spec, d, fill, token.textCase, token.suffix)
-        : spec.render(d, fill, token.textCase);
+        : spec.render(d, fill, token.textCase, names);
     }
   }
   return rendered;

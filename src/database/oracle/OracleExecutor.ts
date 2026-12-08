@@ -70,6 +70,7 @@ import {
 } from './functions/dateSupport';
 import { renderDateFormat } from './functions/dateFormatModel';
 import { implicitCharacterText } from './functions/numberFormatModel';
+import type { NlsSettings } from './nls/NlsSettings';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
 import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
@@ -344,8 +345,8 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (/^(VARCHAR2|VARCHAR|NVARCHAR2|CHAR|NCHAR)$/.test(target)) {
       if (value instanceof Date) {
-        const session = this.context.session as { nlsDateFormat?: string } | undefined;
-        return renderDateFormat(wall(), session?.nlsDateFormat ?? 'DD-MON-RR', 'date');
+        const session = this.context.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+        return renderDateFormat(wall(), session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
       }
       return String(value);
     }
@@ -6457,7 +6458,10 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private applyBinaryOp(op: string, left: CellValue, right: CellValue): CellValue {
-    if (op === '||') return (left != null ? implicitCharacterText(left) : '') + (right != null ? implicitCharacterText(right) : '');
+    if (op === '||') {
+      const locale = (this.context.session as { nls?: NlsSettings } | undefined)?.nls?.numberLocale();
+      return (left != null ? implicitCharacterText(left, locale) : '') + (right != null ? implicitCharacterText(right, locale) : '');
+    }
     if (left == null || right == null) return null;
     // Date arithmetic: DATE ± NUMBER → DATE, DATE − DATE → NUMBER (days),
     // DATE ± INTERVAL → DATE.

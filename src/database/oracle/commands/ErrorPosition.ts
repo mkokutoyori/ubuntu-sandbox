@@ -88,6 +88,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return name === undefined ? null : firstWord(sql, name);
     }
     case '00942': return missingRelation(sql, exists);
+    case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': case '00947': return afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02065': case '02095': {
       const match = /^\s*alter\s+system\s+(?:set|reset)\s+/i.exec(sql);
