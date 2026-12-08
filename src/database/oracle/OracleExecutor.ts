@@ -2751,13 +2751,14 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(942, `view ${viewMeta.name} has no query`);
     }
     let result: ResultSet;
+    const wasInvalid = (this.catalog as OracleCatalog).getCompilationErrors(viewMeta.schema, viewMeta.name) !== undefined;
     const invoker = { schema: this.context.currentSchema, user: this.context.currentUser };
     this.context.currentSchema = viewMeta.schema;
     this.context.currentUser = viewMeta.schema;
     try {
       result = this.executeSelect(viewMeta.queryAST as SelectStatement);
     } catch (error) {
-      if (error instanceof OracleError && error.code === 'ORA-00942') {
+      if (error instanceof OracleError && (error.code === 'ORA-00942' || (wasInvalid && error.code === 'ORA-00904'))) {
         throw new OracleError(4063, `view "${viewMeta.schema}.${viewMeta.name}" has errors`);
       }
       throw error;
@@ -2766,6 +2767,7 @@ export class OracleExecutor extends BaseExecutor {
       this.context.currentUser = invoker.user;
     }
 
+    if (wasInvalid) (this.catalog as OracleCatalog).clearCompilationErrors(viewMeta.schema, viewMeta.name);
     // Convert ResultSet rows back to StorageRow format
     const columns: StorageColMeta[] = result.columns.map((c: ColumnMeta, i: number) => {
       const colName = viewMeta.columns?.[i] || c.name;
@@ -5640,6 +5642,7 @@ export class OracleExecutor extends BaseExecutor {
     if (replacing) this.storage.dropView(schema, name);
     const queryText = this.serializeSelect(stmt.query);
     let compilationFailed = false;
+    let compilationMessage = '';
     let described: ResultSet | undefined;
     try {
       described = this.executeSelect(stmt.query);
@@ -5647,7 +5650,7 @@ export class OracleExecutor extends BaseExecutor {
       const unresolved = failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904');
       if (!unresolved) described = this.executeSelect(withoutRows(stmt.query));
       else if (!stmt.force) throw failure;
-      else compilationFailed = true;
+      else { compilationFailed = true; compilationMessage = `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}`; }
     }
     const columns = stmt.columns?.map(c => c.toUpperCase()) ?? described?.columns.map(c => c.name);
     const written = (stmt as unknown as { sourceText?: string }).sourceText;
@@ -5667,6 +5670,7 @@ export class OracleExecutor extends BaseExecutor {
         ? (stmt.constraintName ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase()
         : undefined,
     });
+    (this.catalog as OracleCatalog).setCompilationErrors(schema, name, 'VIEW', compilationFailed ? [{ line: 0, position: 0, text: compilationMessage }] : []);
     return emptyResult(compilationFailed ? 'Warning: View created with compilation errors.' : 'View created.');
   }
 
@@ -5677,6 +5681,7 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(942, 'table or view does not exist');
     }
     this.storage.dropView(schema, name);
+    (this.catalog as OracleCatalog).clearCompilationErrors(schema, name);
     return emptyResult('View dropped.');
   }
 
@@ -6003,9 +6008,13 @@ export class OracleExecutor extends BaseExecutor {
     try {
       this.executeSelect(view.queryAST as SelectStatement);
     } catch (failure) {
-      if (failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904')) return emptyResult('Warning: View altered with compilation errors.');
+      if (failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904')) {
+        (this.catalog as OracleCatalog).setCompilationErrors(schema, view.name, 'VIEW', [{ line: 0, position: 0, text: `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}` }]);
+        return emptyResult('Warning: View altered with compilation errors.');
+      }
       throw failure;
     }
+    (this.catalog as OracleCatalog).setCompilationErrors(schema, view.name, 'VIEW', []);
     return emptyResult('View altered.');
   }
 
