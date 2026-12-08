@@ -1,7 +1,7 @@
 import { hexPrintLines } from './TcpdumpHex';
 import { ouiName } from './TcpdumpNames';
 import { bitTokens, type BitToken } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const PROTO_LACP = 1;
 const PROTO_MARKER = 2;
@@ -59,7 +59,7 @@ export type EtherName = (mac: string) => string;
 class TooShort extends Error {}
 
 function u8(bytes: readonly number[], at: number): number {
-  if (at >= bytes.length) throw new Truncated();
+  if (at >= bytes.length) throw new LongjmpTruncated();
   return bytes[at];
 }
 

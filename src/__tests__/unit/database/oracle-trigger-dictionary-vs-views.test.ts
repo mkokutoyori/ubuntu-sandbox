@@ -24,7 +24,7 @@ beforeEach(async () => {
     'create or replace trigger zzt.tr2 after delete on zzt.t', 'begin', "  insert into zzt.audit_t values (0, 'tr2');", 'end;', '/');
 });
 
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nSET LINESIZE 1000\n${lines.join('\n')}\nEXIT\nEOF`);
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 
 describe('DBA_TRIGGERS', () => {

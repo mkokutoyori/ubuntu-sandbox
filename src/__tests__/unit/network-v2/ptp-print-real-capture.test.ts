@@ -64,7 +64,7 @@ describe('PTP against a real capture', () => {
 
   it('marks a message cut inside its body truncated, from print-ptp.c', () => {
     const cut = header(0x00, 0).slice(0, 36);
-    expect(ptpText(cut, 44)).toMatch(/, log message interval : 0 \[\|ptp\]$/);
+    expect(ptpText(cut, 44)).toMatch(/, log message interval : 0, originTimeStamp : \[\|ptp\]$/);
   });
 
   it('prints a management message whose four fields all read the first byte of the body, from print-ptp.c', () => {

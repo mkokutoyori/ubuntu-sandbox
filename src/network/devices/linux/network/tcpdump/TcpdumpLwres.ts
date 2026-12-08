@@ -3,7 +3,7 @@ import { printableByte } from './TcpdumpHex';
 import { DNS_CLASS_NAMES } from './TcpdumpDomain';
 import { unsignedRelativeTime } from './TcpdumpTime';
 import { ipv6Text } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const LWRES_PORT = 921;
 
@@ -34,13 +34,13 @@ function hex(value: number, width = 0): string {
 export function lwresText(bytes: readonly number[], length: number, verbose: number, host: (address: string) => string): string {
   let text = '';
   const byteAt = (index: number): number => {
-    if (index >= bytes.length) throw new Truncated();
+    if (index >= bytes.length) throw new LongjmpTruncated();
     return bytes[index];
   };
   const u16 = (index: number): number => (byteAt(index) << 8) | byteAt(index + 1);
   const u32 = (index: number): number => ((byteAt(index) << 24) | (byteAt(index + 1) << 16) | (byteAt(index + 2) << 8) | byteAt(index + 3)) >>> 0;
   const need = (index: number, count: number): void => {
-    if (index + count > bytes.length) throw new Truncated();
+    if (index + count > bytes.length) throw new LongjmpTruncated();
   };
   const printName = (count: number, at: number): number => {
     text += ' ';

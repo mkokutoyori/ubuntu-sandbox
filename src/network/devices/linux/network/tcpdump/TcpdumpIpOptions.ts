@@ -18,6 +18,12 @@ const OPTION_NAMES: Readonly<Record<number, string>> = {
 };
 
 class TruncatedOption extends Error {}
+class OptionReadCut extends Error {}
+
+function readByte(bytes: readonly number[], index: number): number {
+  if (index >= bytes.length) throw new OptionReadCut();
+  return bytes[index];
+}
 
 function at(bytes: readonly number[], index: number): number {
   if (index >= bytes.length) throw new TruncatedOption();
@@ -82,11 +88,11 @@ function walk(bytes: readonly number[], declared: number, name: AddressName, emi
   while (remaining > 0) {
     emit(separator);
     separator = ',';
-    const code = at(bytes, start);
+    const code = readByte(bytes, start);
     emit(OPTION_NAMES[code] ?? `unknown ${code}`);
     let length = 1;
     if (code !== NOP && code !== EOL) {
-      length = at(bytes, start + 1);
+      length = readByte(bytes, start + 1);
       if (length < 2) {
         emit(` [bad length ${length}]`);
         return;
@@ -115,6 +121,7 @@ function walk(bytes: readonly number[], declared: number, name: AddressName, emi
 export interface IpOptionsText {
   readonly text: string;
   readonly truncated: boolean;
+  readonly cutAtRead?: boolean;
 }
 
 export function ipOptionsText(bytes: readonly number[], declared: number, name: AddressName): IpOptionsText {
@@ -123,6 +130,7 @@ export function ipOptionsText(bytes: readonly number[], declared: number, name: 
     walk(bytes, declared, name, (piece) => { text += piece; });
   } catch (error) {
     if (error instanceof TruncatedOption) return { text: `${text} [truncated-option]`, truncated: true };
+    if (error instanceof OptionReadCut) return { text, truncated: true, cutAtRead: true };
     throw error;
   }
   return { text, truncated: false };
