@@ -735,12 +735,12 @@ export const IPS_CUSTOM: FortiTableSpec = {
     word('protocol', 'Protocol(s) that the signature scans. Blank for all protocols.'),
     enable('status', 'Enable/disable this signature.', true),
     enable('log', 'Enable/disable logging.', true),
-    { ...enable('log-packet', 'Enable/disable packet logging.', false), unimplemented: IPS_NO_PACKET_LOG },
+    { ...enable('log-packet', 'Enable/disable packet logging.', false), unimplementedValues: { enable: IPS_NO_PACKET_LOG } },
     choice('action', 'Default action (pass or block) for this signature.', [
       { keyword: 'pass', description: 'Pass or allow matching traffic.' },
       { keyword: 'block', description: 'Block or drop matching traffic.' },
     ], 'pass'),
-    text('comment', 'Comment.'),
+    { ...text('comment', 'Comment.'), showDefault: true },
   ],
   onCommit(object, context) {
     const source = (object.effective('signature')[0] ?? '').replace(/^'|'$/g, '');
@@ -934,8 +934,26 @@ export const DLP_SENSOR: FortiTableSpec = {
   renderOrder: 462,
   help: 'Configure DLP sensors.',
   attributes: [
-    { ...word('name', 'Sensor name.'), unimplemented: NO_SIGNATURES },
+    { ...word('name', 'Name of the DLP sensor.'), readOnly: true },
+    choice('match-type', 'Logical relation between entries (default = match-any).', [
+      { keyword: 'match-all', description: 'Match all of the DLP entries.' },
+      { keyword: 'match-any', description: 'Match any of the DLP entries.' },
+    ], 'match-any'),
+    { ...text('comment', 'Comment.'), quoted: true },
   ],
+  children: [{
+    path: ['entries'],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'utmgrp',
+    renderOrder: 462.1,
+    help: 'DLP sensor entries.',
+    attributes: [
+      { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    ],
+  }],
   onCommit() {},
 };
 

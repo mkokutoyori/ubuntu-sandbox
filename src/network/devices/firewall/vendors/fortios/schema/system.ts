@@ -1730,6 +1730,21 @@ export const SYSTEM_GEOIP_OVERRIDE: FortiTableSpec = {
   ],
   children: [
     {
+      path: ['ip6-range'],
+      kind: 'table',
+      keyType: 'integer',
+      ordered: false,
+      scope: 'global',
+      accessGroup: 'netgrp',
+      renderOrder: 65.1,
+      help: 'Table of IPv6 ranges assigned to the country.',
+      attributes: [
+        { ...word('id', 'ID.'), readOnly: true },
+        { name: 'start-ip', help: 'Starting IPv6 address, inclusive, of the address range.', quoted: false, parts: [{ name: 'start-ip', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
+        { name: 'end-ip', help: 'Final IPv6 address, inclusive, of the address range.', quoted: false, parts: [{ name: 'end-ip', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
+      ],
+    },
+    {
       path: ['ip-range'],
       kind: 'table',
       keyType: 'integer',

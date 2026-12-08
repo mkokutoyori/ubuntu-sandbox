@@ -3,75 +3,7 @@
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
-  "268": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "278": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "279": {
-    "command": "next",
-    "reason": "real: \"The saas-application must have at least one domain!\"; simulator: \"\""
-  },
-  "282": {
-    "command": "end",
-    "reason": "real: \"The saas-application must have at least one domain!\"; simulator: \"\""
-  },
-  "288": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
   "318": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "323": {
-    "command": "config ztna web-portal-bookmark",
-    "reason": "real: \"\"; simulator: \"command parse error before 'web-portal-bookmark'\""
-  },
-  "324": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "325": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "326": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "327": {
-    "command": "show",
-    "reason": "real: \"config ztna web-portal-bookmark\"; simulator: \"config system global\""
-  },
-  "328": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"no object in the end\""
-  },
-  "329": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "330": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "331": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "332": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "348": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
-  },
-  "368": {
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },

@@ -289,6 +289,21 @@ export const CASB_PROFILE: FortiTableSpec = {
     { ...word('name', 'Name.'), readOnly: true },
     { ...text("comment", "Comment."), quoted: true },
   ],
+  children: [{
+    path: ["saas-application"],
+    kind: 'table',
+    keyType: 'name',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'utmgrp',
+    renderOrder: 473.005,
+    help: "saas-application",
+    attributes: [
+      { ...reference('name', 'SaaS application name.', ['casb saas-application']), datasourceReference: true, readOnly: true },
+      enable("status", "Enable/disable setting.", true),
+      enable("log", "Enable/disable log settings.", true),
+    ],
+  }],
 };
 
 export const CASB_SAAS_APPLICATION: FortiTableSpec = {
@@ -307,7 +322,7 @@ export const CASB_SAAS_APPLICATION: FortiTableSpec = {
     enable("status", "Enable/disable setting.", true),
     choice("type", "SaaS application type.", [{ keyword: "built-in", description: "Built-in SaaS application." },{ keyword: "customized", description: "User customized SaaS appliciation." }], "customized"),
     { ...text("description", "SaaS application description."), quoted: true },
-    choice("domains", "SaaS application domain list.", [{ keyword: "*domain", description: "Domain list separated by space." }], "*domain"),
+    { ...text("domains", "SaaS application domain list."), quoted: true, multiValue: true, defaultValue: [] },
   ],
   onCommit(object) {
     return object.effective('domains').length === 0 ? 'The saas-application must have at least one domain!\nobject set operator error, -651 discard the setting\n@end -651' : undefined;
@@ -373,6 +388,34 @@ export const CASB_USER_ACTIVITY: FortiTableSpec = {
     if ((object.effective("application")[0] ?? '') === '') return "Attribute 'application' MUST be set.";
     return undefined;
   },
+  children: [{
+    path: ["match"],
+    getAfter: 'match-strategy',
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'utmgrp',
+    renderOrder: 473.001,
+    help: "match",
+    attributes: [
+      { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+      choice("strategy", "CASB user activity rules strategy.", [{ keyword: "and", description: "Match user activity using a logical AND operator." },{ keyword: "or", description: "Match user activity using a logical OR operator." }], "and"),
+    ],
+    children: [{
+      path: ["tenant-extraction"],
+      kind: 'object',
+      scope: 'vdom',
+      accessGroup: 'utmgrp',
+      renderOrder: 473.002,
+      help: "tenant-extraction",
+      attributes: [
+        enable("status", "Enable/disable CASB tenant extraction."),
+        choice("type", "CASB user activity tenant extraction type.", [{ keyword: "json-query", description: "HTTP JSON body extraction." }], "json-query"),
+        { ...text("jq", "CASB user activity tenant extraction jq script."), quoted: true },
+      ],
+    }],
+  }],
 };
 
 export const ZTNA_REVERSE_CONNECTOR: FortiTableSpec = {
@@ -447,7 +490,7 @@ export const ZTNA_WEB_PORTAL: FortiTableSpec = {
     enable("focus-bookmark", "Enable to prioritize the placement of the bookmark section over the quick-connection section in the ztna web-portal."),
     enable("display-status", "Enable to display the web portal status widget.", true),
     enable("policy-auth-sso", "Enable policy sso authentication.", true),
-    { ...text("heading", "Web portal heading message."), quoted: true },
+    { ...text("heading", "Web portal heading message."), quoted: true, defaultValue: ["ZTNA Portal"] },
     choice("theme", "Web portal color scheme.", [{ keyword: "jade", description: "Jade theme." },{ keyword: "neutrino", description: "Neutrino theme." },{ keyword: "mariner", description: "Mariner theme." },{ keyword: "graphite", description: "Graphite theme." },{ keyword: "melongene", description: "Melongene theme." },{ keyword: "jet-stream", description: "Jet Stream theme." },{ keyword: "security-fabric", description: "Security Fabric theme." },{ keyword: "dark-matter", description: "Dark Matter theme." },{ keyword: "onyx", description: "Onyx theme." },{ keyword: "eclipse", description: "Eclipse theme." }], "security-fabric"),
     enable("clipboard", "Enable to support RDP/VPC clipboard functionality.", true),
     count("default-window-width", "Screen width (range from 0 - 65535, default = 1024).", 0, 65535, 1024),
@@ -559,9 +602,9 @@ export const WANOPT_AUTH_GROUP: FortiTableSpec = {
   help: "wanopt auth-group",
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
+    choice("auth-method", "Select certificate or pre-shared key authentication for this authentication group.", [{ keyword: "cert", description: "Certificate authentication." },{ keyword: "psk", description: "Pre-shared secret key authentication." }], "cert"),
     choice("peer-accept", "Determine if this auth group accepts, any peer, a list of defined peers, or just one peer.", [{ keyword: "any", description: "Accept any peer that can authenticate with this auth group." },{ keyword: "defined", description: "Accept only the peers added with the wanopt peer command." },{ keyword: "one", description: "Accept the peer added to this auth group using the peer option." }], "any"),
     { ...reference("cert", "Name of certificate to identify this peer.", ["vpn certificate local"]), datasourceReference: true },
-    choice("auth-method", "Select certificate or pre-shared key authentication for this authentication group.", [{ keyword: "cert", description: "Certificate authentication." },{ keyword: "psk", description: "Pre-shared secret key authentication." }], "cert"),
   ],
   onCommit(object) {
     if ((object.effective("cert")[0] ?? '') === '') return "Attribute 'cert' MUST be set.";
@@ -630,13 +673,46 @@ export const WANOPT_CONTENT_DELIVERY_NETWORK_RULE: FortiTableSpec = {
     { ...word('name', 'Name.'), readOnly: true },
     { ...text("comment", "Comment about this CDN-rule."), quoted: true },
     enable("status", "Enable/disable WAN optimization content delivery network rules.", true),
-    choice("host-domain-name-suffix", "Suffix portion of the fully qualified domain name. For example, fortinet.com in \"www.fortinet.com\".", [{ keyword: "name", description: "Suffix portion of the fully qualified domain name." }], "name"),
+    { ...text("host-domain-name-suffix", "Suffix portion of the fully qualified domain name. For example, fortinet.com in \"www.fortinet.com\"."), quoted: true, multiValue: true, defaultValue: [] },
     choice("category", "Content delivery network rule category.", [{ keyword: "vcache", description: "Vcache content delivery network." },{ keyword: "youtube", description: "Youtube content delivery network." }], "vcache"),
     enable("request-cache-control", "Enable/disable HTTP request cache control."),
     enable("response-cache-control", "Enable/disable HTTP response cache control."),
     enable("response-expires", "Enable/disable HTTP response cache expires."),
     enable("updateserver", "Enable/disable update server."),
   ],
+  children: [{
+    path: ["rules"],
+    kind: 'table',
+    keyType: 'name',
+    ordered: false,
+    scope: 'global',
+    accessGroup: 'wanoptgrp',
+    renderOrder: 473.003,
+    help: "rules",
+    attributes: [
+      { ...word('name', 'Name.'), readOnly: true },
+      choice("match-mode", "Match criteria for collecting content ID.", [{ keyword: "all", description: "Must match all of the match entries." },{ keyword: "any", description: "Must match any of the match entries." }], "all"),
+      choice("skip-rule-mode", "Skip mode when evaluating skip-rules.", [{ keyword: "all", description: "Must match all skip entries." },{ keyword: "any", description: "Must match any skip entries." }], "all"),
+    ],
+    children: [{
+      path: ["content-id"],
+      kind: 'object',
+      scope: 'global',
+      accessGroup: 'wanoptgrp',
+      renderOrder: 473.004,
+      help: "content-id",
+      attributes: [
+        choice("target", "Option in HTTP header or URL parameter to match.", [{ keyword: "path", description: "Match with the URL path." },{ keyword: "parameter", description: "Match with the URL parameters." },{ keyword: "referrer", description: "Match with the Referrer option in HTTP header." },{ keyword: "youtube-map", description: "Match Youtube content-id collection." },{ keyword: "youtube-id", description: "Match Youtube content-id." },{ keyword: "youku-id", description: "Match Youku content-id." },{ keyword: "hls-manifest", description: "Match with HLS manifest." },{ keyword: "dash-manifest", description: "Match with DASH manifest." },{ keyword: "hls-fragment", description: "Match HLS stream fragment." },{ keyword: "dash-fragment", description: "Match DASH stream fragment." }], "path"),
+        { ...text("start-str", "String from which to start search."), quoted: true },
+        count("start-skip", "Number of characters in URL to skip after start-str has been matched.", 0, 4294967295, 0),
+        choice("start-direction", "Search direction from start-str match.", [{ keyword: "forward", description: "Forward direction." },{ keyword: "backward", description: "Backward direction." }], "forward"),
+        { ...text("end-str", "String from which to end search."), quoted: true },
+        count("end-skip", "Number of characters in URL to skip after end-str has been matched.", 0, 4294967295, 0),
+        choice("end-direction", "Search direction from end-str match.", [{ keyword: "forward", description: "Forward direction." },{ keyword: "backward", description: "Backward direction." }], "forward"),
+        { ...text("range-str", "Name of content ID within the start string and end string."), quoted: true },
+      ],
+    }],
+  }],
 };
 
 export const WANOPT_PEER: FortiTableSpec = {
