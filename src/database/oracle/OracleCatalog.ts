@@ -2167,6 +2167,30 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── USER_ views (current user's objects) ─────────────────────────
 
+  private static readonly USER_VIEW_DROPPED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+    USER_AQ_AGENT_PRIVS: ['DB_USERNAME'],
+    USER_AUDIT_POLICIES: ['OBJECT_SCHEMA'],
+    USER_DATAPUMP_JOBS: ['OWNER_NAME'],
+    USER_END_USER_CONTEXT_DEFINITIONS: ['CONTEXT_OWNER'],
+    USER_GOLDENGATE_PRIVILEGES: ['USERNAME'],
+    USER_IND_COLUMNS: ['INDEX_OWNER', 'TABLE_OWNER'],
+    USER_IND_EXPRESSIONS: ['INDEX_OWNER', 'TABLE_OWNER'],
+    USER_IND_PARTITIONS: ['INDEX_OWNER'],
+    USER_IND_SUBPARTITIONS: ['INDEX_OWNER'],
+    USER_POLICY_CONTEXTS: ['OBJECT_OWNER'],
+    USER_POLICY_GROUPS: ['OBJECT_OWNER'],
+    USER_SEC_RELEVANT_COLS: ['OBJECT_OWNER'],
+    USER_SEQUENCES: ['SEQUENCE_OWNER'],
+    USER_TAB_MODIFICATIONS: ['TABLE_OWNER'],
+    USER_TAB_PARTITIONS: ['TABLE_OWNER'],
+    USER_TAB_SUBPARTITIONS: ['TABLE_OWNER'],
+    USER_XS_ACL_PARAMETERS: ['POLICY_OWNER'],
+    USER_XS_IMPLIED_PRIVILEGES: ['SECURITY_CLASS_OWNER'],
+    USER_XS_PRIVILEGES: ['SECURITY_CLASS_OWNER'],
+    USER_TAB_COLS: ['SENSITIVE_COLUMN'],
+    USER_TAB_COLUMNS: ['SENSITIVE_COLUMN'],
+  };
+
   private queryUSER(viewName: string, currentUser: string): ResultSet | null {
     const upper = currentUser.toUpperCase();
 
@@ -2245,6 +2269,12 @@ export class OracleCatalog extends BaseCatalog {
         result.rows = result.rows.filter(r => String(r[principalIdx]).toUpperCase() === currentUser.toUpperCase());
         result.columns = result.columns.map((column, index) => (index === principalIdx ? { ...column, name: 'USERNAME' } : column));
       }
+    }
+    const droppedColumns = OracleCatalog.USER_VIEW_DROPPED_COLUMNS[viewName];
+    if (droppedColumns) {
+      const keep = result.columns.map(c => !droppedColumns.includes(c.name));
+      result.columns = result.columns.filter((_, index) => keep[index]);
+      result.rows = result.rows.map(row => row.filter((_, index) => keep[index]));
     }
     return result;
   }
