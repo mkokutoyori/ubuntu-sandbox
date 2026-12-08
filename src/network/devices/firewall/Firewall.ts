@@ -15,6 +15,7 @@ import { SdwanDuplication, type DuplicationRule } from './sdwan/SdwanDuplication
 import { GreAgent } from '@/network/gre/GreAgent';
 import { NetFlowAgent } from '@/network/netflow/NetFlowAgent';
 import { IP_PROTO_GRE } from '@/network/gre/types';
+import { IP_PROTO_IGMP } from '@/network/igmp/types';
 import { ipv4HeaderOptionsOf, type Ipv4SendRequest } from '@/network/layers/internet/Ipv4Egress';
 import { UDP_PORT_BFD_CONTROL } from '@/network/bfd/types';
 import { LldpAgent } from '@/network/lldp/LldpAgent';
@@ -63,6 +64,7 @@ import { isIPv4Fragment } from '../../core/Ipv4Fragmentation';
 import { SessionHelperTable, type SessionHelperEntry } from './session/SessionHelperTable';
 import { IpMacBindings } from './session/IpMacBindings';
 import { MulticastPolicies } from './session/MulticastPolicies';
+import { DnsObservations } from './inspection/DnsObservations';
 import { InterfacePolicies, type InterfacePolicy } from './inspection/InterfacePolicies';
 import { PacketSniffers, type SnifferProfile } from './inspection/PacketSniffers';
 import { SystemLoad, type InspectionPosture, type MemoryWorkload } from './health/SystemLoad';
@@ -331,6 +333,8 @@ export class Firewall extends Equipment {
   private readonly ipMacBindings = new IpMacBindings();
   private readonly multicastPolicies = new MulticastPolicies();
   private readonly interfacePolicies = new InterfacePolicies();
+  private readonly dnsObservations = new DnsObservations();
+  private readonly ipTranslations = new Map<string, { id: string; start: number; end: number; mapStart: number }>();
   private readonly sniffers = new PacketSniffers();
   private ingressOptions: IngressInterfaceOptionsReader =
     () => INGRESS_INTERFACE_DEFAULTS;
@@ -351,6 +355,7 @@ export class Firewall extends Equipment {
       if (payload.reason === 'ttl-exceeded') this.traceroute6.observeHopExpiry(payload.fromIp);
     },
     transitPermitted: (probe) => this.ipv6TransitPermitted(probe),
+    observeForwarded: (packet) => { this.dnsObservations.observe(packet, this.services.now()); },
     localInVerdict: (iface, traffic) => this.localInVerdict6(iface, traffic),
     dosVerdict: (iface, traffic) => this.dosVerdict6(iface, traffic),
     sessions: (iface) => this.vdoms.contextOfInterface(iface).sessions,
@@ -579,6 +584,7 @@ export class Firewall extends Equipment {
       tcpSessionWithoutSyn: !profile.tcpSynCheckDefault,
       resolveFqdn: (fqdn) => this.dnsClient.resolve(fqdn),
       countryOf: (candidate) => this.geoIp.countryOf(candidate),
+      observedNames: (candidate) => this.dnsObservations.namesOf(candidate, this.services.now()),
       predefinedAddresses: profile.predefinedAddresses,
       predefinedServices: profile.predefinedServices,
       connectedRoutes: (vdom) => this.interfaces.connectedRoutes()
@@ -2101,6 +2107,7 @@ export class Firewall extends Equipment {
   getIpMacBindings(): IpMacBindings { return this.ipMacBindings; }
   getMulticastPolicies(): MulticastPolicies { return this.multicastPolicies; }
   getInterfacePolicies(): InterfacePolicies { return this.interfacePolicies; }
+  getIpTranslations(): Map<string, { id: string; start: number; end: number; mapStart: number }> { return this.ipTranslations; }
   getSniffers(): PacketSniffers { return this.sniffers; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {
@@ -3518,6 +3525,7 @@ export class Firewall extends Equipment {
     const recolle = this.fragments.accept(packet, this.services.now(), portName);
     if (recolle === null) return;
     packet = recolle;
+    this.noteIgmp(portName, packet);
 
     if (this.nat64.forward4(packet)) return;
 
@@ -3576,6 +3584,7 @@ export class Firewall extends Equipment {
       return;
     }
 
+    this.dnsObservations.observe(packet, this.services.now());
     const forwarded = outcome.payload ?? context;
     if (this.interceptForDeepInspection(portName, packet, context)) return;
     if (this.interceptForClearHttp(portName, packet, context)) return;
@@ -3591,9 +3600,20 @@ export class Firewall extends Equipment {
     this.duplicateOverZone(portName, forwarded.egressPort, recorded);
   }
 
+  private noteIgmp(portName: string, packet: IPv4Packet): void {
+    if (packet.protocol !== IP_PROTO_IGMP) return;
+    const message = packet.payload as { type?: string; messageType?: string; groupAddress?: string } | undefined;
+    if (message?.type !== 'igmp' || message.groupAddress === undefined) return;
+    if (message.messageType === 'v1-membership-report' || message.messageType === 'v2-membership-report') {
+      this.multicastPolicies.noteReport(portName, message.groupAddress, this.services.now());
+    } else if (message.messageType === 'leave-group') {
+      this.multicastPolicies.noteLeave(portName, message.groupAddress);
+    }
+  }
+
   private carriesRoutedMulticast(packet: IPv4Packet): boolean {
     const destination = packet.destinationIP.toString();
-    return isMulticastIpv4(destination) && !destination.startsWith('224.0.0.');
+    return packet.protocol !== IP_PROTO_IGMP && isMulticastIpv4(destination) && !destination.startsWith('224.0.0.');
   }
 
   private forwardMulticast(portName: string, packet: IPv4Packet): void {
@@ -3601,11 +3621,13 @@ export class Firewall extends Equipment {
     const vdom = this.vdoms.contextOfInterface(portName);
     if (vdom.routes.resolveNextHop(packet.sourceIP.toString())?.iface !== portName) return;
     const verdict = this.multicastPolicies.decide(portName, packet, {
-      matches: (names, address) => names.some(name => name === 'all' || vdom.objects.matchesAddress(name, address)),
+      source: (names, address) => names.some(name => name === 'all' || vdom.objects.matchesAddress(name, address)),
+      destination: (names, address) => this.multicastPolicies.addressContains(names, address),
     });
     if (verdict.kind !== 'accept') return;
     const egress = verdict.policy.dstIntf;
     if (!this.interfaces.isUp(egress)) return;
+    if (!this.multicastPolicies.hasMember(egress, packet.destinationIP.toString(), this.services.now())) return;
     const aged = decrementForForwarding(packet);
     if (aged.kind === 'expired') return;
     const translated = this.multicastPolicies.translate(verdict.policy, aged.packet, this.interfaces.get(egress)?.ip);

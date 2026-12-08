@@ -472,6 +472,11 @@ export interface FortiCommitDevice {
   applyMulticastPolicy(policy: MulticastPolicy): void;
   removeMulticastPolicy(id: number): void;
   applyMulticastRouting(enabled: boolean): void;
+  applyMulticastAddress(name: string, start: string, end: string): void;
+  removeMulticastAddress(name: string): void;
+  ipTranslations(): readonly { id: string; start: number; end: number; mapStart: number }[];
+  applyIpTranslation(entry: { id: string; start: number; end: number; mapStart: number }): void;
+  removeIpTranslation(id: string): void;
   applyInterfacePolicy(policy: InterfacePolicy): void;
   removeInterfacePolicy(id: number): void;
   removeIpMacBinding(id: number): void;

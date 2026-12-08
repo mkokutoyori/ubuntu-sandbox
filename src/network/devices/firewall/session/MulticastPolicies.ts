@@ -1,5 +1,24 @@
 import { IPAddress, type IPv4Packet } from '../../../core/types';
 
+const MEMBERSHIP_INTERVAL_MS = 260_000;
+
+export interface MulticastAddress {
+  readonly name: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+const toUint32 = (address: string): number => new IPAddress(address).toUint32();
+
+export const PREDEFINED_MULTICAST_ADDRESSES: readonly { readonly name: string; readonly start: string; readonly end: string }[] = [
+  { name: 'all', start: '224.0.0.0', end: '239.255.255.255' },
+  { name: 'all_hosts', start: '224.0.0.1', end: '224.0.0.1' },
+  { name: 'all_routers', start: '224.0.0.2', end: '224.0.0.2' },
+  { name: 'Bonjour', start: '224.0.0.251', end: '224.0.0.251' },
+  { name: 'EIGRP', start: '224.0.0.10', end: '224.0.0.10' },
+  { name: 'OSPF', start: '224.0.0.5', end: '224.0.0.6' },
+];
+
 export interface MulticastPolicy {
   readonly id: number;
   readonly enabled: boolean;
@@ -17,7 +36,8 @@ export interface MulticastPolicy {
 }
 
 export interface MulticastAddressMatcher {
-  matches(names: readonly string[], address: string): boolean;
+  source(names: readonly string[], address: string): boolean;
+  destination(names: readonly string[], address: string): boolean;
 }
 
 export type MulticastVerdict =
@@ -34,8 +54,39 @@ function destinationPort(packet: IPv4Packet): number | undefined {
 export class MulticastPolicies {
   private readonly policies = new Map<number, MulticastPolicy>();
   private routing = false;
+  private readonly members = new Map<string, number>();
+  private readonly addresses = new Map<string, MulticastAddress>(
+    PREDEFINED_MULTICAST_ADDRESSES.map(entry => [entry.name, { name: entry.name, from: toUint32(entry.start), to: toUint32(entry.end) }]));
+
+  upsertAddress(name: string, start: string, end: string): void {
+    this.addresses.set(name, { name, from: toUint32(start), to: toUint32(end) });
+  }
+
+  removeAddress(name: string): void { this.addresses.delete(name); }
+
+  addressContains(names: readonly string[], address: string): boolean {
+    const value = toUint32(address);
+    return names.some(name => {
+      const entry = this.addresses.get(name);
+      return entry !== undefined && value >= entry.from && value <= entry.to;
+    });
+  }
 
   setRouting(enabled: boolean): void { this.routing = enabled; }
+
+  noteReport(iface: string, group: string, nowMs: number): void {
+    this.members.set(`${iface}|${group}`, nowMs + MEMBERSHIP_INTERVAL_MS);
+  }
+
+  noteLeave(iface: string, group: string): void {
+    this.members.delete(`${iface}|${group}`);
+  }
+
+  hasMember(iface: string, group: string, nowMs: number): boolean {
+    const until = this.members.get(`${iface}|${group}`);
+    return until !== undefined && until > nowMs;
+  }
+
   routingEnabled(): boolean { return this.routing; }
   upsert(policy: MulticastPolicy): void { this.policies.set(policy.id, policy); }
   remove(id: number): boolean { return this.policies.delete(id); }
@@ -48,8 +99,8 @@ export class MulticastPolicies {
       if (!policy.enabled || policy.srcIntf !== ingress) continue;
       if (policy.protocol !== 0 && packet.protocol !== policy.protocol) continue;
       if (!this.portsAgree(policy, packet)) continue;
-      if (!addresses.matches(policy.srcAddr, packet.sourceIP.toString())) continue;
-      if (!addresses.matches(policy.dstAddr, packet.destinationIP.toString())) continue;
+      if (!addresses.source(policy.srcAddr, packet.sourceIP.toString())) continue;
+      if (!addresses.destination(policy.dstAddr, packet.destinationIP.toString())) continue;
       return { kind: policy.action, policy };
     }
     return { kind: 'none' };

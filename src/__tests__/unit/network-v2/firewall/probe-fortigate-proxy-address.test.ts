@@ -81,26 +81,26 @@ describe('firewall proxy-address in a proxy-policy', () => {
   });
 
   it('url path that matches the requested path accepts', async () => {
-    const { pc } = await lab([...ENABLE, ...addr('A', 'set type url', 'set path "^/$"'), ...withAddress('A')]);
+    const { pc } = await lab([...ENABLE, ...addr('A', 'set type url', 'set host "all"', 'set path "^/$"'), ...withAddress('A')]);
     expect(await viaProxy(pc)).toMatch(/HTTP\/1\.1 200/);
   });
 
   it('url path that does not match leaves the default deny', async () => {
-    const { pc } = await lab([...ENABLE, ...addr('A', 'set type url', 'set path "^/private"'), ...withAddress('A')]);
+    const { pc } = await lab([...ENABLE, ...addr('A', 'set type url', 'set host "all"', 'set path "^/private"'), ...withAddress('A')]);
     expect(await viaProxy(pc)).toMatch(/HTTP\/1\.1 403/);
   });
 
   it('method get accepts a GET, method post does not', async () => {
-    const get = await lab([...ENABLE, ...addr('A', 'set type method', 'set method get'), ...withAddress('A')]);
+    const get = await lab([...ENABLE, ...addr('A', 'set type method', 'set host "all"', 'set method get'), ...withAddress('A')]);
     expect(await viaProxy(get.pc)).toMatch(/HTTP\/1\.1 200/);
-    const post = await lab([...ENABLE, ...addr('A', 'set type method', 'set method post'), ...withAddress('A')]);
+    const post = await lab([...ENABLE, ...addr('A', 'set type method', 'set host "all"', 'set method post'), ...withAddress('A')]);
     expect(await viaProxy(post.pc)).toMatch(/HTTP\/1\.1 403/);
   });
 
   it('header matches the request header by name and regular expression', async () => {
-    const hit = await lab([...ENABLE, ...addr('A', 'set type header', 'set header-name "User-Agent"', 'set header "curl"'), ...withAddress('A')]);
+    const hit = await lab([...ENABLE, ...addr('A', 'set type header', 'set host "all"', 'set header-name "User-Agent"', 'set header "curl"'), ...withAddress('A')]);
     expect(await viaProxy(hit.pc)).toMatch(/HTTP\/1\.1 200/);
-    const miss = await lab([...ENABLE, ...addr('A', 'set type header', 'set header-name "User-Agent"', 'set header "firefox"'), ...withAddress('A')]);
+    const miss = await lab([...ENABLE, ...addr('A', 'set type header', 'set host "all"', 'set header-name "User-Agent"', 'set header "firefox"'), ...withAddress('A')]);
     expect(await viaProxy(miss.pc)).toMatch(/HTTP\/1\.1 403/);
   });
 

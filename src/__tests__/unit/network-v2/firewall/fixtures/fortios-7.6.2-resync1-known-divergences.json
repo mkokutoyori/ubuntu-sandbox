@@ -1,8 +1,4 @@
 {
-  "128": {
-    "command": "edit \"zzp1\"",
-    "reason": "real: \"new entry 'zzp1' added\" at vr-fortinet (access-proxy-vir~ost) #; simulator: \"new entry 'zzp1' added\" at vr-fortinet (access-proxy-virtual-host) #"
-  },
   "175": {
     "command": "set safesearch-str",
     "reason": "real: \"command parse error before 'safesearch-str'\"; simulator: \"incomplete command in the end\""

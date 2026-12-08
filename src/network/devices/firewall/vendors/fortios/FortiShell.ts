@@ -204,6 +204,8 @@ function distinguishedName(fields: {
   return parts.join(', ');
 }
 
+const PROMPT_LABEL_LIMIT = 20;
+
 export class FortiShell {
   private pendingAsync: Promise<string> | null = null;
 
@@ -479,7 +481,7 @@ export class FortiShell {
     if (this.haRemote !== null) return `${this.haRemote.hostname} # `;
     const host = this.fw.getName();
     const label = this.nav.label();
-    if (label !== null) return `${host} (${label}) # `;
+    if (label !== null) return `${host} (${label.length > PROMPT_LABEL_LIMIT ? `${label.slice(0, PROMPT_LABEL_LIMIT - 4)}~${label.slice(-3)}` : label}) # `;
     if (this.globalScope) return `${host} (global) # `;
     return this.vdom === 'root' ? `${host} # ` : `${host} (${this.vdom}) # `;
   }

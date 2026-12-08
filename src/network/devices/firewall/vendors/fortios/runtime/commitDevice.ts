@@ -334,11 +334,26 @@ export function buildCommitDevice(
       removeMulticastPolicy(id) {
         fw.getMulticastPolicies().remove(id);
       },
+      ipTranslations() {
+        return [...fw.getIpTranslations().values()];
+      },
+      applyIpTranslation(entry) {
+        fw.getIpTranslations().set(entry.id, entry);
+      },
+      removeIpTranslation(id) {
+        fw.getIpTranslations().delete(id);
+      },
       applyInterfacePolicy(policy) {
         fw.getInterfacePolicies().upsert(policy);
       },
       removeInterfacePolicy(id) {
         fw.getInterfacePolicies().remove(id);
+      },
+      applyMulticastAddress(name, start, end) {
+        fw.getMulticastPolicies().upsertAddress(name, start, end);
+      },
+      removeMulticastAddress(name) {
+        fw.getMulticastPolicies().removeAddress(name);
       },
       applyMulticastRouting(enabled) {
         fw.getMulticastPolicies().setRouting(enabled);

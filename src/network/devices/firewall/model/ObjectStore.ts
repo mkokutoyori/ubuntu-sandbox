@@ -1,3 +1,4 @@
+import { wildcardFqdnMatches } from '../inspection/DnsObservations';
 import { InternetServiceCustoms } from './InternetServiceCustom';
 import {
   addressObjectMatches,
@@ -45,6 +46,7 @@ export interface ObjectStoreDeps {
   now?: () => number;
   countryOf?: (ip: string) => string | undefined;
   addressesWithTags?: (filter: string) => readonly string[];
+  observedNames?: (ip: string) => readonly string[];
   externalReferences?: (name: string) => readonly string[];
 }
 
@@ -282,6 +284,8 @@ export class ObjectStore {
         : (fqdn, ttl) => this.retainedFqdn(fqdn, ttl, this.deps.resolveFqdn!(fqdn)),
       countryOf: this.deps.countryOf,
       addressesWithTags: this.deps.addressesWithTags,
+      observedNames: this.deps.observedNames,
+      wildcardMatches: wildcardFqdnMatches,
     };
   }
 

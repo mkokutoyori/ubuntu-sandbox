@@ -20,8 +20,8 @@ const PORT_RANGE: FortiTableSpec = {
   help: 'Port ranges in the custom entry.',
   attributes: [
     { name: 'id', help: 'Port range ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
-    count('start-port', 'Starting TCP/UDP/SCTP destination port (1 to 65535).', 1, 65535, 1),
-    count('end-port', 'Ending TCP/UDP/SCTP destination port (1 to 65535).', 1, 65535, 65535),
+    count('start-port', 'Starting TCP/UDP/SCTP destination port (0 to 65535).', 0, 65535, 1),
+    count('end-port', 'Ending TCP/UDP/SCTP destination port (0 to 65535).', 0, 65535, 65535),
   ],
   onCommit(object) {
     if (Number(object.effective('start-port')[0] ?? '1') > Number(object.effective('end-port')[0] ?? '65535')) {
@@ -64,7 +64,10 @@ export const FIREWALL_INTERNET_SERVICE_CUSTOM: FortiTableSpec = {
   help: 'Configure custom Internet Services.',
   attributes: [
     { ...word('name', 'Internet Service name.'), readOnly: true },
-    count('reputation', 'Reputation level of the custom Internet Service.', 1, 5, 3),
+    {
+      ...count('reputation', 'Reputation level of the custom Internet Service.', 1, 5, 3),
+      rejects: (value: string) => Number(value) >= 1 && Number(value) <= 5 ? null : { lines: ['entry not found in datasource'], code: -3 },
+    },
     { ...text('comment', 'Comment.'), quoted: true },
   ],
   children: [ENTRY],
