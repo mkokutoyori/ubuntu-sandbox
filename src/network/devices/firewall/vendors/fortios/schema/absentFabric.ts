@@ -442,7 +442,7 @@ export const SWITCH_CONTROLLER_STP_INSTANCE: FortiTableSpec = {
   path: ["switch-controller", "stp-instance"],
   kind: 'table',
   keyType: 'integer',
-  keyRejects: (key: string) => Number(key) >= 1 && Number(key) <= 14 ? null : { lines: ['please enter a value of 1 to 14.', `node_check_object fail! for id ${key}`], code: -651 },
+  keyRejects: (key: string) => Number(key) >= 1 && Number(key) <= 14 ? null : { lines: ['please enter a value of 1 to 14.', `node_check_object fail! for id ${key}`], code: -61 },
   ordered: false,
   scope: 'vdom',
   accessGroup: 'wifi',

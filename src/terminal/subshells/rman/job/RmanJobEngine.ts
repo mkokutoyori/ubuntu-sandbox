@@ -37,6 +37,7 @@ import type { DatafileEntry, BackupSet } from '../catalog/types';
 import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
+import { dropBackupSet } from '../core/dropBackupSet';
 import { formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
@@ -1523,12 +1524,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   }
 
   private _dropBackupSet(set: BackupSet): readonly BackupSet['pieces'][number][] {
-    for (const piece of set.pieces) {
-      this._ctx.vfs.deleteFile(piece.path);
-      this._ctx.recordBackupPieceDeleted?.(piece.path);
-    }
-    this._catalog.deleteBackupSet(set.bsKey);
-    return set.pieces;
+    return dropBackupSet(this._ctx, this._catalog, set);
   }
 
   private _reclaimObsolete(neededBytes: number): void {

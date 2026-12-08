@@ -132,12 +132,27 @@ export const WIRELESS_CONTROLLER_WTP_GROUP: FortiTableSpec = {
   accessGroup: 'wifi',
   renderOrder: 495.4,
   help: 'Configure WTP groups.',
+  maxEntries: () => 1,
+  maxEntriesAsReturnCode: true,
   attributes: [
     { ...word('name', 'WTP group name.'), readOnly: true },
     { ...text('platform-type', 'FortiAP models to define the WTP group platform type.'), quoted: true },
     count('ble-major-id', 'Override BLE Major ID.', 0, 65535, 0),
     { ...text('wtps', 'WTP list.'), quoted: true, multiValue: true, defaultValue: [] },
   ],
+};
+
+export const WIRELESS_CONTROLLER_WTP: FortiTableSpec = {
+  path: ['wireless-controller', 'wtp'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'wifi',
+  renderOrder: 495.35,
+  help: 'Configure Wireless Termination Points (WTPs), that is, FortiAPs or APs to be managed by FortiGate.',
+  keyRefusedAfterAdd: (key: string) => /^[A-Z0-9]{16}$/.test(key) ? null : { lines: [`Invalid wtp-id: ${key}`], code: -651 },
+  attributes: [{ ...word('wtp-id', 'WTP ID.'), readOnly: true }],
 };
 
 export const SWITCH_CONTROLLER_REMOTE_LOG: FortiTableSpec = {
@@ -154,9 +169,10 @@ export const SWITCH_CONTROLLER_REMOTE_LOG: FortiTableSpec = {
     enable('status', 'Enable/disable logging by FortiSwitch device to a remote syslog server.'),
   ],
   maxEntries: () => 2,
+  maxEntriesAsReturnCode: true,
   predefined: ['syslogd', 'syslogd2'],
 };
 
 export const ABSENT_MORE_SPECS: readonly FortiTableSpec[] = [
-  SWITCH_CONTROLLER_LOCATION, SWITCH_CONTROLLER_SWITCH_INTERFACE_TAG, SWITCH_CONTROLLER_VLAN_POLICY, WIRELESS_CONTROLLER_WTP_GROUP, SWITCH_CONTROLLER_REMOTE_LOG,
+  SWITCH_CONTROLLER_LOCATION, SWITCH_CONTROLLER_SWITCH_INTERFACE_TAG, SWITCH_CONTROLLER_VLAN_POLICY, WIRELESS_CONTROLLER_WTP_GROUP, SWITCH_CONTROLLER_REMOTE_LOG, WIRELESS_CONTROLLER_WTP,
 ];

@@ -4,7 +4,7 @@
  * whatever their case and nothing else around them (`"ye" is an invalid response - please re-enter.`, a trailing `;` or a space is invalid too), an empty line asks again without a
  * message, NO leaves everything in place and prints nothing, YES prints `deleted backup piece`, the handle and `Deleted n objects`. DELETE EXPIRED BACKUP ends with
  * `Deleted n EXPIRED objects`; with nothing to delete (`specification does not match any backup in the repository`) there is no prompt. The ARCHIVELOG listing is followed by two
- * blank lines before the prompt. Not covered: DELETE EXPIRED ARCHIVELOG, DELETE COPY and DELETE inside RUN or a script (answered as NOPROMPT here; the real tool reads the next input line).
+ * blank lines before the prompt. DELETE EXPIRED ARCHIVELOG, DELETE COPY and DELETE inside RUN are in probe-rman-delete-copy-and-expired-archivelog-measured-on-rman-23.test.ts.
  * Discriminated with git stash on src/terminal: 5 of 6 cases fall (the NOPROMPT one too: the list of pieces was missing); the witness is the nothing-to-delete case.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

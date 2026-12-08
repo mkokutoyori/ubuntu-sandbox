@@ -924,6 +924,8 @@ export interface FortiTableSpec {
   readonly kind: 'table' | 'object';
   readonly keyType?: 'name' | 'integer' | 'address';
   readonly keyRejects?: (key: string) => FortiRejection | null;
+  readonly keyRefusedAfterAdd?: (key: string) => FortiRejection | null;
+  readonly maxEntriesAsReturnCode?: boolean;
   readonly keyName?: string;
   readonly quotedKey?: boolean;
   readonly ordered?: boolean;
