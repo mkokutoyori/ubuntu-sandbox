@@ -31,6 +31,10 @@ function soundex(word: string): string {
   return out.padEnd(4, '0');
 }
 
+export function numberInternalHex(value: number): string {
+  return numberDump(value).split(': ')[1].split(',').map(byte => Number(byte).toString(16).toUpperCase().padStart(2, '0')).join('');
+}
+
 function numberDump(value: number): string {
   if (value === 0) return 'Typ=2 Len=1: 128';
   const negative = value < 0;

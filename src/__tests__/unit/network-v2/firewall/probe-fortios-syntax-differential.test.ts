@@ -201,6 +201,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-absent2-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-absent2-known-divergences.json'),
   },
+  {
+    name: 'switch-controller acl, auto-config, initial-config, ptp, qos, security-policy corpus',
+    corpus: readLines('fortios-swctl-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-swctl-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-swctl-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;

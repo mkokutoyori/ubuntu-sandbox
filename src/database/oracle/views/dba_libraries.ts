@@ -17,6 +17,9 @@ registerView({
         col.str('FILE_SPEC', 2000),
         col.str('DYNAMIC', 1),
         col.str('STATUS', 7),
+        col.str('AGENT', 128),
+        col.str('LEAF_FILENAME', 2000),
+        col.num('ORIGIN_CON_ID'),
       ],
       []
     );

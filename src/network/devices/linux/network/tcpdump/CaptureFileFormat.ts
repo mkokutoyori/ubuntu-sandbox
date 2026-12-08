@@ -348,6 +348,13 @@ function atmFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 
   return frame;
 }
 
+function wlanFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'plain' | 'radiotap' | 'avs' | 'prism'): CaptureFrame {
+  const frame = truncatedLinkFrame(record, instant);
+  frame.linkType = linkType;
+  frame.wlan = { bytes: Array.from(record.data), originalLength: record.originalLength, kind };
+  return frame;
+}
+
 function lanFrame(record: PcapRecord, instant: Instant, linkType: string, kind: 'fddi' | 'token' | 'arcnet' | 'arcnet-linux' | 'ltalk' | 'ipfc'): CaptureFrame {
   const frame = truncatedLinkFrame(record, instant);
   frame.linkType = linkType;
@@ -570,6 +577,10 @@ function frameOf(
   if (linkType === 'ATM_RFC1483') return stamped(atmFrame(record, instant, linkType, 'rfc1483'), instant);
   if (linkType === 'ATM_CLIP') return stamped(atmFrame(record, instant, linkType, 'clip'), instant);
   if (linkType === 'SUNATM') return stamped(atmFrame(record, instant, linkType, 'sun'), instant);
+  if (linkType === 'IEEE802_11') return stamped(wlanFrame(record, instant, linkType, 'plain'), instant);
+  if (linkType === 'IEEE802_11_RADIO') return stamped(wlanFrame(record, instant, linkType, 'radiotap'), instant);
+  if (linkType === 'IEEE802_11_RADIO_AVS') return stamped(wlanFrame(record, instant, linkType, 'avs'), instant);
+  if (linkType === 'PRISM_HEADER') return stamped(wlanFrame(record, instant, linkType, 'prism'), instant);
   if (linkType === 'LTALK') return stamped(lanFrame(record, instant, linkType, 'ltalk'), instant);
   if (linkType === 'FDDI') return stamped(lanFrame(record, instant, linkType, 'fddi'), instant);
   if (linkType === 'IEEE802') return stamped(lanFrame(record, instant, linkType, 'token'), instant);

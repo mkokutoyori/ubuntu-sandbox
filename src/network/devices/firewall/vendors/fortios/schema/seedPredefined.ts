@@ -6,11 +6,13 @@ import { PREDEFINED_ADDRESSES, PREDEFINED_SERVICES } from './predefined';
 import { SYSTEM_SESSION_HELPER } from './system';
 import { ENDPOINT_CONTROL_FCTEMS } from './absentGenerated';
 import { SWITCH_CONTROLLER_REMOTE_LOG } from './absentMore';
+import { ABSENT_SWITCH_SPECS, SWITCH_PREDEFINED_SEEDS } from './absentSwitch';
 import { FIREWALL_MULTICAST_ADDRESS } from './multicastPolicy';
 import { PREDEFINED_MULTICAST_ADDRESSES } from '../../../session/MulticastPolicies';
 import { schemaIndex } from './index';
 import { pathKey, type FortiTableSpec } from './types';
 import { WEBFILTER_SEARCH_ENGINE } from './utm';
+import { USER_GROUP } from './user';
 import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { FORTIOS_DEFAULT_SESSION_HELPERS } from '../sessionHelpers';
 
@@ -66,6 +68,20 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
   }
 
   for (const id of SWITCH_CONTROLLER_REMOTE_LOG.predefined ?? []) tree.table(effective(SWITCH_CONTROLLER_REMOTE_LOG)).ensure(id);
+  for (const id of USER_GROUP.predefined ?? []) tree.table(effective(USER_GROUP)).ensure(id);
+  for (const spec of ABSENT_SWITCH_SPECS) {
+    for (const id of spec.predefined ?? []) {
+      const object = tree.table(effective(spec)).ensure(id);
+      const seed = SWITCH_PREDEFINED_SEEDS[pathKey(spec.path)]?.[id];
+      for (const [name, values] of Object.entries(seed?.settings ?? {})) object.set(name, [...values]);
+      for (const [childName, entries] of Object.entries(seed?.children ?? {})) {
+        for (const [childKey, childSettings] of Object.entries(entries)) {
+          const entry = object.child(childName)?.ensure(childKey);
+          for (const [name, values] of Object.entries(childSettings)) entry?.set(name, [...values]);
+        }
+      }
+    }
+  }
   for (const id of ENDPOINT_CONTROL_FCTEMS.predefined ?? []) tree.table(effective(ENDPOINT_CONTROL_FCTEMS)).ensure(id);
 
   for (const entry of PREDEFINED_MULTICAST_ADDRESSES) {

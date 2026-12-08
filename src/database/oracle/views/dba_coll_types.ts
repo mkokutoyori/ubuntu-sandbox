@@ -7,6 +7,8 @@ import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
+const CHARACTER_TYPES: ReadonlySet<string> = new Set(['VARCHAR2', 'VARCHAR', 'CHAR', 'NVARCHAR2', 'NCHAR']);
+
 registerView({
   name: 'DBA_COLL_TYPES',
   comment: 'Collection (VARRAY/NESTED TABLE) types',
@@ -26,12 +28,13 @@ registerView({
         col.str('CHARACTER_SET_NAME', 44),
         col.str('ELEM_STORAGE', 7),
         col.str('NULLS_STORED', 3),
+        col.str('CHAR_USED', 1),
       ],
       instance.types.getCollectionTypes().map(c => [
         c.owner, c.typeName, c.collType, c.upperBound,
         c.elemTypeMod, c.elemTypeOwner, c.elemTypeName,
         c.length, c.precision, c.scale,
-        'CHAR_CS', 'DEFAULT', 'YES',
+        CHARACTER_TYPES.has(c.elemTypeName) ? 'CHAR_CS' : null, null, 'YES', c.charUsed,
       ]),
     );
   },

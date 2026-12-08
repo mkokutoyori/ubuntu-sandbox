@@ -10,56 +10,54 @@ import { registerView } from './registry';
 
 const LOB_TYPES = new Set(['CLOB', 'NCLOB', 'BLOB', 'BFILE']);
 
+const padded = (value: number, width: number): string => String(value).padStart(width, '0');
+
 registerView({
   name: 'DBA_LOBS',
   comment: 'LOB columns',
-  query({ storage }) {
-    const rows: (string | number)[][] = [];
+  query({ storage, catalog }) {
+    const rows: (string | number | null)[][] = [];
     for (const t of storage.getAllTables()) {
-      for (const c of t.columns) {
+      t.columns.forEach((c, position) => {
         const typeName = (c.dataType.name ?? '').toUpperCase();
-        if (!LOB_TYPES.has(typeName)) continue;
-        const segName = `SYS_LOB_${t.schema}_${t.name}_${c.name}`.toUpperCase();
+        if (!LOB_TYPES.has(typeName)) return;
+        const suffix = `${padded(catalog.objectIdOf(t.schema, t.name) ?? 0, 10)}C${padded(position + 1, 5)}$$`;
         rows.push([
-          t.schema,
-          t.name,
-          c.name,
-          segName,
-          `SYS_IL_${t.schema}_${t.name}_${c.name}`.toUpperCase(),
-          t.tablespace ?? 'USERS',
-          8192,                // CHUNK
-          10,                  // PCTVERSION
-          0,                   // RETENTION
-          'YES',               // CACHE
-          'YES',               // LOGGING
-          'NO',                // ENCRYPT
-          'YES',               // SECUREFILE
-          'NO',                // DEDUPLICATION
-          'NO',                // COMPRESSION
-          'YES',               // IN_ROW
-          'NO',                // PARTITIONED
+          t.schema, t.name, c.name,
+          `SYS_LOB${suffix}`, t.tablespace ?? 'USERS', `SYS_IL${suffix}`,
+          8192, null, null, null,
+          'NO', 'YES', 'NO', 'NO', 'NO',
+          'YES', typeName === 'CLOB' || typeName === 'NCLOB' ? 'ENDIAN NEUTRAL' : 'NOT APPLICABLE',
+          'NO', 'YES', 'YES', 'DEFAULT', null, 'NO', 4000,
         ]);
-      }
+      });
     }
     return queryResult(
       [
-        { name: 'OWNER', dataType: oracleVarchar2(30) },
-        { name: 'TABLE_NAME', dataType: oracleVarchar2(30) },
-        { name: 'COLUMN_NAME', dataType: oracleVarchar2(30) },
-        { name: 'SEGMENT_NAME', dataType: oracleVarchar2(30) },
-        { name: 'INDEX_NAME', dataType: oracleVarchar2(30) },
+        { name: 'OWNER', dataType: oracleVarchar2(128) },
+        { name: 'TABLE_NAME', dataType: oracleVarchar2(128) },
+        { name: 'COLUMN_NAME', dataType: oracleVarchar2(4000) },
+        { name: 'SEGMENT_NAME', dataType: oracleVarchar2(128) },
         { name: 'TABLESPACE_NAME', dataType: oracleVarchar2(30) },
+        { name: 'INDEX_NAME', dataType: oracleVarchar2(128) },
         { name: 'CHUNK', dataType: oracleNumber(10) },
         { name: 'PCTVERSION', dataType: oracleNumber(10) },
         { name: 'RETENTION', dataType: oracleNumber(10) },
+        { name: 'FREEPOOLS', dataType: oracleNumber(10) },
         { name: 'CACHE', dataType: oracleVarchar2(10) },
         { name: 'LOGGING', dataType: oracleVarchar2(7) },
         { name: 'ENCRYPT', dataType: oracleVarchar2(4) },
-        { name: 'SECUREFILE', dataType: oracleVarchar2(3) },
-        { name: 'DEDUPLICATION', dataType: oracleVarchar2(15) },
         { name: 'COMPRESSION', dataType: oracleVarchar2(6) },
+        { name: 'DEDUPLICATION', dataType: oracleVarchar2(15) },
         { name: 'IN_ROW', dataType: oracleVarchar2(3) },
+        { name: 'FORMAT', dataType: oracleVarchar2(15) },
         { name: 'PARTITIONED', dataType: oracleVarchar2(3) },
+        { name: 'SECUREFILE', dataType: oracleVarchar2(3) },
+        { name: 'SEGMENT_CREATED', dataType: oracleVarchar2(3) },
+        { name: 'RETENTION_TYPE', dataType: oracleVarchar2(7) },
+        { name: 'RETENTION_VALUE', dataType: oracleNumber(10) },
+        { name: 'VALUE_BASED', dataType: oracleVarchar2(3) },
+        { name: 'MAX_INLINE', dataType: oracleNumber(10) },
       ],
       rows,
     );

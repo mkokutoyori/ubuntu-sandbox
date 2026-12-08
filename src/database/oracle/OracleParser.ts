@@ -174,14 +174,14 @@ export class OracleParser extends BaseParser {
       }
       this.expectWord('OF');
       const elemType = this.expectIdentifierOrKeyword().toUpperCase();
-      this.consumeOptionalTypeSize();
-      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'VARRAY', upperBound, elemType };
+      const elemSize = this.parseTypeSize(elemType);
+      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'VARRAY', upperBound, elemType, elemSize };
     }
     if (this.matchWord('TABLE')) {
       this.expectWord('OF');
       const elemType = this.expectIdentifierOrKeyword().toUpperCase();
-      this.consumeOptionalTypeSize();
-      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'TABLE', upperBound: null, elemType };
+      const elemSize = this.parseTypeSize(elemType);
+      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'TABLE', upperBound: null, elemType, elemSize };
     }
 
     this.expectWord('OBJECT');
@@ -191,14 +191,7 @@ export class OracleParser extends BaseParser {
       if (this.isTypeMethodAhead()) { this.skipMember(); continue; }
       const attrName = this.expectIdentifier().toUpperCase();
       const typeName = this.expectIdentifierOrKeyword().toUpperCase();
-      let precision: number | undefined;
-      let scale: number | undefined;
-      if (this.match(TokenType.LPAREN)) {
-        precision = Number(this.expect(TokenType.NUMBER_LITERAL).value);
-        if (this.match(TokenType.COMMA)) scale = Number(this.expect(TokenType.NUMBER_LITERAL).value);
-        this.expect(TokenType.RPAREN);
-      }
-      attributes.push({ name: attrName, typeName, precision, scale });
+      attributes.push({ name: attrName, typeName, ...this.parseTypeSize(typeName) });
     } while (this.match(TokenType.COMMA));
     this.expect(TokenType.RPAREN);
     const finalType = !(this.matchWord('NOT') && this.matchWord('FINAL'));
@@ -206,11 +199,17 @@ export class OracleParser extends BaseParser {
     return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'object', attributes, finalType };
   }
 
-  private consumeOptionalTypeSize(): void {
-    if (this.match(TokenType.LPAREN)) {
-      while (!this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) this.advance();
-      this.match(TokenType.RPAREN);
+  private parseTypeSize(typeName: string): { length?: number; precision?: number; scale?: number; charUsed?: 'B' | 'C' } {
+    if (!this.match(TokenType.LPAREN)) return {};
+    const first = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+    if (['VARCHAR2', 'VARCHAR', 'CHAR', 'NVARCHAR2', 'NCHAR', 'RAW'].includes(typeName)) {
+      const charUsed = this.matchWord('CHAR') ? 'C' : (this.matchWord('BYTE'), 'B');
+      this.expect(TokenType.RPAREN);
+      return { length: first, charUsed };
     }
+    const scale = this.match(TokenType.COMMA) ? Number(this.expect(TokenType.NUMBER_LITERAL).value) : undefined;
+    this.expect(TokenType.RPAREN);
+    return { precision: first, scale };
   }
 
   private isTypeMethodAhead(): boolean {
