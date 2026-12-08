@@ -5,8 +5,8 @@ export interface RelationReference {
   nameIndex: number;
 }
 
-const FROM_REFERENCE = /\b(?:FROM|JOIN|UPDATE)\s+(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?/gi;
-const INSERT_TARGET = /\b(?:INSERT\s+INTO|MERGE\s+INTO)\s+(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?/gi;
+const FROM_REFERENCE = /\b(?:FROM|JOIN|UPDATE)\s+(?:"?([\w$#]+)"?\s*\.\s*)?"?([\w$#]+)"?/gi;
+const INSERT_TARGET = /\b(?:INSERT\s+INTO|MERGE\s+INTO)\s+(?:"?([\w$#]+)"?\s*\.\s*)?"?([\w$#]+)"?/gi;
 const NON_RELATIONS = new Set(['DUAL', 'SELECT', 'TABLE', 'THE', 'ONLY', 'LATERAL', 'XMLTABLE', 'JSON_TABLE']);
 export const PSEUDO_COLUMNS = new Set(['ROWNUM', 'ROWID', 'LEVEL', 'SYSDATE', 'SYSTIMESTAMP', 'USER', 'NULL', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'SESSIONTIMEZONE', 'DBTIMEZONE', 'UID', 'DEFAULT']);
 
