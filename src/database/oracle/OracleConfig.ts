@@ -195,6 +195,7 @@ export const ORACLE_ERRORS = {
   ORA_02270: 'ORA-02270: no matching unique or primary key for this column-list',
   ORA_02275: 'ORA-02275: such a referential constraint already exists in the table',
   ORA_02264: 'ORA-02264: name already used by an existing constraint',
+  ORA_02438: 'ORA-02438: Column check constraint cannot reference other columns',
   /** Cannot drop parent key — child records exist */
   ORA_02449: 'ORA-02449: unique/primary keys in table referenced by foreign keys',
 
