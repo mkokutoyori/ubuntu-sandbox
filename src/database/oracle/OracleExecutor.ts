@@ -4042,10 +4042,15 @@ export class OracleExecutor extends BaseExecutor {
    * private synonym there, else — for an unqualified name — of a public one.
    */
   private resolveTableTarget(qualifier: string | null | undefined, name: string): ObjectName {
-    return followSynonyms(this.storage, { schema: this.resolveSchema(qualifier), name: name.toUpperCase() }, {
-      exists: target => isRelation(this.storage, this.catalog, target),
+    const start = { schema: this.resolveSchema(qualifier), name: name.toUpperCase() };
+    const target = followSynonyms(this.storage, start, {
+      exists: candidate => isRelation(this.storage, this.catalog, candidate),
       publicFallback: !qualifier,
     });
+    if ((target.schema !== start.schema || target.name !== start.name) && !isRelation(this.storage, this.catalog, target)) {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00980), ORACLE_ERRORS.ORA_00980.replace(/^ORA-\d+: /, ''));
+    }
+    return target;
   }
 
   /** Look up a table's metadata or raise ORA-00942 like real Oracle. */
