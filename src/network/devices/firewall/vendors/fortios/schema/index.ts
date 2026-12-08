@@ -27,6 +27,7 @@ import { FIREWALL_INTERFACE_POLICY } from './interfacePolicy';
 import { ABSENT_SETTING_SPECS } from './absentSettings';
 import { ABSENT_TABLE_SPECS } from './absentTables';
 import { ABSENT_GENERATED_SPECS } from './absentGenerated';
+import { ABSENT_PROFILE_SPECS } from './absentProfiles';
 import { FIREWALL_IP_TRANSLATION, FIREWALL_IPPOOL6, FIREWALL_VIP6 } from './natAddressing';
 import { FIREWALL_WILDCARD_FQDN_CUSTOM, FIREWALL_WILDCARD_FQDN_GROUP } from './wildcardFqdn';
 import { ROUTER_SPECS } from './router';
@@ -60,6 +61,7 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...ABSENT_SETTING_SPECS,
   ...ABSENT_TABLE_SPECS,
   ...ABSENT_GENERATED_SPECS,
+  ...ABSENT_PROFILE_SPECS,
   FIREWALL_IP_TRANSLATION,
   FIREWALL_IPPOOL6,
   FIREWALL_VIP6,

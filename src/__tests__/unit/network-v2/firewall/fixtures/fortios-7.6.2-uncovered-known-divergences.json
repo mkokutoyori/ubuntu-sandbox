@@ -7,10 +7,6 @@
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
-  "80": {
-    "command": "get",
-    "reason": "real: \"id                  : 1\"; simulator: \"id                  : 1\""
-  },
   "114": {
     "command": "edit 0",
     "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"new entry '0' added\""

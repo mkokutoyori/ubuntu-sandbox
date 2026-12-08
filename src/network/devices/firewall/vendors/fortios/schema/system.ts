@@ -961,14 +961,28 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
       { keyword: 'shadow', description: 'Answer only clients of this FortiGate.' },
       { keyword: 'public', description: 'Answer any client.' },
     ], 'shadow'),
+    count('ttl', 'Default time-to-live value for the entries of this DNS zone (0 - 2147483647 sec, default = 86400).', 0, 2147483647, 86400),
     enable('authoritative', 'Enable/disable authoritative answers.', true),
-    address('ip-primary', 'IP address of the primary DNS server.'),
+    { ...address('ip-primary', 'IP address of the primary DNS server.'), availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'secondary' },
+    { name: 'forwarder', help: 'DNS zone forwarder IP address list.', quoted: false, multiValue: true, parts: [{ name: 'forwarder', type: 'IP_ADDR', description: 'IPv4 address.' }] },
+    { name: 'forwarder6', help: 'Forwarder IPv6 address.', quoted: false, parts: [{ name: 'forwarder6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
+    address('source-ip', 'Source IP for forwarding to DNS server.', '0.0.0.0'),
+    { name: 'source-ip6', help: 'IPv6 source IP address for forwarding to DNS server.', quoted: false, parts: [{ name: 'source-ip6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
+    { ...reference('source-ip-interface', 'IP address of the specified interface as the source IP address.', ['system interface']), quoted: true },
+    choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [
+      { keyword: 'auto', description: 'Set outgoing interface automatically.' },
+      { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' },
+      { keyword: 'specify', description: 'Set outgoing interface manually.' },
+    ], 'auto'),
+    count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
+    { name: 'allow-transfer', help: 'DNS zone transfer IP address list.', quoted: false, multiValue: true, parts: [{ name: 'allow-transfer', type: 'IP_ADDR', description: 'IPv4 address.' }] },
     word('primary-name', 'Domain name of the default DNS server for this zone.'),
     word('contact', 'Email address of the administrator for this zone.'),
   ],
   children: [
     {
       path: ['dns-entry'],
+      getAfter: 'source-ip-interface',
       kind: 'table',
       keyType: 'integer',
       ordered: false,
@@ -1329,6 +1343,54 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
   },
 };
 
+const DHCP6_OPTIONS: FortiTableSpec = {
+  path: ['options'],
+  getAfter: 'interface',
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'sysgrp',
+  renderOrder: 73.1,
+  help: 'DHCPv6 options.',
+  attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    count('code', 'DHCPv6 option code.', 0, 255, 0),
+    choice('type', 'DHCPv6 option type.', [
+      { keyword: 'hex', description: 'DHCPv6 option in hexadecimal notation.' },
+      { keyword: 'string', description: 'DHCPv6 option in string format.' },
+      { keyword: 'ip6', description: 'DHCPv6 option in IPv6 address format.' },
+      { keyword: 'fqdn', description: 'DHCPv6 option in FQDN format.' },
+    ], 'hex'),
+    enable('vci-match', 'Enable/disable vendor class option matching. When enabled only DHCP requests with a matching VCI are served with this option.'),
+    { ...text('value', 'DHCPv6 option value (hexadecimal value must be even).'), quoted: true },
+  ],
+  onCommit(object) {
+    return (object.effective('code')[0] ?? '0') === '0' ? 'code must be set!\nobject check operator error, -651, discard the setting' : undefined;
+  },
+};
+
+const DHCP6_PREFIX_RANGE: FortiTableSpec = {
+  path: ['prefix-range'],
+  getAfter: 'ip-mode',
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'sysgrp',
+  renderOrder: 73.2,
+  help: 'DHCPv6 prefix ranges.',
+  attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    { name: 'start-prefix', help: 'Start of prefix range.', quoted: false, parts: [{ name: 'start-prefix', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'], acceptsValue: (value: string) => parseIpv6Prefix(`${value}/128`) !== null, expectedValue: 'an IPv6 address.' },
+    { name: 'end-prefix', help: 'End of prefix range.', quoted: false, parts: [{ name: 'end-prefix', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'], acceptsValue: (value: string) => parseIpv6Prefix(`${value}/128`) !== null, expectedValue: 'an IPv6 address.' },
+    count('prefix-length', 'Prefix length.', 1, 128, 0),
+  ],
+  onCommit(object) {
+    return (object.effective('prefix-length')[0] ?? '0') === '0' ? "The prefix-length value 0 must be in the range of 1-128.\nAttribute 'prefix-length' value '0' checking fail -61" : undefined;
+  },
+};
+
 export const SYSTEM_DHCP6_SERVER: FortiTableSpec = {
   path: ['system', 'dhcp6', 'server'],
   kind: 'table',
@@ -1344,10 +1406,20 @@ export const SYSTEM_DHCP6_SERVER: FortiTableSpec = {
       parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 65535] }],
     },
     enable('status', 'Enable/disable this DHCPv6 configuration.', true),
-    reference('interface', 'DHCPv6 server can assign IP configurations to clients '
-      + 'connected to this interface.', ['system interface']),
+    enable('rapid-commit', 'Enable/disable allow/disallow rapid commit.'),
+    count('lease-time', 'Lease time in seconds.', 300, 8640000, 604800),
+    choice('dns-service', 'Options for assigning DNS servers to DHCPv6 clients.', [
+      { keyword: 'delegated', description: 'Delegated DNS settings.' },
+      { keyword: 'default', description: "Clients are assigned the FortiGate's configured DNS servers." },
+      { keyword: 'specify', description: 'Specify up to 3 DNS servers in the DHCPv6 server configuration.' },
+    ], 'specify'),
+    choice('dns-search-list', 'DNS search list options.', [
+      { keyword: 'delegated', description: 'Delegated the DNS search list.' },
+      { keyword: 'specify', description: 'Specify the DNS search list.' },
+    ], 'specify'),
+    word('domain', 'Domain name suffix for the IP addresses that the DHCP server assigns to clients.'),
     {
-      name: 'subnet', help: 'Subnet served by this DHCPv6 server.', quoted: false,
+      name: 'subnet', help: 'Subnet or subnet-id if the IP mode is delegated.', quoted: false,
       parts: [{
         name: 'subnet', type: 'WORD',
         description: 'IPv6 address and prefix length, <address>/<1-128>.',
@@ -1359,25 +1431,25 @@ export const SYSTEM_DHCP6_SERVER: FortiTableSpec = {
       },
       expectedValue: 'an IPv6 prefix such as `2001:db8:1:1::/64`.',
     },
-    count('lease-time', 'Lease time in seconds.', 300, 8640000, 604800),
-    choice('dns-service', 'Options for assigning DNS servers to DHCPv6 clients.', [
-      { keyword: 'delegated', description: 'Use the delegated DNS settings.' },
-      { keyword: 'default', description: 'Use the system DNS servers.' },
-      { keyword: 'specify', description: 'Use the servers named below.' },
-    ], 'specify'),
-    ...['dns-server1', 'dns-server2', 'dns-server3'].map((name, index) => ({
+    reference('interface', 'DHCP server can assign IP configurations to clients connected to this interface.', ['system interface']),
+    choice('ip-mode', 'Method used to assign client IP.', [
+      { keyword: 'range', description: 'Use range defined by start IP/end IP to assign client IP.' },
+      { keyword: 'delegated', description: 'Use delegated prefix method to assign client IP.' },
+    ], 'range'),
+    ...['dns-server1', 'dns-server2', 'dns-server3', 'dns-server4'].map((name, index) => ({
       name, help: `DNS server ${index + 1}.`, quoted: false,
       parts: [{ name, type: 'WORD' as const, description: 'IPv6 address.' }],
       defaultValue: ['::'],
       acceptsValue: (value: string) => parseIpv6Prefix(`${value}/128`) !== null,
       expectedValue: 'an IPv6 address such as `2001:db8:1:1::53`.',
     })),
-    word('domain', 'Domain name suffix for the addresses that the DHCPv6 server assigns.'),
-    enable('rapid-commit', 'Enable/disable allow/disallow rapid commit.'),
   ],
   children: [
+    DHCP6_OPTIONS,
+    DHCP6_PREFIX_RANGE,
     {
       path: ['ip-range'],
+      getAfter: 'ip-mode',
       kind: 'table',
       keyType: 'integer',
       ordered: false,
