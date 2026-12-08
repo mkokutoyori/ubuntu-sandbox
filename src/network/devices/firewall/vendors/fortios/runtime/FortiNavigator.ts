@@ -393,6 +393,7 @@ export class FortiNavigator {
     if (key === undefined) return FortiMessages.incomplete('the key to delete');
 
     const resolved = unquote(key);
+    if (table.spec.keyType === 'integer' && !/^\d+$/.test(resolved)) return FortiMessages.invalidInteger(resolved);
     const deletedKeyAttribute = table.spec.attributes[0];
     if (!table.has(resolved) && deletedKeyAttribute?.datasourceReference === true && deletedKeyAttribute.referenceTo !== undefined
       && !this.deps.validator.referenceResolves(deletedKeyAttribute, resolved)) return FortiMessages.valueDetail('entry not found in datasource', resolved, -3);

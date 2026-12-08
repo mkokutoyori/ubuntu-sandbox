@@ -99,8 +99,10 @@ describe('IP-over-Fibre Channel, PPI and PKTAP link types', () => {
     expect(output).toMatch(/DLT UNKNOWN \(99999\) len 108, length 112: \n\t0x0000: {2}0102 0304/);
   });
 
-  it('witness: a link type tcpdump prints and the simulator still refuses stays refused', async () => {
-    expect(await runRaw(savefile(105, [1, 2, 3, 4]), '')).toContain('this simulator has no');
+  it('witness: 802.11, once refused here, is printed like every link type of the C printer table', async () => {
+    const output = await runRaw(savefile(105, [1, 2, 3, 4]), '');
+    expect(output).not.toContain('this simulator has no');
+    expect(output).toContain('[|802.11]');
   });
 });
 

@@ -66,9 +66,10 @@ describe('link types without a printer and raw IP link types', () => {
     expect(output).toContain('IP 10.0.0.1.1234 > 10.0.0.2.5678: UDP, length 0');
   });
 
-  it('witness: a link type tcpdump prints and the simulator does not is still refused, honestly', async () => {
+  it('witness: 802.11, the last link type tcpdump prints that the simulator refused, is printed now and is not UNSUPPORTED', async () => {
     const output = await runRaw(savefile([{ data: [0, 0, 0, 0] }], 105), '');
-    expect(output).toContain('this simulator has no');
+    expect(output).not.toContain('this simulator has no');
     expect(output).not.toContain('UNSUPPORTED');
+    expect(output).toContain('[|802.11]');
   });
 });

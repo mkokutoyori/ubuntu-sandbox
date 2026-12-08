@@ -63,14 +63,6 @@
     "command": "get",
     "reason": "real: \"name                : zz1\"; simulator: \"name                : zz1\""
   },
-  "113": {
-    "command": "config switch-controller acl",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'acl'\""
-  },
-  "123": {
-    "command": "config switch-controller auto-config",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'auto-config'\""
-  },
   "138": {
     "command": "get",
     "reason": "real: \"command-name        : zz1\"; simulator: \"name                : zz1\""
@@ -107,10 +99,6 @@
     "command": "get",
     "reason": "real: \"mac-aging-interval  : 300\"; simulator: \"mac-aging-interval  : 300\""
   },
-  "193": {
-    "command": "config switch-controller initial-config",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'initial-config'\""
-  },
   "207": {
     "command": "show",
     "reason": "real: \"config switch-controller lldp-profile\"; simulator: \"config switch-controller lldp-profile\""
@@ -118,14 +106,6 @@
   "237": {
     "command": "show",
     "reason": "real: \"config switch-controller mac-policy\"; simulator: \"config switch-controller mac-policy\""
-  },
-  "263": {
-    "command": "config switch-controller ptp",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'ptp'\""
-  },
-  "273": {
-    "command": "config switch-controller qos",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'qos'\""
   },
   "284": {
     "command": "edit \"zz1\"",
@@ -138,10 +118,6 @@
   "290": {
     "command": "edit 1",
     "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"Command fail. Return code -61\""
-  },
-  "293": {
-    "command": "config switch-controller security-policy",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'security-policy'\""
   },
   "374": {
     "command": "edit \"zz1\"",

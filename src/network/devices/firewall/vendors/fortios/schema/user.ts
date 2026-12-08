@@ -103,6 +103,7 @@ export const USER_FORTITOKEN: FortiTableSpec = {
 
 export const USER_GROUP: FortiTableSpec = {
   path: ['user', 'group'],
+  predefined: ['SSO_Guest_Users'],
   kind: 'table',
   keyType: 'name',
   ordered: false,
