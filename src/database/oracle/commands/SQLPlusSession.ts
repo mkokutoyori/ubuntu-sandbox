@@ -80,6 +80,7 @@ export interface SQLPlusSettings {
   space: number;
   null_display: string;
   numwidth: number;
+  numformat: string;
   long: number;
 }
 
@@ -287,6 +288,7 @@ export class SQLPlusSession {
       recsepchar: ' ',
       space: 1,
       numwidth: 10,
+      numformat: '',
       long: 80,
       null_display: '',
     };
@@ -1322,10 +1324,9 @@ export class SQLPlusSession {
         for (const w of result.warnings) output.push(`WARNING: ${w}`);
       }
 
-      if (result.isQuery && this.settings.feedback && result.rows.length >= this.settings.feedbackRows && result.rows.length > 0) {
+      if (result.isQuery && this.settings.feedback && result.rows.length > 0) {
         output.push('');
-        if (result.rows.length === 1) output.push('1 row selected.');
-        else output.push(`${result.rows.length} rows selected.`);
+        if (result.rows.length >= this.settings.feedbackRows) output.push(result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`);
       }
 
       if (this.settings.timing) {
@@ -1465,6 +1466,7 @@ export class SQLPlusSession {
         breaks: this.reportSpecs.breakSpecs(),
         computes: this.reportSpecs.computeSpecs(),
         numWidth: this.settings.numwidth,
+        numFormat: this.settings.numformat === '' ? undefined : this.settings.numformat,
         longLength: this.settings.long,
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
@@ -1528,8 +1530,8 @@ export class SQLPlusSession {
   // ── SET command ──────────────────────────────────────────────────
 
   private static readonly SET_OPTIONS_WITH_ONE_VALUE = new Set([
-    'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
-    'TRIMOUT', 'TRIM', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
+    'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'HEADI', 'HEADIN', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
+    'TRIMOUT', 'TRIM', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMFORMAT', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
     'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'PAUSE', 'ESCAPE', 'ESC',
   ]);
 
@@ -1577,6 +1579,9 @@ export class SQLPlusSession {
         this.settings.pagesize = isNaN(parsed) ? 14 : parsed;
         break;
       }
+      case 'NUMFORMAT':
+        this.settings.numformat = value.replace(/^(['"])(.*)\1$/, '$2');
+        break;
       case 'NUMWIDTH': case 'NUM': {
         const parsed = parseInt(value);
         this.settings.numwidth = isNaN(parsed) ? 10 : parsed;
@@ -1607,7 +1612,7 @@ export class SQLPlusSession {
         this.settings.timing = value.toUpperCase() === 'ON';
         if (this.executor) this.executor.updateContext({ timing: this.settings.timing });
         break;
-      case 'HEADING': case 'HEA':
+      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN':
         this.settings.heading = value.toUpperCase() !== 'OFF';
         break;
       case 'ECHO':
@@ -1700,6 +1705,9 @@ export class SQLPlusSession {
       case 'PAGESIZE': case 'PAGES':
         output.push(`pagesize ${this.settings.pagesize}`);
         break;
+      case 'NUMFORMAT':
+        output.push(`numformat "${this.settings.numformat}"`);
+        break;
       case 'NUMWIDTH': case 'NUM':
         output.push(`numwidth ${this.settings.numwidth}`);
         break;
@@ -1718,7 +1726,7 @@ export class SQLPlusSession {
       case 'AUTOCOMMIT': case 'AUTO':
         output.push(`autocommit ${this.settings.autocommit ? 'ON' : 'OFF'}`);
         break;
-      case 'HEADING': case 'HEA':
+      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN':
         output.push(`heading ${this.settings.heading ? 'ON' : 'OFF'}`);
         break;
       case 'SGA': {
