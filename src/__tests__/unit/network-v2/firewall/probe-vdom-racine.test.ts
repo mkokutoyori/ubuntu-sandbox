@@ -105,13 +105,19 @@ describe('un VDOM cree rejoint `root` dans la vue', () => {
 
 describe('`config vdom` est la vraie commande, pas `config system vdom`', () => {
   it('`config vdom` entre dans la table', async () => {
-    const fw = fortigate();
+    const fw = await multiVdom(fortigate());
 
     expect(await fw.executeCommand('config vdom')).not.toMatch(/Command fail/);
   });
 
-  it('`edit root` y est accepte', async () => {
+  it('sans vdom-mode multi-vdom, `config vdom` est refusee comme sur la vraie 7.6.2', async () => {
     const fw = fortigate();
+
+    expect(await fw.executeCommand('config vdom')).toContain("command parse error before 'vdom'");
+  });
+
+  it('`edit root` y est accepte', async () => {
+    const fw = await multiVdom(fortigate());
     await fw.executeCommand('config vdom');
 
     expect(await fw.executeCommand('edit "root"')).not.toMatch(/Command fail/);

@@ -205,17 +205,17 @@ export const FIREWALL_IPPOOL: FortiTableSpec = {
       availableWhen: isBlockPool,
     },
     enable('permit-any-host', 'Enable/disable full cone NAT.'),
-    enable('nat64', 'Enable/disable NAT64.'),
     enable('arp-reply', 'Enable/disable replying to ARP requests when an IP pool '
       + 'is added to a policy.', true),
     reference('arp-intf', 'Select an interface from available options that will reply '
       + 'to ARP requests.', INTERFACE_TARGETS),
     reference('associated-interface', 'Associated interface name.', INTERFACE_TARGETS),
     text('comments', 'Comment.'),
+    enable('nat64', 'Enable/disable NAT64.'),
   ],
   onCommit(object, context) {
     const start = object.effective('startip')[0] ?? '0.0.0.0';
-    if (start === '0.0.0.0') return;
+    if (start === '0.0.0.0') return 'The startip is not set\nobject check operator error, -16, discard the setting';
 
     const end = object.effective('endip')[0] ?? start;
     if (end !== '0.0.0.0' && ipv4Number(end) < ipv4Number(start)) {
@@ -383,6 +383,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
   onCommit(object, context) {
     const kind = object.effective('type')[0] ?? 'static-nat';
     const external = splitRange(object.effective('extip')[0] ?? '');
+    if (kind !== 'access-proxy' && (object.effective('extintf')[0] ?? '') === '') return "Attribute 'extintf' MUST be set.";
     if (external.from === '') return;
     if (object.effective('status')[0] === 'disable') {
       context.device.removeVip(object.key);

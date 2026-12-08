@@ -1,3 +1,4 @@
+import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 
 export type RelationExists = (name: string) => boolean;
@@ -87,6 +88,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return name === undefined ? null : firstWord(sql, name);
     }
     case '00942': return missingRelation(sql, exists);
+    case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
+    case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': case '00947': return afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02065': case '02095': {
       const match = /^\s*alter\s+system\s+(?:set|reset)\s+/i.exec(sql);
@@ -106,6 +109,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '02183': case '02298': case '02443': case '01418': return 1;
     case '00959': {
+      if (/^\s*(?:(?:drop|alter)\s+tablespace|(?:create|alter)\s+user)\b/i.test(sql)) return 0;
       const match = /\btablespace\s+/i.exec(sql);
       return match === null ? null : match.index + match[0].length;
     }
@@ -138,16 +142,28 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'BY'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00924;
   if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
   if (/^Expected RPAREN/.test(parserMessage)) return ORACLE_ERRORS.ORA_00907;
+  const missingKeyword = /^Expected keyword '(AND|UPDATE)'/.exec(parserMessage)?.[1];
+  if (missingKeyword !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingKeyword);
+  if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
+  if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
+  if (/^Expected LPAREN/.test(parserMessage)) return previousWord === 'VALUES' ? ORACLE_ERRORS.ORA_00936 : ORACLE_ERRORS.ORA_00906;
+  if (/^Expected '='/.test(parserMessage)) return ORACLE_ERRORS.ORA_00927;
   if (/^Unsupported DROP target/.test(parserMessage)) return ORACLE_ERRORS.ORA_00950;
   if (/^Unexpected token in expression/.test(parserMessage)) return ORACLE_ERRORS.ORA_00936;
   if (/^Unexpected token: \)/.test(parserMessage)) return oracleError(ORACLE_ERRORS.ORA_03048, ')', statement.slice(0, Math.max(0, offset)).trim());
   if (/^Expected identifier or key/.test(parserMessage) && /^\s*create\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_02263;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*select\b/i.test(statement) && !/\bfrom\b/i.test(statement.slice(0, offset + 1))) return ORACLE_ERRORS.ORA_00923;
+  const stray = /^Unexpected token: (\w+)$/.exec(parserMessage)?.[1];
+  if (stray !== undefined && /^\s*select\b/i.test(statement)) {
+    const word = stray.toUpperCase();
+    return oracleError(RESERVED_WORDS.has(word) ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, statement.slice(0, Math.max(0, offset)));
+  }
   if (/^Expected identifier/.test(parserMessage)) {
     if (previousWord === 'SET') return ORACLE_ERRORS.ORA_00921;
     if (previousWord === 'TABLESPACE') return ORACLE_ERRORS.ORA_02216;
     if (previousWord === ',' || previousWord === '(' && /\bcreate\s+table\s+\S+\s*\($/i.test(before)) return ORACLE_ERRORS.ORA_00931;
-    if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE'].includes(previousWord)) return ORACLE_ERRORS.ORA_00903;
+    if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE', 'USING'].includes(previousWord)) return ORACLE_ERRORS.ORA_00903;
+    if (previousWord === 'ADD') return ORACLE_ERRORS.ORA_00931;
   }
   return null;
 }

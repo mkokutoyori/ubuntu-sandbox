@@ -31,6 +31,12 @@ async function run(device: FortiGate, ...lines: string[]): Promise<string[]> {
   return out;
 }
 
+function multiVdomGate(): FortiGate {
+  const gate = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+  for (const line of ['config system global', 'set vdom-mode multi-vdom', 'end']) gate.getShell().execute(line);
+  return gate;
+}
+
 const address = (name: string, ip: string) => [
   'config firewall address', `edit "${name}"`, 'set type ipmask', `set subnet ${ip} 255.255.255.255`, 'next', 'end',
 ];
@@ -39,13 +45,13 @@ const FULL = /maximum number of entries has been reached/;
 
 describe('system vdom-property', () => {
   it('witness: without a limit the VDOM takes as many addresses as asked', async () => {
-    const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    const fgt = multiVdomGate();
     const out = await run(fgt, ...address('a', '10.0.0.1'), ...address('b', '10.0.0.2'), ...address('c', '10.0.0.3'));
     expect(out.join('\n')).not.toMatch(FULL);
   });
 
   it('keeps one entry per VDOM, in step with config vdom', async () => {
-    const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    const fgt = multiVdomGate();
     await run(fgt, 'config system global', 'set vdom-mode multi-vdom', 'end', 'config vdom', 'edit TENANT', 'next', 'end');
     const shown = await fgt.executeCommand('show system vdom-property');
     expect(shown).toContain('edit "root"');
@@ -53,26 +59,26 @@ describe('system vdom-property', () => {
   });
 
   it('accepts a maximum and a guaranteed share, shows them', async () => {
-    const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    const fgt = multiVdomGate();
     const out = await run(fgt, 'config system vdom-property', 'edit root', 'set firewall-address 5 2', 'next', 'end');
     expect(out.join('\n')).not.toMatch(/Command fail|unknown/i);
     expect(await fgt.executeCommand('show system vdom-property root')).toContain('set firewall-address 5 2');
   });
 
   it('refuses a guaranteed share above the maximum', async () => {
-    const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    const fgt = multiVdomGate();
     const out = await run(fgt, 'config system vdom-property', 'edit root', 'set firewall-address 2 5', 'next', 'end');
     expect(out.join('\n')).toMatch(/guaranteed number exceeds the maximum/);
   });
 
   it('refuses a property for a VDOM that does not exist', async () => {
-    const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    const fgt = multiVdomGate();
     const out = await run(fgt, 'config system vdom-property', 'edit GHOST', 'set session 10', 'next', 'end');
     expect(out.join('\n')).toMatch(/does not exist/);
   });
 
   it('caps firewall addresses, and the predefined `all` does not count', async () => {
-    const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    const fgt = multiVdomGate();
     await run(fgt, 'config system vdom-property', 'edit root', 'set firewall-address 2', 'next', 'end');
     const out = await run(fgt, ...address('a', '10.0.0.1'), ...address('b', '10.0.0.2'), ...address('c', '10.0.0.3'));
     expect(out.slice(0, 12).join('\n')).not.toMatch(FULL);
@@ -80,7 +86,7 @@ describe('system vdom-property', () => {
   });
 
   it('caps firewall policies', async () => {
-    const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    const fgt = multiVdomGate();
     await run(fgt, 'config system vdom-property', 'edit root', 'set firewall-policy 1', 'next', 'end');
     const policy = (id: number) => ['config firewall policy', `edit ${id}`, 'set srcintf "port1"', 'set dstintf "port2"',
       'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end'];
@@ -89,7 +95,7 @@ describe('system vdom-property', () => {
   });
 
   it('caps local users and user groups', async () => {
-    const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    const fgt = multiVdomGate();
     await run(fgt, 'config system vdom-property', 'edit root', 'set user 1', 'set user-group 1', 'next', 'end');
     const user = (name: string) => ['config user local', `edit "${name}"`, 'set type password', 'set passwd "Secret2026!"', 'next', 'end'];
     const group = (name: string) => ['config user group', `edit "${name}"`, 'next', 'end'];
@@ -112,7 +118,7 @@ describe('system vdom-property', () => {
       `set remote-gw 10.9.0.${n}`, 'set psksecret sekret123', 'next', 'end']],
   ])('the %s ceiling', (resource, create) => {
     it('lets the first entry in and refuses the second', async () => {
-      const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+      const fgt = multiVdomGate();
       await run(fgt, 'config system vdom-property', 'edit root', `set ${resource} 1`, 'next', 'end');
       expect((await run(fgt, ...create(1))).join('\n')).not.toMatch(FULL);
       expect((await run(fgt, ...create(2))).join('\n')).toMatch(FULL);
@@ -120,7 +126,7 @@ describe('system vdom-property', () => {
   });
 
   it('caps IPsec phase 2 interface tunnels', async () => {
-    const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+    const fgt = multiVdomGate();
     await run(fgt, 'config vpn ipsec phase1-interface', 'edit "t1"', 'set interface "port1"', 'set remote-gw 10.9.0.1',
       'set psksecret sekret123', 'next', 'end', 'config system vdom-property', 'edit root',
       'set ipsec-phase2-interface 1', 'next', 'end');
@@ -131,7 +137,7 @@ describe('system vdom-property', () => {
 
   describe('the session ceiling', () => {
     async function sessionLab(limited: boolean) {
-      const fgt = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
+      const fgt = multiVdomGate();
       const pc = new LinuxPC('linux-pc', 'PC', 0, 0);
       const web = new LinuxServer('linux-server', 'WEB', 0, 0);
       new Cable('a').connect(pc.getPort('eth0')!, fgt.getPort('port1')!);

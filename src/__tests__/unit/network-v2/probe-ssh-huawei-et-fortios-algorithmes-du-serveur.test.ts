@@ -16,6 +16,11 @@
  * ancienne est refuse a la negociation » (un par constructeur) et « un algorithme / un groupe
  * inconnu est refuse » cote Huawei et cote ASA (ces sous-commandes etaient deja refusees comme
  * inconnues).
+ *
+ * Revision apres mesure sur une FortiOS 7.6.2 build3462 reelle : `set ?` dans `config system global` ne
+ * porte AUCUN reglage d'algorithme SSH (ni ssh-kex-algo, ssh-enc-algo, ssh-mac-algo, ssh-hostkey-algo, ni
+ * strong-crypto) et chacune de ces commandes repond `command parse error before '<attribut>'`. Le
+ * serveur FortiOS garde donc sa liste moderne et un client en liste ancienne y est toujours refuse.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -26,7 +31,6 @@ import { Cable } from '@/network/hardware/Cable';
 import { IPAddress, SubnetMask } from '@/network/core/types';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { AsaFirewall } from '@/network/devices/firewall/vendors/asa/AsaFirewall';
-import { allowLegacyIosSshServerOnFortiOs } from '@/__tests__/unit/network-v2/iosLegacySsh';
 
 let client: LinuxPC;
 const mask = new SubnetMask('255.255.255.0');
@@ -104,17 +108,18 @@ describe('un FortiGate regle les algorithmes de son serveur SSH', () => {
     expect(await client.executeCommand(ssh('get system status'))).toMatch(/no matching key exchange method found/);
   });
 
-  it('un algorithme inconnu est refuse', () => {
+  it('la vraie image 7.6.2 ne porte aucun reglage des algorithmes : chaque commande est refusee', () => {
     const shell = new FortiGate('firewall-fortinet', 'FGT', 0, 0).getShell();
     shell.execute('config system global');
-    expect(shell.execute('set ssh-kex-algo algorithme-inconnu')).toMatch(/command parse error before 'algorithme-inconnu'/);
+    for (const attribute of ['ssh-kex-algo', 'ssh-enc-algo', 'ssh-mac-algo', 'ssh-hostkey-algo']) {
+      expect(shell.execute(`set ${attribute} diffie-hellman-group14-sha1`)).toMatch(new RegExp(`command parse error before '${attribute}'`));
+    }
   });
 
-  it('une fois la liste ancienne permise, le client en liste ancienne est servi', async () => {
+  it('le client en liste ancienne reste refuse : aucun reglage ne peut lui ouvrir le serveur', async () => {
     const gate = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
     await plugFirewall(gate);
-    allowLegacyIosSshServerOnFortiOs(gate.getShell());
-    expect(await client.executeCommand(ssh('get system status'))).not.toMatch(/Unable to negotiate|Permission denied/);
+    expect(await client.executeCommand(ssh('get system status'))).toMatch(/no matching key exchange method found/);
   });
 });
 

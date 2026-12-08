@@ -16,6 +16,23 @@ import {
   FIREWALL_CENTRAL_SNAT_MAP, FIREWALL_IPPOOL, FIREWALL_VIP, FIREWALL_VIPGRP, LDB_MONITOR,
 } from './firewallNat';
 import { SYSTEM_SPECS } from './system';
+import { AUTOMATION_SPECS } from './automation';
+import { SYSTEM_MISC_SPECS } from './systemMisc';
+import { IPMACBINDING_SPECS } from './ipMacBinding';
+import { FIREWALL_MISC_SPECS } from './firewallMisc';
+import { FIREWALL_INTERNET_SERVICE_CUSTOM } from './internetServiceCustom';
+import { FIREWALL_SNIFFER } from './sniffer';
+import { FIREWALL_MULTICAST_ADDRESS, FIREWALL_MULTICAST_POLICY } from './multicastPolicy';
+import { FIREWALL_INTERFACE_POLICY } from './interfacePolicy';
+import { ABSENT_SETTING_SPECS } from './absentSettings';
+import { ABSENT_TABLE_SPECS } from './absentTables';
+import { ABSENT_GENERATED_SPECS } from './absentGenerated';
+import { ABSENT_PROFILE_SPECS } from './absentProfiles';
+import { ABSENT_FABRIC_SPECS } from './absentFabric';
+import { ABSENT_NESTED_SPECS } from './absentNested';
+import { ABSENT_MORE_SPECS } from './absentMore';
+import { FIREWALL_IP_TRANSLATION, FIREWALL_IPPOOL6, FIREWALL_VIP6 } from './natAddressing';
+import { FIREWALL_WILDCARD_FQDN_CUSTOM, FIREWALL_WILDCARD_FQDN_GROUP } from './wildcardFqdn';
 import { ROUTER_SPECS } from './router';
 import { LOG_SPECS } from './log';
 import { VDOM_SPECS } from './vdom';
@@ -30,10 +47,32 @@ import { WEB_PROXY_SPECS } from './webProxy';
 import { ROUTER_DYNAMIC_SPECS } from './routerDynamic';
 import { SNMP_SPECS } from './snmp';
 import { applyVisibility } from './visibility';
+import { applyTableVerbs } from './tableVerbs';
 
 const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...VDOM_SPECS,
   ...SYSTEM_SPECS,
+  ...AUTOMATION_SPECS,
+  ...SYSTEM_MISC_SPECS,
+  ...IPMACBINDING_SPECS,
+  ...FIREWALL_MISC_SPECS,
+  FIREWALL_INTERNET_SERVICE_CUSTOM,
+  FIREWALL_SNIFFER,
+  FIREWALL_MULTICAST_ADDRESS,
+  FIREWALL_MULTICAST_POLICY,
+  FIREWALL_INTERFACE_POLICY,
+  ...ABSENT_SETTING_SPECS,
+  ...ABSENT_TABLE_SPECS,
+  ...ABSENT_GENERATED_SPECS,
+  ...ABSENT_PROFILE_SPECS,
+  ...ABSENT_FABRIC_SPECS,
+  ...ABSENT_NESTED_SPECS,
+  ...ABSENT_MORE_SPECS,
+  FIREWALL_IP_TRANSLATION,
+  FIREWALL_IPPOOL6,
+  FIREWALL_VIP6,
+  FIREWALL_WILDCARD_FQDN_CUSTOM,
+  FIREWALL_WILDCARD_FQDN_GROUP,
   ...SNMP_SPECS,
   ...SDWAN_SPECS,
   ...HA_SPECS,
@@ -71,7 +110,7 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...LOG_SPECS,
 ];
 
-export const FORTIOS_SCHEMA: readonly FortiTableSpec[] = Object.freeze(applyVisibility(UNGATED_SCHEMA));
+export const FORTIOS_SCHEMA: readonly FortiTableSpec[] = Object.freeze(applyTableVerbs(applyVisibility(UNGATED_SCHEMA)));
 
 export function schemaIndex(
   specs: readonly FortiTableSpec[] = FORTIOS_SCHEMA,

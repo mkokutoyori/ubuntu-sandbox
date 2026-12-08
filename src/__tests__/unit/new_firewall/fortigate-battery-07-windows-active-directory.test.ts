@@ -278,7 +278,7 @@ describe('Batterie 7 : Tests 301 à 350 — Hybridation Windows Server, Active D
       await pwsh(winDc)('Enable-RemoteDesktop');
       await taper(fw, [
         'config firewall vip', 'edit "VIP_RDP_WIN"',
-        'set extip 192.168.1.1', 'set mappedip "10.10.10.10"',
+        'set extintf "any"', 'set extip 192.168.1.1', 'set mappedip "10.10.10.10"',
         'set portforward enable', 'set extport 33389', 'set mappedport 3389',
         'next', 'end',
         'config firewall policy', 'edit 10',

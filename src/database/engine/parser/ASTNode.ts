@@ -89,6 +89,7 @@ export interface FunctionCallExpr extends ASTNode {
   /** Analytic window specification */
   over?: WindowSpec;
   withinGroup?: OrderByItem[];
+  keep?: { rank: 'FIRST' | 'LAST'; orderBy: OrderByItem[] };
 }
 
 export interface CaseExpr extends ASTNode {
@@ -482,8 +483,8 @@ export type AlterTableAction =
   | { action: 'SET_UNUSED'; columnNames: string[] }
   | { action: 'DROP_UNUSED_COLUMNS' }
   | { action: 'ADD_CONSTRAINT'; constraint: TableConstraint }
-  | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean }
-  | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean }
+  | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
+  | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'RENAME_CONSTRAINT'; oldName: string; newName: string }
   | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
@@ -1266,11 +1267,16 @@ export interface PluggableDatabaseStatement extends ASTNode {
   close?: boolean;
 }
 
-export interface TypeAttribute {
-  name: string;
-  typeName: string;
+export interface TypeSize {
+  length?: number;
   precision?: number;
   scale?: number;
+  charUsed?: 'B' | 'C';
+}
+
+export interface TypeAttribute extends TypeSize {
+  name: string;
+  typeName: string;
 }
 
 /**
@@ -1286,6 +1292,7 @@ export interface CreateTypeStatement extends ASTNode {
   collKind?: 'VARRAY' | 'TABLE';
   upperBound?: number | null;
   elemType?: string;
+  elemSize?: TypeSize;
 }
 
 /** `ALTER {PROCEDURE|FUNCTION|PACKAGE} [schema.]name COMPILE [BODY]` — recompile (no-op message). */

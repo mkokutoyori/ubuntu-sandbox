@@ -1,4 +1,5 @@
 import { OracleError } from '../../engine/types/DatabaseError';
+import { DEFAULT_NUMBER_LOCALE, type NumberLocale } from '../nls/NlsSettings';
 
 const ROMAN: readonly [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
 
@@ -23,14 +24,14 @@ const ROMAN_NUMERAL_LENGTH = 15;
 const EXPONENT_LENGTH = 5;
 
 interface CurrencyElement {
-  readonly symbol: string;
+  readonly symbol: (locale: NumberLocale) => string;
   readonly width: number;
 }
 
 const CURRENCY_ELEMENTS: Readonly<Record<string, CurrencyElement>> = {
-  L: { symbol: '$', width: 10 },
-  U: { symbol: '$', width: 10 },
-  C: { symbol: 'USD', width: 7 },
+  L: { symbol: locale => locale.currency, width: 10 },
+  U: { symbol: locale => locale.dualCurrency, width: 10 },
+  C: { symbol: locale => locale.isoCurrency, width: 7 },
 };
 
 function decimalParts(value: number): { digits: string; exponent: number } {
@@ -62,12 +63,13 @@ function textWithin(value: number, length: number, scientificWidth?: number): st
   return plain.length <= length ? plain : scientificText(value, scientificWidth);
 }
 
-export function numberText(value: number): string {
-  return textWithin(value, DEFAULT_TEXT_LENGTH, DEFAULT_TEXT_LENGTH);
+export function numberText(value: number, locale: NumberLocale = DEFAULT_NUMBER_LOCALE): string {
+  const text = textWithin(value, DEFAULT_TEXT_LENGTH, DEFAULT_TEXT_LENGTH);
+  return locale.decimal === '.' ? text : text.replace('.', locale.decimal);
 }
 
-export function implicitCharacterText(value: unknown): string {
-  return typeof value === 'number' ? numberText(value) : String(value);
+export function implicitCharacterText(value: unknown, locale: NumberLocale = DEFAULT_NUMBER_LOCALE): string {
+  return typeof value === 'number' ? numberText(value, locale) : String(value);
 }
 
 interface NumberModel {
@@ -76,16 +78,17 @@ interface NumberModel {
   signMode: 'none' | 'leading' | 'trailing' | 'minus' | 'angle';
   currency: CurrencyElement | undefined;
   blankZero: boolean;
-  integerSlots: Array<'9' | '0' | ','>;
+  integerSlots: Array<'9' | '0' | ',' | 'G'>;
   fractionSlots: Array<'9' | '0'>;
   hasPoint: boolean;
+  localePoint: boolean;
   scientific: boolean;
   shiftDigits: number;
 }
 
 function analyse(rawModel: string): NumberModel {
   let model = rawModel.toUpperCase();
-  const result: NumberModel = { fill: false, dollar: false, signMode: 'none', currency: undefined, blankZero: false, integerSlots: [], fractionSlots: [], hasPoint: false, scientific: false, shiftDigits: 0 };
+  const result: NumberModel = { fill: false, dollar: false, signMode: 'none', currency: undefined, blankZero: false, integerSlots: [], fractionSlots: [], hasPoint: false, localePoint: false, scientific: false, shiftDigits: 0 };
   if (model.startsWith('FM')) { result.fill = true; model = model.slice(2); }
   if (model.endsWith('PR')) { result.signMode = 'angle'; model = model.slice(0, -2); }
   else if (model.endsWith('MI')) { result.signMode = 'minus'; model = model.slice(0, -2); }
@@ -98,9 +101,9 @@ function analyse(rawModel: string): NumberModel {
     if (ch === '$') result.dollar = true;
     else if (CURRENCY_ELEMENTS[ch] !== undefined) result.currency = CURRENCY_ELEMENTS[ch];
     else if (ch === 'B') result.blankZero = true;
-    else if ((ch === '.' || ch === 'D') && !afterShift) { afterPoint = true; result.hasPoint = true; }
+    else if ((ch === '.' || ch === 'D') && !afterShift) { afterPoint = true; result.hasPoint = true; result.localePoint = ch === 'D'; }
     else if (ch === 'V' && !afterPoint && !afterShift) afterShift = true;
-    else if ((ch === ',' || ch === 'G') && !afterShift) { if (!afterPoint) result.integerSlots.push(','); }
+    else if ((ch === ',' || ch === 'G') && !afterShift) { if (!afterPoint) result.integerSlots.push(ch); }
     else if (ch === '9' || ch === '0') {
       if (afterShift) { result.integerSlots.push('0'); result.shiftDigits++; }
       else if (afterPoint) result.fractionSlots.push(ch);
@@ -133,7 +136,7 @@ export function numberFormatLength(rawModel: string): number {
   return signWidth + model.integerSlots.length + fractionWidth + (model.dollar ? 1 : 0) + (model.currency?.width ?? 0);
 }
 
-export function formatNumberModel(value: number, rawModel: string): string {
+export function formatNumberModel(value: number, rawModel: string, locale: NumberLocale = DEFAULT_NUMBER_LOCALE): string {
   const upperModel = rawModel.toUpperCase().trim();
   const textMinimum = textMinimumModel(upperModel);
   if (textMinimum === 'plain') return textWithin(value, TEXT_MINIMUM_LENGTH);
@@ -164,8 +167,11 @@ export function formatNumberModel(value: number, rawModel: string): string {
   }
   const rounded = roundHalfAway(Math.abs(value), decimals);
   const [wholeText, fractionText = ''] = rounded.toFixed(decimals).split('.');
-  const integerDigitSlots = model.integerSlots.filter(slot => slot !== ',').length;
-  const firstZero = model.integerSlots.findIndex(slot => slot === '0');
+  const isSeparator = (slot: string): boolean => slot === ',' || slot === 'G';
+  const integerDigitSlots = model.integerSlots.filter(slot => !isSeparator(slot)).length;
+  const lastDigitSlot = model.integerSlots.reduce((last, slot, index) => (slot === ',' || slot === 'G' ? last : index), -1);
+  const declaredZero = model.integerSlots.findIndex(slot => slot === '0');
+  const firstZero = declaredZero < 0 && rounded === 0 && decimals === 0 ? lastDigitSlot : declaredZero;
   const wholeSignificant = rounded >= 1 ? wholeText : '';
   if (wholeSignificant.length > integerDigitSlots) return '#'.repeat(model.integerSlots.length + (model.hasPoint ? 1 + decimals : 0) + 1);
   if (model.blankZero && rounded === 0) return ' '.repeat(model.integerSlots.length + (model.hasPoint ? 1 + decimals : 0) + 1);
@@ -176,8 +182,9 @@ export function formatNumberModel(value: number, rawModel: string): string {
   let started = false;
   let digitCursor = 0;
   for (const slot of model.integerSlots) {
-    if (slot === ',') {
-      integerOut += started ? ',' : (firstZero >= 0 && slotIndex > firstZero ? ',' : ' ');
+    if (isSeparator(slot)) {
+      const separator = slot === 'G' ? locale.group : ',';
+      integerOut += started ? separator : (firstZero >= 0 && slotIndex > firstZero ? separator : ' ');
       slotIndex++;
       continue;
     }
@@ -196,15 +203,16 @@ export function formatNumberModel(value: number, rawModel: string): string {
     if (model.fill) {
       for (let i = decimals - 1; i >= 0 && model.fractionSlots[i] === '9' && text.endsWith('0'); i--) text = text.slice(0, -1);
     }
-    fractionOut = text.length > 0 || !model.fill ? `.${text}` : '';
-    if (model.fill && text.length === 0 && decimals > 0 && model.fractionSlots.some(slot => slot === '0')) fractionOut = `.${text}`;
+    const pointText = model.localePoint ? locale.decimal : '.';
+    fractionOut = text.length > 0 || !model.fill || model.hasPoint ? `${pointText}${text}` : '';
+    if (model.fill && text.length === 0 && decimals > 0 && model.fractionSlots.some(slot => slot === '0')) fractionOut = `${pointText}${text}`;
   }
+  if (model.fill && digits.join('').trim() === '' && !/\d/.test(fractionOut) && integerDigitSlots > 0) digits[0] = '0';
   let body = `${digits.join('')}${fractionOut}`;
   if (model.fill) body = body.replace(/^ +/, '');
   if (model.dollar) body = `$${body.replace(/^( *)/, '')}`.padStart(body.length + 1, ' ');
-  if (model.currency) body = `${model.currency.symbol}${body.trimStart()}`;
-  const zeroValue = rounded === 0;
-  const isNegative = negative && !zeroValue;
+  if (model.currency) body = `${model.currency.symbol(locale)}${body.trimStart()}`;
+  const isNegative = negative && value !== 0;
   const trimmed = body.trimStart();
   const lead = body.length - trimmed.length;
   switch (model.signMode) {
@@ -221,13 +229,19 @@ export function formatNumberModel(value: number, rawModel: string): string {
   return body;
 }
 
-export function parseNumberModel(text: string, rawModel: string): number {
+export function parseNumberModel(text: string, rawModel: string, locale: NumberLocale = DEFAULT_NUMBER_LOCALE): number {
   if (isHexadecimalModel(rawModel.toUpperCase().trim())) {
     if (!/^\s*[0-9a-fA-F]+\s*$/.test(text)) throw new OracleError(1722, 'invalid number');
     return parseInt(text.trim(), 16);
   }
   if (analyse(rawModel).shiftDigits > 0) throw new OracleError(1481, 'invalid number format model');
-  let cleaned = text.trim().replace(/[$,]/g, '').replace(/\s+/g, '');
+  const modelBody = rawModel.toUpperCase().replace(/^FM/, '');
+  const decimalChar = modelBody.includes('D') ? locale.decimal : '.';
+  const groupChar = modelBody.includes('G') ? locale.group : decimalChar === ',' ? '' : ',';
+  let cleaned = text.trim().replace(/\$/g, '').replace(/\s+/g, '');
+  if (groupChar !== '') cleaned = cleaned.split(groupChar).join('');
+  cleaned = cleaned.replace(/\s+/g, '');
+  if (decimalChar !== '.') cleaned = cleaned.replace(decimalChar, '.');
   let negative = false;
   if (/^<.*>$/.test(cleaned)) { negative = true; cleaned = cleaned.slice(1, -1); }
   if (cleaned.endsWith('-')) { negative = true; cleaned = cleaned.slice(0, -1); }

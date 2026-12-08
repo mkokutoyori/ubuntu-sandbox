@@ -464,16 +464,13 @@ describe('filtre de fichiers : le CONTENU decide, pas l`extension', () => {
   });
 });
 
-describe('les familles sans moteur sont REFUSEES, pas rangees', () => {
-  it.each([
-    ['dlp sensor', 'signature'],
-  ])('`config %s` refuse en nommant la brique absente', async (chemin, brique) => {
+describe('dlp sensor est accepte comme sur la vraie 7.6.2 (stocke, aucun moteur ne le lit)', () => {
+  it('une entree accepte son commentaire et son match-type', async () => {
     const { sh } = await laboratoire();
 
-    const vu = run(sh, `config ${chemin}`, 'edit "X"', 'set name "X"');
+    const vu = run(sh, 'config dlp sensor', 'edit "X"', 'set comment "c"', 'set match-type match-all', 'next', 'end');
 
-    expect(vu).toContain('Command fail');
-    expect(vu.toLowerCase()).toContain(brique);
+    expect(vu).not.toContain('Command fail');
   });
 });
 

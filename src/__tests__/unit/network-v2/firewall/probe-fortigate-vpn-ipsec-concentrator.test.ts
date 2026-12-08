@@ -131,10 +131,10 @@ describe('vpn ipsec concentrator', () => {
     expect(shown).not.toContain('set src-check disable');
   });
 
-  it('a concentrator needs at least two members', async () => {
+  it('an empty concentrator is accepted, as on the real 7.6.2 (the old two-member premise was not measured)', async () => {
     const { hub } = await lab();
     const out = await run(hub,
-      'config vpn ipsec concentrator', 'edit 1', 'set member "tun-a"', 'next', 'end');
-    expect(out.join('\n')).toMatch(/at least two member tunnels/);
+      'config vpn ipsec concentrator', 'edit 2', 'set name "c2"', 'next', 'end');
+    expect(out.join('\n')).not.toMatch(/Command fail|member tunnels/);
   });
 });

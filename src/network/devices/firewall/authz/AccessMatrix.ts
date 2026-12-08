@@ -2,11 +2,11 @@ import { addressObjectMatches, subnetAddress } from '../model/AddressObject';
 
 export type AccessGroup =
   | 'sysgrp' | 'netgrp' | 'fwgrp' | 'utmgrp' | 'vpngrp'
-  | 'loggrp' | 'authgrp' | 'secfabgrp' | 'ftviewgrp';
+  | 'loggrp' | 'authgrp' | 'secfabgrp' | 'ftviewgrp' | 'wanoptgrp' | 'wifi';
 
 export const ACCESS_GROUPS: readonly AccessGroup[] = Object.freeze([
   'sysgrp', 'netgrp', 'fwgrp', 'utmgrp', 'vpngrp',
-  'loggrp', 'authgrp', 'secfabgrp', 'ftviewgrp',
+  'loggrp', 'authgrp', 'secfabgrp', 'ftviewgrp', 'wanoptgrp', 'wifi',
 ]);
 
 export type AccessRight = 'none' | 'read' | 'read-write';
@@ -22,6 +22,8 @@ export type AccessVerdict = 'run' | 'read-only' | 'absent';
 export interface AccessProfile {
   readonly name: string;
   readonly rights: Readonly<Record<AccessGroup, AccessRight>>;
+  readonly customGroups?: readonly AccessGroup[];
+  readonly permissions?: Readonly<Record<string, AccessRight>>;
   readonly comments?: string;
 }
 
@@ -110,13 +112,16 @@ export class AccessMatrix {
     return Object.freeze([...this.admins.keys()]);
   }
 
-  rightOf(profileName: string, group: AccessGroup): AccessRight {
+  rightOf(profileName: string, group: AccessGroup, area?: string): AccessRight {
     if (profileName === NO_ACCESS) return 'none';
-    return this.profiles.get(profileName)?.rights[group] ?? 'none';
+    const profile = this.profiles.get(profileName);
+    if (profile === undefined) return 'none';
+    if (profile.customGroups?.includes(group)) return profile.permissions?.[`${group}.${area ?? ''}`] ?? 'none';
+    return profile.rights[group] ?? 'none';
   }
 
-  authorize(profileName: string, group: AccessGroup, intent: AccessIntent): AccessVerdict {
-    const right = this.rightOf(profileName, group);
+  authorize(profileName: string, group: AccessGroup, intent: AccessIntent, area?: string): AccessVerdict {
+    const right = this.rightOf(profileName, group, area);
     if (right === 'none') return 'absent';
     if (right === 'read-write') return 'run';
     return intent === 'read' ? 'run' : 'read-only';

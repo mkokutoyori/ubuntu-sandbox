@@ -11,7 +11,7 @@ import type { PacketContext } from '../../../pipeline/PacketContext';
 import {
   portsOf,
 } from '../../../diag/PacketCapture';
-import { FortiMessages, FORTI_COMMAND_FAIL } from '../FortiMessages';
+import { FortiMessages, FORTI_COMMAND_FAIL, commandFailCode } from '../FortiMessages';
 import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 import { parseAuthFilter, renderAuthList } from './authListRenderer';
 import { renderIkeGatewayList, renderVpnTunnelList } from './vpnTunnelRenderer';
@@ -134,8 +134,8 @@ function diagnoseNetlink(rest: readonly string[], deps: FortiDiagDeps): string {
     return FortiMessages.unknownPath(`netlink aggregate ${tail.join(' ')}`);
   }
 
-  if (family === 'interface' && tail[0] === 'list' && tail.length === 1) {
-    return renderNetlinkInterfaceList(deps.fw);
+  if (family === 'interface' && tail[0] === 'list' && tail.length <= 2) {
+    return renderNetlinkInterfaceList(deps.fw, tail[1]);
   }
 
   if (family === 'port' && tail[0] !== undefined) {
@@ -349,10 +349,32 @@ function diagnoseCheckused(rest: readonly string[], deps: FortiDiagDeps): string
   return FortiMessages.unknownPath(datasource);
 }
 
+function diagnoseAuthserver(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest.length === 0) return FortiMessages.incompleteSubcommand('a server type');
+  if (rest[0] === 'local') {
+    return rest.length < 4 ? '<group_name> <username> <password> [more_group_names]...' : FortiMessages.unimplemented('test authserver local', 'the local user database is not tested through this command in this simulator.');
+  }
+  if (rest[0] !== 'radius') return FortiMessages.parseError(rest[0]);
+  if (rest.length < 5) return FortiMessages.incompleteSubcommand('a RADIUS test');
+  const known = deps.configTree().existingTable(['user', 'radius'])?.has(rest[1]) ?? false;
+  if (!known) return `'${rest[1]}' is not a valid radius server name`;
+  return FortiMessages.unimplemented('test authserver radius', 'the RADIUS exchange of this command is not built; the authentication portal and `execute radius-test` reach the same server.');
+}
+
+function diagnoseAuthd(rest: readonly string[]): string {
+  if (rest.length === 0) return FortiMessages.incompleteSubcommand('a daemon view');
+  if (rest[0] !== 'fsso') return FortiMessages.parseError(rest[0]);
+  if (rest[1] === 'list') return ['----FSSO logons----', 'Total number of logons listed: 0, filtered: 0', '----end of FSSO logons----'].join('\n');
+  if (rest[1] === 'server-status' || rest[1] === 'summary') return '';
+  return rest[1] === undefined ? FortiMessages.incompleteSubcommand('an FSSO view') : FortiMessages.parseError(rest[1]);
+}
+
 function diagnoseTest(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'authserver') return diagnoseAuthserver(rest.slice(1), deps);
   if (rest[0] !== 'application') {
     return FortiMessages.unknownPath(`test ${rest.join(' ')}`);
   }
+  if (rest[1] === undefined) return FortiMessages.noAttributeInput();
   if (rest[1] === 'dnsproxy') return renderDnsProxy(deps.fw, deps.vdom());
   if (rest[1] === 'miglogd' && rest[2] === '54') {
     return renderIpConflictCache(deps.fw.getIpConflictDetection().cache(),
@@ -361,6 +383,8 @@ function diagnoseTest(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[1] === 'miglogd' && rest[2] === '55') {
     return renderIpConflictProbes(deps.fw.getIpConflictDetection().probe());
   }
+  if (rest[1] === 'miglogd') return '';
+  if (!isDhcpDebugApplication(rest[1])) return FortiMessages.parseError(rest[1]);
   return FortiMessages.unimplemented(`test application ${rest.slice(1).join(' ')}`,
     'only `dnsproxy` and `miglogd` 54 and 55 are modelled in this simulator.');
 }
@@ -493,6 +517,10 @@ function listLogFiles(raw: string | undefined, deps: FortiDiagDeps): string {
 }
 
 const WHOLE_LOG_SEARCHED = 100;
+const NO_FAZ_ENABLED = 'No FAZ is enabled.';
+const LOG_VIEW_LINES_MIN = 1;
+const LOG_VIEW_LINES_MAX = 1000;
+const FORTI_VALUE_RETURN = -651;
 
 export function runExecuteLog(rest: readonly string[], deps: FortiDiagDeps): string {
   const view = deps.state.logFilter;
@@ -515,10 +543,11 @@ export function runExecuteLog(rest: readonly string[], deps: FortiDiagDeps): str
     return `${removed} log entries deleted`;
   }
   if (rest[0] === 'roll') return rollLogFiles(deps);
+  if (rest[0] === 'fortianalyzer' && rest[1] === 'test-connectivity') return NO_FAZ_ENABLED;
   if (rest[0] === 'list') return listLogFiles(rest[1], deps);
   if (rest[0] === 'filter' && rest.length === 1) return FortiMessages.incompleteSubcommand('a log filter');
   if (rest[0] === 'filter') return setLogFilter(rest.slice(1), deps);
-  if (rest[0] !== 'display') return FortiMessages.unknownPath(`log ${rest.join(' ')}`);
+  if (rest[0] !== 'display') return FortiMessages.parseError(rest[0]);
 
   const selection = {
     type: view.category,
@@ -527,8 +556,9 @@ export function runExecuteLog(rest: readonly string[], deps: FortiDiagDeps): str
     fields: view.fields,
   };
   const found = deps.fw.getLogStore().countMatching(selection);
-  const records = deps.fw.getLogStore()
-    .select({ ...selection, viewLines: view.viewLines });
+  const selected = deps.fw.getLogStore().select({ ...selection, viewLines: 0 });
+  const first = view.startLine - 1;
+  const records = view.viewLines > 0 ? selected.slice(first, first + view.viewLines) : selected.slice(first);
 
   const entete = [`${found} logs found.`, `${records.length} logs returned.`];
   if (records.length === 0) return entete.join('\n');
@@ -739,15 +769,23 @@ function renderSessionFilter(filter: SessionFilter): string {
     value === undefined || value === null || Number.isNaN(value) ? 'any' : String(value);
 
   return [
-    `vd: ${shown(filter.vd)}`,
-    `sintf: any`,
-    `dintf: any`,
-    `src: ${shown(filter.src)}`,
-    `dst: ${shown(filter.dst)}`,
-    `src-port: ${shown(filter.sport)}`,
-    `dst-port: ${shown(filter.dport)}`,
-    `proto: ${shown(filter.proto)}`,
-    `policy: ${shown(filter.policy)}`,
+    'session filter:',
+    `\tvd: ${shown(filter.vd)}`,
+    '\tsintf: any',
+    '\tdintf: any',
+    `\tproto: ${shown(filter.proto)}`,
+    '\tproto-state: any',
+    `\tsource ip: ${shown(filter.src)}`,
+    "\tNAT'd source ip: any",
+    `\tdest ip: ${shown(filter.dst)}`,
+    `\tsource port: ${shown(filter.sport)}`,
+    "\tNAT'd source port: any",
+    `\tdest port: ${shown(filter.dport)}`,
+    `\tpolicy id: ${shown(filter.policy)}`,
+    '\texpire: any',
+    '\tduration: any',
+    '\tstate1: any',
+    '\tstate2: any',
   ].join('\n');
 }
 
@@ -755,6 +793,7 @@ function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
   const state = deps.state.debugFlow;
 
   if (rest[0] === 'reset') { deps.state.resetDebug(); deps.fw.getDhcpDebug().reset(); return ''; }
+  if (rest[0] === 'authd') return diagnoseAuthd(rest.slice(1));
   if (rest[0] === 'application') return setDebugApplication(rest.slice(1), deps);
   if (rest[0] === 'console') return setDebugConsole(rest.slice(1), deps);
   if (rest[0] === 'enable') {
@@ -780,7 +819,7 @@ function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
 
 function setDebugApplication(words: readonly string[], deps: FortiDiagDeps): string {
   const [name, raw] = words;
-  if (name === undefined) return FortiMessages.incomplete('a daemon name');
+  if (name === undefined) return '';
   if (!isDhcpDebugApplication(name)) {
     return FortiMessages.parseError(name, `known daemons: ${DHCP_DEBUG_APPLICATIONS.join(', ')}.`);
   }
@@ -835,14 +874,14 @@ function renderFlowFilter(deps: FortiDiagDeps): string {
       ? fallback : String(value);
 
   return [
-    `vd: ${shown(filter.vd, 'any')}`,
-    `addr: ${shown(filter.addr, '0.0.0.0')}`,
-    `saddr: ${shown(filter.saddr, '0.0.0.0')}`,
-    `daddr: ${shown(filter.daddr, '0.0.0.0')}`,
-    `port: ${shown(filter.port, '0')}`,
-    `sport: ${shown(filter.sport, '0')}`,
-    `dport: ${shown(filter.dport, '0')}`,
-    `proto: ${shown(filter.proto, '0')}`,
+    `vf: ${shown(filter.vd, 'any')}`,
+    `\tproto: ${shown(filter.proto, 'any')}`,
+    `\tHost addr: ${shown(filter.addr, 'any')}`,
+    `\tHost saddr: ${shown(filter.saddr, 'any')}`,
+    `\tHost daddr: ${shown(filter.daddr, 'any')}`,
+    `\tport: ${shown(filter.port, 'any')}`,
+    `\tsport: ${shown(filter.sport, 'any')}`,
+    `\tdport: ${shown(filter.dport, 'any')}`,
   ].join('\n');
 }
 
@@ -935,6 +974,21 @@ function diagnoseIprope(rest: readonly string[], deps: FortiDiagDeps): string {
   return FortiMessages.unknownPath(rest.join(' '));
 }
 
+const AUTH_FILTER_CRITERIA: readonly string[] = ['user', 'group', 'policy'];
+
+function renderAuthFilter(filter: { user?: string; group?: string; policyId?: string }): string {
+  return [
+    'Current filters used to list authenticated policies:',
+    `\tPolicy ID: ${filter.policyId ?? 'any'}`,
+    `\tUser: ${filter.user ?? 'any'}`,
+    `\tGroup: ${filter.group ?? 'any'}`,
+    '\tSource(IPv4): any',
+    '\tSource(IPv6): any',
+    '\tMAC: any',
+    '\tMethod: any',
+  ].join('\n');
+}
+
 function diagnoseAuth(rest: readonly string[], deps: FortiDiagDeps): string {
   const identities = deps.fw.getIdentityTable();
 
@@ -950,6 +1004,9 @@ function diagnoseAuth(rest: readonly string[], deps: FortiDiagDeps): string {
       deps.state.authFilter = {};
       return '';
     }
+    if (rest.length === 1) return renderAuthFilter(deps.state.authFilter ?? {});
+    const unknown = AUTH_FILTER_CRITERIA.includes(rest[1]) ? undefined : rest[1];
+    if (unknown !== undefined) return FortiMessages.parseError(unknown);
     deps.state.authFilter = parseAuthFilter(rest.slice(1));
     return '';
   }
@@ -1015,7 +1072,24 @@ function diagnoseVpn(rest: readonly string[], deps: FortiDiagDeps): string {
   return FortiMessages.unknownPath(`vpn tunnel ${rest.slice(1).join(' ')}`);
 }
 
+const IKE_LOG_FILTER_FIELDS: readonly string[] = [
+  'name', 'interface index', 'IPv4 local gw', 'multiple IPv4 local gw', 'IPv4 remote gw',
+  'multiple IPv4 remote gw', 'IPv6 local gw', 'multiple IPv6 local gw', 'IPv6 remote gw',
+  'multiple IPv6 remote gw', 'dest port',
+];
+
+function renderIkeStatus(deps: FortiDiagDeps): string {
+  const tunnels = deps.fw.getTunnelTable();
+  const established = tunnels.all().filter(tunnel => tunnels.stateOf(tunnel.name)?.establishedAt != null).length;
+  return `IKE SA: created ${established}/${established}\nIPsec SA: created ${established}/${established}`;
+}
+
 function diagnoseIke(rest: readonly string[], deps: FortiDiagDeps): string {
+  if (rest[0] === 'status') return renderIkeStatus(deps);
+  if (rest[0] === 'counts' || (rest[0] === 'config' && rest[1] === 'list')) return '';
+  if (rest[0] === 'log' && rest[1] === 'filter' && rest.length === 2) {
+    return ['vd: any', ...IKE_LOG_FILTER_FIELDS.map(field => `\t${field}: any`)].join('\n');
+  }
   if (rest[0] !== 'gateway') return FortiMessages.unknownPath(`vpn ike ${rest.join(' ')}`);
 
   const tunnels = deps.fw.getTunnelTable();
@@ -1101,18 +1175,28 @@ function setLogFilter(words: readonly string[], deps: FortiDiagDeps): string {
     const raw = tail[0];
     if (raw === '?') return describeLogCategories();
     const category = raw === undefined ? undefined : resolveLogCategory(raw);
-    if (!category) {
-      return FortiMessages.valueError(raw ?? '',
-        `known categories:\n${describeLogCategories()}`);
-    }
+    if (!category) return `Available categories:\n${describeLogCategories()}`;
     view.category = category.type;
     view.subtype = category.subtype;
     return '';
   }
+  if (name === 'start-line') {
+    const first = Number(tail[0] ?? '');
+    if (!Number.isInteger(first) || first < 1) return commandFailCode(FORTI_VALUE_RETURN);
+    view.startLine = first;
+    return '';
+  }
+  if (name === 'dump') {
+    return [
+      `category: ${view.category}`, 'device: disk', `start-line: ${view.startLine}`,
+      `view-lines: ${view.viewLines > 0 ? view.viewLines : 10}`, 'max-checklines: 0', 'HA member:',
+      'log search mode: on-demand', 'pre-fetch-pages: 2', 'Oftp search string:',
+    ].join('\n');
+  }
   if (name === 'view-lines') {
-    const lines = Number.parseInt(tail[0] ?? '', 10);
-    if (!Number.isFinite(lines)) {
-      return FortiMessages.valueError(tail[0] ?? '', 'a line count is expected.');
+    const lines = Number(tail[0] ?? '');
+    if (!Number.isInteger(lines) || lines < LOG_VIEW_LINES_MIN || lines > LOG_VIEW_LINES_MAX) {
+      return commandFailCode(FORTI_VALUE_RETURN);
     }
     view.viewLines = lines;
     return '';
@@ -1125,7 +1209,7 @@ function setLogFilter(words: readonly string[], deps: FortiDiagDeps): string {
     return '';
   }
   return FortiMessages.parseError(name,
-    'known filters: category, field, view-lines, reset.');
+    'known filters: category, field, start-line, view-lines, dump, reset.');
 }
 
 export function splitSnifferArguments(

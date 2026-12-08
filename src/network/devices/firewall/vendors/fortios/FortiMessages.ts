@@ -4,6 +4,7 @@ const VALUE_ECHO_WIDTH = 37;
 const DATASOURCE_INTERFACE_REFERENCES: readonly string[] = ['interface', 'associated-interface', 'extintf'];
 export const FORTI_INCOMPLETE_RETURN = -160;
 export const FORTI_CONFIG_RETURN = 1;
+const END_CODE_MARKER = /\n@end -\d+/;
 
 export function commandFailCode(code: number): string {
   return `Command fail. Return code ${code}`;
@@ -13,6 +14,7 @@ export const FORTI_NOT_FOUND = 'entry not found in datasource';
 export const FORTI_DUPLICATE = 'duplicate name';
 export const FORTI_IN_USE = 'Cannot delete entry: it is used by other entries';
 export const FORTI_PERMISSION = 'Permission denied';
+export const FORTI_RENAME_OVERWRITE = 'There already exists an entry with the same name, this operation will overwrite the entry!';
 export const FORTI_CONFIRM = 'Do you want to continue? (y/n)';
 
 export const HINT_PREFIX = 'NOTE:';
@@ -61,7 +63,11 @@ export const FortiMessages = {
     return fail(`${detail}\n\nvalue parse error before '${value}'\n${commandFailCode(code)}`, hint);
   },
 
-  rejection(lines: readonly string[], token: string, code: number): string {
+  rejection(lines: readonly string[], token: string, code: number, compact = false): string {
+    if (compact) return fail(`${lines.join('\n')}\nvalue parse error before '${token}'\n${commandFailCode(code)}`);
+    if (code === FORTI_INCOMPLETE_RETURN) {
+      return fail(`${lines.join('\n')}\n\nincomplete command in the end\n${commandFailCode(code)}`);
+    }
     return this.valueDetail(lines.join('\n'), token, code);
   },
 
@@ -228,6 +234,10 @@ export const FortiMessages = {
     );
   },
 
+  renameOverwriteQuestion(): string {
+    return `${FORTI_RENAME_OVERWRITE}\n${FORTI_CONFIRM}`;
+  },
+
   duplicate(key: string): string {
     return fail(`${FORTI_DUPLICATE}\n${FORTI_COMMAND_FAIL}`, `"${key}" already exists.`);
   },
@@ -253,7 +263,12 @@ export const FortiMessages = {
   },
 
   commitFailed(refusal: string): string {
-    return fail(`${refusal}\n${commandFailCode(FORTI_CONFIG_RETURN)}`);
+    return fail(`${refusal.replace(END_CODE_MARKER, '')}\n${commandFailCode(FORTI_CONFIG_RETURN)}`);
+  },
+
+  endRefused(refusal: string): string {
+    const code = /\n@end (-\d+)/.exec(refusal)?.[1] ?? '-56';
+    return fail(`${refusal.replace(END_CODE_MARKER, '')}\n${commandFailCode(Number(code))}`);
   },
 
   entryNotInTable(key: string): string {
@@ -277,8 +292,16 @@ export const FortiMessages = {
       : fail(`incomplete command in the end\n${commandFailCode(FORTI_INCOMPLETE_RETURN)}`, `${what} is missing.`);
   },
 
+  incompleteConfigKey(): string {
+    return fail(`incomplete command in the end\n${commandFailCode(FORTI_CONFIG_RETURN)}`, 'the key is missing.');
+  },
+
   incompleteSubcommand(what: string): string {
     return fail(`no object in the end\n${commandFailCode(FORTI_INCOMPLETE_RETURN)}`, `${what} is missing.`);
+  },
+
+  sdwanDaemonNotRunning(): string {
+    return 'SD-WAN daemon is not running.';
   },
 
   noAttributeInput(): string {

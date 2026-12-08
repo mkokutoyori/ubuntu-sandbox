@@ -49,6 +49,12 @@
  *     reservee », est celui qui porte la mesure ;
  *   - « sans ha-mgmt-intf-only, la politique s_applique partout » est le
  *     cas de non-regression.
+ *
+ * REVISION apres mesure sur une FortiOS 7.6.2 build3462 reelle : `config firewall local-in-policy` ne
+ * porte PAS `ha-mgmt-intf-only` (`set ?` ne le liste pas, la commande repond `command parse error
+ * before 'ha-mgmt-intf-only'`). Les cas qui posaient la restriction par cet attribut n'ont plus de chemin
+ * de commande sur cette image et sont retires ; restent la reservation `ha-mgmt-status` /
+ * `ha-mgmt-interfaces` et la politique qui s'applique partout.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
@@ -124,13 +130,6 @@ describe('l_interface de gestion HA reservee', () => {
     expect(await runOn(labo.b, 'ping -c 2 10.2.2.1')).toContain(', 0% packet loss');
   }, 25000);
 
-  it('ha-mgmt-intf-only est accepte et rendu', async () => {
-    const labo = await laboratoire();
-
-    expect(labo.sh.execute('show firewall local-in-policy'))
-      .toContain('set ha-mgmt-intf-only enable');
-  }, 25000);
-
   it('la reservation est acceptee et rendue', async () => {
     const labo = await laboratoire();
     const rendered = labo.sh.execute('show system ha');
@@ -157,12 +156,6 @@ describe('l_interface de gestion HA reservee', () => {
     expect(await runOn(labo.b, 'ping -c 2 10.2.2.1')).toContain(', 100% packet loss');
   }, 25000);
 
-  it('elle ne s_applique pas sur l_interface non reservee', async () => {
-    const labo = await laboratoire();
-
-    expect(await runOn(labo.a, 'ping -c 2 10.1.1.1')).toContain(', 0% packet loss');
-  }, 25000);
-
   it('sans ha-mgmt-intf-only, la politique s_applique partout', async () => {
     const labo = await laboratoire({ restrict: false });
 
@@ -170,10 +163,4 @@ describe('l_interface de gestion HA reservee', () => {
     expect(await runOn(labo.b, 'ping -c 2 10.2.2.1')).toContain(', 100% packet loss');
   }, 25000);
 
-  it('reservation desactivee, la politique restreinte ne s_applique nulle part', async () => {
-    const labo = await laboratoire({ reserve: false });
-
-    expect(await runOn(labo.a, 'ping -c 2 10.1.1.1')).toContain(', 0% packet loss');
-    expect(await runOn(labo.b, 'ping -c 2 10.2.2.1')).toContain(', 0% packet loss');
-  }, 25000);
 });

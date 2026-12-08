@@ -906,10 +906,10 @@ describe('SQL statement execution', () => {
     expect(line3.output.some(l => l.includes('2'))).toBe(true);
   });
 
-  test('SQL without connection returns ORA-01012', () => {
+  test('SQL without connection returns SP2-0640 (measured on Oracle Free 23.26.4)', () => {
     cmd('DISCONNECT');
     const result = cmd('SELECT 1 FROM DUAL;');
-    expect(result.output.some(l => l.includes('ORA-01012'))).toBe(true);
+    expect(result.output.some(l => l.includes('SP2-0640: Not connected'))).toBe(true);
   });
 });
 

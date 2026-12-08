@@ -99,6 +99,7 @@ describe('TP 2 — rendre son FortiGate identifiable et a l\'heure', () => {
     const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
     await fgt.executeCommand('config system ntp');
     expect(fgt.getPrompt()).toBe('FGT-01 (ntp) # ');
+    await fgt.executeCommand('set type custom');
     await fgt.executeCommand('config ntpserver');
     expect(fgt.getPrompt()).toBe('FGT-01 (ntpserver) # ');
     await fgt.executeCommand('edit 1');

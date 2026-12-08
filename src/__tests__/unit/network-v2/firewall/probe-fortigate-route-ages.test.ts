@@ -162,7 +162,7 @@ describe('learned routes carry their age on a FortiGate', () => {
     const { clock, fw } = await lab('ospf');
     clock.advance(90_000);
     const routes = await table(fw);
-    expect(routes).toMatch(/^S\s+198\.51\.100\.0\/24 \[10\/0\] via 10\.0\.0\.2, port2$/m);
+    expect(routes).toMatch(/^S\s+198\.51\.100\.0\/24 \[10\/0\] via 10\.0\.0\.2, port2, \[1\/0\]$/m);
     expect(routes).toMatch(/^C\s+10\.0\.0\.0\/24 is directly connected, port2$/m);
   });
 

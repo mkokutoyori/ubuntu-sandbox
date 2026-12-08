@@ -99,6 +99,7 @@ export interface VdomRegistryDeps {
   readonly maxGroupNesting: number;
   readonly resolveFqdn?: (fqdn: string) => readonly string[];
   readonly countryOf?: (candidate: string) => string | undefined;
+  readonly observedNames?: (candidate: string) => readonly string[];
   readonly policyNamesZones?: boolean;
   readonly predefinedAddresses?: readonly AddressObject[];
   readonly predefinedServices?: readonly ServiceObject[];
@@ -215,6 +216,7 @@ export class VdomRegistry {
       resolveFqdn: (fqdn) => deps.resolveFqdn?.(fqdn) ?? [],
       now: deps.now,
       countryOf: (candidate) => deps.countryOf?.(candidate),
+      observedNames: (candidate) => deps.observedNames?.(candidate) ?? [],
     });
     for (const object of deps.predefinedAddresses ?? []) objects.addAddress(object);
     for (const object of deps.predefinedServices ?? []) objects.addService(object);

@@ -1,0 +1,213 @@
+config system console
+set output standard
+end
+config system accprofile
+edit "AP1"
+set comment "c"
+set secfabgrp bogus
+set ftviewgrp read-write
+set authgrp none
+set sysgrp bogus
+set netgrp read
+set loggrp custom
+set fwgrp custom
+set vpngrp bogus
+set utmgrp none
+set wifi read
+set scope bogus
+set admintimeout 0
+set admintimeout-override bogus
+get
+show
+next
+end
+config system accprofile
+edit "AP1"
+config fwgrp-permission
+set policy bogus
+set address read
+end
+config loggrp-permission
+set config bogus
+end
+config utmgrp-permission
+set antivirus bogus
+end
+show
+next
+delete "AP1"
+delete "nope"
+end
+config system dhcp server
+edit 0
+edit bogus
+edit 1
+set status bogus
+set lease-time 10
+set lease-time 99999999999
+set interface "nope"
+set interface "port2"
+set netmask 999.1.1.1
+set netmask 255.255.255.0
+set default-gateway 999.1.1.1
+set default-gateway 192.168.9.1
+set dns-service bogus
+set dns-server1 999.1.1.1
+set domain "x"
+set ntp-service bogus
+set timezone-option bogus
+set conflicted-ip-timeout 1
+set conflicted-ip-timeout 99999
+set ip-mode bogus
+set auto-configuration bogus
+config ip-range
+edit 1
+set start-ip 999.1.1.1
+set start-ip 192.168.9.10
+set end-ip 192.168.9.5
+set end-ip 192.168.9.50
+next
+end
+config reserved-address
+edit 1
+set ip 192.168.9.20
+set mac bogus
+set mac 00:11:22:33:44:55
+set action bogus
+set type bogus
+next
+end
+get
+show
+next
+end
+config system dhcp server
+edit 1
+show
+next
+end
+get system dhcp server
+config system api-user
+edit "api1"
+set comment "c"
+set api-key bogus
+set accprofile "nope"
+set accprofile "super_admin"
+set vdom "nope"
+set schedule "nope"
+set cors-allow-origin "x"
+set peer-auth bogus
+set trusthost1 999.1.1.1 255.255.255.255
+set trusthost1 10.0.0.0 255.0.0.0
+config trusthost
+edit 1
+set type bogus
+next
+end
+get
+show
+next
+end
+config system link-monitor
+edit "lm1"
+set srcintf "nope"
+set srcintf "port1"
+set server "999.1.1.1"
+set server "8.8.8.8"
+set protocol bogus
+set interval 0
+set interval 99999
+set failtime 0
+set failtime 100
+set recoverytime 0
+set recoverytime 100
+set update-static-route bogus
+set status bogus
+set gateway-ip 999.1.1.1
+set security-mode bogus
+set port 0
+set port 70000
+set ha-priority 0
+set ha-priority 100
+get
+show
+next
+end
+config system session-helper
+edit 0
+edit 1
+set name bogus
+set name ftp
+set protocol 300
+set protocol 6
+set port 0
+set port 70000
+set port 21
+show
+next
+end
+config system zone
+edit "Z1"
+set interface "nope"
+set interface "port1"
+set intrazone bogus
+set intrazone allow
+set description "d"
+show
+next
+delete "Z1"
+end
+config system automation-trigger
+edit "T1"
+set event-type bogus
+set event-type event-log
+set logid 0
+set logid 20
+set description "d"
+show
+next
+end
+config system automation-action
+edit "A1"
+set action-type bogus
+set action-type email
+set email-to "x"
+set email-subject "s"
+set minimum-interval 0
+set minimum-interval 99999
+show
+next
+end
+config system automation-stitch
+edit "S1"
+set trigger "nope"
+set trigger "T1"
+set action "nope"
+set action "A1"
+set status bogus
+show
+next
+end
+config system admin
+edit "adm1"
+set accprofile "nope"
+set accprofile "super_admin"
+set password a
+set trusthost1 999.1.1.1 255.255.255.255
+set trusthost1 10.0.0.0 255.0.0.0
+set allow-remove-admin-session bogus
+set force-password-change bogus
+set two-factor bogus
+set email-to "x"
+set gui-dashboard bogus
+set vdom "nope"
+set remote-auth bogus
+set wildcard bogus
+set ssh-public-key1 bogus
+get
+show
+next
+delete "adm1"
+end
+get system status
+exit

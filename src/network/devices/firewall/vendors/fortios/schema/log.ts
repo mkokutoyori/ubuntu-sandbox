@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import {
   address, choice, count, enable, reference, word,
   type FortiTableSpec,
@@ -153,7 +154,6 @@ export const LOG_MEMORY_SETTING: FortiTableSpec = {
   help: 'Settings for memory buffer.',
   attributes: [
     enable('status', 'Enable/disable logging to the FortiGate memory.', true),
-    count('diskfull', 'Action to take when memory is full.', 0, 1, 0),
   ],
   onCommit(object, context) {
     context.device.applyMemoryLog({
@@ -170,8 +170,8 @@ export const LOG_MEMORY_GLOBAL_SETTING: FortiTableSpec = {
   renderOrder: 350,
   help: 'Global settings for memory logging.',
   attributes: [
-    count('max-size', 'Maximum memory used for logging, in bytes.',
-      0, 4294967295, 98304),
+    { ...count('max-size', 'Maximum memory used for logging, in bytes.',
+      0, 4294967295, 98304), rejects: rejections.invalidMemoryLogSize },
     count('full-first-warning-threshold',
       'Log full first warning threshold as a percentage.', 1, 98, 75),
     count('full-second-warning-threshold',
@@ -207,14 +207,99 @@ export const LOG_DISK_SETTING: FortiTableSpec = {
   renderOrder: 355,
   help: 'Settings for local disk logging.',
   attributes: [
-    count('max-policy-packet-capture-size',
-      'Maximum size of policy sniffer in MB, 0 for unlimited.',
-      0, 4294967295, 0),
+    enable('status', 'Enable/disable local disk logging.', true),
+    enable('ips-archive', 'Enable/disable IPS packet archiving to the local disk.', true),
+    {
+      ...count('max-policy-packet-capture-size',
+        'Maximum size of policy sniffer in MB, 0 for unlimited.',
+        0, 4294967295, 0),
+      rejects: rejections.invalidCaptureSize,
+    },
+    count('log-quota', 'Disk log quota (MB).', 0, 4294967295, 0),
+    count('dlp-archive-quota', 'DLP archive quota (MB).', 0, 4294967295, 0),
+    count('report-quota', 'Report db quota (MB).', 0, 4294967295, 0),
+    count('maximum-log-age', 'Delete log files older than (days).', 0, 3650, 7),
+    enable('upload', 'Enable/disable uploading log files when they are rolled.'),
+    count('full-first-warning-threshold', 'Log full first warning threshold as a percent.', 1, 100, 75),
+    count('full-second-warning-threshold', 'Log full second warning threshold as a percent.', 1, 100, 90),
+    count('full-final-warning-threshold', 'Log full final warning threshold as a percent.', 1, 100, 95),
+    count('max-log-file-size', 'Maximum log file size before rolling (1 - 100 Mbytes).', 1, 100, 20),
+    choice('roll-schedule', 'Frequency to check log file for rolling.', [
+      { keyword: 'daily', description: 'Check the log file once a day.' },
+      { keyword: 'weekly', description: 'Check the log file once a week.' },
+    ], 'daily'),
+    word('roll-time', 'Time of day to roll the log file (hh:mm).', '00:00'),
+    choice('diskfull', 'Action to take when disk is full.', [
+      { keyword: 'overwrite', description: 'Overwrite the oldest logs when the log disk is full.' },
+      { keyword: 'nolog', description: 'Stop logging when the log disk is full.' },
+    ], 'overwrite'),
   ],
   onCommit(object, context) {
     context.device.applyPolicyCaptureSize(Number.parseInt(
       object.effective('max-policy-packet-capture-size')[0] ?? '0', 10));
   },
+};
+
+export const LOG_EVENTFILTER: FortiTableSpec = {
+  path: ['log', 'eventfilter'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'loggrp',
+  renderOrder: 362,
+  help: 'Configure log event filters.',
+  attributes: [
+    enable('event', 'Enable/disable event logging.', true),
+    enable('system', 'Enable/disable system event logging.', true),
+    enable('vpn', 'Enable/disable VPN event logging.', true),
+    enable('user', 'Enable/disable user authentication event logging.', true),
+    enable('router', 'Enable/disable router event logging.', true),
+    enable('wireless-activity', 'Enable/disable wireless event logging.', true),
+    enable('wan-opt', 'Enable/disable WAN optimization event logging.', true),
+    enable('endpoint', 'Enable/disable endpoint event logging.', true),
+    enable('ha', 'Enable/disable ha event logging.', true),
+    enable('security-rating', 'Enable/disable Security Rating result logging.', true),
+    enable('fortiextender', 'Enable/disable FortiExtender logging.', true),
+    enable('connector', 'Enable/disable SDN connector logging.', true),
+    enable('sdwan', 'Enable/disable SD-WAN logging.', true),
+    enable('cifs', 'Enable/disable CIFS logging.', true),
+    enable('switch-controller', 'Enable/disable Switch-Controller logging.', true),
+    enable('webproxy', 'Enable/disable web proxy event logging.', true),
+  ],
+  onCommit() {},
+};
+
+export const LOG_THREAT_WEIGHT: FortiTableSpec = {
+  path: ['log', 'threat-weight'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'loggrp',
+  renderOrder: 363,
+  help: 'Configure threat weight settings.',
+  attributes: [
+    enable('status', 'Enable/disable the threat weight feature.', true),
+    choice('blocked-connection', 'Threat weight score for blocked connections.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'low', description: 'low.' }, { keyword: 'medium', description: 'medium.' }, { keyword: 'high', description: 'high.' }, { keyword: 'critical', description: 'critical.' }], 'high'),
+    choice('failed-connection', 'Threat weight score for failed connections.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'low', description: 'low.' }, { keyword: 'medium', description: 'medium.' }, { keyword: 'high', description: 'high.' }, { keyword: 'critical', description: 'critical.' }], 'low'),
+    choice('url-block-detected', 'Threat weight score for URL blocking.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'low', description: 'low.' }, { keyword: 'medium', description: 'medium.' }, { keyword: 'high', description: 'high.' }, { keyword: 'critical', description: 'critical.' }], 'high'),
+    choice('botnet-connection-detected', 'Threat weight score for detected botnet connections.', [{ keyword: 'disable', description: 'disable.' }, { keyword: 'low', description: 'low.' }, { keyword: 'medium', description: 'medium.' }, { keyword: 'high', description: 'high.' }, { keyword: 'critical', description: 'critical.' }], 'critical'),
+  ],
+  children: [
+    {
+      path: ['level'],
+      kind: 'object',
+      scope: 'vdom',
+      accessGroup: 'loggrp',
+      renderOrder: 364,
+      help: 'Score mapping for threat weight levels.',
+      attributes: [
+        count('low', 'Low level score value.', 1, 100, 5),
+        count('medium', 'Medium level score value.', 1, 100, 10),
+        count('high', 'High level score value.', 1, 100, 30),
+        count('critical', 'Critical level score value.', 1, 100, 50),
+      ],
+      onCommit() {},
+    },
+  ],
+  onCommit() {},
 };
 
 export const LOG_SETTING: FortiTableSpec = {
@@ -225,19 +310,35 @@ export const LOG_SETTING: FortiTableSpec = {
   renderOrder: 360,
   help: 'Configure general log settings.',
   attributes: [
-    enable('fwpolicy-implicit-log',
-      'Enable/disable implicit firewall policy logging.'),
-    enable('local-in-allow', 'Enable/disable local-in-allow logging.'),
-    enable('local-in-deny-unicast', 'Enable/disable local-in-deny-unicast logging.'),
-    enable('local-in-deny-broadcast', 'Enable/disable local-in-deny-broadcast logging.'),
-    enable('local-out', 'Enable/disable local-out logging.'),
-    enable('log-invalid-packet', 'Enable/disable invalid packet traffic logging.'),
     {
       ...enable('resolve-ip',
         'Enable/disable adding resolved domain names to traffic logs.'),
       unimplemented: 'this simulator resolves names forward only, so a traffic '
         + 'log has no name to add to an address',
     },
+    enable('resolve-port', 'Enable/disable adding resolved service names to traffic logs.', true),
+    enable('log-user-in-upper', 'Enable/disable logs with user-in-upper.'),
+    enable('fwpolicy-implicit-log',
+      'Enable/disable implicit firewall policy logging.'),
+    enable('fwpolicy6-implicit-log', 'Enable/disable implicit firewall policy6 logging.'),
+    enable('extended-log', 'Enable/disable extended traffic logging.'),
+    enable('local-in-allow', 'Enable/disable local-in-allow logging.'),
+    enable('local-in-deny-unicast', 'Enable/disable local-in-deny-unicast logging.'),
+    enable('local-in-deny-broadcast', 'Enable/disable local-in-deny-broadcast logging.'),
+    enable('local-in-policy-log', 'Enable/disable local-in-policy logging.'),
+    enable('local-out', 'Enable/disable local-out logging.', true),
+    enable('local-out-ioc-detection', 'Enable/disable local-out traffic IoC detection.', true),
+    enable('daemon-log', 'Enable/disable daemon logging.'),
+    enable('neighbor-event', 'Enable/disable neighbor event logging.'),
+    enable('brief-traffic-format', 'Enable/disable brief format traffic logging.'),
+    enable('user-anonymize', 'Enable/disable anonymizing user names in log messages.'),
+    enable('expolicy-implicit-log', 'Enable/disable proxy firewall implicit policy logging.'),
+    enable('log-policy-comment', 'Enable/disable inserting policy comments into traffic logs.'),
+    enable('rest-api-set', 'Enable/disable REST API POST/PUT/DELETE request logging.'),
+    enable('rest-api-get', 'Enable/disable REST API GET request logging.'),
+    enable('long-live-session-stat', 'Enable/disable long-live-session statistics logging.', true),
+    enable('extended-utm-log', 'Enable/disable extended UTM logging.'),
+    enable('log-invalid-packet', 'Enable/disable invalid packet traffic logging.'),
   ],
   onCommit(object, context) {
     context.device.applyLogSettings({
@@ -257,4 +358,6 @@ export const LOG_SPECS: readonly FortiTableSpec[] = Object.freeze([
   LOG_MEMORY_SETTING,
   LOG_MEMORY_GLOBAL_SETTING,
   LOG_SETTING,
+  LOG_EVENTFILTER,
+  LOG_THREAT_WEIGHT,
 ]);

@@ -1199,6 +1199,8 @@ export abstract class BaseParser {
       name = this.expectIdentifierOrKeyword();
     }
 
+    let intervalLeading: number | undefined;
+    let intervalFraction: number | undefined;
     // Multi-word types: TIMESTAMP WITH TIME ZONE, INTERVAL YEAR TO MONTH, etc.
     if (name === 'TIMESTAMP' && this.matchKeyword('WITH')) {
       if (this.matchKeyword('LOCAL')) {
@@ -1209,11 +1211,20 @@ export abstract class BaseParser {
         name = 'TIMESTAMP WITH TIME ZONE';
       }
     } else if (name === 'INTERVAL') {
+      const readPrecision = (): number | undefined => {
+        if (!this.match(TokenType.LPAREN)) return undefined;
+        const value = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+        this.expect(TokenType.RPAREN);
+        return value;
+      };
       if (this.matchKeyword('YEAR')) {
+        intervalLeading = readPrecision();
         this.expectKeyword('TO'); this.expectKeyword('MONTH');
         name = 'INTERVAL YEAR TO MONTH';
       } else if (this.matchKeyword('DAY')) {
+        intervalLeading = readPrecision();
         this.expectKeyword('TO'); this.expectKeyword('SECOND');
+        intervalFraction = readPrecision();
         name = 'INTERVAL DAY TO SECOND';
       }
     } else if (name === 'DOUBLE') {
@@ -1223,8 +1234,8 @@ export abstract class BaseParser {
       if (this.matchKeyword('RAW')) name = 'LONG RAW';
     }
 
-    let precision: number | undefined;
-    let scale: number | undefined;
+    let precision: number | undefined = intervalLeading;
+    let scale: number | undefined = intervalFraction;
     let lengthUnit: 'CHAR' | 'BYTE' | undefined;
 
     if (this.match(TokenType.LPAREN)) {
@@ -1781,15 +1792,17 @@ export abstract class BaseParser {
       } else if (this.matchKeyword('CONSTRAINT')) {
         const constraintName = this.expectIdentifier();
         const cascade = this.matchKeyword('CASCADE');
-        actions.push({ action: 'DROP_CONSTRAINT', constraintName, cascade: cascade || undefined });
+        actions.push({ action: 'DROP_CONSTRAINT', constraintName, cascade: cascade || undefined, indexAction: this.parseKeepOrDropIndex() });
       } else if (this.matchKeyword('PRIMARY')) {
         this.expectKeyword('KEY');
-        actions.push({ action: 'DROP_KEY', key: 'PRIMARY', cascade: this.matchKeyword('CASCADE') || undefined });
+        const cascade = this.matchKeyword('CASCADE');
+        actions.push({ action: 'DROP_KEY', key: 'PRIMARY', cascade: cascade || undefined, indexAction: this.parseKeepOrDropIndex() });
       } else if (this.matchKeyword('UNIQUE')) {
         this.expect(TokenType.LPAREN);
         const columns = this.parseIdentifierList();
         this.expect(TokenType.RPAREN);
-        actions.push({ action: 'DROP_KEY', key: 'UNIQUE', columns, cascade: this.matchKeyword('CASCADE') || undefined });
+        const cascade = this.matchKeyword('CASCADE');
+        actions.push({ action: 'DROP_KEY', key: 'UNIQUE', columns, cascade: cascade || undefined, indexAction: this.parseKeepOrDropIndex() });
       } else if (this.matchKeyword('PARTITION')) {
         const target = this.parsePartitionTarget();
         const names = target.name ? [target.name] : [];
@@ -2789,20 +2802,24 @@ export abstract class BaseParser {
     return left;
   }
 
+  private parseKeepOrDropIndex(): 'KEEP' | 'DROP' | undefined {
+    const word = this.checkIdentifierOrKeyword('KEEP') ? 'KEEP' : this.checkIdentifierOrKeyword('DROP') && this.peekNext()?.value?.toUpperCase() === 'INDEX' ? 'DROP' : undefined;
+    if (word === undefined) return undefined;
+    this.advance();
+    this.expectKeyword('INDEX');
+    return word;
+  }
+
   protected parseAddition(): Expression {
     let left = this.parseMultiplication();
-    while (this.check(TokenType.ARITHMETIC_OP) && (this.current().value === '+' || this.current().value === '-')) {
+    const isAdditive = (): boolean => this.check(TokenType.CONCAT_OP)
+      || (this.check(TokenType.ARITHMETIC_OP) && (this.current().value === '+' || this.current().value === '-'));
+    while (isAdditive()) {
       const pos = this.current().position;
-      const op = this.advance().value;
-      const right = this.parseMultiplication();
-      left = { type: 'BinaryExpr', position: pos, operator: op, left, right };
-    }
-    // String concatenation ||
-    while (this.check(TokenType.CONCAT_OP)) {
-      const pos = this.current().position;
+      const op = this.check(TokenType.CONCAT_OP) ? '||' : this.current().value;
       this.advance();
       const right = this.parseMultiplication();
-      left = { type: 'BinaryExpr', position: pos, operator: '||', left, right };
+      left = { type: 'BinaryExpr', position: pos, operator: op, left, right };
     }
     return left;
   }
@@ -3072,13 +3089,26 @@ export abstract class BaseParser {
         this.expect(TokenType.RPAREN);
       }
 
+      let keep: { rank: 'FIRST' | 'LAST'; orderBy: OrderByItem[] } | undefined;
+      if (this.checkIdentifierOrKeyword('KEEP') && this.peekNext()?.type === TokenType.LPAREN) {
+        this.advance();
+        this.expect(TokenType.LPAREN);
+        this.expectKeyword('DENSE_RANK');
+        const rank = this.advance().value.toUpperCase();
+        if (rank !== 'FIRST' && rank !== 'LAST') throw this.error('Expected FIRST or LAST');
+        this.expectKeyword('ORDER');
+        this.expectKeyword('BY');
+        keep = { rank, orderBy: this.parseOrderByList() };
+        this.expect(TokenType.RPAREN);
+      }
+
       // Analytic window: OVER (...)
       let over: import('./ASTNode').WindowSpec | undefined;
       if (this.matchKeyword('OVER')) {
         over = this.parseWindowSpec();
       }
 
-      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}) };
+      return { type: 'FunctionCall', position: pos, name: cleanName.toUpperCase(), args, distinct: distinct || undefined, over, ...(withinGroup ? { withinGroup } : {}), ...(keep ? { keep } : {}) };
     }
 
     // Dotted reference: schema.table.column or table.column or seq.NEXTVAL

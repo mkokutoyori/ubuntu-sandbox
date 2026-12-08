@@ -1,29 +1,88 @@
 /**
- * DBA_DEPENDENCIES — object dependencies (views on tables, packages on
- * other packages, etc.). Empty unless we have stored objects with
- * declared references.
+ * DBA_DEPENDENCIES — what each view, synonym, materialized view, trigger and
+ * stored unit refers to, read from the live catalog: the relations of the SQL
+ * they hold (relationReferences), the sequences they number from, the stored
+ * units and packages they call, and the SYS packages every PL/SQL unit leans on.
  */
 
-import { col } from './_columns';
+import { columnsOf } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
+import { followSynonyms, isRelation } from '../naming/SynonymResolution';
+import { relationReferences } from '../plsql/SqlRelationReferences';
+
+type DependencyRow = (string | null)[];
+
+const STANDARD_TYPES = /\b(?:NUMBER|VARCHAR2|DATE|INTEGER|BOOLEAN|CHAR|PLS_INTEGER|BINARY_INTEGER|TIMESTAMP|CLOB|BLOB)\b|%(?:ROW)?TYPE/i;
+
+const scrubbed = (source: string): string => source
+  .replace(/\/\*[\s\S]*?\*\//g, ' ')
+  .replace(/--[^\n]*/g, ' ')
+  .replace(/'(?:[^']|'')*'/g, "''");
 
 registerView({
   name: 'DBA_DEPENDENCIES',
   comment: 'Object dependencies',
-  query() {
+  query({ catalog, storage }) {
+    const rows: DependencyRow[] = [];
+    const seen = new Set<string>();
+    const add = (owner: string, name: string, type: string, refOwner: string, refName: string, refType: string, link: string | null = null, dependency = 'HARD'): void => {
+      const key = [owner, name, type, refOwner, refName, refType, link, dependency].join('\u0000');
+      if (seen.has(key)) return;
+      seen.add(key);
+      rows.push([owner, name, type, refOwner, refName, refType, link, dependency]);
+    };
+    const resolve = (schema: string, qualifier: string | null, name: string): { owner: string; name: string } | null => {
+      const target = followSynonyms(storage, { schema: (qualifier ?? schema).toUpperCase(), name: name.toUpperCase() }, {
+        exists: candidate => isRelation(storage, catalog, candidate),
+        publicFallback: qualifier === null,
+      });
+      return isRelation(storage, catalog, target) ? { owner: target.schema, name: target.name } : null;
+    };
+    const units = catalog.getStoredUnits();
+    const sqlReferences = (owner: string, name: string, type: string, source: string): void => {
+      const text = scrubbed(source);
+      for (const reference of relationReferences(text)) {
+        const target = resolve(owner, reference.qualifier, reference.name);
+        if (target !== null && !(target.owner === owner && target.name === name)) add(owner, name, type, target.owner, target.name, catalog.resolveObjectType(target.owner, target.name));
+      }
+      for (const sequence of text.matchAll(/(?<![\w.])(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?\s*\.\s*(?:NEXTVAL|CURRVAL)\b/gi)) {
+        const schema = (sequence[1] ?? owner).toUpperCase();
+        const sequenceName = sequence[2].toUpperCase();
+        if (storage.sequenceExists(schema, sequenceName)) add(owner, name, type, schema, sequenceName, 'SEQUENCE');
+      }
+      for (const unit of units) {
+        if (unit.schema !== owner || (unit.name === name && unit.type === type)) continue;
+        if ((unit.type === 'PROCEDURE' || unit.type === 'FUNCTION') && new RegExp(`(?<![\\w.])${unit.name}(?![\\w])`, 'i').test(text)) add(owner, name, type, unit.schema, unit.name, unit.type);
+        if (unit.type === 'PACKAGE' && new RegExp(`(?<![\\w.])${unit.name}\\s*\\.`, 'i').test(text)) add(owner, name, type, unit.schema, unit.name, 'PACKAGE');
+      }
+    };
+
+    for (const view of storage.getAllViews()) sqlReferences(view.schema, view.name, 'VIEW', view.sourceText ?? view.queryText);
+    for (const synonym of storage.getAllSynonyms()) {
+      if (synonym.dbLink !== undefined) add(synonym.owner, synonym.name, 'SYNONYM', synonym.tableOwner, synonym.tableName, 'NON-EXISTENT', synonym.dbLink);
+      else add(synonym.owner, synonym.name, 'SYNONYM', synonym.tableOwner, synonym.tableName, catalog.resolveObjectType(synonym.tableOwner, synonym.tableName));
+    }
+    for (const view of catalog.getMaterializedViews()) {
+      add(view.owner, view.name, 'MATERIALIZED VIEW', view.owner, view.name, 'TABLE', null, 'REF');
+      for (const base of view.baseTables) add(view.owner, view.name, 'MATERIALIZED VIEW', base.schema, base.table, catalog.resolveObjectType(base.schema, base.table), null, 'REF');
+    }
+    for (const trigger of storage.getAllTriggers()) {
+      add(trigger.schema, trigger.name, 'TRIGGER', trigger.tableSchema, trigger.tableName, 'TABLE');
+      sqlReferences(trigger.schema, trigger.name, 'TRIGGER', trigger.body);
+    }
+    for (const unit of units) {
+      const subprogram = unit.type === 'PROCEDURE' || unit.type === 'FUNCTION';
+      if (!subprogram && unit.type !== 'PACKAGE BODY') continue;
+      if (unit.type === 'PACKAGE BODY') add(unit.schema, unit.name, unit.type, unit.schema, unit.name, 'PACKAGE');
+      if (STANDARD_TYPES.test(`${unit.body} ${unit.returnType ?? ''} ${unit.parameters.map(p => p.dataType).join(' ')}`)) add(unit.schema, unit.name, unit.type, 'SYS', 'STANDARD', 'PACKAGE');
+      if (subprogram) add(unit.schema, unit.name, unit.type, 'SYS', 'SYS_STUB_FOR_PURITY_ANALYSIS', 'PACKAGE');
+      sqlReferences(unit.schema, unit.name, unit.type, unit.body);
+    }
+
     return queryResult(
-      [
-        col.str('OWNER', 30),
-        col.str('NAME', 64),
-        col.str('TYPE', 18),
-        col.str('REFERENCED_OWNER', 30),
-        col.str('REFERENCED_NAME', 64),
-        col.str('REFERENCED_TYPE', 18),
-        col.str('REFERENCED_LINK_NAME', 128),
-        col.str('DEPENDENCY_TYPE', 4),
-      ],
-      []
+      columnsOf([['OWNER', 'str'], ['NAME', 'str'], ['TYPE', 'str', 18], ['REFERENCED_OWNER', 'str'], ['REFERENCED_NAME', 'str'], ['REFERENCED_TYPE', 'str', 18], ['REFERENCED_LINK_NAME', 'str'], ['DEPENDENCY_TYPE', 'str', 4]]),
+      rows,
     );
   },
 });

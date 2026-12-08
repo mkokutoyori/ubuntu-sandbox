@@ -55,7 +55,7 @@ import { OracleError } from '../engine/types/DatabaseError';
 import { formatPlan, parsePlanFormat } from './plan/PlanFormatter';
 import { STATISTICAL_AGGREGATES, isPairAggregate, singleValueAggregate, pairAggregate, percentile } from './functions/statisticalAggregates';
 import { isAggregateFunction } from './functions/aggregateFunctions';
-import { followSynonyms, type ObjectName } from './naming/SynonymResolution';
+import { followSynonyms, isRelation, type ObjectName } from './naming/SynonymResolution';
 import { makeSqlId } from './views/sqlId';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer } from './security/PrivilegeEnforcer';
@@ -70,6 +70,10 @@ import {
 } from './functions/dateSupport';
 import { renderDateFormat } from './functions/dateFormatModel';
 import { implicitCharacterText } from './functions/numberFormatModel';
+import type { NlsSettings } from './nls/NlsSettings';
+import { collationFor, type Collation } from './nls/Collation';
+import { serialOf } from '../engine/storage/RowIdentity';
+import { encodeRowid } from './executor/RowId';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
 import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
@@ -81,6 +85,8 @@ import { blocksOfRows } from './storage/BlockModel';
 import { describeSegments } from './storage/SegmentCatalog';
 import { PartitionAdmin } from './partitioning/PartitionAdmin';
 import { locatePartition } from './partitioning/PartitionRouter';
+
+const quotedIdentifier = (name: string): string => name.split('.').map(part => `"${part}"`).join('.');
 
 /**
  * Statement types Oracle classifies as DDL (SQL Language Reference,
@@ -259,6 +265,8 @@ interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlyS
 
 
 
+const CONSTANT_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SESSIONTIMEZONE', 'DBTIMEZONE']);
+
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
   declare protected storage: OracleStorage;
@@ -320,12 +328,19 @@ export class OracleExecutor extends BaseExecutor {
     };
   }
 
-  private castValue(value: CellValue, target: string): CellValue {
+  private castValue(value: CellValue, target: string, spec?: { precision?: number; scale?: number }): CellValue {
     if (value === null || value === undefined) return null;
     if (/^(NUMBER|INTEGER|INT|SMALLINT|FLOAT|DECIMAL|NUMERIC|BINARY_DOUBLE|BINARY_FLOAT|DOUBLE PRECISION|REAL)$/.test(target)) {
       const number = typeof value === 'number' ? value : Number(String(value).trim());
       if (Number.isNaN(number)) throw new OracleError(1722, 'invalid number');
-      return /^(INTEGER|INT|SMALLINT)$/.test(target) ? roundNumber(number, 0) : number;
+      if (/^(INTEGER|INT|SMALLINT)$/.test(target)) return roundNumber(number, 0);
+      if (target === 'NUMBER' && spec?.precision !== undefined) {
+        const scale = spec.scale ?? 0;
+        const rounded = roundNumber(number, scale);
+        if (Math.abs(rounded) >= 10 ** (spec.precision - scale)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01438), ORACLE_ERRORS.ORA_01438.replace(/^ORA-\d+: /, ''));
+        return rounded;
+      }
+      return number;
     }
     const wall = (): WallDate => {
       const converted = coerceDateValue(value, this.serverZone());
@@ -342,10 +357,15 @@ export class OracleExecutor extends BaseExecutor {
     }
     if (/^(VARCHAR2|VARCHAR|NVARCHAR2|CHAR|NCHAR)$/.test(target)) {
       if (value instanceof Date) {
-        const session = this.context.session as { nlsDateFormat?: string } | undefined;
-        return renderDateFormat(wall(), session?.nlsDateFormat ?? 'DD-MON-RR', 'date');
+        const session = this.context.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+        const text = renderDateFormat(wall(), session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
+        if (spec?.precision !== undefined && text.length > spec.precision) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01801), ORACLE_ERRORS.ORA_01801.replace(/^ORA-\d+: /, ''));
+        return text;
       }
-      return String(value);
+      const text = implicitCharacterText(value);
+      if (spec?.precision === undefined || text.length <= spec.precision) return text;
+      if (typeof value === 'number') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_25137), ORACLE_ERRORS.ORA_25137.replace(/^ORA-\d+: /, ''));
+      return text.slice(0, spec.precision);
     }
     throw new OracleError(902, 'invalid datatype');
   }
@@ -617,6 +637,7 @@ export class OracleExecutor extends BaseExecutor {
 
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
+    this.rowidWanted = this.mentionsRowid(statement);
     this.emitSqlParsed(statement);
     this.privileges.takeUsedPrivileges();
     this.statementCounter += 1;
@@ -1642,11 +1663,15 @@ export class OracleExecutor extends BaseExecutor {
     const history = (this.catalog as OracleCatalog).tableHistory;
     if (asOf.kind === 'SCN') {
       const scn = Number(value);
-      if (!Number.isFinite(scn)) throw new OracleError(8181, 'specified number is not a valid system change number');
+      if (!Number.isFinite(scn) || scn < this.instance.getInitialScn() || scn > this.instance.getCurrentScn()) {
+        throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_08181), oracleError(ORACLE_ERRORS.ORA_08181).replace(/^ORA-\d+: /, ''));
+      }
       return history.stateAtScn(schema, table, scn);
     }
     const ms = instantMsOf(value, this.serverZone());
-    if (ms === null) throw new OracleError(8186, 'invalid timestamp specified');
+    if (ms === null || ms > hostNowMs()) {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_08186), oracleError(ORACLE_ERRORS.ORA_08186).replace(/^ORA-\d+: /, ''));
+    }
     return history.stateAtTime(schema, table, ms);
   }
 
@@ -2095,6 +2120,12 @@ export class OracleExecutor extends BaseExecutor {
       }
     }
 
+    const nestedWindows = this.nestedWindowCalls(stmt.columns);
+    const nestedValues: Row[] = nestedWindows.length === 0 ? [] : rows.map(() => new Array(nestedWindows.length).fill(null));
+    if (nestedWindows.length > 0) {
+      this.evaluateWindowFunctions(nestedValues, rows, columns, nestedWindows.map(call => ({ expr: call }) as SelectItem), nestedWindows.map((_, index) => index));
+    }
+
     let resultRows: Row[] = [];
     for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
       if ((rowIndex & 255) === 255 && this.sliceSpent()) yield;
@@ -2105,6 +2136,7 @@ export class OracleExecutor extends BaseExecutor {
         if (col.expr) {
           // Skip window function evaluation here — handled below
           if (col.expr.type === 'FunctionCall' && (col.expr as FunctionCallExpr).over) return null;
+          if (nestedWindows.length > 0) return this.projectExpression(this.withWindowValues(col.expr, nestedWindows, nestedValues[rowIndex]), row, columns);
           return this.projectExpression(col.expr, row, columns);
         }
         return null;
@@ -2120,7 +2152,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.distinct) {
       const seen = new Set<string>();
       resultRows = resultRows.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -2630,8 +2662,8 @@ export class OracleExecutor extends BaseExecutor {
     // them exactly like a real table.
     const catalogName = ref.schema?.toUpperCase() === 'SYS' ? `SYS.${tableName}` : tableName;
     const session = this.context.session as
-      { getEnabledRoles?: () => ReadonlySet<string> | null; nlsDateFormat?: string } | undefined;
-    const catalogResult = (this.catalog as OracleCatalog).withQuerySession({ nlsDateFormat: session?.nlsDateFormat, sid: this.boundSid || undefined }, () => (this.catalog as OracleCatalog).queryCatalogView(
+      { getEnabledRoles?: () => ReadonlySet<string> | null; nls?: import('./nls/NlsSettings').NlsSettings } | undefined;
+    const catalogResult = (this.catalog as OracleCatalog).withQuerySession({ nls: session?.nls, sid: this.boundSid || undefined }, () => (this.catalog as OracleCatalog).queryCatalogView(
       catalogName, this.context.currentUser, session?.getEnabledRoles?.() ?? null, this.instance));
     if (catalogResult && catalogResult.isQuery) {
       const prefix = alias || tableName;
@@ -2669,7 +2701,48 @@ export class OracleExecutor extends BaseExecutor {
       _qualifiedNames: [c.name, `${prefix}.${c.name}`],
     } as unknown as StorageColMeta & { _qualifiedNames: string[] }));
 
+    if (this.rowidWanted && rows.length === storageRows.length) {
+      const dataObjectId = (this.catalog as OracleCatalog).objectIdOf(schema, tableName) ?? 0;
+      const tableKey = `${schema}.${tableName}`;
+      columns.push({
+        name: 'ROWID', dataType: parseOracleType('ROWID'), ordinalPosition: columns.length, invisible: true,
+        _qualifiedNames: ['ROWID', `${prefix}.ROWID`],
+      } as unknown as StorageColMeta);
+      return { rows: rows.map((row, index) => [...row, encodeRowid(dataObjectId, serialOf(tableKey, storageRows[index]))] as StorageRow), columns };
+    }
     return { rows, columns };
+  }
+
+  private rowidWanted = false;
+  private rowidTarget: { schema: string; table: string } | null = null;
+  private readonly rowidMentions = new WeakMap<object, boolean>();
+
+  private mentionsRowid(node: unknown): boolean {
+    if (node === null || typeof node !== 'object') return false;
+    const cached = this.rowidMentions.get(node);
+    if (cached !== undefined) return cached;
+    let found = false;
+    if (Array.isArray(node)) found = node.some(child => this.mentionsRowid(child));
+    else {
+      const candidate = node as { type?: unknown; name?: unknown };
+      found = candidate.type === 'Identifier' && typeof candidate.name === 'string' && candidate.name.toUpperCase() === 'ROWID'
+        || Object.values(node).some(child => this.mentionsRowid(child));
+    }
+    this.rowidMentions.set(node, found);
+    return found;
+  }
+
+  private rowidOfTarget(row: StorageRow): string | null {
+    const target = this.rowidTarget;
+    if (target === null) return null;
+    const dataObjectId = (this.catalog as OracleCatalog).objectIdOf(target.schema, target.table) ?? 0;
+    return encodeRowid(dataObjectId, serialOf(`${target.schema}.${target.table}`, row));
+  }
+
+  private withRowidTarget<T>(schema: string, table: string, run: () => T): T {
+    const previous = this.rowidTarget;
+    this.rowidTarget = { schema, table };
+    try { return run(); } finally { this.rowidTarget = previous; }
   }
 
   private loadView(viewMeta: import('../engine/storage/BaseStorage').ViewMeta, prefix: string): { rows: StorageRow[]; columns: StorageColMeta[] } {
@@ -2678,13 +2751,14 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(942, `view ${viewMeta.name} has no query`);
     }
     let result: ResultSet;
+    const wasInvalid = (this.catalog as OracleCatalog).getCompilationErrors(viewMeta.schema, viewMeta.name) !== undefined;
     const invoker = { schema: this.context.currentSchema, user: this.context.currentUser };
     this.context.currentSchema = viewMeta.schema;
     this.context.currentUser = viewMeta.schema;
     try {
       result = this.executeSelect(viewMeta.queryAST as SelectStatement);
     } catch (error) {
-      if (error instanceof OracleError && error.code === 'ORA-00942') {
+      if (error instanceof OracleError && (error.code === 'ORA-00942' || (wasInvalid && error.code === 'ORA-00904'))) {
         throw new OracleError(4063, `view "${viewMeta.schema}.${viewMeta.name}" has errors`);
       }
       throw error;
@@ -2693,6 +2767,7 @@ export class OracleExecutor extends BaseExecutor {
       this.context.currentUser = invoker.user;
     }
 
+    if (wasInvalid) (this.catalog as OracleCatalog).clearCompilationErrors(viewMeta.schema, viewMeta.name);
     // Convert ResultSet rows back to StorageRow format
     const columns: StorageColMeta[] = result.columns.map((c: ColumnMeta, i: number) => {
       const colName = viewMeta.columns?.[i] || c.name;
@@ -2881,17 +2956,18 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private exprHasAggregate(expr: Expression): boolean {
+    if (expr.type === 'SubqueryExpr' || expr.type === 'Literal' || expr.type === 'Identifier') return false;
     if (expr.type === 'FunctionCall') {
-      // Window functions (with OVER) are NOT regular aggregates
       if ((expr as FunctionCallExpr).over) return false;
-      const name = expr.name.toUpperCase();
-      if (isAggregateFunction(name)) return true;
+      if (isAggregateFunction(expr.name.toUpperCase())) return true;
     }
-    if (expr.type === 'BinaryExpr') {
-      return this.exprHasAggregate(expr.left) || this.exprHasAggregate(expr.right);
-    }
-    if (expr.type === 'UnaryExpr') return this.exprHasAggregate(expr.operand);
-    return false;
+    const children = (node: unknown): boolean => {
+      if (Array.isArray(node)) return node.some(children);
+      if (node === null || typeof node !== 'object') return false;
+      const candidate = node as Expression;
+      return typeof candidate.type === 'string' ? this.exprHasAggregate(candidate) : Object.values(node).some(children);
+    };
+    return Object.entries(expr).some(([key, value]) => key !== 'position' && children(value));
   }
 
   private validateGroupByExpressions(stmt: SelectStatement, columns: StorageColMeta[]): void {
@@ -2910,8 +2986,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private validateExprInGroupBy(expr: Expression, groupByKeys: Set<string>, withoutGroupBy = false): void {
-    // If this expression is an aggregate, it's fine
-    if (this.exprHasAggregate(expr)) return;
+    if (expr.type === 'FunctionCall' && (expr.over !== undefined || isAggregateFunction(expr.name.toUpperCase()))) return;
     // If it's a literal, it's fine
     if (expr.type === 'Literal') return;
     // If the whole expression matches a GROUP BY key, it's fine
@@ -2927,6 +3002,14 @@ export class OracleExecutor extends BaseExecutor {
       for (const arg of expr.args) this.validateExprInGroupBy(arg, groupByKeys, withoutGroupBy);
       return;
     }
+    if (expr.type === 'UnaryExpr') {
+      this.validateExprInGroupBy(expr.operand, groupByKeys, withoutGroupBy);
+      return;
+    }
+    if (expr.type === 'CastExpr') {
+      this.validateExprInGroupBy(expr.expr, groupByKeys, withoutGroupBy);
+      return;
+    }
     // Paren expression
     if (expr.type === 'ParenExpr') {
       this.validateExprInGroupBy(expr.expr, groupByKeys, withoutGroupBy);
@@ -2934,9 +3017,10 @@ export class OracleExecutor extends BaseExecutor {
     }
     // Case expression
     if (expr.type === 'CaseExpr') return; // CASE is complex; skip deep validation
+    if (expr.type === 'Identifier' && (expr as IdentifierExpr).table === undefined && CONSTANT_PSEUDO_COLUMNS.has(expr.name.toUpperCase())) return;
     // Identifier that's not in GROUP BY
     if (expr.type === 'Identifier') {
-      throw withoutGroupBy ? new OracleError(937, 'not a single-group group function') : new OracleError(979, `not a GROUP BY expression`);
+      throw withoutGroupBy ? new OracleError(937, 'not a single-group group function', expr.position.offset) : new OracleError(979, `not a GROUP BY expression`, expr.position.offset);
     }
   }
 
@@ -2965,7 +3049,7 @@ export class OracleExecutor extends BaseExecutor {
         const perSet = new Map<string, GroupBucket>();
         for (const row of rows) {
           const keyValues = set.map(expr => this.evaluateExpression(expr, row, columns));
-          const keyStr = JSON.stringify(keyValues);
+          const keyStr = this.collatedKey(keyValues);
           if (!perSet.has(keyStr)) perSet.set(keyStr, { key: keyValues, rows: [], nulled });
           perSet.get(keyStr)!.rows.push(row);
         }
@@ -2978,7 +3062,7 @@ export class OracleExecutor extends BaseExecutor {
     const groupMap = new Map<string, GroupBucket>();
     for (const row of rows) {
       const keyValues = stmt.groupBy!.map(expr => this.evaluateExpression(expr, row, columns));
-      const keyStr = JSON.stringify(keyValues);
+      const keyStr = this.collatedKey(keyValues);
       if (!groupMap.has(keyStr)) {
         groupMap.set(keyStr, { key: keyValues, rows: [] });
       }
@@ -3114,7 +3198,7 @@ export class OracleExecutor extends BaseExecutor {
       const impl = resolveWindowFunction(funcName);
       // Real Oracle rejects an unknown analytic function instead of
       // silently producing NULLs.
-      if (!impl) throw new OracleError(904, `"${funcName}": invalid identifier`);
+      if (!impl) throw new OracleError(904, `${quotedIdentifier(funcName)}: invalid identifier`);
 
       // For each partition, sort indices by window ORDER BY and compute
       for (const [, indices] of partitions) {
@@ -3135,12 +3219,13 @@ export class OracleExecutor extends BaseExecutor {
           for (let k = 0; k < keyed.length; k++) indices[k] = keyed[k].index;
         }
 
+        const peers = this.windowPeers(windowSpec, indices, sourceRows, sourceColumns);
         const partition: WindowPartition = {
           size: indices.length,
           argCount: funcExpr.args.length,
           star: funcExpr.args.length === 0 || funcExpr.args[0]?.type === 'Star',
           arg: (i, pos) => this.evaluateExpression(funcExpr.args[i], sourceRows[indices[pos]], sourceColumns),
-          frame: (pos) => this.resolveFrameRange(windowSpec, indices.length, pos),
+          frame: (pos) => this.resolveFrameRange(windowSpec, indices.length, pos, peers),
           rowsEqual: (a, b) => this.windowRowsEqual(windowSpec, sourceRows[indices[a]], sourceRows[indices[b]], sourceColumns),
           compare: (a, b) => this.compareValues(a, b),
         };
@@ -3167,38 +3252,138 @@ export class OracleExecutor extends BaseExecutor {
     return true;
   }
 
+  private windowPeers(
+    windowSpec: import('../engine/parser/ASTNode').WindowSpec,
+    indices: number[],
+    sourceRows: StorageRow[],
+    sourceColumns: StorageColMeta[],
+  ): { start: number[]; end: number[]; key: (position: number) => CellValue } {
+    const size = indices.length;
+    const start: number[] = new Array(size);
+    const end: number[] = new Array(size);
+    for (let position = 0; position < size; position++) {
+      start[position] = position > 0 && this.windowRowsEqual(windowSpec, sourceRows[indices[position - 1]], sourceRows[indices[position]], sourceColumns) ? start[position - 1] : position;
+    }
+    for (let position = size - 1; position >= 0; position--) {
+      end[position] = position < size - 1 && this.windowRowsEqual(windowSpec, sourceRows[indices[position]], sourceRows[indices[position + 1]], sourceColumns) ? end[position + 1] : position;
+    }
+    const first = windowSpec.orderBy?.[0];
+    return {
+      start, end,
+      key: position => (first === undefined ? null : this.evaluateExpression(first.expr, sourceRows[indices[position]], sourceColumns)),
+    };
+  }
+
   private resolveFrameRange(
     windowSpec: import('../engine/parser/ASTNode').WindowSpec,
     partitionSize: number,
-    posInPartition: number
+    posInPartition: number,
+    peers: { start: number[]; end: number[]; key: (position: number) => CellValue },
   ): FrameRange {
     const frame = windowSpec.frame;
-    if (!frame) {
-      // Default frame: if ORDER BY present, UNBOUNDED PRECEDING to CURRENT ROW; else whole partition
-      const hasOrderBy = windowSpec.orderBy && windowSpec.orderBy.length > 0;
-      return { start: 0, end: hasOrderBy ? posInPartition : partitionSize - 1 };
-    }
-    const resolveBound = (bound: import('../engine/parser/ASTNode').FrameBound): number => {
+    const hasOrderBy = windowSpec.orderBy !== undefined && windowSpec.orderBy.length > 0;
+    if (!frame) return { start: 0, end: hasOrderBy ? peers.end[posInPartition] : partitionSize - 1 };
+    const range = frame.type === 'RANGE';
+    const descending = windowSpec.orderBy?.[0]?.direction === 'DESC';
+    const offsetOf = (bound: import('../engine/parser/ASTNode').FrameBound): number => (bound.value ? Number(this.evaluateExpression(bound.value, [], [])) : 1);
+    const resolveBound = (bound: import('../engine/parser/ASTNode').FrameBound, isEnd: boolean): number => {
       switch (bound.type) {
         case 'UNBOUNDED_PRECEDING': return 0;
         case 'UNBOUNDED_FOLLOWING': return partitionSize - 1;
-        case 'CURRENT_ROW': return posInPartition;
-        case 'PRECEDING': {
-          const n = bound.value ? Number(this.evaluateExpression(bound.value, [], [])) : 1;
-          return posInPartition - n;
-        }
-        case 'FOLLOWING': {
-          const n = bound.value ? Number(this.evaluateExpression(bound.value, [], [])) : 1;
-          return posInPartition + n;
+        case 'CURRENT_ROW': return range ? (isEnd ? peers.end[posInPartition] : peers.start[posInPartition]) : posInPartition;
+        case 'PRECEDING': case 'FOLLOWING': {
+          const n = offsetOf(bound);
+          const key = range ? peers.key(posInPartition) : null;
+          if (!range || typeof key !== 'number') return bound.type === 'PRECEDING' ? posInPartition - n : posInPartition + n;
+          const sign = (bound.type === 'PRECEDING' ? -1 : 1) * (descending ? -1 : 1);
+          const target = key + sign * n;
+          const within = (position: number): boolean => {
+            const value = peers.key(position);
+            if (typeof value !== 'number') return false;
+            return descending ? value <= target : value >= target;
+          };
+          if (!isEnd) {
+            for (let position = 0; position < partitionSize; position++) if (within(position)) return position;
+            return partitionSize;
+          }
+          for (let position = partitionSize - 1; position >= 0; position--) {
+            const value = peers.key(position);
+            if (typeof value === 'number' && (descending ? value >= target : value <= target)) return position;
+          }
+          return -1;
         }
       }
     };
-    const start = resolveBound(frame.start);
-    const end = frame.end ? resolveBound(frame.end) : posInPartition; // single bound defaults end to CURRENT ROW
+    const start = resolveBound(frame.start, false);
+    const end = frame.end ? resolveBound(frame.end, true) : (range ? peers.end[posInPartition] : posInPartition);
     return { start: Math.max(0, start), end: Math.min(partitionSize - 1, end) };
   }
 
   private nulledGroupingKeys: ReadonlySet<string> | null = null;
+
+  private nestedWindowCalls(items: SelectItem[]): FunctionCallExpr[] {
+    const found: FunctionCallExpr[] = [];
+    const walk = (node: unknown, top: boolean): void => {
+      if (Array.isArray(node)) { node.forEach(child => walk(child, false)); return; }
+      if (node === null || typeof node !== 'object') return;
+      const candidate = node as Expression & { over?: unknown };
+      if (candidate.type === 'SubqueryExpr') return;
+      if (candidate.type === 'FunctionCall' && candidate.over !== undefined && !top) { found.push(candidate as FunctionCallExpr); return; }
+      for (const value of Object.values(node)) walk(value, false);
+    };
+    for (const item of items) {
+      const expression = item.expr as Expression & { over?: unknown };
+      if (expression.type === 'FunctionCall' && expression.over !== undefined) {
+        for (const argument of (expression as FunctionCallExpr).args) walk(argument, false);
+      } else walk(expression, true);
+    }
+    return found;
+  }
+
+  private withWindowValues(expr: Expression, calls: FunctionCallExpr[], values: Row): Expression {
+    const walk = (node: unknown): unknown => {
+      if (Array.isArray(node)) return node.map(walk);
+      if (node === null || typeof node !== 'object') return node;
+      const index = calls.indexOf(node as FunctionCallExpr);
+      if (index >= 0) {
+        const value = values[index];
+        const position = (node as Expression).position;
+        if (value === null) return { type: 'Literal', position, dataType: 'null', value: null };
+        if (typeof value === 'number') return { type: 'Literal', position, dataType: 'number', value };
+        if (typeof value === 'string') return { type: 'Literal', position, dataType: 'string', value };
+        return node;
+      }
+      if ((node as Expression).type === 'SubqueryExpr') return node;
+      return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, walk(child)]));
+    };
+    return walk(expr) as Expression;
+  }
+
+  private groundGrouped(expr: Expression, groupRows: StorageRow[], columns: StorageColMeta[]): Expression {
+    const literalOf = (value: CellValue, position: Expression['position']): Expression | null => {
+      if (value === null) return { type: 'Literal', position, dataType: 'null', value: null } as Expression;
+      if (typeof value === 'number') return { type: 'Literal', position, dataType: 'number', value } as Expression;
+      if (typeof value === 'string') return { type: 'Literal', position, dataType: 'string', value } as Expression;
+      return null;
+    };
+    const walk = (node: unknown): unknown => {
+      if (Array.isArray(node)) return node.map(walk);
+      if (node === null || typeof node !== 'object') return node;
+      const candidate = node as Expression & { over?: unknown };
+      if (typeof candidate.type === 'string') {
+        if (candidate.type === 'SubqueryExpr' || candidate.type === 'Literal') return node;
+        if (this.nulledGroupingKeys?.has(this.normalizeExprKey(candidate))) return literalOf(null, candidate.position);
+        if (candidate.type === 'FunctionCall' && candidate.over === undefined) {
+          const name = candidate.name.toUpperCase();
+          if (name === 'GROUPING' || name === 'GROUPING_ID' || isAggregateFunction(name)) {
+            return literalOf(this.evaluateExpressionGrouped(candidate, groupRows, columns), candidate.position) ?? node;
+          }
+        }
+      }
+      return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, walk(value)]));
+    };
+    return walk(expr) as Expression;
+  }
 
   private evaluateExpressionGrouped(expr: Expression, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
     if (this.nulledGroupingKeys !== null && expr.type !== 'FunctionCall' && this.nulledGroupingKeys.has(this.normalizeExprKey(expr))) return null;
@@ -3209,8 +3394,10 @@ export class OracleExecutor extends BaseExecutor {
       if (isAggregateFunction(name)) {
         return this.evaluateAggregate(name, expr, groupRows, columns);
       }
-      // Non-aggregate function: evaluate using first row
-      return this.evaluateExpression(expr, groupRows[0] || [], columns);
+      return this.evaluateExpression(this.groundGrouped(expr, groupRows, columns), groupRows[0] || [], columns);
+    }
+    if (expr.type === 'CaseExpr' || expr.type === 'ParenExpr' || expr.type === 'UnaryExpr' || expr.type === 'CastExpr') {
+      return this.evaluateExpression(this.groundGrouped(expr, groupRows, columns), groupRows[0] || [], columns);
     }
     if (expr.type === 'BinaryExpr') {
       const left = this.evaluateExpressionGrouped(expr.left, groupRows, columns);
@@ -3221,7 +3408,23 @@ export class OracleExecutor extends BaseExecutor {
     return this.evaluateExpression(expr, groupRows[0] || [], columns);
   }
 
-  private evaluateAggregate(name: string, expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+  private keptRows(expr: FunctionCallExpr, groupRows: StorageRow[], columns: StorageColMeta[]): StorageRow[] {
+    const keep = expr.keep;
+    if (keep === undefined || groupRows.length === 0) return groupRows;
+    const compareRows = (a: StorageRow, b: StorageRow): number => {
+      for (const item of keep.orderBy) {
+        const order = this.compareWithOrderSpec(this.evaluateExpression(item.expr, a, columns), this.evaluateExpression(item.expr, b, columns), item);
+        if (order !== 0) return order;
+      }
+      return 0;
+    };
+    const sign = keep.rank === 'FIRST' ? 1 : -1;
+    const best = groupRows.reduce((current, row) => (sign * compareRows(row, current) < 0 ? row : current));
+    return groupRows.filter(row => compareRows(row, best) === 0);
+  }
+
+  private evaluateAggregate(name: string, expr: FunctionCallExpr, allRows: StorageRow[], columns: StorageColMeta[]): CellValue {
+    const groupRows = this.keptRows(expr, allRows, columns);
     if (name === 'COUNT') {
       if (expr.args.length === 0 || (expr.args[0] && expr.args[0].type === 'Star')) {
         return groupRows.length;
@@ -3244,10 +3447,18 @@ export class OracleExecutor extends BaseExecutor {
     if (STATISTICAL_AGGREGATES.has(name)) return this.evaluateStatisticalAggregate(name, expr, groupRows, columns);
 
     // Collect non-null values
+    if (expr.distinct && name === 'MEDIAN') throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_30482), ORACLE_ERRORS.ORA_30482.replace(/^ORA-\d+: /, ''), expr.position.offset);
     const values: number[] = [];
+    const distinctSeen = new Set<string>();
     for (const row of groupRows) {
       const val = this.evaluateExpression(expr.args[0], row, columns);
-      if (val != null) values.push(Number(val));
+      if (val == null) continue;
+      if (expr.distinct && name !== 'MIN' && name !== 'MAX') {
+        const identity = JSON.stringify(val);
+        if (distinctSeen.has(identity)) continue;
+        distinctSeen.add(identity);
+      }
+      values.push(Number(val));
     }
 
     if (values.length === 0) return null;
@@ -3432,7 +3643,7 @@ export class OracleExecutor extends BaseExecutor {
       const combined = [...leftResult.rows, ...rightResult.rows];
       const seen = new Set<string>();
       const unique = combined.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -3444,7 +3655,7 @@ export class OracleExecutor extends BaseExecutor {
       const rightKeys = new Set(rightResult.rows.map(r => JSON.stringify(r)));
       const seen = new Set<string>();
       const intersection = leftResult.rows.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         if (rightKeys.has(key)) { seen.add(key); return true; }
         return false;
@@ -3456,7 +3667,7 @@ export class OracleExecutor extends BaseExecutor {
       const rightKeys = new Set(rightResult.rows.map(r => JSON.stringify(r)));
       const seen = new Set<string>();
       const difference = leftResult.rows.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         if (!rightKeys.has(key)) { seen.add(key); return true; }
         return false;
@@ -3670,6 +3881,9 @@ export class OracleExecutor extends BaseExecutor {
             const mergedColumns = stmt.whenMatched.assignments.map((assign) => assign.column.toUpperCase());
             const previousRow = current[tIdx]!;
             this.fireRowTriggers(targetSchema, targetName, targetMeta, 'UPDATE', 'BEFORE', previousRow, newRow, mergedColumns);
+            this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
+            this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, previousRow, this.deferredConstraintPredicate);
+            this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow, previousRow);
             this.storage.updateRows(targetSchema, targetName,
               (row) => JSON.stringify(row) === JSON.stringify(previousRow),
               () => newRow
@@ -3696,13 +3910,19 @@ export class OracleExecutor extends BaseExecutor {
         const newRow: StorageRow = new Array(targetMeta.columns.length).fill(null);
         const combinedRow = insertCombined;
         const insertColumns = stmt.whenNotMatched.columns.length > 0 ? stmt.whenNotMatched.columns : targetMeta.columns.map(c => c.name);
+        const providedColumns = new Set<number>();
         for (let i = 0; i < insertColumns.length && i < stmt.whenNotMatched.values.length; i++) {
           const colIdx = targetMeta.columns.findIndex(c => c.name.toUpperCase() === insertColumns[i].toUpperCase());
-          if (colIdx >= 0) {
+          if (colIdx >= 0 && !isDefaultKeyword(stmt.whenNotMatched.values[i])) {
             newRow[colIdx] = this.evaluateExpression(stmt.whenNotMatched.values[i], combinedRow, combinedCols);
+            providedColumns.add(colIdx);
           }
         }
+        this.applyColumnDefaults(targetMeta, newRow, providedColumns);
         this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'BEFORE', null, newRow);
+        this.constraints.validateDataTypes(targetSchema, targetName, targetMeta, newRow);
+        this.constraints.validateConstraints(targetSchema, targetName, targetMeta, newRow, undefined, this.deferredConstraintPredicate);
+        this.constraints.validateUniqueIndexes(targetSchema, targetName, targetMeta, newRow);
         this.insertRowChecked(targetSchema, targetName, targetMeta, newRow);
         this.fireRowTriggers(targetSchema, targetName, targetMeta, 'INSERT', 'AFTER', null, newRow);
         insertedCount++;
@@ -3761,7 +3981,7 @@ export class OracleExecutor extends BaseExecutor {
             // ORA-00904: column not found in catalog view
             const knownPseudo = PSEUDO_COLUMN_NAMES.includes(colName);
             if (!knownPseudo) {
-              throw new OracleError(904, `"${colName}": invalid identifier`);
+              throw new OracleError(904, `${quotedIdentifier(colName)}: invalid identifier`);
             }
             colIndices.push(-1);
             projectedCols.push({ name: selCol.alias?.toUpperCase() || colName, dataType: { type: 'VARCHAR2', length: 30 } as unknown as ColumnDataType });
@@ -3787,7 +4007,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.distinct) {
       const seen = new Set<string>();
       rows = rows.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -3822,13 +4042,15 @@ export class OracleExecutor extends BaseExecutor {
    * private synonym there, else — for an unqualified name — of a public one.
    */
   private resolveTableTarget(qualifier: string | null | undefined, name: string): ObjectName {
-    return followSynonyms(this.storage, { schema: this.resolveSchema(qualifier), name: name.toUpperCase() }, {
-      exists: ({ schema, name: objectName }) =>
-        this.storage.tableExists(schema, objectName)
-        || this.storage.viewExists(schema, objectName)
-        || this.catalog.getMaterializedView(schema, objectName) !== undefined,
+    const start = { schema: this.resolveSchema(qualifier), name: name.toUpperCase() };
+    const target = followSynonyms(this.storage, start, {
+      exists: candidate => isRelation(this.storage, this.catalog, candidate),
       publicFallback: !qualifier,
     });
+    if ((target.schema !== start.schema || target.name !== start.name) && !isRelation(this.storage, this.catalog, target)) {
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00980), ORACLE_ERRORS.ORA_00980.replace(/^ORA-\d+: /, ''));
+    }
+    return target;
   }
 
   /** Look up a table's metadata or raise ORA-00942 like real Oracle. */
@@ -3876,7 +4098,7 @@ export class OracleExecutor extends BaseExecutor {
   /** Resolve a column name to its ordinal or raise ORA-00904. */
   private requireColumnIndex(tableMeta: TableMeta, colName: string): number {
     const idx = this.findColumnIndex(tableMeta, colName);
-    if (idx < 0) throw new OracleError(904, `"${colName.toUpperCase()}": invalid identifier`);
+    if (idx < 0) throw new OracleError(904, `${quotedIdentifier(colName.toUpperCase())}: invalid identifier`);
     return idx;
   }
 
@@ -3920,7 +4142,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private viewBaseColumn(target: UpdatableView, written: string): string {
     const index = target.viewColumns.findIndex(c => c.toUpperCase() === written.toUpperCase());
-    if (index < 0) throw new OracleError(904, `"${written.toUpperCase()}": invalid identifier`);
+    if (index < 0) throw new OracleError(904, `${quotedIdentifier(written.toUpperCase())}: invalid identifier`);
     const base = target.baseColumns[index];
     if (base === null) refuseIndex(ORACLE_ERRORS.ORA_01733);
     return base;
@@ -4226,10 +4448,11 @@ export class OracleExecutor extends BaseExecutor {
     this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'BEFORE', updatedColumns);
     const scan = this.storage.beginUpdateScan(schema, tableName);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
+    const rowidInWhere = this.rowidWanted;
     const predicate = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
-      && (!stmt.where || this.evaluateCondition(stmt.where, row, tableMeta.columns));
+      && (!stmt.where || (rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, tableMeta.columns)) : this.evaluateCondition(stmt.where!, row, tableMeta.columns)));
     const updater = (row: StorageRow): StorageRow => {
       const newRow = [...row];
       for (const assign of stmt.assignments) {
@@ -4296,10 +4519,11 @@ export class OracleExecutor extends BaseExecutor {
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
     this.noteLogicalReads(indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
+    const rowidInWhere = this.rowidWanted;
     const deletable = (row: StorageRow): boolean =>
       (indexed === null || indexed.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
-      && (!stmt.where || this.evaluateCondition(stmt.where, row, tableMeta.columns));
+      && (!stmt.where || (rowidInWhere ? this.withRowidTarget(schema, tableName, () => this.evaluateCondition(stmt.where!, row, tableMeta.columns)) : this.evaluateCondition(stmt.where!, row, tableMeta.columns)));
 
     this.fireStatementTriggers(schema, tableName, tableMeta, 'DELETE', 'BEFORE');
     const scan = this.storage.beginDeleteScan(schema, tableName);
@@ -4586,7 +4810,7 @@ export class OracleExecutor extends BaseExecutor {
       this.storage.ensureSchema(schema);
       this.storage.createTable({
         schema, name: tableName, columns, constraints: [],
-        tablespace: stmt.tablespace?.toUpperCase() || 'USERS',
+        tablespace: stmt.tablespace?.toUpperCase() || this.defaultTablespaceOf(schema),
         temporary: stmt.temporary,
         onCommit: stmt.temporary ? stmt.onCommit ?? 'DELETE_ROWS' : undefined,
         organizationIndex: stmt.organizationIndex,
@@ -4644,11 +4868,19 @@ export class OracleExecutor extends BaseExecutor {
     const constraints: ConstraintMeta[] = [];
     const nextSysC = () => `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`;
     const pendingIndexes = new Map<ConstraintMeta, import('../engine/parser/ASTNode').ConstraintIndexClause>();
+    const generatedNames = new Map<object, string>();
+    for (const kind of ['NOT_NULL', 'CHECK', 'PRIMARY_KEY', 'UNIQUE', 'REFERENCES']) {
+      for (const col of stmt.columns) {
+        for (const cc of col.constraints) {
+          if (cc.constraintType === kind && !cc.constraintName) generatedNames.set(cc, nextSysC());
+        }
+      }
+    }
     // Column-level constraints
     for (const col of stmt.columns) {
       for (const cc of col.constraints) {
         // Unquoted identifiers are uppercase in the dictionary.
-        const name = (cc.constraintName || nextSysC()).toUpperCase();
+        const name = (cc.constraintName || generatedNames.get(cc) || nextSysC()).toUpperCase();
         if (cc.constraintType === 'CHECK' && cc.checkExpr) {
           constraints.push({
             name, type: 'CHECK', columns: [col.name.toUpperCase()],
@@ -4690,10 +4922,14 @@ export class OracleExecutor extends BaseExecutor {
       if (tc.usingIndex) pendingIndexes.set(built, tc.usingIndex);
     }
 
+    for (const constraint of constraints) {
+      if (constraint.type === 'FOREIGN_KEY') this.resolveForeignKey(schema, tableName, columns, constraints, constraint);
+    }
+
     this.storage.ensureSchema(schema);
     const newTable: TableMeta = {
       schema, name: tableName, columns, constraints,
-      tablespace: stmt.tablespace?.toUpperCase() || 'USERS',
+      tablespace: stmt.tablespace?.toUpperCase() || this.defaultTablespaceOf(schema),
       temporary: stmt.temporary,
       onCommit: stmt.temporary ? stmt.onCommit ?? 'DELETE_ROWS' : undefined,
       organizationIndex: stmt.organizationIndex,
@@ -4772,14 +5008,17 @@ export class OracleExecutor extends BaseExecutor {
 
     // Unless PURGE is specified, soft-drop into the recyclebin so
     // FLASHBACK TABLE … TO BEFORE DROP can restore it.
-    if (!stmt.purge) {
+    if (!stmt.purge && this.recyclesDroppedTables(this.storage.getTableMeta(schema, tableName)?.tablespace)) {
       const meta = this.storage.getTableMeta(schema, tableName)!;
       const rows = this.storage.getRows(schema, tableName);
       const catalog = this.catalog as OracleCatalog;
       const blocksOf = new Map(describeSegments(this.storage).filter(s => s.owner === schema).map(s => [`${s.type}.${s.name}`, s.usedBlocks]));
       const indexes = this.storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === tableName).map(i => ({ ...i }));
+      const tableObjectId = catalog.objectIdOf(schema, tableName);
       const tableEntry = catalog.recyclebinAdd({
         owner: schema,
+        baseObjectId: tableObjectId,
+        purgeObjectId: tableObjectId,
         originalName: tableName,
         type: 'TABLE',
         tsName: meta.tablespace ?? 'USERS',
@@ -4790,6 +5029,8 @@ export class OracleExecutor extends BaseExecutor {
       for (const index of indexes) {
         catalog.recyclebinAdd({
           owner: schema,
+          baseObjectId: tableObjectId,
+          purgeObjectId: null,
           originalName: index.name,
           type: 'INDEX',
           tsName: index.tablespace ?? meta.tablespace ?? 'USERS',
@@ -4831,7 +5072,7 @@ export class OracleExecutor extends BaseExecutor {
     throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
   }
 
-  private dropConstraintChecked(schema: string, tableName: string, target: ConstraintMeta, cascade: boolean): void {
+  private dropConstraintChecked(schema: string, tableName: string, target: ConstraintMeta, cascade: boolean, indexAction?: 'KEEP' | 'DROP'): void {
     const meta = this.requireTableMeta(schema, tableName);
     if (target.type === 'PRIMARY_KEY' || target.type === 'UNIQUE') {
       const dependants: Array<{ meta: TableMeta; constraint: ConstraintMeta }> = [];
@@ -4845,7 +5086,8 @@ export class OracleExecutor extends BaseExecutor {
       }
       if (dependants.length > 0 && !cascade) this.refuse(ORACLE_ERRORS.ORA_02273);
       for (const { meta: childMeta, constraint } of dependants) childMeta.constraints = childMeta.constraints.filter(c => c !== constraint);
-      this.storage.dropIndex(schema, target.indexName ?? target.name);
+      const dropsIndex = indexAction === 'DROP' || (indexAction === undefined && target.indexReused !== true);
+      if (dropsIndex) this.storage.dropIndex(schema, target.indexName ?? target.name);
     }
     meta.constraints = meta.constraints.filter(c => c !== target);
   }
@@ -5067,13 +5309,13 @@ export class OracleExecutor extends BaseExecutor {
         const meta = this.requireTableMeta(schema, tableName);
         const target = meta.constraints.find(c => c.name === action.constraintName.toUpperCase());
         if (!target) this.refuse(ORACLE_ERRORS.ORA_02443);
-        this.dropConstraintChecked(schema, tableName, target, action.cascade === true);
+        this.dropConstraintChecked(schema, tableName, target, action.cascade === true, action.indexAction);
       } else if (action.action === 'DROP_KEY') {
         const meta = this.requireTableMeta(schema, tableName);
         const wanted = action.columns?.map(c => c.toUpperCase()).join(',');
         const target = meta.constraints.find(c => action.key === 'PRIMARY' ? c.type === 'PRIMARY_KEY' : c.type === 'UNIQUE' && c.columns.join(',') === wanted);
         if (!target) this.refuse(action.key === 'PRIMARY' ? ORACLE_ERRORS.ORA_02441 : ORACLE_ERRORS.ORA_02442);
-        this.dropConstraintChecked(schema, tableName, target, action.cascade === true);
+        this.dropConstraintChecked(schema, tableName, target, action.cascade === true, action.indexAction);
       } else if (action.action === 'RENAME_CONSTRAINT') {
         const meta = this.requireTableMeta(schema, tableName);
         const target = meta.constraints.find(c => c.name === action.oldName.toUpperCase());
@@ -5134,6 +5376,43 @@ export class OracleExecutor extends BaseExecutor {
     this.storage.dropColumn(schema, tableName, columnName);
   }
 
+  private resolveForeignKey(
+    schema: string, tableName: string, ownColumns: readonly StorageColMeta[], ownConstraints: readonly ConstraintMeta[], fk: ConstraintMeta,
+  ): void {
+    const fail = (message: string): never => { throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, '')); };
+    const parentName = fk.refTable ?? '';
+    const parent = parentName === tableName
+      ? { columns: ownColumns, constraints: ownConstraints }
+      : this.storage.getTableMeta(schema, parentName);
+    if (!parent) throw new OracleError(942, 'table or view does not exist');
+    for (const column of fk.columns) {
+      if (!ownColumns.some(own => own.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
+    }
+    const primary = parent.constraints.find(c => c.type === 'PRIMARY_KEY');
+    const referenced = fk.refColumns ?? primary?.columns;
+    if (referenced === undefined) fail(ORACLE_ERRORS.ORA_02270);
+    const refColumns = referenced as string[];
+    for (const column of refColumns) {
+      if (!parent.columns.some(candidate => candidate.name.toUpperCase() === column)) throw new OracleError(904, `"${column}": invalid identifier`);
+    }
+    if (refColumns.length !== fk.columns.length) fail(ORACLE_ERRORS.ORA_02256);
+    const family = (column: StorageColMeta | undefined): string => {
+      const base = column?.dataType.baseType ?? 'NULL';
+      if (['INTEGER', 'SMALLINT', 'BIGINT', 'NUMERIC', 'DECIMAL', 'FLOAT', 'DOUBLE', 'REAL'].includes(base)) return 'NUMBER';
+      if (base === 'CHAR' || base === 'VARCHAR') return 'CHARACTER';
+      if (base === 'TIMESTAMP' || base === 'TIMESTAMP_TZ') return 'TIMESTAMP';
+      return base;
+    };
+    fk.columns.forEach((column, index) => {
+      const own = ownColumns.find(candidate => candidate.name.toUpperCase() === column);
+      const target = parent.columns.find(candidate => candidate.name.toUpperCase() === refColumns[index]);
+      if (family(own) !== family(target)) fail(ORACLE_ERRORS.ORA_02267);
+    });
+    const sameSet = (left: readonly string[], right: readonly string[]): boolean => left.length === right.length && left.every(column => right.includes(column));
+    if (!parent.constraints.some(c => (c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE') && sameSet(c.columns, refColumns))) fail(ORACLE_ERRORS.ORA_02270);
+    fk.refColumns = refColumns;
+  }
+
   private addTableConstraint(schema: string, tableName: string, tc: import('../engine/parser/ASTNode').TableConstraint): void {
     const meta = this.requireTableMeta(schema, tableName);
     const cname = (tc.constraintName
@@ -5142,6 +5421,14 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(2264, 'name already used by an existing constraint');
     }
     const newC = this.constraintFromDefinition(tc, cname);
+    if (newC.type === 'FOREIGN_KEY') {
+      this.resolveForeignKey(schema, tableName, meta.columns, meta.constraints, newC);
+      const sameKey = (c: ConstraintMeta): boolean => c.type === 'FOREIGN_KEY' && c.refTable === newC.refTable
+        && c.columns.join(',') === newC.columns.join(',') && (c.refColumns ?? []).join(',') === (newC.refColumns ?? []).join(',');
+      if (meta.constraints.some(sameKey)) {
+        throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_02275), ORACLE_ERRORS.ORA_02275.replace(/^ORA-\d+: /, ''));
+      }
+    }
     // Real Oracle validates current data before enabling the constraint
     // (ORA-02437 / ORA-00001 / ORA-02298 / ORA-02293).
     const probeMeta: TableMeta = { ...meta, constraints: [newC] };
@@ -5149,7 +5436,17 @@ export class OracleExecutor extends BaseExecutor {
       this.constraints.validateConstraints(schema, tableName, probeMeta, row, row);
     }
     meta.constraints.push(newC);
-    if (newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE') this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace);
+    if (newC.type === 'PRIMARY_KEY' || newC.type === 'UNIQUE') {
+      const reusable = tc.usingIndex === undefined
+        ? this.storage.getIndexes(schema).find(index => index.tableName === tableName && !index.expressions?.some(Boolean) && index.columns.join(',') === newC.columns.join(','))
+        : undefined;
+      if (reusable !== undefined) {
+        newC.indexName = reusable.name;
+        newC.indexReused = true;
+      } else {
+        this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace);
+      }
+    }
   }
 
   private constraintStateOf(c: { enabled?: boolean; validated?: boolean; deferrable?: boolean; initiallyDeferred?: boolean; constraintName?: string }): Partial<ConstraintMeta> {
@@ -5218,6 +5515,15 @@ export class OracleExecutor extends BaseExecutor {
     for (const index of this.storage.getIndexes(schema)) {
       if (index.tableName.toUpperCase() === tableName.toUpperCase() && !index.local) index.unusable = true;
     }
+  }
+
+  private defaultTablespaceOf(schema: string): string {
+    return this.catalog.getUser(schema)?.defaultTablespace ?? 'USERS';
+  }
+
+  private recyclesDroppedTables(tablespace: string | undefined): boolean {
+    if (String(this.instance.getParameter('recyclebin') ?? 'ON').toUpperCase() === 'OFF') return false;
+    return !['SYSTEM', 'SYSAUX'].includes((tablespace ?? 'USERS').toUpperCase());
   }
 
   private requireTablespace(name: string | undefined): void {
@@ -5346,6 +5652,7 @@ export class OracleExecutor extends BaseExecutor {
     if (replacing) this.storage.dropView(schema, name);
     const queryText = this.serializeSelect(stmt.query);
     let compilationFailed = false;
+    let compilationMessage = '';
     let described: ResultSet | undefined;
     try {
       described = this.executeSelect(stmt.query);
@@ -5353,7 +5660,7 @@ export class OracleExecutor extends BaseExecutor {
       const unresolved = failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904');
       if (!unresolved) described = this.executeSelect(withoutRows(stmt.query));
       else if (!stmt.force) throw failure;
-      else compilationFailed = true;
+      else { compilationFailed = true; compilationMessage = `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}`; }
     }
     const columns = stmt.columns?.map(c => c.toUpperCase()) ?? described?.columns.map(c => c.name);
     const written = (stmt as unknown as { sourceText?: string }).sourceText;
@@ -5373,6 +5680,7 @@ export class OracleExecutor extends BaseExecutor {
         ? (stmt.constraintName ?? `SYS_C${String(10000 + this.instance.nextSysConstraintId()).padStart(6, '0')}`).toUpperCase()
         : undefined,
     });
+    (this.catalog as OracleCatalog).setCompilationErrors(schema, name, 'VIEW', compilationFailed ? [{ line: 0, position: 0, text: compilationMessage }] : []);
     return emptyResult(compilationFailed ? 'Warning: View created with compilation errors.' : 'View created.');
   }
 
@@ -5383,6 +5691,7 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(942, 'table or view does not exist');
     }
     this.storage.dropView(schema, name);
+    (this.catalog as OracleCatalog).clearCompilationErrors(schema, name);
     return emptyResult('View dropped.');
   }
 
@@ -5709,9 +6018,13 @@ export class OracleExecutor extends BaseExecutor {
     try {
       this.executeSelect(view.queryAST as SelectStatement);
     } catch (failure) {
-      if (failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904')) return emptyResult('Warning: View altered with compilation errors.');
+      if (failure instanceof OracleError && (failure.code === 'ORA-00942' || failure.code === 'ORA-00904')) {
+        (this.catalog as OracleCatalog).setCompilationErrors(schema, view.name, 'VIEW', [{ line: 0, position: 0, text: `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}` }]);
+        return emptyResult('Warning: View altered with compilation errors.');
+      }
       throw failure;
     }
+    (this.catalog as OracleCatalog).setCompilationErrors(schema, view.name, 'VIEW', []);
     return emptyResult('View altered.');
   }
 
@@ -5938,10 +6251,14 @@ export class OracleExecutor extends BaseExecutor {
         if (clockValue !== undefined) return clockValue;
         if (idName === 'USER' || idName === 'UID') return this.sessionPseudoColumn(idName);
         if (idName === 'ROWNUM') return this._currentRowNum || 1;
+        if (idName === 'ROWID' && idTable === undefined) {
+          const targeted = this.rowidOfTarget(row);
+          if (targeted !== null) return targeted;
+        }
         // ORA-00904: invalid identifier — mirrors real Oracle behavior
         if (columns.length > 0) {
           const displayName = pkgName ? `${pkgName}.${idName}` : idName;
-          throw new OracleError(904, `"${displayName}": invalid identifier`);
+          throw new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
         }
         return null;
       }
@@ -6007,8 +6324,15 @@ export class OracleExecutor extends BaseExecutor {
       case 'ParenExpr':
         return this.evaluateExpression(expr.expr, row, columns);
 
-      case 'CastExpr':
-        return this.castValue(this.evaluateExpression(expr.expr, row, columns), expr.targetType.name.toUpperCase());
+      case 'CastExpr': {
+        const operand = this.evaluateExpression(expr.expr, row, columns);
+        try {
+          return this.castValue(operand, expr.targetType.name.toUpperCase(), expr.targetType);
+        } catch (error) {
+          if (!(error instanceof OracleError) || error.position !== undefined) throw error;
+          throw new OracleError(oracleErrorCode(error.message), error.message, expr.expr.position.offset);
+        }
+      }
 
       case 'SequenceExpr': {
         const seqSchema = expr.schema || this.context.currentSchema;
@@ -6209,8 +6533,9 @@ export class OracleExecutor extends BaseExecutor {
         const patternRaw = this.evaluateExpression(expr.pattern, row, columns);
         const escapeRaw = expr.escape ? this.evaluateExpression(expr.escape, row, columns) : undefined;
         if (valRaw === null || patternRaw === null || escapeRaw === null) return null;
-        const val = String(valRaw);
-        const pattern = String(patternRaw);
+        const collation = this.activeCollation(false);
+        const val = collation === null ? String(valRaw) : collation.key(String(valRaw));
+        const pattern = collation === null ? String(patternRaw) : collation.key(String(patternRaw));
         const escapeChar = escapeRaw !== undefined ? String(escapeRaw) : null;
         // Build regex: escape regex-special chars first, then replace SQL wildcards
         let regexStr = '';
@@ -6309,7 +6634,7 @@ export class OracleExecutor extends BaseExecutor {
         if (columns.length > 0 || outerColumns.length > 0) {
           const tbl = (expr as IdentifierExpr).table?.toUpperCase();
           const displayName = tbl ? `${tbl}.${name}` : name;
-          throw new OracleError(904, `"${displayName}": invalid identifier`);
+          throw new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
         }
         return null;
       }
@@ -6445,7 +6770,14 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private applyBinaryOp(op: string, left: CellValue, right: CellValue): CellValue {
-    if (op === '||') return (left != null ? implicitCharacterText(left) : '') + (right != null ? implicitCharacterText(right) : '');
+    if (op === '||') {
+      const session = this.context.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+      const locale = session?.nls?.numberLocale();
+      const text = (value: CellValue): string => (value instanceof Date
+        ? renderDateFormat(coerceDateValue(value, this.serverZone()) ?? value, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') })
+        : implicitCharacterText(value, locale));
+      return (left != null ? text(left) : '') + (right != null ? text(right) : '');
+    }
     if (left == null || right == null) return null;
     // Date arithmetic: DATE ± NUMBER → DATE, DATE − DATE → NUMBER (days),
     // DATE ± INTERVAL → DATE.
@@ -6556,12 +6888,28 @@ export class OracleExecutor extends BaseExecutor {
         : spec.direction === 'DESC';
       return aNull === nullsFirst ? -1 : 1;
     }
-    const cmp = this.compareValues(a, b);
+    const cmp = this.compareValues(a, b, true);
     return spec.direction === 'DESC' ? -cmp : cmp;
   }
 
   /** Oracle 3-way comparison — shared with the SQL function registry. */
-  private compareValues(a: CellValue, b: CellValue): number {
+  private collatedKey(values: readonly CellValue[]): string {
+    const collation = this.activeCollation(false);
+    return JSON.stringify(collation === null ? values : values.map(value => (typeof value === 'string' ? collation.key(value) : value)));
+  }
+
+  private activeCollation(forOrder: boolean): Collation | null {
+    const nls = (this.context.session as { nls?: NlsSettings } | undefined)?.nls;
+    if (nls === undefined) return null;
+    if (!forOrder && nls.get('NLS_COMP') === 'BINARY') return null;
+    return collationFor(nls.get('NLS_SORT'));
+  }
+
+  private compareValues(a: CellValue, b: CellValue, forOrder = false): number {
+    if (typeof a === 'string' && typeof b === 'string') {
+      const collation = this.activeCollation(forOrder);
+      if (collation !== null) return collation.compare(a, b);
+    }
     const instant = (value: CellValue): boolean =>
       (value instanceof Date && !(value instanceof WallDate)) || isInstantText(value);
     if (!instant(a) && !instant(b)) return compareOracleValues(a, b);
@@ -6610,7 +6958,7 @@ export class OracleExecutor extends BaseExecutor {
           const knownPackage = !!table && ['DBMS_RANDOM', 'DBMS_UTILITY', 'DBMS_LOB'].includes(table);
           if (!knownPseudo && !knownPackage && columns.length > 0) {
             const displayName = table ? `${table}.${name}` : name;
-            throw new OracleError(904, `"${displayName}": invalid identifier`);
+            throw new OracleError(904, `${quotedIdentifier(displayName)}: invalid identifier`);
           }
           result.push({ name: item.alias || name, colIndex: -1, dataType: this.typeOfExpression(item.expr, columns), expr: item.expr });
         }

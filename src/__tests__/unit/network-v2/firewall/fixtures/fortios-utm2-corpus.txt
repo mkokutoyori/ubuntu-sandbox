@@ -1,0 +1,95 @@
+config system console
+set output standard
+end
+config firewall ssl-ssh-profile
+edit "ssl1"
+set comment "s"
+set supported-alpn bogus
+set untrusted-caname "nope"
+config https
+set ports 70000
+set status bogus
+set client-cert-request bogus
+end
+show
+next
+end
+config firewall schedule onetime
+edit "ot1"
+set start 25:00 2030/01/01
+set end 10:00 2020/01/01
+set color 99
+set expiration-days 999
+show
+next
+end
+config firewall schedule recurring
+edit "rc1"
+set start 25:61
+set end 10:00
+set day bogus
+set color 99
+show
+next
+end
+config firewall shaper traffic-shaper
+edit "ts1"
+set guaranteed-bandwidth 99999999999
+set maximum-bandwidth 0
+set priority bogus
+set per-policy maybe
+set diffserv maybe
+set diffservcode 1111111
+show
+next
+end
+config firewall shaper per-ip-shaper
+edit "pis1"
+set max-bandwidth 99999999999
+set max-concurrent-session 99999999999
+set diffserv-forward maybe
+show
+next
+end
+config firewall ippool
+edit "ip1"
+set type bogus
+set startip 999.1.1.1
+set endip 10.0.0.1
+set arp-reply maybe
+show
+next
+end
+config firewall vip
+edit "vip1"
+set extip 10.0.0.9
+set mappedip "10.1.1.1"
+set extintf "nope"
+set portforward maybe
+set protocol bogus
+set extport 70000
+set mappedport 0
+show
+next
+end
+config firewall service group
+edit "sg1"
+set member "nope"
+set comment "g"
+show
+next
+end
+config firewall addrgrp
+edit "ag1"
+set member "nope"
+set allow-routing maybe
+show
+next
+end
+config firewall address6
+edit "a6"
+set type bogus
+set ip6 zzzz
+set ip6 2001:db8::/129
+show
+next

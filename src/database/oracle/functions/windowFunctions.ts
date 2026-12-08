@@ -200,6 +200,41 @@ function extremum(direction: -1 | 1): WindowFunctionImpl {
   )(p);
 }
 
+const RATIO_TO_REPORT: WindowFunctionImpl = (p) => {
+  const total = Array.from({ length: p.size }, (_, pos) => p.arg(0, pos)).reduce<number>((sum, value) => (value === null ? sum : sum + Number(value)), 0);
+  return Array.from({ length: p.size }, (_, pos) => {
+    const value = p.arg(0, pos);
+    return value === null || total === 0 ? null : Number(value) / total;
+  });
+};
+
+function statistical(compute: (values: number[]) => CellValue): WindowFunctionImpl {
+  return (p) => {
+    const out: CellValue[] = new Array(p.size);
+    for (let pos = 0; pos < p.size; pos++) {
+      const frame = p.frame(pos);
+      const values: number[] = [];
+      for (let f = frame.start; f <= frame.end; f++) {
+        const value = p.arg(0, f);
+        if (value !== null && value !== undefined) values.push(Number(value));
+      }
+      out[pos] = values.length === 0 ? null : compute(values);
+    }
+    return out;
+  };
+}
+
+const centeredSquares = (values: number[]): number => {
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  return values.reduce((sum, value) => sum + (value - mean) ** 2, 0);
+};
+
+const MEDIAN: WindowFunctionImpl = statistical(values => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+});
+
 const WINDOW_FUNCTIONS: ReadonlyMap<string, WindowFunctionImpl> = new Map<string, WindowFunctionImpl>([
   ['ROW_NUMBER', ROW_NUMBER],
   ['RANK', RANK],
@@ -217,6 +252,14 @@ const WINDOW_FUNCTIONS: ReadonlyMap<string, WindowFunctionImpl> = new Map<string
   ['AVG', AVG],
   ['MIN', extremum(-1)],
   ['MAX', extremum(1)],
+  ['RATIO_TO_REPORT', RATIO_TO_REPORT],
+  ['MEDIAN', MEDIAN],
+  ['STDDEV', statistical(values => (values.length === 1 ? 0 : Math.sqrt(centeredSquares(values) / (values.length - 1))))],
+  ['VARIANCE', statistical(values => (values.length === 1 ? 0 : centeredSquares(values) / (values.length - 1)))],
+  ['STDDEV_POP', statistical(values => Math.sqrt(centeredSquares(values) / values.length))],
+  ['STDDEV_SAMP', statistical(values => (values.length < 2 ? null : Math.sqrt(centeredSquares(values) / (values.length - 1))))],
+  ['VAR_POP', statistical(values => centeredSquares(values) / values.length)],
+  ['VAR_SAMP', statistical(values => (values.length < 2 ? null : centeredSquares(values) / (values.length - 1)))],
 ]);
 
 export function resolveWindowFunction(name: string): WindowFunctionImpl | undefined {

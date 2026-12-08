@@ -450,7 +450,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { fwMaster } = await creerLaboHA();
       await taper(fwMaster, [
         'config user radius', 'edit "RAD_PRIMARY"',
-        'set server "10.0.0.50"', 'set secondary-server "10.0.0.51"', 'next',
+        'set server "10.0.0.50"', 'set secret "radiussecret1"', 'set secondary-server "10.0.0.51"', 'set secondary-secret "radiussecret2"', 'next',
         'end',
       ]);
       const conf = await fwMaster.executeCommand('show user radius RAD_PRIMARY');
@@ -483,7 +483,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { fwMaster } = await creerLaboHA();
       await taper(fwMaster, [
         'config router bfd',
-        'config neighbor', 'edit 10.0.0.10', 'next', 'end',
+        'config neighbor', 'edit 10.0.0.10', 'set interface \"port1\"', 'next', 'end',
         'end',
       ]);
       const bfd = await fwMaster.executeCommand('get router info bfd neighbor');

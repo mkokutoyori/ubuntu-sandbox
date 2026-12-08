@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import {
   address, choice, count, enable, reference, refList, text, word,
   type FortiTableSpec,
@@ -53,7 +54,15 @@ const SDWAN_MEMBER: FortiTableSpec = {
     { ...word('seq-num', 'Sequence number.'), readOnly: true },
     reference('interface', 'Interface name.', ['system interface']),
     address('gateway', 'Gateway IP reached through this member.', '0.0.0.0'),
-    count('priority', 'Administrative priority — lowest wins.', 0, 65535, 1),
+    address('preferred-source', 'Preferred source of route for this member.', '0.0.0.0'),
+    { ...address('source', 'Source IP address used in the health-check packet to the server.', '0.0.0.0'), rejects: rejections.invalidAddressValue('source') },
+    word('gateway6', 'IPv6 gateway.', '::'),
+    word('source6', 'Source IPv6 address used in the health-check packet to the server.', '::'),
+    count('cost', 'Cost of this interface for services in SLA mode (0 - 4294967295, default = 0).', 0, 4294967295, 0),
+    count('priority', 'Priority of the interface for IPv4 (1 - 65535, default = 1). Used for SD-WAN rules or priority rules.', 1, 65535, 1),
+    count('priority6', 'Priority of the interface for IPv6 (1 - 65535, default = 1024). Used for SD-WAN rules or priority rules.', 1, 65535, 1024),
+    count('priority-in-sla', 'Preferred priority of routes to this member when this member is in-sla (0 - 65535, default = 0).', 0, 65535, 0),
+    count('priority-out-sla', 'Preferred priority of routes to this member when this member is out-of-sla (0 - 65535, default = 0).', 0, 65535, 0),
     count('weight', 'Weight for weight-based load balancing — higher takes more.',
       0, 255, 0),
     count('volume-ratio',

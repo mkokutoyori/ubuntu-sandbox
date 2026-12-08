@@ -97,7 +97,7 @@ function primaryWithOneRow(): LinuxServer {
   const { prod } = lab;
   inArchivelog(prod);
   inArchivelog(lab.dr);
-  lab.sql(prod, 'CREATE TABLE clients (id NUMBER);');
+  lab.sql(prod, 'CREATE TABLE clients (id NUMBER) TABLESPACE users;');
   lab.sql(prod, 'INSERT INTO clients VALUES (1);');
   lab.sql(prod, 'COMMIT;');
   return prod;

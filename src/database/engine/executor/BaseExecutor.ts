@@ -19,6 +19,8 @@ export interface ExecutionContext {
   autoCommit: boolean;
   /** Server output enabled (DBMS_OUTPUT) */
   serverOutput: boolean;
+  /** DBMS_OUTPUT buffer limit in characters (SET SERVEROUTPUT ... SIZE n); null is UNLIMITED */
+  serverOutputLimit?: number | null;
   /** Feedback (show row count) */
   feedback: boolean;
   /** Timing (show execution time) */

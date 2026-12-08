@@ -21,8 +21,8 @@ registerView({
   query({ storage }) {
     return queryResult(
       [
-        { name: 'SEQUENCE_OWNER', dataType: oracleVarchar2(30) },
-        { name: 'SEQUENCE_NAME', dataType: oracleVarchar2(30) },
+        { name: 'SEQUENCE_OWNER', dataType: oracleVarchar2(128) },
+        { name: 'SEQUENCE_NAME', dataType: oracleVarchar2(128) },
         { name: 'MIN_VALUE', dataType: oracleNumber(28) },
         { name: 'MAX_VALUE', dataType: oracleNumber(28) },
         { name: 'INCREMENT_BY', dataType: oracleNumber(28) },
@@ -30,6 +30,11 @@ registerView({
         { name: 'ORDER_FLAG', dataType: oracleVarchar2(1) },
         { name: 'CACHE_SIZE', dataType: oracleNumber(28) },
         { name: 'LAST_NUMBER', dataType: oracleNumber(28) },
+        { name: 'SCALE_FLAG', dataType: oracleVarchar2(1) },
+        { name: 'EXTEND_FLAG', dataType: oracleVarchar2(1) },
+        { name: 'SHARDED_FLAG', dataType: oracleVarchar2(1) },
+        { name: 'SESSION_FLAG', dataType: oracleVarchar2(1) },
+        { name: 'KEEP_VALUE', dataType: oracleVarchar2(1) },
       ],
       storage.getAllSequences().map(({ schema, sequence: s }) => [
         schema,
@@ -41,6 +46,7 @@ registerView({
         s.order ? 'Y' : 'N',
         s.cache,
         lastNumberOf(s),
+        'N', 'N', 'N', 'N', 'N',
       ]),
     );
   },

@@ -26,16 +26,22 @@ export function renderKernelRoutes(fw: Firewall): string {
   }).join('\n');
 }
 
-export function renderNetlinkInterfaceList(fw: Firewall): string {
-  return fw.listL3Interfaces().map((iface) => {
-    const counters = fw.getPort(iface.name)?.getCounters();
+export function renderNetlinkInterfaceList(fw: Firewall, name?: string): string {
+  return fw.listL3Interfaces().filter((iface) => name === undefined || iface.name === name).map((iface) => {
+    const port = fw.getPort(iface.name);
+    const counters = port?.getCounters();
     const flags = iface.up ? 'up broadcast run multicast' : 'broadcast multicast';
     return [
       `if=${iface.name} family=00 type=1 index=${fw.interfaceIndex(iface.name)} mtu=${iface.mtu} link=0 master=0`,
       `ref=1 state=${iface.up ? 'start present' : 'present'} fw_flags=0 flags=${flags}`,
+      `Qdisc=pfifo_fast hw_addr=${port?.getMAC().toString() ?? '00:00:00:00:00:00'} broadcast_addr=ff:ff:ff:ff:ff:ff`,
       `stat: rxp=${counters?.framesIn ?? 0} txp=${counters?.framesOut ?? 0} rxb=${counters?.bytesIn ?? 0} `
         + `txb=${counters?.bytesOut ?? 0} rxe=${counters?.errorsIn ?? 0} txe=${counters?.errorsOut ?? 0} `
         + `rxd=${counters?.dropsIn ?? 0} txd=${counters?.dropsOut ?? 0} mc=${counters?.multicastIn ?? 0} collision=0`,
+      're: rxl=0 rxo=0 rxc=0 rxf=0 rxfi=0 rxm=0',
+      'te: txa=0 txc=0 txfi=0 txh=0 txw=0',
+      'misc rxc=0 txc=0',
+      `input_type=0 state=${iface.up ? 3 : 0} arp_entry=0 refcnt=1`,
       '',
     ].join('\n');
   }).join('\n');

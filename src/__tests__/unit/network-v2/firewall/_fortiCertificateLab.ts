@@ -64,7 +64,7 @@ export function installerCertificats(
 ): void {
   run(s.sh,
     'config vpn certificate ca',
-    'edit "CA_Cert_1"', `set certificate "${autorite}"`, 'next', 'end',
+    'edit "CA_Cert_1"', `set ca "${autorite}"`, 'next', 'end',
     'config vpn certificate local',
     `edit "${localName}"`,
     `set certificate "${local.certificate}"`,

@@ -96,7 +96,7 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
   renderOrder: 10,
   help: 'Configure global attributes.',
   attributes: [
-    word('hostname', 'FortiGate unit name.', 'FortiGate'),
+    { ...word('hostname', 'FortiGate unit name.', 'FortiGate'), rejects: rejections.invalidHostname },
     word('alias', 'Alias for this FortiGate unit.'),
     choice('gui-theme', 'Color scheme for the administration GUI.', [
       { keyword: 'jade', description: 'Jade theme.' },
@@ -137,9 +137,12 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
       'Enable/disable Link Layer Discovery Protocol (LLDP) transmission.'),
     enable('lldp-reception',
       'Enable/disable Link Layer Discovery Protocol (LLDP) reception.'),
-    reference('admin-server-cert',
-      'Server certificate that the HTTPS administrative access presents.',
-      ['vpn certificate local'], 'self-sign'),
+    {
+      ...reference('admin-server-cert',
+        'Server certificate that the HTTPS administrative access presents.',
+        ['vpn certificate local'], 'self-sign'),
+      certificateReference: true,
+    },
     enable('revision-backup-on-logout',
       'Enable/disable back-up of the configuration to a revision when an'
       + ' administrator logs out.'),
@@ -200,9 +203,43 @@ export const SYSTEM_GLOBAL: FortiTableSpec = {
         description: 'Time zone index or IANA name.',
       }],
       defaultValue: ['4'],
+      rejects: (value) => (resolveFortiTimezone(value) !== null ? null : { lines: ['entry not found in datasource'], code: -3 }),
       acceptsValue: (value) => resolveFortiTimezone(value) !== null,
       expectedValue: 'a time zone index <0-86> or an IANA name such as `Europe/Paris`.',
       unimplementedValues: unimplementedFortiIndexes(),
+    },
+    choice('language', 'GUI display language.', [
+      { keyword: 'english', description: 'English.' }, { keyword: 'french', description: 'French.' },
+      { keyword: 'spanish', description: 'Spanish.' }, { keyword: 'portuguese', description: 'Portuguese.' },
+      { keyword: 'japanese', description: 'Japanese.' }, { keyword: 'trach', description: 'Traditional Chinese.' },
+      { keyword: 'simch', description: 'Simplified Chinese.' }, { keyword: 'korean', description: 'Korean.' },
+    ], 'english'),
+    choice('ssl-min-proto-version', 'Minimum supported protocol version for SSL/TLS connections.', [
+      { keyword: 'SSLv3', description: 'SSLv3.' }, { keyword: 'TLSv1', description: 'TLSv1.' },
+      { keyword: 'TLSv1-1', description: 'TLSv1.1.' }, { keyword: 'TLSv1-2', description: 'TLSv1.2.' },
+      { keyword: 'TLSv1-3', description: 'TLSv1.3.' },
+    ], 'TLSv1-2'),
+    { ...reference('management-vdom', 'Management virtual domain name.', ['vdom'], 'root'), datasourceReference: true },
+    enable('admin-ssh-v1', 'Enable/disable SSH v1 compatibility.'),
+    enable('daily-restart', 'Enable/disable daily restart of FortiGate unit.'),
+    choice('check-reset-range', 'Configure ICMP error message verification.', [
+      { keyword: 'strict', description: 'Check that the packet matches the session.' },
+      { keyword: 'disable', description: 'Do not check.' },
+      { keyword: 'default', description: 'Use the default behaviour.' },
+    ], 'default'),
+    enable('wireless-controller', 'Enable/disable the wireless controller feature.', true),
+    choice('traffic-priority', 'Choose Type of Service (ToS) or Differentiated Services Code Point (DSCP) for traffic prioritization.', [
+      { keyword: 'tos', description: 'ToS.' }, { keyword: 'dscp', description: 'DSCP.' },
+    ], 'tos'),
+    enable('gui-ipv6', 'Enable/disable IPv6 settings on the GUI.'),
+    count('remoteauthtimeout', 'Number of seconds that the FortiGate waits for responses from remote RADIUS, LDAP, or TACACS+ authentication servers.', 1, 300, 5),
+    count('ldapconntimeout', 'Global timeout for connections with remote LDAP servers in milliseconds.', 1, 300000, 500),
+    count('proxy-auth-timeout', 'Authentication timeout in minutes for authenticated users.', 1, 300, 10),
+    count('refresh', 'Statistics refresh interval second(s) in GUI.', 0, 4294967295, 0),
+    {
+      ...count('admin-console-timeout', 'Console login timeout that overrides the admin timeout value (15 - 300 seconds, default = 0, which disables the timeout).', 15, 300, 0),
+      rejects: (value: string) => (/^\d+$/.test(value) && (Number(value) === 0 || (Number(value) >= 15 && Number(value) <= 300)) ? null
+        : /^\d+$/.test(value) ? { lines: [`The admin-console-timeout value ${value} must be in the range of 15-300 or =0.`], code: -61 } : null),
     },
     enable('pre-login-banner',
       'Enable/disable the disclaimer shown before the login prompt.'),
@@ -825,12 +862,12 @@ export const SYSTEM_ZONE: FortiTableSpec = {
   help: 'Configure zones to group two or more interfaces.',
   attributes: [
     { ...word('name', 'Zone name.'), readOnly: true },
-    refList('interface', 'Add interfaces to this zone.', ['system interface']),
+    text('description', 'Description.'),
     choice('intrazone', 'Allow or deny traffic routing between interfaces of this zone.', [
       { keyword: 'allow', description: 'Allow intra-zone traffic.' },
       { keyword: 'deny', description: 'Deny intra-zone traffic.' },
     ], 'deny'),
-    text('description', 'Description.'),
+    refList('interface', 'Add interfaces to this zone.', ['system interface']),
   ],
   onCommit(object, context) {
     for (const iface of object.effective('interface')) {
@@ -882,6 +919,7 @@ export const SYSTEM_DNS_SERVER: FortiTableSpec = {
   attributes: [
     {
       ...reference('name', 'DNS server name.', ['system interface']),
+      datasourceReference: true,
       readOnly: true,
     },
     choice('mode', 'DNS server mode.', [
@@ -923,14 +961,28 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
       { keyword: 'shadow', description: 'Answer only clients of this FortiGate.' },
       { keyword: 'public', description: 'Answer any client.' },
     ], 'shadow'),
+    count('ttl', 'Default time-to-live value for the entries of this DNS zone (0 - 2147483647 sec, default = 86400).', 0, 2147483647, 86400),
     enable('authoritative', 'Enable/disable authoritative answers.', true),
-    address('ip-primary', 'IP address of the primary DNS server.'),
+    { ...address('ip-primary', 'IP address of the primary DNS server.'), availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'secondary' },
+    { name: 'forwarder', help: 'DNS zone forwarder IP address list.', quoted: false, multiValue: true, parts: [{ name: 'forwarder', type: 'IP_ADDR', description: 'IPv4 address.' }] },
+    { name: 'forwarder6', help: 'Forwarder IPv6 address.', quoted: false, parts: [{ name: 'forwarder6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
+    address('source-ip', 'Source IP for forwarding to DNS server.', '0.0.0.0'),
+    { name: 'source-ip6', help: 'IPv6 source IP address for forwarding to DNS server.', quoted: false, parts: [{ name: 'source-ip6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
+    { ...reference('source-ip-interface', 'IP address of the specified interface as the source IP address.', ['system interface']), quoted: true },
+    choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [
+      { keyword: 'auto', description: 'Set outgoing interface automatically.' },
+      { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' },
+      { keyword: 'specify', description: 'Set outgoing interface manually.' },
+    ], 'auto'),
+    count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
+    { name: 'allow-transfer', help: 'DNS zone transfer IP address list.', quoted: false, multiValue: true, parts: [{ name: 'allow-transfer', type: 'IP_ADDR', description: 'IPv4 address.' }] },
     word('primary-name', 'Domain name of the default DNS server for this zone.'),
     word('contact', 'Email address of the administrator for this zone.'),
   ],
   children: [
     {
       path: ['dns-entry'],
+      getAfter: 'source-ip-interface',
       kind: 'table',
       keyType: 'integer',
       ordered: false,
@@ -955,6 +1007,7 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
     },
   ],
   onCommit(object, context) {
+    if ((object.effective('domain')[0] ?? '') === '') return "node_check_object fail! for domain is empty.\nAttribute 'domain' MUST be set.";
     context.device.applyDnsZone({
       name: object.key,
       domain: object.effective('domain')[0] ?? '',
@@ -996,9 +1049,13 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
     reference('interface', 'DHCP server can assign IP configurations to clients '
       + 'connected to this interface.', ['system interface']),
     address('default-gateway', 'Default gateway IP address assigned by the DHCP server.'),
-    address('netmask', 'Netmask assigned by the DHCP server.'),
+    {
+      name: 'netmask', help: 'Netmask assigned by the DHCP server.', quoted: false,
+      parts: [{ name: 'netmask', type: 'SUBNET_MASK', description: 'Netmask assigned by the DHCP server.' }],
+    },
     {
       ...count('lease-time', 'Lease time in seconds, 0 means unlimited.', 0, 8640000, 604800),
+      rejects: rejections.invalidLeaseTime,
       acceptsValue: (value: string) => {
         const seconds = Number(value);
         return seconds === 0 || (seconds >= 300 && seconds <= 8640000);
@@ -1157,6 +1214,7 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
             name: 'mac', type: 'MAC_ADDR',
             description: 'MAC address of the client.',
           }],
+          rejects: rejections.invalidMacAddress,
           availableWhen: (object: FortiObjectView) => object.effective('type')[0] !== 'option82',
         },
         {
@@ -1285,6 +1343,54 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
   },
 };
 
+const DHCP6_OPTIONS: FortiTableSpec = {
+  path: ['options'],
+  getAfter: 'interface',
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'sysgrp',
+  renderOrder: 73.1,
+  help: 'DHCPv6 options.',
+  attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    count('code', 'DHCPv6 option code.', 0, 255, 0),
+    choice('type', 'DHCPv6 option type.', [
+      { keyword: 'hex', description: 'DHCPv6 option in hexadecimal notation.' },
+      { keyword: 'string', description: 'DHCPv6 option in string format.' },
+      { keyword: 'ip6', description: 'DHCPv6 option in IPv6 address format.' },
+      { keyword: 'fqdn', description: 'DHCPv6 option in FQDN format.' },
+    ], 'hex'),
+    enable('vci-match', 'Enable/disable vendor class option matching. When enabled only DHCP requests with a matching VCI are served with this option.'),
+    { ...text('value', 'DHCPv6 option value (hexadecimal value must be even).'), quoted: true },
+  ],
+  onCommit(object) {
+    return (object.effective('code')[0] ?? '0') === '0' ? 'code must be set!\nobject check operator error, -651, discard the setting' : undefined;
+  },
+};
+
+const DHCP6_PREFIX_RANGE: FortiTableSpec = {
+  path: ['prefix-range'],
+  getAfter: 'ip-mode',
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'sysgrp',
+  renderOrder: 73.2,
+  help: 'DHCPv6 prefix ranges.',
+  attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    { name: 'start-prefix', help: 'Start of prefix range.', quoted: false, parts: [{ name: 'start-prefix', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'], acceptsValue: (value: string) => parseIpv6Prefix(`${value}/128`) !== null, expectedValue: 'an IPv6 address.' },
+    { name: 'end-prefix', help: 'End of prefix range.', quoted: false, parts: [{ name: 'end-prefix', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'], acceptsValue: (value: string) => parseIpv6Prefix(`${value}/128`) !== null, expectedValue: 'an IPv6 address.' },
+    count('prefix-length', 'Prefix length.', 1, 128, 0),
+  ],
+  onCommit(object) {
+    return (object.effective('prefix-length')[0] ?? '0') === '0' ? "The prefix-length value 0 must be in the range of 1-128.\nAttribute 'prefix-length' value '0' checking fail -61" : undefined;
+  },
+};
+
 export const SYSTEM_DHCP6_SERVER: FortiTableSpec = {
   path: ['system', 'dhcp6', 'server'],
   kind: 'table',
@@ -1300,10 +1406,20 @@ export const SYSTEM_DHCP6_SERVER: FortiTableSpec = {
       parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 65535] }],
     },
     enable('status', 'Enable/disable this DHCPv6 configuration.', true),
-    reference('interface', 'DHCPv6 server can assign IP configurations to clients '
-      + 'connected to this interface.', ['system interface']),
+    enable('rapid-commit', 'Enable/disable allow/disallow rapid commit.'),
+    count('lease-time', 'Lease time in seconds.', 300, 8640000, 604800),
+    choice('dns-service', 'Options for assigning DNS servers to DHCPv6 clients.', [
+      { keyword: 'delegated', description: 'Delegated DNS settings.' },
+      { keyword: 'default', description: "Clients are assigned the FortiGate's configured DNS servers." },
+      { keyword: 'specify', description: 'Specify up to 3 DNS servers in the DHCPv6 server configuration.' },
+    ], 'specify'),
+    choice('dns-search-list', 'DNS search list options.', [
+      { keyword: 'delegated', description: 'Delegated the DNS search list.' },
+      { keyword: 'specify', description: 'Specify the DNS search list.' },
+    ], 'specify'),
+    word('domain', 'Domain name suffix for the IP addresses that the DHCP server assigns to clients.'),
     {
-      name: 'subnet', help: 'Subnet served by this DHCPv6 server.', quoted: false,
+      name: 'subnet', help: 'Subnet or subnet-id if the IP mode is delegated.', quoted: false,
       parts: [{
         name: 'subnet', type: 'WORD',
         description: 'IPv6 address and prefix length, <address>/<1-128>.',
@@ -1315,25 +1431,25 @@ export const SYSTEM_DHCP6_SERVER: FortiTableSpec = {
       },
       expectedValue: 'an IPv6 prefix such as `2001:db8:1:1::/64`.',
     },
-    count('lease-time', 'Lease time in seconds.', 300, 8640000, 604800),
-    choice('dns-service', 'Options for assigning DNS servers to DHCPv6 clients.', [
-      { keyword: 'delegated', description: 'Use the delegated DNS settings.' },
-      { keyword: 'default', description: 'Use the system DNS servers.' },
-      { keyword: 'specify', description: 'Use the servers named below.' },
-    ], 'specify'),
-    ...['dns-server1', 'dns-server2', 'dns-server3'].map((name, index) => ({
+    reference('interface', 'DHCP server can assign IP configurations to clients connected to this interface.', ['system interface']),
+    choice('ip-mode', 'Method used to assign client IP.', [
+      { keyword: 'range', description: 'Use range defined by start IP/end IP to assign client IP.' },
+      { keyword: 'delegated', description: 'Use delegated prefix method to assign client IP.' },
+    ], 'range'),
+    ...['dns-server1', 'dns-server2', 'dns-server3', 'dns-server4'].map((name, index) => ({
       name, help: `DNS server ${index + 1}.`, quoted: false,
       parts: [{ name, type: 'WORD' as const, description: 'IPv6 address.' }],
       defaultValue: ['::'],
       acceptsValue: (value: string) => parseIpv6Prefix(`${value}/128`) !== null,
       expectedValue: 'an IPv6 address such as `2001:db8:1:1::53`.',
     })),
-    word('domain', 'Domain name suffix for the addresses that the DHCPv6 server assigns.'),
-    enable('rapid-commit', 'Enable/disable allow/disallow rapid commit.'),
   ],
   children: [
+    DHCP6_OPTIONS,
+    DHCP6_PREFIX_RANGE,
     {
       path: ['ip-range'],
+      getAfter: 'ip-mode',
       kind: 'table',
       keyType: 'integer',
       ordered: false,
@@ -1361,6 +1477,7 @@ export const SYSTEM_DHCP6_SERVER: FortiTableSpec = {
     },
   ],
   onCommit(object, context) {
+    if ((object.effective('interface')[0] ?? '') === '') return "Attribute 'interface' MUST be set.";
     context.device.applyDhcp6Scope({
       id: object.key,
       enabled: object.effective('status')[0] !== 'disable',
@@ -1409,7 +1526,7 @@ export const SYSTEM_NTP: FortiTableSpec = {
     choice('key-type', 'Key type for authentication (MD5, SHA1, SHA256).', NTP_KEY_TYPES, 'MD5'),
     enable('ntpsync', 'Enable/disable setting the FortiGate system time by synchronizing with an NTP Server.'),
     enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.'),
-    address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'),
+    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
     { ...text('source-ip6', 'Source IPv6 address for communication to the NTP server.', '::'), quoted: false },
     count('syncinterval', 'NTP synchronization interval (1 - 1440 min).', 1, 1440, 60),
     choice('type', 'Use the FortiGuard NTP server or any other available NTP Server.', [
@@ -1420,6 +1537,7 @@ export const SYSTEM_NTP: FortiTableSpec = {
   children: [
     {
       path: ['ntpserver'],
+      availableWhen: (parent: FortiObjectView) => parent.effective('type')[0] === 'custom',
       kind: 'table',
       keyType: 'integer',
       ordered: false,
@@ -1550,15 +1668,17 @@ export const SYSTEM_SESSION_HELPER: FortiTableSpec = {
       FORTIOS_SESSION_HELPER_NAMES.map(keyword => ({ keyword, description: `${keyword} session helper.` })),
       'ftp'),
     count('protocol', 'Protocol number.', 0, 255, 0),
-    count('port', 'Protocol port.', 0, 65535, 0),
+    count('port', 'Protocol port.', 1, 65535, 0),
   ],
   onCommit(object, context) {
-    context.device.applySessionHelper({
+    const entry = {
       id: Number(object.key),
       name: object.effective('name')[0] ?? 'ftp',
       protocol: Number(object.effective('protocol')[0] ?? '0'),
       port: Number(object.effective('port')[0] ?? '0'),
-    });
+    };
+    if (context.device.hasSessionHelperTwin(entry)) return 'Duplicate entry found.\nobject check operator error, -15, discard the setting';
+    context.device.applySessionHelper(entry);
   },
   onDelete(key, context) {
     context.device.removeSessionHelper(Number(key));
@@ -1601,6 +1721,7 @@ export const SYSTEM_GEOIP_OVERRIDE: FortiTableSpec = {
   scope: 'global',
   accessGroup: 'netgrp',
   renderOrder: 64,
+  commitDefaults: { 'country-id': ['A0'] },
   help: 'Configure geographical location mapping for IP addresses.',
   attributes: [
     { ...word('name', 'Location name.'), readOnly: true },
@@ -1608,6 +1729,21 @@ export const SYSTEM_GEOIP_OVERRIDE: FortiTableSpec = {
     word('country-id', 'Two character country ID code.'),
   ],
   children: [
+    {
+      path: ['ip6-range'],
+      kind: 'table',
+      keyType: 'integer',
+      ordered: false,
+      scope: 'global',
+      accessGroup: 'netgrp',
+      renderOrder: 65.1,
+      help: 'Table of IPv6 ranges assigned to the country.',
+      attributes: [
+        { ...word('id', 'ID.'), readOnly: true },
+        { name: 'start-ip', help: 'Starting IPv6 address, inclusive, of the address range.', quoted: false, parts: [{ name: 'start-ip', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
+        { name: 'end-ip', help: 'Final IPv6 address, inclusive, of the address range.', quoted: false, parts: [{ name: 'end-ip', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
+      ],
+    },
     {
       path: ['ip-range'],
       kind: 'table',
@@ -1625,10 +1761,8 @@ export const SYSTEM_GEOIP_OVERRIDE: FortiTableSpec = {
     },
   ],
   onCommit(object, context) {
-    const countryId = object.effective('country-id')[0] ?? '';
-    if (countryId.length !== 2) {
-      return 'a geoip override needs `set country-id <two letters>`.';
-    }
+    const countryId = object.effective('country-id')[0] || 'A0';
+    if (countryId.length !== 2) return 'a geoip override needs `set country-id <two letters>`.';
     context.device.applyGeoIpOverride({
       name: object.key,
       countryId,
@@ -1672,7 +1806,9 @@ export const SYSTEM_LINK_MONITOR: FortiTableSpec = {
         http: LINK_MONITOR_NON_PING, twamp: LINK_MONITOR_NON_PING,
       },
     },
-    reference('srcintf', 'Interface that sends the probes.', ['system interface']),
+    { ...reference('srcintf', 'Interface that sends the probes.', ['system interface']), datasourceReference: true },
+    count('ha-priority', 'HA election priority being monitored.', 1, 50, 1),
+    { ...count('port', 'Port number of the traffic to monitor.', 1, 65535, 0), availableWhen: (object: FortiObjectView) => object.effective('protocol')[0] !== 'ping' },
     {
       name: 'server',
       help: 'IP addresses of the servers to probe.',
@@ -1683,8 +1819,7 @@ export const SYSTEM_LINK_MONITOR: FortiTableSpec = {
     },
     address('gateway-ip', 'Gateway IP address used to probe the server.', '0.0.0.0'),
     address('source-ip', 'Source IP address used in the probe packets.', '0.0.0.0'),
-    count('port', 'Port number of the traffic to monitor.', 0, 65535, 0),
-    count('interval', 'Detection interval in milliseconds.', 500, 3600000, 500),
+    count('interval', 'Detection interval in milliseconds.', 20, 3600000, 500),
     count('probe-timeout', 'Time to wait before a probe packet is considered lost, in milliseconds.',
       500, 3600000, 500),
     count('failtime', 'Number of failures before the server is down.', 1, 3600, 5),
@@ -1764,8 +1899,8 @@ export const SYSTEM_PROXY_ARP: FortiTableSpec = {
   attributes: [
     { ...word('id', 'Unique integer ID of the entry.'), readOnly: true },
     reference('interface', 'Interface acting proxy-ARP.', INTERFACE_ONLY),
-    address('ip', 'IP address or start IP to be proxied.', '0.0.0.0'),
-    address('end-ip', 'End IP of IP range to be proxied.', '0.0.0.0'),
+    { ...address('ip', 'IP address or start IP to be proxied.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('ip') },
+    { ...address('end-ip', 'End IP of IP range to be proxied.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('end-ip') },
   ],
   onCommit(object, context) {
     const iface = object.effective('interface')[0] ?? '';
@@ -1897,8 +2032,8 @@ export const SYSTEM_GRE_TUNNEL: FortiTableSpec = {
       { keyword: '4', description: 'Use IPv4 addressing for gateways.' },
       { keyword: '6', description: 'Use IPv6 addressing for gateways.' },
     ], '4'),
-    address('local-gw', 'IP address of the local gateway.', '0.0.0.0'),
-    address('remote-gw', 'IP address of the remote gateway.', '0.0.0.0'),
+    { ...address('local-gw', 'IP address of the local gateway.', '0.0.0.0'), rejects: rejections.invalidGatewayAddress('local-gw') },
+    { ...address('remote-gw', 'IP address of the remote gateway.', '0.0.0.0'), rejects: rejections.invalidGatewayAddress('remote-gw') },
     count('key-inbound', 'Require received GRE packets to contain this key.', 0, 4294967295, 0),
     count('key-outbound', 'Include this key in transmitted GRE packets.', 0, 4294967295, 0),
     enable('checksum-transmission', 'Enable/disable including of checksums in transmitted packets.'),

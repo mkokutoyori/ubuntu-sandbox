@@ -1,8 +1,8 @@
+import { SEQUENCE_CEILING_TEXT } from '../sequences/SequenceRules';
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
-const SEQUENCE_CEILING_TEXT = '9999999999999999999999999999';
 
 registerView({
   name: 'DBA_TAB_IDENTITY_COLS',

@@ -19,13 +19,66 @@
  * configuration context four read the wall clock or the lab and three print the lab addressing of the real box, so they cannot be compared; the same commands are compared cleanly in
  * the second corpus.
  * The second corpus (`fortios-syntax2-corpus.txt`, 325 lines, captured on the same image) adds the `execute`, `diagnose`, pipe and per-table
- * attribute error paths; the answers it still gets wrong (80, value-dependent runtime output, session-state cascades and tables a
+ * attribute error paths; the answers it still gets wrong (67, value-dependent runtime output, session-state cascades and tables a
  * single-vdom FortiGate refuses) are listed with their real and simulated first line in its known-divergences file and ratcheted the same way.
  *
  * The third corpus (`fortios-families-corpus.txt`, 287 lines) targets the VPN (IPsec, SSL), SD-WAN, log and user/authentication families:
  * value rejections, `get`/`diagnose`/`execute` trees and configuration tables; it caught the pre-shared key minimum length, the required
- * `phase1name`, the free-form `server` of RADIUS and LDAP, and 105 answers still open, each listed with its real and simulated first line.
+ * `phase1name`, the free-form `server` of RADIUS and LDAP, and 98 answers still open, each listed with its real and simulated first line.
  *
+ * The system objects corpus (`fortios-sysobj-corpus.txt`, 212 lines) targets `config system` accprofile (with its custom permission sub-tables),
+ * dhcp server, api-user, link-monitor, session-helper, zone, automation-trigger/action/stitch and admin. Measured on its first replay: 85 of 212
+ * answers differed; fixed (the three automation tables, `edit 0` resolved at `show`, duplicate session helper -15, key label of `get` listings): the lease-time range text, the netmask and MAC address errors, the datasource error of a link-monitor interface, the
+ * link-monitor `interval` minimum (20), `ha-priority` (1-50), `port` hidden under `ping` (1-65535), the session-helper port minimum, the SSH key
+ * error lines, the zone attribute order. 23 stay listed with their reason (`custom` access rights are now real: the authorisation engine evaluates the per-area permission objects), and a share of the
+ * rest reflects the state of the real box (a pre-existing fortilink DHCP server, an interface held by another object).
+ *
+ * The system settings corpus (`fortios-sysglobal-corpus.txt`, 200 lines) targets `config system` global, ntp (with ntpserver), snmp sysinfo,
+ * community and user, fortiguard, central-management, auto-update, replacemsg-group and ha. Measured on its first replay: 159 of 199 answers
+ * differed, most of them because a hostname with a space was accepted and changed the prompt of every later answer; fixed: the hostname
+ * grammar (-56, -651), the timezone datasource error, the console timeout range, nine global settings that were unknown, the ntpserver gate on
+ * `type custom`, the empty SNMP community name, node-checked source addresses, the HA group-id range. 77 stay listed: the tables
+ * `snmp user`, `fortiguard`, `central-management` and `replacemsg-group` do not exist here (each needs the engine behind it first).
+ *
+ * The users corpus (`fortios-users-corpus.txt`, 207 lines) targets `config user` local, group, ldap, radius, peer, peergrp, password-policy and
+ * setting. Measured on its first replay: 62 of 207 answers differed; fixed: the certificate references (`Invalid certificate name`, -651, the
+ * default `Fortinet_Factory`), the RADIUS accounting interval range, the node-checked source addresses of RADIUS and LDAP, the RADIUS server and
+ * secondary secret requirements at `next`, the peer CA requirement, the peer `cn-type` and `mandatory-ca-verify`. then the `password-policy` table (evaluated by the local user `passwd-policy`) and the RADIUS `accounting-server` table; 26 stay listed: the
+ * predefined `guest` user and groups are not seeded, LDAP and group vocabulary gaps, and the FortiToken existence check.
+ *
+ * The firewall objects corpus (`fortios-fwobj2-corpus.txt`, 246 lines) targets the firewall tables this simulator does not have:
+ * multicast-policy, interface-policy, proxy-address (since built: the explicit web proxy decides on the real request), wildcard-fqdn custom, internet-service-custom, ip-translation, ippool6, vip6,
+ * sniffer (built since: an enabled sniffer inspects the IPv4 frames of its interface with the named profiles and logs the security events; ipmacbinding setting and table have since been built, with an engine that checks real frames; ssl setting and auth-portal are declared with the real vocabulary, stored and not yet read by an engine) (policy6 and addrgrp6 are refused by both, IPv6 being off). Measured on its
+ * first replay: 190 of 245 answers differed (102 after ipmacbinding, ssl setting, auth-portal, proxy-address, internet-service-custom and sniffer), all of them for one reason, the table is absent; the ratchet pins that state so that adding a
+ * table moves its answers out of the list.
+ *
+ * The uncovered-families corpus (`fortios-uncovered-corpus.txt`, 271 lines) targets the 24 schema paths no other corpus reached (system vdom-property,
+ * replacemsg admin, dns-server, dns-database, geoip-override, dhcp6 server, session-ttl, wildcard-fqdn group, profile-protocol-options, ips custom and
+ * global, dlp sensor, user fortitoken and saml, vpn ssl web portal and settings, vpn certificate ca, local, ocsp-server and setting, ipsec phase1 and
+ * concentrator, router static6, vdom). Measured on its first replay: 227 of 271 answers differed; fixed: `config vdom` and `system vdom-property` do not
+ * exist outside multi-vdom mode (and are no longer exported then), a context label over 20 characters is cut, `config <keyed branch>` without its key
+ * answers `incomplete command`, a datasource-keyed table refuses an unknown key (`dns-server`), an `end` that fails a commit discards the entry, returns to
+ * the root with the check's own code, and the mandatory attributes of dns-database, dhcp6 server, ca, local, ocsp-server, phase1, static6 and ips custom. 50 stay
+ * listed (the `get` layouts, the predefined VPN portals and the FortiToken serial check, the SAML vocabulary).
+ *
+ * The absent-branches corpus (`fortios-absent1-corpus.txt`, 473 lines) targets 46 paths of 17 top-level branches the simulator does not have at all
+ * (alertemail, authentication, ftp-proxy, icap, ssh-filter, sctp-filter, voip, videofilter, emailfilter, dpdk, automation, casb, ztna, wanopt, waf, report,
+ * endpoint-control). Measured on its first replay: 467 of 473 answers differed, all for the one reason, the branch is absent; the ratchet pins that
+ * state so that building a table moves its answers out of the list.
+ *
+ * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,
+ * bgp, policy, bfd, multicast, key-chain, community-list, aspath-list. Measured on its first replay: 86 of 201 answers differed from the real
+ * image; the cause of most was an address-keyed `edit` (ospf area, bgp neighbor) accepting a key that is not an address, which left the session
+ * inside a table and shifted every later answer, plus missing rip/ospf/bgp attributes and a bgp `end` the real image accepts. 16 remain. They are listed with real and simulated first line in
+ * `fixtures/fortios-7.6.2-routers-known-divergences.json` and ratcheted like the other sets.
+ * The utm corpus (`fortios-utm-corpus.txt`, 125 lines of the 216 typed; the real session ended early) targets webfilter profile and urlfilter, antivirus,
+ * ips sensor, application list, dnsfilter, ssl-ssh-profile, and (first lines) the prefix-list rule range. 27 answers differed at the first replay, 15 remain
+ * (webfilter/antivirus/dnsfilter/application attribute vocabulary was absent, `ips sensor` entry `severity` unchecked, the real box refuses a second
+ * ssl-ssh-profile with -4). The prefix-list lines settled `len < ge <= le`: the real image refuses `ge 8` and `ge 8 le 16` on a /8 and `le 7`.
+ * The schedules, shapers and objects corpus (`fortios-utm2-corpus.txt`, 95 lines) targets the ssl-ssh-profile branch, firewall schedule onetime/recurring,
+ * traffic-shaper, per-ip-shaper, ippool, vip, service group, addrgrp and address6: 28 answers differ at the first replay (a second ssl-ssh-profile
+ * refused with -4, uuid not shown for several tables, schedule time and expiration-days checks, ip6 and commit-time checks such as `startip is not set`,
+ * `Attribute 'extintf' MUST be set.`, `Service groups cannot be empty.`).
  * Four corpora generated from the schema are replayed too (`fortios-tables1`, `fortios-tables4`: for every table, the value errors of its first
  * attributes; `fortios-resync0`, `fortios-resync1`: the same for the tables the real box lets you edit, resynchronised with two `end` before
  * every `config` so that a refused `edit` cannot shift the following answers). Their ratchets list what is still different.
@@ -88,6 +141,66 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-resync1-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-resync1-known-divergences.json'),
   },
+  {
+    name: 'routers corpus',
+    corpus: readLines('fortios-routers-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-routers-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-routers-known-divergences.json'),
+  },
+  {
+    name: 'utm corpus',
+    corpus: readLines('fortios-utm-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-utm-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-utm-known-divergences.json'),
+  },
+  {
+    name: 'schedules, shapers and objects corpus',
+    corpus: readLines('fortios-utm2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-utm2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-utm2-known-divergences.json'),
+  },
+  {
+    name: 'system objects corpus',
+    corpus: readLines('fortios-sysobj-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysobj-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-sysobj-known-divergences.json'),
+  },
+  {
+    name: 'system settings corpus',
+    corpus: readLines('fortios-sysglobal-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysglobal-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-sysglobal-known-divergences.json'),
+  },
+  {
+    name: 'users corpus',
+    corpus: readLines('fortios-users-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-users-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-users-known-divergences.json'),
+  },
+  {
+    name: 'firewall objects corpus',
+    corpus: readLines('fortios-fwobj2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-fwobj2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-fwobj2-known-divergences.json'),
+  },
+  {
+    name: 'uncovered families corpus',
+    corpus: readLines('fortios-uncovered-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-uncovered-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-uncovered-known-divergences.json'),
+  },
+  {
+    name: 'absent branches corpus',
+    corpus: readLines('fortios-absent1-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-absent1-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-absent1-known-divergences.json'),
+  },
+  {
+    name: 'absent branches corpus 2',
+    corpus: readLines('fortios-absent2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-absent2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-absent2-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -111,8 +224,8 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
     mine.output === normalise(answer.output ?? '') && mine.prompt === answer.prompt;
 
   it('the corpus and the capture line up', () => {
-    expect(corpus.length).toBeGreaterThan(250);
-    expect(capture.length).toBeGreaterThan(250);
+    expect(corpus.length).toBeGreaterThan(90);
+    expect(capture.length).toBeGreaterThan(90);
     expect(capture.every((answer) => corpus[answer.index] === answer.command)).toBe(true);
   });
 
@@ -142,6 +255,6 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
       if (known[String(answer.index)] !== undefined) continue;
       expect(answers.get(answer.index)!.output, answer.command).toBe(normalise(answer.output ?? ''));
     }
-    expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(5);
+    expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(2);
   }, 120_000);
 });

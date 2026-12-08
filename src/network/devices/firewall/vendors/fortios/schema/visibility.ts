@@ -19,7 +19,30 @@ const oneOf = (attribute: string, expected: readonly string[], fallback = ''): C
 
 const syslogCollectors = ['syslogd', 'syslogd2', 'syslogd3', 'syslogd4'];
 
+const absentOnThisBuild: Condition = () => false;
+
 const GATES: readonly Gate[] = [
+  { path: 'firewall local-in-policy', names: ['ha-mgmt-intf-only'], when: absentOnThisBuild },
+  { path: 'system console', names: ['mode', 'baudrate', 'fortiexplorer'], when: absentOnThisBuild },
+  { path: 'log setting', names: ['log-invalid-packet'], when: absentOnThisBuild },
+  { path: 'system email-server', names: ['reply-to'], when: absentOnThisBuild },
+  { path: 'system global', names: ['ssh-kex-algo', 'ssh-enc-algo', 'ssh-mac-algo', 'ssh-hostkey-algo', 'strong-crypto'], when: absentOnThisBuild },
+  { path: 'system settings', names: ['inspection-mode'], when: absentOnThisBuild },
+  { path: 'system vxlan', names: ['learn-from-traffic'], when: absentOnThisBuild },
+  { path: 'webfilter search-engine', names: ['charset'], when: absentOnThisBuild },
+  { path: 'webfilter profile', names: ['unclassified-action'], when: absentOnThisBuild },
+  { path: 'dnsfilter profile', names: ['unclassified-action'], when: absentOnThisBuild },
+  {
+    path: 'firewall shaper traffic-shaper',
+    names: ['diffservcode'],
+    when: equals('diffserv', 'enable'),
+  },
+  {
+    path: 'router static',
+    names: ['gateway', 'preferred-source', 'device', 'dynamic-gateway', 'sdwan-zone', 'dstaddr',
+      'internet-service', 'internet-service-custom', 'bfd'],
+    when: (object) => value(object, 'blackhole') !== 'enable',
+  },
   {
     path: 'system password-policy',
     names: ['apply-to', 'minimum-length', 'min-lower-case-letter', 'min-upper-case-letter',
@@ -29,7 +52,7 @@ const GATES: readonly Gate[] = [
   },
   ...syslogCollectors.map((collector) => ({
     path: `log ${collector} setting`,
-    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format'],
+    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format', 'source-ip'],
     when: equals('status', 'enable'),
   })),
   {

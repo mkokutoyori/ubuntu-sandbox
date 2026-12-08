@@ -3,6 +3,7 @@ import type { TimeZone } from '@/network/core/time/TimeZone';
 import { coerceDateValue } from '../functions/dateSupport';
 import { renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { FUNCTION_ORDER, type BreakSpec, type ComputeFunction, type ComputeSpec } from './ReportSpecs';
 
 export interface ColumnFormat {
   name: string;
@@ -12,6 +13,12 @@ export interface ColumnFormat {
   noprint?: boolean;
   justify?: 'LEFT' | 'CENTER' | 'RIGHT';
   newValue?: string;
+  typedName?: string;
+  nullText?: string;
+  wrap?: 'WRAPPED' | 'WORD_WRAPPED' | 'TRUNCATED';
+  off?: boolean;
+  newValueText?: string;
+  oldValueText?: string;
 }
 
 export interface RenderSettings {
@@ -22,16 +29,21 @@ export interface RenderSettings {
   underline: string;
   recsep: 'WRAP' | 'EACH' | 'OFF';
   recsepchar: string;
+  breaks: readonly BreakSpec[];
+  computes: readonly ComputeSpec[];
   numWidth?: number;
   longLength?: number;
   nullDisplay: string;
   wrap: boolean;
   /** NLS_DATE_FORMAT — applied to DATE columns with no explicit TO_CHAR/COLUMN format. */
   dateFormat: string;
+  decimalCharacter?: string;
+  dateLanguage?: string;
   serverZone?: TimeZone;
 }
 
 interface RenderColumn {
+  name: string;
   header: string[];
   width: number;
   numeric: boolean;
@@ -41,9 +53,31 @@ interface RenderColumn {
   timestamp?: TimestampDisplay;
   isLong?: boolean;
   justify?: 'LEFT' | 'CENTER' | 'RIGHT';
+  nullText?: string;
+  wrap?: 'WRAPPED' | 'WORD_WRAPPED' | 'TRUNCATED';
 }
 
 interface TimestampDisplay { precision: number; zone: boolean }
+
+function wordWrap(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of text.split(/\s+/).filter(candidate => candidate !== '')) {
+    if (current !== '' && current.length + 1 + word.length <= width) { current += ` ${word}`; continue; }
+    if (current !== '') lines.push(current);
+    let rest = word;
+    while (rest.length > width) { lines.push(rest.slice(0, width)); rest = rest.slice(width); }
+    current = rest;
+  }
+  if (current !== '') lines.push(current);
+  return lines.length === 0 ? [''] : lines;
+}
+
+const PAGE_BREAK = '\u0000page';
+
+const CONTINUATION = '\u0001';
+
+const TIMESTAMP_DISPLAY_WIDTH = 75;
 
 const BOOLEAN_DISPLAY_WIDTH = 11;
 
@@ -63,29 +97,127 @@ export class QueryResultRenderer {
     const output: string[] = [''];
 
     const showHeading = this.settings.heading && this.settings.pagesize !== 0;
-    if (showHeading) output.push(...this.headerLines(plan));
+    const header = showHeading ? this.headerLines(plan) : [];
+    output.push(...header);
 
-    let rowCount = 0;
-    const rowsPerPage = this.settings.pagesize > 0 ? Math.max(1, this.settings.pagesize - (showHeading ? 3 : 1)) : 0;
-    for (const rowCells of cells) {
-      const lines = this.rowLines(rowCells, plan);
-      output.push(...lines);
-      if (this.recordSeparatorFollows(rowCells)) output.push(this.settings.recsepchar.repeat(this.settings.linesize).trimEnd());
-      rowCount++;
-      if (rowsPerPage > 0 && rowCount % rowsPerPage === 0 && rowCount < cells.length) {
-        output.push('');
-        if (showHeading) output.push(...this.headerLines(plan));
+    const budget = this.settings.pagesize > 0 ? Math.max(1, this.settings.pagesize - (showHeading ? 3 : 1)) : 0;
+    const body = this.bodyLines(result, plan, cells);
+    let used = 0;
+    const lastContent = body.findLastIndex(rest => rest !== PAGE_BREAK && rest.replace(CONTINUATION, '').trim() !== '');
+    body.forEach((line, index) => {
+      const more = index <= lastContent;
+      if (line === PAGE_BREAK) {
+        if (more) { output.push('', ...header); used = 0; }
+        return;
       }
-    }
+      if (budget > 0 && used === budget && more) { output.push('', ...header); used = 0; }
+      const continued = line.startsWith(CONTINUATION);
+      output.push(continued ? line.slice(1) : line);
+      if (!continued) used++;
+    });
 
     return output;
+  }
+
+  private bodyLines(result: ResultSet, plan: RenderColumn[], cells: string[][][]): string[] {
+    const specs = this.settings.breaks;
+    const levels = specs
+      .filter(spec => spec.target.kind === 'column')
+      .map(spec => ({ spec, name: spec.target.kind === 'column' ? spec.target.name : '' }))
+      .map(level => ({ ...level, col: plan.find(col => col.name === level.name) }))
+      .filter((level): level is typeof level & { col: RenderColumn } => level.col !== undefined);
+    const reportSpec = specs.find(spec => spec.target.kind === 'report');
+    const rowSpec = specs.find(spec => spec.target.kind === 'row');
+    const lines: string[] = [];
+    const starts = levels.map(() => 0);
+    const textOf = (row: number, col: RenderColumn): string => cells[row][plan.indexOf(col)].join('\n');
+    const skipLines = (spec: BreakSpec): string[] => (spec.skip === 'PAGE' ? [PAGE_BREAK] : Array.from({ length: spec.skip }, () => ''));
+
+    cells.forEach((rowCells, r) => {
+      let firstChanged = 0;
+      if (r > 0) {
+        firstChanged = levels.findIndex(level => textOf(r, level.col) !== textOf(r - 1, level.col));
+        if (firstChanged < 0) firstChanged = levels.length;
+        for (let k = levels.length - 1; k >= firstChanged; k--) {
+          lines.push(...this.groupEnd(result, plan, cells, levels[k].spec, starts[k], r, levels[k].col), ...skipLines(levels[k].spec));
+          starts[k] = r;
+        }
+      }
+      const shown = rowCells.map((cell, colIdx) => {
+        const k = levels.findIndex(level => plan.indexOf(level.col) === colIdx);
+        return k >= firstChanged || k < 0 || r === 0 || levels[k].spec.duplicates ? cell : [''];
+      });
+      lines.push(...this.rowLines(shown, plan).map((line, index) => (index === 0 ? line : CONTINUATION + line)));
+      if (this.recordSeparatorFollows(rowCells)) lines.push(this.settings.recsepchar.repeat(this.settings.linesize).trimEnd());
+      if (rowSpec) lines.push(...skipLines(rowSpec));
+    });
+
+    if (cells.length > 0) {
+      for (let k = levels.length - 1; k >= 0; k--) {
+        lines.push(...this.groupEnd(result, plan, cells, levels[k].spec, starts[k], cells.length, levels[k].col), ...skipLines(levels[k].spec));
+      }
+      if (reportSpec) lines.push(...this.groupEnd(result, plan, cells, reportSpec, 0, cells.length, undefined), ...skipLines(reportSpec));
+    }
+    return lines;
+  }
+
+  private groupEnd(result: ResultSet, plan: RenderColumn[], cells: string[][][], spec: BreakSpec, start: number, end: number, breakColumn: RenderColumn | undefined): string[] {
+    const wanted = this.settings.computes.filter(compute => (spec.target.kind === 'column' ? compute.on.kind === 'column' && compute.on.name === spec.target.name : compute.on.kind === spec.target.kind));
+    const applicable = wanted
+      .map(compute => ({ compute, index: result.columns.findIndex(col => (col.alias || col.name).toUpperCase() === compute.column) }))
+      .filter(item => item.index >= 0);
+    if (applicable.length === 0) return [];
+    const rows = result.rows.slice(start, end);
+    const joinCells = (parts: string[]): string => parts.join(this.settings.colsep);
+    const lines: string[] = [];
+    const mark = (col: RenderColumn): string => {
+      if (breakColumn === col) return '*'.repeat(col.width);
+      if (applicable.some(item => item.index === col.sourceIndex)) return '-'.repeat(col.width);
+      return ' '.repeat(col.width);
+    };
+    lines.push(joinCells(this.columnGroups(plan).flat().map(mark)).trimEnd());
+    for (const fn of FUNCTION_ORDER) {
+      const label = applicable.flatMap(item => item.compute.entries).find(entry => entry.fn === fn)?.label;
+      if (label === undefined) continue;
+      const parts = plan.map(col => {
+        const here = applicable.find(item => item.index === col.sourceIndex && item.compute.entries.some(entry => entry.fn === fn));
+        const text = here ? this.aggregateText(fn, rows.map(row => row[col.sourceIndex]), rows.length, col) : '';
+        const labelled = (breakColumn !== undefined ? col === breakColumn : col === plan[0]) ? label : undefined;
+        if (labelled !== undefined) return padToWidth(labelled.slice(0, col.width), col.width);
+        return padToWidth(text, col.width, 'right');
+      });
+      lines.push(joinCells(parts).trimEnd());
+    }
+    return lines;
+  }
+
+  private aggregateText(fn: ComputeFunction, values: unknown[], rowCount: number, col: RenderColumn): string {
+    const present = values.filter(value => value !== null && value !== undefined);
+    const numbers = present.filter((value): value is number => typeof value === 'number');
+    let result: number | undefined;
+    if (fn === 'COUNT') result = present.length;
+    else if (fn === 'NUMBER') result = rowCount;
+    else if (numbers.length > 0) {
+      const sum = numbers.reduce((total, value) => total + value, 0);
+      const mean = sum / numbers.length;
+      if (fn === 'SUM') result = sum;
+      else if (fn === 'AVG') result = mean;
+      else if (fn === 'MINIMUM') result = Math.min(...numbers);
+      else if (fn === 'MAXIMUM') result = Math.max(...numbers);
+      else if (numbers.length > 1) {
+        const variance = numbers.reduce((total, value) => total + (value - mean) ** 2, 0) / (numbers.length - 1);
+        result = fn === 'VARIANCE' ? variance : Math.sqrt(variance);
+      }
+    }
+    return result === undefined ? '' : this.renderValue(result, col.format, true, false);
   }
 
   private planColumns(result: ResultSet): RenderColumn[] {
     const plan: RenderColumn[] = [];
     result.columns.forEach((col, i) => {
       const displayName = col.alias || col.name;
-      const fmt = this.columnFormats.get(displayName.toUpperCase());
+      const stored = this.columnFormats.get(displayName.toUpperCase());
+      const fmt = stored?.off === true ? undefined : stored;
       if (fmt?.noprint) return;
 
       const numeric = this.isNumericColumn(result, i);
@@ -102,15 +234,19 @@ export class QueryResultRenderer {
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = 80;
         if (numeric && !fmt?.format) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
-        if (isDate && !fmt?.format) width = Math.max(headerWidth, renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date').length);
+        if (isDate && !fmt?.format) {
+          const dateWidth = renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
+          width = fmt?.heading === undefined ? dateWidth : Math.max(headerWidth, dateWidth);
+        }
+        if (timestamp !== undefined && !fmt?.format) width = TIMESTAMP_DISPLAY_WIDTH;
         for (const row of result.rows) {
-          const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong).length;
+          const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong, fmt?.nullText).length;
           if (len > width) width = len;
         }
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp, isLong, justify: fmt?.justify });
+      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
     });
     return plan;
   }
@@ -181,13 +317,14 @@ export class QueryResultRenderer {
   }
 
   private renderCell(value: unknown, col: RenderColumn): string[] {
-    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true);
+    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText);
     if (col.isLong === true && text.includes('\n')) {
       return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
     }
     if (text.length <= col.width) return [text];
     if (col.numeric) return ['#'.repeat(col.width)];
-    if (!this.settings.wrap) return [text.slice(0, col.width)];
+    if (col.wrap === 'TRUNCATED' || (col.wrap === undefined && !this.settings.wrap)) return [text.slice(0, col.width)];
+    if (col.wrap === 'WORD_WRAPPED') return wordWrap(text, col.width);
     const chunks: string[] = [];
     for (let i = 0; i < text.length; i += col.width) {
       chunks.push(text.slice(i, i + col.width));
@@ -207,8 +344,8 @@ export class QueryResultRenderer {
     return `${renderDateFormat(wall, 'DD-MON-RR', 'date')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
   }
 
-  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false): string {
-    if (value === null || value === undefined) return this.settings.nullDisplay;
+  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string): string {
+    if (value === null || value === undefined) return nullText ?? this.settings.nullDisplay;
     if (longText && typeof value === 'string') return value.slice(0, this.settings.longLength ?? 80);
     if (timestamp !== undefined && !format && (typeof value === 'string' || value instanceof Date)) {
       const rendered = this.renderTimestamp(value instanceof Date ? `${value.toISOString().slice(0, 19).replace('T', ' ')}.${String(value.getUTCMilliseconds()).padStart(3, '0')}` : value, timestamp);
@@ -216,16 +353,19 @@ export class QueryResultRenderer {
     }
     if (isDate && !format) {
       const d = coerceDateValue(value, this.settings.serverZone ?? null);
-      if (d) return renderDateFormat(d, this.settings.dateFormat, 'date');
+      if (d) return renderDateFormat(d, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage });
     }
     if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
     if (value instanceof Date) {
-      return renderDateFormat(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat, 'date');
+      return renderDateFormat(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage });
     }
     if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
       return this.applyNumericMask(value, format);
     }
-    if (typeof value === 'number') return this.renderNumberToWidth(value, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+    if (typeof value === 'number') {
+      const text = this.renderNumberToWidth(value, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+      return this.settings.decimalCharacter === undefined || this.settings.decimalCharacter === '.' ? text : text.replace('.', this.settings.decimalCharacter);
+    }
     return String(value);
   }
 

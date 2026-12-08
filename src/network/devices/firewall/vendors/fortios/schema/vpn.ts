@@ -71,6 +71,10 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       { keyword: 'ddns', description: 'Remote gateway is named by dynamic DNS.' },
     ], 'static'),
     address('remote-gw', 'Remote VPN gateway address.', '0.0.0.0'),
+    choice('mode', 'ID protection mode used to establish a secure channel.', [
+      { keyword: 'aggressive', description: 'Aggressive mode.' },
+      { keyword: 'main', description: 'Main mode.' },
+    ], 'main'),
     {
       ...choice('peertype', 'Accept this peer type.', [
         { keyword: 'any', description: 'Accept any peer ID.' },
@@ -279,6 +283,8 @@ export const VPN_PHASE2_INTERFACE: FortiTableSpec = {
       ['0.0.0.0', '0.0.0.0']),
     addressMask('dst-subnet', 'Remote IP and mask carried by the tunnel.',
       ['0.0.0.0', '0.0.0.0']),
+    choice('src-addr-type', 'Local proxy ID type.', [{ keyword: 'subnet', description: 'Subnet.' }, { keyword: 'range', description: 'IP range.' }, { keyword: 'ip', description: 'IP address.' }, { keyword: 'name', description: 'Firewall address object name.' }, { keyword: 'subnet6', description: 'IPv6 subnet.' }, { keyword: 'range6', description: 'IPv6 IP range.' }, { keyword: 'ip6', description: 'IPv6 address.' }, { keyword: 'name6', description: 'IPv6 firewall address object name.' }], 'subnet'),
+    choice('dst-addr-type', 'Remote proxy ID type.', [{ keyword: 'subnet', description: 'Subnet.' }, { keyword: 'range', description: 'IP range.' }, { keyword: 'ip', description: 'IP address.' }, { keyword: 'name', description: 'Firewall address object name.' }, { keyword: 'subnet6', description: 'IPv6 subnet.' }, { keyword: 'range6', description: 'IPv6 IP range.' }, { keyword: 'ip6', description: 'IPv6 address.' }, { keyword: 'name6', description: 'IPv6 firewall address object name.' }], 'subnet'),
     enable('pfs', 'Enable/disable perfect forward secrecy.', true),
     dhGroupAttribute(),
     count('keylifeseconds', 'Phase 2 key life in seconds.', 120, 172800, 43200),
@@ -331,6 +337,7 @@ export const VPN_PHASE1_POLICY: FortiTableSpec = {
     dhGroupAttribute(),
   ],
   onCommit(object, context) {
+    if ((object.effective('interface')[0] ?? '') === '' && object.effective('type')[0] !== 'dynamic') return "node_check_object fail! for interface\nAttribute 'interface' MUST be set.\n@end -651";
     if (object.effective('authmethod')[0] === 'signature'
       && (object.effective('certificate')[0] ?? '') === '') {
       return 'a signature phase 1 needs `set certificate <local-certificate>`.';
@@ -387,6 +394,7 @@ export function validateProposals(values: readonly string[]): string | null {
 
 export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {
   path: ['vpn', 'certificate', 'local'],
+  creationDefaults: { range: ['global'] },
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -408,8 +416,20 @@ export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {
       { keyword: 'user', description: 'Imported by an operator.' },
       { keyword: 'bundle', description: 'Part of a bundle.' },
     ], 'user'),
+    { name: 'source-ip', help: 'Source IP address for communications to the SCEP server.', quoted: false, parts: [{ name: 'source-ip', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    choice('ike-localid-type', 'IKE local ID type.', [
+      { keyword: 'asn1dn', description: 'ASN.1 distinguished name.' },
+      { keyword: 'fqdn', description: 'Fully qualified domain name.' },
+    ], 'asn1dn'),
+    choice('enroll-protocol', 'Certificate enrollment protocol.', [
+      { keyword: 'none', description: 'None (default).' },
+      { keyword: 'scep', description: 'Simple Certificate Enrollment Protocol.' },
+      { keyword: 'cmpv2', description: 'Certificate Management Protocol Version 2.' },
+      { keyword: 'est', description: 'Enrollment over Secure Transport.' },
+    ], 'none'),
   ],
   onCommit(object, context) {
+    if ((object.effective('private-key')[0] ?? '') === '') return "The field private-key is empty!\nnode_check_object fail! for private-key\nAttribute 'private-key' MUST be set.\n@end -145";
     const refusal = context.device.applyLocalCertificate({
       name: object.key,
       certificatePem: object.effective('certificate')[0] ?? '',
@@ -425,6 +445,7 @@ export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {
 
 export const VPN_CERTIFICATE_CA: FortiTableSpec = {
   path: ['vpn', 'certificate', 'ca'],
+  creationDefaults: { range: ['global'] },
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -435,8 +456,6 @@ export const VPN_CERTIFICATE_CA: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Name of the CA certificate.'), readOnly: true },
     { ...text('ca', 'PEM-encoded CA certificate.'), quoted: true },
-    { ...text('certificate', 'PEM-encoded CA certificate.'), quoted: true },
-    enable('trusted', 'Enable/disable as a trusted CA.', true),
     choice('range', 'Scope this certificate is visible in.', [
       { keyword: 'global', description: 'Visible to every VDOM.' },
       { keyword: 'vdom', description: 'Visible to this VDOM only.' },
@@ -446,12 +465,19 @@ export const VPN_CERTIFICATE_CA: FortiTableSpec = {
       { keyword: 'user', description: 'Imported by an operator.' },
       { keyword: 'bundle', description: 'Part of a bundle.' },
     ], 'user'),
+    enable('ssl-inspection-trusted', 'Enable/disable this CA as a trusted CA for SSL inspection.', true),
+    text('scep-url', 'URL of the SCEP server.'),
+    text('est-url', 'URL of the EST server.'),
+    { name: 'source-ip', help: 'Source IP address for communications to the SCEP server.', quoted: false, parts: [{ name: 'source-ip', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    text('ca-identifier', 'CA identifier of the SCEP server.'),
+    enable('fabric-ca', 'Enable/disable synchronization of CA across Security Fabric.'),
   ],
   onCommit(object, context) {
+    if ((object.effective('ca')[0] ?? '') === '') return "The field ca is empty!\nnode_check_object fail! for ca\nAttribute 'ca' MUST be set.\n@end -146";
     const refusal = context.device.applyCaCertificate({
       name: object.key,
-      certificatePem: object.effective('certificate')[0] || object.effective('ca')[0] || '',
-      trusted: object.effective('trusted')[0] !== 'disable',
+      certificatePem: object.effective('ca')[0] ?? '',
+      trusted: object.effective('ssl-inspection-trusted')[0] !== 'disable',
     });
     if (refusal) return refusal;
   },
@@ -472,13 +498,17 @@ export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
   attributes: [
     { ...word('name', 'OCSP server entry name.'), readOnly: true },
     text('url', 'OCSP server URL.'),
+    { ...reference('cert', 'OCSP server certificate.', ['vpn certificate remote', 'vpn certificate ca']), quoted: true },
     text('secondary-url', 'Secondary OCSP server URL.'),
+    { ...reference('secondary-cert', 'Secondary OCSP server certificate.', ['vpn certificate remote', 'vpn certificate ca']), quoted: true },
     choice('unavail-action', 'Action when server is unavailable (revoke the certificate or ignore the result of the check).', [
       { keyword: 'revoke', description: 'Revoke certificate if server is unavailable.' },
       { keyword: 'ignore', description: 'Ignore OCSP check if server is unavailable.' },
     ], 'revoke'),
+    { name: 'source-ip', help: 'Source IP address for dynamic AIA and OCSP queries.', quoted: false, parts: [{ name: 'source-ip', type: 'WORD', description: 'IP address or interface name.' }] },
   ],
   onCommit(object, context) {
+    if ((object.effective('url')[0] ?? '') === '') return 'The server URL must not be empty\nobject set operator error, -56 discard the setting';
     context.device.applyOcspServer({
       name: object.key, url: object.effective('url')[0] ?? '', secondaryUrl: object.effective('secondary-url')[0] ?? '',
       unavailableAction: object.effective('unavail-action')[0] === 'ignore' ? 'ignore' : 'revoke',
@@ -552,8 +582,8 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
   attributes: [
     enable('status', 'Enable/disable the SSL-VPN portal.'),
     count('port', 'Port the portal listens on.', 1, 65535, 10443),
-    reference('servercert', 'Certificate the portal presents.',
-      ['vpn certificate local']),
+    { ...reference('servercert', 'Certificate the portal presents.',
+      ['vpn certificate local']), showDefault: true },
     refList('source-interface', 'Interfaces the portal listens on.',
       ['system interface']),
     count('login-timeout', 'Seconds a login may take.', 10, 180, 30),
@@ -610,16 +640,15 @@ export const VPN_IPSEC_CONCENTRATOR: FortiTableSpec = {
       parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }],
     },
     text('name', 'Concentrator name.'),
+    enable('src-check', 'Enable/disable source IP check between concentrator members.'),
     refList('member', 'IPsec tunnels to concentrate.', ['vpn ipsec phase1-interface']),
-    enable('src-check', 'Enable/disable source IP check between concentrator members.', true),
   ],
   onCommit(object, context) {
     const members = [...object.effective('member')];
-    if (members.length < 2) return 'a concentrator needs at least two member tunnels.';
     return context.device.applyIpsecConcentrator(Number(object.key), {
       name: object.effective('name')[0] ?? '',
       members,
-      srcCheck: object.effective('src-check')[0] !== 'disable',
+      srcCheck: object.effective('src-check')[0] === 'enable',
     });
   },
   onDelete(key, context) {

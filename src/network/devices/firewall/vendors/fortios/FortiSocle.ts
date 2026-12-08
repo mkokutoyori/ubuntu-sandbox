@@ -1,7 +1,7 @@
 import { executeCommandsIn, executeLeaves, executeLegends, missingKeywords, offeredIn, type CliScope } from './execute/executeVocabulary';
 import { SNIFFER_SCOPE } from './diag/FortiDiagCommands';
 import {
-  authFilterWords, debugApplicationWords, debugConsoleWords, flowFilterWords, flowShowWords, flowTraceWords,
+  authFilterWords, debugApplicationWords, debugAuthdWords, testAuthserverWords, debugConsoleWords, flowFilterWords, flowShowWords, flowTraceWords,
   datasourceWords, gatewayClearWords, ipropeGroupWords, ipropeListWords, logFilterWords, sessionFilterWords, synchronizeWords, testApplicationWords,
 } from './diag/diagVocabulary';
 import { LOG_CATEGORIES } from './log/logCategories';
@@ -69,6 +69,8 @@ const LEGENDS: ReadonlyArray<readonly [readonly string[], string]> = Object.free
   [['diagnose', 'hardware', 'deviceinfo'], 'Hardware device information.'],
   [['diagnose', 'test'], 'Application test facility.'],
   [['diagnose', 'test', 'application'], 'Test a daemon.'],
+  [['diagnose', 'test', 'authserver'], 'Test an authentication server.'],
+  [['diagnose', 'debug', 'authd'], 'Authentication daemon state.'],
   [['execute', 'ping'], 'Send ICMP echo requests.'],
   [['execute', 'ping6'], 'Send IPv6 ICMP echo requests.'],
   [['diagnose', 'ipv6'], 'IPv6 diagnostics.'],
@@ -174,7 +176,11 @@ export class FortiSocle {
   private incompleteFor(line: string): string {
     const verb = this.canonicalWords(line.trim().split(/\s+/).slice(0, 1))[0];
     if (verb === 'edit') return '';
-    if (verb === 'config') return FortiMessages.incompleteObject(FORTI_CONFIG_RETURN);
+    if (verb === 'config') {
+      const typed = this.canonicalWords(line.trim().split(/\s+/)).slice(1);
+      if (this.deps.tree.spec(typed)?.keyOnConfigLine === true) return FortiMessages.incompleteConfigKey();
+      return FortiMessages.incompleteObject(FORTI_CONFIG_RETURN);
+    }
     if (verb === 'diagnose') {
       const typed = line.trim().split(/\s+/);
       const bare = bareDiagnoseBranch(this.canonicalWords(typed).slice(1));
@@ -510,6 +516,11 @@ export class FortiSocle {
         ['diagnose', 'netlink', 'interface', 'list'],
         'List the interfaces with their kernel counters.',
         () => this.deps.diagnose(['netlink', 'interface', 'list'])),
+      this.withArgument('diagnose netlink interface list name',
+        ['diagnose', 'netlink', 'interface', 'list', rest('rest', '<interface>')],
+        'Show one interface with its kernel counters.',
+        (_session, args) =>
+          this.deps.diagnose(['netlink', 'interface', 'list', ...words(args.rest)])),
       this.plain('diagnose netlink aggregate list',
         ['diagnose', 'netlink', 'aggregate', 'list'],
         'List the aggregate interfaces of this virtual domain.',
@@ -549,6 +560,14 @@ export class FortiSocle {
         ['diagnose', 'autoupdate', 'versions'],
         'Show the FortiGuard database versions.',
         () => this.deps.diagnose(['autoupdate', 'versions'])),
+      this.withArgument('diagnose test authserver',
+        ['diagnose', 'test', 'authserver', keywords('rest', '<server type> ...', testAuthserverWords())],
+        'Test an authentication server.', run(['test', 'authserver'])),
+      this.withArgument('diagnose debug authd',
+        ['diagnose', 'debug', 'authd', keywords('rest', 'fsso <list|server-status|summary>', debugAuthdWords())],
+        'Authentication daemon state.', run(['debug', 'authd'])),
+      this.plain('diagnose test application show', ['diagnose', 'test', 'application'],
+        'Test a daemon.', () => this.deps.diagnose(['test', 'application'])),
       this.withArgument('diagnose test application',
         ['diagnose', 'test', 'application', keywords('rest', '<daemon> <level>', testApplicationWords())],
         'Query a daemon.', run(['test', 'application'])),
@@ -578,6 +597,10 @@ export class FortiSocle {
       this.plain('diagnose sys ntp status',
         ['diagnose', 'sys', 'ntp', 'status'], 'Show the NTP synchronisation state.',
         () => this.deps.diagnose(['sys', 'ntp', 'status'])),
+      this.plain('execute log fortianalyzer test-connectivity',
+        ['execute', 'log', 'fortianalyzer', 'test-connectivity'],
+        'Test the connection to FortiAnalyzer.',
+        () => this.deps.runExecute(['log', 'fortianalyzer', 'test-connectivity'])),
       this.plain('execute log display', ['execute', 'log', 'display'],
         'Display the filtered log records.',
         () => this.deps.runExecute(['log', 'display'])),
@@ -711,6 +734,8 @@ export class FortiSocle {
         'Enable debug output.', () => this.deps.diagnose(['debug', 'enable'])),
       this.plain('diagnose debug disable', ['diagnose', 'debug', 'disable'],
         'Disable debug output.', () => this.deps.diagnose(['debug', 'disable'])),
+      this.plain('diagnose debug application show', ['diagnose', 'debug', 'application'],
+        'Show the debug levels of the daemons.', () => this.deps.diagnose(['debug', 'application'])),
       this.withArgument('diagnose debug application',
         ['diagnose', 'debug', 'application', keywords('rest', '`<daemon> <level>`, e.g. `dhcps -1`.', debugApplicationWords())],
         'Set the debug level of a daemon.', run(['debug', 'application'])),
@@ -761,6 +786,15 @@ export class FortiSocle {
         ['diagnose', 'vpn', 'ssl', 'statistics'],
         'Show the SSL-VPN statistics.',
         () => this.deps.diagnose(['vpn', 'ssl', 'statistics'])),
+      this.plain('diagnose vpn ike status', ['diagnose', 'vpn', 'ike', 'status'],
+        'Show the IKE and IPsec security association counters.',
+        () => this.deps.diagnose(['vpn', 'ike', 'status'])),
+      this.plain('diagnose vpn ike counts', ['diagnose', 'vpn', 'ike', 'counts'],
+        'Show the IKE counters.', () => this.deps.diagnose(['vpn', 'ike', 'counts'])),
+      this.plain('diagnose vpn ike config list', ['diagnose', 'vpn', 'ike', 'config', 'list'],
+        'List the IKE configuration.', () => this.deps.diagnose(['vpn', 'ike', 'config', 'list'])),
+      this.plain('diagnose vpn ike log filter', ['diagnose', 'vpn', 'ike', 'log', 'filter'],
+        'Show the IKE log filter.', () => this.deps.diagnose(['vpn', 'ike', 'log', 'filter'])),
       this.plain('diagnose vpn ike gateway list',
         ['diagnose', 'vpn', 'ike', 'gateway', 'list'],
         'List the IKE gateways.',
@@ -784,6 +818,9 @@ export class FortiSocle {
         ['diagnose', 'firewall', 'auth', 'clear'],
         'De-authenticate every user.',
         () => this.deps.diagnose(['firewall', 'auth', 'clear'])),
+      this.plain('diagnose firewall auth filter show', ['diagnose', 'firewall', 'auth', 'filter'],
+        'Show the filter applied to the authenticated-user list.',
+        () => this.deps.diagnose(['firewall', 'auth', 'filter'])),
       this.withArgument('diagnose firewall auth filter',
         ['diagnose', 'firewall', 'auth', 'filter', keywords('rest', 'Filter criterion.', authFilterWords())],
         'Restrict what the authenticated-user list shows.',
@@ -805,6 +842,7 @@ export class FortiSocle {
       description: spec.keyType === 'integer' ? 'Entry ID.' : 'Entry name.',
     };
 
+    const verbs = spec.verbs;
     const out: CommandSpec[] = [
       this.withArgument('edit', ['edit', { ...keyArgument, alternatives: keys }],
         'Add/edit a table value.', (_s, args) => this.deps.nav.edit(args.key)),
@@ -812,21 +850,26 @@ export class FortiSocle {
         'Delete a table value.', (_s, args) => this.deps.nav.delete(args.key)),
       this.plain('purge', ['purge'], 'Purge all the table entries.',
         () => this.deps.nav.purge()),
-      this.withArgument('clone', ['clone',
-        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
-        { ...keyArgument, name: 'to' }],
-        'Clone an object instance.',
-        (_s, args) => this.deps.nav.clone([args.from, 'to', args.to])),
-      this.withArgument('rename', ['rename',
-        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
-        { ...keyArgument, name: 'to' }],
-        'Rename a table value.',
-        (_s, args) => this.deps.nav.rename([args.from, 'to', args.to])),
       this.plain('end', ['end'], 'End and save.', () => this.deps.nav.end()),
       this.plain('abort', ['abort'], 'Exit without saving.', () => this.deps.nav.abort()),
     ];
 
-    if (spec.ordered) {
+    if (verbs?.clone !== false) {
+      out.push(this.withArgument('clone', ['clone',
+        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
+        { ...keyArgument, name: 'to' }],
+        'Clone an object instance.',
+        (_s, args) => this.deps.nav.clone([args.from, 'to', args.to])));
+    }
+    if (verbs?.rename !== false) {
+      out.push(this.withArgument('rename', ['rename',
+        { ...keyArgument, name: 'from', alternatives: keys }, 'to',
+        { ...keyArgument, name: 'to' }],
+        'Rename a table value.',
+        (_s, args) => this.deps.nav.rename([args.from, 'to', args.to])));
+    }
+
+    if (verbs?.move === undefined ? spec.ordered : verbs.move) {
       out.push(this.withArgument('move', ['move',
         { ...keyArgument, name: 'from', alternatives: keys },
         {

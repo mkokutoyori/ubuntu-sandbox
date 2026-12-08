@@ -22,7 +22,10 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { oracleErrorCode } from '../OracleConfig';
-import { formatNumberModel, numberText, parseNumberModel } from './numberFormatModel';
+import { rawCell } from './RawValue';
+import { collationFor, binarySortKeyHex } from '../nls/Collation';
+import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, sortNameWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
+import { formatNumberModel, implicitCharacterText, numberText, parseNumberModel } from './numberFormatModel';
 import { roundNumber, truncateNumber } from './numericFunctions';
 import { createDefaultSqlFunctionRegistry } from './index';
 import type { SqlFunctionContext } from './types';
@@ -67,6 +70,12 @@ const BUILTIN_PACKAGES = new Set([
 
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
+
+  private numberLocale(parameterString: CellValue | undefined): NumberLocale {
+    const session = this.host.getContext().session as { nls?: NlsSettings } | undefined;
+    const base = session?.nls?.numberLocale() ?? DEFAULT_NUMBER_LOCALE;
+    return parameterString == null ? base : numberLocaleWith(base, String(parameterString));
+  }
 
   private wallDate(value: CellValue): Date | null {
     return coerceDate(value, this.host.serverZone());
@@ -187,7 +196,10 @@ export class ScalarFunctionEvaluator {
       case 'EXTRACT': {
         if (args.length < 2 || args[1] == null) return null;
         const d = this.wallDate(args[1]);
-        return d === null ? null : extractField(d, String(args[0]));
+        if (d === null) return null;
+        const field = String(args[0]);
+        const fraction = field.toUpperCase() === 'SECOND' ? fractionTextOf(args[1]) : undefined;
+        return fraction === undefined ? extractField(d, field) : Number(`${d.getUTCSeconds()}.${fraction}`);
       }
 
       // Date functions
@@ -195,21 +207,35 @@ export class ScalarFunctionEvaluator {
       case 'SYSTIMESTAMP': return this.host.clockText().systimestamp;
       case 'TO_CHAR': {
         if (args[0] == null) return null;
-        if (typeof args[0] === 'number') return args[1] != null ? formatNumberModel(args[0], String(args[1])) : numberText(args[0]);
+        if (typeof args[0] === 'number') {
+          const locale = this.numberLocale(args[2]);
+          return args[1] != null ? formatNumberModel(args[0], String(args[1]), locale) : numberText(args[0], locale);
+        }
         const d = this.wallDate(args[0]);
         if (d) {
-          const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
+          const session = this.host.getContext().session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+          const language = (args[2] != null ? dateLanguageWith(String(args[2])) : undefined) ?? session?.nls?.get('NLS_DATE_LANGUAGE');
           if (args[1] != null) {
-            return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]) }));
+            return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]), language }));
           }
-          return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date');
+          return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language });
         }
         return String(args[0]);
       }
+      case 'NLSSORT': {
+        if (args[0] == null) return null;
+        const session = this.host.getContext().session as { nls?: NlsSettings } | undefined;
+        const sortName = args[1] != null ? sortNameWith(String(args[1])) : session?.nls?.get('NLS_SORT') ?? 'BINARY';
+        const text = implicitCharacterText(args[0]);
+        return text === '' ? null : rawCell(collationFor(sortName)?.sortKeyHex(text) ?? binarySortKeyHex(text));
+      }
       case 'TO_NUMBER': {
         if (args[0] == null) return null;
-        if (args[1] != null) return parseNumberModel(String(args[0]), String(args[1]));
-        const n = Number(args[0]);
+        const locale = this.numberLocale(args[2]);
+        if (args[1] != null) return parseNumberModel(String(args[0]), String(args[1]), locale);
+        const text = String(args[0]);
+        if (locale.decimal !== '.' && text.includes('.')) throw new OracleError(1722, 'invalid number');
+        const n = Number(locale.decimal === '.' ? args[0] : text.replace(locale.decimal, '.'));
         if (isNaN(n)) throw new OracleError(1722, 'invalid number');
         return n;
       }
@@ -415,7 +441,7 @@ export class ScalarFunctionEvaluator {
   private resolveNonBuiltin(fullName: string, args: CellValue[]): CellValue {
     const bridged = this.host.callStoredFunction?.(fullName, args);
     if (bridged?.handled) return bridged.value;
-    throw new OracleError(904, `"${fullName}": invalid identifier`);
+    throw new OracleError(904, `${fullName.split(".").map(part => `"${part}"`).join(".")}: invalid identifier`);
   }
 
   private evaluateDecode(args: CellValue[]): CellValue {

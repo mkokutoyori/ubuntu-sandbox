@@ -1,5 +1,5 @@
-import { ACCESS_GROUPS } from '../../../authz/AccessMatrix';
-import { parseAuthorizedKeysLine } from '../../../../../protocols/ssh/SshPureUtils';
+import { ACCESS_GROUPS, type AccessGroup } from '../../../authz/AccessMatrix';
+import { CUSTOM_AREAS } from '../../../authz/AccessAreas';
 import { passwordPolicyRefusal } from './passwordPolicy';
 import * as rejections from './rejections';
 import {
@@ -18,6 +18,29 @@ const RIGHTS = [
   { keyword: 'read-write', description: 'Read and write access.' },
 ];
 
+const RIGHTS_WITH_CUSTOM = [...RIGHTS, { keyword: 'custom', description: 'Customized access.' }];
+
+const PROFILE_GROUP_ORDER: readonly AccessGroup[] = Object.freeze([
+  'secfabgrp', 'ftviewgrp', 'authgrp', 'sysgrp', 'netgrp', 'loggrp', 'fwgrp', 'vpngrp', 'utmgrp', 'wanoptgrp', 'wifi',
+]);
+
+const AREA_HELP: Readonly<Record<string, string>> = Object.freeze({
+  policy: 'Policy Configuration.', address: 'Address Configuration.', service: 'Service Configuration.',
+  schedule: 'Schedule Configuration.', others: 'Other Firewall Configuration.',
+  config: 'Log & Report configuration.', 'data-access': 'Log & Report Data Access.',
+  'report-access': 'Log & Report Report Access.', 'threat-weight': 'Log & Report Threat Weight.',
+  antivirus: 'Antivirus profiles and settings.', ips: 'IPS profiles and settings.',
+  webfilter: 'Web Filter profiles and settings.', emailfilter: 'Email Filter and settings.',
+  dlp: 'DLP profiles and settings.', 'file-filter': 'File-filter profiles and settings.',
+  'application-control': 'Application Control profiles and settings.', icap: 'ICAP profiles and settings.',
+  voip: 'VoIP profiles and settings.', waf: 'Web Application Firewall profiles and settings.',
+  dnsfilter: 'DNS Filter profiles and settings.', 'endpoint-control': 'FortiClient Profiles.',
+  videofilter: 'Video filter profiles and settings.', 'virtual-patch': 'Virtual patch profiles and settings.',
+  casb: 'Inline CASB filter profile and settings',
+  admin: 'Administrator Users.', upd: 'FortiGuard Updates.', cfg: 'Configuration.', mnt: 'Maintenance.',
+  'packet-capture': 'Packet Capture Configuration.', 'route-cfg': 'Router Configuration.',
+});
+
 const GROUP_HELP: Readonly<Record<string, string>> = Object.freeze({
   sysgrp: 'System configuration.',
   netgrp: 'Network configuration.',
@@ -28,6 +51,8 @@ const GROUP_HELP: Readonly<Record<string, string>> = Object.freeze({
   authgrp: 'Users and authentication.',
   secfabgrp: 'Security Fabric.',
   ftviewgrp: 'FortiView.',
+  wanoptgrp: 'WAN Opt & Cache.',
+  wifi: 'WiFi.',
 });
 
 const TRUSTHOST_COUNT = 10;
@@ -38,16 +63,29 @@ function sshPublicKeyAttributes(): FortiAttributeSpec[] {
   for (let index = 1; index <= SSH_PUBLIC_KEY_COUNT; index++) {
     out.push({
       ...text(`ssh-public-key${index}`, `Public key ${index} of the administrator, for SSH public-key login.`),
-      valueRefusal: (value) => (value === '' || parseAuthorizedKeysLine(value) !== null
-        ? null : 'the value is not an SSH public key (expected "<key type> <base64 key>").'),
+      rejects: rejections.invalidSshPublicKey(`ssh-public-key${index}`),
     });
   }
   return out;
 }
 
 function rightsAttributes(): FortiAttributeSpec[] {
-  return ACCESS_GROUPS.map(group =>
-    choice(group, GROUP_HELP[group] ?? group, RIGHTS, 'none'));
+  return PROFILE_GROUP_ORDER.map(group =>
+    choice(group, GROUP_HELP[group] ?? group, CUSTOM_AREAS[group] === undefined ? RIGHTS : RIGHTS_WITH_CUSTOM, 'none'));
+}
+
+function permissionTables(): FortiTableSpec[] {
+  return (Object.entries(CUSTOM_AREAS) as [AccessGroup, readonly string[]][]).map(([group, areas]) => ({
+    path: [`${group}-permission`],
+    kind: 'object' as const,
+    scope: 'global' as const,
+    accessGroup: 'sysgrp' as const,
+    renderOrder: 561,
+    help: `Custom ${group} permissions.`,
+    availableWhen: (parent: FortiObjectView) => parent.effective(group)[0] === 'custom',
+    attributes: areas.map(area => choice(area, AREA_HELP[area] ?? area, RIGHTS, 'none')),
+    onCommit() {},
+  }));
 }
 
 function trustHostAttributes(): FortiAttributeSpec[] {
@@ -76,15 +114,21 @@ export const SYSTEM_ACCPROFILE: FortiTableSpec = {
     text('comments', 'Comment.'),
     ...rightsAttributes(),
   ],
+  children: permissionTables(),
   onCommit(object, context) {
     const rights: Record<string, string> = {};
+    const permissions: Record<string, string> = {};
     for (const group of ACCESS_GROUPS) {
       rights[group] = object.effective(group)[0] ?? 'none';
+      if (rights[group] !== 'custom') continue;
+      const table = object.childGroup(`${group}-permission`);
+      for (const area of CUSTOM_AREAS[group] ?? []) permissions[`${group}.${area}`] = table?.effective(area)[0] ?? 'none';
     }
 
     context.device.applyAccessProfile({
       name: object.key,
       rights,
+      permissions,
       comments: object.effective('comments')[0] || undefined,
     });
   },

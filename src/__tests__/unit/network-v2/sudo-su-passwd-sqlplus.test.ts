@@ -569,7 +569,7 @@ describe('Group 6: SQLPlus session management', () => {
   it('should report error for SQL when not connected', () => {
     const { session } = createSQLPlusSession('test-device-12', []);
     const result = session.processLine('SELECT 1 FROM DUAL;');
-    expect(result.output.some(l => l.includes('ORA-01012'))).toBe(true);
+    expect(result.output.some(l => l.includes('SP2-0640: Not connected'))).toBe(true);
   });
 
   it('should handle CONNECT command with credentials', () => {

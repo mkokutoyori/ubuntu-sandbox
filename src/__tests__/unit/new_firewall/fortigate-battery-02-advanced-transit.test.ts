@@ -268,7 +268,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
       await taper(dmzSrv as unknown as Cli, ['systemctl start nginx']);
       await taper(fw, [
         'config firewall vip', 'edit "VIP_HAIRPIN"',
-        'set extip 203.0.113.100', 'set mappedip "10.0.0.5"',
+        'set extintf "any"', 'set extip 203.0.113.100', 'set mappedip "10.0.0.5"',
         'next', 'end',
         'config firewall policy', 'edit 30',
         'set srcintf "port1"', 'set dstintf "dmz"',
@@ -284,7 +284,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
       await taper(dmzSrv as unknown as Cli, ['systemctl start nginx']);
       await taper(fw, [
         'config firewall vip', 'edit "VIP_PORT_MAP"',
-        'set extip 203.0.113.1', 'set mappedip "10.0.0.5"',
+        'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "10.0.0.5"',
         'set portforward enable', 'set protocol tcp',
         'set extport 8080', 'set mappedport 80',
         'next', 'end',
@@ -320,7 +320,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
       await taper(dmzSrv as unknown as Cli, ['systemctl start nginx']);
       await taper(fw, [
         'config firewall vip', 'edit "VIP_RESTREINT"',
-        'set extip 203.0.113.1', 'set mappedip "10.0.0.5"', 'next', 'end',
+        'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "10.0.0.5"', 'next', 'end',
         'config firewall policy', 'edit 33',
         'set srcintf "wan1"', 'set dstintf "dmz"',
         // Autorise uniquement une autre IP fictive
@@ -337,8 +337,8 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
       await taper(pc as unknown as Cli, ['systemctl start sshd']);     // port 22
       await taper(fw, [
         'config firewall vip',
-        'edit "VIP_HTTP"', 'set extip 203.0.113.1', 'set mappedip "10.0.0.5"', 'set portforward enable', 'set extport 80', 'set mappedport 80', 'next',
-        'edit "VIP_SSH_LAN"', 'set extip 203.0.113.1', 'set mappedip "192.168.1.10"', 'set portforward enable', 'set extport 2222', 'set mappedport 22', 'next',
+        'edit "VIP_HTTP"', 'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "10.0.0.5"', 'set portforward enable', 'set extport 80', 'set mappedport 80', 'next',
+        'edit "VIP_SSH_LAN"', 'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "192.168.1.10"', 'set portforward enable', 'set extport 2222', 'set mappedport 22', 'next',
         'end',
         'config firewall policy',
         'edit 34', 'set srcintf "wan1"', 'set dstintf "dmz"', 'set srcaddr "all"', 'set dstaddr "VIP_HTTP"', 'set action accept', 'set service "ALL"', 'next',

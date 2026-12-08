@@ -59,7 +59,7 @@ describe('router bfd', () => {
   it('the running configuration reproduces what was typed', async () => {
     const { a } = await lab();
     const shown = await a.executeCommand('show router bfd');
-    expect(shown).toContain('edit "10.5.0.2"');
+    expect(shown).toContain('edit 10.5.0.2');
     expect(shown).toContain('set interface "port1"');
   });
 

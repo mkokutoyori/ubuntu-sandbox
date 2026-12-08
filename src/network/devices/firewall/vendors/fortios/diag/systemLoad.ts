@@ -103,3 +103,42 @@ export function procMeminfoLines(load: SystemLoad): readonly string[] {
     ligne('SwapFree', 0),
   ];
 }
+
+const CPU_FLAGS = 'fpu de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 syscall nx lm rep_good nopl cpuid extd_apicid pni cx16 hypervisor lahf_lm svm 3dnowprefetch vmmcall';
+
+export function procCpuinfoLines(cpuCount: number): string[] {
+  const lines: string[] = [];
+  for (let id = 0; id < cpuCount; id++) {
+    lines.push(
+      `processor\t: ${id}`,
+      'vendor_id\t: AuthenticAMD',
+      'cpu family\t: 15',
+      'model\t\t: 107',
+      'model name\t: QEMU Virtual CPU version 2.5+',
+      'stepping\t: 1',
+      'microcode\t: 0x1000065',
+      'cpu MHz\t\t: 2100.002',
+      'cache size\t: 512 KB',
+      `physical id\t: 0`,
+      `siblings\t: ${cpuCount}`,
+      `core id\t\t: ${id}`,
+      `cpu cores\t: ${cpuCount}`,
+      `apicid\t\t: ${id}`,
+      `initial apicid\t: ${id}`,
+      'fpu\t\t: yes',
+      'fpu_exception\t: yes',
+      'cpuid level\t: 13',
+      'wp\t\t: yes',
+      `flags\t\t: ${CPU_FLAGS}`,
+      'bugs\t\t: fxsave_leak sysret_ss_attrs swapgs_fence amd_e400 spectre_v1 spectre_v2',
+      'bogomips\t: 4200.00',
+      'TLB size\t: 1024 4K pages',
+      'clflush size\t: 64',
+      'cache_alignment\t: 64',
+      'address sizes\t: 40 bits physical, 48 bits virtual',
+      'power management:',
+      '',
+    );
+  }
+  return lines;
+}

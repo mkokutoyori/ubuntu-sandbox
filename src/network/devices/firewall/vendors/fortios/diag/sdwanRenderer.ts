@@ -1,3 +1,4 @@
+import { FortiMessages } from '../FortiMessages';
 import type {
   SdwanService as SdwanServiceRule, SdwanTable,
 } from '../../../sdwan/SdwanTable';
@@ -20,6 +21,7 @@ export function renderSdwanHealthCheck(table: SdwanTable, only?: string): string
 }
 
 export function renderSdwanMembers(table: SdwanTable): string {
+  if (table.allMembers().length === 0) return FortiMessages.sdwanDaemonNotRunning();
   const lines = table.allMembers().map(member =>
     `Member(${member.sequence}): interface: ${member.iface}, `
     + `gateway: ${member.gateway}, priority: ${member.priority}`);

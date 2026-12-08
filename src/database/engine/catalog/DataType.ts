@@ -126,9 +126,9 @@ function parseOracleBaseType(typeName: string, precision?: number, scale?: numbe
     case 'TIMESTAMP WITH LOCAL TIME ZONE':
       return { ...oracleTimestamp(precision ?? 6), name: upper };
     case 'INTERVAL YEAR TO MONTH':
-      return { name: 'INTERVAL YEAR(2) TO MONTH', baseType: 'VARCHAR', precision: 4000, nullable: true };
+      return { name: `INTERVAL YEAR(${precision ?? 2}) TO MONTH`, baseType: 'VARCHAR', precision: 4000, nullable: true };
     case 'INTERVAL DAY TO SECOND':
-      return { name: 'INTERVAL DAY(2) TO SECOND(6)', baseType: 'VARCHAR', precision: 4000, nullable: true };
+      return { name: `INTERVAL DAY(${precision ?? 2}) TO SECOND(${scale ?? 6})`, baseType: 'VARCHAR', precision: 4000, nullable: true };
     case 'CLOB':
     case 'NCLOB':
       return oracleClob();

@@ -1,3 +1,4 @@
+import { carrySerial } from './RowIdentity';
 /**
  * BaseStorage — Abstract in-memory storage layer for a SQL database.
  *
@@ -86,6 +87,7 @@ export interface ConstraintMeta {
   validated?: boolean;
   generated?: boolean;
   indexName?: string;
+  indexReused?: boolean;
   lastChange?: Date;
 }
 
@@ -440,6 +442,7 @@ export abstract class BaseStorage {
       if (predicate(table.rows[i])) {
         const before = table.rows[i];
         table.rows[i] = updater(table.rows[i]);
+        carrySerial(before, table.rows[i]);
         const fromEpoch = table.epoch;
         table.epoch = BaseStorage.epochSource++;
         this.rowIndexes.rowReplaced(`${schema.toUpperCase()}.${tableName.toUpperCase()}`, fromEpoch, table.epoch, i, before, table.rows[i]);

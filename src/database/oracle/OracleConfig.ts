@@ -50,7 +50,11 @@ export const ORACLE_ERRORS = {
   /** Invalid identifier */
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
+  ORA_00906: 'ORA-00906: missing left parenthesis',
   ORA_00907: 'ORA-00907: missing right parenthesis',
+  ORA_00927: 'ORA-00927: missing equal sign',
+  ORA_00928: 'ORA-00928: SELECT keyword missing',
+  ORA_02000: 'ORA-02000: missing %s keyword',
   ORA_01756: "ORA-01756: quoted string not properly terminated",
   /** Invalid character */
   ORA_00911: 'ORA-00911: invalid character',
@@ -67,6 +71,7 @@ export const ORACLE_ERRORS = {
   /** Not enough values */
   ORA_00947: 'ORA-00947: not enough values',
   /** Table or view does not exist */
+  ORA_00980: 'ORA-00980: synonym translation is no longer valid',
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
   ORA_00903: 'ORA-00903: invalid table name',
@@ -78,7 +83,7 @@ export const ORACLE_ERRORS = {
   ORA_00909: 'ORA-00909: invalid number of arguments',
   ORA_00026: 'ORA-00026: missing or invalid session ID',
   ORA_00030: 'ORA-00030: User session ID does not exist.',
-  ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s"',
+  ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',
   ORA_01730: 'ORA-01730: invalid number of column names specified',
@@ -91,6 +96,7 @@ export const ORACLE_ERRORS = {
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
   ORA_02263: 'ORA-02263: need to specify the data type for this column',
   ORA_03048: "ORA-03048: SQL reserved word '%s' is not syntactically valid following '%s'",
+  ORA_03049: "ORA-03049: SQL keyword '%s' is not syntactically valid following '%s'",
   ORA_00938: 'ORA-00938: not enough arguments for function',
   ORA_00939: 'ORA-00939: too many arguments for function',
   /** Not a single-group group function */
@@ -128,6 +134,15 @@ export const ORACLE_ERRORS = {
   ORA_01438: 'ORA-01438: value larger than specified precision allowed for this column',
   /** Divisor is equal to zero */
   ORA_01476: 'ORA-01476: divisor is equal to zero',
+  ORA_01410: 'ORA-01410: invalid ROWID',
+  ORA_30482: 'ORA-30482: DISTINCT option not allowed for this function',
+  ORA_25137: 'ORA-25137: Data value out of range',
+  ORA_01801: 'ORA-01801: date format is too long for internal buffer',
+  ORA_12702: 'ORA-12702: invalid NLS parameter string used in SQL function',
+  ORA_12705: 'ORA-12705: Cannot access NLS data files or invalid environment specified',
+  ORA_00922: 'ORA-00922: missing or invalid option',
+  ORA_08181: 'ORA-08181: specified number is not a valid system change number',
+  ORA_08186: 'ORA-08186: invalid timestamp specified',
   /** Snapshot too old */
   ORA_01555: 'ORA-01555: snapshot too old: rollback segment number %s with name "%s" too small',
   /** Unable to extend temp segment */
@@ -175,6 +190,10 @@ export const ORACLE_ERRORS = {
   /** Integrity constraint violated - child record found */
   ORA_02292: 'ORA-02292: integrity constraint (%s) violated - child record found',
   /** Name already used by an existing constraint */
+  ORA_02256: 'ORA-02256: number of referencing columns must match referenced columns',
+  ORA_02267: 'ORA-02267: column type incompatible with referenced column type',
+  ORA_02270: 'ORA-02270: no matching unique or primary key for this column-list',
+  ORA_02275: 'ORA-02275: such a referential constraint already exists in the table',
   ORA_02264: 'ORA-02264: name already used by an existing constraint',
   /** Cannot drop parent key — child records exist */
   ORA_02449: 'ORA-02449: unique/primary keys in table referenced by foreign keys',
@@ -240,7 +259,7 @@ export const ORACLE_ERRORS = {
   ORA_46369: 'ORA-46369: An error occurred while evaluating unified audit policy condition.',
   /** Sequence does not exist */
   ORA_04002: 'ORA-04002: INCREMENT is not a positive integer.',
-  ORA_04004: 'ORA-04004: The MINVALUE integer value is not less than the MAXVALUE integer\nvalue.',
+  ORA_04004: 'ORA-04004: The MINVALUE integer value is not less than the MAXVALUE integer value.',
   ORA_04005: 'ORA-04005: The INCREMENT must be less than the MAXVALUE minus MINVALUE.',
   ORA_04006: 'ORA-04006: START WITH cannot be less than MINVALUE',
   ORA_04007: 'ORA-04007: MINVALUE cannot exceed the current value',
@@ -383,6 +402,7 @@ export const ORACLE_ERRORS = {
   ORA_01114: 'ORA-01114: IO error writing block to file %s (block # %s)',
   SP2_0157: 'SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus',
   SP2_0640: 'SP2-0640: Not connected',
+  SP2_0641: 'SP2-0641: "%s" requires connection to server',
   SP2_0650: 'SP2-0650: New passwords do not match',
   ORA_12560: 'ORA-12560: TNS:protocol adapter error',
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',

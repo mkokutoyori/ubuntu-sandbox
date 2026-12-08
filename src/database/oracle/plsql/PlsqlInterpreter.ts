@@ -220,7 +220,10 @@ export class PlsqlInterpreter {
     if (base === 'BOOLEAN') return typeof value === 'boolean' ? value : null;
     if (base.startsWith('VARCHAR') || base.startsWith('CHAR') || base.startsWith('NVARCHAR')
       || base.startsWith('NCHAR') || base === 'STRING' || base === 'CLOB' || base === 'LONG') {
-      return value instanceof Date ? value.toISOString() : String(value);
+      const text = value instanceof Date ? value.toISOString() : String(value);
+      const limit = base.startsWith('VARCHAR') || base.startsWith('NVARCHAR') ? type.args[0] : undefined;
+      if (limit !== undefined && text.length > limit) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: value or conversion error: character string buffer too small');
+      return text;
     }
     if (base === 'DATE' || base.startsWith('TIMESTAMP')) {
       if (value instanceof Date) return value;
@@ -655,6 +658,24 @@ export class PlsqlInterpreter {
     }
     if (up === 'DBMS_OUTPUT.NEW_LINE') { this.host.putLine(''); return; }
     if (up === 'DBMS_OUTPUT.ENABLE' || up === 'DBMS_OUTPUT.DISABLE') return;
+    if (up === 'DBMS_OUTPUT.GET_LINE' && this.host.takeOutputLines !== undefined) {
+      const [line] = this.host.takeOutputLines(1);
+      const lineTarget = this.exprToTarget(args[0].value);
+      const statusTarget = args[1] === undefined ? null : this.exprToTarget(args[1].value);
+      if (lineTarget) this.execAssign(lineTarget, line ?? null, scope);
+      if (statusTarget) this.execAssign(statusTarget, line === undefined ? 1 : 0, scope);
+      return;
+    }
+    if (up === 'DBMS_OUTPUT.GET_LINES' && this.host.takeOutputLines !== undefined) {
+      const taken = this.host.takeOutputLines(Number(this.evalExpr(args[1].value, scope)));
+      const collection = new PlsqlCollection('DBMS_OUTPUT.CHARARR', 'assoc', null, false);
+      taken.forEach((line, index) => collection.entries.set(index + 1, line));
+      const linesTarget = this.exprToTarget(args[0].value);
+      const countTarget = this.exprToTarget(args[1].value);
+      if (linesTarget) this.execAssign(linesTarget, collection, scope);
+      if (countTarget) this.execAssign(countTarget, taken.length, scope);
+      return;
+    }
 
     if (this.host.utlFile && up.startsWith('UTL_FILE.')
         && this.execUtlFileProc(up.slice('UTL_FILE.'.length), args, scope)) {
@@ -1058,6 +1079,8 @@ export class PlsqlInterpreter {
     if (prefix && !scope.findSlot(prefix.split('.')[0]) && !scope.findCursor(prefix.split('.')[0])) {
       const pkgMember = this.resolvePackageMember(`${prefix}.${name}`);
       if (pkgMember) return this.readPackageMember(pkgMember.handle, pkgMember.member);
+      const builtin = this.readBuiltinPackageMember(`${prefix}.${name}`);
+      if (builtin.found) return builtin.value;
     }
     const obj = this.evalExpr(objExpr, scope);
     if (obj instanceof PlsqlRecord) return obj.fields.get(name.toUpperCase())?.value ?? null;
@@ -1069,6 +1092,16 @@ export class PlsqlInterpreter {
       if (m === 'LIMIT') return obj.limit;
     }
     return null;
+  }
+
+  private readBuiltinPackageMember(dotted: string): { found: boolean; value: PlsqlValue } {
+    try {
+      const r = this.host.runSql(`SELECT ${dotted.toUpperCase()} FROM DUAL`);
+      if (r.isQuery && r.rows.length) return { found: true, value: r.rows[0][0] };
+    } catch {
+      return { found: false, value: null };
+    }
+    return { found: false, value: null };
   }
 
   private evalCall(name: string, args: CallArg[], scope: Scope): PlsqlValue {
@@ -1381,7 +1414,7 @@ export class PlsqlInterpreter {
     if (v === null) return '';
     if (v === true) return 'TRUE';
     if (v === false) return 'FALSE';
-    if (v instanceof Date) return v.toISOString();
+    if (v instanceof Date) return this.host.formatDate?.(v) ?? v.toISOString();
     if (typeof v === 'number') return this.numberToText(v);
     return String(v);
   }

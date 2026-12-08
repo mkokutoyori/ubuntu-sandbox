@@ -1,3 +1,5 @@
+import { wildcardFqdnMatches } from '../inspection/DnsObservations';
+import { InternetServiceCustoms } from './InternetServiceCustom';
 import {
   addressObjectMatches,
   anyAddress,
@@ -44,6 +46,7 @@ export interface ObjectStoreDeps {
   now?: () => number;
   countryOf?: (ip: string) => string | undefined;
   addressesWithTags?: (filter: string) => readonly string[];
+  observedNames?: (ip: string) => readonly string[];
   externalReferences?: (name: string) => readonly string[];
 }
 
@@ -59,6 +62,7 @@ const DEFAULT_MAX_NESTING = 8;
 
 export class ObjectStore {
   private readonly addresses = new Map<string, AddressObject>();
+  readonly internetServices = new InternetServiceCustoms();
   private readonly services = new Map<string, ServiceObject>();
   private readonly addressGroups = new Map<string, GroupRecord>();
   private readonly serviceGroups = new Map<string, GroupRecord>();
@@ -196,6 +200,12 @@ export class ObjectStore {
     return this.matchAddressWithDepth(name, candidate, 0, new Set(), sourceMac);
   }
 
+  matchesInternetServiceCustom(names: readonly string[], destination: string, probe: ServiceProbe): boolean {
+    return this.internetServices.matches(names, destination, probe, {
+      matchesAnyAddress: (addressNames, candidate) => this.matchesAnyAddress(addressNames, candidate),
+    });
+  }
+
   matchesAnyAddress(names: readonly string[], candidate: string, sourceMac?: string): boolean {
     return names.some(name => this.matchesAddress(name, candidate, sourceMac));
   }
@@ -274,6 +284,8 @@ export class ObjectStore {
         : (fqdn, ttl) => this.retainedFqdn(fqdn, ttl, this.deps.resolveFqdn!(fqdn)),
       countryOf: this.deps.countryOf,
       addressesWithTags: this.deps.addressesWithTags,
+      observedNames: this.deps.observedNames,
+      wildcardMatches: wildcardFqdnMatches,
     };
   }
 

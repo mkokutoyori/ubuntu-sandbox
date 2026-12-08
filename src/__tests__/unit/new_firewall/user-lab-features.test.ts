@@ -155,7 +155,7 @@ describe('user lab — PC2 through Router2', () => {
     await lab.Router2.executeCommand('enable');
     expect(await lab.Router2.executeCommand('show ip route static')).toMatch(/^S\s+192\.168\.30\.0\/24 \[1\/0\] via 192\.168\.1\.99$/m);
     expect(await lab.FW1.executeCommand('get router info routing-table static'))
-      .toMatch(/^S\s+192\.168\.30\.0\/24 \[10\/0\] via 192\.168\.20\.1, port2$/m);
+      .toMatch(/^S\s+192\.168\.30\.0\/24 \[10\/0\] via 192\.168\.20\.1, port2, \[1\/0\]$/m);
   });
 
   it('PC2 reaches Server1 through Router2, FW1 and R3', async () => {

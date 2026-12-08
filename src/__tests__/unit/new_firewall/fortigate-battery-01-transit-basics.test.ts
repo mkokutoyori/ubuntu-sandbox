@@ -230,6 +230,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       await taper(fw, [
         'config firewall vip',
         'edit "VIP_WEB"',
+        'set extintf "any"',
         'set extip 203.0.113.1',
         'set mappedip "192.168.1.10"',
         'set portforward enable',
@@ -310,6 +311,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       await taper(fw, [
         'config firewall vip',
         'edit "VIP_SSH"',
+        'set extintf "any"',
         'set extip 203.0.113.1',
         'set mappedip "203.0.113.9"',
         'set portforward enable',

@@ -113,17 +113,17 @@ describe('la table de routage annonce ses codes une seule fois, et justes', () =
       .toContain('       E1 - OSPF external type 1, E2 - OSPF external type 2');
   }, 30000);
 
-  it('elle n annonce PAS IS-IS, que ce moteur n a pas', async () => {
+  it('elle annonce IS-IS, comme l image reelle 7.6.2', async () => {
     const fgt = await laboratoire();
     const lignes = legende(await vue(fgt, 'all'));
 
     expect(lignes.length).toBeGreaterThan(3);
-    expect(lignes.some(l => l.includes('IS-IS'))).toBe(false);
+    expect(lignes.some(l => l.includes('IS-IS'))).toBe(true);
   }, 30000);
 
-  it('elle n annonce PAS les externes NSSA, que ce moteur ne code pas', async () => {
+  it('elle annonce les externes NSSA, comme l image reelle 7.6.2', async () => {
     const fgt = await laboratoire();
-    expect(legende(await vue(fgt, 'all')).some(l => l.includes('NSSA'))).toBe(false);
+    expect(legende(await vue(fgt, 'all')).some(l => l.includes('NSSA'))).toBe(true);
   }, 30000);
 
   it('`Routing table for VRF=0` precede les routes', async () => {
@@ -143,7 +143,7 @@ describe('la table de routage annonce ses codes une seule fois, et justes', () =
 
     expect(base.slice(0, -1)).toEqual(tout.slice(0, -1));
     expect(tout[tout.length - 1]).toBe('       * - candidate default');
-    expect(base[base.length - 1]).toBe('       > - selected route, * - FIB route');
+    expect(base[base.length - 1]).toBe('       > - selected route, * - FIB route, p - stale info');
   }, 30000);
 
   it('NON-REGRESSION : la vue `database` marque toujours la route retenue', async () => {
