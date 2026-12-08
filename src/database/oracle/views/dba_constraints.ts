@@ -2,6 +2,7 @@
  * DBA_CONSTRAINTS — table constraints, from real storage.
  */
 
+import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
@@ -73,7 +74,7 @@ registerView({
         { name: 'CONSTRAINT_NAME', dataType: oracleVarchar2(128) },
         { name: 'CONSTRAINT_TYPE', dataType: oracleVarchar2(1) },
         { name: 'TABLE_NAME', dataType: oracleVarchar2(128) },
-        { name: 'SEARCH_CONDITION', dataType: oracleVarchar2(4000) },
+        col.long('SEARCH_CONDITION'),
         { name: 'SEARCH_CONDITION_VC', dataType: oracleVarchar2(4000) },
         { name: 'R_OWNER', dataType: oracleVarchar2(128) },
         { name: 'R_CONSTRAINT_NAME', dataType: oracleVarchar2(128) },
