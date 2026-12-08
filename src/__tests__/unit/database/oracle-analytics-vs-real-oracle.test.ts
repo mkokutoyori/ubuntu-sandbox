@@ -3,8 +3,10 @@
  * an analytic function nested in an expression (`'x' || sum(v) over (...)`, `v - lag(v) over (...)`) is evaluated; the default frame of an analytic function with ORDER BY is RANGE UNBOUNDED PRECEDING AND CURRENT ROW, so peers are included;
  * RANGE n PRECEDING / FOLLOWING works on a numeric key; RATIO_TO_REPORT, MEDIAN, STDDEV, VARIANCE, STDDEV_POP, STDDEV_SAMP, VAR_POP and VAR_SAMP exist as analytic functions; SUM / AVG(DISTINCT) deduplicate, MEDIAN(DISTINCT) is ORA-30482;
  * `agg KEEP (DENSE_RANK FIRST|LAST ORDER BY ...)` aggregates the rows ranked first or last; a DATE concatenated with || uses NLS_DATE_FORMAT.
+ * The ratchet fact behind all of it: the lab is built from the real-box batteries it was read from.
  * Not closed (TODO.md): the 38-digit precision of AVG / STDDEV / VARIANCE (a JavaScript double prints 17 digits), KEEP ... OVER (...), NTH_VALUE ... FROM LAST / IGNORE NULLS, LISTAGG ... OVER (...), DISTINCT inside an analytic call.
- * Discrimination (git stash -- src/database): 10 of 10 cases fail before (the first one too: a function over an aggregate in a plain GROUP BY, `round(avg(v),1)`, was evaluated on the first row of the group); no case passes either way, the lab itself is vouched for by the real-box batteries it was read from.
+ * Discrimination (git stash -- src/database): the ten cases of the first commit failed 10 of 10 before it (the first one too: a function over an aggregate in a plain GROUP BY, `round(avg(v),1)`, was evaluated on the first row of the group); the two cases of
+ * `aggregates inside expressions without GROUP BY`, added with the second commit, fail before it (an aggregate wrapped in a function or CASE did not make the query one group, ORA-00937 was not raised for a column beside an aggregate inside an expression).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -71,6 +73,21 @@ describe('analytic functions', () => {
     const out = await sql("select 'r:' || g || ':' || v || ':' || ratio_to_report(v) over (partition by g) || ':' || ratio_to_report(v) over () from c##w order by d;", "select 's:' || g || ':' || round(stddev(v) over (partition by g), 4) || ':' || round(variance(v) over (partition by g), 4) || ':' || median(v) over (partition by g) || ':' || stddev_pop(v) over () from c##w order by d;");
     expect(tagged(out, 'r')).toEqual(['a:1:.2:.1', 'a:2:.4:.2', 'a:2:.4:.2', 'b:5:1:.5', 'b:::']);
     expect(tagged(out, 's')[0]).toBe('a:.5774:.3333:2:1.5');
+  });
+});
+
+describe('aggregates inside expressions without GROUP BY (b99, b100)', () => {
+  it('a function, a CASE or an arithmetic expression around an aggregate makes the query one group', async () => {
+    const out = await sql("select 'a:' || round(avg(v),1) || ':' || nvl(max(v),0) from c##w;", "select 'b:' || length(max(g)) || ':' || upper(max(g)) || count(*) from c##w;", "select 'c:' || case when count(*) > 2 then 'many' else 'few' end || ':' || (max(v) - min(v)) || ':' || to_char(sum(v),'999.99') from c##w;");
+    expect(tagged(out, 'a')).toEqual(['2.5:5']);
+    expect(tagged(out, 'b')).toEqual(['1:B5']);
+    expect(tagged(out, 'c')).toEqual(['many:4:  10.00']);
+  });
+  it('a column outside the aggregate is ORA-00937, the marker under it; SYSDATE is a constant', async () => {
+    const out = await sql("select 'i:' || length(g) || max(v) from c##w;", 'select count(*), sysdate - sysdate from c##w;');
+    expect(out).toContain('ORA-00937: not a single-group group function');
+    expect(out).toMatch(/\n {22}\*\n/);
+    expect(out).toMatch(/\b5\s+0\b/);
   });
 });
 

@@ -133,6 +133,7 @@ export const ORACLE_ERRORS = {
   ORA_01438: 'ORA-01438: value larger than specified precision allowed for this column',
   /** Divisor is equal to zero */
   ORA_01476: 'ORA-01476: divisor is equal to zero',
+  ORA_01410: 'ORA-01410: invalid ROWID',
   ORA_30482: 'ORA-30482: DISTINCT option not allowed for this function',
   ORA_25137: 'ORA-25137: Data value out of range',
   ORA_01801: 'ORA-01801: date format is too long for internal buffer',

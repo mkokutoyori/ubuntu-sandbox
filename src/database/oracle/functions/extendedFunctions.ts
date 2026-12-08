@@ -1,3 +1,5 @@
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { decodeRowid } from '../executor/RowId';
 import { RawValue, rawCell } from './RawValue';
 import { OracleError } from '../../engine/types/DatabaseError';
 import type { CellValue } from '../../engine/storage/BaseStorage';
@@ -99,6 +101,12 @@ export const extendedFunctions: SqlFunctionBundle = {
   },
   UNISTR: ([v]) => (v == null ? null : String(v).replace(/\\([0-9A-Fa-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))),
   RAWTOHEX: ([v]) => (v == null ? null : v instanceof RawValue ? String(v) : [...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()),
+  ROWIDTOCHAR: ([value]) => (value == null ? null : String(value)),
+  CHARTOROWID: ([value]) => {
+    if (value == null) return null;
+    if (decodeRowid(String(value)) === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01410), ORACLE_ERRORS.ORA_01410.replace(/^ORA-\d+: /, ''));
+    return String(value);
+  },
   HEXTORAW: ([v]) => (v == null ? null : rawCell(String(v))),
 
   BITAND: ([a, b]) => (a == null || b == null ? null : Number(BigInt(Math.trunc(num(a))) & BigInt(Math.trunc(num(b))))),
