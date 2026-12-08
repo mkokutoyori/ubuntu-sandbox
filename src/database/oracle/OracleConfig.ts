@@ -54,7 +54,7 @@ export const ORACLE_ERRORS = {
   ORA_00907: 'ORA-00907: missing right parenthesis',
   ORA_00927: 'ORA-00927: missing equal sign',
   ORA_00928: 'ORA-00928: SELECT keyword missing',
-  ORA_02000: 'ORA-02000: missing AND keyword',
+  ORA_02000: 'ORA-02000: missing %s keyword',
   ORA_01756: "ORA-01756: quoted string not properly terminated",
   /** Invalid character */
   ORA_00911: 'ORA-00911: invalid character',
