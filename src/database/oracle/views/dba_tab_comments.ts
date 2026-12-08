@@ -11,12 +11,12 @@ registerView({
   comment: 'Comments on tables and views',
   query({ storage, catalog }) {
     const c = catalog as unknown as { getTableComment?: (s: string, t: string) => string | null };
-    const rows: (string | null)[][] = [];
+    const rows: (string | number | null)[][] = [];
     for (const t of storage.getAllTables()) {
-      rows.push([t.schema, t.name, 'TABLE', c.getTableComment?.(t.schema, t.name) ?? null]);
+      rows.push([t.schema, t.name, 'TABLE', c.getTableComment?.(t.schema, t.name) ?? null, 1]);
     }
     for (const v of storage.getAllViews()) {
-      rows.push([v.schema, v.name, 'VIEW', c.getTableComment?.(v.schema, v.name) ?? null]);
+      rows.push([v.schema, v.name, 'VIEW', c.getTableComment?.(v.schema, v.name) ?? null, 1]);
     }
     return queryResult(
       [
@@ -24,6 +24,7 @@ registerView({
         col.str('TABLE_NAME', 30),
         col.str('TABLE_TYPE', 11),
         col.str('COMMENTS', 4000),
+        col.num('ORIGIN_CON_ID'),
       ],
       rows
     );

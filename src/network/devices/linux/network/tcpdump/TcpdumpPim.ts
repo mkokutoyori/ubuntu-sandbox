@@ -1,16 +1,23 @@
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { hexPrintLines } from './TcpdumpHex';
 import { unsignedRelativeTime } from './TcpdumpTime';
+import { Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 type Emit = (text: string) => void;
+type PacketPrinter = (protocol: 4 | 6, bytes: readonly number[], length: number) => string;
 type AddressKind = 'unicast' | 'group' | 'source';
 
 const TRUNCATED = ' [|pim]';
+const TRUNCATED_V2 = ' [|pimv2]';
+
+class Version2Truncated extends Truncated {}
 const INVALID = ' (invalid)';
 const FAMILY_IPV4 = 1;
 const FAMILY_IPV6 = 2;
 const HOLDTIME_INFINITE = 0xffff;
+const REGISTER_BORDER = 0x80000000;
+const REGISTER_NULL = 0x40000000;
 const OPTION_INDENT = '\n\t    ';
 
 const MESSAGE_NAMES: Readonly<Record<number, string>> = {
@@ -23,7 +30,6 @@ const OPTION_NAMES: Readonly<Record<number, string>> = {
 };
 const ELECTION_NAMES: Readonly<Record<number, string>> = { 1: 'Offer', 2: 'Winner', 3: 'Backoff', 4: 'Pass' };
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 function u8(bytes: readonly number[], at: number): number {
@@ -258,7 +264,7 @@ function candidateRp(bytes: readonly number[], start: number, length: number, na
   }
 }
 
-function body(bytes: readonly number[], start: number, length: number, type: number, verbose: number, name: AddressName, emit: Emit): void {
+function body(bytes: readonly number[], start: number, length: number, type: number, verbose: number, name: AddressName, emit: Emit, printPacket: PacketPrinter): void {
   let at = start;
   let left = length;
   const step = (kind: AddressKind): void => {
@@ -267,7 +273,18 @@ function body(bytes: readonly number[], start: number, length: number, type: num
     left -= advance;
   };
   if (type === 0) helloOptions(bytes, start, length, verbose, name, emit);
-  else if (type === 2) {
+  else if (type === 1) {
+    if (length < 4) throw new Truncated();
+    const flags = u32(bytes, at);
+    emit(`, Flags [ ${flags === REGISTER_BORDER ? 'Border' : flags === REGISTER_NULL ? 'Null' : 'none'} ]\n\t`);
+    at += 4;
+    left -= 4;
+    if (left === 0) throw new Truncated();
+    const version = u8(bytes, at) >> 4;
+    if (version === 0) emit(`IP-Null-header ${dotted(bytes, at + 12, name)} > ${dotted(bytes, at + 16, name)}`);
+    else if (version === 4 || version === 6) emit(printPacket(version, bytes.slice(at), left));
+    else emit(`IP ver ${version}`);
+  } else if (type === 2) {
     emit(' group=');
     step('group');
     emit(' source=');
@@ -309,10 +326,10 @@ function body(bytes: readonly number[], start: number, length: number, type: num
       at += 8;
       if (subtype === 3) emit(` interval ${u16(bytes, at)}ms`);
     }
-  } else if (type !== 1) emit(` [type ${type}]`);
+  } else emit(` [type ${type}]`);
 }
 
-function print(bytes: readonly number[], length: number, verbose: number, name: AddressName, emit: Emit): void {
+function print(bytes: readonly number[], length: number, verbose: number, name: AddressName, emit: Emit, printPacket: PacketPrinter): void {
   const first = u8(bytes, 0);
   const version = first >> 4;
   const type = first & 0x0f;
@@ -325,28 +342,34 @@ function print(bytes: readonly number[], length: number, verbose: number, name: 
     return;
   }
   emit(`PIMv2, length ${length}\n\t${MESSAGE_NAMES[type] ?? 'Unknown Type'}`);
-  if (length < 2) {
-    emit(`[length ${length} < 2]`);
-    throw new Invalid();
+  try {
+    if (length < 2) {
+      emit(`[length ${length} < 2]`);
+      throw new Invalid();
+    }
+    if ((u8(bytes, 1) & 0x0f) !== 0) emit(', RFC2117-encoding');
+    if (length < 4) {
+      emit(`[length ${length} < 4]`);
+      throw new Invalid();
+    }
+    const checksum = u16(bytes, 2);
+    emit(`, cksum 0x${hex(checksum, 4)} `);
+    if (checksum === 0) emit('(unverified)');
+    else if (bytes.length < length) emit('(unverified)');
+    else emit(internetChecksum(bytes.slice(0, length)) === 0 ? '(correct)' : '(incorrect)');
+    body(bytes, 4, length - 4, type, verbose, name, emit, printPacket);
+  } catch (error) {
+    if (error instanceof Truncated && !(error instanceof Version2Truncated)) throw new Version2Truncated();
+    throw error;
   }
-  if ((u8(bytes, 1) & 0x0f) !== 0) emit(', RFC2117-encoding');
-  if (length < 4) {
-    emit(`[length ${length} < 4]`);
-    throw new Invalid();
-  }
-  const checksum = u16(bytes, 2);
-  emit(`, cksum 0x${hex(checksum, 4)} `);
-  if (checksum === 0) emit('(unverified)');
-  else if (bytes.length < length) emit('(unverified)');
-  else emit(internetChecksum(bytes.slice(0, length)) === 0 ? '(correct)' : '(incorrect)');
-  body(bytes, 4, length - 4, type, verbose, name, emit);
 }
 
-export function pimText(bytes: readonly number[], length: number, verbose: number, name: AddressName): string {
+export function pimText(bytes: readonly number[], length: number, verbose: number, name: AddressName, printPacket: PacketPrinter = () => ''): string {
   let text = '';
   try {
-    print(bytes, length, verbose, name, (piece) => { text += piece; });
+    print(bytes, length, verbose, name, (piece) => { text += piece; }, printPacket);
   } catch (error) {
+    if (error instanceof Version2Truncated) return `${text}${TRUNCATED_V2}`;
     if (error instanceof Truncated) return `${text}${TRUNCATED}`;
     if (error instanceof Invalid) return `${text}${INVALID}`;
     throw error;

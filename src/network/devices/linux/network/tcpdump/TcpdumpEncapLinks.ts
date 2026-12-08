@@ -1,3 +1,5 @@
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
+
 export interface EncapLinkContext {
   readonly linkLevel: boolean;
   readonly quiet: boolean;
@@ -7,8 +9,6 @@ export interface EncapLinkContext {
   defaultPrint(bytes: readonly number[]): string;
 }
 
-class Truncated extends Error {}
-
 const PPI_HEADER_BYTES = 8;
 const PPI_MAXIMUM_LENGTH = 65532;
 const PKTAP_HEADER_BYTES = 108;
@@ -16,7 +16,7 @@ const PKT_REC_NONE = 0;
 const PKT_REC_PACKET = 1;
 
 function littleEndian(bytes: readonly number[], at: number, width: number): number {
-  if (at + width > bytes.length) throw new Truncated();
+  if (at + width > bytes.length) throw new LongjmpTruncated();
   let value = 0;
   for (let i = width - 1; i >= 0; i--) value = value * 256 + bytes[at + i];
   return value;

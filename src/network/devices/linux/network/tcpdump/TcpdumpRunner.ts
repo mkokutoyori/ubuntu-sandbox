@@ -12,7 +12,7 @@ import {
   TcpdumpRenderState, banner, cookedInterfacesOf, footer, formatFrame, linkTypeDescription,
 } from './TcpdumpFormat';
 import {
-  deserializeCaptureFile, nestedLinkFrame, type CaptureFileHeader, type CapturedInterface,
+  ASSIGNED_LINK_TYPES_FIRST, ASSIGNED_LINK_TYPES_LAST, deserializeCaptureFile, nestedLinkFrame, type CaptureFileHeader, type CapturedInterface,
 } from './CaptureFileFormat';
 import { CaptureFileWriter } from './CaptureFileWriter';
 import { CaptureNamer, filterNamesFor, type CaptureNames } from './TcpdumpNames';
@@ -361,18 +361,19 @@ function readFileList(opt: TcpdumpOptions, deps: TcpdumpDeps, transcript: Transc
   return readCaptureFiles(opt, deps, transcript, files);
 }
 
-const UNPRINTABLE_LINK_TYPES_FIRST_ASSIGNED = 104;
-const UNPRINTABLE_LINK_TYPES_LAST_ASSIGNED = 289;
 
 function readBanner(path: string, header: { linkType: string; snaplen: number; linkTypeKnown: boolean }): string {
   const named = header.linkTypeKnown ? ` (${linkTypeDescription(header.linkType)})` : '';
   return `reading from file ${path}, link-type ${header.linkType}${named}, snapshot length ${header.snaplen}`;
 }
 
+function outsideAssignedLinkTypes(linkTypeNumber: number): boolean {
+  return linkTypeNumber < ASSIGNED_LINK_TYPES_FIRST || linkTypeNumber > ASSIGNED_LINK_TYPES_LAST;
+}
+
 function unsupportedLinkTypeMessage(header: { linkType: string; linkTypeNumber: number; linkTypeKnown: boolean }): string {
-  const outsideRange = header.linkTypeNumber < UNPRINTABLE_LINK_TYPES_FIRST_ASSIGNED || header.linkTypeNumber > UNPRINTABLE_LINK_TYPES_LAST_ASSIGNED;
-  if (!header.linkTypeKnown && outsideRange) {
-    return `tcpdump: unknown data link type ${header.linkTypeNumber} (min ${UNPRINTABLE_LINK_TYPES_FIRST_ASSIGNED}, max ${UNPRINTABLE_LINK_TYPES_LAST_ASSIGNED})`;
+  if (!header.linkTypeKnown && outsideAssignedLinkTypes(header.linkTypeNumber)) {
+    return `tcpdump: unknown data link type ${header.linkTypeNumber} (min ${ASSIGNED_LINK_TYPES_FIRST}, max ${ASSIGNED_LINK_TYPES_LAST})`;
   }
   return `tcpdump: ${header.linkType}: this simulator has no ${header.linkTypeKnown ? linkTypeDescription(header.linkType) : header.linkType} link-layer printer`;
 }
@@ -402,7 +403,7 @@ async function readCaptureFiles(
     if (linkType === 'LINUX_SLL2') transcript.err('Warning: interface names might be incorrect');
     const filter = await compileCaptureFilter(effective, deps);
     if (filter.ok === false) { transcript.err(filter.message); return transcript.result(1); }
-    if (!PRINTED_LINK_TYPES.has(linkType) && (C_PRINTER_LINK_TYPES.has(linkType) || !file.header.linkTypeKnown)) {
+    if (!PRINTED_LINK_TYPES.has(linkType) && (C_PRINTER_LINK_TYPES.has(linkType) || (!file.header.linkTypeKnown && outsideAssignedLinkTypes(file.header.linkTypeNumber)))) {
       transcript.err(unsupportedLinkTypeMessage(file.header));
       return transcript.result(1);
     }

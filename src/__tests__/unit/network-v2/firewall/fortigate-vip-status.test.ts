@@ -32,7 +32,7 @@ async function lab(filter: string | null, extraVip: string[] = []) {
     'config system interface',
     'edit port1', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'next',
     'edit wan1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'next', 'end',
-    'config firewall vip', 'edit "VIP_WEB"', 'set extip 203.0.113.1', 'set mappedip "192.168.1.10"',
+    'config firewall vip', 'edit "VIP_WEB"', 'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "192.168.1.10"',
     'set portforward enable', 'set extport 80', 'set mappedport 80',
     ...(filter === null ? [] : [`set src-filter ${filter}`]), ...extraVip, 'next', 'end',
     'config firewall policy',

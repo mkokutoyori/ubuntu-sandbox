@@ -1,0 +1,46 @@
+{
+  "23": {
+    "command": "set interface \"zzmissing\"",
+    "reason": "real: \"node_check_object fail! for interface is empty.\"; simulator: \"entry not found in datasource\""
+  },
+  "128": {
+    "command": "config system nat64",
+    "reason": "real: \"command parse error before 'nat64'\"; simulator: \"\""
+  },
+  "129": {
+    "command": "set nat64-prefix",
+    "reason": "real: \"Unknown action 0\" at vr-fortinet #; simulator: \"incomplete command in the end\" at vr-fortinet (nat64) #"
+  },
+  "130": {
+    "command": "set secondary-prefix-status",
+    "reason": "real: \"Unknown action 0\" at vr-fortinet #; simulator: \"incomplete command in the end\" at vr-fortinet (nat64) #"
+  },
+  "131": {
+    "command": "set secondary-prefix-status zorglub",
+    "reason": "real: \"Unknown action 0\" at vr-fortinet #; simulator: \"command parse error before 'zorglub'\" at vr-fortinet (nat64) #"
+  },
+  "132": {
+    "command": "abort",
+    "reason": "real: \"Unknown action 0\" at vr-fortinet #; simulator: \"\" at vr-fortinet (nat64) #"
+  },
+  "146": {
+    "command": "set srcintf",
+    "reason": "real: \"command parse error before 'srcintf'\"; simulator: \"incomplete command in the end\""
+  },
+  "147": {
+    "command": "set srcintf \"zzmissing\"",
+    "reason": "real: \"command parse error before 'srcintf'\"; simulator: \"node_check_object fail! for srcintf zzmissing\""
+  },
+  "149": {
+    "command": "set dstintf \"zzmissing\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for dstintf zzmissing\""
+  },
+  "205": {
+    "command": "set router-id 999.9.9.9",
+    "reason": "real: \"node_check_object fail! for router-id 999.9.9.9\"; simulator: \"invalid ip address\""
+  },
+  "297": {
+    "command": "exit",
+    "reason": "real: \"Connection to 127.0.0.1 closed.\"; simulator: \"\""
+  }
+}

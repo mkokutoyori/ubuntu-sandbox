@@ -17,7 +17,7 @@ registerView({
   name: 'V$TRANSACTION',
   comment: 'Active transactions',
   query({ runtime }) {
-    const rows: (string | number)[][] = [];
+    const rows: (string | number | null)[][] = [];
     for (const t of runtime.transactions.values()) {
       if (t.status !== 'ACTIVE' || t.readOnly) continue;
       // Synthesise plausible XID parts from txId so DBA queries that
@@ -28,7 +28,7 @@ registerView({
         xidusn, xidslot, xidsqn,
         t.status,
         new Date(t.startedAt).toISOString().slice(0, 19).replace('T', ' '),
-        t.usedUblk, t.usedUrec,
+        t.usedUblk, t.usedUrec, t.name,
       ]);
     }
     return queryResult(
@@ -41,6 +41,7 @@ registerView({
         { name: 'START_TIME', dataType: oracleVarchar2(20) },
         { name: 'USED_UBLK', dataType: oracleNumber(10) },
         { name: 'USED_UREC', dataType: oracleNumber(10) },
+        { name: 'NAME', dataType: oracleVarchar2(256) },
       ],
       rows,
     );

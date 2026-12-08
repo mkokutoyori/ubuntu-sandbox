@@ -87,14 +87,14 @@ describe('SQL*Plus Commands', () => {
       expect(result.output).toEqual([]);
 
       const list = session.processLine('COLUMN');
-      expect(list.output.some(l => l.includes('ENAME') && l.includes('A30'))).toBe(true);
+      expect(list.output).toEqual(expect.arrayContaining(['COLUMN\t ename ON', 'FORMAT\t A30']));
     });
 
     test('COLUMN col CLEAR removes format', () => {
       session.processLine("COLUMN ename FORMAT A20");
       session.processLine("COLUMN ename CLEAR");
       const list = session.processLine('COLUMN');
-      expect(list.output.some(l => l.includes('ENAME'))).toBe(false);
+      expect(list.output.some(l => /ename/i.test(l))).toBe(false);
     });
 
     test('COLUMN col HEADING sets heading', () => {

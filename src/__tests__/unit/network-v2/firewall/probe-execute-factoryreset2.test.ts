@@ -152,6 +152,7 @@ describe('execute factoryreset2', () => {
 
   it('garde les domaines virtuels', () => {
     const { fw, sh } = banc();
+    for (const ligne of ['config system global', 'set vdom-mode multi-vdom', 'end']) sh.execute(ligne);
     sh.execute('config vdom');
     sh.execute('edit CLIENT');
     sh.execute('end');

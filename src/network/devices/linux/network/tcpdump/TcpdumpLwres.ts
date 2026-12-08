@@ -3,6 +3,7 @@ import { printableByte } from './TcpdumpHex';
 import { DNS_CLASS_NAMES } from './TcpdumpDomain';
 import { unsignedRelativeTime } from './TcpdumpTime';
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export const LWRES_PORT = 921;
 
@@ -24,7 +25,6 @@ const OPCODES: Readonly<Record<number, string>> = {
   [OP_NOOP]: 'noop', [OP_GETADDRSBYNAME]: 'getaddrsbyname', [OP_GETNAMEBYADDR]: 'getnamebyaddr', [OP_GETRDATABYNAME]: 'getrdatabyname',
 };
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 function hex(value: number, width = 0): string {

@@ -1,5 +1,6 @@
 import { printableByte } from './TcpdumpHex';
 import { bitTokens } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const INVALID = ' (invalid)';
 const TRUNCATED = ' [|aoe]';
@@ -20,8 +21,6 @@ const MASK_COMMANDS: Readonly<Record<number, string>> = { 0: 'Read Mac Mask List
 const MASK_ERRORS: Readonly<Record<number, string>> = { 1: 'Unspecified Error', 2: 'Bad DCmd directive', 3: 'Mask list full' };
 const DIRECTIVES: Readonly<Record<number, string>> = { 0: 'No Directive', 1: 'Add mac address to mask list', 2: 'Delete mac address from mask list' };
 const RESERVE_COMMANDS: Readonly<Record<number, string>> = { 0: 'Read reserve list', 1: 'Set reserve list', 2: 'Force set reserve list' };
-
-class Truncated extends Error {}
 
 class Printer {
   out = '';

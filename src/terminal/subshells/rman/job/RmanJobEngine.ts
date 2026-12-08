@@ -37,7 +37,7 @@ import type { DatafileEntry, BackupSet } from '../catalog/types';
 import { BackupSetFactory } from '../catalog/BackupSetFactory';
 import { RmanTag } from '../values/RmanTag';
 import { Scn } from '../values/Scn';
-import { formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
+import { formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, simulateBackupElapsedMs } from '../core/pureUtils';
 import type { OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError } from '@/database/oracle/OracleConfig';
 import { snapshotControlfilePath } from '../core/snapshotControlfile';
@@ -58,6 +58,7 @@ import { obsoleteSetsInRecoveryArea } from '../policy/ReclaimableBackups';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { BackupKey } from '../values/BackupKey';
 import { parseRmanTime } from '../core/completedTime';
+import { selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { RMAN_ERRORS, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
 
@@ -91,6 +92,10 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     this._bus.emit({ type: 'JOB_STARTED', jobId: job.id, operation: job.operation, startedAt: start });
+
+    if (job.operation === 'BACKUP_ARCHIVELOG' && job.params?.archiveCurrent === 'true' && this._ctx.archiveCurrentLog?.() === true) {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'archive_current', pct: 5, message: 'current log archived' });
+    }
 
     // 1. Allocate channel
     const chanResult = this._pool.allocate();
@@ -252,7 +257,9 @@ export class RmanJobEngine implements IRmanJobEngine {
       ? 9_650_176
       : isSpfile
         ? 4_096
-        : (datafiles.reduce((acc, df) => acc + df.sizeBytes, 0) || 1_000_000);
+        : isArchivelog
+          ? Math.max(1, this._bytesOf(this._logsOfBackup(params).map(log => log.path)))
+          : (datafiles.reduce((acc, df) => acc + df.sizeBytes, 0) || 1_000_000);
     // A LEVEL 1 backup only covers blocks changed since its reference
     // backup, so it must be smaller than a LEVEL 0/FULL. Modelled as a
     // fixed fraction of the full size (real Oracle's typical 5-15%
@@ -282,12 +289,21 @@ export class RmanJobEngine implements IRmanJobEngine {
         message: `backup will be obsolete on date ${formatOracleDate(rmanWall(this._ctx, keepUntilMs))}`,
       });
     }
+    const backedUpLogs = isArchivelog ? this._logsOfBackup(params) : [];
+    if (isArchivelog && backedUpLogs.length === 0) {
+      if (params.sequence !== undefined && params.fromSequence === undefined && params.untilSequence === undefined) {
+        return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'backup', formatFailureTime(rmanWall(this._ctx))), RMAN_ERRORS.RMAN_20242));
+      }
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'specification does not match any archived log in the repository' });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'no_archivelog', pct: 25, message: 'backup cancelled because there are no files to backup' });
+      return ok(undefined);
+    }
     if (isArchivelog) {
       const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
-      this._archivedLogs().forEach((log, i) => {
+      backedUpLogs.forEach((log, i) => {
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'input_archivelog', pct: 25,
-          message: `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${i + 1} STAMP=${stamp}`,
+          message: `input archived log thread=${log.thread} sequence=${log.sequence} RECID=${log.recid ?? i + 1} STAMP=${stamp}`,
         });
       });
     }
@@ -311,7 +327,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     const jobScn = rmanCurrentScn(this._ctx);
-    const dfEntries: DatafileEntry[] = (isControlfile || isSpfile) ? [] : datafiles.map(df => {
+    const dfEntries: DatafileEntry[] = (isControlfile || isSpfile || isArchivelog) ? [] : datafiles.map(df => {
       const ckp = Scn.of(jobScn);
       return Object.freeze({
         fileNo: df.fileNo, level: incLevel ?? (0 as 0 | 1),
@@ -408,7 +424,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const image = (isControlfile || isSpfile)
       ? null
       : isArchivelog
-        ? { datafiles: {}, archivedLogs: this._readArchivedLogImages(), scn: this._ctx.getCurrentScn?.() }
+        ? { datafiles: {}, archivedLogs: this._readArchivedLogImages(backedUpLogs), scn: this._ctx.getCurrentScn?.() }
         : { datafiles: this._readDatafileImages(datafiles), scn: this._ctx.getCurrentScn?.() };
     const usedPaths = new Set<string>();
     for (let i = 1; i <= pieceCount; i++) {
@@ -446,6 +462,10 @@ export class RmanJobEngine implements IRmanJobEngine {
         type, level, path, sizeBytes: size, tag, nowMs: rmanNowMs(this._ctx), elapsedMs,
         datafiles: i === 1 ? dfEntries : [],
         compressed, encrypted, keepNote, autobackup: isAutobackup,
+        archivedLogs: isArchivelog ? backedUpLogs.map(log => ({
+          thread: log.thread, sequence: log.sequence, lowScn: log.firstScn, lowTime: log.firstTime ?? rmanNowMs(this._ctx),
+          nextScn: log.nextScn, nextTime: log.nextTime ?? rmanNowMs(this._ctx),
+        })) : undefined,
         keepForever: params.keepForever === 'true', keepUntilMs,
       });
 
@@ -467,7 +487,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         tag: tag.label, incrementalLevel: incLevel ?? null, controlfileIncluded: isControlfile,
         datafiles: i === 1 ? dfEntries.map(entry => ({ fileNo: entry.fileNo, checkpointScn: entry.ckpScn.value })) : [],
         archivedLogs: i === 1 && isArchivelog
-          ? this._archivedLogs().map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
+          ? backedUpLogs.map(log => ({ thread: log.thread, sequence: log.sequence, firstScn: log.firstScn, nextScn: log.nextScn }))
           : [],
       });
 
@@ -487,10 +507,13 @@ export class RmanJobEngine implements IRmanJobEngine {
 
     // ARCHIVELOG ALL DELETE INPUT — consume + delete every reported archivelog
     if (isArchivelog && deleteInput) {
-      const paths = this._archivedLogs().map(l => l.path);
-      for (const p of paths) {
-        this._ctx.vfs.deleteFile(p);
-        this._bus.emit({ type: 'ARCHIVELOG_DELETED', jobId: job.id, path: p });
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: 'channel ORA_DISK_1: deleting archived log(s)' });
+      const stamp = Math.floor(rmanNowMs(this._ctx) / 1000);
+      for (const [i, log] of backedUpLogs.entries()) {
+        this._ctx.vfs.deleteFile(log.path);
+        this._ctx.recordArchivedLogDeleted?.(log.path);
+        this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'delete_input', pct: 95, message: `archived log file name=${log.path} RECID=${log.recid ?? i + 1} STAMP=${stamp}` });
+        this._bus.emit({ type: 'ARCHIVELOG_DELETED', jobId: job.id, path: log.path });
       }
     }
 
@@ -527,6 +550,18 @@ export class RmanJobEngine implements IRmanJobEngine {
     return {};
   }
 
+  private _logsOfBackup(params: Readonly<Record<string, string>>): ReadonlyArray<ArchivedLogRecord> {
+    const number = (key: string): number | undefined => (params[key] === undefined ? undefined : Number(params[key]));
+    const selected = selectArchivedLogs(this._archivedLogs(), {
+      fromSequence: number('fromSequence'), untilSequence: number('untilSequence'),
+      sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
+    });
+    const times = number('notBackedUpNTimes');
+    if (times === undefined) return selected;
+    const snapshot = this._catalog.listAll();
+    return snapshot.ok ? selected.filter(log => timesBackedUp(snapshot.value.sets, log) < times) : selected;
+  }
+
   private _archivedLogs(): ReadonlyArray<ArchivedLogRecord> {
     const declares = this._ctx.getArchivedLogs?.();
     if (declares !== undefined) return [...declares].sort(bySequence);
@@ -534,9 +569,30 @@ export class RmanJobEngine implements IRmanJobEngine {
     return paths.map((p, i) => archivedLogFromPath(p, i)).sort(bySequence);
   }
 
-  private _readArchivedLogImages(): Record<string, string> {
+  private _logsNeededByRecovery(): ReadonlyArray<ArchivedLogRecord> {
+    const known = this._archivedLogs();
+    const snapshot = this._catalog.listAll();
+    if (snapshot.ok === false) return known;
+    const recovered = new Map<string, ArchivedLogRecord>(known.map(log => [`${log.thread}:${log.sequence}`, log]));
+    for (const set of snapshot.value.sets) {
+      if (set.type !== 'ARCHIVELOG') continue;
+      for (const piece of set.pieces) {
+        const read = this._ctx.vfs.readFile(piece.path);
+        if (read.ok === false) continue;
+        const paths = Object.keys(parseBackupPieceImage(new TextDecoder().decode(read.value))?.archivedLogs ?? {});
+        (set.archivedLogs ?? []).forEach((entry, index) => {
+          const key = `${entry.thread}:${entry.sequence}`;
+          if (recovered.has(key) || paths[index] === undefined) return;
+          recovered.set(key, { thread: entry.thread, sequence: entry.sequence, path: paths[index], firstScn: entry.lowScn, nextScn: entry.nextScn, firstTime: entry.lowTime, nextTime: entry.nextTime });
+        });
+      }
+    }
+    return [...recovered.values()].sort(bySequence);
+  }
+
+  private _readArchivedLogImages(logs: ReadonlyArray<ArchivedLogRecord> = this._archivedLogs()): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const log of this._archivedLogs()) {
+    for (const log of logs) {
       const read = this._ctx.vfs.readFile(log.path);
       if (read.ok) out[log.path] = new TextDecoder().decode(read.value);
     }
@@ -845,7 +901,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (inst === 'SHUTDOWN') return err(rmanInstanceDown(true));
     const fromSequence = params.fromSequence === undefined ? 0 : Number(params.fromSequence);
     const fromScn = params.fromScn === undefined ? 0 : Number(params.fromScn);
-    const wanted = this._archivedLogs().filter(log => log.sequence >= fromSequence && log.nextScn >= fromScn);
+    const wanted = selectArchivedLogs(this._archivedLogs(), { fromSequence, fromScn });
     const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
     const unavailable: ArchivedLogRecord[] = [];
     for (const log of absent) {
@@ -1056,7 +1112,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     //    as file /u01/.../arch_1_42_xxx.arc"
     // pour chaque log appliqué pendant le RECOVER. On synthétise un set
     // raisonnable autour des SCN from/to.
-    const logs = this._archivedLogs();
+    const logs = this._logsNeededByRecovery();
     if (this._pendingRecoveryGap && logs.length === 0) {
       return err(rmanFailure(RMAN_ERRORS.RMAN_06054, this._restoredScn));
     }
@@ -1337,16 +1393,58 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _doCrosscheck(job?: RmanJob): Result<void, RmanError> {
     const scope = (job?.params?.scope ?? 'BACKUP').toUpperCase();
     let available = 0, expired = 0;
-    if (scope === 'ARCHIVELOG') {
+    const jobId = job?.id ?? '';
+    const crosscheckArchivedLogs = (): void => {
       for (const log of this._archivedLogs()) {
         const present = this._ctx.vfs.fileExists(log.path);
         if (present) available++;
         else { expired++; this._ctx.recordArchivedLogExpired?.(log.path); }
         this._bus.emit({
-          type: 'CROSSCHECK_PIECE', jobId: job?.id ?? '', kind: 'archived log',
+          type: 'CROSSCHECK_PIECE', jobId, kind: 'archived log',
           status: present ? 'AVAILABLE' : 'EXPIRED', path: log.path, thread: log.thread, sequence: log.sequence,
+          recid: log.recid, stamp: oracleStamp(log.nextTime ?? 0),
         });
       }
+    };
+    const crosscheckDatafileCopies = (): boolean => {
+      const copies = this._catalog.listAll();
+      if (copies.ok === false) return false;
+      for (const set of copies.value.sets.filter(entry => entry.type === 'DATAFILECOPY')) {
+        const piece = set.pieces[0];
+        const present = this._ctx.vfs.fileExists(piece.path);
+        if (present) available++;
+        else { this._catalog.expirePiece(piece.key); expired++; }
+        this._bus.emit({
+          type: 'CROSSCHECK_PIECE', jobId, kind: 'datafile copy',
+          status: present ? 'AVAILABLE' : 'EXPIRED', path: piece.path, recid: piece.key.bpKey, stamp: oracleStamp(piece.completionTime),
+        });
+      }
+      return true;
+    };
+    const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId, stepName: 'crosscheck', pct: 50, message }); };
+    if (scope === 'COPY') {
+      say('specification does not match any control file copy in the repository');
+      crosscheckDatafileCopies();
+      crosscheckArchivedLogs();
+      this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
+      return ok(undefined);
+    }
+    if (scope === 'DATAFILECOPY') {
+      const copies = this._catalog.listAll();
+      if (copies.ok === false || !copies.value.sets.some(entry => entry.type === 'DATAFILECOPY')) {
+        say('specification does not match any datafile copy in the repository');
+        return ok(undefined);
+      }
+      crosscheckDatafileCopies();
+      this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
+      return ok(undefined);
+    }
+    if (scope === 'ARCHIVELOG') {
+      if (this._archivedLogs().length === 0) {
+        say('specification does not match any archived log in the repository');
+        return ok(undefined);
+      }
+      crosscheckArchivedLogs();
       this._bus.emit({ type: 'CROSSCHECK_DONE', available, expired });
       return ok(undefined);
     }
@@ -1382,7 +1480,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     const expired = this._catalog.listExpired();
     if (expired.ok === false) return expired;
     const keys = [...new Set(expired.value.map(p => p.bsKey))];
-    return this._deleteBackupSets(job, keys, 'specification does not match any backup in the repository');
+    return this._deleteBackupSets(job, keys, 'specification does not match any backup in the repository', true);
   }
 
   private _doDeleteObsolete(job: RmanJob): Result<void, RmanError> {
@@ -1394,12 +1492,20 @@ export class RmanJobEngine implements IRmanJobEngine {
         return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
       }
     }
-    return this._deleteBackupSets(job, keys, job.params?.emptyMessage);
+    return this._deleteBackupSets(job, keys, job.params?.emptyMessage, job.params?.expired === 'true');
   }
 
-  private _deleteBackupSets(job: RmanJob, bsKeys: readonly number[], emptyMessage?: string): Result<void, RmanError> {
+  private _deleteBackupSets(job: RmanJob, bsKeys: readonly number[], emptyMessage?: string, expired = false): Result<void, RmanError> {
     const snapshot = this._catalog.listAll();
     if (snapshot.ok === false) return snapshot;
+    const doomed = bsKeys.flatMap(bsKey => snapshot.value.sets.find(s => s.bsKey === bsKey) ?? []);
+    const expiredList = expired ? this._catalog.listExpired() : null;
+    const expiredKeys = new Set(expiredList?.ok === true ? expiredList.value.map(piece => piece.key.bpKey) : []);
+    const listed = doomed.flatMap(set => set.pieces.flatMap((piece, index) => (expired && !expiredKeys.has(piece.key.bpKey) ? [] : [{
+      bpKey: piece.key.bpKey, bsKey: set.bsKey, pieceNo: index + 1, status: expired ? 'EXPIRED' : piece.status, path: piece.path,
+    }])));
+    if (listed.length > 0 && job.params?.pieceListing !== 'false') this._bus.emit({ type: 'DELETE_LISTING', pieces: listed });
+    if (job.params?.preview === 'true') return ok(undefined);
     let deleted = 0;
     for (const bsKey of bsKeys) {
       const set = snapshot.value.sets.find(s => s.bsKey === bsKey);
@@ -1412,7 +1518,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         deleted++;
       }
     }
-    this._bus.emit({ type: 'DELETE_DONE', deleted, emptyMessage: deleted === 0 ? emptyMessage : undefined });
+    this._bus.emit({ type: 'DELETE_DONE', deleted, emptyMessage: deleted === 0 ? emptyMessage : undefined, ...(expired ? { kind: 'EXPIRED' as const } : {}) });
     return ok(undefined);
   }
 

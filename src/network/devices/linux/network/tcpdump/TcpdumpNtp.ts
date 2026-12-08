@@ -28,9 +28,9 @@ function isoOf(seconds: bigint): string {
 }
 
 function timeText(timestamp: bigint): string {
-  if (timestamp === 0n) return '0.000000000';
   const seconds = timestamp >> 32n;
-  return `${seconds}.${nanoseconds(timestamp & 0xffffffffn)} (${isoOf(seconds)})`;
+  const base = `${seconds}.${nanoseconds(timestamp & 0xffffffffn)}`;
+  return seconds === 0n ? base : `${base} (${isoOf(seconds)})`;
 }
 
 function deltaText(origin: bigint, later: bigint): string {
@@ -105,7 +105,7 @@ export function ntpText(bytes: readonly number[], verbose: number, checksumToken
   const mode = first & 0x7;
   const head = `NTPv${(first >> 3) & 0x7}, ${MODE_NAMES[mode]}, length ${bytes.length}`;
   if (verbose === 0) return head;
-  const prefix = verbose >= 2 ? checksumToken : '';
+  const prefix = checksumToken;
   if (mode === 7) return `${prefix}${head}\n\t${leapText(first)}`;
   if (mode === 6) {
     if (bytes.length < CONTROL_HEADER) return `${prefix}${head}\n\t${leapText(first)} (invalid)`;

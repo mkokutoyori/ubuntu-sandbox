@@ -198,7 +198,7 @@ describe('authmethod signature', () => {
     const { a } = await laboratoire();
 
     const aide = run(a.sh,
-      'config vpn ipsec phase1-interface', 'edit "T"', 'set certificate ?');
+      'config vpn ipsec phase1-interface', 'edit "T"', 'set authmethod signature', 'set certificate ?');
 
     expect(aide).toMatch(/FGT_A/);
     run(a.sh, 'abort');
@@ -252,8 +252,8 @@ describe('peertype peer / peergrp (config user peer, user peergrp)', () => {
   it('un groupe de pairs accepte le tunnel des qu\'un membre correspond', async () => {
     const { a } = await laboratoire();
     run(a.sh, 'config user peer',
-      'edit "faux"', 'set cn "inconnu"', 'next',
-      'edit "bon"', 'set cn "fgt-b.labo"', 'next', 'end',
+      'edit "faux"', 'set ca "CA_Cert_1"', 'set cn "inconnu"', 'next',
+      'edit "bon"', 'set ca "CA_Cert_1"', 'set cn "fgt-b.labo"', 'next', 'end',
       'config user peergrp', 'edit "g"', 'set member "faux" "bon"', 'next', 'end',
       'config vpn ipsec phase1-interface', 'edit "vers_b"', 'set peertype peergrp', 'set peergrp "g"', 'next', 'end');
 

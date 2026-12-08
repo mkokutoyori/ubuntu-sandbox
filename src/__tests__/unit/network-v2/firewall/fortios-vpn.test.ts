@@ -286,10 +286,10 @@ describe('les groupes Diffie-Hellman offerts sont ceux qu`on calcule', () => {
 });
 
 describe('`diagnose vpn tunnel list` lit l`etat reel', () => {
-  it('sans tunnel, il ne rend rien', () => {
+  it('sans tunnel, il ne rend que son en-tete', () => {
     const { sh } = shell();
 
-    expect(run(sh, 'diagnose vpn tunnel list')).toBe('');
+    expect(run(sh, 'diagnose vpn tunnel list')).toBe('list all ipsec tunnel in vd 0');
   });
 
   it('avec un tunnel, il rend le format de FortiOS', () => {

@@ -84,10 +84,10 @@ describe('FLASHBACK TABLE ... TO SCN', () => {
 });
 
 describe('SELECT ... AS OF TIMESTAMP', () => {
-  it('a timestamp in the future of all changes returns the current state', () => {
+  it('a timestamp in the future is refused with ORA-08186', () => {
     run("UPDATE hr.t SET val = 'now';");
     run('COMMIT;');
-    expect(run('SELECT val FROM hr.t AS OF TIMESTAMP SYSDATE + 1;')).toContain('now');
+    expect(run('SELECT val FROM hr.t AS OF TIMESTAMP SYSDATE + 1;')).toContain('ORA-08186');
   });
 
   it('a timestamp before every change returns the oldest known image', () => {

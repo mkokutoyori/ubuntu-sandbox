@@ -411,7 +411,7 @@ export function firstBlocking(
   return scans.find(verdict => verdict !== undefined && verdict.kind !== 'clean');
 }
 
-function inspectedFlowOf(
+export function inspectedFlowOf(
   packet: IPv4Packet, options: ProtocolOptions, assemble?: StreamJoiner,
 ): InspectedFlow | undefined {
   const payload = packet.payload as

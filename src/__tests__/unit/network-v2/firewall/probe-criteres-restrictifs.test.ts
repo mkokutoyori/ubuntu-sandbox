@@ -120,7 +120,7 @@ async function laboratoire(exclusion: readonly string[] = []) {
 async function laboratoireVip(filtre: readonly string[] = []) {
   const labo = await laboratoire();
   run(labo.sh, 'config firewall vip', 'edit "WEB"',
-    'set extip 10.2.2.100', 'set mappedip 10.1.1.10', ...filtre, 'next', 'end',
+    'set extintf "any"', 'set extip 10.2.2.100', 'set mappedip 10.1.1.10', ...filtre, 'next', 'end',
     'config firewall policy', 'edit 2',
     'set srcintf "port2"', 'set dstintf "port1"',
     'set srcaddr "all"', 'set dstaddr "WEB"',

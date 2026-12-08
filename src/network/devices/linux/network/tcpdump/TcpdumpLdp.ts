@@ -1,6 +1,7 @@
 import { decodePrefix4, decodePrefix6 } from './TcpdumpBgp';
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { bitTokens, ipv6Text, type BitToken } from './TcpdumpTokens';
+import { Truncated as BaseTruncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -37,7 +38,7 @@ const PSEUDOWIRE_TYPES: Readonly<Record<number, string>> = {
   0x0016: 'TDMoIP basic mode', 0x0017: 'CESoPSN TDM with CAS', 0x0018: 'TDMoIP TDM with CAS', 0x0019: 'Frame Relay DLCI', 0x0040: 'IP-interworking',
 };
 
-class Truncated extends Error {
+class Truncated extends BaseTruncated {
   partial = '';
 }
 

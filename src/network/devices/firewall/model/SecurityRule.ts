@@ -35,6 +35,7 @@ export interface SecurityRule {
   perIpShaper?: string;
   timeoutSendRst?: boolean;
   matchVipOnly?: boolean;
+  internetServiceCustom?: readonly string[];
   diffserv?: { forward?: number; reverse?: number; copy: boolean };
   tcpMssSender?: number;
   tcpMssReceiver?: number;
@@ -112,6 +113,7 @@ export interface SecurityRuleInit {
   perIpShaper?: string;
   timeoutSendRst?: boolean;
   matchVipOnly?: boolean;
+  internetServiceCustom?: readonly string[];
   diffserv?: { forward?: number; reverse?: number; copy: boolean };
   tcpMssSender?: number;
   tcpMssReceiver?: number;
@@ -189,6 +191,7 @@ export function makeRule(init: SecurityRuleInit): SecurityRule {
     perIpShaper: init.perIpShaper,
     timeoutSendRst: init.timeoutSendRst,
     matchVipOnly: init.matchVipOnly,
+    internetServiceCustom: init.internetServiceCustom,
     diffserv: init.diffserv,
     tcpMssSender: init.tcpMssSender,
     tcpMssReceiver: init.tcpMssReceiver,

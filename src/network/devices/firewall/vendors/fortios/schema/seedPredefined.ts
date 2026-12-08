@@ -4,6 +4,10 @@ import type { FortiConfigTree } from '../runtime/FortiConfigTree';
 import { FIREWALL_ADDRESS, FIREWALL_ADDRESS6, FIREWALL_SERVICE_CUSTOM } from './firewallObjects';
 import { PREDEFINED_ADDRESSES, PREDEFINED_SERVICES } from './predefined';
 import { SYSTEM_SESSION_HELPER } from './system';
+import { ENDPOINT_CONTROL_FCTEMS } from './absentGenerated';
+import { SWITCH_CONTROLLER_REMOTE_LOG } from './absentMore';
+import { FIREWALL_MULTICAST_ADDRESS } from './multicastPolicy';
+import { PREDEFINED_MULTICAST_ADDRESSES } from '../../../session/MulticastPolicies';
 import { schemaIndex } from './index';
 import { pathKey, type FortiTableSpec } from './types';
 import { WEBFILTER_SEARCH_ENGINE } from './utm';
@@ -59,6 +63,15 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
     const spec = address.family === 'ipv6' ? FIREWALL_ADDRESS6 : FIREWALL_ADDRESS;
     const object = tree.table(effective(spec)).ensure(address.name);
     for (const [name, values] of addressSettings(address)) object.set(name, values);
+  }
+
+  for (const id of SWITCH_CONTROLLER_REMOTE_LOG.predefined ?? []) tree.table(effective(SWITCH_CONTROLLER_REMOTE_LOG)).ensure(id);
+  for (const id of ENDPOINT_CONTROL_FCTEMS.predefined ?? []) tree.table(effective(ENDPOINT_CONTROL_FCTEMS)).ensure(id);
+
+  for (const entry of PREDEFINED_MULTICAST_ADDRESSES) {
+    const object = tree.table(effective(FIREWALL_MULTICAST_ADDRESS)).ensure(entry.name);
+    object.set('start-ip', [entry.start]);
+    object.set('end-ip', [entry.end]);
   }
 
   for (const entry of DEFAULT_SEARCH_ENGINES) {

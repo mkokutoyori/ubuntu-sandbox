@@ -174,14 +174,14 @@ export class OracleParser extends BaseParser {
       }
       this.expectWord('OF');
       const elemType = this.expectIdentifierOrKeyword().toUpperCase();
-      this.consumeOptionalTypeSize();
-      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'VARRAY', upperBound, elemType };
+      const elemSize = this.parseTypeSize(elemType);
+      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'VARRAY', upperBound, elemType, elemSize };
     }
     if (this.matchWord('TABLE')) {
       this.expectWord('OF');
       const elemType = this.expectIdentifierOrKeyword().toUpperCase();
-      this.consumeOptionalTypeSize();
-      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'TABLE', upperBound: null, elemType };
+      const elemSize = this.parseTypeSize(elemType);
+      return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'collection', collKind: 'TABLE', upperBound: null, elemType, elemSize };
     }
 
     this.expectWord('OBJECT');
@@ -191,14 +191,7 @@ export class OracleParser extends BaseParser {
       if (this.isTypeMethodAhead()) { this.skipMember(); continue; }
       const attrName = this.expectIdentifier().toUpperCase();
       const typeName = this.expectIdentifierOrKeyword().toUpperCase();
-      let precision: number | undefined;
-      let scale: number | undefined;
-      if (this.match(TokenType.LPAREN)) {
-        precision = Number(this.expect(TokenType.NUMBER_LITERAL).value);
-        if (this.match(TokenType.COMMA)) scale = Number(this.expect(TokenType.NUMBER_LITERAL).value);
-        this.expect(TokenType.RPAREN);
-      }
-      attributes.push({ name: attrName, typeName, precision, scale });
+      attributes.push({ name: attrName, typeName, ...this.parseTypeSize(typeName) });
     } while (this.match(TokenType.COMMA));
     this.expect(TokenType.RPAREN);
     const finalType = !(this.matchWord('NOT') && this.matchWord('FINAL'));
@@ -206,11 +199,17 @@ export class OracleParser extends BaseParser {
     return { type: 'CreateTypeStatement', position: pos, schema, name, form: 'object', attributes, finalType };
   }
 
-  private consumeOptionalTypeSize(): void {
-    if (this.match(TokenType.LPAREN)) {
-      while (!this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) this.advance();
-      this.match(TokenType.RPAREN);
+  private parseTypeSize(typeName: string): { length?: number; precision?: number; scale?: number; charUsed?: 'B' | 'C' } {
+    if (!this.match(TokenType.LPAREN)) return {};
+    const first = Number(this.expect(TokenType.NUMBER_LITERAL).value);
+    if (['VARCHAR2', 'VARCHAR', 'CHAR', 'NVARCHAR2', 'NCHAR', 'RAW'].includes(typeName)) {
+      const charUsed = this.matchWord('CHAR') ? 'C' : (this.matchWord('BYTE'), 'B');
+      this.expect(TokenType.RPAREN);
+      return { length: first, charUsed };
     }
+    const scale = this.match(TokenType.COMMA) ? Number(this.expect(TokenType.NUMBER_LITERAL).value) : undefined;
+    this.expect(TokenType.RPAREN);
+    return { precision: first, scale };
   }
 
   private isTypeMethodAhead(): boolean {
@@ -232,10 +231,15 @@ export class OracleParser extends BaseParser {
 
   private parseAlterCompile(pos: SourcePosition): import('../engine/parser/ASTNode').AlterCompileStatement {
     const objectKind = this.advance().value.toUpperCase() as 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
-    this.expectIdentifier();
-    if (this.match(TokenType.DOT)) this.expectIdentifier();
-    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
-    return { type: 'AlterCompileStatement', position: pos, objectKind };
+    let name = this.expectIdentifier();
+    let schema: string | undefined;
+    if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
+    let part: 'SPECIFICATION' | 'BODY' | 'PACKAGE' | undefined;
+    while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+      const word = this.advance().value.toUpperCase();
+      if (word === 'SPECIFICATION' || word === 'BODY' || word === 'PACKAGE') part = word;
+    }
+    return { type: 'AlterCompileStatement', position: pos, objectKind, schema: schema?.toUpperCase(), name: name.toUpperCase(), part };
   }
 
   private parseAlterSession(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSessionStatement {
@@ -253,7 +257,11 @@ export class OracleParser extends BaseParser {
       this.matchOperator(TokenType.COMPARISON_OP, '=');
       if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
         const token = this.advance();
-        value = param === 'NLS_DATE_FORMAT' && token.type === TokenType.STRING_LITERAL
+        if (param === 'ISOLATION_LEVEL') {
+          const words = [token.value];
+          while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) words.push(this.advance().value);
+          value = words.join(' ').toUpperCase();
+        } else value = param.startsWith('NLS_') && token.type === TokenType.STRING_LITERAL
           ? token.value.slice(1, -1).replace(/''/g, "'")
           : token.value.replace(/^['"]|['"]$/g, '').toUpperCase();
       }
@@ -433,16 +441,24 @@ export class OracleParser extends BaseParser {
           assignments.push({ type: 'Assignment', position: pos, column: colName, value });
         } while (this.match(TokenType.COMMA));
 
-        whenMatched = { assignments };
+        let matchedWhere: Expression | undefined;
+        let deleteWhere: Expression | undefined;
+        if (this.matchKeyword('WHERE')) matchedWhere = this.parseExpression();
+        if (this.matchKeyword('DELETE')) {
+          this.expectKeyword('WHERE');
+          deleteWhere = this.parseExpression();
+        }
+        whenMatched = { assignments, where: matchedWhere, deleteWhere };
       } else if (this.matchKeyword('NOT')) {
         this.expectKeyword('MATCHED');
         this.expectKeyword('THEN');
         this.expectKeyword('INSERT');
 
-        this.expect(TokenType.LPAREN);
         const columns: string[] = [];
-        do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
-        this.expect(TokenType.RPAREN);
+        if (this.match(TokenType.LPAREN)) {
+          do { columns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
+          this.expect(TokenType.RPAREN);
+        }
 
         this.expectKeyword('VALUES');
         this.expect(TokenType.LPAREN);
@@ -450,7 +466,9 @@ export class OracleParser extends BaseParser {
         do { values.push(this.parseExpression()); } while (this.match(TokenType.COMMA));
         this.expect(TokenType.RPAREN);
 
-        whenNotMatched = { columns, values };
+        let insertWhere: Expression | undefined;
+        if (this.matchKeyword('WHERE')) insertWhere = this.parseExpression();
+        whenNotMatched = { columns, values, where: insertWhere };
       }
     }
 
@@ -1268,11 +1286,7 @@ export class OracleParser extends BaseParser {
       if (this.current().type === TokenType.COMPARISON_OP && this.current().value === '=') {
         this.advance();
       }
-      const tok = this.current();
-      if (tok.type === TokenType.STRING_LITERAL) {
-        statementId = tok.value;
-        this.advance();
-      }
+      statementId = this.expectStringLiteralText();
     }
 
     let targetTable: string | undefined;

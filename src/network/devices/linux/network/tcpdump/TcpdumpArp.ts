@@ -1,6 +1,7 @@
 import { hexAndAsciiLines } from './TcpdumpHex';
 import { q922Name } from './TcpdumpFr';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export interface ArpContext {
   readonly linkLevel: boolean;
@@ -24,8 +25,6 @@ const HARDWARE: Readonly<Record<number, string>> = {
   1: 'Ethernet', 6: 'TokenRing', 7: 'ArcNet', 15: 'FrameRelay', 23: 'Strip', 24: 'IEEE 1394', 19: 'ATM', 32: 'InfiniBand',
 };
 
-class Truncated extends Error {}
-
 function hex(value: number, width: number): string {
   return value.toString(16).padStart(width, '0');
 }
@@ -36,7 +35,7 @@ class Reader {
   constructor(readonly bytes: readonly number[], readonly length: number, readonly context: ArpContext) {}
 
   at(index: number): number {
-    if (index < 0 || index >= this.bytes.length) throw new Truncated();
+    if (index < 0 || index >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[index];
   }
 
@@ -45,7 +44,7 @@ class Reader {
   }
 
   require(end: number): void {
-    if (this.bytes.length < end) throw new Truncated();
+    if (this.bytes.length < end) throw new LongjmpTruncated();
   }
 
   dotted(index: number): string {

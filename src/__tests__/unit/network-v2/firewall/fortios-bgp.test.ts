@@ -133,8 +133,8 @@ describe('config router bgp', () => {
 
     const sortie = run(sh, 'config router bgp', 'set as 4294967296');
 
-    expect(sortie).toMatch(/value parse error before '4294967296'/);
-    expect(sortie).toMatch(/Command fail\. Return code -61/);
+    expect(sortie).toMatch(/The AS value must be <0-4294967295> or asdot\/asdot\+ format\./);
+    expect(sortie).toMatch(/Command fail\. Return code -160/);
     run(sh, 'abort');
   });
 

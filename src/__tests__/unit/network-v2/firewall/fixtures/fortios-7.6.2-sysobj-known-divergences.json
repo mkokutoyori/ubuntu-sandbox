@@ -1,0 +1,94 @@
+{
+  "17": {
+    "command": "set admintimeout 0",
+    "reason": "real: \"command parse error before '0'\"; simulator: \"command parse error before 'admintimeout'\""
+  },
+  "18": {
+    "command": "set admintimeout-override bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'admintimeout-override'\""
+  },
+  "20": {
+    "command": "show",
+    "reason": "real: \"config system accprofile\"; simulator: \"config system accprofile\""
+  },
+  "48": {
+    "command": "set interface \"port2\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "57": {
+    "command": "set timezone-option bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'timezone-option'\""
+  },
+  "61": {
+    "command": "set auto-configuration bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'auto-configuration'\""
+  },
+  "80": {
+    "command": "show",
+    "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
+  },
+  "81": {
+    "command": "next",
+    "reason": "real: \"Attribute 'interface' MUST be set.\"; simulator: \"\""
+  },
+  "85": {
+    "command": "show",
+    "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
+  },
+  "92": {
+    "command": "set api-key bogus",
+    "reason": "real: \"node_check_object fail! for api-key *\"; simulator: \"\""
+  },
+  "95": {
+    "command": "set vdom \"nope\"",
+    "reason": "real: \"command parse error before 'vdom'\"; simulator: \"entry not found in datasource\""
+  },
+  "96": {
+    "command": "set schedule \"nope\"",
+    "reason": "real: \"node_check_object fail! for schedule nope\"; simulator: \"command parse error before 'schedule'\""
+  },
+  "97": {
+    "command": "set cors-allow-origin \"x\"",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cors-allow-origin'\""
+  },
+  "98": {
+    "command": "set peer-auth bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'peer-auth'\""
+  },
+  "106": {
+    "command": "get",
+    "reason": "real: \"name                : api1\"; simulator: \"name                : api1\""
+  },
+  "107": {
+    "command": "show",
+    "reason": "real: \"config system api-user\"; simulator: \"config system api-user\""
+  },
+  "114": {
+    "command": "set server \"999.1.1.1\"",
+    "reason": "real: \"999.1.1.1 is not an IP address; Please ensure it is a valid FQDN.\"; simulator: \"invalid ip address\""
+  },
+  "131": {
+    "command": "get",
+    "reason": "real: \"name                : lm1\"; simulator: \"name                : lm1\""
+  },
+  "156": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
+  },
+  "157": {
+    "command": "delete \"Z1\"",
+    "reason": "real: \"\"; simulator: \"delete table entry Z1 unset oper error ret=-3\""
+  },
+  "197": {
+    "command": "set allow-remove-admin-session bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'allow-remove-admin-session'\""
+  },
+  "203": {
+    "command": "set remote-auth bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'remote-auth'\""
+  },
+  "207": {
+    "command": "show",
+    "reason": "real: \"config system admin\"; simulator: \"config system admin\""
+  }
+}

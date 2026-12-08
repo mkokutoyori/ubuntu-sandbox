@@ -93,7 +93,15 @@ export const RMAN_ERRORS = {
   RMAN_20201: 'RMAN-20201: datafile not found in the recovery catalog',
   RMAN_20202: 'RMAN-20202: Tablespace not found in the recovery catalog',
   RMAN_20215: 'RMAN-20215: backup set not found',
+  RMAN_20242: 'RMAN-20242: specification does not match any archived log in the repository',
   RMAN_06159: 'RMAN-06159: error while looking up backup set',
+  RMAN_06207: 'RMAN-06207: warning: %s objects could not be deleted for %s channel(s) due',
+  RMAN_06208: 'RMAN-06208:          to mismatched status.  Use CROSSCHECK command to fix status',
+  RMAN_06210: 'RMAN-06210: List of Mismatched objects',
+  RMAN_06211: 'RMAN-06211: ==========================',
+  RMAN_06212: 'RMAN-06212:   Object Type   Filename/Handle',
+  RMAN_06213: 'RMAN-06213: --------------- ---------------------------------------------------',
+  RMAN_06214: 'RMAN-06214: Archivelog      %s',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
   RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',
   RMAN_06053: 'RMAN-06053: unable to perform media recovery because of missing log',
@@ -128,6 +136,9 @@ export const RMAN_ERROR_STACK_HEADER: readonly string[] = [
   RMAN_ERRORS.RMAN_00569,
   RMAN_ERRORS.RMAN_00571,
 ];
+
+export const RMAN_DELETE_CONFIRMATION_PROMPT = 'Do you really want to delete the above objects (enter YES or NO)? ';
+export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
 
 export function rmanMessage(template: string, ...values: readonly (string | number)[]): string {
   return oracleError(template, ...values);

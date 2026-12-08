@@ -89,6 +89,7 @@ export interface FunctionCallExpr extends ASTNode {
   /** Analytic window specification */
   over?: WindowSpec;
   withinGroup?: OrderByItem[];
+  keep?: { rank: 'FIRST' | 'LAST'; orderBy: OrderByItem[] };
 }
 
 export interface CaseExpr extends ASTNode {
@@ -142,6 +143,7 @@ export interface TypeSpec extends ASTNode {
   name: string;
   precision?: number;
   scale?: number;
+  lengthUnit?: 'CHAR' | 'BYTE';
 }
 
 // ── Window / Analytic ───────────────────────────────────────────────
@@ -191,6 +193,7 @@ export interface TableRef extends ASTNode {
   partitionFor?: Expression[];
   subpartition?: string;
   asOf?: { kind: 'TIMESTAMP' | 'SCN'; expr: Expression };
+  sample?: { percent: number; block: boolean; seed?: number };
   pivot?: PivotClause;
 }
 
@@ -233,7 +236,14 @@ export interface JsonTableRef extends ASTNode {
   alias?: string;
 }
 
-export type TableReference = TableRef | SubqueryTableRef | JsonTableRef;
+export interface TableFunctionRef extends ASTNode {
+  type: 'TableFunctionRef';
+  name: string[];
+  args: Expression[];
+  alias?: string;
+}
+
+export type TableReference = TableRef | SubqueryTableRef | JsonTableRef | TableFunctionRef;
 
 // ── WITH clause (CTE) ──────────────────────────────────────────────
 
@@ -318,7 +328,10 @@ export interface ColumnDefinition extends ASTNode {
    * fournir la valeur soi-même ; les deux nombres viennent des options
    * entre parenthèses et sont confiés à la séquence sous-jacente.
    */
-  identity?: { always: boolean; startWith?: number; incrementBy?: number };
+  identity?: { always: boolean; onNull?: boolean; startWith?: number; incrementBy?: number };
+  defaultOnNull?: boolean;
+  invisible?: boolean;
+  virtual?: { expr: Expression; text: string };
   constraints: ColumnConstraint[];
 }
 
@@ -411,7 +424,9 @@ export interface CreateTableStatement extends ASTNode {
   constraints: TableConstraint[];
   tablespace?: string;
   asSelect?: SelectStatement;
+  asSelectColumns?: string[];
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
+  organizationIndex?: boolean;
   partitioning?: PartitioningClause;
 }
 
@@ -468,8 +483,8 @@ export type AlterTableAction =
   | { action: 'SET_UNUSED'; columnNames: string[] }
   | { action: 'DROP_UNUSED_COLUMNS' }
   | { action: 'ADD_CONSTRAINT'; constraint: TableConstraint }
-  | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean }
-  | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean }
+  | { action: 'DROP_CONSTRAINT'; constraintName: string; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
+  | { action: 'DROP_KEY'; key: 'PRIMARY' | 'UNIQUE'; columns?: string[]; cascade?: boolean; indexAction?: 'KEEP' | 'DROP' }
   | { action: 'RENAME_CONSTRAINT'; oldName: string; newName: string }
   | { action: 'SET_CONSTRAINT_STATE'; constraintName: string; enabled?: boolean; validate?: boolean }
   | { action: 'RENAME_COLUMN'; oldName: string; newName: string }
@@ -478,17 +493,19 @@ export type AlterTableAction =
   | { action: 'MOVE_COMPRESS'; compressionLevel?: string }
   | { action: 'SHRINK_SPACE'; compact?: boolean; cascade?: boolean }
   | { action: 'ROW_MOVEMENT'; enabled: boolean }
+  | { action: 'READ_ONLY'; readOnly: boolean }
   | { action: 'ADD_PARTITION'; name?: string; boundExprs?: Expression[]; tablespace?: string }
   | { action: 'COALESCE_PARTITION' }
-  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[] }
-  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[] }
+  | { action: 'DROP_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
+  | { action: 'TRUNCATE_PARTITION'; names: string[]; forExprs?: Expression[]; updateIndexes?: boolean }
   | { action: 'TRUNCATE_SUBPARTITION'; names: string[] }
   | { action: 'DROP_SUBPARTITION'; names: string[] }
   | { action: 'RENAME_SUBPARTITION'; oldName: string; newName: string }
   | { action: 'RENAME_PARTITION'; oldName?: string; forExprs?: Expression[]; newName: string }
-  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string }
-  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[] }
-  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string } }
+  | { action: 'MOVE_PARTITION'; name?: string; forExprs?: Expression[]; tablespace?: string; updateIndexes?: boolean }
+  | { action: 'EXCHANGE_PARTITION'; name?: string; forExprs?: Expression[]; schema?: string; table: string; validation: boolean; updateIndexes: boolean }
+  | { action: 'SPLIT_PARTITION'; name?: string; forExprs?: Expression[]; boundExprs: Expression[]; into: { name?: string; tablespace?: string }[]; updateIndexes?: boolean }
+  | { action: 'MERGE_PARTITIONS'; names: string[]; into: { name?: string; tablespace?: string }; updateIndexes?: boolean }
   | { action: 'ALL_TRIGGERS'; enabled: boolean }
   | { action: 'ADD_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string; columns: string[]; always: boolean }
   | { action: 'DROP_SUPPLEMENTAL_LOG_GROUP'; logGroupName: string }
@@ -738,6 +755,7 @@ export interface SetTransactionStatement extends ASTNode {
   type: 'SetTransactionStatement';
   isolationLevel?: 'READ_COMMITTED' | 'SERIALIZABLE';
   readOnly?: boolean;
+  name?: string;
 }
 
 /**
@@ -1249,11 +1267,16 @@ export interface PluggableDatabaseStatement extends ASTNode {
   close?: boolean;
 }
 
-export interface TypeAttribute {
-  name: string;
-  typeName: string;
+export interface TypeSize {
+  length?: number;
   precision?: number;
   scale?: number;
+  charUsed?: 'B' | 'C';
+}
+
+export interface TypeAttribute extends TypeSize {
+  name: string;
+  typeName: string;
 }
 
 /**
@@ -1269,12 +1292,16 @@ export interface CreateTypeStatement extends ASTNode {
   collKind?: 'VARRAY' | 'TABLE';
   upperBound?: number | null;
   elemType?: string;
+  elemSize?: TypeSize;
 }
 
 /** `ALTER {PROCEDURE|FUNCTION|PACKAGE} [schema.]name COMPILE [BODY]` — recompile (no-op message). */
 export interface AlterCompileStatement extends ASTNode {
   type: 'AlterCompileStatement';
   objectKind: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
+  schema?: string;
+  name: string;
+  part?: 'SPECIFICATION' | 'BODY' | 'PACKAGE';
 }
 
 /** `ALTER SESSION SET param = value` (and other ALTER SESSION forms, captured loosely). */

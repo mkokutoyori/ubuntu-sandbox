@@ -7,7 +7,8 @@
  * CE QUI MARCHAIT — les quatre verbes de liste (`set` REMPLACE la liste,
  * `append` ajoute, `select` ne garde que le nomme, `unselect` retire) et
  * la vitesse de console (`set baudrate`, avec refus d'une vitesse hors
- * de la liste attestee 9600|19200|38400|57600|115200).
+ * de la liste attestee 9600|19200|38400|57600|115200) — retiree depuis : la vraie image
+ * 7.6.2 mesuree ne porte que `output` et `login` dans `config system console`.
  *
  * DEFAUT 1 — les CARACTERES RESERVES etaient acceptes. La page ecrit :
  * « The following special characters, also known as reserved characters,
@@ -226,25 +227,15 @@ describe('grep numerote et lit une expression reguliere', () => {
   });
 });
 
-describe('la vitesse de la console se regle', () => {
-  it('`set baudrate 115200` est accepte et relu', () => {
+describe('la console de la vraie image 7.6.2 ne porte que output et login', () => {
+  it('`set baudrate` est refuse : la vitesse ne se regle pas sur cette image', () => {
     const fw = pareFeu();
     const sh = fw.getShell();
 
     const refus = run(sh, 'config system console', 'set baudrate 115200');
     run(sh, 'end');
 
-    expect(refus).toBe('');
-    expect(run(sh, 'show system console')).toContain('set baudrate 115200');
-  });
-
-  it('une vitesse hors de la liste est refusee', () => {
-    const fw = pareFeu();
-    const sh = fw.getShell();
-
-    const refus = run(sh, 'config system console', 'set baudrate 4800');
-    run(sh, 'end');
-
-    expect(refus).not.toBe('');
+    expect(refus).toMatch(/command parse error before 'baudrate'/);
+    expect(run(sh, 'show system console')).not.toContain('baudrate');
   });
 });

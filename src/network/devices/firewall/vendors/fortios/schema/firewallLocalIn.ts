@@ -69,8 +69,11 @@ function localInSpec(family: LocalInFamily): FortiTableSpec {
         parts: [{ name: 'policyid', type: 'INT', description: 'Policy ID.' }],
       },
       ...extra,
-      reference('intf', 'Incoming interface name from available options.',
-        INTERFACE_TARGETS),
+      {
+        ...reference('intf', 'Incoming interface name from available options.',
+          INTERFACE_TARGETS),
+        checkedName: 'name',
+      },
       refList('srcaddr', 'Source address object from available options.',
         addressTargets),
       refList('dstaddr', 'Destination address object from available options.',

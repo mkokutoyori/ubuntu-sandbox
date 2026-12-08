@@ -3,6 +3,7 @@ import { hexPrintLines } from './TcpdumpHex';
 import { ntpTimestampText } from './TcpdumpNtp';
 import { SMI_VENDORS } from './TcpdumpRadiusTables';
 import { ipv6Text } from './TcpdumpTokens';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const COMMON_HEADER_BYTES = 32;
 const TLV_HEADER_BYTES = 4;
@@ -49,8 +50,6 @@ const PW_TYPES: Readonly<Record<number, string>> = {
 
 export type AddressName = (address: string) => string;
 
-class Truncated extends Error {}
-
 class TooShort extends Error {}
 
 class Stop extends Error {}
@@ -59,7 +58,7 @@ class Reader {
   constructor(readonly bytes: readonly number[]) {}
 
   u8(at: number): number {
-    if (at >= this.bytes.length) throw new Truncated();
+    if (at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 

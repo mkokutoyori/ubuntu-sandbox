@@ -6,6 +6,7 @@ import {
   RADIUS_COMMAND_VALUES, RFC4675_TAGGED, SMI_VENDORS, SUBTYPE_TABLES,
 } from './TcpdumpRadiusTables';
 import { bitTokens, ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -53,8 +54,6 @@ const MIP6_FEATURES: ReadonlyArray<readonly [bigint, string]> = [
 ];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-class Truncated extends Error {}
 
 function u8(bytes: readonly number[], at: number): number {
   if (at < 0 || at >= bytes.length) throw new Truncated();
@@ -322,7 +321,7 @@ function attributesText(bytes: readonly number[], start: number, total: number, 
   let at = start;
   let left = total;
   while (left > 0) {
-    if (left < 2) { text += ` ${TRUNCATED}`; break; }
+    if (left < 2 || at + 2 > bytes.length) { text += ` ${TRUNCATED}`; break; }
     const type = u8(bytes, at);
     const length = u8(bytes, at + 1);
     const row = type !== 0 && type < RADIUS_ATTRIBUTES.length ? RADIUS_ATTRIBUTES[type] : null;
@@ -331,7 +330,12 @@ function attributesText(bytes: readonly number[], start: number, total: number, 
     if (length > left) return `${text} (bogus, goes past end of packet)`;
     text += ', Value: ';
     if (type < RADIUS_ATTRIBUTES.length && length > 2 && RADIUS_ATTRIBUTES[type].printer !== null) {
-      text += attributeValue(RADIUS_ATTRIBUTES[type].printer, type, bytes, at + 2, length - 2, name);
+      try {
+        text += attributeValue(RADIUS_ATTRIBUTES[type].printer, type, bytes, at + 2, length - 2, name);
+      } catch (error) {
+        if (!(error instanceof Truncated)) throw error;
+        text += ` ${TRUNCATED}`;
+      }
     }
     if (verbose > 1) text += hexPrintLines(bytes.slice(at + 2, at + length), '\n\t    ');
     left -= length;

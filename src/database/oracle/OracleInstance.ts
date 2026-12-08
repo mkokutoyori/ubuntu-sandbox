@@ -122,6 +122,8 @@ export interface StandbyLogGroup {
   status: 'UNASSIGNED' | 'ACTIVE';
 }
 
+const INITIAL_SCN = 1_000_000;
+
 export class OracleInstance {
   readonly config: OracleDatabaseConfig;
   private _state: InstanceState = 'SHUTDOWN';
@@ -166,7 +168,7 @@ export class OracleInstance {
   /** System Change Number — one monotonic stream per database. Every
    *  commit advances it; checkpoints stamp the current value into the
    *  datafile headers (V$DATAFILE / V$DATAFILE_HEADER agree by design). */
-  private _currentScn = 1_000_000;
+  private _currentScn = INITIAL_SCN;
   private _resetlogsRequired = false;
   private _incarnations: DatabaseIncarnation[] = [{ key: 1, resetScn: 1, resetTime: hostNowDate(), status: 'CURRENT' }];
   private _checkpointScn = 1_000_000;
@@ -486,6 +488,7 @@ export class OracleInstance {
 
   /** Current SCN (V$DATABASE.CURRENT_SCN). */
   getCurrentScn(): number { return this._currentScn; }
+  getInitialScn(): number { return INITIAL_SCN; }
 
   /** Advance the SCN (commits, checkpoints) and return the new value. */
   advanceScn(delta: number = 1): number {
@@ -1078,6 +1081,7 @@ export class OracleInstance {
     this._openReadOnly = readOnly;
     this.transitionTo('OPEN');
     this._redoLogGroups[0].status = 'CURRENT';
+    if (this._redoLogGroups[0].sequence === 0) this._redoLogGroups[0].sequence = this._redoSequence;
     this.performCheckpoint();
     this.logAlert('Database opened');
     this.ensureSchedulerSweep();

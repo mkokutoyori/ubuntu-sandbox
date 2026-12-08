@@ -1,10 +1,11 @@
 import { internetChecksum, onesComplement, pushBytesAsWords, pushPseudoHeader } from '@/network/layers/transport/L4Checksum';
 export { u16, u32 } from '@/network/core/WireBytes';
 import { u16, u32 } from '@/network/core/WireBytes';
+import { encodeTcpOptions } from '@/network/tcp/TcpOptionsCodec';
 import type { TcpOption } from '@/network/tcp/types';
 
 const TCP_HEADER_BYTES = 20;
-const KIND = { end: 0, nop: 1, mss: 2, windowScale: 3, sackPermitted: 4, sack: 5, timestamp: 8 } as const;
+const KIND = { end: 0 } as const;
 const IP_PROTO_ICMP = 1;
 const IP_PROTO_TCP = 6;
 const IP_PROTO_UDP = 17;
@@ -17,40 +18,6 @@ export function transportChecksum(
   pushPseudoHeader(words, sourceIp, destinationIp, protocol, segment.length);
   pushBytesAsWords(words, segment as number[]);
   return onesComplement(words);
-}
-
-const LINUX_OPTION_ORDER: Readonly<Record<TcpOption['kind'], number>> = {
-  mss: 0, 'sack-permitted': 1, timestamp: 2, 'window-scale': 3, sack: 4, nop: 5, end: 6,
-};
-
-function linuxOrdered(options: readonly TcpOption[]): readonly TcpOption[] {
-  if (options.some(option => option.kind === 'nop' || option.kind === 'end')) return options;
-  return [...options].sort((a, b) => LINUX_OPTION_ORDER[a.kind] - LINUX_OPTION_ORDER[b.kind]);
-}
-
-export function encodeTcpOptions(declared: readonly TcpOption[]): number[] {
-  const bytes: number[] = [];
-  let previous: TcpOption['kind'] | null = null;
-  for (const option of linuxOrdered(declared)) {
-    switch (option.kind) {
-      case 'mss': bytes.push(KIND.mss, 4, ...u16(option.value)); break;
-      case 'sack-permitted': bytes.push(KIND.sackPermitted, 2); break;
-      case 'window-scale': bytes.push(KIND.nop, KIND.windowScale, 3, option.shift & 0xff); break;
-      case 'timestamp':
-        if (previous !== 'sack-permitted') bytes.push(KIND.nop, KIND.nop);
-        bytes.push(KIND.timestamp, 10, ...u32(option.tsVal >>> 0), ...u32(option.tsEcr >>> 0));
-        break;
-      case 'sack':
-        bytes.push(KIND.nop, KIND.nop, KIND.sack, 2 + option.blocks.length * 8);
-        for (const block of option.blocks) bytes.push(...u32(block.start >>> 0), ...u32(block.end >>> 0));
-        break;
-      case 'nop': bytes.push(KIND.nop); break;
-      case 'end': bytes.push(KIND.end); break;
-    }
-    previous = option.kind;
-  }
-  while (bytes.length % 4 !== 0) bytes.push(KIND.end);
-  return bytes;
 }
 
 export interface TcpWireInput {

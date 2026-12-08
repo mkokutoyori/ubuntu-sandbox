@@ -1,11 +1,10 @@
 import { printableByte } from './TcpdumpHex';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const REDIS_PORT = 6379;
 
 const TRUNCATED = ' [|resp]';
 const INT_MAX = 2147483647;
-
-class Truncated extends Error {}
 
 class Printer {
   out = '';
@@ -13,7 +12,7 @@ class Printer {
   constructor(private readonly bytes: readonly number[]) {}
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 

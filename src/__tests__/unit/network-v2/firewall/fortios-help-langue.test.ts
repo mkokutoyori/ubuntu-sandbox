@@ -74,7 +74,7 @@ describe('`?` descend dans l\'arbre', () => {
     expect(vu).toContain('policy');
     expect(vu).toContain('address');
     expect(vu).toContain('vip');
-    expect(vu).not.toContain('interface');
+    expect(vu).not.toMatch(/^interface\s/m);
   });
 
   it('une branche porte sa propre legende, pas celle de son premier enfant', () => {

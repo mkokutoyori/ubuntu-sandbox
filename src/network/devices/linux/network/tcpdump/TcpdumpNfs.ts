@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const NFS_PORT = 2049;
 const NFS_VER3 = 3;
@@ -90,8 +91,6 @@ const ACCESS_BITS: ReadonlyArray<readonly [number, string]> = [
   [0x08, 'NFS_ACCESS_EXTEND'], [0x10, 'NFS_ACCESS_DELETE'], [0x20, 'NFS_ACCESS_EXECUTE'],
 ];
 
-class Truncated extends Error {}
-
 interface XidEntry {
   xid: number;
   ipVersion: number;
@@ -151,7 +150,7 @@ class Reader {
   constructor(readonly bytes: readonly number[]) {}
 
   u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 

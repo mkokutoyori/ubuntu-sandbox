@@ -5,16 +5,13 @@
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
+import { CHARACTER_SETS, LANGUAGES, SORTS, TERRITORIES } from '../nls/NlsData';
 
 const VALUES: Array<[string, string]> = [
-  ['LANGUAGE', 'AMERICAN'], ['LANGUAGE', 'FRENCH'], ['LANGUAGE', 'GERMAN'],
-  ['LANGUAGE', 'JAPANESE'], ['LANGUAGE', 'KOREAN'], ['LANGUAGE', 'SIMPLIFIED CHINESE'],
-  ['TERRITORY', 'AMERICA'], ['TERRITORY', 'FRANCE'], ['TERRITORY', 'GERMANY'],
-  ['TERRITORY', 'JAPAN'], ['TERRITORY', 'UNITED KINGDOM'],
-  ['CHARACTERSET', 'AL32UTF8'], ['CHARACTERSET', 'UTF8'], ['CHARACTERSET', 'WE8ISO8859P1'],
-  ['CHARACTERSET', 'AL16UTF16'], ['CHARACTERSET', 'US7ASCII'],
-  ['SORT', 'BINARY'], ['SORT', 'FRENCH'], ['SORT', 'GERMAN'],
-  ['CALENDAR', 'GREGORIAN'], ['CALENDAR', 'JAPANESE IMPERIAL'],
+  ...Object.keys(LANGUAGES).map((value): [string, string] => ['LANGUAGE', value]),
+  ...Object.keys(TERRITORIES).map((value): [string, string] => ['TERRITORY', value]),
+  ...CHARACTER_SETS.map((value): [string, string] => ['CHARACTERSET', value]),
+  ...SORTS.map((value): [string, string] => ['SORT', value]),
 ];
 
 registerView({
@@ -22,8 +19,8 @@ registerView({
   comment: 'NLS parameter valid value catalogue',
   query() {
     return queryResult(
-      [col.str('PARAMETER', 30), col.str('VALUE', 60), col.str('ISDEPRECATED', 5)],
-      VALUES.map(([p, v]) => [p, v, 'FALSE'])
+      [col.str('PARAMETER', 64), col.str('VALUE', 64), col.str('ISDEPRECATED', 5), col.num('CON_ID')],
+      VALUES.map(([p, v]) => [p, v, 'FALSE', 0])
     );
   },
 });

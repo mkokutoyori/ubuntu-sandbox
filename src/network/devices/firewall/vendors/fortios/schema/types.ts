@@ -4,6 +4,12 @@ import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits'
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
 import type { SshAlgorithmPreferences } from '../../../../../protocols/ssh/transport/SshTransport';
 import type { SessionHelperEntry } from '../../../session/SessionHelperTable';
+import type { ProxyAddress } from '../../../proxy/ProxyAddresses';
+import type { SnifferProfile } from '../../../inspection/PacketSniffers';
+import type { InternetServiceCustom } from '../../../model/InternetServiceCustom';
+import type { IpMacBindingEntry, IpMacBindingSetting } from '../../../session/IpMacBindings';
+import type { InterfacePolicy } from '../../../inspection/InterfacePolicies';
+import type { MulticastPolicy } from '../../../session/MulticastPolicies';
 import type { ConfigSaveMode } from '../../../config/ConfigSaveMode';
 import type { ConserveThresholds } from '../../../health/SystemLoad';
 import type { LdbMonitorType } from '../../../health/LdbMonitor';
@@ -77,6 +83,7 @@ export const EMPTY_ENVIRONMENT: FortiSchemaEnvironment = Object.freeze({
 export interface FortiRejection {
   readonly lines: readonly string[];
   readonly code: number;
+  readonly compact?: boolean;
 }
 
 export interface FortiAttributeSpec {
@@ -90,12 +97,14 @@ export interface FortiAttributeSpec {
   readonly rejects?: (value: string, object?: FortiObjectView) => FortiRejection | null;
   readonly hiddenErrorAt?: 'attribute' | 'value';
   readonly checkedName?: string;
+  readonly unknownAddressText?: boolean;
   readonly referenceTo?: readonly string[];
   readonly quoted?: boolean;
   readonly quoteValue?: (value: string) => boolean;
   readonly defaultValue?: readonly string[];
   readonly availableWhen?: (object: FortiObjectView) => boolean;
   readonly unimplemented?: string;
+  readonly showDefault?: boolean;
   readonly unimplementedValues?: Readonly<Record<string, string>>;
   readonly readOnly?: boolean;
   readonly hidden?: boolean;
@@ -104,6 +113,8 @@ export interface FortiAttributeSpec {
   readonly appliesImmediately?: (
     values: readonly string[], context: FortiCommitContext,
   ) => void;
+  readonly datasourceReference?: boolean;
+  readonly certificateReference?: boolean;
   readonly acceptsValue?: (value: string) => boolean;
   readonly expectedValue?: string;
   readonly valueRefusal?: (
@@ -456,6 +467,20 @@ export interface FortiCommitDevice {
   removeSessionTtlPort(id: string): void;
   applySessionHelper(entry: SessionHelperEntry): void;
   removeSessionHelper(id: number): void;
+  hasSessionHelperTwin(entry: SessionHelperEntry): boolean;
+  applyIpMacBindingSetting(setting: IpMacBindingSetting): void;
+  applyIpMacBinding(entry: IpMacBindingEntry): void;
+  applyMulticastPolicy(policy: MulticastPolicy): void;
+  removeMulticastPolicy(id: number): void;
+  applyMulticastRouting(enabled: boolean): void;
+  applyMulticastAddress(name: string, start: string, end: string): void;
+  removeMulticastAddress(name: string): void;
+  ipTranslations(): readonly { id: string; start: number; end: number; mapStart: number }[];
+  applyIpTranslation(entry: { id: string; start: number; end: number; mapStart: number }): void;
+  removeIpTranslation(id: string): void;
+  applyInterfacePolicy(policy: InterfacePolicy): void;
+  removeInterfacePolicy(id: number): void;
+  removeIpMacBinding(id: number): void;
   applyDnsZone(zone: FortiDnsZonePatch): void;
   removeDnsZone(name: string): void;
   resolveFqdnNow(fqdn: string): void;
@@ -485,6 +510,12 @@ export interface FortiCommitDevice {
   applyExplicitProxy(settings: { status: boolean; port: number; defaultAction: 'accept' | 'deny' }): void;
   applyProxyPolicy(id: string, policy: { id: string; name: string; srcIntf: readonly string[]; dstIntf: readonly string[]; srcAddr: readonly string[]; dstAddr: readonly string[]; schedule: string; action: 'accept' | 'deny'; enabled: boolean }): void;
   removeProxyPolicy(id: string): void;
+  applySniffer(profile: SnifferProfile): void;
+  removeSniffer(id: number): void;
+  applyInternetServiceCustom(service: InternetServiceCustom): void;
+  removeInternetServiceCustom(name: string): void;
+  applyProxyAddress(entry: ProxyAddress): void;
+  removeProxyAddress(name: string): void;
   applyVxlan(name: string, device: { interface: string; vni: number; port: number; remoteIps: readonly string[]; learn: boolean }): string | void;
   removeVxlan(name: string): void;
   applyIpsecConcentrator(id: number, concentrator: { name: string; members: readonly string[]; srcCheck: boolean }): string | void;
@@ -753,6 +784,7 @@ export interface FortiAuthSettingPatch {
 export interface FortiAccessProfilePatch {
   readonly name: string;
   readonly rights: Readonly<Record<string, string>>;
+  readonly permissions?: Readonly<Record<string, string>>;
   readonly comments?: string;
 }
 
@@ -891,20 +923,29 @@ export interface FortiTableSpec {
   readonly path: readonly string[];
   readonly kind: 'table' | 'object';
   readonly keyType?: 'name' | 'integer' | 'address';
+  readonly keyRejects?: (key: string) => FortiRejection | null;
   readonly keyName?: string;
   readonly quotedKey?: boolean;
   readonly ordered?: boolean;
+  readonly verbs?: { readonly clone: boolean; readonly rename: boolean; readonly move: boolean };
   readonly scope: FortiScope;
   readonly accessGroup: FortiAccessGroup;
   readonly help: string;
   readonly renderOrder: number;
   readonly attributes: readonly FortiAttributeSpec[];
   readonly children?: readonly FortiTableSpec[];
+  readonly availableWhen?: (parent: FortiObjectView) => boolean;
   readonly predefined?: readonly string[];
   readonly fixedKeys?: readonly string[];
   readonly keyOnConfigLine?: boolean;
   readonly scopeOnly?: boolean;
   readonly unavailable?: string;
+  readonly requiresMultiVdom?: boolean;
+  readonly noAutoUuid?: boolean;
+  readonly getAfter?: string;
+  readonly showWhenEmpty?: boolean;
+  readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
+  readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly maxEntries?: (context: FortiCommitContext) => number;
   readonly maxUserEntries?: (context: FortiCommitContext) => number | undefined;
   readonly onCommit?: (

@@ -2,10 +2,9 @@ import { formatFixed } from '@/network/devices/linux/editors/vim/VimFloat';
 import { ADDRESS_FAMILY_NAMES } from './TcpdumpAf';
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, ipv6Text } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
-
-class Truncated extends Error {}
 
 const TRUNCATED = ' [|bgp]';
 const INVALID = ' (invalid)';
@@ -17,6 +16,7 @@ const MINIMUM_MP_NLRI = 3;
 const ROUTE_DISTINGUISHER_BYTES = 8;
 
 const AFI_IPV4 = 1;
+const AFI_IPV6 = 2;
 const AFI_VPLS = 25;
 const SAFI_UNICAST = 1;
 const SAFI_MULTICAST = 2;
@@ -26,6 +26,13 @@ const SAFI_VPLS = 65;
 const SAFI_VPN_UNICAST = 128;
 const SAFI_VPN_MULTICAST = 129;
 const SAFI_VPN_UNICAST_MULTICAST = 130;
+const SAFI_MULTICAST_VPN = 5;
+const SAFI_MDT = 66;
+const SAFI_RT_ROUTING_INFO = 132;
+const MDT_VPN_NLRI_BYTES = 16;
+const MULTICAST_VPN_ROUTE_TYPES: Readonly<Record<number, string>> = {
+  1: 'Intra-AS I-PMSI', 2: 'Inter-AS I-PMSI', 3: 'S-PMSI', 4: 'Intra-AS Segment-Leaf', 5: 'Source-Active', 6: 'Shared Tree Join', 7: 'Source Tree Join',
+};
 
 const ATTRIBUTE_ORIGIN = 1;
 const ATTRIBUTE_AS_PATH = 2;
@@ -42,7 +49,16 @@ const ATTRIBUTE_MP_UNREACH = 15;
 const ATTRIBUTE_EXTENDED_COMMUNITIES = 16;
 const ATTRIBUTE_AS4_PATH = 17;
 const ATTRIBUTE_AGGREGATOR4 = 18;
+const ATTRIBUTE_PMSI_TUNNEL = 22;
+const ATTRIBUTE_AIGP = 26;
 const ATTRIBUTE_LARGE_COMMUNITY = 32;
+const ATTRIBUTE_ATTR_SET = 128;
+const ATTRIBUTE_SET_MAXIMUM_LEVEL = 10;
+const AIGP_NAMES: Readonly<Record<number, string>> = { 1: 'AIGP' };
+const PMSI_TUNNEL_NAMES: Readonly<Record<number, string>> = {
+  1: 'RSVP-TE P2MP LSP', 2: 'LDP P2MP LSP', 3: 'PIM-SSM Tree', 4: 'PIM-SM Tree', 5: 'PIM-Bidir Tree', 6: 'Ingress Replication', 7: 'LDP MP2MP LSP',
+};
+const PMSI_TUNNEL_HEADER_BYTES = 5;
 
 const MESSAGE_NAMES: Readonly<Record<number, string>> = { 1: 'Open', 2: 'Update', 3: 'Notification', 4: 'Keepalive', 5: 'Route Refresh' };
 const ATTRIBUTE_NAMES: Readonly<Record<number, string>> = {
@@ -152,12 +168,12 @@ function ensure(bytes: readonly number[], at: number, length: number): void {
   if (length > 0) u8(bytes, at + length - 1);
 }
 
-function prefixText(bytes: readonly number[], at: number, prefixLength: number, name: AddressName): string {
+function prefixText(bytes: readonly number[], at: number, prefixLength: number, name: AddressName, addressBytes = 4): string {
   const size = Math.ceil(prefixLength / 8);
-  const octets = [0, 0, 0, 0];
+  const octets = new Array<number>(addressBytes).fill(0);
   for (let i = 0; i < size; i++) octets[i] = u8(bytes, at + i);
   if (prefixLength % 8 !== 0) octets[size - 1] &= (0xff00 >> (prefixLength % 8)) & 0xff;
-  return name(octets.join('.'));
+  return name(addressBytes === 4 ? octets.join('.') : ipv6Text(octets, 0));
 }
 
 export function decodePrefix4(bytes: readonly number[], at: number, itemLength: number, name: AddressName): { advance: number; text: string } | number {
@@ -169,7 +185,7 @@ export function decodePrefix4(bytes: readonly number[], at: number, itemLength: 
   return { advance: 1 + size, text: `${prefixText(bytes, at + 1, prefixLength, name)}/${prefixLength}` };
 }
 
-export function decodePrefix6(bytes: readonly number[], at: number, itemLength: number): { advance: number; text: string } | number {
+export function decodePrefix6(bytes: readonly number[], at: number, itemLength: number, name: AddressName = (address) => address): { advance: number; text: string } | number {
   if (itemLength < 1) return -2;
   const prefixLength = u8(bytes, at);
   if (prefixLength > 128) return -1;
@@ -178,23 +194,23 @@ export function decodePrefix6(bytes: readonly number[], at: number, itemLength: 
   const octets = new Array<number>(16).fill(0);
   for (let i = 0; i < size; i++) octets[i] = u8(bytes, at + 1 + i);
   if (prefixLength % 8 !== 0) octets[size - 1] &= (0xff00 >> (prefixLength % 8)) & 0xff;
-  return { advance: 1 + size, text: `${ipv6Text(octets, 0)}/${prefixLength}` };
+  return { advance: 1 + size, text: `${name(ipv6Text(octets, 0))}/${prefixLength}` };
 }
 
 function bottomOfStack(flag: number): string {
   return (flag & 1) === 0 ? '(BOGUS: Bottom of Stack NOT set!)' : '(bottom)';
 }
 
-function decodeLabeledPrefix4(bytes: readonly number[], at: number, itemLength: number, name: AddressName): { advance: number; text: string } | number {
+function decodeLabeledPrefix(bytes: readonly number[], at: number, itemLength: number, name: AddressName, addressBytes = 4): { advance: number; text: string } | number {
   ensure(bytes, at, 4);
   if (itemLength < 4) return -3;
   let prefixLength = u8(bytes, at);
   if (prefixLength < 24) return -1;
   prefixLength -= 24;
-  if (prefixLength > 32) return -1;
+  if (prefixLength > addressBytes * 8) return -1;
   const size = Math.ceil(prefixLength / 8);
-  if (itemLength - 4 < size) return -3;
-  const text = `${prefixText(bytes, at + 4, prefixLength, name)}/${prefixLength}, label:${u24(bytes, at + 1) >> 4} ${bottomOfStack(u8(bytes, at + 3))}`;
+  if (addressBytes === 4 && itemLength - 4 < size) return -3;
+  const text = `${prefixText(bytes, at + 4, prefixLength, name, addressBytes)}/${prefixLength}, label:${u24(bytes, at + 1) >> 4} ${bottomOfStack(u8(bytes, at + 3))}`;
   return { advance: 4 + size, text };
 }
 
@@ -215,13 +231,128 @@ export function routeDistinguisher(bytes: readonly number[], at: number): string
   }
 }
 
-function decodeLabeledVpnPrefix4(bytes: readonly number[], at: number, name: AddressName): { advance: number; text: string } | number {
+function decodeLabeledVpnPrefix(bytes: readonly number[], at: number, name: AddressName, addressBytes = 4): { advance: number; text: string } | number {
   let prefixLength = u8(bytes, at);
   if (prefixLength < 24 + 64) return -1;
   prefixLength -= 24 + 64;
-  if (prefixLength > 32) return -1;
-  const text = `RD: ${routeDistinguisher(bytes, at + 4)}, ${prefixText(bytes, at + 12, prefixLength, name)}/${prefixLength}, label:${u24(bytes, at + 1) >> 4} ${bottomOfStack(u8(bytes, at + 3))}`;
+  if (prefixLength > addressBytes * 8) return -1;
+  const text = `RD: ${routeDistinguisher(bytes, at + 4)}, ${prefixText(bytes, at + 12, prefixLength, name, addressBytes)}/${prefixLength}, label:${u24(bytes, at + 1) >> 4} ${bottomOfStack(u8(bytes, at + 3))}`;
   return { advance: 12 + Math.ceil(prefixLength / 8), text };
+}
+
+function routeTargetPrefixText(target: readonly number[], prefixLength: number): string {
+  if (prefixLength === 0) return 'route-target: 0:0/0';
+  const octets = Math.ceil(prefixLength / 8);
+  let hex = '';
+  for (let i = 0; i < octets; i++) hex += `${hex2(target[i])}${i % 2 === 1 && i < octets - 1 ? ' ' : ''}`;
+  if (prefixLength < 16) return `route-target: partial-type: (${hex}/${prefixLength})`;
+  const type = (target[0] << 8) | target[1];
+  const word = (index: number): number => ((target[index] << 8) | target[index + 1]) >>> 0;
+  const long = (index: number): number => ((word(index) << 16) | word(index + 2)) >>> 0;
+  switch (type) {
+    case 0x0002:
+      return `route-target: ${word(2)}:${long(4)}/${prefixLength} (${hex})`;
+    case 0x0102:
+      return `route-target: ${target[2]}.${target[3]}.${target[4]}.${target[5]}:${word(6)}/${prefixLength} (${hex})`;
+    case 0x0202:
+      return `route-target: ${asText(long(2))}:${word(6)}/${prefixLength} (${hex})`;
+    default:
+      return `route target: unknown-type(${type.toString(16).padStart(4, '0')}) (${hex}/${prefixLength})`;
+  }
+}
+
+function decodeRtRoutingInfo(bytes: readonly number[], at: number): { advance: number; text: string } | number {
+  let prefixLength = u8(bytes, at);
+  if (prefixLength === 0) return { advance: 1, text: 'default route target' };
+  if (prefixLength < 32) return -1;
+  const origin = asText(u32(bytes, at + 1));
+  prefixLength -= 32;
+  if (prefixLength > 64) return -1;
+  const octets = Math.ceil(prefixLength / 8);
+  const target = new Array<number>(8).fill(0);
+  for (let i = 0; i < octets; i++) target[i] = u8(bytes, at + 5 + i);
+  if (prefixLength % 8 !== 0) target[octets - 1] &= (0xff00 >> (prefixLength % 8)) & 0xff;
+  return { advance: 5 + octets, text: `origin AS: ${origin}, ${routeTargetPrefixText(target, prefixLength)}` };
+}
+
+function vpnAddressText(bytes: readonly number[], at: number, bits: number, name: AddressName): string {
+  if (bits === 32) return dotted(bytes, at, name);
+  if (bits === 128) {
+    ensure(bytes, at, 16);
+    return name(ipv6Text(bytes, at));
+  }
+  return `bogus address length ${bits}`;
+}
+
+function vpnSourceGroup(bytes: readonly number[], start: number, name: AddressName): { text: string; length: number } {
+  let text = '';
+  let at = start;
+  let total = 0;
+  const part = (label: string): boolean => {
+    const bits = u8(bytes, at);
+    at += 1;
+    const size = bits >> 3;
+    if (at + size > bytes.length) return false;
+    total += size + 1;
+    if (bits !== 0) {
+      text += `, ${label} ${vpnAddressText(bytes, at, bits, name)}`;
+      at += size;
+    }
+    return true;
+  };
+  if (part('Source')) part('Group');
+  return { text, length: total };
+}
+
+function decodeMulticastVpn(bytes: readonly number[], start: number, name: AddressName): { advance: number; text: string } {
+  const routeType = u8(bytes, start);
+  const routeLength = u8(bytes, start + 1);
+  let text = `Route-Type: ${lookup(MULTICAST_VPN_ROUTE_TYPES, routeType, 'Unknown')} (${routeType}), length: ${routeLength}`;
+  let at = start + 2;
+  const need = (length: number): void => {
+    if (length < 0 || at + length > bytes.length) throw new Truncated();
+  };
+  switch (routeType) {
+    case 1:
+      need(ROUTE_DISTINGUISHER_BYTES);
+      text += `, RD: ${routeDistinguisher(bytes, at)}, Originator ${vpnAddressText(bytes, at + ROUTE_DISTINGUISHER_BYTES, (((routeLength - ROUTE_DISTINGUISHER_BYTES) << 3) >>> 0), name)}`;
+      break;
+    case 2:
+      need(ROUTE_DISTINGUISHER_BYTES + 4);
+      text += `, RD: ${routeDistinguisher(bytes, at)}, Source-AS ${asText(u32(bytes, at + ROUTE_DISTINGUISHER_BYTES))}`;
+      break;
+    case 3: {
+      need(ROUTE_DISTINGUISHER_BYTES);
+      text += `, RD: ${routeDistinguisher(bytes, at)}`;
+      at += ROUTE_DISTINGUISHER_BYTES;
+      const group = vpnSourceGroup(bytes, at, name);
+      text += group.text;
+      const addressLength = routeLength - group.length;
+      need(addressLength);
+      text += `, Originator ${vpnAddressText(bytes, at, (addressLength << 3) >>> 0, name)}`;
+      break;
+    }
+    case 5:
+      need(ROUTE_DISTINGUISHER_BYTES);
+      text += `, RD: ${routeDistinguisher(bytes, at)}`;
+      text += vpnSourceGroup(bytes, at + ROUTE_DISTINGUISHER_BYTES, name).text;
+      break;
+    case 6:
+    case 7:
+      need(ROUTE_DISTINGUISHER_BYTES + 4);
+      text += `, RD: ${routeDistinguisher(bytes, at)}, Source-AS ${asText(u32(bytes, at + ROUTE_DISTINGUISHER_BYTES))}`;
+      text += vpnSourceGroup(bytes, at + ROUTE_DISTINGUISHER_BYTES + 4, name).text;
+      break;
+    default:
+  }
+  return { advance: routeLength + 2, text };
+}
+
+function decodeMdtVpnNlri(bytes: readonly number[], at: number, name: AddressName): { advance: number; text: string } | number {
+  if (u8(bytes, at) !== MDT_VPN_NLRI_BYTES * 8) return -1;
+  ensure(bytes, at + 1, ROUTE_DISTINGUISHER_BYTES);
+  const text = `RD: ${routeDistinguisher(bytes, at + 1)}, VPN IP Address: ${dotted(bytes, at + 9, name)}, MC Group Address: ${dotted(bytes, at + 13, name)}`;
+  return { advance: MDT_VPN_NLRI_BYTES + 1, text };
 }
 
 function decodeLabeledVpnLayer2(bytes: readonly number[], start: number, name: AddressName): { advance: number; text: string } | number {
@@ -324,8 +455,9 @@ function addressFamilyHeader(bytes: readonly number[], at: number): { family: nu
   const family = u16(bytes, at);
   const subsequent = u8(bytes, at + 2);
   const text = `\n\t    AFI: ${lookup(ADDRESS_FAMILY_NAMES, family, 'Unknown AFI')} (${family}), ${subsequent > 128 ? 'vendor specific ' : ''}SAFI: ${lookup(SUBSEQUENT_NAMES, subsequent, 'Unknown SAFI')} (${subsequent})`;
-  const ipv4 = family === AFI_IPV4 && [SAFI_UNICAST, SAFI_MULTICAST, SAFI_UNICAST_MULTICAST, SAFI_LABELED_UNICAST, SAFI_VPN_UNICAST, SAFI_VPN_MULTICAST, SAFI_VPN_UNICAST_MULTICAST].includes(subsequent);
-  const supported = ipv4 || (family === AFI_VPLS && subsequent === SAFI_VPLS);
+  const ipv4 = family === AFI_IPV4 && [SAFI_UNICAST, SAFI_MULTICAST, SAFI_UNICAST_MULTICAST, SAFI_LABELED_UNICAST, SAFI_RT_ROUTING_INFO, SAFI_MULTICAST_VPN, SAFI_MDT, SAFI_VPN_UNICAST, SAFI_VPN_MULTICAST, SAFI_VPN_UNICAST_MULTICAST].includes(subsequent);
+  const ipv6 = family === AFI_IPV6 && [SAFI_UNICAST, SAFI_MULTICAST, SAFI_UNICAST_MULTICAST, SAFI_LABELED_UNICAST, SAFI_VPN_UNICAST, SAFI_VPN_MULTICAST, SAFI_VPN_UNICAST_MULTICAST].includes(subsequent);
+  const supported = ipv4 || ipv6 || (family === AFI_VPLS && subsequent === SAFI_VPLS);
   return { family, subsequent, supported, text };
 }
 
@@ -341,20 +473,35 @@ function nlriText(
     if (typeof decoded === 'number') throw new Truncated();
     return { advance: decoded.advance, text: `\n\t      ${decoded.text}` };
   }
+  const addressBytes = family === AFI_IPV6 ? 16 : 4;
+  if (family === AFI_IPV4 && subsequent === SAFI_RT_ROUTING_INFO) {
+    const decoded = decodeRtRoutingInfo(bytes, at);
+    if (typeof decoded === 'number') return { advance: -1, text: '\n\t      (illegal prefix length)' };
+    return { advance: decoded.advance, text: `\n\t      ${decoded.text}` };
+  }
+  if (family === AFI_IPV4 && subsequent === SAFI_MULTICAST_VPN) {
+    const decoded = decodeMulticastVpn(bytes, at, name);
+    return { advance: decoded.advance, text: `\n\t      ${decoded.text}` };
+  }
+  if (family === AFI_IPV4 && subsequent === SAFI_MDT) {
+    const decoded = decodeMdtVpnNlri(bytes, at, name);
+    if (typeof decoded === 'number') return { advance: -1, text: '\n\t    (illegal prefix length)' };
+    return { advance: decoded.advance, text: `\n\t      ${decoded.text}` };
+  }
   if (isVpn(subsequent)) {
-    const decoded = decodeLabeledVpnPrefix4(bytes, at, name);
+    const decoded = decodeLabeledVpnPrefix(bytes, at, name, addressBytes);
     if (typeof decoded === 'number') return { advance: -1, text: '\n\t    (illegal prefix length)' };
     return { advance: decoded.advance, text: `\n\t      ${decoded.text}` };
   }
   if (subsequent === SAFI_LABELED_UNICAST) {
-    const decoded = decodeLabeledPrefix4(bytes, at, itemLength, name);
+    const decoded = decodeLabeledPrefix(bytes, at, itemLength, name, addressBytes);
     if (decoded === -2) throw new Truncated();
     if (decoded === -3) return { advance: -3, text: '' };
     if (typeof decoded === 'number') return { advance: -1, text: '\n\t    (illegal prefix length)' };
     return { advance: decoded.advance, text: `\n\t      ${decoded.text}` };
   }
   const pathId = addPath ? u32(bytes, at) : 0;
-  const decoded = decodePrefix4(bytes, addPath ? at + 4 : at, itemLength, name);
+  const decoded = family === AFI_IPV6 ? decodePrefix6(bytes, addPath ? at + 4 : at, itemLength, name) : decodePrefix4(bytes, addPath ? at + 4 : at, itemLength, name);
   if (decoded === -2) return { advance: -2, text: '' };
   if (typeof decoded === 'number') return { advance: -1, text: `\n\t    (illegal prefix length)${addPath ? `   Path Id: ${pathId}` : ''}` };
   return { advance: decoded.advance + (addPath ? 4 : 0), text: `\n\t      ${decoded.text}${addPath ? `   Path Id: ${pathId}` : ''}` };
@@ -367,24 +514,17 @@ function nextHopText(family: number, subsequent: number, bytes: readonly number[
   let count = 0;
   while (remaining !== 0) {
     if (count++ > 0) text += ', ';
-    if (family === AFI_VPLS || !isVpn(subsequent)) {
-      if (remaining < 4) {
-        text += 'invalid len';
-        cursor += remaining;
-        remaining = 0;
-      } else {
-        text += dotted(bytes, cursor, name);
-        cursor += 4;
-        remaining -= 4;
-      }
-    } else if (remaining < 4 + ROUTE_DISTINGUISHER_BYTES) {
+    const addressBytes = family === AFI_IPV6 ? 16 : 4;
+    const rdBytes = family !== AFI_VPLS && isVpn(subsequent) ? ROUTE_DISTINGUISHER_BYTES : 0;
+    if (remaining < addressBytes + rdBytes) {
       text += 'invalid len';
       cursor += remaining;
       remaining = 0;
     } else {
-      text += `RD: ${routeDistinguisher(bytes, cursor)}, ${dotted(bytes, cursor + ROUTE_DISTINGUISHER_BYTES, name)}`;
-      cursor += 4 + ROUTE_DISTINGUISHER_BYTES;
-      remaining -= 4 + ROUTE_DISTINGUISHER_BYTES;
+      const address = addressBytes === 4 ? dotted(bytes, cursor + rdBytes, name) : name(ipv6Text(bytes, cursor + rdBytes));
+      text += rdBytes === 0 ? address : `RD: ${routeDistinguisher(bytes, cursor)}, ${address}`;
+      cursor += addressBytes + rdBytes;
+      remaining -= addressBytes + rdBytes;
     }
   }
   return text;
@@ -404,7 +544,8 @@ function asPathSize(type: number, bytes: readonly number[], at: number, length: 
 function printNlriRun(
   family: number, subsequent: number, bytes: readonly number[], start: number, end: number, itemLength: number, name: AddressName,
 ): string {
-  const addPath = family === AFI_IPV4 && !isVpn(subsequent) && subsequent !== SAFI_LABELED_UNICAST && addPathLikely(bytes, start, end - start, 32);
+  const addPath = (family === AFI_IPV4 || family === AFI_IPV6) && !isVpn(subsequent) && subsequent !== SAFI_LABELED_UNICAST && subsequent !== SAFI_RT_ROUTING_INFO
+    && addPathLikely(bytes, start, end - start, family === AFI_IPV6 ? 128 : 32);
   let text = '';
   let cursor = start;
   while (cursor < end) {
@@ -416,8 +557,9 @@ function printNlriRun(
   return text;
 }
 
-function attributeText(type: number, bytes: readonly number[], at: number, length: number, name: AddressName, verbose: number): string {
+function attributeText(type: number, bytes: readonly number[], at: number, length: number, name: AddressName, verbose: number, level = 0): string {
   const end = at + length;
+  let trailing = length;
   let text = '';
   switch (type) {
     case ATTRIBUTE_ORIGIN:
@@ -544,13 +686,103 @@ function attributeText(type: number, bytes: readonly number[], at: number, lengt
       }
       break;
     }
+    case ATTRIBUTE_PMSI_TUNNEL: {
+      ensure(bytes, at, PMSI_TUNNEL_HEADER_BYTES);
+      if (length < PMSI_TUNNEL_HEADER_BYTES) throw new Truncated();
+      const tunnelType = u8(bytes, at + 1);
+      text += `\n\t    Tunnel-type ${lookup(PMSI_TUNNEL_NAMES, tunnelType, 'Unknown')} (${tunnelType}), Flags [${bitTokens([[0x01, 'Leaf Information required']], u8(bytes, at))}], MPLS Label ${u24(bytes, at + 2) >> 4}`;
+      const body = at + PMSI_TUNNEL_HEADER_BYTES;
+      switch (tunnelType) {
+        case 4:
+        case 5:
+          text += `\n\t      Sender ${dotted(bytes, body, name)}, P-Group ${dotted(bytes, body + 4, name)}`;
+          break;
+        case 3:
+          text += `\n\t      Root-Node ${dotted(bytes, body, name)}, P-Group ${dotted(bytes, body + 4, name)}`;
+          break;
+        case 6:
+          text += `\n\t      Tunnel-Endpoint ${dotted(bytes, body, name)}`;
+          break;
+        case 2:
+        case 7:
+          text += `\n\t      Root-Node ${dotted(bytes, body, name)}, LSP-ID 0x${u32(bytes, body + 4).toString(16).padStart(8, '0')}`;
+          break;
+        case 1:
+          text += `\n\t      Extended-Tunnel-ID ${dotted(bytes, body, name)}, P2MP-ID 0x${u32(bytes, body + 4).toString(16).padStart(8, '0')}`;
+          break;
+        default:
+          if (verbose <= 1) {
+            ensure(bytes, body, length - PMSI_TUNNEL_HEADER_BYTES);
+            text += hexPrintLines(bytes.slice(body, end), '\n\t      ');
+          }
+      }
+      break;
+    }
+    case ATTRIBUTE_AIGP: {
+      let cursor = at;
+      let left = length;
+      while (left >= 3) {
+        const kind = u8(bytes, cursor);
+        let tlvLength = u16(bytes, cursor + 1);
+        cursor += 3;
+        left -= 3;
+        text += `\n\t    ${lookup(AIGP_NAMES, kind, 'Unknown')} TLV (${kind}), length ${tlvLength}`;
+        if (tlvLength < 3) throw new Truncated();
+        tlvLength -= 3;
+        if (left < tlvLength) throw new Truncated();
+        if (kind === 1) {
+          if (tlvLength < 8) throw new Truncated();
+          text += `, metric ${((BigInt(u32(bytes, cursor)) << 32n) | BigInt(u32(bytes, cursor + 4))).toString()}`;
+        } else if (verbose <= 1) {
+          ensure(bytes, cursor, tlvLength);
+          text += hexPrintLines(bytes.slice(cursor, cursor + tlvLength), '\n\t      ');
+        }
+        cursor += tlvLength;
+        left -= tlvLength;
+      }
+      break;
+    }
+    case ATTRIBUTE_ATTR_SET: {
+      ensure(bytes, at, 4);
+      if (length < 4) throw new Truncated();
+      text += `\n\t    Origin AS: ${asText(u32(bytes, at))}`;
+      let cursor = at + 4;
+      let left = length - 4;
+      while (left !== 0) {
+        ensure(bytes, cursor, 2);
+        if (left < 2) { text += ' [path attr too short]'; break; }
+        const flags = u8(bytes, cursor);
+        const innerType = u8(bytes, cursor + 1);
+        cursor += 2;
+        left -= 2;
+        const lengthBytes = (flags & 0x10) !== 0 ? 2 : 1;
+        ensure(bytes, cursor, lengthBytes);
+        if (left < lengthBytes) { text += ' [path attr too short]'; break; }
+        const innerLength = lengthBytes === 2 ? u16(bytes, cursor) : u8(bytes, cursor);
+        cursor += lengthBytes;
+        left -= lengthBytes;
+        text += `\n\t      ${lookup(ATTRIBUTE_NAMES, innerType, 'Unknown Attribute')} (${innerType}), length: ${innerLength}`;
+        if (flags !== 0) {
+          text += `, Flags [${(flags & 0x80) !== 0 ? 'O' : ''}${(flags & 0x40) !== 0 ? 'T' : ''}${(flags & 0x20) !== 0 ? 'P' : ''}${(flags & 0x10) !== 0 ? 'E' : ''}`;
+          if ((flags & 0xf) !== 0) text += `+${(flags & 0xf).toString(16)}`;
+          text += ']';
+        }
+        text += ': ';
+        if (left < innerLength) { text += ' [path attr too short]'; break; }
+        text += level === ATTRIBUTE_SET_MAXIMUM_LEVEL ? '(too many nested levels, not recursing)' : attributeText(innerType, bytes, cursor, innerLength, name, verbose, level + 1);
+        cursor += innerLength;
+        left -= innerLength;
+      }
+      trailing = left;
+      break;
+    }
     default:
       ensure(bytes, at, length);
       text += `\n\t    no Attribute ${type} decoder`;
       if (verbose <= 1) text += hexPrintLines(bytes.slice(at, end), '\n\t    ');
       return text;
   }
-  if (verbose > 1 && length > 0) {
+  if (verbose > 1 && trailing > 0) {
     ensure(bytes, at, length);
     text += hexPrintLines(bytes.slice(at, end), '\n\t    ');
   }

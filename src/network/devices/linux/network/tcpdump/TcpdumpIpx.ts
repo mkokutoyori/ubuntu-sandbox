@@ -1,6 +1,7 @@
 import { printableByte } from './TcpdumpHex';
 import { eigrpText } from './TcpdumpEigrp';
 import { ipxSapName } from './TcpdumpIpxSap';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const TRUNCATED = ' [|ipx]';
 const INVALID = ' (invalid)';
@@ -27,7 +28,6 @@ export interface IpxContext {
   readonly netbios?: (bytes: readonly number[], length: number) => string;
 }
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 function hex(value: number, width: number): string {
@@ -40,7 +40,7 @@ class Printer {
   constructor(private readonly bytes: readonly number[], private readonly context: IpxContext) {}
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
@@ -53,7 +53,7 @@ class Printer {
   }
 
   private need(at: number, count: number): void {
-    if (at + count > this.bytes.length) throw new Truncated();
+    if (at + count > this.bytes.length) throw new LongjmpTruncated();
   }
 
   private address(net: number, nodeAt: number): string {

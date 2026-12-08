@@ -1,5 +1,6 @@
 import { printableByte } from './TcpdumpHex';
 import { ipv6Text } from './TcpdumpTokens';
+import { LongjmpTruncated, Truncated, signalLongjmp } from './TcpdumpTruncated';
 
 export const ISAKMP_PORT = 500;
 export const ISAKMP_PORT_NATT = 4500;
@@ -160,8 +161,6 @@ const V2_NOTIFY_NAMES: ReadonlyMap<number, { name: string; spi: boolean; data?: 
   [16395, { name: 'non_first_fragment_also', spi: false }],
 ]);
 
-class Truncated extends Error {}
-
 interface CookieEntry { initiator: string; version: 0 | 4 | 6; initiatorAddress: string; responderAddress: string }
 
 export class IsakmpCookies {
@@ -233,7 +232,7 @@ class Printer {
   }
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
@@ -1062,8 +1061,13 @@ export function isakmpText(bytes: readonly number[], length: number, context: Is
 export function isakmpNattText(
   bytes: readonly number[], length: number, context: IsakmpContext, encapsulated: (bytes: readonly number[], length: number) => string,
 ): string {
+  if (length === 1 && bytes.length === 0) signalLongjmp();
   if (length === 1 && bytes[0] === 0xff) return 'isakmp-nat-keep-alive';
-  if (length < 4 || bytes.length < 4) return NATT_TRUNCATED;
+  if (length < 4) return NATT_TRUNCATED;
+  if (bytes.length < 4) {
+    signalLongjmp();
+    return NATT_TRUNCATED;
+  }
   if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0) {
     return `NONESP-encap: ${isakmpText(bytes.slice(4), length - 4, context)}`;
   }

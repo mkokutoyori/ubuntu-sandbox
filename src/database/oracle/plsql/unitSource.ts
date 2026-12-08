@@ -2,6 +2,7 @@ import { parsePlsql } from './PlsqlParser';
 import { PlsqlLexParseError } from './PlsqlLexer';
 import type { StoredUnitLike } from './PlsqlValue';
 import type { Block, Declaration, Stmt } from './PlsqlAst';
+import { PSEUDO_COLUMNS, relationReferences } from './SqlRelationReferences';
 
 export interface PlsqlCompilationError {
   line: number;
@@ -33,6 +34,94 @@ export function buildSubprogramSource(unit: StoredUnitLike): string {
     return header + body + ';';
   }
   return header + 'BEGIN ' + body + '; END;';
+}
+
+function staticSqlOf(statement: Stmt, out: string[]): void {
+  if (statement.kind === 'selectInto') out.push(statement.sql.replace(/\s+FROM\s+/i, ' \u0000FROM '));
+  else if (statement.kind === 'sql') out.push(statement.sql);
+  else if (statement.kind === 'forCursor' && statement.query !== null) out.push(statement.query);
+  else if (statement.kind === 'openFor') out.push(statement.query);
+  for (const child of childStatements(statement)) staticSqlOf(child, out);
+}
+
+function staticSqlOfBlock(block: Block, out: string[]): void {
+  for (const declaration of block.declarations) {
+    if (declaration.kind === 'cursor') out.push(declaration.query);
+    if (declaration.kind === 'subprogram' && declaration.block) staticSqlOfBlock(declaration.block, out);
+  }
+  for (const statement of block.body) staticSqlOf(statement, out);
+  for (const handler of block.handlers) for (const statement of handler.body) staticSqlOf(statement, out);
+}
+
+function flatSource(sourceLines: readonly string[]): { text: string; lineStarts: number[] } {
+  const lines = sourceLines.map((line, i) => (i === 0 ? line.replace(/^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?/i, '') : line));
+  const lineStarts: number[] = [];
+  let offset = 0;
+  for (const line of lines) { lineStarts.push(offset); offset += line.length + 1; }
+  return { text: lines.join('\n'), lineStarts };
+}
+
+function positionOf(offset: number, lineStarts: readonly number[]): { line: number; position: number } {
+  let line = lineStarts.length - 1;
+  while (line > 0 && lineStarts[line] > offset) line--;
+  return { line: line + 1, position: offset - lineStarts[line] + 1 };
+}
+
+function unknownColumn(sql: string, table: string[]): { name: string; offset: number } | null {
+  const known = new Set(table);
+  const update = /^\s*UPDATE\s+(?:\w+\s*\.\s*)?\w+(?:\s+\w+)?\s+SET\s+([\s\S]*?)(?:\bWHERE\b|$)/i.exec(sql);
+  if (update !== null) {
+    for (const assignment of update[1].matchAll(/(?:^|,)\s*(\w+)\s*=/g)) {
+      if (!known.has(assignment[1].toUpperCase())) return { name: assignment[1], offset: update.index + update[0].indexOf(update[1]) + assignment.index + assignment[0].indexOf(assignment[1]) };
+    }
+    return null;
+  }
+  const select = /^\s*SELECT\s+([\w\s,]+?)\s+(?:INTO\s+[\w\s,.]+?\s+)?FROM\s+(?:\w+\s*\.\s*)?\w+(?:\s+\w+)?\s*(?:WHERE\b[\s\S]*)?$/i.exec(sql);
+  if (select !== null && !/\b(?:JOIN|UNION|GROUP|ORDER|CONNECT)\b/i.test(sql)) {
+    for (const item of select[1].matchAll(/\w+/g)) {
+      const upper = item[0].toUpperCase();
+      if (upper === 'DISTINCT' || upper === 'ALL' || upper === 'AS' || PSEUDO_COLUMNS.has(upper) || /^\d/.test(upper) || known.has(upper)) continue;
+      if (select[1].slice(0, item.index).trimEnd().match(/\w$/) !== null && !select[1].slice(0, item.index).trimEnd().endsWith(',')) continue;
+      return { name: item[0], offset: select.index + select[0].indexOf(select[1]) + item.index };
+    }
+  }
+  return null;
+}
+
+function staticSqlErrors(program: Block, sourceLines: readonly string[], relationExists: RelationCheck): PlsqlCompilationError[] {
+  const statements: string[] = [];
+  staticSqlOfBlock(program, statements);
+  const { text, lineStarts } = flatSource(sourceLines);
+  const errors: PlsqlCompilationError[] = [];
+  let cursor = 0;
+  for (let sql of statements) {
+    const needle = new RegExp(sql.trim().replace(/;+$/, '').split(/\s+/).map(word => (word === '\u0000FROM' ? '(?:INTO\\s+[\\w.,\\s]+?\\s+)?FROM' : word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('\\s+'), 'i');
+    const found = needle.exec(text.slice(cursor));
+    if (found === null) continue;
+    const statementStart = cursor + found.index;
+    cursor = statementStart + found[0].length;
+    sql = sql.replace(/\u0000FROM/, 'FROM');
+    const references = relationReferences(found[0]);
+    const missing = references.find(reference => !relationExists.exists(reference.qualifier, reference.name));
+    if (missing !== undefined) {
+      errors.push(
+        { ...positionOf(statementStart, lineStarts), text: 'PL/SQL: SQL Statement ignored' },
+        { ...positionOf(statementStart + missing.nameIndex, lineStarts), text: 'PL/SQL: ORA-00942: table or view does not exist' },
+      );
+      continue;
+    }
+    const first = references[0];
+    const columns = first === undefined ? null : relationExists.columns(first.qualifier, first.name);
+    if (columns === null || /^\s*(?:INSERT|MERGE|DELETE)\b/i.test(sql)) continue;
+    const unknown = unknownColumn(found[0], columns);
+    if (unknown !== null) {
+      errors.push(
+        { ...positionOf(statementStart, lineStarts), text: 'PL/SQL: SQL Statement ignored' },
+        { ...positionOf(statementStart + unknown.offset, lineStarts), text: `PL/SQL: ORA-00904: "${unknown.name.toUpperCase()}": invalid identifier` },
+      );
+    }
+  }
+  return errors;
 }
 
 const STANDALONE_CALLS = new Set(['RAISE_APPLICATION_ERROR', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'NULL']);
@@ -103,13 +192,21 @@ function semanticErrors(unit: StoredUnitLike, program: Block, sourceLines: reado
   return errors;
 }
 
-export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly string[] = [], knownProcedures: ReadonlySet<string> = new Set()): UnitCompilationResult {
+export interface RelationCheck {
+  exists(qualifier: string | null, name: string): boolean;
+  columns(qualifier: string | null, name: string): string[] | null;
+}
+
+const ANY_RELATION: RelationCheck = { exists: () => true, columns: () => null };
+
+export function compileStoredUnit(unit: StoredUnitLike, sourceLines: readonly string[] = [], knownProcedures: ReadonlySet<string> = new Set(), relationExists: RelationCheck = ANY_RELATION): UnitCompilationResult {
   if (unit.type !== 'PROCEDURE' && unit.type !== 'FUNCTION') {
     return { ok: true, errors: [] };
   }
   try {
     const program = parsePlsql(`DECLARE ${buildSubprogramSource(unit)} BEGIN NULL; END;`);
-    const errors = semanticErrors(unit, program, sourceLines, knownProcedures);
+    const errors = [...semanticErrors(unit, program, sourceLines, knownProcedures), ...staticSqlErrors(program, sourceLines, relationExists)]
+      .sort((a, b) => a.line - b.line || a.position - b.position);
     return errors.length === 0 ? { ok: true, errors: [] } : { ok: false, errors };
   } catch (e) {
     const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;

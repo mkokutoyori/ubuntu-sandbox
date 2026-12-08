@@ -260,7 +260,7 @@ describe('la table v6 est celle de la reference', () => {
     expect(accepte).not.toMatch(/not found in datasource/);
   });
 
-  it('ha-mgmt-intf-only n existe que sur la forme v4', async () => {
+  it('ha-mgmt-intf-only n existe sur aucune des deux formes de la vraie image 7.6.2', async () => {
     const { sh } = await laboratoire();
 
     run(sh, 'config firewall local-in-policy', 'edit 1');
@@ -270,8 +270,8 @@ describe('la table v6 est celle de la reference', () => {
     const v6 = sh.execute('set ha-mgmt-intf-only enable');
     run(sh, 'abort');
 
-    expect(v4).not.toMatch(/Command fail|Unknown action|unknown/i);
-    expect(v6).toMatch(/Command fail|Unknown action|unknown/i);
+    expect(v4).toMatch(/command parse error before 'ha-mgmt-intf-only'/);
+    expect(v6).toMatch(/command parse error before 'ha-mgmt-intf-only'/);
   });
 
   it('l action par defaut d une politique v6 est deny', async () => {

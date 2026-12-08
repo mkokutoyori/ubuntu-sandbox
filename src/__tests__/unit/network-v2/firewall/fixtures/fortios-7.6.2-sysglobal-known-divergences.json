@@ -1,0 +1,98 @@
+{
+  "15": {
+    "command": "set admin-https-redirect bogus",
+    "reason": "real: \"command parse error before 'admin-https-redirect'\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "70": {
+    "command": "set server \"999.1.1.1\"",
+    "reason": "real: \"command parse error before '999.1.1.1'\"; simulator: \"command parse error before 'server'\""
+  },
+  "71": {
+    "command": "set server \"pool.ntp.org\"",
+    "reason": "real: \"command parse error before 'pool.ntp.org'\"; simulator: \"command parse error before 'server'\""
+  },
+  "78": {
+    "command": "show",
+    "reason": "real: \"config system ntp\"; simulator: \"config system ntp\""
+  },
+  "94": {
+    "command": "show",
+    "reason": "real: \"config system snmp sysinfo\"; simulator: \"config system snmp sysinfo\""
+  },
+  "100": {
+    "command": "set name \"pub\"",
+    "reason": "real: \"this community name already exists\"; simulator: \"\""
+  },
+  "113": {
+    "command": "set ip 999.1.1.1",
+    "reason": "real: \"Invalid ip address\"; simulator: \"incomplete command in the end\""
+  },
+  "114": {
+    "command": "set ip 10.0.0.1",
+    "reason": "real: \"\"; simulator: \"incomplete command in the end\""
+  },
+  "117": {
+    "command": "set interface \"nope\"",
+    "reason": "real: \"command parse error before 'nope'\"; simulator: \"command parse error before 'interface'\""
+  },
+  "120": {
+    "command": "show",
+    "reason": "real: \"config system snmp community\"; simulator: \"config system snmp community\""
+  },
+  "121": {
+    "command": "next",
+    "reason": "real: \"community name can not be empty\"; simulator: \"\""
+  },
+  "124": {
+    "command": "edit \"u1\"",
+    "reason": "real: \"\"; simulator: \"new entry 'u1' added\""
+  },
+  "133": {
+    "command": "set notify-hosts 999.1.1.1",
+    "reason": "real: \"invalid ip address\"; simulator: \"command parse error before 'notify-hosts'\""
+  },
+  "150": {
+    "command": "show",
+    "reason": "real: \"config system fortiguard\"; simulator: \"config system fortiguard\""
+  },
+  "155": {
+    "command": "set fmg \"999.1.1.1\"",
+    "reason": "real: \"command parse error before '999.1.1.1'\"; simulator: \"command parse error before 'fmg'\""
+  },
+  "174": {
+    "command": "edit \"g1\"",
+    "reason": "real: \"\"; simulator: \"new entry 'g1' added\""
+  },
+  "177": {
+    "command": "show",
+    "reason": "real: \"config system replacemsg-group\"; simulator: \"config system replacemsg-group\""
+  },
+  "184": {
+    "command": "set group-name \"\"",
+    "reason": "real: \"\"; simulator: \"value parse error before ''\""
+  },
+  "188": {
+    "command": "set hbdev \"nope\"",
+    "reason": "real: \"'nope' is not a valid interface\"; simulator: \"\""
+  },
+  "191": {
+    "command": "set sync-config bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'sync-config'\""
+  },
+  "193": {
+    "command": "show",
+    "reason": "real: \"config system ha\"; simulator: \"config system ha\""
+  },
+  "194": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"`nope` is not an interface of this unit.\""
+  },
+  "196": {
+    "command": "get system ntp",
+    "reason": "real: \"ntpsync             : enable\"; simulator: \"command parse error before 'system'\""
+  },
+  "197": {
+    "command": "get system snmp sysinfo",
+    "reason": "real: \"status              : disable\"; simulator: \"command parse error before 'system'\""
+  }
+}

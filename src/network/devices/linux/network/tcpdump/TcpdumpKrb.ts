@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const KERBEROS_PORT = 88;
 const KERBEROS_SECONDARY_PORT = 750;
@@ -16,8 +17,6 @@ const AUTH_MSG_KDC_REPLY = 4;
 const AUTH_MSG_APPL_REQUEST = 6;
 const AUTH_MSG_ERR_REPLY = 10;
 
-class Truncated extends Error {}
-
 export function isKerberosPort(port: number): boolean {
   return port === KERBEROS_PORT || port === KERBEROS_SECONDARY_PORT;
 }
@@ -32,7 +31,7 @@ class Printer {
   }
 
   private u8(at: number): number {
-    if (at >= this.bytes.length) throw new Truncated();
+    if (at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 

@@ -7,6 +7,7 @@ import {
   maskPrefixLength, parseAccessListPrefix, type AccessListRule,
 } from '../../../routing/AccessList';
 import type { IpPrefixEntry } from '../../../../router/policy/IpPrefixList';
+import { invalidAddressKey, invalidAddressValue, invalidAsNumber, invalidCommunity, zeroRemoteAs } from './rejections';
 import { isValidIPv4, isValidSubnetMask } from '../../../../../core/ip';
 
 const ACCESS_LIST_RULE: FortiTableSpec = {
@@ -80,6 +81,8 @@ export const ROUTER_ACCESS_LIST: FortiTableSpec = {
   },
 };
 
+const INVALID_PREFIX_RANGE = 'Invalid prefix range -- make sure: len < ge-value <= le-valueobject check operator error, -650, discard the setting';
+
 const PREFIX_LIST_RULE: FortiTableSpec = {
   path: ['router', 'prefix-list', 'rule'],
   kind: 'table',
@@ -104,10 +107,20 @@ const PREFIX_LIST_RULE: FortiTableSpec = {
         value === 'any' || isValidIPv4(value) || isValidSubnetMask(value),
       expectedValue: 'either `any` or an address and a netmask, '
         + 'such as `10.1.0.0 255.255.0.0`.',
+      rejects: (value) => (value === 'any' ? null : invalidAddressValue('prefix')(value)),
     },
     count('ge', 'Minimum prefix length to be matched.', 0, 32, 0),
     count('le', 'Maximum prefix length to be matched.', 0, 32, 0),
   ],
+  onCommit(object) {
+    const [, mask] = object.effective('prefix');
+    const length = mask !== undefined && isValidSubnetMask(mask) ? maskPrefixLength(mask) : 0;
+    const greaterEqual = Number.parseInt(object.effective('ge')[0] ?? '0', 10);
+    const lessEqual = Number.parseInt(object.effective('le')[0] ?? '0', 10);
+    const inverted = (greaterEqual > 0 && (greaterEqual <= length || (lessEqual > 0 && greaterEqual > lessEqual)))
+      || (lessEqual > 0 && lessEqual < length);
+    if (inverted) return INVALID_PREFIX_RANGE;
+  },
 };
 
 export const ROUTER_PREFIX_LIST: FortiTableSpec = {
@@ -211,6 +224,11 @@ export const ROUTER_RIP: FortiTableSpec = {
     ], '2'),
     enable('default-information-originate', 'Advertise a default route.'),
     text('passive-interface', 'Interfaces that listen without advertising.'),
+    count('default-metric', 'Default metric.', 1, 16, 1),
+    count('max-out-metric', "Maximum metric allowed to output(0 means 'not set').", 0, 16, 0),
+    count('update-timer', 'Update timer in seconds.', 1, 2147483647, 30),
+    count('timeout-timer', 'Timeout timer in seconds.', 1, 2147483647, 180),
+    count('garbage-timer', 'Garbage timer in seconds.', 1, 2147483647, 120),
   ],
   children: [RIP_NETWORK, RIP_INTERFACE],
   onCommit(object, context) {
@@ -243,6 +261,7 @@ const OSPF_AREA: FortiTableSpec = {
   path: ['router', 'ospf', 'area'],
   kind: 'table',
   keyType: 'address',
+  keyRejects: invalidAddressKey('id', 'Invalid ip address', -8, false),
   ordered: false,
   scope: 'vdom',
   accessGroup: 'netgrp',
@@ -303,8 +322,8 @@ const OSPF_INTERFACE: FortiTableSpec = {
     { ...word('name', 'Entry name.'), readOnly: true },
     reference('interface', 'Interface this entry configures.', ['system interface']),
     count('cost', 'Interface cost.', 0, 65535, 0),
-    count('hello-interval', 'Hello interval, in seconds.', 1, 65535, 10),
-    count('dead-interval', 'Dead interval, in seconds.', 1, 65535, 40),
+    count('hello-interval', 'Hello interval, in seconds.', 0, 65535, 10),
+    count('dead-interval', 'Dead interval, in seconds.', 0, 65535, 40),
     count('priority', 'Designated-router election priority.', 0, 255, 1),
     choice('network-type', 'Network type of this interface.', [
       { keyword: 'broadcast', description: 'Broadcast — elects a DR.' },
@@ -338,7 +357,7 @@ export const ROUTER_OSPF: FortiTableSpec = {
   renderOrder: 234,
   help: 'Configure OSPF.',
   attributes: [
-    address('router-id', 'Router ID, in dotted form.', '0.0.0.0'),
+    { ...address('router-id', 'Router ID, in dotted form.', '0.0.0.0'), rejects: invalidAddressValue('router-id') },
     enable('bfd', 'Bidirectional Forwarding Detection (BFD).'),
     {
       ...text('passive-interface', 'Interfaces that listen without advertising.'),
@@ -346,6 +365,18 @@ export const ROUTER_OSPF: FortiTableSpec = {
     },
     reference('distribute-list-in', 'Filter incoming routes.',
       ['router access-list', 'router prefix-list']),
+    choice('abr-type', 'Area border router type.', [
+      { keyword: 'cisco', description: 'Cisco.' },
+      { keyword: 'ibm', description: 'IBM.' },
+      { keyword: 'shortcut', description: 'Shortcut.' },
+      { keyword: 'standard', description: 'Standard.' },
+    ], 'standard'),
+    count('auto-cost-ref-bandwidth', 'Reference bandwidth in terms of megabits per second.', 1, 1000000, 1000),
+    choice('default-information-originate', 'Enable/disable generation of default route.', [
+      { keyword: 'enable', description: 'Enable generation of default route.' },
+      { keyword: 'always', description: 'Always generate the default route.' },
+      { keyword: 'disable', description: 'Disable generation of default route.' },
+    ], 'disable'),
   ],
   children: [OSPF_AREA, OSPF_NETWORK, OSPF_INTERFACE],
   onCommit(object, context) {
@@ -395,6 +426,7 @@ const BGP_NEIGHBOR: FortiTableSpec = {
   path: ['router', 'bgp', 'neighbor'],
   kind: 'table',
   keyType: 'address',
+  keyRejects: invalidAddressKey('ip', 'Invalid IP or IPv6 address', -651, true),
   quotedKey: true,
   ordered: false,
   scope: 'vdom',
@@ -403,11 +435,16 @@ const BGP_NEIGHBOR: FortiTableSpec = {
   help: 'BGP neighbor table.',
   attributes: [
     { ...word('ip', 'Neighbor address.'), readOnly: true },
-    count('remote-as', 'Autonomous system of the neighbor.', 1, AS_NUMBER_MAX, 0),
-    count('weight', 'Weight applied to routes learned from this neighbor.',
-      0, 65535, 0),
+    { ...count('remote-as', 'Autonomous system of the neighbor.', 1, AS_NUMBER_MAX, 0), rejects: (value) => zeroRemoteAs(value) ?? invalidAsNumber(value) },
+    {
+      ...count('weight', 'Weight applied to routes learned from this neighbor.', 0, 65535, 0),
+      rejects: (value: string) => (/^\d+$/.test(value) && Number(value) > 65535 && Number(value) !== 4294967295
+        ? { lines: [`The weight value ${value} must be in the range of 0-65535 or =4294967295.`], code: -61 } : null),
+    },
     enable('shutdown', 'Enable/disable shutdown this neighbor.'),
     enable('bfd', 'Enable/disable BFD for this neighbor.'),
+    enable('ebgp-enforce-multihop', 'Enable/disable allow multi-hop EBGP neighbors.'),
+    reference('interface', 'Specify outgoing interface for peer connection.', ['system interface']),
     reference('prefix-list-in', 'Inbound filter for updates from this neighbor.', ['router prefix-list']),
     reference('prefix-list-out', 'Outbound filter for updates to this neighbor.', ['router prefix-list']),
     reference('route-map-in', 'Inbound route map filter.', ['router route-map']),
@@ -483,9 +520,10 @@ export const ROUTER_BGP: FortiTableSpec = {
   renderOrder: 236,
   help: 'Configure BGP.',
   attributes: [
-    count('as', 'Local autonomous system number.', 0, AS_NUMBER_MAX, 0),
-    address('router-id', 'Router ID, in dotted form.', '0.0.0.0'),
+    { ...count('as', 'Local autonomous system number.', 0, AS_NUMBER_MAX, 0), rejects: invalidAsNumber },
+    { ...address('router-id', 'Router ID, in dotted form.', '0.0.0.0'), rejects: invalidAddressValue('router-id') },
     count('default-local-preference', 'Default local preference.', 0, 4294967295, 100),
+    count('keepalive-timer', 'Frequency to send keep alive requests.', 0, 65535, 60),
     enable('dampening', 'Enable/disable route-flap dampening.'),
     count('dampening-max-suppress-time', 'Maximum minutes a route can be suppressed.', 1, 255, 60),
     count('dampening-reachability-half-life', 'Reachability half-life time for penalty (min).', 1, 45, 15),
@@ -515,9 +553,6 @@ export const ROUTER_BGP: FortiTableSpec = {
     context.device.applyVrfLeaks(leaks);
     const neighbours = object.childEntries('neighbor');
 
-    if (neighbours.length > 0 && asn === 0) {
-      return 'a local AS number is required before a neighbor can be configured.';
-    }
     for (const entry of neighbours) {
       if (Number.parseInt(entry.effective('remote-as')[0] ?? '0', 10) === 0) {
         return `neighbor ${entry.key} has no remote-as.`;
@@ -671,7 +706,7 @@ const COMMUNITY_LIST_RULE: FortiTableSpec = {
       { keyword: 'deny', description: 'Deny route-based operations.' },
       { keyword: 'permit', description: 'Permit or allow route-based operations.' },
     ], 'deny'),
-    text('match', 'Community specifications for matching a reserved community.'),
+    { ...text('match', 'Community specifications for matching a reserved community.'), rejects: invalidCommunity },
     text('regexp', 'Ordered list of COMMUNITY attributes as a regular expression.'),
   ],
 };
@@ -811,7 +846,6 @@ const BFD_NEIGHBOR: FortiTableSpec = {
   path: ['router', 'bfd', 'neighbor'],
   kind: 'table',
   keyType: 'address',
-  quotedKey: true,
   ordered: false,
   scope: 'vdom',
   accessGroup: 'netgrp',
@@ -821,6 +855,23 @@ const BFD_NEIGHBOR: FortiTableSpec = {
     { ...word('ip', 'Neighbor address.'), readOnly: true },
     reference('interface', 'Interface the neighbor is reached on.', ['system interface']),
   ],
+};
+
+export const ROUTER_MULTICAST: FortiTableSpec = {
+  path: ['router', 'multicast'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 248,
+  help: 'Configure router multicast.',
+  attributes: [
+    count('route-threshold', 'Generate warnings when the number of multicast routes exceeds this number, must not be greater than route-limit.', 1, 2147483647, 2147483647),
+    count('route-limit', 'Maximum number of multicast routes.', 1, 2147483647, 2147483647),
+    enable('multicast-routing', 'Enable/disable IP multicast routing.'),
+  ],
+  onCommit(object, context) {
+    context.device.applyMulticastRouting(object.effective('multicast-routing')[0] === 'enable');
+  },
 };
 
 export const ROUTER_BFD: FortiTableSpec = {
@@ -845,5 +896,5 @@ export const ROUTER_BFD: FortiTableSpec = {
 
 export const ROUTER_DYNAMIC_SPECS: readonly FortiTableSpec[] =
   Object.freeze([
-    ROUTER_ACCESS_LIST, ROUTER_PREFIX_LIST, ROUTER_ASPATH_LIST, ROUTER_COMMUNITY_LIST, ROUTER_KEY_CHAIN, ROUTER_ROUTE_MAP, ROUTER_RIP, ROUTER_OSPF, ROUTER_BGP, ROUTER_BFD,
+    ROUTER_ACCESS_LIST, ROUTER_PREFIX_LIST, ROUTER_ASPATH_LIST, ROUTER_COMMUNITY_LIST, ROUTER_KEY_CHAIN, ROUTER_ROUTE_MAP, ROUTER_RIP, ROUTER_OSPF, ROUTER_BGP, ROUTER_BFD, ROUTER_MULTICAST,
   ]);

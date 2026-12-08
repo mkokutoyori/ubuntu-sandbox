@@ -201,7 +201,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       const { fw } = await creerLaboSupervision();
       await taper(fw, [
         'config firewall vip', 'edit "VIP_SYSLOG_LB"',
-        'set extip 203.0.113.1', 'set mappedip "203.0.113.50"', 'set extport 514', 'set mappedport 514',
+        'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "203.0.113.50"', 'set extport 514', 'set mappedport 514',
         'next', 'end',
       ]);
       const vip = await fw.executeCommand('show firewall vip VIP_SYSLOG_LB');
@@ -576,7 +576,7 @@ describe('Batterie 4 : Tests 151 à 200 — Supervision Réseau, Télémétrie &
       const { fw } = await creerLaboSupervision();
       await taper(fw, [
         'config firewall vip', 'edit "VIP_NETFLOW"',
-        'set extip 203.0.113.1', 'set mappedip "203.0.113.50"', 'set portforward enable', 'set protocol udp',
+        'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "203.0.113.50"', 'set portforward enable', 'set protocol udp',
         'set extport 2055', 'set mappedport 2055',
         'next', 'end',
       ]);

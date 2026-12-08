@@ -1,4 +1,5 @@
 export const EGP_PROTOCOL = 8;
+import { Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 16;
 const EGP_VERSION = 2;
@@ -39,8 +40,6 @@ const REASONS = [
   'unspecified', 'bad_EGP_header_format', 'bad_EGP_data_field_format', 'reachability_info_unavailable', 'excessive_polling_rate', 'no_response',
   'unsupported_version',
 ];
-
-class Truncated extends Error {}
 
 function littleEndianAddress(value: number): string {
   return [value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff].join('.');

@@ -1,20 +1,23 @@
 import {
   choice, count, enable, reference, refList, text, word,
-  type FortiAttributeSpec, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
 } from './types';
 import { VDOM_RESOURCES, type VdomResource, type VdomResourceLimits } from '../../../vdom/VdomLimits';
 import type {
   IntraSwitchPolicy, SpanDirection, SwitchGroupType,
 } from '../../../l3/SwitchGroupTable';
 
+const spanEnabled = (object: FortiObjectView): boolean => object.effective('span')[0] === 'enable';
+
 export const SYSTEM_VDOM: FortiTableSpec = {
   path: ['vdom'],
+  requiresMultiVdom: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
   scope: 'global',
   accessGroup: 'sysgrp',
-  renderOrder: 5,
+  renderOrder: 10.1,
   help: 'Configure virtual domain.',
   predefined: ['root'],
   scopeOnly: true,
@@ -60,12 +63,13 @@ const RESOURCE_HELP: Readonly<Record<VdomResource, string>> = {
 
 export const SYSTEM_VDOM_PROPERTY: FortiTableSpec = {
   path: ['system', 'vdom-property'],
+  requiresMultiVdom: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
   scope: 'global',
   accessGroup: 'sysgrp',
-  renderOrder: 6,
+  renderOrder: 10.2,
   help: 'Configure VDOM property.',
   attributes: [
     { ...word('name', 'VDOM name.'), readOnly: true },
@@ -97,10 +101,13 @@ export const SYSTEM_VDOM_LINK: FortiTableSpec = {
   help: 'Configure VDOM links.',
   attributes: [
     { ...word('name', 'VDOM link name.'), readOnly: true },
-    choice('vcluster', 'Virtual cluster.', [
-      { keyword: 'vcluster1', description: 'Virtual cluster 1.' },
-      { keyword: 'vcluster2', description: 'Virtual cluster 2.' },
-    ], 'vcluster1'),
+    {
+      ...choice('vcluster', 'Virtual cluster.', [
+        { keyword: 'vcluster1', description: 'Virtual cluster 1.' },
+        { keyword: 'vcluster2', description: 'Virtual cluster 2.' },
+      ], 'vcluster1'),
+      availableWhen: (object) => (object.setting('system ha', 'mode')[0] ?? 'standalone') !== 'standalone',
+    },
     enable('type', 'VDOM link type.'),
   ],
   onCommit(object, context) {
@@ -135,12 +142,15 @@ export const SYSTEM_SWITCH_INTERFACE: FortiTableSpec = {
         { keyword: 'explicit', description: 'Traffic between switch members must match firewall policies.' },
       ], 'implicit'),
     enable('span', 'Enable/disable port spanning.'),
-    reference('span-dest-port', 'SPAN destination port name.', ['system interface']),
-    choice('span-direction', 'The direction in which the SPAN port operates.', [
-      { keyword: 'rx', description: 'Copies only received packets.' },
-      { keyword: 'tx', description: 'Copies only transmitted packets.' },
-      { keyword: 'both', description: 'Copies both received and transmitted packets.' },
-    ], 'both'),
+    { ...reference('span-dest-port', 'SPAN destination port name.', ['system interface']), availableWhen: spanEnabled },
+    {
+      ...choice('span-direction', 'The direction in which the SPAN port operates.', [
+        { keyword: 'rx', description: 'Copies only received packets.' },
+        { keyword: 'tx', description: 'Copies only transmitted packets.' },
+        { keyword: 'both', description: 'Copies both received and transmitted packets.' },
+      ], 'both'),
+      availableWhen: spanEnabled,
+    },
   ],
   children: [
     {

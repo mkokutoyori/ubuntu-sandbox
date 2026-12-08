@@ -1,4 +1,5 @@
 export const SLIP_HEADER_BYTES = 16;
+import { Truncated } from './TcpdumpTruncated';
 
 const DIRECTION_IN = 0;
 const DIRECTION_OUT = 1;
@@ -20,6 +21,7 @@ export interface SlipMeta {
   readonly cut: boolean;
   readonly originalLength: number;
   readonly ipVersion: number;
+  readonly payloadCut: boolean;
   readonly bsdos: boolean;
 }
 
@@ -29,11 +31,9 @@ export class SlipHistory {
 }
 
 export function slipParse(data: Uint8Array, originalLength: number, bsdos: boolean): SlipMeta {
-  if (data.length < SLIP_HEADER_BYTES || originalLength < SLIP_HEADER_BYTES) return { cut: true, originalLength, ipVersion: 0, bsdos };
-  return { cut: false, originalLength, ipVersion: data.length > SLIP_HEADER_BYTES ? data[SLIP_HEADER_BYTES] >> 4 : 0, bsdos };
+  if (data.length < SLIP_HEADER_BYTES || originalLength < SLIP_HEADER_BYTES) return { cut: true, originalLength, ipVersion: 0, payloadCut: false, bsdos };
+  return { cut: false, originalLength, ipVersion: data.length > SLIP_HEADER_BYTES ? data[SLIP_HEADER_BYTES] >> 4 : 0, payloadCut: data.length === SLIP_HEADER_BYTES, bsdos };
 }
-
-class Truncated extends Error {}
 
 function payloadLength(ip: readonly number[], length: number): number {
   const byte = (index: number): number => {

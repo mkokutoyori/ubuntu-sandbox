@@ -10,9 +10,10 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { BackupCommand } from './BackupCommand';
 import { RestoreCommand, RestoreArchivelogCommand } from './RestoreCommand';
+import { ARCHIVED_LOG_RANGE_PATTERN } from '../core/archivedLogRange';
 import { RecoverCommand } from './RecoverCommand';
 import { CrosscheckCommand } from './CrosscheckCommand';
-import { DeleteCommand } from './DeleteCommand';
+import { DeleteCommand, type DeletionPreview } from './DeleteCommand';
 import { ListBackupCommand } from './ListBackupCommand';
 import { ReportCommand } from './ReportCommand';
 import { ShowCommand } from './ShowCommand';
@@ -97,6 +98,19 @@ export class RmanCommandDispatcher {
     return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed));
   }
 
+  preview(line: string, cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
+    const trimmed = line.trim();
+    if (!/^DELETE\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
+    for (const { pattern, command } of this._entries) {
+      if (!(command instanceof DeleteCommand)) continue;
+      const matched = trimmed.toUpperCase().match(pattern);
+      if (matched === null) continue;
+      const args = (trimmed.match(pattern) ?? matched).slice(1).filter((x): x is string => x !== undefined);
+      return command.preview(args, cmdCtx);
+    }
+    return ok(null);
+  }
+
   private _registerDefaults(): void {
     this._entries.push(
       // Recovery-catalog DDL (in-memory no-ops)
@@ -155,7 +169,7 @@ export class RmanCommandDispatcher {
                                                                    command: new BackupCommand('datafile',   false, false, true) },
       { pattern: /^BACKUP DATABASE(.*)$/i,                         command: new BackupCommand('database') },
       { pattern: /^BACKUP ARCHIVELOG ALL(.*)$/i,                   command: new BackupCommand('archivelog') },
-      { pattern: /^BACKUP ARCHIVELOG (FROM SCN \d+.*)$/i,          command: new BackupCommand('archivelog') },
+      { pattern: /^BACKUP ARCHIVELOG ((?:FROM SCN|FROM SEQUENCE|UNTIL SEQUENCE|SEQUENCE) \d+.*)$/i, command: new BackupCommand('archivelog') },
       { pattern: /^BACKUP TABLESPACE ([\w, ]+?)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|)$/i,
                                                                    command: new BackupCommand('tablespace') },
       { pattern: /^BACKUP DATAFILE ([\d, ]+?)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|)$/i,
@@ -181,11 +195,12 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP$/i,               command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP (COMPLETED\s+.+)$/i, command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },
-      { pattern: /^LIST BACKUP OF (DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)$/i, command: new ListBackupCommand('OF') },
+      { pattern: new RegExp(`^LIST BACKUP OF (DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}|CONTROLFILE)$`, 'i'), command: new ListBackupCommand('OF') },
       { pattern: /^LIST FAILURE$/i,                  command: new ListFailureCommand() },
-      { pattern: /^LIST ARCHIVELOG ALL$/i,       command: new ListBackupCommand('ARCHIVELOG') },
+      { pattern: new RegExp(`^LIST ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new ListBackupCommand('ARCHIVELOG') },
       { pattern: /^LIST EXPIRED BACKUP(?:\s+(SUMMARY))?$/i,       command: new ListBackupCommand('EXPIRED') },
-      { pattern: /^LIST COPY(?:\s+OF\s+(DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|CONTROLFILE|ARCHIVELOG ALL))?$/i, command: new ListBackupCommand('COPY') },
+      { pattern: new RegExp(`^LIST EXPIRED (ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new ListBackupCommand('EXPIRED') },
+      { pattern: new RegExp(`^LIST COPY(?:\\s+OF\\s+(DATABASE|DATAFILE\\s+\\d+|TABLESPACE\\s+\\S+|CONTROLFILE|ARCHIVELOG ${ARCHIVED_LOG_RANGE_PATTERN}))?$`, 'i'), command: new ListBackupCommand('COPY') },
       { pattern: /^LIST BACKUP TAG '?([^'\s]+)'?$/i, command: new ListBackupCommand('TAG') },
       { pattern: /^LIST BACKUPSET (\d+(?:\s*,\s*\d+)*)$/i, command: new ListBackupCommand('BACKUPSET') },
       { pattern: /^LIST INCARNATION(?:\s+OF DATABASE)?$/i, command: new ListBackupCommand('INCARNATION') },
@@ -205,12 +220,13 @@ export class RmanCommandDispatcher {
       { pattern: /^CROSSCHECK BACKUP$/i,         command: new CrosscheckCommand() },
       { pattern: /^CROSSCHECK BACKUP OF (DATAFILE|TABLESPACE) (.+)$/i, command: new CrosscheckCommand() },
       { pattern: /^DELETE (?:NOPROMPT )?EXPIRED BACKUP$/i,           command: new DeleteCommand('EXPIRED') },
+      { pattern: new RegExp(`^DELETE (?:NOPROMPT )?EXPIRED ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new DeleteCommand('EXPIRED_ARCHIVELOG') },
       { pattern: /^DELETE (?:NOPROMPT )?OBSOLETE(?:\s+(.+))?$/i,     command: new DeleteCommand('OBSOLETE') },
       { pattern: /^DELETE (?:NOPROMPT )?BACKUP TAG '([^']+)'$/i,     command: new DeleteCommand('BY_TAG') },
       { pattern: /^DELETE (?:NOPROMPT )?BACKUPSET ([\d, ]+)$/i,       command: new DeleteCommand('BY_BSKEY') },
       { pattern: /^DELETE (?:NOPROMPT )?BACKUP (COMPLETED\s+.+)$/i, command: new DeleteCommand('COMPLETED') },
       { pattern: /^DELETE (?:NOPROMPT )?BACKUP$/i,                    command: new DeleteCommand('ALL') },
-      { pattern: /^DELETE (?:NOPROMPT )?ARCHIVELOG ALL$/i,           command: new DeleteCommand('ARCHIVELOG') },
+      { pattern: new RegExp(`^DELETE (?:NOPROMPT )?ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN})$`, 'i'), command: new DeleteCommand('ARCHIVELOG') },
       { pattern: /^SHOW ALL$/i,                       command: new ShowCommand('ALL') },
       { pattern: /^SHOW RETENTION POLICY$/i,          command: new ShowCommand('RETENTION_POLICY') },
       { pattern: /^SHOW DEFAULT DEVICE TYPE$/i,       command: new ShowCommand('DEFAULT_DEVICE_TYPE') },
@@ -229,6 +245,10 @@ export class RmanCommandDispatcher {
       { pattern: /^SHOW ARCHIVELOG DELETION POLICY$/i, command: new ShowCommand('ARCHIVELOG_DELETION_POLICY') },
       { pattern: /^SHOW CHANNEL(?:\s+FOR DEVICE TYPE (DISK|SBT))?$/i, command: new ShowCommand('CHANNEL') },
       { pattern: /^CROSSCHECK ARCHIVELOG ALL$/i,      command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: /^CROSSCHECK COPY OF ARCHIVELOG ALL$/i, command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: /^CHANGE ARCHIVELOG ALL CROSSCHECK$/i, command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: /^CROSSCHECK COPY$/i,                command: new CrosscheckCommand('COPY') },
+      { pattern: /^CROSSCHECK DATAFILECOPY ALL$/i,    command: new CrosscheckCommand('DATAFILECOPY') },
       { pattern: /^HELP$/i,                      command: new HelpCommand() },
       // CONFIGURE — capture the everything after the keyword in args[0]
       { pattern: /^CONFIGURE (.+)$/i,            command: new ConfigureCommand() },

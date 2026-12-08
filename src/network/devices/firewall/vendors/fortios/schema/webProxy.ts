@@ -1,4 +1,5 @@
-import { choice, count, enable, reference, refList, text, word, type FortiTableSpec } from './types';
+import { choice, count, enable, reference, refList, text, word, type FortiObjectView, type FortiTableSpec } from './types';
+import { validRegularExpression, type ProxyAddress } from '../../../proxy/ProxyAddresses';
 
 const ADDRESS_TARGETS = ['firewall address', 'firewall addrgrp'];
 const INTERFACE_TARGETS = ['system interface', 'system zone', 'system sdwan zone'];
@@ -65,7 +66,7 @@ export const FIREWALL_PROXY_POLICY: FortiTableSpec = {
     refList('srcintf', 'Source interface names.', INTERFACE_TARGETS),
     refList('dstintf', 'Destination interface names.', INTERFACE_TARGETS),
     refList('srcaddr', 'Source address objects.', ADDRESS_TARGETS),
-    refList('dstaddr', 'Destination address objects.', ADDRESS_TARGETS),
+    refList('dstaddr', 'Destination address objects.', [...ADDRESS_TARGETS, 'firewall proxy-address']),
     {
       ...choice('action', 'Accept or deny traffic matching the policy parameters.', [
         { keyword: 'accept', description: 'Action accept.' },
@@ -96,4 +97,92 @@ export const FIREWALL_PROXY_POLICY: FortiTableSpec = {
   },
 };
 
-export const WEB_PROXY_SPECS: readonly FortiTableSpec[] = Object.freeze([WEB_PROXY_EXPLICIT, FIREWALL_PROXY_POLICY]);
+const NOT_EVALUABLE_PROXY_ADDRESS = 'the explicit web proxy sees the host, the URL, the method and the headers of a request; a FortiGuard category, '
+  + 'a SaaS application, a user-agent family or an advanced source or destination group are not decided by anything here.';
+
+const proxyAddressRegex = (attribute: string) => (value: string) => (validRegularExpression(value) ? null
+  : { lines: [`node_check_object fail! for ${attribute} ${value}`], code: -653, compact: true });
+
+const proxyAddressWhen = (...types: string[]) => (object: FortiObjectView): boolean =>
+  types.includes(object.effective('type')[0] ?? 'url');
+
+export const FIREWALL_PROXY_ADDRESS: FortiTableSpec = {
+  path: ['firewall', 'proxy-address'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'fwgrp',
+  renderOrder: 705.5,
+  help: 'Configure web proxy address.',
+  attributes: [
+    { ...word('name', 'Address name.'), readOnly: true },
+    { ...word('uuid', 'Universally Unique Identifier (UUID; automatically assigned but can be manually reset).'), quoted: false },
+    {
+      ...choice('type', 'Proxy address type.', [
+        { keyword: 'host-regex', description: 'Host regular expression.' },
+        { keyword: 'url', description: 'HTTP URL.' },
+        { keyword: 'category', description: 'FortiGuard URL catgegory.' },
+        { keyword: 'method', description: 'HTTP request method.' },
+        { keyword: 'ua', description: 'HTTP request user agent.' },
+        { keyword: 'header', description: 'HTTP request header.' },
+        { keyword: 'src-advanced', description: 'HTTP advanced source criteria.' },
+        { keyword: 'dst-advanced', description: 'HTTP advanced destination criteria.' },
+        { keyword: 'saas', description: 'SaaS application.' },
+      ], 'url'),
+      unimplementedValues: {
+        category: NOT_EVALUABLE_PROXY_ADDRESS, ua: NOT_EVALUABLE_PROXY_ADDRESS, 'src-advanced': NOT_EVALUABLE_PROXY_ADDRESS,
+        'dst-advanced': NOT_EVALUABLE_PROXY_ADDRESS, saas: NOT_EVALUABLE_PROXY_ADDRESS,
+      },
+    },
+    { ...reference('host', 'Address object for the host.', ADDRESS_TARGETS), availableWhen: proxyAddressWhen('url', 'method', 'header') },
+    {
+      ...text('host-regex', 'Host name as a regular expression.'),
+      quoted: true, allowsReservedCharacters: true, rejects: proxyAddressRegex('host-regex'), availableWhen: proxyAddressWhen('host-regex'),
+    },
+    {
+      ...text('path', 'URL path as a regular expression.'),
+      quoted: true, allowsReservedCharacters: true, rejects: proxyAddressRegex('path'), availableWhen: proxyAddressWhen('url'),
+    },
+    {
+      ...text('query', 'Match the query part of the URL as a regular expression.'),
+      quoted: true, allowsReservedCharacters: true, rejects: proxyAddressRegex('query'), availableWhen: proxyAddressWhen('url'),
+    },
+    {
+      name: 'method', help: 'HTTP request methods to be used.', quoted: false, multiValue: true,
+      parts: [{ name: 'method', type: 'ENUM', description: 'An HTTP method.', values: ['get', 'post', 'put', 'head', 'connect', 'trace', 'options', 'delete'].map(keyword => ({ keyword, description: keyword })) }],
+      defaultValue: [], availableWhen: proxyAddressWhen('method'),
+    },
+    { ...text('header-name', 'Name of HTTP header.'), quoted: true, availableWhen: proxyAddressWhen('header') },
+    {
+      ...text('header', 'HTTP header name as a regular expression.'),
+      quoted: true, allowsReservedCharacters: true, rejects: proxyAddressRegex('header'), availableWhen: proxyAddressWhen('header'),
+    },
+    enable('referrer', 'Enable/disable use of referrer field in the HTTP header to match the address.'),
+    enable('case-sensitivity', 'Enable to make the pattern case sensitive.'),
+    count('color', 'Integer value to determine the color of the icon in the GUI (1 - 32, default = 0, which sets the value to 1).', 0, 32, 0),
+    { ...text('comment', 'Optional comments.'), quoted: true },
+  ],
+  onCommit(object, context) {
+    const type = (object.effective('type')[0] ?? 'url') as ProxyAddress['type'];
+    if (['url', 'method', 'header'].includes(type) && (object.effective('host')[0] ?? '') === '') return "Attribute 'host' MUST be set.";
+    context.device.applyProxyAddress({
+      name: object.key,
+      type,
+      host: object.effective('host')[0] ?? '',
+      hostRegex: object.effective('host-regex')[0] ?? '',
+      path: object.effective('path')[0] ?? '',
+      query: object.effective('query')[0] ?? '',
+      methods: [...object.effective('method')],
+      headerName: object.effective('header-name')[0] ?? '',
+      header: object.effective('header')[0] ?? '',
+      caseSensitive: object.effective('case-sensitivity')[0] === 'enable',
+    });
+    return undefined;
+  },
+  onDelete(key, context) {
+    context.device.removeProxyAddress(key);
+  },
+};
+
+export const WEB_PROXY_SPECS: readonly FortiTableSpec[] = Object.freeze([WEB_PROXY_EXPLICIT, FIREWALL_PROXY_ADDRESS, FIREWALL_PROXY_POLICY]);

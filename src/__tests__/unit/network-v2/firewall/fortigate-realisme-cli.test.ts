@@ -171,10 +171,11 @@ describe('2. `set hostname` prend effet a `end`, pas avant', () => {
     const avant = fw.getHostname();
     await taper(fw, ['config system global', 'set hostname MANDENG']);
     const pendant = await fw.executeCommand('get system status');
+    expect(fw.getHostname()).toBe(avant);
     await fw.executeCommand('end');
     const apres = await fw.executeCommand('get system status');
 
-    expect(pendant).toMatch(new RegExp(avant));
+    expect(pendant).toMatch(/command parse error before 'system'/);
     expect(apres).toMatch(/MANDENG/);
   });
 
@@ -534,26 +535,23 @@ describe('5. l auto-completion ignore la CASSE', () => {
     expect(haut).toEqual(bas);
   });
 
-  it('une commande tapee en MAJUSCULES est acceptee', async () => {
+  it('une commande tapee en MAJUSCULES est refusee, comme sur l image reelle (Unknown action 0)', async () => {
     const fw = fortigate();
 
-    expect(refuse(await fw.executeCommand('CONFIG SYSTEM GLOBAL'))).toBe(false);
+    expect((await fw.executeCommand('CONFIG SYSTEM GLOBAL')).split('\n')[0]).toBe('Unknown action 0');
   });
 
-  it('et elle mene bien dans le mode attendu', async () => {
+  it('et elle ne mene dans aucun mode', async () => {
     const fw = fortigate();
     await fw.executeCommand('CONFIG SYSTEM GLOBAL');
 
-    expect(fw.getPrompt().trim()).toMatch(/\(global\)/);
+    expect(fw.getPrompt().trim()).not.toMatch(/\(global\)/);
   });
 
-  it('`GET SYSTEM STATUS` repond comme `get system status`', async () => {
+  it('`GET SYSTEM STATUS` est refuse, le verbe est sensible a la casse', async () => {
     const fw = fortigate();
-    const bas = await fw.executeCommand('get system status');
-    const haut = await fw.executeCommand('GET SYSTEM STATUS');
 
-    expect(refuse(haut)).toBe(false);
-    expect(haut.split('\n').length).toBe(bas.split('\n').length);
+    expect((await fw.executeCommand('GET SYSTEM STATUS')).split('\n')[0]).toBe('Unknown action 0');
   });
 });
 
@@ -1151,8 +1149,7 @@ describe('15. les commandes `diagnose`', () => {
     const fw = fortigate();
     const sortie = await fw.executeCommand('diagnose hardware sysinfo slab');
 
-    expect(sortie).toMatch(/unknown command "diagnose hardware sysinfo slab"/);
-    expect(sortie).not.toMatch(/unknown command "diagnose"\./);
+    expect(sortie).toMatch(/command parse error before 'slab'/);
   });
 
   it('une sous-commande `diagnose` inconnue est refusee', async () => {

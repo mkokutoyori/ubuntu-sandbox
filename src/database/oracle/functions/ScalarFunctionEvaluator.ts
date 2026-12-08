@@ -22,7 +22,10 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { oracleErrorCode } from '../OracleConfig';
-import { formatNumberModel, parseNumberModel } from './numberFormatModel';
+import { rawCell } from './RawValue';
+import { collationFor, binarySortKeyHex } from '../nls/Collation';
+import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, sortNameWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
+import { formatNumberModel, implicitCharacterText, numberText, parseNumberModel } from './numberFormatModel';
 import { roundNumber, truncateNumber } from './numericFunctions';
 import { createDefaultSqlFunctionRegistry } from './index';
 import type { SqlFunctionContext } from './types';
@@ -59,17 +62,6 @@ function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   return { dir: rest.slice(0, slash), file: rest.slice(slash + 1) };
 }
 
-/** Oracle LPAD/RPAD: non-positive length is NULL; truncate to the target. */
-function padOracle(str: string, targetLength: number, padText: string, left: boolean): CellValue {
-  if (!Number.isFinite(targetLength) || targetLength <= 0) return null;
-  if (str.length >= targetLength) return str.substring(0, targetLength);
-  if (padText.length === 0) return str;
-  let fill = '';
-  while (fill.length < targetLength - str.length) fill += padText;
-  fill = fill.substring(0, targetLength - str.length);
-  return left ? fill + str : str + fill;
-}
-
 /** Built-in packages whose members this evaluator implements inline. */
 const BUILTIN_PACKAGES = new Set([
   'DBMS_RANDOM', 'DBMS_LOCK', 'DBMS_UTILITY', 'DBMS_METADATA',
@@ -78,6 +70,12 @@ const BUILTIN_PACKAGES = new Set([
 
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
+
+  private numberLocale(parameterString: CellValue | undefined): NumberLocale {
+    const session = this.host.getContext().session as { nls?: NlsSettings } | undefined;
+    const base = session?.nls?.numberLocale() ?? DEFAULT_NUMBER_LOCALE;
+    return parameterString == null ? base : numberLocaleWith(base, String(parameterString));
+  }
 
   private wallDate(value: CellValue): Date | null {
     return coerceDate(value, this.host.serverZone());
@@ -109,103 +107,6 @@ export class ScalarFunctionEvaluator {
     checkFunctionArity(name, args.length);
 
     switch (name) {
-      // String functions
-      case 'UPPER': return args[0] != null ? String(args[0]).toUpperCase() : null;
-      case 'LOWER': return args[0] != null ? String(args[0]).toLowerCase() : null;
-      case 'INITCAP': return args[0] != null
-        ? String(args[0]).toLowerCase().replace(/[a-z0-9]+/g, w => w.charAt(0).toUpperCase() + w.slice(1))
-        : null;
-      case 'LENGTH': return args[0] != null ? String(args[0]).length : null;
-      case 'SUBSTR': {
-        if (args[0] == null) return null;
-        const str = String(args[0]);
-        let start = Number(args[1]);
-        const len = args[2] != null ? Number(args[2]) : undefined;
-        // Oracle: negative start means count from end
-        if (start < 0) {
-          start = str.length + start + 1;
-        }
-        // Oracle: 0 is treated as 1
-        if (start === 0) start = 1;
-        const jsStart = start - 1; // convert to 0-based
-        if (jsStart < 0) return len !== undefined ? str.substring(0, len + jsStart) : '';
-        return str.substring(jsStart, len !== undefined ? jsStart + len : undefined);
-      }
-      case 'INSTR': {
-        if (args[0] == null || args[1] == null) return null;
-        const str = String(args[0]);
-        const search = String(args[1]);
-        const startPos = args[2] != null ? Number(args[2]) : 1;
-        const occurrence = args[3] != null ? Number(args[3]) : 1;
-        if (startPos > 0) {
-          let found = 0;
-          let pos = startPos - 1;
-          while (pos < str.length) {
-            const idx = str.indexOf(search, pos);
-            if (idx < 0) return 0;
-            found++;
-            if (found === occurrence) return idx + 1;
-            pos = idx + 1;
-          }
-          return 0;
-        } else {
-          // Negative startPos: search backwards from the end
-          let found = 0;
-          let pos = str.length + startPos;
-          while (pos >= 0) {
-            const idx = str.lastIndexOf(search, pos);
-            if (idx < 0) return 0;
-            found++;
-            if (found === occurrence) return idx + 1;
-            pos = idx - 1;
-          }
-          return 0;
-        }
-      }
-      case 'TRIM': {
-        if (args[0] == null) return null;
-        const trimStr = String(args[0]);
-        // Enhanced TRIM: args = [source, chars, spec] where spec is LEADING/TRAILING/BOTH
-        if (args.length >= 3 && args[2] != null) {
-          const trimChars = String(args[1] ?? ' ');
-          const spec = String(args[2]).toUpperCase();
-          const escaped = trimChars.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const charClass = `[${escaped}]`;
-          if (spec === 'LEADING') return trimStr.replace(new RegExp(`^${charClass}+`), '');
-          if (spec === 'TRAILING') return trimStr.replace(new RegExp(`${charClass}+$`), '');
-          return trimStr.replace(new RegExp(`^${charClass}+`), '').replace(new RegExp(`${charClass}+$`), '');
-        }
-        return trimStr.trim();
-      }
-      case 'LTRIM': {
-        if (args[0] == null) return null;
-        const str = String(args[0]);
-        const chars = args[1] != null ? String(args[1]) : ' ';
-        const escaped = chars.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return str.replace(new RegExp(`^[${escaped}]+`), '');
-      }
-      case 'RTRIM': {
-        if (args[0] == null) return null;
-        const str = String(args[0]);
-        const chars = args[1] != null ? String(args[1]) : ' ';
-        const escaped = chars.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return str.replace(new RegExp(`[${escaped}]+$`), '');
-      }
-      case 'LPAD': {
-        if (args[0] == null) return null;
-        return padOracle(String(args[0]), Number(args[1]), args[2] != null ? String(args[2]) : ' ', true);
-      }
-      case 'RPAD': {
-        if (args[0] == null) return null;
-        return padOracle(String(args[0]), Number(args[1]), args[2] != null ? String(args[2]) : ' ', false);
-      }
-      case 'REPLACE': {
-        if (args[0] == null) return null;
-        return String(args[0]).replaceAll(String(args[1] ?? ''), String(args[2] ?? ''));
-      }
-      case 'CONCAT': return (args[0] != null ? String(args[0]) : '') + (args[1] != null ? String(args[1]) : '');
-      case 'CHR': return args[0] != null ? String.fromCharCode(Number(args[0])) : null;
-      case 'ASCII': return args[0] != null ? String(args[0]).charCodeAt(0) : null;
       // Numeric functions
       case 'ABS': return args[0] != null ? Math.abs(Number(args[0])) : null;
       case 'CEIL': return args[0] != null ? Math.ceil(Number(args[0])) : null;
@@ -295,7 +196,10 @@ export class ScalarFunctionEvaluator {
       case 'EXTRACT': {
         if (args.length < 2 || args[1] == null) return null;
         const d = this.wallDate(args[1]);
-        return d === null ? null : extractField(d, String(args[0]));
+        if (d === null) return null;
+        const field = String(args[0]);
+        const fraction = field.toUpperCase() === 'SECOND' ? fractionTextOf(args[1]) : undefined;
+        return fraction === undefined ? extractField(d, field) : Number(`${d.getUTCSeconds()}.${fraction}`);
       }
 
       // Date functions
@@ -303,21 +207,35 @@ export class ScalarFunctionEvaluator {
       case 'SYSTIMESTAMP': return this.host.clockText().systimestamp;
       case 'TO_CHAR': {
         if (args[0] == null) return null;
-        if (typeof args[0] === 'number' && args[1] != null) return formatNumberModel(args[0], String(args[1]));
+        if (typeof args[0] === 'number') {
+          const locale = this.numberLocale(args[2]);
+          return args[1] != null ? formatNumberModel(args[0], String(args[1]), locale) : numberText(args[0], locale);
+        }
         const d = this.wallDate(args[0]);
         if (d) {
-          const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
+          const session = this.host.getContext().session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+          const language = (args[2] != null ? dateLanguageWith(String(args[2])) : undefined) ?? session?.nls?.get('NLS_DATE_LANGUAGE');
           if (args[1] != null) {
-            return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]) }));
+            return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]), language }));
           }
-          return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date');
+          return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language });
         }
         return String(args[0]);
       }
+      case 'NLSSORT': {
+        if (args[0] == null) return null;
+        const session = this.host.getContext().session as { nls?: NlsSettings } | undefined;
+        const sortName = args[1] != null ? sortNameWith(String(args[1])) : session?.nls?.get('NLS_SORT') ?? 'BINARY';
+        const text = implicitCharacterText(args[0]);
+        return text === '' ? null : rawCell(collationFor(sortName)?.sortKeyHex(text) ?? binarySortKeyHex(text));
+      }
       case 'TO_NUMBER': {
         if (args[0] == null) return null;
-        if (args[1] != null) return parseNumberModel(String(args[0]), String(args[1]));
-        const n = Number(args[0]);
+        const locale = this.numberLocale(args[2]);
+        if (args[1] != null) return parseNumberModel(String(args[0]), String(args[1]), locale);
+        const text = String(args[0]);
+        if (locale.decimal !== '.' && text.includes('.')) throw new OracleError(1722, 'invalid number');
+        const n = Number(locale.decimal === '.' ? args[0] : text.replace(locale.decimal, '.'));
         if (isNaN(n)) throw new OracleError(1722, 'invalid number');
         return n;
       }
@@ -404,6 +322,12 @@ export class ScalarFunctionEvaluator {
       case 'SLEEP': {
         if (expr.schema?.toUpperCase() === 'DBMS_LOCK') return null;
         return null;
+      }
+
+      case 'GET_PREFS': {
+        const preference = expr.schema?.toUpperCase() === 'DBMS_STATS' ? this.registry.resolve('GET_PREFS', 'DBMS_STATS') : undefined;
+        if (preference === undefined) return null;
+        return preference(args, this.functionContext());
       }
 
       case 'LOCAL_TRANSACTION_ID': {
@@ -517,7 +441,7 @@ export class ScalarFunctionEvaluator {
   private resolveNonBuiltin(fullName: string, args: CellValue[]): CellValue {
     const bridged = this.host.callStoredFunction?.(fullName, args);
     if (bridged?.handled) return bridged.value;
-    throw new OracleError(904, `"${fullName}": invalid identifier`);
+    throw new OracleError(904, `${fullName.split(".").map(part => `"${part}"`).join(".")}: invalid identifier`);
   }
 
   private evaluateDecode(args: CellValue[]): CellValue {

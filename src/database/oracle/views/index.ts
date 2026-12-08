@@ -10,6 +10,9 @@
 import './dba_tab_comments';
 import './dba_col_comments';
 import './dba_col_privs';
+import './column_privileges_views';
+import './dba_tab_identity_cols';
+import './all_tab_privs';
 import './dba_dependencies';
 import './dba_errors';
 import './dba_arguments';
@@ -363,6 +366,7 @@ import './dba_source';
 import './dba_procedures';
 import './dba_triggers';
 import './dba_temp_files';
+import './dba_temp_free_space';
 import './dba_free_space';
 import './dba_segments';
 import './dba_extents';

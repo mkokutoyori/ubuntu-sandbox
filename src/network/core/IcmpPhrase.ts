@@ -43,7 +43,16 @@ export function icmpUnreachablePhrase(facts: IcmpErrorFacts): string {
 }
 
 export function icmpTimeExceededPhrase(code: number): string {
-  return code === 1 ? 'ip reassembly time exceeded' : 'time exceeded in-transit';
+  if (code === 0) return 'time exceeded in-transit';
+  if (code === 1) return 'ip reassembly time exceeded';
+  return `time exceeded-#${code}`;
+}
+
+const REDIRECT_KINDS: Readonly<Record<number, string>> = { 0: 'redirect', 1: 'redirect', 2: 'redirect-tos', 3: 'redirect-tos' };
+
+export function icmpRedirectPhrase(code: number, quotedDestination: string, gateway: string): string {
+  if (code > 3) return `redirect-#${code} ${quotedDestination} to ${gateway}`;
+  return `${REDIRECT_KINDS[code]} ${quotedDestination} to ${code % 2 === 0 ? 'net' : 'host'} ${gateway}`;
 }
 
 export interface Icmpv6ErrorFacts {

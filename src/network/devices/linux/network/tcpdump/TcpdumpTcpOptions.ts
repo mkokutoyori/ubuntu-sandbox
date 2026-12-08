@@ -1,6 +1,13 @@
+import { LongjmpTruncated } from './TcpdumpTruncated';
 import { mptcpText, type AddressName } from './TcpdumpMptcp';
 
 const TCP_FIXED_HEADER_BYTES = 20;
+function fastOpenText(header: readonly number[], cursor: number, dataLength: number): string {
+  if (dataLength === 0) return ' cookiereq';
+  if (dataLength % 2 !== 0 || dataLength < 4 || dataLength > 16) return ' (invalid)';
+  return ` cookie ${hex(header, cursor, cursor + dataLength)}`;
+}
+
 const SIGNATURE_BYTES = 16;
 
 const OPTION_NAMES: Readonly<Record<number, string>> = {
@@ -15,6 +22,7 @@ export interface RelativeSequenceBase {
 }
 
 class BadOption extends Error {}
+class CutByLongjmp extends LongjmpTruncated {}
 class CutOption extends Error {
   constructor(readonly closing: boolean) {
     super();
@@ -47,7 +55,7 @@ export interface TcpOptionsText {
 export function tcpOptionsText(header: readonly number[], relative: RelativeSequenceBase, name: AddressName = (address) => address): TcpOptionsText {
   const headerBytes = (header[12] >> 4) * 4;
   if (headerBytes <= TCP_FIXED_HEADER_BYTES) return { text: '', bad: false };
-  const available = Math.min(headerBytes, header.length);
+  const available = header.length;
   let text = ', options [';
   let remaining = headerBytes - TCP_FIXED_HEADER_BYTES;
   let cursor = TCP_FIXED_HEADER_BYTES;
@@ -55,11 +63,11 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
   try {
     while (remaining > 0) {
       text += separator;
-      if (cursor >= available) throw new CutOption(false);
+      if (cursor >= available) throw new CutByLongjmp();
       const kind = header[cursor++];
       let length = 1;
       if (!zeroLength(kind)) {
-        if (cursor >= available) throw new CutOption(false);
+        if (cursor >= available) throw new CutByLongjmp();
         length = header[cursor++];
         if (length < 2 || length > remaining) throw new BadOption();
         remaining--;
@@ -90,7 +98,7 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
         }
         case 11: case 12: case 13: case 6: case 7: dataLength = 4; need(dataLength); text += ` ${be32(header, cursor)}`; break;
         case 8: dataLength = 8; need(dataLength); text += ` val ${be32(header, cursor)} ecr ${be32(header, cursor + 4)}`; break;
-        case 19: dataLength = SIGNATURE_BYTES; need(dataLength); text += ` ${hex(header, cursor, cursor + dataLength)}`; break;
+        case 19: dataLength = SIGNATURE_BYTES; need(dataLength); text += ` shared secret not supplied with -M, can't check - ${hex(header, cursor, cursor + dataLength)}`; break;
         case 20: dataLength = 2; need(dataLength); text += ` cap ${header[cursor].toString(16).padStart(2, '0')} id ${header[cursor + 1]}`; break;
         case 29: {
           dataLength = length - 2;
@@ -130,8 +138,7 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
         case 34: {
           dataLength = length - 2;
           need(dataLength);
-          text += ' ';
-          text += dataLength === 0 ? 'cookiereq' : `cookie ${hex(header, cursor, cursor + dataLength)}`;
+          text += ` ${fastOpenText(header, cursor, dataLength)}`;
           break;
         }
         case 254: {
@@ -141,7 +148,7 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
           const magic = be16(header, cursor);
           text += '-';
           text += magic === 0xf989
-            ? (dataLength - 2 === 0 ? 'tfo cookiereq' : `tfo cookie ${hex(header, cursor + 2, cursor + dataLength)}`)
+            ? `tfo${fastOpenText(header, cursor + 2, dataLength - 2)}`
             : magic.toString(16).padStart(4, '0');
           break;
         }
@@ -162,6 +169,7 @@ export function tcpOptionsText(header: readonly number[], relative: RelativeSequ
       if (kind === 0) break;
     }
   } catch (error) {
+    if (error instanceof CutByLongjmp) return { text: `${text} [|tcp]`, bad: true };
     if (error instanceof CutOption) return { text: `${text} [|tcp]${error.closing ? '>' : ''}`, bad: true };
     if (!(error instanceof BadOption)) throw error;
     return { text: `${text}[bad opt]${separator === '' ? '' : ']'}`, bad: true };

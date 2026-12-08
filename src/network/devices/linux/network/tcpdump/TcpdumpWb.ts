@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const WB_PORT = 4567;
 
@@ -29,20 +30,19 @@ const OPERATIONS: Readonly<Record<number, string>> = {
   2: 'RECT', 3: 'LINE', 4: 'ML', 5: 'DEL', 6: 'XFORM', 7: 'ELL', 8: 'CHAR', 9: 'STR', 10: 'NOP', 11: 'PSCODE', 12: 'PSCOMP', 13: 'REF', 14: 'SKIP', 15: 'HOLE',
 };
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 export function wbText(bytes: readonly number[], length: number, verbose: number, host: (address: string) => string): string {
   let text = '';
   const byteAt = (index: number): number => {
-    if (index >= bytes.length) throw new Truncated();
+    if (index >= bytes.length) throw new LongjmpTruncated();
     return bytes[index];
   };
   const u16 = (index: number): number => (byteAt(index) << 8) | byteAt(index + 1);
   const u32 = (index: number): number => ((byteAt(index) << 24) | (byteAt(index + 1) << 16) | (byteAt(index + 2) << 8) | byteAt(index + 3)) >>> 0;
   const address = (index: number): string => host(`${byteAt(index)}.${byteAt(index + 1)}.${byteAt(index + 2)}.${byteAt(index + 3)}`);
   const need = (index: number, count: number): void => {
-    if (index + count > bytes.length) throw new Truncated();
+    if (index + count > bytes.length) throw new LongjmpTruncated();
   };
   const idOffsets = (start: number, count: number): number => {
     let separator = '<';

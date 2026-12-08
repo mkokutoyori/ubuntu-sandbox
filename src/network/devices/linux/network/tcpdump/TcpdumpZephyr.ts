@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const ZEPHYR_SERVER_PORT = 2103;
 export const ZEPHYR_CLIENT_PORT = 2104;
@@ -11,8 +12,6 @@ const KIND_SERVER_ACK = 5;
 const PACKET_KINDS: Readonly<Record<number, string>> = {
   0: 'unsafe', 1: 'unacked', 2: 'acked', 3: 'hm-ack', 4: 'hm-ctl', 5: 'serv-ack', 6: 'serv-nak', 7: 'client-ack', 8: 'stat',
 };
-
-class Truncated extends Error {}
 
 function integerFromHexadecimal(text: string): number {
   const match = /^[ \t\n\v\f\r]*([+-]?)(?:0[xX](?=[0-9a-fA-F]))?([0-9a-fA-F]*)/.exec(text);
@@ -55,7 +54,7 @@ export function zephyrText(bytes: readonly number[], length: number): string {
         lose = true;
         return '';
       }
-      if (cursor >= bytes.length) throw new Truncated();
+      if (cursor >= bytes.length) throw new LongjmpTruncated();
       const byte = bytes[cursor];
       cursor++;
       remaining--;

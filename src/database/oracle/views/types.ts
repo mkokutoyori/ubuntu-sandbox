@@ -31,7 +31,7 @@ export interface ViewContext {
    * it — the administration views deliberately ignore it.
    */
   readonly enabledRoles?: ReadonlySet<string> | null;
-  readonly sessionNlsDateFormat?: string;
+  readonly sessionNls?: import('../nls/NlsSettings').NlsSettings;
   readonly sessionSid?: number;
 }
 

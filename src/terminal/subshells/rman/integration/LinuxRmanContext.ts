@@ -522,6 +522,13 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.instance.archiveLogMode ?? true;
   }
 
+  archiveCurrentLog(): boolean {
+    const instance = this._oracle?.instance;
+    if (instance === undefined || !instance.archiveLogMode || instance.state !== 'OPEN') return false;
+    instance.switchLogfile();
+    return true;
+  }
+
   getControlFilePaths(): ReadonlyArray<string> {
     const distant = this.askRemoteColumn('SELECT name FROM V$CONTROLFILE', 'NAME');
     if (distant && distant.length > 0) return distant;
@@ -575,7 +582,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     if (enregistres.length > 0) {
       return enregistres.map(l => ({
         thread: l.thread, sequence: l.sequence, path: l.name,
-        firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime,
+        firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired,
       }));
     }
     const onDisk = this.vfs.listFilesRecursively?.(ORACLE_CONFIG.ARCHIVELOG_DIR)

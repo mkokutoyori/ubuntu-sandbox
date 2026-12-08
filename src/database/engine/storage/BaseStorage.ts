@@ -1,3 +1,4 @@
+import { carrySerial } from './RowIdentity';
 /**
  * BaseStorage — Abstract in-memory storage layer for a SQL database.
  *
@@ -66,7 +67,10 @@ export interface ColumnMeta {
    * nomme ici. `always` dit si fournir la valeur soi-même est une
    * erreur (ORA-32795) ou simplement une valeur qui l'emporte.
    */
-  identity?: { always: boolean; sequence: string };
+  identity?: { always: boolean; onNull?: boolean; sequence: string };
+  defaultOnNull?: boolean;
+  invisible?: boolean;
+  virtual?: { expr: object; text: string };
 }
 
 export interface ConstraintMeta {
@@ -83,6 +87,7 @@ export interface ConstraintMeta {
   validated?: boolean;
   generated?: boolean;
   indexName?: string;
+  indexReused?: boolean;
   lastChange?: Date;
 }
 
@@ -101,6 +106,7 @@ export interface IndexMeta {
   logging?: boolean;
   unusable?: boolean;
   local?: boolean;
+  iotTop?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */
   tablespace?: string;
 }
@@ -114,6 +120,7 @@ export interface SequenceMeta {
   currentValue: number;
   startWith?: number;
   issued?: number;
+  cacheFlushedAt?: { lastNumber: number; issued: number };
   incrementBy: number;
   minValue: number;
   maxValue: number;
@@ -129,6 +136,9 @@ export interface TableMeta {
   constraints: ConstraintMeta[];
   tablespace?: string;
   temporary?: boolean;
+  onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
+  organizationIndex?: boolean;
+  readOnly?: boolean;
   rowCount: number;
   peakRowCount?: number;
   segmentCreated?: boolean;
@@ -432,6 +442,7 @@ export abstract class BaseStorage {
       if (predicate(table.rows[i])) {
         const before = table.rows[i];
         table.rows[i] = updater(table.rows[i]);
+        carrySerial(before, table.rows[i]);
         const fromEpoch = table.epoch;
         table.epoch = BaseStorage.epochSource++;
         this.rowIndexes.rowReplaced(`${schema.toUpperCase()}.${tableName.toUpperCase()}`, fromEpoch, table.epoch, i, before, table.rows[i]);

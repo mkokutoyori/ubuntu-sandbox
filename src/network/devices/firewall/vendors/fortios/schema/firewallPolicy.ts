@@ -37,8 +37,12 @@ const POLITIQUE_EXIGE: ReadonlyArray<readonly string[]> = [
   ['service'],
 ];
 
+const SANS_INTERNET_SERVICE: ReadonlySet<string> = new Set(['dstaddr', 'service']);
+
 function attributManquant(object: FortiObjectView): string | undefined {
+  const internetService = object.effective('internet-service')[0] === 'enable';
   for (const formes of POLITIQUE_EXIGE) {
+    if (internetService && SANS_INTERNET_SERVICE.has(formes[0])) continue;
     if (formes.some(nom => object.effective(nom).length > 0)) continue;
     return formes[0];
   }
@@ -63,13 +67,13 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     },
     word('name', 'Policy name.'),
     {
-      name: 'uuid', help: 'Universally Unique Identifier.', readOnly: true, quoted: false,
+      name: 'uuid', help: 'Universally Unique Identifier.', quoted: false,
       parts: [{ name: 'uuid', type: 'WORD', description: 'UUID.' }],
     },
     { ...refList('srcintf', 'Incoming (ingress) interface.', INTERFACE_TARGETS), checkedName: 'name' },
     { ...refList('dstintf', 'Outgoing (egress) interface.', INTERFACE_TARGETS), checkedName: 'name' },
     refList('srcaddr', 'Source address and address group names.', ADDRESS_TARGETS),
-    refList('dstaddr', 'Destination address and address group names.', ADDRESS_TARGETS),
+    refList('dstaddr', 'Destination address and address group names.', [...ADDRESS_TARGETS, 'firewall wildcard-fqdn custom', 'firewall wildcard-fqdn group']),
     refList('srcaddr6', 'Source IPv6 address and address group names.',
       ADDRESS6_TARGETS),
     refList('dstaddr6', 'Destination IPv6 address and address group names.',
@@ -228,6 +232,8 @@ export const FIREWALL_POLICY: FortiTableSpec = {
       tcpMssReceiver: Number.parseInt(object.effective('tcp-mss-receiver')[0] ?? '0', 10) || undefined,
       diffserv: diffservOf(object),
       matchVipOnly: object.effective('match-vip-only')[0] === 'enable',
+      internetServiceCustom: object.effective('internet-service')[0] === 'enable'
+        ? [...object.effective('internet-service-custom')] : undefined,
       timeoutSendRst: object.effective('timeout-send-rst')[0] === 'enable',
       trafficShaper: named(object, 'traffic-shaper'),
       perIpShaper: named(object, 'per-ip-shaper'),

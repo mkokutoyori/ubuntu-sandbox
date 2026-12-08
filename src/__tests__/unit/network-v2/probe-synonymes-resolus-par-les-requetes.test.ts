@@ -71,10 +71,10 @@ describe('queries follow synonyms', () => {
     expect(() => run('SELECT * FROM scott.l1')).toThrow('ORA-01775');
   });
 
-  it('a synonym over a missing target is ORA-00942, not a silent empty result', () => {
+  it('a synonym over a missing target is ORA-00980, not a silent empty result', () => {
     const { run } = lab();
     run('CREATE SYNONYM scott.ghost FOR scott.no_such_table');
-    expect(() => run('SELECT * FROM scott.ghost')).toThrow('ORA-00942');
+    expect(() => run('SELECT * FROM scott.ghost')).toThrow('ORA-00980');
   });
 
   it('a real table wins over a public synonym of the same name', () => {

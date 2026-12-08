@@ -76,7 +76,7 @@ describe('vrf', () => {
 
   it('a static route belongs to the VRF it names', async () => {
     const { fgt } = await lab(1, 1);
-    await type(fgt, ['config router static', 'edit 1', 'set dst 192.168.99.0 255.255.255.0', 'set gateway 10.2.0.10', 'set device "port2"', 'set vrf 1', 'next', 'end']);
+    await type(fgt, ['config router static', 'edit 1', 'set dst 192.168.99.0 255.255.255.0', 'set blackhole enable', 'set vrf 1', 'next', 'end']);
     const table = await fgt.executeCommand('get router info routing-table all');
     expect(table.split('Routing table for VRF=1')[1]).toContain('192.168.99.0/24');
     expect(table.split('Routing table for VRF=1')[0]).not.toContain('192.168.99.0/24');

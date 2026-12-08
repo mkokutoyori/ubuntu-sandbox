@@ -1,0 +1,106 @@
+{
+  "15": {
+    "command": "set fortitoken \"nope\"",
+    "reason": "real: \"FortiToken nope is invalid.\"; simulator: \"\""
+  },
+  "20": {
+    "command": "set auth-concurrent-override bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'auth-concurrent-override'\""
+  },
+  "27": {
+    "command": "get",
+    "reason": "real: \"name                : zzu1\"; simulator: \"name                : zzu1\""
+  },
+  "28": {
+    "command": "show",
+    "reason": "real: \"config user local\"; simulator: \"config user local\""
+  },
+  "29": {
+    "command": "next",
+    "reason": "real: \"Invalid fortitoken id.\"; simulator: \"\""
+  },
+  "33": {
+    "command": "show",
+    "reason": "real: \"config user local\"; simulator: \"config user local\""
+  },
+  "35": {
+    "command": "delete \"zzu1\"",
+    "reason": "real: \"delete table entry zzu1 unset oper error ret=-3\"; simulator: \"\""
+  },
+  "43": {
+    "command": "set auth-concurrent-override bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'auth-concurrent-override'\""
+  },
+  "45": {
+    "command": "set http-digest-realm \"r\"",
+    "reason": "real: \"\"; simulator: \"command parse error before 'http-digest-realm'\""
+  },
+  "48": {
+    "command": "set member \"guest\"",
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
+  },
+  "55": {
+    "command": "set group-name \"\"",
+    "reason": "real: \"value parse error before ''\"; simulator: \"value parse error before ''\""
+  },
+  "56": {
+    "command": "next",
+    "reason": "real: \"Attribute 'server-name' MUST be set.\"; simulator: \"\""
+  },
+  "61": {
+    "command": "set name \"n\"",
+    "reason": "real: \"command parse error before 'name'\"; simulator: \"Command fail. Return code -61\""
+  },
+  "84": {
+    "command": "set secure ldaps",
+    "reason": "real: \"port is set to default 636.\"; simulator: \"\""
+  },
+  "85": {
+    "command": "set ca-cert \"nope\"",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'ca-cert'\""
+  },
+  "92": {
+    "command": "set search-type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'search-type'\""
+  },
+  "95": {
+    "command": "set interface \"nope\"",
+    "reason": "real: \"command parse error before 'nope'\"; simulator: \"command parse error before 'interface'\""
+  },
+  "99": {
+    "command": "set server-identity-check bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'server-identity-check'\""
+  },
+  "101": {
+    "command": "show",
+    "reason": "real: \"config user ldap\"; simulator: \"config user ldap\""
+  },
+  "128": {
+    "command": "set switch-controller-service-type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'switch-controller-service-type'\""
+  },
+  "136": {
+    "command": "show",
+    "reason": "real: \"config user radius\"; simulator: \"config user radius\""
+  },
+  "149": {
+    "command": "set two-factor bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'two-factor'\""
+  },
+  "194": {
+    "command": "show",
+    "reason": "real: \"config user setting\"; simulator: \"config user setting\""
+  },
+  "202": {
+    "command": "get user local",
+    "reason": "real: \"== [ guest ]\"; simulator: \"== [ a b ]\""
+  },
+  "203": {
+    "command": "get user group",
+    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ zzg1 ]\""
+  },
+  "206": {
+    "command": "get user setting",
+    "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-type           : http https ftp telnet\""
+  }
+}

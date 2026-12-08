@@ -14,6 +14,7 @@ import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
+import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
@@ -75,13 +76,14 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const snap = catalog.listAll();
     if (snap.ok === false) return snap;
 
-    if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) {
-      return ok(archivedLogLines(ctx.getArchivedLogs().filter(log => ctx.vfs.fileExists(log.path)), ctx.dbName));
-    }
+    if (this.variant === 'ARCHIVELOG' && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(args[0] ?? 'ALL'), snap.value.sets, ctx));
     if (this.variant === 'ARCHIVELOG') {
       const arc = snap.value.sets.filter(s => s.type === 'ARCHIVELOG');
       if (arc.length === 0) return ok(['specification does not match any archived log in the repository', '']);
       return ok(this._detail(arc, ctx));
+    }
+    if (this.variant === 'EXPIRED' && /^ARCHIVELOG\b/i.test(args[0] ?? '') && ctx.getArchivedLogs) {
+      return ok(this._archivedLogCopies(parseArchivedLogRange(args[0]), snap.value.sets, ctx, true));
     }
     if (this.variant === 'EXPIRED') {
       const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
@@ -104,6 +106,15 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
 
     let { sets } = snap.value;
     if (this.variant === 'BY_FILE') return ok(this._byFile(sets, ctx));
+    if (this.variant === 'OF' && /^ARCHIVELOG\b/i.test(args[0] ?? '')) {
+      const range = parseArchivedLogRange(args[0]);
+      const ranged = sets
+        .filter(set => set.type === 'ARCHIVELOG')
+        .map(set => ({ ...set, archivedLogs: selectArchivedLogs(set.archivedLogs ?? [], range) }))
+        .filter(set => (set.archivedLogs ?? []).length > 0);
+      if (ranged.length === 0) return ok(['specification does not match any backup in the repository', '']);
+      return ok(this._detail(ranged, ctx));
+    }
     if (this.variant === 'OF') {
       const specification = args[0] ?? '';
       const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification)?.[1]?.toUpperCase();
@@ -148,12 +159,20 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       ...renderTable(sets, columns, RMAN_TABLE), ''];
   }
 
+  private _archivedLogCopies(range: ArchivedLogRange, sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, onlyExpired = false): string[] {
+    const known = (ctx.getArchivedLogs?.() ?? []).filter(log => !onlyExpired || log.expired === true);
+    const selected = selectArchivedLogs(known, range, log => timesBackedUp(sets, log));
+    if (selected.length === 0 && range.backedUpTimes !== undefined) return [''];
+    return archivedLogLines(selected, ctx.dbName, ctx);
+  }
+
   private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean): Result<string[], RmanError> {
     const NO_DATAFILE = 'specification does not match any datafile copy in the repository';
     const NO_CONTROLFILE = 'specification does not match any control file copy in the repository';
     const NO_ARCHIVELOG = 'specification does not match any archived log in the repository';
     const wanted = specification?.toUpperCase();
     if (wanted === 'CONTROLFILE') return ok([NO_CONTROLFILE, '']);
+    if (wanted?.startsWith('ARCHIVELOG') && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(specification ?? ''), sets, ctx));
     if (wanted === 'ARCHIVELOG ALL') return ok([NO_ARCHIVELOG, '']);
     const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification ?? '')?.[1]?.toUpperCase();
     const fileNo = /^DATAFILE\s+(\d+)$/i.exec(specification ?? '')?.[1];
@@ -165,7 +184,9 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       && (fileNo === undefined || set.datafiles.some(entry => entry.fileNo === Number(fileNo)))
       && (tablespace === undefined || set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo))));
     const lines: string[] = [];
-    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE] : []), NO_CONTROLFILE, NO_ARCHIVELOG);
+    const archivedCopies = specification === undefined && ctx.getArchivedLogs ? this._archivedLogCopies({}, sets, ctx) : [];
+    const hasArchivedCopies = archivedCopies[0] === '';
+    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE] : []), NO_CONTROLFILE, ...(hasArchivedCopies ? [] : [NO_ARCHIVELOG]));
     else if (copies.length === 0) return ok([NO_DATAFILE, '']);
     const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
     const statusCode = (set: BackupSet): string => ({ AVAILABLE: 'A', EXPIRED: 'X', UNAVAILABLE: 'U', DELETED: 'D' } as const)[set.pieces[0]?.status ?? 'AVAILABLE'];
@@ -184,7 +205,8 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       `        Tag: ${set.tag.label}`,
     ]);
     const [header, rule] = renderTable([], columns, { gap: 1, rule: true, padTrailing: false });
-    lines.push('List of Datafile Copies', '=======================', '', header, rule, ...rows, '');
+    lines.push('List of Datafile Copies', '=======================', '', header, rule, ...rows);
+    lines.push(...(hasArchivedCopies ? archivedCopies : ['']));
     return ok(lines);
   }
 
@@ -194,9 +216,14 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       .filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.type !== 'SPFILE' && set.type !== 'DATAFILECOPY')
       .flatMap(set => set.datafiles.map(entry => ({ set, entry })))
       .sort((a, b) => a.entry.fileNo - b.entry.fileNo || a.set.bsKey - b.set.bsKey);
-    const controlfileSets = sets.filter(set => set.type === 'CONTROLFILE');
-    const spfileSets = sets.filter(set => set.type === 'SPFILE');
-    if (datafileRows.length === 0 && controlfileSets.length === 0 && spfileSets.length === 0) {
+    const newestFirst = (a: BackupSet, b: BackupSet): number => b.bsKey - a.bsKey;
+    const controlfileSets = sets.filter(set => set.type === 'CONTROLFILE').sort(newestFirst);
+    const spfileSets = sets.filter(set => set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true)).sort(newestFirst);
+    const archivedLogRows = sets
+      .filter(set => set.type === 'ARCHIVELOG')
+      .flatMap(set => (set.archivedLogs ?? []).map(entry => ({ set, entry })))
+      .sort((a, b) => a.entry.sequence - b.entry.sequence || a.set.bsKey - b.set.bsKey);
+    if (datafileRows.length === 0 && controlfileSets.length === 0 && spfileSets.length === 0 && archivedLogRows.length === 0) {
       return ['specification does not match any backup in the repository', ''];
     }
     const lines: string[] = [''];
@@ -216,6 +243,21 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       ];
       lines.push('List of Datafile Backups', '========================', '', ...renderTable(datafileRows, columns, RMAN_TABLE), '');
     }
+    if (archivedLogRows.length > 0) {
+      const columns: ReadonlyArray<TableColumn<typeof archivedLogRows[number]>> = [
+        { header: 'Thrd',     width: 4,  value: row => String(row.entry.thread) },
+        { header: 'Seq',      width: 7,  value: row => String(row.entry.sequence) },
+        { header: 'Low SCN',  width: 10, value: row => String(row.entry.lowScn) },
+        { header: 'Low Time', width: 9,  value: row => shortDate(row.entry.lowTime) },
+        { header: 'BS Key',   width: 7,  value: row => String(row.set.bsKey) },
+        { header: 'S',        width: 1,  value: () => 'A' },
+        { header: '#Pieces',  width: 7,  value: row => String(row.set.pieces.length) },
+        { header: '#Copies',  width: 7,  value: () => '1' },
+        { header: 'Compressed', width: 10, value: row => row.set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
+        { header: 'Tag', ruleWidth: 3,       value: row => row.set.tag.label },
+      ];
+      lines.push('List of Archived Log Backups', '============================', '', ...renderTable(archivedLogRows, columns, RMAN_TABLE), '');
+    }
     if (controlfileSets.length > 0) {
       const columns: ReadonlyArray<TableColumn<BackupSet>> = [
         { header: 'CF Ckp SCN', width: 10, value: set => String(set.pieces[0].checkpointScn.value) },
@@ -227,7 +269,8 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: 'Compressed', width: 10, value: set => set.pieces.some(p => p.compressed) ? 'YES' : 'NO' },
         { header: 'Tag', ruleWidth: 3,              value: set => set.tag.label },
       ];
-      lines.push('List of Control File Backups', '============================', '', ...renderTable(controlfileSets, columns, RMAN_TABLE), '');
+      lines.push('List of Control File Backups', '============================', '', ...renderTable(controlfileSets, columns, RMAN_TABLE));
+      if (spfileSets.length === 0) lines.push('');
     }
     if (spfileSets.length > 0) {
       const columns: ReadonlyArray<TableColumn<BackupSet>> = [

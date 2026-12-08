@@ -1,3 +1,4 @@
+import { uuidFromSeed } from '../../../../host/hardware/HardwareIdentity';
 import {
   attributeMap, childMap, attributeArity, keyAttributeName, EMPTY_ENVIRONMENT,
   type FortiAttributeSpec, type FortiObjectView, type FortiSchemaEnvironment,
@@ -23,6 +24,7 @@ export class FortiObject implements FortiObjectView {
     private readonly env: FortiSchemaEnvironment = EMPTY_ENVIRONMENT,
   ) {
     this.attributes = attributeMap(spec);
+    if (this.attributes.has('uuid') && spec.noAutoUuid !== true) this.values.set('uuid', [uuidFromSeed(`fortios:${spec.path.join(' ')}:${key}`)]);
     this.keyAttribute = keyAttributeName(spec);
     for (const [name, childSpec] of childMap(spec)) {
       if (childSpec.kind === 'object') {

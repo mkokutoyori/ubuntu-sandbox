@@ -1,17 +1,16 @@
 const TRUNCATED = ' [|loopback]';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 const INVALID = ' (invalid)';
-
-class Truncated extends Error {}
 
 export function loopbackText(bytes: readonly number[], length: number, ether: (mac: string) => string): string {
   let text = 'Loopback';
   const byteAt = (at: number): number => {
-    if (at >= bytes.length) throw new Truncated();
+    if (at >= bytes.length) throw new LongjmpTruncated();
     return bytes[at];
   };
   const u16 = (at: number): number => byteAt(at) | (byteAt(at + 1) << 8);
   const check = (at: number, size: number): void => {
-    if (size !== 0 && at + size > bytes.length) throw new Truncated();
+    if (size !== 0 && at + size > bytes.length) throw new LongjmpTruncated();
   };
   try {
     let cursor = 0;

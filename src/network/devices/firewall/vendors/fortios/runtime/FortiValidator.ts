@@ -29,7 +29,10 @@ export class FortiValidator {
 
   validate(spec: FortiAttributeSpec, raw: readonly string[], object?: FortiObjectView): ValidationResult {
     if (spec.readOnly) return KO(FortiMessages.readOnly(spec.name));
-    if (spec.unimplemented) return KO(FortiMessages.unimplemented(spec.name, spec.unimplemented));
+    if (spec.unimplemented) {
+      const shape = this.validate({ ...spec, unimplemented: undefined }, raw, object);
+      return shape.ok ? KO(FortiMessages.unimplemented(spec.name, spec.unimplemented)) : shape;
+    }
     if (raw.length === 0) return KO(FortiMessages.incomplete(`a value for \`${spec.name}\``));
 
     const refused = this.refusedValue(spec, raw);
@@ -88,18 +91,28 @@ export class FortiValidator {
     return null;
   }
 
+  referenceResolves(attribute: FortiAttributeSpec, value: string): boolean {
+    return attribute.referenceTo?.some(target => this.resolve(target, value)) ?? true;
+  }
+
   private checkOne(
     attribute: FortiAttributeSpec, part: ArgumentSpec, value: string, all: readonly string[] = [value],
     object?: FortiObjectView,
   ): string | null {
     const bare = quotedContent(value);
     const rejection = attribute.rejects?.(bare, object);
-    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code);
+    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code, rejection.compact === true);
     if (attribute.maxLength !== undefined && bare.length > attribute.maxLength) {
       return FortiMessages.tooLong(bare, attribute.maxLength);
     }
     if (attribute.referenceTo) {
       if (attribute.referenceTo.some(target => this.resolve(target, bare))) return null;
+      if (attribute.certificateReference === true) {
+        return FortiMessages.valueDetail(
+          `Invalid certificate name ${bare}\nnode_check_object fail! for ${attribute.name} ${bare}`, bare, -651);
+      }
+      if (attribute.datasourceReference === true) return FortiMessages.valueDetail('entry not found in datasource', bare, -3);
+      if (attribute.unknownAddressText === true) return FortiMessages.unknownAddress(bare);
       return FortiMessages.unknownReference(attribute.name, bare, attribute.referenceTo[0], attribute.checkedName, attribute.checkedName !== undefined);
     }
     if (attribute.valueRefusal) {

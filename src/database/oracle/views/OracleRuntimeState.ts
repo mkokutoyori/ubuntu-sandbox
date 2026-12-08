@@ -75,6 +75,7 @@ export interface RuntimeTransactionRecord {
   usedUblk: number;
   usedUrec: number;
   readOnly: boolean;
+  name: string | null;
 }
 
 export interface RuntimeLockRecord {

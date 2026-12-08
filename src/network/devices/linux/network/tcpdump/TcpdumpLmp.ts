@@ -3,6 +3,7 @@ import {
 } from './TcpdumpGmpls';
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, ipv6Text, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 export const LMP_PORT = 701;
 
@@ -73,8 +74,6 @@ const SUBOBJECT_SWITCHING_TYPE = 1;
 const SUBOBJECT_WAVELENGTH = 2;
 const SERVICE_LINK_SDH = 5;
 const SERVICE_LINK_SONET = 6;
-
-class Truncated extends Error {}
 
 function hex(value: number, width: number): string {
   return value.toString(16).padStart(width, '0');

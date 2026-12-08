@@ -1,5 +1,5 @@
 import { renderTable, FIXED_TABLE } from '../../../../shells/cli/TextTable';
-import { isQuoted, type FortiAttributeSpec } from '../schema/types';
+import { isQuoted, type FortiAttributeSpec, type FortiTableSpec } from '../schema/types';
 import type { FortiConfigTree } from '../runtime/FortiConfigTree';
 import type { FortiObject } from '../runtime/FortiObject';
 import type { FortiTable } from '../runtime/FortiTable';
@@ -13,7 +13,7 @@ interface FieldRow {
 
 function fieldValue(spec: FortiAttributeSpec, values: readonly string[]): string {
   if (values.length === 0) return '';
-  if (!isQuoted(spec)) return values.join(' ');
+  if (spec.referenceTo === undefined && !(spec.multiValue && isQuoted(spec))) return values.join(' ');
   return values.map(v => `"${v}"`).join(' ');
 }
 
@@ -25,17 +25,38 @@ export function renderObjectFields(object: FortiObject): string[] {
     rows.push({ name: spec.name, value: fieldValue(spec, object.effective(spec.name)) });
   }
 
-  return renderTable<FieldRow>(rows, [
+  const lines = renderTable<FieldRow>(rows, [
     { header: '', width: FIELD_WIDTH, value: r => r.name },
     { header: '', width: 0, value: r => `: ${r.value}` },
   ], FIXED_TABLE).slice(1);
+  const children = (object.spec.children ?? [])
+    .filter(child => child.availableWhen === undefined || child.availableWhen(object));
+  const placed = new Map<string, string[]>();
+  const trailing: string[] = [];
+  const blockOf = (child: FortiTableSpec): string[] => {
+    const header = `${child.path[child.path.length - 1]}:`;
+    const nested = child.kind === 'object' ? object.childObject(child.path[child.path.length - 1]) : undefined;
+    if (nested === undefined) return [header];
+    return [header, ...renderObjectFields(nested).map(line => `    ${line}`)];
+  };
+  for (const child of children) {
+    if (child.getAfter === undefined) { trailing.push(...blockOf(child)); continue; }
+    placed.set(child.getAfter, [...(placed.get(child.getAfter) ?? []), ...blockOf(child)]);
+  }
+  const out: string[] = [];
+  rows.forEach((row, index) => {
+    out.push(lines[index]);
+    out.push(...(placed.get(row.name) ?? []));
+  });
+  return [...out, ...trailing];
 }
 
 export function renderTableKeys(table: FortiTable): string[] {
   const out: string[] = [];
   for (const object of table.all()) {
     out.push(`== [ ${object.key} ]`);
-    const label = table.spec.keyType === 'integer' ? 'policyid' : 'name';
+    const keyAttribute = table.spec.attributes.find(attribute => attribute.readOnly === true);
+    const label = keyAttribute?.name ?? (table.spec.keyType === 'integer' ? 'policyid' : 'name');
     out.push(`${label}: ${object.key}`);
   }
   return out;

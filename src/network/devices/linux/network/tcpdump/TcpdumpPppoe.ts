@@ -1,4 +1,5 @@
 import { type PppContext, pppPrint } from './TcpdumpPpp';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 6;
 const MAXIMUM_TAG_PRINT = 80;
@@ -12,8 +13,6 @@ const TAGS: Readonly<Record<number, string>> = {
   0x0120: 'PPP-Max-Payload', 0x0201: 'Service-Name-Error', 0x0202: 'AC-System-Error', 0x0203: 'Generic-Error',
 };
 
-class Truncated extends Error {}
-
 export interface PppoeResult {
   text: string;
   headerLength: number;
@@ -22,14 +21,14 @@ export interface PppoeResult {
 export function pppoePrint(bytes: readonly number[], length: number, ppp: PppContext): PppoeResult {
   let text = '';
   const byteAt = (at: number): number => {
-    if (at >= bytes.length) throw new Truncated();
+    if (at >= bytes.length) throw new LongjmpTruncated();
     return bytes[at];
   };
   const u16 = (at: number): number => (byteAt(at) << 8) | byteAt(at + 1);
   try {
     if (length < HEADER_BYTES) return { text: ` (length ${length} < ${HEADER_BYTES})${INVALID}`, headerLength: 0 };
     let left = length - HEADER_BYTES;
-    if (bytes.length < HEADER_BYTES) throw new Truncated();
+    if (bytes.length < HEADER_BYTES) throw new LongjmpTruncated();
     const version = (byteAt(0) & 0xf0) >> 4;
     const type = byteAt(0) & 0x0f;
     const code = byteAt(1);
@@ -54,7 +53,7 @@ export function pppoePrint(bytes: readonly number[], length: number, ppp: PppCon
         at += 4;
         const name = TAGS[tagType] ?? `TAG-0x${tagType.toString(16)}`;
         if (tagLength) {
-          if (at + tagLength > bytes.length) throw new Truncated();
+          if (at + tagLength > bytes.length) throw new LongjmpTruncated();
           let ascii = 0;
           let garbage = 0;
           let shown = '';

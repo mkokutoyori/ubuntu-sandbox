@@ -2,6 +2,7 @@ import type { TcpdumpOptions } from './TcpdumpCli';
 import { hexPrintLines } from './TcpdumpHex';
 import { isoclnsText, type IsisOptions } from './TcpdumpIsis';
 import { ETHERTYPE_NAMES } from './TcpdumpTokens';
+import { signalLongjmp } from './TcpdumpTruncated';
 import { decodeCapturedBytes, type CaptureFrame } from './CaptureFrame';
 
 export const CHDLC_HEADER_BYTES = 4;
@@ -101,8 +102,17 @@ export function chdlcLine(meta: ChdlcMeta, opt: TcpdumpOptions, payload: readonl
   if (meta.cut) return ' [|chdlc]';
   const prefix = chdlcPrefix(meta, opt);
   const length = meta.originalLength - CHDLC_HEADER_BYTES;
+  if (meta.protocol === TYPE_IPV4) {
+    if (payload.length === 0) signalLongjmp();
+    return `${prefix}${payload.length === 0 || opt.linkLevel ? '' : 'IP '} [|ip]`;
+  }
+  if (meta.protocol === TYPE_IPV6) {
+    if (payload.length >= 1 && payload[0] >> 4 !== 6) return `${prefix}${opt.linkLevel ? '' : 'IP6 '}version error: ${payload[0] >> 4} != 6`;
+    return `${prefix} [|ip6]`;
+  }
   if (meta.protocol === TYPE_SLARP) return `${prefix}${slarpText(payload, length, opt.verbose)}`;
   if (meta.protocol === CHDLC_TYPE_ISO) {
+    if (length >= 2 && meta.captured < 2) signalLongjmp();
     if (length < 2 || meta.captured < 2) return `${prefix} [|chdlc]`;
     const fudged = [NLPID_CLNP, NLPID_ESIS, NLPID_ISIS].includes(payload[1]) ? 1 : 0;
     const inner = isoclnsText(payload.slice(fudged), length - fudged, iso ?? { verbose: opt.verbose, linkLevel: opt.linkLevel, name: (address) => address });

@@ -1,6 +1,7 @@
 import { fqdnText } from './TcpdumpDomain';
 import { printableByte } from './TcpdumpHex';
 import { ipv6Text } from './TcpdumpTokens';
+import { Truncated as BaseTruncated } from './TcpdumpTruncated';
 
 const SERVER_PORT = 547;
 const CLIENT_PORT = 546;
@@ -30,7 +31,7 @@ const STATUS_NAMES: Readonly<Record<number, string>> = {
   8: 'MalformedQuery', 9: 'NotConfigured', 10: 'NotAllowed',
 };
 
-class Truncated extends Error {
+class Truncated extends BaseTruncated {
   partial = '';
 }
 

@@ -116,43 +116,36 @@ describe('TP 3 — maitriser la CLI par la manipulation', () => {
     expect(complet.split('\n').length).toBeGreaterThan(court.split('\n').length);
   });
 
-  it('etape 5 : `clone ... to ...` duplique VRAIMENT les valeurs', async () => {
+  it('etape 5 : `clone` n existe pas dans la table des adresses (comme sur l image reelle), il existe dans celle des services', async () => {
     const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
     await troisObjets(fgt);
-    propre(await taper(fgt, [
+    const refus = await taper(fgt, [
       'config firewall address',
       'clone "TP3-Serveur-A" to "TP3-Serveur-C"',
       'end',
-    ]));
-    const conf = await fgt.executeCommand('show firewall address TP3-Serveur-C');
-    expect(conf).toContain('edit "TP3-Serveur-C"');
-    expect(conf).toContain('set subnet 10.99.1.10 255.255.255.255');
+    ]);
+    expect(refus.join('\n')).toContain('Unknown action 0');
 
     propre(await taper(fgt, [
-      'config firewall address', 'edit "TP3-Serveur-C"',
-      'set subnet 10.99.1.12 255.255.255.255',
-      'set comment "Cree par clonage"', 'next', 'end',
+      'config firewall service custom', 'edit "TP3-Svc"', 'set tcp-portrange 8080', 'next',
+      'clone "TP3-Svc" to "TP3-Svc2"', 'end',
     ]));
-    expect(await fgt.executeCommand('show firewall address TP3-Serveur-A'))
-      .toContain('set subnet 10.99.1.10 255.255.255.255');
-    expect(await fgt.executeCommand('show firewall address TP3-Serveur-C'))
-      .toContain('set subnet 10.99.1.12 255.255.255.255');
+    expect(await fgt.executeCommand('show firewall service custom TP3-Svc2'))
+      .toContain('set tcp-portrange 8080');
   });
 
   it('etape 6 : `rename ... to ...` garde les valeurs', async () => {
     const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
     await troisObjets(fgt);
-    await taper(fgt, [
-      'config firewall address', 'clone "TP3-Serveur-A" to "TP3-Serveur-C"', 'end',
-    ]);
     propre(await taper(fgt, [
       'config firewall address',
-      'rename "TP3-Serveur-C" to "TP3-Serveur-Clone"',
+      'rename "TP3-Serveur-B" to "TP3-Serveur-Clone"',
       'end',
     ]));
     const conf = await fgt.executeCommand('show firewall address');
     expect(conf).toContain('edit "TP3-Serveur-Clone"');
-    expect(conf).not.toContain('TP3-Serveur-C"');
+    expect(conf).toContain('set subnet 10.99.1.11 255.255.255.255');
+    expect(conf).not.toContain('TP3-Serveur-B"');
   });
 
   it('etape 7 : supprimer un objet REFERENCE est refuse', async () => {

@@ -48,7 +48,7 @@ export interface TablespaceMeta {
   /** Initial extent size in bytes (set at CREATE TABLESPACE time). */
   initialExtent: number;
   /** Next extent size in bytes (controls future allocations under DICTIONARY mgmt). */
-  nextExtent: number;
+  nextExtent: number | null;
   /** Minimum extent length in bytes. */
   minExtentLength: number;
 }
@@ -67,17 +67,17 @@ export function normaliseTablespace(
     status: ts.status,
     datafiles: ts.datafiles,
     blockSize: ts.blockSize,
-    logging: ts.logging ?? true,
+    logging: ts.logging ?? ts.type !== 'TEMPORARY',
     forceLogging: ts.forceLogging ?? false,
     extentManagement: ts.extentManagement ?? 'LOCAL',
-    segmentSpaceManagement: ts.segmentSpaceManagement ?? (ts.type === 'TEMPORARY' ? 'MANUAL' : 'AUTO'),
-    allocationType: ts.allocationType ?? 'SYSTEM',
+    segmentSpaceManagement: ts.segmentSpaceManagement ?? (ts.type === 'TEMPORARY' || ts.type === 'UNDO' || ts.name.toUpperCase() === 'SYSTEM' ? 'MANUAL' : 'AUTO'),
+    allocationType: ts.allocationType ?? (ts.type === 'TEMPORARY' ? 'UNIFORM' : 'SYSTEM'),
     bigfile: ts.bigfile ?? false,
     encrypted: ts.encrypted ?? false,
     flashbackOn: ts.flashbackOn ?? (ts.type === 'PERMANENT'),
-    initialExtent: ts.initialExtent ?? 65536,
-    nextExtent: ts.nextExtent ?? 1048576,
-    minExtentLength: ts.minExtentLength ?? 65536,
+    initialExtent: ts.initialExtent ?? (ts.type === 'TEMPORARY' ? 1048576 : 65536),
+    nextExtent: ts.nextExtent ?? (ts.type === 'TEMPORARY' ? 1048576 : null),
+    minExtentLength: ts.minExtentLength ?? (ts.type === 'TEMPORARY' ? 1048576 : 65536),
   };
 }
 
@@ -411,7 +411,7 @@ export class OracleStorage extends BaseStorage {
       const maxBytes = this.datafileMaxBytes(df);
       if (current >= maxBytes) continue;
       const shortfall = growthBytes - free;
-      const increment = Math.max(shortfall, ts.nextExtent);
+      const increment = Math.max(shortfall, ts.nextExtent ?? ts.initialExtent);
       const newSize = Math.min(current + increment, maxBytes);
       if (newSize <= current) continue;
       df.size = String(newSize);

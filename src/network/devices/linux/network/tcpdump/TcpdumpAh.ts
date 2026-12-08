@@ -1,3 +1,5 @@
+import { signalLongjmp } from './TcpdumpTruncated';
+
 export const AH_PROTOCOL = 51;
 
 export interface AhResult {
@@ -34,7 +36,10 @@ export function ahPrint(bytes: readonly number[], verbose: number): AhResult {
     }
     return { text: `${text}): `, advance: headerLength, next };
   } catch (error) {
-    if (error instanceof RangeError) return { text: `${text} [|ah]`, advance: 0, next };
+    if (error instanceof RangeError) {
+      signalLongjmp();
+      return { text: `${text} [|ah]`, advance: 0, next };
+    }
     throw error;
   }
 }

@@ -83,6 +83,17 @@ export function gatewayClearWords(): EnumValue[] {
   return [{ keyword: 'name', description: 'Gateway to clear.', thenWord: '<gateway>' }];
 }
 
+export function debugAuthdWords(): EnumValue[] {
+  return [{ keyword: 'fsso', description: 'FSSO collector agent state.', thenWord: 'list | server-status | summary' }];
+}
+
+export function testAuthserverWords(): EnumValue[] {
+  return [
+    { keyword: 'radius', description: 'Test a RADIUS server.', thenWord: '<server> <method> <user> <password>' },
+    { keyword: 'local', description: 'Test the local user database.', thenWord: '<group> <user> <password>' },
+  ];
+}
+
 export function testApplicationWords(): EnumValue[] {
   return [
     { keyword: 'dnsproxy', description: 'DNS proxy.', thenWord: '<level>' },
@@ -94,7 +105,9 @@ export function logFilterWords(): EnumValue[] {
   return [
     { keyword: 'category', description: 'Restrict the display to one log category.', thenWord: '<category index>' },
     { keyword: 'field', description: 'Match one field of the records.', thenWord: '<field> [value]' },
+    { keyword: 'start-line', description: 'First line displayed.', thenWord: '<line>' },
     { keyword: 'view-lines', description: 'Number of lines displayed.', thenWord: '<count>' },
+    { keyword: 'dump', description: 'Show the current filter.' },
     { keyword: 'reset', description: 'Reset every criterion.' },
   ];
 }

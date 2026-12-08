@@ -1,0 +1,1794 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "config system arp-table",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (arp-table) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 5,
+   "command": "set interface",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 6,
+   "command": "set interface \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 7,
+   "command": "set ip",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 8,
+   "command": "set ip 999.9.9.9",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "invalid ip address\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 9,
+   "command": "set mac",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 10,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 11,
+   "command": "config system proxy-arp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 12,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (proxy-arp) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 13,
+   "command": "set interface",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 14,
+   "command": "set interface \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 15,
+   "command": "set ip",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 16,
+   "command": "set ip 999.9.9.9",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "node_check_object fail! for ip 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 17,
+   "command": "set end-ip",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 18,
+   "command": "set end-ip 999.9.9.9",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "node_check_object fail! for end-ip 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 19,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 20,
+   "command": "config system gre-tunnel",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 21,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (gre-tunnel) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 22,
+   "command": "set interface",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 23,
+   "command": "set interface \"zzmissing\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "node_check_object fail! for interface is empty.\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -56"
+  },
+  {
+   "index": 24,
+   "command": "set ip-version",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 25,
+   "command": "set ip-version zorglub",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 26,
+   "command": "set local-gw",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 27,
+   "command": "set local-gw 999.9.9.9",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "invalid gateway address!\nnode_check_object fail! for local-gw 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 28,
+   "command": "set remote-gw",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 29,
+   "command": "set remote-gw 999.9.9.9",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "invalid gateway address!\nnode_check_object fail! for remote-gw 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 30,
+   "command": "set key-inbound",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 31,
+   "command": "set key-inbound abc",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 32,
+   "command": "set key-inbound 4294967296",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "The key-inbound value 4294967296 must be in the range of 0-4294967295.\n\nvalue parse error before '4294967296'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 33,
+   "command": "set key-outbound",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 34,
+   "command": "set key-outbound abc",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 35,
+   "command": "set key-outbound 4294967296",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "The key-outbound value 4294967296 must be in the range of 0-4294967295.\n\nvalue parse error before '4294967296'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 36,
+   "command": "set checksum-transmission",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 37,
+   "command": "set checksum-transmission zorglub",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 38,
+   "command": "set checksum-reception",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 39,
+   "command": "set checksum-reception zorglub",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 40,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 41,
+   "command": "config system netflow",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 42,
+   "command": "set active-flow-timeout",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 43,
+   "command": "set active-flow-timeout abc",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 44,
+   "command": "set active-flow-timeout 3601",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "The active-flow-timeout value 3601 must be in the range of 60-3600.\n\nvalue parse error before '3601'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 45,
+   "command": "set inactive-flow-timeout",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 46,
+   "command": "set inactive-flow-timeout abc",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 47,
+   "command": "set inactive-flow-timeout 601",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "The inactive-flow-timeout value 601 must be in the range of 10-600.\n\nvalue parse error before '601'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 48,
+   "command": "set template-tx-counter",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 49,
+   "command": "set template-tx-counter abc",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 50,
+   "command": "set template-tx-counter 6001",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "The template-tx-counter value 6001 must be in the range of 10-6000.\n\nvalue parse error before '6001'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 51,
+   "command": "set template-tx-timeout",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 52,
+   "command": "set template-tx-timeout abc",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 53,
+   "command": "set template-tx-timeout 86401",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": "The template-tx-timeout value 86401 must be in the range of 60-86400.\n\nvalue parse error before '86401'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 54,
+   "command": "abort",
+   "prompt": "vr-fortinet (netflow) #",
+   "output": ""
+  },
+  {
+   "index": 55,
+   "command": "config system snmp sysinfo",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 56,
+   "command": "set contact-info",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 57,
+   "command": "set description",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 58,
+   "command": "set location",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 59,
+   "command": "set status",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 60,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 61,
+   "command": "set trap-free-memory-threshold",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 62,
+   "command": "set trap-free-memory-threshold abc",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 63,
+   "command": "set trap-free-memory-threshold 101",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "The trap-free-memory-threshold value 101 must be in the range of 1-100.\n\nvalue parse error before '101'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 64,
+   "command": "set trap-freeable-memory-threshold",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 65,
+   "command": "set trap-freeable-memory-threshold abc",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 66,
+   "command": "set trap-freeable-memory-threshold 101",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "The trap-freeable-memory-threshold value 101 must be in the range of 1-100.\n\nvalue parse error before '101'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 67,
+   "command": "set trap-high-cpu-threshold",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 68,
+   "command": "set trap-high-cpu-threshold abc",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 69,
+   "command": "set trap-high-cpu-threshold 101",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "The trap-high-cpu-threshold value 101 must be in the range of 1-100.\n\nvalue parse error before '101'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 70,
+   "command": "set trap-log-full-threshold",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 71,
+   "command": "set trap-log-full-threshold abc",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 72,
+   "command": "set trap-log-full-threshold 101",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": "The trap-log-full-threshold value 101 must be in the range of 1-100.\n\nvalue parse error before '101'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 73,
+   "command": "abort",
+   "prompt": "vr-fortinet (sysinfo) #",
+   "output": ""
+  },
+  {
+   "index": 74,
+   "command": "config system snmp mib-view",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 75,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (mib-view) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 76,
+   "command": "set exclude",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 77,
+   "command": "set include",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 78,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 79,
+   "command": "config system snmp community",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 80,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (community) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 81,
+   "command": "set mib-view",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 82,
+   "command": "set mib-view \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 83,
+   "command": "set query-v1-port",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 84,
+   "command": "set query-v1-port abc",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 85,
+   "command": "set query-v1-port 65536",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "The query-v1-port value 65536 must be in the range of 1-65535.\n\nvalue parse error before '65536'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 86,
+   "command": "set query-v1-status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 87,
+   "command": "set query-v1-status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 88,
+   "command": "set query-v2c-port",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 89,
+   "command": "set query-v2c-port abc",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 90,
+   "command": "set query-v2c-port 65536",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "The query-v2c-port value 65536 must be in the range of 0-65535.\n\nvalue parse error before '65536'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 91,
+   "command": "set query-v2c-status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 92,
+   "command": "set query-v2c-status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 93,
+   "command": "set status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 94,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 95,
+   "command": "set events",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 96,
+   "command": "set events zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 97,
+   "command": "set trap-v1-lport",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 98,
+   "command": "set trap-v1-lport abc",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 99,
+   "command": "set trap-v1-lport 65536",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "The trap-v1-lport value 65536 must be in the range of 1-65535.\n\nvalue parse error before '65536'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 100,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 101,
+   "command": "config system sdwan",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 102,
+   "command": "set status",
+   "prompt": "vr-fortinet (sdwan) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 103,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (sdwan) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 104,
+   "command": "set load-balance-mode",
+   "prompt": "vr-fortinet (sdwan) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 105,
+   "command": "set load-balance-mode zorglub",
+   "prompt": "vr-fortinet (sdwan) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 106,
+   "command": "set neighbor-hold-down-time",
+   "prompt": "vr-fortinet (sdwan) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 107,
+   "command": "set neighbor-hold-down-time abc",
+   "prompt": "vr-fortinet (sdwan) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 108,
+   "command": "set neighbor-hold-down-time 10000001",
+   "prompt": "vr-fortinet (sdwan) #",
+   "output": "The neighbor-hold-down-time value 10000001 must be in the range of 0-10000000.\n\nvalue parse error before '10000001'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 109,
+   "command": "abort",
+   "prompt": "vr-fortinet (sdwan) #",
+   "output": ""
+  },
+  {
+   "index": 110,
+   "command": "config system ha",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 111,
+   "command": "set group-name",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 112,
+   "command": "set group-id",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 113,
+   "command": "set group-id abc",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 114,
+   "command": "set group-id 256",
+   "prompt": "vr-fortinet (ha) #",
+   "output": ""
+  },
+  {
+   "index": 115,
+   "command": "set mode",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 116,
+   "command": "set mode zorglub",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 117,
+   "command": "set hbdev",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 118,
+   "command": "set priority",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 119,
+   "command": "set priority abc",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 120,
+   "command": "set priority 256",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "The priority value 256 must be in the range of 0-255.\n\nvalue parse error before '256'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 121,
+   "command": "set override",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 122,
+   "command": "set override zorglub",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 123,
+   "command": "set session-pickup",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 124,
+   "command": "set session-pickup zorglub",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 125,
+   "command": "set monitor",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 126,
+   "command": "set monitor \"zzmissing\"",
+   "prompt": "vr-fortinet (ha) #",
+   "output": "node_check_object fail! for monitor zzmissing\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 127,
+   "command": "abort",
+   "prompt": "vr-fortinet (ha) #",
+   "output": ""
+  },
+  {
+   "index": 128,
+   "command": "config system nat64",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'nat64'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 129,
+   "command": "set nat64-prefix",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 130,
+   "command": "set secondary-prefix-status",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 131,
+   "command": "set secondary-prefix-status zorglub",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 132,
+   "command": "abort",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 133,
+   "command": "config web-proxy explicit",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 134,
+   "command": "set status",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 135,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 136,
+   "command": "set http-incoming-port",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'http-incoming-port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 137,
+   "command": "set http-incoming-port abc",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'http-incoming-port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 138,
+   "command": "set http-incoming-port 65536",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'http-incoming-port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 139,
+   "command": "set sec-default-action",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'sec-default-action'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 140,
+   "command": "set sec-default-action zorglub",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'sec-default-action'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 141,
+   "command": "abort",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 142,
+   "command": "config firewall proxy-policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 143,
+   "command": "edit 4001",
+   "prompt": "vr-fortinet (proxy-policy) #",
+   "output": "new entry '4001' added"
+  },
+  {
+   "index": 144,
+   "command": "set proxy",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 145,
+   "command": "set proxy zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 146,
+   "command": "set srcintf",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'srcintf'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 147,
+   "command": "set srcintf \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'srcintf'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 148,
+   "command": "set dstintf",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 149,
+   "command": "set dstintf \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 150,
+   "command": "set srcaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 151,
+   "command": "set srcaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 152,
+   "command": "set dstaddr",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 153,
+   "command": "set dstaddr \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 154,
+   "command": "set action",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 155,
+   "command": "set action zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 156,
+   "command": "set schedule",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 157,
+   "command": "set schedule \"zzmissing\"",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 158,
+   "command": "set status",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 159,
+   "command": "set status zorglub",
+   "prompt": "vr-fortinet (4001) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 160,
+   "command": "abort",
+   "prompt": "vr-fortinet (4001) #",
+   "output": ""
+  },
+  {
+   "index": 161,
+   "command": "config router access-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 162,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (access-list) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 163,
+   "command": "set comments",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 164,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 165,
+   "command": "config router prefix-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 166,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (prefix-list) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 167,
+   "command": "set comments",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 168,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 169,
+   "command": "config router aspath-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 170,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (aspath-list) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 171,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 172,
+   "command": "config router community-list",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 173,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (community-list) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 174,
+   "command": "set type",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 175,
+   "command": "set type zorglub",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 176,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 177,
+   "command": "config router key-chain",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 178,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (key-chain) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 179,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 180,
+   "command": "config router route-map",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 181,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (route-map) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 182,
+   "command": "set comments",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 183,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 184,
+   "command": "config router rip",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 185,
+   "command": "set version",
+   "prompt": "vr-fortinet (rip) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 186,
+   "command": "set version zorglub",
+   "prompt": "vr-fortinet (rip) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 187,
+   "command": "set default-information-originate",
+   "prompt": "vr-fortinet (rip) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 188,
+   "command": "set default-information-originate zorglub",
+   "prompt": "vr-fortinet (rip) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 189,
+   "command": "set passive-interface",
+   "prompt": "vr-fortinet (rip) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 190,
+   "command": "abort",
+   "prompt": "vr-fortinet (rip) #",
+   "output": ""
+  },
+  {
+   "index": 191,
+   "command": "config router ospf",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 192,
+   "command": "set router-id",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 193,
+   "command": "set router-id 999.9.9.9",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "Invalid ip address\nnode_check_object fail! for router-id 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 194,
+   "command": "set bfd",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 195,
+   "command": "set bfd zorglub",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 196,
+   "command": "set passive-interface",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 197,
+   "command": "set distribute-list-in",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 198,
+   "command": "set distribute-list-in \"zzmissing\"",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 199,
+   "command": "abort",
+   "prompt": "vr-fortinet (ospf) #",
+   "output": ""
+  },
+  {
+   "index": 200,
+   "command": "config router bgp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 201,
+   "command": "set as",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 202,
+   "command": "set as abc",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "The AS value must be <0-4294967295> or asdot/asdot+ format.\n\nincomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 203,
+   "command": "set as 4294967296",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "The AS value must be <0-4294967295> or asdot/asdot+ format.\n\nincomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 204,
+   "command": "set router-id",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 205,
+   "command": "set router-id 999.9.9.9",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "node_check_object fail! for router-id 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 206,
+   "command": "set default-local-preference",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 207,
+   "command": "set default-local-preference abc",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 208,
+   "command": "set default-local-preference 4294967296",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "The default-local-preference value 4294967296 must be in the range of 0-4294967295.\n\nvalue parse error before '4294967296'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 209,
+   "command": "set dampening",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 210,
+   "command": "set dampening zorglub",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 211,
+   "command": "set dampening-max-suppress-time",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-max-suppress-time'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 212,
+   "command": "set dampening-max-suppress-time abc",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-max-suppress-time'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 213,
+   "command": "set dampening-max-suppress-time 256",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-max-suppress-time'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 214,
+   "command": "set dampening-reachability-half-life",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-reachability-half-life'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 215,
+   "command": "set dampening-reachability-half-life abc",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-reachability-half-life'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 216,
+   "command": "set dampening-reachability-half-life 46",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-reachability-half-life'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 217,
+   "command": "set dampening-reuse",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-reuse'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 218,
+   "command": "set dampening-reuse abc",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-reuse'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 219,
+   "command": "set dampening-reuse 20001",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-reuse'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 220,
+   "command": "set dampening-suppress",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-suppress'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 221,
+   "command": "set dampening-suppress abc",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-suppress'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 222,
+   "command": "set dampening-suppress 20001",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": "command parse error before 'dampening-suppress'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 223,
+   "command": "abort",
+   "prompt": "vr-fortinet (bgp) #",
+   "output": ""
+  },
+  {
+   "index": 224,
+   "command": "config router bfd",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 225,
+   "command": "abort",
+   "prompt": "vr-fortinet (bfd) #",
+   "output": ""
+  },
+  {
+   "index": 226,
+   "command": "config firewall address",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 227,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 228,
+   "command": "set type",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 229,
+   "command": "set type zorglub",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 230,
+   "command": "set subnet",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 231,
+   "command": "set start-ip",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'start-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 232,
+   "command": "set start-ip 999.9.9.9",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'start-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 233,
+   "command": "set end-ip",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'end-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 234,
+   "command": "set end-ip 999.9.9.9",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'end-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 235,
+   "command": "set fqdn",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'fqdn'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 236,
+   "command": "set country",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'country'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 237,
+   "command": "set wildcard",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'wildcard'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 238,
+   "command": "set associated-interface",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 239,
+   "command": "set associated-interface \"zzmissing\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 240,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 241,
+   "command": "config firewall address6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 242,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (address6) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 243,
+   "command": "set type",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 244,
+   "command": "set type zorglub",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 245,
+   "command": "set ip6",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 246,
+   "command": "set start-ip",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'start-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 247,
+   "command": "set end-ip",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'end-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 248,
+   "command": "set comment",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 249,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 250,
+   "command": "config firewall addrgrp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 251,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (addrgrp) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 252,
+   "command": "set member",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 253,
+   "command": "set member \"zzmissing\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 254,
+   "command": "set exclude",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 255,
+   "command": "set exclude zorglub",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 256,
+   "command": "set exclude-member",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'exclude-member'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 257,
+   "command": "set exclude-member \"zzmissing\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'exclude-member'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 258,
+   "command": "set comment",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 259,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 260,
+   "command": "config firewall addrgrp6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 261,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (addrgrp6) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 262,
+   "command": "set member",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 263,
+   "command": "set member \"zzmissing\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 264,
+   "command": "set comment",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 265,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 266,
+   "command": "config firewall service category",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 267,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (category) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 268,
+   "command": "set comment",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 269,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 270,
+   "command": "config firewall service custom",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 271,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (custom) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 272,
+   "command": "set protocol",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 273,
+   "command": "set protocol zorglub",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'zorglub'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 274,
+   "command": "set tcp-portrange",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 275,
+   "command": "set udp-portrange",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 276,
+   "command": "set icmptype",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'icmptype'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 277,
+   "command": "set icmptype abc",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'icmptype'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 278,
+   "command": "set icmptype 256",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'icmptype'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 279,
+   "command": "set icmpcode",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'icmpcode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 280,
+   "command": "set icmpcode abc",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'icmpcode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 281,
+   "command": "set icmpcode 256",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'icmpcode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 282,
+   "command": "set protocol-number",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'protocol-number'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 283,
+   "command": "set protocol-number abc",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'protocol-number'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 284,
+   "command": "set protocol-number 255",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "command parse error before 'protocol-number'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 285,
+   "command": "set category",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 286,
+   "command": "set category \"zzmissing\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 287,
+   "command": "set session-ttl",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 288,
+   "command": "set session-ttl abc",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "The value must be between 300 and 2764800\nnode_check_object fail! for session-ttl abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -2"
+  },
+  {
+   "index": 289,
+   "command": "set session-ttl 604801",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 290,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 291,
+   "command": "config firewall service group",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 292,
+   "command": "edit \"zzp1\"",
+   "prompt": "vr-fortinet (group) #",
+   "output": "new entry 'zzp1' added"
+  },
+  {
+   "index": 293,
+   "command": "set member",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 294,
+   "command": "set member \"zzmissing\"",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zzmissing'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 295,
+   "command": "set comment",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 296,
+   "command": "abort",
+   "prompt": "vr-fortinet (zzp1) #",
+   "output": ""
+  },
+  {
+   "index": 297,
+   "command": "exit",
+   "prompt": "vr-fortinet #",
+   "output": "Connection to 127.0.0.1 closed.\nFINISHED"
+  }
+ ]
+}

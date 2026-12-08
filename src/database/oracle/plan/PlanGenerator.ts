@@ -68,6 +68,12 @@ export class PlanGenerator {
         break;
     }
 
+    if (nodes.length > 1 && stmt.type === 'SelectStatement') {
+      const root = nodes[0];
+      nodes[0] = new PlanNode(root.id, root.parentId, root.position, root.depth, root.operation, root.options,
+        root.objectOwner, root.objectName, root.objectType, nodes[1].cost, root.cardinality, root.bytes,
+        root.cpuCost, root.ioCost, root.accessPredicates, root.filterPredicates, root.projection);
+    }
     return new ExecutionPlan({ sqlId, sqlText, nodes });
   }
 
@@ -77,7 +83,9 @@ export class PlanGenerator {
                      add: (parentId: number | null, depth: number, op: PlanOperation, options: string,
                            owner: string | null, name: string | null, type: string | null,
                            cardinality: number, cost: number, access?: string | null, filter?: string | null) => PlanNode): void {
-    if (!s.from || s.from.length === 0) {
+    const onlyDual = !!s.from && s.from.length === 1 && !s.joins?.length && s.from[0].type === 'TableRef'
+      && s.from[0].name.toUpperCase() === 'DUAL' && (!s.from[0].schema || s.from[0].schema.toUpperCase() === 'SYS');
+    if (!s.from || s.from.length === 0 || onlyDual) {
       // SELECT FROM DUAL
       const root = add(null, 0, 'SELECT STATEMENT', '', null, null, null, 1, 2);
       add(root.id, 1, 'FAST DUAL', '', 'SYS', 'DUAL', 'TABLE', 1, 2);
@@ -100,10 +108,6 @@ export class PlanGenerator {
       const node = add(parent, depth, 'HASH GROUP BY', '', null, null, null, finalRows, baseRows);
       parent = node.id; depth++;
     }
-    if (s.where) {
-      const node = add(parent, depth, 'FILTER', '', null, null, null, finalRows, baseRows);
-      parent = node.id; depth++;
-    }
 
     // Build join shape with the driving table on the left.
     const tables: { tableRef: TableRef; rows: number }[] = [];
@@ -119,7 +123,7 @@ export class PlanGenerator {
     }
     // For a single table this is just a TABLE ACCESS FULL.
     if (tables.length === 1) {
-      this.planTableAccess(tables[0].tableRef, tables[0].rows, parent, depth, defaultSchema, s.where, add);
+      this.planTableAccess(tables[0].tableRef, tables[0].rows, parent, depth, defaultSchema, s.where, tables.length === 1, add);
       return;
     }
 
@@ -137,13 +141,13 @@ export class PlanGenerator {
       const joinNode = add(joinParent, joinDepth, joinOp, '', null, null, null, joinRows, joinCost);
       // Left child = previous driver / first table.
       if (i === 1) {
-        this.planTableAccess(tables[0].tableRef, tables[0].rows, joinNode.id, joinDepth + 1, defaultSchema, s.where, add);
+        this.planTableAccess(tables[0].tableRef, tables[0].rows, joinNode.id, joinDepth + 1, defaultSchema, s.where, tables.length === 1, add);
       } else if (lastDriver) {
         // The previous driver becomes the left child implicitly via the
         // recorded parent_id; no extra row needed.
       }
       // Right child.
-      this.planTableAccess(right.tableRef, right.rows, joinNode.id, joinDepth + 1, defaultSchema, s.where, add);
+      this.planTableAccess(right.tableRef, right.rows, joinNode.id, joinDepth + 1, defaultSchema, s.where, tables.length === 1, add);
       lastDriver = joinNode;
       leftRows = joinRows;
       joinParent = joinNode.id;
@@ -153,7 +157,7 @@ export class PlanGenerator {
 
   private planTableAccess(
     t: TableRef, rows: number, parentId: number, depth: number, defaultSchema: string,
-    where: SelectStatement['where'] | undefined,
+    where: SelectStatement['where'] | undefined, singleTable: boolean,
     add: (parentId: number | null, depth: number, op: PlanOperation, options: string,
           owner: string | null, name: string | null, type: string | null,
           cardinality: number, cost: number, access?: string | null, filter?: string | null) => PlanNode,
@@ -167,16 +171,71 @@ export class PlanGenerator {
       const scanRows = uniqueScan ? 1 : rows;
       const idxCost = uniqueScan ? 1 : rows * COST_INDEX_RANGE_PER_ROW;
       const accessCost = Math.max(1, Math.round(scanRows * BLOCKS_PER_ROW));
+      const split = singleTable ? this.splitConjuncts(where, this.indexColumns(indexUsed.name, schema)) : { access: null, filter: null };
       const access = add(parentId, depth, 'TABLE ACCESS', 'BY INDEX ROWID',
-        schema, name, 'TABLE', scanRows, accessCost + idxCost);
+        schema, name, 'TABLE', scanRows, uniqueScan ? idxCost : accessCost + idxCost, null, split.filter);
       add(access.id, depth + 1, 'INDEX', uniqueScan ? 'UNIQUE SCAN' : 'RANGE SCAN',
-        schema, indexUsed.name, 'INDEX', scanRows, idxCost,
-        `${this.firstColumnOf(indexUsed.name, schema)} = ?`);
+        schema, indexUsed.name, 'INDEX', scanRows, idxCost, split.access);
       return access;
     }
     const blocks = Math.max(1, Math.ceil(rows * BLOCKS_PER_ROW));
     return add(parentId, depth, 'TABLE ACCESS', 'FULL',
-      schema, name, 'TABLE', rows, blocks * COST_FULL_SCAN_PER_BLOCK);
+      schema, name, 'TABLE', rows, Math.max(2, blocks * COST_FULL_SCAN_PER_BLOCK),
+      null, singleTable ? this.renderPredicate(where) : null);
+  }
+
+  private indexColumns(indexName: string, schema: string): string[] {
+    for (const idx of this.storage.getIndexes(schema)) {
+      if (idx.name === indexName) return idx.columns.map(c => c.toUpperCase());
+    }
+    return [];
+  }
+
+  private conjuncts(expr: unknown): unknown[] {
+    const e = expr as { type?: string; operator?: string; left?: unknown; right?: unknown; expr?: unknown } | null;
+    if (!e) return [];
+    if (e.type === 'ParenExpr') return this.conjuncts(e.expr);
+    if (e.type === 'BinaryExpr' && (e.operator ?? '').toUpperCase() === 'AND') return [...this.conjuncts(e.left), ...this.conjuncts(e.right)];
+    return [expr];
+  }
+
+  private splitConjuncts(where: unknown, indexColumns: string[]): { access: string | null; filter: string | null } {
+    const access: string[] = [];
+    const filter: string[] = [];
+    for (const part of this.conjuncts(where)) {
+      const p = part as { type?: string; operator?: string; left?: { type?: string; name?: string } };
+      const rendered = this.renderPredicate(part, true);
+      if (rendered === null) continue;
+      const onIndex = p.type === 'BinaryExpr' && p.operator === '=' && p.left?.type === 'Identifier'
+        && indexColumns.includes((p.left.name ?? '').toUpperCase());
+      (onIndex ? access : filter).push(rendered);
+    }
+    return { access: access.length ? access.join(' AND ') : null, filter: filter.length ? filter.join(' AND ') : null };
+  }
+
+  private renderPredicate(expr: unknown, insideAnd = false): string | null {
+    if (!expr || typeof expr !== 'object') return null;
+    const e = expr as { type?: string; operator?: string; left?: unknown; right?: unknown; name?: string; value?: unknown; dataType?: string; expr?: unknown };
+    switch (e.type) {
+      case 'ParenExpr': return this.renderPredicate(e.expr, insideAnd);
+      case 'Identifier': return `"${(e.name ?? '').toUpperCase()}"`;
+      case 'Literal':
+        if (e.dataType === 'string') return `'${String(e.value).replace(/'/g, "''")}'`;
+        if (e.dataType === 'number') return String(e.value);
+        return null;
+      case 'BinaryExpr': {
+        const op = (e.operator ?? '').toUpperCase();
+        const left = this.renderPredicate(e.left, op === 'AND');
+        const right = this.renderPredicate(e.right, op === 'AND');
+        if (left === null || right === null) return null;
+        if (op === 'AND') return `${left} AND ${right}`;
+        if (op === 'OR') return insideAnd ? `(${left} OR ${right})` : `${left} OR ${right}`;
+        if (['=', '<', '>', '<=', '>=', '<>'].includes(op)) return `${left}${op}${right}`;
+        if (op === '!=' || op === '^=') return `${left}<>${right}`;
+        return null;
+      }
+      default: return null;
+    }
   }
 
   private planInsert(s: InsertStatement, defaultSchema: string,
@@ -222,7 +281,7 @@ export class PlanGenerator {
     const stats = this.instance.statistics?.getTableStats(schema, name);
     if (stats && stats.numRows > 0) return stats.numRows;
     const meta = this.storage.getTableMeta(schema, name);
-    return meta?.rowCount && meta.rowCount > 0 ? meta.rowCount : 1000;
+    return meta ? Math.max(1, meta.rowCount ?? 0) : 1000;
   }
 
   /** Find a single-column index whose first column appears in the WHERE
@@ -262,12 +321,5 @@ export class PlanGenerator {
       if (left && typeof left.name === 'string') out.push(left.name.toUpperCase());
     }
     return out;
-  }
-
-  private firstColumnOf(indexName: string, schema: string): string {
-    for (const idx of this.storage.getIndexes(schema)) {
-      if (idx.name === indexName && idx.columns.length > 0) return idx.columns[0];
-    }
-    return '?';
   }
 }

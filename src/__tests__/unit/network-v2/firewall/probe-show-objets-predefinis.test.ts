@@ -119,9 +119,9 @@ describe('les objets predefinis sont des entrees de leur table', () => {
 
     const vue = sh.execute('show firewall service custom').split('\n');
     const debut = vue.findIndex(l => l.includes('edit "DNS"'));
-    expect(vue.slice(debut, debut + 3).join('\n'))
+    expect(vue.slice(debut, debut + 6).join('\n'))
       .toContain('set tcp-portrange 53');
-    expect(vue.slice(debut, debut + 3).join('\n'))
+    expect(vue.slice(debut, debut + 6).join('\n'))
       .toContain('set udp-portrange 53');
   });
 
@@ -140,7 +140,7 @@ describe('les objets predefinis sont des entrees de leur table', () => {
     sh.execute('config firewall service custom');
     sh.execute('edit HTTP');
     const vue = sh.execute('get');
-    expect(vue).toContain('name                : "HTTP"');
+    expect(vue).toContain('name                : HTTP');
     expect(vue).toContain('tcp-portrange       : 80');
   });
 

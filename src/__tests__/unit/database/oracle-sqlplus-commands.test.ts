@@ -681,7 +681,7 @@ describe('PL/SQL compilation errors and SHOW ERRORS', () => {
   test('SHOW ERRORS lists errors of the last compiled unit', () => {
     cmd(brokenProc);
     const out = output('SHOW ERRORS');
-    expect(out).toContain('Errors for PROCEDURE SYS.BAD_PROC:');
+    expect(out).toContain('Errors for PROCEDURE BAD_PROC:');
     expect(out).toContain('LINE/COL ERROR');
     expect(out).toMatch(/\d+\/\d+\s+PLS-00103/);
   });
@@ -906,10 +906,10 @@ describe('SQL statement execution', () => {
     expect(line3.output.some(l => l.includes('2'))).toBe(true);
   });
 
-  test('SQL without connection returns ORA-01012', () => {
+  test('SQL without connection returns SP2-0640 (measured on Oracle Free 23.26.4)', () => {
     cmd('DISCONNECT');
     const result = cmd('SELECT 1 FROM DUAL;');
-    expect(result.output.some(l => l.includes('ORA-01012'))).toBe(true);
+    expect(result.output.some(l => l.includes('SP2-0640: Not connected'))).toBe(true);
   });
 });
 

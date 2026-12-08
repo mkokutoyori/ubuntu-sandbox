@@ -21,6 +21,7 @@ export interface ObjectTypeAttribute {
   readonly length: number | null;
   readonly precision: number | null;
   readonly scale: number | null;
+  readonly charUsed: 'B' | 'C';
 }
 
 export interface ObjectType {
@@ -52,6 +53,7 @@ export interface CollectionType {
   readonly length: number | null;
   readonly precision: number | null;
   readonly scale: number | null;
+  readonly charUsed: 'B' | 'C';
 }
 
 export class TypeRegistry {
@@ -109,6 +111,7 @@ export class TypeRegistry {
         typeMod: a.typeMod ?? null,
         typeOwner: a.typeOwner ? a.typeOwner.toUpperCase() : null,
         length: a.length ?? null, precision: a.precision ?? null, scale: a.scale ?? null,
+        charUsed: a.charUsed ?? 'B',
       })),
       finalType: opts.finalType ?? true,
       instantiable: opts.instantiable ?? true,
@@ -138,6 +141,7 @@ export class TypeRegistry {
       elemTypeOwner: init.elemTypeOwner ? init.elemTypeOwner.toUpperCase() : null,
       elemTypeName: init.elemTypeName.toUpperCase(),
       length: init.length ?? null, precision: init.precision ?? null, scale: init.scale ?? null,
+      charUsed: init.charUsed ?? 'B',
     };
     this.collectionTypes = this.collectionTypes.filter(x => !(x.owner === o && x.typeName === t));
     this.collectionTypes.push(ct);
@@ -179,7 +183,7 @@ export class TypeRegistry {
     parentOwner: string; parentTypeName: string;
     attrName: string; attrPosition: number;
     attrTypeName: string; attrTypeOwner: string | null; attrTypeMod: string | null;
-    length: number | null; precision: number | null; scale: number | null;
+    length: number | null; precision: number | null; scale: number | null; charUsed: 'B' | 'C';
   }> {
     const out: ReturnType<TypeRegistry['getAllAttributes']> = [];
     for (const ot of this.objectTypes) {
@@ -188,7 +192,7 @@ export class TypeRegistry {
           parentOwner: ot.owner, parentTypeName: ot.typeName,
           attrName: a.name, attrPosition: a.position,
           attrTypeName: a.typeName, attrTypeOwner: a.typeOwner, attrTypeMod: a.typeMod,
-          length: a.length, precision: a.precision, scale: a.scale,
+          length: a.length, precision: a.precision, scale: a.scale, charUsed: a.charUsed,
         });
       }
     }

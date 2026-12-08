@@ -1,0 +1,298 @@
+config system console
+set output standard
+end
+config system arp-table
+edit 4001
+set interface
+set interface "zzmissing"
+set ip
+set ip 999.9.9.9
+set mac
+abort
+config system proxy-arp
+edit 4001
+set interface
+set interface "zzmissing"
+set ip
+set ip 999.9.9.9
+set end-ip
+set end-ip 999.9.9.9
+abort
+config system gre-tunnel
+edit "zzp1"
+set interface
+set interface "zzmissing"
+set ip-version
+set ip-version zorglub
+set local-gw
+set local-gw 999.9.9.9
+set remote-gw
+set remote-gw 999.9.9.9
+set key-inbound
+set key-inbound abc
+set key-inbound 4294967296
+set key-outbound
+set key-outbound abc
+set key-outbound 4294967296
+set checksum-transmission
+set checksum-transmission zorglub
+set checksum-reception
+set checksum-reception zorglub
+abort
+config system netflow
+set active-flow-timeout
+set active-flow-timeout abc
+set active-flow-timeout 3601
+set inactive-flow-timeout
+set inactive-flow-timeout abc
+set inactive-flow-timeout 601
+set template-tx-counter
+set template-tx-counter abc
+set template-tx-counter 6001
+set template-tx-timeout
+set template-tx-timeout abc
+set template-tx-timeout 86401
+abort
+config system snmp sysinfo
+set contact-info
+set description
+set location
+set status
+set status zorglub
+set trap-free-memory-threshold
+set trap-free-memory-threshold abc
+set trap-free-memory-threshold 101
+set trap-freeable-memory-threshold
+set trap-freeable-memory-threshold abc
+set trap-freeable-memory-threshold 101
+set trap-high-cpu-threshold
+set trap-high-cpu-threshold abc
+set trap-high-cpu-threshold 101
+set trap-log-full-threshold
+set trap-log-full-threshold abc
+set trap-log-full-threshold 101
+abort
+config system snmp mib-view
+edit "zzp1"
+set exclude
+set include
+abort
+config system snmp community
+edit 4001
+set mib-view
+set mib-view "zzmissing"
+set query-v1-port
+set query-v1-port abc
+set query-v1-port 65536
+set query-v1-status
+set query-v1-status zorglub
+set query-v2c-port
+set query-v2c-port abc
+set query-v2c-port 65536
+set query-v2c-status
+set query-v2c-status zorglub
+set status
+set status zorglub
+set events
+set events zorglub
+set trap-v1-lport
+set trap-v1-lport abc
+set trap-v1-lport 65536
+abort
+config system sdwan
+set status
+set status zorglub
+set load-balance-mode
+set load-balance-mode zorglub
+set neighbor-hold-down-time
+set neighbor-hold-down-time abc
+set neighbor-hold-down-time 10000001
+abort
+config system ha
+set group-name
+set group-id
+set group-id abc
+set group-id 256
+set mode
+set mode zorglub
+set hbdev
+set priority
+set priority abc
+set priority 256
+set override
+set override zorglub
+set session-pickup
+set session-pickup zorglub
+set monitor
+set monitor "zzmissing"
+abort
+config system nat64
+set nat64-prefix
+set secondary-prefix-status
+set secondary-prefix-status zorglub
+abort
+config web-proxy explicit
+set status
+set status zorglub
+set http-incoming-port
+set http-incoming-port abc
+set http-incoming-port 65536
+set sec-default-action
+set sec-default-action zorglub
+abort
+config firewall proxy-policy
+edit 4001
+set proxy
+set proxy zorglub
+set srcintf
+set srcintf "zzmissing"
+set dstintf
+set dstintf "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set action
+set action zorglub
+set schedule
+set schedule "zzmissing"
+set status
+set status zorglub
+abort
+config router access-list
+edit "zzp1"
+set comments
+abort
+config router prefix-list
+edit "zzp1"
+set comments
+abort
+config router aspath-list
+edit "zzp1"
+abort
+config router community-list
+edit "zzp1"
+set type
+set type zorglub
+abort
+config router key-chain
+edit "zzp1"
+abort
+config router route-map
+edit "zzp1"
+set comments
+abort
+config router rip
+set version
+set version zorglub
+set default-information-originate
+set default-information-originate zorglub
+set passive-interface
+abort
+config router ospf
+set router-id
+set router-id 999.9.9.9
+set bfd
+set bfd zorglub
+set passive-interface
+set distribute-list-in
+set distribute-list-in "zzmissing"
+abort
+config router bgp
+set as
+set as abc
+set as 4294967296
+set router-id
+set router-id 999.9.9.9
+set default-local-preference
+set default-local-preference abc
+set default-local-preference 4294967296
+set dampening
+set dampening zorglub
+set dampening-max-suppress-time
+set dampening-max-suppress-time abc
+set dampening-max-suppress-time 256
+set dampening-reachability-half-life
+set dampening-reachability-half-life abc
+set dampening-reachability-half-life 46
+set dampening-reuse
+set dampening-reuse abc
+set dampening-reuse 20001
+set dampening-suppress
+set dampening-suppress abc
+set dampening-suppress 20001
+abort
+config router bfd
+abort
+config firewall address
+edit "zzp1"
+set type
+set type zorglub
+set subnet
+set start-ip
+set start-ip 999.9.9.9
+set end-ip
+set end-ip 999.9.9.9
+set fqdn
+set country
+set wildcard
+set associated-interface
+set associated-interface "zzmissing"
+abort
+config firewall address6
+edit "zzp1"
+set type
+set type zorglub
+set ip6
+set start-ip
+set end-ip
+set comment
+abort
+config firewall addrgrp
+edit "zzp1"
+set member
+set member "zzmissing"
+set exclude
+set exclude zorglub
+set exclude-member
+set exclude-member "zzmissing"
+set comment
+abort
+config firewall addrgrp6
+edit "zzp1"
+set member
+set member "zzmissing"
+set comment
+abort
+config firewall service category
+edit "zzp1"
+set comment
+abort
+config firewall service custom
+edit "zzp1"
+set protocol
+set protocol zorglub
+set tcp-portrange
+set udp-portrange
+set icmptype
+set icmptype abc
+set icmptype 256
+set icmpcode
+set icmpcode abc
+set icmpcode 256
+set protocol-number
+set protocol-number abc
+set protocol-number 255
+set category
+set category "zzmissing"
+set session-ttl
+set session-ttl abc
+set session-ttl 604801
+abort
+config firewall service group
+edit "zzp1"
+set member
+set member "zzmissing"
+set comment
+abort
+exit

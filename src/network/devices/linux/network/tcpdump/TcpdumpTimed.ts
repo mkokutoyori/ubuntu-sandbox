@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const TIMED_PORT = 525;
 const NAME_BYTES = 256;
@@ -11,8 +12,6 @@ const TYPES: readonly string[] = [
 const LOOP = 24;
 const TIME_TYPES: readonly number[] = [5, 1, 22, 23];
 
-class Truncated extends Error {}
-
 export function isTimedPort(port: number): boolean {
   return port === TIMED_PORT;
 }
@@ -20,7 +19,7 @@ export function isTimedPort(port: number): boolean {
 export function timedText(bytes: readonly number[]): string {
   let text = '';
   const byteAt = (at: number): number => {
-    if (at >= bytes.length) throw new Truncated();
+    if (at >= bytes.length) throw new LongjmpTruncated();
     return bytes[at];
   };
   const s32 = (at: number): number => (byteAt(at) << 24) | (byteAt(at + 1) << 16) | (byteAt(at + 2) << 8) | byteAt(at + 3);

@@ -10,6 +10,7 @@ import type { IndexMeta } from '../../engine/storage/BaseStorage';
 const FUNCTION_BASED = (idx: IndexMeta): boolean => (idx.expressions?.some(e => e !== null) ?? false) || (idx.descending?.some(d => d) ?? false);
 
 function indexTypeOf(idx: IndexMeta): string {
+  if (idx.iotTop) return 'IOT - TOP';
   const base = idx.bitmap ? 'BITMAP' : idx.reverse ? 'NORMAL/REV' : 'NORMAL';
   return FUNCTION_BASED(idx) ? `FUNCTION-BASED ${idx.bitmap ? 'BITMAP' : 'NORMAL'}` : base;
 }

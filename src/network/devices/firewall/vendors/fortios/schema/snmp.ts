@@ -1,3 +1,4 @@
+import * as rejections from './rejections';
 import { IPAddress, SubnetMask } from '../../../../../core/types';
 import { PortNumber } from '../../../../../core/ports/PortNumber';
 import {
@@ -86,6 +87,11 @@ export const SYSTEM_SNMP_SYSINFO: FortiTableSpec = {
   renderOrder: 80,
   help: 'SNMP system info configuration.',
   attributes: [
+    choice('engine-id-type', 'Local SNMP engineID type (text/hex/mac).', [
+      { keyword: 'text', description: 'Use text engineID.' }, { keyword: 'hex', description: 'Use hex engineID.' },
+      { keyword: 'mac', description: 'Use MAC address engineID.' },
+    ], 'text'),
+    { ...text('engine-id', 'Local SNMP engineID string (maximum 27 characters).'), quoted: true, maxLength: 27 },
     text('contact-info', 'Contact information.'),
     text('description', 'System description.'),
     text('location', 'System location.'),
@@ -96,6 +102,8 @@ export const SYSTEM_SNMP_SYSINFO: FortiTableSpec = {
     count('trap-high-cpu-threshold', 'CPU usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 80),
     count('trap-log-full-threshold', 'Log disk usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 90),
     count('trap-low-memory-threshold', 'Memory usage when trap is sent.', PERCENT_MIN, PERCENT_MAX, 80),
+    enable('append-index', 'Enable/disable allowance of appending vdom or interface index in some RFC tables.'),
+    enable('non-mgmt-vdom-query', 'Enable/disable allowance of SNMPv3 query from non-management vdoms.'),
   ],
   onCommit(object, context) {
     context.device.applySnmpSysinfo({
@@ -182,7 +190,7 @@ const SNMP_COMMUNITY_HOSTS: FortiTableSpec = {
       availableWhen: (object) => object.effective('interface-select-method')[0] === 'specify',
     },
     addressMask('ip', 'IPv4 address of the SNMP manager (host).', ['0.0.0.0', '0.0.0.0']),
-    address('source-ip', 'Source IPv4 address for SNMP traps.', '0.0.0.0'),
+    { ...address('source-ip', 'Source IPv4 address for SNMP traps.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
     count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
   ],
 };
@@ -232,7 +240,7 @@ export const SYSTEM_SNMP_COMMUNITY: FortiTableSpec = {
   attributes: [
     { ...word('id', 'Community ID.'), readOnly: true },
     reference('mib-view', 'SNMP access control MIB view.', ['system snmp mib-view']),
-    word('name', 'Community name.'),
+    { ...word('name', 'Community name.'), rejects: rejections.emptyCommunityName },
     count('query-v1-port', 'SNMP v1 query port (default = 161).', 1, 65535, 161),
     enable('query-v1-status', 'Enable/disable SNMP v1 queries.', true),
     count('query-v2c-port', 'SNMP v2c query port (default = 161).', 0, 65535, 161),

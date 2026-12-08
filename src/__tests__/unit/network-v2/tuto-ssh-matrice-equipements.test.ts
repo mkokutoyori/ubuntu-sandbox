@@ -28,7 +28,7 @@
  *
  * Les algorithmes sont ceux de chaque produit, regles par ses propres commandes : un IOS 15 n'offre
  * que du SHA-1 (3560 : `diffie-hellman-group1-sha1` seul), si bien que chaque serveur est regle pour
- * l'accepter (`ip ssh server algorithm`, `ssh server key-exchange` VRP, `set ssh-kex-algo` FortiOS,
+ * l'accepter (`ip ssh server algorithm`, `ssh server key-exchange` VRP,
  * sshd_config) et que les clients VRP, Linux et Windows sont regles pour l'offrir. L'ASA n'accepte
  * qu'UN groupe d'echange (`ssh key-exchange group dh-group14-sha1`) : le 3560 (group1) et le client
  * FortiOS (aucune commande de reglage cote client) ne peuvent donc pas l'atteindre, et ces deux
@@ -41,7 +41,11 @@ import {
 
 const pairs = ALL_KINDS.flatMap((a) => ALL_KINDS.filter((b) => b !== a).map((b) => [a, b] as const));
 
-const REFUSED_AT_KEY_EXCHANGE = new Set(['firewall-fortinet -> firewall-cisco', 'switch-cisco -> firewall-cisco']);
+const REFUSED_AT_KEY_EXCHANGE = new Set([
+  'firewall-fortinet -> firewall-cisco', 'switch-cisco -> firewall-cisco',
+  'router-cisco -> firewall-fortinet', 'switch-cisco -> firewall-fortinet',
+  'router-huawei -> firewall-fortinet', 'switch-huawei -> firewall-fortinet',
+]);
 
 describe('matrix', () => {
   it.each(pairs)('%s -> %s', async (a, b) => {

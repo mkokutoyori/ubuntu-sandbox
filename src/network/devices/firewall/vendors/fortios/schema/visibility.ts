@@ -19,7 +19,30 @@ const oneOf = (attribute: string, expected: readonly string[], fallback = ''): C
 
 const syslogCollectors = ['syslogd', 'syslogd2', 'syslogd3', 'syslogd4'];
 
+const absentOnThisBuild: Condition = () => false;
+
 const GATES: readonly Gate[] = [
+  { path: 'firewall local-in-policy', names: ['ha-mgmt-intf-only'], when: absentOnThisBuild },
+  { path: 'system console', names: ['mode', 'baudrate', 'fortiexplorer'], when: absentOnThisBuild },
+  { path: 'log setting', names: ['log-invalid-packet'], when: absentOnThisBuild },
+  { path: 'system email-server', names: ['reply-to'], when: absentOnThisBuild },
+  { path: 'system global', names: ['ssh-kex-algo', 'ssh-enc-algo', 'ssh-mac-algo', 'ssh-hostkey-algo', 'strong-crypto'], when: absentOnThisBuild },
+  { path: 'system settings', names: ['inspection-mode'], when: absentOnThisBuild },
+  { path: 'system vxlan', names: ['learn-from-traffic'], when: absentOnThisBuild },
+  { path: 'webfilter search-engine', names: ['charset'], when: absentOnThisBuild },
+  { path: 'webfilter profile', names: ['unclassified-action'], when: absentOnThisBuild },
+  { path: 'dnsfilter profile', names: ['unclassified-action'], when: absentOnThisBuild },
+  {
+    path: 'firewall shaper traffic-shaper',
+    names: ['diffservcode'],
+    when: equals('diffserv', 'enable'),
+  },
+  {
+    path: 'router static',
+    names: ['gateway', 'preferred-source', 'device', 'dynamic-gateway', 'sdwan-zone', 'dstaddr',
+      'internet-service', 'internet-service-custom', 'bfd'],
+    when: (object) => value(object, 'blackhole') !== 'enable',
+  },
   {
     path: 'system password-policy',
     names: ['apply-to', 'minimum-length', 'min-lower-case-letter', 'min-upper-case-letter',
@@ -29,7 +52,7 @@ const GATES: readonly Gate[] = [
   },
   ...syslogCollectors.map((collector) => ({
     path: `log ${collector} setting`,
-    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format'],
+    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format', 'source-ip'],
     when: equals('status', 'enable'),
   })),
   {
@@ -58,6 +81,13 @@ const GATES: readonly Gate[] = [
     when: equals('graceful-restart', 'enable'),
   },
   { path: 'firewall address', names: ['cache-ttl'], when: equals('type', 'fqdn') },
+  { path: 'system ntp', names: ['key', 'key-id', 'key-type'], when: equals('authentication', 'enable') },
+  { path: 'user ldap', names: ['username', 'password'], when: equals('type', 'regular') },
+  { path: 'vpn ipsec phase1-interface', names: ['certificate'], when: equals('authmethod', 'signature') },
+  { path: 'vpn ipsec phase1-interface', names: ['ppk', 'ppk-identity', 'ppk-secret'], when: equals('ike-version', '2') },
+  { path: 'web-proxy explicit', names: ['http-incoming-port', 'sec-default-action'], when: equals('status', 'enable') },
+  { path: 'system vxlan', names: ['multicast-ttl'], when: oneOf('ip-version', ['ipv4-multicast', 'ipv6-multicast']) },
+  { path: 'webfilter search-engine', names: ['safesearch-str'], when: oneOf('safesearch', ['translate', 'url']) },
   { path: 'firewall service custom', names: ['icmptype', 'icmpcode'], when: equals('protocol', 'ICMP') },
   { path: 'firewall service custom', names: ['protocol-number'], when: equals('protocol', 'IP') },
   {

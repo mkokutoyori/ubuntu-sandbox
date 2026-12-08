@@ -1,5 +1,6 @@
+import { parseAuthorizedKeysLine } from '../../../../../protocols/ssh/SshPureUtils';
 import type { FortiObjectView, FortiRejection } from './types';
-import { isValidIPv4 } from '../../../../../core/ip';
+import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 
 const HOSTNAME_LABEL = /^[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -83,4 +84,148 @@ export function shortPresharedKey(attribute: string): (value: string) => FortiRe
 
 export function emptyPresharedKey(attribute: string): string {
   return `Minimum ${attribute} length is ${MINIMUM_PRESHARED_KEY_LENGTH}.\nnode_check_object fail! for ${attribute} is empty.\nAttribute '${attribute}' value '<empty>' checking fail -56`;
+}
+
+export function invalidServiceRange(attribute: string): (value: string) => FortiRejection | null {
+  const part = /^(\d+)(?:-(\d+))?$/;
+  return (value) => {
+    const failure = (code: number): FortiRejection => ({ lines: [`node_check_object fail! for ${attribute} ${value}`], code });
+    for (const side of value.split(':')) {
+      const match = part.exec(side);
+      if (match === null) return failure(-651);
+      const low = Number(match[1]);
+      const high = match[2] === undefined ? low : Number(match[2]);
+      if (low > 65535 || high > 65535) return failure(-651);
+      if (low > high) return failure(-650);
+    }
+    return null;
+  };
+}
+
+export function invalidAddressKey(keyName: string, text: string, code: number, allowIpv6: boolean): (key: string) => FortiRejection | null {
+  return (key) => {
+    if (isValidIPv4(key) || (allowIpv6 && isValidIPv6(key))) return null;
+    return { lines: [text, `node_check_object fail! for ${keyName} ${key}`], code };
+  };
+}
+
+export function invalidAddressValue(name: string): (value: string) => FortiRejection | null {
+  return (value) => {
+    if (isValidIPv4(value)) return null;
+    return { lines: ['Invalid ip address', `node_check_object fail! for ${name} ${value}`], code: -8 };
+  };
+}
+
+const WELL_KNOWN_COMMUNITIES: readonly string[] = ['internet', 'local-AS', 'no-advertise', 'no-export'];
+const COMMUNITY_PAIR = /^\d{1,5}:\d{1,5}$/;
+
+export function invalidCommunity(value: string): FortiRejection | null {
+  if (WELL_KNOWN_COMMUNITIES.includes(value) || COMMUNITY_PAIR.test(value)) return null;
+  return { lines: ['Invalid or incomplete community string', `node_check_object fail! for match ${value}`], code: -651 };
+}
+
+const CLOCK_TOKEN = /^\d{1,2}:\d{1,2}$/;
+
+export function invalidClock(name: string, announced: boolean): (value: string) => FortiRejection | null {
+  return (value) => {
+    if (!CLOCK_TOKEN.test(value)) return null;
+    const [hours, minutes] = value.split(':').map(Number);
+    if (hours <= 23 && minutes <= 59) return null;
+    const check = `node_check_object fail! for ${name} ${value}`;
+    return { lines: announced ? ['Invalid time value', check] : [check], code: -651 };
+  };
+}
+
+export function invalidIpv6Prefix(value: string): FortiRejection | null {
+  const [address, length, extra] = value.split('/');
+  const bits = length === undefined ? 0 : Number(length);
+  const valid = extra === undefined && isValidIPv6(address)
+    && (length === undefined || (/^\d+$/.test(length) && bits <= 128));
+  return valid ? null : { lines: ['invalid ipv6 prefix'], code: -8 };
+}
+
+const AS_NUMBER_LIMIT = 4294967295;
+const FORTI_INCOMPLETE = -160;
+
+export function invalidAsNumber(value: string): FortiRejection | null {
+  const number = Number(value);
+  if (/^\d+$/.test(value) && number <= AS_NUMBER_LIMIT) return null;
+  return { lines: ['The AS value must be <0-4294967295> or asdot/asdot+ format.'], code: FORTI_INCOMPLETE };
+}
+
+export function zeroRemoteAs(value: string): FortiRejection | null {
+  if (value !== '0') return null;
+  return { lines: ['The remote-as value cannot be 0.'], code: FORTI_INCOMPLETE };
+}
+
+const CAPTURE_QUOTA_MAX = 30108;
+const MEMORY_LOG_MIN = 10485760;
+const MEMORY_LOG_MAX = 104532992;
+const UINT32_MAX = 4294967295;
+
+function integerRejection(value: string, text: string, name: string, code: number): FortiRejection {
+  return { lines: [text, `node_check_object fail! for ${name} ${value}`], code };
+}
+
+export function invalidCaptureSize(value: string): FortiRejection | null {
+  if (!/^\d+$/.test(value)) return integerRejection(value, `Invalid value ${value}`, 'max-policy-packet-capture-size', -651);
+  if (Number(value) > CAPTURE_QUOTA_MAX) {
+    return integerRejection(value, `invalid quota-number, range: 1 - ${CAPTURE_QUOTA_MAX}`, 'max-policy-packet-capture-size', -651);
+  }
+  return null;
+}
+
+export function invalidMemoryLogSize(value: string): FortiRejection | null {
+  if (/^\d+$/.test(value) && Number(value) <= UINT32_MAX) return null;
+  return integerRejection(value, `invalid input. (min:${MEMORY_LOG_MIN}, max:${MEMORY_LOG_MAX})`, 'max-size', -651);
+}
+
+export function invalidSessionTtl(value: string): FortiRejection | null {
+  if (/^\d+$/.test(value)) return null;
+  return integerRejection(value, 'The value must be between 300 and 2764800', 'session-ttl', -2);
+}
+
+export function nodeCheckedAddress(name: string): (value: string) => FortiRejection | null {
+  return (value) => (isValidIPv4(value) ? null
+    : { lines: [`node_check_object fail! for ${name} ${value}`], code: -8 });
+}
+
+export function invalidGatewayAddress(name: string): (value: string) => FortiRejection | null {
+  return (value) => (isValidIPv4(value) ? null
+    : { lines: ['invalid gateway address!', `node_check_object fail! for ${name} ${value}`], code: -61 });
+}
+
+export function invalidLeaseTime(value: string): FortiRejection | null {
+  if (!/^\d+$/.test(value)) return null;
+  const seconds = Number(value);
+  if (seconds === 0 || (seconds >= 300 && seconds <= 8640000)) return null;
+  return { lines: [`The lease-time value ${value} must be in the range of 300-8640000 or =0.`], code: -61 };
+}
+
+export function invalidMacAddress(value: string): FortiRejection | null {
+  return /^[0-9a-fA-F]{12}$/.test(value.replace(/[:.-]/g, '')) && /^[0-9a-fA-F:.-]+$/.test(value) ? null
+    : { lines: ['invalid format of mac address'], code: -33 };
+}
+
+export function invalidSshPublicKey(attribute: string): (value: string) => FortiRejection | null {
+  return (value) => (value === '' || parseAuthorizedKeysLine(value) !== null ? null
+    : { lines: ['SSH key is invalid.', 'Invalid SSH public key.', `node_check_object fail! for ${attribute} ${value}`], code: -651 });
+}
+
+export function invalidHostname(value: string): FortiRejection | null {
+  if (value === '') return { lines: ['Hostname value cannot be empty!', 'node_check_object fail! for hostname is empty.'], code: -56 };
+  if (/^[A-Za-z0-9_-]+$/.test(value) || value.includes('$')) return null;
+  return {
+    lines: ['The legal characters are numbers(0-9), letters(A-Z, a-z) and special characters - and _.', `node_check_object fail! for hostname ${value}`],
+    code: -651,
+  };
+}
+
+export function emptyCommunityName(value: string): FortiRejection | null {
+  return value === '' ? { lines: ['community name can not be empty', 'node_check_object fail! for name is empty.'], code: -56 } : null;
+}
+
+export function invalidBindingMac(value: string): FortiRejection | null {
+  return /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/.test(value) ? null
+    : { lines: ['Invalid mac address', `node_check_object fail! for mac ${value}`], code: -651 };
 }

@@ -85,7 +85,8 @@ describe('BACKUP extras', () => {
 
 describe('CROSSCHECK ARCHIVELOG', () => {
   it('CROSSCHECK ARCHIVELOG ALL emits CROSSCHECK_DONE', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
+    const withLog = { ...makeCtx(), getArchivedLogs: () => [{ thread: 1, sequence: 1, path: '/u01/arc/1_1.arc', firstScn: 1, nextScn: 2 }] } as IRmanOracleContext;
+    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), withLog);
     s.connect();
     s.processLine('BACKUP ARCHIVELOG ALL');
     const types: string[] = [];

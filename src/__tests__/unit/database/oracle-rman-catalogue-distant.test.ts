@@ -196,7 +196,7 @@ describe('DUPLICATE ecrit sur la machine auxiliaire', () => {
   });
 
   it('le double porte le CONTENU de la sauvegarde, pas un fichier vide', () => {
-    lab.sql(lab.prod, 'CREATE TABLE clients (id NUMBER);');
+    lab.sql(lab.prod, 'CREATE TABLE clients (id NUMBER) TABLESPACE users;');
     lab.sql(lab.prod, 'INSERT INTO clients VALUES (7);');
     lab.sql(lab.prod, 'COMMIT;');
     rman('BACKUP DATABASE;');

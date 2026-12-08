@@ -1,4 +1,5 @@
 import { hexPrintLines } from './TcpdumpHex';
+import { LongjmpTruncated, Truncated, signalLongjmp } from './TcpdumpTruncated';
 
 export interface AtmContext {
   readonly linkLevel: boolean;
@@ -9,8 +10,6 @@ export interface AtmContext {
   snmp(bytes: readonly number[], length: number): string;
   laneEthernet(bytes: readonly number[], length: number): string;
 }
-
-class Truncated extends Error {}
 
 const VCI_PPC = 0x05;
 const VCI_BCC = 0x02;
@@ -89,22 +88,22 @@ class Reader {
   }
 
   u8(at: number): number {
-    if (!this.fits(at, 1)) throw new Truncated();
+    if (!this.fits(at, 1)) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
   u16(at: number): number {
-    if (!this.fits(at, 2)) throw new Truncated();
+    if (!this.fits(at, 2)) throw new LongjmpTruncated();
     return (this.bytes[at] << 8) | this.bytes[at + 1];
   }
 
   u24(at: number): number {
-    if (!this.fits(at, 3)) throw new Truncated();
+    if (!this.fits(at, 3)) throw new LongjmpTruncated();
     return (this.bytes[at] << 16) | (this.bytes[at + 1] << 8) | this.bytes[at + 2];
   }
 
   u32(at: number): number {
-    if (!this.fits(at, 4)) throw new Truncated();
+    if (!this.fits(at, 4)) throw new LongjmpTruncated();
     return ((this.bytes[at] << 24) | (this.bytes[at + 1] << 16) | (this.bytes[at + 2] << 8) | this.bytes[at + 3]) >>> 0;
   }
 }
@@ -156,19 +155,19 @@ function oamBody(bytes: readonly number[], length: number, hec: number, verbose:
   const combined = (cellType << 4) | functionType;
   if (combined === 0x18) {
     partial.text = text;
-    if (!r.fits(body, 45)) throw new Truncated();
+    if (!r.fits(body, 45)) throw new LongjmpTruncated();
     text += `\n\tLoopback-Indicator ${LOOPBACK_INDICATORS[r.u8(body) & 0x1] ?? 'Unknown'}, Correlation-Tag 0x${hex(r.u32(body + 1), 8)}`;
     text += `\n\tLocation-ID ${locationId(r, body + 5, 12)}`;
     text += `\n\tSource-ID   ${locationId(r, body + 17, 12)}`;
   } else if (combined === 0x10 || combined === 0x11) {
     partial.text = text;
-    if (!r.fits(body, 45)) throw new Truncated();
+    if (!r.fits(body, 45)) throw new LongjmpTruncated();
     text += `\n\tFailure-type 0x${hex(r.u8(body), 2)}`;
     text += `\n\tLocation-ID ${locationId(r, body + 1, 16)}`;
   }
   partial.text = text;
   const checksum = r.u16(p + OAM_CELLTYPE_FUNCTYPE_LEN + OAM_FUNCTION_SPECIFIC_LEN) & OAM_CRC10_MASK;
-  if (!r.fits(p, OAM_PAYLOAD_LEN)) throw new Truncated();
+  if (!r.fits(p, OAM_PAYLOAD_LEN)) throw new LongjmpTruncated();
   const shouldBe = crc10(0, bytes.slice(p), OAM_PAYLOAD_LEN);
   text += `\n\tcksum 0x${hex(checksum, 3)} (${shouldBe === 0 ? '' : 'in'}correct)`;
   return text;
@@ -188,7 +187,7 @@ function laneBody(bytes: readonly number[], length: number, context: AtmContext)
   if (r.u16(0) === 0xff00) {
     return `lec: proto ${hex(r.u8(2), 1)} vers ${hex(r.u8(3), 1)} ${LANE_OPERATIONS[r.u16(4)] ?? `opcode-#${r.u16(4)}`}`;
   }
-  if (!r.fits(0, 2)) throw new Truncated();
+  if (!r.fits(0, 2)) throw new LongjmpTruncated();
   return `lecid:${hex(r.u16(0), 1)} ${context.laneEthernet(bytes.slice(2), length - 2)}`;
 }
 
@@ -230,7 +229,7 @@ export function atmIfText(bytes: readonly number[], originalLength: number, cont
     let text = '';
     if (header !== uiHeader(SAP_SNAP) && header !== uiHeader(SAP_ISONS) && header !== uiHeader(SAP_IP)) {
       if (context.linkLevel) text += `${hex(r.u32(0), 8)}${hex(r.u32(4), 8)} ${hex(r.u32(8), 8)}${hex(r.u32(12), 8)} `;
-      if (!r.fits(0, 20)) throw new Truncated();
+      if (!r.fits(0, 20)) throw new LongjmpTruncated();
       offset = 20;
     }
     return text + context.llc(bytes.slice(offset), originalLength - offset);
@@ -238,6 +237,18 @@ export function atmIfText(bytes: readonly number[], originalLength: number, cont
     if (error instanceof Truncated) return ' [|atm]';
     throw error;
   }
+}
+
+export function atmIfConsumedBytes(bytes: readonly number[], originalLength: number, llcHeaderLength: (bytes: readonly number[], length: number) => number): number {
+  if (bytes.length === 0) return 0;
+  if (bytes[0] === LLC_UI) return 1;
+  if (bytes.length < 3) return 0;
+  const header = (bytes[0] << 16) | (bytes[1] << 8) | bytes[2];
+  const uiHeader = (sap: number): number => (sap << 16) | (sap << 8) | LLC_UI;
+  const covered = header !== uiHeader(SAP_SNAP) && header !== uiHeader(SAP_ISONS) && header !== uiHeader(SAP_IP);
+  if (covered && bytes.length < 20) return 0;
+  const offset = covered ? 20 : 0;
+  return offset + llcHeaderLength(bytes.slice(offset), originalLength - offset);
 }
 
 export function sunatmIfText(bytes: readonly number[], originalLength: number, context: AtmContext): string {
@@ -260,7 +271,10 @@ const CLASSICAL_IP_LLC: readonly number[] = [0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00]
 
 export function cipIfText(bytes: readonly number[], originalLength: number, context: AtmContext): string {
   const prefix = context.linkLevel ? `${originalLength}: ` : '';
-  if (bytes.length < CLASSICAL_IP_LLC.length) return `${prefix} [|cip]`;
+  if (bytes.length < CLASSICAL_IP_LLC.length) {
+    signalLongjmp();
+    return `${prefix} [|cip]`;
+  }
   if (CLASSICAL_IP_LLC.every((byte, index) => bytes[index] === byte)) return prefix + context.llc(bytes, originalLength);
   return prefix + context.ip(bytes, originalLength);
 }

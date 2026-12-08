@@ -1,5 +1,6 @@
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, ipv6Text, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const LISP_CONTROL_PORT = 4342;
 const HEADER_BYTES = 16;
@@ -27,7 +28,6 @@ const LOCATOR_FLAGS: readonly BitToken[] = [[0x0004, 'Local-Locator'], [0x0002, 
 
 export type AddressName = (address: string) => string;
 
-class Truncated extends Error {}
 class Invalid extends Error {}
 
 export function isLispControlPort(port: number): boolean {

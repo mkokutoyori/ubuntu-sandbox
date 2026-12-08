@@ -95,7 +95,7 @@ registerView({
           u.externalName ?? null,
           u.authenticationType === 'PASSWORD' ? '11G 12C' : null,
           'N', u.authenticationType, catalog.isProxyOnlyConnect(u.username) ? 'Y' : 'N',
-          'NO',
+          oracleMaintained === 'Y' || u.username.startsWith('C##') ? 'YES' : 'NO',
           lastLogin.get(u.username) ?? null,
           oracleMaintained,
           'NO', 'USING_NLS_COMP', 'NO', 'NO', 'NO',

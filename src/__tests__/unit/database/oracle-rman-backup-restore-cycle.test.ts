@@ -59,7 +59,7 @@ function bootOracleServer(_name: string): { srv: LinuxServer; q: (sql: string) =
 }
 
 function seedClients(q: (sql: string) => string): void {
-  q('CREATE TABLE clients (id NUMBER, nom VARCHAR2(20));');
+  q('CREATE TABLE clients (id NUMBER, nom VARCHAR2(20)) TABLESPACE users;');
   q("INSERT INTO clients VALUES (1, 'Dupont');");
   q("INSERT INTO clients VALUES (2, 'Martin');");
   q('COMMIT;');

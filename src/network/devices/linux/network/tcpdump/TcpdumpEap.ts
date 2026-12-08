@@ -1,5 +1,6 @@
 import { nullPaddedText } from './TcpdumpHex';
 import { bitTokens, type BitToken } from './TcpdumpTokens';
+import { Truncated } from './TcpdumpTruncated';
 
 const REQUEST = 1;
 const RESPONSE = 2;
@@ -26,8 +27,6 @@ const SUBTYPE_NAMES: Readonly<Record<number, string>> = {
   1: 'Challenge', 2: 'Auth reject', 4: 'Sync failure', 5: 'Identity', 10: 'Start', 11: 'Challenge', 12: 'Notification', 13: 'Reauth', 14: 'Client error',
 };
 const TLS_FLAGS: readonly BitToken[] = [[0x80, 'L bit'], [0x40, 'More fragments bit'], [0x20, 'Start bit']];
-
-class Truncated extends Error {}
 
 function u8(bytes: readonly number[], at: number): number {
   if (at < 0 || at >= bytes.length) throw new Truncated();

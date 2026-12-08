@@ -199,6 +199,7 @@ export class PolicyEvaluator {
     const sourceHit = this.objects.matchesAnyAddress(sources, probe.sourceIP, probe.sourceMac);
     if (sourceHit === negatedFor(rule, probe.sourceIP, 'source')) return false;
 
+    if (usesInternetServiceCustom(rule)) return true;
     const destHit = this.matchesDestination(rule, probe);
     return destHit !== negatedFor(rule, probe.destIP, 'destination');
   }
@@ -215,6 +216,9 @@ export class PolicyEvaluator {
   }
 
   private matchesService(rule: SecurityRule, probe: PolicyProbe): boolean {
+    if (usesInternetServiceCustom(rule)) {
+      return this.objects.matchesInternetServiceCustom(rule.internetServiceCustom ?? [], probe.destIP, serviceProbe(probe));
+    }
     const hit = this.objects.serviceMatching(rule.service, serviceProbe(probe));
     return (hit !== undefined) !== rule.serviceNegated;
   }
@@ -222,7 +226,7 @@ export class PolicyEvaluator {
   private serviceMatched(
     rule: SecurityRule, probe: PolicyProbe,
   ): ServiceObject | undefined {
-    if (rule.serviceNegated) return undefined;
+    if (rule.serviceNegated || usesInternetServiceCustom(rule)) return undefined;
     return this.objects.serviceMatching(rule.service, serviceProbe(probe));
   }
 
@@ -286,6 +290,10 @@ function addressListFor(
     return side === 'source' ? rule.source : rule.destination;
   }
   return side === 'source' ? rule.source6 : rule.destination6;
+}
+
+function usesInternetServiceCustom(rule: SecurityRule): boolean {
+  return (rule.internetServiceCustom?.length ?? 0) > 0;
 }
 
 function serviceProbe(probe: PolicyProbe): ServiceProbe {

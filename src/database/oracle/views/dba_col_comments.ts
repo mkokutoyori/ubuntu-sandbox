@@ -11,10 +11,10 @@ registerView({
   comment: 'Comments on columns',
   query({ storage, catalog }) {
     const cat = catalog as unknown as { getColumnComment?: (s: string, t: string, c: string) => string | null };
-    const rows: (string | null)[][] = [];
+    const rows: (string | number | null)[][] = [];
     for (const t of storage.getAllTables()) {
       for (const c of t.columns) {
-        rows.push([t.schema, t.name, c.name, cat.getColumnComment?.(t.schema, t.name, c.name) ?? null]);
+        rows.push([t.schema, t.name, c.name, cat.getColumnComment?.(t.schema, t.name, c.name) ?? null, 1]);
       }
     }
     return queryResult(
@@ -23,6 +23,7 @@ registerView({
         col.str('TABLE_NAME', 30),
         col.str('COLUMN_NAME', 30),
         col.str('COMMENTS', 4000),
+        col.num('ORIGIN_CON_ID'),
       ],
       rows
     );

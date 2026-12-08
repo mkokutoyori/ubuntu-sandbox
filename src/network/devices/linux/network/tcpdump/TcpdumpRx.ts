@@ -1,4 +1,5 @@
 import { printableByte } from './TcpdumpHex';
+import { LongjmpTruncated } from './TcpdumpTruncated';
 import * as T from './TcpdumpRxTables';
 
 const RX_HEADER_BYTES = 28;
@@ -79,7 +80,7 @@ export interface RxContext {
   readonly intoa: (address: number) => string;
 }
 
-class Hard extends Error {}
+class Hard extends LongjmpTruncated {}
 class Soft extends Error {}
 
 function tok(table: ReadonlyMap<number, string>, value: number, fallback: (value: number) => string): string {

@@ -28,7 +28,21 @@ export function passwordPolicyRefusal(
   const appliesTo = reading(env, 'apply-to');
   if (appliesTo.length > 0 && !appliesTo.includes(scope)) return null;
 
-  const minimum = threshold(env, 'minimum-length') || 8;
+  return complexityRefusal(value, attribute => reading(env, attribute));
+}
+
+export function namedPasswordPolicyRefusal(
+  value: string, policy: string, env: FortiSchemaEnvironment,
+): string | null {
+  if (policy === '') return null;
+  return complexityRefusal(value, attribute => env.setting(`user password-policy/${policy}`, attribute));
+}
+
+function complexityRefusal(
+  value: string, read: (attribute: string) => readonly string[],
+): string | null {
+  const number = (attribute: string): number => Number.parseInt(read(attribute)[0] ?? '', 10) || 0;
+  const minimum = number('minimum-length') || 8;
   if (value.length < minimum) {
     return `the password policy asks for at least ${minimum} characters.`;
   }
@@ -40,7 +54,7 @@ export function passwordPolicyRefusal(
     ['min-non-alphanumeric', /[^A-Za-z0-9]/g, 'non-alphanumeric character'],
   ];
   for (const [attribute, pattern, label] of rules) {
-    const wanted = threshold(env, attribute);
+    const wanted = number(attribute);
     if (wanted > 0 && countMatching(value, pattern) < wanted) {
       return `the password policy asks for at least ${wanted} ${label}`
         + `${wanted > 1 ? 's' : ''}.`;

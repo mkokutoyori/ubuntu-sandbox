@@ -325,6 +325,48 @@ export function buildCommitDevice(
       removeSessionHelper(id) {
         fw.getSessionHelpers().remove(id);
       },
+      applyIpMacBindingSetting(setting) {
+        fw.getIpMacBindings().configure(setting);
+      },
+      applyMulticastPolicy(policy) {
+        fw.getMulticastPolicies().upsert(policy);
+      },
+      removeMulticastPolicy(id) {
+        fw.getMulticastPolicies().remove(id);
+      },
+      ipTranslations() {
+        return [...fw.getIpTranslations().values()];
+      },
+      applyIpTranslation(entry) {
+        fw.getIpTranslations().set(entry.id, entry);
+      },
+      removeIpTranslation(id) {
+        fw.getIpTranslations().delete(id);
+      },
+      applyInterfacePolicy(policy) {
+        fw.getInterfacePolicies().upsert(policy);
+      },
+      removeInterfacePolicy(id) {
+        fw.getInterfacePolicies().remove(id);
+      },
+      applyMulticastAddress(name, start, end) {
+        fw.getMulticastPolicies().upsertAddress(name, start, end);
+      },
+      removeMulticastAddress(name) {
+        fw.getMulticastPolicies().removeAddress(name);
+      },
+      applyMulticastRouting(enabled) {
+        fw.getMulticastPolicies().setRouting(enabled);
+      },
+      applyIpMacBinding(entry) {
+        fw.getIpMacBindings().upsert(entry);
+      },
+      removeIpMacBinding(id) {
+        fw.getIpMacBindings().remove(id);
+      },
+      hasSessionHelperTwin(entry) {
+        return fw.getSessionHelpers().hasTwin(entry);
+      },
       applyLdbMonitor(monitor) {
         fw.getLdbMonitors().set(monitor);
       },
@@ -453,6 +495,24 @@ export function buildCommitDevice(
       },
       removeProxyPolicy(id) {
         fw.removeProxyPolicy(id);
+      },
+      applySniffer(profile) {
+        fw.getSniffers().upsert(profile);
+      },
+      removeSniffer(id) {
+        fw.getSniffers().remove(id);
+      },
+      applyInternetServiceCustom(service) {
+        fw.getVdom().objects.internetServices.upsert(service);
+      },
+      removeInternetServiceCustom(name) {
+        fw.getVdom().objects.internetServices.remove(name);
+      },
+      applyProxyAddress(entry) {
+        fw.getProxyAddresses().upsert(entry);
+      },
+      removeProxyAddress(name) {
+        fw.getProxyAddresses().remove(name);
       },
       applyVxlan(name, device) {
         return fw.applyVxlan(name, device);

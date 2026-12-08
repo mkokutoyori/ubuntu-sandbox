@@ -1,5 +1,6 @@
 import { printableByte } from './TcpdumpHex';
 import { type PppContext, pppPrint } from './TcpdumpPpp';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const L2TP_PORT = 1701;
 const FLAG_TYPE = 0x8000;
@@ -33,8 +34,6 @@ const AUTHENTICATION_TYPES: Readonly<Record<number, string>> = {
 };
 const DISCONNECT_DIRECTIONS: Readonly<Record<number, string>> = { 0: 'global error', 1: 'at peer', 2: 'at local' };
 
-class Truncated extends Error {}
-
 export function isL2tpPort(port: number): boolean {
   return port === L2TP_PORT;
 }
@@ -45,7 +44,7 @@ class Printer {
   constructor(private readonly bytes: readonly number[], private readonly ppp: PppContext) {}
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
