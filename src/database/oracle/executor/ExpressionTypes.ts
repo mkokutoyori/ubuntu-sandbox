@@ -38,6 +38,17 @@ const COMPUTED_CLOB_BYTES = 32765;
 const ROWID_TEXT_BYTES = 18;
 const INTERVAL_YEAR_TO_MONTH_TEXT_BYTES = 7;
 const INTERVAL_DAY_TO_SECOND_TEXT_BYTES = 20;
+const NUMTO_INTERVAL_PRECISION = 9;
+const TIMESTAMP_DIFFERENCE_LEADING_PRECISION = 9;
+const DEFAULT_TIMESTAMP_PRECISION = 6;
+const TZ_OFFSET_BYTES = 7;
+const DBTIMEZONE_BYTES = 6;
+const SESSIONTIMEZONE_BYTES = 75;
+const SHA1_DIGEST_BYTES = 20;
+const DIGEST_BYTES: Readonly<Record<string, number>> = { SHA1: SHA1_DIGEST_BYTES, MD5: 16, SHA256: 32, SHA384: 48, SHA512: 64 };
+const USERENV_TEXT_BYTES: Readonly<Record<string, number>> = { LANGUAGE: 52, LANG: 52, TERMINAL: 30, ISDBA: 6, CLIENT_INFO: 64 };
+const USERENV_NUMBER_PARAMETERS: ReadonlySet<string> = new Set(['SESSIONID', 'INSTANCE', 'ENTRYID']);
+const UNSIZED_TEXT: ColumnDataType = { name: 'VARCHAR2', baseType: 'VARCHAR', nullable: true };
 
 const MULTIBYTE_CHARACTER_SETS: Readonly<Record<string, number>> = { AL32UTF8: 4, UTF8: 3, AL16UTF16: 2, ZHS16GBK: 2, JA16SJIS: 2, KO16MSWIN949: 2 };
 
@@ -54,7 +65,7 @@ const NUMBER_RESULT_FUNCTIONS: ReadonlySet<string> = new Set([
   'COUNT', 'STDDEV', 'VARIANCE', 'MEDIAN', 'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'PERCENT_RANK', 'CUME_DIST', 'RATIO_TO_REPORT',
   'LENGTH', 'LENGTHB', 'INSTR', 'INSTRB', 'ASCII', 'TO_NUMBER', 'MONTHS_BETWEEN', 'EXTRACT', 'VSIZE', 'ORA_HASH', 'BITAND', 'WIDTH_BUCKET',
   'REMAINDER', 'LOG', 'SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN', 'ATAN2', 'SINH', 'COSH', 'TANH', 'REGEXP_COUNT', 'REGEXP_INSTR',
-  'REGR_COUNT', 'APPROX_COUNT_DISTINCT',
+  'REGR_COUNT', 'APPROX_COUNT_DISTINCT', 'BIN_TO_NUM', 'LENGTHC',
 ]);
 
 const OPERAND_TYPED_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['SUM', 'AVG', 'ABS', 'CEIL', 'FLOOR', 'SQRT', 'EXP', 'LN', 'SIGN', 'MOD', 'POWER', 'NANVL']);
@@ -81,6 +92,10 @@ function isNumeric(type: ColumnDataType): boolean {
 
 function isNullType(type: ColumnDataType): boolean {
   return type.name === 'VARCHAR2' && type.precision === 0;
+}
+
+function fractionalPrecision(type: ColumnDataType): number {
+  return type.baseType === 'TIMESTAMP' ? type.precision ?? DEFAULT_TIMESTAMP_PRECISION : 0;
 }
 
 function isTemporal(type: ColumnDataType): boolean {
@@ -207,6 +222,8 @@ class ExpressionTyper {
         return this.functionType(expr);
       case 'SequenceExpr':
         return oracleNumber();
+      case 'BindVariable':
+        return UNSIZED_TEXT;
       case 'BetweenExpr':
       case 'InExpr':
       case 'LikeExpr':
@@ -243,6 +260,10 @@ class ExpressionTyper {
         return parseOracleType('TIMESTAMP WITH TIME ZONE', 6);
       case 'LOCALTIMESTAMP':
         return parseOracleType('TIMESTAMP', 6);
+      case 'DBTIMEZONE':
+        return varchar2(DBTIMEZONE_BYTES);
+      case 'SESSIONTIMEZONE':
+        return varchar2(SESSIONTIMEZONE_BYTES);
       case 'USER':
         return varchar2(USER_NAME_BYTES);
       case 'UID':
@@ -316,7 +337,7 @@ class ExpressionTyper {
   private binaryType(operator: string, left: ColumnDataType, right: ColumnDataType): ColumnDataType {
     if (operator === '+' || operator === '-') {
       if (isTemporal(left) && isTemporal(right) && operator === '-') {
-        return left.baseType === 'DATE' && right.baseType === 'DATE' ? oracleNumber(undefined, 0) : { ...parseOracleType('INTERVAL DAY TO SECOND'), name: 'INTERVAL DAY(9) TO SECOND(6)' };
+        return left.baseType === 'DATE' && right.baseType === 'DATE' ? oracleNumber(undefined, 0) : parseOracleType('INTERVAL DAY TO SECOND', TIMESTAMP_DIFFERENCE_LEADING_PRECISION, Math.max(fractionalPrecision(left), fractionalPrecision(right)));
       }
       if (isTemporal(left)) return isInterval(right) ? left : oracleDate();
       if (isTemporal(right) && operator === '+') return isInterval(left) ? right : oracleDate();
@@ -397,12 +418,31 @@ class ExpressionTyper {
       case 'SOUNDEX':
         return varchar2(SOUNDEX_BYTES);
       case 'CHR':
-        return varchar2(1);
+        return varchar2(this.scope.bytesPerCharacter);
       case 'RAWTOHEX':
         return varchar2(2 * (argType(0).precision ?? MAX_VARCHAR2_BYTES / 2));
       case 'HEXTORAW': {
         const text = literalText(args[0]);
-        return parseOracleType('RAW', text === undefined ? MAX_VARCHAR2_BYTES / 2 : Math.ceil(text.length / 2));
+        return parseOracleType('RAW', Math.ceil((text === undefined ? this.textBytes(argType(0)) : text.length) / 2));
+      }
+      case 'ROWIDTOCHAR':
+        return varchar2(ROWID_TEXT_BYTES);
+      case 'CHARTOROWID':
+        return parseOracleType('ROWID');
+      case 'NUMTODSINTERVAL':
+        return parseOracleType('INTERVAL DAY TO SECOND', NUMTO_INTERVAL_PRECISION, NUMTO_INTERVAL_PRECISION);
+      case 'NUMTOYMINTERVAL':
+        return parseOracleType('INTERVAL YEAR TO MONTH', NUMTO_INTERVAL_PRECISION);
+      case 'STANDARD_HASH':
+        return parseOracleType('RAW', DIGEST_BYTES[(literalText(args[1]) ?? 'SHA1').toUpperCase()] ?? SHA1_DIGEST_BYTES);
+      case 'SYS_EXTRACT_UTC':
+        return parseOracleType('TIMESTAMP', argType(0).precision ?? 6);
+      case 'TZ_OFFSET':
+        return varchar2(TZ_OFFSET_BYTES);
+      case 'USERENV': {
+        const parameter = (literalText(args[0]) ?? '').toUpperCase();
+        if (USERENV_NUMBER_PARAMETERS.has(parameter)) return oracleNumber();
+        return varchar2(USERENV_TEXT_BYTES[parameter] ?? MAX_VARCHAR2_BYTES);
       }
       case 'SYS_GUID':
         return parseOracleType('RAW', SYS_GUID_BYTES);

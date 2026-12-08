@@ -2920,14 +2920,12 @@ export abstract class BaseParser {
       const unitParts: string[] = [];
       while (this.check(TokenType.KEYWORD) || this.check(TokenType.IDENTIFIER)) {
         const next = this.current().value.toUpperCase();
-        if (['YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'TO'].includes(next)) {
-          unitParts.push(this.advance().value.toUpperCase());
-        } else break;
-      }
-      // Optional (precision) suffix.
-      if (this.match(TokenType.LPAREN)) {
-        while (!this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) this.advance();
-        this.match(TokenType.RPAREN);
+        if (!['YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'TO'].includes(next)) break;
+        unitParts.push(this.advance().value.toUpperCase());
+        if (next !== 'TO' && this.match(TokenType.LPAREN)) {
+          while (!this.check(TokenType.RPAREN) && !this.check(TokenType.EOF)) this.advance();
+          this.match(TokenType.RPAREN);
+        }
       }
       return { type: 'Literal', position: pos, dataType: 'interval', value: `${val} ${unitParts.join(' ')}` };
     }

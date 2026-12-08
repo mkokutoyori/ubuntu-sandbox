@@ -58,6 +58,7 @@ const unified = (run: (sql: string) => string, where: string): string =>
 describe('predefined policies', () => {
   it('ORA_LOGON_FAILURES and ORA_SECURECONFIG are enabled on a new database, the others are not', () => {
     const { run } = lab();
+    run('SET PAGESIZE 1000');
     const enabled = run('SELECT policy_name, enabled_option, entity_name, success, failure FROM audit_unified_enabled_policies ORDER BY 1;');
     expect(enabled).toMatch(/ORA_LOGON_FAILURES\s+BY USER\s+ALL USERS\s+NO\s+YES/);
     expect(enabled).toMatch(/ORA_SECURECONFIG\s+BY USER\s+ALL USERS\s+YES\s+YES/);

@@ -5,6 +5,7 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { fileDigestHex, fileDigestName } from '@/crypto/hash';
 import type { SqlFunctionBundle } from './types';
+import { formatDayToSecond, formatYearToMonth, secondsToNanoseconds } from './intervalValue';
 import { jsonPathMatches, parseJson, type JsonValue } from './jsonPath';
 
 const num = (value: CellValue): number => Number(value);
@@ -13,6 +14,7 @@ const outOfRange = (value: number): never => { throw new OracleError(1428, `Argu
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+const NUMTO_INTERVAL_PRECISION = 9;
 
 function soundex(word: string): string {
   const letters = word.toUpperCase().replace(/[^A-Z]/g, '');
@@ -137,22 +139,13 @@ export const extendedFunctions: SqlFunctionBundle = {
     if (value == null || unit == null) return null;
     const seconds = num(value) * ({ DAY: 86400, HOUR: 3600, MINUTE: 60, SECOND: 1 } as Record<string, number>)[String(unit).toUpperCase()];
     if (Number.isNaN(seconds)) throw new OracleError(1760, 'illegal argument for function');
-    const sign = seconds < 0 ? '-' : '+';
-    const total = Math.abs(seconds);
-    const days = Math.floor(total / 86400);
-    const rest = total - days * 86400;
-    const hours = Math.floor(rest / 3600);
-    const minutes = Math.floor((rest % 3600) / 60);
-    const wholeSeconds = Math.floor(rest % 60);
-    const nanos = Math.round((rest - Math.floor(rest)) * 1e9);
-    return `${sign}${String(days).padStart(9, '0')} ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(wholeSeconds).padStart(2, '0')}.${String(nanos).padStart(9, '0')}`;
+    return formatDayToSecond(secondsToNanoseconds(seconds), NUMTO_INTERVAL_PRECISION, NUMTO_INTERVAL_PRECISION);
   },
   NUMTOYMINTERVAL: ([value, unit]) => {
     if (value == null || unit == null) return null;
     const months = Math.round(num(value) * (String(unit).toUpperCase() === 'YEAR' ? 12 : String(unit).toUpperCase() === 'MONTH' ? 1 : Number.NaN));
     if (Number.isNaN(months)) throw new OracleError(1760, 'illegal argument for function');
-    const total = Math.abs(months);
-    return `${months < 0 ? '-' : '+'}${String(Math.floor(total / 12)).padStart(9, '0')}-${String(total % 12).padStart(2, '0')}`;
+    return formatYearToMonth(months, NUMTO_INTERVAL_PRECISION);
   },
   TZ_OFFSET: ([zone]) => {
     if (zone == null) return null;
