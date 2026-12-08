@@ -169,7 +169,9 @@ export function formatNumberModel(value: number, rawModel: string, locale: Numbe
   const [wholeText, fractionText = ''] = rounded.toFixed(decimals).split('.');
   const isSeparator = (slot: string): boolean => slot === ',' || slot === 'G';
   const integerDigitSlots = model.integerSlots.filter(slot => !isSeparator(slot)).length;
-  const firstZero = model.integerSlots.findIndex(slot => slot === '0');
+  const lastDigitSlot = model.integerSlots.reduce((last, slot, index) => (slot === ',' || slot === 'G' ? last : index), -1);
+  const declaredZero = model.integerSlots.findIndex(slot => slot === '0');
+  const firstZero = declaredZero < 0 && rounded === 0 && decimals === 0 ? lastDigitSlot : declaredZero;
   const wholeSignificant = rounded >= 1 ? wholeText : '';
   if (wholeSignificant.length > integerDigitSlots) return '#'.repeat(model.integerSlots.length + (model.hasPoint ? 1 + decimals : 0) + 1);
   if (model.blankZero && rounded === 0) return ' '.repeat(model.integerSlots.length + (model.hasPoint ? 1 + decimals : 0) + 1);
@@ -202,15 +204,15 @@ export function formatNumberModel(value: number, rawModel: string, locale: Numbe
       for (let i = decimals - 1; i >= 0 && model.fractionSlots[i] === '9' && text.endsWith('0'); i--) text = text.slice(0, -1);
     }
     const pointText = model.localePoint ? locale.decimal : '.';
-    fractionOut = text.length > 0 || !model.fill ? `${pointText}${text}` : '';
+    fractionOut = text.length > 0 || !model.fill || model.hasPoint ? `${pointText}${text}` : '';
     if (model.fill && text.length === 0 && decimals > 0 && model.fractionSlots.some(slot => slot === '0')) fractionOut = `${pointText}${text}`;
   }
+  if (model.fill && digits.join('').trim() === '' && !/\d/.test(fractionOut) && integerDigitSlots > 0) digits[0] = '0';
   let body = `${digits.join('')}${fractionOut}`;
   if (model.fill) body = body.replace(/^ +/, '');
   if (model.dollar) body = `$${body.replace(/^( *)/, '')}`.padStart(body.length + 1, ' ');
   if (model.currency) body = `${model.currency.symbol(locale)}${body.trimStart()}`;
-  const zeroValue = rounded === 0;
-  const isNegative = negative && !zeroValue;
+  const isNegative = negative && value !== 0;
   const trimmed = body.trimStart();
   const lead = body.length - trimmed.length;
   switch (model.signMode) {

@@ -1,3 +1,6 @@
+import type { CellValue } from '../../engine/storage/BaseStorage';
+import { decodeRowid, type RowidParts } from '../executor/RowId';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
 
 
 import type { SqlFunctionBundle } from './types';
@@ -11,7 +14,20 @@ const STATISTICS_PREFERENCES: Readonly<Record<string, string>> = {
   WAIT_TIME_TO_UPDATE_STATS: '0.0033',
 };
 
+function rowidPart(pick: (parts: RowidParts) => number): (args: CellValue[]) => CellValue {
+  return ([value]) => {
+    if (value == null) return null;
+    const parts = decodeRowid(String(value));
+    if (parts === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01410), ORACLE_ERRORS.ORA_01410.replace(/^ORA-\d+: /, ''));
+    return pick(parts);
+  };
+}
+
 export const packageFunctions: SqlFunctionBundle = {
+  'DBMS_ROWID.ROWID_OBJECT': rowidPart(parts => parts.objectId),
+  'DBMS_ROWID.ROWID_RELATIVE_FNO': rowidPart(parts => parts.fileNumber),
+  'DBMS_ROWID.ROWID_BLOCK_NUMBER': rowidPart(parts => parts.blockNumber),
+  'DBMS_ROWID.ROWID_ROW_NUMBER': rowidPart(parts => parts.rowNumber),
   'DBMS_RANDOM.VALUE': (args) => {
     if (args.length >= 2) {
       const low = Number(args[0]);

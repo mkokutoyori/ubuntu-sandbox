@@ -89,6 +89,7 @@ export interface FunctionCallExpr extends ASTNode {
   /** Analytic window specification */
   over?: WindowSpec;
   withinGroup?: OrderByItem[];
+  keep?: { rank: 'FIRST' | 'LAST'; orderBy: OrderByItem[] };
 }
 
 export interface CaseExpr extends ASTNode {

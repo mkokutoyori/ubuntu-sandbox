@@ -22,8 +22,10 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { oracleErrorCode } from '../OracleConfig';
-import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
-import { formatNumberModel, numberText, parseNumberModel } from './numberFormatModel';
+import { rawCell } from './RawValue';
+import { collationFor, binarySortKeyHex } from '../nls/Collation';
+import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, sortNameWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
+import { formatNumberModel, implicitCharacterText, numberText, parseNumberModel } from './numberFormatModel';
 import { roundNumber, truncateNumber } from './numericFunctions';
 import { createDefaultSqlFunctionRegistry } from './index';
 import type { SqlFunctionContext } from './types';
@@ -194,7 +196,10 @@ export class ScalarFunctionEvaluator {
       case 'EXTRACT': {
         if (args.length < 2 || args[1] == null) return null;
         const d = this.wallDate(args[1]);
-        return d === null ? null : extractField(d, String(args[0]));
+        if (d === null) return null;
+        const field = String(args[0]);
+        const fraction = field.toUpperCase() === 'SECOND' ? fractionTextOf(args[1]) : undefined;
+        return fraction === undefined ? extractField(d, field) : Number(`${d.getUTCSeconds()}.${fraction}`);
       }
 
       // Date functions
@@ -216,6 +221,13 @@ export class ScalarFunctionEvaluator {
           return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language });
         }
         return String(args[0]);
+      }
+      case 'NLSSORT': {
+        if (args[0] == null) return null;
+        const session = this.host.getContext().session as { nls?: NlsSettings } | undefined;
+        const sortName = args[1] != null ? sortNameWith(String(args[1])) : session?.nls?.get('NLS_SORT') ?? 'BINARY';
+        const text = implicitCharacterText(args[0]);
+        return text === '' ? null : rawCell(collationFor(sortName)?.sortKeyHex(text) ?? binarySortKeyHex(text));
       }
       case 'TO_NUMBER': {
         if (args[0] == null) return null;
