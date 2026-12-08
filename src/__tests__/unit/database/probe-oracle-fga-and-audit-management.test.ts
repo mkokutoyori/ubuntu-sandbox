@@ -147,6 +147,7 @@ describe('what a fine-grained policy records', () => {
     const { run } = lab();
     run("EXEC DBMS_FGA.ADD_POLICY('SYS', 'EMP', 'PU');");
     run('SELECT * FROM emp;');
+    run('SET PAGESIZE 1000');
     expect(run('SELECT session_id, db_user, userhost, object_schema, object_name, scn, statementid, entryid, dbid FROM dba_fga_audit_trail;'))
       .toMatch(/SYS\s+\S+\s+SYS\s+EMP/);
     expect(run("SELECT audit_type, fga_policy_name FROM unified_audit_trail WHERE fga_policy_name = 'PU';")).toMatch(/FineGrainedAudit\s+PU/);

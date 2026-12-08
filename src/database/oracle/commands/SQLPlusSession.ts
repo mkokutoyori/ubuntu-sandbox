@@ -77,11 +77,19 @@ export interface SQLPlusSettings {
   headsep: string;
   recsep: 'WRAP' | 'EACH' | 'OFF';
   recsepchar: string;
+  newpage: number | 'NONE';
   space: number;
   null_display: string;
   numwidth: number;
+  numformat: string;
   long: number;
 }
+
+const MAXIMUM_NEWPAGE = 999;
+
+const MAXIMUM_SPACE = 10;
+
+const NEWPAGE_USAGE = 'Usage: SET NEWP[AGE] { 1 | n | NONE }';
 
 const RECORD_SEPARATOR_MODES: readonly { readonly keyword: string; readonly shortest: number; readonly setting: SQLPlusSettings['recsep'] }[] = [
   { keyword: 'WRAPPED', shortest: 2, setting: 'WRAP' },
@@ -291,8 +299,10 @@ export class SQLPlusSession {
       headsep: '|',
       recsep: 'WRAP',
       recsepchar: ' ',
+      newpage: 1,
       space: 1,
       numwidth: 10,
+      numformat: '',
       long: 80,
       null_display: '',
     };
@@ -1328,10 +1338,9 @@ export class SQLPlusSession {
         for (const w of result.warnings) output.push(`WARNING: ${w}`);
       }
 
-      if (result.isQuery && this.settings.feedback && result.rows.length >= this.settings.feedbackRows && result.rows.length > 0) {
+      if (result.isQuery && this.settings.feedback && result.rows.length > 0) {
         output.push('');
-        if (result.rows.length === 1) output.push('1 row selected.');
-        else output.push(`${result.rows.length} rows selected.`);
+        if (result.rows.length >= this.settings.feedbackRows) output.push(result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`);
       }
 
       if (this.settings.timing) {
@@ -1468,9 +1477,11 @@ export class SQLPlusSession {
         underline: this.settings.underline,
         recsep: this.settings.recsep,
         recsepchar: this.settings.recsepchar,
+        newpage: this.settings.newpage,
         breaks: this.reportSpecs.breakSpecs(),
         computes: this.reportSpecs.computeSpecs(),
         numWidth: this.settings.numwidth,
+        numFormat: this.settings.numformat === '' ? undefined : this.settings.numformat,
         longLength: this.settings.long,
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
@@ -1534,9 +1545,9 @@ export class SQLPlusSession {
   // ── SET command ──────────────────────────────────────────────────
 
   private static readonly SET_OPTIONS_WITH_ONE_VALUE = new Set([
-    'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
-    'TRIMOUT', 'TRIM', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
-    'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'PAUSE', 'ESCAPE', 'ESC',
+    'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'HEADI', 'HEADIN', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
+    'TRIMOUT', 'TRIM', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMFORMAT', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
+    'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
   ]);
 
   private handleSet(args: string): SQLPlusResult {
@@ -1583,6 +1594,9 @@ export class SQLPlusSession {
         this.settings.pagesize = isNaN(parsed) ? 14 : parsed;
         break;
       }
+      case 'NUMFORMAT':
+        this.settings.numformat = value.replace(/^(['"])(.*)\1$/, '$2');
+        break;
       case 'NUMWIDTH': case 'NUM': {
         const parsed = parseInt(value);
         this.settings.numwidth = isNaN(parsed) ? 10 : parsed;
@@ -1613,7 +1627,7 @@ export class SQLPlusSession {
         this.settings.timing = value.toUpperCase() === 'ON';
         if (this.executor) this.executor.updateContext({ timing: this.settings.timing });
         break;
-      case 'HEADING': case 'HEA':
+      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN':
         this.settings.heading = value.toUpperCase() !== 'OFF';
         break;
       case 'ECHO':
@@ -1648,8 +1662,13 @@ export class SQLPlusSession {
       case 'RECSEP': {
         const typed = value.toUpperCase();
         const mode = RECORD_SEPARATOR_MODES.find(candidate => typed.length >= candidate.shortest && candidate.keyword.startsWith(typed));
-        if (mode === undefined) return this.setRefusal(`SP2-0158: unknown SET recsep option "${value}"`);
+        if (mode === undefined) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET recsep', value));
         this.settings.recsep = mode.setting;
+        break;
+      }
+      case 'NEWPAGE': case 'NEWPAG': case 'NEWPA': case 'NEWP': {
+        const refusal = this.setNewpage(value);
+        if (refusal) return refusal;
         break;
       }
       case 'RECSEPCHAR': {
@@ -1660,7 +1679,7 @@ export class SQLPlusSession {
       }
       case 'SPACE':
         if (!/^\d+$/.test(value)) return this.setRefusal('SP2-0268: space option not a valid number');
-        if (Number(value) > 10) return this.setRefusal(`SP2-0267: space option ${value} out of range (0 through 10)`);
+        if (Number(value) > MAXIMUM_SPACE) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, 'space', value, 0, MAXIMUM_SPACE));
         this.settings.space = Number(value);
         this.settings.colsep = ' '.repeat(this.settings.space);
         break;
@@ -1678,7 +1697,7 @@ export class SQLPlusSession {
         this.settings.trimspool = value.toUpperCase() === 'ON';
         break;
       default:
-        return { output: [`SP2-0158: unknown SET option "${option}"`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+        return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET', option));
     }
 
     return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
@@ -1709,6 +1728,9 @@ export class SQLPlusSession {
       case 'PAGESIZE': case 'PAGES':
         output.push(`pagesize ${this.settings.pagesize}`);
         break;
+      case 'NUMFORMAT':
+        output.push(`numformat "${this.settings.numformat}"`);
+        break;
       case 'NUMWIDTH': case 'NUM':
         output.push(`numwidth ${this.settings.numwidth}`);
         break;
@@ -1727,7 +1749,7 @@ export class SQLPlusSession {
       case 'AUTOCOMMIT': case 'AUTO':
         output.push(`autocommit ${this.settings.autocommit ? 'ON' : 'OFF'}`);
         break;
-      case 'HEADING': case 'HEA':
+      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN':
         output.push(`heading ${this.settings.heading ? 'ON' : 'OFF'}`);
         break;
       case 'SGA': {
@@ -1764,6 +1786,7 @@ export class SQLPlusSession {
         output.push(`feedback ${this.settings.feedback ? 'ON' : 'OFF'}`);
         output.push(`heading ${this.settings.heading ? 'ON' : 'OFF'}`);
         output.push(`linesize ${this.settings.linesize}`);
+        output.push(`newpage ${this.settings.newpage}`);
         output.push(`null "${this.settings.null_display}"`);
         output.push(`pagesize ${this.settings.pagesize}`);
         output.push(this.describeServerOutput());
@@ -1839,7 +1862,7 @@ export class SQLPlusSession {
         } else {
           const line = this.showSettingLine(option);
           if (line !== null) output.push(line);
-          else output.push(`SP2-0158: unknown SHOW option "${args.trim().replace(/;+$/, '')}"`, `Help: https://docs.oracle.com/error-help/db/sp2-0158/`);
+          else output.push(oracleError(ORACLE_ERRORS.SP2_0158, 'SHOW', args.trim().replace(/;+$/, '')), `Help: https://docs.oracle.com/error-help/db/sp2-0158/`);
         }
         break;
       }
@@ -1862,7 +1885,7 @@ export class SQLPlusSession {
     else if (is('COMPUTES', 4)) this.reportSpecs.clearComputes();
     else if (is('COLUMNS', 3)) this.columnFormats.clear();
     else if (is('BUFFER', 4) || is('SQL', 3)) { this.lastStatement = ''; this.editLine = 0; }
-    else if (!(is('SCREEN', 3) || is('TIMING', 4))) return this.setRefusal(`SP2-0158: unknown CLEAR option "${option.split(/\s+/)[0].toLowerCase()}"`);
+    else if (!(is('SCREEN', 3) || is('TIMING', 4))) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'CLEAR', option.split(/\s+/)[0].toLowerCase()));
     return this.ok();
   }
 
@@ -1870,8 +1893,17 @@ export class SQLPlusSession {
     return describeServerOutput({ enabled: this.settings.serveroutput, size: this.settings.serveroutputSize, format: this.settings.serveroutputFormat });
   }
 
-  private setRefusal(line: string): SQLPlusResult {
-    return { output: [line], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  private setRefusal(...lines: string[]): SQLPlusResult {
+    return { output: lines, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
+  private setNewpage(value: string): SQLPlusResult | undefined {
+    if (value === '') this.settings.newpage = 0;
+    else if (value.toUpperCase() === 'NONE') this.settings.newpage = 'NONE';
+    else if (!/^[+-]?\d+$/.test(value)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET newpage', value), NEWPAGE_USAGE);
+    else if (Number(value) < 0 || Number(value) > MAXIMUM_NEWPAGE) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, 'newpage', value, 0, MAXIMUM_NEWPAGE));
+    else this.settings.newpage = Number(value);
+    return undefined;
   }
 
   private singleCharacterOption(value: string): SQLPlusResult | undefined {
@@ -1895,6 +1927,7 @@ export class SQLPlusSession {
       case 'DEFINE': case 'DEF': return this.settings.define === '' ? 'define OFF' : `define ${hex(this.settings.define)}`;
       case 'HEADSEP': case 'HEADS': return this.settings.headsep === '' ? 'headsep OFF' : `headsep ${hex(this.settings.headsep)}`;
       case 'RECSEP': return `recsep ${this.settings.recsep}`;
+      case 'NEWPAGE': case 'NEWPAG': case 'NEWPA': case 'NEWP': return `newpage ${this.settings.newpage}`;
       case 'RECSEPCHAR': return `recsepchar ${hex(this.settings.recsepchar)}`;
       case 'SPACE': return `space ${this.settings.space}`;
       case 'TRIMSPOOL': case 'TRIMS': return `trimspool ${onOff(this.settings.trimspool)}`;

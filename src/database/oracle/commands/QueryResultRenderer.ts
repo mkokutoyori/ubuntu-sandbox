@@ -1,3 +1,4 @@
+import { formatNumberModel } from '../functions/numberFormatModel';
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { coerceDateValue } from '../functions/dateSupport';
@@ -30,9 +31,11 @@ export interface RenderSettings {
   underline: string;
   recsep: 'WRAP' | 'EACH' | 'OFF';
   recsepchar: string;
+  newpage: number | 'NONE';
   breaks: readonly BreakSpec[];
   computes: readonly ComputeSpec[];
   numWidth?: number;
+  numFormat?: string;
   longLength?: number;
   nullDisplay: string;
   wrap: boolean;
@@ -75,9 +78,15 @@ function wordWrap(text: string, width: number): string[] {
   return lines.length === 0 ? [''] : lines;
 }
 
-const PAGE_BREAK = '\u0000page';
+type BodyEntry =
+  | { readonly kind: 'row'; readonly lines: readonly string[]; readonly atPageTop: readonly string[] }
+  | { readonly kind: 'line'; readonly text: string }
+  | { readonly kind: 'skip' }
+  | { readonly kind: 'page' };
 
-const CONTINUATION = '\u0001';
+const MINIMUM_LINES_FOR_HEADINGS = 2;
+
+const FORM_FEED = '\f';
 
 const DATETIME_DISPLAY_WIDTH = 75;
 
@@ -96,32 +105,57 @@ export class QueryResultRenderer {
     if (plan.length === 0) return [];
 
     const cells = result.rows.map(row => plan.map(col => this.renderCell(row[col.sourceIndex], col)));
-    const output: string[] = [''];
+    const body = this.bodyEntries(result, plan, cells);
+    if (this.settings.pagesize === 0) return body.flatMap(entry => (entry.kind === 'row' ? entry.lines : entry.kind === 'line' ? [entry.text] : entry.kind === 'skip' ? [''] : []));
+    return this.paginate(body, this.headerLines(plan));
+  }
 
-    const showHeading = this.settings.heading && this.settings.pagesize !== 0;
-    const header = showHeading ? this.headerLines(plan) : [];
-    output.push(...header);
-
-    const budget = this.settings.pagesize > 0 ? Math.max(1, this.settings.pagesize - (showHeading ? 3 : 1)) : 0;
-    const body = this.bodyLines(result, plan, cells);
+  private paginate(body: readonly BodyEntry[], header: readonly string[]): string[] {
+    const { pagesize, newpage } = this.settings;
+    const blankLines = newpage === 'NONE' ? 0 : newpage;
+    const headings = this.settings.heading && pagesize - blankLines >= MINIMUM_LINES_FOR_HEADINGS ? header : [];
+    const capacity = Math.max(1, pagesize - blankLines - headings.length);
+    const output: string[] = [];
+    let formFeedPending = false;
     let used = 0;
-    const lastContent = body.findLastIndex(rest => rest !== PAGE_BREAK && rest.replace(CONTINUATION, '').trim() !== '');
-    body.forEach((line, index) => {
-      const more = index <= lastContent;
-      if (line === PAGE_BREAK) {
-        if (more) { output.push('', ...header); used = 0; }
-        return;
-      }
-      if (budget > 0 && used === budget && more) { output.push('', ...header); used = 0; }
-      const continued = line.startsWith(CONTINUATION);
-      output.push(continued ? line.slice(1) : line);
-      if (!continued) used++;
-    });
+    let rowPlaced = false;
+    let trailingRoom: boolean | undefined;
+    const emit = (text: string): void => {
+      output.push(formFeedPending ? FORM_FEED + text : text);
+      formFeedPending = false;
+    };
+    const openPage = (): void => {
+      for (let line = 0; line < blankLines; line++) output.push('');
+      formFeedPending = newpage === 0;
+      headings.forEach(emit);
+      used = 0;
+      rowPlaced = false;
+    };
+    const place = (text: string): void => {
+      if (used >= capacity) openPage();
+      emit(text);
+      used++;
+    };
+    const lastPrinted = body.findLastIndex(entry => entry.kind === 'row' || entry.kind === 'line');
 
+    openPage();
+    body.forEach((entry, index) => {
+      if (entry.kind === 'page') {
+        if (index < lastPrinted && used > 0) openPage();
+      } else if (entry.kind === 'skip') {
+        if (index < lastPrinted) place('');
+        else if ((trailingRoom ??= used < capacity)) { emit(''); used++; }
+      } else if (entry.kind === 'line') {
+        place(entry.text);
+      } else {
+        (used >= capacity || !rowPlaced ? entry.atPageTop : entry.lines).forEach(place);
+        rowPlaced = true;
+      }
+    });
     return output;
   }
 
-  private bodyLines(result: ResultSet, plan: RenderColumn[], cells: string[][][]): string[] {
+  private bodyEntries(result: ResultSet, plan: RenderColumn[], cells: string[][][]): BodyEntry[] {
     const specs = this.settings.breaks;
     const levels = specs
       .filter(spec => spec.target.kind === 'column')
@@ -130,10 +164,11 @@ export class QueryResultRenderer {
       .filter((level): level is typeof level & { col: RenderColumn } => level.col !== undefined);
     const reportSpec = specs.find(spec => spec.target.kind === 'report');
     const rowSpec = specs.find(spec => spec.target.kind === 'row');
-    const lines: string[] = [];
+    const entries: BodyEntry[] = [];
     const starts = levels.map(() => 0);
     const textOf = (row: number, col: RenderColumn): string => cells[row][plan.indexOf(col)].join('\n');
-    const skipLines = (spec: BreakSpec): string[] => (spec.skip === 'PAGE' ? [PAGE_BREAK] : Array.from({ length: spec.skip }, () => ''));
+    const skipEntries = (spec: BreakSpec): BodyEntry[] => (spec.skip === 'PAGE' ? [{ kind: 'page' }] : Array.from({ length: spec.skip }, () => ({ kind: 'skip' as const })));
+    const printedLines = (lines: readonly string[]): BodyEntry[] => lines.map(text => ({ kind: 'line' as const, text }));
 
     cells.forEach((rowCells, r) => {
       let firstChanged = 0;
@@ -141,7 +176,7 @@ export class QueryResultRenderer {
         firstChanged = levels.findIndex(level => textOf(r, level.col) !== textOf(r - 1, level.col));
         if (firstChanged < 0) firstChanged = levels.length;
         for (let k = levels.length - 1; k >= firstChanged; k--) {
-          lines.push(...this.groupEnd(result, plan, cells, levels[k].spec, starts[k], r, levels[k].col), ...skipLines(levels[k].spec));
+          entries.push(...printedLines(this.groupEnd(result, plan, cells, levels[k].spec, starts[k], r, levels[k].col)), ...skipEntries(levels[k].spec));
           starts[k] = r;
         }
       }
@@ -149,18 +184,18 @@ export class QueryResultRenderer {
         const k = levels.findIndex(level => plan.indexOf(level.col) === colIdx);
         return k >= firstChanged || k < 0 || r === 0 || levels[k].spec.duplicates ? cell : [''];
       });
-      lines.push(...this.rowLines(shown, plan).map((line, index) => (index === 0 ? line : CONTINUATION + line)));
-      if (this.recordSeparatorFollows(rowCells, plan)) lines.push(this.settings.recsepchar.repeat(this.settings.linesize).trimEnd());
-      if (rowSpec) lines.push(...skipLines(rowSpec));
+      entries.push({ kind: 'row', lines: this.rowLines(shown, plan), atPageTop: this.rowLines(rowCells, plan) });
+      if (this.recordSeparatorFollows(rowCells, plan)) entries.push({ kind: 'line', text: this.settings.recsepchar.repeat(this.settings.linesize).trimEnd() });
+      if (rowSpec) entries.push(...skipEntries(rowSpec));
     });
 
     if (cells.length > 0) {
       for (let k = levels.length - 1; k >= 0; k--) {
-        lines.push(...this.groupEnd(result, plan, cells, levels[k].spec, starts[k], cells.length, levels[k].col), ...skipLines(levels[k].spec));
+        entries.push(...printedLines(this.groupEnd(result, plan, cells, levels[k].spec, starts[k], cells.length, levels[k].col)), ...skipEntries(levels[k].spec));
       }
-      if (reportSpec) lines.push(...this.groupEnd(result, plan, cells, reportSpec, 0, cells.length, undefined), ...skipLines(reportSpec));
+      if (reportSpec) entries.push(...printedLines(this.groupEnd(result, plan, cells, reportSpec, 0, cells.length, undefined)), ...skipEntries(reportSpec));
     }
-    return lines;
+    return entries;
   }
 
   private groupEnd(result: ResultSet, plan: RenderColumn[], cells: string[][][], spec: BreakSpec, start: number, end: number, breakColumn: RenderColumn | undefined): string[] {
@@ -173,8 +208,8 @@ export class QueryResultRenderer {
     const joinCells = (parts: string[]): string => parts.join(this.settings.colsep);
     const lines: string[] = [];
     const mark = (col: RenderColumn): string => {
-      if (breakColumn === col) return '*'.repeat(col.width);
       if (applicable.some(item => item.index === col.sourceIndex)) return '-'.repeat(col.width);
+      if (breakColumn === col) return '*'.repeat(col.width);
       return ' '.repeat(col.width);
     };
     lines.push(joinCells(this.columnGroups(plan).flat().map(mark)).trimEnd());
@@ -185,7 +220,7 @@ export class QueryResultRenderer {
         const here = applicable.find(item => item.index === col.sourceIndex && item.compute.entries.some(entry => entry.fn === fn));
         const text = here ? this.aggregateText(fn, rows.map(row => row[col.sourceIndex]), rows.length, col) : '';
         const labelled = (breakColumn !== undefined ? col === breakColumn : col === plan[0]) ? label : undefined;
-        if (labelled !== undefined) return padToWidth(labelled.slice(0, col.width), col.width);
+        if (labelled !== undefined && here === undefined) return padToWidth(labelled.slice(0, col.width), col.width);
         return padToWidth(text, col.width, 'right');
       });
       lines.push(joinCells(parts).trimEnd());
@@ -223,6 +258,7 @@ export class QueryResultRenderer {
       if (fmt?.noprint) return;
 
       const numeric = this.isNumericColumn(result, i);
+      const columnFormat = fmt?.format ?? (numeric ? this.settings.numFormat : undefined);
       const isDate = col.dataType?.baseType === 'DATE';
       const isLong = col.dataType?.baseType === 'CLOB';
       const timestamp = col.dataType?.baseType === 'TIMESTAMP' ? { precision: col.dataType.precision ?? 6, zone: col.dataType.name === 'TIMESTAMP WITH TIME ZONE' } : undefined;
@@ -237,20 +273,21 @@ export class QueryResultRenderer {
         width = declared !== undefined && !fmt?.heading ? declared : headerWidth;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = 80;
-        if (numeric && !fmt?.format) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
-        if (isDate && !fmt?.format) {
+        if (numeric && !columnFormat) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
+        if (numeric && columnFormat) width = Math.max(headerWidth, this.formatWithModel(0, columnFormat)?.length ?? 0);
+        if (isDate && !columnFormat) {
           const dateWidth = renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
           width = fmt?.heading === undefined ? dateWidth : Math.max(headerWidth, dateWidth);
         }
-        if ((timestamp !== undefined || interval !== undefined) && !fmt?.format) width = DATETIME_DISPLAY_WIDTH;
+        if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         for (const row of result.rows) {
-          const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong, fmt?.nullText, interval).length;
+          const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval).length;
           if (len > width) width = len;
         }
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp, interval, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
+      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: columnFormat, isDate, timestamp, interval, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
     });
     return plan;
   }
@@ -367,8 +404,9 @@ export class QueryResultRenderer {
     if (value instanceof Date) {
       return renderDateFormat(coerceDateValue(value, this.settings.serverZone ?? null) ?? value, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage });
     }
-    if (numeric && format && typeof value === 'number' && this.isNumericMask(format)) {
-      return this.applyNumericMask(value, format);
+    if (numeric && format && typeof value === 'number') {
+      const formatted = this.formatWithModel(value, format);
+      if (formatted !== null) return formatted;
     }
     if (typeof value === 'number') {
       const text = this.renderNumberToWidth(value, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
@@ -410,34 +448,11 @@ export class QueryResultRenderer {
     return sawNumber || (!result.rows.some(row => row[index] !== null && row[index] !== undefined) && ['NUMERIC', 'INTEGER', 'DECIMAL', 'FLOAT', 'DOUBLE', 'SMALLINT', 'BIGINT', 'REAL'].includes(String(result.columns[index]?.dataType?.baseType)));
   }
 
-  private isNumericMask(format: string): boolean {
-    return /^[$]?[09,.]+$/.test(format);
-  }
-
-  private applyNumericMask(value: number, mask: string): string {
-    const hasDollar = mask.startsWith('$');
-    const digitsMask = hasDollar ? mask.slice(1) : mask;
-    const dotIndex = digitsMask.indexOf('.');
-    const intMask = dotIndex >= 0 ? digitsMask.slice(0, dotIndex) : digitsMask;
-    const decMask = dotIndex >= 0 ? digitsMask.slice(dotIndex + 1) : '';
-    const intCapacity = (intMask.match(/[09]/g) ?? []).length;
-    const negative = value < 0;
-    const abs = Math.abs(value);
-    const fixed = abs.toFixed(decMask.length);
-    const [intPart, decPart] = fixed.split('.');
-
-    if (intPart.length > intCapacity) return '#'.repeat(mask.length + (negative ? 1 : 0));
-
-    const minIntDigits = ((/0/.test(intMask) ? intMask.slice(intMask.indexOf('0')) : '').match(/[09]/g) ?? []).length;
-    const paddedInt = intPart.padStart(Math.max(intPart.length, minIntDigits || 1), '0');
-    const grouped = intMask.includes(',')
-      ? paddedInt.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-      : paddedInt;
-
-    let text = grouped;
-    if (decMask.length > 0) text += `.${decPart}`;
-    if (hasDollar) text = `$${text}`;
-    if (negative) text = `-${text}`;
-    return text;
+  private formatWithModel(value: number, model: string): string | null {
+    try {
+      return formatNumberModel(value, model);
+    } catch {
+      return null;
+    }
   }
 }
