@@ -43,11 +43,11 @@ describe('la porte d’entrée', () => {
     sh.dispose();
   });
 
-  it('laisse la session fermée après ce refus (ORA-01012)', () => {
+  it('laisse la session fermée après ce refus (SP2-0640, mesuré sur Oracle Free 23.26.4)', () => {
     const sh = sysdba('b2');
     run(sh, 'CREATE USER nosess IDENTIFIED BY "Aa1234";');
     run(sh, 'CONNECT nosess/Aa1234');
-    expect(run(sh, "SELECT 'x' FROM DUAL;")).toMatch(/ORA-01012/);
+    expect(run(sh, "SELECT 'x' FROM DUAL;")).toMatch(/SP2-0640: Not connected/);
     sh.dispose();
   });
 

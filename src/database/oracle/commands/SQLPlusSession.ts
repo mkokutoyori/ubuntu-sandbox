@@ -24,7 +24,7 @@ import { OracleExecutor } from '../OracleExecutor';
 import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
-import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import { ParserError } from '../../engine/parser/ParserError';
 import { DatabaseError } from '../../engine/types/DatabaseError';
 import type { RecoveryRunner } from './RecoveryRunner';
@@ -139,6 +139,7 @@ export class SQLPlusSession {
   private plsqlUnitMode: boolean = false;
   private plsqlDepth: number = 0;
   private connected: boolean = false;
+  private serverTerminated = false;
   private asSysdba: boolean = false;
   private currentUser: string = '';
   /** Active SPOOL capture (absolute path + everything shown so far). */
@@ -536,6 +537,7 @@ export class SQLPlusSession {
   }
 
   login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string): string[] {
+    this.serverTerminated = false;
     const output: string[] = [];
     if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
 
@@ -974,6 +976,7 @@ export class SQLPlusSession {
         run: () => {
           if (!this.connected) return this.ok(['Not connected.']);
           this.disconnect();
+          this.serverTerminated = false;
           return this.ok(['Disconnected from Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production']);
         },
       },
@@ -1237,9 +1240,17 @@ export class SQLPlusSession {
     return this.executeSql(sql);
   }
 
+  private notConnected(requiredBy?: string): SQLPlusResult {
+    if (this.serverTerminated) return { output: ['ERROR:', ORACLE_ERRORS.ORA_01012], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    const output = [ORACLE_ERRORS.SP2_0640];
+    if (requiredBy !== undefined) output.push(oracleError(ORACLE_ERRORS.SP2_0641, requiredBy));
+    return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+  }
+
   private executeSql(sql: string): SQLPlusResult {
     if (!this.connected || (!this.executor && !this.netSession)) {
-      return { output: ['ERROR:', ORACLE_ERRORS.ORA_01012], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      const verb = /^\s*(EXEC(?:UTE)?)\b/i.exec(sql);
+      return this.notConnected(verb === null ? undefined : 'EXECUTE');
     }
 
     if (this.transport === 'tcp' && this.netSession && !this.netSession.isOpen()) {
@@ -1329,6 +1340,7 @@ export class SQLPlusSession {
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
       if (SERVER_TERMINATION_CODES.has((err as { code?: string }).code ?? '')) {
         this.connected = false;
+        this.serverTerminated = true;
       }
       return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     };
@@ -1711,7 +1723,7 @@ export class SQLPlusSession {
         break;
       case 'SGA': {
         if (!this.connected || !this.executor) {
-          output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
+          output.push(ORACLE_ERRORS.SP2_0640);
           break;
         }
         const areas = this.db.instance.getSgaAreas();
@@ -1723,7 +1735,7 @@ export class SQLPlusSession {
       case 'PARAMETER':
       case 'PARAMETERS': {
         if (!this.connected) {
-          output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
+          output.push(ORACLE_ERRORS.SP2_0640);
           break;
         }
         const params = this.sessionParameters();
@@ -1763,7 +1775,7 @@ export class SQLPlusSession {
         output.push(this.spool === null ? 'spool OFF' : `spool ON`);
         break;
       case 'RECYCLEBIN': case 'RECYC': case 'RECYCLE': case 'RECYCLEB': case 'RECYCLEBI': {
-        if (!this.connected || !this.executor) { output.push('ERROR:', ORACLE_ERRORS.ORA_01012); break; }
+        if (!this.connected || !this.executor) { output.push(ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW RECYCLEBIN')); break; }
         const owner = this.executor.getContext().currentSchema;
         const dropped = this.db.catalog.getRecyclebin()
           .filter(entry => entry.owner === owner && entry.type === 'TABLE')
@@ -1796,7 +1808,7 @@ export class SQLPlusSession {
               }
             }
           } else {
-            output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
+            output.push(ORACLE_ERRORS.SP2_0640);
           }
         // SHOW SPPARAMETER <name> — show server parameter file parameters
         } else if (option.startsWith('SPPARAMETER ') || option.startsWith('SPPARAMETERS ') || option === 'SPPARAMETER' || option === 'SPPARAMETERS') {
@@ -1813,7 +1825,7 @@ export class SQLPlusSession {
               }
             }
           } else {
-            output.push('ERROR:', ORACLE_ERRORS.ORA_01012);
+            output.push(ORACLE_ERRORS.SP2_0640);
           }
         } else {
           const line = this.showSettingLine(option);
@@ -1891,9 +1903,7 @@ export class SQLPlusSession {
   // ── DESCRIBE ─────────────────────────────────────────────────────
 
   private handleDescribe(objectName: string): SQLPlusResult {
-    if (!this.connected || (!this.executor && !this.netSession)) {
-      return { output: ['ERROR:', ORACLE_ERRORS.ORA_01012], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
-    }
+    if (!this.connected || (!this.executor && !this.netSession)) return this.notConnected('DESCRIBE');
 
     const upper = objectName.toUpperCase().replace(/;$/, '');
 
@@ -2208,11 +2218,15 @@ export class SQLPlusSession {
       username = proxyMatch[2].trim();
     }
 
+    const wasConnected = this.connected;
     this.loginFromConnect = true;
     const loginOutput = this.login(username, password, sysdba, proxyUser);
     this.loginFromConnect = false;
     if (this.passwordChange !== null) {
       return { output: [...loginOutput, ...this.passwordChangeHeader()], exit: false, needsMoreInput: false, prompt: this.getPrompt(), pendingInput: this.pendingPasswordPrompt()! };
+    }
+    if (!this.connected && loginOutput[0] === 'ERROR:') {
+      return { output: [...loginOutput, '', ...(wasConnected ? ['Warning: You are no longer connected to ORACLE.'] : [])], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     return { output: loginOutput, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
@@ -2760,6 +2774,7 @@ export class SQLPlusSession {
   }
 
   private handlePrint(args: string): SQLPlusResult {
+    if (!this.connected) return this.notConnected('PRINT');
     const result = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
     if (!args) {
       const output: string[] = [];
