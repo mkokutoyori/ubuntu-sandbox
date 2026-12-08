@@ -52,6 +52,15 @@
  * first replay: 190 of 245 answers differed (102 after ipmacbinding, ssl setting, auth-portal, proxy-address, internet-service-custom and sniffer), all of them for one reason, the table is absent; the ratchet pins that state so that adding a
  * table moves its answers out of the list.
  *
+ * The uncovered-families corpus (`fortios-uncovered-corpus.txt`, 271 lines) targets the 24 schema paths no other corpus reached (system vdom-property,
+ * replacemsg admin, dns-server, dns-database, geoip-override, dhcp6 server, session-ttl, wildcard-fqdn group, profile-protocol-options, ips custom and
+ * global, dlp sensor, user fortitoken and saml, vpn ssl web portal and settings, vpn certificate ca, local, ocsp-server and setting, ipsec phase1 and
+ * concentrator, router static6, vdom). Measured on its first replay: 227 of 271 answers differed; fixed: `config vdom` and `system vdom-property` do not
+ * exist outside multi-vdom mode (and are no longer exported then), a context label over 20 characters is cut, `config <keyed branch>` without its key
+ * answers `incomplete command`, a datasource-keyed table refuses an unknown key (`dns-server`), an `end` that fails a commit discards the entry, returns to
+ * the root with the check's own code, and the mandatory attributes of dns-database, dhcp6 server, ca, local, ocsp-server, phase1, static6 and ips custom. 50 stay
+ * listed (the `get` layouts, the predefined VPN portals and the FortiToken serial check, the SAML vocabulary).
+ *
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,
  * bgp, policy, bfd, multicast, key-chain, community-list, aspath-list. Measured on its first replay: 86 of 201 answers differed from the real
  * image; the cause of most was an address-keyed `edit` (ospf area, bgp neighbor) accepting a key that is not an address, which left the session
@@ -168,6 +177,12 @@ const SETS: FixtureSet[] = [
     corpus: readLines('fortios-fwobj2-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-fwobj2-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-fwobj2-known-divergences.json'),
+  },
+  {
+    name: 'uncovered families corpus',
+    corpus: readLines('fortios-uncovered-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-uncovered-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-uncovered-known-divergences.json'),
   },
 ];
 

@@ -113,7 +113,7 @@ export const FIREWALL_PROXY_ADDRESS: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'fwgrp',
-  renderOrder: 705,
+  renderOrder: 705.5,
   help: 'Configure web proxy address.',
   attributes: [
     { ...word('name', 'Address name.'), readOnly: true },

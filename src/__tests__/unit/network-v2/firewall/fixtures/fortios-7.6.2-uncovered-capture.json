@@ -1,0 +1,1632 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "command": "config system console",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 0
+  },
+  {
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 1
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 2
+  },
+  {
+   "command": "config system vdom-property",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'vdom-property'\nCommand fail. Return code 1",
+   "index": 3
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 4
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 5
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 6
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 7
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 8
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 9
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 10
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 11
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 12
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 13
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 14
+  },
+  {
+   "command": "config vdom",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'vdom'\nCommand fail. Return code 1",
+   "index": 15
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 16
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 17
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 18
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 19
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 20
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 21
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 22
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 23
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 24
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 25
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 26
+  },
+  {
+   "command": "config system replacemsg admin",
+   "prompt": "vr-fortinet #",
+   "output": "incomplete command in the end\nCommand fail. Return code 1",
+   "index": 27
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 28
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 29
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 30
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 31
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 32
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 33
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 34
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 35
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 36
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 37
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 38
+  },
+  {
+   "command": "config system dns-server",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 39
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zz1'\nCommand fail. Return code -3",
+   "index": 40
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "Unknown action 0",
+   "index": 41
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "Unknown action 0",
+   "index": 42
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "config system dns-server\nend",
+   "index": 43
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "",
+   "index": 44
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "Unknown action 0",
+   "index": 45
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "config system dns-server\nend",
+   "index": 46
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "entry not found in datasource\n\nvalue parse error before '0'\nCommand fail. Return code -3",
+   "index": 47
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zz1'\nCommand fail. Return code -3",
+   "index": 48
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'zz1'\nCommand fail. Return code -3",
+   "index": 49
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (dns-server) #",
+   "output": "",
+   "index": 50
+  },
+  {
+   "command": "config system dns-database",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 51
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (dns-database) #",
+   "output": "new entry 'zz1' added",
+   "index": 52
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 53
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 54
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config system dns-database\n    edit \"zz1\"\n    next\nend",
+   "index": 55
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nstatus              : enable\ndomain              :\ntype                : primary\nview                : shadow\nttl                 : 86400\nauthoritative       : enable\nforwarder           :\nforwarder6          : ::\nsource-ip           : 0.0.0.0\nsource-ip6          : ::\nsource-ip-interface :\ndns-entry:\ninterface-select-method: auto\nvrf-select          : 0\nallow-transfer      :\nprimary-name        : dns\ncontact             : host",
+   "index": 56
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "node_check_object fail! for domain is empty.\nAttribute 'domain' MUST be set.\nCommand fail. Return code 1",
+   "index": 57
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (dns-database) #",
+   "output": "config system dns-database\nend",
+   "index": 58
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (dns-database) #",
+   "output": "new entry '0' added",
+   "index": 59
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 60
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 61
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "node_check_object fail! for domain is empty.\nAttribute 'domain' MUST be set.\nCommand fail. Return code -56",
+   "index": 62
+  },
+  {
+   "command": "config system geoip-override",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 63
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (geoip-override) #",
+   "output": "new entry 'zz1' added",
+   "index": 64
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 65
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 66
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config system geoip-override\n    edit \"zz1\"\n    next\nend",
+   "index": 67
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ndescription         :\ncountry-id          :\nip-range:\nip6-range:",
+   "index": 68
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 69
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (geoip-override) #",
+   "output": "config system geoip-override\n    edit \"zz1\"\n        set country-id \"A0\"\n    next\nend",
+   "index": 70
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (geoip-override) #",
+   "output": "new entry '0' added",
+   "index": 71
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 72
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 73
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "",
+   "index": 74
+  },
+  {
+   "command": "config system dhcp6 server",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 75
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (server) #",
+   "output": "new entry '1' added",
+   "index": 76
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 77
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 78
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config system dhcp6 server\n    edit 1\n    next\nend",
+   "index": 79
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (1) #",
+   "output": "id                  : 1\nstatus              : enable\nrapid-commit        : disable\nlease-time          : 604800\ndns-service         : specify\ndns-search-list     : specify\ndomain              :\nsubnet              : ::/0\ninterface           :\noptions:\nip-mode             : range\nprefix-range:\nip-range:\ndns-server1         : ::\ndns-server2         : ::\ndns-server3         : ::\ndns-server4         : ::",
+   "index": 80
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Attribute 'interface' MUST be set.\nCommand fail. Return code 1",
+   "index": 81
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (server) #",
+   "output": "config system dhcp6 server\nend",
+   "index": 82
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (server) #",
+   "output": "new entry '0' added",
+   "index": 83
+  },
+  {
+   "command": "delete 1",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 84
+  },
+  {
+   "command": "delete 1",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 85
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Attribute 'interface' MUST be set.\nCommand fail. Return code -56",
+   "index": 86
+  },
+  {
+   "command": "config system session-ttl",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 87
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (session-ttl) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 88
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (session-ttl) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 89
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (session-ttl) #",
+   "output": "config system session-ttl\nend",
+   "index": 90
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (session-ttl) #",
+   "output": "default             : 3600\nport:",
+   "index": 91
+  },
+  {
+   "command": "show full-configuration",
+   "prompt": "vr-fortinet (session-ttl) #",
+   "output": "config system session-ttl\n    set default 3600\nend",
+   "index": 92
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (session-ttl) #",
+   "output": "",
+   "index": 93
+  },
+  {
+   "command": "config firewall wildcard-fqdn group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 94
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (group) #",
+   "output": "new entry 'zz1' added",
+   "index": 95
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 96
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 97
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config firewall wildcard-fqdn group\n    edit \"zz1\"\n        set uuid b4e061ec-f2fe-51f1-5635-74d246c6c0a0\n    next\nend",
+   "index": 98
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nuuid                : b4e061ec-f2fe-51f1-5635-74d246c6c0a0\nmember              :\ncolor               : 0\ncomment             :",
+   "index": 99
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "Attribute 'member' MUST be set.\nCommand fail. Return code 1",
+   "index": 100
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (group) #",
+   "output": "config firewall wildcard-fqdn group\nend",
+   "index": 101
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (group) #",
+   "output": "new entry '0' added",
+   "index": 102
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 103
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 104
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Attribute 'member' MUST be set.\nCommand fail. Return code -56",
+   "index": 105
+  },
+  {
+   "command": "config firewall profile-protocol-options",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 106
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (profile-protocol~ons) #",
+   "output": "new entry 'zz1' added",
+   "index": 107
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 108
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 109
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": null,
+   "index": 110
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": null,
+   "index": 111
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 112
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (profile-protocol~ons) #",
+   "output": null,
+   "index": 113
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (profile-protocol~ons) #",
+   "output": "Command fail. Return code -4 (reached the maximum number of entries)",
+   "index": 114
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (profile-protocol~ons) #",
+   "output": "",
+   "index": 115
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (profile-protocol~ons) #",
+   "output": "delete table entry zz1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 116
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (profile-protocol~ons) #",
+   "output": "",
+   "index": 117
+  },
+  {
+   "command": "config ips custom",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 118
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (custom) #",
+   "output": "new entry 'zz1' added",
+   "index": 119
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 120
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 121
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config ips custom\n    edit \"zz1\"\n        set comment ''\n    next\nend",
+   "index": 122
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "tag                 : zz1\nsignature           :\nrule-id             : 0\nseverity            :\nlocation            :\nos                  :\napplication         :\nprotocol            :\nstatus              : enable\nlog                 : enable\nlog-packet          : disable\naction              : pass\ncomment             :",
+   "index": 123
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "object set operator error, -714 discard the setting\nCommand fail. Return code 1",
+   "index": 124
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (custom) #",
+   "output": "config ips custom\nend",
+   "index": 125
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (custom) #",
+   "output": "new entry '0' added",
+   "index": 126
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 127
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 128
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "object set operator error, -714 discard the setting\nCommand fail. Return code -714",
+   "index": 129
+  },
+  {
+   "command": "config ips global",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 130
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 131
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 132
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (global) #",
+   "output": "config ips global\nend",
+   "index": 133
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (global) #",
+   "output": "fail-open           : disable\ndatabase            : extended\ntraffic-submit      : disable\nanomaly-mode        : continuous\nsession-limit-mode  : heuristic\nsocket-size         : 128 (MB)\nengine-count        : 0\nsync-session-ttl    : enable\ndeep-app-insp-timeout: 86400\ndeep-app-insp-db-limit: 100000\nexclude-signatures  : ot\npacket-log-queue-depth: 128\nngfw-max-scan-range : 4096\nav-mem-limit        : 0\ntls-active-probe:\n    interface-select-method: auto",
+   "index": 134
+  },
+  {
+   "command": "show full-configuration",
+   "prompt": "vr-fortinet (global) #",
+   "output": "config ips global\n    set fail-open disable\n    set database extended\n    set traffic-submit disable\n    set anomaly-mode continuous\n    set session-limit-mode heuristic\n    set socket-size 128\n    set engine-count 0\n    set sync-session-ttl enable\n    set deep-app-insp-timeout 0\n    set deep-app-insp-db-limit 0\n    set exclude-signatures ot\n    set packet-log-queue-depth 128\n    set ngfw-max-scan-range 4096\n    set av-mem-limit 0\n    config tls-active-probe\n        set interface-select-method auto\n    end\nend",
+   "index": 135
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (global) #",
+   "output": "",
+   "index": 136
+  },
+  {
+   "command": "config dlp sensor",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 137
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (sensor) #",
+   "output": "new entry 'zz1' added",
+   "index": 138
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 139
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 140
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config dlp sensor\n    edit \"zz1\"\n    next\nend",
+   "index": 141
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nmatch-type          : match-any\ncomment             :\nentries:",
+   "index": 142
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 143
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (sensor) #",
+   "output": "config dlp sensor\n    edit \"zz1\"\n    next\nend",
+   "index": 144
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (sensor) #",
+   "output": "new entry '0' added",
+   "index": 145
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 146
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 147
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "",
+   "index": 148
+  },
+  {
+   "command": "config user fortitoken",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 149
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "Wrong FortiToken serial number.\nnode_check_object fail! for serial-number zz1\n\nvalue parse error before 'zz1'\nCommand fail. Return code -651",
+   "index": 150
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "Unknown action 0",
+   "index": 151
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "Unknown action 0",
+   "index": 152
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "config user fortitoken\nend",
+   "index": 153
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "",
+   "index": 154
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "Unknown action 0",
+   "index": 155
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "config user fortitoken\nend",
+   "index": 156
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "Wrong FortiToken serial number.\nnode_check_object fail! for serial-number 0\n\nvalue parse error before '0'\nCommand fail. Return code -651",
+   "index": 157
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "delete table entry zz1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 158
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "delete table entry zz1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 159
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (fortitoken) #",
+   "output": "",
+   "index": 160
+  },
+  {
+   "command": "config user saml",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 161
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (saml) #",
+   "output": "new entry 'zz1' added",
+   "index": 162
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 163
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 164
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config user saml\n    edit \"zz1\"\n        set digest-method sha1\n    next\nend",
+   "index": 165
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncert                :\nentity-id           :\nsingle-sign-on-url  :\nsingle-logout-url   :\nidp-entity-id       :\nidp-single-sign-on-url:\nidp-single-logout-url:\nidp-cert            :\nscim-client         :\nuser-name           :\ngroup-name          :\ndigest-method       : sha1\nlimit-relaystate    : disable\nclock-tolerance     : 15\nadfs-claim          : disable\nreauth              : disable",
+   "index": 166
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "node_check_object fail! for entity-id is empty.\nAttribute 'entity-id' MUST be set.\nCommand fail. Return code 1",
+   "index": 167
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (saml) #",
+   "output": "config user saml\nend",
+   "index": 168
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (saml) #",
+   "output": "new entry '0' added",
+   "index": 169
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 170
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 171
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "node_check_object fail! for entity-id is empty.\nAttribute 'entity-id' MUST be set.\nCommand fail. Return code -56",
+   "index": 172
+  },
+  {
+   "command": "config vpn ssl web portal",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 173
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "Command fail. Return code -4 (reached the maximum number of entries)",
+   "index": 174
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "Unknown action 0",
+   "index": 175
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "Unknown action 0",
+   "index": 176
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "config vpn ssl web portal\n    edit \"full-access\"\n        set tunnel-mode enable\n        set ipv6-tunnel-mode enable\n        set web-mode enable\n        set ip-pools \"SSLVPN_TUNNEL_ADDR1\"\n        set ipv6-pools \"SSLVPN_TUNNEL_IPv6_ADDR1\"\n    next\nend",
+   "index": 177
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "== [ full-access ]\nname: full-access",
+   "index": 178
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "Unknown action 0",
+   "index": 179
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "config vpn ssl web portal\n    edit \"full-access\"\n        set tunnel-mode enable\n        set ipv6-tunnel-mode enable\n        set web-mode enable\n        set ip-pools \"SSLVPN_TUNNEL_ADDR1\"\n        set ipv6-pools \"SSLVPN_TUNNEL_IPv6_ADDR1\"\n    next\nend",
+   "index": 180
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "Command fail. Return code -4 (reached the maximum number of entries)",
+   "index": 181
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "delete table entry zz1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 182
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "delete table entry zz1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 183
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (portal) #",
+   "output": "",
+   "index": 184
+  },
+  {
+   "command": "config vpn ssl settings",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 185
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 186
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 187
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "config vpn ssl settings\n    set servercert ''\n    set port 443\nend",
+   "index": 188
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (settings) #",
+   "output": null,
+   "index": 189
+  },
+  {
+   "command": "show full-configuration",
+   "prompt": "vr-fortinet (settings) #",
+   "output": null,
+   "index": 190
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "",
+   "index": 191
+  },
+  {
+   "command": "config vpn certificate ca",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 192
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (ca) #",
+   "output": "new entry 'zz1' added",
+   "index": 193
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 194
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 195
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config vpn certificate ca\n    edit \"zz1\"\n        set range global\n    next\nend",
+   "index": 196
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nca                  :\nrange               : global\nsource              : user\nssl-inspection-trusted: enable\nscep-url            :\nest-url             :\nsource-ip           : 0.0.0.0\nca-identifier       :\nfabric-ca           : disable",
+   "index": 197
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "The field ca is empty!\nnode_check_object fail! for ca\nAttribute 'ca' MUST be set.\nCommand fail. Return code 1",
+   "index": 198
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (ca) #",
+   "output": "config vpn certificate ca\nend",
+   "index": 199
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (ca) #",
+   "output": "new entry '0' added",
+   "index": 200
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 201
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 202
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The field ca is empty!\nnode_check_object fail! for ca\nAttribute 'ca' MUST be set.\nCommand fail. Return code -146",
+   "index": 203
+  },
+  {
+   "command": "config vpn certificate ocsp-server",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 204
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (ocsp-server) #",
+   "output": "new entry 'zz1' added",
+   "index": 205
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 206
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 207
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config vpn certificate ocsp-server\n    edit \"zz1\"\n    next\nend",
+   "index": 208
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nurl                 :\ncert                :\nsecondary-url       :\nsecondary-cert      :\nunavail-action      : revoke\nsource-ip           :",
+   "index": 209
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "The server URL must not be empty\nobject set operator error, -56 discard the setting\nCommand fail. Return code 1",
+   "index": 210
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (ocsp-server) #",
+   "output": "config vpn certificate ocsp-server\nend",
+   "index": 211
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (ocsp-server) #",
+   "output": "new entry '0' added",
+   "index": 212
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 213
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 214
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The server URL must not be empty\nobject set operator error, -56 discard the setting\nCommand fail. Return code -56",
+   "index": 215
+  },
+  {
+   "command": "config vpn certificate setting",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 216
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 217
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 218
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "config vpn certificate setting\nend",
+   "index": 219
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (setting) #",
+   "output": null,
+   "index": 220
+  },
+  {
+   "command": "show full-configuration",
+   "prompt": "vr-fortinet (setting) #",
+   "output": null,
+   "index": 221
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "",
+   "index": 222
+  },
+  {
+   "command": "config vpn certificate local",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 223
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (local) #",
+   "output": "new entry 'zz1' added",
+   "index": 224
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 225
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 226
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config vpn certificate local\n    edit \"zz1\"\n        set password ENC YbyuKcUCK1+AabskDUrWTLVKSWpQH9m+ITOMLmHjsMPlSiZ1tQw5aOzYT5qUfy3WN5Rk/dC4O/yGXXSYCJX41ZRbl/qxTTtGvW80AEmumOVYComdXp3oSVpGFuV12vu9GWT6jByZmPPtqXsmHlWMrNQ8zk5lVxMCpDaKpIHhmBTJm9S7FyG7N361J8J0XokgCK8Qw1lmMjY3dkVA\n        set range global\n    next\nend",
+   "index": 227
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\npassword            : *\ncomments            :\nprivate-key         :\nstate               :\nrange               : global\nsource              : user\nsource-ip           : 0.0.0.0\nike-localid-type    : asn1dn\nenroll-protocol     : none\n\nError",
+   "index": 228
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "The field private-key is empty!\nnode_check_object fail! for private-key\nAttribute 'private-key' MUST be set.\nCommand fail. Return code 1",
+   "index": 229
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (local) #",
+   "output": null,
+   "index": 230
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (local) #",
+   "output": "new entry '0' added",
+   "index": 231
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 232
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 233
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The field private-key is empty!\nnode_check_object fail! for private-key\nAttribute 'private-key' MUST be set.\nCommand fail. Return code -145",
+   "index": 234
+  },
+  {
+   "command": "config vpn ipsec phase1",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 235
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (phase1) #",
+   "output": "new entry 'zz1' added",
+   "index": 236
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 237
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 238
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config vpn ipsec phase1\n    edit \"zz1\"\n        set peertype any\n        set proposal des-md5 des-sha1\n    next\nend",
+   "index": 239
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": null,
+   "index": 240
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "node_check_object fail! for interface\nAttribute 'interface' MUST be set.\nCommand fail. Return code 1",
+   "index": 241
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (phase1) #",
+   "output": "config vpn ipsec phase1\nend",
+   "index": 242
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (phase1) #",
+   "output": "new entry '0' added",
+   "index": 243
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 244
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 245
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "node_check_object fail! for interface\nAttribute 'interface' MUST be set.\nCommand fail. Return code -651",
+   "index": 246
+  },
+  {
+   "command": "config vpn ipsec concentrator",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 247
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (concentrator) #",
+   "output": "new entry '1' added",
+   "index": 248
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 249
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 250
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config vpn ipsec concentrator\n    edit 1\n    next\nend",
+   "index": 251
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (1) #",
+   "output": "id                  : 1\nname                :\nsrc-check           : disable\nmember              :",
+   "index": 252
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 253
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (concentrator) #",
+   "output": "config vpn ipsec concentrator\n    edit 1\n    next\nend",
+   "index": 254
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (concentrator) #",
+   "output": "new entry '0' added",
+   "index": 255
+  },
+  {
+   "command": "delete 1",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 256
+  },
+  {
+   "command": "delete 1",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 257
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "",
+   "index": 258
+  },
+  {
+   "command": "config router static6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 259
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (static6) #",
+   "output": "new entry '1' added",
+   "index": 260
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 261
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 262
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config router static6\n    edit 1\n    next\nend",
+   "index": 263
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (1) #",
+   "output": "seq-num             : 1\nstatus              : enable\ndst                 : ::/0\ngateway             : ::\ndevice              :\ndistance            : 10\nweight              : 0\npriority            : 1024\ncomment             :\nblackhole           : disable\ndynamic-gateway     : disable\nsdwan-zone          :\ndstaddr             :\nlink-monitor-exempt : disable\nbfd                 : disable\ntag                 : 0",
+   "index": 264
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Attribute 'device' MUST be set.\nCommand fail. Return code 1",
+   "index": 265
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (static6) #",
+   "output": "config router static6\nend",
+   "index": 266
+  },
+  {
+   "command": "edit 0",
+   "prompt": "vr-fortinet (static6) #",
+   "output": "new entry '0' added",
+   "index": 267
+  },
+  {
+   "command": "delete 1",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 268
+  },
+  {
+   "command": "delete 1",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0",
+   "index": 269
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Attribute 'device' MUST be set.\nCommand fail. Return code -56",
+   "index": 270
+  }
+ ]
+}

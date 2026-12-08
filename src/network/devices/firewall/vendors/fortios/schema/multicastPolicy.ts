@@ -57,7 +57,7 @@ export const FIREWALL_MULTICAST_POLICY: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'fwgrp',
-  renderOrder: 33.1,
+  renderOrder: 33.15,
   help: 'Configure multicast NAT policies.',
   attributes: [
     { name: 'id', help: 'Policy ID ((0 - 4294967295).', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },

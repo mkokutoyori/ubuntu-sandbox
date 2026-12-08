@@ -91,6 +91,10 @@ export class FortiValidator {
     return null;
   }
 
+  referenceResolves(attribute: FortiAttributeSpec, value: string): boolean {
+    return attribute.referenceTo?.some(target => this.resolve(target, value)) ?? true;
+  }
+
   private checkOne(
     attribute: FortiAttributeSpec, part: ArgumentSpec, value: string, all: readonly string[] = [value],
     object?: FortiObjectView,

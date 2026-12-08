@@ -94,7 +94,7 @@ export const SYSTEM_CENTRAL_MANAGEMENT: FortiTableSpec = {
   kind: 'object',
   scope: 'global',
   accessGroup: 'sysgrp',
-  renderOrder: 84,
+  renderOrder: 84.5,
   help: 'Configure central management.',
   attributes: [
     choice('mode', 'Central management mode.', [
@@ -132,7 +132,7 @@ export const SYSTEM_REPLACEMSG_GROUP: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'sysgrp',
-  renderOrder: 85,
+  renderOrder: 85.5,
   help: 'Configure replacement message groups.',
   attributes: [
     { ...word('name', 'Group name.'), readOnly: true },
@@ -166,7 +166,7 @@ export const SYSTEM_SNMP_USER: FortiTableSpec = {
   ordered: false,
   scope: 'global',
   accessGroup: 'sysgrp',
-  renderOrder: 83,
+  renderOrder: 83.5,
   help: 'SNMP user configuration.',
   attributes: [
     { ...word('name', 'SNMP user name.'), readOnly: true },
