@@ -257,16 +257,17 @@ export interface FgaAuditRecord {
 // without modification.
 function viewRow(owner: string, name: string, text: string, readOnly = false): (string | number | null)[] {
   return [
-    owner, name, text.length, text,
-    0, null,                  // TYPE_TEXT — for object-views (none here)
-    0, null,                  // OID_TEXT
-    null, null,               // VIEW_TYPE_OWNER, VIEW_TYPE
-    null,                     // SUPERVIEW_NAME
-    'N', readOnly ? 'Y' : 'N', // EDITIONING_VIEW, READ_ONLY
-    'CURRENT_USER',           // BEQUEATH
-    '1',                      // ORIGIN_CON_ID — single-tenant simulator
-    'USING_NLS_COMP',         // DEFAULT_COLLATION
-    'N',                      // CONTAINER_DATA
+    owner, name, text.length, text, text.length <= 4000 ? text : null,
+    0, null,
+    0, null,
+    null, null,
+    null,
+    'N', readOnly ? 'Y' : 'N',
+    'N',
+    'DEFINER',
+    1,
+    'USING_NLS_COMP',
+    'NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'NO',
   ];
 }
 
