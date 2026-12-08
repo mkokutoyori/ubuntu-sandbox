@@ -333,6 +333,7 @@ export class Firewall extends Equipment {
   private readonly multicastPolicies = new MulticastPolicies();
   private readonly interfacePolicies = new InterfacePolicies();
   private readonly dnsObservations = new DnsObservations();
+  private readonly ipTranslations = new Map<string, { id: string; start: number; end: number; mapStart: number }>();
   private readonly sniffers = new PacketSniffers();
   private ingressOptions: IngressInterfaceOptionsReader =
     () => INGRESS_INTERFACE_DEFAULTS;
@@ -2104,6 +2105,7 @@ export class Firewall extends Equipment {
   getIpMacBindings(): IpMacBindings { return this.ipMacBindings; }
   getMulticastPolicies(): MulticastPolicies { return this.multicastPolicies; }
   getInterfacePolicies(): InterfacePolicies { return this.interfacePolicies; }
+  getIpTranslations(): Map<string, { id: string; start: number; end: number; mapStart: number }> { return this.ipTranslations; }
   getSniffers(): PacketSniffers { return this.sniffers; }
 
   setSessionTimers(timers: Partial<SessionTimeoutProfile>): void {

@@ -226,8 +226,10 @@ export const FIREWALL_ADDRGRP6: FortiTableSpec = {
   help: 'Configure IPv6 address groups.',
   attributes: [
     { ...word('name', 'Address group name.'), readOnly: true },
+    { name: 'uuid', help: 'Universally Unique Identifier (UUID; automatically assigned but can be manually reset).', quoted: false, parts: [{ name: 'uuid', type: 'WORD', description: 'UUID.' }] },
     refList('member', 'Address objects contained within the group.',
       ['firewall address6', 'firewall addrgrp6']),
+    count('color', 'Integer value to determine the color of the icon in the GUI (1 - 32, default = 0, which sets the value to 1).', 0, 32, 0),
     text('comment', 'Comment.'),
   ],
   onCommit(object, context) {

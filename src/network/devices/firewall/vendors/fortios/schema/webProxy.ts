@@ -165,6 +165,7 @@ export const FIREWALL_PROXY_ADDRESS: FortiTableSpec = {
   ],
   onCommit(object, context) {
     const type = (object.effective('type')[0] ?? 'url') as ProxyAddress['type'];
+    if (['url', 'method', 'header'].includes(type) && (object.effective('host')[0] ?? '') === '') return "Attribute 'host' MUST be set.";
     context.device.applyProxyAddress({
       name: object.key,
       type,
@@ -177,6 +178,7 @@ export const FIREWALL_PROXY_ADDRESS: FortiTableSpec = {
       header: object.effective('header')[0] ?? '',
       caseSensitive: object.effective('case-sensitivity')[0] === 'enable',
     });
+    return undefined;
   },
   onDelete(key, context) {
     context.device.removeProxyAddress(key);

@@ -24,6 +24,7 @@ import { FIREWALL_INTERNET_SERVICE_CUSTOM } from './internetServiceCustom';
 import { FIREWALL_SNIFFER } from './sniffer';
 import { FIREWALL_MULTICAST_POLICY } from './multicastPolicy';
 import { FIREWALL_INTERFACE_POLICY } from './interfacePolicy';
+import { FIREWALL_IP_TRANSLATION, FIREWALL_IPPOOL6, FIREWALL_VIP6 } from './natAddressing';
 import { FIREWALL_WILDCARD_FQDN_CUSTOM, FIREWALL_WILDCARD_FQDN_GROUP } from './wildcardFqdn';
 import { ROUTER_SPECS } from './router';
 import { LOG_SPECS } from './log';
@@ -52,6 +53,9 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   FIREWALL_SNIFFER,
   FIREWALL_MULTICAST_POLICY,
   FIREWALL_INTERFACE_POLICY,
+  FIREWALL_IP_TRANSLATION,
+  FIREWALL_IPPOOL6,
+  FIREWALL_VIP6,
   FIREWALL_WILDCARD_FQDN_CUSTOM,
   FIREWALL_WILDCARD_FQDN_GROUP,
   ...SNMP_SPECS,

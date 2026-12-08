@@ -334,6 +334,15 @@ export function buildCommitDevice(
       removeMulticastPolicy(id) {
         fw.getMulticastPolicies().remove(id);
       },
+      ipTranslations() {
+        return [...fw.getIpTranslations().values()];
+      },
+      applyIpTranslation(entry) {
+        fw.getIpTranslations().set(entry.id, entry);
+      },
+      removeIpTranslation(id) {
+        fw.getIpTranslations().delete(id);
+      },
       applyInterfacePolicy(policy) {
         fw.getInterfacePolicies().upsert(policy);
       },
