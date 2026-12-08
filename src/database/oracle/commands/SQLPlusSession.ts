@@ -32,6 +32,7 @@ import type { HostCommandRunner } from './HostCommandRunner';
 
 import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
 import { ReportSpecs } from './ReportSpecs';
+import { applyColumnOptions, columnListing } from './ColumnCommand';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
@@ -717,7 +718,13 @@ export class SQLPlusSession {
 
   private blockRanAtItsEnd = false;
 
+  private commandContinuation: string | null = null;
+
   private dispatchLine(line: string): SQLPlusResult {
+    if (this.commandContinuation !== null && !this.plsqlMode && this.sqlBuffer.length === 0) {
+      line = `${this.commandContinuation} ${line.trim()}`;
+      this.commandContinuation = null;
+    }
     const trimmed = line.trim();
     const slashAfterAutoRun = this.blockRanAtItsEnd && trimmed === '/';
     this.blockRanAtItsEnd = false;
@@ -757,6 +764,11 @@ export class SQLPlusSession {
     }
 
     const upper = trimmed.toUpperCase();
+
+    if (trimmed.endsWith('-') && this.commands.some(command => command.matches(upper, trimmed))) {
+      this.commandContinuation = trimmed.slice(0, -1).trimEnd();
+      return { output: [], exit: false, needsMoreInput: true, prompt: '> ' };
+    }
 
     for (const command of this.commands) {
       if (command.matches(upper, trimmed)) {
@@ -2425,58 +2437,31 @@ export class SQLPlusSession {
 
   private handleColumn(args: string): SQLPlusResult {
     if (!args) {
-      // Show all column formats
-      const output: string[] = [];
-      if (this.columnFormats.size === 0) {
-        // No columns defined — silent like real SQL*Plus
-      } else {
-        for (const [, fmt] of this.columnFormats) {
-          const parts: string[] = [`COLUMN   ${fmt.name}`];
-          if (fmt.format) parts.push(`FORMAT   ${fmt.format}`);
-          if (fmt.heading) parts.push(`HEADING  '${fmt.heading.split('\n').join(this.settings.headsep || '|')}'`);
-          output.push(parts.join(' '));
-        }
-      }
-      return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      const blocks = [...this.columnFormats.values()].reverse().map(fmt => columnListing(fmt, this.settings.headsep));
+      return this.ok(blocks.flatMap((block, index) => (index === 0 ? block : ['', ...block])));
     }
 
-    const parts = args.split(/\s+/);
-    const colName = parts[0].toUpperCase();
-    const upper = args.toUpperCase();
+    const nameEnd = args.search(/\s/);
+    const typedName = nameEnd < 0 ? args : args.slice(0, nameEnd);
+    const colName = typedName.toUpperCase();
+    const optionText = nameEnd < 0 ? '' : args.slice(nameEnd).trim();
 
-    // COLUMN col CLEAR
-    if (upper.includes(' CLEAR')) {
+    if (optionText === '') {
+      const stored = this.columnFormats.get(colName);
+      if (stored === undefined) return this.ok([`SP2-0046: COLUMN '${typedName.toLowerCase()}' not defined`]);
+      return this.ok(columnListing(stored, this.settings.headsep));
+    }
+
+    if (/^CLEAR$/i.test(optionText)) {
       this.columnFormats.delete(colName);
-      return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+      return this.ok();
     }
 
-    // Parse FORMAT and HEADING options
-    const fmt: ColumnFormat = this.columnFormats.get(colName) || { name: colName };
-
-    const fmtMatch = args.match(/FORMAT\s+(\S+)/i);
-    if (fmtMatch) fmt.format = fmtMatch[1];
-
-    const headMatch = args.match(/HEADING\s+'([^']+)'/i) || args.match(/HEADING\s+"([^"]+)"/i) || args.match(/HEADING\s+(\S+)/i);
-    if (headMatch) fmt.heading = this.settings.headsep === '' ? headMatch[1] : headMatch[1].split(this.settings.headsep).join('\n');
-
-    const justifyMatch = args.match(/(?:^|\s)(?:JUS|JUSTIFY)\s+(LEFT|CENTER|CENTRE|RIGHT)(?:\s|$)/i);
-    if (justifyMatch) fmt.justify = justifyMatch[1].toUpperCase().replace('CENTRE', 'CENTER') as ColumnFormat['justify'];
-    const newValueMatch = args.match(/(?:^|\s)NEW_VALUE\s+(\S+)/i);
-    if (newValueMatch) fmt.newValue = newValueMatch[1].toUpperCase();
-    if (/(^|\s)NOPRINT(\s|$)/i.test(args)) fmt.noprint = true;
-    if (/(^|\s)PRINT(\s|$)/i.test(args)) fmt.noprint = false;
-
-    if (fmt.format) {
-      const aMatch = fmt.format.match(/^A(\d+)$/i);
-      if (aMatch) {
-        fmt.width = parseInt(aMatch[1]);
-      } else if (/^[$]?[09,.]+$/.test(fmt.format)) {
-        fmt.width = fmt.format.length + 1;
-      }
-    }
-
+    const fmt: ColumnFormat = this.columnFormats.get(colName) ?? { name: colName, typedName };
+    const refusal = applyColumnOptions(fmt, optionText, this.settings.headsep, like => this.columnFormats.get(like.toUpperCase()));
+    if (refusal !== null) return this.ok([refusal]);
     this.columnFormats.set(colName, fmt);
-    return { output: [], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return this.ok();
   }
 
   // ── DEFINE ─────────────────────────────────────────────────────

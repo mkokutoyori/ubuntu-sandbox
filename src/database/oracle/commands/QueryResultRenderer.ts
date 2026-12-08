@@ -13,6 +13,12 @@ export interface ColumnFormat {
   noprint?: boolean;
   justify?: 'LEFT' | 'CENTER' | 'RIGHT';
   newValue?: string;
+  typedName?: string;
+  nullText?: string;
+  wrap?: 'WRAPPED' | 'WORD_WRAPPED' | 'TRUNCATED';
+  off?: boolean;
+  newValueText?: string;
+  oldValueText?: string;
 }
 
 export interface RenderSettings {
@@ -45,9 +51,25 @@ interface RenderColumn {
   timestamp?: TimestampDisplay;
   isLong?: boolean;
   justify?: 'LEFT' | 'CENTER' | 'RIGHT';
+  nullText?: string;
+  wrap?: 'WRAPPED' | 'WORD_WRAPPED' | 'TRUNCATED';
 }
 
 interface TimestampDisplay { precision: number; zone: boolean }
+
+function wordWrap(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of text.split(/\s+/).filter(candidate => candidate !== '')) {
+    if (current !== '' && current.length + 1 + word.length <= width) { current += ` ${word}`; continue; }
+    if (current !== '') lines.push(current);
+    let rest = word;
+    while (rest.length > width) { lines.push(rest.slice(0, width)); rest = rest.slice(width); }
+    current = rest;
+  }
+  if (current !== '') lines.push(current);
+  return lines.length === 0 ? [''] : lines;
+}
 
 const PAGE_BREAK = '\u0000page';
 
@@ -190,7 +212,8 @@ export class QueryResultRenderer {
     const plan: RenderColumn[] = [];
     result.columns.forEach((col, i) => {
       const displayName = col.alias || col.name;
-      const fmt = this.columnFormats.get(displayName.toUpperCase());
+      const stored = this.columnFormats.get(displayName.toUpperCase());
+      const fmt = stored?.off === true ? undefined : stored;
       if (fmt?.noprint) return;
 
       const numeric = this.isNumericColumn(result, i);
@@ -209,13 +232,13 @@ export class QueryResultRenderer {
         if (numeric && !fmt?.format) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
         if (isDate && !fmt?.format) width = Math.max(headerWidth, renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date').length);
         for (const row of result.rows) {
-          const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong).length;
+          const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong, fmt?.nullText).length;
           if (len > width) width = len;
         }
       }
       width = Math.max(1, Math.min(width, this.settings.linesize));
 
-      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp, isLong, justify: fmt?.justify });
+      plan.push({ name: displayName.toUpperCase(), header, width, numeric, sourceIndex: i, format: fmt?.format, isDate, timestamp, isLong, justify: fmt?.justify, nullText: fmt?.nullText, wrap: fmt?.wrap });
     });
     return plan;
   }
@@ -286,13 +309,14 @@ export class QueryResultRenderer {
   }
 
   private renderCell(value: unknown, col: RenderColumn): string[] {
-    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true);
+    const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText);
     if (col.isLong === true && text.includes('\n')) {
       return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
     }
     if (text.length <= col.width) return [text];
     if (col.numeric) return ['#'.repeat(col.width)];
-    if (!this.settings.wrap) return [text.slice(0, col.width)];
+    if (col.wrap === 'TRUNCATED' || (col.wrap === undefined && !this.settings.wrap)) return [text.slice(0, col.width)];
+    if (col.wrap === 'WORD_WRAPPED') return wordWrap(text, col.width);
     const chunks: string[] = [];
     for (let i = 0; i < text.length; i += col.width) {
       chunks.push(text.slice(i, i + col.width));
@@ -312,8 +336,8 @@ export class QueryResultRenderer {
     return `${renderDateFormat(wall, 'DD-MON-RR', 'date')} ${clock}${fraction} ${hours < 12 ? 'AM' : 'PM'}${zone}`;
   }
 
-  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false): string {
-    if (value === null || value === undefined) return this.settings.nullDisplay;
+  private renderValue(value: unknown, format: string | undefined, numeric: boolean, isDate: boolean, timestamp?: TimestampDisplay, longText = false, nullText?: string): string {
+    if (value === null || value === undefined) return nullText ?? this.settings.nullDisplay;
     if (longText && typeof value === 'string') return value.slice(0, this.settings.longLength ?? 80);
     if (timestamp !== undefined && !format && (typeof value === 'string' || value instanceof Date)) {
       const rendered = this.renderTimestamp(value instanceof Date ? `${value.toISOString().slice(0, 19).replace('T', ' ')}.${String(value.getUTCMilliseconds()).padStart(3, '0')}` : value, timestamp);
