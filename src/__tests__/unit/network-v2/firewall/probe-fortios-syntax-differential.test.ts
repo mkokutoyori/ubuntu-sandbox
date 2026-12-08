@@ -61,6 +61,11 @@
  * the root with the check's own code, and the mandatory attributes of dns-database, dhcp6 server, ca, local, ocsp-server, phase1, static6 and ips custom. 50 stay
  * listed (the `get` layouts, the predefined VPN portals and the FortiToken serial check, the SAML vocabulary).
  *
+ * The absent-branches corpus (`fortios-absent1-corpus.txt`, 473 lines) targets 46 paths of 17 top-level branches the simulator does not have at all
+ * (alertemail, authentication, ftp-proxy, icap, ssh-filter, sctp-filter, voip, videofilter, emailfilter, dpdk, automation, casb, ztna, wanopt, waf, report,
+ * endpoint-control). Measured on its first replay: 467 of 473 answers differed, all for the one reason, the branch is absent; the ratchet pins that
+ * state so that building a table moves its answers out of the list.
+ *
  * The routers corpus (`fortios-routers-corpus.txt`, 201 lines) targets `config router`: static, prefix-list, access-list, route-map, rip, ospf,
  * bgp, policy, bfd, multicast, key-chain, community-list, aspath-list. Measured on its first replay: 86 of 201 answers differed from the real
  * image; the cause of most was an address-keyed `edit` (ospf area, bgp neighbor) accepting a key that is not an address, which left the session
@@ -183,6 +188,12 @@ const SETS: FixtureSet[] = [
     corpus: readLines('fortios-uncovered-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-uncovered-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-uncovered-known-divergences.json'),
+  },
+  {
+    name: 'absent branches corpus',
+    corpus: readLines('fortios-absent1-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-absent1-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-absent1-known-divergences.json'),
   },
 ];
 
