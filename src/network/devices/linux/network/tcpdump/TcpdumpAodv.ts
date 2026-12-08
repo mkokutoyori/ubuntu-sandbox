@@ -1,5 +1,5 @@
 import { ipv6Text } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const AODV_PORT = 654;
 
@@ -41,7 +41,7 @@ const IPV6: Shape = { address: 16, request: 48, reply: 44, unreachable: 20 };
 export function aodvText(bytes: readonly number[], length: number, isIpv6: boolean, host: (address: string) => string): string {
   let text = '';
   const byteAt = (index: number): number => {
-    if (index >= bytes.length) throw new Truncated();
+    if (index >= bytes.length) throw new LongjmpTruncated();
     return bytes[index];
   };
   const u32 = (index: number): number => ((byteAt(index) << 24) | (byteAt(index + 1) << 16) | (byteAt(index + 2) << 8) | byteAt(index + 3)) >>> 0;

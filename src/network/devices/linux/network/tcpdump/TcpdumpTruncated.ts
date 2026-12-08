@@ -1,6 +1,8 @@
 let signalled = 0;
 
-export class Truncated extends Error {}
+export class Truncated extends Error {
+  partial = '';
+}
 
 export function signalLongjmp(): void {
   signalled++;

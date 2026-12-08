@@ -27,14 +27,14 @@ beforeEach(async () => {
     "CREATE TABLE zzp.i (d DATE) PARTITION BY RANGE (d) INTERVAL (NUMTOYMINTERVAL(1, 'MONTH')) (PARTITION p0 VALUES LESS THAN (DATE '2024-02-01'));");
 });
 
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nSET PAGESIZE 1000\n${lines.join('\n')}\nEXIT\nEOF`);
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 const count = (text: string) => Number(/COUNT\(\*\)\s+-+\s+(\d+)/.exec(text)![1]);
 const names = async (table = 'N') => flat(await sql(`SELECT partition_name FROM dba_tab_partitions WHERE table_owner = 'ZZP' AND table_name = '${table}' ORDER BY partition_position;`));
 
 describe('the dictionary', () => {
   it('prints the high values the way Oracle does', async () => {
-    const out = flat(await sql('SET PAGESIZE 1000', "SELECT table_name, partition_name, high_value FROM dba_tab_partitions WHERE table_owner = 'ZZP' AND table_name IN ('I', 'L', 'N') ORDER BY 1, partition_position;"));
+    const out = flat(await sql("SELECT table_name, partition_name, high_value FROM dba_tab_partitions WHERE table_owner = 'ZZP' AND table_name IN ('I', 'L', 'N') ORDER BY 1, partition_position;"));
     expect(out).toContain("I P0 TO_DATE(' 2024-02-01 00:00:00', 'SYYYY-MM-DD HH24:MI:SS', 'NLS_CALENDAR=GREGORIA N')");
     expect(out).toContain("L PA 'A', 'B' L PB 'C' L PD default");
     expect(out).toContain('N P1 10 N P2 20');

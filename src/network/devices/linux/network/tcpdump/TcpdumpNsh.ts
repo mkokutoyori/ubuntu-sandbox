@@ -1,5 +1,5 @@
 import { bitTokens } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const BASE_HEADER_BYTES = 4;
 const SERVICE_PATH_HEADER_BYTES = 4;
@@ -21,7 +21,7 @@ class Reader {
   constructor(readonly bytes: readonly number[]) {}
 
   u8(at: number): number {
-    if (at >= this.bytes.length) throw new Truncated();
+    if (at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 

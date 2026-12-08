@@ -109,7 +109,7 @@ function entryV2(bytes: readonly number[], at: number, remaining: number): { tex
 
 export function ripText(bytes: readonly number[], length: number, verbose: number): string {
   const available = Math.min(bytes.length, length);
-  if (available < HEADER_LENGTH) return '[|rip]';
+  if (available < HEADER_LENGTH) return ' [|rip]';
   const version = bytes[1];
   let text = `${verbose >= 1 ? '\n\t' : ''}RIPv${version}`;
   if (version === 0) return text + unknownData(bytes.slice(0, length), '\n\t');
@@ -123,7 +123,7 @@ export function ripText(bytes: readonly number[], length: number, verbose: numbe
     let at = HEADER_LENGTH;
     while (remaining !== 0) {
       const entry = version === 1 ? entryV1(bytes, at, remaining) : entryV2(bytes, at, remaining);
-      if (entry === null) return `${text}[|rip]`;
+      if (entry === null) return `${text} [|rip]`;
       text += entry.text;
       if (remaining < entry.size) return `${text} [remaining entries length ${remaining} < ${entry.size}] (invalid)`;
       at += entry.size;

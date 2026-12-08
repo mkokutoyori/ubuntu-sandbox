@@ -3,7 +3,7 @@ import {
 } from './TcpdumpGmpls';
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, ipv6Text, type BitToken } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const LMP_PORT = 701;
 
@@ -89,7 +89,7 @@ class LmpPrinter {
   constructor(private readonly bytes: readonly number[], private readonly verbose: number, private readonly host: (address: string) => string) {}
 
   private byteAt(index: number): number {
-    if (index >= this.bytes.length) throw new Truncated();
+    if (index >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[index];
   }
 
@@ -382,7 +382,7 @@ class LmpPrinter {
       remaining = length;
     }
     let cursor = COMMON_HEADER_BYTES;
-    remaining -= COMMON_HEADER_BYTES;
+    remaining = (remaining - COMMON_HEADER_BYTES) >>> 0;
     while (remaining > 0) {
       const objectLength = this.u16(cursor + 2);
       const classNumber = this.byteAt(cursor + 1);
@@ -406,7 +406,7 @@ class LmpPrinter {
         break;
       }
       cursor += objectLength;
-      remaining -= objectLength;
+      remaining = (remaining - objectLength) >>> 0;
     }
   }
 }

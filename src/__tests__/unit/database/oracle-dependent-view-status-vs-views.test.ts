@@ -23,7 +23,7 @@ beforeEach(async () => {
     'CREATE VIEW zzd.v1 AS SELECT a FROM zzd.t;', 'CREATE VIEW zzd.v2 AS SELECT t.a FROM zzd.t t JOIN zzd.u ON t.a = u.a;', 'CREATE VIEW zzd.v3 AS SELECT a FROM zzd.u;', 'CREATE VIEW zzd.v4 AS SELECT * FROM zzd.v1;');
 });
 
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nSET PAGESIZE 1000\n${lines.join('\n')}\nEXIT\nEOF`);
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 const statuses = async () => flat(await sql("SELECT object_name, status FROM dba_objects WHERE owner = 'ZZD' AND object_type = 'VIEW' ORDER BY 1;"));
 
