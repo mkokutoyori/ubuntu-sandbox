@@ -287,6 +287,9 @@ export interface RecyclebinEntry {
   space: number;
   /** Drop timestamp. */
   droptime: Date;
+  dropScn: number;
+  baseObjectId: number | null;
+  purgeObjectId: number | null;
   parent?: string;
   segmentBlocks?: number;
   /**
@@ -1178,12 +1181,13 @@ export class OracleCatalog extends BaseCatalog {
    */
   private recyclebin: RecyclebinEntry[] = [];
 
-  recyclebinAdd(entry: Omit<RecyclebinEntry, 'objectName' | 'droptime'> & { droptime?: Date }): RecyclebinEntry {
+  recyclebinAdd(entry: Omit<RecyclebinEntry, 'objectName' | 'droptime' | 'dropScn'> & { droptime?: Date }): RecyclebinEntry {
     const objectName = `BIN$${randomId()}==$0`;
     const full: RecyclebinEntry = {
       ...entry,
       objectName,
       droptime: entry.droptime ?? hostNowDate(),
+      dropScn: this.instance.getCurrentScn(),
     };
     this.recyclebin.push(full);
     return full;
