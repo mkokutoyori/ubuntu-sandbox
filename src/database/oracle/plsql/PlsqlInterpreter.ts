@@ -1079,6 +1079,8 @@ export class PlsqlInterpreter {
     if (prefix && !scope.findSlot(prefix.split('.')[0]) && !scope.findCursor(prefix.split('.')[0])) {
       const pkgMember = this.resolvePackageMember(`${prefix}.${name}`);
       if (pkgMember) return this.readPackageMember(pkgMember.handle, pkgMember.member);
+      const builtin = this.readBuiltinPackageMember(`${prefix}.${name}`);
+      if (builtin.found) return builtin.value;
     }
     const obj = this.evalExpr(objExpr, scope);
     if (obj instanceof PlsqlRecord) return obj.fields.get(name.toUpperCase())?.value ?? null;
@@ -1090,6 +1092,16 @@ export class PlsqlInterpreter {
       if (m === 'LIMIT') return obj.limit;
     }
     return null;
+  }
+
+  private readBuiltinPackageMember(dotted: string): { found: boolean; value: PlsqlValue } {
+    try {
+      const r = this.host.runSql(`SELECT ${dotted.toUpperCase()} FROM DUAL`);
+      if (r.isQuery && r.rows.length) return { found: true, value: r.rows[0][0] };
+    } catch {
+      return { found: false, value: null };
+    }
+    return { found: false, value: null };
   }
 
   private evalCall(name: string, args: CallArg[], scope: Scope): PlsqlValue {
