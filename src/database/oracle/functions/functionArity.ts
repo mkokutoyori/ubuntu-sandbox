@@ -14,7 +14,7 @@ const AT_LEAST_OR_909: Readonly<Record<string, number>> = { CONCAT: 2 };
 
 const RANGE: Readonly<Record<string, Arity>> = {
   SUBSTR: [2, 3], SUBSTRB: [2, 3], LPAD: [2, 3], RPAD: [2, 3], REPLACE: [2, 3], INSTR: [2, 4], INSTRB: [2, 4], LTRIM: [1, 2], RTRIM: [1, 2],
-  ROUND: [1, 2], TRUNC: [1, 2], TO_CHAR: [1, 3], TO_NUMBER: [1, 3], TO_NCHAR: [1, 3], TO_DATE: [1, 3], DUMP: [1, 4],
+  ROUND: [1, 2], TRUNC: [1, 2], TO_CHAR: [1, 3], TO_NUMBER: [1, 3], TO_NCHAR: [1, 3], TO_DATE: [1, 3], DUMP: [1, 4], NLSSORT: [1, 2],
   COALESCE: [2, Infinity], GREATEST: [1, Infinity], LEAST: [1, Infinity], DECODE: [3, Infinity],
 };
 

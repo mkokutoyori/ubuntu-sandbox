@@ -160,6 +160,11 @@ export function nlsParameterString(text: string, allowed: readonly string[]): Ma
   return found;
 }
 
+export function sortNameWith(parameterString: string): string {
+  const sort = nlsParameterString(parameterString, ['NLS_SORT']).get('NLS_SORT');
+  try { return sort === undefined ? 'BINARY' : sortName(sort); } catch { throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_12702), ORACLE_ERRORS.ORA_12702.replace(/^ORA-\d+: /, '')); }
+}
+
 const DATE_FUNCTION_PARAMETERS: readonly string[] = ['NLS_DATE_LANGUAGE', 'NLS_CALENDAR'];
 
 export function dateLanguageWith(parameterString: string): string | undefined {

@@ -39,6 +39,11 @@ function matchesFrom(source: string, pattern: CellValue, matchParam: CellValue, 
 const text = (value: CellValue): string => String(value);
 
 export const regexpFunctions: SqlFunctionBundle = {
+  REGEXP_LIKE: ([source, pattern, matchParam]) => {
+    if (source == null || pattern == null) return null;
+    return compile(pattern, matchParam, false).test(text(source));
+  },
+
   REGEXP_SUBSTR: ([source, pattern, position, occurrence, matchParam, subexpression]) => {
     if (source == null || pattern == null) return null;
     const found = matchesFrom(text(source), pattern, matchParam, position != null ? Number(position) : 1)[(occurrence != null ? Number(occurrence) : 1) - 1];

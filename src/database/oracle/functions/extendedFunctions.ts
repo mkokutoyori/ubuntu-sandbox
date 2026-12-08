@@ -1,3 +1,4 @@
+import { RawValue, rawCell } from './RawValue';
 import { OracleError } from '../../engine/types/DatabaseError';
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import { fileDigestHex, fileDigestName } from '@/crypto/hash';
@@ -97,8 +98,8 @@ export const extendedFunctions: SqlFunctionBundle = {
     return `Typ=96 Len=${bytes.length}: ${bytes.join(',')}`;
   },
   UNISTR: ([v]) => (v == null ? null : String(v).replace(/\\([0-9A-Fa-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))),
-  RAWTOHEX: ([v]) => (v == null ? null : [...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()),
-  HEXTORAW: ([v]) => (v == null ? null : String(v).toUpperCase()),
+  RAWTOHEX: ([v]) => (v == null ? null : v instanceof RawValue ? String(v) : [...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()),
+  HEXTORAW: ([v]) => (v == null ? null : rawCell(String(v))),
 
   BITAND: ([a, b]) => (a == null || b == null ? null : Number(BigInt(Math.trunc(num(a))) & BigInt(Math.trunc(num(b))))),
   BIN_TO_NUM: args => args.reduce<number>((total, bit) => total * 2 + num(bit), 0),
@@ -151,7 +152,7 @@ export const extendedFunctions: SqlFunctionBundle = {
     return /^[+-]\d{2}:\d{2}$/.test(text) || /^(UTC|GMT)$/i.test(text) ? (/^[+-]/.test(text) ? text : '+00:00') : null;
   },
 
-  'UTL_RAW.CAST_TO_RAW': ([v]) => (v == null ? null : [...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()),
+  'UTL_RAW.CAST_TO_RAW': ([v]) => (v == null ? null : rawCell([...encoder.encode(String(v))].map(b => b.toString(16).padStart(2, '0')).join(''))),
   'UTL_RAW.CAST_TO_VARCHAR2': ([v]) => {
     if (v == null) return null;
     const hex = String(v);

@@ -71,6 +71,7 @@ import {
 import { renderDateFormat } from './functions/dateFormatModel';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import type { NlsSettings } from './nls/NlsSettings';
+import { collationFor, type Collation } from './nls/Collation';
 import { ConstraintValidator } from './constraints/ConstraintValidator';
 import { UserAdminExecutor } from './executor/UserAdminExecutor';
 import { SecurityDclExecutor } from './executor/SecurityDclExecutor';
@@ -2127,7 +2128,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.distinct) {
       const seen = new Set<string>();
       resultRows = resultRows.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -2972,7 +2973,7 @@ export class OracleExecutor extends BaseExecutor {
         const perSet = new Map<string, GroupBucket>();
         for (const row of rows) {
           const keyValues = set.map(expr => this.evaluateExpression(expr, row, columns));
-          const keyStr = JSON.stringify(keyValues);
+          const keyStr = this.collatedKey(keyValues);
           if (!perSet.has(keyStr)) perSet.set(keyStr, { key: keyValues, rows: [], nulled });
           perSet.get(keyStr)!.rows.push(row);
         }
@@ -2985,7 +2986,7 @@ export class OracleExecutor extends BaseExecutor {
     const groupMap = new Map<string, GroupBucket>();
     for (const row of rows) {
       const keyValues = stmt.groupBy!.map(expr => this.evaluateExpression(expr, row, columns));
-      const keyStr = JSON.stringify(keyValues);
+      const keyStr = this.collatedKey(keyValues);
       if (!groupMap.has(keyStr)) {
         groupMap.set(keyStr, { key: keyValues, rows: [] });
       }
@@ -3439,7 +3440,7 @@ export class OracleExecutor extends BaseExecutor {
       const combined = [...leftResult.rows, ...rightResult.rows];
       const seen = new Set<string>();
       const unique = combined.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -3451,7 +3452,7 @@ export class OracleExecutor extends BaseExecutor {
       const rightKeys = new Set(rightResult.rows.map(r => JSON.stringify(r)));
       const seen = new Set<string>();
       const intersection = leftResult.rows.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         if (rightKeys.has(key)) { seen.add(key); return true; }
         return false;
@@ -3463,7 +3464,7 @@ export class OracleExecutor extends BaseExecutor {
       const rightKeys = new Set(rightResult.rows.map(r => JSON.stringify(r)));
       const seen = new Set<string>();
       const difference = leftResult.rows.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         if (!rightKeys.has(key)) { seen.add(key); return true; }
         return false;
@@ -3794,7 +3795,7 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.distinct) {
       const seen = new Set<string>();
       rows = rows.filter(row => {
-        const key = JSON.stringify(row);
+        const key = this.collatedKey(row);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -6222,8 +6223,9 @@ export class OracleExecutor extends BaseExecutor {
         const patternRaw = this.evaluateExpression(expr.pattern, row, columns);
         const escapeRaw = expr.escape ? this.evaluateExpression(expr.escape, row, columns) : undefined;
         if (valRaw === null || patternRaw === null || escapeRaw === null) return null;
-        const val = String(valRaw);
-        const pattern = String(patternRaw);
+        const collation = this.activeCollation(false);
+        const val = collation === null ? String(valRaw) : collation.key(String(valRaw));
+        const pattern = collation === null ? String(patternRaw) : collation.key(String(patternRaw));
         const escapeChar = escapeRaw !== undefined ? String(escapeRaw) : null;
         // Build regex: escape regex-special chars first, then replace SQL wildcards
         let regexStr = '';
@@ -6572,12 +6574,28 @@ export class OracleExecutor extends BaseExecutor {
         : spec.direction === 'DESC';
       return aNull === nullsFirst ? -1 : 1;
     }
-    const cmp = this.compareValues(a, b);
+    const cmp = this.compareValues(a, b, true);
     return spec.direction === 'DESC' ? -cmp : cmp;
   }
 
   /** Oracle 3-way comparison — shared with the SQL function registry. */
-  private compareValues(a: CellValue, b: CellValue): number {
+  private collatedKey(values: readonly CellValue[]): string {
+    const collation = this.activeCollation(false);
+    return JSON.stringify(collation === null ? values : values.map(value => (typeof value === 'string' ? collation.key(value) : value)));
+  }
+
+  private activeCollation(forOrder: boolean): Collation | null {
+    const nls = (this.context.session as { nls?: NlsSettings } | undefined)?.nls;
+    if (nls === undefined) return null;
+    if (!forOrder && nls.get('NLS_COMP') === 'BINARY') return null;
+    return collationFor(nls.get('NLS_SORT'));
+  }
+
+  private compareValues(a: CellValue, b: CellValue, forOrder = false): number {
+    if (typeof a === 'string' && typeof b === 'string') {
+      const collation = this.activeCollation(forOrder);
+      if (collation !== null) return collation.compare(a, b);
+    }
     const instant = (value: CellValue): boolean =>
       (value instanceof Date && !(value instanceof WallDate)) || isInstantText(value);
     if (!instant(a) && !instant(b)) return compareOracleValues(a, b);
