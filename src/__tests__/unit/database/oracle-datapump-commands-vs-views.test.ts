@@ -23,7 +23,7 @@ beforeEach(() => {
   server = new LinuxServer('linux-server', 'ORA');
 });
 
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nSET PAGESIZE 1000\n${lines.join('\n')}\nEXIT\nEOF`);
 const sh = (command: string) => server.executeCommand(command);
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 const lab = () => sql('CREATE USER zqp IDENTIFIED BY "Pw_12345" QUOTA UNLIMITED ON users;', 'GRANT CREATE SESSION, CREATE TABLE TO zqp;', 'CREATE TABLE zqp.t (a NUMBER PRIMARY KEY, b VARCHAR2(10));', "INSERT INTO zqp.t VALUES (1, 'one');", "INSERT INTO zqp.t VALUES (2, 'two');", 'COMMIT;');
