@@ -1267,11 +1267,16 @@ export interface PluggableDatabaseStatement extends ASTNode {
   close?: boolean;
 }
 
-export interface TypeAttribute {
-  name: string;
-  typeName: string;
+export interface TypeSize {
+  length?: number;
   precision?: number;
   scale?: number;
+  charUsed?: 'B' | 'C';
+}
+
+export interface TypeAttribute extends TypeSize {
+  name: string;
+  typeName: string;
 }
 
 /**
@@ -1287,6 +1292,7 @@ export interface CreateTypeStatement extends ASTNode {
   collKind?: 'VARRAY' | 'TABLE';
   upperBound?: number | null;
   elemType?: string;
+  elemSize?: TypeSize;
 }
 
 /** `ALTER {PROCEDURE|FUNCTION|PACKAGE} [schema.]name COMPILE [BODY]` — recompile (no-op message). */

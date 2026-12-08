@@ -1932,6 +1932,7 @@ export class OracleDatabase implements SqlCommandHost {
         collType: stmt.collKind === 'TABLE' ? 'TABLE' : 'VARRAY',
         upperBound: stmt.upperBound ?? null,
         elemTypeName: (stmt.elemType ?? '').toUpperCase(),
+        ...stmt.elemSize,
       });
       return emptyResult('Type created.');
     }

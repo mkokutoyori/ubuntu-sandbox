@@ -42,6 +42,7 @@ registerView({
         col.str('COMP_ID', 30),
         col.str('COMP_NAME', 255),
         col.str('VERSION', 30),
+        col.str('VERSION_FULL', 30),
         col.str('STATUS', 11),
         col.date('MODIFIED'),
         col.str('NAMESPACE', 30),
@@ -53,7 +54,7 @@ registerView({
         col.str('OTHER_SCHEMAS', 4000),
       ],
       COMPONENTS.map(([id, name, schema, ver]) => [
-        id, name, ver, 'VALID', ts, 'SERVER', schema, schema, '', '', '', null,
+        id, name, ver, ver, 'VALID', ts, 'SERVER', schema, schema, '', '', '', null,
       ]),
     );
   },

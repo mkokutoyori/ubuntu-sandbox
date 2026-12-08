@@ -5014,8 +5014,11 @@ export class OracleExecutor extends BaseExecutor {
       const catalog = this.catalog as OracleCatalog;
       const blocksOf = new Map(describeSegments(this.storage).filter(s => s.owner === schema).map(s => [`${s.type}.${s.name}`, s.usedBlocks]));
       const indexes = this.storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === tableName).map(i => ({ ...i }));
+      const tableObjectId = catalog.objectIdOf(schema, tableName);
       const tableEntry = catalog.recyclebinAdd({
         owner: schema,
+        baseObjectId: tableObjectId,
+        purgeObjectId: tableObjectId,
         originalName: tableName,
         type: 'TABLE',
         tsName: meta.tablespace ?? 'USERS',
@@ -5026,6 +5029,8 @@ export class OracleExecutor extends BaseExecutor {
       for (const index of indexes) {
         catalog.recyclebinAdd({
           owner: schema,
+          baseObjectId: tableObjectId,
+          purgeObjectId: null,
           originalName: index.name,
           type: 'INDEX',
           tsName: index.tablespace ?? meta.tablespace ?? 'USERS',

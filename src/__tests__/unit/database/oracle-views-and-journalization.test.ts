@@ -81,11 +81,13 @@ describe('DBA_VIEWS — built-in dictionary views', () => {
     const result = exec('SELECT * FROM DBA_VIEWS WHERE VIEW_NAME = \'DBA_USERS\'');
     const colNames = result.columns.map(c => c.name);
     expect(colNames).toEqual([
-      'OWNER', 'VIEW_NAME', 'TEXT_LENGTH', 'TEXT',
+      'OWNER', 'VIEW_NAME', 'TEXT_LENGTH', 'TEXT', 'TEXT_VC',
       'TYPE_TEXT_LENGTH', 'TYPE_TEXT', 'OID_TEXT_LENGTH', 'OID_TEXT',
       'VIEW_TYPE_OWNER', 'VIEW_TYPE', 'SUPERVIEW_NAME',
-      'EDITIONING_VIEW', 'READ_ONLY', 'BEQUEATH',
-      'ORIGIN_CON_ID', 'DEFAULT_COLLATION', 'CONTAINER_DATA',
+      'EDITIONING_VIEW', 'READ_ONLY', 'CONTAINER_DATA', 'BEQUEATH',
+      'ORIGIN_CON_ID', 'DEFAULT_COLLATION', 'CONTAINERS_DEFAULT', 'CONTAINER_MAP',
+      'EXTENDED_DATA_LINK', 'EXTENDED_DATA_LINK_MAP', 'HAS_SENSITIVE_COLUMN',
+      'ADMIT_NULL', 'PDB_LOCAL_ONLY', 'DUALITY_VIEW',
     ]);
   });
 

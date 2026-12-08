@@ -6,6 +6,7 @@
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
+import { numberInternalHex } from '../functions/extendedFunctions';
 
 const JULIAN_DAY_OF_UNIX_EPOCH = 2440587.5;
 
@@ -34,13 +35,20 @@ registerView({
         col.num('ENDPOINT_NUMBER'),
         col.num('ENDPOINT_VALUE', 38),
         col.str('ENDPOINT_ACTUAL_VALUE', 1000),
+        col.str('ENDPOINT_ACTUAL_VALUE_RAW', 64),
+        col.num('ENDPOINT_REPEAT_COUNT'),
+        col.str('SCOPE', 7),
       ],
       buckets.map(b => {
         const baseType = storage.getTableMeta(b.owner, b.tableName)?.columns.find(c => c.name.toUpperCase() === b.columnName)?.dataType.baseType ?? 'VARCHAR';
         const temporal = baseType === 'DATE' || baseType === 'TIMESTAMP';
+        const actual = temporal || b.endpointActualValue === '' ? null : b.endpointActualValue;
+        const numeric = actual !== null && actual.trim() !== '' && !Number.isNaN(Number(actual)) && baseType !== 'VARCHAR' && baseType !== 'CHAR';
+        const raw = actual === null ? null : numeric ? numberInternalHex(Number(actual)) : Buffer.from(actual, 'utf8').toString('hex').toUpperCase();
         return [
           b.owner, b.tableName, b.columnName,
-          b.endpointNumber, endpointNumberOf(b.endpointValue, baseType), temporal || b.endpointActualValue === '' ? null : b.endpointActualValue,
+          b.endpointNumber, endpointNumberOf(b.endpointValue, baseType), actual,
+          raw, 0, 'SHARED',
         ];
       }),
     );
