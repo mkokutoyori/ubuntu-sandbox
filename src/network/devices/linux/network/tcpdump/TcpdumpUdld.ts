@@ -1,5 +1,5 @@
 import { nullPaddedText, printableByte } from './TcpdumpHex';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 4;
 const TLV_HEADER_BYTES = 4;
@@ -21,7 +21,7 @@ class Invalid extends Error {
 }
 
 function u8(bytes: readonly number[], at: number): number {
-  if (at >= bytes.length) throw new Truncated();
+  if (at >= bytes.length) throw new LongjmpTruncated();
   return bytes[at];
 }
 
@@ -73,9 +73,10 @@ function print(bytes: readonly number[], length: number, verbose: number, emit: 
     if (remaining < valueLength) throw new Invalid(at, remaining);
     if (type === 1 || type === 2 || type === 6) {
       emit(`, ${nullPaddedText(bytes.slice(at, at + valueLength))}`);
+      if (at + valueLength > bytes.length) throw new LongjmpTruncated();
     } else if (type === 3) {
-      check(bytes, at, valueLength);
       emit(`, ${bytes.slice(at, at + valueLength).map(printableByte).join('')}`);
+      if (at + valueLength > bytes.length) throw new LongjmpTruncated();
     } else if (type === 4 || type === 5) {
       if (valueLength !== 1) throw new Invalid(at, remaining);
       emit(`, ${u8(bytes, at)}s`);

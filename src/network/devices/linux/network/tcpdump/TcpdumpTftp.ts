@@ -1,3 +1,4 @@
+import { signalLongjmp } from './TcpdumpTruncated';
 import { printableByte } from './TcpdumpHex';
 
 const TFTP_PORT = 69;
@@ -23,7 +24,11 @@ function zeroTerminated(bytes: readonly number[], at: number, length: number): {
 
 export function tftpText(bytes: readonly number[], length: number): string {
   let text = `TFTP, length ${length}`;
-  if (length < 2 || bytes.length < 2) return text + TRUNCATED;
+  if (length < 2) return text + TRUNCATED;
+  if (bytes.length < 2) {
+    signalLongjmp();
+    return text + TRUNCATED;
+  }
   const opcode = (bytes[0] << 8) | bytes[1];
   const name = OPERATIONS[opcode] ?? `tftp-#${opcode}`;
   text += `, ${name}`;

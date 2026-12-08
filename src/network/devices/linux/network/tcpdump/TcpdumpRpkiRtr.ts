@@ -1,6 +1,6 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { ipv6Text } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 export const RPKI_RTR_PORT = 323;
 
@@ -30,7 +30,7 @@ class Printer {
   constructor(private readonly bytes: readonly number[], private readonly verbose: number, private readonly host: (address: string) => string) {}
 
   private u8(at: number): number {
-    if (at < 0 || at >= this.bytes.length) throw new Truncated();
+    if (at < 0 || at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
@@ -43,7 +43,7 @@ class Printer {
   }
 
   private check(at: number, length: number): void {
-    if (length !== 0 && at + length > this.bytes.length) throw new Truncated();
+    if (length !== 0 && at + length > this.bytes.length) throw new LongjmpTruncated();
   }
 
   private invalid(at: number, length: number): number {

@@ -1,3 +1,5 @@
+import { signalLongjmp } from './TcpdumpTruncated';
+
 export const BCM_LI_PORT = 49152;
 
 const SHIM_BYTES = 4;
@@ -16,7 +18,10 @@ export function bcmLiText(
   bytes: readonly number[], length: number, verbose: number, print: (kind: BcmLiPayload, payload: readonly number[], payloadLength: number) => string,
 ): string {
   if (length < SHIM_BYTES) return ` (length ${length} < ${SHIM_BYTES})${INVALID}`;
-  if (bytes.length < SHIM_BYTES) return ' [|bcm_li]';
+  if (bytes.length < SHIM_BYTES) {
+    signalLongjmp();
+    return ' [|bcm_li]';
+  }
   const shim = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
   const direction = (shim >>> 29) & 0x7;
   const type = (shim >>> 25) & 0xf;
@@ -26,13 +31,20 @@ export function bcmLiText(
   const payloadLength = length - SHIM_BYTES;
   const separator = verbose ? '\n    ' : '';
   const head = `${separator}BCM-LI-SHIM: direction ${DIRECTIONS[direction] ?? 'unknown'}, pkt-type ${PACKET_TYPES[type] ?? 'unknown'}, pkt-subtype ${SUBTYPES[subtype] ?? 'unknown'}, li-id ${identifier}${separator}`;
-  if (!verbose) return payload.length < payloadLength ? `${head} [|bcm_li]` : head;
+  if (!verbose) {
+    if (payload.length >= payloadLength) return head;
+    signalLongjmp();
+    return `${head} [|bcm_li]`;
+  }
   switch (type) {
     case TYPE_ETHERNET: return `${head}${print('ethernet', payload, payloadLength)}`;
     case TYPE_IPV4: return `${head}${print('ipv4', payload, payloadLength)}`;
     case TYPE_IPV6: return `${head}${print('ipv6', payload, payloadLength)}`;
     case TYPE_UNDECIDED: {
-      if (payload.length === 0) return `${head} [|bcm_li]`;
+      if (payload.length === 0) {
+        signalLongjmp();
+        return `${head} [|bcm_li]`;
+      }
       const version = payload[0] >> 4;
       if (version === 4) return `${head}${print('ipv4', payload, payloadLength)}`;
       return `${head}${version === 6 ? print('ipv6', payload, payloadLength) : 'unknown payload'}`;

@@ -1,5 +1,5 @@
 import { bitTokens, type BitToken } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const PTP_EVENT_PORT = 319;
 const PTP_GENERAL_PORT = 320;
@@ -40,7 +40,7 @@ class Reader {
   constructor(readonly bytes: readonly number[]) {}
 
   u8(at: number): number {
-    if (at >= this.bytes.length) throw new Truncated();
+    if (at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 
@@ -75,7 +75,9 @@ class Printer {
   }
 
   private timestamp(at: number, name: string, separator: string): void {
-    this.emit(`, ${name} : ${this.r.u48(at)} seconds${separator} ${this.r.u32(at + 6)} nanoseconds`);
+    this.emit(`, ${name} :`);
+    this.emit(` ${this.r.u48(at)} seconds${separator}`);
+    this.emit(` ${this.r.u32(at + 6)} nanoseconds`);
   }
 
   private portIdentity(at: number): void {

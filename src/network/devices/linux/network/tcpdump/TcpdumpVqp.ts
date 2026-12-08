@@ -1,5 +1,5 @@
 import { hexPrintLines, printableByte } from './TcpdumpHex';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const VQP_PORT = 1589;
 const VERSION = 1;
@@ -23,13 +23,13 @@ export function isVqpPort(port: number): boolean {
 export function vqpText(bytes: readonly number[], length: number, verbose: number, names: { host(address: string): string; ether(mac: string): string }): string {
   let text = '';
   const byteAt = (at: number): number => {
-    if (at >= bytes.length) throw new Truncated();
+    if (at >= bytes.length) throw new LongjmpTruncated();
     return bytes[at];
   };
   const u16 = (at: number): number => (byteAt(at) << 8) | byteAt(at + 1);
   const u32 = (at: number): number => ((byteAt(at) << 24) | (byteAt(at + 1) << 16) | (byteAt(at + 2) << 8) | byteAt(at + 3)) >>> 0;
   const check = (at: number, size: number): void => {
-    if (size !== 0 && at + size > bytes.length) throw new Truncated();
+    if (size !== 0 && at + size > bytes.length) throw new LongjmpTruncated();
   };
   try {
     check(0, HEADER_BYTES);

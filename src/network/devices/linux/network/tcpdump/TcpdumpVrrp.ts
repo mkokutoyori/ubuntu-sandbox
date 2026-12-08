@@ -42,10 +42,11 @@ function hextets(bytes: readonly number[], at: number, name: AddressName): strin
 }
 
 function print(bytes: readonly number[], length: number, ttl: number, verbose: number, name: AddressName, context: VrrpContext, emit: (text: string) => void): void {
+  emit('VRRP');
   const first = u8(bytes, 0);
   const version = first >> 4;
   const type = first & 0x0f;
-  emit(`VRRPv${version}, ${type === ADVERTISEMENT ? 'Advertisement' : `unknown type (${type})`}`);
+  emit(`v${version}, ${type === ADVERTISEMENT ? 'Advertisement' : `unknown type (${type})`}`);
   if (ttl !== MULTICAST_TTL) emit(`, (ttl ${ttl})`);
   if (version < 2 || version > 3 || type !== ADVERTISEMENT) return;
   emit(`, vrid ${u8(bytes, 1)}, prio ${u8(bytes, 2)}`);
@@ -63,7 +64,11 @@ function print(bytes: readonly number[], length: number, ttl: number, verbose: n
     at += context.ipv6 ? IPV6_BYTES : IPV4_BYTES;
   }
   if (version === 2 && authType === AUTH_SIMPLE) {
-    emit(` auth "${nullPaddedText(bytes.slice(at, at + AUTH_DATA_BYTES))}"`);
+    emit(' auth "');
+    const available = bytes.slice(at, at + AUTH_DATA_BYTES);
+    emit(nullPaddedText(available));
+    if (available.length < AUTH_DATA_BYTES) throw new LongjmpTruncated();
+    emit('"');
   }
 }
 
