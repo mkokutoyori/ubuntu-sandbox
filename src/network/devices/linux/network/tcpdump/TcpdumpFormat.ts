@@ -34,6 +34,7 @@ import { PRINTED_LINK_TYPES } from './TcpdumpPrinterTable';
 import { linkTypeName } from '@/network/capture/pcap/PcapFile';
 import { chdlcLine, chdlcParse, chdlcPayloadFrame } from './TcpdumpChdlc';
 import { arcnetIfText, arcnetLinuxHeaderBytes, arcnetLinuxIfText, fddiIfText, ipfcIfText, tokenIfText, type LinkLayerContext } from './TcpdumpLanLinks';
+import { ieee80211AvsPrint, ieee80211Print, ieee80211RadioPrint, prismPrint } from './Tcpdump80211';
 import { atmIfConsumedBytes, atmIfText, cipIfText, oamText, sunatmIfText, type AtmContext } from './TcpdumpAtm';
 import { frIf, frIfText, mfrIf, mfrIfText, type FrContext } from './TcpdumpFr';
 import { espText } from './TcpdumpEsp';
@@ -1561,7 +1562,7 @@ function ethertypePrinter(opt: TcpdumpOptions, state: TcpdumpRenderState): (type
     }
     if (decodeEncapsulated(type, bytes, length) !== null) return innerEncapsulatedText(type, bytes, length, opt, state, '');
     const framed = decodeCapturedBytes(Uint8Array.from([...new Array<number>(12).fill(0), type >> 8, type & 0xff, ...bytes]), 14 + length, 'eth0', 'in', new Date(0));
-    if (framed === null || framed.l3 === 'other') return null;
+    if (framed === null || (framed.l3 === 'other' && type !== ETHERTYPE_ARP_VALUE && type !== ETHERTYPE_RARP_VALUE)) return null;
     framed.noLinkSource = true;
     return frameBody(framed, opt, state.nested(), false);
   };
@@ -1713,6 +1714,22 @@ function atmLine(frame: CaptureFrame, meta: NonNullable<CaptureFrame['atm']>, op
   return atmIfText(meta.bytes, meta.originalLength, context);
 }
 
+function wlanLine(frame: CaptureFrame, meta: NonNullable<CaptureFrame['wlan']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
+  const context = {
+    linkLevel: opt.linkLevel, verbose: opt.verbose, meshHeader: opt.meshHeader, ether: (mac: string) => state.ether(mac),
+    llc: (bytes: readonly number[], length: number, source: string, destination: string) => {
+      const llc = llcContext(opt, state, source, destination);
+      const printed = llcPrint(bytes, length, llc);
+      const dump = printed.headerLength < 0 && !llc.hexSuppressed && bytes.length > 0 ? hexAndAsciiLines(bytes, '\n\t') : '';
+      return { text: `${printed.text}${dump}`, consumed: Math.abs(printed.headerLength) };
+    },
+  };
+  const printer = { plain: ieee80211Print, radiotap: ieee80211RadioPrint, avs: ieee80211AvsPrint, prism: prismPrint }[meta.kind];
+  const printed = printer(meta.bytes, meta.originalLength, context);
+  frame.consumedLinkBytes = printed.consumed;
+  return printed.text;
+}
+
 function frameRelayLine(frame: CaptureFrame, meta: NonNullable<CaptureFrame['fr']>, opt: TcpdumpOptions, state: TcpdumpRenderState): string {
   const context = frameRelayContext(opt, state);
   const printed = meta.mfr ? mfrIf(meta.bytes, meta.originalLength, context) : frIf(meta.bytes, meta.originalLength, context);
@@ -1770,6 +1787,7 @@ function frameBody(frame: CaptureFrame, opt: TcpdumpOptions, state: TcpdumpRende
   if (frame.ieee802154 !== undefined) return ieee802154Line(frame.ieee802154, opt);
   if (frame.unsupported !== undefined) return unsupportedLine(frame.unsupported.bytes);
   if (frame.fr !== undefined) return frameRelayLine(frame, frame.fr, opt, state);
+  if (frame.wlan !== undefined) return wlanLine(frame, frame.wlan, opt, state);
   if (frame.atm !== undefined) return atmLine(frame, frame.atm, opt, state);
   if (frame.encap !== undefined) return encapLine(frame.encap, opt, state);
   if (frame.juniper !== undefined) {

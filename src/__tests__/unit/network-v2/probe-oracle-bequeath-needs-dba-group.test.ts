@@ -31,7 +31,7 @@ async function machine(): Promise<LinuxServer> {
 describe('a bequeath logon needs the dba group', () => {
   it('witness: root is admitted by sqlplus', async () => {
     const server = await machine();
-    expect(await server.executeCommand("sqlplus -s / as sysdba <<'EOF'\nSELECT 1 FROM dual;\nEOF")).toContain('1 row selected');
+    expect(await server.executeCommand("sqlplus -s / as sysdba <<'EOF'\nSELECT 1 FROM dual;\nEOF")).toMatch(/-{10}\s+1\b/);
   });
 
   it('witness: root is admitted by rman', async () => {
@@ -41,14 +41,14 @@ describe('a bequeath logon needs the dba group', () => {
 
   it('a member of dba is admitted by sqlplus', async () => {
     const server = await machine();
-    expect(await sqlAs(server, 'dbaop', 'SELECT 1 FROM dual;')).toContain('1 row selected');
+    expect(await sqlAs(server, 'dbaop', 'SELECT 1 FROM dual;')).toMatch(/-{10}\s+1\b/);
   });
 
   it('a user outside dba is refused by sqlplus with ORA-01031', async () => {
     const server = await machine();
     const output = await sqlAs(server, 'intern', 'SELECT 1 FROM dual;');
     expect(output).toContain('ORA-01031');
-    expect(output).not.toContain('1 row selected');
+    expect(output).not.toMatch(/-{10}\s+1\b/);
   });
 
   it('a user outside dba is refused by rman with RMAN-04005 and ORA-01031', async () => {

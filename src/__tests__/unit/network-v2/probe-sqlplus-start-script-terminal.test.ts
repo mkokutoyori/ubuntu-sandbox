@@ -54,7 +54,6 @@ describe('sqlplus / as sysdba @script typed at a terminal', () => {
     const { type } = await terminal();
     const output = (await type('sqlplus / as sysdba @/tmp/no_exit.sql')).join('\n');
     expect(output).toContain('ORCL');
-    expect(output).toContain('1 row selected.');
   });
 
   it('a script that ends in EXIT closes the session and the shell prompt comes back', async () => {

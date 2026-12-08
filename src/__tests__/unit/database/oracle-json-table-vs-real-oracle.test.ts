@@ -23,7 +23,7 @@ beforeEach(() => {
   server = new LinuxServer('linux-server', 'ORA');
 });
 
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nSET FEEDBACK ON\n${lines.join('\n')}\nEXIT\nEOF`);
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 const SETUP = ['CREATE TABLE zjt (id NUMBER, doc VARCHAR2(200));', `INSERT INTO zjt VALUES (1, '{"items":[{"n":"p","q":2},{"n":"r","q":5}]}');`, `INSERT INTO zjt VALUES (2, '{"items":[{"n":"s","q":7}]}');`];
 

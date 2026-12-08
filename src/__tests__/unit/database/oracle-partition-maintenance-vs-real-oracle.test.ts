@@ -24,7 +24,7 @@ beforeEach(() => {
   server = new LinuxServer('linux-server', 'ORA');
 });
 
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nSET FEEDBACK ON\n${lines.join('\n')}\nEXIT\nEOF`);
 const flat = (text: string) => text.replace(/\s+/g, ' ');
 const RANGE = [
   'CREATE TABLE pr (id NUMBER, d DATE) PARTITION BY RANGE (d) (PARTITION p1 VALUES LESS THAN (DATE \'2024-01-01\'), PARTITION p2 VALUES LESS THAN (DATE \'2025-01-01\'));',

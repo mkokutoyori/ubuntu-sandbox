@@ -268,7 +268,7 @@ export class SQLPlusSession {
       serveroutputSize: null,
       serveroutputFormat: 'WORD_WRAPPED',
       feedback: true,
-      feedbackRows: 1,
+      feedbackRows: 6,
       timing: false,
       heading: true,
       echo: false,

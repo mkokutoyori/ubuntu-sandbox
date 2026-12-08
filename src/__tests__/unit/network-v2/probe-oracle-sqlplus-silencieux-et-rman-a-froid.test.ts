@@ -25,19 +25,19 @@ beforeEach(() => {
 
 describe('sqlplus -S / as sysdba', () => {
   it('TEMOIN — sans -S la requete lue sur l\'entree standard s\'execute', async () => {
-    expect(await run('echo "SELECT 1 FROM dual;" | sqlplus / as sysdba')).toContain('1 row selected.');
+    expect(await run('echo "SELECT 1 FROM dual;" | sqlplus / as sysdba')).toMatch(/-{10}\s+1\b/);
   });
 
   it('avec -S la requete lue sur l\'entree standard s\'execute', async () => {
     const out = await run('echo "SELECT 1 FROM dual;" | sqlplus -S / as sysdba');
     expect(out).not.toContain('ORA-01012');
-    expect(out).toContain('1 row selected.');
+    expect(out).toMatch(/-{10}\s+1\b/);
   });
 
   it('avec -S un document ici s\'execute', async () => {
     const out = await run('sqlplus -S / as sysdba <<EOF\nSELECT 1 FROM dual;\nEOF');
     expect(out).not.toContain('ORA-01012');
-    expect(out).toContain('1 row selected.');
+    expect(out).toMatch(/-{10}\s+1\b/);
   });
 });
 
