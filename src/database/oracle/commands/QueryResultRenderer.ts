@@ -75,6 +75,8 @@ const PAGE_BREAK = '\u0000page';
 
 const CONTINUATION = '\u0001';
 
+const TIMESTAMP_DISPLAY_WIDTH = 75;
+
 const BOOLEAN_DISPLAY_WIDTH = 11;
 
 const NUMBER_DISPLAY_WIDTH = 10;
@@ -230,7 +232,11 @@ export class QueryResultRenderer {
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = 80;
         if (numeric && !fmt?.format) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
-        if (isDate && !fmt?.format) width = Math.max(headerWidth, renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date').length);
+        if (isDate && !fmt?.format) {
+          const dateWidth = renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date').length;
+          width = fmt?.heading === undefined ? dateWidth : Math.max(headerWidth, dateWidth);
+        }
+        if (timestamp !== undefined && !fmt?.format) width = TIMESTAMP_DISPLAY_WIDTH;
         for (const row of result.rows) {
           const len = isLong ? 0 : this.renderValue(row[i], fmt?.format, numeric, isDate, timestamp, isLong, fmt?.nullText).length;
           if (len > width) width = len;

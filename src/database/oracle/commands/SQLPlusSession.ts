@@ -2083,10 +2083,13 @@ export class SQLPlusSession {
     // user/password@connect_identifier goes through Oracle Net (local
     // listener or a remote host across the simulated network); a plain
     // user/password is a local bequeath connection and does not.
+    const quoted = /^"([^"]*)"(.*)$/.exec(password);
+    if (quoted !== null) password = `${quoted[1].replace(/@/g, '\u0001')}${quoted[2]}`;
     const atIdx = password.indexOf('@');
+    if (quoted !== null && atIdx < 0) password = password.replace(/\u0001/g, '@');
     if (atIdx >= 0) {
       const alias = password.slice(atIdx + 1).trim();
-      password = password.slice(0, atIdx);
+      password = password.slice(0, atIdx).replace(/\u0001/g, '@');
       if (this.tnsResolver) {
         const res = this.tnsResolver(alias);
         if (res.ok === false) {

@@ -2237,6 +2237,7 @@ export class OracleCatalog extends BaseCatalog {
       const principalIdx = principalColumn === undefined ? -1 : result.columns.findIndex(c => c.name === principalColumn);
       if (principalIdx >= 0) {
         result.rows = result.rows.filter(r => String(r[principalIdx]).toUpperCase() === currentUser.toUpperCase());
+        result.columns = result.columns.map((column, index) => (index === principalIdx ? { ...column, name: 'USERNAME' } : column));
       }
     }
     return result;
