@@ -15,30 +15,6 @@
     "command": "set charset zorglub",
     "reason": "real: \"command parse error before 'charset'\"; simulator: \"command parse error before 'zorglub'\""
   },
-  "196": {
-    "command": "set unclassified-action",
-    "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"incomplete command in the end\""
-  },
-  "197": {
-    "command": "set unclassified-action zorglub",
-    "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"command parse error before 'zorglub'\""
-  },
-  "205": {
-    "command": "set unclassified-action",
-    "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"incomplete command in the end\""
-  },
-  "206": {
-    "command": "set unclassified-action zorglub",
-    "reason": "real: \"command parse error before 'unclassified-action'\"; simulator: \"command parse error before 'zorglub'\""
-  },
-  "256": {
-    "command": "set ha-mgmt-intf-only",
-    "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"incomplete command in the end\""
-  },
-  "257": {
-    "command": "set ha-mgmt-intf-only zorglub",
-    "reason": "real: \"command parse error before 'ha-mgmt-intf-only'\"; simulator: \"command parse error before 'zorglub'\""
-  },
   "356": {
     "command": "set server",
     "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'server'\""
@@ -94,14 +70,6 @@
   "370": {
     "command": "set source-ip 999.9.9.9",
     "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"Command fail. Return code -61\""
-  },
-  "547": {
-    "command": "set log-invalid-packet",
-    "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"incomplete command in the end\""
-  },
-  "548": {
-    "command": "set log-invalid-packet zorglub",
-    "reason": "real: \"command parse error before 'log-invalid-packet'\"; simulator: \"command parse error before 'zorglub'\""
   },
   "369": {
     "command": "set source-ip",
