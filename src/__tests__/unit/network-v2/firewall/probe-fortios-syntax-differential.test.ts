@@ -195,6 +195,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-absent1-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-absent1-known-divergences.json'),
   },
+  {
+    name: 'absent branches corpus 2',
+    corpus: readLines('fortios-absent2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-absent2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-absent2-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
