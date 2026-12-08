@@ -3,6 +3,8 @@ import type { CellValue, ColumnMeta, StorageRow } from '../../engine/storage/Bas
 import { OracleError } from '../../engine/types/DatabaseError';
 import { parseOracleType } from '../../engine/catalog/DataType';
 
+const UTF8 = new TextEncoder();
+
 export interface LoadedRelation {
   rows: StorageRow[];
   columns: ColumnMeta[];
@@ -76,12 +78,17 @@ function pivotRows(source: LoadedRelation, pivot: Extract<PivotClause, { kind: '
   return { rows, columns };
 }
 
+function keyColumnType(labels: readonly (string | number | null)[]): ColumnMeta['dataType'] {
+  if (labels.every(label => typeof label === 'number')) return parseOracleType('NUMBER');
+  return parseOracleType('VARCHAR2', Math.max(1, ...labels.map(label => UTF8.encode(label === null ? '' : String(label)).length)));
+}
+
 function unpivotRows(source: LoadedRelation, pivot: Extract<PivotClause, { kind: 'UNPIVOT' }>, alias: string | undefined): LoadedRelation {
   const entryIndexes = pivot.entries.map(entry => entry.columns.map(name => columnNamed(source.columns, name)));
   const consumed = new Set(entryIndexes.flat());
   const keptIndexes = source.columns.map((_, index) => index).filter(index => !consumed.has(index));
   const columns: ColumnMeta[] = keptIndexes.map((index, position) => withNames(source.columns[index].name, source.columns[index].dataType, position, alias));
-  pivot.keyColumns.forEach(name => columns.push(withNames(name.toUpperCase(), parseOracleType('VARCHAR2', 4000), columns.length, alias)));
+  pivot.keyColumns.forEach((name, position) => columns.push(withNames(name.toUpperCase(), keyColumnType(pivot.entries.map(entry => entry.labels[position])), columns.length, alias)));
   pivot.valueColumns.forEach((name, position) => columns.push(withNames(name.toUpperCase(), source.columns[entryIndexes[0][position]].dataType, columns.length, alias)));
   const rows: StorageRow[] = [];
   for (const row of source.rows) {

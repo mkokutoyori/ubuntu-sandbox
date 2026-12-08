@@ -64,6 +64,7 @@ import type { FgaPolicy } from './OracleCatalog';
 import { resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { addMonths, attachTimeZone } from './functions/dateArithmetic';
+import { formatDayToSecond, intervalDays, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from './functions/intervalValue';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
 import {
   formatDateValue, coerceDateValue, instantMsOf, isInstantText, wallLiteralText, WallDate,
@@ -6271,7 +6272,8 @@ export class OracleExecutor extends BaseExecutor {
         if (expr.operator === '-' && left !== null && right !== null && typeof left !== 'number' && typeof right !== 'number') {
           const leftType = this.typeOfExpression(expr.left, columns);
           const rightType = this.typeOfExpression(expr.right, columns);
-          if (leftType.baseType === 'TIMESTAMP' && rightType.baseType === 'TIMESTAMP') return this.timestampDifference(left, right, leftType.precision ?? 6);
+          const difference = intervalPrecisionOf(this.typeOfExpression(expr, columns).name);
+          if (leftType.baseType === 'TIMESTAMP' && rightType.baseType === 'TIMESTAMP' && difference !== null) return this.timestampDifference(left, right, difference);
         }
         return this.applyBinaryOp(expr.operator, left, right);
       }
@@ -6734,39 +6736,20 @@ export class OracleExecutor extends BaseExecutor {
     return n;
   }
 
-  /** Convert an interval literal (`'1' HOUR`, `'7' DAY`, …) into days. */
   private intervalToDays(value: unknown): number | null {
     if (typeof value !== 'string') return null;
-    const m = value.match(/^-?(\d+(?:\.\d+)?)\s+(YEAR|MONTH|DAY|HOUR|MINUTE|SECOND)\b/i);
-    if (!m) return null;
-    const amount = Number(m[1]);
-    const unit = m[2].toUpperCase();
-    const sign = value.startsWith('-') ? -1 : 1;
-    switch (unit) {
-      case 'YEAR':   return sign * amount * 365;
-      case 'MONTH':  return sign * amount * 30;
-      case 'DAY':    return sign * amount;
-      case 'HOUR':   return sign * amount / 24;
-      case 'MINUTE': return sign * amount / 1440;
-      case 'SECOND': return sign * amount / 86_400;
-      default: return null;
-    }
+    const interval = parseIntervalText(value);
+    return interval === null ? null : intervalDays(interval);
   }
 
-  private timestampDifference(left: CellValue, right: CellValue, precision: number): CellValue {
+  private timestampDifference(left: CellValue, right: CellValue, precision: IntervalPrecision): CellValue {
     const nanos = (value: CellValue): bigint => {
       const text = value instanceof Date ? value.toISOString().replace('T', ' ') : String(value);
       const wall = coerceDateValue(text.replace(/\s*(Z|[+-]\d\d:\d\d)$/, ''), null);
       const fraction = /\.(\d+)/.exec(text)?.[1] ?? '';
       return BigInt(Math.floor((wall?.getTime() ?? 0) / 1000)) * 1_000_000_000n + BigInt(fraction.padEnd(9, '0').slice(0, 9));
     };
-    const difference = nanos(left) - nanos(right);
-    const total = difference < 0n ? -difference : difference;
-    const days = total / 86_400_000_000_000n;
-    const rest = total % 86_400_000_000_000n;
-    const clock = `${String(rest / 3_600_000_000_000n).padStart(2, '0')}:${String((rest / 60_000_000_000n) % 60n).padStart(2, '0')}:${String((rest / 1_000_000_000n) % 60n).padStart(2, '0')}`;
-    const fractionText = String(rest % 1_000_000_000n).padStart(9, '0').slice(0, precision);
-    return `${difference < 0n ? '-' : '+'}${String(days).padStart(9, '0')} ${clock}${precision > 0 ? `.${fractionText}` : ''}`;
+    return formatDayToSecond(nanos(left) - nanos(right), precision.leading, precision.fraction);
   }
 
   private applyBinaryOp(op: string, left: CellValue, right: CellValue): CellValue {
@@ -6786,11 +6769,8 @@ export class OracleExecutor extends BaseExecutor {
       const rDate = this.coerceToDateMs(right);
       const DAY = 86_400_000;
       const monthsOf = (value: CellValue): number | null => {
-        if (typeof value !== 'string') return null;
-        const years = /^(-?)(\d+)-(\d+)\s+YEAR TO MONTH/i.exec(value);
-        if (years) return (years[1] ? -1 : 1) * (Number(years[2]) * 12 + Number(years[3]));
-        const single = /^(-?\d+)\s+(YEAR|MONTH)\b/i.exec(value);
-        return single ? Number(single[1]) * (single[2].toUpperCase() === 'YEAR' ? 12 : 1) : null;
+        const interval = typeof value === 'string' ? parseIntervalText(value) : null;
+        return interval?.kind === 'YEAR TO MONTH' ? interval.months : null;
       };
       const shiftMonths = (stamp: CellValue, months: number): CellValue => {
         const wall = coerceDateValue(stamp, this.serverZone());

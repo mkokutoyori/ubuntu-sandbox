@@ -34,7 +34,7 @@ const names = async (table = 'N') => flat(await sql(`SELECT partition_name FROM 
 
 describe('the dictionary', () => {
   it('prints the high values the way Oracle does', async () => {
-    const out = flat(await sql("SELECT table_name, partition_name, high_value FROM dba_tab_partitions WHERE table_owner = 'ZZP' AND table_name IN ('I', 'L', 'N') ORDER BY 1, partition_position;"));
+    const out = flat(await sql('SET PAGESIZE 1000', "SELECT table_name, partition_name, high_value FROM dba_tab_partitions WHERE table_owner = 'ZZP' AND table_name IN ('I', 'L', 'N') ORDER BY 1, partition_position;"));
     expect(out).toContain("I P0 TO_DATE(' 2024-02-01 00:00:00', 'SYYYY-MM-DD HH24:MI:SS', 'NLS_CALENDAR=GREGORIA N')");
     expect(out).toContain("L PA 'A', 'B' L PB 'C' L PD default");
     expect(out).toContain('N P1 10 N P2 20');
