@@ -12,7 +12,7 @@ import { keywordMatches, parseCommand } from '../../../../../cli/CommandParser';
 import { complete, type CompletionTrigger, type Suggestion } from '../../../../../cli/CompletionEngine';
 import { FortiMessages, FORTI_CONFIG_RETURN } from './FortiMessages';
 import { bareDiagnoseBranch } from './diag/bareBranches';
-import { DIAGNOSE_BRANCHES, DIAGNOSE_OBJECT_BRANCHES, GET_BRANCHES } from './diag/diagnoseBranches';
+import { DIAGNOSE_BRANCHES, DIAGNOSE_OBJECT_BRANCHES, EXECUTE_BRANCHES, EXECUTE_SILENT_BRANCHES, GET_BRANCHES } from './diag/diagnoseBranches';
 import type { FortiAttributeSpec, FortiTableSpec } from './schema/types';
 import type { AccessIntent, AccessVerdict } from '../../authz/AccessMatrix';
 import type { FortiConfigTree } from './runtime/FortiConfigTree';
@@ -378,15 +378,23 @@ export class FortiSocle {
     }
     const out: CommandSpec[] = [];
     const absent = (key: string): boolean => !prefixes.has(key) && !declared.has(key);
-    for (const [verb, branches] of [['diagnose', DIAGNOSE_BRANCHES], ['get', GET_BRANCHES]] as const) {
+    for (const [verb, branches] of [['diagnose', DIAGNOSE_BRANCHES], ['get', GET_BRANCHES], ['execute', EXECUTE_BRANCHES]] as const) {
       for (const [word, help, children] of branches) {
         const branchKey = `${verb} ${word}`;
         if (!absent(branchKey)) continue;
         {
-          const bare = verb === 'get' || DIAGNOSE_OBJECT_BRANCHES.includes(word)
+          const bare = EXECUTE_SILENT_BRANCHES.includes(word) && verb === 'execute'
+            ? () => ''
+            : verb !== 'diagnose' || DIAGNOSE_OBJECT_BRANCHES.includes(word)
             ? () => FortiMessages.incompleteObject()
             : () => FortiMessages.noAttributeInput();
-          out.push(this.plain(branchKey, [verb, word], help, bare));
+          out.push(verb === 'execute'
+            ? this.withArgument(branchKey, [verb, word, { name: 'rest', type: 'REST', optional: true, description: help }], help,
+              (_session, args) => {
+                const token = (args.rest ?? '').split(/\s+/).filter(Boolean)[0];
+                return token === undefined ? bare() : FortiMessages.parseError(token, 'unexpected argument.');
+              })
+            : this.plain(branchKey, [verb, word], help, bare));
         }
         for (const [child, childHelp] of children) {
           const childKey = `${branchKey} ${child}`;

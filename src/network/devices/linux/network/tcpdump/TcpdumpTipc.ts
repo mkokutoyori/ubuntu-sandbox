@@ -1,5 +1,5 @@
 const TRUNCATED = ' [|tipc]';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const USER_LOW = 0;
 const USER_MEDIUM = 1;
@@ -43,7 +43,7 @@ export function tipcText(bytes: readonly number[], verbose: number): string {
   let text = '';
   const u32 = (word: number): number => {
     const at = word * 4;
-    if (at + 3 >= bytes.length) throw new Truncated();
+    if (at + 3 >= bytes.length) throw new LongjmpTruncated();
     return ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
   };
   const header = (w0: number): { user: number; headerSize: number; messageSize: number; version: number } => ({

@@ -1,0 +1,91 @@
+config system console
+set output standard
+end
+execute api-user
+execute api-user zzzbogus
+execute central-mgmt
+execute central-mgmt zzzbogus
+execute cfg
+execute cfg zzzbogus
+execute cpu
+execute cpu zzzbogus
+execute dhcp
+execute dhcp zzzbogus
+execute dhcp6
+execute dhcp6 zzzbogus
+execute extender
+execute extender zzzbogus
+execute fabric-vpn
+execute fabric-vpn zzzbogus
+execute firewall
+execute firewall zzzbogus
+execute fortitoken
+execute fortitoken zzzbogus
+execute fsso
+execute fsso zzzbogus
+execute ha
+execute ha zzzbogus
+execute interface
+execute interface zzzbogus
+execute internet-service4
+execute internet-service4 zzzbogus
+execute internet-service6
+execute internet-service6 zzzbogus
+execute ipam
+execute ipam zzzbogus
+execute log
+execute log zzzbogus
+execute mem
+execute mem zzzbogus
+execute mrouter
+execute mrouter zzzbogus
+execute mrouter6
+execute mrouter6 zzzbogus
+execute ping-options
+execute ping-options zzzbogus
+execute ping6-options
+execute ping6-options zzzbogus
+execute report
+execute report zzzbogus
+execute revision
+execute revision zzzbogus
+execute router
+execute router zzzbogus
+execute sdn
+execute sdn zzzbogus
+execute sdn-vpn
+execute sdn-vpn zzzbogus
+execute speed-test-options
+execute speed-test-options zzzbogus
+execute ssh-options
+execute ssh-options zzzbogus
+execute switch-controller
+execute switch-controller zzzbogus
+execute telnet-options
+execute telnet-options zzzbogus
+execute traceroute-options
+execute traceroute-options zzzbogus
+execute usb-disk
+execute usb-disk zzzbogus
+execute vpn
+execute vpn zzzbogus
+execute webfilter
+execute webfilter zzzbogus
+execute wireless-controller
+execute wireless-controller zzzbogus
+execute system
+execute system zzzbogus
+execute tac
+execute tac zzzbogus
+execute clear
+execute clear zzzbogus
+execute fortitoken-mobile
+execute fortitoken-mobile zzzbogus
+execute fortitoken-cloud
+execute fortitoken-cloud zzzbogus
+execute policy-packet-capture
+execute policy-packet-capture zzzbogus
+execute update-list
+execute update-list zzzbogus
+execute
+execute zzzbogus

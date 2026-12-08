@@ -1,5 +1,5 @@
 import { ipv6Text } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const AHCP_PORT = 5359;
 const MAGIC_NUMBER = 43;
@@ -27,7 +27,7 @@ class Reader {
   constructor(readonly bytes: readonly number[]) {}
 
   u8(at: number): number {
-    if (at >= this.bytes.length) throw new Truncated();
+    if (at >= this.bytes.length) throw new LongjmpTruncated();
     return this.bytes[at];
   }
 

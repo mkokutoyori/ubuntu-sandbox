@@ -118,16 +118,25 @@ export function ripText(bytes: readonly number[], length: number, verbose: numbe
   if (verbose < 1) return text;
   let remaining = available - HEADER_LENGTH;
   if (command === 1 || command === 2) {
-    if (version !== 1 && version !== 2) return `${text}, unknown version`;
-    text += `, routes: ${Math.floor(length / ROUTE_LENGTH)}${version === 2 ? ' or less' : ''}`;
-    let at = HEADER_LENGTH;
-    while (remaining !== 0) {
-      const entry = version === 1 ? entryV1(bytes, at, remaining) : entryV2(bytes, at, remaining);
-      if (entry === null) return `${text} [|rip]`;
-      text += entry.text;
-      if (remaining < entry.size) return `${text} [remaining entries length ${remaining} < ${entry.size}] (invalid)`;
-      at += entry.size;
-      remaining -= entry.size;
+    if (version !== 1 && version !== 2) {
+      text += ', unknown version';
+    } else {
+      text += `, routes: ${Math.floor(length / ROUTE_LENGTH)}${version === 2 ? ' or less' : ''}`;
+      let at = HEADER_LENGTH;
+      while (remaining !== 0) {
+        const entry = version === 1 ? entryV1(bytes, at, remaining) : entryV2(bytes, at, remaining);
+        if (entry === null) {
+          text += ' [|rip]';
+          break;
+        }
+        text += entry.text;
+        if (remaining < entry.size) {
+          text += ` [remaining entries length ${remaining} < ${entry.size}] (invalid)`;
+          break;
+        }
+        at += entry.size;
+        remaining -= entry.size;
+      }
     }
   } else if (command !== 4 && command !== 5 && command !== 6 && verbose <= 1) {
     text += unknownData(bytes.slice(0, length), '\n\t');

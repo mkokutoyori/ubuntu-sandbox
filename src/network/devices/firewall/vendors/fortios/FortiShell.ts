@@ -2076,7 +2076,7 @@ export class FortiShell {
   }
 
   private executePolicyPacketCapture(rest: readonly string[]): string {
-    if (rest[0] === undefined) return FortiMessages.incomplete('a capture operation');
+    if (rest[0] === undefined) return FortiMessages.incompleteObject();
     if (rest[0] !== 'delete-all') {
       return FortiMessages.unknownAction(`policy-packet-capture ${rest[0]}`);
     }
@@ -2158,7 +2158,7 @@ export class FortiShell {
 
   private executeInterface(rest: readonly string[]): string {
     const action = rest[0];
-    if (action === undefined) return FortiMessages.incomplete('an interface operation');
+    if (action === undefined) return FortiMessages.incompleteObject();
     if (action !== 'dhcpclient-renew' && action !== 'dhcp6client-renew'
       && action !== 'pppoe-reconnect') {
       return FortiMessages.unknownAction(`interface ${action}`);
@@ -2182,7 +2182,7 @@ export class FortiShell {
   }
 
   private executeApiUser(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('an API user operation');
+    if (rest.length === 0) return FortiMessages.incompleteObject();
     if (rest[0] !== 'generate-key') return FortiMessages.unknownAction(`api-user ${rest[0]}`);
     if (rest.length < 2) return FortiMessages.incomplete('an API user name');
     if (rest.length > 2) return FortiMessages.parseError(rest[2], 'unexpected argument.');
@@ -2223,7 +2223,7 @@ export class FortiShell {
   }
 
   private executeDhcp6(rest: readonly string[]): string {
-    if (rest.length === 0) return FortiMessages.incomplete('a DHCPv6 operation');
+    if (rest.length === 0) return FortiMessages.incompleteObject();
     const dhcp6 = this.fw.getDhcp6();
     if (rest[0] === 'lease-list') {
       return renderDhcp6Leases(

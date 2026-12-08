@@ -130,7 +130,7 @@ describe('FortiGate : execute tracert6', () => {
   it('l aide nomme la commande a cote de sa jumelle v4', async () => {
     const { sh } = await voisinDirect();
     const mots = sh.help('execute trac').map(l => l.trim().split(/\s{2,}/)[0]);
-    expect(mots).toEqual(['traceroute', 'tracert6']);
+    expect(mots).toEqual(['traceroute', 'traceroute-options', 'tracert6']);
     expect(sh.completions('execute tracert')).toEqual(['execute tracert6']);
   });
 });
