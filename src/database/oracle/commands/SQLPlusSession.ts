@@ -454,6 +454,8 @@ export class SQLPlusSession {
     this.clientOnly = clientOnly;
   }
 
+  private pendingAccept: { name: string; fallback: string | null; numeric: boolean } | null = null;
+  private unfinishedLine = '';
   private pendingSubstitution: { sql: string; names: { name: string; persist: boolean }[]; answered: number } | null = null;
 
   private missingSubstitutions(sql: string): { name: string; persist: boolean }[] {
@@ -466,6 +468,33 @@ export class SQLPlusSession {
       if (this.definedValue(name) === undefined && !found.some(entry => entry.name === name)) found.push({ name, persist: match[1].length === 2 });
     }
     return found;
+  }
+
+  private handleAccept(args: string): SQLPlusResult {
+    const words = args.match(/'[^']*'|"[^"]*"|\S+/g) ?? [];
+    if (words.length === 0) return this.ok(['SP2-0146: Missing variable name']);
+    const unquote = (text: string): string => text.replace(/^'(.*)'$/s, '$1').replace(/^"(.*)"$/s, '$1');
+    let fallback: string | null = null;
+    let promptText: string | null = null;
+    let numeric = false;
+    for (let index = 1; index < words.length; index++) {
+      const word = words[index].toUpperCase();
+      if (/^NUM(?:B(?:E(?:R)?)?)?$/.test(word)) numeric = true;
+      if (/^DEF(?:A(?:U(?:L(?:T)?)?)?)?$/.test(word) && words[index + 1] !== undefined) fallback = unquote(words[++index]);
+      else if (/^PRO(?:M(?:P(?:T)?)?)?$/.test(word) && words[index + 1] !== undefined) promptText = unquote(words[++index]);
+      else if (/^FOR(?:M(?:A(?:T)?)?)?$/.test(word)) index++;
+    }
+    this.pendingAccept = { name: words[0].toUpperCase(), fallback, numeric };
+    this.unfinishedLine = promptText ?? '';
+    return this.ok();
+  }
+
+  private answerAccept(line: string): SQLPlusResult {
+    const pending = this.pendingAccept!;
+    this.pendingAccept = null;
+    const value = line.trim() === '' && pending.fallback !== null ? pending.fallback : line.trim();
+    this.defines.set(pending.name, pending.numeric && /^-?\d+(?:\.\d+)?$/.test(value) ? value.padStart(this.settings.numwidth) : value);
+    return this.ok();
   }
 
   private answerSubstitution(line: string): SQLPlusResult {
@@ -678,11 +707,17 @@ export class SQLPlusSession {
   processLineSliced(line: string, sliceMs: number): SQLPlusResult {
     if (this.passwordChange !== null) return this.answerPasswordChange(line);
     if (this.pendingSubstitution !== null) return this.answerSubstitution(line);
+    if (this.pendingAccept !== null) return this.answerAccept(line);
     const promptBefore = this.lastPromptShown ?? this.getPrompt();
     return through<SQLPlusResult>(
       (run) => this.atHostTime(run),
       () => this.withLineSlice(sliceMs, () => this.processLineInner(line)),
-      (result) => this.atHostTime(() => {
+      (settled) => this.atHostTime(() => {
+        let result = settled;
+        if (this.unfinishedLine !== '' && this.pendingAccept === null && result.output.length > 0) {
+          result = { ...result, output: [`${this.unfinishedLine}${result.output[0]}`, ...result.output.slice(1)] };
+          this.unfinishedLine = '';
+        }
         if (this.spool) {
           this.spool.lines.push(`${promptBefore}${line}`);
           for (const out of result.output) {
@@ -855,8 +890,25 @@ export class SQLPlusSession {
         },
       },
       {
+        name: 'LINE',
+        matches: (_u, t) => /^\d+$/.test(t),
+        run: (trimmed) => this.listBuffer(trimmed),
+      },
+      {
+        name: 'RUN',
+        matches: (_u, t) => /^R(?:UN)?\s*;?$/i.test(t),
+        run: () => {
+          if (!this.lastStatement) return this.ok(['SP2-0103: Nothing in SQL buffer to run.']);
+          const lines = this.bufferLines();
+          this.editLine = lines.length - 1;
+          const listed = lines.map((_, index) => this.showBufferLine(lines, index));
+          const executed = this.executeSql(this.lastStatement);
+          return { ...executed, output: [...listed, ...executed.output] };
+        },
+      },
+      {
         name: 'LIST',
-        matches: (_u, t) => /^L(?:IST)?(?:\s+(?:\d+|\*|LAST))?\s*;?$/i.test(t),
+        matches: (_u, t) => /^L(?:IST)?(?:\s+(?:\d+|\*|LAST)){0,2}\s*;?$/i.test(t),
         run: (trimmed) => this.listBuffer(trimmed.replace(/^\S+\s*/, '').replace(/;$/, '').trim()),
       },
       {
@@ -1025,6 +1077,11 @@ export class SQLPlusSession {
         matches: (u) => u === 'COLUMN' || u.startsWith('COLUMN ') || u.startsWith('COL '),
         run: (trimmed, upper) =>
           this.handleColumn(trimmed.substring(upper.startsWith('COL ') ? 4 : 6).trim()),
+      },
+      {
+        name: 'ACCEPT',
+        matches: (u) => u === 'ACCEPT' || u.startsWith('ACCEPT ') || u.startsWith('ACC '),
+        run: (trimmed) => this.handleAccept(trimmed.replace(/^\S+\s*/, '').replace(/;$/, '')),
       },
       {
         name: 'DEFINE',
@@ -1781,7 +1838,8 @@ export class SQLPlusSession {
     if (is('BREAKS', 3)) this.reportSpecs.clearBreaks();
     else if (is('COMPUTES', 4)) this.reportSpecs.clearComputes();
     else if (is('COLUMNS', 3)) this.columnFormats.clear();
-    else if (!(is('BUFFER', 4) || is('SCREEN', 3) || is('SQL', 3) || is('TIMING', 4))) return this.setRefusal(`SP2-0158: unknown CLEAR option "${option.split(/\s+/)[0].toLowerCase()}"`);
+    else if (is('BUFFER', 4) || is('SQL', 3)) { this.lastStatement = ''; this.editLine = 0; }
+    else if (!(is('SCREEN', 3) || is('TIMING', 4))) return this.setRefusal(`SP2-0158: unknown CLEAR option "${option.split(/\s+/)[0].toLowerCase()}"`);
     return this.ok();
   }
 
@@ -2577,20 +2635,19 @@ export class SQLPlusSession {
     const lines = this.bufferLines();
     const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
     if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
-    if (selector === '') {
-      this.editLine = lines.length - 1;
-      return reply(lines.map((_, index) => this.showBufferLine(lines, index)));
-    }
-    const target = selector === '*' ? this.editLine : selector.toUpperCase() === 'LAST' ? lines.length - 1 : Number(selector) - 1;
-    if (target < 0 || target >= lines.length) return reply(['SP2-0226: Invalid line number']);
-    this.editLine = target;
-    return reply([this.showBufferLine(lines, target)]);
+    const lineOf = (word: string): number => (word === '*' ? this.editLine : word.toUpperCase() === 'LAST' ? lines.length - 1 : Number(word) - 1);
+    const words = selector === '' ? [] : selector.split(/\s+/);
+    const first = words.length === 0 ? 0 : lineOf(words[0]);
+    const last = words.length === 0 ? lines.length - 1 : words.length === 1 ? first : lineOf(words[1]);
+    if (first < 0 || first >= lines.length || last < 0 || last >= lines.length || last < first) return reply(['SP2-0226: Invalid line number']);
+    this.editLine = last;
+    return reply(lines.slice(first, last + 1).map((_, offset) => this.showBufferLine(lines, first + offset)));
   }
 
   private changeBufferLine(spec: string): SQLPlusResult {
     const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
     const lines = this.bufferLines();
-    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    if (lines.length === 0) return reply(['SP2-0024: Nothing to change.']);
     const delimiter = spec[0];
     const parts = spec.slice(1).split(delimiter);
     const from = parts[0] ?? '';
@@ -2657,7 +2714,7 @@ export class SQLPlusSession {
   private deleteBufferLine(selector: string): SQLPlusResult {
     const reply = (output: string[]): SQLPlusResult => ({ output, exit: false, needsMoreInput: false, prompt: this.getPrompt() });
     const lines = this.bufferLines();
-    if (lines.length === 0) return reply(['SP2-0223: No lines in SQL buffer.']);
+    if (lines.length === 0) return reply(['SP2-0026: No lines to delete.']);
     const target = selector === '' ? this.editLine : Number(selector) - 1;
     if (target < 0 || target >= lines.length) return reply(['SP2-0226: Invalid line number']);
     lines.splice(target, 1);
