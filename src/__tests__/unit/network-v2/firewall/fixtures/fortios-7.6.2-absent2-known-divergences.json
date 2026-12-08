@@ -115,42 +115,6 @@
     "command": "show",
     "reason": "real: \"config switch-controller lldp-profile\"; simulator: \"config switch-controller lldp-profile\""
   },
-  "223": {
-    "command": "config switch-controller location",
-    "reason": "real: \"\"; simulator: \"command parse error before 'location'\""
-  },
-  "224": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "225": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "226": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "227": {
-    "command": "show",
-    "reason": "real: \"config switch-controller location\"; simulator: \"config system global\""
-  },
-  "229": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "230": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "231": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "232": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "237": {
     "command": "show",
     "reason": "real: \"config switch-controller mac-policy\"; simulator: \"config switch-controller mac-policy\""
@@ -163,45 +127,17 @@
     "command": "config switch-controller qos",
     "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'qos'\""
   },
-  "283": {
-    "command": "config switch-controller remote-log",
-    "reason": "real: \"\"; simulator: \"command parse error before 'remote-log'\""
-  },
   "284": {
     "command": "edit \"zz1\"",
-    "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"Unknown action 0\""
-  },
-  "285": {
-    "command": "set bogus 1",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "286": {
-    "command": "unset bogus",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "287": {
-    "command": "show",
-    "reason": "real: \"config switch-controller remote-log\"; simulator: \"config system global\""
+    "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"Command fail. Return code -61\""
   },
   "288": {
     "command": "get",
-    "reason": "real: \"== [ syslogd ]\"; simulator: \"no object in the end\""
-  },
-  "289": {
-    "command": "next",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"== [ syslogd ]\"; simulator: \"== [ syslogd ]\""
   },
   "290": {
     "command": "edit 1",
-    "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"Unknown action 0\""
-  },
-  "291": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"delete table entry zz1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
-  },
-  "292": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"Command fail. Return code -61\""
   },
   "293": {
     "command": "config switch-controller security-policy",
@@ -219,46 +155,6 @@
     "command": "end",
     "reason": "real: \"FortiLink interface should not be empty ..\"; simulator: \"FortiLink interface should not be empty ..\""
   },
-  "403": {
-    "command": "config switch-controller switch-interface-tag",
-    "reason": "real: \"\"; simulator: \"command parse error before 'switch-interface-tag'\""
-  },
-  "404": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "405": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "406": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "407": {
-    "command": "show",
-    "reason": "real: \"config switch-controller switch-interface-tag\"; simulator: \"config system global\""
-  },
-  "408": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"no object in the end\""
-  },
-  "409": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "410": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "411": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "412": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "447": {
     "command": "show",
     "reason": "real: \"config switch-controller traffic-policy\"; simulator: \"config switch-controller traffic-policy\""
@@ -271,45 +167,9 @@
     "command": "get",
     "reason": "real: \"mode                : erspan-auto\"; simulator: \"mode                : erspan-auto\""
   },
-  "473": {
-    "command": "config switch-controller vlan-policy",
-    "reason": "real: \"\"; simulator: \"command parse error before 'vlan-policy'\""
-  },
-  "474": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "475": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "476": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
   "477": {
     "command": "show",
-    "reason": "real: \"config switch-controller vlan-policy\"; simulator: \"config system global\""
-  },
-  "478": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"no object in the end\""
-  },
-  "479": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "480": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "481": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "482": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"config switch-controller vlan-policy\"; simulator: \"config switch-controller vlan-policy\""
   },
   "488": {
     "command": "get",
@@ -351,33 +211,37 @@
     "command": "end",
     "reason": "real: \"Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits.\"; simulator: \"Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits\""
   },
+  "703": {
+    "command": "config wireless-controller wtp",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
   "704": {
     "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"new entry 'zz1' added\""
+    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
   },
   "705": {
     "command": "set bogus 1",
-    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
   },
   "706": {
     "command": "unset bogus",
-    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
   },
   "707": {
     "command": "show",
-    "reason": "real: \"config wireless-controller wtp\"; simulator: \"config wireless-controller wtp-profile\""
+    "reason": "real: \"config wireless-controller wtp\"; simulator: \"config system global\""
   },
   "708": {
     "command": "get",
-    "reason": "real: \"\"; simulator: \"name                : zz1\""
+    "reason": "real: \"\"; simulator: \"no object in the end\""
   },
   "709": {
     "command": "next",
-    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
   },
   "710": {
     "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"new entry '1' added\""
+    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
   },
   "711": {
     "command": "delete \"zz1\"",
@@ -385,39 +249,11 @@
   },
   "712": {
     "command": "end",
-    "reason": "real: \"\"; simulator: \"\""
-  },
-  "713": {
-    "command": "config wireless-controller wtp-group",
-    "reason": "real: \"\"; simulator: \"command parse error before 'wtp-group'\""
-  },
-  "714": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"Unknown action 0\""
-  },
-  "715": {
-    "command": "set bogus 1",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "716": {
-    "command": "unset bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "717": {
-    "command": "show",
-    "reason": "real: \"config wireless-controller wtp-group\"; simulator: \"config system global\""
-  },
-  "718": {
-    "command": "get",
-    "reason": "real: \"name                : zz1\"; simulator: \"no object in the end\""
-  },
-  "719": {
-    "command": "next",
     "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
   "720": {
     "command": "edit 1",
-    "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"new entry '1' added\""
   },
   "721": {
     "command": "delete \"zz1\"",
@@ -425,18 +261,10 @@
   },
   "722": {
     "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "724": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"new entry 'zz1' added\"; simulator: \"\""
+    "reason": "real: \"\"; simulator: \"\""
   },
   "727": {
     "command": "show",
     "reason": "real: \"config wireless-controller wtp-profile\"; simulator: \"config wireless-controller wtp-profile\""
-  },
-  "730": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"\""
   }
 }
