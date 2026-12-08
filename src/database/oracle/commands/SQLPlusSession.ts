@@ -51,6 +51,7 @@ import { callOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
 import { renderDateFormat } from '../functions/dateFormatModel';
 import { errorOffset, syntaxErrorMessage } from './ErrorPosition';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { blanksToTabs } from './TerminalTabs';
 export type { ColumnFormat } from './QueryResultRenderer';
 
 export interface SQLPlusSettings {
@@ -69,6 +70,8 @@ export interface SQLPlusSettings {
   numformat: string;
   colsep: string;
   trimspool: boolean;
+  trimout: boolean;
+  tab: boolean;
   termout: boolean;
   define: string;
   sqlprompt: string;
@@ -85,6 +88,25 @@ export interface SQLPlusSettings {
 }
 
 const MAXIMUM_NEWPAGE = 999;
+
+const ERROR_BLOCK_END: readonly string[] = ['', ''];
+
+const UNKNOWN_COMMAND_ECHO_LENGTH = 10;
+
+const TRAILING_BLANKS = / +$/;
+
+const onOffSetting = (value: string): boolean | null => {
+  const typed = value.toUpperCase();
+  return typed === 'ON' ? true : typed === 'OFF' ? false : null;
+};
+
+const twoDigits = (value: number): string => String(value).padStart(2, '0');
+
+function elapsedLine(milliseconds: number): string {
+  const centiseconds = Math.round(milliseconds / 10);
+  const seconds = Math.floor(centiseconds / 100);
+  return `Elapsed: ${twoDigits(Math.floor(seconds / 3600))}:${twoDigits(Math.floor(seconds / 60) % 60)}:${twoDigits(seconds % 60)}.${twoDigits(centiseconds % 100)}`;
+}
 
 const MAXIMUM_SPACE = 10;
 
@@ -290,6 +312,8 @@ export class SQLPlusSession {
       numformat: '',
       colsep: ' ',
       trimspool: false,
+      trimout: true,
+      tab: false,
       termout: true,
       define: '&',
       sqlprompt: 'SQL> ',
@@ -872,7 +896,7 @@ export class SQLPlusSession {
     }
 
     // Unknown command
-    return { output: [`SP2-0734: unknown command beginning "${trimmed.substring(0, 20)}..." - rest of line ignored.`], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output: [oracleError(ORACLE_ERRORS.SP2_0734, trimmed.substring(0, UNKNOWN_COMMAND_ECHO_LENGTH))], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
 
@@ -1031,7 +1055,7 @@ export class SQLPlusSession {
       {
         name: 'PROMPT',
         matches: (u) => u === 'PROMPT' || u.startsWith('PROMPT '),
-        run: (trimmed) => this.ok([trimmed.length > 7 ? trimmed.substring(7) : '']),
+        run: (trimmed) => this.ok(this.tabbed([trimmed.substring('PROMPT'.length).trimStart()])),
       },
       {
         name: 'HOST',
@@ -1305,52 +1329,39 @@ export class SQLPlusSession {
 
     const finish = (result: ResultSet): SQLPlusResult => {
       this.lastSqlCode = 0;
-      const elapsed = hostNowMs() - startTime;
 
+      const feedbackLines: string[] = [];
       if (result.isQuery && result.columns.length > 0) {
         if (result.rows.length === 0) {
-          // Real SQL*Plus prints no header for an empty result — just
-          // "no rows selected" (suppressed under SET FEEDBACK OFF).
-          if (this.settings.feedback) {
-            output.push('');
-            output.push('no rows selected');
-          }
+          if (this.settings.feedback) output.push('', 'no rows selected', '');
         } else {
           for (const line of this.formatQueryResult(result)) output.push(line);
+          if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`, ''] : []));
         }
       } else if (result.message) {
         const failedBlock = this.blockErrorLines(sql, result.message);
         if (failedBlock) {
           if (result.printedBefore) output.push(...formatServerOutput(result.printedBefore, this.settings.serveroutputFormat, this.settings.linesize));
-          output.push(...failedBlock);
+          output.push(...failedBlock, ...ERROR_BLOCK_END);
         } else if (result.serverOutputLines !== undefined) {
           output.push(...formatServerOutput(result.serverOutputLines, this.settings.serveroutputFormat, this.settings.linesize));
-          if (this.settings.feedback) output.push('', result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, ''));
+          if (this.settings.feedback) output.push('', result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, ''), '');
         } else if (this.settings.feedback) {
-          output.push('');
-          output.push(result.message);
+          output.push('', result.message, '');
         }
       }
 
       if (result.warnings) {
         for (const w of result.warnings) output.push(`WARNING: ${w}`);
       }
-
-      if (result.isQuery && this.settings.feedback && result.rows.length >= this.settings.feedbackRows && result.rows.length > 0) {
-        output.push('');
-        if (result.rows.length === 1) output.push('1 row selected.');
-        else output.push(`${result.rows.length} rows selected.`);
-      }
-
-      if (this.settings.timing) {
-        output.push('');
-        output.push(`Elapsed: 00:00:0${elapsed / 1000 < 10 ? '0' : ''}${(elapsed / 1000).toFixed(2)}`);
-      }
+      output.push(...feedbackLines);
+      if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
       return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     };
 
     const fail = (err: unknown): SQLPlusResult => {
-      output.push(...this.renderSqlError(sql, err));
+      output.push(...this.renderSqlError(sql, err), ...ERROR_BLOCK_END);
+      if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
       if (SERVER_TERMINATION_CODES.has((err as { code?: string }).code ?? '')) {
         this.connected = false;
@@ -1396,7 +1407,7 @@ export class SQLPlusSession {
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
     const column = position ? Math.max(Number(position[2]), 1) : 1;
     const echoed = lines[line - 1] ?? '';
-    return [echoed, `${' '.repeat(Math.min(column - 1, echoed.length))}*`, `ERROR at line ${line}:`, message];
+    return [...this.tabbed([echoed]), `${' '.repeat(Math.min(column - 1, echoed.length))}*`, `ERROR at line ${line}:`, message];
   }
 
   private renderSqlError(sql: string, err: unknown): string[] {
@@ -1443,7 +1454,7 @@ export class SQLPlusSession {
     const wrapped = this.wrapErrorMessage(message);
     if (SESSION_PARAMETER_STATEMENT.test(sql) && !(err instanceof ParserError) && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183) return ['ERROR:', wrapped];
     return [
-      echoed,
+      ...this.tabbed([echoed]),
       `${' '.repeat(Math.min(column - 1, Math.max(0, echoed.length - 1)))}*`,
       `ERROR at line ${line}:`,
       wrapped,
@@ -1451,7 +1462,7 @@ export class SQLPlusSession {
   }
 
   private wrapErrorMessage(message: string): string {
-    const width = this.settings.linesize;
+    const width = this.settings.linesize - 1;
     return message.split('\n').map(line => {
       if (line.length <= width) return line;
       const out: string[] = [];
@@ -1491,7 +1502,8 @@ export class SQLPlusSession {
       this.columnFormats,
     );
     this.storeNewValues(result);
-    return renderer.render(this.relabelBindColumns(result));
+    const lines = renderer.render(this.relabelBindColumns(result));
+    return this.tabbed(lines.map(line => (this.settings.trimout ? line.replace(TRAILING_BLANKS, '') : line === '' ? line : line.padEnd(this.settings.linesize))));
   }
 
   private storeNewValues(result: ResultSet): void {
@@ -1544,7 +1556,7 @@ export class SQLPlusSession {
 
   private static readonly SET_OPTIONS_WITH_ONE_VALUE = new Set([
     'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
-    'TRIMOUT', 'TRIM', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
+    'TRIMOUT', 'TRIMOU', 'TRIMO', 'TRIM', 'TAB', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
     'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
   ]);
 
@@ -1691,6 +1703,18 @@ export class SQLPlusSession {
       case 'TRIMSPOOL': case 'TRIMS':
         this.settings.trimspool = value.toUpperCase() === 'ON';
         break;
+      case 'TRIMOUT': case 'TRIMOU': case 'TRIMO': case 'TRIM': {
+        const setting = onOffSetting(value);
+        if (setting === null) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0265, 'trimout'));
+        this.settings.trimout = setting;
+        break;
+      }
+      case 'TAB': {
+        const setting = onOffSetting(value);
+        if (setting === null) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0265, 'tab'));
+        this.settings.tab = setting;
+        break;
+      }
       default:
         return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET', option));
     }
@@ -1782,7 +1806,9 @@ export class SQLPlusSession {
         output.push(`null "${this.settings.null_display}"`);
         output.push(`pagesize ${this.settings.pagesize}`);
         output.push(this.describeServerOutput());
+        output.push(`tab ${this.settings.tab ? 'ON' : 'OFF'}`);
         output.push(`timing ${this.settings.timing ? 'ON' : 'OFF'}`);
+        output.push(`trimout ${this.settings.trimout ? 'ON' : 'OFF'}`);
         output.push(`verify ${this.settings.verify ? 'ON' : 'OFF'}`);
         output.push(`wrap ${this.settings.wrap ? 'ON' : 'OFF'}`);
         break;
@@ -1904,6 +1930,10 @@ export class SQLPlusSession {
     return undefined;
   }
 
+  private tabbed(lines: readonly string[]): string[] {
+    return this.settings.tab ? lines.map(blanksToTabs) : [...lines];
+  }
+
   private showSettingLine(option: string): string | null {
     const onOff = (value: boolean): string => (value ? 'ON' : 'OFF');
     const hex = (text: string): string => `"${text}" (hex ${text.charCodeAt(0).toString(16).padStart(2, '0')})`;
@@ -1923,6 +1953,8 @@ export class SQLPlusSession {
       case 'RECSEPCHAR': return `recsepchar ${hex(this.settings.recsepchar)}`;
       case 'SPACE': return `space ${this.settings.space}`;
       case 'TRIMSPOOL': case 'TRIMS': return `trimspool ${onOff(this.settings.trimspool)}`;
+      case 'TRIMOUT': case 'TRIMOU': case 'TRIMO': case 'TRIM': return `trimout ${onOff(this.settings.trimout)}`;
+      case 'TAB': return `tab ${onOff(this.settings.tab)}`;
       default: return null;
     }
   }
@@ -1984,7 +2016,7 @@ export class SQLPlusSession {
     }
 
     return {
-      output: [`ERROR:`, `ORA-04043: Object ${objectName.trim().replace(/;$/, '')} does not exist.`],
+      output: [`ERROR:`, `ORA-04043: Object ${objectName.trim().replace(/;$/, '')} does not exist.`, ...ERROR_BLOCK_END],
       exit: false, needsMoreInput: false, prompt: this.getPrompt(),
     };
   }
@@ -2116,7 +2148,7 @@ export class SQLPlusSession {
         }
       }
     }
-    return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output: [...this.tabbed(output), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
   /** Render the procedure/function/package spec in SQL*Plus DESC format. */
@@ -2139,7 +2171,7 @@ export class SQLPlusSession {
         output.push(` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 7)}${dflt}`);
       }
     }
-    return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output: [...this.tabbed(output), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
   /** Render a column list in classic SQL*Plus DESCRIBE format. */
@@ -2164,7 +2196,7 @@ export class SQLPlusSession {
       }
       output.push(` ${padToWidth(col.name, nameWidth + 1)}${padToWidth(nullable, 9)}${typeStr}`);
     }
-    return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    return { output: [...this.tabbed(output), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
   // ── CONNECT ──────────────────────────────────────────────────────

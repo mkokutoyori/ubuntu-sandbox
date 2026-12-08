@@ -403,6 +403,8 @@ export const ORACLE_ERRORS = {
   SP2_0157: 'SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus',
   SP2_0158: 'SP2-0158: unknown %s option "%s"',
   SP2_0267: 'SP2-0267: %s option %s out of range (%s through %s)',
+  SP2_0265: 'SP2-0265: %s must be set ON or OFF',
+  SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
   SP2_0640: 'SP2-0640: Not connected',
   SP2_0641: 'SP2-0641: "%s" requires connection to server',
   SP2_0650: 'SP2-0650: New passwords do not match',
