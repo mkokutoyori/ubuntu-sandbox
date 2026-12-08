@@ -12,9 +12,9 @@
  * `set ?`/`show full` of the real box; the forwarding rules (routing enabled, reverse-path check
  * of the source on the arrival interface, first matching policy by id, TTL decrement, MAC
  * 01:00:5e of the group) are the documented FortiOS multicast-routing behaviour and are NOT
- * measured on the container, which has no second host to receive on. Not evaluated: IGMP/PIM
- * joins (a policy replicates toward its dstintf whether or not a receiver joined), utm-status
- * and logtraffic all, refused with the reason.
+ * measured on the container, which has no second host to receive on. A group is replicated only toward a dstintf where an IGMP
+ * membership report for it was heard within 260 s (RFC 2236 membership interval) and not followed by a leave. Not evaluated:
+ * PIM neighbours and rendezvous points, utm-status and logtraffic all, refused with the reason.
  *
  * Witness: the lab itself passes unicast between port1 and port2 (case « unicast crosses »).
  */
@@ -112,8 +112,8 @@ describe('firewall multicast-policy: configuration', () => {
 describe('firewall multicast-policy: forwarding', () => {
   const group = '239.1.1.1';
 
-  async function received(labo: Awaited<ReturnType<typeof lab>>): Promise<string> {
-    await labo.receiver.executeCommand(`ip maddr add 01:00:5e:01:01:01 dev eth0`);
+  async function received(labo: Awaited<ReturnType<typeof lab>>, join = true): Promise<string> {
+    if (join) await labo.receiver.executeCommand(`ip maddr add ${group} dev eth0`);
     await labo.sender.executeCommand(`ping -c 1 -t 5 ${group}`);
     return labo.receiver.executeCommand('ip -s link show eth0');
   }
@@ -137,6 +137,21 @@ describe('firewall multicast-policy: forwarding', () => {
     expect(framesTo(labo.fw, 'port2')).toBe(before);
   }, 25000);
 
+  it('without a member on the dstintf nothing is replicated', async () => {
+    const labo = await lab();
+    const before = framesTo(labo.fw, 'port2');
+    await received(labo, false);
+    expect(framesTo(labo.fw, 'port2')).toBe(before);
+  }, 25000);
+
+  it('a multicast-address range that excludes the group replicates nothing (the default all is the positive twin)', async () => {
+    const make = (range: string) => lab({ policy: ['set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"', `set dstaddr "${range}"`] });
+    const holds = await make('OSPF');
+    const before = framesTo(holds.fw, 'port2');
+    await received(holds);
+    expect(framesTo(holds.fw, 'port2')).toBe(before);
+  }, 25000);
+
   it('a deny policy replicates nothing', async () => {
     const labo = await lab({ policy: ['set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"', 'set dstaddr "all"', 'set action deny'] });
     const before = framesTo(labo.fw, 'port2');
@@ -157,4 +172,25 @@ describe('firewall multicast-policy: forwarding', () => {
     await received(labo);
     expect(framesTo(labo.fw, 'port2')).toBe(before);
   }, 25000);
+});
+
+describe('firewall multicast-address', () => {
+  it('ships the six predefined ranges of the real box', () => {
+    const sh = new FortiGate('firewall-fortinet', 'FGT', 0, 0).getShell() as FortiShell;
+    const shown = sh.execute('show firewall multicast-address');
+    for (const name of ['all', 'all_hosts', 'all_routers', 'Bonjour', 'EIGRP', 'OSPF']) expect(shown).toContain(`edit "${name}"`);
+  });
+
+  it('end below start is refused at next', () => {
+    const sh = new FortiGate('firewall-fortinet', 'FGT', 0, 0).getShell() as FortiShell;
+    const answer = run(sh, 'config firewall multicast-address', 'edit "m2"', 'set start-ip 224.1.1.5', 'set end-ip 224.1.1.1', 'next');
+    expect(answer).toBe('end-ip is smaller than start-ip.\nobject check operator error, -45, discard the setting\nCommand fail. Return code 1');
+  });
+
+  it('broadcastmask swaps the range for a subnet', () => {
+    const sh = new FortiGate('firewall-fortinet', 'FGT', 0, 0).getShell() as FortiShell;
+    run(sh, 'config firewall multicast-address', 'edit "m1"', 'set type broadcastmask');
+    expect(sh.execute('set start-ip 224.1.1.9')).toContain("command parse error before 'start-ip'");
+    expect(sh.execute('set subnet 10.0.0.0 255.255.255.0')).toBe('');
+  });
 });

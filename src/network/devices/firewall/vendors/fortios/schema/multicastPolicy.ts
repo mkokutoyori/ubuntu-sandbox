@@ -1,10 +1,54 @@
-import { choice, count, enable, reference, refList, text, type FortiObjectView, type FortiTableSpec } from './types';
+import { IPAddress } from '../../../../../core/types';
+import { addressMask, choice, count, enable, reference, refList, text, type FortiObjectView, type FortiTableSpec } from './types';
 
 const INTERFACE_TARGETS = ['system interface'];
 const ADDRESS_TARGETS = ['firewall address', 'firewall addrgrp'];
 
 const when = (attribute: string, value: string) => (object: FortiObjectView): boolean => object.effective(attribute)[0] === value;
 const withPort = (object: FortiObjectView): boolean => (object.effective('protocol')[0] ?? '0') !== '0';
+
+const isRange = (object: FortiObjectView): boolean => (object.effective('type')[0] ?? 'multicastrange') === 'multicastrange';
+
+export const FIREWALL_MULTICAST_ADDRESS: FortiTableSpec = {
+  path: ['firewall', 'multicast-address'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'fwgrp',
+  renderOrder: 100.3,
+  help: 'Configure multicast addresses.',
+  attributes: [
+    { name: 'name', help: 'Multicast address name.', quoted: true, readOnly: true, parts: [{ name: 'name', type: 'WORD', description: 'Name.' }] },
+    choice('type', 'Type of address object: multicast IP address range or broadcast IP/mask to be treated as a multicast address.', [
+      { keyword: 'multicastrange', description: 'Multicast range.' },
+      { keyword: 'broadcastmask', description: 'Broadcast address and subnet.' },
+    ], 'multicastrange'),
+    { name: 'start-ip', help: 'First IPv4 address (inclusive) in the range for the address.', quoted: false, parts: [{ name: 'start-ip', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'], availableWhen: isRange },
+    { name: 'end-ip', help: 'Final IPv4 address (inclusive) in the range for the address.', quoted: false, parts: [{ name: 'end-ip', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'], availableWhen: isRange },
+    { ...addressMask('subnet', 'Broadcast address and subnet.', ['0.0.0.0', '0.0.0.0']), availableWhen: (object: FortiObjectView) => !isRange(object) },
+    { ...text('comment', 'Comment.'), quoted: true },
+    { ...reference('associated-interface', 'Interface associated with the address object. When setting up a policy, only addresses associated with this interface are available.', INTERFACE_TARGETS), quoted: true },
+    count('color', 'Integer value to determine the color of the icon in the GUI (1 - 32, default = 0, which sets value to 1).', 0, 32, 0),
+  ],
+  onCommit(object, context) {
+    if (isRange(object)) {
+      const start = object.effective('start-ip')[0] ?? '0.0.0.0';
+      const end = object.effective('end-ip')[0] ?? '0.0.0.0';
+      if (new IPAddress(end).toUint32() < new IPAddress(start).toUint32()) return 'end-ip is smaller than start-ip.\nobject check operator error, -45, discard the setting';
+      context.device.applyMulticastAddress(object.key, start, end);
+      return undefined;
+    }
+    const [network = '0.0.0.0', mask = '0.0.0.0'] = object.effective('subnet');
+    const low = (new IPAddress(network).toUint32() & new IPAddress(mask).toUint32()) >>> 0;
+    const high = (low | (~new IPAddress(mask).toUint32() >>> 0)) >>> 0;
+    context.device.applyMulticastAddress(object.key, IPAddress.fromUint32(low).toString(), IPAddress.fromUint32(high).toString());
+    return undefined;
+  },
+  onDelete(key, context) {
+    context.device.removeMulticastAddress(key);
+  },
+};
 
 export const FIREWALL_MULTICAST_POLICY: FortiTableSpec = {
   path: ['firewall', 'multicast-policy'],
@@ -24,7 +68,7 @@ export const FIREWALL_MULTICAST_POLICY: FortiTableSpec = {
     reference('srcintf', 'Source interface name.', INTERFACE_TARGETS),
     reference('dstintf', 'Destination interface name.', INTERFACE_TARGETS),
     { ...refList('srcaddr', 'Source address objects.', ADDRESS_TARGETS) },
-    { ...refList('dstaddr', 'Destination address objects.', ADDRESS_TARGETS) },
+    { ...refList('dstaddr', 'Destination address objects.', ['firewall multicast-address']) },
     enable('snat', 'Enable/disable substitution of the outgoing interface IP address for the original source IP address (called source NAT or SNAT).'),
     { name: 'snat-ip', help: 'IPv4 address to be used as the source address for NATed traffic.', quoted: false, parts: [{ name: 'snat-ip', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'], availableWhen: when('snat', 'enable') },
     { name: 'dnat', help: 'IPv4 DNAT address used for multicast destination addresses.', quoted: false, parts: [{ name: 'dnat', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },

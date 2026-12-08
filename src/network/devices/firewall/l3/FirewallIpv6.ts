@@ -38,6 +38,7 @@ export interface FirewallIpv6Deps {
   dhcpv6Server(): DHCPv6Server;
   dhcpv6PoolFor(iface: string): string | undefined;
   nat64Forward?(ingress: string, packet: IPv6Packet): boolean;
+  observeForwarded?(packet: IPv6Packet): void;
 }
 
 function idleCounters(): RouterCounters {
@@ -126,6 +127,7 @@ export class FirewallIpv6 {
   private transitPermitted(
     egress: string, packet: IPv6Packet, ingress: string | undefined,
   ): boolean {
+    this.deps.observeForwarded?.(packet);
     const protocol = protocolOf(packet);
     const ports = transportPortsOf(packet);
     const source = packet.sourceIP.toString();

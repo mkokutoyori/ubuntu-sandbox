@@ -95,3 +95,23 @@ describe('firewall wildcard-fqdn', () => {
     expect(answers[2]).toContain("Attribute 'member' MUST be set.");
   });
 });
+
+describe('wildcard-fqdn and AAAA answers', () => {
+  it('an AAAA answer teaches an IPv6 destination, which then matches the pattern', async () => {
+    const { DnsObservations } = await import('@/network/devices/firewall/inspection/DnsObservations');
+    const { encodeDnsMessage } = await import('@/network/dns/wire/DnsMessageCodec');
+    const { makeAaaaRecord } = await import('@/network/dns/wire/ResourceRecord');
+    const { wildcardFqdnAddress, addressObjectMatches } = await import('@/network/devices/firewall/model/AddressObject');
+    const { wildcardFqdnMatches } = await import('@/network/devices/firewall/inspection/DnsObservations');
+    const observations = new DnsObservations();
+    const reply = encodeDnsMessage({
+      id: 1, flags: { qr: true, opcode: 0, aa: false, tc: false, rd: true, ra: true, ad: false, cd: false, rcode: 0 } as never,
+      questions: [], answers: [makeAaaaRecord('cdn.example.com', 60, '2001:db8::77')], authorities: [], additionals: [],
+    });
+    observations.observe({ payload: { type: 'udp', sourcePort: 53, payload: reply } }, 0);
+    const context = { observedNames: (ip: string) => observations.namesOf(ip, 1000), wildcardMatches: wildcardFqdnMatches };
+    const object = wildcardFqdnAddress('WF', '*.example.com');
+    expect(addressObjectMatches(object, '2001:db8::77', context)).toBe(true);
+    expect(addressObjectMatches(object, '2001:db8::78', context)).toBe(false);
+  });
+});

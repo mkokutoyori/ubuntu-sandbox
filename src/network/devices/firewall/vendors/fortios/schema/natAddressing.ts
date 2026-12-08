@@ -127,6 +127,25 @@ const portAttribute = (name: string, help: string): FortiAttributeSpec => ({
   acceptsValue: portRange, expectedValue: 'a port number or range such as `80` or `8000-8010`.',
 });
 
+const VIP6_QUIC: FortiTableSpec = {
+  path: ['firewall', 'vip6', 'quic'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'fwgrp',
+  renderOrder: 21.71,
+  help: 'QUIC setting.',
+  attributes: [
+    count('max-idle-timeout', 'Maximum idle timeout milliseconds (1 - 60000, default = 30000).', 1, 60000, 30000),
+    count('max-udp-payload-size', 'Maximum UDP payload size in bytes (1200 - 1500, default = 1500).', 1200, 1500, 1500),
+    count('active-connection-id-limit', 'Active connection ID limit (1 - 8, default = 2).', 1, 8, 2),
+    count('ack-delay-exponent', 'ACK delay exponent (1 - 20, default = 3).', 1, 20, 3),
+    count('max-ack-delay', 'Maximum ACK delay in milliseconds (1 - 16383, default = 25).', 1, 16383, 25),
+    count('max-datagram-frame-size', 'Maximum datagram frame size in bytes (1 - 1500, default = 1500).', 1, 1500, 1500),
+    enable('active-migration', 'Enable/disable active migration (default = disable).'),
+    enable('grease-quic-bit', 'Enable/disable grease QUIC bit (default = enable).', true),
+  ],
+};
+
 export const FIREWALL_VIP6: FortiTableSpec = {
   path: ['firewall', 'vip6'],
   kind: 'table',
@@ -146,7 +165,7 @@ export const FIREWALL_VIP6: FortiTableSpec = {
       { keyword: 'server-load-balance', description: 'Server load balance.' },
       { keyword: 'access-proxy', description: 'Access proxy.' },
     ], 'static-nat'),
-    { ...text('src-filter', 'Source IP6 filter (x:x:x:x:x:x:x:x/x). Separate addresses with spaces.'), quoted: true, multiValue: true },
+    { name: 'src-filter', help: 'Source IP6 filter (x:x:x:x:x:x:x:x/x). Separate addresses with spaces.', quoted: true, multiValue: true, parts: [{ name: 'src-filter', type: 'WORD', description: 'IPv6 prefix.' }] },
     ipv6Attribute('extip', 'IPv6 address or address range on the external interface that you want to map to an address or address range on the destination network.'),
     enable('nat-source-vip', 'Enable to perform SNAT on traffic from mappedip to the extip for all egress interfaces.'),
     enable('ndp-reply', "Enable/disable this FortiGate unit's ability to respond to NDP requests for this virtual IP address (default = enable).", true),
@@ -165,6 +184,7 @@ export const FIREWALL_VIP6: FortiTableSpec = {
     portAttribute('extport', 'Incoming port number range that you want to map to a port number range on the destination network.'),
     portAttribute('mappedport', 'Port number range on the destination network to which the external port number range is mapped.'),
   ],
+  children: [VIP6_QUIC],
   onCommit(object) {
     const mapped = object.effective('mappedip')[0] ?? '::';
     if (mapped === '::') return `start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for mappedip ${mapped}\nAttribute 'mappedip' value '${mapped}' checking fail -651`;

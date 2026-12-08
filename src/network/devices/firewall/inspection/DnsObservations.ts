@@ -1,6 +1,5 @@
 import { decodeDnsMessage } from '../../../dns/wire/DnsMessageCodec';
 import { RRType } from '../../../dns/wire/RRType';
-import type { IPv4Packet } from '../../../core/types';
 
 interface Observation {
   readonly name: string;
@@ -16,7 +15,7 @@ export function wildcardFqdnMatches(pattern: string, name: string): boolean {
 export class DnsObservations {
   private readonly seen = new Map<string, Observation>();
 
-  observe(packet: IPv4Packet, nowMs: number): void {
+  observe(packet: { readonly payload: unknown }, nowMs: number): void {
     const udp = packet.payload as { type?: string; sourcePort?: number; payload?: unknown } | null;
     if (udp?.type !== 'udp' || udp.sourcePort !== 53 || !(udp.payload instanceof Uint8Array)) return;
     let message;
@@ -27,7 +26,7 @@ export class DnsObservations {
     }
     if (!message.flags.qr) return;
     for (const record of message.answers) {
-      if (record.data.type !== RRType.A) continue;
+      if (record.data.type !== RRType.A && record.data.type !== RRType.AAAA) continue;
       const address = record.data.address.toString();
       this.seen.set(`${record.name}|${address}`, {
         name: record.name, address, expiresAtMs: nowMs + record.ttl * 1000,

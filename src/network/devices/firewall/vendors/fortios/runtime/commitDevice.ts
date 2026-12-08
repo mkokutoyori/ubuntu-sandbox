@@ -349,6 +349,12 @@ export function buildCommitDevice(
       removeInterfacePolicy(id) {
         fw.getInterfacePolicies().remove(id);
       },
+      applyMulticastAddress(name, start, end) {
+        fw.getMulticastPolicies().upsertAddress(name, start, end);
+      },
+      removeMulticastAddress(name) {
+        fw.getMulticastPolicies().removeAddress(name);
+      },
       applyMulticastRouting(enabled) {
         fw.getMulticastPolicies().setRouting(enabled);
       },
