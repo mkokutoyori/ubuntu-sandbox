@@ -1544,7 +1544,10 @@ export class OracleDatabase implements SqlCommandHost {
       put: (t: string) => { reserve(t.length); buf.pending += t; },
       takeOutputLines: (count: number) => { const taken = output.splice(0, count); output.length = 0; return taken; },
       isServerOutput: () => !!ctx.serverOutput,
-      formatDate: (date: Date) => renderDateFormat(date, (ctx.session as { nlsDateFormat?: string } | undefined)?.nlsDateFormat ?? 'DD-MON-RR', 'date'),
+      formatDate: (date: Date) => {
+        const session = ctx.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+        return renderDateFormat(date, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
+      },
       currentSchema: () => ctx.currentSchema ?? 'SYS',
       oracleClock: () => executor.oracleClock(),
       lookupUnit: (name: string) => this.lookupUnitForPlsql(executor, name),

@@ -1440,7 +1440,7 @@ export class SQLPlusSession {
   }
 
   private formatQueryResult(result: ResultSet): string[] {
-    const session = this.executor?.getContext().session as { nlsDateFormat?: string } | undefined;
+    const session = this.executor?.getContext().session as { nlsDateFormat?: string; nls?: { numberLocale(): { decimal: string }; get(name: 'NLS_DATE_LANGUAGE'): string } } | undefined;
     const renderer = new QueryResultRenderer(
       {
         heading: this.settings.heading,
@@ -1457,6 +1457,8 @@ export class SQLPlusSession {
         nullDisplay: this.settings.null_display,
         wrap: this.settings.wrap,
         dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR',
+        decimalCharacter: session?.nls?.numberLocale().decimal,
+        dateLanguage: session?.nls?.get('NLS_DATE_LANGUAGE'),
         serverZone: this.executor?.serverZone(),
       },
       this.columnFormats,
