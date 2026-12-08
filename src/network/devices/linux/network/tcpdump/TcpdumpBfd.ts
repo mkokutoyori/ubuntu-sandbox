@@ -1,6 +1,6 @@
 import { hexPrintLines } from './TcpdumpHex';
 import { bitTokens, type BitToken } from './TcpdumpTokens';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 const HEADER_BYTES = 24;
 const CONTROL_PORT = 3784;
@@ -35,7 +35,7 @@ const VERSION_1_FLAGS: readonly BitToken[] = [
 ];
 
 function u8(bytes: readonly number[], at: number): number {
-  if (at < 0 || at >= bytes.length) throw new Truncated();
+  if (at < 0 || at >= bytes.length) throw new LongjmpTruncated();
   return bytes[at];
 }
 
@@ -58,31 +58,48 @@ function milliseconds(bytes: readonly number[], at: number): string {
 }
 
 function authenticationText(bytes: readonly number[]): string {
+  const printed = { text: '' };
+  try {
+    return authenticationBody(bytes, printed);
+  } catch (error) {
+    if (error instanceof Truncated) error.partial = printed.text;
+    throw error;
+  }
+}
+
+function authenticationBody(bytes: readonly number[], printed: { text: string }): string {
   let at = HEADER_BYTES;
+  u8(bytes, at + 3);
   const type = u8(bytes, at);
   const length = u8(bytes, at + 1);
   let text = `\n\tAuthentication: ${AUTHENTICATION_NAMES[type] ?? 'Unknown'} (${type}), length: ${length}`;
+  printed.text = text;
   at += 2;
   text += `\n\t  Auth Key ID: ${u8(bytes, at)}`;
+  printed.text = text;
   switch (type) {
     case 1:
       if (length < AUTH_PASSWORD_MIN || length > AUTH_PASSWORD_MAX) return `${text}[invalid length ${length}]`;
       at += 1;
       text += ', Password: ';
+      printed.text = text;
       for (let i = 0; i < length - 3; i++) {
         const byte = u8(bytes, at + i);
         text += byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : `\\${byte.toString(8).padStart(3, '0')}`;
+        printed.text = text;
       }
       return text;
     case 2: case 3:
       if (length !== AUTH_MD5_LENGTH) return `${text}[invalid length ${length}]`;
       at += 2;
       text += `, Sequence Number: 0x${hex(u32(bytes, at), 8)}`;
+      printed.text = text;
       return `${text}\n\t  Digest: ${hexRun(bytes, at + 4, AUTH_MD5_HASH)}`;
     case 4: case 5:
       if (length !== AUTH_SHA1_LENGTH) return `${text}[invalid length ${length}]`;
       at += 2;
       text += `, Sequence Number: 0x${hex(u32(bytes, at), 8)}`;
+      printed.text = text;
       return `${text}\n\t  Hash: ${hexRun(bytes, at + 4, AUTH_SHA1_HASH)}`;
     default:
       return text;
@@ -108,17 +125,23 @@ function controlText(bytes: readonly number[], length: number, port: number, ver
       ? `BFDv0, Control, Flags: [${flagNames}], length: ${length}`
       : `BFDv1, ${portName}, State ${stateName}, Flags: [${flagNames}], length: ${length}`;
   }
-  const multiplier = u8(bytes, 2);
-  let text = version === 0
-    ? `BFDv0, length: ${length}\n\tControl, Flags: [${flagNames}], Diagnostic: ${diagnosticName} (0x${hex(diagnostic, 2)})`
-    : `BFDv1, length: ${length}\n\t${portName}, State ${stateName}, Flags: [${flagNames}], Diagnostic: ${diagnosticName} (0x${hex(diagnostic, 2)})`;
-  text += `\n\tDetection Timer Multiplier: ${multiplier} (${Math.floor((multiplier * u32(bytes, 12)) / 1000)} ms Detection time), BFD Length: ${u8(bytes, 3)}`;
-  text += `\n\tMy Discriminator: 0x${hex(u32(bytes, 4), 8)}, Your Discriminator: 0x${hex(u32(bytes, 8), 8)}`;
-  text += `\n\t  Desired min Tx Interval:    ${milliseconds(bytes, 12)} ms`;
-  text += `\n\t  Required min Rx Interval:   ${milliseconds(bytes, 16)} ms`;
-  text += `\n\t  Required min Echo Interval: ${milliseconds(bytes, 20)} ms`;
-  if ((flags & FLAG_AUTHENTICATION) !== 0) text += authenticationText(bytes);
-  return text;
+  let text = '';
+  try {
+    const multiplier = u8(bytes, 2);
+    text = version === 0
+      ? `BFDv0, length: ${length}\n\tControl, Flags: [${flagNames}], Diagnostic: ${diagnosticName} (0x${hex(diagnostic, 2)})`
+      : `BFDv1, length: ${length}\n\t${portName}, State ${stateName}, Flags: [${flagNames}], Diagnostic: ${diagnosticName} (0x${hex(diagnostic, 2)})`;
+    text += `\n\tDetection Timer Multiplier: ${multiplier} (${Math.floor((multiplier * u32(bytes, 12)) / 1000)} ms Detection time), BFD Length: ${u8(bytes, 3)}`;
+    text += `\n\tMy Discriminator: 0x${hex(u32(bytes, 4), 8)}, Your Discriminator: 0x${hex(u32(bytes, 8), 8)}`;
+    text += `\n\t  Desired min Tx Interval:    ${milliseconds(bytes, 12)} ms`;
+    text += `\n\t  Required min Rx Interval:   ${milliseconds(bytes, 16)} ms`;
+    text += `\n\t  Required min Echo Interval: ${milliseconds(bytes, 20)} ms`;
+    if ((flags & FLAG_AUTHENTICATION) !== 0) text += authenticationText(bytes);
+    return text;
+  } catch (error) {
+    if (error instanceof Truncated) error.partial = text + error.partial;
+    throw error;
+  }
 }
 
 export function isBfdPort(port: number): boolean {
@@ -131,6 +154,6 @@ export function bfdText(bytes: readonly number[], length: number, port: number, 
     return controlText(bytes, length, port, verbose);
   } catch (error) {
     if (!(error instanceof Truncated)) throw error;
-    return TRUNCATED.trimStart();
+    return error.partial + TRUNCATED;
   }
 }

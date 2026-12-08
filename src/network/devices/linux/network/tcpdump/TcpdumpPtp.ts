@@ -161,7 +161,7 @@ class Printer {
 }
 
 export function ptpText(bytes: readonly number[], length: number): string {
-  if (length < HEADER_BYTES) return INVALID;
+  if (length < HEADER_BYTES) return ` [length ${length} < ${HEADER_BYTES}]${INVALID}`;
   const printer = new Printer(new Reader(bytes));
   let head = '';
   try {

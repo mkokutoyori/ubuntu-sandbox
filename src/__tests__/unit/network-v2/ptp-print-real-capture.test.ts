@@ -57,7 +57,7 @@ describe('PTP against a real capture', () => {
   });
 
   it('refuses a message shorter than the header and names version 1 without decoding it, from print-ptp.c', () => {
-    expect(ptpText([2, 2], 20)).toBe(' (invalid)');
+    expect(ptpText([2, 2], 20)).toBe(' [length 20 < 34] (invalid)');
     expect(ptpText([0, 1, ...new Array<number>(40).fill(0)], 42)).toBe('PTPv1 (not implemented)');
     expect(ptpText([0, 3, ...new Array<number>(40).fill(0)], 42)).toBe('PTPv3');
   });
