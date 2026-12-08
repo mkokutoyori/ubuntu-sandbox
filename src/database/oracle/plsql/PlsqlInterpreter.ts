@@ -658,6 +658,24 @@ export class PlsqlInterpreter {
     }
     if (up === 'DBMS_OUTPUT.NEW_LINE') { this.host.putLine(''); return; }
     if (up === 'DBMS_OUTPUT.ENABLE' || up === 'DBMS_OUTPUT.DISABLE') return;
+    if (up === 'DBMS_OUTPUT.GET_LINE' && this.host.takeOutputLines !== undefined) {
+      const [line] = this.host.takeOutputLines(1);
+      const lineTarget = this.exprToTarget(args[0].value);
+      const statusTarget = args[1] === undefined ? null : this.exprToTarget(args[1].value);
+      if (lineTarget) this.execAssign(lineTarget, line ?? null, scope);
+      if (statusTarget) this.execAssign(statusTarget, line === undefined ? 1 : 0, scope);
+      return;
+    }
+    if (up === 'DBMS_OUTPUT.GET_LINES' && this.host.takeOutputLines !== undefined) {
+      const taken = this.host.takeOutputLines(Number(this.evalExpr(args[1].value, scope)));
+      const collection = new PlsqlCollection('DBMS_OUTPUT.CHARARR', 'assoc', null, false);
+      taken.forEach((line, index) => collection.entries.set(index + 1, line));
+      const linesTarget = this.exprToTarget(args[0].value);
+      const countTarget = this.exprToTarget(args[1].value);
+      if (linesTarget) this.execAssign(linesTarget, collection, scope);
+      if (countTarget) this.execAssign(countTarget, taken.length, scope);
+      return;
+    }
 
     if (this.host.utlFile && up.startsWith('UTL_FILE.')
         && this.execUtlFileProc(up.slice('UTL_FILE.'.length), args, scope)) {

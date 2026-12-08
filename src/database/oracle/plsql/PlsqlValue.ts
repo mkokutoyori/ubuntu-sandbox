@@ -98,6 +98,10 @@ export interface CollectionTypeDef {
   limit: number | null;
 }
 
+const PREDEFINED_COLLECTION_TYPES: Readonly<Record<string, CollectionTypeDef>> = {
+  'DBMS_OUTPUT.CHARARR': { form: 'table', element: { name: 'VARCHAR2', args: [32767] }, indexed: true, limit: null },
+};
+
 export class Scope {
   vars: Map<string, Slot> = new Map();
   cursors: Map<string, CursorRuntime> = new Map();
@@ -143,7 +147,7 @@ export class Scope {
   }
 
   findCollectionType(name: string): CollectionTypeDef | undefined {
-    return walkScopes(this, s => s.collectionTypes.get(name.toUpperCase()));
+    return walkScopes(this, s => s.collectionTypes.get(name.toUpperCase())) ?? PREDEFINED_COLLECTION_TYPES[name.toUpperCase()];
   }
 }
 
@@ -189,6 +193,7 @@ export interface PlsqlHost {
     message?: string;
   };
   putLine(text: string): void;
+  takeOutputLines?(count: number): string[];
   formatDate?(date: Date): string;
   put(text: string): void;
   isServerOutput(): boolean;
