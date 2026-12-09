@@ -1,7 +1,7 @@
 import * as rejections from './rejections';
 import {
   address, choice, count, enable, reference, refList, text, word,
-  type FortiTableSpec,
+  type FortiObjectView, type FortiTableSpec,
 } from './types';
 import type {
   SdwanLoadBalanceMode, SdwanProtocol, SdwanServiceMode, SdwanTieBreak,
@@ -41,6 +41,10 @@ const SDWAN_ZONE: FortiTableSpec = {
   ],
 };
 
+function balancesBy(mode: string): (object: FortiObjectView) => boolean {
+  return (object) => (object.setting('system sdwan', 'load-balance-mode')[0] ?? 'source-ip-based') === mode;
+}
+
 const SDWAN_MEMBER: FortiTableSpec = {
   path: ['system', 'sdwan', 'members'],
   kind: 'table',
@@ -63,13 +67,13 @@ const SDWAN_MEMBER: FortiTableSpec = {
     count('priority6', 'Priority of the interface for IPv6 (1 - 65535, default = 1024). Used for SD-WAN rules or priority rules.', 1, 65535, 1024),
     count('priority-in-sla', 'Preferred priority of routes to this member when this member is in-sla (0 - 65535, default = 0).', 0, 65535, 0),
     count('priority-out-sla', 'Preferred priority of routes to this member when this member is out-of-sla (0 - 65535, default = 0).', 0, 65535, 0),
-    count('weight', 'Weight for weight-based load balancing — higher takes more.',
-      0, 255, 0),
-    count('volume-ratio',
-      'Volume ratio for measured-volume-based load balancing.', 0, 255, 0),
-    count('spillover-threshold',
+    { ...count('weight', 'Weight for weight-based load balancing — higher takes more.',
+      0, 255, 0), availableWhen: balancesBy('weight-based') },
+    { ...count('volume-ratio',
+      'Volume ratio for measured-volume-based load balancing.', 0, 255, 0), availableWhen: balancesBy('measured-volume-based') },
+    { ...count('spillover-threshold',
       'Egress spillover threshold for this interface, in kbit/s.',
-      0, 16776000, 0),
+      0, 16776000, 0), availableWhen: balancesBy('usage-based') },
     reference('zone', 'Zone this member belongs to.', ['system sdwan zone']),
     enable('status', 'Enable/disable this member.', true),
     text('comment', 'Comments.'),

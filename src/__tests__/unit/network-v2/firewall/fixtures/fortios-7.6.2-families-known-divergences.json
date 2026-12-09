@@ -15,14 +15,6 @@
     "command": "get vpn ipsec stats tunnel",
     "reason": "real: \"tunnels\"; simulator: \"tunnels\""
   },
-  "76": {
-    "command": "set volume-ratio 0",
-    "reason": "real: \"command parse error before 'volume-ratio'\"; simulator: \"\""
-  },
-  "77": {
-    "command": "set volume-ratio 99999",
-    "reason": "real: \"command parse error before 'volume-ratio'\"; simulator: \"The volume-ratio value 99999 must be in the range of 0-255.\""
-  },
   "100": {
     "command": "get system sdwan",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
@@ -117,7 +109,7 @@
   },
   "256": {
     "command": "get user local",
-    "reason": "real: \"== [ guest ]\"; simulator: \"== [ u1 ]\""
+    "reason": "real: \"== [ guest ]\"; simulator: \"== [ guest ]\""
   },
   "257": {
     "command": "get user radius",
@@ -149,6 +141,6 @@
   },
   "271": {
     "command": "diagnose test authserver ldap l1 u1 abc",
-    "reason": "real: \"authenticate 'u1' against 'l1' failed!\"; simulator: \"command parse error before 'ldap'\""
+    "reason": "real: \"authenticate 'u1' against 'l1' failed!\"; simulator: \"Command fail. Return code -61\""
   }
 }
