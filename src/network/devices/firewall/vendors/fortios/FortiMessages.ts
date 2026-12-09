@@ -55,6 +55,14 @@ export const FortiMessages = {
     );
   },
 
+  invalidDebugLevel(raw: string): string {
+    return `'${raw}' is not a valid debug level.  Please enter an <integer> value.`;
+  },
+
+  debugTimeout(): string {
+    return 'Debug messages will be on for 30 minutes.';
+  },
+
   parseError(word: string, hint?: string, code = -61): string {
     return fail(`command parse error before '${word}'\n${commandFailCode(code)}`, hint);
   },

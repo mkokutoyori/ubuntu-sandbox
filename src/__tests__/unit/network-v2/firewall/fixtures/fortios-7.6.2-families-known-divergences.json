@@ -107,10 +107,6 @@
     "command": "diagnose log kernel-stats",
     "reason": "real: \"fgtlog: 2\"; simulator: \"command parse error before 'kernel-stats'\""
   },
-  "175": {
-    "command": "diagnose debug application miglogd 1",
-    "reason": "real: \"Debug messages will be on for 30 minutes.\"; simulator: \"command parse error before 'miglogd'\""
-  },
   "177": {
     "command": "get log disk setting",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""

@@ -826,9 +826,9 @@ function setDebugApplication(words: readonly string[], deps: FortiDiagDeps): str
   }
   if (raw === undefined) return FortiMessages.incomplete('a debug level');
   const level = Number(raw);
-  if (!Number.isInteger(level)) return FortiMessages.parseError(raw, 'the debug level is an integer; -1 turns every message on, 0 turns them off.');
+  if (!/^-?\d+$/.test(raw)) return FortiMessages.invalidDebugLevel(raw);
   deps.fw.getDhcpDebug().setLevel(name, level);
-  return '';
+  return level === 0 ? '' : FortiMessages.debugTimeout();
 }
 
 function setDebugConsole(words: readonly string[], deps: FortiDiagDeps): string {
