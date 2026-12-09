@@ -38,7 +38,17 @@ export function outsideVlanRange(value: string): FortiRejection | null {
   return { lines: [`node_check_object fail! for vlanid ${value}`], code: -158 };
 }
 
+const VLAN_PARENT_MTU_CEILING = 1500;
+
 export function invalidMtu(value: string, object?: FortiObjectView): FortiRejection | null {
+  if (object?.effective('type')[0] === 'vlan') {
+    const vlanMtu = Number(value);
+    if (Number.isInteger(vlanMtu) && vlanMtu >= 68 && vlanMtu <= VLAN_PARENT_MTU_CEILING) return null;
+    return {
+      lines: [`MTU size not valid. Should be in the range of 68 - ${VLAN_PARENT_MTU_CEILING}.`, `node_check_object fail! for mtu ${value}`],
+      code: -2,
+    };
+  }
   if (object?.effective('mode')[0] !== 'dhcp') return null;
   const number = Number(value);
   if (Number.isInteger(number) && number >= 576 && number <= 65535) return null;

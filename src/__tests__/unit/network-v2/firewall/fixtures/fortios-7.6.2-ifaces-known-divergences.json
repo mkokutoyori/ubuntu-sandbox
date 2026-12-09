@@ -35,10 +35,6 @@
     "command": "delete vw1",
     "reason": "real: \"delete table entry vw1 unset oper error ret=-3\"; simulator: \"\""
   },
-  "40": {
-    "command": "set mtu 9000",
-    "reason": "real: \"MTU size not valid. Should be in the range of 68 - 1500.\"; simulator: \"\""
-  },
   "50": {
     "command": "show",
     "reason": "real: \"config system interface\"; simulator: \"config system interface\""
@@ -54,10 +50,6 @@
   "106": {
     "command": "show",
     "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
-  },
-  "153": {
-    "command": "next",
-    "reason": "real: \"value must be set!\"; simulator: \"\""
   },
   "155": {
     "command": "show",

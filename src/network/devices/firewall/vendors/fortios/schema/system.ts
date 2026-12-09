@@ -1233,6 +1233,11 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
           availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'ip',
         },
       ],
+      onCommit(object) {
+        const isIp = object.effective('type')[0] === 'ip';
+        const present = isIp ? object.effective('ip').length > 0 : (object.effective('value')[0] ?? '') !== '';
+        return present ? undefined : 'value must be set!\nobject check operator error, -651, discard the setting';
+      },
     },
     {
       path: ['reserved-address'],
