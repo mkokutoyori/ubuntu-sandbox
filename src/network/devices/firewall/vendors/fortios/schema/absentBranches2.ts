@@ -424,4 +424,64 @@ function urlfilterDnsTable(path: string, ipv6: boolean): FortiTableSpec {
 export const SYSTEM_IPS_URLFILTER_DNS_GEN2 = urlfilterDnsTable('ips-urlfilter-dns', false);
 export const SYSTEM_IPS_URLFILTER_DNS6_GEN2 = urlfilterDnsTable('ips-urlfilter-dns6', true);
 
-export const ABSENT_BRANCH2_SPECS: readonly FortiTableSpec[] = [SYSTEM_IPS_URLFILTER_DNS_GEN2, SYSTEM_IPS_URLFILTER_DNS6_GEN2, LOG_FORTIANALYZER_SETTING_GEN2, SYSTEM_AUTOUPDATE_SCHEDULE_GEN2, FIREWALL_SSH_HOST_KEY_GEN2, FIREWALL_SSH_SETTING_GEN2, LOG_FORTIANALYZER3_SETTING_GEN2, LOG_NULL_DEVICE_SETTING_GEN2, LOG_TACACS_ACCOUNTING2_FILTER_GEN2, LOG_TACACS_ACCOUNTING3_SETTING_GEN2, SYSTEM_AUTOUPDATE_TUNNELING_GEN2, FIREWALL_SSH_LOCAL_CA_GEN2, LOG_FORTIANALYZER_CLOUD_SETTING_GEN2, LOG_FORTIGUARD_SETTING_GEN2, LOG_TACACS_ACCOUNTING_FILTER_GEN2, LOG_TACACS_ACCOUNTING2_SETTING_GEN2, LOG_WEBTRENDS_FILTER_GEN2, SYSTEM_LLDP_NETWORK_POLICY_GEN2, FIREWALL_SSH_LOCAL_KEY_GEN2, LOG_FORTIANALYZER2_SETTING_GEN2, LOG_NULL_DEVICE_FILTER_GEN2, LOG_TACACS_ACCOUNTING_SETTING_GEN2, LOG_TACACS_ACCOUNTING3_FILTER_GEN2, LOG_WEBTRENDS_SETTING_GEN2];
+export const FIREWALL_TRAFFIC_CLASS_GEN2: FortiTableSpec = {
+  path: ['firewall', 'traffic-class'],
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'fwgrp',
+  renderOrder: 499.9301,
+  help: 'firewall traffic-class',
+  keyRejects: key => (/^\d+$/.test(key) && Number(key) >= 2 && Number(key) <= 31 ? null
+    : { lines: [`The class-id value ${key} must be in the range of 2-31.`], code: -61 }),
+  attributes: [
+    { name: 'class-id', help: 'Class ID to be used by firewall policies.', quoted: false, readOnly: true, parts: [{ name: 'class-id', type: 'INT', description: 'Class ID.', range: [2, 31] }] },
+    { ...text('class-name', 'Define the name for this class-id.'), quoted: true, defaultValue: [''] },
+  ],
+};
+
+export const SYSTEM_SPEED_TEST_SCHEDULE_GEN2: FortiTableSpec = {
+  path: ['system', 'speed-test-schedule'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'sysgrp',
+  renderOrder: 499.9302,
+  help: 'system speed-test-schedule',
+  attributes: [
+    { ...reference('interface', 'Interface name.', ['system interface']), readOnly: true, datasourceReference: true },
+    enable('status', 'Enable/disable scheduled speed test.', true),
+    { ...text('diffserv', 'DSCP used for speed test.'), quoted: false, defaultValue: ['000000'] },
+    { ...text('server-name', 'Speed test server name.'), quoted: true, defaultValue: [''] },
+    choice('mode', 'Protocol Auto(default), TCP or UDP used for speed test.', [{ keyword: 'UDP', description: 'Use UDP for the speed test.' }, { keyword: 'TCP', description: 'Use TCP for the speed test.' }, { keyword: 'Auto', description: 'Choose protocol automatically.' }], 'Auto'),
+    { ...refList('schedules', 'Schedules for the interface.', ['firewall schedule recurring', 'firewall schedule onetime']), hidden: true },
+    enable('update-inbandwidth', "Enable/disable bypassing interface's inbound bandwidth setting."),
+    enable('update-outbandwidth', "Enable/disable bypassing interface's outbound bandwidth setting."),
+    count('update-inbandwidth-maximum', 'Maximum downloading bandwidth (kbps) to be used in a speed test.', 0, 16776000, 0),
+    count('update-outbandwidth-maximum', 'Maximum uploading bandwidth (kbps) to be used in a speed test.', 0, 16776000, 0),
+  ],
+};
+
+function isdbOnlyTable(path: string, order: number): FortiTableSpec {
+  return {
+    path: ['firewall', path],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'both',
+    accessGroup: 'fwgrp',
+    renderOrder: order,
+    help: `firewall ${path}`,
+    keyRejects: () => ({ lines: ['entry not found in datasource'], code: -3 }),
+    attributes: [
+      { name: 'id', help: 'Internet Service ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Internet Service ID.', range: [0, 4294967295] }] },
+    ],
+  };
+}
+
+export const FIREWALL_INTERNET_SERVICE_ADDITION_GEN2 = isdbOnlyTable('internet-service-addition', 499.9303);
+export const FIREWALL_INTERNET_SERVICE_EXTENSION_GEN2 = isdbOnlyTable('internet-service-extension', 499.9304);
+
+export const ABSENT_BRANCH2_SPECS: readonly FortiTableSpec[] = [FIREWALL_TRAFFIC_CLASS_GEN2, SYSTEM_SPEED_TEST_SCHEDULE_GEN2, FIREWALL_INTERNET_SERVICE_ADDITION_GEN2, FIREWALL_INTERNET_SERVICE_EXTENSION_GEN2, SYSTEM_IPS_URLFILTER_DNS_GEN2, SYSTEM_IPS_URLFILTER_DNS6_GEN2, LOG_FORTIANALYZER_SETTING_GEN2, SYSTEM_AUTOUPDATE_SCHEDULE_GEN2, FIREWALL_SSH_HOST_KEY_GEN2, FIREWALL_SSH_SETTING_GEN2, LOG_FORTIANALYZER3_SETTING_GEN2, LOG_NULL_DEVICE_SETTING_GEN2, LOG_TACACS_ACCOUNTING2_FILTER_GEN2, LOG_TACACS_ACCOUNTING3_SETTING_GEN2, SYSTEM_AUTOUPDATE_TUNNELING_GEN2, FIREWALL_SSH_LOCAL_CA_GEN2, LOG_FORTIANALYZER_CLOUD_SETTING_GEN2, LOG_FORTIGUARD_SETTING_GEN2, LOG_TACACS_ACCOUNTING_FILTER_GEN2, LOG_TACACS_ACCOUNTING2_SETTING_GEN2, LOG_WEBTRENDS_FILTER_GEN2, SYSTEM_LLDP_NETWORK_POLICY_GEN2, FIREWALL_SSH_LOCAL_KEY_GEN2, LOG_FORTIANALYZER2_SETTING_GEN2, LOG_NULL_DEVICE_FILTER_GEN2, LOG_TACACS_ACCOUNTING_SETTING_GEN2, LOG_TACACS_ACCOUNTING3_FILTER_GEN2, LOG_WEBTRENDS_SETTING_GEN2];

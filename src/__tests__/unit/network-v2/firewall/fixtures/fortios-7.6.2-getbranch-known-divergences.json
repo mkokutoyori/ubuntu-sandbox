@@ -35,10 +35,6 @@
     "command": "get system sdwan",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
   },
-  "114": {
-    "command": "get system speed-test-schedule",
-    "reason": "real: \"\"; simulator: \"command parse error before 'speed-test-schedule'\""
-  },
   "140": {
     "command": "get router bfd6",
     "reason": "real: \"neighbor:\"; simulator: \"command parse error before 'bfd6'\""
@@ -67,14 +63,6 @@
     "command": "get firewall address6",
     "reason": "real: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\"; simulator: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\""
   },
-  "185": {
-    "command": "get firewall internet-service-addition",
-    "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-addition'\""
-  },
-  "191": {
-    "command": "get firewall internet-service-extension",
-    "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-extension'\""
-  },
   "210": {
     "command": "get firewall multicast-address",
     "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
@@ -86,10 +74,6 @@
   "220": {
     "command": "get firewall proute6",
     "reason": "real: \"list route policy6 info(vf=root):\"; simulator: \"command parse error before 'proute6'\""
-  },
-  "235": {
-    "command": "get firewall traffic-class",
-    "reason": "real: \"\"; simulator: \"command parse error before 'traffic-class'\""
   },
   "238": {
     "command": "get firewall vendor-mac-summary",
