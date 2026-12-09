@@ -15,7 +15,7 @@
 import type { CellValue, IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
-import { allocatePartitionExtents, indexLeafBlocks, rowsPerBlock, storedValueLength, tableHighWaterBlocks } from '../storage/BlockModel';
+import { allocateExtents, allocatePartitionExtents, BLOCK_HEADER_BYTES, indexLeafBlocks, ROW_SLOT_BYTES, rowsPerBlock, storedValueLength, tableDataBlocks, tableHighWaterBlocks } from '../storage/BlockModel';
 import { locatePartition } from '../partitioning/PartitionRouter';
 
 const PARTITION_EXTENT_OVERHEAD_BLOCKS = 18;
@@ -218,7 +218,7 @@ export class StatisticsManager {
 
   /** Gather stats for one table. Walks the row set + columns to
    *  compute NUM_ROWS / NUM_DISTINCT / NUM_NULLS / AVG_COL_LEN. */
-  gatherTableStats(ownerIn: string, tableIn: string, sampleRatio: number = 1.0, methodOpt: string | undefined = undefined): boolean {
+  gatherTableStats(ownerIn: string, tableIn: string, sampleRatio: number = 1.0, methodOpt: string | undefined = undefined, analyze: boolean = false): boolean {
     const owner = ownerIn.toUpperCase();
     const tableName = tableIn.toUpperCase();
     const meta = this.storage.getTableMeta(owner, tableName);
@@ -255,7 +255,12 @@ export class StatisticsManager {
       }
     }
     const peakRows = Math.max(meta.peakRowCount ?? 0, rows.length);
-    const blocks = peakRows === 0 ? 0 : tableHighWaterBlocks(peakRows, avgRowLen);
+    const blocks = tableDataBlocks(peakRows, avgRowLen);
+    const analyzedRowLen = analyze ? avgRowLen + 3 : avgRowLen;
+    const segmentBlocks = peakRows === 0 ? 0 : allocateExtents(tableHighWaterBlocks(peakRows, avgRowLen)).reduce((sum, b) => sum + b, 0);
+    const previous = this.tableStats.get(`${owner}.${tableName}`);
+    const emptyBlocks = analyze ? (peakRows > 0 ? Math.max(0, segmentBlocks - blocks - 1) : 0) : previous?.emptyBlocks ?? 0;
+    const averageSpace = analyze ? (blocks > 0 ? Math.round(8192 - BLOCK_HEADER_BYTES - (rows.length * (analyzedRowLen + ROW_SLOT_BYTES)) / blocks) : 0) : previous?.avgSpace ?? 0;
     this.partitionStats.delete(`${owner}.${tableName}`);
     this.partitionColumnStats.delete(`${owner}.${tableName}`);
     if (meta.partitioning) {
@@ -283,8 +288,8 @@ export class StatisticsManager {
       }));
     }
     this.tableStats.set(`${owner}.${tableName}`, new TableStatistics(
-      owner, tableName, rows.length, blocks, 0, 0, 0,
-      avgRowLen, Math.max(1, Math.floor(rows.length * sampleRatio)), now, false,
+      owner, tableName, rows.length, blocks, emptyBlocks, averageSpace, 0,
+      analyzedRowLen, Math.max(1, Math.floor(rows.length * sampleRatio)), now, false,
     ));
 
     // Per-index stats — real cost-model heuristics rather than constants.

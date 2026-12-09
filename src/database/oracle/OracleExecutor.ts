@@ -1358,7 +1358,7 @@ export class OracleExecutor extends BaseExecutor {
             throw new OracleError(942, `table or view does not exist`);
           }
           if (s.action === 'COMPUTE_STATISTICS' || s.action === 'ESTIMATE_STATISTICS') {
-            this.instance.attachStatistics(this.storage).gatherTableStats(schema, name);
+            this.instance.attachStatistics(this.storage).gatherTableStats(schema, name, 1.0, undefined, true);
           } else if (s.action === 'DELETE_STATISTICS') {
             this.instance.attachStatistics(this.storage).deleteTableStats(schema, name);
           }
