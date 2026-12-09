@@ -399,13 +399,9 @@
     "command": "get antivirus quarantine",
     "reason": "real: \"agelimit            : forever\"; simulator: \"agelimit            : 0\""
   },
-  "320": {
-    "command": "get ips custom",
-    "reason": "real: \"\"; simulator: \"command parse error before 'custom'\""
-  },
   "322": {
     "command": "get ips global",
-    "reason": "real: \"fail-open           : disable\"; simulator: \"command parse error before 'global'\""
+    "reason": "real: \"fail-open           : disable\"; simulator: \"fail-open           : disable\""
   },
   "324": {
     "command": "get ips rule-settings",
@@ -413,15 +409,11 @@
   },
   "325": {
     "command": "get ips sensor",
-    "reason": "real: \"== [ default ]\"; simulator: \"command parse error before 'sensor'\""
+    "reason": "real: \"== [ default ]\"; simulator: \"\""
   },
   "326": {
     "command": "get ips session",
     "reason": "real: \"\"; simulator: \"command parse error before 'session'\""
-  },
-  "327": {
-    "command": "get ips settings",
-    "reason": "real: \"packet-log-history  : 1\"; simulator: \"command parse error before 'settings'\""
   },
   "328": {
     "command": "get ips view-map",

@@ -382,6 +382,17 @@ export class FortiSocle {
       for (const [word, help, children] of branches) {
         const branchKey = `${verb} ${word}`;
         if (!absent(branchKey)) continue;
+        if (verb === 'get') {
+          const shadowed = [...new Set(this.deps.tree.specPaths().map(path => path[0]))]
+            .filter((head): head is string => head !== undefined && head !== word && word.startsWith(head) && absent(`get ${head}`));
+          for (const head of shadowed) {
+            out.push(this.withArgument(`get ${head}`, ['get', head, {
+              name: 'rest', type: 'REST', optional: true, leadingOnly: true, description: 'Object path.',
+            }], 'Get dynamic and system information.',
+            (_session, args) => this.deps.inspect([head, ...words(args.rest)])));
+            declared.add(`get ${head}`);
+          }
+        }
         {
           const bare = EXECUTE_SILENT_BRANCHES.includes(word) && verb === 'execute'
             ? () => ''
