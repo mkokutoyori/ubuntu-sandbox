@@ -87,7 +87,11 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const name = /^ORA-00904: "([^"]+)"/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
-    case '00942': return missingRelation(sql, exists);
+    case '00942': {
+      if (/^\s*drop\s+view\b/i.test(sql)) return 0;
+      const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(\S+)/i);
+      return dropped ?? missingRelation(sql, exists);
+    }
     case '04063': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)/i);
     case '00913': case '00947': return afterKeyword(sql, /\binto\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
@@ -107,7 +111,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*call\s+/i.exec(sql);
       return match === null ? null : match[0].length;
     }
-    case '02183': case '02298': case '02443': case '01418': return 1;
+    case '02183': case '02298': case '02443': return 1;
+    case '01418': return afterKeyword(sql, /^\s*drop\s+index\s+(\S+)/i) ?? 1;
     case '00959': {
       if (/^\s*(?:(?:drop|alter)\s+tablespace|(?:create|alter)\s+user)\b/i.test(sql)) return 0;
       const match = /\btablespace\s+/i.exec(sql);
@@ -119,6 +124,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const used = /\b([A-Za-z_][\w$#]*)\s*\.\s*(?:nextval|currval)\b/i.exec(sql);
       return used === null ? null : used.index;
     }
+    case '02283': return afterKeyword(sql, /^\s*alter\s+sequence\s+\S+\s+(start)\b/i);
+    case '01430': return afterKeyword(sql, /\badd\s*\(?\s*("?[A-Za-z][\w$#]*"?)/i);
+    case '00955': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?(?:public\s+)?(?:table|synonym|sequence|view|index)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '01434': case '01432': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?synonym\s+(\S+)/i);
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
     case '01476': { const slash = sql.indexOf('/'); return slash < 0 ? null : slash; }
