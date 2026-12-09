@@ -111,10 +111,6 @@
     "command": "get firewall address6",
     "reason": "real: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\"; simulator: \"== [ all6 ]\""
   },
-  "172": {
-    "command": "get firewall addrgrp",
-    "reason": "real: \"== [ G Suite ]\"; simulator: \"\""
-  },
   "185": {
     "command": "get firewall internet-service-addition",
     "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-addition'\""

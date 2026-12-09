@@ -1016,6 +1016,7 @@ export class FortiSocle {
       return [{
         ...attribute.parts[0], name: 'value', type: 'REST',
         alternatives: alternatives && alternatives.length > 0 ? alternatives : undefined,
+        namesMayContainSpaces: attribute.referenceTo !== undefined,
       }];
     }
     if (attribute.referenceTo) {
@@ -1023,6 +1024,7 @@ export class FortiSocle {
       return [{
         ...attribute.parts[0],
         alternatives: alternatives.length > 0 ? alternatives : undefined,
+        namesMayContainSpaces: true,
       }];
     }
     return [...attribute.parts];

@@ -493,14 +493,14 @@ export class FortiShell {
 
   private candidates(input: string, trigger: CompletionTrigger): readonly Suggestion[] {
     const prefix = input.trimStart();
-    const head = prefix.slice(0, prefix.lastIndexOf(' ') + 1);
+    const head = prefix.slice(0, lastTokenStart(prefix));
     const typed = prefix.slice(head.length);
     const bare = typed.startsWith('"') ? typed.slice(1) : typed;
 
     const out: Suggestion[] = [];
     const seen = new Set<string>();
     for (const suggestion of [
-      ...this.socle.suggestions(this.socleProbe(this.canonicalHead(head, [bare]), bare), trigger),
+      ...this.socle.suggestions(this.socleProbe(this.canonicalHead(head, [bare]), /\s/.test(bare) ? typed : bare), trigger),
       ...this.viewPathSuggestions(head, bare),
     ]) {
       if (seen.has(suggestion.value)) continue;
@@ -513,7 +513,7 @@ export class FortiShell {
   completions(input: string): readonly string[] {
     this.claimTree();
     const prefix = input.trimStart();
-    const head = prefix.slice(0, prefix.lastIndexOf(' ') + 1);
+    const head = prefix.slice(0, lastTokenStart(prefix));
     const typed = prefix.slice(head.length);
     const quote = typed.startsWith('"') ? '"' : '';
     const bare = typed.slice(quote.length);
@@ -525,7 +525,10 @@ export class FortiShell {
       .map(s => s.value)
       .filter(value => value.toLowerCase().startsWith(lowered)
         && value.toLowerCase() !== lowered)
-      .map(value => `${developpee}${quote}${value}${quote}`);
+      .map(value => {
+        const around = quote === '' && /\s/.test(value) ? '"' : quote;
+        return `${developpee}${around}${value}${around}`;
+      });
   }
 
   private canonicalHead(head: string, pending: readonly string[] | null = null): string {
@@ -2440,6 +2443,17 @@ const TRAILING_BACKSLASH = /(^|[^\\])\\\s*$/;
 
 function endsWithContinuation(line: string): boolean {
   return TRAILING_BACKSLASH.test(line) && !hasOpenQuote(line);
+}
+
+function lastTokenStart(prefix: string): number {
+  let quoted = false;
+  let start = 0;
+  for (let at = 0; at < prefix.length; at++) {
+    const character = prefix[at];
+    if (character === '"') quoted = !quoted;
+    else if (character === ' ' && !quoted) start = at + 1;
+  }
+  return start;
 }
 
 function stillOpen(buffer: string): boolean {

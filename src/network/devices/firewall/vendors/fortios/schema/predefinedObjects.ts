@@ -363,7 +363,69 @@ export const PREDEFINED_OBJECT_SEEDS: Readonly<Record<string, Readonly<Record<st
    "children": {}
   }
  },
- "firewall addrgrp": {},
+ "firewall addrgrp": {
+  "G Suite": {
+   "settings": {
+    "type": [
+     "default"
+    ],
+    "category": [
+     "default"
+    ],
+    "member": [
+     "gmail.com",
+     "wildcard.google.com"
+    ],
+    "comment": [
+     ""
+    ],
+    "uuid": [
+     "02131b94-f22d-51f1-77b1-260b6f72eed2"
+    ],
+    "exclude": [
+     "disable"
+    ],
+    "color": [
+     "0"
+    ],
+    "fabric-object": [
+     "disable"
+    ]
+   },
+   "children": {}
+  },
+  "Microsoft Office 365": {
+   "settings": {
+    "type": [
+     "default"
+    ],
+    "category": [
+     "default"
+    ],
+    "member": [
+     "login.microsoftonline.com",
+     "login.microsoft.com",
+     "login.windows.net"
+    ],
+    "comment": [
+     ""
+    ],
+    "uuid": [
+     "02142d68-f22d-51f1-9c33-a0281b9ac080"
+    ],
+    "exclude": [
+     "disable"
+    ],
+    "color": [
+     "0"
+    ],
+    "fabric-object": [
+     "disable"
+    ]
+   },
+   "children": {}
+  }
+ },
  "firewall wildcard-fqdn custom": {
   "adobe": {
    "settings": {
@@ -372,6 +434,23 @@ export const PREDEFINED_OBJECT_SEEDS: Readonly<Record<string, Readonly<Record<st
     ],
     "wildcard-fqdn": [
      "*.adobe.com"
+    ],
+    "color": [
+     "0"
+    ],
+    "comment": [
+     ""
+    ]
+   },
+   "children": {}
+  },
+  "Adobe Login": {
+   "settings": {
+    "uuid": [
+     "0262da12-f22d-51f1-4911-21e577a01c34"
+    ],
+    "wildcard-fqdn": [
+     "*.adobelogin.com"
     ],
     "color": [
      "0"
@@ -491,6 +570,23 @@ export const PREDEFINED_OBJECT_SEEDS: Readonly<Record<string, Readonly<Record<st
     ],
     "wildcard-fqdn": [
      "*.eease.com"
+    ],
+    "color": [
+     "0"
+    ],
+    "comment": [
+     ""
+    ]
+   },
+   "children": {}
+  },
+  "firefox update server": {
+   "settings": {
+    "uuid": [
+     "026319be-f22d-51f1-2cfb-52c9e2c68274"
+    ],
+    "wildcard-fqdn": [
+     "aus*.mozilla.org"
     ],
     "color": [
      "0"
@@ -695,6 +791,23 @@ export const PREDEFINED_OBJECT_SEEDS: Readonly<Record<string, Readonly<Record<st
     ],
     "wildcard-fqdn": [
      "*.verisign.com"
+    ],
+    "color": [
+     "0"
+    ],
+    "comment": [
+     ""
+    ]
+   },
+   "children": {}
+  },
+  "Windows update 2": {
+   "settings": {
+    "uuid": [
+     "0263eec0-f22d-51f1-2297-624e5ae9d987"
+    ],
+    "wildcard-fqdn": [
+     "*.windowsupdate.com"
     ],
     "color": [
      "0"
