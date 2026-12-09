@@ -1,5 +1,5 @@
-import { address, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
-import { invalidGatewayAddress, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { invalidGatewayAddress, invalidIpMaskPair, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -444,13 +444,13 @@ export const SYSTEM_WCCP_GEN: FortiTableSpec = {
     { name: "service-id", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "service-id", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
     address("router-id", "IP address known to all cache engines. If all cache engines connect to the same FortiGate interface, use the default 0.0.0.0.", "0.0.0.0"),
     { ...address("group-address", "IP multicast address used by the cache routers. For the FortiGate to ignore multicast WCCP traffic, use the default 0.0.0.0.", "0.0.0.0"), rejects: value => (value === "0.0.0.0" ? null : nonMulticastGroup(value)) },
-    { ...text("server-list", "IP addresses and netmasks for up to four cache servers."), quoted: true, unsetWhenEmpty: true },
+    { ...addressMask("server-list", "IP addresses and netmasks for up to four cache servers."), unsetWhenEmpty: true, rejects: invalidIpMaskPair },
     choice("server-type", "Cache server type.", [{ keyword: "forward", description: "Forward server." },{ keyword: "proxy", description: "Proxy server." }], "forward"),
     enable("authentication", "Enable/disable MD5 authentication."),
-    { ...text("password", "Password for this WCCP service group."), quoted: true, secret: true, availableWhen: object => object.effective("authentication")[0] === 'enable' },
     choice("forward-method", "Method used to forward traffic to the cache servers.", [{ keyword: "GRE", description: "GRE encapsulation." },{ keyword: "L2", description: "L2 rewrite." },{ keyword: "any", description: "GRE or L2." }], "GRE"),
     choice("return-method", "Method used to decline a redirected packet and return it to the FortiGate unit.", [{ keyword: "GRE", description: "GRE encapsulation." },{ keyword: "L2", description: "L2 rewrite." },{ keyword: "any", description: "GRE or L2." }], "GRE"),
     choice("assignment-method", "Hash key assignment preference.", [{ keyword: "HASH", description: "HASH assignment method." },{ keyword: "MASK", description: "MASK assignment method." },{ keyword: "any", description: "HASH or MASK." }], "HASH"),
+    { ...text("password", "Password for this WCCP service group."), quoted: true, secret: true, availableWhen: object => object.effective("authentication")[0] === 'enable' },
   ],
 };
 

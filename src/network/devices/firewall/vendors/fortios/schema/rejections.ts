@@ -292,3 +292,7 @@ export function invalidBindingMac(value: string): FortiRejection | null {
   return /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/.test(value) ? null
     : { lines: ['Invalid mac address', `node_check_object fail! for mac ${value}`], code: -651 };
 }
+
+export function invalidIpMaskPair(value: string): FortiRejection | null {
+  return isValidIPv4(value) ? null : { lines: ['must use [ip mask] pairs'], code: 3, bare: true };
+}

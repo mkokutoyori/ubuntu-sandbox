@@ -1,11 +1,7 @@
 {
-  "108": {
-    "command": "set server-list 10.0.0.1 255.255.255.0",
-    "reason": "real: \"\"; simulator: \"command parse error before '255.255.255.0'\""
-  },
   "109": {
     "command": "set server-list bogus",
-    "reason": "real: \"must use [ip mask] pairs\"; simulator: \"\""
+    "reason": "real: \"must use [ip mask] pairs\"; simulator: \"incomplete command in the end\""
   },
   "123": {
     "command": "get",
