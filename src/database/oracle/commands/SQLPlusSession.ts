@@ -1315,6 +1315,7 @@ export class SQLPlusSession {
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
 
+    const afterMessage = this.endedWithMessage;
     const finish = (result: ResultSet): SQLPlusResult => {
       this.lastSqlCode = 0;
       this.endedWithMessage = false;
@@ -1335,7 +1336,9 @@ export class SQLPlusSession {
         const failedBlock = this.blockErrorLines(sql, result.message);
         if (failedBlock) {
           if (result.printedBefore) output.push(...formatServerOutput(result.printedBefore, this.settings.serveroutputFormat, this.settings.linesize));
+          if (afterMessage) output.push('');
           output.push(...failedBlock);
+          this.endedWithMessage = true;
         } else if (result.serverOutputLines !== undefined) {
           output.push(...formatServerOutput(result.serverOutputLines, this.settings.serveroutputFormat, this.settings.linesize));
           if (this.settings.feedback) output.push('', result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, ''));
@@ -1363,7 +1366,7 @@ export class SQLPlusSession {
     };
 
     const fail = (err: unknown): SQLPlusResult => {
-      if (this.endedWithMessage) output.push('');
+      if (afterMessage) output.push('');
       output.push(...this.renderSqlError(sql, err));
       this.endedWithMessage = true;
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
@@ -1404,9 +1407,11 @@ export class SQLPlusSession {
    * `ERROR at line N:` followed by the ORA-/PLS- message.
    */
   private blockErrorLines(sql: string, message: string): string[] | null {
-    if (!/^\s*(?:DECLARE|BEGIN)\b/i.test(sql) || !/^(?:ORA|PLS)-\d+/.test(message) || message.endsWith('PL/SQL procedure successfully completed.')) return null;
-    const written = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
-    const lines = written.replace(/\s+$/, '').split('\n');
+    const executed = /^\s*EXEC(?:UTE)?\s+([\s\S]*?);?\s*$/i.exec(sql);
+    if (executed === null && !/^\s*(?:DECLARE|BEGIN)\b/i.test(sql)) return null;
+    if (!/^(?:ORA|PLS)-\d+/.test(message) || message.endsWith('PL/SQL procedure successfully completed.')) return null;
+    const written = executed !== null ? `BEGIN ${executed[1]}; END;\n` : this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
+    const lines = executed !== null ? [written] : written.replace(/\s+$/, '').split('\n');
     const position = /^ORA-06550: line (\d+), column (\d+)/.exec(message);
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
     const column = position ? Math.max(Number(position[2]), 1) : 1;
@@ -2025,7 +2030,7 @@ export class SQLPlusSession {
     }
 
     return {
-      output: [`ERROR:`, `ORA-04043: Object ${objectName.trim().replace(/;$/, '')} does not exist.`],
+      output: [`ERROR:`, oracleError(ORACLE_ERRORS.ORA_04043, objectName.trim().replace(/;$/, ''))],
       exit: false, needsMoreInput: false, prompt: this.getPrompt(),
     };
   }
