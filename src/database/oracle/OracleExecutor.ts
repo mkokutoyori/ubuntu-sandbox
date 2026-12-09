@@ -7,6 +7,7 @@
 
 import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
+import { oracleFailure } from './OracleFailure';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import type { AuditEntry } from './OracleCatalog';
 import { OracleLexer } from './OracleLexer';
@@ -4643,7 +4644,7 @@ export class OracleExecutor extends BaseExecutor {
     const name = stmt.name.toUpperCase();
     if (!this.catalog.dropDirectory(name)) {
       // Oracle reports the generic object-does-not-exist error here.
-      throw new OracleError(4043, `object ${name} does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
     this.emitDdl('DROP DIRECTORY', `SYS.${name}`);
     return emptyResult('Directory dropped.');

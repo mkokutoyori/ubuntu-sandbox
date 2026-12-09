@@ -267,7 +267,7 @@ export class SecurityDclExecutor {
     if (stmt.objectType === 'DIRECTORY') {
       const dirName = stmt.objectName!.toUpperCase();
       if (!this.catalog.getDirectory(dirName)) {
-        throw new OracleError(4043, `object ${dirName} does not exist`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_04043, dirName);
       }
       this.privileges.requireGrantableObjectPrivileges('SYS', dirName, stmt.privileges);
       for (const grantee of grantees) {

@@ -57,6 +57,7 @@ export interface AdminConnectAuth {
 }
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
+import { oracleFailure } from './OracleFailure';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { ParserError } from '../engine/parser/ParserError';
 import { emptyResult } from '../engine/executor/ResultSet';
@@ -1381,7 +1382,7 @@ export class OracleDatabase implements SqlCommandHost {
     const key = `${schema}.${stmt.name}`;
     const unit = this.storedUnits.get(key);
     const wanted = stmt.objectKind;
-    if (!unit || unit.type !== wanted) throw new OracleError(4043, `object ${stmt.name} does not exist`);
+    if (!unit || unit.type !== wanted) throw oracleFailure(ORACLE_ERRORS.ORA_04043, stmt.name);
     const bodyOnly = wanted === 'PACKAGE' && stmt.part === 'BODY';
     const label = wanted === 'PROCEDURE' ? 'Procedure' : wanted === 'FUNCTION' ? 'Function' : bodyOnly ? 'Package body' : 'Package';
     if (wanted === 'PACKAGE') {
@@ -1485,6 +1486,13 @@ export class OracleDatabase implements SqlCommandHost {
 
       flush();
       if (!outcome.ok && outcome.error) {
+        const notProcedure = /^PLS-00221: '([^']+)'/.exec(outcome.error.message);
+        if (notProcedure !== null) {
+          const line = outcome.error.line ?? 1;
+          const column = sql.split('\n')[line - 1]?.toUpperCase().indexOf(notProcedure[1]) ?? -1;
+          const where = [String(line), String(column < 0 ? 1 : column + 1)] as const;
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '00221', outcome.error.message.replace(/^PLS-00221: /, ''))}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+        }
         const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
@@ -1912,7 +1920,7 @@ export class OracleDatabase implements SqlCommandHost {
     const name = match[2].toUpperCase();
     executor.requireCreatePrivilege(owner, 'CREATE TYPE', 'DROP ANY TYPE');
     if (!this.instance.types.getObjectTypes().some(t => t.owner === owner && t.typeName === name && !t.predefined)) {
-      throw new OracleError(4043, `object ${name} does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
     const force = /FORCE/i.test(match[3] ?? '');
     const dependent = this.storage.getAllTables().some(t => t.columns.some(c => String(c.dataType.name).toUpperCase().split('.').pop() === name));
@@ -2195,7 +2203,7 @@ export class OracleDatabase implements SqlCommandHost {
     const nameMatch = cleaned.match(/^(\w+(?:\.\w+){0,2})\s*(?:\(|;|$)/);
     if (nameMatch) {
       const schema = (executor.getContext().currentSchema || 'SYS').toUpperCase();
-      if (this.resolveStoredUnit(schema, nameMatch[1])) {
+      if (this.resolveStoredUnit(schema, nameMatch[1])?.type !== 'FUNCTION' && this.resolveStoredUnit(schema, nameMatch[1])) {
         return this.callStoredUnit(executor, cleaned);
       }
     }
@@ -2315,7 +2323,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (type === 'PACKAGE BODY') {
       const bodyKey = `${schema}.${name}.__BODY__`;
       if (!this.storedUnits.has(bodyKey)) {
-        return emptyResult(`ORA-04043: object ${name} does not exist`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
       }
       this.storedUnits.delete(bodyKey);
       const pkg = this.userPackages.get(`${schema}.${name}`);
@@ -2328,7 +2336,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     const key = `${schema}.${name}`;
     if (!this.storedUnits.has(key)) {
-      return emptyResult(`ORA-04043: object ${name} does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
     this.storedUnits.delete(key);
     const typeLabel = type === 'PROCEDURE' ? 'Procedure' : 'Function';
@@ -2460,7 +2468,7 @@ export class OracleDatabase implements SqlCommandHost {
     const bodyKey = `${schema}.${name}.__BODY__`;
 
     if (!this.storedUnits.has(specKey) && !this.storedUnits.has(bodyKey)) {
-      return emptyResult(`ORA-04043: object ${name} does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
 
     this.storedUnits.delete(specKey);

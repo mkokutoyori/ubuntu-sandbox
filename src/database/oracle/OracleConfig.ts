@@ -209,7 +209,7 @@ export const ORACLE_ERRORS = {
   /** Table already exists */
   ORA_00955: 'ORA-00955: name is already used by an existing object',
   /** Object does not exist */
-  ORA_04043: 'ORA-04043: object %s does not exist',
+  ORA_04043: 'ORA-04043: Object %s does not exist.',
   ORA_00905: 'ORA-00905: missing keyword',
   ORA_00956: 'ORA-00956: invalid auditing option',
   ORA_25705: 'ORA-25705: Schema "%s" does not exist.',
