@@ -95,6 +95,31 @@ test.describe('RMAN : DELETE demande confirmation, DELETE COPY, DELETE EXPIRED A
     await typeCmd(page, 'exit');
   });
 
+  test('DELETE EXPIRED COPY liste la copie dont le fichier a disparu apres CROSSCHECK et compte des objets EXPIRED', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, "backup as copy tablespace users tag 'CP1';");
+    await typeCmd(page, 'list copy of tablespace users;');
+    const text = await modalText(page);
+    const name = /Name: (\S+)/.exec(text.slice(text.lastIndexOf('List of Datafile Copies')))?.[1] ?? '';
+    expect(name).not.toBe('');
+    await typeCmd(page, `host 'rm -f ${name}';`);
+    await typeCmd(page, 'crosscheck copy;');
+    await typeCmd(page, 'delete expired copy;');
+    const asked = await modalText(page);
+    const listing = asked.slice(asked.lastIndexOf('delete expired copy;'));
+    expect(listing).toMatch(/List of Datafile Copies\n=+\nKey +File S Completion Time Ckp SCN +Ckp Time +Sparse\n[- ]+\n\d+ +\d+ +X /);
+    expect(listing).toContain('Tag: CP1');
+    expect(listing).toContain(QUESTION);
+    await typeCmd(page, 'yes');
+    const done = await modalText(page);
+    expect(done).toContain('deleted datafile copy');
+    expect(done).toContain('Deleted 1 EXPIRED objects');
+    await typeCmd(page, 'exit');
+  });
+
   test('un DELETE dans un bloc RUN liste a l accolade fermante, lit la ligne suivante, puis le bloc continue', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);

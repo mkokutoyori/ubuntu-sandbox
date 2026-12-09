@@ -92,7 +92,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       if (expiredSets.length === 0) return ok(['specification does not match any backup in the repository', '']);
       return ok((args[0] ?? '').toUpperCase() === 'SUMMARY' ? this._summary(expiredSets, ctx) : this._detail(expiredSets, ctx));
     }
-    if (this.variant === 'COPY') return this._copies(snap.value.sets, args[0], ctx, Boolean(recoveryCatalog));
+    if (this.variant === 'COPY') return this._copies(snap.value.sets, args[0], ctx, Boolean(recoveryCatalog), new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey)));
     if (this.variant === 'TAG') {
       const tagged = snap.value.sets.filter(set => set.tag.label.toUpperCase() === (args[0] ?? '').toUpperCase());
       return ok(tagged.length === 0 ? ['specification does not match any backup in the repository', ''] : this._detail(tagged, ctx));
@@ -167,7 +167,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     return archivedLogLines(selected, ctx.dbName, ctx);
   }
 
-  private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean): Result<string[], RmanError> {
+  private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean, expired: ReadonlySet<number>): Result<string[], RmanError> {
     const wanted = specification?.toUpperCase();
     if (wanted === 'CONTROLFILE') return ok([NO_CONTROLFILE_COPY, '']);
     if (wanted?.startsWith('ARCHIVELOG') && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(specification ?? ''), sets, ctx));
@@ -183,7 +183,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const hasArchivedCopies = archivedCopies[0] === '';
     if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE_COPY] : []), NO_CONTROLFILE_COPY, ...(hasArchivedCopies ? [] : [NO_ARCHIVED_LOG]));
     else if (copies.length === 0) return ok([NO_DATAFILE_COPY, '']);
-    lines.push(...datafileCopyLines(copies, ctx));
+    lines.push(...datafileCopyLines(copies, ctx, expired));
     lines.push(...(hasArchivedCopies ? archivedCopies : ['']));
     return ok(lines);
   }
