@@ -72,7 +72,7 @@ export const ANTIVIRUS_PROFILE: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Profile name.'), readOnly: true },
     text('comment', 'Comment.'),
-    word('replacemsg-group', 'Replacement message group customized for this profile.'),
+    { ...word('replacemsg-group', 'Replacement message group customized for this profile.'), acceptsEmptyValue: true },
     choice('feature-set', 'Flow/proxy feature set.', [
       { keyword: 'flow', description: 'Flow-based inspection.' },
       { keyword: 'proxy', description: 'Proxy-based inspection.' },
@@ -124,7 +124,7 @@ export const WEBFILTER_PROFILE: FortiTableSpec = {
     enable('log-all-url', 'Enable/disable logging all URLs visited.'),
     choice('unclassified-action', 'Action for domains this build cannot classify.',
       FILTER_ACTIONS, 'allow'),
-    word('replacemsg-group', 'Replacement message group.'),
+    { ...word('replacemsg-group', 'Replacement message group.'), acceptsEmptyValue: true },
     multiChoice('options', 'Options.', ['cookiefilter', 'block-invalid-url']),
     enable('https-replacemsg', 'Enable replacement messages for HTTPS.', ENABLED),
     choice('web-flow-log-encoding', 'Log encoding in flow mode.', [
@@ -554,7 +554,7 @@ export const PROTOCOL_OPTIONS: FortiTableSpec = {
   children: [
     portChannel('http', 'Configure HTTP protocol options.', '80'),
     portChannel('https', 'Configure HTTPS protocol options.', '443'),
-    portChannel('ftp', 'Configure FTP protocol options.', '21'),
+    portChannel('ftp', 'Configure FTP protocol options.', '21', ['splice']),
     portChannel('dns', 'Configure DNS protocol options.', '53'),
   ],
   onCommit(object, context) {
@@ -575,7 +575,7 @@ export const PROTOCOL_OPTIONS: FortiTableSpec = {
   },
 };
 
-function portChannel(name: string, help: string, byDefault: string): FortiTableSpec {
+function portChannel(name: string, help: string, byDefault: string, extraOptions: readonly string[] = []): FortiTableSpec {
   return {
     path: [name],
     kind: 'object',
@@ -601,6 +601,7 @@ function portChannel(name: string, help: string, byDefault: string): FortiTableS
             description: 'Block files larger than oversize-limit instead of'
               + ' letting them through unscanned.',
           },
+          ...extraOptions.map(keyword => ({ keyword, description: keyword })),
         ], ''),
         multiValue: true,
         defaultValue: [],
@@ -626,7 +627,7 @@ export const APPLICATION_LIST: FortiTableSpec = {
       { keyword: 'pass', description: 'Let it through.' },
       { keyword: 'block', description: 'Block it.' },
     ], 'pass'),
-    word('replacemsg-group', 'Replacement message group.'),
+    { ...word('replacemsg-group', 'Replacement message group.'), acceptsEmptyValue: true },
     enable('extended-log', 'Enable/disable extended logging.'),
     enable('app-replacemsg', 'Enable/disable replacement messages for blocked applications.', ENABLED),
     enable('other-application-log', 'Enable/disable logging for other applications.'),

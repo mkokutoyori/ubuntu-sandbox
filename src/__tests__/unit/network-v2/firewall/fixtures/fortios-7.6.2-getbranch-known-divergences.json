@@ -1,8 +1,4 @@
 {
-  "6": {
-    "command": "get system accprofile",
-    "reason": "real: \"== [ prof_admin ]\"; simulator: \"\""
-  },
   "13": {
     "command": "get system arp",
     "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
@@ -155,10 +151,6 @@
     "command": "get firewall multicast-address",
     "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
   },
-  "218": {
-    "command": "get firewall profile-protocol-options",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
   "219": {
     "command": "get firewall proute",
     "reason": "real: \"list route policy info(vf=root):\"; simulator: \"command parse error before 'proute'\""
@@ -169,7 +161,7 @@
   },
   "234": {
     "command": "get firewall ssl-ssh-profile",
-    "reason": "real: \"== [ deep-inspection ]\"; simulator: \"\""
+    "reason": "real: \"== [ deep-inspection ]\"; simulator: \"== [ deep-inspection ]\""
   },
   "235": {
     "command": "get firewall traffic-class",
@@ -199,25 +191,13 @@
     "command": "get webfilter override-usr",
     "reason": "real: \"\"; simulator: \"command parse error before 'override-usr'\""
   },
-  "312": {
-    "command": "get webfilter profile",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
   "314": {
     "command": "get webfilter status",
     "reason": "real: \"Locale       : english\"; simulator: \"command parse error before 'status'\""
   },
-  "317": {
-    "command": "get antivirus profile",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
   "324": {
     "command": "get ips rule-settings",
     "reason": "real: \"\"; simulator: \"command parse error before 'rule-settings'\""
-  },
-  "325": {
-    "command": "get ips sensor",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
   },
   "326": {
     "command": "get ips session",
@@ -227,16 +207,8 @@
     "command": "get ips view-map",
     "reason": "real: \"\"; simulator: \"command parse error before 'view-map'\""
   },
-  "331": {
-    "command": "get application list",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
   "333": {
     "command": "get application rule-settings",
     "reason": "real: \"\"; simulator: \"command parse error before 'rule-settings'\""
-  },
-  "335": {
-    "command": "get dnsfilter profile",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
   }
 }
