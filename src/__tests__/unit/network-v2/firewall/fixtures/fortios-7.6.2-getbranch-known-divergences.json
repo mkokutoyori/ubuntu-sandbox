@@ -215,10 +215,6 @@
     "command": "get firewall vendor-mac-summary",
     "reason": "real: \"Version: 0000100210\"; simulator: \"command parse error before 'vendor-mac-summary'\""
   },
-  "255": {
-    "command": "get log setting",
-    "reason": "real: \"resolve-ip          : disable\"; simulator: \"resolve-port        : enable\""
-  },
   "273": {
     "command": "get user group",
     "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ SSO_Guest_Users ]\""
