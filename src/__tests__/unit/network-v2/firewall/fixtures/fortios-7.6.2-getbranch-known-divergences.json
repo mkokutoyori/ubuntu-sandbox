@@ -129,7 +129,7 @@
   },
   "157": {
     "command": "get router rip",
-    "reason": "real: \"default-information-originate: disable\"; simulator: \"version             : 2\""
+    "reason": "real: \"default-information-originate: disable\"; simulator: \"default-information-originate: disable\""
   },
   "158": {
     "command": "get router ripng",

@@ -45,9 +45,23 @@ export function renderObjectFields(object: FortiObject): string[] {
     if (nested === undefined) return [header];
     return [header, ...renderObjectFields(nested).map(line => `    ${line}`)];
   };
+  const childNames = new Set(children.map(child => child.path[child.path.length - 1]));
+  const chained = new Map<string, FortiTableSpec[]>();
   for (const child of children) {
-    if (child.getAfter === undefined) { trailing.push(...blockOf(child)); continue; }
-    placed.set(child.getAfter, [...(placed.get(child.getAfter) ?? []), ...blockOf(child)]);
+    if (child.getAfter === undefined) continue;
+    if (childNames.has(child.getAfter)) { chained.set(child.getAfter, [...(chained.get(child.getAfter) ?? []), child]); continue; }
+  }
+  const emitted = new Set<FortiTableSpec>();
+  const emitWithFollowers = (child: FortiTableSpec): string[] => {
+    if (emitted.has(child)) return [];
+    emitted.add(child);
+    const name = child.path[child.path.length - 1];
+    return [...blockOf(child), ...(chained.get(name) ?? []).flatMap(emitWithFollowers)];
+  };
+  for (const child of children) {
+    if (child.getAfter === undefined) { trailing.push(...emitWithFollowers(child)); continue; }
+    if (childNames.has(child.getAfter)) continue;
+    placed.set(child.getAfter, [...(placed.get(child.getAfter) ?? []), ...emitWithFollowers(child)]);
   }
   const out: string[] = [];
   rows.forEach((row, index) => {

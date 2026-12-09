@@ -590,13 +590,32 @@ const ROUTER_RIPNG_AGGREGATE_ADDRESS_CHILD: FortiTableSpec = {
   ],
 };
 
+const ROUTER_RIP_NEIGHBOR_CHILD: FortiTableSpec = {
+  path: ["neighbor"],
+  getAfter: 'distribute-list',
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'netgrp',
+  renderOrder: 500.0075,
+  help: "neighbor",
+  attributes: [
+    { name: "id", help: "Neighbor entry ID.", quoted: false, readOnly: true, parts: [{ name: "id", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
+    { name: 'ip', help: 'IP address.', quoted: false, parts: [{ name: 'ip', type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+  ],
+  onCommit(object) {
+    return (object.effective("ip")[0] ?? '') === '' ? "Attribute 'ip' MUST be set." : undefined;
+  },
+};
+
 export const ATTACHED_CHILDREN_GENERATED: Readonly<Record<string, readonly FortiTableSpec[]>> = {
   "system acme": [SYSTEM_ACME_ACCOUNTS_CHILD],
   "system ipam": [SYSTEM_IPAM_RULES_CHILD, SYSTEM_IPAM_POOLS_CHILD],
   "system sflow": [SYSTEM_SFLOW_COLLECTORS_CHILD],
   "router bfd": [ROUTER_BFD_MULTIHOP_TEMPLATE_CHILD],
   "router multicast": [ROUTER_MULTICAST_PIM_SM_GLOBAL_CHILD, ROUTER_MULTICAST_PIM_SM_GLOBAL_VRF_CHILD],
-  "router rip": [ROUTER_RIP_DISTRIBUTE_LIST_CHILD, ROUTER_RIP_DISTANCE_CHILD, ROUTER_RIP_OFFSET_LIST_CHILD],
+  "router rip": [ROUTER_RIP_NEIGHBOR_CHILD, ROUTER_RIP_DISTRIBUTE_LIST_CHILD, ROUTER_RIP_DISTANCE_CHILD, ROUTER_RIP_OFFSET_LIST_CHILD],
   "router ripng": [ROUTER_RIPNG_NEIGHBOR_CHILD, ROUTER_RIPNG_OFFSET_LIST_CHILD, ROUTER_RIPNG_DISTANCE_CHILD, ROUTER_RIPNG_NETWORK_CHILD, ROUTER_RIPNG_DISTRIBUTE_LIST_CHILD, ROUTER_RIPNG_AGGREGATE_ADDRESS_CHILD],
   "user quarantine": [USER_QUARANTINE_TARGETS_CHILD],
   "ips global": [IPS_GLOBAL_TLS_ACTIVE_PROBE_CHILD],
