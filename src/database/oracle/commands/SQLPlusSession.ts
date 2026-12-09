@@ -81,6 +81,10 @@ export interface SQLPlusSettings {
   null_display: string;
   numwidth: number;
   numformat: string;
+  describeAnnotation: boolean;
+  describeDepth: number;
+  describeLinenum: boolean;
+  describeIndent: boolean;
   long: number;
 }
 
@@ -304,6 +308,10 @@ export class SQLPlusSession {
       space: 1,
       numwidth: 10,
       numformat: '',
+      describeAnnotation: false,
+      describeDepth: 1,
+      describeLinenum: false,
+      describeIndent: true,
       long: 80,
       null_display: '',
     };
@@ -1598,6 +1606,24 @@ export class SQLPlusSession {
       case 'NUMFORMAT':
         this.settings.numformat = value.replace(/^(['"])(.*)\1$/, '$2');
         break;
+      case 'DESCRIBE': {
+        const words = value.split(/\s+/).filter(word => word !== '');
+        for (let i = 0; i < words.length; i += 2) {
+          const name = words[i].toUpperCase();
+          const given = words[i + 1] ?? '';
+          const flag = given.toUpperCase() === 'ON' ? true : given.toUpperCase() === 'OFF' ? false : null;
+          if (name === 'DEPTH') {
+            const depth = given.toUpperCase() === 'ALL' ? 50 : Number(given);
+            if (!Number.isInteger(depth) || depth < 1 || depth > 50) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0547, 'depth', given, 1, 50));
+            this.settings.describeDepth = depth;
+          } else if (flag === null || !['ANNOTATION', 'LINENUM', 'INDENT'].includes(name)) {
+            return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0158, 'SET DESCRIBE', words[i]));
+          } else if (name === 'ANNOTATION') this.settings.describeAnnotation = flag;
+          else if (name === 'LINENUM') this.settings.describeLinenum = flag;
+          else this.settings.describeIndent = flag;
+        }
+        break;
+      }
       case 'NUMWIDTH': case 'NUM': {
         const parsed = parseInt(value);
         this.settings.numwidth = isNaN(parsed) ? 10 : parsed;
@@ -1923,6 +1949,7 @@ export class SQLPlusSession {
       case 'UNDERLINE': case 'UND': return this.settings.underline === '' ? 'underline OFF' : `underline ${hex(this.settings.underline)}`;
       case 'TERMOUT': case 'TERM': return `termout ${onOff(this.settings.termout)}`;
       case 'NUMFORMAT': case 'NUMF': return `numformat "${this.settings.numformat}"`;
+      case 'DESCRIBE': return `describe ANNOTATION ${onOff(this.settings.describeAnnotation)} DEPTH ${this.settings.describeDepth} LINENUM ${onOff(this.settings.describeLinenum)} INDENT ${onOff(this.settings.describeIndent)}`;
       case 'NULL': return `null "${this.settings.null_display}"`;
       case 'WRAP': return `wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`;
       case 'DEFINE': case 'DEF': return this.settings.define === '' ? 'define OFF' : `define ${hex(this.settings.define)}`;
@@ -2156,9 +2183,14 @@ export class SQLPlusSession {
     const output: string[] = [];
     const typeWidth = Math.max(1, Math.round(0.4 * (this.settings.linesize - 11)));
     const nameWidth = Math.max(1, this.settings.linesize - 11 - typeWidth);
-    output.push(` ${padToWidth('Name', nameWidth + 1)}Null?    Type`);
-    output.push(` ${'-'.repeat(nameWidth)} -------- ${'-'.repeat(typeWidth)}`);
+    const numbered = this.settings.describeLinenum;
+    const lead = numbered ? ' '.repeat(11) : ' ';
+    const shownNameWidth = numbered ? nameWidth - 10 : nameWidth;
+    output.push(`${lead}${padToWidth('Name', shownNameWidth + 1)}Null?    Type`);
+    output.push(`${lead}${'-'.repeat(shownNameWidth)} -------- ${'-'.repeat(typeWidth)}`);
+    let lineNumber = 0;
     for (const col of cols) {
+      lineNumber++;
       const nullable = col.nullable ? '' : 'NOT NULL';
       let typeStr = col.type;
       if (col.type.startsWith('INTERVAL')) {
@@ -2171,7 +2203,8 @@ export class SQLPlusSession {
       } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
         typeStr += `(38,${col.scale})`;
       }
-      output.push(` ${padToWidth(col.name, nameWidth + 1)}${padToWidth(nullable, 9)}${typeStr}`);
+      const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';
+      output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeStr}`);
     }
     return { output, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
