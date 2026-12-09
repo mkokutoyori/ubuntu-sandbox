@@ -408,6 +408,7 @@ export const ORACLE_ERRORS = {
   ORA_01114: 'ORA-01114: IO error writing block to file %s (block # %s)',
   SP2_0157: 'SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus',
   SP2_0158: 'SP2-0158: unknown %s option "%s"',
+  SP2_0547: 'SP2-0547: %s option %s out of range (%s through %s)',
   SP2_0267: 'SP2-0267: %s option %s out of range (%s through %s)',
   SP2_0640: 'SP2-0640: Not connected',
   SP2_0641: 'SP2-0641: "%s" requires connection to server',
