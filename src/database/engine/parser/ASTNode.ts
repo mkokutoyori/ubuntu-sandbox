@@ -1047,6 +1047,7 @@ export interface AlterViewStatement extends ASTNode {
   type: 'AlterViewStatement';
   schema?: string;
   name: string;
+  editioningOnly?: boolean;
 }
 
 export interface AlterSequenceStatement extends ASTNode {

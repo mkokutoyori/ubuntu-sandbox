@@ -5720,7 +5720,7 @@ export class OracleExecutor extends BaseExecutor {
     }
     const columns = stmt.columns?.map(c => c.toUpperCase()) ?? described?.columns.map(c => c.name);
     const written = (stmt as unknown as { sourceText?: string }).sourceText;
-    const sourceText = written === undefined ? undefined : /\bAS\s+([\s\S]*?)\s*;?\s*$/i.exec(written.replace(/^[\s\S]*?\bVIEW\b[^()]*?(?:\([^)]*\))?\s*(?=\bAS\b)/i, ''))?.[1];
+    const sourceText = written === undefined ? undefined : /\bAS\s+([\s\S]*?)\s*;?\s*$/i.exec(written.replace(/^[\s\S]*?\bVIEW\b[^()]*?(?:\([^)]*\))?\s*(?=\bAS\b)/i, ''))?.[1]?.replace(/(\bWITH\s+CHECK\s+OPTION)\s+CONSTRAINT\s+\w+\s*$/i, '$1 ');
     const draft: import('../engine/storage/BaseStorage').ViewMeta = { schema, name, columns, queryText, queryAST: stmt.query, withCheckOption: stmt.withCheckOption, withReadOnly: stmt.withReadOnly };
     const columnNullable = (columns ?? []).map((_, index) => {
       const plain = plainBaseColumn(draft, index);
@@ -6071,6 +6071,7 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(stmt.schema);
     const view = this.storage.getViewMeta(schema, stmt.name.toUpperCase());
     if (!view) throw new OracleError(942, 'table or view does not exist');
+    if (stmt.editioningOnly) this.refuse(ORACLE_ERRORS.ORA_42310);
     try {
       this.executeSelect(view.queryAST as SelectStatement);
     } catch (failure) {
