@@ -1,5 +1,5 @@
-import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
-import { invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
+import { nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -64,6 +64,8 @@ export const SYSTEM_AUTO_SCRIPT_GEN: FortiTableSpec = {
   },
 };
 
+const fabricOn = (object: FortiObjectView): boolean => object.effective('status')[0] === 'enable';
+
 export const SYSTEM_CSF_GEN: FortiTableSpec = {
   path: ["system", "csf"],
   kind: 'object',
@@ -73,7 +75,23 @@ export const SYSTEM_CSF_GEN: FortiTableSpec = {
   help: "system csf",
   attributes: [
     enable("status", "Enable/disable Security Fabric."),
+    { ...text("uid", "Unique ID of the current CSF node"), quoted: true, defaultValue: [""], availableWhen: fabricOn },
+    { ...text("upstream", "IP/FQDN of the FortiGate upstream from this FortiGate in the Security Fabric."), quoted: true, defaultValue: [""], availableWhen: fabricOn },
+    { ...address("source-ip", "Source IP address for communication with the upstream FortiGate.", "0.0.0.0"), rejects: nodeCheckedAddress("source-ip"), availableWhen: fabricOn },
+    { ...choice('upstream-interface-select-method', 'Specify how to select outgoing interface to reach server.', [{ keyword: 'auto', description: 'auto' }, { keyword: 'sdwan', description: 'sdwan' }, { keyword: 'specify', description: 'specify' }], 'auto'), availableWhen: fabricOn },
+    { ...count("upstream-port", "The port number to use to communicate with the FortiGate upstream from this FortiGate in the Security Fabric (1 - 65535, default = 8013).", 1, 65535, 8013), availableWhen: fabricOn },
+    { ...text("group-name", "Security Fabric group name. All FortiGates in a Security Fabric must have the same group name."), quoted: true, defaultValue: [""], availableWhen: fabricOn },
+    { ...enable("accept-auth-by-cert", "Accept connections with unknown certificates and ask admin for approval.", true), availableWhen: fabricOn },
+    { ...enable("log-unification", "Enable/disable broadcast of discovery messages for log unification.", true), availableWhen: fabricOn },
+    { ...choice('authorization-request-type', 'Authorization request type.', [{ keyword: 'serial', description: 'serial' }, { keyword: 'certificate', description: 'certificate' }], 'serial'), availableWhen: fabricOn },
+    { ...count("fabric-workers", "Number of worker processes for Security Fabric daemon (1 - 4, default = 2).", 1, 4, 2), availableWhen: fabricOn },
+    { ...enable("downstream-access", "Enable/disable downstream device access to this device's configuration and data."), availableWhen: fabricOn },
+    { ...enable("legacy-authentication", "Enable/disable legacy authentication."), availableWhen: fabricOn },
+    { ...choice('fabric-object-unification', 'Fabric CMDB Object Unification.', [{ keyword: 'default', description: 'default' }, { keyword: 'local', description: 'local' }], 'default'), availableWhen: fabricOn },
     enable("forticloud-account-enforcement", "Fabric FortiCloud account unification.", true),
+    { ...enable("file-mgmt", "Enable/disable Security Fabric daemon file management.", true), availableWhen: fabricOn },
+    { ...count("file-quota", "Maximum amount of memory that can be used by the daemon files (in bytes).", 0, 4294967295, 0), availableWhen: fabricOn },
+    { ...count("file-quota-warning", "Warn when the set percentage of quota has been used (1 - 99, default = 90).", 1, 99, 90), availableWhen: fabricOn },
   ],
   onCommit(object) {
     if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set.";
@@ -1716,6 +1734,10 @@ export const SYSTEM_AUTOMATION_DESTINATION_GEN: FortiTableSpec = {
   ],
 };
 
+const ddnsGenericObject = (object: FortiObjectView): boolean => object.effective('ddns-server')[0] === 'genericDDNS';
+const ddnsGeneric = ddnsGenericObject;
+const ddnsNamed = (object: FortiObjectView): boolean => !ddnsGenericObject(object);
+
 export const SYSTEM_DDNS_GEN: FortiTableSpec = {
   path: ["system", "ddns"],
   kind: 'table',
@@ -1728,16 +1750,22 @@ export const SYSTEM_DDNS_GEN: FortiTableSpec = {
   attributes: [
     { name: "ddnsid", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "ddnsid", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
     multiChoice("ddns-server", "Select a DDNS service provider.", [["dyndns.org", "members.dyndns.org and dnsalias.com"],["dyns.net", "www.dyns.net"],["tzo.com", "rh.tzo.com"],["vavic.com", "Peanut Hull"],["dipdns.net", "dipdnsserver.dipdns.com"],["now.net.cn", "ip.todayisp.com"],["dhs.org", "members.dhs.org"],["easydns.com", "members.easydns.com"],["genericDDNS", "Generic DDNS based on RFC2136."],["FortiGuardDDNS", "FortiGuard DDNS service."],["noip.com", "dynupdate.no-ip.com"]], []),
+    { ...choice("addr-type", "Address type of interface address in DDNS update.", [{ keyword: "ipv4", description: "Use IPv4 address of the interface." }, { keyword: "ipv6", description: "Use IPv6 address of the interface." }], "ipv4"), availableWhen: ddnsGeneric },
+    { ...choice("server-type", "Address type of the DDNS server.", [{ keyword: "ipv4", description: "Use IPv4 addressing." }, { keyword: "ipv6", description: "Use IPv6 addressing." }], "ipv4"), availableWhen: ddnsGeneric },
+    { ...text("ddns-server-addr", "Generic DDNS server IP/FQDN list."), quoted: true, multiValue: true, defaultValue: [], availableWhen: ddnsGeneric },
     { ...text("ddns-domain", "Your fully qualified domain name. For example, yourname.ddns.com."), quoted: true },
-    { ...text("ddns-username", "DDNS user name."), quoted: true },
-    { ...text("ddns-password", "DDNS password."), quoted: true, defaultValue: ["ENC O5bC22LinZgtfEW4GT5t47ViakDTKmO+9sfEhnKqoG+4uxLWkOKd6epcDv9+ttgZR+4RjyprNj6kHQ2uT18YpJaUAaIej36gkXCg7phYobixGRBVDnMqXoxqMRgSGL0wNePFGvmC+BNjQv+C1waSrC8ZBeUwf66YiZU+KAkB/B6ZGo/6LJz3r4FTPWoLTTZ9qOdqQllmMjY3dkVA"] },
-    count("update-interval", "DDNS update interval (60 - 2592000 sec, 0 means default).", 60, 2592000, 0),
-    enable("clear-text", "Enable/disable use of clear text connections."),
-    { ...reference("ssl-certificate", "Name of local certificate for SSL connections.", ["vpn certificate local"]), datasourceReference: true },
-    { ...text("monitor-interface", "Monitored interface."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("ddns-username", "DDNS user name."), quoted: true, availableWhen: ddnsNamed },
+    { ...text("ddns-password", "DDNS password."), quoted: true, availableWhen: ddnsNamed, defaultValue: ["ENC O5bC22LinZgtfEW4GT5t47ViakDTKmO+9sfEhnKqoG+4uxLWkOKd6epcDv9+ttgZR+4RjyprNj6kHQ2uT18YpJaUAaIej36gkXCg7phYobixGRBVDnMqXoxqMRgSGL0wNePFGvmC+BNjQv+C1waSrC8ZBeUwf66YiZU+KAkB/B6ZGo/6LJz3r4FTPWoLTTZ9qOdqQllmMjY3dkVA"] },
+    { ...count("update-interval", "DDNS update interval (60 - 2592000 sec, 0 means default).", 0, 2592000, 0), rejects: value => (/^\d+$/.test(value) && (Number(value) === 0 || (Number(value) >= 60 && Number(value) <= 2592000)) ? null : { lines: [`The update-interval value ${value} must be in the range of 60-2592000 or =0.`], code: -61 }) },
+    { ...enable("clear-text", "Enable/disable use of clear text connections."), availableWhen: ddnsNamed },
+    { ...reference("ssl-certificate", "Name of local certificate for SSL connections.", ["vpn certificate local"]), datasourceReference: true, availableWhen: ddnsNamed, defaultValue: ["Fortinet_Factory"], showDefault: true },
+    { ...refList("monitor-interface", "Monitored interface.", ["system interface"]), datasourceReference: true },
+    { ...text("ddns-zone", "Zone of your domain name (for example, DDNS.com)."), quoted: true, defaultValue: [""], availableWhen: ddnsGeneric },
+    { ...count("ddns-ttl", "Time-to-live for DDNS packets.", 60, 86400, 300), availableWhen: ddnsGeneric },
+    { ...choice("ddns-auth", "Enable/disable TSIG authentication for your DDNS server.", [{ keyword: "disable", description: "Disable DDNS authentication." }, { keyword: "tsig", description: "Enable DDNS TSIG authentication." }], "disable"), availableWhen: ddnsGeneric },
   ],
   onCommit(object) {
-    if ((object.effective("ddns-server")[0] ?? '') === '') return "Attribute 'ddns-server' MUST be set."; if ((object.effective("monitor-interface")[0] ?? '') === '') return "Attribute 'monitor-interface' MUST be set.";
+    if ((object.effective("monitor-interface")[0] ?? '') === '') return "Attribute 'monitor-interface' MUST be set."; if (ddnsGenericObject(object) && (object.effective("ddns-zone")[0] ?? '') === '') return "Please specify ddns-zone.\nobject check operator error, -56, discard the setting";
     return undefined;
   },
 };

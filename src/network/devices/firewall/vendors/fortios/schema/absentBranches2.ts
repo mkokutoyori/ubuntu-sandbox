@@ -1,3 +1,4 @@
+import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiRejection, type FortiTableSpec } from './types';
 
 function multiChoice(
@@ -252,6 +253,27 @@ export const LOG_WEBTRENDS_FILTER_GEN2: FortiTableSpec = {
   ],
 };
 
+const LLDP_POLICY_APPLICATIONS = ['voice', 'voice-signaling', 'guest', 'guest-voice-signaling', 'softphone', 'video-conferencing', 'streaming-video', 'video-signaling'] as const;
+
+function lldpApplication(name: string, index: number): FortiTableSpec {
+  const tagged = (object: { effective(name: string): readonly string[] }, tags: readonly string[]): boolean => tags.includes(object.effective('tag')[0] ?? 'none');
+  return {
+    path: [name],
+    kind: 'object',
+    scope: 'both',
+    accessGroup: 'sysgrp',
+    renderOrder: 499.0151 + index / 1000,
+    help: name,
+    attributes: [
+      enable('status', 'Enable/disable advertising this application.'),
+      choice('tag', 'Advertise tagged or untagged traffic.', [{ keyword: 'none', description: 'Advertise untagged traffic.' }, { keyword: 'dot1q', description: 'Advertise IEEE 802.1Q tagged traffic.' }, { keyword: 'dot1p', description: 'Advertise IEEE 802.1P tagged traffic.' }], 'none'),
+      { ...count('vlan', 'ID of VLAN to advertise (1 - 4094).', 1, 4094, 0), availableWhen: object => tagged(object, ['dot1q']) },
+      { ...count('priority', 'Advertised Layer 2 priority (0 - 7).', 0, 7, 0), availableWhen: object => tagged(object, ['dot1q', 'dot1p']) },
+      count('dscp', 'Advertised Differentiated Services Code Point (DSCP) value (0 - 63).', 0, 63, 46),
+    ],
+  };
+}
+
 export const SYSTEM_LLDP_NETWORK_POLICY_GEN2: FortiTableSpec = {
   path: ["system", "lldp", "network-policy"],
   kind: 'table',
@@ -265,6 +287,7 @@ export const SYSTEM_LLDP_NETWORK_POLICY_GEN2: FortiTableSpec = {
     { ...word("name", 'Key.'), readOnly: true },
     { ...text("comment", "Comment."), quoted: true },
   ],
+  children: LLDP_POLICY_APPLICATIONS.map((name, index) => lldpApplication(name, index)),
 };
 
 export const FIREWALL_SSH_LOCAL_KEY_GEN2: FortiTableSpec = {
@@ -378,4 +401,27 @@ export const LOG_FORTIANALYZER_SETTING_GEN2: FortiTableSpec = {
   ],
 };
 
-export const ABSENT_BRANCH2_SPECS: readonly FortiTableSpec[] = [LOG_FORTIANALYZER_SETTING_GEN2, SYSTEM_AUTOUPDATE_SCHEDULE_GEN2, FIREWALL_SSH_HOST_KEY_GEN2, FIREWALL_SSH_SETTING_GEN2, LOG_FORTIANALYZER3_SETTING_GEN2, LOG_NULL_DEVICE_SETTING_GEN2, LOG_TACACS_ACCOUNTING2_FILTER_GEN2, LOG_TACACS_ACCOUNTING3_SETTING_GEN2, SYSTEM_AUTOUPDATE_TUNNELING_GEN2, FIREWALL_SSH_LOCAL_CA_GEN2, LOG_FORTIANALYZER_CLOUD_SETTING_GEN2, LOG_FORTIGUARD_SETTING_GEN2, LOG_TACACS_ACCOUNTING_FILTER_GEN2, LOG_TACACS_ACCOUNTING2_SETTING_GEN2, LOG_WEBTRENDS_FILTER_GEN2, SYSTEM_LLDP_NETWORK_POLICY_GEN2, FIREWALL_SSH_LOCAL_KEY_GEN2, LOG_FORTIANALYZER2_SETTING_GEN2, LOG_NULL_DEVICE_FILTER_GEN2, LOG_TACACS_ACCOUNTING_SETTING_GEN2, LOG_TACACS_ACCOUNTING3_FILTER_GEN2, LOG_WEBTRENDS_SETTING_GEN2];
+function urlfilterDnsTable(path: string, ipv6: boolean): FortiTableSpec {
+  return {
+    path: ['system', path],
+    kind: 'table',
+    keyType: 'name',
+    ordered: false,
+    scope: 'both',
+    accessGroup: 'utmgrp',
+    renderOrder: ipv6 ? 499.9172 : 499.9171,
+    help: `system ${path}`,
+    keyRejects: key => (ipv6 ? isValidIPv6(key) : isValidIPv4(key)) ? null
+      : { lines: [ipv6 ? 'invalid ipv6 address' : 'invalid ip address'], code: -8, bare: true },
+    attributes: [
+      { ...word('address', 'Key.'), readOnly: true },
+      enable('status', ipv6 ? 'Enable/disable this server for IPv6 DNS queries.' : 'Enable/disable using this DNS server for IPS URL filter DNS queries.', true),
+      ...(ipv6 ? [] : [enable('ipv6-capability', 'Enable/disable this server for IPv6 queries.')]),
+    ],
+  };
+}
+
+export const SYSTEM_IPS_URLFILTER_DNS_GEN2 = urlfilterDnsTable('ips-urlfilter-dns', false);
+export const SYSTEM_IPS_URLFILTER_DNS6_GEN2 = urlfilterDnsTable('ips-urlfilter-dns6', true);
+
+export const ABSENT_BRANCH2_SPECS: readonly FortiTableSpec[] = [SYSTEM_IPS_URLFILTER_DNS_GEN2, SYSTEM_IPS_URLFILTER_DNS6_GEN2, LOG_FORTIANALYZER_SETTING_GEN2, SYSTEM_AUTOUPDATE_SCHEDULE_GEN2, FIREWALL_SSH_HOST_KEY_GEN2, FIREWALL_SSH_SETTING_GEN2, LOG_FORTIANALYZER3_SETTING_GEN2, LOG_NULL_DEVICE_SETTING_GEN2, LOG_TACACS_ACCOUNTING2_FILTER_GEN2, LOG_TACACS_ACCOUNTING3_SETTING_GEN2, SYSTEM_AUTOUPDATE_TUNNELING_GEN2, FIREWALL_SSH_LOCAL_CA_GEN2, LOG_FORTIANALYZER_CLOUD_SETTING_GEN2, LOG_FORTIGUARD_SETTING_GEN2, LOG_TACACS_ACCOUNTING_FILTER_GEN2, LOG_TACACS_ACCOUNTING2_SETTING_GEN2, LOG_WEBTRENDS_FILTER_GEN2, SYSTEM_LLDP_NETWORK_POLICY_GEN2, FIREWALL_SSH_LOCAL_KEY_GEN2, LOG_FORTIANALYZER2_SETTING_GEN2, LOG_NULL_DEVICE_FILTER_GEN2, LOG_TACACS_ACCOUNTING_SETTING_GEN2, LOG_TACACS_ACCOUNTING3_FILTER_GEN2, LOG_WEBTRENDS_SETTING_GEN2];
