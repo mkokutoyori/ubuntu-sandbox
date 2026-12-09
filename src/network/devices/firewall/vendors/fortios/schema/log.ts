@@ -74,6 +74,7 @@ function syslogSetting(
       { ...choice('format', 'Log format.', FORMATS, 'default'), unimplementedValues: { json: NO_JSON_LOG } },
       {
         ...address('source-ip', 'Source IP address of syslog.'),
+        rejects: rejections.nodeCheckedAddress('source-ip'),
         unimplemented: 'the syslog agent stamps the address of the egress or named interface; '
           + 'it has no per-collector source address, and a reliable (TCP) collector would ignore it.',
       },

@@ -59,10 +59,6 @@
     "command": "diagnose sys link-monitor status",
     "reason": "real: \"link-monitor daemon is not running.\"; simulator: \"\""
   },
-  "139": {
-    "command": "set source-ip 999.9.9.9",
-    "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"invalid ip address\""
-  },
   "140": {
     "command": "end",
     "reason": "real: \"Port 0 is different from default port 514.\"; simulator: \"\""
