@@ -385,7 +385,7 @@ export class SecurityDclExecutor {
           ? columns.every(c => columnGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj && r.columnName.toUpperCase() === c.toUpperCase()))
           : tableGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj)
             || columnGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj);
-        if (!held) throw new OracleError(1927, 'cannot REVOKE privileges you did not grant');
+        if (!held) throw oracleFailure(ORACLE_ERRORS.ORA_01927);
       }
     }
   }
@@ -473,7 +473,7 @@ export class SecurityDclExecutor {
           } else if (isAdministrativePrivilege(entry.name)) {
             const hadPriv = catalog.isPasswordFileMember(granteeU, privU);
             if (!hadPriv && !entry.fromAll) {
-              throw new OracleError(1927, `cannot REVOKE privileges you did not grant`);
+              throw oracleFailure(ORACLE_ERRORS.ORA_01927);
             }
             catalog.revokeAdminPrivilege(grantee, entry.name);
           } else {

@@ -14,6 +14,8 @@
  */
 
 import { OracleError } from '../../engine/types/DatabaseError';
+import { oracleFailure } from '../OracleFailure';
+import { ORACLE_ERRORS } from '../OracleConfig';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import type { OracleCatalog } from '../OracleCatalog';
 
@@ -290,7 +292,7 @@ export class PrivilegeEnforcer {
         const row = rows.find(r =>
           r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj);
         if (row && (row.grantor ?? 'SYS') !== user) {
-          throw new OracleError(1927, 'cannot REVOKE privileges you did not grant');
+          throw oracleFailure(ORACLE_ERRORS.ORA_01927);
         }
       }
     }
