@@ -67,9 +67,9 @@ import { addMonths, attachTimeZone } from './functions/dateArithmetic';
 import { formatDayToSecond, intervalDays, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from './functions/intervalValue';
 import { resolveWindowFunction, type FrameRange, type WindowPartition } from './functions/windowFunctions';
 import {
-  formatDateValue, coerceDateValue, instantMsOf, isInstantText, wallLiteralText, WallDate,
+  formatDateValue, coerceDateValue, parseDateText, instantMsOf, isInstantText, wallLiteralText, WallDate,
 } from './functions/dateSupport';
-import { renderDateFormat } from './functions/dateFormatModel';
+import { renderDateFormat, tokenizeDateInputFormat } from './functions/dateFormatModel';
 import { implicitCharacterText } from './functions/numberFormatModel';
 import type { NlsSettings } from './nls/NlsSettings';
 import { collationFor, type Collation } from './nls/Collation';
@@ -2291,7 +2291,9 @@ export class OracleExecutor extends BaseExecutor {
       if (!id || !literal || !qualifierMatches(id)) return;
       const ordinal = meta.columns.findIndex(c => c.name.toUpperCase() === id!.name.toUpperCase());
       if (ordinal < 0 || equalities.has(ordinal)) return;
-      equalities.set(ordinal, this.evaluateExpression(literal, [], []) as CellValue);
+      const probe = this.evaluateExpression(literal, [], []) as CellValue;
+      if (probe !== null && (meta.columns[ordinal].dataType.baseType === 'NUMERIC') !== (typeof probe === 'number')) return;
+      equalities.set(ordinal, probe);
     };
     collect(where);
     if (equalities.size === 0) return null;
@@ -4345,6 +4347,7 @@ export class OracleExecutor extends BaseExecutor {
 
     this.applyColumnDefaults(tableMeta, row, provided);
     this.coerceBooleanColumns(tableMeta, row);
+    this.coerceDateColumns(tableMeta, row);
     return row;
   }
 
@@ -4470,12 +4473,14 @@ export class OracleExecutor extends BaseExecutor {
         throw new OracleError(28115, 'policy with check option violation');
       }
       this.coerceBooleanColumns(tableMeta, newRow);
+      this.coerceDateColumns(tableMeta, newRow);
       // Validate constraints on updated row (UNIQUE, PK, NOT NULL, FK, CHECK).
       // Pass the pre-update row so uniqueness checks can exclude it
       // from the existing-row set (otherwise an UPDATE that leaves
       // the PK column unchanged would self-conflict).
       this.constraints.validateDataTypes(schema, tableName, tableMeta, newRow);
       this.constraints.validateConstraints(schema, tableName, tableMeta, newRow, row, this.deferredConstraintPredicate);
+      this.constraints.validateParentKeyUpdate(schema, tableName, row, newRow);
       this.partitions.routeUpdate(tableMeta, schema, tableName, row, newRow);
       this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
       this.fireRowTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', row, newRow, updatedColumns);
@@ -4884,6 +4889,7 @@ export class OracleExecutor extends BaseExecutor {
         // Unquoted identifiers are uppercase in the dictionary.
         const name = (cc.constraintName || generatedNames.get(cc) || nextSysC()).toUpperCase();
         if (cc.constraintType === 'CHECK' && cc.checkExpr) {
+          this.requireOwnColumnOnly(columns, col.name.toUpperCase(), cc.checkExpr);
           constraints.push({
             name, type: 'CHECK', columns: [col.name.toUpperCase()],
             checkExpression: this.serializeExpr(cc.checkExpr), ...this.constraintStateOf(cc),
@@ -4919,6 +4925,7 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     for (const tc of stmt.constraints) {
+      if (tc.constraintType === 'CHECK' && tc.checkExpr) this.requireCheckColumns(columns, tc.checkExpr);
       const built = this.constraintFromDefinition(tc, (tc.constraintName || nextSysC()).toUpperCase());
       constraints.push(built);
       if (tc.usingIndex) pendingIndexes.set(built, tc.usingIndex);
@@ -5436,6 +5443,7 @@ export class OracleExecutor extends BaseExecutor {
       throw new OracleError(2264, 'name already used by an existing constraint');
     }
     const newC = this.constraintFromDefinition(tc, cname);
+    if (newC.type === 'CHECK' && tc.checkExpr) this.requireCheckColumns(meta.columns, tc.checkExpr);
     if (newC.type === 'FOREIGN_KEY') {
       this.resolveForeignKey(schema, tableName, meta.columns, meta.constraints, newC);
       const sameKey = (c: ConstraintMeta): boolean => c.type === 'FOREIGN_KEY' && c.refTable === newC.refTable
@@ -5461,6 +5469,23 @@ export class OracleExecutor extends BaseExecutor {
       } else {
         this.createConstraintIndex(schema, tableName, newC, tc.usingIndex, meta.tablespace);
       }
+    }
+  }
+
+  private requireCheckColumns(columns: StorageColMeta[], condition: Expression): void {
+    try {
+      this.evaluateCondition3VL(condition, new Array(columns.length).fill(null), columns);
+    } catch (error) {
+      if (error instanceof OracleError && error.code === 'ORA-00904') throw error;
+    }
+  }
+
+  private requireOwnColumnOnly(columns: StorageColMeta[], own: string, condition: Expression): void {
+    const alone = columns.filter(column => column.name.toUpperCase() === own);
+    try {
+      this.evaluateCondition3VL(condition, new Array(alone.length).fill(null), alone);
+    } catch (error) {
+      if (error instanceof OracleError && error.code === 'ORA-00904') this.refuse(ORACLE_ERRORS.ORA_02438);
     }
   }
 
@@ -6441,6 +6466,15 @@ export class OracleExecutor extends BaseExecutor {
     });
   }
 
+  private coerceDateColumns(tableMeta: TableMeta, row: StorageRow): void {
+    const session = this.context.session as { nlsDateFormat?: string } | undefined;
+    tableMeta.columns.forEach((column, i) => {
+      const value = row[i];
+      if (column.dataType.baseType !== 'DATE' || typeof value !== 'string' || coerceDateValue(value) !== null) return;
+      row[i] = parseDateText(value, tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR'));
+    });
+  }
+
   private evaluateCondition(expr: Expression, row: StorageRow, columns: StorageColMeta[]): boolean {
     return this.evaluateCondition3VL(expr, row, columns) === true;
   }
@@ -6521,7 +6555,7 @@ export class OracleExecutor extends BaseExecutor {
           let sawUnknown = false;
           for (const ev of values) {
             if (val === null || ev === null) { sawUnknown = true; continue; }
-            if (this.compareValues(val, ev) === 0) return true;
+            if (this.applyComparison('=', val, ev)) return true;
           }
           return sawUnknown ? null : false;
         };

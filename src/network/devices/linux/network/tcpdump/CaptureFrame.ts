@@ -234,6 +234,7 @@ export interface CaptureFrame {
   rawIpVersion?: number;
   appPayload?: number[];
   vlanId?: number;
+  vlanTpid?: number;
   vlanPriority?: number;
   vlanDei?: number;
   bootp?: BootpInfo;
@@ -684,6 +685,7 @@ function decodeEthernetFrameBytes(
     raw: [],
     rawLinkOffset: 0,
     vlanId: tag?.vid,
+    vlanTpid: tag?.tpid,
     vlanPriority: tag?.pcp,
     vlanDei: tag?.dei,
   };

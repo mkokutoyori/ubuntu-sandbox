@@ -1536,7 +1536,7 @@ export class SQLPlusSession {
     lines.push('');
     lines.push('LINE/COL ERROR');
     lines.push('-------- ' + '-'.repeat(65));
-    for (const err of entry.errors) {
+    for (const err of [...entry.errors].sort((a, b) => a.line - b.line || a.position - b.position || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0))) {
       lines.push(`${padToWidth(`${err.line}/${err.position}`, 8)} ${err.text}`);
     }
     return lines;
