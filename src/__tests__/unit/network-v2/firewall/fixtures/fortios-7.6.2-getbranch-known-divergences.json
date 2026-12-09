@@ -1,0 +1,434 @@
+{
+  "6": {
+    "command": "get system accprofile",
+    "reason": "real: \"== [ prof_admin ]\"; simulator: \"\""
+  },
+  "7": {
+    "command": "get system acme",
+    "reason": "real: \"interface           :\"; simulator: \"interface           :\""
+  },
+  "12": {
+    "command": "get system api-user",
+    "reason": "real: \"== [ api1 ]\"; simulator: \"\""
+  },
+  "13": {
+    "command": "get system arp",
+    "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
+  },
+  "19": {
+    "command": "get system automation-action",
+    "reason": "real: \"== [ Access Layer Quarantine ]\"; simulator: \"\""
+  },
+  "22": {
+    "command": "get system automation-stitch",
+    "reason": "real: \"== [ Network Down ]\"; simulator: \"\""
+  },
+  "24": {
+    "command": "get system autoupdate",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'autoupdate'\""
+  },
+  "25": {
+    "command": "get system central-management",
+    "reason": "real: \"mode                : normal\"; simulator: \"mode                : normal\""
+  },
+  "26": {
+    "command": "get system central-mgmt",
+    "reason": "real: \"\"; simulator: \"command parse error before 'central-mgmt'\""
+  },
+  "27": {
+    "command": "get system checksum",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'checksum'\""
+  },
+  "28": {
+    "command": "get system cmdb",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cmdb'\""
+  },
+  "30": {
+    "command": "get system csf",
+    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
+  },
+  "31": {
+    "command": "get system custom-language",
+    "reason": "real: \"== [ en ]\"; simulator: \"\""
+  },
+  "36": {
+    "command": "get system dns",
+    "reason": "real: \"primary             : 96.45.45.45\"; simulator: \"primary             : 96.45.45.45\""
+  },
+  "41": {
+    "command": "get system email-server",
+    "reason": "real: \"type                : custom\"; simulator: \"server              :\""
+  },
+  "45": {
+    "command": "get system federated-upgrade",
+    "reason": "real: \"status              : disabled\"; simulator: \"status              : disabled\""
+  },
+  "47": {
+    "command": "get system fortianalyzer-connectivity",
+    "reason": "real: \"\"; simulator: \"command parse error before 'fortianalyzer-connectivity'\""
+  },
+  "49": {
+    "command": "get system fortiguard-log-service",
+    "reason": "real: \"\"; simulator: \"no object in the end\""
+  },
+  "50": {
+    "command": "get system fortiguard-service",
+    "reason": "real: \"\"; simulator: \"no object in the end\""
+  },
+  "54": {
+    "command": "get system ftm-push",
+    "reason": "real: \"proxy               : enable\"; simulator: \"proxy               : enable\""
+  },
+  "57": {
+    "command": "get system geoip-override",
+    "reason": "real: \"== [ zz1 ]\"; simulator: \"\""
+  },
+  "62": {
+    "command": "get system ha-nonsync-csum",
+    "reason": "real: \"debugzone\"; simulator: \"command parse error before 'ha-nonsync-csum'\""
+  },
+  "63": {
+    "command": "get system health-check-fortiguard",
+    "reason": "real: \"== [ Fortinet ]\"; simulator: \"\""
+  },
+  "65": {
+    "command": "get system info",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'info'\""
+  },
+  "68": {
+    "command": "get system ipam",
+    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
+  },
+  "70": {
+    "command": "get system ips",
+    "reason": "real: \"signature-hold-time : 0h\"; simulator: \"signature-hold-time : signature-hold-time\""
+  },
+  "71": {
+    "command": "get system ips-urlfilter-dns",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ips-urlfilter-dns'\""
+  },
+  "72": {
+    "command": "get system ips-urlfilter-dns6",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ips-urlfilter-dns6'\""
+  },
+  "76": {
+    "command": "get system link-monitor",
+    "reason": "real: \"== [ lm1 ]\"; simulator: \"\""
+  },
+  "77": {
+    "command": "get system lldp",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'lldp'\""
+  },
+  "78": {
+    "command": "get system mgmt-csum",
+    "reason": "real: \"debugzone\"; simulator: \"command parse error before 'mgmt-csum'\""
+  },
+  "80": {
+    "command": "get system nd-proxy",
+    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
+  },
+  "81": {
+    "command": "get system netflow",
+    "reason": "real: \"active-flow-timeout : 1800\"; simulator: \"active-flow-timeout : 1800\""
+  },
+  "83": {
+    "command": "get system ntp",
+    "reason": "real: \"ntpsync             : enable\"; simulator: \"authentication      : disable\""
+  },
+  "84": {
+    "command": "get system object-tagging",
+    "reason": "real: \"== [ default ]\"; simulator: \"\""
+  },
+  "85": {
+    "command": "get system password-policy",
+    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
+  },
+  "93": {
+    "command": "get system replacemsg-group",
+    "reason": "real: \"== [ g1 ]\"; simulator: \"\""
+  },
+  "94": {
+    "command": "get system replacemsg-image",
+    "reason": "real: \"== [ logo_fnet ]\"; simulator: \"\""
+  },
+  "95": {
+    "command": "get system resource-limits",
+    "reason": "real: \"session             : 0\"; simulator: \"session             :\""
+  },
+  "100": {
+    "command": "get system sdwan",
+    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
+  },
+  "104": {
+    "command": "get system session-helper-info",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'session-helper-info'\""
+  },
+  "107": {
+    "command": "get system session6",
+    "reason": "real: \"\"; simulator: \"command parse error before 'session6'\""
+  },
+  "109": {
+    "command": "get system sflow",
+    "reason": "real: \"collectors:\"; simulator: \"command parse error before 'sflow'\""
+  },
+  "114": {
+    "command": "get system speed-test-schedule",
+    "reason": "real: \"\"; simulator: \"command parse error before 'speed-test-schedule'\""
+  },
+  "115": {
+    "command": "get system speed-test-server",
+    "reason": "real: \"\"; simulator: \"command parse error before 'speed-test-server'\""
+  },
+  "121": {
+    "command": "get system standalone-cluster",
+    "reason": "real: \"standalone-group-id : 0\"; simulator: \"standalone-group-id : 0\""
+  },
+  "124": {
+    "command": "get system storage",
+    "reason": "real: \"== [ Virtual-Disk ]\"; simulator: \"\""
+  },
+  "139": {
+    "command": "get router bfd",
+    "reason": "real: \"neighbor:\"; simulator: \"neighbor:\""
+  },
+  "140": {
+    "command": "get router bfd6",
+    "reason": "real: \"neighbor:\"; simulator: \"command parse error before 'bfd6'\""
+  },
+  "144": {
+    "command": "get router info",
+    "reason": "real: \"\"; simulator: \"no object in the end\""
+  },
+  "145": {
+    "command": "get router info6",
+    "reason": "real: \"\"; simulator: \"no object in the end\""
+  },
+  "148": {
+    "command": "get router multicast",
+    "reason": "real: \"route-threshold     : 2147483647\"; simulator: \"route-threshold     : 2147483647\""
+  },
+  "150": {
+    "command": "get router multicast6",
+    "reason": "real: \"multicast-routing   : disable\"; simulator: \"multicast-routing   : disable\""
+  },
+  "157": {
+    "command": "get router rip",
+    "reason": "real: \"default-information-originate: disable\"; simulator: \"version             : 2\""
+  },
+  "158": {
+    "command": "get router ripng",
+    "reason": "real: \"default-information-originate: disable\"; simulator: \"default-information-originate: disable\""
+  },
+  "169": {
+    "command": "get firewall address",
+    "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ all ]\""
+  },
+  "170": {
+    "command": "get firewall address6",
+    "reason": "real: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\"; simulator: \"== [ all6 ]\""
+  },
+  "172": {
+    "command": "get firewall addrgrp",
+    "reason": "real: \"== [ G Suite ]\"; simulator: \"\""
+  },
+  "174": {
+    "command": "get firewall auth-portal",
+    "reason": "real: \"groups              :\"; simulator: \"groups              :\""
+  },
+  "185": {
+    "command": "get firewall internet-service-addition",
+    "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-addition'\""
+  },
+  "191": {
+    "command": "get firewall internet-service-extension",
+    "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-extension'\""
+  },
+  "193": {
+    "command": "get firewall internet-service-ipbl-reason",
+    "reason": "real: \"== [ 1 ]\"; simulator: \"command parse error before 'internet-service-ipbl-reason'\""
+  },
+  "194": {
+    "command": "get firewall internet-service-ipbl-vendor",
+    "reason": "real: \"== [ 1 ]\"; simulator: \"command parse error before 'internet-service-ipbl-vendor'\""
+  },
+  "198": {
+    "command": "get firewall internet-service-reputation",
+    "reason": "real: \"== [ 1 ]\"; simulator: \"command parse error before 'internet-service-reputation'\""
+  },
+  "200": {
+    "command": "get firewall internet-service-subapp",
+    "reason": "real: \"== [ 104 ]\"; simulator: \"command parse error before 'internet-service-subapp'\""
+  },
+  "201": {
+    "command": "get firewall ip-translation",
+    "reason": "real: \"== [ 4 ]\"; simulator: \"\""
+  },
+  "205": {
+    "command": "get firewall iprope",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'iprope'\""
+  },
+  "206": {
+    "command": "get firewall ipv6-eh-filter",
+    "reason": "real: \"hop-opt             : disable\"; simulator: \"hop-opt             : disable\""
+  },
+  "208": {
+    "command": "get firewall local-in-policy",
+    "reason": "real: \"== [ 1 ]\"; simulator: \"\""
+  },
+  "210": {
+    "command": "get firewall multicast-address",
+    "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
+  },
+  "211": {
+    "command": "get firewall multicast-address6",
+    "reason": "real: \"== [ all ]\"; simulator: \"\""
+  },
+  "218": {
+    "command": "get firewall profile-protocol-options",
+    "reason": "real: \"== [ default ]\"; simulator: \"\""
+  },
+  "219": {
+    "command": "get firewall proute",
+    "reason": "real: \"list route policy info(vf=root):\"; simulator: \"command parse error before 'proute'\""
+  },
+  "220": {
+    "command": "get firewall proute6",
+    "reason": "real: \"list route policy6 info(vf=root):\"; simulator: \"command parse error before 'proute6'\""
+  },
+  "221": {
+    "command": "get firewall proxy-address",
+    "reason": "real: \"== [ IPv4-address ]\"; simulator: \"\""
+  },
+  "231": {
+    "command": "get firewall ssh",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'ssh'\""
+  },
+  "234": {
+    "command": "get firewall ssl-ssh-profile",
+    "reason": "real: \"== [ deep-inspection ]\"; simulator: \"\""
+  },
+  "235": {
+    "command": "get firewall traffic-class",
+    "reason": "real: \"\"; simulator: \"command parse error before 'traffic-class'\""
+  },
+  "238": {
+    "command": "get firewall vendor-mac-summary",
+    "reason": "real: \"Version: 0000100210\"; simulator: \"command parse error before 'vendor-mac-summary'\""
+  },
+  "248": {
+    "command": "get log fortianalyzer-cloud",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'fortianalyzer-cloud'\""
+  },
+  "249": {
+    "command": "get log fortianalyzer2",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'fortianalyzer2'\""
+  },
+  "250": {
+    "command": "get log fortianalyzer3",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'fortianalyzer3'\""
+  },
+  "251": {
+    "command": "get log fortiguard",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'fortiguard'\""
+  },
+  "254": {
+    "command": "get log null-device",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'null-device'\""
+  },
+  "255": {
+    "command": "get log setting",
+    "reason": "real: \"resolve-ip          : disable\"; simulator: \"resolve-port        : enable\""
+  },
+  "260": {
+    "command": "get log tacacs+accounting",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'tacacs+accounting'\""
+  },
+  "261": {
+    "command": "get log tacacs+accounting2",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'tacacs+accounting2'\""
+  },
+  "262": {
+    "command": "get log tacacs+accounting3",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'tacacs+accounting3'\""
+  },
+  "264": {
+    "command": "get log webtrends",
+    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'webtrends'\""
+  },
+  "273": {
+    "command": "get user group",
+    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ SSO_Guest_Users ]\""
+  },
+  "276": {
+    "command": "get user local",
+    "reason": "real: \"== [ guest ]\"; simulator: \"\""
+  },
+  "282": {
+    "command": "get user quarantine",
+    "reason": "real: \"quarantine          : enable\"; simulator: \"quarantine          : enable\""
+  },
+  "287": {
+    "command": "get user setting",
+    "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-type           : http https ftp telnet\""
+  },
+  "302": {
+    "command": "get webfilter ftgd-local-cat",
+    "reason": "real: \"== [ custom1 ]\"; simulator: \"\""
+  },
+  "305": {
+    "command": "get webfilter ftgd-risk-level",
+    "reason": "real: \"== [ high ]\"; simulator: \"\""
+  },
+  "311": {
+    "command": "get webfilter override-usr",
+    "reason": "real: \"\"; simulator: \"command parse error before 'override-usr'\""
+  },
+  "312": {
+    "command": "get webfilter profile",
+    "reason": "real: \"== [ default ]\"; simulator: \"\""
+  },
+  "314": {
+    "command": "get webfilter status",
+    "reason": "real: \"Locale       : english\"; simulator: \"command parse error before 'status'\""
+  },
+  "317": {
+    "command": "get antivirus profile",
+    "reason": "real: \"== [ default ]\"; simulator: \"\""
+  },
+  "318": {
+    "command": "get antivirus quarantine",
+    "reason": "real: \"agelimit            : forever\"; simulator: \"agelimit            : 0\""
+  },
+  "322": {
+    "command": "get ips global",
+    "reason": "real: \"fail-open           : disable\"; simulator: \"fail-open           : disable\""
+  },
+  "324": {
+    "command": "get ips rule-settings",
+    "reason": "real: \"\"; simulator: \"command parse error before 'rule-settings'\""
+  },
+  "325": {
+    "command": "get ips sensor",
+    "reason": "real: \"== [ default ]\"; simulator: \"\""
+  },
+  "326": {
+    "command": "get ips session",
+    "reason": "real: \"\"; simulator: \"command parse error before 'session'\""
+  },
+  "328": {
+    "command": "get ips view-map",
+    "reason": "real: \"\"; simulator: \"command parse error before 'view-map'\""
+  },
+  "331": {
+    "command": "get application list",
+    "reason": "real: \"== [ default ]\"; simulator: \"\""
+  },
+  "333": {
+    "command": "get application rule-settings",
+    "reason": "real: \"\"; simulator: \"command parse error before 'rule-settings'\""
+  },
+  "335": {
+    "command": "get dnsfilter profile",
+    "reason": "real: \"== [ default ]\"; simulator: \"\""
+  }
+}

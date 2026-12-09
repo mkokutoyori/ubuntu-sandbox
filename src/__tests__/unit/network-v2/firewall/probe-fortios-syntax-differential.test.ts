@@ -219,6 +219,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-execverbs-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-execverbs-known-divergences.json'),
   },
+  {
+    name: 'get on every table of system, router, firewall, log, user, vpn and the UTM branches',
+    corpus: readLines('fortios-getbranch-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-getbranch-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-getbranch-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
