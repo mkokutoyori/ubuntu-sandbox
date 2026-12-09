@@ -66,7 +66,7 @@ export interface SystemStatusFacts {
 
 export function renderSystemStatus(facts: SystemStatusFacts): string {
   return [
-    `Version: ${facts.model} ${fortiFirmwareVersion(facts)}`,
+    `Version: ${facts.model}-KVM ${fortiFirmwareVersion(facts)}`,
     ...facts.fortiguard,
     `Serial-Number: ${facts.serial}`,
     `License Status: ${facts.licenseStatus}`,

@@ -129,7 +129,7 @@ describe('FortiGate : get system status rend tout son en-tete', () => {
   it('la ligne Version porte sa date de compilation et sa branche', async () => {
     const out = await etat(await laboratoire());
     expect(ligne(out, 'Version: '))
-      .toMatch(/^Version: FortiGate-VM64 v7\.6\.2,build\d{4},\d{6} \(GA(\.[A-Z])?\)$/);
+      .toMatch(/^Version: FortiGate-VM64-KVM v7\.6\.2,build\d{4},\d{6} \(GA(\.[A-Z])?\)$/);
   });
 
   it('Release Version Information dit la MEME branche que la ligne Version', async () => {
