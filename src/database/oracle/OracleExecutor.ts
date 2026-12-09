@@ -4808,11 +4808,13 @@ export class OracleExecutor extends BaseExecutor {
     if (stmt.asSelect) {
       const selectResult = this.executeSelect(stmt.asSelect);
       if (stmt.asSelectColumns && stmt.asSelectColumns.length !== selectResult.columns.length) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01730), oracleError(ORACLE_ERRORS.ORA_01730).replace(/^ORA-\d+: /, ''));
+      if (!stmt.asSelectColumns && stmt.asSelect.columns.some(item => item.expr.type !== 'Star' && item.alias === undefined && item.expr.type !== 'Identifier')) this.refuse(ORACLE_ERRORS.ORA_00998);
       const columns: StorageColMeta[] = selectResult.columns.map((col, i) => ({
         name: stmt.asSelectColumns ? stmt.asSelectColumns[i].toUpperCase() : col.name,
         dataType: col.dataType,
         ordinalPosition: i,
       }));
+      if (new Set(columns.map(column => column.name)).size !== columns.length) this.refuse(ORACLE_ERRORS.ORA_00957);
       this.storage.ensureSchema(schema);
       this.storage.createTable({
         schema, name: tableName, columns, constraints: [],
@@ -6372,7 +6374,7 @@ export class OracleExecutor extends BaseExecutor {
         const subResult = this.executeSubquery(expr.query, row, columns);
         if (subResult.rows.length === 0) return null;
         if (subResult.rows.length > 1) throw new OracleError(1427, 'single-row subquery returns more than one row');
-        return subResult.rows[0][0];
+        return subResult.rows[0][expr.selectColumn ?? 0];
       }
 
       case 'FunctionCall': {
