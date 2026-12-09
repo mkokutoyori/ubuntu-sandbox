@@ -15,10 +15,6 @@
     "command": "get system central-mgmt",
     "reason": "real: \"\"; simulator: \"command parse error before 'central-mgmt'\""
   },
-  "27": {
-    "command": "get system checksum",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'checksum'\""
-  },
   "28": {
     "command": "get system cmdb",
     "reason": "real: \"\"; simulator: \"command parse error before 'cmdb'\""
@@ -31,17 +27,9 @@
     "command": "get system fortianalyzer-connectivity",
     "reason": "real: \"\"; simulator: \"command parse error before 'fortianalyzer-connectivity'\""
   },
-  "57": {
-    "command": "get system geoip-override",
-    "reason": "real: \"== [ 0 ]\"; simulator: \"\""
-  },
   "62": {
     "command": "get system ha-nonsync-csum",
     "reason": "real: \"debugzone\"; simulator: \"command parse error before 'ha-nonsync-csum'\""
-  },
-  "65": {
-    "command": "get system info",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'info'\""
   },
   "68": {
     "command": "get system ipam",
@@ -70,10 +58,6 @@
   "100": {
     "command": "get system sdwan",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
-  "104": {
-    "command": "get system session-helper-info",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'session-helper-info'\""
   },
   "107": {
     "command": "get system session6",
@@ -105,11 +89,11 @@
   },
   "169": {
     "command": "get firewall address",
-    "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ all ]\""
+    "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ none ]\""
   },
   "170": {
     "command": "get firewall address6",
-    "reason": "real: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\"; simulator: \"== [ all6 ]\""
+    "reason": "real: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\"; simulator: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\""
   },
   "185": {
     "command": "get firewall internet-service-addition",
@@ -135,14 +119,6 @@
     "command": "get firewall internet-service-subapp",
     "reason": "real: \"== [ 104 ]\"; simulator: \"command parse error before 'internet-service-subapp'\""
   },
-  "201": {
-    "command": "get firewall ip-translation",
-    "reason": "real: \"== [ 4 ]\"; simulator: \"\""
-  },
-  "205": {
-    "command": "get firewall iprope",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'iprope'\""
-  },
   "210": {
     "command": "get firewall multicast-address",
     "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
@@ -154,10 +130,6 @@
   "220": {
     "command": "get firewall proute6",
     "reason": "real: \"list route policy6 info(vf=root):\"; simulator: \"command parse error before 'proute6'\""
-  },
-  "234": {
-    "command": "get firewall ssl-ssh-profile",
-    "reason": "real: \"== [ deep-inspection ]\"; simulator: \"== [ deep-inspection ]\""
   },
   "235": {
     "command": "get firewall traffic-class",
@@ -173,23 +145,15 @@
   },
   "276": {
     "command": "get user local",
-    "reason": "real: \"== [ guest ]\"; simulator: \"\""
+    "reason": "real: \"== [ guest ]\"; simulator: \"== [ guest ]\""
   },
   "287": {
     "command": "get user setting",
     "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-type           : http https ftp telnet\""
   },
-  "302": {
-    "command": "get webfilter ftgd-local-cat",
-    "reason": "real: \"== [ custom1 ]\"; simulator: \"\""
-  },
   "311": {
     "command": "get webfilter override-usr",
     "reason": "real: \"\"; simulator: \"command parse error before 'override-usr'\""
-  },
-  "314": {
-    "command": "get webfilter status",
-    "reason": "real: \"Locale       : english\"; simulator: \"command parse error before 'status'\""
   },
   "324": {
     "command": "get ips rule-settings",

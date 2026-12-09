@@ -404,6 +404,7 @@ export const FILE_FILTER_PROFILE: FortiTableSpec = {
 
 export const SSL_SSH_PROFILE: FortiTableSpec = {
   path: ['firewall', 'ssl-ssh-profile'],
+  getListColumns: ['use-ssl-server'],
   kind: 'table',
   keyType: 'name',
   ordered: false,

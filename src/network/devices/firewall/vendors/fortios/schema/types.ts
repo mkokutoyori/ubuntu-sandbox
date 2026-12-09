@@ -995,6 +995,7 @@ export interface FortiTableSpec {
   readonly requiresMultiVdom?: boolean;
   readonly noAutoUuid?: boolean;
   readonly getAfter?: string;
+  readonly getListColumns?: readonly string[];
   readonly omitDefaultsInShow?: boolean;
   readonly showWhenEmpty?: boolean;
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;

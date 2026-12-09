@@ -3206,5 +3206,66 @@ export const PREDEFINED_PROFILE_SEEDS: Readonly<Record<string, Readonly<Record<s
    },
    "children": {}
   }
+ },
+ "user local": {
+  "guest": {
+   "settings": {
+    "status": [
+     "enable"
+    ],
+    "type": [
+     "password"
+    ],
+    "two-factor": [
+     "disable"
+    ],
+    "sms-server": [
+     "fortiguard"
+    ],
+    "passwd-time": [
+     "0000-00-00",
+     "00:00:00"
+    ],
+    "authtimeout": [
+     "0"
+    ],
+    "auth-concurrent-override": [
+     "disable"
+    ],
+    "ppk-secret": [
+     "ENC",
+     "wvaIIBtvW/NrImarNKbqJ3Eves+lniBxVnyX3UnjAzaZruTxjsQ2w2iCDdkqW8xcTI9sw/EdxPHX9ZuxkPsR+i4wAtbt3WBYajD2G8Ft5hz3fsP65XeEQdN0gRpvD6IBfnBgUySChE2y29I/e+1W33e7nLo5YQoeNja8K/Kykslm23pNEdTKKIeX6SvBNGPT4CVcollmMjY3dkVA"
+    ],
+    "passwd": [
+     "ENC",
+     "V5MhIIC8uhd6D+Yk8TWMFUwG2O51t8Y+5THrOT0mdrWP3P+K70pV33t2DLW3ElceDsxyq7DV58qgy7yp4vwJnZJ1QQJT6sI7+E41L3SsUjj3YV1ylrsgLvvZGt9kfOAcn9Rg7x/ur9aV5wEMOE2kCf4q+G8fbWTaTzdg97+CcI0ucK1nz1nTWAi0mkB8WH/vkEI9d1lmMjY3dkVA"
+    ]
+   },
+   "children": {}
+  }
+ },
+ "webfilter ftgd-local-cat": {
+  "custom1": {
+   "settings": {
+    "status": [
+     "enable"
+    ],
+    "id": [
+     "140"
+    ]
+   },
+   "children": {}
+  },
+  "custom2": {
+   "settings": {
+    "status": [
+     "enable"
+    ],
+    "id": [
+     "141"
+    ]
+   },
+   "children": {}
+  }
  }
 };

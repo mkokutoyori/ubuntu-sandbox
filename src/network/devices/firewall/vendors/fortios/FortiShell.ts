@@ -1,4 +1,4 @@
-import { GET_SILENT_BRANCHES } from './diag/diagnoseBranches';
+import { GET_INCOMPLETE_BRANCHES, GET_SILENT_BRANCHES } from './diag/diagnoseBranches';
 import { procCpuinfoLines, procMeminfoLines } from './diag/systemLoad';
 import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from './diag/kernelViews';
 import { ipToUint32 } from '../../../../core/ip';
@@ -966,6 +966,7 @@ export class FortiShell {
     const view = this.getView(rest);
     if (view !== null) return view;
     if (GET_SILENT_BRANCHES.includes(rest.join(' '))) return '';
+    if (GET_INCOMPLETE_BRANCHES.includes(rest.join(' '))) return FortiMessages.incompleteObject();
 
     for (let take = Math.min(rest.length, 4); take >= 1; take--) {
       const path = rest.slice(0, take);
@@ -1005,6 +1006,10 @@ export class FortiShell {
     const path = rest.join(' ');
 
     if (path === 'system status') return this.systemStatus();
+    if (path === 'webfilter status') {
+      return ['Locale       : english', ...['Web-filter', 'Antispam', 'Virus Outbreak Prevention'].flatMap(
+        (service) => ['', `Service      : ${service}`, 'Status       : Disable'])].join('\n');
+    }
     if (path === 'hardware cpu') return procCpuinfoLines(this.fw.getProfile().chassis.cpuCount).join('\n');
     if (path === 'hardware memory') return procMeminfoLines(this.fw.getSystemLoad()).join('\n');
     if (path === 'hardware status') {

@@ -77,7 +77,10 @@ export function renderTableKeys(table: FortiTable): string[] {
     out.push(`== [ ${object.key} ]`);
     const keyAttribute = table.spec.attributes.find(attribute => attribute.readOnly === true);
     const label = keyAttribute?.name ?? (table.spec.keyType === 'integer' ? 'policyid' : 'name');
-    out.push(`${label}: ${object.key}`);
+    const columns = (table.spec.getListColumns ?? [])
+      .filter(column => object.isExplicit(column))
+      .map(column => `   ${column}: ${object.effective(column).join(' ')}`);
+    out.push(`${label}: ${object.key}${columns.join('')}`);
   }
   return out;
 }
