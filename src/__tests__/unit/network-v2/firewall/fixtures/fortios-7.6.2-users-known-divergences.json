@@ -3,10 +3,6 @@
     "command": "set fortitoken \"nope\"",
     "reason": "real: \"FortiToken nope is invalid.\"; simulator: \"\""
   },
-  "20": {
-    "command": "set auth-concurrent-override bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'auth-concurrent-override'\""
-  },
   "27": {
     "command": "get",
     "reason": "real: \"name                : zzu1\"; simulator: \"name                : zzu1\""
