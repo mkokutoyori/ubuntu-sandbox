@@ -74,7 +74,7 @@ import {
   type InterfaceStatusFacts,
   renderBgpAdvertisedRoutes, renderBgpNeighbors, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
   renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
-  renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus,
+  renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus, READ_ONLY_GET_LISTS,
   type SystemClusterFacts,
 } from './diag/getViews';
 import {
@@ -1006,6 +1006,8 @@ export class FortiShell {
     const path = rest.join(' ');
 
     if (path === 'system status') return this.systemStatus();
+    const readOnlyList = READ_ONLY_GET_LISTS[path];
+    if (readOnlyList !== undefined) return readOnlyList.join('\n');
     if (path === 'webfilter status') {
       return ['Locale       : english', ...['Web-filter', 'Antispam', 'Virus Outbreak Prevention'].flatMap(
         (service) => ['', `Service      : ${service}`, 'Status       : Disable'])].join('\n');

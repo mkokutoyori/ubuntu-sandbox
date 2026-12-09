@@ -640,3 +640,16 @@ export function renderBgpAdvertisedRoutes(advertised: BgpAdvertisedRoutes): stri
   lines.push('', `Total number of prefixes ${advertised.routes.length}`);
   return lines.join('\n');
 }
+
+const row = (id: number, name?: string): string[] => [`== [ ${id} ]`, name === undefined ? `id: ${id}` : `id: ${id}   name: ${name}`];
+
+export const READ_ONLY_GET_LISTS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  'firewall internet-service-ipbl-reason': [
+    ...row(1, 'Botnet_traffic'), ...row(2, 'Malicious_traffic'), ...row(3, 'Credential_harvesting'), ...row(4, 'Spam_traffic'),
+  ],
+  'firewall internet-service-ipbl-vendor': [
+    ...row(1, 'Fortinet'), ...row(2, 'Spamhaus'), ...row(3, 'Blocklist_de'), ...row(4, 'Manitu'), ...row(5, 'Antispam_imp_ch'),
+  ],
+  'firewall internet-service-reputation': [...row(1), ...row(2), ...row(3), ...row(4), ...row(5)],
+  'firewall internet-service-subapp': [...row(104)],
+});

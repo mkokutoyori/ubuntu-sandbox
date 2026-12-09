@@ -11,21 +11,9 @@
     "command": "get system automation-stitch",
     "reason": "real: \"== [ Network Down ]\"; simulator: \"\""
   },
-  "26": {
-    "command": "get system central-mgmt",
-    "reason": "real: \"\"; simulator: \"command parse error before 'central-mgmt'\""
-  },
-  "28": {
-    "command": "get system cmdb",
-    "reason": "real: \"\"; simulator: \"command parse error before 'cmdb'\""
-  },
   "45": {
     "command": "get system federated-upgrade",
     "reason": "real: \"status              : disabled\"; simulator: \"status              : disabled\""
-  },
-  "47": {
-    "command": "get system fortianalyzer-connectivity",
-    "reason": "real: \"\"; simulator: \"command parse error before 'fortianalyzer-connectivity'\""
   },
   "62": {
     "command": "get system ha-nonsync-csum",
@@ -46,10 +34,6 @@
   "100": {
     "command": "get system sdwan",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
-  "107": {
-    "command": "get system session6",
-    "reason": "real: \"\"; simulator: \"command parse error before 'session6'\""
   },
   "114": {
     "command": "get system speed-test-schedule",
@@ -91,22 +75,6 @@
     "command": "get firewall internet-service-extension",
     "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-extension'\""
   },
-  "193": {
-    "command": "get firewall internet-service-ipbl-reason",
-    "reason": "real: \"== [ 1 ]\"; simulator: \"command parse error before 'internet-service-ipbl-reason'\""
-  },
-  "194": {
-    "command": "get firewall internet-service-ipbl-vendor",
-    "reason": "real: \"== [ 1 ]\"; simulator: \"command parse error before 'internet-service-ipbl-vendor'\""
-  },
-  "198": {
-    "command": "get firewall internet-service-reputation",
-    "reason": "real: \"== [ 1 ]\"; simulator: \"command parse error before 'internet-service-reputation'\""
-  },
-  "200": {
-    "command": "get firewall internet-service-subapp",
-    "reason": "real: \"== [ 104 ]\"; simulator: \"command parse error before 'internet-service-subapp'\""
-  },
   "210": {
     "command": "get firewall multicast-address",
     "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
@@ -138,25 +106,5 @@
   "287": {
     "command": "get user setting",
     "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-type           : http https ftp telnet\""
-  },
-  "311": {
-    "command": "get webfilter override-usr",
-    "reason": "real: \"\"; simulator: \"command parse error before 'override-usr'\""
-  },
-  "324": {
-    "command": "get ips rule-settings",
-    "reason": "real: \"\"; simulator: \"command parse error before 'rule-settings'\""
-  },
-  "326": {
-    "command": "get ips session",
-    "reason": "real: \"\"; simulator: \"command parse error before 'session'\""
-  },
-  "328": {
-    "command": "get ips view-map",
-    "reason": "real: \"\"; simulator: \"command parse error before 'view-map'\""
-  },
-  "333": {
-    "command": "get application rule-settings",
-    "reason": "real: \"\"; simulator: \"command parse error before 'rule-settings'\""
   }
 }
