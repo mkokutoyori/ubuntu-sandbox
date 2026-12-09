@@ -4935,6 +4935,11 @@ export class OracleExecutor extends BaseExecutor {
       if (constraint.type === 'FOREIGN_KEY') this.resolveForeignKey(schema, tableName, columns, constraints, constraint);
     }
 
+    const target = stmt.tablespace?.toUpperCase() || this.defaultTablespaceOf(schema);
+    if (target !== undefined && this.storage.getAllTablespaces().some(ts => ts.name === target && ts.status === 'READ ONLY')) {
+      const message = oracleError(ORACLE_ERRORS.ORA_01647, target);
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+    }
     this.storage.ensureSchema(schema);
     const newTable: TableMeta = {
       schema, name: tableName, columns, constraints,
