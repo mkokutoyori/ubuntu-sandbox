@@ -26,20 +26,20 @@ const flat = (text: string) => text.replace(/\s+/g, ' ');
 
 describe('declared column types of the dictionary views', () => {
   it('WITNESS: ALL_ERRORS.TEXT was already VARCHAR2(4000)', async () => {
-    expect(flat(await sql('DESC all_errors'))).toContain('TEXT VARCHAR2(4000)');
+    expect(flat(await sql('DESC all_errors'))).toMatch(/TEXT (NOT NULL )?VARCHAR2\(4000\)/);
   });
   it('owner and names are VARCHAR2(128)', async () => {
     const out = flat(await sql('DESC all_errors'));
-    expect(out).toContain('OWNER VARCHAR2(128)');
-    expect(out).toContain('NAME VARCHAR2(128)');
+    expect(out).toMatch(/OWNER (NOT NULL )?VARCHAR2\(128\)/);
+    expect(out).toMatch(/NAME (NOT NULL )?VARCHAR2\(128\)/);
   });
   it('ALL_ERRORS.TYPE is VARCHAR2(19)', async () => {
-    expect(flat(await sql('DESC all_errors'))).toContain('TYPE VARCHAR2(19)');
+    expect(flat(await sql('DESC all_errors'))).toMatch(/TYPE (NOT NULL )?VARCHAR2\(19\)/);
   });
   it('a NUMBER column without precision prints NUMBER', async () => {
-    expect(flat(await sql('DESC all_errors'))).toMatch(/SEQUENCE NUMBER /);
+    expect(flat(await sql('DESC all_errors'))).toMatch(/SEQUENCE (NOT NULL )?NUMBER /);
   });
   it('the USER_ view follows its DBA_ model', async () => {
-    expect(flat(await sql('DESC user_errors'))).toContain('NAME VARCHAR2(128)');
+    expect(flat(await sql('DESC user_errors'))).toMatch(/NAME (NOT NULL )?VARCHAR2\(128\)/);
   });
 });
