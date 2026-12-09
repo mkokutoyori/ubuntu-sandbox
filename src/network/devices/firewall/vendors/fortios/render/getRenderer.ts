@@ -23,7 +23,7 @@ export function renderObjectFields(object: FortiObject): string[] {
   const rows: FieldRow[] = [];
   for (const spec of object.spec.attributes) {
     if (!object.isAvailable(spec)) continue;
-    if (spec.unimplemented) continue;
+    if (spec.unimplemented && spec.showInGet !== true) continue;
     rows.push({ name: spec.name, value: fieldValue(spec, object.effective(spec.name)) });
   }
 

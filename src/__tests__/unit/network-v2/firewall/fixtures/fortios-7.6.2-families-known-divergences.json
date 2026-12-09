@@ -119,10 +119,6 @@
     "command": "diagnose debug application miglogd 1",
     "reason": "real: \"Debug messages will be on for 30 minutes.\"; simulator: \"command parse error before 'miglogd'\""
   },
-  "176": {
-    "command": "get log setting",
-    "reason": "real: \"resolve-ip          : disable\"; simulator: \"resolve-port        : enable\""
-  },
   "177": {
     "command": "get log disk setting",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
