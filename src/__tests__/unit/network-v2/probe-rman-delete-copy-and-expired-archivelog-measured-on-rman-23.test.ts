@@ -10,8 +10,12 @@
  * DELETE without NOPROMPT inside RUN { ... } prints its listing when the block runs, then reads the answer from the NEXT input line, after the closing brace (`run {`, `delete copy tag 'cp6';`,
  * `backup as copy ...;`, `}` then `NO`: the question is asked, NO skips the deletion and the backup still runs; YES deletes, prints `Deleted 1 objects` and the backup runs; any other text is
  * `is an invalid response - please re-enter.`). Measured for RUN only: a stored script goes through the same code here, which is unmeasured.
- * Discriminated with git stash on src/terminal: 12 of 13 cases fall (DELETE COPY was an unknown command, DELETE EXPIRED ARCHIVELOG deleted without asking, the ARCHIVELOG listings had an extra
- * leading and trailing blank line, a DELETE in a block was answered as NOPROMPT); the one that passes either way is the witness that NOPROMPT on the expired form deletes at once with no listing.
+ * DELETE [NOPROMPT] EXPIRED COPY lists the copies whose file is gone and was crosschecked (status X) and ends in `Deleted n EXPIRED objects`; `COPY OF ARCHIVELOG <range>` answers like DELETE
+ * ARCHIVELOG; `OF DATAFILE n TAG 't'` and `OF TABLESPACE t TAG 't'` are accepted (a tag that matches nothing prints only the datafile message); LIST COPY and DELETE COPY list the copies by file number
+ * and, for one file, newest first. `COPY TAG 't' OF DATAFILE n` is a syntax error on the real tool (RMAN-01009 at column 22).
+ * Discriminated with git stash on src/terminal, in two steps: 12 of the first 13 cases fell before the first change (DELETE COPY was an unknown command, DELETE EXPIRED ARCHIVELOG deleted without asking,
+ * the ARCHIVELOG listings had an extra leading and trailing blank line, a DELETE in a block was answered as NOPROMPT; the one that passed either way is the witness that NOPROMPT on the expired form
+ * deletes at once with no listing) and the 5 cases of the last block before the second (EXPIRED COPY, COPY OF ARCHIVELOG, OF DATAFILE ... TAG, the order of the copies, the X status of a crosschecked copy).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -180,5 +184,60 @@ describe('DELETE inside a RUN block', () => {
     const refused = s.run('maybe');
     expect(refused.output).toEqual(['"maybe" is an invalid response - please re-enter.']);
     expect(refused.prompt).toBe(QUESTION);
+  });
+});
+
+describe('DELETE EXPIRED COPY, COPY OF ARCHIVELOG, OF DATAFILE ... TAG and the order of the copies', () => {
+  const copy = (s: ReturnType<typeof shell>, tag: string): void => { s.run(`BACKUP AS COPY TABLESPACE USERS TAG '${tag}';`); };
+  const nameOf = (text: string, tag: string): string => new RegExp(`Name: (\\S+)\\n {8}Tag: ${tag}\\b`).exec(text)?.[1] ?? '';
+
+  it('EXPIRED COPY lists the crosschecked copies whose file is gone and counts EXPIRED objects', () => {
+    const s = shell();
+    copy(s, 'CP1');
+    lab.sh(lab.prod, `rm -f ${nameOf(s.text('LIST COPY;'), 'CP1')}`);
+    s.run('CROSSCHECK COPY;');
+    const first = s.run('DELETE EXPIRED COPY;');
+    expect(first.output.join('\n')).toMatch(/specification does not match any control file copy in the repository\nspecification does not match any archived log in the repository\nList of Datafile Copies\n={23}\n\nKey {5}File S Completion Time Ckp SCN {4}Ckp Time {8}Sparse\n[- ]+\n\d+ +\d+ +X \S+ +\d+ +\S+ +NO +\n {8}Name: \S+\n {8}Tag: CP1\n\n/);
+    expect(first.prompt).toBe(QUESTION);
+    expect(s.run('YES').output.join('\n')).toMatch(/deleted datafile copy\ndatafile copy file name=\S+ RECID=\d+ STAMP=\d+\n.*Deleted 1 EXPIRED objects\n/s);
+  });
+
+  it('WITNESS: with nothing expired, EXPIRED COPY prints the messages and does not ask', () => {
+    const s = shell();
+    copy(s, 'CP1');
+    const out = s.run('DELETE EXPIRED COPY;');
+    expect(out.output.join('\n')).toContain('specification does not match any datafile copy in the repository');
+    expect(out.prompt).toBe('RMAN> ');
+  });
+
+  it('COPY OF ARCHIVELOG ALL lists the logs and asks like DELETE ARCHIVELOG ALL', () => {
+    const s = shell();
+    const out = s.run('DELETE COPY OF ARCHIVELOG ALL;');
+    expect(out.output.join('\n')).toMatch(/List of Archived Log Copies for database with db_unique_name \w+\n={69}\n\nKey {5}Thrd Seq/);
+    expect(out.prompt).toBe(QUESTION);
+  });
+
+  it('OF DATAFILE n TAG names one copy; a tag that matches nothing prints the datafile message only', () => {
+    const s = shell();
+    copy(s, 'CP1');
+    copy(s, 'CP2');
+    const fileNo = /\n(\d+) +(\d+) +A /.exec(s.text('LIST COPY OF TABLESPACE USERS;'))?.[2] ?? '0';
+    const one = s.run(`DELETE COPY OF DATAFILE ${fileNo} TAG 'cp2';`);
+    expect(one.output.join('\n')).toContain('Tag: CP2');
+    expect(one.output.join('\n')).not.toContain('Tag: CP1');
+    expect(one.prompt).toBe(QUESTION);
+    s.run('NO');
+    const none = s.run(`DELETE COPY OF DATAFILE ${fileNo} TAG 'zz';`);
+    expect(none.output.join('\n')).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\n$/);
+    expect(none.prompt).toBe('RMAN> ');
+  });
+
+  it('lists the copies of one file newest first', () => {
+    const s = shell();
+    copy(s, 'CP1');
+    copy(s, 'CP2');
+    const listing = s.text('LIST COPY OF TABLESPACE USERS;');
+    expect(listing.indexOf('Tag: CP2')).toBeGreaterThan(-1);
+    expect(listing.indexOf('Tag: CP2')).toBeLessThan(listing.indexOf('Tag: CP1'));
   });
 });

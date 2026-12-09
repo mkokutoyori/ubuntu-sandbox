@@ -9,9 +9,10 @@ export const NO_ARCHIVED_LOG = 'specification does not match any archived log in
 
 const STATUS_CODES = { AVAILABLE: 'A', EXPIRED: 'X', UNAVAILABLE: 'U', DELETED: 'D' } as const;
 
-export function datafileCopyLines(copies: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext): string[] {
+export function datafileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
+  const copies = [...unordered].sort((a, b) => (a.datafiles[0]?.fileNo ?? 0) - (b.datafiles[0]?.fileNo ?? 0) || (b.datafiles[0]?.ckpScn.value ?? 0) - (a.datafiles[0]?.ckpScn.value ?? 0) || b.bsKey - a.bsKey);
   const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
-  const statusCode = (set: BackupSet): string => STATUS_CODES[set.pieces[0]?.status ?? 'AVAILABLE'];
+  const statusCode = (set: BackupSet): string => (expired.has(set.bsKey) ? 'X' : STATUS_CODES[set.pieces[0]?.status ?? 'AVAILABLE']);
   const columns: ReadonlyArray<TableColumn<BackupSet>> = [
     { header: 'Key',             width: 7,  value: set => String(set.bsKey) },
     { header: 'File',            width: 4,  value: set => String(set.datafiles[0]?.fileNo ?? 0) },
