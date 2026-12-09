@@ -163,10 +163,6 @@
     "command": "get firewall multicast-address",
     "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
   },
-  "211": {
-    "command": "get firewall multicast-address6",
-    "reason": "real: \"== [ all ]\"; simulator: \"\""
-  },
   "218": {
     "command": "get firewall profile-protocol-options",
     "reason": "real: \"== [ default ]\"; simulator: \"\""
@@ -178,10 +174,6 @@
   "220": {
     "command": "get firewall proute6",
     "reason": "real: \"list route policy6 info(vf=root):\"; simulator: \"command parse error before 'proute6'\""
-  },
-  "221": {
-    "command": "get firewall proxy-address",
-    "reason": "real: \"== [ IPv4-address ]\"; simulator: \"\""
   },
   "234": {
     "command": "get firewall ssl-ssh-profile",
@@ -210,10 +202,6 @@
   "302": {
     "command": "get webfilter ftgd-local-cat",
     "reason": "real: \"== [ custom1 ]\"; simulator: \"\""
-  },
-  "305": {
-    "command": "get webfilter ftgd-risk-level",
-    "reason": "real: \"== [ high ]\"; simulator: \"\""
   },
   "311": {
     "command": "get webfilter override-usr",
