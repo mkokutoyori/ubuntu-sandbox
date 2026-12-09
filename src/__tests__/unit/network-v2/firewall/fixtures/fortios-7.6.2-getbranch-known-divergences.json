@@ -7,10 +7,6 @@
     "command": "get system acme",
     "reason": "real: \"interface           :\"; simulator: \"interface           :\""
   },
-  "12": {
-    "command": "get system api-user",
-    "reason": "real: \"== [ api1 ]\"; simulator: \"\""
-  },
   "13": {
     "command": "get system arp",
     "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
@@ -73,7 +69,7 @@
   },
   "57": {
     "command": "get system geoip-override",
-    "reason": "real: \"== [ zz1 ]\"; simulator: \"\""
+    "reason": "real: \"== [ 0 ]\"; simulator: \"\""
   },
   "62": {
     "command": "get system ha-nonsync-csum",
@@ -99,10 +95,6 @@
     "command": "get system ips-urlfilter-dns6",
     "reason": "real: \"\"; simulator: \"command parse error before 'ips-urlfilter-dns6'\""
   },
-  "76": {
-    "command": "get system link-monitor",
-    "reason": "real: \"== [ lm1 ]\"; simulator: \"\""
-  },
   "77": {
     "command": "get system lldp",
     "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'lldp'\""
@@ -126,10 +118,6 @@
   "85": {
     "command": "get system password-policy",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
-  "93": {
-    "command": "get system replacemsg-group",
-    "reason": "real: \"== [ g1 ]\"; simulator: \"\""
   },
   "94": {
     "command": "get system replacemsg-image",
@@ -250,10 +238,6 @@
   "206": {
     "command": "get firewall ipv6-eh-filter",
     "reason": "real: \"hop-opt             : disable\"; simulator: \"hop-opt             : disable\""
-  },
-  "208": {
-    "command": "get firewall local-in-policy",
-    "reason": "real: \"== [ 1 ]\"; simulator: \"\""
   },
   "210": {
     "command": "get firewall multicast-address",
