@@ -175,6 +175,11 @@ export function invalidDomainSuffix(value: string): FortiRejection | null {
   return validDomain(value) ? null : { lines: [`Domain name, ${value}, is not a valid domain name.`], code: -651, bare: true };
 }
 
+export function nonMulticastGroup(value: string): FortiRejection | null {
+  const first = Number(value.split('.')[0]);
+  return first >= 224 && first <= 239 ? null : { lines: ['ip address must be a multicast (Class D) ip'], code: -8 };
+}
+
 export function invalidIpv6Address(value: string): FortiRejection | null {
   return isValidIPv6(value) ? null : { lines: ['invalid ipv6 address'], code: -8 };
 }

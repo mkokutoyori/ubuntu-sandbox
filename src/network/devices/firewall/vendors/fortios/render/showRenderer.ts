@@ -50,6 +50,10 @@ function attributeLines(
     if (!options.full && !object.isExplicit(spec.name) && spec.showDefault !== true) continue;
 
     const values = object.effective(spec.name);
+    if (spec.unsetWhenEmpty === true && options.full && values.every(value => value === '')) {
+      out.push({ order, line: `${indent}unset ${spec.name}` });
+      continue;
+    }
     if (values.length === 0) continue;
     if (object.spec.omitDefaultsInShow === true && !options.full && spec.showDefault !== true
       && spec.defaultValue !== undefined && spec.defaultValue.length === values.length

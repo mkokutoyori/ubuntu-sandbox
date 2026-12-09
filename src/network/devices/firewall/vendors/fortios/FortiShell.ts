@@ -728,6 +728,7 @@ export class FortiShell {
       if (!attribute) {
         return FortiMessages.unknownAttribute(tokens[1], object.spec.path.join(' '));
       }
+      if (attribute.readOnly) return FortiMessages.parseError(tokens[1]);
       if (attribute.unimplemented) {
         return FortiMessages.unimplemented(tokens[1], attribute.unimplemented);
       }

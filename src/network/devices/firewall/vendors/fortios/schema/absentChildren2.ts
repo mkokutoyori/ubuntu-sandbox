@@ -1,4 +1,4 @@
-import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { address, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -68,9 +68,9 @@ const SYSTEM_SFLOW_COLLECTORS_CHILD: FortiTableSpec = {
   help: "collectors",
   attributes: [
     { name: "id", help: "ID.", quoted: false, readOnly: true, parts: [{ name: "id", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    { ...text("collector-ip", "IP addresses of the sFlow collectors that sFlow agents added to interfaces in this VDOM send sFlow datagrams to."), quoted: true, defaultValue: ["0.0.0.0"] },
+    address("collector-ip", "IP addresses of the sFlow collectors that sFlow agents added to interfaces in this VDOM send sFlow datagrams to.", "0.0.0.0"),
     count("collector-port", "UDP port number used for sending sFlow datagrams (configure only if required by your sFlow collector or your network configuration) (0 - 65535, default = 6343).", 0, 65535, 6343),
-    { ...text("source-ip", "Source IP address for sFlow agent."), quoted: true, defaultValue: ["0.0.0.0"] },
+    address("source-ip", "Source IP address for sFlow agent.", "0.0.0.0"),
     choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"),
   ],
   onCommit(object) {

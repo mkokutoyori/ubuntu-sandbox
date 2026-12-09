@@ -109,6 +109,7 @@ export interface FortiAttributeSpec {
   readonly showInGet?: boolean;
   readonly getDisplay?: (value: string) => string;
   readonly canonical?: (value: string) => string;
+  readonly unsetWhenEmpty?: boolean;
   readonly unimplementedValues?: Readonly<Record<string, string>>;
   readonly readOnly?: boolean;
   readonly hidden?: boolean;

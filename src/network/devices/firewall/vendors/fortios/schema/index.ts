@@ -36,6 +36,7 @@ import { ATTACHED_CHILDREN } from './absentChildren';
 import { ATTACHED_CHILDREN_GENERATED } from './absentChildren2';
 import { ABSENT_BRANCH_SPECS } from './absentBranches';
 import { ABSENT_BRANCH2_SPECS } from './absentBranches2';
+import { ABSENT_MGMT_SPECS } from './absentMgmt';
 import { FIREWALL_IP_TRANSLATION, FIREWALL_IPPOOL6, FIREWALL_VIP6 } from './natAddressing';
 import { FIREWALL_WILDCARD_FQDN_CUSTOM, FIREWALL_WILDCARD_FQDN_GROUP } from './wildcardFqdn';
 import { ROUTER_SPECS } from './router';
@@ -76,6 +77,7 @@ const UNGATED_SCHEMA: readonly FortiTableSpec[] = [
   ...ABSENT_SWITCH_SPECS,
   ...ABSENT_BRANCH_SPECS,
   ...ABSENT_BRANCH2_SPECS,
+  ...ABSENT_MGMT_SPECS,
   FIREWALL_IP_TRANSLATION,
   FIREWALL_IPPOOL6,
   FIREWALL_VIP6,

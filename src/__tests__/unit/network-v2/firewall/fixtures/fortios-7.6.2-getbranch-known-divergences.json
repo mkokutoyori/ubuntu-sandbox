@@ -83,17 +83,9 @@
     "command": "get system session6",
     "reason": "real: \"\"; simulator: \"command parse error before 'session6'\""
   },
-  "109": {
-    "command": "get system sflow",
-    "reason": "real: \"collectors:\"; simulator: \"command parse error before 'sflow'\""
-  },
   "114": {
     "command": "get system speed-test-schedule",
     "reason": "real: \"\"; simulator: \"command parse error before 'speed-test-schedule'\""
-  },
-  "115": {
-    "command": "get system speed-test-server",
-    "reason": "real: \"\"; simulator: \"command parse error before 'speed-test-server'\""
   },
   "140": {
     "command": "get router bfd6",

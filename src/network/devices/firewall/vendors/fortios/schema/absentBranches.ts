@@ -1,5 +1,5 @@
-import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
-import { invalidUuid, invalidVlanFilter } from './rejections';
+import { address, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { invalidGatewayAddress, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -58,6 +58,10 @@ export const SYSTEM_AUTO_SCRIPT_GEN: FortiTableSpec = {
     count("output-size", "Number of megabytes to limit script output to (10 - 1024, default = 10).", 10, 1024, 10),
     count("timeout", "Maximum running time for this script in seconds (0 = no timeout).", 0, 300, 0),
   ],
+  onCommit(object) {
+    if ((object.effective("script")[0] ?? '') === '') return "Script can not be empty.\nobject check operator error, -56, discard the setting";
+    return undefined;
+  },
 };
 
 export const SYSTEM_CSF_GEN: FortiTableSpec = {
@@ -430,6 +434,7 @@ export const SYSTEM_WCCP_GEN: FortiTableSpec = {
   path: ["system", "wccp"],
   kind: 'table',
   keyType: 'integer',
+  quotedKey: true,
   ordered: false,
   scope: 'both',
   accessGroup: 'sysgrp',
@@ -437,11 +442,12 @@ export const SYSTEM_WCCP_GEN: FortiTableSpec = {
   help: "system wccp",
   attributes: [
     { name: "service-id", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "service-id", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    { ...text("router-id", "IP address known to all cache engines. If all cache engines connect to the same FortiGate interface, use the default 0.0.0.0."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("group-address", "IP multicast address used by the cache routers. For the FortiGate to ignore multicast WCCP traffic, use the default 0.0.0.0."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("server-list", "IP addresses and netmasks for up to four cache servers."), quoted: true },
+    address("router-id", "IP address known to all cache engines. If all cache engines connect to the same FortiGate interface, use the default 0.0.0.0.", "0.0.0.0"),
+    { ...address("group-address", "IP multicast address used by the cache routers. For the FortiGate to ignore multicast WCCP traffic, use the default 0.0.0.0.", "0.0.0.0"), rejects: value => (value === "0.0.0.0" ? null : nonMulticastGroup(value)) },
+    { ...text("server-list", "IP addresses and netmasks for up to four cache servers."), quoted: true, unsetWhenEmpty: true },
     choice("server-type", "Cache server type.", [{ keyword: "forward", description: "Forward server." },{ keyword: "proxy", description: "Proxy server." }], "forward"),
     enable("authentication", "Enable/disable MD5 authentication."),
+    { ...text("password", "Password for this WCCP service group."), quoted: true, secret: true, availableWhen: object => object.effective("authentication")[0] === 'enable' },
     choice("forward-method", "Method used to forward traffic to the cache servers.", [{ keyword: "GRE", description: "GRE encapsulation." },{ keyword: "L2", description: "L2 rewrite." },{ keyword: "any", description: "GRE or L2." }], "GRE"),
     choice("return-method", "Method used to decline a redirected packet and return it to the FortiGate unit.", [{ keyword: "GRE", description: "GRE encapsulation." },{ keyword: "L2", description: "L2 rewrite." },{ keyword: "any", description: "GRE or L2." }], "GRE"),
     choice("assignment-method", "Hash key assignment preference.", [{ keyword: "HASH", description: "HASH assignment method." },{ keyword: "MASK", description: "MASK assignment method." },{ keyword: "any", description: "HASH or MASK." }], "HASH"),
@@ -1826,9 +1832,9 @@ export const SYSTEM_IPIP_TUNNEL_GEN: FortiTableSpec = {
   help: "system ipip-tunnel",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...reference("interface", "Interface name that is associated with the incoming traffic from available options.", ["system interface"]), datasourceReference: true },
-    { ...text("remote-gw", "IPv4 address for the remote gateway."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { name: "local-gw", help: "IPv4 address for the local gateway.", quoted: false, parts: [{ name: "local-gw", type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    { ...reference("interface", "Interface name that is associated with the incoming traffic from available options.", ["system interface"]), datasourceReference: true, defaultValue: [''] },
+    { ...text("remote-gw", "IPv4 address for the remote gateway."), quoted: false, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("remote-gw") },
+    { name: "local-gw", help: "IPv4 address for the local gateway.", quoted: false, parts: [{ name: "local-gw", type: 'WORD', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'], rejects: invalidGatewayAddress("local-gw") },
     enable("use-sdwan", "Enable/disable use of SD-WAN to reach remote gateway."),
     enable("auto-asic-offload", "Enable/disable tunnel ASIC offloading.", true),
   ],

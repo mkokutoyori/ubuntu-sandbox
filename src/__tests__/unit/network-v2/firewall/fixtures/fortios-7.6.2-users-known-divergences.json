@@ -43,10 +43,6 @@
     "command": "next",
     "reason": "real: \"Attribute 'server-name' MUST be set.\"; simulator: \"\""
   },
-  "61": {
-    "command": "set name \"n\"",
-    "reason": "real: \"command parse error before 'name'\"; simulator: \"Command fail. Return code -61\""
-  },
   "84": {
     "command": "set secure ldaps",
     "reason": "real: \"port is set to default 636.\"; simulator: \"\""

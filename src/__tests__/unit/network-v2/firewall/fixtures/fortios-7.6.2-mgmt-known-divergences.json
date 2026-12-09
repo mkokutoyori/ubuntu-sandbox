@@ -1,0 +1,34 @@
+{
+  "108": {
+    "command": "set server-list 10.0.0.1 255.255.255.0",
+    "reason": "real: \"\"; simulator: \"command parse error before '255.255.255.0'\""
+  },
+  "109": {
+    "command": "set server-list bogus",
+    "reason": "real: \"must use [ip mask] pairs\"; simulator: \"\""
+  },
+  "123": {
+    "command": "get",
+    "reason": "real: \"service-id          : 1\"; simulator: \"service-id          : 1\""
+  },
+  "132": {
+    "command": "set filename f1",
+    "reason": "real: \"Invalid file.\"; simulator: \"\""
+  },
+  "134": {
+    "command": "get",
+    "reason": "real: \"name                : cl1\"; simulator: \"name                : cl1\""
+  },
+  "135": {
+    "command": "next",
+    "reason": "real: \"Invalid file.\"; simulator: \"\""
+  },
+  "136": {
+    "command": "delete cl1",
+    "reason": "real: \"delete table entry cl1 unset oper error ret=-3\"; simulator: \"\""
+  },
+  "166": {
+    "command": "config host",
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'host'\""
+  }
+}

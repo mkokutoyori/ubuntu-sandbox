@@ -194,7 +194,7 @@ describe('garde-fou : l\'arbre `config` est offert en entier', () => {
         if (attribute.hidden === true || attribute.unimplemented !== undefined || attribute.name === 'name' || attribute.name === 'id') continue;
         if (new RegExp(`(^|\\n)${escape(attribute.name)}\\s`).test(offeredSet)) continue;
         const reply = await fw.executeCommand(`set ${attribute.name} 1`);
-        if (!/does not apply in the current configuration|read-only/.test(reply)) missing.push(`set ?: ${spec.path.join(' ')} ${attribute.name}`);
+        if (!/does not apply in the current configuration|read-only/.test(reply) && !(attribute.readOnly === true && /command parse error/.test(reply))) missing.push(`set ?: ${spec.path.join(' ')} ${attribute.name}`);
       }
     }
     expect(missing).toEqual([]);
