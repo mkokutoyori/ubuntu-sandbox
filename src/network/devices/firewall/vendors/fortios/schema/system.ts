@@ -2,7 +2,7 @@ import * as rejections from './rejections';
 import { IPAddress } from '../../../../../core/types';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
-  type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec,
   type LldpSetting,
   type LldpVdomSetting,
 } from './types';
@@ -395,13 +395,14 @@ export const SYSTEM_PASSWORD_POLICY: FortiTableSpec = {
     {
       ...count('expire-day',
         'Number of days before an administrator password expires.', 1, 999, 90),
-      availableWhen: (object) => object.effective('expire-status')[0] === 'enable',
+      availableWhen: (object) => object.effective('status')[0] === 'enable' && object.effective('expire-status')[0] === 'enable',
     },
     enable('reuse-password', 'Enable/disable reuse of a previous password.', true),
     count('reuse-password-limit',
       'Number of the kept passwords that may still be reused.',
       MIN_REUSE_PASSWORD_LIMIT, MAX_REUSE_PASSWORD_LIMIT,
       DEFAULT_REUSE_PASSWORD_LIMIT),
+    enable('login-lockout-upon-downgrade', 'Enable/disable administrative user login lockout upon downgrade.'),
   ],
   onCommit(object, context) {
     context.device.applyPasswordExpiry({
@@ -1565,6 +1566,9 @@ const NTP_KEY_TYPES = [
 const NTP_KEY_ID = (help: string) => count('key-id', help, 0, 4294967295, 0);
 const NTP_KEY = { ...text('key', 'Key for authentication.'), quoted: true, secret: true };
 
+const ntpAuthenticates = (object: FortiObjectView): boolean =>
+  object.effective('server-mode')[0] === 'enable' && object.effective('authentication')[0] === 'enable';
+
 export const SYSTEM_NTP: FortiTableSpec = {
   path: ['system', 'ntp'],
   kind: 'object',
@@ -1582,12 +1586,12 @@ export const SYSTEM_NTP: FortiTableSpec = {
     { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
     { ...text('source-ip6', 'Source IPv6 address for communication to the NTP server.', '::'), quoted: false },
     enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.', true),
-    enable('authentication', 'Enable/disable authentication.'),
+    { ...enable('authentication', 'Enable/disable authentication.'), availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },
     { ...refList('interface', 'FortiGate interface(s) with NTP server mode enabled. Devices on your network can contact these interfaces for NTP services.',
-      ['system interface']), defaultValue: ['fortilink'] },
-    NTP_KEY,
-    NTP_KEY_ID('Key ID for authentication.'),
-    choice('key-type', 'Key type for authentication (MD5, SHA1, SHA256).', NTP_KEY_TYPES, 'MD5'),
+      ['system interface']), defaultValue: ['fortilink'], availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },
+    { ...NTP_KEY, availableWhen: ntpAuthenticates },
+    { ...NTP_KEY_ID('Key ID for authentication.'), availableWhen: ntpAuthenticates },
+    { ...choice('key-type', 'Key type for authentication (MD5, SHA1, SHA256).', NTP_KEY_TYPES, 'MD5'), availableWhen: ntpAuthenticates },
   ],
   children: [
     {
@@ -1666,6 +1670,17 @@ export const SYSTEM_NTP: FortiTableSpec = {
   },
 };
 
+const SESSION_TTL_MIN_SEC = 300;
+const SESSION_TTL_MAX_SEC = 2_764_800;
+
+function sessionTtlRejection(name: string, minimum: number): (value: string) => FortiRejection | null {
+  return (value) => {
+    if (value === 'never' && name === 'default') return null;
+    if (/^\d+$/.test(value) && Number(value) >= minimum && Number(value) <= SESSION_TTL_MAX_SEC) return null;
+    return { lines: [`The value must be between ${minimum} and ${SESSION_TTL_MAX_SEC}`, `node_check_object fail! for ${name} ${value}`], code: -2 };
+  };
+}
+
 const SESSION_TTL_PORT: FortiTableSpec = {
   path: ['port'],
   kind: 'table',
@@ -1676,10 +1691,11 @@ const SESSION_TTL_PORT: FortiTableSpec = {
   renderOrder: 78,
   help: 'Configure a session TTL for one protocol and port range.',
   attributes: [
+    { name: 'id', help: 'Table entry ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Table entry ID.', range: [0, 65535] }] },
     count('protocol', 'Protocol number. 0 matches every protocol.', 0, 255, 0),
     count('start-port', 'First port of the range.', 0, 65535, 0),
     count('end-port', 'Last port of the range.', 0, 65535, 65535),
-    count('timeout', 'Session timeout in seconds.', 1, 604800, 300),
+    { ...count('timeout', 'Session timeout in seconds.', 1, 2_764_800, 300), rejects: sessionTtlRejection('timeout', 1) },
   ],
   onCommit(object, context) {
     context.device.applySessionTtlPort({
@@ -1695,8 +1711,6 @@ const SESSION_TTL_PORT: FortiTableSpec = {
   },
 };
 
-const SESSION_TTL_MIN_SEC = 300;
-const SESSION_TTL_MAX_SEC = 2_764_800;
 
 function sessionTtlSeconds(value: string): number | null {
   if (value === 'never') return Number.POSITIVE_INFINITY;
@@ -1757,6 +1771,7 @@ export const SYSTEM_SESSION_TTL: FortiTableSpec = {
         description: 'Session timeout in seconds <300-2764800>, or `never`.',
       }],
       defaultValue: ['3600'],
+      rejects: sessionTtlRejection('default', SESSION_TTL_MIN_SEC),
       acceptsValue: (value) => sessionTtlSeconds(value) !== null,
       expectedValue: '<300-2764800> (minimum 300, maximum 2764800) or `never`.',
     },

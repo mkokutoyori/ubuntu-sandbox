@@ -51,10 +51,6 @@
     "command": "get system netflow",
     "reason": "real: \"active-flow-timeout : 1800\"; simulator: \"active-flow-timeout : 1800\""
   },
-  "85": {
-    "command": "get system password-policy",
-    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
   "100": {
     "command": "get system sdwan",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""

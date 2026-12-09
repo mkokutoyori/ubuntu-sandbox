@@ -968,6 +968,12 @@ export class FortiSocle {
             `\`${attribute.name}\` does not apply in the current configuration of this object.`)),
         hidden: true,
       });
+      out.push({
+        ...this.plain(`unset ${attribute.name}`, ['unset', attribute.name], attribute.help,
+          () => FortiMessages.parseError(attribute.name,
+            `\`${attribute.name}\` does not apply in the current configuration of this object.`)),
+        hidden: true,
+      });
     }
 
     for (const name of object.childNames()) {

@@ -243,6 +243,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-mgmt-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-mgmt-known-divergences.json'),
   },
+  {
+    name: 'autoupdate, password policy, session ttl, ntp and session helper corpus',
+    corpus: readLines('fortios-sysmisc-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysmisc-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-sysmisc-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;

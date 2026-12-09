@@ -1,4 +1,4 @@
-import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiRejection, type FortiTableSpec } from './types';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -8,6 +8,12 @@ function multiChoice(
     parts: [{ name, type: 'ENUM', description: help, values: values.map(([keyword, description]) => ({ keyword, description })) }],
     defaultValue: [...defaults],
   };
+}
+
+function invalidUpdateTime(value: string): FortiRejection | null {
+  const match = /^(\d{1,2}):(\d{1,2})$/.exec(value);
+  if (match && Number(match[1]) <= 23 && Number(match[2]) <= 60) return null;
+  return { lines: [`node_check_object fail! for time ${value}`], code: -651 };
 }
 
 export const SYSTEM_AUTOUPDATE_SCHEDULE_GEN2: FortiTableSpec = {
@@ -20,6 +26,8 @@ export const SYSTEM_AUTOUPDATE_SCHEDULE_GEN2: FortiTableSpec = {
   attributes: [
     enable("status", "Enable/disable scheduled updates.", true),
     choice("frequency", "Update frequency.", [{ keyword: "every", description: "Time interval." },{ keyword: "daily", description: "Every day." },{ keyword: "weekly", description: "Every week." },{ keyword: "automatic", description: "Update automatically within every one hour period." }], "automatic"),
+    { ...text("time", "Update time (hh:mm)."), quoted: false, defaultValue: ["02:60"], availableWhen: (object) => object.effective("frequency")[0] !== "automatic", rejects: invalidUpdateTime },
+    { ...choice("day", "Update day.", ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(keyword => ({ keyword, description: keyword })), "Monday"), availableWhen: (object) => object.effective("frequency")[0] === "weekly" },
   ],
   onCommit(object) {
     if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set."; if ((object.effective("frequency")[0] ?? '') === '') return "Attribute 'frequency' MUST be set.";
@@ -138,7 +146,7 @@ export const SYSTEM_AUTOUPDATE_TUNNELING_GEN2: FortiTableSpec = {
     { ...text("address", "Web proxy IP address or FQDN."), quoted: true },
     count("port", "Web proxy port.", 0, 65535, 0),
     { ...text("username", "Web proxy username."), quoted: true },
-    { ...text("password", "Web proxy password."), quoted: true, defaultValue: ["ENC cihcf2PfzdwtMsHBVs/2W9zHJ4V9itDXw7or7Z9sopH/uGPtLr8/Z2t8vdnpwyM0BlHY/V6FyBM0Tm/w4iG+uHTw9yVPo3SshRL1jli3GKOFzyvxsJUhGfln4KRGW6UPjK5OTwDbwBRtJh01C/JUY563BJeSUNN51PVfjxFAIAtWdK33Yu+lZL0oGxczhGzel6fVpFlmMjY3dkVA"] },
+    { ...text("password", "Web proxy password."), quoted: true, secret: true },
   ],
 };
 
