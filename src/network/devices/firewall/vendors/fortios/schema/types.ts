@@ -1025,7 +1025,7 @@ export function text(
     name,
     help,
     quoted: true,
-    parts: [{ name, type: 'LINE', description: help }],
+    parts: [{ name, type: 'LINE', description: help, acceptsEmpty: true }],
     defaultValue: [defaultValue],
   };
 }

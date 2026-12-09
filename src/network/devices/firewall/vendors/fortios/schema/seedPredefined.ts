@@ -13,6 +13,7 @@ import { schemaIndex } from './index';
 import { pathKey, type FortiTableSpec } from './types';
 import { WEBFILTER_SEARCH_ENGINE } from './utm';
 import { USER_GROUP } from './user';
+import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { FORTIOS_DEFAULT_SESSION_HELPERS } from '../sessionHelpers';
 
@@ -68,6 +69,14 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
   }
 
   for (const id of SWITCH_CONTROLLER_REMOTE_LOG.predefined ?? []) tree.table(effective(SWITCH_CONTROLLER_REMOTE_LOG)).ensure(id);
+  for (const [path, entries] of Object.entries(PREDEFINED_ENTRY_SETTINGS)) {
+    const declared = specs.get(path);
+    if (declared === undefined || declared.kind !== 'table') continue;
+    for (const [entryName, settings] of Object.entries(entries)) {
+      const object = tree.table(declared).ensure(entryName);
+      for (const [name, values] of Object.entries(settings)) object.set(name, [...values]);
+    }
+  }
   for (const id of USER_GROUP.predefined ?? []) tree.table(effective(USER_GROUP)).ensure(id);
   for (const spec of ABSENT_SWITCH_SPECS) {
     for (const id of spec.predefined ?? []) {

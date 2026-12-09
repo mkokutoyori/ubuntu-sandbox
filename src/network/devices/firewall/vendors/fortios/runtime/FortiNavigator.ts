@@ -223,7 +223,8 @@ export class FortiNavigator {
     return existed ? EMPTY : `${NEW_ENTRY_PREFIX}${object.key}' added`;
   }
 
-  set(attribute: string | undefined, values: readonly string[]): string {
+  set(attribute: string | undefined, rawValues: readonly string[]): string {
+    const values = rawValues.map(value => (value === "''" ? '""' : value));
     const object = this.currentObject();
     if (!object) return FortiMessages.setOutside(this.currentTable());
     if (attribute === undefined) return FortiMessages.incomplete('an attribute');

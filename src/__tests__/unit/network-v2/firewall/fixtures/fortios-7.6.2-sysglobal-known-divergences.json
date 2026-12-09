@@ -67,10 +67,6 @@
     "command": "show",
     "reason": "real: \"config system replacemsg-group\"; simulator: \"config system replacemsg-group\""
   },
-  "184": {
-    "command": "set group-name \"\"",
-    "reason": "real: \"\"; simulator: \"value parse error before ''\""
-  },
   "188": {
     "command": "set hbdev \"nope\"",
     "reason": "real: \"'nope' is not a valid interface\"; simulator: \"\""
