@@ -361,6 +361,52 @@ export const PREDEFINED_OBJECT_SEEDS: Readonly<Record<string, Readonly<Record<st
     ]
    },
    "children": {}
+  },
+  "all": {
+   "settings": {
+    "uuid": [
+     "0214dae2-f22d-51f1-da53-52dd8f263b38"
+    ],
+    "type": [
+     "ipprefix"
+    ],
+    "ip6": [
+     "::/0"
+    ],
+    "color": [
+     "0"
+    ],
+    "comment": [
+     ""
+    ],
+    "fabric-object": [
+     "disable"
+    ]
+   },
+   "children": {}
+  },
+  "none": {
+   "settings": {
+    "uuid": [
+     "02154fae-f22d-51f1-47ce-cde2fca67481"
+    ],
+    "type": [
+     "ipprefix"
+    ],
+    "ip6": [
+     "::/128"
+    ],
+    "color": [
+     "0"
+    ],
+    "comment": [
+     ""
+    ],
+    "fabric-object": [
+     "disable"
+    ]
+   },
+   "children": {}
   }
  },
  "firewall addrgrp": {

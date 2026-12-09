@@ -192,7 +192,7 @@ export function literalAddress(text: string): AddressObject | undefined {
 export function addressObjectMatches(
   object: AddressObject, candidate: string, context: AddressMatchContext,
 ): boolean {
-  if (object.kind !== 'wildcard-fqdn' && object.family !== familyOf(candidate)) return false;
+  if (object.kind !== 'wildcard-fqdn' && !(object.kind === 'any' && object.family === 'ipv4') && object.family !== familyOf(candidate)) return false;
   if (object.kind === 'any') return true;
   if (object.family === 'ipv6' && object.kind !== 'wildcard-fqdn') return matchesIpv6(object, candidate);
 

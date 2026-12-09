@@ -131,4 +131,11 @@ describe('NAT66 on a FortiGate', () => {
     expect(await type(inside, 'ping6 -c 2 2001:db8:1::10')).not.toMatch(/100% packet loss/);
     expect(fw.getNat66().statistics().translations).toBeGreaterThan(1);
   });
+
+  it('the box\'s address6 `all` matches IPv6 traffic in srcaddr6 and dstaddr6', async () => {
+    const { sh, outside } = await lab();
+    run(sh, 'config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "port2"',
+      'set srcaddr6 "all"', 'set dstaddr6 "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end');
+    expect(await type(outside, 'ping6 -c 2 2001:db8:2::10')).not.toMatch(/100% packet loss/);
+  });
 });

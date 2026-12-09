@@ -27,14 +27,6 @@
     "command": "show full",
     "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
   },
-  "179": {
-    "command": "set orig-addr6 all",
-    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
-  },
-  "180": {
-    "command": "set dst-addr6 all",
-    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
-  },
   "184": {
     "command": "set nat-ippool6 p6a",
     "reason": "real: \"command parse error before 'nat-ippool6'\"; simulator: \"\""
@@ -51,33 +43,21 @@
     "command": "show",
     "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
   },
-  "197": {
-    "command": "set orig-addr6 all",
-    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
-  },
-  "198": {
-    "command": "set dst-addr6 all",
-    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
-  },
-  "200": {
-    "command": "show",
-    "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
-  },
-  "207": {
-    "command": "set srcaddr6 all",
-    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
-  },
-  "208": {
-    "command": "set dstaddr6 all",
-    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
-  },
   "213": {
     "command": "set nat46 enable",
     "reason": "real: \"command parse error before 'nat46'\"; simulator: \"Command fail. Return code -61\""
   },
+  "216": {
+    "command": "set poolname6 p6a",
+    "reason": "real: \"command parse error before 'poolname6'\"; simulator: \"\""
+  },
+  "217": {
+    "command": "set poolname6 nope",
+    "reason": "real: \"command parse error before 'poolname6'\"; simulator: \"entry not found in datasource\""
+  },
   "218": {
     "command": "set poolname p6a",
-    "reason": "real: \"command parse error before 'poolname'\"; simulator: \"entry not found in datasource\""
+    "reason": "real: \"command parse error before 'poolname'\"; simulator: \"\""
   },
   "219": {
     "command": "set poolname nope",
