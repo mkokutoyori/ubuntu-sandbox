@@ -3,10 +3,6 @@
     "command": "get system accprofile",
     "reason": "real: \"== [ prof_admin ]\"; simulator: \"\""
   },
-  "7": {
-    "command": "get system acme",
-    "reason": "real: \"interface           :\"; simulator: \"interface           :\""
-  },
   "13": {
     "command": "get system arp",
     "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
@@ -135,10 +131,6 @@
     "command": "get system storage",
     "reason": "real: \"== [ Virtual-Disk ]\"; simulator: \"\""
   },
-  "139": {
-    "command": "get router bfd",
-    "reason": "real: \"neighbor:\"; simulator: \"neighbor:\""
-  },
   "140": {
     "command": "get router bfd6",
     "reason": "real: \"neighbor:\"; simulator: \"command parse error before 'bfd6'\""
@@ -258,10 +250,6 @@
   "276": {
     "command": "get user local",
     "reason": "real: \"== [ guest ]\"; simulator: \"\""
-  },
-  "282": {
-    "command": "get user quarantine",
-    "reason": "real: \"quarantine          : enable\"; simulator: \"quarantine          : enable\""
   },
   "287": {
     "command": "get user setting",
