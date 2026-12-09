@@ -127,37 +127,9 @@
     "command": "get log syslogd setting",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
   },
-  "189": {
-    "command": "set authtimeout 0",
-    "reason": "real: \"\"; simulator: \"command parse error before 'authtimeout'\""
-  },
-  "190": {
-    "command": "set authtimeout 99999",
-    "reason": "real: \"The authtimeout value 99999 must be in the range of 0-1440.\"; simulator: \"command parse error before 'authtimeout'\""
-  },
-  "191": {
-    "command": "set auth-concurrent-override bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'auth-concurrent-override'\""
-  },
   "215": {
     "command": "set password abc",
     "reason": "real: \"ambiguous command before 'password'\"; simulator: \"command parse error before 'password'\""
-  },
-  "245": {
-    "command": "set server 999.9.9.9",
-    "reason": "real: \"\"; simulator: \"command parse error before 'server'\""
-  },
-  "246": {
-    "command": "set port 0",
-    "reason": "real: \"The port value 0 must be in the range of 1-65535.\"; simulator: \"command parse error before 'port'\""
-  },
-  "247": {
-    "command": "set port 99999",
-    "reason": "real: \"The port value 99999 must be in the range of 1-65535.\"; simulator: \"command parse error before 'port'\""
-  },
-  "248": {
-    "command": "set password abc",
-    "reason": "real: \"\"; simulator: \"command parse error before 'password'\""
   },
   "256": {
     "command": "get user local",
