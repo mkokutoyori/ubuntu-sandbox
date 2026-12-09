@@ -355,6 +355,11 @@ function diagnoseAuthserver(rest: readonly string[], deps: FortiDiagDeps): strin
   if (rest[0] === 'local') {
     return rest.length < 4 ? '<group_name> <username> <password> [more_group_names]...' : FortiMessages.unimplemented('test authserver local', 'the local user database is not tested through this command in this simulator.');
   }
+  if (rest[0] === 'ldap') {
+    if (rest.length < 4) return '<server_name> <username> <password>';
+    if (!(deps.configTree().existingTable(['user', 'ldap'])?.has(rest[1]) ?? false)) return `'${rest[1]}' is not a valid ldap server name`;
+    return FortiMessages.unimplemented('test authserver ldap', 'the LDAP bind of this command is not sent over the wire by the FortiGate in this simulator.');
+  }
   if (rest[0] !== 'radius') return FortiMessages.parseError(rest[0]);
   if (rest.length < 5) return FortiMessages.incompleteSubcommand('a RADIUS test');
   const known = deps.configTree().existingTable(['user', 'radius'])?.has(rest[1]) ?? false;

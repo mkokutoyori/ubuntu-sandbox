@@ -955,8 +955,10 @@ export class FortiSocle {
       out.push(...this.attributeSpecs(attribute));
     }
 
+    const available = object.availableAttributes();
     for (const attribute of object.spec.attributes) {
       if (attribute.readOnly || !writable || object.isAvailable(attribute)) continue;
+      if (available.some(other => other.name.startsWith(attribute.name))) continue;
       out.push({
         ...this.withArgument(`set ${attribute.name}`,
           ['set', attribute.name, { name: 'value', type: 'REST', description: attribute.help, optional: true }],

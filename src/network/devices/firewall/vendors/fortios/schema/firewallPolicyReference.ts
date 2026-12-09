@@ -68,7 +68,7 @@ export const POLICY_REFERENCE_ATTRIBUTES: readonly FortiAttributeSpec[] = Object
   { ...enable('internet-service6-src-negate', 'When enabled internet-service6-src specifies what the service must NOT be.', false), unimplemented: 'it matches against the FortiGuard Internet Service database, which this simulator does not ship.' },
   { ...word('ips-voip-filter', 'Name of an existing VoIP (ips) profile.'), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   { ...enable('log-http-transaction', 'Enable/disable HTTP transaction log.', false), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
-  enable('match-vip-only', 'Enable/disable matching of only those packets that have had their destination addresses changed by a VIP.', false),
+  { ...enable('match-vip-only', 'Enable/disable matching of only those packets that have had their destination addresses changed by a VIP.', false), availableWhen: object => object.effective('action')[0] === 'deny' },
   { ...enable('nat46', 'Enable/disable NAT46.', false), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   enable('nat64', 'Enable/disable NAT64.', false),
   { ...enable('natinbound', 'Policy-based IPsec VPN: apply destination NAT to inbound traffic.', false), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },

@@ -115,10 +115,6 @@
     "command": "get log syslogd setting",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
   },
-  "215": {
-    "command": "set password abc",
-    "reason": "real: \"ambiguous command before 'password'\"; simulator: \"command parse error before 'password'\""
-  },
   "256": {
     "command": "get user local",
     "reason": "real: \"== [ guest ]\"; simulator: \"== [ u1 ]\""
