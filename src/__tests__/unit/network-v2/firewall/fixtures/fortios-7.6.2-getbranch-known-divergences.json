@@ -3,10 +3,6 @@
     "command": "get system accprofile",
     "reason": "real: \"== [ prof_admin ]\"; simulator: \"\""
   },
-  "7": {
-    "command": "get system acme",
-    "reason": "real: \"interface           :\"; simulator: \"interface           :\""
-  },
   "13": {
     "command": "get system arp",
     "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
@@ -18,10 +14,6 @@
   "22": {
     "command": "get system automation-stitch",
     "reason": "real: \"== [ Network Down ]\"; simulator: \"\""
-  },
-  "25": {
-    "command": "get system central-management",
-    "reason": "real: \"mode                : normal\"; simulator: \"mode                : normal\""
   },
   "26": {
     "command": "get system central-mgmt",
@@ -35,10 +27,6 @@
     "command": "get system cmdb",
     "reason": "real: \"\"; simulator: \"command parse error before 'cmdb'\""
   },
-  "30": {
-    "command": "get system csf",
-    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
   "31": {
     "command": "get system custom-language",
     "reason": "real: \"== [ en ]\"; simulator: \"\""
@@ -50,10 +38,6 @@
   "47": {
     "command": "get system fortianalyzer-connectivity",
     "reason": "real: \"\"; simulator: \"command parse error before 'fortianalyzer-connectivity'\""
-  },
-  "54": {
-    "command": "get system ftm-push",
-    "reason": "real: \"proxy               : enable\"; simulator: \"proxy               : enable\""
   },
   "57": {
     "command": "get system geoip-override",
@@ -127,17 +111,9 @@
     "command": "get system speed-test-server",
     "reason": "real: \"\"; simulator: \"command parse error before 'speed-test-server'\""
   },
-  "121": {
-    "command": "get system standalone-cluster",
-    "reason": "real: \"standalone-group-id : 0\"; simulator: \"standalone-group-id : 0\""
-  },
   "124": {
     "command": "get system storage",
     "reason": "real: \"== [ Virtual-Disk ]\"; simulator: \"\""
-  },
-  "139": {
-    "command": "get router bfd",
-    "reason": "real: \"neighbor:\"; simulator: \"neighbor:\""
   },
   "140": {
     "command": "get router bfd6",
@@ -207,10 +183,6 @@
     "command": "get firewall iprope",
     "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'iprope'\""
   },
-  "206": {
-    "command": "get firewall ipv6-eh-filter",
-    "reason": "real: \"hop-opt             : disable\"; simulator: \"hop-opt             : disable\""
-  },
   "210": {
     "command": "get firewall multicast-address",
     "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
@@ -258,10 +230,6 @@
   "276": {
     "command": "get user local",
     "reason": "real: \"== [ guest ]\"; simulator: \"\""
-  },
-  "282": {
-    "command": "get user quarantine",
-    "reason": "real: \"quarantine          : enable\"; simulator: \"quarantine          : enable\""
   },
   "287": {
     "command": "get user setting",
