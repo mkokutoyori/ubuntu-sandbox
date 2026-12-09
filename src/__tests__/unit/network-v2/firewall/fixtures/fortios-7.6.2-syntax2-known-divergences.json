@@ -135,10 +135,6 @@
     "command": "get system performance firewall packet-distribution",
     "reason": "real: \"getting packet distribution statistics...\"; simulator: \"command parse error before 'firewall'\""
   },
-  "169": {
-    "command": "get system ntp",
-    "reason": "real: \"ntpsync             : enable\"; simulator: \"authentication      : disable\""
-  },
   "173": {
     "command": "get system auto-update status",
     "reason": "real: \"FDN availability:  unavailable at Sat Dec  5 19:56:07 2026\"; simulator: \"command parse error before 'status'\""
