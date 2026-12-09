@@ -54,8 +54,8 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
       { keyword: 'interface-subnet', description: 'IP and subnet of interface.' },
     ], 'ipmask'),
     text('comment', 'Comment.'),
-    reference('associated-interface', 'Network interface associated with address.',
-      ['system interface', 'system zone']),
+    { ...reference('associated-interface', 'Network interface associated with address.',
+      ['system interface', 'system zone']), acceptsEmptyValue: true },
     { ...reference('interface', 'Name of interface whose IP address is to be used.', ['system interface']), availableWhen: isKind('interface-subnet') },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
     {

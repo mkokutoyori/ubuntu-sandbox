@@ -15,6 +15,7 @@ import { WEBFILTER_SEARCH_ENGINE } from './utm';
 import { USER_GROUP } from './user';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 import { PREDEFINED_PROFILE_SEEDS } from './predefinedProfiles';
+import { PREDEFINED_OBJECT_SEEDS } from './predefinedObjects';
 import type { PredefinedSeed } from './absentSwitch';
 import type { FortiObject } from '../runtime/FortiObject';
 import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
@@ -72,6 +73,15 @@ function applySeed(object: FortiObject, seed: PredefinedSeed | undefined): void 
 export function seedPredefinedConfig(tree: FortiConfigTree): void {
   const specs = schemaIndex();
   const effective = (declared: FortiTableSpec): FortiTableSpec => specs.get(pathKey(declared.path)) ?? declared;
+  for (const [path, entries] of Object.entries(PREDEFINED_OBJECT_SEEDS)) {
+    const declared = specs.get(path);
+    if (declared === undefined || declared.kind !== 'table') continue;
+    for (const [entryName, seed] of Object.entries(entries)) {
+      const table = tree.table(declared);
+      applySeed(table.ensure(entryName), seed);
+      table.markSeeded(entryName);
+    }
+  }
   for (const service of PREDEFINED_SERVICES) {
     const object = tree.table(effective(FIREWALL_SERVICE_CUSTOM)).ensure(service.name);
     for (const [name, values] of serviceSettings(service)) object.set(name, values);
@@ -92,14 +102,18 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
       for (const [name, values] of Object.entries(settings)) object.set(name, [...values]);
     }
   }
-  for (const id of USER_GROUP.predefined ?? []) tree.table(effective(USER_GROUP)).ensure(id);
-  for (const spec of ABSENT_SWITCH_SPECS) {
-    for (const id of spec.predefined ?? []) applySeed(tree.table(effective(spec)).ensure(id), SWITCH_PREDEFINED_SEEDS[pathKey(spec.path)]?.[id]);
-  }
   for (const [path, entries] of Object.entries(PREDEFINED_PROFILE_SEEDS)) {
     const declared = specs.get(path);
     if (declared === undefined || declared.kind !== 'table') continue;
-    for (const [entryName, seed] of Object.entries(entries)) applySeed(tree.table(declared).ensure(entryName), seed);
+    for (const [entryName, seed] of Object.entries(entries)) {
+      const table = tree.table(declared);
+      applySeed(table.ensure(entryName), seed);
+      table.markSeeded(entryName);
+    }
+  }
+  for (const id of USER_GROUP.predefined ?? []) tree.table(effective(USER_GROUP)).ensure(id);
+  for (const spec of ABSENT_SWITCH_SPECS) {
+    for (const id of spec.predefined ?? []) applySeed(tree.table(effective(spec)).ensure(id), SWITCH_PREDEFINED_SEEDS[pathKey(spec.path)]?.[id]);
   }
   for (const id of ENDPOINT_CONTROL_FCTEMS.predefined ?? []) tree.table(effective(ENDPOINT_CONTROL_FCTEMS)).ensure(id);
 

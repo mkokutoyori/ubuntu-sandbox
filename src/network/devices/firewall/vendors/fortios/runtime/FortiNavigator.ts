@@ -55,7 +55,7 @@ const EMPTY = '';
 const NEW_ENTRY_PREFIX = "new entry '";
 
 function isPredefined(table: FortiTable, key: string): boolean {
-  return table.spec.predefined?.includes(key) === true;
+  return table.spec.predefined?.includes(key) === true || table.isSeeded(key);
 }
 
 export class FortiNavigator {
