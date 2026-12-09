@@ -87,10 +87,6 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"`nope` is not an interface of this unit.\""
   },
-  "196": {
-    "command": "get system ntp",
-    "reason": "real: \"ntpsync             : enable\"; simulator: \"command parse error before 'system'\""
-  },
   "197": {
     "command": "get system snmp sysinfo",
     "reason": "real: \"status              : disable\"; simulator: \"command parse error before 'system'\""

@@ -51,14 +51,6 @@
     "command": "get system custom-language",
     "reason": "real: \"== [ en ]\"; simulator: \"\""
   },
-  "36": {
-    "command": "get system dns",
-    "reason": "real: \"primary             : 96.45.45.45\"; simulator: \"primary             : 96.45.45.45\""
-  },
-  "41": {
-    "command": "get system email-server",
-    "reason": "real: \"type                : custom\"; simulator: \"server              :\""
-  },
   "45": {
     "command": "get system federated-upgrade",
     "reason": "real: \"status              : disabled\"; simulator: \"status              : disabled\""
@@ -99,10 +91,6 @@
     "command": "get system ipam",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
   },
-  "70": {
-    "command": "get system ips",
-    "reason": "real: \"signature-hold-time : 0h\"; simulator: \"signature-hold-time : signature-hold-time\""
-  },
   "71": {
     "command": "get system ips-urlfilter-dns",
     "reason": "real: \"\"; simulator: \"command parse error before 'ips-urlfilter-dns'\""
@@ -131,10 +119,6 @@
     "command": "get system netflow",
     "reason": "real: \"active-flow-timeout : 1800\"; simulator: \"active-flow-timeout : 1800\""
   },
-  "83": {
-    "command": "get system ntp",
-    "reason": "real: \"ntpsync             : enable\"; simulator: \"authentication      : disable\""
-  },
   "84": {
     "command": "get system object-tagging",
     "reason": "real: \"== [ default ]\"; simulator: \"\""
@@ -150,10 +134,6 @@
   "94": {
     "command": "get system replacemsg-image",
     "reason": "real: \"== [ logo_fnet ]\"; simulator: \"\""
-  },
-  "95": {
-    "command": "get system resource-limits",
-    "reason": "real: \"session             : 0\"; simulator: \"session             :\""
   },
   "100": {
     "command": "get system sdwan",

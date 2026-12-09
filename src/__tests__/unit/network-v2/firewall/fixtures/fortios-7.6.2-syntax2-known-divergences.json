@@ -123,10 +123,6 @@
     "command": "get system admin list",
     "reason": "real: \"username             local          device                         vdo\"; simulator: \"username local device remote started\""
   },
-  "162": {
-    "command": "get system dns",
-    "reason": "real: \"primary             : 96.45.45.45\"; simulator: \"primary             : 96.45.45.45\""
-  },
   "166": {
     "command": "get system performance firewall statistics",
     "reason": "real: \"getting traffic statistics...\"; simulator: \"command parse error before 'firewall'\""
@@ -134,10 +130,6 @@
   "167": {
     "command": "get system performance firewall packet-distribution",
     "reason": "real: \"getting packet distribution statistics...\"; simulator: \"command parse error before 'firewall'\""
-  },
-  "169": {
-    "command": "get system ntp",
-    "reason": "real: \"ntpsync             : enable\"; simulator: \"authentication      : disable\""
   },
   "173": {
     "command": "get system auto-update status",
