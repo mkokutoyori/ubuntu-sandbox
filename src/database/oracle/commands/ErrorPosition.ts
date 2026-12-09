@@ -111,7 +111,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*call\s+/i.exec(sql);
       return match === null ? null : match[0].length;
     }
-    case '02183': case '02298': case '02443': return 1;
+    case '02183': case '02298': return 1;
+    case '02443': return afterKeyword(sql, /\bdrop\s+constraint\s+(\S+)/i) ?? 1;
+    case '02264': return afterKeyword(sql, /\badd\s+constraint\s+(\S+)/i);
     case '01418': return afterKeyword(sql, /^\s*drop\s+index\s+(\S+)/i) ?? 1;
     case '00959': {
       if (/^\s*(?:(?:drop|alter)\s+tablespace|(?:create|alter)\s+user)\b/i.test(sql)) return 0;
