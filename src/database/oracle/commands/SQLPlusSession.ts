@@ -162,6 +162,7 @@ export class SQLPlusSession {
   /** Active SPOOL capture (absolute path + everything shown so far). */
   private spool: { path: string; lines: string[] } | null = null;
   private lastSqlCode = 0;
+  private endedWithMessage = false;
   private silent = false;
 
   setSilent(silent: boolean): void {
@@ -1316,6 +1317,7 @@ export class SQLPlusSession {
 
     const finish = (result: ResultSet): SQLPlusResult => {
       this.lastSqlCode = 0;
+      this.endedWithMessage = false;
       const elapsed = hostNowMs() - startTime;
 
       if (result.isQuery && result.columns.length > 0) {
@@ -1340,6 +1342,7 @@ export class SQLPlusSession {
         } else if (this.settings.feedback) {
           output.push('');
           output.push(result.message);
+          this.endedWithMessage = true;
         }
       }
 
@@ -1360,7 +1363,9 @@ export class SQLPlusSession {
     };
 
     const fail = (err: unknown): SQLPlusResult => {
+      if (this.endedWithMessage) output.push('');
       output.push(...this.renderSqlError(sql, err));
+      this.endedWithMessage = true;
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
       if (SERVER_TERMINATION_CODES.has((err as { code?: string }).code ?? '')) {
         this.connected = false;
