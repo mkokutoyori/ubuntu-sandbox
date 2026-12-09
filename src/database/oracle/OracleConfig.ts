@@ -89,6 +89,7 @@ export const ORACLE_ERRORS = {
   ORA_01516: 'ORA-01516: nonexistent log file, data file, or temporary file "%s" in the current container',
   ORA_02216: 'ORA-02216: tablespace name expected',
   ORA_02017: 'ORA-02017: integer value required',
+  ORA_14047: 'ORA-14047: ALTER TABLE|INDEX RENAME may not be combined with other operations',
   ORA_00957: 'ORA-00957: duplicate column name',
   ORA_00998: 'ORA-00998: must name this expression with a column alias',
   ORA_01730: 'ORA-01730: invalid number of column names specified',
