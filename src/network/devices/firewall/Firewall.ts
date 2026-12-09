@@ -147,6 +147,8 @@ import type { FirewallPortals, PortalPorts } from './auth/FirewallPortals';
 import { remoteAuthenticate, type AdminAccountDraft, type ApiPrincipal, type ApiUserDraft } from './identity/AdminAccounts';
 import type { PasswordHistory } from './identity/PasswordHistory';
 import { FirewallIpv6 } from './l3/FirewallIpv6';
+import { FirewallNat66 } from './nat/FirewallNat66';
+import type { PolicyDecision } from './policy/PolicyEvaluator';
 import { FirewallDhcp6, type Dhcp6Scope } from './l3/FirewallDhcp6';
 import type { PolicyProbe } from './policy/PolicyProbe';
 import { isDenyAction } from './model/SecurityRule';
@@ -362,6 +364,13 @@ export class Firewall extends Equipment {
     dhcpv6Server: () => this.dhcp6.getServer(),
     dhcpv6PoolFor: (iface) => this.dhcp6.poolOfInterface(iface),
     nat64Forward: (ingress, packet) => this.nat64.forward6(ingress, packet),
+    nat66Ingress: (packet) => this.nat66.ingress(packet),
+    nat66Egress: (probe, packet) => this.nat66.egress(probe, packet),
+  });
+
+  private readonly nat66 = new FirewallNat66({
+    decide: (probe) => this.ipv6Decision(probe),
+    interfaceAddress: (iface) => this.portMap().get(iface)?.getGlobalIPv6() ?? undefined,
   });
 
   private readonly nat64 = new FirewallNat64({
@@ -3355,11 +3364,16 @@ export class Firewall extends Equipment {
 
   getPing6(): FirewallPing6 { return this.ping6; }
 
-  private ipv6TransitPermitted(probe: PolicyProbe): boolean {
+  private ipv6Decision(probe: PolicyProbe): PolicyDecision {
     const vdom = this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface);
-    const decision = vdom.evaluator.evaluate(vdom.policy.ordered(), probe);
-    return !isDenyAction(decision.action);
+    return vdom.evaluator.evaluate(vdom.policy.ordered(), probe);
   }
+
+  private ipv6TransitPermitted(probe: PolicyProbe): boolean {
+    return !isDenyAction(this.ipv6Decision(probe).action);
+  }
+
+  getNat66(): FirewallNat66 { return this.nat66; }
 
   applyIpv6StaticRoute(route: {
     id: string; destination: string; prefixLength: number;

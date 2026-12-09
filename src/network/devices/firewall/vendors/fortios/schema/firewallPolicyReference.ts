@@ -91,7 +91,6 @@ export const POLICY_REFERENCE_ATTRIBUTES: readonly FortiAttributeSpec[] = Object
   enable('policy-expiry', 'Enable/disable policy expiry.', false),
   isoMoment('policy-expiry-date', 'Policy expiry date (YYYY-MM-DD HH:MM:SS).'),
   count('policy-expiry-date-utc', 'Policy expiry date and time, in epoch format.', 0, 4294967294, 0),
-  { ...word('poolname6', 'IPv6 pool names. IPv6 pool name.'), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   { ...enable('port-preserve', 'Enable/disable preservation of the original source port from source NAT if it has not been used.', true), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   { ...enable('port-random', 'Enable/disable random source port selection for source NAT.', false), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   { ...word('profile-group', 'Name of profile group.'), unimplemented: 'there is no inspection engine behind this profile type in this simulator.' },

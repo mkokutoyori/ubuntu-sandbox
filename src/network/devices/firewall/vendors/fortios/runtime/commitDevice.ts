@@ -13,7 +13,7 @@ import { identityCommitHandlers } from '../commit/identityCommits';
 import { vpnCommitHandlers } from '../commit/vpnCommits';
 import {
   applyBalancedVipToFirewall, applyCentralSnatToFirewall, applyFqdnVipToFirewall,
-  applyVipToFirewall, categoryEntry,
+  applyVipToFirewall, applyVip6ToFirewall, applyIpPool6ToFirewall, categoryEntry,
   centralSnatRuleId,
   filterTable, untrustedCertAction, urlEntry, utmAction, vipRuleId,
 } from '../commit/objectCommits';
@@ -756,6 +756,19 @@ export function buildCommitDevice(
       },
       removeIpPool(name) {
         fw.removeIpPool(name);
+      },
+      applyIpPool6(pool) {
+        applyIpPool6ToFirewall(fw, pool);
+      },
+      removeIpPool6(name) {
+        fw.getNat66().removePool(name);
+      },
+      applyVip6(vip) {
+        applyVip6ToFirewall(fw, vip);
+      },
+      removeVip6(name) {
+        fw.getNat66().removeMapping(name);
+        fw.getObjectStore().removeAddress(name);
       },
       applyFqdnVip(vip) {
         return applyFqdnVipToFirewall(fw, vip);

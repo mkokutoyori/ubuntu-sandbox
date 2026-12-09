@@ -237,6 +237,10 @@ function matchesIpv6(object: AddressObject, candidate: string): boolean {
       return withinIpv6Prefix(value, object.value, object.careMask);
     case 'range':
       return withinIpv6Range(value, object.value, object.endValue);
+    case 'vip':
+      return object.endValue === undefined
+        ? sameIpv6(value, object.value)
+        : withinIpv6Range(value, object.value, object.endValue);
     default:
       return false;
   }

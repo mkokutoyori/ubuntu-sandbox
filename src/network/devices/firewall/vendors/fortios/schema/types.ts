@@ -187,6 +187,24 @@ export interface FortiSchedulePatch {
   readonly onetime: boolean;
 }
 
+export interface FortiVip6Patch {
+  readonly name: string;
+  readonly externalFrom: string;
+  readonly externalTo: string;
+  readonly mappedFrom: string;
+  readonly sources: readonly string[];
+  readonly portForward?: {
+    readonly protocol: 'tcp' | 'udp' | 'sctp';
+    readonly externalFrom: number;
+    readonly externalTo: number;
+    readonly mappedFrom: number;
+  };
+}
+
+export type FortiIpPool6Patch =
+  | { readonly name: string; readonly type: 'overload'; readonly startIP: string; readonly endIP: string }
+  | { readonly name: string; readonly type: 'nptv6'; readonly internalPrefix: string; readonly externalPrefix: string };
+
 export interface FortiIpPoolPatch {
   readonly name: string;
   readonly type: string;
@@ -421,6 +439,10 @@ export interface FortiCommitDevice {
   onPolicyChanged(policyId: string, policyMode: string): void;
   applyIpPool(pool: FortiIpPoolPatch): void;
   removeIpPool(name: string): void;
+  applyIpPool6(pool: FortiIpPool6Patch): void;
+  removeIpPool6(name: string): void;
+  applyVip6(vip: FortiVip6Patch): void;
+  removeVip6(name: string): void;
   applyStaticArp(id: string, entry: { readonly interface: string; readonly ip: string; readonly mac: string }): void;
   removeStaticArp(id: string): void;
   applyProxyArp(id: string, entry: { readonly interface: string; readonly ip: string; readonly endIp: string }): void;

@@ -4,7 +4,7 @@ import * as rejections from './rejections';
 import { isValidIPv4 } from '../../../../../core/ip';
 import {
   choice, count, enable, text, word,
-  type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiVip6Patch, type FortiTableSpec,
 } from './types';
 
 
@@ -109,7 +109,7 @@ export const FIREWALL_IPPOOL6: FortiTableSpec = {
     { ...enable('nat46', 'Enable/disable NAT46.'), availableWhen: overloaded },
     { ...enable('add-nat46-route', 'Enable/disable adding NAT46 route.', true), availableWhen: (object) => overloaded(object) && object.effective('nat46')[0] === 'enable' },
   ],
-  onCommit(object) {
+  onCommit(object, context) {
     if (overloaded(object)) {
       const start = object.effective('startip')[0] ?? '::';
       const end = object.effective('endip')[0] ?? '::';
@@ -119,13 +119,22 @@ export const FIREWALL_IPPOOL6: FortiTableSpec = {
       const high = BigInt(`0x${expandIpv6(end)}`);
       if (high < low) return 'The endip is smaller than the startip\nobject check operator error, -73, discard the setting\n@end -73';
       if (object.effective('nat46')[0] === 'enable' && !isSubnetRange(low, high)) return 'IP range must be a subnet for NAT46\nobject check operator error, -139, discard the setting\n@end -139';
+      context.device.applyIpPool6({ name: object.key, type: 'overload', startIP: start, endIP: end });
       return undefined;
     }
     for (const prefix of ['internal-prefix', 'external-prefix']) {
       const value = object.effective(prefix)[0] ?? '::/0';
       if (value === '::/0') return `NPTv6 prefix must be set\nnode_check_object fail! for ${prefix} ${value}\nAttribute '${prefix}' value '${value}' checking fail -139\n@end -139`;
     }
+    context.device.applyIpPool6({
+      name: object.key, type: 'nptv6',
+      internalPrefix: object.effective('internal-prefix')[0] ?? '::/0',
+      externalPrefix: object.effective('external-prefix')[0] ?? '::/0',
+    });
     return undefined;
+  },
+  onDelete(key, context) {
+    context.device.removeIpPool6(key);
   },
 };
 
@@ -141,6 +150,14 @@ function expandIpv6(address: string): string {
   const missing = address.includes('::') ? 8 - headGroups.length - tailGroups.length : 0;
   return [...headGroups, ...Array(missing).fill('0'), ...tailGroups].map(group => group.padStart(4, '0')).join('');
 }
+
+const portForwardOf = (object: FortiObjectView): FortiVip6Patch['portForward'] => {
+  const [externalFrom, externalTo = externalFrom] = (object.effective('extport')[0] ?? '0').split('-').map(Number);
+  return {
+    protocol: (object.effective('protocol')[0] ?? 'tcp') as 'tcp' | 'udp' | 'sctp',
+    externalFrom, externalTo, mappedFrom: Number((object.effective('mappedport')[0] ?? '0').split('-')[0]),
+  };
+};
 
 const forwarding = (object: FortiObjectView): boolean => object.effective('portforward')[0] === 'enable';
 
@@ -209,7 +226,7 @@ export const FIREWALL_VIP6: FortiTableSpec = {
     portAttribute('mappedport', 'Port number range on the destination network to which the external port number range is mapped.'),
   ],
   children: [VIP6_QUIC],
-  onCommit(object) {
+  onCommit(object, context) {
     const mapped = object.effective('mappedip')[0] ?? '::';
     if (mapped === '::') return `start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for mappedip ${mapped}\nAttribute 'mappedip' value '${mapped}' checking fail -651\n@end -651`;
     if (object.effective('nat66')[0] !== 'enable' && object.effective('nat64')[0] !== 'enable') return "Cannot disable both 'nat66' and 'nat64'\nobject check operator error, -651, discard the setting\n@end -651";
@@ -222,7 +239,20 @@ export const FIREWALL_VIP6: FortiTableSpec = {
       const span = (range: string): number => { const [low, high = low] = range.split('-').map(Number); return high - low + 1; };
       if (span(mappedPort) !== 1 && span(mappedPort) !== span(external)) return 'invalid range for mappedport!\nobject check operator error, -651, discard the setting\n@end -651';
     }
+    if (object.effective('nat66')[0] !== 'enable' || (object.effective('type')[0] ?? 'static-nat') !== 'static-nat') {
+      context.device.removeVip6(object.key);
+      return undefined;
+    }
+    const [externalFrom, externalTo = externalFrom] = (object.effective('extip')[0] ?? '::').split('-');
+    context.device.applyVip6({
+      name: object.key, externalFrom, externalTo, mappedFrom: mapped.split('-')[0],
+      sources: [...object.effective('src-filter')],
+      portForward: forwarding(object) ? portForwardOf(object) : undefined,
+    });
     return undefined;
+  },
+  onDelete(key, context) {
+    context.device.removeVip6(key);
   },
 };
 
