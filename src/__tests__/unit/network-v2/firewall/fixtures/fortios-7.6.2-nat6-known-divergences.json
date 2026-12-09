@@ -7,22 +7,6 @@
     "command": "show",
     "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
   },
-  "130": {
-    "command": "set server-type tcp",
-    "reason": "real: \"\"; simulator: \"command parse error before 'server-type'\""
-  },
-  "131": {
-    "command": "set ldb-method round-robin",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ldb-method'\""
-  },
-  "132": {
-    "command": "set ldb-method bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'ldb-method'\""
-  },
-  "133": {
-    "command": "set server-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'server-type'\""
-  },
   "134": {
     "command": "show",
     "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
@@ -31,53 +15,9 @@
     "command": "get",
     "reason": "real: \"name                : v6s\"; simulator: \"name                : v6s\""
   },
-  "136": {
-    "command": "set server-type http",
-    "reason": "real: \"\"; simulator: \"command parse error before 'server-type'\""
-  },
-  "137": {
-    "command": "set server-type https",
-    "reason": "real: \"\"; simulator: \"command parse error before 'server-type'\""
-  },
-  "139": {
-    "command": "config realservers",
-    "reason": "real: \"\"; simulator: \"command parse error before 'realservers'\""
-  },
-  "140": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "141": {
-    "command": "set ip 2001:db8::5",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ip'\""
-  },
-  "142": {
-    "command": "set port 80",
-    "reason": "real: \"\"; simulator: \"command parse error before 'port'\""
-  },
-  "143": {
-    "command": "set status active",
-    "reason": "real: \"\"; simulator: \"command parse error before 'status'\""
-  },
-  "144": {
-    "command": "set weight 5",
-    "reason": "real: \"command parse error before 'weight'\"; simulator: \"command parse error before 'weight'\""
-  },
   "145": {
     "command": "show",
-    "reason": "real: \"config realservers\"; simulator: \"config firewall vip6\""
-  },
-  "146": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\""
-  },
-  "147": {
-    "command": "edit 0",
-    "reason": "real: \"new entry '0' added\"; simulator: \"new entry '0' added\""
-  },
-  "148": {
-    "command": "end",
-    "reason": "real: \"Realserver IP cannot be any or multicast.\"; simulator: \"start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\""
+    "reason": "real: \"config realservers\"; simulator: \"\""
   },
   "149": {
     "command": "end",

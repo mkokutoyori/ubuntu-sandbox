@@ -3,7 +3,7 @@ import { parseIpv6Prefix } from './system';
 import * as rejections from './rejections';
 import { isValidIPv4 } from '../../../../../core/ip';
 import {
-  choice, count, enable, text, word,
+  choice, count, enable, refList, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiVip6Patch, type FortiTableSpec,
 } from './types';
 
@@ -171,6 +171,44 @@ const portAttribute = (name: string, help: string): FortiAttributeSpec => ({
   rejects: rejections.invalidPortRange(name),
 });
 
+const balanced = (object: FortiObjectView): boolean => object.effective('type')[0] === 'server-load-balance';
+const staticNat = (object: FortiObjectView): boolean => !balanced(object) && object.effective('type')[0] !== 'access-proxy';
+
+const VIP6_REALSERVERS: FortiTableSpec = {
+  path: ['realservers'],
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'fwgrp',
+  renderOrder: 21.72,
+  help: 'Select the real servers that this server load balancing VIP will distribute traffic to.',
+  availableWhen: balanced,
+  attributes: [
+    { name: 'id', help: 'Server ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Server ID.', range: [0, 4294967295] }] },
+    { ...ipv6Attribute('ip', 'IP address of the real server.') },
+    count('port', 'Port for communicating with the real server. Required if port forwarding is enabled.', 0, 65535, 0),
+    choice('status', 'Set the status of the real server to active so that it can accept traffic, or on standby or disabled so no traffic is sent.', [
+      { keyword: 'active', description: 'Server status active.' },
+      { keyword: 'standby', description: 'Server status standby.' },
+      { keyword: 'disable', description: 'Server status disable.' },
+    ], 'active'),
+    count('holddown-interval', 'Time in seconds that the system waits before re-activating a previously down active server in the active-standby mode.', 30, 65535, 300),
+    choice('healthcheck', 'Enable to check the responsiveness of the real server before forwarding traffic.', [
+      { keyword: 'disable', description: 'Disable per server health check.' },
+      { keyword: 'enable', description: 'Enable per server health check.' },
+      { keyword: 'vip', description: 'Use health check defined in VIP.' },
+    ], 'vip'),
+    enable('translate-host', 'Enable/disable translation of hostname/IP from virtual server to real server.', true),
+    count('max-connections', 'Max number of active connections that can directed to the real server. When reached, sessions are sent to other real servers.', 0, 2147483647, 0),
+    { name: 'client-ip', help: 'Only clients in this IP range can connect to this real server.', quoted: false, multiValue: true, parts: [{ name: 'client-ip', type: 'WORD', description: 'IP range.' }], unsetWhenEmpty: true },
+  ],
+  onCommit(object) {
+    if ((object.effective('ip')[0] ?? '::') === '::') return "Realserver IP cannot be any or multicast.\nnode_check_object fail! for ip ::\nAttribute 'ip' value '::' checking fail -651\n@end -651";
+    return undefined;
+  },
+};
+
 const VIP6_QUIC: FortiTableSpec = {
   path: ['firewall', 'vip6', 'quic'],
   kind: 'object',
@@ -214,24 +252,46 @@ export const FIREWALL_VIP6: FortiTableSpec = {
     { name: 'src-filter', help: 'Source IP6 filter (x:x:x:x:x:x:x:x/x). Separate addresses with spaces.', quoted: true, multiValue: true, parts: [{ name: 'src-filter', type: 'WORD', description: 'IPv6 prefix.' }], rejects: rejections.invalidIpv6SourceFilter },
     ipv6RangeAttribute('extip', 'IPv6 address or address range on the external interface that you want to map to an address or address range on the destination network.', 'start-external-IP'),
     enable('nat-source-vip', 'Enable to perform SNAT on traffic from mappedip to the extip for all egress interfaces.'),
+    { ...choice('ldb-method', 'Method used to distribute sessions to real servers.', [
+      { keyword: 'static', description: 'Distribute sessions based on source IP.' },
+      { keyword: 'round-robin', description: 'Distribute sessions based round robin order.' },
+      { keyword: 'weighted', description: 'Distribute sessions based on weight.' },
+      { keyword: 'least-session', description: 'Sends new sessions to the server with the lowest session count.' },
+      { keyword: 'least-rtt', description: 'Distribute new sessions to the server with lowest Round-Trip-Time.' },
+      { keyword: 'first-alive', description: 'Distribute sessions to the first server that is alive.' },
+      { keyword: 'http-host', description: 'Distribute sessions to servers based on host field in HTTP header.' },
+    ], 'static'), availableWhen: balanced },
+    { ...choice('server-type', 'Protocol to be load balanced by the virtual server (also called the server load balance virtual IP).', [
+      { keyword: 'http', description: 'HTTP.' }, { keyword: 'https', description: 'HTTPS.' }, { keyword: 'imaps', description: 'IMAPS.' },
+      { keyword: 'pop3s', description: 'POP3S.' }, { keyword: 'smtps', description: 'SMTPS.' }, { keyword: 'ssl', description: 'SSL.' },
+      { keyword: 'tcp', description: 'TCP.' }, { keyword: 'udp', description: 'UDP.' }, { keyword: 'ip', description: 'IP.' },
+    ], ''), defaultValue: [''], unsetWhenEmpty: true, availableWhen: balanced },
+    { ...refList('monitor', "Name of the health check monitor to use when polling to determine a virtual server's connectivity status.", ['firewall ldb-monitor']), availableWhen: balanced },
     enable('ndp-reply', "Enable/disable this FortiGate unit's ability to respond to NDP requests for this virtual IP address (default = enable).", true),
-    enable('portforward', 'Enable port forwarding.'),
+    { ...enable('portforward', 'Enable port forwarding.'), availableWhen: staticNat },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
-    enable('nat66', 'Enable/disable DNAT66.', true),
+    { ...enable('nat66', 'Enable/disable DNAT66.', true), availableWhen: staticNat },
     enable('nat64', 'Enable/disable DNAT64.'),
     count('ssl-client-rekey-count', 'Maximum length of data in MB before triggering a client rekey (0 = disable).', 0, 1048576, 0),
-    ipv6RangeAttribute('mappedip', 'Mapped IPv6 address range in the format startIP-endIP.', 'start-mapped-IP'),
+    { ...ipv6RangeAttribute('mappedip', 'Mapped IPv6 address range in the format startIP-endIP.', 'start-mapped-IP'), availableWhen: staticNat },
     {
       ...choice('protocol', 'Protocol to use when forwarding packets.', [
         { keyword: 'tcp', description: 'TCP.' }, { keyword: 'udp', description: 'UDP.' }, { keyword: 'sctp', description: 'SCTP.' },
       ], 'tcp'),
       availableWhen: forwarding,
     },
-    portAttribute('extport', 'Incoming port number range that you want to map to a port number range on the destination network.'),
+    { ...portAttribute('extport', 'Incoming port number range that you want to map to a port number range on the destination network.'), availableWhen: object => forwarding(object) || balanced(object) },
     portAttribute('mappedport', 'Port number range on the destination network to which the external port number range is mapped.'),
   ],
-  children: [VIP6_QUIC],
+  children: [VIP6_QUIC, VIP6_REALSERVERS],
   onCommit(object, context) {
+    if (balanced(object)) {
+      context.device.removeVip6(object.key);
+      if ((object.effective('server-type')[0] ?? '') === '') return "Attribute 'server-type' MUST be set.";
+      const external = object.effective('extport')[0] ?? '0';
+      if (rejections.invalidPortRange('extport')(external) !== null) return `The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for extport ${external}\nAttribute 'extport' value '${external}' checking fail -650\n@end -650`;
+      return undefined;
+    }
     const mapped = object.effective('mappedip')[0] ?? '::';
     if (mapped === '::') return `start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for mappedip ${mapped}\nAttribute 'mappedip' value '${mapped}' checking fail -651\n@end -651`;
     if (object.effective('nat66')[0] !== 'enable' && object.effective('nat64')[0] !== 'enable') return "Cannot disable both 'nat66' and 'nat64'\nobject check operator error, -651, discard the setting\n@end -651";
