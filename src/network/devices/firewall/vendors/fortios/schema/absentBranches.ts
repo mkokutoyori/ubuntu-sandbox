@@ -1,5 +1,5 @@
 import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
-import { invalidGatewayAddress, invalidIpMaskPair, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -194,7 +194,8 @@ export const SYSTEM_IPS_GEN: FortiTableSpec = {
   renderOrder: 498.010,
   help: "system ips",
   attributes: [
-    { ...text("signature-hold-time", "Time to hold and monitor IPS signatures. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h)."), quoted: false, defaultValue: ["0h"] },
+    { ...text("signature-hold-time", "Time to hold and monitor IPS signatures. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h)."), quoted: false, defaultValue: ["0h"], rejects: invalidSignatureHoldTime },
+    { ...enable("override-signature-hold-by-id", "Enable/disable override of hold time for specific signatures by ID."), availableWhen: object => signatureHoldHours(object.effective("signature-hold-time")[0] ?? "0h") > 0 },
   ],
 };
 
@@ -1926,9 +1927,9 @@ export const SYSTEM_SIT_TUNNEL_GEN: FortiTableSpec = {
   help: "system sit-tunnel",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("source", "Source IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("destination", "Destination IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("ip6", "IPv6 address of the tunnel."), quoted: true, defaultValue: ["::/0"] },
+    { ...text("source", "Source IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("source") },
+    { ...text("destination", "Destination IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("destination") },
+    { ...text("ip6", "IPv6 address of the tunnel."), quoted: true, defaultValue: ["::/0"], rejects: invalidIpv6Prefix },
     { ...reference("interface", "Interface name.", ["system interface"]), datasourceReference: true },
     enable("use-sdwan", "Enable/disable use of SD-WAN to reach remote gateway."),
     enable("auto-asic-offload", "Enable/disable tunnel ASIC offloading.", true),

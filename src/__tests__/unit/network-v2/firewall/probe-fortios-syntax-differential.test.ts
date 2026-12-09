@@ -255,6 +255,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-vpnssl-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-vpnssl-known-divergences.json'),
   },
+  {
+    name: 'ddns, sit-tunnel, security fabric, lldp, auto-install and ips corpus',
+    corpus: readLines('fortios-sysmisc2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysmisc2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-sysmisc2-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;

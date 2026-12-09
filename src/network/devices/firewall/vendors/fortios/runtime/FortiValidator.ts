@@ -102,7 +102,7 @@ export class FortiValidator {
     const bare = quotedContent(value);
     if (value === '""' && attribute.acceptsEmptyValue === true) return null;
     const rejection = attribute.rejects?.(bare, object);
-    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code, rejection.compact === true, rejection.bare === true);
+    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code, rejection.compact === true, rejection.bare === true, rejection.inline === true);
     if (attribute.maxLength !== undefined && bare.length > attribute.maxLength) {
       return FortiMessages.tooLong(bare, attribute.maxLength);
     }

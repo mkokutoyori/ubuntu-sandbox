@@ -1,0 +1,222 @@
+{
+  "8": {
+    "command": "show full",
+    "reason": "real: \"config system ddns\"; simulator: \"config system ddns\""
+  },
+  "14": {
+    "command": "set ddns-server-addr bogus",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ddns-server-addr'\""
+  },
+  "15": {
+    "command": "set ddns-username \"u1\"",
+    "reason": "real: \"command parse error before 'ddns-username'\"; simulator: \"\""
+  },
+  "16": {
+    "command": "set ddns-password \"p1\"",
+    "reason": "real: \"command parse error before 'ddns-password'\"; simulator: \"\""
+  },
+  "17": {
+    "command": "set update-interval 10",
+    "reason": "real: \"The update-interval value 10 must be in the range of 60-2592000 or =0.\"; simulator: \"The update-interval value 10 must be in the range of 60-2592000.\""
+  },
+  "18": {
+    "command": "set update-interval 99999999",
+    "reason": "real: \"The update-interval value 99999999 must be in the range of 60-2592000 or =0.\"; simulator: \"The update-interval value 99999999 must be in the range of 60-2592000.\""
+  },
+  "19": {
+    "command": "set ssl-certificate bogus",
+    "reason": "real: \"command parse error before 'ssl-certificate'\"; simulator: \"entry not found in datasource\""
+  },
+  "22": {
+    "command": "set monitor-interface bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "26": {
+    "command": "set clear-text enable",
+    "reason": "real: \"command parse error before 'clear-text'\"; simulator: \"\""
+  },
+  "27": {
+    "command": "set clear-text maybe",
+    "reason": "real: \"command parse error before 'clear-text'\"; simulator: \"command parse error before 'maybe'\""
+  },
+  "28": {
+    "command": "get",
+    "reason": "real: \"ddnsid              : 1\"; simulator: \"ddnsid              : 1\""
+  },
+  "29": {
+    "command": "next",
+    "reason": "real: \"Please specify ddns-zone.\"; simulator: \"\""
+  },
+  "30": {
+    "command": "edit 1",
+    "reason": "real: \"new entry '1' added\"; simulator: \"\""
+  },
+  "31": {
+    "command": "show",
+    "reason": "real: \"config system ddns\"; simulator: \"config system ddns\""
+  },
+  "32": {
+    "command": "next",
+    "reason": "real: \"Attribute 'monitor-interface' MUST be set.\"; simulator: \"\""
+  },
+  "33": {
+    "command": "delete 1",
+    "reason": "real: \"delete table entry 1 unset oper error ret=-3\"; simulator: \"\""
+  },
+  "39": {
+    "command": "show full",
+    "reason": "real: \"config system sit-tunnel\"; simulator: \"config system sit-tunnel\""
+  },
+  "59": {
+    "command": "set group-name",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'group-name'\""
+  },
+  "60": {
+    "command": "set group-name \"g1\"",
+    "reason": "real: \"\"; simulator: \"command parse error before 'group-name'\""
+  },
+  "64": {
+    "command": "set upstream-port 0",
+    "reason": "real: \"The upstream-port value 0 must be in the range of 1-65535.\"; simulator: \"command parse error before 'upstream-port'\""
+  },
+  "65": {
+    "command": "set upstream-port 70000",
+    "reason": "real: \"The upstream-port value 70000 must be in the range of 1-65535.\"; simulator: \"command parse error before 'upstream-port'\""
+  },
+  "66": {
+    "command": "set upstream-port 8013",
+    "reason": "real: \"\"; simulator: \"command parse error before 'upstream-port'\""
+  },
+  "71": {
+    "command": "get",
+    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
+  },
+  "74": {
+    "command": "show full",
+    "reason": "real: \"config system csf\"; simulator: \"config system csf\""
+  },
+  "84": {
+    "command": "end",
+    "reason": "real: \"IPAM can automatically assign LAN interface IP addresses and DHCP servers to help avoid conflicts within the CSF tree.\"; simulator: \"\""
+  },
+  "98": {
+    "command": "config voice",
+    "reason": "real: \"\"; simulator: \"command parse error before 'voice'\""
+  },
+  "99": {
+    "command": "show full",
+    "reason": "real: \"config voice\"; simulator: \"config system lldp network-policy\""
+  },
+  "100": {
+    "command": "set status enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'status'\""
+  },
+  "101": {
+    "command": "set status maybe",
+    "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'status'\""
+  },
+  "102": {
+    "command": "set tag bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'tag'\""
+  },
+  "103": {
+    "command": "set tag dot1q",
+    "reason": "real: \"\"; simulator: \"command parse error before 'tag'\""
+  },
+  "104": {
+    "command": "set vlan 5000",
+    "reason": "real: \"The vlan value 5000 must be in the range of 1-4094.\"; simulator: \"command parse error before 'vlan'\""
+  },
+  "105": {
+    "command": "set vlan 10",
+    "reason": "real: \"\"; simulator: \"command parse error before 'vlan'\""
+  },
+  "106": {
+    "command": "set priority 9",
+    "reason": "real: \"The priority value 9 must be in the range of 0-7.\"; simulator: \"command parse error before 'priority'\""
+  },
+  "107": {
+    "command": "set priority 5",
+    "reason": "real: \"\"; simulator: \"command parse error before 'priority'\""
+  },
+  "108": {
+    "command": "set dscp 64",
+    "reason": "real: \"The dscp value 64 must be in the range of 0-63.\"; simulator: \"command parse error before 'dscp'\""
+  },
+  "109": {
+    "command": "set dscp 46",
+    "reason": "real: \"\"; simulator: \"command parse error before 'dscp'\""
+  },
+  "110": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"\""
+  },
+  "111": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "112": {
+    "command": "delete np1",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "113": {
+    "command": "delete nope",
+    "reason": "real: \"delete table entry nope unset oper error ret=-3\"; simulator: \"Unknown action 0\""
+  },
+  "114": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "153": {
+    "command": "config system ips-urlfilter-dns",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ips-urlfilter-dns'\""
+  },
+  "154": {
+    "command": "show",
+    "reason": "real: \"config system ips-urlfilter-dns\"; simulator: \"config system global\""
+  },
+  "155": {
+    "command": "edit 1",
+    "reason": "real: \"invalid ip address\"; simulator: \"Unknown action 0\""
+  },
+  "156": {
+    "command": "show full",
+    "reason": "real: \"config system ips-urlfilter-dns\"; simulator: \"config system global\""
+  },
+  "157": {
+    "command": "set address 999.9.9.9",
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+  },
+  "158": {
+    "command": "set address 10.0.0.53",
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+  },
+  "159": {
+    "command": "set ipv6-capability enable",
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+  },
+  "160": {
+    "command": "set status enable",
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+  },
+  "161": {
+    "command": "set status maybe",
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+  },
+  "162": {
+    "command": "next",
+    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
+  },
+  "163": {
+    "command": "delete 1",
+    "reason": "real: \"invalid ip address\"; simulator: \"Unknown action 0\""
+  },
+  "164": {
+    "command": "delete 99",
+    "reason": "real: \"invalid ip address\"; simulator: \"Unknown action 0\""
+  },
+  "165": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  }
+}

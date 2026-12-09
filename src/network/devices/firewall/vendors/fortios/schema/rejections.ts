@@ -296,3 +296,21 @@ export function invalidBindingMac(value: string): FortiRejection | null {
 export function invalidIpMaskPair(value: string): FortiRejection | null {
   return isValidIPv4(value) ? null : { lines: ['must use [ip mask] pairs'], code: 3, bare: true };
 }
+
+const HOLD_TIME = /^(?:([0-7])d)?(?:([01]?\d|2[0-3])h)?$/;
+
+export function signatureHoldHours(value: string): number {
+  const match = HOLD_TIME.exec(value);
+  if (match === null || (match[1] === undefined && match[2] === undefined)) return 0;
+  return Number(match[1] ?? 0) * 24 + Number(match[2] ?? 0);
+}
+
+export function invalidSignatureHoldTime(value: string): FortiRejection | null {
+  const match = HOLD_TIME.exec(value);
+  const valid = match !== null && (match[1] !== undefined || match[2] !== undefined)
+    && signatureHoldHours(value) <= 168;
+  return valid ? null : {
+    lines: ['The value is invalid. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h).'],
+    code: -651, inline: true,
+  };
+}
