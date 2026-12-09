@@ -66,7 +66,6 @@ export interface SQLPlusSettings {
   echo: boolean;
   verify: boolean;
   autocommit: boolean;
-  numformat: string;
   colsep: string;
   trimspool: boolean;
   termout: boolean;
@@ -212,10 +211,13 @@ export class SQLPlusSession {
     this.bindHeadings = [];
     const names = this.referencedBinds(statement);
     if (names.length === 0 || !this.executor) return statement;
+    const returningTail = isBlock ? null : /\bRETURN(?:ING)?\b[\s\S]*?\bINTO\b([\s\S]*)$/i.exec(statement);
+    const outputs = returningTail === null ? new Set<string>() : new Set([...returningTail[1].matchAll(/:([A-Za-z_]\w*)/g)].map(match => match[1].toUpperCase()));
     const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined) => {
       if (literal !== undefined || name === undefined) return whole;
       const bind = this.bindVariables.get(name.toUpperCase());
       if (!bind) return whole;
+      if (outputs.has(name.toUpperCase())) return whole;
       if (isBlock) return name;
       const rendered = this.bindLiteral(bind.value, bind.type);
       const outside = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (m, lit: string | undefined) => (lit !== undefined ? m : ' '));
@@ -224,7 +226,7 @@ export class SQLPlusSession {
       }
       return rendered;
     });
-    if (isBlock) {
+    if (isBlock || outputs.size > 0) {
       this.executor.sqlplusBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
     }
     return replaced;
@@ -288,7 +290,6 @@ export class SQLPlusSession {
       echo: false,
       verify: true,
       autocommit: false,
-      numformat: '',
       colsep: ' ',
       trimspool: false,
       termout: true,

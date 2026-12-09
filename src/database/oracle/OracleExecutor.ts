@@ -4252,6 +4252,7 @@ export class OracleExecutor extends BaseExecutor {
       }
     };
     let insertedCount = 0;
+    const returned: StorageRow[] = [];
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
     this.fireStatementTriggers(schema, tableName, tableMeta, 'INSERT', 'BEFORE');
 
@@ -4266,8 +4267,10 @@ export class OracleExecutor extends BaseExecutor {
         this.insertRowChecked(schema, tableName, tableMeta, row, targetPartition);
         this.fireRowTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER', null, row);
         insertedCount++;
+        returned.push(row);
       }
       this.fireStatementTriggers(schema, tableName, tableMeta, 'INSERT', 'AFTER');
+      this.applyReturning(stmt.returning, tableMeta, returned);
     } else if (stmt.query) {
       // INSERT INTO ... SELECT — execute subquery and validate column count
       return andThen(this.driveSliced(this.selectSteps(stmt.query)), (subResult) => {
@@ -4318,6 +4321,15 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     return rowsCreated(insertedCount);
+  }
+
+  private applyReturning(returning: import('../engine/parser/ASTNode').ReturningClause | undefined, tableMeta: TableMeta, rows: readonly StorageRow[]): void {
+    if (returning === undefined || this.sqlplusBinds === null || rows.length === 0) return;
+    if (rows.length > 1) throw new OracleError(1422, 'exact fetch returns more than requested number of rows');
+    returning.columns.forEach((expression, index) => {
+      const bind = this.sqlplusBinds!.get(returning.into[index]?.replace(/^:/, '').toUpperCase() ?? '');
+      if (bind !== undefined) bind.value = this.evaluateExpression(expression, rows[0], tableMeta.columns) as never;
+    });
   }
 
   private buildInsertRow(tableMeta: import('../engine/storage/BaseStorage').TableMeta, columns: string[] | undefined, values: Expression[]): StorageRow {
@@ -4449,6 +4461,7 @@ export class OracleExecutor extends BaseExecutor {
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
     this.noteLogicalReads(indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size);
     const updatedColumns = stmt.assignments.map((a) => a.column.toUpperCase());
+    const returned: StorageRow[] = [];
     this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'BEFORE', updatedColumns);
     const scan = this.storage.beginUpdateScan(schema, tableName);
     const targetPartition = this.partitions.targetMatcher(tableMeta, stmt.table.partition, stmt.table.partitionFor, stmt.table.subpartition);
@@ -4484,6 +4497,7 @@ export class OracleExecutor extends BaseExecutor {
       this.partitions.routeUpdate(tableMeta, schema, tableName, row, newRow);
       this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
       this.fireRowTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', row, newRow, updatedColumns);
+      returned.push(newRow);
       return newRow;
     };
     const updateSlice = (): ResultSet => {
@@ -4491,6 +4505,7 @@ export class OracleExecutor extends BaseExecutor {
         return this.suspended(updateSlice);
       }
       this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'AFTER', updatedColumns);
+      this.applyReturning(stmt.returning, tableMeta, returned);
       return emptyResult(`${scan.count} row${scan.count !== 1 ? 's' : ''} updated.`, scan.count);
     };
     return updateSlice();
@@ -4552,6 +4567,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       const count = this.storage.finishDeleteScan(schema, tableName, scan);
       this.fireStatementTriggers(schema, tableName, tableMeta, 'DELETE', 'AFTER');
+      this.applyReturning(stmt.returning, tableMeta, scan.removed);
       return emptyResult(`${count} row${count !== 1 ? 's' : ''} deleted.`, count);
     };
     return deleteSlice();
