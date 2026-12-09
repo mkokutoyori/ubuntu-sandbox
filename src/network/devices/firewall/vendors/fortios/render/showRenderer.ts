@@ -15,7 +15,7 @@ export interface ShowOptions {
 }
 
 export function escapeForConfig(value: string): string {
-  return value.split('\\').join('\\\\').split('"').join('\\"');
+  return value.split('\\').join('\\\\').split('"').join('\\"').split("'").join("\\'");
 }
 
 export function renderValue(spec: FortiAttributeSpec, values: readonly string[]): string {

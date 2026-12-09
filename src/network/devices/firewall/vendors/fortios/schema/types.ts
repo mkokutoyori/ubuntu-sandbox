@@ -1027,6 +1027,7 @@ export function text(
     quoted: true,
     parts: [{ name, type: 'LINE', description: help, acceptsEmpty: true }],
     defaultValue: [defaultValue],
+    allowsReservedCharacters: true,
   };
 }
 

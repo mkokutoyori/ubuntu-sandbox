@@ -144,6 +144,29 @@ export function invalidIpv6Prefix(value: string): FortiRejection | null {
   return valid ? null : { lines: ['invalid ipv6 prefix'], code: -8 };
 }
 
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function invalidUuid(value: string): FortiRejection | null {
+  return UUID_TEXT.test(value) ? null : { lines: [], code: -651, compact: true };
+}
+
+export function invalidIpv6Address(value: string): FortiRejection | null {
+  return isValidIPv6(value) ? null : { lines: ['invalid ipv6 address'], code: -8 };
+}
+
+export function invalidIpv6Range(attribute: string, startLabel: string): (value: string) => FortiRejection | null {
+  return (value) => {
+    const parts = value.split('-');
+    if (parts.length <= 2 && parts.every(isValidIPv6)) return null;
+    return { lines: [`invalid ${startLabel}`, `node_check_object fail! for ${attribute} ${value}`], code: -651 };
+  };
+}
+
+export function invalidIpv6SourceFilter(value: string): FortiRejection | null {
+  if (invalidIpv6Prefix(value) === null) return null;
+  return { lines: ['invalid start-external-IP', `node_check_object fail! for range ${value}`], code: -45 };
+}
+
 const AS_NUMBER_LIMIT = 4294967295;
 const FORTI_INCOMPLETE = -160;
 

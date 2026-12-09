@@ -225,6 +225,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-getbranch-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-getbranch-known-divergences.json'),
   },
+  {
+    name: 'nat6 corpus',
+    corpus: readLines('fortios-nat6-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-nat6-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-nat6-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;

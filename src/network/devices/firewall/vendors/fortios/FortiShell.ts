@@ -104,7 +104,7 @@ import { FORTI_FIRMWARE, fortiVersionSuffix } from './FortiFirmware';
 import type { FortiGuardFamily } from '../../mgmt/FortiGuardDatabases';
 import { TftpClientSession } from '@/network/tftp/TftpSession';
 import { IPAddress } from '@/network/core/types';
-import { tokenize } from '@/cli/CommandParser';
+import { tokenize, tokenizeWithPositions } from '@/cli/CommandParser';
 import { renderDiskList, renderScanRequest } from './diag/diskViews';
 import { keepConfigBlocks } from './config/keepConfigBlocks';
 import { encryptConfig, decryptConfig, isEncryptedConfig } from './backup/ConfigEncryption';
@@ -2451,14 +2451,7 @@ function joinContinuation(buffer: string, next: string): string {
 }
 
 function hasOpenQuote(text: string): boolean {
-  let quoted = false;
-  let escaped = false;
-  for (const character of text) {
-    if (escaped) { escaped = false; continue; }
-    if (character === '\\') { escaped = true; continue; }
-    if (character === '"') quoted = !quoted;
-  }
-  return quoted;
+  return tokenizeWithPositions(text, FORTI_TOKENS).unterminated;
 }
 
 

@@ -1,0 +1,242 @@
+{
+  "8": {
+    "command": "delete",
+    "reason": "real: \"\"; simulator: \"incomplete command in the end\""
+  },
+  "24": {
+    "command": "show",
+    "reason": "real: \"config firewall ippool6\"; simulator: \"config firewall ippool6\""
+  },
+  "26": {
+    "command": "get",
+    "reason": "real: \"name                : p6a\"; simulator: \"name                : p6a\""
+  },
+  "68": {
+    "command": "show full",
+    "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
+  },
+  "76": {
+    "command": "show",
+    "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
+  },
+  "77": {
+    "command": "get",
+    "reason": "real: \"name                : v6a\"; simulator: \"name                : v6a\""
+  },
+  "99": {
+    "command": "show",
+    "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
+  },
+  "124": {
+    "command": "get",
+    "reason": "real: \"name                : v6e\"; simulator: \"name                : v6e\""
+  },
+  "130": {
+    "command": "set server-type tcp",
+    "reason": "real: \"\"; simulator: \"command parse error before 'server-type'\""
+  },
+  "131": {
+    "command": "set ldb-method round-robin",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ldb-method'\""
+  },
+  "132": {
+    "command": "set ldb-method bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'ldb-method'\""
+  },
+  "133": {
+    "command": "set server-type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'server-type'\""
+  },
+  "134": {
+    "command": "show",
+    "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
+  },
+  "135": {
+    "command": "get",
+    "reason": "real: \"name                : v6s\"; simulator: \"name                : v6s\""
+  },
+  "136": {
+    "command": "set server-type http",
+    "reason": "real: \"\"; simulator: \"command parse error before 'server-type'\""
+  },
+  "137": {
+    "command": "set server-type https",
+    "reason": "real: \"\"; simulator: \"command parse error before 'server-type'\""
+  },
+  "139": {
+    "command": "config realservers",
+    "reason": "real: \"\"; simulator: \"command parse error before 'realservers'\""
+  },
+  "140": {
+    "command": "edit 1",
+    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
+  },
+  "141": {
+    "command": "set ip 2001:db8::5",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ip'\""
+  },
+  "142": {
+    "command": "set port 80",
+    "reason": "real: \"\"; simulator: \"command parse error before 'port'\""
+  },
+  "143": {
+    "command": "set status active",
+    "reason": "real: \"\"; simulator: \"command parse error before 'status'\""
+  },
+  "144": {
+    "command": "set weight 5",
+    "reason": "real: \"command parse error before 'weight'\"; simulator: \"command parse error before 'weight'\""
+  },
+  "145": {
+    "command": "show",
+    "reason": "real: \"config realservers\"; simulator: \"config firewall vip6\""
+  },
+  "146": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\""
+  },
+  "147": {
+    "command": "edit 0",
+    "reason": "real: \"new entry '0' added\"; simulator: \"new entry '0' added\""
+  },
+  "148": {
+    "command": "end",
+    "reason": "real: \"Realserver IP cannot be any or multicast.\"; simulator: \"start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\""
+  },
+  "149": {
+    "command": "end",
+    "reason": "real: \"Attribute 'ssl-certificate' MUST be set.\"; simulator: \"Unknown action 0\""
+  },
+  "156": {
+    "command": "set member v6a v6x",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "160": {
+    "command": "show",
+    "reason": "real: \"config firewall vipgrp6\"; simulator: \"config firewall vipgrp6\""
+  },
+  "168": {
+    "command": "set uuid abc",
+    "reason": "real: \"value parse error before 'abc'\"; simulator: \"\""
+  },
+  "171": {
+    "command": "get",
+    "reason": "real: \"name                : g6b\"; simulator: \"name                : g6b\""
+  },
+  "172": {
+    "command": "show",
+    "reason": "real: \"config firewall vipgrp6\"; simulator: \"config firewall vipgrp6\""
+  },
+  "177": {
+    "command": "show full",
+    "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
+  },
+  "179": {
+    "command": "set orig-addr6 all",
+    "reason": "real: \"\"; simulator: \"command parse error before 'orig-addr6'\""
+  },
+  "180": {
+    "command": "set dst-addr6 all",
+    "reason": "real: \"\"; simulator: \"command parse error before 'dst-addr6'\""
+  },
+  "182": {
+    "command": "set nat64 enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'nat64'\""
+  },
+  "190": {
+    "command": "get",
+    "reason": "real: \"policyid            : 1\"; simulator: \"policyid            : 1\""
+  },
+  "191": {
+    "command": "show",
+    "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
+  },
+  "192": {
+    "command": "next",
+    "reason": "real: \"Attribute 'srcintf' MUST be set.\"; simulator: \"\""
+  },
+  "197": {
+    "command": "set orig-addr6 all",
+    "reason": "real: \"\"; simulator: \"command parse error before 'orig-addr6'\""
+  },
+  "198": {
+    "command": "set dst-addr6 all",
+    "reason": "real: \"\"; simulator: \"command parse error before 'dst-addr6'\""
+  },
+  "199": {
+    "command": "set nat-ippool6 p6a",
+    "reason": "real: \"\"; simulator: \"command parse error before 'nat-ippool6'\""
+  },
+  "200": {
+    "command": "show",
+    "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
+  },
+  "201": {
+    "command": "next",
+    "reason": "real: \"Attribute 'srcintf' MUST be set.\"; simulator: \"\""
+  },
+  "202": {
+    "command": "delete 1",
+    "reason": "real: \"delete table entry 1 unset oper error ret=-3\"; simulator: \"\""
+  },
+  "207": {
+    "command": "set srcaddr6 all",
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
+  },
+  "208": {
+    "command": "set dstaddr6 all",
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
+  },
+  "213": {
+    "command": "set nat46 enable",
+    "reason": "real: \"command parse error before 'nat46'\"; simulator: \"Command fail. Return code -61\""
+  },
+  "216": {
+    "command": "set poolname6 p6a",
+    "reason": "real: \"command parse error before 'poolname6'\"; simulator: \"Command fail. Return code -61\""
+  },
+  "217": {
+    "command": "set poolname6 nope",
+    "reason": "real: \"command parse error before 'poolname6'\"; simulator: \"Command fail. Return code -61\""
+  },
+  "218": {
+    "command": "set poolname p6a",
+    "reason": "real: \"command parse error before 'poolname'\"; simulator: \"entry not found in datasource\""
+  },
+  "219": {
+    "command": "set poolname nope",
+    "reason": "real: \"command parse error before 'poolname'\"; simulator: \"entry not found in datasource\""
+  },
+  "220": {
+    "command": "show",
+    "reason": "real: \"config firewall policy\"; simulator: \"config firewall policy\""
+  },
+  "222": {
+    "command": "unset nat64",
+    "reason": "real: \"Please unset 'dstaddr6' first.\"; simulator: \"\""
+  },
+  "230": {
+    "command": "set nat46 enable",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "231": {
+    "command": "set ippool enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ippool'\""
+  },
+  "233": {
+    "command": "set poolname6 p6a",
+    "reason": "real: \"command parse error before 'poolname6'\"; simulator: \"Command fail. Return code -61\""
+  },
+  "242": {
+    "command": "delete v6a",
+    "reason": "real: \"The entry is used by other 2 entries\"; simulator: \"\""
+  },
+  "246": {
+    "command": "get firewall vip6",
+    "reason": "real: \"== [ v6a ]\"; simulator: \"== [ v6b ]\""
+  },
+  "252": {
+    "command": "delete v6a",
+    "reason": "real: \"\"; simulator: \"delete table entry v6a unset oper error ret=-3\""
+  }
+}
