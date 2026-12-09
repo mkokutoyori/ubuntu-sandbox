@@ -115,9 +115,9 @@ export const SYSTEM_EVPN_GEN: FortiTableSpec = {
   help: "system evpn",
   attributes: [
     { name: "id", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "id", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    choice("rd", "Route Distinguisher: AA:NN|A.B.C.D:NN.", [{ keyword: "rd", description: "Enter a string in the format AA:NN or A.B.C.D:NN." }], "rd"),
-    choice("import-rt", "List of import route targets.", [{ keyword: "route-target", description: "Route target: AA:NN|A.B.C.D:NN." }], "route-target"),
-    choice("export-rt", "List of export route targets.", [{ keyword: "route-target", description: "Route target: AA:NN|A.B.C.D:NN." }], "route-target"),
+    { ...text("rd", "Route Distinguisher: AA:NN|A.B.C.D:NN."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("import-rt", "List of import route targets."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("export-rt", "List of export route targets."), quoted: true, multiValue: true, defaultValue: [] },
     enable("ip-local-learning", "Enable/disable IP address local learning."),
     enable("arp-suppression", "Enable/disable ARP suppression."),
   ],
@@ -260,7 +260,7 @@ export const SYSTEM_OBJECT_TAGGING_GEN: FortiTableSpec = {
     choice("interface", "Interface.", [{ keyword: "disable", description: "Disable." },{ keyword: "mandatory", description: "Mandatory." },{ keyword: "optional", description: "Optional." }], "optional"),
     enable("multiple", "Allow multiple tag selection.", true),
     count("color", "Color of icon on the GUI.", 0, 32, 0),
-    choice("tags", "Tags.", [{ keyword: "name", description: "Tag name." }], "name"),
+    { ...text("tags", "Tags."), quoted: true, multiValue: true, defaultValue: [] },
   ],
 };
 
@@ -737,7 +737,7 @@ export const VPN_KMIP_SERVER_GEN: FortiTableSpec = {
     choice("ssl-min-proto-version", "Minimum supported protocol version for SSL/TLS connections (default is to follow system global setting).", [{ keyword: "default", description: "Follow system global setting." },{ keyword: "SSLv3", description: "SSLv3." },{ keyword: "TLSv1", description: "TLSv1." }], "default"),
     enable("server-identity-check", "Enable/disable KMIP server identity check (verify server FQDN/IP address against the server certificate)."),
     choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"),
-    choice("vrf-select", "VRF ID used for connection to server.", [{ keyword: "vrf", description: "VRF instance number (0 to 511, default = 0)" }], "vrf"),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
     { ...text("source-ip", "FortiGate IP address to be used for communication with the KMIP server."), quoted: true },
   ],
   onCommit(object) {
@@ -994,7 +994,7 @@ export const SYSTEM_EXTERNAL_RESOURCE_GEN: FortiTableSpec = {
     count("refresh-rate", "Time interval to refresh external resource (1 - 43200 min, default = 5 min).", 1, 43200, 5),
     { ...text("source-ip", "Source IPv4 address used to communicate with server."), quoted: true, defaultValue: ["0.0.0.0"] },
     choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"),
-    choice("vrf-select", "VRF ID used for connection to server.", [{ keyword: "vrf", description: "VRF instance number (0 to 511, default = 0)" }], "vrf"),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
   ],
   onCommit(object) {
     if ((object.effective("resource")[0] ?? '') === '') return "Attribute 'resource' MUST be set."; if ((object.effective("refresh-rate")[0] ?? '') === '') return "Attribute 'refresh-rate' MUST be set.";
@@ -1066,7 +1066,7 @@ export const SYSTEM_ND_PROXY_GEN: FortiTableSpec = {
   help: "system nd-proxy",
   attributes: [
     enable("status", "Enable/disable neighbor discovery proxy."),
-    choice("member", "Interfaces using the neighbor discovery proxy.", [{ keyword: "interface-name", description: "Interface name." }], "interface-name"),
+    { ...text("member", "Interfaces using the neighbor discovery proxy."), quoted: true, multiValue: true, defaultValue: [] },
   ],
 };
 
@@ -1234,13 +1234,13 @@ export const ROUTER_POLICY6_GEN: FortiTableSpec = {
   help: "router policy6",
   attributes: [
     { name: "seq-num", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "seq-num", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    choice("input-device", "Incoming interface name.", [{ keyword: "name", description: "Interface name." }], "name"),
+    { ...text("input-device", "Incoming interface name."), quoted: true, multiValue: true, defaultValue: [] },
     enable("input-device-negate", "Enable/disable negation of input device match."),
-    choice("src", "Source IPv6 prefix.", [{ keyword: "addr6", description: "IPv6 address prefix." }], "addr6"),
-    choice("srcaddr", "Source address name.", [{ keyword: "name", description: "Address/group name." }], "name"),
+    { ...text("src", "Source IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("srcaddr", "Source address name."), quoted: true, multiValue: true, defaultValue: [] },
     enable("src-negate", "Enable/disable negating source address match."),
-    choice("dst", "Destination IPv6 prefix.", [{ keyword: "addr6", description: "IPv6 address prefix." }], "addr6"),
-    choice("dstaddr", "Destination address name.", [{ keyword: "name", description: "Address/group name." }], "name"),
+    { ...text("dst", "Destination IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("dstaddr", "Destination address name."), quoted: true, multiValue: true, defaultValue: [] },
     enable("dst-negate", "Enable/disable negating destination address match."),
     choice("action", "Action of the policy route.", [{ keyword: "deny", description: "Do not search policy route table." },{ keyword: "permit", description: "Use this policy route for forwarding." }], "permit"),
     count("protocol", "Protocol number (0 - 255).", 0, 255, 0),
@@ -1250,8 +1250,8 @@ export const ROUTER_POLICY6_GEN: FortiTableSpec = {
     { ...text("tos-mask", "Type of service evaluated bits."), quoted: true, defaultValue: ["0x00"] },
     enable("status", "Enable/disable this policy route.", true),
     { ...text("comments", "Optional comments."), quoted: true },
-    choice("internet-service-id", "Destination Internet Service ID.", [{ keyword: "ID", description: "Select available ID." }], "ID"),
-    choice("internet-service-custom", "Custom Destination Internet Service name.", [{ keyword: "Name", description: "Custom Internet Service name." }], "Name"),
+    { ...text("internet-service-id", "Destination Internet Service ID."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("internet-service-custom", "Custom Destination Internet Service name."), quoted: true, multiValue: true, defaultValue: [] },
   ],
 };
 
@@ -1381,7 +1381,7 @@ export const FIREWALL_PROXY_ADDRGRP_GEN: FortiTableSpec = {
     { ...word("name", 'Key.'), readOnly: true },
     choice("type", "Source or destination address group type.", [{ keyword: "src", description: "Source group." },{ keyword: "dst", description: "Destination group." }], "src"),
     { ...text("uuid", "Universally Unique Identifier (UUID; automatically assigned but can be manually reset)."), quoted: true, defaultValue: ["0b329766-f360-51f1-aef8-400a8b317e0d"] },
-    choice("member", "Members of address group.", [{ keyword: "name", description: "Address name." }], "name"),
+    { ...text("member", "Members of address group."), quoted: true, multiValue: true, defaultValue: [] },
     count("color", "Integer value to determine the color of the icon in the GUI (1 - 32, default = 0, which sets value to 1).", 0, 32, 0),
     { ...text("comment", "Optional comments."), quoted: true },
   ],
@@ -1450,7 +1450,7 @@ export const USER_EXTERNAL_IDENTITY_PROVIDER_GEN: FortiTableSpec = {
     count("port", "External identity provider service port number (0 to use default).", 0, 65535, 0),
     { ...text("source-ip", "Use this IPv4/v6 address to connect to the external identity provider."), quoted: true },
     choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"),
-    choice("vrf-select", "VRF ID used for connection to server.", [{ keyword: "vrf", description: "VRF instance number (0 to 511, default = 0)" }], "vrf"),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
     count("timeout", "Connection timeout value in seconds (default=5).", 1, 60, 5),
   ],
   onCommit(object) {
@@ -1506,9 +1506,9 @@ export const USER_SCIM_GEN: FortiTableSpec = {
     enable("status", "Enable/disable System for Cross-domain Identity Management (SCIM)."),
     { ...text("base-url", "Server URL to receive SCIM create, read, update, delete (CRUD) requests."), quoted: true },
     choice("auth-method", "TLS client authentication methods (default = bearer token).", [{ keyword: "token", description: "Bearer token." },{ keyword: "base", description: "Base." }], "token"),
-    choice("token-certificate", "Certificate for token verification.", [{ keyword: "Available", description: "Certificates:" }], "Available"),
+    { ...text("token-certificate", "Certificate for token verification."), quoted: true, multiValue: true, defaultValue: [] },
     { ...text("secret", "Secret for token verification or base authentication."), quoted: true, defaultValue: ["ENC YRaXjNal/D2JBtwU09rNOoJYEAsoIbnCddHp4HeFC2WXW08VY6r8yBM1PlryzNVRw2Z7Hro35XVZVmhGLK5tC5/lRbXhB/Y8+gXquBXjCKNGcdMmIbZiT+ghfnkauYzVweWFF5mku9WLflP8d4AJRxjkVWFZzCn8mdXQSh7Km7CodClJHmwH25mQs23WV31zljN8jFlmMjY3dkVA"] },
-    choice("certificate", "Certificate for client verification during TLS handshake.", [{ keyword: "Available", description: "Certificates:" }], "Available"),
+    { ...text("certificate", "Certificate for client verification during TLS handshake."), quoted: true, multiValue: true, defaultValue: [] },
     enable("client-identity-check", "Enable/disable client identity check.", true),
   ],
   onCommit(object) {
@@ -1787,7 +1787,7 @@ export const SYSTEM_FTM_PUSH_GEN: FortiTableSpec = {
   attributes: [
     enable("proxy", "Enable/disable communication to the proxy server in FortiGuard configuration.", true),
     count("server-port", "Port to communicate with FortiToken Mobile push services server (1 - 65535, default = 4433).", 1, 65535, 4433),
-    choice("server-cert", "Name of the server certificate to be used for SSL.", [{ keyword: "Available", description: "Certificates:" }], "Available"),
+    { ...text("server-cert", "Name of the server certificate to be used for SSL."), quoted: true, multiValue: true, defaultValue: [] },
     { ...text("server", "IPv4 address or domain name of FortiToken Mobile push services server."), quoted: true },
     enable("status", "Enable/disable the use of FortiToken Mobile push services."),
   ],
@@ -2074,7 +2074,7 @@ export const FIREWALL_DECRYPTED_TRAFFIC_MIRROR_GEN: FortiTableSpec = {
     { ...text("dstmac", "Set destination MAC address for mirrored traffic."), quoted: true, defaultValue: ["ff:ff:ff:ff:ff:ff"] },
     choice("traffic-type", "Types of decrypted traffic to be mirrored.", [{ keyword: "ssl", description: "Mirror decrypted SSL traffic." },{ keyword: "ssh", description: "Mirror decrypted SSH traffic." }], "ssl"),
     choice("traffic-source", "Source of decrypted traffic to be mirrored.", [{ keyword: "client", description: "Mirror client side decrypted traffic." },{ keyword: "server", description: "Mirror server side decrypted traffic." },{ keyword: "both", description: "Mirror both client and server side decrypted traffic." }], "client"),
-    choice("interface", "Decrypted traffic mirror interface.", [{ keyword: "name", description: "Decrypted traffic mirror interface." }], "name"),
+    { ...text("interface", "Decrypted traffic mirror interface."), quoted: true, multiValue: true, defaultValue: [] },
   ],
   onCommit(object) {
     if ((object.effective("interface")[0] ?? '') === '') return "Attribute 'interface' MUST be set.";

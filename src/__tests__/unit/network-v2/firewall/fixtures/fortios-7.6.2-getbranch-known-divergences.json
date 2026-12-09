@@ -19,10 +19,6 @@
     "command": "get system automation-stitch",
     "reason": "real: \"== [ Network Down ]\"; simulator: \"\""
   },
-  "24": {
-    "command": "get system autoupdate",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'autoupdate'\""
-  },
   "25": {
     "command": "get system central-management",
     "reason": "real: \"mode                : normal\"; simulator: \"mode                : normal\""
@@ -54,14 +50,6 @@
   "47": {
     "command": "get system fortianalyzer-connectivity",
     "reason": "real: \"\"; simulator: \"command parse error before 'fortianalyzer-connectivity'\""
-  },
-  "49": {
-    "command": "get system fortiguard-log-service",
-    "reason": "real: \"\"; simulator: \"no object in the end\""
-  },
-  "50": {
-    "command": "get system fortiguard-service",
-    "reason": "real: \"\"; simulator: \"no object in the end\""
   },
   "54": {
     "command": "get system ftm-push",
@@ -95,17 +83,9 @@
     "command": "get system ips-urlfilter-dns6",
     "reason": "real: \"\"; simulator: \"command parse error before 'ips-urlfilter-dns6'\""
   },
-  "77": {
-    "command": "get system lldp",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'lldp'\""
-  },
   "78": {
     "command": "get system mgmt-csum",
     "reason": "real: \"debugzone\"; simulator: \"command parse error before 'mgmt-csum'\""
-  },
-  "80": {
-    "command": "get system nd-proxy",
-    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
   },
   "81": {
     "command": "get system netflow",
@@ -162,14 +142,6 @@
   "140": {
     "command": "get router bfd6",
     "reason": "real: \"neighbor:\"; simulator: \"command parse error before 'bfd6'\""
-  },
-  "144": {
-    "command": "get router info",
-    "reason": "real: \"\"; simulator: \"no object in the end\""
-  },
-  "145": {
-    "command": "get router info6",
-    "reason": "real: \"\"; simulator: \"no object in the end\""
   },
   "148": {
     "command": "get router multicast",
@@ -263,10 +235,6 @@
     "command": "get firewall proxy-address",
     "reason": "real: \"== [ IPv4-address ]\"; simulator: \"\""
   },
-  "231": {
-    "command": "get firewall ssh",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'ssh'\""
-  },
   "234": {
     "command": "get firewall ssl-ssh-profile",
     "reason": "real: \"== [ deep-inspection ]\"; simulator: \"\""
@@ -279,45 +247,9 @@
     "command": "get firewall vendor-mac-summary",
     "reason": "real: \"Version: 0000100210\"; simulator: \"command parse error before 'vendor-mac-summary'\""
   },
-  "248": {
-    "command": "get log fortianalyzer-cloud",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'fortianalyzer-cloud'\""
-  },
-  "249": {
-    "command": "get log fortianalyzer2",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'fortianalyzer2'\""
-  },
-  "250": {
-    "command": "get log fortianalyzer3",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'fortianalyzer3'\""
-  },
-  "251": {
-    "command": "get log fortiguard",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'fortiguard'\""
-  },
-  "254": {
-    "command": "get log null-device",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'null-device'\""
-  },
   "255": {
     "command": "get log setting",
     "reason": "real: \"resolve-ip          : disable\"; simulator: \"resolve-port        : enable\""
-  },
-  "260": {
-    "command": "get log tacacs+accounting",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'tacacs+accounting'\""
-  },
-  "261": {
-    "command": "get log tacacs+accounting2",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'tacacs+accounting2'\""
-  },
-  "262": {
-    "command": "get log tacacs+accounting3",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'tacacs+accounting3'\""
-  },
-  "264": {
-    "command": "get log webtrends",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'webtrends'\""
   },
   "273": {
     "command": "get user group",

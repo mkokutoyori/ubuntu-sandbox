@@ -1,3 +1,4 @@
+import { GET_SILENT_BRANCHES } from './diag/diagnoseBranches';
 import { procCpuinfoLines, procMeminfoLines } from './diag/systemLoad';
 import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from './diag/kernelViews';
 import { ipToUint32 } from '../../../../core/ip';
@@ -960,6 +961,7 @@ export class FortiShell {
 
     const view = this.getView(rest);
     if (view !== null) return view;
+    if (GET_SILENT_BRANCHES.includes(rest.join(' '))) return '';
 
     for (let take = Math.min(rest.length, 4); take >= 1; take--) {
       const path = rest.slice(0, take);
