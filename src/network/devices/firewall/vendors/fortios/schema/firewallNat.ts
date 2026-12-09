@@ -527,7 +527,7 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
     { ...enable('nat64', 'Enable/disable NAT64.'), availableWhen: ipv6Map },
     { ...refList('nat-ippool', 'Name of the IP pools to be used to translate addresses from available IP Pools.',
       ['firewall ippool']), availableWhen: ipv4Map },
-    { ...refList('nat-ippool6', 'IPv6 pools to be used for source NAT.', ['firewall ippool6']), availableWhen: ipv6Map },
+    { ...refList('nat-ippool6', 'IPv6 pools to be used for source NAT.', ['firewall ippool6']), availableWhen: object => ipv6Map(object) && object.effective('nat64')[0] !== 'enable' },
     enable('port-preserve', 'Enable/disable preservation of the original source port from source NAT if it has not been used.', true),
     {
       name: 'nat-port', help: 'Translated port or port range.', quoted: false,

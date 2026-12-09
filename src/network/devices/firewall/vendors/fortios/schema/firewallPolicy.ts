@@ -24,6 +24,10 @@ function usesIpPool(object: FortiObjectView): boolean {
   return policyOwnsNat(object) && object.effective('ippool')[0] === 'enable';
 }
 
+function translatesNat64(object: FortiObjectView): boolean {
+  return object.effective('nat64')[0] === 'enable';
+}
+
 function isIpv6Policy(object: FortiObjectView): boolean {
   return object.effective('srcaddr6').length > 0 || object.effective('dstaddr6').length > 0;
 }
@@ -104,11 +108,11 @@ export const FIREWALL_POLICY: FortiTableSpec = {
     },
     {
       ...refList('poolname', 'IP Pool names.', ['firewall ippool']),
-      availableWhen: (object) => usesIpPool(object) && !isIpv6Policy(object),
+      availableWhen: (object) => usesIpPool(object) && !isIpv6Policy(object) && !translatesNat64(object),
     },
     {
       ...refList('poolname6', 'IPv6 pool names.', ['firewall ippool6']),
-      availableWhen: (object) => usesIpPool(object) && isIpv6Policy(object),
+      availableWhen: (object) => usesIpPool(object) && isIpv6Policy(object) && !translatesNat64(object),
     },
     {
       ...enable('fixedport',
