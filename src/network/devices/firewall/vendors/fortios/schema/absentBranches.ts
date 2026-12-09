@@ -1787,7 +1787,7 @@ export const SYSTEM_FTM_PUSH_GEN: FortiTableSpec = {
   attributes: [
     enable("proxy", "Enable/disable communication to the proxy server in FortiGuard configuration.", true),
     count("server-port", "Port to communicate with FortiToken Mobile push services server (1 - 65535, default = 4433).", 1, 65535, 4433),
-    { ...text("server-cert", "Name of the server certificate to be used for SSL."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("server-cert", "Name of the server certificate to be used for SSL."), quoted: true, defaultValue: ["Fortinet_GUI_Server"] },
     { ...text("server", "IPv4 address or domain name of FortiToken Mobile push services server."), quoted: true },
     enable("status", "Enable/disable the use of FortiToken Mobile push services."),
   ],
@@ -2138,7 +2138,7 @@ export const FIREWALL_IPV6_EH_FILTER_GEN: FortiTableSpec = {
   attributes: [
     enable("hop-opt", "Enable/disable blocking packets with the Hop-by-Hop Options header (default = disable)."),
     enable("dest-opt", "Enable/disable blocking packets with Destination Options headers (default = disable)."),
-    count("hdopt-type", "Block specific Hop-by-Hop and/or Destination Option types (max. 7 types, each between 0 and 255).", 0, 255, 0),
+    { ...text("hdopt-type", "Block specific Hop-by-Hop and/or Destination Option types (max. 7 types, each between 0 and 255)."), quoted: false, multiValue: true, defaultValue: [] },
     enable("routing", "Enable/disable blocking packets with Routing headers (default = enable).", true),
     count("routing-type", "Block specific Routing header types (max. 7 types, each between 0 and 255, default =  0).", 0, 255, 0),
     enable("fragment", "Enable/disable blocking packets with the Fragment header (default = disable)."),

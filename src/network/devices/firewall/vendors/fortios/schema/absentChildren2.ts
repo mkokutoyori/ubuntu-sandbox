@@ -105,6 +105,7 @@ const ROUTER_BFD_MULTIHOP_TEMPLATE_CHILD: FortiTableSpec = {
 
 const ROUTER_MULTICAST_PIM_SM_GLOBAL_CHILD: FortiTableSpec = {
   path: ["pim-sm-global"],
+  getAfter: 'multicast-routing',
   kind: 'object',
   scope: 'both',
   accessGroup: 'netgrp',
@@ -135,6 +136,7 @@ const ROUTER_MULTICAST_PIM_SM_GLOBAL_CHILD: FortiTableSpec = {
 
 const ROUTER_RIP_DISTRIBUTE_LIST_CHILD: FortiTableSpec = {
   path: ["distribute-list"],
+  getAfter: 'distance',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -157,6 +159,7 @@ const ROUTER_RIP_DISTRIBUTE_LIST_CHILD: FortiTableSpec = {
 
 const ROUTER_RIPNG_NEIGHBOR_CHILD: FortiTableSpec = {
   path: ["neighbor"],
+  getAfter: 'distribute-list',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -177,6 +180,7 @@ const ROUTER_RIPNG_NEIGHBOR_CHILD: FortiTableSpec = {
 
 const ROUTER_RIPNG_OFFSET_LIST_CHILD: FortiTableSpec = {
   path: ["offset-list"],
+  getAfter: 'aggregate-address',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -227,6 +231,7 @@ const IPS_GLOBAL_TLS_ACTIVE_PROBE_CHILD: FortiTableSpec = {
 
 const SYSTEM_CENTRAL_MANAGEMENT_SERVER_LIST_CHILD: FortiTableSpec = {
   path: ["server-list"],
+  getAfter: 'vdom',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -272,6 +277,7 @@ const SYSTEM_FEDERATED_UPGRADE_NODE_LIST_CHILD: FortiTableSpec = {
 
 const SYSTEM_NETFLOW_EXCLUSION_FILTERS_CHILD: FortiTableSpec = {
   path: ["exclusion-filters"],
+  getAfter: 'template-tx-counter',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -291,6 +297,7 @@ const SYSTEM_NETFLOW_EXCLUSION_FILTERS_CHILD: FortiTableSpec = {
 
 const SYSTEM_STANDALONE_CLUSTER_CLUSTER_PEER_CHILD: FortiTableSpec = {
   path: ["cluster-peer"],
+  getAfter: 'asymmetric-traffic-control',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -332,6 +339,7 @@ const ROUTER_BFD6_NEIGHBOR_CHILD: FortiTableSpec = {
 
 const ROUTER_MULTICAST_PIM_SM_GLOBAL_VRF_CHILD: FortiTableSpec = {
   path: ["pim-sm-global-vrf"],
+  getAfter: 'pim-sm-global',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -361,6 +369,7 @@ const ROUTER_MULTICAST6_PIM_SM_GLOBAL_CHILD: FortiTableSpec = {
 
 const ROUTER_RIPNG_DISTANCE_CHILD: FortiTableSpec = {
   path: ["distance"],
+  getAfter: 'max-out-metric',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -382,6 +391,7 @@ const ROUTER_RIPNG_DISTANCE_CHILD: FortiTableSpec = {
 
 const ROUTER_RIPNG_NETWORK_CHILD: FortiTableSpec = {
   path: ["network"],
+  getAfter: 'neighbor',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -397,6 +407,7 @@ const ROUTER_RIPNG_NETWORK_CHILD: FortiTableSpec = {
 
 const USER_SETTING_AUTH_PORTS_CHILD: FortiTableSpec = {
   path: ["auth-ports"],
+  getAfter: 'per-policy-disclaimer',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -413,6 +424,7 @@ const USER_SETTING_AUTH_PORTS_CHILD: FortiTableSpec = {
 
 const SYSTEM_CSF_FABRIC_CONNECTOR_CHILD: FortiTableSpec = {
   path: ["fabric-connector"],
+  getAfter: 'status',
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -429,6 +441,7 @@ const SYSTEM_CSF_FABRIC_CONNECTOR_CHILD: FortiTableSpec = {
 
 const SYSTEM_IPAM_POOLS_CHILD: FortiTableSpec = {
   path: ["pools"],
+  getAfter: 'manage-ssid-addresses',
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -494,6 +507,7 @@ const ROUTER_BFD6_MULTIHOP_TEMPLATE_CHILD: FortiTableSpec = {
 
 const ROUTER_RIP_DISTANCE_CHILD: FortiTableSpec = {
   path: ["distance"],
+  getAfter: 'max-out-metric',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -515,6 +529,7 @@ const ROUTER_RIP_DISTANCE_CHILD: FortiTableSpec = {
 
 const ROUTER_RIP_OFFSET_LIST_CHILD: FortiTableSpec = {
   path: ["offset-list"],
+  getAfter: 'network',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -538,6 +553,7 @@ const ROUTER_RIP_OFFSET_LIST_CHILD: FortiTableSpec = {
 
 const ROUTER_RIPNG_DISTRIBUTE_LIST_CHILD: FortiTableSpec = {
   path: ["distribute-list"],
+  getAfter: 'distance',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -560,6 +576,7 @@ const ROUTER_RIPNG_DISTRIBUTE_LIST_CHILD: FortiTableSpec = {
 
 const ROUTER_RIPNG_AGGREGATE_ADDRESS_CHILD: FortiTableSpec = {
   path: ["aggregate-address"],
+  getAfter: 'network',
   kind: 'table',
   keyType: 'integer',
   ordered: false,
