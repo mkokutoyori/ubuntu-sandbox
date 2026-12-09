@@ -97,3 +97,5 @@ export const EXECUTE_BRANCHES: readonly DiagnoseBranch[] = [
 ];
 
 export const EXECUTE_SILENT_BRANCHES: readonly string[] = ['update-list'];
+
+export const GET_SILENT_BRANCHES: readonly string[] = ['router info', 'router info6', 'system fortiguard-log-service', 'system fortiguard-service'];

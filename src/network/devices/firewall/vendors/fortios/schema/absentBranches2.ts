@@ -1,0 +1,373 @@
+import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
+
+function multiChoice(
+  name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
+): FortiAttributeSpec {
+  return {
+    name, help, quoted: false, multiValue: true,
+    parts: [{ name, type: 'ENUM', description: help, values: values.map(([keyword, description]) => ({ keyword, description })) }],
+    defaultValue: [...defaults],
+  };
+}
+
+export const SYSTEM_AUTOUPDATE_SCHEDULE_GEN2: FortiTableSpec = {
+  path: ["system", "autoupdate", "schedule"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'sysgrp',
+  renderOrder: 499.001,
+  help: "system autoupdate schedule",
+  attributes: [
+    enable("status", "Enable/disable scheduled updates.", true),
+    choice("frequency", "Update frequency.", [{ keyword: "every", description: "Time interval." },{ keyword: "daily", description: "Every day." },{ keyword: "weekly", description: "Every week." },{ keyword: "automatic", description: "Update automatically within every one hour period." }], "automatic"),
+  ],
+  onCommit(object) {
+    if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set."; if ((object.effective("frequency")[0] ?? '') === '') return "Attribute 'frequency' MUST be set.";
+    return undefined;
+  },
+};
+
+export const FIREWALL_SSH_HOST_KEY_GEN2: FortiTableSpec = {
+  path: ["firewall", "ssh", "host-key"],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'fwgrp',
+  renderOrder: 499.002,
+  help: "firewall ssh host-key",
+  attributes: [
+    { ...word("name", 'Key.'), readOnly: true },
+    choice("status", "Set the trust status of the public key.", [{ keyword: "trusted", description: "The public key is trusted." },{ keyword: "revoked", description: "The public key is revoked." }], "trusted"),
+    choice("type", "Set the type of the public key.", [{ keyword: "RSA", description: "The type of the public key is RSA." },{ keyword: "DSA", description: "The type of the public key is DSA." },{ keyword: "ECDSA", description: "The type of the public key is ECDSA." },{ keyword: "ED25519", description: "The type of the public key is ED25519." },{ keyword: "RSA-CA", description: "The type of the public key is from RSA CA." },{ keyword: "DSA-CA", description: "The type of the public key is from DSA CA." },{ keyword: "ECDSA-CA", description: "The type of the public key is from ECDSA CA." },{ keyword: "ED25519-CA", description: "The type of the public key is from ED25519 CA." }], "RSA"),
+    choice("usage", "Usage for this public key.", [{ keyword: "transparent-proxy", description: "Transparent proxy uses this public key to validate server." },{ keyword: "access-proxy", description: "Access proxy uses this public key to validate server." }], "transparent-proxy"),
+    { name: "ip", help: "IP address of the SSH server.", quoted: false, parts: [{ name: "ip", type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    count("port", "Port of the SSH server.", 0, 4294967295, 22),
+    { ...text("hostname", "Hostname of the SSH server to match SSH certificate principals."), quoted: true },
+    { ...text("public-key", "SSH public key."), quoted: true },
+  ],
+};
+
+export const FIREWALL_SSH_SETTING_GEN2: FortiTableSpec = {
+  path: ["firewall", "ssh", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'fwgrp',
+  renderOrder: 499.003,
+  help: "firewall ssh setting",
+  attributes: [
+    { ...text("caname", "CA certificate used by SSH Inspection."), quoted: true, defaultValue: ["Fortinet_SSH_CA"] },
+    { ...text("untrusted-caname", "Untrusted CA certificate used by SSH Inspection."), quoted: true, defaultValue: ["Fortinet_SSH_CA_Untrusted"] },
+    { ...text("hostkey-rsa2048", "RSA certificate used by SSH proxy."), quoted: true, defaultValue: ["Fortinet_SSH_RSA2048"] },
+    { ...text("hostkey-dsa1024", "DSA certificate used by SSH proxy."), quoted: true, defaultValue: ["Fortinet_SSH_DSA1024"] },
+    { ...text("hostkey-ecdsa256", "ECDSA nid256 certificate used by SSH proxy."), quoted: true, defaultValue: ["Fortinet_SSH_ECDSA256"] },
+    { ...text("hostkey-ecdsa384", "ECDSA nid384 certificate used by SSH proxy."), quoted: true, defaultValue: ["Fortinet_SSH_ECDSA384"] },
+    { ...text("hostkey-ecdsa521", "ECDSA nid384 certificate used by SSH proxy."), quoted: true, defaultValue: ["Fortinet_SSH_ECDSA521"] },
+    { ...text("hostkey-ed25519", "ED25519 hostkey used by SSH proxy."), quoted: true, defaultValue: ["Fortinet_SSH_ED25519"] },
+    enable("host-trusted-checking", "Enable/disable host trusted checking.", true),
+  ],
+};
+
+export const LOG_FORTIANALYZER3_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "fortianalyzer3", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.004,
+  help: "log fortianalyzer3 setting",
+  attributes: [
+    enable("status", "Enable/disable logging to FortiAnalyzer."),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
+  ],
+};
+
+export const LOG_NULL_DEVICE_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "null-device", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.005,
+  help: "log null-device setting",
+  attributes: [
+    enable("status", "Enable/disable statistics collection for when no external logging destination, such as FortiAnalyzer, is present (data is not saved)."),
+  ],
+  onCommit(object) {
+    if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set.";
+    return undefined;
+  },
+};
+
+export const LOG_TACACS_ACCOUNTING2_FILTER_GEN2: FortiTableSpec = {
+  path: ["log", "tacacs+accounting2", "filter"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.006,
+  help: "log tacacs+accounting2 filter",
+  attributes: [
+    enable("login-audit", "Enable/disable TACACS+ accounting for login events audit.", true),
+    enable("config-change-audit", "Enable/disable TACACS+ accounting for configuration change events audit.", true),
+    enable("cli-cmd-audit", "Enable/disable TACACS+ accounting for CLI commands audit."),
+  ],
+};
+
+export const LOG_TACACS_ACCOUNTING3_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "tacacs+accounting3", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.007,
+  help: "log tacacs+accounting3 setting",
+  attributes: [
+    enable("status", "Enable/disable TACACS+ accounting."),
+    { ...text("source-ip", "Source IP address for communication to TACACS+ server."), quoted: true },
+    choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
+  ],
+};
+
+export const SYSTEM_AUTOUPDATE_TUNNELING_GEN2: FortiTableSpec = {
+  path: ["system", "autoupdate", "tunneling"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'sysgrp',
+  renderOrder: 499.008,
+  help: "system autoupdate tunneling",
+  attributes: [
+    enable("status", "Enable/disable web proxy tunneling."),
+    { ...text("address", "Web proxy IP address or FQDN."), quoted: true },
+    count("port", "Web proxy port.", 0, 65535, 0),
+    { ...text("username", "Web proxy username."), quoted: true },
+    { ...text("password", "Web proxy password."), quoted: true, defaultValue: ["ENC cihcf2PfzdwtMsHBVs/2W9zHJ4V9itDXw7or7Z9sopH/uGPtLr8/Z2t8vdnpwyM0BlHY/V6FyBM0Tm/w4iG+uHTw9yVPo3SshRL1jli3GKOFzyvxsJUhGfln4KRGW6UPjK5OTwDbwBRtJh01C/JUY563BJeSUNN51PVfjxFAIAtWdK33Yu+lZL0oGxczhGzel6fVpFlmMjY3dkVA"] },
+  ],
+};
+
+export const FIREWALL_SSH_LOCAL_CA_GEN2: FortiTableSpec = {
+  path: ["firewall", "ssh", "local-ca"],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'fwgrp',
+  renderOrder: 499.009,
+  help: "firewall ssh local-ca",
+  attributes: [
+    { ...word("name", 'Key.'), readOnly: true },
+    { ...text("password", "Password for SSH private key."), quoted: true, defaultValue: ["ENC mEDzmzdJviHYAkOLD/Bnq5FBMORMJzxGI7cY/MnqqwfEn7Ik5akuLpwZHPEMnETsGvm4UTiiG0qwCh8ymO9d2Plu78Ja1CXjyvM5qK57UHPJLfby1/7PB4mmJnAiiiL3dSK0bEKPqrsTN3E6Qo6LzUOGa5qAOMf7Afr76AoqxGaMfIaoDpPRWJwuMiZbLU13a5GbkVlmMjY3dkVA"] },
+    { ...text("private-key", "SSH proxy private key, encrypted with a password."), quoted: true },
+    { ...text("public-key", "SSH proxy public key."), quoted: true },
+    choice("source", "SSH proxy local CA source type.", [{ keyword: "built-in", description: "Built-in SSH proxy local keys." },{ keyword: "user", description: "User imported SSH proxy local keys." }], "user"),
+  ],
+  onCommit(object) {
+    if ((object.effective("private-key")[0] ?? '') === '') return "Attribute 'private-key' MUST be set."; if ((object.effective("public-key")[0] ?? '') === '') return "Attribute 'public-key' MUST be set.";
+    return undefined;
+  },
+};
+
+export const LOG_FORTIANALYZER_CLOUD_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "fortianalyzer-cloud", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.010,
+  help: "log fortianalyzer-cloud setting",
+  attributes: [
+    enable("status", "Enable/disable logging to FortiAnalyzer."),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
+  ],
+};
+
+export const LOG_FORTIGUARD_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "fortiguard", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.011,
+  help: "log fortiguard setting",
+  attributes: [
+    enable("status", "Enable/disable logging to FortiCloud."),
+    enable("access-config", "Enable/disable FortiCloud access to configuration and data.", true),
+    { ...text("source-ip", "Source IP address used to connect FortiCloud."), quoted: true, defaultValue: ["0.0.0.0"] },
+    choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
+  ],
+};
+
+export const LOG_TACACS_ACCOUNTING_FILTER_GEN2: FortiTableSpec = {
+  path: ["log", "tacacs+accounting", "filter"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.012,
+  help: "log tacacs+accounting filter",
+  attributes: [
+    enable("login-audit", "Enable/disable TACACS+ accounting for login events audit.", true),
+    enable("config-change-audit", "Enable/disable TACACS+ accounting for configuration change events audit.", true),
+    enable("cli-cmd-audit", "Enable/disable TACACS+ accounting for CLI commands audit."),
+  ],
+};
+
+export const LOG_TACACS_ACCOUNTING2_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "tacacs+accounting2", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.013,
+  help: "log tacacs+accounting2 setting",
+  attributes: [
+    enable("status", "Enable/disable TACACS+ accounting."),
+    { ...text("source-ip", "Source IP address for communication to TACACS+ server."), quoted: true },
+    choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
+  ],
+};
+
+export const LOG_WEBTRENDS_FILTER_GEN2: FortiTableSpec = {
+  path: ["log", "webtrends", "filter"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.014,
+  help: "log webtrends filter",
+  attributes: [
+    choice("severity", "Lowest severity level to log to WebTrends.", [{ keyword: "emergency", description: "Emergency level." },{ keyword: "alert", description: "Alert level." },{ keyword: "critical", description: "Critical level." },{ keyword: "error", description: "Error level." },{ keyword: "warning", description: "Warning level." },{ keyword: "notification", description: "Notification level." },{ keyword: "information", description: "Information level." },{ keyword: "debug", description: "Debug level." }], "information"),
+    enable("forward-traffic", "Enable/disable forward traffic logging.", true),
+    enable("local-traffic", "Enable/disable local in or out traffic logging.", true),
+    enable("multicast-traffic", "Enable/disable multicast traffic logging.", true),
+    enable("sniffer-traffic", "Enable/disable sniffer traffic logging.", true),
+    enable("ztna-traffic", "Enable/disable ztna traffic logging.", true),
+    enable("http-transaction", "Enable/disable log HTTP transaction messages.", true),
+    enable("anomaly", "Enable/disable anomaly logging.", true),
+    enable("voip", "Enable/disable VoIP logging.", true),
+    enable("gtp", "Enable/disable GTP messages logging.", true),
+    enable("forti-switch", "Enable/disable Forti-Switch logging.", true),
+  ],
+};
+
+export const SYSTEM_LLDP_NETWORK_POLICY_GEN2: FortiTableSpec = {
+  path: ["system", "lldp", "network-policy"],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'sysgrp',
+  renderOrder: 499.015,
+  help: "system lldp network-policy",
+  attributes: [
+    { ...word("name", 'Key.'), readOnly: true },
+    { ...text("comment", "Comment."), quoted: true },
+  ],
+};
+
+export const FIREWALL_SSH_LOCAL_KEY_GEN2: FortiTableSpec = {
+  path: ["firewall", "ssh", "local-key"],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'fwgrp',
+  renderOrder: 499.016,
+  help: "firewall ssh local-key",
+  attributes: [
+    { ...word("name", 'Key.'), readOnly: true },
+    { ...text("password", "Password for SSH private key."), quoted: true, defaultValue: ["ENC eVkzxQquUR6ngaOgxCrBsYG/VkqLgyyHxDLE0TSARIXC9APXBL1rHIPG7xRk+o8yqcSIPCLdyzepDeYRrApnq3XXqSm2/8QZtcbXYxmD9fNDQT5cYmHzJCxokuiizEEZB49rMtIKn/vP27l5eAXgvb/3rBnIABjgtIsgkB9EoNETRKjgJc6HWO8nc3LiPymK5v5Q71lmMjY3dkVA"] },
+    { ...text("private-key", "SSH proxy private key, encrypted with a password."), quoted: true },
+    { ...text("public-key", "SSH proxy public key."), quoted: true },
+    choice("source", "SSH proxy local key source type.", [{ keyword: "built-in", description: "Built-in SSH proxy local keys." },{ keyword: "user", description: "User imported SSH proxy local keys." }], "user"),
+  ],
+  onCommit(object) {
+    if ((object.effective("private-key")[0] ?? '') === '') return "Attribute 'private-key' MUST be set."; if ((object.effective("public-key")[0] ?? '') === '') return "Attribute 'public-key' MUST be set.";
+    return undefined;
+  },
+};
+
+export const LOG_FORTIANALYZER2_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "fortianalyzer2", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.017,
+  help: "log fortianalyzer2 setting",
+  attributes: [
+    enable("status", "Enable/disable logging to FortiAnalyzer."),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
+  ],
+};
+
+export const LOG_NULL_DEVICE_FILTER_GEN2: FortiTableSpec = {
+  path: ["log", "null-device", "filter"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.018,
+  help: "log null-device filter",
+  attributes: [
+    choice("severity", "Lowest severity level to log.", [{ keyword: "emergency", description: "Emergency level." },{ keyword: "alert", description: "Alert level." },{ keyword: "critical", description: "Critical level." },{ keyword: "error", description: "Error level." },{ keyword: "warning", description: "Warning level." },{ keyword: "notification", description: "Notification level." },{ keyword: "information", description: "Information level." },{ keyword: "debug", description: "Debug level." }], "information"),
+    enable("forward-traffic", "Enable/disable forward traffic logging.", true),
+    enable("local-traffic", "Enable/disable local in or out traffic logging.", true),
+    enable("multicast-traffic", "Enable/disable multicast traffic logging.", true),
+    enable("sniffer-traffic", "Enable/disable sniffer traffic logging.", true),
+    enable("ztna-traffic", "Enable/disable ztna traffic logging.", true),
+    enable("http-transaction", "Enable/disable log HTTP transaction messages.", true),
+    enable("anomaly", "Enable/disable anomaly logging.", true),
+    enable("voip", "Enable/disable VoIP logging.", true),
+    enable("gtp", "Enable/disable GTP messages logging.", true),
+    enable("forti-switch", "Enable/disable Forti-Switch logging.", true),
+  ],
+};
+
+export const LOG_TACACS_ACCOUNTING_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "tacacs+accounting", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.019,
+  help: "log tacacs+accounting setting",
+  attributes: [
+    enable("status", "Enable/disable TACACS+ accounting."),
+    { ...text("source-ip", "Source IP address for communication to TACACS+ server."), quoted: true },
+    choice("interface-select-method", "Specify how to select outgoing interface to reach server.", [{ keyword: "auto", description: "Set outgoing interface automatically." },{ keyword: "sdwan", description: "Set outgoing interface by SD-WAN or policy routing rules." },{ keyword: "specify", description: "Set outgoing interface manually." }], "auto"),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
+  ],
+};
+
+export const LOG_TACACS_ACCOUNTING3_FILTER_GEN2: FortiTableSpec = {
+  path: ["log", "tacacs+accounting3", "filter"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.020,
+  help: "log tacacs+accounting3 filter",
+  attributes: [
+    enable("login-audit", "Enable/disable TACACS+ accounting for login events audit.", true),
+    enable("config-change-audit", "Enable/disable TACACS+ accounting for configuration change events audit.", true),
+    enable("cli-cmd-audit", "Enable/disable TACACS+ accounting for CLI commands audit."),
+  ],
+};
+
+export const LOG_WEBTRENDS_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "webtrends", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.021,
+  help: "log webtrends setting",
+  attributes: [
+    enable("status", "Enable/disable logging to WebTrends."),
+  ],
+};
+
+export const LOG_FORTIANALYZER_SETTING_GEN2: FortiTableSpec = {
+  path: ["log", "fortianalyzer", "setting"],
+  kind: 'object',
+  scope: 'both',
+  accessGroup: 'loggrp',
+  renderOrder: 499.050,
+  help: "log fortianalyzer setting",
+  attributes: [
+    enable("status", "Enable/disable logging to FortiAnalyzer."),
+    count("vrf-select", "VRF ID used for connection to server.", 0, 511, 0),
+  ],
+};
+
+export const ABSENT_BRANCH2_SPECS: readonly FortiTableSpec[] = [LOG_FORTIANALYZER_SETTING_GEN2, SYSTEM_AUTOUPDATE_SCHEDULE_GEN2, FIREWALL_SSH_HOST_KEY_GEN2, FIREWALL_SSH_SETTING_GEN2, LOG_FORTIANALYZER3_SETTING_GEN2, LOG_NULL_DEVICE_SETTING_GEN2, LOG_TACACS_ACCOUNTING2_FILTER_GEN2, LOG_TACACS_ACCOUNTING3_SETTING_GEN2, SYSTEM_AUTOUPDATE_TUNNELING_GEN2, FIREWALL_SSH_LOCAL_CA_GEN2, LOG_FORTIANALYZER_CLOUD_SETTING_GEN2, LOG_FORTIGUARD_SETTING_GEN2, LOG_TACACS_ACCOUNTING_FILTER_GEN2, LOG_TACACS_ACCOUNTING2_SETTING_GEN2, LOG_WEBTRENDS_FILTER_GEN2, SYSTEM_LLDP_NETWORK_POLICY_GEN2, FIREWALL_SSH_LOCAL_KEY_GEN2, LOG_FORTIANALYZER2_SETTING_GEN2, LOG_NULL_DEVICE_FILTER_GEN2, LOG_TACACS_ACCOUNTING_SETTING_GEN2, LOG_TACACS_ACCOUNTING3_FILTER_GEN2, LOG_WEBTRENDS_SETTING_GEN2];
