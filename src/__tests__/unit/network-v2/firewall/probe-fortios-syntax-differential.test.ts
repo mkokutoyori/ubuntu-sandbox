@@ -261,6 +261,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysmisc2-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-sysmisc2-known-divergences.json'),
   },
+  {
+    name: 'dlp, file-filter, emailfilter, icap, videofilter, voip, authentication and fctems corpus',
+    corpus: readLines('fortios-utm3-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-utm3-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-utm3-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
