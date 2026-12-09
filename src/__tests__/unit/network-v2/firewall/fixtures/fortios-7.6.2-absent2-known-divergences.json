@@ -1,8 +1,4 @@
 {
-  "27": {
-    "command": "show",
-    "reason": "real: \"config extension-controller extender\"; simulator: \"config extension-controller extender\""
-  },
   "37": {
     "command": "show",
     "reason": "real: \"config extension-controller extender-profile\"; simulator: \"config extension-controller extender-profile\""

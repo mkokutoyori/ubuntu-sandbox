@@ -23,10 +23,6 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"\""
   },
-  "122": {
-    "command": "show",
-    "reason": "real: \"config ips custom\"; simulator: \"config ips custom\""
-  },
   "135": {
     "command": "show full-configuration",
     "reason": "real: \"config ips global\"; simulator: \"config ips global\""
