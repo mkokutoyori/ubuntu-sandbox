@@ -8,7 +8,7 @@ import { LOG_CATEGORIES } from './log/logCategories';
 import { argumentAccepts, type ArgumentSpec, type EnumValue } from '../../../../../cli/ArgumentTypes';
 import { CommandTable, type CommandSpec, type TreeNode } from '../../../../../cli/CommandTable';
 import { newSession, type CliSession } from '../../../../../cli/CliSession';
-import { keywordMatches, parseCommand } from '../../../../../cli/CommandParser';
+import { keywordMatches, parseCommand, tokenize } from '../../../../../cli/CommandParser';
 import { complete, type CompletionTrigger, type Suggestion } from '../../../../../cli/CompletionEngine';
 import { FortiMessages, FORTI_CONFIG_RETURN } from './FortiMessages';
 import { bareDiagnoseBranch } from './diag/bareBranches';
@@ -1079,7 +1079,7 @@ export class FortiSocle {
 }
 
 function words(raw: string | undefined): string[] {
-  return (raw ?? '').split(/\s+/).filter(Boolean);
+  return tokenize(raw ?? '', FORTI_TOKENS);
 }
 
 function collect(

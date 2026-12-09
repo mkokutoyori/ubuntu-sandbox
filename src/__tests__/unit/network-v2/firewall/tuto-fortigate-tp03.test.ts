@@ -157,7 +157,7 @@ describe('TP 3 — maitriser la CLI par la manipulation', () => {
     ]));
     await fgt.executeCommand('config firewall address');
     const refus = await fgt.executeCommand('delete "TP3-Serveur-A"');
-    expect(refus).toMatch(/used by other entries|Cannot be deleted/i);
+    expect(refus).toMatch(/used by other \d+ entries/i);
     await fgt.executeCommand('end');
     expect(await fgt.executeCommand('show firewall address'))
       .toContain('edit "TP3-Serveur-A"');

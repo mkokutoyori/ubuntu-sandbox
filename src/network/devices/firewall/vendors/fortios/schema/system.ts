@@ -796,6 +796,18 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
     ], 'vdom'),
   ],
   children: [SYSTEM_INTERFACE_IPV6],
+  commitDefaultsFrom: object => (object.effective('type')[0] === 'vlan' ? { role: ['lan'] } : {}),
+  derivedEntries: object => {
+    const role = object.effective('role')[0];
+    if (role !== 'lan' && role !== 'dmz') return [];
+    const [ip, mask] = object.effective('ip');
+    const values: Record<string, readonly string[]> = { type: ['interface-subnet'], interface: [object.key] };
+    if (ip !== undefined && mask !== undefined && ip !== '0.0.0.0') {
+      const network = new IPAddress(ip).toUint32() & new IPAddress(mask).toUint32();
+      values.subnet = [IPAddress.fromUint32(network >>> 0).toString(), mask];
+    }
+    return [{ path: ['firewall', 'address'], key: `${object.key} address`, values }];
+  },
   onCommit(object, context) {
     if ((object.effective('vdom')[0] ?? '') === '') return "Attribute 'vdom' MUST be set.";
     if (object.effective('type')[0] === 'vlan' && (object.effective('interface')[0] ?? '') === '') return "Attribute 'interface' MUST be set.";

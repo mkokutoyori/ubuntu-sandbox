@@ -158,9 +158,5 @@
   "231": {
     "command": "set ippool enable",
     "reason": "real: \"\"; simulator: \"command parse error before 'ippool'\""
-  },
-  "242": {
-    "command": "delete v6a",
-    "reason": "real: \"The entry is used by other 2 entries\"; simulator: \"Command fail. Return code -61\""
   }
 }

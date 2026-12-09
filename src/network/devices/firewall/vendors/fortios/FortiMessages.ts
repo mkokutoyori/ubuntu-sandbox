@@ -44,6 +44,10 @@ function fail(text: string, hint?: string): string {
 }
 
 export const FortiMessages = {
+  entryInUse(holders: number): string {
+    return fail(`The entry is used by other ${holders} entries\n${commandFailCode(-23)}`);
+  },
+
   commandFail(hint?: string): string {
     return fail(FORTI_COMMAND_FAIL, hint);
   },

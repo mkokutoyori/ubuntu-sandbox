@@ -51,16 +51,18 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
       { keyword: 'geography', description: 'IP addresses from a specified country.' },
       { keyword: 'wildcard', description: 'IPv4 address and wildcard netmask.' },
       { keyword: 'mac', description: 'Range of MAC addresses.' },
+      { keyword: 'interface-subnet', description: 'IP and subnet of interface.' },
     ], 'ipmask'),
     text('comment', 'Comment.'),
     reference('associated-interface', 'Network interface associated with address.',
       ['system interface', 'system zone']),
+    { ...reference('interface', 'Name of interface whose IP address is to be used.', ['system interface']), availableWhen: isKind('interface-subnet') },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
     {
       ...addressMask('subnet', 'IP address and subnet mask of address.',
         ['0.0.0.0', '0.0.0.0']),
       anyNetmask: true,
-      availableWhen: isKind('ipmask'),
+      availableWhen: object => isKind('ipmask')(object) || isKind('interface-subnet')(object),
     },
     {
       ...address('start-ip', 'First IP address (inclusive) in the range.'),
@@ -88,7 +90,7 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
   onCommit(object, context) {
     const kind = object.effective('type')[0];
     if (kind !== 'ipmask' && kind !== 'iprange' && kind !== 'fqdn'
-      && kind !== 'wildcard' && kind !== 'geography' && kind !== 'mac') return;
+      && kind !== 'wildcard' && kind !== 'geography' && kind !== 'mac' && kind !== 'interface-subnet') return;
 
     context.objects.removeAddress(object.key);
     if (kind === 'mac') {
@@ -110,12 +112,12 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
       });
       return;
     }
-    if (kind === 'ipmask' || kind === 'wildcard') {
-      const parts = object.effective(kind === 'ipmask' ? 'subnet' : 'wildcard');
+    if (kind === 'ipmask' || kind === 'wildcard' || kind === 'interface-subnet') {
+      const parts = object.effective(kind === 'wildcard' ? 'wildcard' : 'subnet');
       if (parts.length < 2) return;
       context.objects.addAddress({
         name: object.key,
-        kind: kind === 'ipmask' ? 'subnet' : 'wildcard',
+        kind: kind === 'wildcard' ? 'wildcard' : 'subnet',
         family: 'ipv4',
         value: parts[0],
         careMask: parts[1],

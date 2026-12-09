@@ -408,10 +408,8 @@ export class FortiNavigator {
       return FortiMessages.commandFail(
         'Entry is predefined and cannot be deleted.');
     }
-    if (referencesTo(this.deps.tree, table.spec.path, resolved).length > 0) {
-      return FortiMessages.commandFail(
-        'Entry is used by other entries. Cannot be deleted.');
-    }
+    const holders = referencesTo(this.deps.tree, table.spec.path, resolved).length;
+    if (holders > 0) return FortiMessages.entryInUse(holders);
     table.remove(resolved);
 
     table.spec.onDelete?.(resolved, this.deps.commitContext());
@@ -566,18 +564,31 @@ export class FortiNavigator {
     const position = table ? table.keys().indexOf(object.key) : -1;
     const refusal = object.spec.onCommit?.(object, { ...this.deps.commitContext(), position });
     if (!refusal) {
-      for (const [name, values] of Object.entries(object.spec.commitDefaults ?? {})) {
+      const defaults = { ...(object.spec.commitDefaults ?? {}), ...(object.spec.commitDefaultsFrom?.(object) ?? {}) };
+      for (const [name, values] of Object.entries(defaults)) {
         if (!object.isExplicit(name)) object.set(name, [...values]);
       }
     }
     return refusal;
   }
 
+  private materialise(object: FortiObject, changed: readonly string[], existed: boolean): void {
+    for (const entry of object.spec.derivedEntries?.(object) ?? []) {
+      const spec = this.deps.tree.spec(entry.path);
+      if (spec === undefined) continue;
+      const table = this.deps.tree.table(spec);
+      if (!table.has(entry.key) && existed && !changed.includes('role')) continue;
+      const derived = table.ensure(entry.key);
+      for (const [name, values] of Object.entries(entry.values)) derived.set(name, [...values]);
+      this.commit(derived, table);
+    }
+  }
+
   private announce(frame: ObjectFrame): void {
+    const changed = changedAttributes(frame.snapshot, frame.object);
+    this.materialise(frame.object, changed, frame.existed);
     const announce = this.deps.onConfigured;
     if (!announce) return;
-
-    const changed = changedAttributes(frame.snapshot, frame.object);
     if (!frame.existed) {
       announce({
         action: 'Add', path: frame.object.spec.path,

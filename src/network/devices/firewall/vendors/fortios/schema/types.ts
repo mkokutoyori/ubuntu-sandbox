@@ -961,6 +961,12 @@ export interface FortiCommitContext {
   readonly position: number;
 }
 
+export interface FortiDerivedEntry {
+  readonly path: readonly string[];
+  readonly key: string;
+  readonly values: Readonly<Record<string, readonly string[]>>;
+}
+
 export interface FortiTableSpec {
   readonly path: readonly string[];
   readonly kind: 'table' | 'object';
@@ -990,6 +996,8 @@ export interface FortiTableSpec {
   readonly omitDefaultsInShow?: boolean;
   readonly showWhenEmpty?: boolean;
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
+  readonly commitDefaultsFrom?: (object: FortiObjectView) => Readonly<Record<string, readonly string[]>>;
+  readonly derivedEntries?: (object: FortiObjectView) => readonly FortiDerivedEntry[];
   readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly maxEntries?: (context: FortiCommitContext) => number;
   readonly maxUserEntries?: (context: FortiCommitContext) => number | undefined;

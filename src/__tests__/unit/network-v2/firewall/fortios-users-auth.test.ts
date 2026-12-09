@@ -550,7 +550,7 @@ describe('la configuration rendue reproduit ce qui a ete tape', () => {
     run(sh, 'config user local');
     const refus = sh.execute('delete "jdupont"');
     run(sh, 'end');
-    expect(refus).toMatch(/used by other entries/i);
+    expect(refus).toMatch(/used by other \d+ entries/i);
     expect(fw.getIdentityTable().lookup(CLIENT_IP)).toBeDefined();
 
     run(sh, 'config user group', 'delete "COMMERCIAUX"', 'end');
