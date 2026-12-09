@@ -376,10 +376,10 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(refuse(await fw.executeCommand('set srcintf "ssl.root"'))).toBe(true);
     });
 
-    it('378. FortiOS 7.6.7 (portail Agentless VPN) ne porte pas split-tunneling : l\'attribut est refuse', async () => {
+    it('378. FortiOS 7.6.2 : le portail full-access porte split-tunneling (attribut present sur la vraie boite)', async () => {
       const { fw } = await creerLaboCyberDefense();
       await taper(fw, ['config vpn ssl web portal', 'edit "full-access"']);
-      expect(refuse(await fw.executeCommand('set split-tunneling enable'))).toBe(true);
+      expect(refuse(await fw.executeCommand('set split-tunneling enable'))).toBe(false);
     });
 
     it('379. Authentification multifacteur (MFA / TOTP) obligatoire lors de l\'établissement du tunnel', async () => {
@@ -392,10 +392,10 @@ describe('Batterie 8 : Tests 351 à 400 — Cyber-Défense, MitM TLS, Détection
       expect(user).toContain('two-factor email');
     });
 
-    it('380. FortiOS 7.6.7 (portail Agentless VPN) ne porte pas os-check : l\'attribut est refuse', async () => {
+    it('380. FortiOS 7.6.2 : le portail full-access porte os-check (attribut present sur la vraie boite)', async () => {
       const { fw } = await creerLaboCyberDefense();
       await taper(fw, ['config vpn ssl web portal', 'edit "full-access"']);
-      expect(refuse(await fw.executeCommand('set os-check enable'))).toBe(true);
+      expect(refuse(await fw.executeCommand('set os-check enable'))).toBe(false);
     });
 
     it('381. Expiration de session VPN pour inactivité (Idle Timeout de 300 secondes)', async () => {

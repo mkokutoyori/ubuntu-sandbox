@@ -4,19 +4,21 @@
  * range.` (-713), DTLS with `DTLS is disabled in LENC mode`, an unknown certificate with `Invalid certificate
  * name`, an unknown interface with `entry not found in datasource`; source-address, source-address-negate and
  * default-portal exist only once a source-interface is set and `end` then demands a default-portal.
- * Before the fix 8 of the 9 cases fall; the port case is the witness (the six old attributes still work).
+ * Before the vpnssl work 11 of the 12 cases fall (8 for the settings, 3 for the portal limit, its attribute set and the realm, user-bookmark and host-check-software tables); the port case is the witness (the six old attributes still work).
  */
 import { describe, it, expect } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { setHintsEnabled } from '@/network/devices/firewall/vendors/fortios/FortiMessages';
 
-async function lab(...lines: string[]): Promise<string[]> {
+async function labIn(path: string, ...lines: string[]): Promise<string[]> {
   setHintsEnabled(false);
   const fw = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
   const out: string[] = [];
-  for (const line of ['config vpn ssl settings', ...lines]) out.push((await fw.executeCommand(line)).trim());
+  for (const line of [path, ...lines]) out.push((await fw.executeCommand(line)).trim());
   return out.slice(1);
 }
+
+const lab = (...lines: string[]): Promise<string[]> => labIn('config vpn ssl settings', ...lines);
 
 describe('vpn ssl settings', () => {
   it('WITNESS: port is accepted in range', async () => {
@@ -52,5 +54,21 @@ describe('vpn ssl settings', () => {
   it('end demands a default portal once a source interface is set', async () => {
     const out = await lab('set source-interface "port1"', 'end');
     expect(out[1]).toContain('Please set default-portal.');
+  });
+
+  it('the portal table holds the shipped full-access entry and no more on this trial', async () => {
+    const out = await labIn('config vpn ssl web portal', 'edit "p1"');
+    expect(out[0]).toContain('reached the maximum number of entries');
+  });
+  it('full-access carries the attribute set of the box', async () => {
+    const out = await labIn('config vpn ssl web portal', 'edit "full-access"', 'set theme neutrino', 'set theme bogus', 'set smb-min-version smbv1');
+    expect(out[1]).toBe('');
+    expect(out[2]).toContain("command parse error before 'bogus'");
+    expect(out[3]).toBe('');
+  });
+  it('realm, user-bookmark and host-check-software exist', async () => {
+    expect((await labIn('config vpn ssl web realm', 'edit "r1"', 'set max-concurrent-user 100000'))[1]).toContain('must be in the range of 0-65535');
+    expect((await labIn('config vpn ssl web user-bookmark', 'edit "ub1"', 'show full'))[1]).toContain("set custom-lang ''");
+    expect((await labIn('config vpn ssl web host-check-software', 'edit "hc1"', 'set type bogus'))[1]).toContain("command parse error before 'bogus'");
   });
 });
