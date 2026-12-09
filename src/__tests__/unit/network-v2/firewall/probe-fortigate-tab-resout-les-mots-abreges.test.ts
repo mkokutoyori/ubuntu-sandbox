@@ -59,8 +59,8 @@ describe('an abbreviated line expands word by word', () => {
     expect(await tab(await console_(), 'conf fi ad')).toBe('config firewall address');
   });
 
-  it('get: g sy sta → get system status', async () => {
-    expect(await tab(await console_(), 'g sy sta')).toBe('get system status ');
+  it('get: g sy stat → get system status (sta is ambiguous with standalone-cluster on the real box)', async () => {
+    expect(await tab(await console_(), 'g sy stat')).toBe('get system status ');
   });
 
   it('a second Tab cycles to the next candidate', async () => {
