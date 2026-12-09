@@ -859,9 +859,27 @@ export abstract class BaseParser {
     let partitioning: import('./ASTNode').PartitioningClause | undefined;
     let onCommit: 'DELETE_ROWS' | 'PRESERVE_ROWS' | undefined;
     let organizationIndex: boolean | undefined;
+    const physical: import('./ASTNode').PhysicalAttributes = {};
+    let compress: string | undefined;
+    let rowMovement: boolean | undefined;
     let safety = 1000;
     while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       if (this.matchKeyword('TABLESPACE')) { tablespace = this.expectIdentifier(); continue; }
+      if (this.parsePhysicalAttribute(physical)) continue;
+      if (this.matchKeyword('NOCOMPRESS')) { compress = 'NONE'; continue; }
+      if (this.checkKeyword('COMPRESS') || (this.checkIdentifierOrKeyword('ROW') && this.peekNext()?.value.toUpperCase() === 'STORE')) {
+        if (this.matchKeyword('ROW')) this.matchKeyword('STORE');
+        this.expectKeyword('COMPRESS');
+        const words: string[] = [];
+        while (this.checkIdentifierOrKeyword('BASIC') || this.checkIdentifierOrKeyword('ADVANCED') || this.checkKeyword('FOR') || this.checkIdentifierOrKeyword('OLTP')) words.push(this.advance().value.toUpperCase());
+        compress = words.filter(word => word !== 'FOR').join(' ') || 'BASIC';
+        continue;
+      }
+      if ((this.checkKeyword('ENABLE') || this.checkKeyword('DISABLE')) && this.peekNext()?.value.toUpperCase() === 'ROW') {
+        rowMovement = this.advance().value.toUpperCase() === 'ENABLE';
+        this.advance(); this.expectKeyword('MOVEMENT');
+        continue;
+      }
       if (this.checkKeyword('ON') && this.peekNext()?.value.toUpperCase() === 'COMMIT') {
         this.advance(); this.advance();
         onCommit = this.matchKeyword('PRESERVE') ? 'PRESERVE_ROWS' : (this.expectKeyword('DELETE'), 'DELETE_ROWS');
@@ -896,7 +914,34 @@ export abstract class BaseParser {
     return {
       type: 'CreateTableStatement', position: pos, schema, name,
       columns, constraints, tablespace, partitioning, onCommit, organizationIndex,
+      physical: Object.keys(physical).length > 0 ? physical : undefined, compress, rowMovement,
     };
+  }
+
+  protected skipParenthesised(): void {
+    if (!this.match(TokenType.LPAREN)) return;
+    let depth = 1;
+    while (depth > 0 && !this.check(TokenType.EOF)) {
+      if (this.match(TokenType.LPAREN)) depth++;
+      else if (this.match(TokenType.RPAREN)) depth--;
+      else this.advance();
+    }
+  }
+
+  protected parsePhysicalAttribute(into: import('./ASTNode').PhysicalAttributes): boolean {
+    const number = (): number => Number(this.expect(TokenType.NUMBER_LITERAL).value);
+    if (this.matchWord('PCTFREE')) into.pctFree = number();
+    else if (this.matchWord('PCTUSED')) into.pctUsed = number();
+    else if (this.matchWord('INITRANS')) into.initTrans = number();
+    else if (this.matchWord('MAXTRANS')) into.maxTrans = number();
+    else if (this.matchKeyword('LOGGING')) into.logging = true;
+    else if (this.matchKeyword('NOLOGGING')) into.logging = false;
+    else if (this.matchWord('CACHE')) into.cache = true;
+    else if (this.matchWord('NOCACHE')) into.cache = false;
+    else if (this.matchWord('NOPARALLEL')) into.parallel = 1;
+    else if (this.matchWord('PARALLEL')) into.parallel = this.check(TokenType.NUMBER_LITERAL) ? number() : 0;
+    else return false;
+    return true;
   }
 
   private looksLikeColumnNameList(): boolean {
@@ -1500,6 +1545,7 @@ export abstract class BaseParser {
     let visible: boolean | undefined;
     let reverse: boolean | undefined;
     let compress: number | 'ALL' | undefined;
+    const physical: import('./ASTNode').PhysicalAttributes = {};
     for (;;) {
       if (this.checkIdentifierOrKeyword('LOCAL')) {
         this.advance();
@@ -1520,9 +1566,12 @@ export abstract class BaseParser {
       else if (this.matchKeyword('REVERSE')) reverse = true;
       else if (this.matchKeyword('NOCOMPRESS')) compress = undefined;
       else if (this.matchKeyword('COMPRESS')) compress = this.check(TokenType.NUMBER_LITERAL) ? Number(this.advance().value) : 'ALL';
+      else if (this.parsePhysicalAttribute(physical)) continue;
+      else if (this.matchWord('STORAGE')) this.skipParenthesised();
+      else if (this.matchWord('ONLINE')) continue;
       else break;
     }
-    return { type: 'CreateIndexStatement', position: pos, unique: unique || undefined, bitmap: bitmap || undefined, schema, name, table: tableName, tableSchema, columns, tablespace, local: local || undefined, visible, reverse, compress };
+    return { type: 'CreateIndexStatement', position: pos, unique: unique || undefined, bitmap: bitmap || undefined, schema, name, table: tableName, tableSchema, columns, tablespace, local: local || undefined, visible, reverse, compress, physical: Object.keys(physical).length > 0 ? physical : undefined };
   }
 
   protected parseCreateSequence(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateSequenceStatement {
@@ -1989,9 +2038,18 @@ export abstract class BaseParser {
       // no-ops since the simulator does not implement partitioning.
       this.consumeRestOfStatement();
       actions.push({ action: 'SHRINK_SPACE' });
-    } else if (this.matchKeyword('LOGGING') || this.matchKeyword('NOLOGGING')) {
-      // Table-level (NO)LOGGING — pure metadata flag, no-op for now.
-      actions.push({ action: 'SHRINK_SPACE' });
+    } else if (this.matchWord('ALLOCATE')) {
+      this.matchWord('EXTENT');
+      this.skipParenthesised();
+      actions.push({ action: 'ALLOCATE_EXTENT' });
+    } else if (this.matchWord('DEALLOCATE')) {
+      this.matchWord('UNUSED');
+      while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) this.advance();
+      actions.push({ action: 'DEALLOCATE_UNUSED' });
+    } else if (this.checkIdentifierOrKeyword('LOGGING') || this.checkIdentifierOrKeyword('NOLOGGING') || ['PCTFREE', 'PCTUSED', 'INITRANS', 'MAXTRANS', 'CACHE', 'NOCACHE', 'PARALLEL', 'NOPARALLEL'].includes(this.current().value.toUpperCase())) {
+      const attributes: import('./ASTNode').PhysicalAttributes = {};
+      this.parsePhysicalAttribute(attributes);
+      actions.push({ action: 'PHYSICAL', attributes });
     } else if (this.matchKeyword('FORCE')) {
       this.matchKeyword('LOGGING');
       actions.push({ action: 'SHRINK_SPACE' });
