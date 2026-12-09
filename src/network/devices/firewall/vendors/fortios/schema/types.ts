@@ -105,6 +105,7 @@ export interface FortiAttributeSpec {
   readonly availableWhen?: (object: FortiObjectView) => boolean;
   readonly unimplemented?: string;
   readonly showDefault?: boolean;
+  readonly getDisplay?: (value: string) => string;
   readonly unimplementedValues?: Readonly<Record<string, string>>;
   readonly readOnly?: boolean;
   readonly hidden?: boolean;

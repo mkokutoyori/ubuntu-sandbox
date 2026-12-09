@@ -904,7 +904,7 @@ export const IPS_GLOBAL: FortiTableSpec = {
       { keyword: 'accurate', description: 'Accurately count concurrent sessions, demands more resources.' },
       { keyword: 'heuristic', description: 'Use heuristics to estimate the number of concurrent sessions. Acceptable in most cases.' },
     ], 'heuristic'),
-    count('socket-size', 'IPS socket buffer size. Max and default value depend on available memory. Can be changed to tune performance.', 0, 256, 128),
+    { ...count('socket-size', 'IPS socket buffer size. Max and default value depend on available memory. Can be changed to tune performance.', 0, 256, 128), getDisplay: (value: string) => `${value} (MB)` },
     count('engine-count', 'Number of IPS engines running. If set to the default value of 0, FortiOS sets the number to optimize performance depending on the number of CPU cores.', 0, 255, 0),
     enable('sync-session-ttl', 'Enable/disable use of kernel session TTL for IPS sessions.', true),
     count('deep-app-insp-timeout', 'Timeout for Deep application inspection (1 - 2147483647 sec., 0 = use recommended setting).', 0, 2147483647, 86400),

@@ -147,10 +147,6 @@
     "command": "get firewall addrgrp",
     "reason": "real: \"== [ G Suite ]\"; simulator: \"\""
   },
-  "174": {
-    "command": "get firewall auth-portal",
-    "reason": "real: \"groups              :\"; simulator: \"groups              :\""
-  },
   "185": {
     "command": "get firewall internet-service-addition",
     "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-addition'\""
@@ -258,14 +254,6 @@
   "317": {
     "command": "get antivirus profile",
     "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
-  "318": {
-    "command": "get antivirus quarantine",
-    "reason": "real: \"agelimit            : forever\"; simulator: \"agelimit            : 0\""
-  },
-  "322": {
-    "command": "get ips global",
-    "reason": "real: \"fail-open           : disable\"; simulator: \"fail-open           : disable\""
   },
   "324": {
     "command": "get ips rule-settings",

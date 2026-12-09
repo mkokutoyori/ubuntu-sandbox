@@ -41,7 +41,7 @@
   {
    "command": "get system accprofile",
    "prompt": "vr-fortinet #",
-   "output": "== [ prof_admin ]\nname: prof_admin\n== [ AP1 ]\nname: AP1\n== [ AP9 ]\nname: AP9",
+   "output": "== [ prof_admin ]\nname: prof_admin",
    "index": 6
   },
   {
@@ -377,7 +377,7 @@
   {
    "command": "get system ha-nonsync-csum",
    "prompt": "vr-fortinet #",
-   "output": "debugzone\nglobal: 70 5b aa b8 41 7d 0e e5 f1 aa 09 60 23 1a 97 1a\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 18 a7 cd 33 0c 04 11 33 12 ea df 2c 41 a5 ec 26\n\nchecksum\nglobal: 70 5b aa b8 41 7d 0e e5 f1 aa 09 60 23 1a 97 1a\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 18 a7 cd 33 0c 04 11 33 12 ea df 2c 41 a5 ec 26",
+   "output": "debugzone\nglobal: db e1 2f ab 4c b5 bf 9d 87 e6 63 48 57 4d e7 16\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 68 08 0c 45 d9 5d 98 05 02 f6 e6 f2 e7 33 56 dc\n\nchecksum\nglobal: db e1 2f ab 4c b5 bf 9d 87 e6 63 48 57 4d e7 16\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 68 08 0c 45 d9 5d 98 05 02 f6 e6 f2 e7 33 56 dc",
    "index": 62
   },
   {
@@ -473,7 +473,7 @@
   {
    "command": "get system mgmt-csum",
    "prompt": "vr-fortinet #",
-   "output": "debugzone\nglobal: 43 8d 15 bb 01 e0 cd 17 e3 74 8f 89 9d 76 00 88\nroot: 15 54 0a 1e 6f df 3b d5 9b 3f e7 89 47 25 4d 30\nall: 8e e9 23 26 73 d7 4d 73 dd 74 d9 21 7d 77 05 88\n\nchecksum\nglobal: 43 8d 15 bb 01 e0 cd 17 e3 74 8f 89 9d 76 00 88\nroot: 15 54 0a 1e 6f df 3b d5 9b 3f e7 89 47 25 4d 30\nall: 8e e9 23 26 73 d7 4d 73 dd 74 d9 21 7d 77 05 88",
+   "output": "debugzone\nglobal: c1 a2 d9 03 71 7e 54 2b 1e 46 78 09 d2 e6 d1 22\nroot: 2d 33 69 3b 20 b0 e4 28 77 27 53 61 21 3d c6 13\nall: 0d 81 ac c0 82 33 33 5f fc 0b a4 84 9d 4c 8e ad\n\nchecksum\nglobal: c1 a2 d9 03 71 7e 54 2b 1e 46 78 09 d2 e6 d1 22\nroot: 2d 33 69 3b 20 b0 e4 28 77 27 53 61 21 3d c6 13\nall: 0d 81 ac c0 82 33 33 5f fc 0b a4 84 9d 4c 8e ad",
    "index": 78
   },
   {
@@ -605,7 +605,7 @@
   {
    "command": "get system sdwan",
    "prompt": "vr-fortinet #",
-   "output": "status              : disable\nload-balance-mode   : source-ip-based\nspeedtest-bypass-routing: disable\nduplication-max-num : 2\nduplication-max-discrepancy: 250\nneighbor-hold-down  : disable\nneighbor-hold-down-time: 0\napp-perf-log-period : 0\nneighbor-hold-boot-time: 0\nfail-detect         : disable\nzone:\n    == [ virtual-wan-link ]\n    name:     virtual-wan-link\n    == [ zz ]\n    name:     zz\nmembers:\n    == [ 1 ]\n    seq-num:     1       interface:            zone: virtual-wan-link\nhealth-check:\n    == [ Default_DNS ]\n    name:     Default_DNS\n    == [ Default_Office_365 ]\n    name:     Default_Office_365\n    == [ Default_Gmail ]\n    name:     Default_Gmail\n    == [ Default_Google Search ]\n    name:     Default_Google Search\n    == [ Default_FortiGuard ]\n    name:     Default_FortiGuard\nservice:\nneighbor:\nduplication:",
+   "output": "status              : disable\nload-balance-mode   : source-ip-based\nspeedtest-bypass-routing: disable\nduplication-max-num : 2\nduplication-max-discrepancy: 250\nneighbor-hold-down  : disable\nneighbor-hold-down-time: 0\napp-perf-log-period : 0\nneighbor-hold-boot-time: 0\nfail-detect         : disable\nzone:\n    == [ virtual-wan-link ]\n    name:     virtual-wan-link\nmembers:\nhealth-check:\n    == [ Default_DNS ]\n    name:     Default_DNS\n    == [ Default_Office_365 ]\n    name:     Default_Office_365\n    == [ Default_Gmail ]\n    name:     Default_Gmail\n    == [ Default_Google Search ]\n    name:     Default_Google Search\n    == [ Default_FortiGuard ]\n    name:     Default_FortiGuard\nservice:\nneighbor:\nduplication:",
    "index": 100
   },
   {
@@ -1037,7 +1037,7 @@
   {
    "command": "get firewall addrgrp",
    "prompt": "vr-fortinet #",
-   "output": "== [ G Suite ]\nname: G Suite\n== [ Microsoft Office 365 ]\nname: Microsoft Office 365\n== [ ag1 ]\nname: ag1",
+   "output": "== [ G Suite ]\nname: G Suite\n== [ Microsoft Office 365 ]\nname: Microsoft Office 365",
    "index": 172
   },
   {
@@ -1049,7 +1049,7 @@
   {
    "command": "get firewall auth-portal",
    "prompt": "vr-fortinet #",
-   "output": "groups              :\nportal-addr         : x\nportal-addr6        :\nidentity-based-route:\nproxy-auth          : disable",
+   "output": "groups              :\nportal-addr         :\nportal-addr6        :\nidentity-based-route:\nproxy-auth          : disable",
    "index": 174
   },
   {
@@ -1661,7 +1661,7 @@
   {
    "command": "get user local",
    "prompt": "vr-fortinet #",
-   "output": "== [ guest ]\nname: guest   id: 16777217\n== [ a b ]\nname: a b   id: 16777218",
+   "output": "== [ guest ]\nname: guest   id: 16777217",
    "index": 276
   },
   {
@@ -1877,7 +1877,7 @@
   {
    "command": "get webfilter profile",
    "prompt": "vr-fortinet #",
-   "output": "== [ default ]\nname: default\n== [ monitor-all ]\nname: monitor-all\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default\n== [ wfv ]\nname: wfv",
+   "output": "== [ default ]\nname: default\n== [ monitor-all ]\nname: monitor-all\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default",
    "index": 312
   },
   {
@@ -1907,7 +1907,7 @@
   {
    "command": "get antivirus profile",
    "prompt": "vr-fortinet #",
-   "output": "== [ default ]\nname: default\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default\n== [ avv ]\nname: avv",
+   "output": "== [ default ]\nname: default\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default",
    "index": 317
   },
   {
@@ -1991,7 +1991,7 @@
   {
    "command": "get application list",
    "prompt": "vr-fortinet #",
-   "output": "== [ default ]\nname: default\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default\n== [ block-high-risk ]\nname: block-high-risk\n== [ apv ]\nname: apv",
+   "output": "== [ default ]\nname: default\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default\n== [ block-high-risk ]\nname: block-high-risk",
    "index": 331
   },
   {
@@ -2015,7 +2015,7 @@
   {
    "command": "get dnsfilter profile",
    "prompt": "vr-fortinet #",
-   "output": "== [ default ]\nname: default\n== [ dnv ]\nname: dnv",
+   "output": "== [ default ]\nname: default",
    "index": 335
   }
  ]

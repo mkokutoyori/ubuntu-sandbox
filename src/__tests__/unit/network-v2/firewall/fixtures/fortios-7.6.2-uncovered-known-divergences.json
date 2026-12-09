@@ -27,10 +27,6 @@
     "command": "show",
     "reason": "real: \"config ips custom\"; simulator: \"config ips custom\""
   },
-  "134": {
-    "command": "get",
-    "reason": "real: \"fail-open           : disable\"; simulator: \"fail-open           : disable\""
-  },
   "135": {
     "command": "show full-configuration",
     "reason": "real: \"config ips global\"; simulator: \"config ips global\""
