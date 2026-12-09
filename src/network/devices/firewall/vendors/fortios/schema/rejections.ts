@@ -150,6 +150,31 @@ export function invalidUuid(value: string): FortiRejection | null {
   return UUID_TEXT.test(value) ? null : { lines: [], code: -651, compact: true };
 }
 
+const MAXIMUM_VLAN_ID = 4094;
+
+export function invalidVlanFilter(attribute: string): (value: string) => FortiRejection | null {
+  return (value) => {
+    const failure = (line: string): FortiRejection => ({ lines: [line, `node_check_object fail! for ${attribute} ${value}`], code: -651 });
+    for (const token of value.split(',')) {
+      if (!/^\d/.test(token)) return failure(`VLAN id must start with a digit, not ${token.charAt(0)}.`);
+      const match = /^(\d+)(?:-(\d+))?$/.exec(token);
+      if (match === null) return failure(`Invalid VLAN id ${token}.`);
+      const low = Number(match[1]);
+      const high = match[2] === undefined ? low : Number(match[2]);
+      if (low < 1 || high > MAXIMUM_VLAN_ID || low > high) return failure(`Invalid VLAN id ${token}.`);
+    }
+    return null;
+  };
+}
+
+export function invalidUnsignedInteger(value: string): FortiRejection | null {
+  return /^\d+$/.test(value) ? null : { lines: [`invalid unsigned integer value: ${value}`], code: -651 };
+}
+
+export function invalidDomainSuffix(value: string): FortiRejection | null {
+  return validDomain(value) ? null : { lines: [`Domain name, ${value}, is not a valid domain name.`], code: -651, bare: true };
+}
+
 export function invalidIpv6Address(value: string): FortiRejection | null {
   return isValidIPv6(value) ? null : { lines: ['invalid ipv6 address'], code: -8 };
 }

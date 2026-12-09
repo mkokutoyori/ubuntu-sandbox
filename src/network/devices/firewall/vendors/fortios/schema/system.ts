@@ -1,4 +1,5 @@
 import * as rejections from './rejections';
+import { IPAddress } from '../../../../../core/types';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
@@ -1086,7 +1087,7 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
     },
     {
       ...count('lease-time', 'Lease time in seconds, 0 means unlimited.', 0, 8640000, 604800),
-      rejects: rejections.invalidLeaseTime,
+      rejects: (value: string) => rejections.invalidUnsignedInteger(value) ?? rejections.invalidLeaseTime(value),
       acceptsValue: (value: string) => {
         const seconds = Number(value);
         return seconds === 0 || (seconds >= 300 && seconds <= 8640000);
@@ -1100,11 +1101,11 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
       { keyword: 'default', description: 'Use the system DNS servers.' },
       { keyword: 'specify', description: 'Use the servers named below.' },
     ], 'specify'),
-    address('dns-server1', 'DNS server 1.'),
-    address('dns-server2', 'DNS server 2.'),
-    address('dns-server3', 'DNS server 3.'),
-    address('dns-server4', 'DNS server 4.'),
-    word('domain', 'Domain name suffix for the IP addresses that the DHCP server assigns.'),
+    { ...address('dns-server1', 'DNS server 1.'), availableWhen: (object: FortiObjectView) => object.effective('dns-service')[0] === 'specify' },
+    { ...address('dns-server2', 'DNS server 2.'), availableWhen: (object: FortiObjectView) => object.effective('dns-service')[0] === 'specify' },
+    { ...address('dns-server3', 'DNS server 3.'), availableWhen: (object: FortiObjectView) => object.effective('dns-service')[0] === 'specify' },
+    { ...address('dns-server4', 'DNS server 4.'), availableWhen: (object: FortiObjectView) => object.effective('dns-service')[0] === 'specify' },
+    { ...word('domain', 'Domain name suffix for the IP addresses that the DHCP server assigns.'), rejects: rejections.invalidDomainSuffix },
     choice('ntp-service', 'Options for assigning Network Time Protocol (NTP) servers to DHCP clients.', [
       { keyword: 'local', description: 'Use the FortiGate as the NTP server.' },
       { keyword: 'default', description: 'Use the system NTP servers.' },
@@ -1295,6 +1296,12 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
           expectedValue: 'an integer in range[300-8640000], or 0 for the default lease time.',
         },
       ],
+      onCommit(object) {
+        const start = object.effective('start-ip')[0] ?? '0.0.0.0';
+        const end = object.effective('end-ip')[0] ?? '0.0.0.0';
+        if (new IPAddress(start).toUint32() <= new IPAddress(end).toUint32()) return undefined;
+        return `Start-ip: ${start} is greater than end-ip: ${end}.\nobject check operator error, -40, discard the setting\n@end -40`;
+      },
     },
   ],
   onCommit(object, context) {

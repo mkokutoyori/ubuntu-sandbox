@@ -231,6 +231,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-nat6-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-nat6-known-divergences.json'),
   },
+  {
+    name: 'interfaces, zones, dhcp and sdn corpus',
+    corpus: readLines('fortios-ifaces-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-ifaces-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-ifaces-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;

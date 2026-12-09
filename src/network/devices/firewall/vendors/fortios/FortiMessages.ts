@@ -71,7 +71,8 @@ export const FortiMessages = {
     return fail(`${detail}\n\nvalue parse error before '${value}'\n${commandFailCode(code)}`, hint);
   },
 
-  rejection(lines: readonly string[], token: string, code: number, compact = false): string {
+  rejection(lines: readonly string[], token: string, code: number, compact = false, bare = false): string {
+    if (bare) return fail(`${lines.join('\n')}\n${commandFailCode(code)}`);
     if (compact) return fail(`${lines.join('\n')}\nvalue parse error before '${token}'\n${commandFailCode(code)}`);
     if (code === FORTI_INCOMPLETE_RETURN) {
       return fail(`${lines.join('\n')}\n\nincomplete command in the end\n${commandFailCode(code)}`);
@@ -101,6 +102,10 @@ export const FortiMessages = {
 
   invalidIp(token: string): string {
     return this.valueDetail('invalid ip address', token, -8);
+  },
+
+  nonContiguousNetmask(token: string): string {
+    return this.valueDetail('invalid netmask.', token, -9);
   },
 
   invalidNetmask(token: string): string {

@@ -1,0 +1,1302 @@
+{
+ "image": "FortiOS 7.6.2 build3462 (FGVMK6)",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "config system virtual-wire-pair",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "show",
+   "prompt": "vr-fortinet (virtual-wire-pair) #",
+   "output": "config system virtual-wire-pair\nend"
+  },
+  {
+   "index": 5,
+   "command": "bogus",
+   "prompt": "vr-fortinet (virtual-wire-pair) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 6,
+   "command": "edit vw1",
+   "prompt": "vr-fortinet (virtual-wire-pair) #",
+   "output": "new entry 'vw1' added"
+  },
+  {
+   "index": 7,
+   "command": "show full",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "config system virtual-wire-pair\n    edit \"vw1\"\n        set wildcard-vlan disable\n    next\nend"
+  },
+  {
+   "index": 8,
+   "command": "set member port1",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'port1'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 9,
+   "command": "set member port1 port2",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'port1'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 10,
+   "command": "set member nope",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 11,
+   "command": "set wildcard-vlan enable",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": ""
+  },
+  {
+   "index": 12,
+   "command": "set wildcard-vlan maybe",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 13,
+   "command": "set vlan-filter 1-100",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": ""
+  },
+  {
+   "index": 14,
+   "command": "set vlan-filter 5000",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "Invalid VLAN id 5000.\nnode_check_object fail! for vlan-filter 5000\n\nvalue parse error before '5000'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 15,
+   "command": "set vlan-filter abc",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "VLAN id must start with a digit, not a.\nnode_check_object fail! for vlan-filter abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 16,
+   "command": "get",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "name                : vw1\nmember              :\nwildcard-vlan       : enable\nvlan-filter         : 1-100"
+  },
+  {
+   "index": 17,
+   "command": "next",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "Attribute 'member' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 18,
+   "command": "edit vw1",
+   "prompt": "vr-fortinet (virtual-wire-pair) #",
+   "output": "new entry 'vw1' added"
+  },
+  {
+   "index": 19,
+   "command": "show",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "config system virtual-wire-pair\n    edit \"vw1\"\n    next\nend"
+  },
+  {
+   "index": 20,
+   "command": "next",
+   "prompt": "vr-fortinet (vw1) #",
+   "output": "Attribute 'member' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 21,
+   "command": "delete vw1",
+   "prompt": "vr-fortinet (virtual-wire-pair) #",
+   "output": "delete table entry vw1 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 22,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (virtual-wire-pair) #",
+   "output": "delete table entry nope unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 23,
+   "command": "end",
+   "prompt": "vr-fortinet (virtual-wire-pair) #",
+   "output": ""
+  },
+  {
+   "index": 24,
+   "command": "config system interface",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 25,
+   "command": "edit vl10",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "new entry 'vl10' added"
+  },
+  {
+   "index": 26,
+   "command": "show full",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": null
+  },
+  {
+   "index": 27,
+   "command": "set vdom root",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 28,
+   "command": "set type vlan",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 29,
+   "command": "set vlanid 10",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 30,
+   "command": "set interface port1",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 31,
+   "command": "set ip 10.10.10.1 255.255.255.0",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 32,
+   "command": "set allowaccess ping https ssh bogus",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 33,
+   "command": "set allowaccess ping",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 34,
+   "command": "set vlanid 5000",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "node_check_object fail! for vlanid 5000\n\nvalue parse error before '5000'\nCommand fail. Return code -158"
+  },
+  {
+   "index": 35,
+   "command": "set vlanid 0",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "node_check_object fail! for vlanid 0\n\nvalue parse error before '0'\nCommand fail. Return code -158"
+  },
+  {
+   "index": 36,
+   "command": "set role bogus",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 37,
+   "command": "set mtu 9000",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "command parse error before '9000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 38,
+   "command": "set mtu 10",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "command parse error before '10'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 39,
+   "command": "set mtu-override enable",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 40,
+   "command": "set mtu 9000",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "MTU size not valid. Should be in the range of 68 - 1500.\nnode_check_object fail! for mtu 9000\n\nvalue parse error before '9000'\nCommand fail. Return code -2"
+  },
+  {
+   "index": 41,
+   "command": "set status down",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 42,
+   "command": "set description \"vlan ten\"",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 43,
+   "command": "set alias vl10alias",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 44,
+   "command": "set alias \"a b\"",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 45,
+   "command": "set ip 10.10.10.1 255.255.0.255",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "invalid netmask.\n\nvalue parse error before '255.255.0.255'\nCommand fail. Return code -9"
+  },
+  {
+   "index": 46,
+   "command": "set ip 0.0.0.0 255.255.255.0",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 47,
+   "command": "set ip 10.10.10.300 255.255.255.0",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "invalid ip address\n\nvalue parse error before '255.255.255.0'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 48,
+   "command": "set ip 10.10.10.1/24",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 49,
+   "command": "get",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": null
+  },
+  {
+   "index": 50,
+   "command": "show",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": "config system interface\n    edit \"vl10\"\n        set vdom \"root\"\n        set ip 10.10.10.1 255.255.255.0\n        set allowaccess ping\n        set status down\n        set description \"vlan ten\"\n        set alias \"a b\"\n        set device-identification enable\n        set role lan\n        set snmp-index 6\n        set interface \"port1\"\n        set mtu-override enable\n        set vlanid 10\n    next\nend"
+  },
+  {
+   "index": 51,
+   "command": "next",
+   "prompt": "vr-fortinet (vl10) #",
+   "output": ""
+  },
+  {
+   "index": 52,
+   "command": "edit lo1",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "new entry 'lo1' added"
+  },
+  {
+   "index": 53,
+   "command": "set vdom root",
+   "prompt": "vr-fortinet (lo1) #",
+   "output": ""
+  },
+  {
+   "index": 54,
+   "command": "set type loopback",
+   "prompt": "vr-fortinet (lo1) #",
+   "output": ""
+  },
+  {
+   "index": 55,
+   "command": "set ip 1.1.1.1 255.255.255.255",
+   "prompt": "vr-fortinet (lo1) #",
+   "output": ""
+  },
+  {
+   "index": 56,
+   "command": "set ip 1.1.1.1 255.255.255.0",
+   "prompt": "vr-fortinet (lo1) #",
+   "output": ""
+  },
+  {
+   "index": 57,
+   "command": "set vlanid 5",
+   "prompt": "vr-fortinet (lo1) #",
+   "output": "command parse error before 'vlanid'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 58,
+   "command": "set interface port1",
+   "prompt": "vr-fortinet (lo1) #",
+   "output": "command parse error before 'interface'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 59,
+   "command": "next",
+   "prompt": "vr-fortinet (lo1) #",
+   "output": ""
+  },
+  {
+   "index": 60,
+   "command": "edit lo1",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 61,
+   "command": "show",
+   "prompt": "vr-fortinet (lo1) #",
+   "output": "config system interface\n    edit \"lo1\"\n        set vdom \"root\"\n        set ip 1.1.1.1 255.255.255.0\n        set type loopback\n        set snmp-index 7\n    next\nend"
+  },
+  {
+   "index": 62,
+   "command": "next",
+   "prompt": "vr-fortinet (lo1) #",
+   "output": ""
+  },
+  {
+   "index": 63,
+   "command": "edit vl11",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "new entry 'vl11' added"
+  },
+  {
+   "index": 64,
+   "command": "set vdom root",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": ""
+  },
+  {
+   "index": 65,
+   "command": "set type vlan",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": ""
+  },
+  {
+   "index": 66,
+   "command": "set interface nope",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 67,
+   "command": "set vlanid 11",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": ""
+  },
+  {
+   "index": 68,
+   "command": "next",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": "Attribute 'interface' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 69,
+   "command": "edit vl11",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "new entry 'vl11' added"
+  },
+  {
+   "index": 70,
+   "command": "set interface port1",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": ""
+  },
+  {
+   "index": 71,
+   "command": "set vlanid 10",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": ""
+  },
+  {
+   "index": 72,
+   "command": "next",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": "Attribute 'vdom' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 73,
+   "command": "edit vl11",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "new entry 'vl11' added"
+  },
+  {
+   "index": 74,
+   "command": "set vlanid 11",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": ""
+  },
+  {
+   "index": 75,
+   "command": "set ip 10.10.10.5 255.255.255.0",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": ""
+  },
+  {
+   "index": 76,
+   "command": "next",
+   "prompt": "vr-fortinet (vl11) #",
+   "output": "Attribute 'vdom' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 77,
+   "command": "edit ag1",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "new entry 'ag1' added"
+  },
+  {
+   "index": 78,
+   "command": "set vdom root",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": ""
+  },
+  {
+   "index": 79,
+   "command": "set type aggregate",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": ""
+  },
+  {
+   "index": 80,
+   "command": "set member port1",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "node_check_object fail! for interface-name port1\n\nvalue parse error before 'port1'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 81,
+   "command": "set lacp-mode bogus",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 82,
+   "command": "set lacp-mode active",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": ""
+  },
+  {
+   "index": 83,
+   "command": "set lacp-speed fast",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": ""
+  },
+  {
+   "index": 84,
+   "command": "set algorithm L4",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": ""
+  },
+  {
+   "index": 85,
+   "command": "set algorithm bogus",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 86,
+   "command": "next",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": ""
+  },
+  {
+   "index": 87,
+   "command": "edit rd1",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "new entry 'rd1' added"
+  },
+  {
+   "index": 88,
+   "command": "set type redundant",
+   "prompt": "vr-fortinet (rd1) #",
+   "output": ""
+  },
+  {
+   "index": 89,
+   "command": "set member nope",
+   "prompt": "vr-fortinet (rd1) #",
+   "output": "node_check_object fail! for interface-name nope\n\nvalue parse error before 'nope'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 90,
+   "command": "next",
+   "prompt": "vr-fortinet (rd1) #",
+   "output": "Attribute 'vdom' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 91,
+   "command": "end",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 92,
+   "command": "config firewall address",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 93,
+   "command": "delete \"vl10 address\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 94,
+   "command": "delete \"vl11 address\"",
+   "prompt": "vr-fortinet (address) #",
+   "output": "delete table entry vl11 address unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 95,
+   "command": "end",
+   "prompt": "vr-fortinet (address) #",
+   "output": ""
+  },
+  {
+   "index": 96,
+   "command": "config system interface",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 97,
+   "command": "delete vl10",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 98,
+   "command": "delete vl10",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "delete table entry vl10 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 99,
+   "command": "delete lo1",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 100,
+   "command": "delete vl11",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "delete table entry vl11 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 101,
+   "command": "delete ag1",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 102,
+   "command": "delete rd1",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "delete table entry rd1 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 103,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (interface) #",
+   "output": "delete table entry nope unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 104,
+   "command": "end",
+   "prompt": "vr-fortinet (interface) #",
+   "output": ""
+  },
+  {
+   "index": 105,
+   "command": "config system dhcp server",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 106,
+   "command": "show",
+   "prompt": "vr-fortinet (server) #",
+   "output": "config system dhcp server\n    edit 1\n        set dns-service default\n        set ntp-service local\n        set default-gateway 10.255.1.1\n        set netmask 255.255.255.0\n        set interface \"fortilink\"\n        config ip-range\n            edit 1\n                set start-ip 10.255.1.2\n                set end-ip 10.255.1.254\n            next\n        end\n        set vci-match enable\n        set vci-string \"FortiSwitch\" \"FortiExtender\"\n    next\nend"
+  },
+  {
+   "index": 107,
+   "command": "edit 50",
+   "prompt": "vr-fortinet (server) #",
+   "output": "new entry '50' added"
+  },
+  {
+   "index": 108,
+   "command": "show full",
+   "prompt": "vr-fortinet (50) #",
+   "output": null
+  },
+  {
+   "index": 109,
+   "command": "set interface port1",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 110,
+   "command": "set interface nope",
+   "prompt": "vr-fortinet (50) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 111,
+   "command": "set lease-time 100",
+   "prompt": "vr-fortinet (50) #",
+   "output": "The lease-time value 100 must be in the range of 300-8640000 or =0.\n\nvalue parse error before '100'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 112,
+   "command": "set lease-time 0",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 113,
+   "command": "set lease-time abc",
+   "prompt": "vr-fortinet (50) #",
+   "output": "invalid unsigned integer value: abc\n\nvalue parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 114,
+   "command": "set default-gateway 10.0.0.1",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 115,
+   "command": "set default-gateway 999.1.1.1",
+   "prompt": "vr-fortinet (50) #",
+   "output": "invalid ip address\n\nvalue parse error before '999.1.1.1'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 116,
+   "command": "set netmask 255.255.255.0",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 117,
+   "command": "set netmask 255.0.255.0",
+   "prompt": "vr-fortinet (50) #",
+   "output": "invalid netmask.\n\nvalue parse error before '255.0.255.0'\nCommand fail. Return code -9"
+  },
+  {
+   "index": 118,
+   "command": "set dns-service default",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 119,
+   "command": "set dns-service bogus",
+   "prompt": "vr-fortinet (50) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 120,
+   "command": "set dns-server1 8.8.8.8",
+   "prompt": "vr-fortinet (50) #",
+   "output": "command parse error before 'dns-server1'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 121,
+   "command": "set dns-server1 abc",
+   "prompt": "vr-fortinet (50) #",
+   "output": "command parse error before 'dns-server1'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 122,
+   "command": "set domain example.com",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 123,
+   "command": "set domain \"bad domain\"",
+   "prompt": "vr-fortinet (50) #",
+   "output": "Domain name, bad domain, is not a valid domain name.\nCommand fail. Return code -651"
+  },
+  {
+   "index": 124,
+   "command": "set ntp-service local",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 125,
+   "command": "set ntp-service bogus",
+   "prompt": "vr-fortinet (50) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 126,
+   "command": "config ip-range",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 127,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (ip-range) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 128,
+   "command": "set start-ip 10.0.0.10",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 129,
+   "command": "set end-ip 10.0.0.5",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 130,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Start-ip: 10.0.0.10 is greater than end-ip: 10.0.0.5.\nobject check operator error, -40, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 131,
+   "command": "edit 2",
+   "prompt": "vr-fortinet (ip-range) #",
+   "output": "new entry '2' added"
+  },
+  {
+   "index": 132,
+   "command": "set start-ip 10.0.0.10",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 133,
+   "command": "set end-ip 10.0.0.20",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 134,
+   "command": "next",
+   "prompt": "vr-fortinet (2) #",
+   "output": ""
+  },
+  {
+   "index": 135,
+   "command": "end",
+   "prompt": "vr-fortinet (ip-range) #",
+   "output": ""
+  },
+  {
+   "index": 136,
+   "command": "config reserved-address",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 137,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (reserved-address) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 138,
+   "command": "set ip 10.0.0.11",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 139,
+   "command": "set mac 00:11:22:33:44:55",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 140,
+   "command": "set mac zz:zz",
+   "prompt": "vr-fortinet (1) #",
+   "output": "invalid format of mac address\n\nvalue parse error before 'zz:zz'\nCommand fail. Return code -33"
+  },
+  {
+   "index": 141,
+   "command": "set action reserved",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 142,
+   "command": "set action bogus",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 143,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 144,
+   "command": "end",
+   "prompt": "vr-fortinet (reserved-address) #",
+   "output": ""
+  },
+  {
+   "index": 145,
+   "command": "config options",
+   "prompt": "vr-fortinet (50) #",
+   "output": ""
+  },
+  {
+   "index": 146,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (options) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 147,
+   "command": "set code 42",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 148,
+   "command": "set type ip",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 149,
+   "command": "set ip 10.0.0.1",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 150,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 151,
+   "command": "edit 2",
+   "prompt": "vr-fortinet (options) #",
+   "output": "new entry '2' added"
+  },
+  {
+   "index": 152,
+   "command": "set code 300",
+   "prompt": "vr-fortinet (2) #",
+   "output": "The code value 300 must be in the range of 0-255.\n\nvalue parse error before '300'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 153,
+   "command": "next",
+   "prompt": "vr-fortinet (2) #",
+   "output": "value must be set!\nobject check operator error, -651, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 154,
+   "command": "end",
+   "prompt": "vr-fortinet (options) #",
+   "output": ""
+  },
+  {
+   "index": 155,
+   "command": "show",
+   "prompt": "vr-fortinet (50) #",
+   "output": "config system dhcp server\n    edit 50\n        set lease-time 0\n        set dns-service default\n        set ntp-service local\n        set domain \"example.com\"\n        set default-gateway 10.0.0.1\n        set netmask 255.255.255.0\n        set interface \"port1\"\n        config ip-range\n            edit 2\n                set start-ip 10.0.0.10\n                set end-ip 10.0.0.20\n            next\n        end\n        config options\n            edit 1\n                set code 42\n                set type ip\n                set ip \"10.0.0.1\"\n            next\n        end\n        config reserved-address\n            edit 1\n                set ip 10.0.0.11\n                set mac 00:11:22:33:44:55\n            next\n        end\n    next\nend"
+  },
+  {
+   "index": 156,
+   "command": "next",
+   "prompt": "vr-fortinet (50) #",
+   "output": "Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.\nobject set operator error, -236 discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 157,
+   "command": "edit 51",
+   "prompt": "vr-fortinet (server) #",
+   "output": "new entry '51' added"
+  },
+  {
+   "index": 158,
+   "command": "set interface port1",
+   "prompt": "vr-fortinet (51) #",
+   "output": ""
+  },
+  {
+   "index": 159,
+   "command": "next",
+   "prompt": "vr-fortinet (51) #",
+   "output": "Netmask cannot be 0.0.0.0.\nobject check operator error, -56, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 160,
+   "command": "delete 51",
+   "prompt": "vr-fortinet (server) #",
+   "output": "delete table entry 51 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 161,
+   "command": "delete 50",
+   "prompt": "vr-fortinet (server) #",
+   "output": "delete table entry 50 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 162,
+   "command": "delete 99",
+   "prompt": "vr-fortinet (server) #",
+   "output": "delete table entry 99 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 163,
+   "command": "end",
+   "prompt": "vr-fortinet (server) #",
+   "output": ""
+  },
+  {
+   "index": 164,
+   "command": "config system zone",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 165,
+   "command": "edit zq1",
+   "prompt": "vr-fortinet (zone) #",
+   "output": "new entry 'zq1' added"
+  },
+  {
+   "index": 166,
+   "command": "show full",
+   "prompt": "vr-fortinet (zq1) #",
+   "output": "config system zone\n    edit \"zq1\"\n        set description ''\n        set intrazone deny\n    next\nend"
+  },
+  {
+   "index": 167,
+   "command": "set interface port1 port1",
+   "prompt": "vr-fortinet (zq1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'port1'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 168,
+   "command": "set interface nope",
+   "prompt": "vr-fortinet (zq1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'nope'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 169,
+   "command": "set intrazone allow",
+   "prompt": "vr-fortinet (zq1) #",
+   "output": ""
+  },
+  {
+   "index": 170,
+   "command": "set intrazone bogus",
+   "prompt": "vr-fortinet (zq1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 171,
+   "command": "set description \"zone one\"",
+   "prompt": "vr-fortinet (zq1) #",
+   "output": ""
+  },
+  {
+   "index": 172,
+   "command": "next",
+   "prompt": "vr-fortinet (zq1) #",
+   "output": ""
+  },
+  {
+   "index": 173,
+   "command": "edit zq1",
+   "prompt": "vr-fortinet (zone) #",
+   "output": ""
+  },
+  {
+   "index": 174,
+   "command": "show",
+   "prompt": "vr-fortinet (zq1) #",
+   "output": "config system zone\n    edit \"zq1\"\n        set description \"zone one\"\n        set intrazone allow\n    next\nend"
+  },
+  {
+   "index": 175,
+   "command": "next",
+   "prompt": "vr-fortinet (zq1) #",
+   "output": ""
+  },
+  {
+   "index": 176,
+   "command": "delete zq1",
+   "prompt": "vr-fortinet (zone) #",
+   "output": ""
+  },
+  {
+   "index": 177,
+   "command": "end",
+   "prompt": "vr-fortinet (zone) #",
+   "output": ""
+  },
+  {
+   "index": 178,
+   "command": "config system sdn-connector",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 179,
+   "command": "show",
+   "prompt": "vr-fortinet (sdn-connector) #",
+   "output": "config system sdn-connector\nend"
+  },
+  {
+   "index": 180,
+   "command": "edit s1",
+   "prompt": "vr-fortinet (sdn-connector) #",
+   "output": "new entry 's1' added"
+  },
+  {
+   "index": 181,
+   "command": "show full",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "config system sdn-connector\n    edit \"s1\"\n        set status enable\n        set type aws\n        set proxy ''\n        set message-server-port 0\n        set access-key ''\n        set secret-key ENC FlM4NRxPfsuDzfo8kklTO/iQzLtYSy7Ib/P7l7XE0YwG0jafk4fClOm5bqgiGJINYhPlOm45Mil60Y0ruXW0wC0DAhc4zzS4jDXHZeJk77yd1rtaPyEFFdGeZuL8nCM2EfNvxWe/YtHrAtpp7Y6igOXwxCqCJwi1AgqzCcnTwbZBYZUABeIqbovQsvebK6usx5RcX1lmMjY3dkVA\n        set region ''\n        set vpc-id ''\n        set alt-resource-ip disable\n        set update-interval 60\n    next\nend"
+  },
+  {
+   "index": 182,
+   "command": "set type aws",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 183,
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 184,
+   "command": "set status disable",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 185,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 186,
+   "command": "set update-interval 30",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 187,
+   "command": "set update-interval 5",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "The update interval should be 0 or from 30 to 3600 seconds\nnode_check_object fail! for update-interval 5\n\nvalue parse error before '5'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 188,
+   "command": "set update-interval 99999",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "The update-interval value 99999 must be in the range of 0-3600.\n\nvalue parse error before '99999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 189,
+   "command": "set access-key abc",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 190,
+   "command": "set secret-key abc",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 191,
+   "command": "set region eu-west-1",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 192,
+   "command": "get",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "name                : s1\nstatus              : disable\ntype                : aws\nproxy               :\nmessage-server-port : 0\naccess-key          : abc\nsecret-key          : *\nregion              : eu-west-1\nvpc-id              :\nalt-resource-ip     : disable\nexternal-account-list:\nupdate-interval     : 30"
+  },
+  {
+   "index": 193,
+   "command": "next",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 194,
+   "command": "edit s2",
+   "prompt": "vr-fortinet (sdn-connector) #",
+   "output": "new entry 's2' added"
+  },
+  {
+   "index": 195,
+   "command": "set type azure",
+   "prompt": "vr-fortinet (s2) #",
+   "output": ""
+  },
+  {
+   "index": 196,
+   "command": "next",
+   "prompt": "vr-fortinet (s2) #",
+   "output": "Invalid or missing tenant ID in configuration.\nInvalid or missing client ID in configuration.\nInvalid or missing client secret in configuration.\nobject check operator error, -204, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 197,
+   "command": "delete s1",
+   "prompt": "vr-fortinet (sdn-connector) #",
+   "output": ""
+  },
+  {
+   "index": 198,
+   "command": "delete s2",
+   "prompt": "vr-fortinet (sdn-connector) #",
+   "output": "delete table entry s2 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 199,
+   "command": "end",
+   "prompt": "vr-fortinet (sdn-connector) #",
+   "output": ""
+  },
+  {
+   "index": 200,
+   "command": "config system virtual-switch",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'virtual-switch'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 201,
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 202,
+   "command": "edit vs1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 203,
+   "command": "show full",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 204,
+   "command": "set physical-switch sw0",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 205,
+   "command": "set span disable",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 206,
+   "command": "config port",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'port'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 207,
+   "command": "edit p1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 208,
+   "command": "set speed auto",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 209,
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 210,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 211,
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 212,
+   "command": "delete vs1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 213,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 214,
+   "command": "show system zone",
+   "prompt": "vr-fortinet #",
+   "output": "config system zone\nend"
+  },
+  {
+   "index": 215,
+   "command": "show system dhcp server",
+   "prompt": "vr-fortinet #",
+   "output": "config system dhcp server\n    edit 1\n        set dns-service default\n        set ntp-service local\n        set default-gateway 10.255.1.1\n        set netmask 255.255.255.0\n        set interface \"fortilink\"\n        config ip-range\n            edit 1\n                set start-ip 10.255.1.2\n                set end-ip 10.255.1.254\n            next\n        end\n        set vci-match enable\n        set vci-string \"FortiSwitch\" \"FortiExtender\"\n    next\nend"
+  }
+ ]
+}

@@ -1,5 +1,5 @@
 import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
-import { invalidUuid } from './rejections';
+import { invalidUuid, invalidVlanFilter } from './rejections';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -1183,6 +1183,7 @@ export const SYSTEM_VIRTUAL_WIRE_PAIR_GEN: FortiTableSpec = {
     { ...word("name", 'Key.'), readOnly: true },
     { ...text("member", "Interfaces belong to the virtual-wire-pair."), quoted: true, multiValue: true, defaultValue: [] },
     enable("wildcard-vlan", "Enable/disable wildcard VLAN."),
+    { ...word("vlan-filter", "Set VLAN filters."), quoted: false, rejects: invalidVlanFilter("vlan-filter"), availableWhen: object => object.effective("wildcard-vlan")[0] === 'enable' },
   ],
   onCommit(object) {
     if ((object.effective("member")[0] ?? '') === '') return "Attribute 'member' MUST be set.";
@@ -1900,7 +1901,7 @@ export const SYSTEM_SDN_CONNECTOR_GEN: FortiTableSpec = {
     { ...text("region", "AWS / ACS region name."), quoted: true },
     { ...text("vpc-id", "AWS VPC ID."), quoted: true },
     enable("alt-resource-ip", "Enable/disable AWS alternative resource IP."),
-    count("update-interval", "Dynamic object update interval (30 - 3600 sec, default = 60, 0 = disabled).", 30, 3600, 60),
+    { ...count("update-interval", "Dynamic object update interval (30 - 3600 sec, default = 60, 0 = disabled).", 0, 3600, 60), rejects: value => { const seconds = Number(value); return seconds > 0 && seconds < 30 ? { lines: ["The update interval should be 0 or from 30 to 3600 seconds", `node_check_object fail! for update-interval ${value}`], code: -651 } : null; } },
   ],
   onCommit(object) {
     if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set."; if ((object.effective("type")[0] ?? '') === '') return "Attribute 'type' MUST be set."; if ((object.effective("access-key")[0] ?? '') === '') return "Attribute 'access-key' MUST be set."; if ((object.effective("secret-key")[0] ?? '') === '') return "Attribute 'secret-key' MUST be set."; if ((object.effective("region")[0] ?? '') === '') return "Attribute 'region' MUST be set.";

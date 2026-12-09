@@ -84,6 +84,7 @@ export interface FortiRejection {
   readonly lines: readonly string[];
   readonly code: number;
   readonly compact?: boolean;
+  readonly bare?: boolean;
 }
 
 export interface FortiAttributeSpec {
