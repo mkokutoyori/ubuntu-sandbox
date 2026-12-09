@@ -590,6 +590,10 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('VIEW')) {
       const schema = this.parseSchemaPrefix();
       const name = this.expectIdentifier();
+      if (this.checkIdentifierOrKeyword('READ')) {
+        this.consumeRestOfStatement();
+        return { type: 'AlterViewStatement', position: pos, schema, name, editioningOnly: true };
+      }
       this.expectKeyword('COMPILE');
       return { type: 'AlterViewStatement', position: pos, schema, name };
     }
