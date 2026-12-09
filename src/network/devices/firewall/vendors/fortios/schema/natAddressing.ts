@@ -1,4 +1,4 @@
-import { IPAddress } from '../../../../../core/types';
+import { IPAddress, IPv6Address } from '../../../../../core/types';
 import { parseIpv6Prefix } from './system';
 import * as rejections from './rejections';
 import { isValidIPv4 } from '../../../../../core/ip';
@@ -13,6 +13,7 @@ const ipv6Attribute = (name: string, help: string): FortiAttributeSpec => ({
   parts: [{ name, type: 'WORD', description: 'IPv6 address.' }],
   defaultValue: ['::'],
   rejects: rejections.invalidIpv6Address,
+  canonical: value => new IPv6Address(value).toString(),
 });
 
 const ipv6RangeAttribute = (name: string, help: string, startLabel: string): FortiAttributeSpec => ({
@@ -20,6 +21,7 @@ const ipv6RangeAttribute = (name: string, help: string, startLabel: string): For
   parts: [{ name, type: 'WORD', description: 'IPv6 address or range.' }],
   defaultValue: ['::'],
   rejects: rejections.invalidIpv6Range(name, startLabel),
+  canonical: value => value.split('-').map(part => new IPv6Address(part).toString()).join('-'),
 });
 
 const ipv4Attribute = (name: string, help: string): FortiAttributeSpec => ({
@@ -81,6 +83,7 @@ export const FIREWALL_IPPOOL6: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'fwgrp',
+  omitDefaultsInShow: true,
   renderOrder: 21.6,
   help: 'Configure IPv6 IP pools.',
   attributes: [
@@ -173,6 +176,7 @@ const VIP6_QUIC: FortiTableSpec = {
   kind: 'object',
   scope: 'vdom',
   accessGroup: 'fwgrp',
+  getAfter: 'color',
   renderOrder: 21.71,
   help: 'QUIC setting.',
   attributes: [
@@ -194,6 +198,7 @@ export const FIREWALL_VIP6: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'fwgrp',
+  omitDefaultsInShow: true,
   renderOrder: 21.7,
   help: 'Configure virtual IP for IPv6.',
   attributes: [

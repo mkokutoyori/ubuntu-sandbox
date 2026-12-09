@@ -107,6 +107,7 @@ export interface FortiAttributeSpec {
   readonly showDefault?: boolean;
   readonly showInGet?: boolean;
   readonly getDisplay?: (value: string) => string;
+  readonly canonical?: (value: string) => string;
   readonly unimplementedValues?: Readonly<Record<string, string>>;
   readonly readOnly?: boolean;
   readonly hidden?: boolean;
@@ -268,6 +269,19 @@ export interface FortiCentralSnatPatch {
   readonly translatedPortTo?: number;
   readonly pool?: string;
   readonly comment?: string;
+}
+
+export interface FortiCentralSnat6Patch {
+  readonly id: string;
+  readonly position: number;
+  readonly enabled: boolean;
+  readonly translate: boolean;
+  readonly sourceInterfaces: readonly string[];
+  readonly destinationInterfaces: readonly string[];
+  readonly originalAddresses: readonly string[];
+  readonly destinationAddresses: readonly string[];
+  readonly protocol: number;
+  readonly pools: readonly string[];
 }
 
 export interface FortiPolicyRoutePatch {
@@ -454,6 +468,8 @@ export interface FortiCommitDevice {
   removeVip(name: string): void;
   applyCentralSnat(entry: FortiCentralSnatPatch): void;
   removeCentralSnat(id: string): void;
+  applyCentralSnat6(entry: FortiCentralSnat6Patch): void;
+  removeCentralSnat6(id: string): void;
   applyPolicyRoute(route: FortiPolicyRoutePatch): void;
   removePolicyRoute(id: string): void;
   applyMemoryLog(patch: FortiMemoryLogPatch): void;
@@ -969,6 +985,7 @@ export interface FortiTableSpec {
   readonly requiresMultiVdom?: boolean;
   readonly noAutoUuid?: boolean;
   readonly getAfter?: string;
+  readonly omitDefaultsInShow?: boolean;
   readonly showWhenEmpty?: boolean;
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;

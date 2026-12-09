@@ -1,4 +1,5 @@
 import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { invalidUuid } from './rejections';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -1402,10 +1403,10 @@ export const FIREWALL_VIPGRP6_GEN: FortiTableSpec = {
   help: "firewall vipgrp6",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("uuid", "Universally Unique Identifier (UUID; automatically assigned but can be manually reset)."), quoted: true, defaultValue: ["0c34730a-f360-51f1-ead7-d751f738871a"] },
+    { name: "uuid", help: "Universally Unique Identifier (UUID; automatically assigned but can be manually reset).", quoted: false, parts: [{ name: "uuid", type: 'WORD', description: "UUID." }], rejects: invalidUuid },
     count("color", "Integer value to determine the color of the icon in the GUI (range 1 to 32, default = 0, which sets the value to 1).", 0, 32, 0),
     { ...text("comments", "Comment."), quoted: true },
-    { ...text("member", "Member VIP objects of the group (Separate multiple objects with a space)."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...refList("member", "Member VIP objects of the group (Separate multiple objects with a space).", ["firewall vip6"]), datasourceReference: true },
   ],
   onCommit(object) {
     if ((object.effective("member")[0] ?? '') === '') return "Attribute 'member' MUST be set.";

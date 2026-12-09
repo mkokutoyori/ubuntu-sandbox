@@ -3,33 +3,9 @@
     "command": "delete",
     "reason": "real: \"\"; simulator: \"incomplete command in the end\""
   },
-  "24": {
-    "command": "show",
-    "reason": "real: \"config firewall ippool6\"; simulator: \"config firewall ippool6\""
-  },
-  "26": {
-    "command": "get",
-    "reason": "real: \"name                : p6a\"; simulator: \"name                : p6a\""
-  },
-  "68": {
-    "command": "show full",
-    "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
-  },
   "76": {
     "command": "show",
     "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
-  },
-  "77": {
-    "command": "get",
-    "reason": "real: \"name                : v6a\"; simulator: \"name                : v6a\""
-  },
-  "99": {
-    "command": "show",
-    "reason": "real: \"config firewall vip6\"; simulator: \"config firewall vip6\""
-  },
-  "124": {
-    "command": "get",
-    "reason": "real: \"name                : v6e\"; simulator: \"name                : v6e\""
   },
   "130": {
     "command": "set server-type tcp",
@@ -107,41 +83,25 @@
     "command": "end",
     "reason": "real: \"Attribute 'ssl-certificate' MUST be set.\"; simulator: \"Unknown action 0\""
   },
-  "156": {
-    "command": "set member v6a v6x",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
-  },
-  "160": {
-    "command": "show",
-    "reason": "real: \"config firewall vipgrp6\"; simulator: \"config firewall vipgrp6\""
-  },
-  "168": {
-    "command": "set uuid abc",
-    "reason": "real: \"value parse error before 'abc'\"; simulator: \"\""
-  },
-  "171": {
-    "command": "get",
-    "reason": "real: \"name                : g6b\"; simulator: \"name                : g6b\""
-  },
-  "172": {
-    "command": "show",
-    "reason": "real: \"config firewall vipgrp6\"; simulator: \"config firewall vipgrp6\""
-  },
   "177": {
     "command": "show full",
     "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
   },
   "179": {
     "command": "set orig-addr6 all",
-    "reason": "real: \"\"; simulator: \"command parse error before 'orig-addr6'\""
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
   },
   "180": {
     "command": "set dst-addr6 all",
-    "reason": "real: \"\"; simulator: \"command parse error before 'dst-addr6'\""
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
   },
-  "182": {
-    "command": "set nat64 enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'nat64'\""
+  "184": {
+    "command": "set nat-ippool6 p6a",
+    "reason": "real: \"command parse error before 'nat-ippool6'\"; simulator: \"\""
+  },
+  "185": {
+    "command": "set nat-ippool6 nope",
+    "reason": "real: \"command parse error before 'nat-ippool6'\"; simulator: \"entry not found in datasource\""
   },
   "190": {
     "command": "get",
@@ -151,33 +111,17 @@
     "command": "show",
     "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
   },
-  "192": {
-    "command": "next",
-    "reason": "real: \"Attribute 'srcintf' MUST be set.\"; simulator: \"\""
-  },
   "197": {
     "command": "set orig-addr6 all",
-    "reason": "real: \"\"; simulator: \"command parse error before 'orig-addr6'\""
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
   },
   "198": {
     "command": "set dst-addr6 all",
-    "reason": "real: \"\"; simulator: \"command parse error before 'dst-addr6'\""
-  },
-  "199": {
-    "command": "set nat-ippool6 p6a",
-    "reason": "real: \"\"; simulator: \"command parse error before 'nat-ippool6'\""
+    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
   },
   "200": {
     "command": "show",
     "reason": "real: \"config firewall central-snat-map\"; simulator: \"config firewall central-snat-map\""
-  },
-  "201": {
-    "command": "next",
-    "reason": "real: \"Attribute 'srcintf' MUST be set.\"; simulator: \"\""
-  },
-  "202": {
-    "command": "delete 1",
-    "reason": "real: \"delete table entry 1 unset oper error ret=-3\"; simulator: \"\""
   },
   "207": {
     "command": "set srcaddr6 all",
@@ -217,14 +161,6 @@
   },
   "242": {
     "command": "delete v6a",
-    "reason": "real: \"The entry is used by other 2 entries\"; simulator: \"\""
-  },
-  "246": {
-    "command": "get firewall vip6",
-    "reason": "real: \"== [ v6a ]\"; simulator: \"== [ v6b ]\""
-  },
-  "252": {
-    "command": "delete v6a",
-    "reason": "real: \"\"; simulator: \"delete table entry v6a unset oper error ret=-3\""
+    "reason": "real: \"The entry is used by other 2 entries\"; simulator: \"Command fail. Return code -61\""
   }
 }

@@ -370,6 +370,8 @@ export class Firewall extends Equipment {
 
   private readonly nat66 = new FirewallNat66({
     decide: (probe) => this.ipv6Decision(probe),
+    centralNat: (probe) => this.vdoms.contextOfInterface(probe.ingressInterface || probe.egressInterface).settings.centralNat === true,
+    matchesAddress: (names, address) => names.includes('all6') || names.includes('all') || this.getObjectStore().matchesAnyAddress(names, address),
     interfaceAddress: (iface) => this.portMap().get(iface)?.getGlobalIPv6() ?? undefined,
   });
 

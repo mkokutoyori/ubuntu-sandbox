@@ -810,6 +810,12 @@ export function buildCommitDevice(
       removeCentralSnat(id) {
         fw.getNatPolicy().remove(centralSnatRuleId(id));
       },
+      applyCentralSnat6(entry) {
+        fw.getNat66().setCentralRule(entry);
+      },
+      removeCentralSnat6(id) {
+        fw.getNat66().removeCentralRule(id);
+      },
       applyPolicyRoute(route) {
         fw.getPolicyRoutes().upsert({
           id: route.id,

@@ -249,7 +249,7 @@ export class FortiNavigator {
       if (!verdict.ok) return verdict.error;
       const expanded = verdict.values.map(
         value => this.deps.expandVariables?.(unquote(value)) ?? unquote(value));
-      cleaned = spec.secret === true ? [decodeStoredSecret(expanded)] : expanded;
+      cleaned = spec.secret === true ? [decodeStoredSecret(expanded)] : expanded.map(value => spec.canonical?.(value) ?? value);
     }
 
     object.set(attribute, cleaned);

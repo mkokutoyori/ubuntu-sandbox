@@ -481,6 +481,10 @@ export const FIREWALL_VIP: FortiTableSpec = {
   },
 };
 
+const ipv6Map = (object: FortiObjectView): boolean => object.effective('type')[0] === 'ipv6';
+const ipv4Map = (object: FortiObjectView): boolean => !ipv6Map(object);
+const ADDRESS6_TARGETS = ['firewall address6', 'firewall addrgrp6'];
+
 export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
   path: ['firewall', 'central-snat-map'],
   kind: 'table',
@@ -505,9 +509,10 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
       INTERFACE_TARGETS), checkedName: 'name' },
     { ...refList('dstintf', 'Destination interface name from available interfaces.',
       INTERFACE_TARGETS), checkedName: 'name' },
-    refList('orig-addr', 'Original address.', ADDRESS_TARGETS),
-    refList('dst-addr', 'Destination address name from available addresses.',
-      ADDRESS_TARGETS),
+    { ...refList('orig-addr', 'IPv4 Original address.', ADDRESS_TARGETS), availableWhen: ipv4Map },
+    { ...refList('dst-addr', 'IPv4 Destination address.', ADDRESS_TARGETS), availableWhen: ipv4Map },
+    { ...refList('orig-addr6', 'IPv6 Original address.', ADDRESS6_TARGETS), availableWhen: ipv6Map },
+    { ...refList('dst-addr6', 'IPv6 Destination address.', ADDRESS6_TARGETS), availableWhen: ipv6Map },
     count('protocol', 'Integer value for the protocol type (0 - 255).', 0, 255, 0),
     {
       name: 'orig-port', help: 'Original port.', quoted: false,
@@ -518,8 +523,12 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
       defaultValue: ['0'],
     },
     enable('nat', 'Enable/disable source NAT.', true),
-    refList('nat-ippool', 'Name of the IP pool to be used to translate the address.',
-      ['firewall ippool']),
+    { ...enable('nat46', 'Enable/disable NAT46.'), availableWhen: ipv4Map },
+    { ...enable('nat64', 'Enable/disable NAT64.'), availableWhen: ipv6Map },
+    { ...refList('nat-ippool', 'Name of the IP pools to be used to translate addresses from available IP Pools.',
+      ['firewall ippool']), availableWhen: ipv4Map },
+    { ...refList('nat-ippool6', 'IPv6 pools to be used for source NAT.', ['firewall ippool6']), availableWhen: ipv6Map },
+    enable('port-preserve', 'Enable/disable preservation of the original source port from source NAT if it has not been used.', true),
     {
       name: 'nat-port', help: 'Translated port or port range.', quoted: false,
       parts: [{
@@ -531,6 +540,27 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
     text('comments', 'Comment.'),
   ],
   onCommit(object, context) {
+    const required = ['srcintf', 'dstintf', ...(object.effective('type')[0] === 'ipv6' ? ['orig-addr6', 'dst-addr6'] : ['orig-addr', 'dst-addr'])];
+    for (const name of required) {
+      if (object.effective(name).length === 0) return `Attribute '${name}' MUST be set.`;
+    }
+    if (object.effective('type')[0] === 'ipv6') {
+      context.device.removeCentralSnat(object.key);
+      context.device.applyCentralSnat6({
+        id: object.key,
+        position: context.position,
+        enabled: object.effective('status')[0] !== 'disable',
+        translate: object.effective('nat')[0] !== 'disable',
+        sourceInterfaces: [...object.effective('srcintf')],
+        destinationInterfaces: [...object.effective('dstintf')],
+        originalAddresses: [...object.effective('orig-addr6')],
+        destinationAddresses: [...object.effective('dst-addr6')],
+        protocol: portNumber(object.effective('protocol')[0], 0),
+        pools: [...object.effective('nat-ippool6')],
+      });
+      return undefined;
+    }
+    context.device.removeCentralSnat6(object.key);
     const pool = object.effective('nat-ippool')[0];
     const ports = splitPortRange(object.effective('orig-port')[0]);
     const translated = splitPortRange(object.effective('nat-port')[0]);
@@ -555,6 +585,7 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
     });
   },
   onDelete(key, context) {
+    context.device.removeCentralSnat6(key);
     context.device.removeCentralSnat(key);
   },
 };

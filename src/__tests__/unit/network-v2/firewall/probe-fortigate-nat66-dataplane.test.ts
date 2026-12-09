@@ -117,4 +117,18 @@ describe('NAT66 on a FortiGate', () => {
     expect(await type(inside, 'ping6 -c 2 2001:db8:1::10')).not.toMatch(/100% packet loss/);
     expect(fw.getNat66().statistics().translations).toBeGreaterThan(1);
   });
+
+  it('a central-snat-map of type ipv6 chooses the pool when central NAT is on', async () => {
+    const { sh, fw, inside, outside } = await lab();
+    await type(outside, 'ip route add 2001:db8:50::/64 via 2001:db8:1::1');
+    run(sh, 'config firewall ippool6', 'edit "p"', 'set startip 2001:db8:50::50', 'set endip 2001:db8:50::51', 'next', 'end');
+    run(sh, 'config system settings', 'set central-nat enable', 'end');
+    policy(sh, 1, 'port2', 'port1', 'all6');
+    const refused = run(sh, 'config firewall central-snat-map', 'edit 0', 'set type ipv6', 'next');
+    expect(refused).toContain("Attribute 'srcintf' MUST be set.");
+    run(sh, 'config firewall central-snat-map', 'edit 0', 'set type ipv6', 'set srcintf "port2"', 'set dstintf "port1"',
+      'set orig-addr6 "all6"', 'set dst-addr6 "all6"', 'set nat-ippool6 "p"', 'next', 'end');
+    expect(await type(inside, 'ping6 -c 2 2001:db8:1::10')).not.toMatch(/100% packet loss/);
+    expect(fw.getNat66().statistics().translations).toBeGreaterThan(1);
+  });
 });
