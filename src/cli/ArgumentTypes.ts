@@ -31,6 +31,7 @@ export interface ArgumentSpec {
   readonly name: string;
   readonly type: ArgumentType;
   readonly optional?: boolean;
+  readonly acceptsEmpty?: boolean;
   /**
    * Ce que `?` ecrit en face du type.
    *
@@ -268,6 +269,7 @@ export function isQuoted(token: string): boolean {
 
 export function argumentAccepts(spec: ArgumentSpec, raw: string): boolean {
   const token = quotedContent(raw);
+  if (spec.acceptsEmpty === true && isQuoted(raw) && token.length === 0) return true;
   if (isQuoted(raw) && (spec.type === 'WORD' || spec.type === 'ENUM')
     && spec.values === undefined && spec.pattern === undefined) {
     return token.length > 0;

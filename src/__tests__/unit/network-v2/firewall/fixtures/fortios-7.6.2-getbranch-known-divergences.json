@@ -27,10 +27,6 @@
     "command": "get system cmdb",
     "reason": "real: \"\"; simulator: \"command parse error before 'cmdb'\""
   },
-  "31": {
-    "command": "get system custom-language",
-    "reason": "real: \"== [ en ]\"; simulator: \"\""
-  },
   "45": {
     "command": "get system federated-upgrade",
     "reason": "real: \"status              : disabled\"; simulator: \"status              : disabled\""
@@ -46,10 +42,6 @@
   "62": {
     "command": "get system ha-nonsync-csum",
     "reason": "real: \"debugzone\"; simulator: \"command parse error before 'ha-nonsync-csum'\""
-  },
-  "63": {
-    "command": "get system health-check-fortiguard",
-    "reason": "real: \"== [ Fortinet ]\"; simulator: \"\""
   },
   "65": {
     "command": "get system info",
@@ -75,17 +67,9 @@
     "command": "get system netflow",
     "reason": "real: \"active-flow-timeout : 1800\"; simulator: \"active-flow-timeout : 1800\""
   },
-  "84": {
-    "command": "get system object-tagging",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
   "85": {
     "command": "get system password-policy",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
-  "94": {
-    "command": "get system replacemsg-image",
-    "reason": "real: \"== [ logo_fnet ]\"; simulator: \"\""
   },
   "100": {
     "command": "get system sdwan",
@@ -110,10 +94,6 @@
   "115": {
     "command": "get system speed-test-server",
     "reason": "real: \"\"; simulator: \"command parse error before 'speed-test-server'\""
-  },
-  "124": {
-    "command": "get system storage",
-    "reason": "real: \"== [ Virtual-Disk ]\"; simulator: \"\""
   },
   "140": {
     "command": "get router bfd6",
