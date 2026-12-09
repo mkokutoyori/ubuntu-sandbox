@@ -5266,6 +5266,7 @@ export class OracleExecutor extends BaseExecutor {
           }
         }
       } else if (action.action === 'RENAME_TABLE') {
+        if (action.qualified) this.refuse(ORACLE_ERRORS.ORA_14047);
         this.requireTableMeta(schema, tableName);
         const newUpper = action.newName.toUpperCase();
         if (this.storage.getTableMeta(schema, newUpper)) {

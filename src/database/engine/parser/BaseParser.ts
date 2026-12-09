@@ -1906,7 +1906,9 @@ export abstract class BaseParser {
       } else {
         this.expectKeyword('TO');
         const newName = this.expectIdentifier();
-        actions.push({ action: 'RENAME_TABLE', newName });
+        let qualified = false;
+        if (this.match(TokenType.DOT)) { this.expectIdentifier(); qualified = true; }
+        actions.push({ action: 'RENAME_TABLE', newName, qualified });
       }
     } else if (this.matchKeyword('MOVE')) {
       // MOVE TABLESPACE x | MOVE COMPRESS [FOR QUERY|ARCHIVE LOW|HIGH]
