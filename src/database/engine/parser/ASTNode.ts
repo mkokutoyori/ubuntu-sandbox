@@ -103,6 +103,7 @@ export interface CaseExpr extends ASTNode {
 export interface SubqueryExpr extends ASTNode {
   type: 'SubqueryExpr';
   query: SelectStatement;
+  selectColumn?: number;
 }
 
 export interface CastExpr extends ASTNode {

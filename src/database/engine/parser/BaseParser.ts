@@ -3356,6 +3356,18 @@ export abstract class BaseParser {
     const assignments: Assignment[] = [];
     do {
       const pos = this.current().position;
+      if (this.check(TokenType.LPAREN)) {
+        this.advance();
+        const columns = [this.expectIdentifier()];
+        while (this.match(TokenType.COMMA)) columns.push(this.expectIdentifier());
+        this.expect(TokenType.RPAREN);
+        this.expect(TokenType.COMPARISON_OP, '=');
+        this.expect(TokenType.LPAREN);
+        const query = this.parseSelect();
+        this.expect(TokenType.RPAREN);
+        columns.forEach((column, selectColumn) => assignments.push({ type: 'Assignment', position: pos, column, value: { type: 'SubqueryExpr', position: pos, query, selectColumn } }));
+        continue;
+      }
       const column = this.expectIdentifier();
       this.expect(TokenType.COMPARISON_OP, '=');
       const value = this.parseExpression();
