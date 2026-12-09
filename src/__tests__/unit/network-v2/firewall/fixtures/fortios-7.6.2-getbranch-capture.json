@@ -77,7 +77,7 @@
   {
    "command": "get system api-user",
    "prompt": "vr-fortinet #",
-   "output": "== [ api1 ]\nname: api1",
+   "output": "",
    "index": 12
   },
   {
@@ -347,7 +347,7 @@
   {
    "command": "get system geoip-override",
    "prompt": "vr-fortinet #",
-   "output": "== [ zz1 ]\nname: zz1\n== [ 0 ]\nname: 0",
+   "output": "== [ 0 ]\nname: 0",
    "index": 57
   },
   {
@@ -377,7 +377,7 @@
   {
    "command": "get system ha-nonsync-csum",
    "prompt": "vr-fortinet #",
-   "output": "debugzone\nglobal: 70 69 d7 ae 15 48 9e 12 f2 0b 9f 46 9f 23 8a 99\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: ee 71 f9 25 0b 45 b5 ee ad 74 a2 d5 c4 fb ba 72\n\nchecksum\nglobal: 70 69 d7 ae 15 48 9e 12 f2 0b 9f 46 9f 23 8a 99\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: ee 71 f9 25 0b 45 b5 ee ad 74 a2 d5 c4 fb ba 72",
+   "output": "debugzone\nglobal: 70 5b aa b8 41 7d 0e e5 f1 aa 09 60 23 1a 97 1a\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 18 a7 cd 33 0c 04 11 33 12 ea df 2c 41 a5 ec 26\n\nchecksum\nglobal: 70 5b aa b8 41 7d 0e e5 f1 aa 09 60 23 1a 97 1a\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 18 a7 cd 33 0c 04 11 33 12 ea df 2c 41 a5 ec 26",
    "index": 62
   },
   {
@@ -461,7 +461,7 @@
   {
    "command": "get system link-monitor",
    "prompt": "vr-fortinet #",
-   "output": "== [ lm1 ]\nname: lm1",
+   "output": "",
    "index": 76
   },
   {
@@ -473,7 +473,7 @@
   {
    "command": "get system mgmt-csum",
    "prompt": "vr-fortinet #",
-   "output": "debugzone\nglobal: 4e 2a 97 bd 3c 77 f5 36 70 88 6c 36 21 df e0 c2\nroot: eb fc 4c 58 0e 12 df 70 81 14 85 5e 4b cf 4e 87\nall: 3f 3c 85 64 0f e7 40 df 68 92 3f bb 76 c8 89 ff\n\nchecksum\nglobal: 4e 2a 97 bd 3c 77 f5 36 70 88 6c 36 21 df e0 c2\nroot: eb fc 4c 58 0e 12 df 70 81 14 85 5e 4b cf 4e 87\nall: 3f 3c 85 64 0f e7 40 df 68 92 3f bb 76 c8 89 ff",
+   "output": "debugzone\nglobal: 43 8d 15 bb 01 e0 cd 17 e3 74 8f 89 9d 76 00 88\nroot: 15 54 0a 1e 6f df 3b d5 9b 3f e7 89 47 25 4d 30\nall: 8e e9 23 26 73 d7 4d 73 dd 74 d9 21 7d 77 05 88\n\nchecksum\nglobal: 43 8d 15 bb 01 e0 cd 17 e3 74 8f 89 9d 76 00 88\nroot: 15 54 0a 1e 6f df 3b d5 9b 3f e7 89 47 25 4d 30\nall: 8e e9 23 26 73 d7 4d 73 dd 74 d9 21 7d 77 05 88",
    "index": 78
   },
   {
@@ -563,7 +563,7 @@
   {
    "command": "get system replacemsg-group",
    "prompt": "vr-fortinet #",
-   "output": "== [ g1 ]\nname: g1",
+   "output": "",
    "index": 93
   },
   {
@@ -1253,7 +1253,7 @@
   {
    "command": "get firewall local-in-policy",
    "prompt": "vr-fortinet #",
-   "output": "== [ 1 ]\npolicyid: 1",
+   "output": "",
    "index": 208
   },
   {
@@ -1643,7 +1643,7 @@
   {
    "command": "get user group",
    "prompt": "vr-fortinet #",
-   "output": "== [ SSO_Guest_Users ]\nname: SSO_Guest_Users   id: 16777215\n== [ Guest-group ]\nname: Guest-group   id: 1\n== [ zzg1 ]\nname: zzg1   id: 2",
+   "output": "== [ SSO_Guest_Users ]\nname: SSO_Guest_Users   id: 16777215\n== [ Guest-group ]\nname: Guest-group   id: 1",
    "index": 273
   },
   {
