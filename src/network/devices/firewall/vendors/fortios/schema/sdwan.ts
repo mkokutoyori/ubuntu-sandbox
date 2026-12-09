@@ -55,7 +55,7 @@ const SDWAN_MEMBER: FortiTableSpec = {
     reference('interface', 'Interface name.', ['system interface']),
     address('gateway', 'Gateway IP reached through this member.', '0.0.0.0'),
     address('preferred-source', 'Preferred source of route for this member.', '0.0.0.0'),
-    { ...address('source', 'Source IP address used in the health-check packet to the server.', '0.0.0.0'), rejects: rejections.invalidAddressValue('source') },
+    { ...address('source', 'Source IP address used in the health-check packet to the server.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source') },
     word('gateway6', 'IPv6 gateway.', '::'),
     word('source6', 'Source IPv6 address used in the health-check packet to the server.', '::'),
     count('cost', 'Cost of this interface for services in SLA mode (0 - 4294967295, default = 0).', 0, 4294967295, 0),

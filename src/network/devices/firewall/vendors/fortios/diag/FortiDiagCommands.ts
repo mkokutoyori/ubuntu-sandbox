@@ -1,3 +1,4 @@
+import { LOG_FILTER_FIELDS } from '../log/logFilterFields';
 import { renderNetlinkInterfaceList } from './kernelViews';
 import { conserveModeLines, procMeminfoLines } from './systemLoad';
 import { renderArpKernelList, renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf } from './getViews';
@@ -1203,7 +1204,8 @@ function setLogFilter(words: readonly string[], deps: FortiDiagDeps): string {
   }
   if (name === 'field') {
     const [field, value] = tail;
-    if (field === undefined) return FortiMessages.incomplete('a field name');
+    if (field === undefined) return ['Available fields:', ...LOG_FILTER_FIELDS].join('\n');
+    if (!LOG_FILTER_FIELDS.includes(field)) return `Invalid field: ${field}`;
     if (value === undefined) { view.fields.delete(field); return ''; }
     view.fields.set(field, unquote(value));
     return '';

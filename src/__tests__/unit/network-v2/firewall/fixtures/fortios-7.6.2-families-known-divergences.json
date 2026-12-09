@@ -23,10 +23,6 @@
     "command": "set volume-ratio 99999",
     "reason": "real: \"command parse error before 'volume-ratio'\"; simulator: \"The volume-ratio value 99999 must be in the range of 0-255.\""
   },
-  "78": {
-    "command": "set source 999.9.9.9",
-    "reason": "real: \"node_check_object fail! for source 999.9.9.9\"; simulator: \"Invalid ip address\""
-  },
   "100": {
     "command": "get system sdwan",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
@@ -94,10 +90,6 @@
   "145": {
     "command": "end",
     "reason": "real: \"Unknown action 0\"; simulator: \"\""
-  },
-  "157": {
-    "command": "execute log filter field bogus",
-    "reason": "real: \"Invalid field: bogus\"; simulator: \"\""
   },
   "165": {
     "command": "execute log delete",
