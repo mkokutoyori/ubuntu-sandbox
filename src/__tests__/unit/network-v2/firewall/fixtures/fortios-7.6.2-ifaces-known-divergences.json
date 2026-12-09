@@ -47,45 +47,13 @@
     "command": "show",
     "reason": "real: \"config system interface\"; simulator: \"config system interface\""
   },
-  "68": {
-    "command": "next",
-    "reason": "real: \"Attribute 'interface' MUST be set.\"; simulator: \"\""
-  },
-  "69": {
-    "command": "edit vl11",
-    "reason": "real: \"new entry 'vl11' added\"; simulator: \"\""
-  },
-  "72": {
-    "command": "next",
-    "reason": "real: \"Attribute 'vdom' MUST be set.\"; simulator: \"\""
-  },
-  "73": {
-    "command": "edit vl11",
-    "reason": "real: \"new entry 'vl11' added\"; simulator: \"\""
-  },
-  "76": {
-    "command": "next",
-    "reason": "real: \"Attribute 'vdom' MUST be set.\"; simulator: \"\""
-  },
   "80": {
     "command": "set member port1",
     "reason": "real: \"node_check_object fail! for interface-name port1\"; simulator: \"\""
   },
-  "88": {
-    "command": "set type redundant",
-    "reason": "real: \"\"; simulator: \"command parse error before 'redundant'\""
-  },
-  "89": {
-    "command": "set member nope",
-    "reason": "real: \"node_check_object fail! for interface-name nope\"; simulator: \"command parse error before 'member'\""
-  },
   "93": {
     "command": "delete \"vl10 address\"",
     "reason": "real: \"\"; simulator: \"delete table entry vl10 address unset oper error ret=-3\""
-  },
-  "100": {
-    "command": "delete vl11",
-    "reason": "real: \"delete table entry vl11 unset oper error ret=-3\"; simulator: \"\""
   },
   "106": {
     "command": "show",
@@ -102,14 +70,6 @@
   "156": {
     "command": "next",
     "reason": "real: \"Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.\"; simulator: \"\""
-  },
-  "159": {
-    "command": "next",
-    "reason": "real: \"Netmask cannot be 0.0.0.0.\"; simulator: \"\""
-  },
-  "160": {
-    "command": "delete 51",
-    "reason": "real: \"delete table entry 51 unset oper error ret=-3\"; simulator: \"\""
   },
   "161": {
     "command": "delete 50",

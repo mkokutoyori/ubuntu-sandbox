@@ -618,6 +618,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
         { keyword: 'vlan', description: 'VLAN sub-interface.' },
         { keyword: 'loopback', description: 'Loopback interface.' },
         { keyword: 'aggregate', description: 'Link aggregate interface.' },
+        { keyword: 'redundant', description: 'Redundant interface.' },
       ], 'physical'),
       availableWhen: (object) => !object.hasPhysicalKey(),
     },
@@ -633,11 +634,12 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
       quoted: true,
       multiValue: true,
       referenceTo: ['system interface'],
+      checkedName: 'interface-name',
       parts: [{
         name: 'member', type: 'WORD',
         description: 'Physical interface name.',
       }],
-      availableWhen: isAggregate,
+      availableWhen: object => isAggregate(object) || interfaceType(object) === 'redundant',
     },
     {
       ...choice('lacp-mode', 'LACP mode.', [
@@ -796,6 +798,7 @@ export const SYSTEM_INTERFACE: FortiTableSpec = {
   children: [SYSTEM_INTERFACE_IPV6],
   onCommit(object, context) {
     if ((object.effective('vdom')[0] ?? '') === '') return "Attribute 'vdom' MUST be set.";
+    if (object.effective('type')[0] === 'vlan' && (object.effective('interface')[0] ?? '') === '') return "Attribute 'interface' MUST be set.";
     const mode = object.effective('mode')[0];
     const ip = mode === 'static' && isRouted(object) ? object.effective('ip') : [];
     context.device.applyInterface(object.key, {
@@ -1305,6 +1308,8 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
     },
   ],
   onCommit(object, context) {
+    if ((object.effective('netmask')[0] ?? '0.0.0.0') === '0.0.0.0') return 'Netmask cannot be 0.0.0.0.\nobject check operator error, -56, discard the setting';
+    if (context.device.interfaceIsDhcpClient(object.effective('interface')[0] ?? '')) return 'Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.\nobject set operator error, -236 discard the setting';
     return context.device.applyDhcpScope({
       id: object.key,
       enabled: object.effective('status')[0] !== 'disable',

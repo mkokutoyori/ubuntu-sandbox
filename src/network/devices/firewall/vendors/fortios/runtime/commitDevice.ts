@@ -111,6 +111,9 @@ export function buildCommitDevice(
       applyDhcpScope(scope) {
         return fw.getDhcp().upsertScope(scope) ?? undefined;
       },
+      interfaceIsDhcpClient(name) {
+        return fw.getDhcp().isClientInterface(name);
+      },
       removeDhcpScope(id) {
         fw.getDhcp().removeScope(id);
       },
