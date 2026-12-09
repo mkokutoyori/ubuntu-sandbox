@@ -1358,7 +1358,7 @@ export class OracleExecutor extends BaseExecutor {
             throw new OracleError(942, `table or view does not exist`);
           }
           if (s.action === 'COMPUTE_STATISTICS' || s.action === 'ESTIMATE_STATISTICS') {
-            this.instance.attachStatistics(this.storage).gatherTableStats(schema, name);
+            this.instance.attachStatistics(this.storage).gatherTableStats(schema, name, 1.0, undefined, true);
           } else if (s.action === 'DELETE_STATISTICS') {
             this.instance.attachStatistics(this.storage).deleteTableStats(schema, name);
           }
@@ -4943,6 +4943,9 @@ export class OracleExecutor extends BaseExecutor {
       onCommit: stmt.temporary ? stmt.onCommit ?? 'DELETE_ROWS' : undefined,
       organizationIndex: stmt.organizationIndex,
       rowCount: 0,
+      ...(stmt.physical ? { physical: stmt.physical } : {}),
+      ...(stmt.rowMovement !== undefined ? { rowMovement: stmt.rowMovement } : {}),
+      ...(stmt.compress !== undefined ? { compression: stmt.compress === 'NONE' ? { enabled: false } : { enabled: true, for: stmt.compress } } : {}),
       segmentCreated: this.instance.getAllParameters().get('deferred_segment_creation')?.toUpperCase() === 'FALSE',
       partitioning: stmt.partitioning ? {
         type: stmt.partitioning.strategy === 'REFERENCE' ? 'REFERENCE'
@@ -5268,6 +5271,13 @@ export class OracleExecutor extends BaseExecutor {
       } else if (action.action === 'READ_ONLY') {
         const target = this.requireTableMeta(schema, tableName);
         if (action.readOnly) target.readOnly = true; else delete target.readOnly;
+      } else if (action.action === 'ALLOCATE_EXTENT') {
+        this.requireTableMeta(schema, tableName).segmentCreated = true;
+      } else if (action.action === 'DEALLOCATE_UNUSED') {
+        this.requireTableMeta(schema, tableName);
+      } else if (action.action === 'PHYSICAL') {
+        const target = this.requireTableMeta(schema, tableName);
+        target.physical = { ...target.physical, ...action.attributes };
       } else if (action.action === 'ROW_MOVEMENT') {
         this.requireTableMeta(schema, tableName).rowMovement = action.enabled;
       } else if (action.action === 'ADD_PARTITION') {
@@ -5605,6 +5615,7 @@ export class OracleExecutor extends BaseExecutor {
       ...(stmt.visible === false ? { visible: false } : {}),
       ...(stmt.reverse ? { reverse: true } : {}),
       ...(stmt.tablespace ? { tablespace: stmt.tablespace.toUpperCase() } : {}),
+      ...(stmt.physical ? this.indexPhysical(stmt.physical) : {}),
     };
     const prefix = resolveCompressPrefix(stmt.compress, created.columns.length, created.unique);
     if (prefix !== undefined) created.compressPrefix = prefix;
@@ -6078,6 +6089,16 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── ALTER INDEX ───────────────────────────────────────────────────
 
+  private indexPhysical(physical: import('../engine/parser/ASTNode').PhysicalAttributes): Partial<IndexMeta> {
+    return {
+      ...(physical.pctFree !== undefined ? { pctFree: physical.pctFree } : {}),
+      ...(physical.initTrans !== undefined ? { initTrans: physical.initTrans } : {}),
+      ...(physical.maxTrans !== undefined ? { maxTrans: physical.maxTrans } : {}),
+      ...(physical.logging !== undefined ? { logging: physical.logging } : {}),
+      ...(physical.parallel !== undefined ? { parallel: physical.parallel } : {}),
+    };
+  }
+
   private executeAlterIndex(stmt: AlterIndexStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const target = this.storage.getIndexes(schema).find(i => i.name === stmt.name.toUpperCase());
@@ -6089,6 +6110,7 @@ export class OracleExecutor extends BaseExecutor {
         if (prefix === undefined) delete target.compressPrefix; else target.compressPrefix = prefix;
       }
       if (stmt.reverse !== undefined) target.reverse = stmt.reverse;
+      if (stmt.physical) Object.assign(target, this.indexPhysical(stmt.physical));
       target.unusable = false;
       return emptyResult('Index altered.');
     }
@@ -6102,6 +6124,10 @@ export class OracleExecutor extends BaseExecutor {
       return emptyResult('Index altered.');
     }
     if (stmt.action === 'COALESCE') return emptyResult('Index altered.');
+    if (stmt.action === 'PHYSICAL' && stmt.physical) {
+      Object.assign(target, this.indexPhysical(stmt.physical));
+      return emptyResult('Index altered.');
+    }
     if (stmt.action === 'LOGGING' || stmt.action === 'NOLOGGING') {
       if (stmt.action === 'NOLOGGING') target.logging = false; else delete target.logging;
       return emptyResult('Index altered.');

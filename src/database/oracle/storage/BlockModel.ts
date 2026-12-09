@@ -24,6 +24,13 @@ export function rowsPerBlock(averageRowLength: number): number {
   return Math.max(1, Math.floor(BLOCK_PAYLOAD_BYTES / (averageRowLength + 9)));
 }
 
+export const BLOCK_HEADER_BYTES = 114;
+export const ROW_SLOT_BYTES = 1.66;
+
+export function tableDataBlocks(rowCount: number, averageRowLength: number): number {
+  return rowCount <= 0 ? 0 : Math.max(1, Math.ceil(rowCount / Math.max(1, Math.floor(BLOCK_PAYLOAD_BYTES / (averageRowLength + 5)))));
+}
+
 export function tableHighWaterBlocks(rowCount: number, averageRowLength: number): number {
   if (rowCount <= 0) return MIN_TABLE_HIGH_WATER_BLOCKS;
   return Math.max(MIN_TABLE_HIGH_WATER_BLOCKS, Math.ceil(rowCount / rowsPerBlock(averageRowLength)) + TABLE_OVERHEAD_BLOCKS);

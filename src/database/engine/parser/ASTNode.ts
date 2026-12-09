@@ -415,6 +415,16 @@ export interface MergeStatement extends ASTNode {
 
 // ── DDL Statements ──────────────────────────────────────────────────
 
+export interface PhysicalAttributes {
+  pctFree?: number;
+  pctUsed?: number;
+  initTrans?: number;
+  maxTrans?: number;
+  logging?: boolean;
+  cache?: boolean;
+  parallel?: number;
+}
+
 export interface CreateTableStatement extends ASTNode {
   type: 'CreateTableStatement';
   orReplace?: boolean;
@@ -429,6 +439,9 @@ export interface CreateTableStatement extends ASTNode {
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
   organizationIndex?: boolean;
   partitioning?: PartitioningClause;
+  physical?: PhysicalAttributes;
+  compress?: string;
+  rowMovement?: boolean;
 }
 
 export interface PartitioningClause {
@@ -478,6 +491,9 @@ export interface AlterTableStatement extends ASTNode {
 }
 
 export type AlterTableAction =
+  | { action: 'PHYSICAL'; attributes: PhysicalAttributes }
+  | { action: 'ALLOCATE_EXTENT' }
+  | { action: 'DEALLOCATE_UNUSED' }
   | { action: 'ADD_COLUMN'; column: ColumnDefinition }
   | { action: 'MODIFY_COLUMN'; column: ColumnDefinition }
   | { action: 'DROP_COLUMN'; columnName: string }
@@ -547,6 +563,7 @@ export interface CreateIndexStatement extends ASTNode {
   visible?: boolean;
   reverse?: boolean;
   compress?: number | 'ALL';
+  physical?: PhysicalAttributes;
 }
 
 export interface DropIndexStatement extends ASTNode {
@@ -1051,8 +1068,9 @@ export interface AlterIndexStatement extends ASTNode {
   type: 'AlterIndexStatement';
   schema?: string;
   name: string;
-  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'INVALID_OPTION';
+  action: 'REBUILD' | 'RENAME' | 'UNUSABLE' | 'MONITORING_USAGE' | 'NOMONITORING_USAGE' | 'VISIBLE' | 'INVISIBLE' | 'COALESCE' | 'LOGGING' | 'NOLOGGING' | 'PHYSICAL' | 'INVALID_OPTION';
   newName?: string;
+  physical?: PhysicalAttributes;
   compress?: number | 'ALL' | 'NONE';
   reverse?: boolean;
 }
