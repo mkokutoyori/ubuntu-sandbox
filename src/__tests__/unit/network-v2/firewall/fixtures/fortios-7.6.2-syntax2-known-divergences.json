@@ -123,10 +123,6 @@
     "command": "get system admin list",
     "reason": "real: \"username             local          device                         vdo\"; simulator: \"username local device remote started\""
   },
-  "162": {
-    "command": "get system dns",
-    "reason": "real: \"primary             : 96.45.45.45\"; simulator: \"primary             : 96.45.45.45\""
-  },
   "166": {
     "command": "get system performance firewall statistics",
     "reason": "real: \"getting traffic statistics...\"; simulator: \"command parse error before 'firewall'\""

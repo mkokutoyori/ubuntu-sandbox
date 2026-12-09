@@ -51,14 +51,6 @@
     "command": "get system custom-language",
     "reason": "real: \"== [ en ]\"; simulator: \"\""
   },
-  "36": {
-    "command": "get system dns",
-    "reason": "real: \"primary             : 96.45.45.45\"; simulator: \"primary             : 96.45.45.45\""
-  },
-  "41": {
-    "command": "get system email-server",
-    "reason": "real: \"type                : custom\"; simulator: \"server              :\""
-  },
   "45": {
     "command": "get system federated-upgrade",
     "reason": "real: \"status              : disabled\"; simulator: \"status              : disabled\""
