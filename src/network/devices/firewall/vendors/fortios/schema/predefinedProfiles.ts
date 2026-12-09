@@ -3267,5 +3267,17 @@ export const PREDEFINED_PROFILE_SEEDS: Readonly<Record<string, Readonly<Record<s
    },
    "children": {}
   }
+ },
+ "vpn ssl web portal": {
+  "full-access": {
+   "settings": {
+    "tunnel-mode": ["enable"],
+    "ipv6-tunnel-mode": ["enable"],
+    "web-mode": ["enable"],
+    "ip-pools": ["SSLVPN_TUNNEL_ADDR1"],
+    "ipv6-pools": ["SSLVPN_TUNNEL_IPv6_ADDR1"]
+   },
+   "children": {}
+  }
  }
 };

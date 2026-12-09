@@ -249,6 +249,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysmisc-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-sysmisc-known-divergences.json'),
   },
+  {
+    name: 'SSL VPN settings and web portal corpus',
+    corpus: readLines('fortios-vpnssl-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-vpnssl-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-vpnssl-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
