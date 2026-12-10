@@ -27,6 +27,7 @@ import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
+import { typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -40,7 +41,7 @@ let counter = 0;
 function lab() {
   const srv = new LinuxServer('linux-server', `ua${++counter}`, 100, 100);
   const sh = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
-  const run = (sql: string): string => sh.processLine(sql).output.join('\n');
+  const run = (sql: string): string => typed(sh, sql);
   run('CREATE TABLE emp (id NUMBER, sal NUMBER);');
   run('INSERT INTO emp VALUES (1, 10);');
   run('COMMIT;');
@@ -351,7 +352,7 @@ describe('the Data Pump component (CREATE AUDIT POLICY ... ACTIONS COMPONENT = D
   it('expdp and impdp are recorded with the job parameters when the policy covers them, and not otherwise', () => {
     const srv = new LinuxServer('linux-server', `dp${++counter}`, 100, 100);
     const sys = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
-    const run = (sql: string): string => sys.processLine(sql).output.join('\n');
+    const run = (sql: string): string => typed(sys, sql);
     srv.executeShellCommandSync('expdp sys/oracle SCHEMAS=HR DUMPFILE=before.dmp LOGFILE=before.log');
     expect(run("SELECT audit_type FROM unified_audit_trail WHERE audit_type = 'Datapump';")).toContain('no rows selected');
     run('CREATE AUDIT POLICY dpol ACTIONS COMPONENT = DATAPUMP EXPORT, IMPORT;');

@@ -1,4 +1,5 @@
 import type { RmanError } from './RmanError';
+import { RMAN_VERB_KEYWORDS } from './verbKeywords';
 import {
   RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
 } from './RmanMessages';
@@ -54,4 +55,34 @@ export function firstRefusedStatement(text: string): RefusedStatement | null {
     start = i + 1;
   }
   return null;
+}
+
+const VERBS_BEYOND_THE_LISTED_ONES = 'replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
+
+const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
+  [VERBS_BEYOND_THE_LISTED_ONES, RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+    .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
+    .filter(word => word !== ''));
+
+function identifierError(found: string, list: string, column: number, bad?: string): RmanError {
+  return rmanStack(
+    RMAN_ERRORS.RMAN_00558,
+    rmanMessage(RMAN_ERRORS.RMAN_01009_FOUND_KEYWORD, found, list),
+    ...(bad === undefined ? [] : [rmanMessage(RMAN_ERRORS.RMAN_01008_BAD_IDENTIFIER, bad)]),
+    rmanMessage(RMAN_ERRORS.RMAN_01007_AT, 1, column),
+  );
+}
+
+export function unknownWordSyntaxError(statement: string): RmanError | null {
+  const words = statement.trim().split(/\s+/);
+  const first = words[0] ?? '';
+  const verb = first.toUpperCase();
+  if (!KNOWN_KEYWORDS.has(first.toLowerCase()) || !(VERBS_BEYOND_THE_LISTED_ONES.split(', ').concat(RMAN_TOP_LEVEL_KEYWORDS.split(', '))).includes(first.toLowerCase())) {
+    const known = KNOWN_KEYWORDS.has(first.toLowerCase());
+    return identifierError(known ? first.toLowerCase() : 'identifier', RMAN_TOP_LEVEL_KEYWORDS, statement.indexOf(first) + 1, known ? undefined : first);
+  }
+  const list = verb === 'LIST' ? RMAN_LIST_KEYWORDS : RMAN_VERB_KEYWORDS[verb];
+  const second = words[1];
+  if (list === undefined || second === undefined || KNOWN_KEYWORDS.has(second.toLowerCase()) || !/^[A-Za-z_][\w$#]*$/.test(second)) return null;
+  return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
 }

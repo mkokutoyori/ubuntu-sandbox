@@ -429,6 +429,7 @@ export const ORACLE_ERRORS = {
   SP2_0042: 'SP2-0042: unknown command "%s" - rest of line ignored.',
   SP2_0584: 'SP2-0584: EXIT variable "%s" was non-numeric',
   SP2_0670: 'SP2-0670: Internal number conversion failed',
+  PLS_00103: 'PLS-00103: Encountered the symbol "%s"',
   SP2_0552: 'SP2-0552: Bind variable "%s" not declared.',
   SP2_0553: 'SP2-0553: Illegal variable name "%s".',
   SP2_0568: 'SP2-0568: No bind variables declared.',

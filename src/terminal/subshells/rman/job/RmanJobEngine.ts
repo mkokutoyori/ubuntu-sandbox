@@ -202,6 +202,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (!isSpfile && instanceState === 'NOMOUNT') {
       return err(rmanDatabaseNotMounted());
     }
+    if (params.keepForever === 'true') return err(rmanFailure(RMAN_ERRORS.RMAN_06522));
     const incLevel = params.incrementalLevel === '0' || params.incrementalLevel === '1'
       ? (Number(params.incrementalLevel) as 0 | 1)
       : undefined;
@@ -283,9 +284,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         });
       }
     }
-    if (params.keepForever === 'true') {
-      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'keep', pct: 22, message: 'backup will never be obsolete' });
-    } else if (keepUntilMs !== undefined) {
+    if (keepUntilMs !== undefined) {
       this._bus.emit({
         type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'keep', pct: 22,
         message: `backup will be obsolete on date ${formatOracleDate(rmanWall(this._ctx, keepUntilMs))}`,
@@ -439,11 +438,6 @@ export class RmanJobEngine implements IRmanJobEngine {
               :                   'FULL';
     const level = incLevel ?? 0;
 
-    const keepNote = params.keepForever === 'true'
-      ? 'KEEP FOREVER'
-      : params.keepUntilTime
-        ? `KEEP UNTIL TIME ${params.keepUntilTime}`
-        : undefined;
 
     // MAXPIECESIZE — split the logical backup into N piece files. Each
     // piece is its own BackupSet/BackupPiece in the catalog so LIST BACKUP
@@ -492,12 +486,12 @@ export class RmanJobEngine implements IRmanJobEngine {
         scn: jobScn,
         type, level, path, sizeBytes: size, tag, nowMs: rmanNowMs(this._ctx), elapsedMs,
         datafiles: i === 1 ? dfEntries : [],
-        compressed, encrypted, keepNote, autobackup: isAutobackup,
+        compressed, encrypted, autobackup: isAutobackup,
         archivedLogs: isArchivelog ? backedUpLogs.map(log => ({
           thread: log.thread, sequence: log.sequence, lowScn: log.firstScn, lowTime: log.firstTime ?? rmanNowMs(this._ctx),
           nextScn: log.nextScn, nextTime: log.nextTime ?? rmanNowMs(this._ctx),
         })) : undefined,
-        keepForever: params.keepForever === 'true', keepUntilMs,
+        keepUntilMs,
       });
 
       this._bus.emit({
@@ -1593,10 +1587,10 @@ export class RmanJobEngine implements IRmanJobEngine {
       }
     }
     const logRecids = (job.params?.obsoleteLogs ?? '').split(',').filter(Boolean).map(Number);
-    return this._deleteBackupSets(job, keys, job.params?.emptyMessage, job.params?.expired === 'true', logRecids);
+    return this._deleteBackupSets(job, keys, job.params?.emptyMessage, job.params?.expired === 'true', logRecids, job.params?.uncatalog === 'true');
   }
 
-  private _deleteBackupSets(job: RmanJob, bsKeys: readonly number[], emptyMessage?: string, expired = false, logRecids: readonly number[] = []): Result<void, RmanError> {
+  private _deleteBackupSets(job: RmanJob, bsKeys: readonly number[], emptyMessage?: string, expired = false, logRecids: readonly number[] = [], uncatalog = false): Result<void, RmanError> {
     const snapshot = this._catalog.listAll();
     if (snapshot.ok === false) return snapshot;
     const doomed = bsKeys.flatMap(bsKey => snapshot.value.sets.find(s => s.bsKey === bsKey) ?? []);
@@ -1626,20 +1620,26 @@ export class RmanJobEngine implements IRmanJobEngine {
         continue;
       }
       const set = step.set as BackupSet;
-      for (const piece of this._dropBackupSet(set)) {
+      const dropped = uncatalog ? this._uncatalogBackupSet(set) : this._dropBackupSet(set);
+      for (const piece of dropped) {
         this._bus.emit({
           type: 'BACKUP_PIECE_DELETED', jobId: job.id, path: piece.path,
-          bpKey: piece.key.bpKey, stamp: oracleStamp(piece.completionTime),
+          bpKey: piece.key.bpKey, stamp: oracleStamp(piece.completionTime), ...(uncatalog ? { uncataloged: true } : {}),
         });
         deleted++;
       }
     }
-    this._bus.emit({ type: 'DELETE_DONE', deleted, emptyMessage: deleted === 0 ? emptyMessage : undefined, ...(expired ? { kind: 'EXPIRED' as const } : {}) });
+    this._bus.emit({ type: 'DELETE_DONE', deleted, emptyMessage: deleted === 0 ? emptyMessage : undefined, ...(uncatalog ? { kind: 'UNCATALOG' as const } : expired ? { kind: 'EXPIRED' as const } : {}) });
     return ok(undefined);
   }
 
   private _dropBackupSet(set: BackupSet): readonly BackupSet['pieces'][number][] {
     return dropBackupSet(this._ctx, this._catalog, set);
+  }
+
+  private _uncatalogBackupSet(set: BackupSet): readonly BackupSet['pieces'][number][] {
+    this._catalog.deleteBackupSet(set.bsKey);
+    return set.pieces;
   }
 
   private _reclaimObsolete(neededBytes: number): void {

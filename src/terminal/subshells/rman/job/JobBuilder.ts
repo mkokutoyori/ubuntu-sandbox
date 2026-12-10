@@ -40,7 +40,7 @@ export const JobBuilder = {
       params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
     }
     if (opts.asCopy) params.asCopy = 'true';
-    return _make('BACKUP_DATABASE', opts.asCopy ? [] : [
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever ? [] : [
       { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
@@ -154,7 +154,7 @@ export const JobBuilder = {
     if (opts.compressed) params.compressed = 'true';
     if (opts.asCopy)     params.asCopy     = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_DATABASE', opts.asCopy ? [] : [
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever ? [] : [
       { name: 'start_backup',  pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
       { name: 'specify_file',  pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
@@ -180,7 +180,7 @@ export const JobBuilder = {
     if (opts.format) params.format = opts.format;
     if (opts.asCopy) params.asCopy = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_TABLESPACE', opts.asCopy ? [] : [
+    return _make('BACKUP_TABLESPACE', opts.asCopy || opts.keepForever ? [] : [
       { name: 'start_backup', pct: 10, message: 'channel ORA_DISK_1: starting full datafile backup set' },
       { name: 'backup_ts',    pct: 50, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
@@ -313,12 +313,13 @@ export const JobBuilder = {
    * deleteObsolete with an explicit set of bsKeys to delete. Callers
    * (DeleteCommand) compute the list via the active IRetentionPolicy.
    */
-  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; requireKeys?: boolean; policyDescription?: string; listing?: ReadonlyArray<string>; preview?: boolean; expired?: boolean; silentListing?: boolean; logRecids?: ReadonlyArray<number> } = {}): RmanJob {
+  deleteObsolete(setKeys: number[] = [], emptyMessage?: string, mode: { retention?: boolean; requireKeys?: boolean; policyDescription?: string; listing?: ReadonlyArray<string>; preview?: boolean; expired?: boolean; silentListing?: boolean; logRecids?: ReadonlyArray<number>; uncatalog?: boolean } = {}): RmanJob {
     const params: Record<string, string> = { setKeys: setKeys.join(',') };
     if (emptyMessage) params.emptyMessage = emptyMessage;
     if (mode.requireKeys) params.requireKeys = 'true';
     if (mode.preview) params.preview = 'true';
     if (mode.expired) params.expired = 'true';
+    if (mode.uncatalog) params.uncatalog = 'true';
     if (mode.logRecids !== undefined && mode.logRecids.length > 0) params.obsoleteLogs = mode.logRecids.join(',');
     if (mode.retention || mode.silentListing) params.pieceListing = 'false';
     return _make('DELETE_OBSOLETE', mode.retention ? [

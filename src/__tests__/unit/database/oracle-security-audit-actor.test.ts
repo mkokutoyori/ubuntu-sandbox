@@ -15,6 +15,7 @@ import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -29,7 +30,7 @@ function newSession(name: string): SqlPlusSubShell {
 }
 
 function run(sh: SqlPlusSubShell, sql: string): string {
-  return sh.processLine(sql).output.join('\n');
+  return typed(sh, sql);
 }
 
 describe('security audit — connection traces', () => {

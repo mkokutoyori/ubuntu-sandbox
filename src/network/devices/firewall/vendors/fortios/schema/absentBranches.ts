@@ -1,5 +1,5 @@
 import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
-import { interfaceWithoutAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { interfaceWithoutAddress, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -1271,17 +1271,17 @@ export const ROUTER_POLICY6_GEN: FortiTableSpec = {
   help: "router policy6",
   attributes: [
     { name: "seq-num", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "seq-num", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    { ...text("input-device", "Incoming interface name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...refList("input-device", "Incoming interface name.", ["system interface"]), datasourceReference: true },
     enable("input-device-negate", "Enable/disable negation of input device match."),
-    { ...text("src", "Source IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("src", "Source IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix },
     { ...text("srcaddr", "Source address name."), quoted: true, multiValue: true, defaultValue: [] },
     enable("src-negate", "Enable/disable negating source address match."),
-    { ...text("dst", "Destination IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("dst", "Destination IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix },
     { ...text("dstaddr", "Destination address name."), quoted: true, multiValue: true, defaultValue: [] },
     enable("dst-negate", "Enable/disable negating destination address match."),
     choice("action", "Action of the policy route.", [{ keyword: "deny", description: "Do not search policy route table." },{ keyword: "permit", description: "Use this policy route for forwarding." }], "permit"),
     count("protocol", "Protocol number (0 - 255).", 0, 255, 0),
-    { ...text("gateway", "IPv6 address of the gateway."), quoted: true, defaultValue: ["::"] },
+    { ...text("gateway", "IPv6 address of the gateway."), quoted: true, defaultValue: ["::"], rejects: invalidIpv6Address },
     { ...reference("output-device", "Outgoing interface name.", ["system interface"]), datasourceReference: true },
     { ...text("tos", "Type of service bit pattern."), quoted: true, defaultValue: ["0x00"] },
     { ...text("tos-mask", "Type of service evaluated bits."), quoted: true, defaultValue: ["0x00"] },
@@ -1511,7 +1511,7 @@ export const USER_NAC_POLICY_GEN: FortiTableSpec = {
     choice("category", "Category of NAC policy.", [{ keyword: "device", description: "Device category." },{ keyword: "firewall-user", description: "Firewall user category." },{ keyword: "ems-tag", description: "EMS Tag category." },{ keyword: "fortivoice-tag", description: "FortiVoice Tag category." },{ keyword: "vulnerability", description: "Vulnerability category." }], "device"),
     enable("status", "Enable/disable NAC policy.", true),
     choice("match-type", "Match and retain the devices based on the type.", [{ keyword: "dynamic", description: "Matched devices will be removed on dynamic events like link-down,device-inactivity,switch-offline." },{ keyword: "override", description: "Matched devices will be retained until the match-period." }], "dynamic"),
-    { ...text("mac", "NAC policy matching MAC address."), quoted: true },
+    { ...text("mac", "NAC policy matching MAC address."), quoted: true, rejects: unsupportedMacAddress },
     { ...text("hw-vendor", "NAC policy matching hardware vendor."), quoted: true },
     { ...text("type", "NAC policy matching type."), quoted: true },
     { ...text("family", "NAC policy matching family."), quoted: true },

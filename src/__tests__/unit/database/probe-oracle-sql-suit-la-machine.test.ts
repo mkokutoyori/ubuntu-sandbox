@@ -29,6 +29,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { typed } from '../../support/sqlplusTyping';
 
 const ORIGIN_MS = Date.UTC(2026, 9, 6, 18, 25, 0);
 
@@ -39,7 +40,7 @@ async function lab(zone?: string) {
   if (zone !== undefined) await server.executeCommand(`timedatectl set-timezone ${zone}`);
   const shell = SqlPlusSubShell.create(server, ['/', 'as', 'sysdba']).subShell;
   shell.processLine("ALTER SESSION SET NLS_DATE_FORMAT='YYYY-MM-DD HH24:MI:SS';");
-  const sql = (query: string): string => shell.processLine(query).output.join('\n');
+  const sql = (query: string): string => typed(shell, query);
   return { sql, clock };
 }
 

@@ -146,6 +146,23 @@ export function invalidClock(name: string, announced: boolean): (value: string) 
   };
 }
 
+export function invalidIpv4Subnet(value: string): FortiRejection | null {
+  const [address, length, extra] = value.split('/');
+  const valid = extra === undefined && isValidIPv4(address)
+    && (length === undefined || (/^\d+$/.test(length) && Number(length) <= 32) || isValidIPv4(length));
+  return valid ? null : { lines: [`node_check_object fail! for subnet ${value}`], code: -45 };
+}
+
+export function invalidAddr6Prefix(value: string): FortiRejection | null {
+  return invalidIpv6Prefix(value) === null ? null
+    : { lines: ['invalid IPv6 address', `node_check_object fail! for addr6 ${value}`], code: -8 };
+}
+
+export function unsupportedMacAddress(value: string): FortiRejection | null {
+  return invalidMacAddress(value) === null ? null
+    : { lines: ['Invalid or Not supported MAC address format.'], code: -651, bare: true };
+}
+
 export function invalidIpv6Prefix(value: string): FortiRejection | null {
   const [address, length, extra] = value.split('/');
   const bits = length === undefined ? 0 : Number(length);

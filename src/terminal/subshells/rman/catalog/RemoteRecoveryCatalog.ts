@@ -144,6 +144,10 @@ export class RemoteRecoveryCatalog implements IRmanCatalogRepository {
     return this.local.setSetStatus(bsKey, status);
   }
 
+  setSetKeep(bsKey: number, keepUntilMs: number | undefined): Result<void, RmanError> {
+    return this.local.setSetKeep(bsKey, keepUntilMs);
+  }
+
   findByKey(key: BackupKey): Result<BackupSet, RmanError> {
     return this.local.findByKey(key);
   }

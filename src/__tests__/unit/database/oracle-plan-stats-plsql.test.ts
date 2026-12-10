@@ -12,6 +12,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typeStatement, typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -26,7 +27,7 @@ function newSession(name: string): SqlPlusSubShell {
 }
 
 function run(sh: SqlPlusSubShell, sql: string): string {
-  return sh.processLine(sql).output.join('\n');
+  return typed(sh, sql);
 }
 
 describe('SQL plan (V$SQL_PLAN)', () => {
@@ -68,7 +69,7 @@ describe('DBMS_STATS', () => {
     sh.processLine("INSERT INTO STATS_T VALUES (1, 'a');");
     sh.processLine("INSERT INTO STATS_T VALUES (2, 'b');");
     sh.processLine("INSERT INTO STATS_T VALUES (3, 'c');");
-    sh.processLine("BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'STATS_T'); END;");
+    typeStatement(sh, "BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'STATS_T'); END;");
     const out = run(sh, "SELECT TABLE_NAME, NUM_ROWS, LAST_ANALYZED FROM DBA_TAB_STATISTICS WHERE TABLE_NAME='STATS_T';");
     expect(out).toMatch(/STATS_T/);
     expect(out).toMatch(/\s3\s/);
@@ -82,7 +83,7 @@ describe('DBMS_STATS', () => {
     sh.processLine("INSERT INTO COL_T VALUES (1, 'A');");
     sh.processLine("INSERT INTO COL_T VALUES (2, 'A');");
     sh.processLine("INSERT INTO COL_T VALUES (3, 'B');");
-    sh.processLine("BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'COL_T'); END;");
+    typeStatement(sh, "BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'COL_T'); END;");
     const out = run(sh, "SELECT COLUMN_NAME, NUM_DISTINCT, HISTOGRAM FROM DBA_TAB_COL_STATISTICS WHERE TABLE_NAME='COL_T';");
     expect(out).toMatch(/CAT\s+2\s+NONE/);
     expect(out).toMatch(/ID\s+3\s+NONE/);
@@ -95,7 +96,7 @@ describe('DBMS_STATS', () => {
     sh.processLine("INSERT INTO HIST_T VALUES ('A');");
     sh.processLine("INSERT INTO HIST_T VALUES ('B');");
     sh.processLine("INSERT INTO HIST_T VALUES ('C');");
-    sh.processLine("BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'HIST_T'); END;");
+    typeStatement(sh, "BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'HIST_T'); END;");
     const out = run(sh, "SELECT ENDPOINT_NUMBER, ENDPOINT_VALUE FROM DBA_TAB_HISTOGRAMS WHERE TABLE_NAME='HIST_T';");
     expect(out).toMatch(/3\.3750E\+35/);
     expect(out).toMatch(/3\.4788E\+35/);
@@ -104,7 +105,7 @@ describe('DBMS_STATS', () => {
 
   it('GATHER_SCHEMA_STATS gathers every table in the schema', () => {
     const sh = newSession('stats-4');
-    sh.processLine("BEGIN DBMS_STATS.GATHER_SCHEMA_STATS('HR'); END;");
+    typeStatement(sh, "BEGIN DBMS_STATS.GATHER_SCHEMA_STATS('HR'); END;");
     const out = run(sh, "SELECT TABLE_NAME FROM DBA_TAB_STATISTICS WHERE OWNER='HR' AND LAST_ANALYZED IS NOT NULL;");
     // HR has demo tables seeded by installAllDemoSchemas
     expect(out).toMatch(/EMPLOYEES|DEPARTMENTS/);
@@ -118,10 +119,10 @@ describe('DBMS_STATS', () => {
       sh.processLine(`INSERT INTO GI_T VALUES (${i}, '${i % 4}');`);
     }
     sh.processLine('CREATE INDEX GI_T_CAT ON GI_T(cat);');
-    sh.processLine("BEGIN DBMS_STATS.GATHER_INDEX_STATS('SYS', 'GI_T_CAT'); END;");
+    typeStatement(sh, "BEGIN DBMS_STATS.GATHER_INDEX_STATS('SYS', 'GI_T_CAT'); END;");
     const out = run(sh, "SELECT DISTINCT_KEYS FROM DBA_IND_STATISTICS WHERE INDEX_NAME='GI_T_CAT';");
     expect(out).toMatch(/\s4\s*$/);
-    sh.processLine("BEGIN DBMS_STATS.DELETE_INDEX_STATS('SYS', 'GI_T_CAT'); END;");
+    typeStatement(sh, "BEGIN DBMS_STATS.DELETE_INDEX_STATS('SYS', 'GI_T_CAT'); END;");
     sh.processLine('/');
     const out2 = run(sh, "SELECT COUNT(DISTINCT_KEYS) AS KEYS, GLOBAL_STATS FROM DBA_IND_STATISTICS WHERE INDEX_NAME='GI_T_CAT' GROUP BY GLOBAL_STATS;");
     expect(out2).toMatch(/0\s+NO/);
@@ -136,7 +137,7 @@ describe('DBMS_STATS', () => {
     }
     sh.processLine('CREATE UNIQUE INDEX IDX_T_PK ON IDX_T(id);');
     sh.processLine('CREATE INDEX IDX_T_CAT ON IDX_T(cat);');
-    sh.processLine("BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'IDX_T'); END;");
+    typeStatement(sh, "BEGIN DBMS_STATS.GATHER_TABLE_STATS('SYS', 'IDX_T'); END;");
     const out = run(sh, "SELECT INDEX_NAME, BLEVEL, LEAF_BLOCKS, DISTINCT_KEYS, CLUSTERING_FACTOR FROM DBA_IND_STATISTICS WHERE TABLE_NAME='IDX_T' ORDER BY INDEX_NAME;");
     // Unique index over 50 distinct ids → distinct_keys = 50.
     expect(out).toMatch(/IDX_T_PK\s+\d+\s+\d+\s+50\s+\d+/);
@@ -165,7 +166,7 @@ describe('PL/SQL exceptions + EXECUTE IMMEDIATE', () => {
 
   it('EXECUTE IMMEDIATE runs dynamic DDL', () => {
     const sh = newSession('plsql-3');
-    sh.processLine("BEGIN EXECUTE IMMEDIATE 'CREATE TABLE EI_TBL (id NUMBER)'; END;");
+    typeStatement(sh, "BEGIN EXECUTE IMMEDIATE 'CREATE TABLE EI_TBL (id NUMBER)'; END;");
     const out = run(sh, "SELECT TABLE_NAME FROM DBA_TABLES WHERE TABLE_NAME='EI_TBL';");
     expect(out).toMatch(/EI_TBL/);
     sh.dispose();
@@ -174,7 +175,7 @@ describe('PL/SQL exceptions + EXECUTE IMMEDIATE', () => {
   it('EXECUTE IMMEDIATE runs dynamic DML inside a block', () => {
     const sh = newSession('plsql-4');
     sh.processLine('CREATE TABLE EI_T2 (id NUMBER);');
-    sh.processLine("BEGIN EXECUTE IMMEDIATE 'INSERT INTO EI_T2 VALUES (42)'; END;");
+    typeStatement(sh, "BEGIN EXECUTE IMMEDIATE 'INSERT INTO EI_T2 VALUES (42)'; END;");
     const out = run(sh, 'SELECT * FROM EI_T2;');
     expect(out).toMatch(/42/);
     sh.dispose();
