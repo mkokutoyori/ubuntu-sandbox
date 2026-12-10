@@ -98,6 +98,7 @@ const MAXIMUM_NEWPAGE = 999;
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
 
 const UNKNOWN_COMMAND_ECHO_LENGTH = 10;
+const UNKNOWN_COMMAND_HINT_AFTER = 4;
 
 const TRAILING_BLANKS = / +$/;
 
@@ -784,6 +785,14 @@ export class SQLPlusSession {
         this.recordInSpool(result.spooled ?? result.output);
         this.flushSpool();
         this.closeSpoolIfAsked();
+        if (/^SP2-(?:0042|0734): unknown command/.test(result.output[0] ?? '')) {
+          if (++this.unknownCommandStreak === UNKNOWN_COMMAND_HINT_AFTER) {
+            this.unknownCommandStreak = 0;
+            result = { ...result, output: [...result.output, ...ORACLE_ERRORS.SP2_0044.split('\n')] };
+          }
+        } else {
+          this.unknownCommandStreak = 0;
+        }
         if (this.silent) result = { ...result, prompt: '' };
         this.lastPromptShown = result.prompt;
         return result;
@@ -791,6 +800,7 @@ export class SQLPlusSession {
     );
   }
 
+  private unknownCommandStreak = 0;
   private lineSliceMs = Infinity;
   private lineDepth = 0;
 
@@ -913,7 +923,8 @@ export class SQLPlusSession {
     }
 
     // Unknown command
-    return { output: [oracleError(ORACLE_ERRORS.SP2_0734, trimmed.substring(0, UNKNOWN_COMMAND_ECHO_LENGTH))], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+    const written = trimmed.replace(/;\s*$/, '');
+    return { output: [written.length <= UNKNOWN_COMMAND_ECHO_LENGTH ? oracleError(ORACLE_ERRORS.SP2_0042, written) : oracleError(ORACLE_ERRORS.SP2_0734, written.substring(0, UNKNOWN_COMMAND_ECHO_LENGTH))], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
 
@@ -1091,10 +1102,9 @@ export class SQLPlusSession {
       },
       {
         name: 'DESCRIBE',
-        matches: prefixOnly('DESC', 'DESCRIBE'),
-        run: (trimmed, upper) => {
-          const obj = upper.startsWith('DESC ') ? trimmed.substring(5).trim() : trimmed.substring(9).trim();
-          return this.handleDescribe(obj);
+        matches: (u) => /^DESC(?:R(?:I(?:B(?:E)?)?)?)?\s/.test(u),
+        run: (trimmed) => {
+          return this.handleDescribe(trimmed.replace(/^\S+\s+/, '').trim());
         },
       },
       {
