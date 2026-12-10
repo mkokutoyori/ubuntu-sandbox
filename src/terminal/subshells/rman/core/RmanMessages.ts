@@ -21,6 +21,7 @@ export const RMAN_ERRORS = {
   RMAN_02001: 'RMAN-02001: unrecognized punctuation symbol "%s"',
   RMAN_01009: 'RMAN-01009: %s',
   RMAN_01009_FOUND_KEYWORD: 'RMAN-01009: syntax error: found "%s": expecting one of: "%s"',
+  RMAN_01008_BAD_IDENTIFIER: 'RMAN-01008: the bad identifier was: %s',
   RMAN_01007_AT: 'RMAN-01007: at line %s column %s file: standard input',
   RMAN_01009_CONNECT_CATALOG: 'RMAN-01009: CONNECT CATALOG requires a connect identifier',
   RMAN_01009_VALIDATE_TABLESPACE: 'RMAN-01009: VALIDATE TABLESPACE requires a name',
