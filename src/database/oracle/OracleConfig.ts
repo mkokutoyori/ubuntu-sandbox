@@ -52,6 +52,8 @@ export const ORACLE_ERRORS = {
   /** Missing right parenthesis */
   ORA_00906: 'ORA-00906: missing left parenthesis',
   ORA_02258: 'ORA-02258: duplicate or conflicting NULL and/or NOT NULL specifications',
+  ORA_08178: 'ORA-08178: illegal SERIALIZABLE clause specified for user INTERNAL',
+  ORA_02058: 'ORA-02058: no prepared transaction found with ID %s',
   ORA_02260: 'ORA-02260: table can have only one primary key',
   ORA_03302: 'ORA-03302: (ORA-01722 details) invalid string value: %s',
   ORA_32796: 'ORA-32796: cannot update a generated always identity column',
@@ -115,7 +117,9 @@ export const ORACLE_ERRORS = {
   /** Not a single-group group function */
   ORA_00937: 'ORA-00937: not a single-group group function',
   /** Not a GROUP BY expression */
-  ORA_00979: 'ORA-00979: not a GROUP BY expression',
+  ORA_00978: 'ORA-00978: nested group function without GROUP BY',
+  ORA_00934: 'ORA-00934: group function is not allowed here',
+  ORA_00979: 'ORA-00979: %s: must appear in the GROUP BY clause or be used in an aggregate function',
 
   // ── Authentication & Session Errors ──
   /** Not logged on */

@@ -133,6 +133,8 @@ export interface MviewLogMeta {
   withRowid: boolean;
   withPrimaryKey: boolean;
   withSequence: boolean;
+  filterColumns?: readonly string[];
+  includeNewValues?: boolean;
   pendingChanges: number;
   created: Date;
 }

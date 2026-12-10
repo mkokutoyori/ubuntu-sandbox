@@ -244,6 +244,12 @@ const SETS: FixtureSet[] = [
     known: readJson<KnownDivergences>('fortios-7.6.2-mgmt-known-divergences.json'),
   },
   {
+    name: 'application control, ips, replacement messages, policy routes and user directory corpus',
+    corpus: readLines('fortios-app-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-app-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-app-known-divergences.json'),
+  },
+  {
     name: 'autoupdate, password policy, session ttl, ntp and session helper corpus',
     corpus: readLines('fortios-sysmisc-corpus.txt'),
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysmisc-capture.json').entries,

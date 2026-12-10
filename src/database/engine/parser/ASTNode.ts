@@ -759,11 +759,13 @@ export interface DropRoleStatement extends ASTNode {
 
 export interface CommitStatement extends ASTNode {
   type: 'CommitStatement';
+  force?: string;
 }
 
 export interface RollbackStatement extends ASTNode {
   type: 'RollbackStatement';
   savepoint?: string;
+  force?: string;
 }
 
 export interface SavepointStatement extends ASTNode {
@@ -1391,6 +1393,8 @@ export interface CreateMviewLogStatement extends ASTNode {
   withRowid: boolean;
   withPrimaryKey: boolean;
   withSequence: boolean;
+  filterColumns?: string[];
+  includeNewValues?: boolean;
 }
 
 export interface DropMviewLogStatement extends ASTNode {

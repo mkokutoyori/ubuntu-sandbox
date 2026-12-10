@@ -1,0 +1,366 @@
+{
+  "6": {
+    "command": "show full",
+    "reason": "real: \"config application custom\"; simulator: \"config application custom\""
+  },
+  "9": {
+    "command": "set category 999",
+    "reason": "real: \"\"; simulator: \"command parse error before '999'\""
+  },
+  "11": {
+    "command": "set protocol TCP",
+    "reason": "real: \"\"; simulator: \"command parse error before 'TCP'\""
+  },
+  "12": {
+    "command": "set protocol bogus",
+    "reason": "real: \"user define attr protocol parse operator return error bogus\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "14": {
+    "command": "set technology bogus",
+    "reason": "real: \"user define attr technology parse operator return error bogus\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "15": {
+    "command": "set behavior bogus",
+    "reason": "real: \"user define attr behavior parse operator return error bogus\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "20": {
+    "command": "get",
+    "reason": "real: \"tag                 : ac1\"; simulator: \"tag                 : ac1\""
+  },
+  "21": {
+    "command": "next",
+    "reason": "real: \"object set operator error, -714 discard the setting\"; simulator: \"\""
+  },
+  "22": {
+    "command": "delete ac1",
+    "reason": "real: \"delete table entry ac1 unset oper error ret=-3\"; simulator: \"\""
+  },
+  "28": {
+    "command": "show full",
+    "reason": "real: \"config application list\"; simulator: \"config application list\""
+  },
+  "41": {
+    "command": "show full",
+    "reason": "real: \"config entries\"; simulator: \"config entries\""
+  },
+  "44": {
+    "command": "set application 1",
+    "reason": "real: \"\"; simulator: \"command parse error before '1'\""
+  },
+  "45": {
+    "command": "set application bogus",
+    "reason": "real: \"invalid unsigned integer value: bogus\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "47": {
+    "command": "set risk 3",
+    "reason": "real: \"\"; simulator: \"command parse error before 'risk'\""
+  },
+  "48": {
+    "command": "set risk 9",
+    "reason": "real: \"\"; simulator: \"command parse error before 'risk'\""
+  },
+  "55": {
+    "command": "set log enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'log'\""
+  },
+  "56": {
+    "command": "set log-packet enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'log-packet'\""
+  },
+  "57": {
+    "command": "set rate-count 10",
+    "reason": "real: \"\"; simulator: \"command parse error before 'rate-count'\""
+  },
+  "58": {
+    "command": "set rate-duration 60",
+    "reason": "real: \"\"; simulator: \"command parse error before 'rate-duration'\""
+  },
+  "59": {
+    "command": "set rate-mode periodic",
+    "reason": "real: \"\"; simulator: \"command parse error before 'rate-mode'\""
+  },
+  "60": {
+    "command": "set rate-track src-ip",
+    "reason": "real: \"\"; simulator: \"command parse error before 'rate-track'\""
+  },
+  "61": {
+    "command": "set session-ttl 60",
+    "reason": "real: \"\"; simulator: \"command parse error before 'session-ttl'\""
+  },
+  "64": {
+    "command": "set quarantine attacker",
+    "reason": "real: \"\"; simulator: \"command parse error before 'quarantine'\""
+  },
+  "65": {
+    "command": "set quarantine-expiry 60",
+    "reason": "real: \"node_check_object fail! for quarantine-expiry 60\"; simulator: \"command parse error before 'quarantine-expiry'\""
+  },
+  "66": {
+    "command": "set quarantine-log enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'quarantine-log'\""
+  },
+  "79": {
+    "command": "show full",
+    "reason": "real: \"config application group\"; simulator: \"config application group\""
+  },
+  "84": {
+    "command": "set application bogus",
+    "reason": "real: \"invalid unsigned integer value: bogus\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "90": {
+    "command": "show full",
+    "reason": "real: \"config ips sensor\"; simulator: \"config ips sensor\""
+  },
+  "92": {
+    "command": "set replacemsg-group bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Command fail. Return code -61\""
+  },
+  "93": {
+    "command": "set block-malicious-url enable",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "95": {
+    "command": "set scan-botnet-connections block",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "97": {
+    "command": "set extended-log enable",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "101": {
+    "command": "show full",
+    "reason": "real: \"config entries\"; simulator: \"config entries\""
+  },
+  "103": {
+    "command": "set location server",
+    "reason": "real: \"command parse error before 'location'\"; simulator: \"\""
+  },
+  "104": {
+    "command": "set location bogus",
+    "reason": "real: \"command parse error before 'location'\"; simulator: \"\""
+  },
+  "105": {
+    "command": "set severity high",
+    "reason": "real: \"command parse error before 'severity'\"; simulator: \"\""
+  },
+  "106": {
+    "command": "set severity bogus",
+    "reason": "real: \"command parse error before 'severity'\"; simulator: \"\""
+  },
+  "107": {
+    "command": "set protocol HTTP",
+    "reason": "real: \"command parse error before 'protocol'\"; simulator: \"\""
+  },
+  "108": {
+    "command": "set os Windows",
+    "reason": "real: \"command parse error before 'os'\"; simulator: \"\""
+  },
+  "112": {
+    "command": "set log-packet enable",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "113": {
+    "command": "set log-attack-context enable",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "116": {
+    "command": "set rate-count 10",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "117": {
+    "command": "set rate-duration 60",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "118": {
+    "command": "set rate-mode periodic",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "119": {
+    "command": "set rate-track src-ip",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "121": {
+    "command": "set quarantine attacker",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "122": {
+    "command": "set quarantine-expiry 60",
+    "reason": "real: \"node_check_object fail! for quarantine-expiry 60\"; simulator: \"Command fail. Return code -61\""
+  },
+  "144": {
+    "command": "show full",
+    "reason": "real: \"config ips custom\"; simulator: \"config ips custom\""
+  },
+  "145": {
+    "command": "set signature bogus",
+    "reason": "real: \"\"; simulator: \"value parse error before 'bogus'\""
+  },
+  "148": {
+    "command": "set severity bogus",
+    "reason": "real: \"user define attr severity parse operator return error bogus\"; simulator: \"\""
+  },
+  "155": {
+    "command": "set log-packet enable",
+    "reason": "real: \"\"; simulator: \"Command fail. Return code -61\""
+  },
+  "162": {
+    "command": "show full",
+    "reason": "real: \"config ips settings\"; simulator: \"config ips settings\""
+  },
+  "173": {
+    "command": "config ips decoder",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'decoder'\""
+  },
+  "183": {
+    "command": "config ips rule",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule'\""
+  },
+  "186": {
+    "command": "config ips rule-settings",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule-settings'\""
+  },
+  "206": {
+    "command": "set image-base64 \"abc\"",
+    "reason": "real: \"Error: Invalid Base64 data (data length not a multiple of 4).\"; simulator: \"\""
+  },
+  "207": {
+    "command": "next",
+    "reason": "real: \"Error: No image data!\"; simulator: \"\""
+  },
+  "208": {
+    "command": "delete ri1",
+    "reason": "real: \"delete table entry ri1 unset oper error ret=-3\"; simulator: \"\""
+  },
+  "213": {
+    "command": "show full",
+    "reason": "real: \"config router policy\"; simulator: \"config router policy\""
+  },
+  "215": {
+    "command": "set input-device bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"node_check_object fail! for input-device bogus\""
+  },
+  "217": {
+    "command": "set src 999.0.0.0/24",
+    "reason": "real: \"node_check_object fail! for subnet 999.0.0.0/24\"; simulator: \"\""
+  },
+  "231": {
+    "command": "set tos 0x10",
+    "reason": "real: \"\"; simulator: \"command parse error before 'tos'\""
+  },
+  "232": {
+    "command": "set tos-mask 0xf0",
+    "reason": "real: \"\"; simulator: \"command parse error before 'tos-mask'\""
+  },
+  "235": {
+    "command": "set internet-service-id 1",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'internet-service-id'\""
+  },
+  "241": {
+    "command": "end",
+    "reason": "real: \"Both gateway and output-device are null.\"; simulator: \"\""
+  },
+  "245": {
+    "command": "show full",
+    "reason": "real: \"config router policy6\"; simulator: \"config router policy6\""
+  },
+  "248": {
+    "command": "set dst bogus",
+    "reason": "real: \"invalid IPv6 address\"; simulator: \"\""
+  },
+  "250": {
+    "command": "set gateway bogus",
+    "reason": "real: \"invalid ipv6 address\"; simulator: \"\""
+  },
+  "257": {
+    "command": "show",
+    "reason": "real: \"config user fsso\"; simulator: \"config user fsso\""
+  },
+  "266": {
+    "command": "set ldap-server bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "267": {
+    "command": "set source-ip 10.9.9.9",
+    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"\""
+  },
+  "268": {
+    "command": "set ssl enable",
+    "reason": "real: \"port is set to default 8001.\"; simulator: \"\""
+  },
+  "275": {
+    "command": "show",
+    "reason": "real: \"config user tacacs+\"; simulator: \"config user tacacs+\""
+  },
+  "285": {
+    "command": "set authorization enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'authorization'\""
+  },
+  "286": {
+    "command": "set authorization maybe",
+    "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'authorization'\""
+  },
+  "287": {
+    "command": "set source-ip 10.9.9.9",
+    "reason": "real: \"10.9.9.9 does not match any interface ip in vdom root.\"; simulator: \"command parse error before 'source-ip'\""
+  },
+  "296": {
+    "command": "set port 110",
+    "reason": "real: \"Command fail. Return code -9999\"; simulator: \"\""
+  },
+  "311": {
+    "command": "set ldap-server bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "313": {
+    "command": "next",
+    "reason": "real: \"object check operator error, -651, discard the setting\"; simulator: \"\""
+  },
+  "314": {
+    "command": "delete kt1",
+    "reason": "real: \"delete table entry kt1 unset oper error ret=-3\"; simulator: \"\""
+  },
+  "332": {
+    "command": "show full",
+    "reason": "real: \"config user nac-policy\"; simulator: \"config user nac-policy\""
+  },
+  "338": {
+    "command": "set mac bogus",
+    "reason": "real: \"Invalid or Not supported MAC address format.\"; simulator: \"\""
+  },
+  "352": {
+    "command": "set load-balance-servers 99",
+    "reason": "real: \"\"; simulator: \"The load-balance-servers value 99 must be in the range of 1-20.\""
+  },
+  "398": {
+    "command": "show full",
+    "reason": "real: \"config system dns-database\"; simulator: \"config system dns-database\""
+  },
+  "406": {
+    "command": "set forwarder 999.0.0.1",
+    "reason": "real: \"The IP address is not assignable.\"; simulator: \"invalid ip address\""
+  },
+  "407": {
+    "command": "set source-ip 10.0.0.1",
+    "reason": "real: \"10.0.0.1 does not match any interface ip in vdom root.\"; simulator: \"\""
+  },
+  "413": {
+    "command": "show full",
+    "reason": "real: \"config dns-entry\"; simulator: \"config dns-entry\""
+  },
+  "423": {
+    "command": "end",
+    "reason": "real: \"node_check_object fail! for hostname is empty.\"; simulator: \"\""
+  },
+  "430": {
+    "command": "show full",
+    "reason": "real: \"config system dns-server\"; simulator: \"config system dns-server\""
+  },
+  "433": {
+    "command": "set dnsfilter-profile bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "434": {
+    "command": "set doh enable",
+    "reason": "real: \"Warning: other local in traffic on TCP port 443 (e.g., GUI management) won't work on 'port1'.\"; simulator: \"command parse error before 'doh'\""
+  }
+}
