@@ -51,7 +51,8 @@ describe('SET TRANSACTION and isolation level', () => {
     expect(flat(await sql('COLUMN name FORMAT a10', "SET TRANSACTION NAME 'tx1';", 'SELECT name FROM v$transaction;'))).toContain('NAME ---------- tx1');
   });
   it('ORA-01456 names its three verbs with commas', async () => {
-    expect(flat(await sql(...LAB, 'COMMIT;', 'SET TRANSACTION READ ONLY;', 'INSERT INTO t VALUES (2);'))).toContain('ORA-01456: may not perform insert, delete, update operation inside a READ ONLY transaction');
+    const asOrdinaryUser = await sql('CREATE USER z_ro IDENTIFIED BY z_ro QUOTA UNLIMITED ON users;', 'GRANT CREATE SESSION, CREATE TABLE TO z_ro;', 'CONNECT z_ro/z_ro', ...LAB, 'COMMIT;', 'SET TRANSACTION READ ONLY;', 'INSERT INTO t VALUES (2);');
+    expect(flat(asOrdinaryUser)).toContain('ORA-01456: may not perform insert, delete, update operation inside a READ ONLY transaction');
   });
   it('ALTER SESSION SET ISOLATION_LEVEL accepts the two levels and refuses the rest', async () => {
     const out = await sql('ALTER SESSION SET ISOLATION_LEVEL = SERIALIZABLE;', 'ALTER SESSION SET ISOLATION_LEVEL = READ COMMITTED;', 'ALTER SESSION SET ISOLATION_LEVEL = nonsense;');

@@ -2740,6 +2740,11 @@ export abstract class BaseParser {
     const pos = this.current().position;
     this.expectKeyword('COMMIT');
     this.matchKeyword('WORK');
+    if (this.matchKeyword('FORCE')) {
+      const force = this.expectStringLiteralText();
+      if (this.match(TokenType.COMMA)) this.advance();
+      return { type: 'CommitStatement', position: pos, force };
+    }
     if (this.matchKeyword('COMMENT')) this.expectStringLiteralText();
     if (this.checkIdentifierOrKeyword('WRITE')) {
       this.advance();
@@ -2754,6 +2759,7 @@ export abstract class BaseParser {
     this.expectKeyword('ROLLBACK');
     this.matchKeyword('WORK');
     let savepoint: string | undefined;
+    if (this.matchKeyword('FORCE')) return { type: 'RollbackStatement', position: pos, force: this.expectStringLiteralText() };
     if (this.matchKeyword('TO')) {
       this.matchKeyword('SAVEPOINT');
       savepoint = this.expectIdentifier();
