@@ -267,6 +267,12 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-utm3-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-utm3-known-divergences.json'),
   },
+  {
+    name: 'l2tp, pptp, ocvpn, certificate settings, ftp proxy, wanopt, waf and report corpus',
+    corpus: readLines('fortios-vpn2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-vpn2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-vpn2-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;

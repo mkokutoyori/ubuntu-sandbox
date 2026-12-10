@@ -1,0 +1,394 @@
+{
+  "7": {
+    "command": "set eip 999.9.9.9",
+    "reason": "real: \"invalid ip address\"; simulator: \"command parse error before 'eip'\""
+  },
+  "8": {
+    "command": "set eip 10.9.0.20",
+    "reason": "real: \"\"; simulator: \"command parse error before 'eip'\""
+  },
+  "9": {
+    "command": "set sip 10.9.0.10",
+    "reason": "real: \"\"; simulator: \"command parse error before 'sip'\""
+  },
+  "10": {
+    "command": "set sip 999.9.9.9",
+    "reason": "real: \"invalid ip address\"; simulator: \"command parse error before 'sip'\""
+  },
+  "11": {
+    "command": "set usrgrp bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'usrgrp'\""
+  },
+  "14": {
+    "command": "get",
+    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
+  },
+  "21": {
+    "command": "set eip 10.9.1.20",
+    "reason": "real: \"\"; simulator: \"command parse error before 'eip'\""
+  },
+  "22": {
+    "command": "set sip 10.9.1.10",
+    "reason": "real: \"\"; simulator: \"command parse error before 'sip'\""
+  },
+  "23": {
+    "command": "set usrgrp bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'usrgrp'\""
+  },
+  "24": {
+    "command": "set ip-mode bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'ip-mode'\""
+  },
+  "25": {
+    "command": "set ip-mode range",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ip-mode'\""
+  },
+  "28": {
+    "command": "get",
+    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
+  },
+  "60": {
+    "command": "set ssl-min-proto-version bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'ssl-min-proto-version'\""
+  },
+  "61": {
+    "command": "set ssl-min-proto-version TLSv1-2",
+    "reason": "real: \"command parse error before 'TLSv1-2'\"; simulator: \"command parse error before 'ssl-min-proto-version'\""
+  },
+  "62": {
+    "command": "set certname-rsa1024 bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'certname-rsa1024'\""
+  },
+  "63": {
+    "command": "set certname-rsa2048 bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'certname-rsa2048'\""
+  },
+  "64": {
+    "command": "set check-ca-cert enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'check-ca-cert'\""
+  },
+  "65": {
+    "command": "set check-ca-cert maybe",
+    "reason": "real: \"command parse error before 'maybe'\"; simulator: \"command parse error before 'check-ca-cert'\""
+  },
+  "66": {
+    "command": "set check-ca-chain enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'check-ca-chain'\""
+  },
+  "67": {
+    "command": "set subject-match bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'subject-match'\""
+  },
+  "68": {
+    "command": "set subject-match substring",
+    "reason": "real: \"\"; simulator: \"command parse error before 'subject-match'\""
+  },
+  "69": {
+    "command": "set cmp-save-extra-certs enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cmp-save-extra-certs'\""
+  },
+  "70": {
+    "command": "set cmp-key-usage-checking enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cmp-key-usage-checking'\""
+  },
+  "71": {
+    "command": "set cert-expire-warning 0",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cert-expire-warning'\""
+  },
+  "72": {
+    "command": "set cert-expire-warning 999",
+    "reason": "real: \"The cert-expire-warning value 999 must be in the range of 0-100.\"; simulator: \"command parse error before 'cert-expire-warning'\""
+  },
+  "73": {
+    "command": "set cert-expire-warning 14",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cert-expire-warning'\""
+  },
+  "77": {
+    "command": "unset ssl-min-proto-version",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ssl-min-proto-version'\""
+  },
+  "78": {
+    "command": "unset check-ca-cert",
+    "reason": "real: \"\"; simulator: \"command parse error before 'check-ca-cert'\""
+  },
+  "79": {
+    "command": "unset check-ca-chain",
+    "reason": "real: \"\"; simulator: \"command parse error before 'check-ca-chain'\""
+  },
+  "80": {
+    "command": "unset subject-match",
+    "reason": "real: \"\"; simulator: \"command parse error before 'subject-match'\""
+  },
+  "81": {
+    "command": "unset cmp-save-extra-certs",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cmp-save-extra-certs'\""
+  },
+  "82": {
+    "command": "unset cmp-key-usage-checking",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cmp-key-usage-checking'\""
+  },
+  "83": {
+    "command": "unset cert-expire-warning",
+    "reason": "real: \"\"; simulator: \"command parse error before 'cert-expire-warning'\""
+  },
+  "85": {
+    "command": "config vpn certificate crl",
+    "reason": "real: \"\"; simulator: \"command parse error before 'crl'\""
+  },
+  "86": {
+    "command": "show",
+    "reason": "real: \"config vpn certificate crl\"; simulator: \"config system global\""
+  },
+  "87": {
+    "command": "edit \"crl1\"",
+    "reason": "real: \"new entry 'crl1' added\"; simulator: \"Unknown action 0\""
+  },
+  "88": {
+    "command": "show full",
+    "reason": "real: \"config vpn certificate crl\"; simulator: \"config system global\""
+  },
+  "89": {
+    "command": "set crl",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"Unknown action 0\""
+  },
+  "90": {
+    "command": "set http-url \"http://example.org/a.crl\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "91": {
+    "command": "set http-url 12",
+    "reason": "real: \"Invalid URL. Should start with http:// or https://\"; simulator: \"Unknown action 0\""
+  },
+  "92": {
+    "command": "set update-vdom bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
+  },
+  "93": {
+    "command": "set source-ip 999.9.9.9",
+    "reason": "real: \"node_check_object fail! for source-ip 999.9.9.9\"; simulator: \"Unknown action 0\""
+  },
+  "94": {
+    "command": "set source-ip 10.0.0.9",
+    "reason": "real: \"10.0.0.9 does not match any interface ip in vdom root.\"; simulator: \"Unknown action 0\""
+  },
+  "95": {
+    "command": "set update-interval 0",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "96": {
+    "command": "set update-interval 99999",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "97": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "98": {
+    "command": "delete crl1",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "99": {
+    "command": "delete nope",
+    "reason": "real: \"delete table entry nope unset oper error ret=-3\"; simulator: \"Unknown action 0\""
+  },
+  "100": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "101": {
+    "command": "config vpn certificate remote",
+    "reason": "real: \"\"; simulator: \"command parse error before 'remote'\""
+  },
+  "102": {
+    "command": "show",
+    "reason": "real: \"config vpn certificate remote\"; simulator: \"config system global\""
+  },
+  "103": {
+    "command": "edit \"rc1\"",
+    "reason": "real: \"new entry 'rc1' added\"; simulator: \"Unknown action 0\""
+  },
+  "104": {
+    "command": "show full",
+    "reason": "real: \"config vpn certificate remote\"; simulator: \"config system global\""
+  },
+  "105": {
+    "command": "set remote",
+    "reason": "real: \"incomplete command in the end\"; simulator: \"Unknown action 0\""
+  },
+  "106": {
+    "command": "set comments \"x\"",
+    "reason": "real: \"command parse error before 'comments'\"; simulator: \"Unknown action 0\""
+  },
+  "107": {
+    "command": "next",
+    "reason": "real: \"Certificate cannot be empty.\"; simulator: \"Unknown action 0\""
+  },
+  "108": {
+    "command": "delete rc1",
+    "reason": "real: \"delete table entry rc1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
+  },
+  "109": {
+    "command": "delete nope",
+    "reason": "real: \"delete table entry nope unset oper error ret=-3\"; simulator: \"Unknown action 0\""
+  },
+  "110": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "114": {
+    "command": "show full",
+    "reason": "real: \"config vpn certificate ocsp-server\"; simulator: \"config vpn certificate ocsp-server\""
+  },
+  "120": {
+    "command": "set source-ip 999.9.9.9",
+    "reason": "real: \"Source IP address is invalid.\"; simulator: \"\""
+  },
+  "129": {
+    "command": "set incoming-port 0",
+    "reason": "real: \"\"; simulator: \"command parse error before 'incoming-port'\""
+  },
+  "130": {
+    "command": "set incoming-port 70000",
+    "reason": "real: \"node_check_object fail! for incoming-port 70000\"; simulator: \"command parse error before 'incoming-port'\""
+  },
+  "131": {
+    "command": "set incoming-port 2121",
+    "reason": "real: \"\"; simulator: \"command parse error before 'incoming-port'\""
+  },
+  "132": {
+    "command": "set incoming-ip 999.9.9.9",
+    "reason": "real: \"invalid ip address\"; simulator: \"command parse error before 'incoming-ip'\""
+  },
+  "133": {
+    "command": "set incoming-ip 10.0.0.1",
+    "reason": "real: \"No manual addressing interface has this IP address\"; simulator: \"command parse error before 'incoming-ip'\""
+  },
+  "134": {
+    "command": "set outgoing-ip 10.0.0.2",
+    "reason": "real: \"No manual addressing interface has this IP address\"; simulator: \"command parse error before 'outgoing-ip'\""
+  },
+  "135": {
+    "command": "set sec-default-action bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'sec-default-action'\""
+  },
+  "136": {
+    "command": "set sec-default-action accept",
+    "reason": "real: \"\"; simulator: \"command parse error before 'sec-default-action'\""
+  },
+  "137": {
+    "command": "set server-data-mode bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'server-data-mode'\""
+  },
+  "138": {
+    "command": "set server-data-mode passive",
+    "reason": "real: \"\"; simulator: \"command parse error before 'server-data-mode'\""
+  },
+  "140": {
+    "command": "set ssl-cert bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'ssl-cert'\""
+  },
+  "141": {
+    "command": "set ssl-dh-bits bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'ssl-dh-bits'\""
+  },
+  "142": {
+    "command": "set ssl-dh-bits 2048",
+    "reason": "real: \"\"; simulator: \"command parse error before 'ssl-dh-bits'\""
+  },
+  "143": {
+    "command": "get",
+    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
+  },
+  "169": {
+    "command": "show full",
+    "reason": "real: \"config wanopt auth-group\"; simulator: \"config wanopt auth-group\""
+  },
+  "173": {
+    "command": "set peer bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'peer'\""
+  },
+  "185": {
+    "command": "set ip 999.9.9.9",
+    "reason": "real: \"Peer IP cannot be broadcast address.\"; simulator: \"invalid ip address\""
+  },
+  "198": {
+    "command": "config signature",
+    "reason": "real: \"command parse error before 'signature'\"; simulator: \"\""
+  },
+  "199": {
+    "command": "set credit-card-detection-threshold 0",
+    "reason": "real: \"command parse error before 'credit-card-detection-threshold'\"; simulator: \"\""
+  },
+  "200": {
+    "command": "set credit-card-detection-threshold 99",
+    "reason": "real: \"command parse error before 'credit-card-detection-threshold'\"; simulator: \"\""
+  },
+  "201": {
+    "command": "set custom-signature bogus",
+    "reason": "real: \"command parse error before 'custom-signature'\"; simulator: \"command parse error before 'custom-signature'\""
+  },
+  "202": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"\""
+  },
+  "203": {
+    "command": "config constraint",
+    "reason": "real: \"command parse error before 'constraint'\"; simulator: \"\""
+  },
+  "204": {
+    "command": "config header-length",
+    "reason": "real: \"command parse error before 'header-length'\"; simulator: \"\""
+  },
+  "205": {
+    "command": "set status enable",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "206": {
+    "command": "set length 0",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "207": {
+    "command": "set action bogus",
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "208": {
+    "command": "set action block",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "209": {
+    "command": "set log enable",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "210": {
+    "command": "set severity bogus",
+    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "211": {
+    "command": "set severity high",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "212": {
+    "command": "end",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "213": {
+    "command": "end",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "214": {
+    "command": "next",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "215": {
+    "command": "delete w1",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  },
+  "216": {
+    "command": "delete nope",
+    "reason": "real: \"Unknown action 0\"; simulator: \"delete table entry nope unset oper error ret=-3\""
+  },
+  "217": {
+    "command": "end",
+    "reason": "real: \"Unknown action 0\"; simulator: \"\""
+  }
+}
