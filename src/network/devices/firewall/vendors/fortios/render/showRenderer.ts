@@ -168,6 +168,10 @@ export function renderPath(
   return renderSingletonConfig(tree.singleton(spec), options);
 }
 
+export function renderNestedConfig(object: FortiObject, options: ShowOptions): string[] {
+  return [`config ${object.key}`, ...objectLines(object, options, STEP), 'end'];
+}
+
 export function renderWholeConfig(tree: FortiConfigTree, options: ShowOptions): string[] {
   const out: string[] = [];
   for (const spec of tree.populatedPaths()) {

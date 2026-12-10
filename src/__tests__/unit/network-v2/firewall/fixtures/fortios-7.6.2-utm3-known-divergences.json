@@ -79,34 +79,6 @@
     "command": "show",
     "reason": "real: \"config emailfilter profile\"; simulator: \"config emailfilter profile\""
   },
-  "119": {
-    "command": "set action bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'action'\""
-  },
-  "120": {
-    "command": "set action tag",
-    "reason": "real: \"\"; simulator: \"command parse error before 'action'\""
-  },
-  "121": {
-    "command": "set tag-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'tag-type'\""
-  },
-  "122": {
-    "command": "set tag-type subject",
-    "reason": "real: \"\"; simulator: \"command parse error before 'tag-type'\""
-  },
-  "123": {
-    "command": "set tag-msg \"spam\"",
-    "reason": "real: \"\"; simulator: \"command parse error before 'tag-msg'\""
-  },
-  "124": {
-    "command": "set hdrip enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'hdrip'\""
-  },
-  "125": {
-    "command": "set local-override enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'local-override'\""
-  },
   "152": {
     "command": "show",
     "reason": "real: \"config icap profile\"; simulator: \"config icap profile\""

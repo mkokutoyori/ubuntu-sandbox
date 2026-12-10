@@ -19,10 +19,6 @@
     "command": "end",
     "reason": "real: \"IPAM can automatically assign LAN interface IP addresses and DHCP servers to help avoid conflicts within the CSF tree.\"; simulator: \"\""
   },
-  "99": {
-    "command": "show full",
-    "reason": "real: \"config voice\"; simulator: \"\""
-  },
   "163": {
     "command": "delete 1",
     "reason": "real: \"invalid ip address\"; simulator: \"delete table entry 1 unset oper error ret=-3\""
