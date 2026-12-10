@@ -1456,7 +1456,7 @@ export class SQLPlusSession {
     };
 
     const fail = (err: unknown): SQLPlusResult => {
-      output.push(...this.renderSqlError(sql, err), ...ERROR_BLOCK_END);
+      output.push(...this.renderSqlError(sentToServer, err), ...ERROR_BLOCK_END);
       if (this.settings.timing) output.push(elapsedLine(hostNowMs() - startTime));
       this.lastSqlCode = oracleErrorCode(err instanceof Error ? err.message : String(err)) ?? 0;
       if (SERVER_TERMINATION_CODES.has((err as { code?: string }).code ?? '')) {
@@ -2192,6 +2192,11 @@ export class SQLPlusSession {
   describedColumnsOf(schema: string, name: string): readonly DescribedColumn[] {
     if (!this.connected) return [];
     return this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase()) ?? [];
+  }
+
+  withPrivilegeSnapshot<T>(run: () => T): T {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    return engine === null ? run() : engine.privileges.withRoleSnapshot(run);
   }
 
   mayRead(schema: string, name: string): boolean {
