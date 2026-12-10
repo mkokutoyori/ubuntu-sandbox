@@ -455,7 +455,7 @@ describe('Oracle SELECT — GROUP BY validation (ORA-00979)', () => {
   it('fails when SELECT column not in GROUP BY (ORA-00979)', () => {
     expectError(
       'SELECT EMPLOYEE_ID, DEPARTMENT_ID, SUM(SALARY) FROM HR.EMPLOYEES GROUP BY DEPARTMENT_ID',
-      /not a GROUP BY expression/i,
+      /must appear in the GROUP BY clause or be used in an aggregate function/i,
     );
   });
 
