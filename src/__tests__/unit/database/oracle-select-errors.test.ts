@@ -170,31 +170,31 @@ describe('Oracle SELECT — Semantic errors (table/view resolution)', () => {
 
   // 26. Non-existent table
   it('fails on selecting from a non-existent table (ORA-00942)', () => {
-    expectError('SELECT * FROM HR.NON_EXISTENT_TABLE', /table or view does not exist/i);
+    expectError('SELECT * FROM HR.NON_EXISTENT_TABLE', /table or view ("[^"]+"\."[^"]+" )?does not exist/i);
   });
 
   // 27. Non-existent schema.table
   it('fails on selecting from a non-existent schema', () => {
-    expectError('SELECT * FROM FAKE_SCHEMA.EMPLOYEES', /table or view does not exist/i);
+    expectError('SELECT * FROM FAKE_SCHEMA.EMPLOYEES', /table or view ("[^"]+"\."[^"]+" )?does not exist/i);
   });
 
   // 28. Typo in table name
   it('fails on misspelled table name', () => {
-    expectError('SELECT * FROM HR.EMPLOYEEES', /table or view does not exist/i);
+    expectError('SELECT * FROM HR.EMPLOYEEES', /table or view ("[^"]+"\."[^"]+" )?does not exist/i);
   });
 
   // 29. Table dropped then queried
   it('fails when querying a dropped table', () => {
     exec('CREATE TABLE HR.TEMP_TBL (ID NUMBER)');
     exec('DROP TABLE HR.TEMP_TBL');
-    expectError('SELECT * FROM HR.TEMP_TBL', /table or view does not exist/i);
+    expectError('SELECT * FROM HR.TEMP_TBL', /table or view ("[^"]+"\."[^"]+" )?does not exist/i);
   });
 
   // 30. Non-existent table in JOIN
   it('fails on JOIN with non-existent table', () => {
     expectError(
       'SELECT * FROM HR.EMPLOYEES E JOIN HR.GHOST_TABLE G ON E.DEPARTMENT_ID = G.DEPARTMENT_ID',
-      /table or view does not exist/i,
+      /table or view ("[^"]+"\."[^"]+" )?does not exist/i,
     );
   });
 });
@@ -299,7 +299,7 @@ describe('Oracle SELECT — Semantic errors (subquery and set operations)', () =
   it('fails on subquery from non-existent table', () => {
     expectError(
       'SELECT * FROM (SELECT * FROM HR.GHOST_TABLE) T',
-      /table or view does not exist/i,
+      /table or view ("[^"]+"\."[^"]+" )?does not exist/i,
     );
   });
 
@@ -307,7 +307,7 @@ describe('Oracle SELECT — Semantic errors (subquery and set operations)', () =
   it('fails on IN subquery from non-existent table', () => {
     expectError(
       'SELECT * FROM HR.EMPLOYEES WHERE DEPARTMENT_ID IN (SELECT DEPARTMENT_ID FROM HR.GHOST_DEPT)',
-      /table or view does not exist/i,
+      /table or view ("[^"]+"\."[^"]+" )?does not exist/i,
     );
   });
 
@@ -315,7 +315,7 @@ describe('Oracle SELECT — Semantic errors (subquery and set operations)', () =
   it('fails on EXISTS subquery from non-existent table', () => {
     expectError(
       'SELECT * FROM HR.EMPLOYEES E WHERE EXISTS (SELECT 1 FROM HR.GHOST_TABLE G WHERE G.ID = E.EMPLOYEE_ID)',
-      /table or view does not exist/i,
+      /table or view ("[^"]+"\."[^"]+" )?does not exist/i,
     );
   });
 

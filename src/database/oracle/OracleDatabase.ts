@@ -57,7 +57,7 @@ export interface AdminConnectAuth {
 }
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
-import { oracleFailure } from './OracleFailure';
+import { missingRelation, oracleFailure } from './OracleFailure';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { ParserError } from '../engine/parser/ParserError';
 import { emptyResult } from '../engine/executor/ResultSet';
@@ -1286,9 +1286,7 @@ export class OracleDatabase implements SqlCommandHost {
       { schema: (stmt.schema ?? ctx.currentSchema).toUpperCase(), name: stmt.table.toUpperCase() },
       { exists: (target) => this.storage.getTableMeta(target.schema, target.name) != null, publicFallback: stmt.schema === undefined },
     );
-    if (!this.storage.getTableMeta(owner, table)) {
-      return emptyResult('ORA-00942: table or view does not exist');
-    }
+    if (!this.storage.getTableMeta(owner, table)) throw missingRelation(owner, table);
     const modeMap: Record<LockTableStatement['lockMode'], 2 | 3 | 4 | 5 | 6> = {
       'ROW SHARE': 2, 'SHARE UPDATE': 2, 'ROW EXCLUSIVE': 3,
       'SHARE': 4, 'SHARE ROW EXCLUSIVE': 5, 'EXCLUSIVE': 6,
