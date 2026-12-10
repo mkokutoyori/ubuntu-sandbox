@@ -324,6 +324,8 @@ export const ORACLE_ERRORS = {
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',
   /** PL/SQL: compilation error */
+  ORA_06553: 'ORA-06553: PLS-306: wrong number or types of arguments in call to \'%s\'',
+  ORA_06577: 'ORA-06577: output parameter not a bind variable',
   ORA_06550: 'ORA-06550: line %s, column %s:\nPLS-%s: %s',
 
   // ── TNS / Connection Errors ──
