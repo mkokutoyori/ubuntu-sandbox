@@ -40,6 +40,7 @@ import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getRegisteredOracleDatabase } from '@/terminal/commands/database';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -53,7 +54,7 @@ let counter = 0;
 function lab() {
   const srv = new LinuxServer('linux-server', `ta${++counter}`, 100, 100);
   const sh = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
-  const run = (sql: string): string => sh.processLine(sql).output.join('\n');
+  const run = (sql: string): string => typed(sh, sql);
   for (const user of ['a1', 'b1']) {
     run(`CREATE USER ${user} IDENTIFIED BY ${user};`);
     run(`GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE, UNLIMITED TABLESPACE TO ${user};`);
@@ -318,7 +319,7 @@ describe('AUDIT_TRAIL decides where the records go (19c Reference: DBA_AUDIT_TRA
     const srv = new LinuxServer('linux-server', `tm${++counter}`, 100, 100);
     const sh = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
     getRegisteredOracleDatabase(srv.getId())!.instance.setParameter('audit_trail', mode);
-    const run = (sql: string): string => sh.processLine(sql).output.join('\n');
+    const run = (sql: string): string => typed(sh, sql);
     const files = (): string => srv.executeShellCommandSync(`ls ${ORACLE_CONFIG.AUDIT_DIR}`);
     return { srv, run, files };
   }

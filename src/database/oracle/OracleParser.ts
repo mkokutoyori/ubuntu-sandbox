@@ -1474,15 +1474,22 @@ export class OracleParser extends BaseParser {
     this.expectKeyword('ON');
     const schema = this.parseSchemaPrefix();
     const table = this.expectIdentifier();
-    let withRowid = false, withPrimaryKey = false, withSequence = false;
+    let withRowid = false, withPrimaryKey = false, withSequence = false, includeNewValues = false;
+    const filterColumns: string[] = [];
     while (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
       if (this.matchKeyword('WITH')) continue;
       if (this.matchKeyword('ROWID')) { withRowid = true; continue; }
       if (this.matchKeyword('PRIMARY')) { this.matchKeyword('KEY'); withPrimaryKey = true; continue; }
       if (this.matchKeyword('SEQUENCE')) { withSequence = true; continue; }
+      if (this.match(TokenType.LPAREN)) {
+        do { filterColumns.push(this.expectIdentifier().toUpperCase()); } while (this.match(TokenType.COMMA));
+        this.expect(TokenType.RPAREN);
+        continue;
+      }
+      if (this.matchKeyword('INCLUDING')) { this.matchKeyword('NEW'); this.matchKeyword('VALUES'); includeNewValues = true; continue; }
       this.advance();
     }
-    return { type: 'CreateMviewLogStatement', position: pos, schema, table, withRowid, withPrimaryKey, withSequence };
+    return { type: 'CreateMviewLogStatement', position: pos, schema, table, withRowid, withPrimaryKey, withSequence, filterColumns, includeNewValues };
   }
 
   // ── Unified audit policies ─────────────────────────────────────

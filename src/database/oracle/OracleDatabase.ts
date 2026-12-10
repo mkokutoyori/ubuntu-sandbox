@@ -1488,8 +1488,8 @@ export class OracleDatabase implements SqlCommandHost {
         // the PLS- diagnostic. There is deliberately no fallback interpreter:
         // the legacy regex-based engine was removed (it silently produced
         // different semantics from the AST interpreter on the same source).
-        const detail = outcome.parseErrorMessage ?? 'PLS-00103: Encountered the symbol "end-of-file"';
-        return emptyResult(`ORA-06550: line 1, column 1:\n${detail}`);
+        const detail = /^PLS-(\d+): ([\s\S]*)$/.exec(outcome.parseErrorMessage ?? oracleError(ORACLE_ERRORS.PLS_00103, 'end-of-file'));
+        return emptyResult(oracleError(ORACLE_ERRORS.ORA_06550, outcome.parseErrorLine ?? 1, outcome.parseErrorColumn ?? 1, detail?.[1] ?? '00103', detail?.[2] ?? ''));
       }
 
       flush();

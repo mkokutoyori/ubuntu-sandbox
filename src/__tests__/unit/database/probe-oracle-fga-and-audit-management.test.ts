@@ -21,6 +21,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -34,7 +35,7 @@ let counter = 0;
 function lab() {
   const srv = new LinuxServer('linux-server', `fg${++counter}`, 100, 100);
   const sh = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
-  const run = (sql: string): string => sh.processLine(sql).output.join('\n');
+  const run = (sql: string): string => typed(sh, sql);
   run('CREATE TABLE emp (id NUMBER, sal NUMBER, dep VARCHAR2(5));');
   run("INSERT INTO emp VALUES (1, 100, 'IT');");
   run("INSERT INTO emp VALUES (2, 20, 'HR');");

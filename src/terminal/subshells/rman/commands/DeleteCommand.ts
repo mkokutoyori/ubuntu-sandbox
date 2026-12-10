@@ -41,7 +41,7 @@ export interface DeletionPreview {
 
 export class DeleteCommand implements IRmanCommand<string[] | void> {
   readonly name = 'DELETE';
-  constructor(private readonly mode: DeleteMode) {}
+  constructor(private readonly mode: DeleteMode, private readonly uncatalog = false) {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[] | void, RmanError> {
     const { catalog, ctx, policy, engine } = cmdCtx;
@@ -75,7 +75,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
         const matching = snap.value.sets.filter(s => s.tag.label.toUpperCase() === tag).map(s => s.bsKey);
-        return engine.run(JobBuilder.deleteObsolete(matching, NO_MATCHING_BACKUP));
+        return engine.run(JobBuilder.deleteObsolete(matching, NO_MATCHING_BACKUP, { uncatalog: this.uncatalog }));
       }
 
       case 'BY_BSKEY': {
@@ -83,7 +83,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         if (keys.length === 0 || keys.some(key => !Number.isInteger(key))) {
           return err(rmanFailure(RMAN_ERRORS.RMAN_01009_DELETE_BACKUPSET));
         }
-        return engine.run(JobBuilder.deleteObsolete(keys, NO_MATCHING_BACKUP, { requireKeys: true }));
+        return engine.run(JobBuilder.deleteObsolete(keys, NO_MATCHING_BACKUP, { requireKeys: true, uncatalog: this.uncatalog }));
       }
 
       case 'ALL': {
@@ -120,10 +120,11 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const sets = snap.value.sets;
     const existing = (keys: readonly number[]): number[] => keys.filter(key => sets.some(set => set.bsKey === key));
     const forSets = (keys: number[], emptyMessage: string, mode: { expired?: boolean } = {}): Result<DeletionPreview | null, RmanError> => {
+      const withUncatalog = { ...mode, uncatalog: this.uncatalog };
       if (existing(keys).length === 0 || (this.mode === 'BY_BSKEY' && existing(keys).length !== keys.length)) return ok(null);
-      const shown = engine.run(JobBuilder.deleteObsolete(keys, emptyMessage, { ...mode, preview: true }));
+      const shown = engine.run(JobBuilder.deleteObsolete(keys, emptyMessage, { ...withUncatalog, preview: true }));
       if (shown.ok === false) return shown;
-      return ok({ listing: [], proceed: () => engine.run(JobBuilder.deleteObsolete(keys, emptyMessage, { ...mode, silentListing: true })) });
+      return ok({ listing: [], proceed: () => engine.run(JobBuilder.deleteObsolete(keys, emptyMessage, { ...withUncatalog, silentListing: true })) });
     };
     switch (this.mode) {
       case 'EXPIRED': {

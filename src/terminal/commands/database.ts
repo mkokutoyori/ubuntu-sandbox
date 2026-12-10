@@ -299,10 +299,11 @@ export function parseSqlPlusInvocation(args: readonly string[], stdin?: string):
   const options = scriptIndex === -1 ? args : args.slice(0, scriptIndex);
   const isSysdba = /^\s*\/\s+as\s+sysdba\s*$/i.test(options.filter(a => !a.startsWith('-')).join(' '));
   const connectArg = options.find(a => !a.startsWith('-') && (a.includes('/') || a.includes('@')));
+  const piped = stdin === undefined || stdin.trim() === '' ? [] : [stdin.trimStart().replace(/\n?$/, '\n')];
   const sqlSource = [
     ...options.filter(a => a !== connectArg && !a.startsWith('-') && SQL_ARGUMENT.test(a)),
-    stdin ?? '',
-  ].join('\n').trim();
+    ...piped,
+  ].join('\n').trimStart();
   const bareUser = connectArg === undefined && !isSysdba
     ? options.find(a => !a.startsWith('-') && !SQL_ARGUMENT.test(a) && !/^(as|sysdba|sysoper)$/i.test(a))
     : undefined;
@@ -321,12 +322,10 @@ export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource
   const device = EquipmentRegistry.getInstance().getById(deviceId);
   if (device) wireSqlPlusSession(device, session, osCtx?.osUser);
   const out: string[] = [];
-  let pending = false;
   let exitCode = 0;
   const feed = (line: string): boolean => {
     const result = session.processLine(line);
     out.push(...result.output);
-    pending = result.needsMoreInput;
     if (result.exit) exitCode = result.exitCode ?? 0;
     return result.exit;
   };
@@ -338,7 +337,6 @@ export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource
     if (exited) break;
     exited = feed(line);
   }
-  if (!exited && pending) feed(';');
   session.disconnect();
   return { output: standardOutput(out), exitCode };
 }

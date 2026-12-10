@@ -574,7 +574,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
-      const plsql = 'echo "BEGIN NULL; END; /" | sqlplus -S system/oracle@203.0.113.9:1521/ORCL';
+      const plsql = 'printf "BEGIN NULL; END;\\n/\\n" | sqlplus -S system/oracle@203.0.113.9:1521/ORCL';
       const res = await pc.executeCommand(plsql);
       expect(res).toMatch(/PL\/SQL procedure successfully completed/i);
     });
@@ -643,7 +643,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
-      const sql = 'echo "INSERT INTO t VALUES (1); ROLLBACK; EXIT;" | sqlplus -S system/oracle@203.0.113.9:1521/ORCL';
+      const sql = 'printf "INSERT INTO t VALUES (1);\\nROLLBACK;\\nEXIT\\n" | sqlplus -S system/oracle@203.0.113.9:1521/ORCL';
       const res = await pc.executeCommand(sql);
       expect(res).toMatch(/Rollback complete/i);
     });

@@ -4905,6 +4905,8 @@ export class OracleExecutor extends BaseExecutor {
       withRowid: stmt.withRowid,
       withPrimaryKey: stmt.withPrimaryKey || !stmt.withRowid,
       withSequence: stmt.withSequence,
+      filterColumns: stmt.filterColumns ?? [],
+      includeNewValues: stmt.includeNewValues === true,
       pendingChanges: 0,
       created: hostNowDate(),
     });

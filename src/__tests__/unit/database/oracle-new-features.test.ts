@@ -226,6 +226,9 @@ describe('PL/SQL in SQL*Plus session', () => {
     expect(result.needsMoreInput).toBe(true);
 
     result = session.processLine('END;');
+    expect(result.needsMoreInput).toBe(true);
+
+    result = session.processLine('/');
     expect(result.needsMoreInput).toBe(false);
     expect(result.output.join('\n')).toContain('Hello from PL/SQL');
   });
@@ -244,6 +247,9 @@ describe('PL/SQL in SQL*Plus session', () => {
     expect(result.needsMoreInput).toBe(true);
 
     result = session.processLine('END;');
+    expect(result.needsMoreInput).toBe(true);
+
+    result = session.processLine('/');
     expect(result.needsMoreInput).toBe(false);
     expect(result.output.join('\n')).toContain('Declared');
   });

@@ -15,9 +15,10 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typed } from '../../support/sqlplusTyping';
 
 let shell: SqlPlusSubShell;
-const run = (sql: string): string => shell.processLine(sql).output.join('\n');
+const run = (sql: string): string => typed(shell, sql);
 const count = (sql: string): number => Number(/^\s*(\d+)\s*$/m.exec(run(sql))?.[1] ?? NaN);
 
 beforeEach(() => {

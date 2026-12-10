@@ -94,6 +94,12 @@ const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
   { header: 'Name',                value: row => row.path },
 ];
 
+const PIECE_STATUS_CODES = { AVAILABLE: 'A', UNAVAILABLE: 'U', EXPIRED: 'X', DELETED: 'D' } as const;
+
+export function setStatusCode(set: BackupSet): string {
+  return PIECE_STATUS_CODES[set.pieces[0]?.status ?? 'AVAILABLE'];
+}
+
 export type WallOf = (atMs: number) => Date;
 
 export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneName?(): string; dbName?: string }): string[] {
@@ -102,11 +108,13 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
   sets.forEach(set => {
     const columns = set.type === 'ARCHIVELOG' ? setColumns(wall).filter(column => column.header !== 'Type' && column.header !== 'LV') : setColumns(wall);
     lines.push('', ...renderTable([set], columns, RMAN_TABLE));
-    if (set.keepNote) lines.push(`  Keep: ${set.keepNote}`);
     for (const piece of set.pieces) {
       lines.push(`        BP Key: ${piece.key.bpKey}   Status: ${piece.status}  Compressed: ${
         piece.compressed ? 'YES' : 'NO'}${piece.encrypted ? '  Encrypted: YES' : ''}  Tag: ${piece.tag.label}`);
       lines.push(`        Piece Name: ${piece.path}`);
+    }
+    if (set.keepUntilMs !== undefined && set.keepUntilMs > 0) {
+      lines.push(`        Keep: ${'BACKUP_LOGS'.padEnd(19)}Until: ${formatOracleDate(wall(set.keepUntilMs)).padEnd(15)}`);
     }
     if (set.type === 'CONTROLFILE') {
       lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: `

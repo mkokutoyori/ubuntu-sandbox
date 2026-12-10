@@ -69,13 +69,15 @@ describe('CHANGE BACKUPSET — availability flip', () => {
 describe('BACKUP KEEP', () => {
   beforeEach(() => BackupKey._reset());
 
-  it('KEEP FOREVER records the backup with a forever marker', () => {
+  it('KEEP FOREVER is refused without a recovery catalog (RMAN-06522, measured on RMAN 23.26.4) and records nothing', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
-    const r = s.processLine('BACKUP DATABASE KEEP FOREVER');
-    expect(r.ok).toBe(true);
+    const failures: string[] = [];
+    s.events$.subscribe(e => { if (e.type === 'JOB_FAILED') failures.push(e.error.message); });
+    s.processLine('BACKUP DATABASE KEEP FOREVER');
+    expect(failures.join('\n')).toContain('KEEP FOREVER option is not supported without the recovery catalog');
     const list = s.processLine('LIST BACKUP');
-    if (list.ok) expect(list.value.join('\n')).toMatch(/KEEP\s+(option|FOREVER)/i);
+    if (list.ok) expect(list.value.join('\n')).not.toMatch(/Keep:/i);
   });
 
   it("KEEP UNTIL TIME '<date>' records the cutoff", () => {

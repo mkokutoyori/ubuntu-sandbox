@@ -643,18 +643,16 @@ describe('Group 6: SQLPlus session management', () => {
     expect(result.needsMoreInput).toBe(false);
   });
 
-  it('should clear SQL buffer on empty line', () => {
+  it('an empty line ends the statement into the buffer, and / runs it', () => {
     const { session } = createSQLPlusSession('test-device-21', ['/', 'as', 'sysdba']);
 
     session.processLine('SELECT');
     const r = session.processLine('');
     expect(r.needsMoreInput).toBe(false);
 
-    // Now / should fail because buffer was cleared
     const slashResult = session.processLine('/');
-    // lastStatement was not set by the aborted input, so it depends on whether
-    // there was a previous statement
-    expect(slashResult.output.some(l => l.includes('SP2-0103'))).toBe(true);
+    expect(slashResult.output.some(l => l.includes('SP2-0103'))).toBe(false);
+    expect(slashResult.output.some(l => /^ORA-\d{5}/.test(l))).toBe(true);
   });
 
   it('should handle HOST command (not supported)', () => {
