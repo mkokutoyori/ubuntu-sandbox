@@ -249,7 +249,7 @@ describe('a remote SQL*Plus client follows the CURRENT_SCHEMA of its server sess
     for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']) await pc.executeCommand(line);
     await srv.executeCommand('echo "CREATE USER app IDENTIFIED BY app;\nCREATE TABLE app.orders (order_id NUMBER);" | sqlplus -S / as sysdba');
     const { subShell, loginOutput } = SqlPlusSubShell.create(pc, ['system/oracle@10.0.0.2:1521/ORCL']);
-    expect(loginOutput).toContain('Connected.');
+    expect(loginOutput).toContain('Connected to:');
     return subShell;
   }
 

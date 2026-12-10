@@ -77,6 +77,8 @@ export const ORACLE_ERRORS = {
   /** Not enough values */
   ORA_00947: 'ORA-00947: not enough values',
   /** Table or view does not exist */
+  ORA_01471: 'ORA-01471: cannot create a synonym with same name as object',
+  ORA_01775: 'ORA-01775: synonym %s resolves to itself due to circular translation',
   ORA_00980: 'ORA-00980: synonym translation is no longer valid',
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
@@ -127,6 +129,7 @@ export const ORACLE_ERRORS = {
   // ── Authentication & Session Errors ──
   /** Not logged on */
   ORA_01012: 'ORA-01012: not logged on',
+  ORA_01005: 'ORA-01005: null password given; logon denied',
   /** Invalid username/password */
   ORA_01017: 'ORA-01017: invalid username/password; logon denied',
   /** Insufficient privileges */
@@ -325,6 +328,13 @@ export const ORACLE_ERRORS = {
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',
   /** PL/SQL: compilation error */
+  ORA_01465: 'ORA-01465: invalid hex number',
+  ORA_22848: 'ORA-22848: cannot use %s type as comparison key',
+  ORA_22849: 'ORA-22849: Type %s is not supported for this function or operator.',
+  ORA_02327: 'ORA-02327: cannot create index on expression with data type LOB',
+  ORA_02329: 'ORA-02329: Column of data type LOB cannot be unique or a primary key.',
+  ORA_22859: 'ORA-22859: invalid modification of columns',
+  ORA_22858: 'ORA-22858: invalid alteration of datatype',
   ORA_06553: 'ORA-06553: PLS-306: wrong number or types of arguments in call to \'%s\'',
   ORA_06577: 'ORA-06577: output parameter not a bind variable',
   ORA_06550: 'ORA-06550: line %s, column %s:\nPLS-%s: %s',

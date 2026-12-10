@@ -35,10 +35,6 @@
     "command": "get",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
   },
-  "29": {
-    "command": "show full",
-    "reason": "real: \"config log webtrends setting\"; simulator: \"config log webtrends setting\""
-  },
   "31": {
     "command": "set server 10.0.0.9",
     "reason": "real: \"\"; simulator: \"command parse error before 'server'\""
@@ -46,14 +42,6 @@
   "32": {
     "command": "set server 999.0.0.9",
     "reason": "real: \"\"; simulator: \"command parse error before 'server'\""
-  },
-  "35": {
-    "command": "show full",
-    "reason": "real: \"config log eventfilter\"; simulator: \"config log eventfilter\""
-  },
-  "62": {
-    "command": "show full",
-    "reason": "real: \"config log gui-display\"; simulator: \"config log gui-display\""
   },
   "69": {
     "command": "show full",
@@ -91,17 +79,9 @@
     "command": "set diffservcode 1111111",
     "reason": "real: \"code value out of range!\"; simulator: \"command parse error before 'diffservcode'\""
   },
-  "198": {
-    "command": "show full",
-    "reason": "real: \"config system fortisandbox\"; simulator: \"config system fortisandbox\""
-  },
   "201": {
     "command": "set server \"sandbox.example.com\"",
     "reason": "real: \"Unknown host: sandbox.example.com\"; simulator: \"command parse error before 'server'\""
-  },
-  "203": {
-    "command": "set email bogus",
-    "reason": "real: \"bogus is not a valid email address.\"; simulator: \"\""
   },
   "204": {
     "command": "set ssl-min-proto-version default",
@@ -130,18 +110,6 @@
   "214": {
     "command": "show full",
     "reason": "real: \"config system mobile-tunnel\"; simulator: \"config system mobile-tunnel\""
-  },
-  "217": {
-    "command": "set roaming-interface bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
-  },
-  "219": {
-    "command": "set home-agent 999.0.0.9",
-    "reason": "real: \"invalid home agent address!\"; simulator: \"\""
-  },
-  "222": {
-    "command": "set lifetime 99999",
-    "reason": "real: \"The lifetime value 99999 must be in the range of 180-65535.\"; simulator: \"\""
   },
   "232": {
     "command": "config router isis",
@@ -191,150 +159,6 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"Unknown action 0\""
   },
-  "246": {
-    "command": "config router ospf6",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ospf6'\""
-  },
-  "248": {
-    "command": "set router-id 1.1.1.1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "249": {
-    "command": "set router-id bogus",
-    "reason": "real: \"Invalid ip address\"; simulator: \"Unknown action 0\""
-  },
-  "250": {
-    "command": "set default-information-originate enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "251": {
-    "command": "set default-information-originate bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "252": {
-    "command": "set default-metric 10",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "253": {
-    "command": "set default-metric 99999999",
-    "reason": "real: \"The default-metric value 99999999 must be in the range of 1-16777214.\"; simulator: \"Unknown action 0\""
-  },
-  "254": {
-    "command": "set abr-type cisco",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "255": {
-    "command": "set abr-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "256": {
-    "command": "set auto-cost-ref-bandwidth 1000",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "257": {
-    "command": "set auto-cost-ref-bandwidth 0",
-    "reason": "real: \"The auto-cost-ref-bandwidth value 0 must be in the range of 1-1000000.\"; simulator: \"Unknown action 0\""
-  },
-  "258": {
-    "command": "set spf-timers 5 10",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "259": {
-    "command": "set spf-timers bogus",
-    "reason": "real: \"user define attr spf-timers parse operator return unknown -651\"; simulator: \"Unknown action 0\""
-  },
-  "260": {
-    "command": "set bfd enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "261": {
-    "command": "set bfd maybe",
-    "reason": "real: \"command parse error before 'maybe'\"; simulator: \"Unknown action 0\""
-  },
-  "262": {
-    "command": "set log-neighbour-changes enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "263": {
-    "command": "config area",
-    "reason": "real: \"\"; simulator: \"command parse error before 'area'\""
-  },
-  "264": {
-    "command": "edit 0.0.0.0",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "265": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "266": {
-    "command": "edit bogus",
-    "reason": "real: \"Invalid ip address\"; simulator: \"Unknown action 0\""
-  },
-  "267": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "268": {
-    "command": "config ospf6-interface",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ospf6-interface'\""
-  },
-  "269": {
-    "command": "edit \"oi1\"",
-    "reason": "real: \"new entry 'oi1' added\"; simulator: \"Unknown action 0\""
-  },
-  "270": {
-    "command": "set interface port1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "271": {
-    "command": "set interface bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "272": {
-    "command": "set area-id 0.0.0.0",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "273": {
-    "command": "set cost 10",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "274": {
-    "command": "set cost 99999",
-    "reason": "real: \"The cost value 99999 must be in the range of 0-65535.\"; simulator: \"Unknown action 0\""
-  },
-  "275": {
-    "command": "set priority 1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "276": {
-    "command": "set priority 999",
-    "reason": "real: \"The priority value 999 must be in the range of 0-255.\"; simulator: \"Unknown action 0\""
-  },
-  "277": {
-    "command": "set hello-interval 10",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "278": {
-    "command": "set dead-interval 40",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "279": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "280": {
-    "command": "delete oi1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "281": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "283": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
   "285": {
     "command": "show",
     "reason": "real: \"config router bgp\"; simulator: \"config router bgp\""
@@ -342,14 +166,6 @@
   "288": {
     "command": "show",
     "reason": "real: \"config router rip\"; simulator: \"config router rip\""
-  },
-  "310": {
-    "command": "show full",
-    "reason": "real: \"config system vdom-link\"; simulator: \"config system vdom-link\""
-  },
-  "311": {
-    "command": "set type ppp",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ppp'\""
   },
   "319": {
     "command": "show full",

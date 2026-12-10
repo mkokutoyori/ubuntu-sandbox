@@ -455,6 +455,139 @@ export const ROUTER_OSPF: FortiTableSpec = {
   },
 };
 
+const OSPF6_AREA: FortiTableSpec = {
+  path: ['router', 'ospf6', 'area'],
+  kind: 'table',
+  keyType: 'address',
+  keyRejects: invalidAddressKey('id', 'Invalid ip address', -8, false),
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 1,
+  help: 'OSPF6 area configuration.',
+  attributes: [
+    { ...word('id', 'Area entry IP address.'), readOnly: true },
+    choice('authentication', 'Authentication mode.', [
+      { keyword: 'none', description: 'Disable authentication.' },
+      { keyword: 'ah', description: 'Authentication Header.' },
+      { keyword: 'esp', description: 'Encapsulating Security Payload.' },
+    ], 'none'),
+  ],
+};
+
+const OSPF6_INTERFACE: FortiTableSpec = {
+  path: ['router', 'ospf6', 'ospf6-interface'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 2,
+  help: 'OSPF6 interface configuration.',
+  attributes: [
+    { ...word('name', 'Interface entry name.'), readOnly: true },
+    { ...address('area-id', 'A.B.C.D, in IPv4 address format.', '0.0.0.0'), rejects: invalidAddressValue('area-id') },
+    { ...reference('interface', 'Configuration interface name.', ['system interface']), datasourceReference: true },
+    count('retransmit-interval', 'Time between retransmitting lost link state advertisements (1 - 65535 sec, default = 5).', 1, 65535, 5),
+    count('transmit-delay', 'Time required to send a link state update packet (1 - 3600 sec, default = 1).', 1, 3600, 1),
+    count('cost', 'Cost of the interface, value range from 0 to 65535, 0 means auto-cost.', 0, 65535, 0),
+    count('priority', 'Router priority (0 - 255, default = 1).', 0, 255, 1),
+    count('dead-interval', 'Dead interval.', 1, 65535, 0),
+    count('hello-interval', 'Hello interval.', 1, 65535, 0),
+    enable('status', 'Enable/disable OSPF6 routing on this interface.', true),
+    choice('network-type', 'Network type.', [
+      { keyword: 'broadcast', description: 'Broadcast.' },
+      { keyword: 'point-to-point', description: 'Point to point.' },
+      { keyword: 'non-broadcast', description: 'Non-broadcast.' },
+      { keyword: 'point-to-multipoint', description: 'Point to multipoint.' },
+      { keyword: 'point-to-multipoint-non-broadcast', description: 'Point to multipoint, non-broadcast.' },
+    ], 'broadcast'),
+    choice('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).', [
+      { keyword: 'global', description: 'Use global BFD configuration.' },
+      { keyword: 'enable', description: 'Enable BFD.' },
+      { keyword: 'disable', description: 'Disable BFD.' },
+    ], 'global'),
+    count('mtu', 'MTU for OSPFv3 packets.', 576, 65535, 0),
+    enable('mtu-ignore', 'Enable/disable ignoring MTU field in DBD packets.'),
+    choice('authentication', 'Authentication mode.', [
+      { keyword: 'none', description: 'Disable authentication.' },
+      { keyword: 'ah', description: 'Authentication Header.' },
+      { keyword: 'esp', description: 'Encapsulating Security Payload.' },
+      { keyword: 'area', description: 'Use the routing area authentication configuration.' },
+    ], 'area'),
+  ],
+};
+
+const OSPF6_REDISTRIBUTE: FortiTableSpec = {
+  path: ['router', 'ospf6', 'redistribute'],
+  predefined: ['connected', 'static', 'rip', 'bgp', 'isis'],
+  getRowLine: entry => `name:     ${entry.key}       status: ${entry.effective('status')[0]}            metric: ${entry.effective('metric')[0]}           routemap: ${entry.effective('routemap')[0] ?? ''}`.trimEnd(),
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 3,
+  help: 'Redistribute configuration.',
+  attributes: [
+    { ...word('name', 'Redistribute name.'), readOnly: true },
+    choice('status', 'Status.', [
+      { keyword: 'enable', description: 'Enable setting.' },
+      { keyword: 'disable', description: 'Disable setting.' },
+    ], 'disable'),
+    count('metric', 'Redistribute metric setting.', 0, 16777214, 0),
+    { ...reference('routemap', 'Route map name.', ['router route-map']), datasourceReference: true },
+    choice('metric-type', 'Metric type.', [
+      { keyword: '1', description: 'Type 1.' },
+      { keyword: '2', description: 'Type 2.' },
+    ], '2'),
+  ],
+};
+
+export const ROUTER_OSPF6: FortiTableSpec = {
+  path: ['router', 'ospf6'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 233,
+  help: 'Configure IPv6 OSPF.',
+  attributes: [
+    choice('abr-type', 'Area border router type.', [
+      { keyword: 'cisco', description: 'Cisco.' },
+      { keyword: 'ibm', description: 'IBM.' },
+      { keyword: 'standard', description: 'Standard.' },
+    ], 'standard'),
+    count('auto-cost-ref-bandwidth', 'Reference bandwidth in terms of megabits per second.', 1, 1000000, 1000),
+    enable('default-information-originate', 'Enable/disable generation of default route.'),
+    enable('log-neighbour-changes', 'Log OSPFv3 neighbor changes.', true),
+    count('default-information-metric', 'Default information metric.', 1, 16777214, 10),
+    choice('default-information-metric-type', 'Default information metric type.', [
+      { keyword: '1', description: 'Type 1.' },
+      { keyword: '2', description: 'Type 2.' },
+    ], '2'),
+    { ...reference('default-information-route-map', 'Default information route map.', ['router route-map']), datasourceReference: true },
+    count('default-metric', 'Default metric of redistribute routes.', 1, 16777214, 10),
+    { ...address('router-id', 'A.B.C.D, in IPv4 address format.', '0.0.0.0'), rejects: invalidAddressValue('router-id') },
+    {
+      name: 'spf-timers', help: 'SPF calculation frequency.', quoted: false, multiValue: true,
+      parts: [{ name: 'spf-timers', type: 'WORD', description: 'Delay and hold time in seconds.' }],
+      defaultValue: ['5', '10'],
+      rejects: value => (/^\d+$/.test(value) ? null
+        : { lines: ['user define attr spf-timers parse operator return unknown -651', '', 'internal error in the end'], code: -160, bare: true }),
+    },
+    choice('bfd', 'Enable/disable Bidirectional Forwarding Detection (BFD).', [
+      { keyword: 'enable', description: 'Enable BFD.' },
+      { keyword: 'disable', description: 'Disable BFD.' },
+    ], 'disable'),
+    choice('restart-mode', 'OSPFv3 restart mode (graceful or LLS).', [
+      { keyword: 'none', description: 'Hitless restart disabled.' },
+      { keyword: 'graceful-restart', description: 'Graceful Restart.' },
+    ], 'none'),
+  ],
+  children: [OSPF6_AREA, OSPF6_INTERFACE, OSPF6_REDISTRIBUTE],
+  onCommit() {},
+};
+
 const BGP_NEIGHBOR: FortiTableSpec = {
   path: ['router', 'bgp', 'neighbor'],
   kind: 'table',
@@ -929,5 +1062,5 @@ export const ROUTER_BFD: FortiTableSpec = {
 
 export const ROUTER_DYNAMIC_SPECS: readonly FortiTableSpec[] =
   Object.freeze([
-    ROUTER_ACCESS_LIST, ROUTER_PREFIX_LIST, ROUTER_ASPATH_LIST, ROUTER_COMMUNITY_LIST, ROUTER_KEY_CHAIN, ROUTER_ROUTE_MAP, ROUTER_RIP, ROUTER_OSPF, ROUTER_BGP, ROUTER_BFD, ROUTER_MULTICAST,
+    ROUTER_ACCESS_LIST, ROUTER_PREFIX_LIST, ROUTER_ASPATH_LIST, ROUTER_COMMUNITY_LIST, ROUTER_KEY_CHAIN, ROUTER_ROUTE_MAP, ROUTER_RIP, ROUTER_OSPF, ROUTER_OSPF6, ROUTER_BGP, ROUTER_BFD, ROUTER_MULTICAST,
   ]);

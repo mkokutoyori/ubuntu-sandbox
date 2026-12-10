@@ -11,6 +11,7 @@ import type { OsSecurityContext } from '../security/types';
 interface ServerSession {
   readonly sid: number;
   readonly executor: OracleExecutor;
+  readonly previousLogon?: string | null;
 }
 
 function errorText(error: unknown): string {
@@ -174,13 +175,16 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       clientIp: context.peer.remoteIp,
     };
     try {
-      const session = body.asSysdba
+      const session: ServerSession = body.asSysdba
         ? database.connectAsSysdba(osContext, {
             username: body.username || 'SYS', password: body.password, transport: 'tcp',
           })
         : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
       this.sessions.set(key, session);
-      return encodeResponse({ status: OracleNetCallStatus.Ok, result: null });
+      return encodeResponse({
+        status: OracleNetCallStatus.Ok,
+        result: { columns: [], rows: [], isQuery: false, logon: { previousLogon: session.previousLogon ?? null, versionBanner: database.instance.getVersionBanner() } },
+      });
     } catch (error) {
       return encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) });
     }
