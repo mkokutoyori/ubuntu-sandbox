@@ -278,7 +278,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'JOB_STARTED':
         this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
         this._blankAfterChannel = e.operation === 'RESTORE_DATABASE' || e.operation === 'RECOVER_DATABASE';
-        if (!SILENT_OPERATIONS.has(e.operation)) {
+        if (!SILENT_OPERATIONS.has(e.operation) && e.withoutBanner !== true) {
           if (this._outputBuffer.length > 0) this._push('');
           this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         }
@@ -409,6 +409,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (e.expired > 0) this._push(`${e.expired} piece(s) marked EXPIRED`);
         break;
       case 'JOB_COMPLETED':
+        if (e.withoutBanner === true) break;
         if (e.operation === 'RECOVER_DATABASE') this._push('');
         if (!SILENT_OPERATIONS.has(e.operation)) this._push(`Finished ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push('');

@@ -60,8 +60,8 @@ export type RmanEvent =
   | { type: 'DISCONNECTED' }
   | { type: 'HOST_SHELL_REQUESTED' }
   // Job lifecycle
-  | { type: 'JOB_STARTED';    jobId: string; operation: RmanOperation; startedAt: number }
-  | { type: 'JOB_COMPLETED';  jobId: string; operation: RmanOperation; elapsedMs: number }
+  | { type: 'JOB_STARTED';    jobId: string; operation: RmanOperation; startedAt: number; withoutBanner?: boolean }
+  | { type: 'JOB_COMPLETED';  jobId: string; operation: RmanOperation; elapsedMs: number; withoutBanner?: boolean }
   | { type: 'JOB_FAILED';     jobId: string; operation: RmanOperation; error: RmanError; elapsedMs: number; scriptName?: string }
   | { type: 'JOB_CANCELLED';  jobId: string; operation: RmanOperation }
   // Progress

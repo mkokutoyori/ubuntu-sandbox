@@ -93,7 +93,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return err({ code: 'JOB_CANCELLED', message: `Job ${job.id} was cancelled`, jobId: job.id });
     }
 
-    this._bus.emit({ type: 'JOB_STARTED', jobId: job.id, operation: job.operation, startedAt: start });
+    this._bus.emit({ type: 'JOB_STARTED', jobId: job.id, operation: job.operation, startedAt: start, ...(job.params?.withoutStartBanner === 'true' ? { withoutBanner: true } : {}) });
 
     if (job.operation === 'BACKUP_ARCHIVELOG' && job.params?.archiveCurrent === 'true' && this._ctx.archiveCurrentLog?.() === true) {
       this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'archive_current', pct: 5, message: 'current log archived' });
@@ -115,7 +115,7 @@ export class RmanJobEngine implements IRmanJobEngine {
     }
 
     try {
-      // 2. Stream the canned step messages
+      this._announceKeep(job);
       for (const step of job.steps) {
         if (this._cancelled.has(job.id)) {
           this._bus.emit({ type: 'JOB_CANCELLED', jobId: job.id, operation: job.operation });
@@ -140,12 +140,25 @@ export class RmanJobEngine implements IRmanJobEngine {
       this._bus.emit({
         type: 'JOB_COMPLETED', jobId: job.id, operation: job.operation,
         elapsedMs: rmanNowMs(this._ctx) - start,
+        ...(job.params?.withoutFinishBanner === 'true' ? { withoutBanner: true } : {}),
       });
     } catch (e) {
       this._pool.release(channel);
       this._emitFailed(job, { code: 'JOB_TIMEOUT', message: String(e), jobId: job.id }, start);
     }
     return ok(undefined);
+  }
+
+  private _announceKeep(job: RmanJob): void {
+    const params = job.params ?? {};
+    if (params.keepUntilTime === undefined) return;
+    const until = parseRmanTime(params.keepUntilTime, rmanNowMs(this._ctx));
+    if (until === null || until === undefined) return;
+    const lines = [
+      `backup will be obsolete on date ${formatOracleDate(rmanWall(this._ctx, until))}`,
+      params.keepLogs === 'required' ? 'archived logs required to recover from this backup will be backed up' : 'archived logs will not be kept or backed up',
+    ];
+    lines.forEach(message => this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'keep', pct: 5, message }));
   }
 
   private _unknownTarget(job: RmanJob): RmanError | null {
@@ -286,12 +299,6 @@ export class RmanJobEngine implements IRmanJobEngine {
           message: `input datafile file number=${String(df.fileNo).padStart(5, '0')} name=${df.path}`,
         });
       }
-    }
-    if (keepUntilMs !== undefined) {
-      this._bus.emit({
-        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'keep', pct: 22,
-        message: `backup will be obsolete on date ${formatOracleDate(rmanWall(this._ctx, keepUntilMs))}`,
-      });
     }
     const backedUpLogs = isArchivelog ? this._logsOfBackup(params) : [];
     if (isArchivelog && backedUpLogs.length === 0) {
@@ -495,6 +502,7 @@ export class RmanJobEngine implements IRmanJobEngine {
           nextScn: log.nextScn, nextTime: log.nextTime ?? rmanNowMs(this._ctx),
         })) : undefined,
         keepUntilMs,
+        keepLogs: keepUntilMs === undefined ? undefined : params.keepLogs !== 'none',
       });
 
       this._bus.emit({

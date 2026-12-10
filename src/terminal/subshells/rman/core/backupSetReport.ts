@@ -114,7 +114,7 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
       lines.push(`        Piece Name: ${piece.path}`);
     }
     if (set.keepUntilMs !== undefined && set.keepUntilMs > 0) {
-      lines.push(`        Keep: ${'BACKUP_LOGS'.padEnd(19)}Until: ${formatOracleDate(wall(set.keepUntilMs)).padEnd(15)}`);
+      lines.push(`        Keep: ${(set.keepLogs === false ? 'NOLOGS' : 'BACKUP_LOGS').padEnd(19)}Until: ${formatOracleDate(wall(set.keepUntilMs)).padEnd(15)}`);
     }
     if (set.type === 'CONTROLFILE') {
       lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: `
