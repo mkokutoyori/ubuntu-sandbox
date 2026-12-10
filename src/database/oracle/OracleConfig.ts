@@ -77,6 +77,8 @@ export const ORACLE_ERRORS = {
   /** Not enough values */
   ORA_00947: 'ORA-00947: not enough values',
   /** Table or view does not exist */
+  ORA_01471: 'ORA-01471: cannot create a synonym with same name as object',
+  ORA_01775: 'ORA-01775: synonym %s resolves to itself due to circular translation',
   ORA_00980: 'ORA-00980: synonym translation is no longer valid',
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
@@ -127,6 +129,7 @@ export const ORACLE_ERRORS = {
   // ── Authentication & Session Errors ──
   /** Not logged on */
   ORA_01012: 'ORA-01012: not logged on',
+  ORA_01005: 'ORA-01005: null password given; logon denied',
   /** Invalid username/password */
   ORA_01017: 'ORA-01017: invalid username/password; logon denied',
   /** Insufficient privileges */

@@ -37,7 +37,7 @@ export class SqlPlusShell extends AbstractShell {
         : SqlPlusSubShell.create(opts.device, args, opts.user);
       this.subShell = created.subShell;
       this.banner = isSilentSqlPlus(args)
-        ? [...created.loginOutput.filter((line) => line !== 'Connected.'), ...created.startupOutput]
+        ? [...created.loginOutput, ...created.startupOutput]
         : [...created.banner, ...created.loginOutput, ...created.startupOutput];
       this.launchExited = created.exited;
       this.launchStatus = created.exitCode;

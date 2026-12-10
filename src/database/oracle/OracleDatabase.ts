@@ -11,7 +11,7 @@
 
 import { isNlsParameter, type NlsSettings } from './nls/NlsSettings';
 import { followSynonyms } from './naming/SynonymResolution';
-import { hostOffsetSpec, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
+import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
 import { OracleInstance } from './OracleInstance';
 import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuard';
@@ -595,7 +595,7 @@ export class OracleDatabase implements SqlCommandHost {
     transport: ConnectTransport = 'beq',
     proxyUser?: string,
     newPassword?: string,
-  ): { sid: number; executor: OracleExecutor } {
+  ): { sid: number; executor: OracleExecutor; previousLogon: string | null } {
     return this.atHostTime(() => {
       if (!this.instance.isOpen) {
         throw new Error(ORACLE_ERRORS.ORA_01034);
@@ -719,6 +719,9 @@ export class OracleDatabase implements SqlCommandHost {
         throw new Error(sessionResult.error ?? 'ORA-02391: exceeded simultaneous SESSIONS_PER_USER limit');
       }
       this.logon(upperUser, sid, 0, osCtx);
+      const previous = this.securityEngine.loginTracker.getLastSuccessfulLogin(upperUser);
+      this.securityEngine.loginTracker.recordLogon(upperUser, hostNowMs());
+      const previousLogon = previous === null ? null : hostTimestampTzText(this.instance.hostClock(), previous.getTime());
       this.instance.logAlertEvent(`Logon: user=${upperUser} sid=${sid}`);
       this.publishConnectionTrace({
         username: upperUser, sessionId: sid, serial, osCtx,
@@ -755,7 +758,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
       connInfo.executor = executor;
-      return { sid, executor };
+      return { sid, executor, previousLogon };
     });
   }
 
@@ -1388,6 +1391,10 @@ export class OracleDatabase implements SqlCommandHost {
 
   execAlterCompile(stmt: import('../engine/parser/ASTNode').AlterCompileStatement, ctx: ExecutionContext): ResultSet {
     const schema = (stmt.schema ?? ctx.currentSchema ?? 'SYS').toUpperCase();
+    if (stmt.objectKind === 'SYNONYM') {
+      if (this.storage.getSynonym(stmt.isPublic ? 'PUBLIC' : schema, stmt.name) === undefined) throw missingRelation(schema, stmt.name);
+      return emptyResult('Synonym altered.');
+    }
     const key = `${schema}.${stmt.name}`;
     const unit = this.storedUnits.get(key);
     const wanted = stmt.objectKind;

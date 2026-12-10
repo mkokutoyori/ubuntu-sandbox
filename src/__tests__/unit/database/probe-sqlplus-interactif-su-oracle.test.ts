@@ -42,7 +42,7 @@ describe('sqlplus / as sysdba in a terminal', () => {
     const { type } = await terminal();
     await type('su oracle');
     const out = await type('sqlplus / as sysdba');
-    expect(out).toMatch(/^Connected\.$/m);
+    expect(out).toMatch(/^Connected to:$/m);
     expect(out).not.toContain('ORA-01031');
   });
 

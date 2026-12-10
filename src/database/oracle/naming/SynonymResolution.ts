@@ -1,4 +1,5 @@
 import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import type { SynonymMeta } from '../../engine/storage/BaseStorage';
 
 export interface ObjectName {
@@ -29,7 +30,8 @@ export function followSynonyms(
     if (!synonym) return current;
     current = { schema: synonym.tableOwner, name: synonym.tableName };
   }
-  throw new OracleError(1775, 'looping chain of synonyms');
+  const message = oracleError(ORACLE_ERRORS.ORA_01775, start.name);
+  throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
 }
 
 export interface RelationSource extends SynonymLookup {

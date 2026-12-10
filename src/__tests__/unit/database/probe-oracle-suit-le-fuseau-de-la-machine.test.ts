@@ -130,7 +130,7 @@ describe('an Oracle database prints the time of its machine, not the one of the 
 
     it('banners and the listener use the date of the machine', async () => {
       const { server, banner } = await lab('UTC', 'Asia/Tokyo');
-      expect(banner).toContain('Wed Oct 07 2026');
+      expect(banner).toContain('Wed Oct 07 03:25:00 2026');
       expect(await server.executeCommand('lsnrctl status | grep -i "start date"')).toContain('07-OCT-2026 03:25:00');
       expect(await server.executeCommand('tnsping localhost | head -2')).toContain('Wed Oct 07 2026');
     });

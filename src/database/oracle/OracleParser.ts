@@ -230,7 +230,9 @@ export class OracleParser extends BaseParser {
   }
 
   private parseAlterCompile(pos: SourcePosition): import('../engine/parser/ASTNode').AlterCompileStatement {
-    const objectKind = this.advance().value.toUpperCase() as 'PROCEDURE' | 'FUNCTION' | 'PACKAGE';
+    const isPublic = this.checkIdentifierOrKeyword('PUBLIC');
+    if (isPublic) this.advance();
+    const objectKind = this.advance().value.toUpperCase() as 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'SYNONYM';
     let name = this.expectIdentifier();
     let schema: string | undefined;
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
@@ -239,7 +241,7 @@ export class OracleParser extends BaseParser {
       const word = this.advance().value.toUpperCase();
       if (word === 'SPECIFICATION' || word === 'BODY' || word === 'PACKAGE') part = word;
     }
-    return { type: 'AlterCompileStatement', position: pos, objectKind, schema: schema?.toUpperCase(), name: name.toUpperCase(), part };
+    return { type: 'AlterCompileStatement', position: pos, objectKind, schema: schema?.toUpperCase(), name: name.toUpperCase(), part, ...(isPublic ? { isPublic } : {}) };
   }
 
   private parseAlterSession(pos: SourcePosition): import('../engine/parser/ASTNode').AlterSessionStatement {
@@ -574,7 +576,8 @@ export class OracleParser extends BaseParser {
     }
     if (this.matchWord('PLUGGABLE')) return this.parsePluggableDatabase(pos, 'ALTER');
     if (this.matchKeyword('SESSION')) return this.parseAlterSession(pos);
-    if (this.checkIdentifierOrKeyword('PROCEDURE') || this.checkIdentifierOrKeyword('FUNCTION') || this.checkIdentifierOrKeyword('PACKAGE')) {
+    if (this.checkIdentifierOrKeyword('PROCEDURE') || this.checkIdentifierOrKeyword('FUNCTION') || this.checkIdentifierOrKeyword('PACKAGE') || this.checkIdentifierOrKeyword('SYNONYM')
+      || (this.checkIdentifierOrKeyword('PUBLIC') && this.peekNext()?.value.toUpperCase() === 'SYNONYM')) {
       return this.parseAlterCompile(pos);
     }
     if (this.matchKeyword('SYSTEM')) return this.parseAlterSystem(pos);
