@@ -10,6 +10,7 @@ export const RMAN_ERRORS = {
   RMAN_06475: 'RMAN-06475: parallelism setting out of range (1-254): %s',
   RMAN_06411: 'RMAN-06411: backup copies setting out of range (1-4): %s',
   RMAN_06011: 'RMAN-06011: invalid level specified: %s',
+  RMAN_06275: 'RMAN-06275: invalid number of days specified for report : %s days',
   RMAN_06192: 'RMAN-06192: maximum value for MAXPIECESIZE or MAXSETSIZE must be between 1 KB and 2048 GB',
   RMAN_00558_RELEASE_ALIAS: 'RMAN-00558: RELEASE CHANNEL requires an alias',
   RMAN_00558_RELEASE_POOL: 'RMAN-00558: RELEASE CHANNEL requires a session pool',
