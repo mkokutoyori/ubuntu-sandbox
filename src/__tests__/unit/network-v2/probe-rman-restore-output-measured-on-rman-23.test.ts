@@ -93,7 +93,9 @@ describe('RESTORE output', () => {
     s.text('SHUTDOWN IMMEDIATE;');
     s.text('STARTUP MOUNT;');
     s.text('RESTORE DATABASE;');
-    expect(s.text('RECOVER DATABASE;')).toMatch(/Starting recover at \S+\nusing channel ORA_DISK_1\n\nstarting media recovery\n/);
+    const recovered = s.text('RECOVER DATABASE;');
+    expect(recovered).toMatch(/Starting recover at \S+\nusing channel ORA_DISK_1\n\nstarting media recovery\n/);
+    expect(recovered).toMatch(/media recovery complete, elapsed time: \d\d:\d\d:\d\d\n\nFinished recover at /);
     const text = s.text('RESTORE DATAFILE 4;');
     expect(text).not.toContain('skipping datafile 4');
     expect(text).toContain('restoring datafile 00004');
