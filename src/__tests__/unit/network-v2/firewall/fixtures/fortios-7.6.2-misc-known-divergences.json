@@ -35,10 +35,6 @@
     "command": "get",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
   },
-  "29": {
-    "command": "show full",
-    "reason": "real: \"config log webtrends setting\"; simulator: \"config log webtrends setting\""
-  },
   "31": {
     "command": "set server 10.0.0.9",
     "reason": "real: \"\"; simulator: \"command parse error before 'server'\""
@@ -46,14 +42,6 @@
   "32": {
     "command": "set server 999.0.0.9",
     "reason": "real: \"\"; simulator: \"command parse error before 'server'\""
-  },
-  "35": {
-    "command": "show full",
-    "reason": "real: \"config log eventfilter\"; simulator: \"config log eventfilter\""
-  },
-  "62": {
-    "command": "show full",
-    "reason": "real: \"config log gui-display\"; simulator: \"config log gui-display\""
   },
   "69": {
     "command": "show full",
@@ -91,17 +79,9 @@
     "command": "set diffservcode 1111111",
     "reason": "real: \"code value out of range!\"; simulator: \"command parse error before 'diffservcode'\""
   },
-  "198": {
-    "command": "show full",
-    "reason": "real: \"config system fortisandbox\"; simulator: \"config system fortisandbox\""
-  },
   "201": {
     "command": "set server \"sandbox.example.com\"",
     "reason": "real: \"Unknown host: sandbox.example.com\"; simulator: \"command parse error before 'server'\""
-  },
-  "203": {
-    "command": "set email bogus",
-    "reason": "real: \"bogus is not a valid email address.\"; simulator: \"\""
   },
   "204": {
     "command": "set ssl-min-proto-version default",
@@ -130,18 +110,6 @@
   "214": {
     "command": "show full",
     "reason": "real: \"config system mobile-tunnel\"; simulator: \"config system mobile-tunnel\""
-  },
-  "217": {
-    "command": "set roaming-interface bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
-  },
-  "219": {
-    "command": "set home-agent 999.0.0.9",
-    "reason": "real: \"invalid home agent address!\"; simulator: \"\""
-  },
-  "222": {
-    "command": "set lifetime 99999",
-    "reason": "real: \"The lifetime value 99999 must be in the range of 180-65535.\"; simulator: \"\""
   },
   "232": {
     "command": "config router isis",
@@ -261,7 +229,7 @@
   },
   "264": {
     "command": "edit 0.0.0.0",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"new entry '0.0.0.0' added\"; simulator: \"Unknown action 0\""
   },
   "265": {
     "command": "next",
@@ -342,14 +310,6 @@
   "288": {
     "command": "show",
     "reason": "real: \"config router rip\"; simulator: \"config router rip\""
-  },
-  "310": {
-    "command": "show full",
-    "reason": "real: \"config system vdom-link\"; simulator: \"config system vdom-link\""
-  },
-  "311": {
-    "command": "set type ppp",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ppp'\""
   },
   "319": {
     "command": "show full",
