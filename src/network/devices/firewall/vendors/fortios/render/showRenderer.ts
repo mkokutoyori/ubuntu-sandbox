@@ -169,6 +169,10 @@ export function renderPath(
 }
 
 export function renderNestedConfig(object: FortiObject, options: ShowOptions): string[] {
+  if (object.spec.kind === 'table') {
+    const table = object.spec.path[object.spec.path.length - 1];
+    return [`config ${table}`, `${STEP}edit ${renderKey(object.spec, object.key)}`, ...objectLines(object, options, STEP + STEP), `${STEP}next`, 'end'];
+  }
   return [`config ${object.key}`, ...objectLines(object, options, STEP), 'end'];
 }
 

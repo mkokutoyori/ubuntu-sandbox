@@ -18,6 +18,7 @@ export class FortiTable {
   constructor(
     readonly spec: FortiTableSpec,
     private readonly env: FortiSchemaEnvironment = EMPTY_ENVIRONMENT,
+    private readonly owner?: FortiObject,
   ) {}
 
   markSeeded(key: string): void {
@@ -40,7 +41,7 @@ export class FortiTable {
     const existing = this.objects.get(key);
     if (existing) return existing;
 
-    const created = new FortiObject(this.spec, key, this.env);
+    const created = new FortiObject(this.spec, key, this.env, this.owner);
     this.objects.set(key, created);
     this.order.push(key);
     return created;
@@ -120,7 +121,7 @@ export class FortiTable {
     for (const key of this.order) {
       const state = snapshot.objects.get(key);
       if (!state) continue;
-      const object = new FortiObject(this.spec, key, this.env);
+      const object = new FortiObject(this.spec, key, this.env, this.owner);
       object.restore(state);
       this.objects.set(key, object);
     }

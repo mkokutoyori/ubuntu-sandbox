@@ -498,7 +498,7 @@ const DLP_DICTIONARY_ENTRY: FortiTableSpec = {
     { ...word('id', 'ID.'), readOnly: true },
     { ...text('type', 'Pattern type to match.'), quoted: false, defaultValue: [''], rejects: () => ({ lines: ['entry not found in datasource'], code: -3 }) },
     { ...text('pattern', 'Pattern to match.'), quoted: true, defaultValue: [''], rejects: (_value, object) => ((object?.effective('type')[0] ?? '') === '' ? { lines: ['node_check_object fail! for pattern is empty.'], code: -56 } : null) },
-    enable('repeat', 'Enable/disable repeat match.'),
+    { ...enable('repeat', 'Enable/disable repeat match.'), availableWhen: object => object.parentObject()?.effective('match-around')[0] !== 'enable' },
     enable('status', 'Enable/disable this pattern.', true),
     { ...text('comment', 'Optional comments.'), quoted: true, defaultValue: [''] },
   ],

@@ -184,6 +184,7 @@ const VIP6_REALSERVERS: FortiTableSpec = {
   renderOrder: 21.72,
   help: 'Select the real servers that this server load balancing VIP will distribute traffic to.',
   availableWhen: balanced,
+  omitDefaultsInShow: true,
   attributes: [
     { name: 'id', help: 'Server ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Server ID.', range: [0, 4294967295] }] },
     { ...ipv6Attribute('ip', 'IP address of the real server.') },

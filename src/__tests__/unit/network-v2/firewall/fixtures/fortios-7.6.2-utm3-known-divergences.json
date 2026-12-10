@@ -1,12 +1,4 @@
 {
-  "15": {
-    "command": "show full",
-    "reason": "real: \"config entries\"; simulator: \"\""
-  },
-  "21": {
-    "command": "set repeat enable",
-    "reason": "real: \"command parse error before 'repeat'\"; simulator: \"\""
-  },
   "29": {
     "command": "next",
     "reason": "real: \"\"; simulator: \"Unknown action 0\""
@@ -57,7 +49,7 @@
   },
   "89": {
     "command": "show full",
-    "reason": "real: \"config rules\"; simulator: \"\""
+    "reason": "real: \"config rules\"; simulator: \"config rules\""
   },
   "91": {
     "command": "set protocol http ftp",
