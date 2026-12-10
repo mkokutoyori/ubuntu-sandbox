@@ -79,7 +79,10 @@ export const ORACLE_ERRORS = {
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
   ORA_00903: 'ORA-00903: invalid table name',
+  ORA_00917: 'ORA-00917: missing comma',
   ORA_00921: 'ORA-00921: unexpected end of SQL command',
+  ORA_00926: 'ORA-00926: Missing VALUES or SET keyword',
+  ORA_00971: 'ORA-00971: missing SET keyword',
   ORA_00924: 'ORA-00924: missing BY keyword',
   ORA_00925: 'ORA-00925: missing INTO keyword',
   ORA_00931: 'ORA-00931: missing identifier',

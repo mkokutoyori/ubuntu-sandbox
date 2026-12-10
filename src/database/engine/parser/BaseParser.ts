@@ -690,6 +690,8 @@ export abstract class BaseParser {
       } while (this.match(TokenType.COMMA));
     } else if (this.checkKeyword('SELECT') || this.checkKeyword('WITH')) {
       query = this.parseSelect();
+    } else {
+      throw this.error("Expected keyword 'VALUES'");
     }
 
     const returning = this.parseReturningClause();
