@@ -58,7 +58,7 @@ describe('ALTER SEQUENCE and bounds', () => {
   });
   it('answers ORA-08004 once the maximum is reached', async () => {
     await sql('SELECT zq6.NEXTVAL FROM dual;');
-    expect(await sql('SELECT zq6.NEXTVAL FROM dual;')).toContain('ORA-08004: Sequence SYS.ZQ6.NEXTVAL exceeds MAXVALUE and cannot be instantiated.');
+    expect(flat(await sql('SELECT zq6.NEXTVAL FROM dual;'))).toContain('ORA-08004: Sequence SYS.ZQ6.NEXTVAL exceeds MAXVALUE and cannot be instantiated.');
   });
   it('checks CREATE bounds', async () => {
     expect(await sql('CREATE SEQUENCE zq7 START WITH 0 MINVALUE 1;')).toContain('ORA-04006');

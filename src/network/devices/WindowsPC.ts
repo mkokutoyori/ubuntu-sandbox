@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import type { SqlPlusRun } from '@/terminal/commands/database';
 import { windowsEchoData } from '../icmp/EchoPayload';
 import { synProbeSegment, type TcpSegment } from '../tcp/types';
 import { INTERNATIONAL_KEY, regionalFormatsFrom } from './windows/WindowsRegionalSettings';
@@ -4274,7 +4275,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }, token);
   }
 
-  _oracleBootstrap: ((args: string[], stdin?: string) => string | null) | null = null;
+  _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null = null;
   _oracleTnsping: ((args: string[]) => string) | null = null;
 
   installOracleInstantClient(directory = 'C:\\oracle\\instantclient_19_23', options: { administrator?: boolean } = {}): void {
@@ -4326,7 +4327,12 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private runOracleClient(program: 'sqlplus' | 'tnsping', args: string[], stdin?: string): string {
     if (!this.oracleClientProgramPresent(program)) return `'${program}' is not recognized as an internal or external command,\noperable program or batch file.`;
     if (program === 'tnsping') return this._oracleTnsping?.(args) ?? '';
-    return this._oracleBootstrap?.(args, stdin) ?? 'SQL*Plus: Release 19.0.0.0.0 - Production\n\nERROR:\nORA-12162: TNS:net service name is incorrectly specified\n\nSP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus';
+    const run = this._oracleBootstrap?.(args, stdin) ?? null;
+    if (run !== null) {
+      this.commandExitStatus = run.exitCode;
+      return run.output;
+    }
+    return 'SQL*Plus: Release 19.0.0.0.0 - Production\n\nERROR:\nORA-12162: TNS:net service name is incorrectly specified\n\nSP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus';
   }
 
   private async executeSimpleCommand(trimmed: string, stdin?: string): Promise<string> {

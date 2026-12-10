@@ -6,6 +6,7 @@
 
 import { rmanNowMs } from '../core/pureUtils';
 import { obsoleteTableLines } from '../core/obsoleteTable';
+import { findObsolescence } from '../policy/archivedLogRetention';
 
 import { ok, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
@@ -36,10 +37,10 @@ export class ReportCommand implements IRmanCommand<string[]> {
     if (this.mode === 'OBSOLETE') {
       const snap = catalog.listAll();
       if (snap.ok === false) return snap;
-      const obsolete = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
+      const { sets: obsolete, logs: obsoleteLogs } = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
       const lines = [
         ...(suffix === '' ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
-        ...(obsolete.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx)]),
+        ...(obsolete.length + obsoleteLogs.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx, obsoleteLogs)]),
         '',
       ];
       return ok(lines);

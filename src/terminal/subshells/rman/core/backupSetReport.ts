@@ -14,6 +14,7 @@ function typeOf(set: BackupSet): string {
     case 'CONTROLFILE':    return 'Full';
     case 'SPFILE':         return 'Full';
     case 'DATAFILECOPY':   return 'DFCopy';
+    case 'CONTROLFILECOPY': return 'CFCopy';
   }
 }
 

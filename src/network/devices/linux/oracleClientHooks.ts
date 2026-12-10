@@ -1,10 +1,10 @@
 import type { HostCapableDevice } from '@/network';
 import { handleTnsping } from '@/terminal/commands/OracleCommands';
-import { parseSqlPlusInvocation, runSqlPlusScript } from '@/terminal/commands/database';
+import { parseSqlPlusInvocation, runSqlPlusScript, type SqlPlusRun } from '@/terminal/commands/database';
 
 interface OracleClientExecutor {
   _oracleTnsping: ((args: string[]) => string) | null;
-  _oracleBootstrap: ((args: string[], stdin?: string) => string | null) | null;
+  _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null;
 }
 
 export function installOracleClientHooks(

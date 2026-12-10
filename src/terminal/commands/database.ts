@@ -310,17 +310,24 @@ export function parseSqlPlusInvocation(args: readonly string[], stdin?: string):
   return { connArgs, sqlSource, isSysdba, startScript, silent: isSilentSqlPlus(args) };
 }
 
-export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource: string, startScript: string | null = null, osCtx?: OsSecurityContext, options: SqlPlusSessionOptions = {}): string {
+export interface SqlPlusRun {
+  readonly output: string;
+  readonly exitCode: number;
+}
+
+export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource: string, startScript: string | null = null, osCtx?: OsSecurityContext, options: SqlPlusSessionOptions = {}): SqlPlusRun {
   const { session, loginOutput } = createSQLPlusSession(deviceId, connArgs, osCtx, options);
-  if (loginOutput.some(l => /^ERROR|ORA-\d/.test(l))) return loginOutput.join('\n');
+  if (loginOutput.some(l => /^ERROR|ORA-\d/.test(l))) return { output: standardOutput(loginOutput), exitCode: 0 };
   const device = EquipmentRegistry.getInstance().getById(deviceId);
   if (device) wireSqlPlusSession(device, session, osCtx?.osUser);
   const out: string[] = [];
   let pending = false;
+  let exitCode = 0;
   const feed = (line: string): boolean => {
     const result = session.processLine(line);
     out.push(...result.output);
     pending = result.needsMoreInput;
+    if (result.exit) exitCode = result.exitCode ?? 0;
     return result.exit;
   };
   let exited = startScript !== null && feed(`@${startScript}`);
@@ -333,7 +340,12 @@ export function runSqlPlusScript(deviceId: string, connArgs: string[], sqlSource
   }
   if (!exited && pending) feed(';');
   session.disconnect();
-  return out.join('\n');
+  return { output: standardOutput(out), exitCode };
+}
+
+function standardOutput(lines: readonly string[]): string {
+  const text = lines.join('\n');
+  return lines.length > 0 && lines[lines.length - 1] === '' ? `${text}\n` : text;
 }
 
 /**
@@ -444,7 +456,7 @@ export function createSQLPlusSession(
   if (netError) {
     // The Oracle Net layer refused before any credential was checked —
     // exactly what a real client prints (ERROR: ORA-12541: …).
-    loginOutput = ['ERROR:', netError];
+    loginOutput = session.errorReport([netError]);
   } else if (asSysdba || (connArg === '/' && asSysdba)) {
     // For `sqlplus sys/pw@host as sysdba` the credentials drive
     // password-file authentication; `sqlplus / as sysdba` is a local
@@ -456,6 +468,8 @@ export function createSQLPlusSession(
     // No credentials — just show banner, user can CONNECT later
     loginOutput = ['Not connected.'];
   }
+
+  if (loginOutput[0] === 'ERROR:' && loginOutput[loginOutput.length - 1] !== '' && !session.passwordChangeOffered) loginOutput = session.errorReport(loginOutput.slice(1));
 
   // Connecting through a PDB service lands the session in that container.
   if (connectIdentifier && localDevice && loginOutput.includes('Connected.')) {

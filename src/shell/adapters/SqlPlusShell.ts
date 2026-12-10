@@ -19,10 +19,12 @@ import { processSubShellLine } from '@/terminal/subshells/ISubShell';
 
 export class SqlPlusShell extends AbstractShell {
   readonly kind = 'sqlplus';
+  protected override exitWords: ReadonlySet<string> = new Set();
 
   private subShell: SqlPlusSubShell | null = null;
   private banner: readonly string[] = [];
   private launchExited = false;
+  private launchStatus: number | undefined;
 
   constructor(opts: AbstractShellOptions & { launchLine?: string }) {
     super(opts);
@@ -38,12 +40,15 @@ export class SqlPlusShell extends AbstractShell {
         ? [...created.loginOutput.filter((line) => line !== 'Connected.'), ...created.startupOutput]
         : [...created.banner, ...created.loginOutput, ...created.startupOutput];
       this.launchExited = created.exited;
+      this.launchStatus = created.exitCode;
     } catch {
       // Oracle FS not provisioned on this device — leave isReady false.
     }
   }
 
   get exitedAtLaunch(): boolean { return this.launchExited; }
+
+  get launchExitCode(): number | undefined { return this.launchStatus; }
 
   /** True when the underlying engine accepted the launch (Oracle present). */
   get isReady(): boolean { return this.subShell !== null; }
@@ -91,7 +96,7 @@ export class SqlPlusShell extends AbstractShell {
   async handleInput(value: string): Promise<ShellLineResult> {
     const r = this.subShell === null ? null : await this.subShell.handleInput(value);
     if (r === null) return { output: [], exit: true };
-    return { output: r.output, exit: r.exit, ...(r.pendingInput === undefined ? {} : { pendingInput: r.pendingInput }) };
+    return { output: r.output, exit: r.exit, ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}), ...(r.pendingInput === undefined ? {} : { pendingInput: r.pendingInput }) };
   }
 
   protected async dispatch(line: string): Promise<ShellLineResult> {
@@ -115,6 +120,7 @@ export class SqlPlusShell extends AbstractShell {
     return {
       output: r.output ?? [],
       exit: r.exit,
+      ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}),
       clearScreen: r.clearScreen,
       ...(r.pendingInput === undefined ? {} : { pendingInput: r.pendingInput }),
       ...(hostShell === null ? {} : { childShell: hostShell }),
