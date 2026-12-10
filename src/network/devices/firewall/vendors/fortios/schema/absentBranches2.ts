@@ -1,4 +1,5 @@
 import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
+import { invalidUuid } from './rejections';
 import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiRejection, type FortiTableSpec } from './types';
 
 function multiChoice(
@@ -484,4 +485,80 @@ function isdbOnlyTable(path: string, order: number): FortiTableSpec {
 export const FIREWALL_INTERNET_SERVICE_ADDITION_GEN2 = isdbOnlyTable('internet-service-addition', 499.9303);
 export const FIREWALL_INTERNET_SERVICE_EXTENSION_GEN2 = isdbOnlyTable('internet-service-extension', 499.9304);
 
-export const ABSENT_BRANCH2_SPECS: readonly FortiTableSpec[] = [FIREWALL_TRAFFIC_CLASS_GEN2, SYSTEM_SPEED_TEST_SCHEDULE_GEN2, FIREWALL_INTERNET_SERVICE_ADDITION_GEN2, FIREWALL_INTERNET_SERVICE_EXTENSION_GEN2, SYSTEM_IPS_URLFILTER_DNS_GEN2, SYSTEM_IPS_URLFILTER_DNS6_GEN2, LOG_FORTIANALYZER_SETTING_GEN2, SYSTEM_AUTOUPDATE_SCHEDULE_GEN2, FIREWALL_SSH_HOST_KEY_GEN2, FIREWALL_SSH_SETTING_GEN2, LOG_FORTIANALYZER3_SETTING_GEN2, LOG_NULL_DEVICE_SETTING_GEN2, LOG_TACACS_ACCOUNTING2_FILTER_GEN2, LOG_TACACS_ACCOUNTING3_SETTING_GEN2, SYSTEM_AUTOUPDATE_TUNNELING_GEN2, FIREWALL_SSH_LOCAL_CA_GEN2, LOG_FORTIANALYZER_CLOUD_SETTING_GEN2, LOG_FORTIGUARD_SETTING_GEN2, LOG_TACACS_ACCOUNTING_FILTER_GEN2, LOG_TACACS_ACCOUNTING2_SETTING_GEN2, LOG_WEBTRENDS_FILTER_GEN2, SYSTEM_LLDP_NETWORK_POLICY_GEN2, FIREWALL_SSH_LOCAL_KEY_GEN2, LOG_FORTIANALYZER2_SETTING_GEN2, LOG_NULL_DEVICE_FILTER_GEN2, LOG_TACACS_ACCOUNTING_SETTING_GEN2, LOG_TACACS_ACCOUNTING3_FILTER_GEN2, LOG_WEBTRENDS_SETTING_GEN2];
+const DLP_DICTIONARY_ENTRY: FortiTableSpec = {
+  path: ['entries'],
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'utmgrp',
+  renderOrder: 499.9311,
+  help: 'DLP dictionary entries.',
+  attributes: [
+    { ...word('id', 'ID.'), readOnly: true },
+    { ...text('type', 'Pattern type to match.'), quoted: false, defaultValue: [''], rejects: () => ({ lines: ['entry not found in datasource'], code: -3 }) },
+    { ...text('pattern', 'Pattern to match.'), quoted: true, defaultValue: [''], rejects: (_value, object) => ((object?.effective('type')[0] ?? '') === '' ? { lines: ['node_check_object fail! for pattern is empty.'], code: -56 } : null) },
+    enable('repeat', 'Enable/disable repeat match.'),
+    enable('status', 'Enable/disable this pattern.', true),
+    { ...text('comment', 'Optional comments.'), quoted: true, defaultValue: [''] },
+  ],
+  onCommit(object) {
+    return (object.effective('type')[0] ?? '') === '' ? "Attribute 'type' MUST be set." : undefined;
+  },
+};
+
+export const DLP_DICTIONARY_GEN2: FortiTableSpec = {
+  path: ['dlp', 'dictionary'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'utmgrp',
+  renderOrder: 499.931,
+  help: 'dlp dictionary',
+  attributes: [
+    { ...word('name', 'Name of table containing the dictionary.'), readOnly: true },
+    { name: 'uuid', help: 'Universally Unique Identifier (UUID; automatically assigned but can be manually reset).', quoted: false, parts: [{ name: 'uuid', type: 'WORD', description: 'UUID.' }], rejects: invalidUuid },
+    choice('match-type', 'Logical relation between entries (default = match-any).', [{ keyword: 'match-all', description: 'Match all entries.' }, { keyword: 'match-any', description: 'Match any entries.' }], 'match-any'),
+    enable('match-around', 'Enable/disable match-around support.'),
+    { ...text('comment', 'Optional comments.'), quoted: true, defaultValue: [''] },
+  ],
+  children: [DLP_DICTIONARY_ENTRY],
+};
+
+const DLP_FILEPATTERN_ENTRY: FortiTableSpec = {
+  path: ['entries'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'utmgrp',
+  renderOrder: 499.9321,
+  help: 'Configure file patterns used by DLP blocking.',
+  attributes: [
+    { ...word('id', 'ID.'), readOnly: true },
+    choice('filter-type', 'Filter by file name pattern or by file type.', [{ keyword: 'pattern', description: 'Filter by file name pattern.' }, { keyword: 'type', description: 'Filter by file type.' }], 'pattern'),
+  ],
+};
+
+export const DLP_FILEPATTERN_GEN2: FortiTableSpec = {
+  path: ['dlp', 'filepattern'],
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'utmgrp',
+  renderOrder: 499.932,
+  help: 'dlp filepattern',
+  attributes: [
+    { name: 'id', help: 'ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'ID.', range: [0, 4294967295] }] },
+    { ...text('name', 'Name of table containing the file pattern list.'), quoted: true, defaultValue: [''] },
+    { ...text('comment', 'Optional comments.'), quoted: true, defaultValue: [''] },
+  ],
+  children: [DLP_FILEPATTERN_ENTRY],
+  onCommit(object) {
+    return (object.effective('name')[0] ?? '') === '' ? "Attribute 'name' MUST be set." : undefined;
+  },
+};
+
+export const ABSENT_BRANCH2_SPECS: readonly FortiTableSpec[] = [DLP_DICTIONARY_GEN2, DLP_FILEPATTERN_GEN2, FIREWALL_TRAFFIC_CLASS_GEN2, SYSTEM_SPEED_TEST_SCHEDULE_GEN2, FIREWALL_INTERNET_SERVICE_ADDITION_GEN2, FIREWALL_INTERNET_SERVICE_EXTENSION_GEN2, SYSTEM_IPS_URLFILTER_DNS_GEN2, SYSTEM_IPS_URLFILTER_DNS6_GEN2, LOG_FORTIANALYZER_SETTING_GEN2, SYSTEM_AUTOUPDATE_SCHEDULE_GEN2, FIREWALL_SSH_HOST_KEY_GEN2, FIREWALL_SSH_SETTING_GEN2, LOG_FORTIANALYZER3_SETTING_GEN2, LOG_NULL_DEVICE_SETTING_GEN2, LOG_TACACS_ACCOUNTING2_FILTER_GEN2, LOG_TACACS_ACCOUNTING3_SETTING_GEN2, SYSTEM_AUTOUPDATE_TUNNELING_GEN2, FIREWALL_SSH_LOCAL_CA_GEN2, LOG_FORTIANALYZER_CLOUD_SETTING_GEN2, LOG_FORTIGUARD_SETTING_GEN2, LOG_TACACS_ACCOUNTING_FILTER_GEN2, LOG_TACACS_ACCOUNTING2_SETTING_GEN2, LOG_WEBTRENDS_FILTER_GEN2, SYSTEM_LLDP_NETWORK_POLICY_GEN2, FIREWALL_SSH_LOCAL_KEY_GEN2, LOG_FORTIANALYZER2_SETTING_GEN2, LOG_NULL_DEVICE_FILTER_GEN2, LOG_TACACS_ACCOUNTING_SETTING_GEN2, LOG_TACACS_ACCOUNTING3_FILTER_GEN2, LOG_WEBTRENDS_SETTING_GEN2];

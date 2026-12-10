@@ -1,107 +1,11 @@
 {
-  "3": {
-    "command": "config dlp dictionary",
-    "reason": "real: \"\"; simulator: \"command parse error before 'dictionary'\""
-  },
-  "4": {
-    "command": "show",
-    "reason": "real: \"config dlp dictionary\"; simulator: \"config system global\""
-  },
-  "5": {
-    "command": "edit \"d1\"",
-    "reason": "real: \"new entry 'd1' added\"; simulator: \"Unknown action 0\""
-  },
-  "6": {
-    "command": "show full",
-    "reason": "real: \"config dlp dictionary\"; simulator: \"config system global\""
-  },
-  "7": {
-    "command": "set uuid bogus",
-    "reason": "real: \"value parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "8": {
-    "command": "set match-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "9": {
-    "command": "set match-type match-any",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "10": {
-    "command": "set match-around enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "11": {
-    "command": "set match-around maybe",
-    "reason": "real: \"command parse error before 'maybe'\"; simulator: \"Unknown action 0\""
-  },
-  "12": {
-    "command": "set comment \"x\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "13": {
-    "command": "config entries",
-    "reason": "real: \"\"; simulator: \"command parse error before 'entries'\""
-  },
-  "14": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
   "15": {
     "command": "show full",
-    "reason": "real: \"config entries\"; simulator: \"config system global\""
-  },
-  "16": {
-    "command": "set type bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "17": {
-    "command": "set type credit-card",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"Unknown action 0\""
-  },
-  "18": {
-    "command": "set pattern \"[0-9]{4}\"",
-    "reason": "real: \"node_check_object fail! for pattern is empty.\"; simulator: \"Unknown action 0\""
-  },
-  "19": {
-    "command": "set status maybe",
-    "reason": "real: \"command parse error before 'maybe'\"; simulator: \"Unknown action 0\""
-  },
-  "20": {
-    "command": "set status enable",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"config entries\"; simulator: \"\""
   },
   "21": {
     "command": "set repeat enable",
-    "reason": "real: \"command parse error before 'repeat'\"; simulator: \"Unknown action 0\""
-  },
-  "22": {
-    "command": "set ignore-case enable",
-    "reason": "real: \"command parse error before 'ignore-case'\"; simulator: \"Unknown action 0\""
-  },
-  "23": {
-    "command": "next",
-    "reason": "real: \"Attribute 'type' MUST be set.\"; simulator: \"Unknown action 0\""
-  },
-  "24": {
-    "command": "edit 0",
-    "reason": "real: \"new entry '0' added\"; simulator: \"Unknown action 0\""
-  },
-  "25": {
-    "command": "edit 1",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "26": {
-    "command": "delete 1",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "27": {
-    "command": "delete 99",
-    "reason": "real: \"Unknown action 0\"; simulator: \"Unknown action 0\""
-  },
-  "28": {
-    "command": "end",
-    "reason": "real: \"Attribute 'type' MUST be set.\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"command parse error before 'repeat'\"; simulator: \"\""
   },
   "29": {
     "command": "next",
@@ -155,77 +59,9 @@
     "command": "next",
     "reason": "real: \"Attribute 'dictionary' MUST be set.\"; simulator: \"\""
   },
-  "57": {
-    "command": "config dlp filepattern",
-    "reason": "real: \"\"; simulator: \"command parse error before 'filepattern'\""
-  },
   "59": {
     "command": "edit 1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "61": {
-    "command": "set name",
-    "reason": "real: \"incomplete command in the end\"; simulator: \"Unknown action 0\""
-  },
-  "62": {
-    "command": "set name \"fp1\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "63": {
-    "command": "set comment \"x\"",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "64": {
-    "command": "config entries",
-    "reason": "real: \"\"; simulator: \"command parse error before 'entries'\""
-  },
-  "65": {
-    "command": "edit 1",
-    "reason": "real: \"new entry '1' added\"; simulator: \"Unknown action 0\""
-  },
-  "66": {
-    "command": "set filter-type bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"Unknown action 0\""
-  },
-  "67": {
-    "command": "set filter-type pattern",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "68": {
-    "command": "set pattern \"*.doc\"",
-    "reason": "real: \"command parse error before 'pattern'\"; simulator: \"Unknown action 0\""
-  },
-  "69": {
-    "command": "set file-type bogus",
-    "reason": "real: \"command parse error before 'file-type'\"; simulator: \"Unknown action 0\""
-  },
-  "70": {
-    "command": "set file-type pdf",
-    "reason": "real: \"command parse error before 'file-type'\"; simulator: \"Unknown action 0\""
-  },
-  "71": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "72": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "73": {
-    "command": "next",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "74": {
-    "command": "delete 1",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
-  },
-  "75": {
-    "command": "delete 9999",
-    "reason": "real: \"delete table entry 9999 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
-  },
-  "76": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+    "reason": "real: \"\"; simulator: \"new entry '1' added\""
   },
   "78": {
     "command": "show",
