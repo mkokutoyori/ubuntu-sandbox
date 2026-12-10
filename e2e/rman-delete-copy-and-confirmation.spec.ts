@@ -120,6 +120,29 @@ test.describe('RMAN : DELETE demande confirmation, DELETE COPY, DELETE EXPIRED A
     await typeCmd(page, 'exit');
   });
 
+  test('BACKUP AS COPY CURRENT CONTROLFILE, LIST COPY OF CONTROLFILE puis DELETE COPY OF CONTROLFILE', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, "backup as copy current controlfile tag 'C1';");
+    expect(await modalText(page)).toMatch(/copying current control file\noutput file name=\S+ tag=C1 RECID=\d+ STAMP=\d+/);
+    await typeCmd(page, 'list copy of controlfile;');
+    const listed = await modalText(page);
+    const listing = listed.slice(listed.lastIndexOf('list copy of controlfile;'));
+    expect(listing).toMatch(/List of Control File Copies\n=+\nKey +S Completion Time Ckp SCN +Ckp Time\s*\n[- ]+\n\d+ +A /);
+    expect(listing).toContain('Tag: C1');
+    await typeCmd(page, 'list backup summary;');
+    const summary = await modalText(page);
+    expect(summary.slice(summary.lastIndexOf('list backup summary;'))).not.toContain(' C1');
+    await typeCmd(page, 'delete copy of controlfile;');
+    expect(await modalText(page)).toContain(QUESTION);
+    await typeCmd(page, 'yes');
+    const done = await modalText(page);
+    expect(done).toMatch(/deleted control file copy\ncontrol file copy file name=\S+ RECID=\d+ STAMP=\d+\nDeleted 1 objects/);
+    await typeCmd(page, 'exit');
+  });
+
   test('un DELETE dans un bloc RUN liste a l accolade fermante, lit la ligne suivante, puis le bloc continue', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);

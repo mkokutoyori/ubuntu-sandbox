@@ -379,9 +379,9 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (e.kind === 'archived log') {
           this._push(e.status === 'AVAILABLE' ? 'validation succeeded for archived log' : 'validation failed for archived log');
           this._push(`archived log file name=${e.path ?? ''} ${e.recid === undefined ? `thread=${e.thread ?? 1} sequence=${e.sequence ?? 0}` : `RECID=${e.recid} STAMP=${e.stamp ?? 0}`}`);
-        } else if (e.kind === 'datafile copy') {
-          this._push(e.status === 'AVAILABLE' ? 'validation succeeded for datafile copy' : 'validation failed for datafile copy');
-          this._push(`datafile copy file name=${e.path ?? ''} RECID=${e.recid ?? 0} STAMP=${e.stamp ?? 0}`);
+        } else if (e.kind === 'datafile copy' || e.kind === 'control file copy') {
+          this._push(e.status === 'AVAILABLE' ? `validation succeeded for ${e.kind}` : `validation failed for ${e.kind}`);
+          this._push(`${e.kind} file name=${e.path ?? ''} RECID=${e.recid ?? 0} STAMP=${e.stamp ?? 0}`);
         } else {
           this._push(`crosschecked backup piece: found to be '${e.status}'`);
           if (e.path !== undefined) this._push(`backup piece handle=${e.path} RECID=${e.recid ?? 0} STAMP=${e.stamp ?? 0}`);
