@@ -636,6 +636,7 @@ export function buildCommitDevice(
             id: entry.id,
             application: entry.application,
             action: entry.action === 'allow' ? 'allow' : 'block',
+            log: entry.log,
           })),
           otherApplicationAction: list.otherApplicationAction === 'block' ? 'block' : 'allow',
           comment: list.comment,

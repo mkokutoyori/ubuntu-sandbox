@@ -874,7 +874,7 @@ export interface FortiFilterTablePatch {
 export interface FortiApplicationListPatch {
   readonly name: string;
   readonly entries: ReadonlyArray<{
-    id: string; application: string; action: string;
+    id: string; application: string; action: string; log: boolean;
   }>;
   readonly otherApplicationAction?: string;
   readonly comment?: string;
@@ -1005,6 +1005,7 @@ export interface FortiTableSpec {
   readonly noAutoUuid?: boolean;
   readonly getAfter?: string;
   readonly getListColumns?: readonly string[];
+  readonly getRowLine?: (entry: FortiObjectView) => string;
   readonly fullShowsEmpty?: boolean;
   readonly factorySettings?: Readonly<Record<string, readonly string[]>>;
   readonly omitDefaultsInShow?: boolean;
