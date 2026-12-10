@@ -65,9 +65,10 @@ export class RestoreArchivelogCommand implements IRmanCommand<void> {
   constructor(private readonly range: 'ALL' | 'SEQUENCE' | 'SCN') {}
 
   execute(args: string[], { engine }: RmanCommandContext): Result<void, RmanError> {
-    const bound = args[0] === undefined ? undefined : Number(args[0]);
-    if (this.range === 'SEQUENCE') return engine.run(JobBuilder.restoreArchivelog({ fromSequence: bound }));
-    if (this.range === 'SCN') return engine.run(JobBuilder.restoreArchivelog({ fromScn: bound }));
-    return engine.run(JobBuilder.restoreArchivelog());
+    const validate = args.some(arg => /^VALIDATE$/i.test(arg.trim()));
+    const bound = this.range === 'ALL' || args[0] === undefined ? undefined : Number(args[0]);
+    if (this.range === 'SEQUENCE') return engine.run(JobBuilder.restoreArchivelog({ fromSequence: bound, validate }));
+    if (this.range === 'SCN') return engine.run(JobBuilder.restoreArchivelog({ fromScn: bound, validate }));
+    return engine.run(JobBuilder.restoreArchivelog({ validate }));
   }
 }

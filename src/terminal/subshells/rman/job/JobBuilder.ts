@@ -242,11 +242,12 @@ export const JobBuilder = {
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreArchivelog(range: { fromSequence?: number; fromScn?: number } = {}): RmanJob {
+  restoreArchivelog(range: { fromSequence?: number; fromScn?: number; validate?: boolean } = {}): RmanJob {
     const params: Record<string, string> = {};
+    if (range.validate) params.validate = 'true';
     if (range.fromSequence !== undefined) params.fromSequence = String(range.fromSequence);
     if (range.fromScn !== undefined) params.fromScn = String(range.fromScn);
-    return _make('RESTORE_ARCHIVELOG', [
+    return _make('RESTORE_ARCHIVELOG', range.validate ? [] : [
       { name: 'start_restore', pct: 10, message: 'channel ORA_DISK_1: starting archived log restore to default destination' },
     ], Object.keys(params).length ? params : undefined);
   },

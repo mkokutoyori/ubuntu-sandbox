@@ -2194,6 +2194,11 @@ export class SQLPlusSession {
     return this.relationColumns(schema.toUpperCase(), name.toUpperCase()) ?? this.dictionaryColumns(schema.toUpperCase(), name.toUpperCase()) ?? [];
   }
 
+  withPrivilegeSnapshot<T>(run: () => T): T {
+    const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
+    return engine === null ? run() : engine.privileges.withRoleSnapshot(run);
+  }
+
   mayRead(schema: string, name: string): boolean {
     const engine = this.connected ? this.db.catalog.getSecurityEngine() : null;
     if (engine === null) return this.connected;
