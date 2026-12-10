@@ -102,6 +102,8 @@ const UNKNOWN_COMMAND_HINT_AFTER = 4;
 
 const TRAILING_BLANKS = / +$/;
 
+const INTEGER_TEXT = /^[+-]?\d+$/;
+
 const onOffSetting = (value: string): boolean | null => {
   const typed = value.toUpperCase();
   return typed === 'ON' ? true : typed === 'OFF' ? false : null;
@@ -1663,7 +1665,7 @@ export class SQLPlusSession {
   private static readonly SET_OPTIONS_WITH_ONE_VALUE = new Set([
     'LINESIZE', 'LIN', 'PAGESIZE', 'PAGES', 'FEEDBACK', 'FEED', 'HEADING', 'HEAD', 'HEADI', 'HEADIN', 'ECHO', 'VERIFY', 'VER', 'TIMING', 'TIMI', 'TIME', 'TRIMSPOOL', 'TRIMS',
     'TRIMOUT', 'TRIMOU', 'TRIMO', 'TRIM', 'TAB', 'AUTOCOMMIT', 'AUTO', 'LONG', 'LONGCHUNKSIZE', 'NUMFORMAT', 'NUMF', 'NUMWIDTH', 'NUM', 'COLSEP', 'TERMOUT', 'TERM', 'UNDERLINE', 'UND', 'ARRAYSIZE', 'ARRAY',
-    'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
+    'DEFINE', 'DEF', 'SCAN', 'SERVEROUTPUT', 'SERVEROUT', 'SPACE', 'NULL', 'WRAP', 'WRA', 'PAUSE', 'ESCAPE', 'ESC', 'NEWPAGE', 'NEWPAG', 'NEWPA', 'NEWP',
   ]);
 
   private handleSet(args: string): SQLPlusResult {
@@ -1706,8 +1708,8 @@ export class SQLPlusSession {
         break;
       }
       case 'PAGESIZE': case 'PAGES': {
-        const parsed = parseInt(value);
-        this.settings.pagesize = isNaN(parsed) ? 14 : parsed;
+        const refusal = this.setInteger('pagesize', value, (setting) => { this.settings.pagesize = setting; });
+        if (refusal) return refusal;
         break;
       }
       case 'NUMFORMAT': case 'NUMF':
@@ -1732,13 +1734,13 @@ export class SQLPlusSession {
         break;
       }
       case 'NUMWIDTH': case 'NUM': {
-        const parsed = parseInt(value);
-        this.settings.numwidth = isNaN(parsed) ? 10 : parsed;
+        const refusal = this.setInteger('numwidth', value, (setting) => { this.settings.numwidth = setting; });
+        if (refusal) return refusal;
         break;
       }
       case 'LONG': {
-        const parsed = parseInt(value);
-        this.settings.long = isNaN(parsed) ? 80 : parsed;
+        const refusal = this.setInteger('long', value, (setting) => { this.settings.long = setting; });
+        if (refusal) return refusal;
         break;
       }
       case 'SERVEROUTPUT': case 'SERVEROUT': {
@@ -1757,19 +1759,29 @@ export class SQLPlusSession {
         this.settings.feedback = this.settings.feedbackRows > 0;
         if (this.executor) this.executor.updateContext({ feedback: this.settings.feedback });
         break;
-      case 'TIMING': case 'TIM':
-        this.settings.timing = value.toUpperCase() === 'ON';
-        if (this.executor) this.executor.updateContext({ timing: this.settings.timing });
+      case 'TIMING': case 'TIM': {
+        const refusal = this.setOnOff('timing', value, (setting) => {
+          this.settings.timing = setting;
+          if (this.executor) this.executor.updateContext({ timing: setting });
+        });
+        if (refusal) return refusal;
         break;
-      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN':
-        this.settings.heading = value.toUpperCase() !== 'OFF';
+      }
+      case 'HEADING': case 'HEA': case 'HEAD': case 'HEADI': case 'HEADIN': {
+        const refusal = this.setOnOff('heading', value, (setting) => { this.settings.heading = setting; });
+        if (refusal) return refusal;
         break;
-      case 'ECHO':
-        this.settings.echo = value.toUpperCase() === 'ON';
+      }
+      case 'ECHO': {
+        const refusal = this.setOnOff('echo', value, (setting) => { this.settings.echo = setting; });
+        if (refusal) return refusal;
         break;
-      case 'VERIFY': case 'VER':
-        this.settings.verify = value.toUpperCase() !== 'OFF';
+      }
+      case 'VERIFY': case 'VER': {
+        const refusal = this.setOnOff('verify', value, (setting) => { this.settings.verify = setting; });
+        if (refusal) return refusal;
         break;
+      }
       case 'AUTOCOMMIT': case 'AUTO':
         this.settings.autocommit = value.toUpperCase() === 'ON';
         if (this.executor) this.executor.updateContext({ autoCommit: this.settings.autocommit });
@@ -1780,9 +1792,11 @@ export class SQLPlusSession {
       case 'NULL':
         this.settings.null_display = value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
         break;
-      case 'WRAP':
-        this.settings.wrap = value.toUpperCase() !== 'OFF';
+      case 'WRAP': case 'WRA': {
+        const refusal = this.setOnOff('wrap', value, (setting) => { this.settings.wrap = setting; });
+        if (refusal) return refusal;
         break;
+      }
       case 'UNDERLINE': case 'UND':
         if (value.toUpperCase() === 'OFF') this.settings.underline = '';
         else this.settings.underline = unquoted(value).charAt(0) || '-';
@@ -1812,7 +1826,7 @@ export class SQLPlusSession {
         break;
       }
       case 'SPACE':
-        if (!/^\d+$/.test(value)) return this.setRefusal('SP2-0268: space option not a valid number');
+        if (!/^\d+$/.test(value)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0268, 'space'));
         if (Number(value) > MAXIMUM_SPACE) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0267, 'space', value, 0, MAXIMUM_SPACE));
         this.settings.space = Number(value);
         this.settings.colsep = ' '.repeat(this.settings.space);
@@ -1824,22 +1838,24 @@ export class SQLPlusSession {
         if (value.toUpperCase() === 'OFF') this.settings.define = '';
         else this.settings.define = value.toUpperCase() === 'ON' ? '&' : value.replace(/^(['"])(.)\1$/, '$2').charAt(0) || '&';
         break;
-      case 'TERMOUT': case 'TERM':
-        this.settings.termout = value.toUpperCase() !== 'OFF';
+      case 'TERMOUT': case 'TERM': {
+        const refusal = this.setOnOff('termout', value, (setting) => { this.settings.termout = setting; });
+        if (refusal) return refusal;
         break;
-      case 'TRIMSPOOL': case 'TRIMS':
-        this.settings.trimspool = value.toUpperCase() === 'ON';
+      }
+      case 'TRIMSPOOL': case 'TRIMS': {
+        const refusal = this.setOnOff('trimspool', value, (setting) => { this.settings.trimspool = setting; });
+        if (refusal) return refusal;
         break;
+      }
       case 'TRIMOUT': case 'TRIMOU': case 'TRIMO': case 'TRIM': {
-        const setting = onOffSetting(value);
-        if (setting === null) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0265, 'trimout'));
-        this.settings.trimout = setting;
+        const refusal = this.setOnOff('trimout', value, (setting) => { this.settings.trimout = setting; });
+        if (refusal) return refusal;
         break;
       }
       case 'TAB': {
-        const setting = onOffSetting(value);
-        if (setting === null) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0265, 'tab'));
-        this.settings.tab = setting;
+        const refusal = this.setOnOff('tab', value, (setting) => { this.settings.tab = setting; });
+        if (refusal) return refusal;
         break;
       }
       default:
@@ -2041,6 +2057,19 @@ export class SQLPlusSession {
     return { output: lines, exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 
+  private setOnOff(option: string, value: string, apply: (setting: boolean) => void): SQLPlusResult | undefined {
+    const setting = onOffSetting(value);
+    if (setting === null) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0265, option));
+    apply(setting);
+    return undefined;
+  }
+
+  private setInteger(option: string, value: string, apply: (setting: number) => void): SQLPlusResult | undefined {
+    if (!INTEGER_TEXT.test(value)) return this.setRefusal(oracleError(ORACLE_ERRORS.SP2_0268, option));
+    apply(Number(value));
+    return undefined;
+  }
+
   private setNewpage(value: string): SQLPlusResult | undefined {
     if (value === '') this.settings.newpage = 0;
     else if (value.toUpperCase() === 'NONE') this.settings.newpage = 'NONE';
@@ -2072,7 +2101,7 @@ export class SQLPlusSession {
       case 'NUMFORMAT': case 'NUMF': return `numformat "${this.settings.numformat}"`;
       case 'DESCRIBE': return `describe ANNOTATION ${onOff(this.settings.describeAnnotation)} DEPTH ${this.settings.describeDepth} LINENUM ${onOff(this.settings.describeLinenum)} INDENT ${onOff(this.settings.describeIndent)}`;
       case 'NULL': return `null "${this.settings.null_display}"`;
-      case 'WRAP': return `wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`;
+      case 'WRAP': case 'WRA': return `wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`;
       case 'DEFINE': case 'DEF': return this.settings.define === '' ? 'define OFF' : `define ${hex(this.settings.define)}`;
       case 'HEADSEP': case 'HEADS': return this.settings.headsep === '' ? 'headsep OFF' : `headsep ${hex(this.settings.headsep)}`;
       case 'RECSEP': return `recsep ${this.settings.recsep}`;
@@ -2775,7 +2804,7 @@ export class SQLPlusSession {
 
     if (optionText === '') {
       const stored = this.columnFormats.get(colName);
-      if (stored === undefined) return this.ok([`SP2-0046: COLUMN '${typedName.toLowerCase()}' not defined`]);
+      if (stored === undefined) return this.ok([oracleError(ORACLE_ERRORS.SP2_0046, typedName.toLowerCase())]);
       return this.ok(columnListing(stored, this.settings.headsep));
     }
 
