@@ -11,57 +11,13 @@
     "command": "set source-ip 10.0.0.9",
     "reason": "real: \"10.0.0.9 does not match any interface ip in vdom root.\"; simulator: \"\""
   },
-  "129": {
-    "command": "set incoming-port 0",
-    "reason": "real: \"\"; simulator: \"command parse error before 'incoming-port'\""
-  },
-  "130": {
-    "command": "set incoming-port 70000",
-    "reason": "real: \"node_check_object fail! for incoming-port 70000\"; simulator: \"command parse error before 'incoming-port'\""
-  },
-  "131": {
-    "command": "set incoming-port 2121",
-    "reason": "real: \"\"; simulator: \"command parse error before 'incoming-port'\""
-  },
-  "132": {
-    "command": "set incoming-ip 999.9.9.9",
-    "reason": "real: \"invalid ip address\"; simulator: \"command parse error before 'incoming-ip'\""
-  },
   "133": {
     "command": "set incoming-ip 10.0.0.1",
-    "reason": "real: \"No manual addressing interface has this IP address\"; simulator: \"command parse error before 'incoming-ip'\""
+    "reason": "real: \"No manual addressing interface has this IP address\"; simulator: \"\""
   },
   "134": {
     "command": "set outgoing-ip 10.0.0.2",
-    "reason": "real: \"No manual addressing interface has this IP address\"; simulator: \"command parse error before 'outgoing-ip'\""
-  },
-  "135": {
-    "command": "set sec-default-action bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'sec-default-action'\""
-  },
-  "136": {
-    "command": "set sec-default-action accept",
-    "reason": "real: \"\"; simulator: \"command parse error before 'sec-default-action'\""
-  },
-  "137": {
-    "command": "set server-data-mode bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'server-data-mode'\""
-  },
-  "138": {
-    "command": "set server-data-mode passive",
-    "reason": "real: \"\"; simulator: \"command parse error before 'server-data-mode'\""
-  },
-  "140": {
-    "command": "set ssl-cert bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'ssl-cert'\""
-  },
-  "141": {
-    "command": "set ssl-dh-bits bogus",
-    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'ssl-dh-bits'\""
-  },
-  "142": {
-    "command": "set ssl-dh-bits 2048",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ssl-dh-bits'\""
+    "reason": "real: \"No manual addressing interface has this IP address\"; simulator: \"\""
   },
   "143": {
     "command": "get",

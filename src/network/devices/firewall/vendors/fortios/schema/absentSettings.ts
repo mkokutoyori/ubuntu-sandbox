@@ -1,4 +1,4 @@
-import { address, choice, count, enable, reference, text, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { address, choice, count, enable, reference, text, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
 
 const bare = (name: string, help: string, byDefault: string): FortiAttributeSpec => ({
   name, help, quoted: false,
@@ -84,6 +84,9 @@ export const AUTHENTICATION_SETTING: FortiTableSpec = {
   ],
 };
 
+const proxyOn = (object: FortiObjectView): boolean => object.effective('status')[0] === 'enable';
+const ftpsOn = (object: FortiObjectView): boolean => object.effective('ssl')[0] === 'enable';
+
 export const FTP_PROXY_EXPLICIT: FortiTableSpec = {
   path: ['ftp-proxy', 'explicit'],
   kind: 'object',
@@ -93,7 +96,16 @@ export const FTP_PROXY_EXPLICIT: FortiTableSpec = {
   help: 'Configure explicit FTP proxy settings.',
   attributes: [
     enable('status', 'Enable/disable the explicit FTP proxy.'),
+    { name: 'incoming-port', help: 'Accept incoming FTP requests on one or more ports.', quoted: false, multiValue: true, parts: [{ name: 'incoming-port', type: 'WORD', description: 'Port or port range.' }], defaultValue: ['21'], availableWhen: proxyOn,
+      rejects: value => (/^\d+(-\d+)?$/.test(value) && value.split('-').every(part => Number(part) <= 65535) ? null : { lines: [`node_check_object fail! for incoming-port ${value}`], code: -651 }) },
+    { ...address('incoming-ip', 'Accept incoming FTP requests from this IP address. An interface must have this IP address.', '0.0.0.0'), availableWhen: proxyOn },
+    { ...address('outgoing-ip', 'Outgoing FTP requests will leave from this IP address. An interface must have this IP address.'), availableWhen: proxyOn },
+    { ...choice('sec-default-action', 'Accept or deny explicit FTP proxy sessions when no FTP proxy firewall policy exists.', [{ keyword: 'accept', description: 'accept' }, { keyword: 'deny', description: 'deny' }], 'deny'), availableWhen: proxyOn },
+    { ...choice('server-data-mode', 'Determine mode of data session on FTP server side.', [{ keyword: 'client', description: 'client' }, { keyword: 'passive', description: 'passive' }], 'client'), availableWhen: proxyOn },
     enable('ssl', 'Enable/disable the explicit FTPS proxy.'),
+    { ...reference('ssl-cert', 'List of certificate names to use for SSL connections to explicit FTP proxy.', ['vpn certificate local']), datasourceReference: true, availableWhen: ftpsOn },
+    { ...choice('ssl-dh-bits', 'Bit-size of Diffie-Hellman (DH) prime used in DHE-RSA negotiation (default = 2048).', [{ keyword: '768', description: '768' }, { keyword: '1024', description: '1024' }, { keyword: '1536', description: '1536' }, { keyword: '2048', description: '2048' }], '2048'), availableWhen: ftpsOn },
+    { ...choice('ssl-algorithm', 'Relative strength of encryption algorithms accepted in negotiation.', [{ keyword: 'high', description: 'high' }, { keyword: 'medium', description: 'medium' }, { keyword: 'low', description: 'low' }], 'high'), availableWhen: ftpsOn },
   ],
 };
 
