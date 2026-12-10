@@ -24,6 +24,7 @@ import { ReleaseChannelCommand } from './ReleaseChannelCommand';
 import { CatalogCommand } from './CatalogCommand';
 import { DuplicateCommand } from './DuplicateCommand';
 import { ChangeCommand } from './ChangeCommand';
+import { ListBackupFilteredCommand } from './ListBackupFilteredCommand';
 import { SetCommand } from './SetCommand';
 import { HostCommand } from './HostCommand';
 import { SwitchCommand } from './SwitchCommand';
@@ -192,6 +193,10 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RecoverCommand() },
       { pattern: /^RECOVER (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RecoverCommand() },
       { pattern: /^LIST BACKUP SUMMARY$/i,       command: new ListBackupCommand('SUMMARY') },
+      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) SUMMARY$/i,        command: new ListBackupFilteredCommand('SUMMARY') },
+      { pattern: /^LIST BACKUP (?:(OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) )?SUMMARY TAG '([^']+)'$/i, command: new ListBackupFilteredCommand('SUMMARY') },
+      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) TAG '([^']+)'$/i,    command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: /^LIST BACKUP BY FILE TAG '([^']+)'$/i,                 command: new ListBackupFilteredCommand('BY_FILE') },
       { pattern: /^LIST BACKUP$/i,               command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP (COMPLETED\s+.+)$/i, command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },

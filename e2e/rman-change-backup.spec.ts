@@ -45,6 +45,10 @@ test.describe('RMAN : CHANGE BACKUP (mesures sur RMAN 23.26)', () => {
     await typeCmd(page, 'shutdown immediate;');
     await typeCmd(page, 'startup mount;');
     await typeCmd(page, "backup tablespace users tag 'T1';");
+    await typeCmd(page, "list backup of tablespace users summary tag 'T1';");
+    expect(await modalText(page)).toMatch(/Key +TY LV S Device Type[^\n]*\n[- ]+\n\d+ +B +F +A DISK[^\n]* T1/);
+    await typeCmd(page, "list backup of tablespace users tag 'T1';");
+    expect(await modalText(page)).toContain('List of Backup Sets');
     await typeCmd(page, "change backup tag 'T1' keep until time 'sysdate+7';");
     const kept = await modalText(page);
     expect(kept.slice(kept.lastIndexOf("keep until time 'sysdate+7';"))).toMatch(/keep attributes for the backup are changed\nbackup will be obsolete on date \d\d-[A-Z]{3}-\d\d\nbackup set key=\d+ RECID=\d+ STAMP=\d+/);
