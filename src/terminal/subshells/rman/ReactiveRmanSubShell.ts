@@ -401,6 +401,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (e.expired > 0) this._push(`${e.expired} piece(s) marked EXPIRED`);
         break;
       case 'JOB_COMPLETED':
+        if (e.operation === 'RECOVER_DATABASE') this._push('');
         if (!SILENT_OPERATIONS.has(e.operation)) this._push(`Finished ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push('');
         break;
