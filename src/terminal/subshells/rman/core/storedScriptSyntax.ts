@@ -86,3 +86,19 @@ export function unknownWordSyntaxError(statement: string): RmanError | null {
   if (list === undefined || second === undefined || KNOWN_KEYWORDS.has(second.toLowerCase()) || !/^[A-Za-z_][\w$#]*$/.test(second)) return null;
   return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
 }
+
+const LIST_BACKUP_FILTER_KEYWORDS = 'backed, completed, device, for, guid, like, recoverable, tag, ;';
+
+export function listBackupClauseOrderError(statement: string): RmanError | null {
+  const afterFilter = /^LIST\s+BACKUP\b.*?\b(?:TAG\s+'[^']*'|COMPLETED\s+(?:BEFORE|AFTER)\s+'[^']*')\s+(SUMMARY|VERBOSE)\b/i.exec(statement);
+  if (afterFilter !== null) {
+    const word = afterFilter[1];
+    return identifierError(word.toLowerCase(), LIST_BACKUP_FILTER_KEYWORDS, afterFilter[0].length - word.length + 1);
+  }
+  const afterSummary = /^LIST\s+BACKUP\s+(?:SUMMARY|VERBOSE)\s+(OF|BY)\b/i.exec(statement);
+  if (afterSummary !== null) {
+    const word = afterSummary[1];
+    return identifierError(word.toLowerCase(), LIST_BACKUP_FILTER_KEYWORDS, afterSummary[0].length - word.length + 1);
+  }
+  return null;
+}
