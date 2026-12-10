@@ -1992,7 +1992,7 @@ export class OracleCatalog extends BaseCatalog {
     for (const s of synonyms) listed.add(`${s.owner}.${s.name}`);
     for (const s of synonyms) {
       const created = hostNowDate();
-      const resolvable = s.dbLink !== undefined || listed.has(`${s.tableOwner.toUpperCase()}.${s.tableName.toUpperCase()}`);
+      const resolvable = s.dbLink !== undefined || s.invalidWhenTargetGone !== true || listed.has(`${s.tableOwner.toUpperCase()}.${s.tableName.toUpperCase()}`);
       out.push({
         owner: s.owner, name: s.name, subobject: null,
         objectId: allocId(nextId++), dataObjectId: null,

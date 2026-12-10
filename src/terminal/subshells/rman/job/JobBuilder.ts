@@ -242,14 +242,13 @@ export const JobBuilder = {
     return _make('RESTORE_DATABASE', [], params);
   },
 
-  restoreArchivelog(range: { fromSequence?: number; fromScn?: number; validate?: boolean } = {}): RmanJob {
+  restoreArchivelog(range: { fromSequence?: number; untilSequence?: number; sequence?: number; thread?: number; fromScn?: number; validate?: boolean } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (range.validate) params.validate = 'true';
-    if (range.fromSequence !== undefined) params.fromSequence = String(range.fromSequence);
-    if (range.fromScn !== undefined) params.fromScn = String(range.fromScn);
-    return _make('RESTORE_ARCHIVELOG', range.validate ? [] : [
-      { name: 'start_restore', pct: 10, message: 'channel ORA_DISK_1: starting archived log restore to default destination' },
-    ], Object.keys(params).length ? params : undefined);
+    for (const key of ['fromSequence', 'untilSequence', 'sequence', 'thread', 'fromScn'] as const) {
+      if (range[key] !== undefined) params[key] = String(range[key]);
+    }
+    return _make('RESTORE_ARCHIVELOG', [], Object.keys(params).length ? params : undefined);
   },
 
   duplicateDatabase(targetDbName: string): RmanJob {

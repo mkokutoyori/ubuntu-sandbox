@@ -61,6 +61,9 @@ export class ReportCommand implements IRmanCommand<string[]> {
       lines.push('');
       return ok(lines);
     }
+    if (this.mode === 'SCHEMA' && /^AT\s+(?:TIME|SCN)\b/i.test(suffix)) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06137));
+    }
     if (this.mode === 'SCHEMA') {
       const lines: string[] = [
         `Report of database schema for database with db_unique_name ${ctx.dbName}`,

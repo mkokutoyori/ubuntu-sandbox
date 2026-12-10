@@ -1391,6 +1391,10 @@ export class OracleDatabase implements SqlCommandHost {
 
   execAlterCompile(stmt: import('../engine/parser/ASTNode').AlterCompileStatement, ctx: ExecutionContext): ResultSet {
     const schema = (stmt.schema ?? ctx.currentSchema ?? 'SYS').toUpperCase();
+    if (stmt.objectKind === 'SYNONYM') {
+      if (this.storage.getSynonym(stmt.isPublic ? 'PUBLIC' : schema, stmt.name) === undefined) throw missingRelation(schema, stmt.name);
+      return emptyResult('Synonym altered.');
+    }
     const key = `${schema}.${stmt.name}`;
     const unit = this.storedUnits.get(key);
     const wanted = stmt.objectKind;

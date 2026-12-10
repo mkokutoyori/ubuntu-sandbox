@@ -23,7 +23,7 @@ import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, parseDateText, parseTimestampText, zoneTextOf } from './dateSupport';
 import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
 import { oracleErrorCode } from '../OracleConfig';
-import { rawCell } from './RawValue';
+import { RawValue, rawCell } from './RawValue';
 import { collationFor, binarySortKeyHex } from '../nls/Collation';
 import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, sortNameWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
 import { formatNumberModel, implicitCharacterText, numberText, parseNumberModel } from './numberFormatModel';
@@ -99,6 +99,8 @@ export class ScalarFunctionEvaluator {
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
+    const registered = qualifier === 'DBMS_LOB' && ['SUBSTR', 'INSTR'].includes(name) ? this.registry.resolve(name, qualifier) : undefined;
+    if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
       const packaged = this.registry.resolve(name, qualifier);
       if (packaged !== undefined) return packaged(args, this.functionContext());
@@ -386,7 +388,7 @@ export class ScalarFunctionEvaluator {
             const content = this.host.readBfile?.(loc.dir, loc.file) ?? null;
             return content === null ? null : content.length;
           }
-          return args[0] != null ? String(args[0]).length : null;
+          return args[0] != null ? (args[0] instanceof RawValue ? String(args[0]).length / 2 : String(args[0]).length) : null;
         }
         return null;
       }
