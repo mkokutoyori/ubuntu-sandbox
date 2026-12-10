@@ -51,6 +51,10 @@ export const ORACLE_ERRORS = {
   ORA_00904: 'ORA-00904: "%s": invalid identifier',
   /** Missing right parenthesis */
   ORA_00906: 'ORA-00906: missing left parenthesis',
+  ORA_02258: 'ORA-02258: duplicate or conflicting NULL and/or NOT NULL specifications',
+  ORA_02260: 'ORA-02260: table can have only one primary key',
+  ORA_03302: 'ORA-03302: (ORA-01722 details) invalid string value: %s',
+  ORA_32796: 'ORA-32796: cannot update a generated always identity column',
   ORA_00907: 'ORA-00907: missing right parenthesis',
   ORA_00927: 'ORA-00927: missing equal sign',
   ORA_00928: 'ORA-00928: SELECT keyword missing',
