@@ -1,5 +1,6 @@
 import type { RmanError } from './RmanError';
 import { RMAN_VERB_KEYWORDS } from './verbKeywords';
+import { incompleteCommandExpectation } from './measuredIncompleteCommands';
 import {
   RMAN_ERRORS, RMAN_LIST_KEYWORDS, RMAN_SCRIPT_BODY_KEYWORDS, RMAN_TOP_LEVEL_KEYWORDS, rmanFailure, rmanMessage, rmanStack,
 } from './RmanMessages';
@@ -183,4 +184,9 @@ export function backupTailVerdict(statement: string, allocatedChannels: Readonly
     return { kind: 'syntax', error: identifierError(';', BACKUP_TAG_VALUE_LIST, statement.length + 1) };
   }
   return null;
+}
+
+export function incompleteStatementError(statement: string): RmanError | null {
+  const expected = incompleteCommandExpectation(statement);
+  return expected === undefined ? null : identifierError(';', expected, statement.length + 1);
 }

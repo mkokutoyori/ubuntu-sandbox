@@ -33,6 +33,7 @@ import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceCo
 import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } from '@/database/oracle/rac/RacClusterRegistry';
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
+import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
 
 const detachedOracleBuses: Map<string, IEventBus> = new Map();
 
@@ -88,12 +89,8 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // by the FS sync adapter without manual *ToDevice helper calls.
     db.instance.setEventBus(oracleBusFor(deviceId));
     db.instance.setDeviceId(deviceId);
-    const hostWithClock = dev as unknown as {
-      hostWallClock?: () => { nowMs(): number; zoneName(): string };
-    } | null;
-    if (typeof hostWithClock?.hostWallClock === 'function') {
-      db.instance.setHostClock(hostWithClock.hostWallClock());
-    }
+    const clock = hostClockOf(dev);
+    if (clock !== null) db.instance.setHostClock(clock);
     db.instance.setRecoveryAreaReclaimProbe(() => {
       const snapshot = DeviceCatalogRegistry.get(deviceId).listAll();
       if (snapshot.ok === false) return 0;
@@ -355,6 +352,11 @@ export interface SqlPlusSessionOptions {
   readonly silent?: boolean;
 }
 
+function hostClockOf(device: unknown): OracleHostClock | null {
+  const host = device as { hostWallClock?: () => OracleHostClock } | null;
+  return typeof host?.hostWallClock === 'function' ? host.hostWallClock() : null;
+}
+
 export function createSQLPlusSession(
   deviceId: string,
   args: string[],
@@ -425,7 +427,7 @@ export function createSQLPlusSession(
   }
 
   session.setSilent(options.silent === true);
-  const banner = session.getBanner();
+  const banner = session.getBanner(hostClockOf(localDevice) ?? DEFAULT_HOST_CLOCK);
   let loginOutput: string[] = [];
 
   // Parse sqlplus arguments:
@@ -459,18 +461,15 @@ export function createSQLPlusSession(
     // For `sqlplus sys/pw@host as sysdba` the credentials drive
     // password-file authentication; `sqlplus / as sysdba` is a local
     // bequeath connection (username/password empty → OS authentication).
-    loginOutput = session.login(username || 'SYS', password, true);
+    loginOutput = session.logOn(username || 'SYS', password, true);
   } else if (username) {
-    loginOutput = session.login(username, password);
-  } else {
-    // No credentials — just show banner, user can CONNECT later
-    loginOutput = ['Not connected.'];
+    loginOutput = session.logOn(username, password);
   }
 
   if (loginOutput[0] === 'ERROR:' && loginOutput[loginOutput.length - 1] !== '' && !session.passwordChangeOffered) loginOutput = session.errorReport(loginOutput.slice(1));
 
   // Connecting through a PDB service lands the session in that container.
-  if (connectIdentifier && localDevice && loginOutput.includes('Connected.')) {
+  if (connectIdentifier && localDevice && session.isConnected()) {
     const service = parseConnectIdentifier(localDevice, connectIdentifier)?.service;
     if (service) session.enterContainerIfPdb(service);
   }

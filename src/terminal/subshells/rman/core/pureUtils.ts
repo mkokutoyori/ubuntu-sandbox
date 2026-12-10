@@ -7,6 +7,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { renderDateFormat } from '@/database/oracle/functions/dateFormatModel';
+import { BANNER_TIME_FORMAT } from '@/database/oracle/time/OracleHostClock';
 
 import type { RmanTag } from '../values/RmanTag';
 import { omfBackupPiecePath } from '@/database/oracle/storage/OracleManagedFiles';
@@ -96,7 +97,7 @@ export function formatOracleDate(d: Date = rmanWall(undefined)): string {
 
 /** Day Mon DD HH:MM:SS YYYY — the time of the RMAN banner. */
 export function formatBannerTime(d: Date = rmanWall(undefined)): string {
-  return renderDateFormat(wallClockOf(d), 'Dy Mon DD HH24:MI:SS YYYY');
+  return renderDateFormat(wallClockOf(d), BANNER_TIME_FORMAT);
 }
 
 function wallClockOf(d: Date): Date {

@@ -284,11 +284,11 @@ describe('LoginTracker', () => {
     expect(tracker.getLastSuccessfulLogin('alice')).toBeNull();
   });
 
-  test('recordSuccess stamps the last successful login', () => {
+  test('recordLogon stamps the last successful login to the second; recordSuccess alone does not', () => {
     tracker.recordSuccess('alice');
-    const ts = tracker.getLastSuccessfulLogin('alice');
-    expect(ts).toBeInstanceOf(Date);
-    expect(Date.now() - ts!.getTime()).toBeLessThan(1000);
+    expect(tracker.getLastSuccessfulLogin('alice')).toBeNull();
+    tracker.recordLogon('alice', Date.parse('2026-12-10T11:50:49.437Z'));
+    expect(tracker.getLastSuccessfulLogin('alice')?.toISOString()).toBe('2026-12-10T11:50:49.000Z');
   });
 
   test('FAILED_LOGIN lock auto-unlocks after lock time elapses', () => {

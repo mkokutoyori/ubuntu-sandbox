@@ -17,7 +17,7 @@
  */
 
 
-import { hostBannerDate, hostNowDate, hostNowMs, withHostClock } from '../time/OracleHostClock';
+import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
 
 import { OracleDatabase } from '../OracleDatabase';
 import { OracleExecutor } from '../OracleExecutor';
@@ -190,6 +190,19 @@ export function opensPlsqlBlock(text: string): boolean {
 
 export const SQLPLUS_RELEASE_LINE = 'SQL*Plus: Release 19.0.0.0.0 - Production';
 export const SQLPLUS_VERSION_LINE = 'Version 19.3.0.0.0';
+const CONNECTED = 'Connected.';
+const CONNECTED_TO_IDLE_INSTANCE = 'Connected to an idle instance.';
+
+interface ServerGreeting {
+  readonly previousLogon: string | null;
+  readonly versionBanner: readonly string[] | null;
+}
+
+function lastLogonText(timestampTz: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)? ([+-]\d{2}:\d{2})$/.exec(timestampTz);
+  if (match === null) return timestampTz;
+  return `${renderDateFormat(new Date(`${match[1].replace(' ', 'T')}Z`), 'Dy Mon DD YYYY HH24:MI:SS')} ${match[2]}`;
+}
 
 export interface DescribedColumn { name: string; nullable: boolean; type: string; precision?: number; scale?: number; charSemantics?: boolean }
 
@@ -315,6 +328,7 @@ export class SQLPlusSession {
    *  against a newly-resolved address without prompting the user again,
    *  exactly like a real Oracle client caches it for that purpose. */
   private lastPassword: string = '';
+  private logonGreeting: ServerGreeting | null = null;
   /**
    * OS identity of the process that launched sqlplus. Drives bequeath
    * (`/ AS SYSDBA`) group checks and the OSUSER/MACHINE audit columns.
@@ -519,10 +533,10 @@ export class SQLPlusSession {
   /**
    * Get the banner displayed when SQL*Plus starts.
    */
-  getBanner(): string[] {
+  getBanner(clientClock: OracleHostClock = this.db.instance.hostClock()): string[] {
     return [
       '',
-      `${SQLPLUS_RELEASE_LINE} on ` + hostBannerDate(this.db.instance.hostClock()),
+      `${SQLPLUS_RELEASE_LINE} on ` + hostBannerTime(clientClock),
       SQLPLUS_VERSION_LINE,
       '',
       'Copyright (c) 1982, 2019, Oracle.  All rights reserved.',
@@ -619,14 +633,27 @@ export class SQLPlusSession {
     return done([...outcome, '', 'Password unchanged'], change.viaCommandLine);
   }
 
+  logOn(username: string, password: string, asSysdba: boolean = false): string[] {
+    const output = this.login(username, password, asSysdba);
+    if (!this.connected || this.logonGreeting === null) return output;
+    const { previousLogon, versionBanner } = this.logonGreeting;
+    const greeting = this.silent ? [] : versionBanner === null ? [CONNECTED_TO_IDLE_INSTANCE, ''] : [
+      ...(previousLogon === null ? [] : [`Last Successful login time: ${lastLogonText(previousLogon)}`]),
+      '', 'Connected to:', ...versionBanner, '',
+    ];
+    return output.flatMap((line) => (line === CONNECTED || line === CONNECTED_TO_IDLE_INSTANCE ? greeting : [line]));
+  }
+
   login(username: string, password: string, asSysdba: boolean = false, proxyUser?: string, newPassword?: string): string[] {
     this.serverTerminated = false;
     const output: string[] = [];
     if (this.clientOnly && this.transport !== 'tcp') return ['ERROR:', ORACLE_ERRORS.ORA_12560];
+    if (!asSysdba && username !== '' && password === '' && newPassword === undefined) return ['ERROR:', ORACLE_ERRORS.ORA_01005];
 
     if (this.connected) {
       this.disconnect();
     }
+    this.logonGreeting = null;
 
     this.lastPassword = password;
     if (this.netSession) {
@@ -656,11 +683,12 @@ export class SQLPlusSession {
       this.asSysdba = asSysdba;
       this.connected = true;
       this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
-      output.push('Connected.');
+      this.logonGreeting = answer.result?.logon ?? null;
+      output.push(CONNECTED);
       return output;
     }
     try {
-      let result;
+      let result: { sid: number; executor: OracleExecutor; previousLogon?: string | null };
       if (asSysdba) {
         // Remote (Oracle Net) SYSDBA authenticates against the password
         // file with the supplied credentials; a local bequeath
@@ -677,6 +705,8 @@ export class SQLPlusSession {
       this.sid = result.sid;
       this.connected = true;
       this.currentUser = asSysdba ? 'SYS' : username.toUpperCase();
+      const idle = this.db.instance.state === 'SHUTDOWN';
+      this.logonGreeting = { previousLogon: result.previousLogon ?? null, versionBanner: idle ? null : this.db.instance.getVersionBanner() };
 
       if (this.executor) {
         this.executor.updateContext({
@@ -701,7 +731,7 @@ export class SQLPlusSession {
         },
       });
 
-      output.push('Connected.');
+      output.push(idle ? CONNECTED_TO_IDLE_INSTANCE : CONNECTED);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       output.push(`ERROR:`);
@@ -912,7 +942,9 @@ export class SQLPlusSession {
     }
 
     if (upper.startsWith('STARTUP') || upper.startsWith('SHUTDOWN')) {
-      return this.executeSql(trimmed);
+      const result = this.executeSql(trimmed);
+      this.learnVersionBannerOnceStarted();
+      return result;
     }
 
     if (ANONYMOUS_BLOCK_START.test(upper)) {
@@ -939,8 +971,15 @@ export class SQLPlusSession {
 
   private farewellLines(): string[] {
     if (this.silent || !this.connected) return [];
-    const [product, version] = this.db.instance.getVersionBanner();
+    const versionBanner = this.logonGreeting === null ? this.db.instance.getVersionBanner() : this.logonGreeting.versionBanner;
+    if (versionBanner === null) return ['Disconnected'];
+    const [product, version] = versionBanner;
     return [`Disconnected from ${product}`, version];
+  }
+
+  private learnVersionBannerOnceStarted(): void {
+    if (this.logonGreeting === null || this.logonGreeting.versionBanner !== null || this.db.instance.state === 'SHUTDOWN') return;
+    this.logonGreeting = { ...this.logonGreeting, versionBanner: this.db.instance.getVersionBanner() };
   }
 
   private exitStatusContext(): ExitStatusContext {
@@ -1125,7 +1164,7 @@ export class SQLPlusSession {
         run: (trimmed, upper) => {
           const args = upper.startsWith('CONN ') ? trimmed.substring(5).trim() : trimmed.substring(8).trim();
           const connected = this.handleConnect(args);
-          return this.silent ? { ...connected, output: connected.output.filter(line => line !== 'Connected.') } : connected;
+          return this.silent ? { ...connected, output: connected.output.filter(line => line !== CONNECTED && line !== CONNECTED_TO_IDLE_INSTANCE) } : connected;
         },
       },
       {
