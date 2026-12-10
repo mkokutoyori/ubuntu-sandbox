@@ -33,7 +33,7 @@ export class FortiObject implements FortiObjectView {
         this.childSingletons.set(name, new FortiObject(childSpec, name, env, this));
         continue;
       }
-      const childTable = new FortiTable(childSpec, env);
+      const childTable = new FortiTable(childSpec, env, this);
       for (const predefinedKey of childSpec.predefined ?? []) childTable.ensure(predefinedKey);
       this.childTables.set(name, childTable);
     }

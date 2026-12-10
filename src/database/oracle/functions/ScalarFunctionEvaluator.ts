@@ -15,6 +15,7 @@ import type { TimeZone } from '@/network/core/time/TimeZone';
 
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { invalidNumber } from '../OracleFailure';
 import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
@@ -236,7 +237,7 @@ export class ScalarFunctionEvaluator {
         const text = String(args[0]);
         if (locale.decimal !== '.' && text.includes('.')) throw new OracleError(1722, 'invalid number');
         const n = Number(locale.decimal === '.' ? args[0] : text.replace(locale.decimal, '.'));
-        if (isNaN(n)) throw new OracleError(1722, 'invalid number');
+        if (isNaN(n)) throw invalidNumber(text);
         return n;
       }
       case 'TO_DATE': {

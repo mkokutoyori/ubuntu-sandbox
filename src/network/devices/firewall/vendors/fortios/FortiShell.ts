@@ -918,7 +918,7 @@ export class FortiShell {
       const object = this.nav.currentObject();
       if (object) {
         const only = object.spec.kind === 'table' ? object.key : undefined;
-        if (object.spec.kind === 'object' && this.tree.spec(object.spec.path) === undefined) return renderNestedConfig(object, options).join('\n');
+        if (this.tree.spec(object.spec.path) === undefined) return renderNestedConfig(object, options).join('\n');
         return (renderPath(this.tree, object.spec.path, options, only) ?? []).join('\n');
       }
       const table = this.nav.currentTable();
