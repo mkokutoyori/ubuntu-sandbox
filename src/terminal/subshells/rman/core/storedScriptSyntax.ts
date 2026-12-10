@@ -117,3 +117,70 @@ export function reportNeedBackupSyntaxError(statement: string, clauseStart: numb
   const known = KNOWN_KEYWORDS.has(word.toLowerCase());
   return identifierError(known ? word.toLowerCase() : 'identifier', REPORT_NEED_BACKUP_KEYWORDS, clauseStart + 1, known ? undefined : word);
 }
+
+const BACKUP_CLAUSE_HEAD = 'application, archivelog, auxiliary, backuppiece, backupset, backup, channel, controlfilecopy, copy, current, database, database root, datafilecopy, datafile, datapump, datapump backup, db_recovery_file_dest, delete, diskratio, filesperset, force, format, from, include, keep, maxsetsize, noexclude, nokeep, not, passwordfile, plus, pluggable, pool, raftlog, recovery, reuse, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace, tag, to, xml backup';
+const BACKUP_CLAUSE_LISTS: Readonly<Record<string, string>> = {
+  DATABASE: `${BACKUP_CLAUSE_HEAD}, (, ;`,
+  TABLESPACE: `${BACKUP_CLAUSE_HEAD}, colon, comma, (, ;`,
+  DATAFILE: `${BACKUP_CLAUSE_HEAD}, comma, (, ;`,
+};
+const BACKUP_ACCEPTED_WORDS: ReadonlySet<string> = new Set('compressed, encrypted, maxpiecesize, cumulative, input, scn, sequence, until, time, all, forever, copies, times, backed, up, size, level, plus, as, with, at, logical, noncompressed, optimized, name, device, type, disk, sbt, thread, between, and, of, by, like, controlfile, datafile, archivelog, delete, input'.split(', '));
+const BACKUP_TAG_VALUE_LIST = 'double-quoted-string, identifier, single-quoted-string, ';
+
+export type BackupTailVerdict =
+  | { readonly kind: 'syntax'; readonly error: RmanError }
+  | { readonly kind: 'pluggable'; readonly name: string }
+  | { readonly kind: 'channel'; readonly name: string }
+  | null;
+
+function backupTokens(text: string, offset: number): Array<{ text: string; index: number; quoted: boolean }> {
+  const tokens: Array<{ text: string; index: number; quoted: boolean }> = [];
+  const pattern = /'[^']*'|"[^"]*"|[\w$#.\/-]+|[,()=]/g;
+  for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+    tokens.push({ text: match[0], index: offset + match.index, quoted: /^['"]/.test(match[0]) });
+  }
+  return tokens;
+}
+
+export function backupTailVerdict(statement: string, allocatedChannels: ReadonlySet<string>): BackupTailVerdict {
+  const head = /^BACKUP\s+(DATABASE|TABLESPACE|DATAFILE)\b/i.exec(statement);
+  if (head === null) return null;
+  const scope = head[1].toUpperCase();
+  const tokens = backupTokens(statement.slice(head[0].length), head[0].length);
+  const list = BACKUP_CLAUSE_LISTS[scope];
+  let previous: { text: string; quoted: boolean } | null = null;
+  let inScopeList = scope !== 'DATABASE';
+  let scopeValueSeen = false;
+  for (const [position, token] of tokens.entries()) {
+    const word = token.text.toLowerCase();
+    const known = KNOWN_KEYWORDS.has(word) || BACKUP_ACCEPTED_WORDS.has(word);
+    const isWord = !token.quoted && /^[A-Za-z_][\w$#]*$/.test(token.text);
+    if (word === 'channel') {
+      const name = tokens[position + 1]?.text;
+      if (name !== undefined && !allocatedChannels.has(name.toUpperCase())) return { kind: 'channel', name: name.toUpperCase() };
+    }
+    if (inScopeList && word === ',') {
+      previous = token;
+      continue;
+    }
+    if (inScopeList && !known && !token.quoted) {
+      if (scopeValueSeen && previous?.text !== ',') {
+        return { kind: 'syntax', error: identifierError('identifier', list, token.index + 1, token.text) };
+      }
+      scopeValueSeen = true;
+      previous = token;
+      continue;
+    }
+    inScopeList = false;
+    if (isWord && !known && position === 0 && scope === 'DATABASE') return { kind: 'pluggable', name: token.text.toUpperCase() };
+    if (isWord && !known && previous !== null && (previous.quoted || /^\d+$/.test(previous.text))) {
+      return { kind: 'syntax', error: identifierError('identifier', list, token.index + 1, token.text) };
+    }
+    previous = token;
+  }
+  if (previous === null) return null;
+  if (previous.text.toLowerCase() === 'tag') {
+    return { kind: 'syntax', error: identifierError(';', BACKUP_TAG_VALUE_LIST, statement.length + 1) };
+  }
+  return null;
+}

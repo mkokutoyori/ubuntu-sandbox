@@ -106,6 +106,8 @@ export const RMAN_ERRORS = {
   RMAN_06213: 'RMAN-06213: --------------- ---------------------------------------------------',
   RMAN_06214: 'RMAN-06214: Archivelog      %s',
   RMAN_06019: 'RMAN-06019: could not translate tablespace name "%s"',
+  RMAN_06033: 'RMAN-06033: channel %s not allocated',
+  RMAN_06813: 'RMAN-06813: could not translate pluggable database %s',
   RMAN_06026_ABORT: 'RMAN-06026: some targets not found - aborting restore',
   RMAN_06053: 'RMAN-06053: unable to perform media recovery because of missing log',
   RMAN_06054: 'RMAN-06054: media recovery requesting unknown archived log for thread 1 with sequence 1 and starting SCN of %s',
