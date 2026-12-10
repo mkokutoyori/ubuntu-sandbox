@@ -100,8 +100,9 @@ export class FortiValidator {
     object?: FortiObjectView,
   ): string | null {
     const bare = quotedContent(value);
+    if (value === '""' && attribute.acceptsEmptyValue === true) return null;
     const rejection = attribute.rejects?.(bare, object);
-    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code, rejection.compact === true);
+    if (rejection) return FortiMessages.rejection(rejection.lines, bare, rejection.code, rejection.compact === true, rejection.bare === true, rejection.inline === true);
     if (attribute.maxLength !== undefined && bare.length > attribute.maxLength) {
       return FortiMessages.tooLong(bare, attribute.maxLength);
     }
@@ -141,7 +142,7 @@ export class FortiValidator {
     }
     if (part.type === 'SUBNET_MASK') {
       if (attribute.anyNetmask === true ? dottedQuad(bare) : argumentAccepts(part, value)) return null;
-      return FortiMessages.invalidNetmask(bare);
+      return dottedQuad(bare) ? FortiMessages.nonContiguousNetmask(bare) : FortiMessages.invalidNetmask(bare);
     }
     if (argumentAccepts(part, value)) return null;
     return FortiMessages.valueError(bare, expected(part));

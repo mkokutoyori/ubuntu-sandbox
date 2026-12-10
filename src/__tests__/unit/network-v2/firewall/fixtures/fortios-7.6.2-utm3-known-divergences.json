@@ -1,0 +1,138 @@
+{
+  "15": {
+    "command": "show full",
+    "reason": "real: \"config entries\"; simulator: \"\""
+  },
+  "21": {
+    "command": "set repeat enable",
+    "reason": "real: \"command parse error before 'repeat'\"; simulator: \"\""
+  },
+  "29": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "30": {
+    "command": "edit \"d1\"",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "31": {
+    "command": "show",
+    "reason": "real: \"config dlp dictionary\"; simulator: \"config system global\""
+  },
+  "32": {
+    "command": "next",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "33": {
+    "command": "delete d1",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "34": {
+    "command": "delete nope",
+    "reason": "real: \"delete table entry nope unset oper error ret=-3\"; simulator: \"Unknown action 0\""
+  },
+  "35": {
+    "command": "end",
+    "reason": "real: \"\"; simulator: \"Unknown action 0\""
+  },
+  "37": {
+    "command": "show",
+    "reason": "real: \"config dlp sensor\"; simulator: \"config dlp sensor\""
+  },
+  "59": {
+    "command": "edit 1",
+    "reason": "real: \"\"; simulator: \"new entry '1' added\""
+  },
+  "78": {
+    "command": "show",
+    "reason": "real: \"config file-filter profile\"; simulator: \"config file-filter profile\""
+  },
+  "80": {
+    "command": "show full",
+    "reason": "real: \"config file-filter profile\"; simulator: \"config file-filter profile\""
+  },
+  "83": {
+    "command": "set replacemsg-group bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'replacemsg-group'\""
+  },
+  "89": {
+    "command": "show full",
+    "reason": "real: \"config rules\"; simulator: \"\""
+  },
+  "91": {
+    "command": "set protocol http ftp",
+    "reason": "real: \"\"; simulator: \"command parse error before 'http'\""
+  },
+  "96": {
+    "command": "set password-protected bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'password-protected'\""
+  },
+  "97": {
+    "command": "set password-protected yes",
+    "reason": "real: \"\"; simulator: \"command parse error before 'password-protected'\""
+  },
+  "98": {
+    "command": "set file-type bogus",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'bogus'\""
+  },
+  "107": {
+    "command": "show",
+    "reason": "real: \"config emailfilter profile\"; simulator: \"config emailfilter profile\""
+  },
+  "119": {
+    "command": "set action bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'action'\""
+  },
+  "120": {
+    "command": "set action tag",
+    "reason": "real: \"\"; simulator: \"command parse error before 'action'\""
+  },
+  "121": {
+    "command": "set tag-type bogus",
+    "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'tag-type'\""
+  },
+  "122": {
+    "command": "set tag-type subject",
+    "reason": "real: \"\"; simulator: \"command parse error before 'tag-type'\""
+  },
+  "123": {
+    "command": "set tag-msg \"spam\"",
+    "reason": "real: \"\"; simulator: \"command parse error before 'tag-msg'\""
+  },
+  "124": {
+    "command": "set hdrip enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'hdrip'\""
+  },
+  "125": {
+    "command": "set local-override enable",
+    "reason": "real: \"\"; simulator: \"command parse error before 'local-override'\""
+  },
+  "152": {
+    "command": "show",
+    "reason": "real: \"config icap profile\"; simulator: \"config icap profile\""
+  },
+  "234": {
+    "command": "show",
+    "reason": "real: \"config casb profile\"; simulator: \"config casb profile\""
+  },
+  "245": {
+    "command": "show full",
+    "reason": "real: \"config authentication scheme\"; simulator: \"config authentication scheme\""
+  },
+  "268": {
+    "command": "show full",
+    "reason": "real: \"config authentication rule\"; simulator: \"config authentication rule\""
+  },
+  "289": {
+    "command": "show full",
+    "reason": "real: \"config authentication setting\"; simulator: \"config authentication setting\""
+  },
+  "332": {
+    "command": "delete 1",
+    "reason": "real: \"Unknown action 0\"; simulator: \"Command fail. Return code -61\""
+  },
+  "333": {
+    "command": "delete 99",
+    "reason": "real: \"Unknown action 0\"; simulator: \"delete table entry 99 unset oper error ret=-3\""
+  }
+}

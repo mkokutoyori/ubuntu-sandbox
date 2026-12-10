@@ -79,7 +79,7 @@ const proposeParAide = (sh: FortiShell, ligne: string) =>
   sh.help(ligne).map(mot).filter(w => w !== '<cr>' && !GABARIT.test(w));
 
 const proposeParTabulation = (sh: FortiShell, ligne: string) =>
-  sh.completions(ligne).map(s => s.split(/\s+/).pop() ?? '');
+  sh.completions(ligne).map(s => (/"[^"]*"$/.exec(s)?.[0].slice(1, -1)) ?? s.split(/\s+/).pop() ?? '');
 
 interface Balayage {
   readonly visites: number;

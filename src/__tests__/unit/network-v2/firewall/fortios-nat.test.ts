@@ -503,7 +503,7 @@ describe('config firewall central-snat-map', () => {
       'set startip 203.0.113.220', 'next', 'end',
       'config firewall central-snat-map', 'edit 1',
       'set srcintf "port1"', 'set dstintf "port2"',
-      'set orig-addr "all"', 'set nat-ippool "POOL_C"', 'next', 'end');
+      'set orig-addr "all"', 'set dst-addr "all"', 'set nat-ippool "POOL_C"', 'next', 'end');
 
     const vu = run(sh, 'show firewall central-snat-map');
     expect(vu).toContain('edit 1');

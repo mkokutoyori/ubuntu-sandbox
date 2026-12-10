@@ -1,8 +1,4 @@
 {
-  "6": {
-    "command": "get system accprofile",
-    "reason": "real: \"== [ prof_admin ]\"; simulator: \"\""
-  },
   "13": {
     "command": "get system arp",
     "reason": "real: \"Address           Age(min)   Hardware Addr      Interface\"; simulator: \"Address           Age(min)   Hardware Addr      Interface\""
@@ -15,49 +11,17 @@
     "command": "get system automation-stitch",
     "reason": "real: \"== [ Network Down ]\"; simulator: \"\""
   },
-  "26": {
-    "command": "get system central-mgmt",
-    "reason": "real: \"\"; simulator: \"command parse error before 'central-mgmt'\""
-  },
-  "27": {
-    "command": "get system checksum",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'checksum'\""
-  },
-  "28": {
-    "command": "get system cmdb",
-    "reason": "real: \"\"; simulator: \"command parse error before 'cmdb'\""
-  },
   "45": {
     "command": "get system federated-upgrade",
     "reason": "real: \"status              : disabled\"; simulator: \"status              : disabled\""
-  },
-  "47": {
-    "command": "get system fortianalyzer-connectivity",
-    "reason": "real: \"\"; simulator: \"command parse error before 'fortianalyzer-connectivity'\""
-  },
-  "57": {
-    "command": "get system geoip-override",
-    "reason": "real: \"== [ 0 ]\"; simulator: \"\""
   },
   "62": {
     "command": "get system ha-nonsync-csum",
     "reason": "real: \"debugzone\"; simulator: \"command parse error before 'ha-nonsync-csum'\""
   },
-  "65": {
-    "command": "get system info",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'info'\""
-  },
   "68": {
     "command": "get system ipam",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
-  "71": {
-    "command": "get system ips-urlfilter-dns",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ips-urlfilter-dns'\""
-  },
-  "72": {
-    "command": "get system ips-urlfilter-dns6",
-    "reason": "real: \"\"; simulator: \"command parse error before 'ips-urlfilter-dns6'\""
   },
   "78": {
     "command": "get system mgmt-csum",
@@ -67,33 +31,9 @@
     "command": "get system netflow",
     "reason": "real: \"active-flow-timeout : 1800\"; simulator: \"active-flow-timeout : 1800\""
   },
-  "85": {
-    "command": "get system password-policy",
-    "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
   "100": {
     "command": "get system sdwan",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
-  },
-  "104": {
-    "command": "get system session-helper-info",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'session-helper-info'\""
-  },
-  "107": {
-    "command": "get system session6",
-    "reason": "real: \"\"; simulator: \"command parse error before 'session6'\""
-  },
-  "109": {
-    "command": "get system sflow",
-    "reason": "real: \"collectors:\"; simulator: \"command parse error before 'sflow'\""
-  },
-  "114": {
-    "command": "get system speed-test-schedule",
-    "reason": "real: \"\"; simulator: \"command parse error before 'speed-test-schedule'\""
-  },
-  "115": {
-    "command": "get system speed-test-server",
-    "reason": "real: \"\"; simulator: \"command parse error before 'speed-test-server'\""
   },
   "140": {
     "command": "get router bfd6",
@@ -102,10 +42,6 @@
   "148": {
     "command": "get router multicast",
     "reason": "real: \"route-threshold     : 2147483647\"; simulator: \"route-threshold     : 2147483647\""
-  },
-  "150": {
-    "command": "get router multicast6",
-    "reason": "real: \"multicast-routing   : disable\"; simulator: \"multicast-routing   : disable\""
   },
   "157": {
     "command": "get router rip",
@@ -117,55 +53,15 @@
   },
   "169": {
     "command": "get firewall address",
-    "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ all ]\""
+    "reason": "real: \"== [ EMS_ALL_UNKNOWN_CLIENTS ]\"; simulator: \"== [ none ]\""
   },
   "170": {
     "command": "get firewall address6",
-    "reason": "real: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\"; simulator: \"== [ all6 ]\""
-  },
-  "172": {
-    "command": "get firewall addrgrp",
-    "reason": "real: \"== [ G Suite ]\"; simulator: \"\""
-  },
-  "185": {
-    "command": "get firewall internet-service-addition",
-    "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-addition'\""
-  },
-  "191": {
-    "command": "get firewall internet-service-extension",
-    "reason": "real: \"\"; simulator: \"command parse error before 'internet-service-extension'\""
-  },
-  "193": {
-    "command": "get firewall internet-service-ipbl-reason",
-    "reason": "real: \"== [ 1 ]\"; simulator: \"command parse error before 'internet-service-ipbl-reason'\""
-  },
-  "194": {
-    "command": "get firewall internet-service-ipbl-vendor",
-    "reason": "real: \"== [ 1 ]\"; simulator: \"command parse error before 'internet-service-ipbl-vendor'\""
-  },
-  "198": {
-    "command": "get firewall internet-service-reputation",
-    "reason": "real: \"== [ 1 ]\"; simulator: \"command parse error before 'internet-service-reputation'\""
-  },
-  "200": {
-    "command": "get firewall internet-service-subapp",
-    "reason": "real: \"== [ 104 ]\"; simulator: \"command parse error before 'internet-service-subapp'\""
-  },
-  "201": {
-    "command": "get firewall ip-translation",
-    "reason": "real: \"== [ 4 ]\"; simulator: \"\""
-  },
-  "205": {
-    "command": "get firewall iprope",
-    "reason": "real: \"no object in the end\"; simulator: \"command parse error before 'iprope'\""
+    "reason": "real: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\"; simulator: \"== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\""
   },
   "210": {
     "command": "get firewall multicast-address",
     "reason": "real: \"== [ all ]\"; simulator: \"== [ all ]\""
-  },
-  "218": {
-    "command": "get firewall profile-protocol-options",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
   },
   "219": {
     "command": "get firewall proute",
@@ -174,14 +70,6 @@
   "220": {
     "command": "get firewall proute6",
     "reason": "real: \"list route policy6 info(vf=root):\"; simulator: \"command parse error before 'proute6'\""
-  },
-  "234": {
-    "command": "get firewall ssl-ssh-profile",
-    "reason": "real: \"== [ deep-inspection ]\"; simulator: \"\""
-  },
-  "235": {
-    "command": "get firewall traffic-class",
-    "reason": "real: \"\"; simulator: \"command parse error before 'traffic-class'\""
   },
   "238": {
     "command": "get firewall vendor-mac-summary",
@@ -193,58 +81,10 @@
   },
   "276": {
     "command": "get user local",
-    "reason": "real: \"== [ guest ]\"; simulator: \"\""
+    "reason": "real: \"== [ guest ]\"; simulator: \"== [ guest ]\""
   },
   "287": {
     "command": "get user setting",
     "reason": "real: \"auth-type           : http https ftp telnet\"; simulator: \"auth-type           : http https ftp telnet\""
-  },
-  "302": {
-    "command": "get webfilter ftgd-local-cat",
-    "reason": "real: \"== [ custom1 ]\"; simulator: \"\""
-  },
-  "311": {
-    "command": "get webfilter override-usr",
-    "reason": "real: \"\"; simulator: \"command parse error before 'override-usr'\""
-  },
-  "312": {
-    "command": "get webfilter profile",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
-  "314": {
-    "command": "get webfilter status",
-    "reason": "real: \"Locale       : english\"; simulator: \"command parse error before 'status'\""
-  },
-  "317": {
-    "command": "get antivirus profile",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
-  "324": {
-    "command": "get ips rule-settings",
-    "reason": "real: \"\"; simulator: \"command parse error before 'rule-settings'\""
-  },
-  "325": {
-    "command": "get ips sensor",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
-  "326": {
-    "command": "get ips session",
-    "reason": "real: \"\"; simulator: \"command parse error before 'session'\""
-  },
-  "328": {
-    "command": "get ips view-map",
-    "reason": "real: \"\"; simulator: \"command parse error before 'view-map'\""
-  },
-  "331": {
-    "command": "get application list",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
-  },
-  "333": {
-    "command": "get application rule-settings",
-    "reason": "real: \"\"; simulator: \"command parse error before 'rule-settings'\""
-  },
-  "335": {
-    "command": "get dnsfilter profile",
-    "reason": "real: \"== [ default ]\"; simulator: \"\""
   }
 }

@@ -1,4 +1,5 @@
-import { IP_PROTO_TCP } from '../../../../../core/types';
+import { IP_PROTO_TCP, IPv6Address } from '../../../../../core/types';
+import { ipv6FromBigInt, ipv6ToBigInt } from '../../../../../core/Ipv6Arithmetic';
 import { vipAddress } from '../../../model/AddressObject';
 import { proxyOwnerKey, type Firewall } from '../../../Firewall';
 import type {
@@ -6,7 +7,7 @@ import type {
 } from '../../../inspection/UtmProfiles';
 import type {
   FortiCategoryFilterPatch, FortiCentralSnatPatch, FortiFilterTablePatch,
-  FortiUrlFilterPatch, FortiVipPatch, FortiFqdnVipPatch, FortiBalancedVipPatch,
+  FortiUrlFilterPatch, FortiVipPatch, FortiVip6Patch, FortiIpPool6Patch, FortiFqdnVipPatch, FortiBalancedVipPatch,
 } from '../schema/types';
 
 export function utmAction(declared: string): UtmAction {
@@ -81,6 +82,43 @@ export function applyFqdnVipToFirewall(
       natSourceVip: false,
       comment: vip.comment,
     });
+  });
+}
+
+function ipv6Value(text: string): bigint {
+  return ipv6ToBigInt(new IPv6Address(text));
+}
+
+function ipv6Prefix(text: string): { network: bigint; length: number } {
+  const [address, length] = text.split('/');
+  return { network: ipv6Value(address), length: Number(length) };
+}
+
+export function applyVip6ToFirewall(fw: Firewall, vip: FortiVip6Patch): void {
+  fw.getNat66().setMapping({
+    id: vip.name,
+    externalFrom: ipv6Value(vip.externalFrom),
+    externalTo: ipv6Value(vip.externalTo),
+    mappedFrom: ipv6Value(vip.mappedFrom),
+    portForward: vip.portForward,
+    sources: vip.sources.map(ipv6Prefix),
+  });
+  const mappedTo = ipv6FromBigInt(ipv6Value(vip.mappedFrom) + ipv6Value(vip.externalTo) - ipv6Value(vip.externalFrom)).toString();
+  fw.getObjectStore().upsertAddress(
+    vipAddress(vip.name, vip.mappedFrom, vipRuleId(vip.name), mappedTo === vip.mappedFrom ? undefined : mappedTo, { family: 'ipv6' }));
+}
+
+export function applyIpPool6ToFirewall(fw: Firewall, pool: FortiIpPool6Patch): void {
+  if (pool.type === 'overload') {
+    fw.getNat66().setPool(pool.name, { kind: 'overload', from: pool.startIP, to: pool.endIP });
+    return;
+  }
+  const internal = pool.internalPrefix.split('/');
+  const external = pool.externalPrefix.split('/');
+  fw.getNat66().setPool(pool.name, {
+    kind: 'nptv6',
+    internal: { address: new IPv6Address(internal[0]), length: Number(internal[1]) },
+    external: { address: new IPv6Address(external[0]), length: Number(external[1]) },
   });
 }
 

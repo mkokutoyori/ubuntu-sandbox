@@ -2,9 +2,10 @@ import { implementedIkeGroups } from '../../../../../ipsec/IkeKeyExchange';
 import { parseProposal, SUPPORTED_CIPHERS } from '../../../vpn/IpsecProposals';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
-  type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiObjectView, type FortiRejection, type FortiTableSpec,
 } from './types';
 import { passwordPolicyRefusal } from './passwordPolicy';
+import * as rejections from './rejections';
 import { emptyPresharedKey, shortPresharedKey } from './rejections';
 import type { PeerType } from '../../../vpn/IpsecTunnelTable';
 
@@ -549,6 +550,68 @@ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
   },
 };
 
+export const VPN_SSL_WEB_REALM: FortiTableSpec = {
+  path: ['vpn', 'ssl', 'web', 'realm'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'vpngrp',
+  renderOrder: 631,
+  help: 'Realm.',
+  attributes: [
+    { ...word('url-path', 'URL path to access SSL-VPN login page.'), readOnly: true },
+    count('max-concurrent-user', 'Maximum concurrent users (0 - 65535, 0 means unlimited).', 0, 65535, 0),
+    { ...text('login-page', 'Replacement HTML for SSL-VPN login page.'), quoted: true },
+    { ...text('virtual-host', 'Virtual host name for realm.'), quoted: true },
+    reference('radius-server', 'RADIUS server associated with realm.', ['user radius']),
+  ],
+};
+
+export const VPN_SSL_WEB_USER_BOOKMARK: FortiTableSpec = {
+  path: ['vpn', 'ssl', 'web', 'user-bookmark'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'vpngrp',
+  renderOrder: 632,
+  help: 'User bookmark.',
+  attributes: [
+    { ...word('name', 'User and group name.'), readOnly: true },
+    { ...text('custom-lang', 'Personal language.'), quoted: false, defaultValue: [''] },
+  ],
+};
+
+function invalidGuid(value: string): FortiRejection | null {
+  return /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value) ? null
+    : { lines: [`node_check_object fail! for guid ${value}`], code: -651 };
+}
+
+export const VPN_SSL_WEB_HOST_CHECK_SOFTWARE: FortiTableSpec = {
+  path: ['vpn', 'ssl', 'web', 'host-check-software'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'vpngrp',
+  renderOrder: 633,
+  help: 'Host check software.',
+  attributes: [
+    { ...word('name', 'Name.'), readOnly: true },
+    choice('os-type', 'OS type.', [
+      { keyword: 'windows', description: 'Microsoft Windows operating system.' },
+      { keyword: 'macos', description: 'Apple MacOS operating system.' },
+    ], 'windows'),
+    choice('type', 'Type.', [
+      { keyword: 'av', description: 'AntiVirus.' },
+      { keyword: 'fw', description: 'Firewall.' },
+    ], 'av'),
+    { ...text('version', 'Version.'), quoted: false, defaultValue: [''] },
+    { ...text('guid', 'Globally unique ID.'), quoted: true, defaultValue: ['00000000-0000-0000-0000-000000000000'], rejects: invalidGuid },
+  ],
+};
+
 export const VPN_SSL_WEB_PORTAL: FortiTableSpec = {
   path: ['vpn', 'ssl', 'web', 'portal'],
   kind: 'table',
@@ -557,20 +620,82 @@ export const VPN_SSL_WEB_PORTAL: FortiTableSpec = {
   scope: 'vdom',
   accessGroup: 'vpngrp',
   renderOrder: 630,
+  maxEntries: () => 1,
+  maxEntriesAsReturnCode: true,
   help: 'Portal.',
   attributes: [
     { ...word('name', 'Portal name.'), readOnly: true },
-    enable('web-mode', 'Enable/disable the web portal.', true),
-    {
-      ...enable('tunnel-mode', 'Enable/disable the IPsec-over-SSL tunnel.'),
-      unimplementedValues: {
-        enable: 'tunnel mode needs a FortiClient-shaped VPN client, which this '
-          + 'build does not have; the web portal is served for real.',
-      },
-    },
-    text('ip-pools', 'Address range this portal hands to tunnel-mode clients.'),
+    enable('tunnel-mode', 'Enable/disable IPv4 SSL-VPN tunnel mode.'),
+    enable('ipv6-tunnel-mode', 'Enable/disable IPv6 SSL-VPN tunnel mode.'),
+    enable('web-mode', 'Enable/disable SSL-VPN web mode.'),
+    { name: 'allow-user-access', help: 'Allow user access to SSL-VPN applications.', quoted: false, multiValue: true,
+      parts: [{ name: 'allow-user-access', type: 'ENUM', description: 'Application.', values: ['web', 'ftp', 'smb', 'sftp', 'telnet', 'ssh', 'vnc', 'rdp', 'ping'].map(keyword => ({ keyword, description: keyword })) }],
+      defaultValue: ['web', 'ftp', 'smb', 'sftp', 'telnet', 'ssh', 'vnc', 'rdp', 'ping'] },
+    enable('limit-user-logins', 'Enable to limit each user to one SSL-VPN session at a time.'),
+    enable('forticlient-download', 'Enable/disable download option for FortiClient.', true),
+    choice('ip-mode', 'Method by which users of this SSL-VPN tunnel obtain IP addresses.', [{ keyword: 'range', description: 'range' }, { keyword: 'user-group', description: 'user-group' }, { keyword: 'dhcp', description: 'dhcp' }, { keyword: 'no-ip', description: 'no-ip' }], 'range'),
+    enable('auto-connect', 'Enable/disable automatic connect by client when system is up.'),
+    enable('keep-alive', 'Enable/disable automatic reconnect for FortiClient connections.'),
+    enable('save-password', 'Enable/disable FortiClient saving the user\'s password.'),
+    refList('ip-pools', 'IPv4 firewall source address objects reserved for SSL-VPN tunnel mode clients.', ['firewall address', 'firewall addrgrp']),
+    enable('split-tunneling', 'Enable/disable IPv4 split tunneling.', true),
+    enable('split-tunneling-routing-negate', 'Enable to negate split tunneling routing address.'),
+    refList('split-tunneling-routing-address', 'IPv4 SSL-VPN tunnel mode firewall address objects that override firewall policy destination addresses to control split-tunneling traffic.', ['firewall address', 'firewall addrgrp']),
+    address('dns-server1', 'IPv4 DNS server 1.', '0.0.0.0'),
+    address('dns-server2', 'IPv4 DNS server 2.', '0.0.0.0'),
+    { ...text('dns-suffix', 'DNS suffix.'), quoted: true, defaultValue: [''] },
+    address('wins-server1', 'IPv4 WINS server 1.', '0.0.0.0'),
+    address('wins-server2', 'IPv4 WINS server 1.', '0.0.0.0'),
+    refList('ipv6-pools', 'IPv6 firewall source address objects reserved for SSL-VPN tunnel mode clients.', ['firewall address6', 'firewall addrgrp6']),
+    enable('ipv6-split-tunneling', 'Enable/disable IPv6 split tunneling.', true),
+    enable('ipv6-split-tunneling-routing-negate', 'Enable to negate IPv6 split tunneling routing address.'),
+    refList('ipv6-split-tunneling-routing-address', 'IPv6 SSL-VPN tunnel mode firewall address objects that override firewall policy destination addresses to control split-tunneling traffic.', ['firewall address6', 'firewall addrgrp6']),
+    { ...word('ipv6-dns-server1', 'IPv6 DNS server 1.', '::'), rejects: rejections.invalidIpv6Address },
+    { ...word('ipv6-dns-server2', 'IPv6 DNS server 2.', '::'), rejects: rejections.invalidIpv6Address },
+    { ...word('ipv6-wins-server1', 'IPv6 WINS server 1.', '::'), rejects: rejections.invalidIpv6Address },
+    { ...word('ipv6-wins-server2', 'IPv6 WINS server 2.', '::'), rejects: rejections.invalidIpv6Address },
+    enable('client-src-range', 'Allow client to add source range for the tunnel traffic.'),
+    enable('landing-page-mode', 'Enable/disable SSL-VPN landing page mode.'),
+    enable('display-bookmark', 'Enable to display the web portal bookmark widget.', true),
+    enable('user-bookmark', 'Enable to allow web portal users to create their own bookmarks.', true),
+    choice('default-protocol', 'Application type that is set by default.', [{ keyword: 'web', description: 'web' }, { keyword: 'ftp', description: 'ftp' }, { keyword: 'telnet', description: 'telnet' }, { keyword: 'smb', description: 'smb' }, { keyword: 'vnc', description: 'vnc' }, { keyword: 'rdp', description: 'rdp' }, { keyword: 'ssh', description: 'ssh' }, { keyword: 'sftp', description: 'sftp' }], 'web'),
+    enable('user-group-bookmark', 'Enable to allow web portal users to create bookmarks for all users in the same user group.', true),
+    enable('display-connection-tools', 'Enable to display the web portal connection tools widget.', true),
+    enable('display-history', 'Enable to display the web portal user login history widget.', true),
+    enable('focus-bookmark', 'Enable to prioritize the placement of the bookmark section over the quick-connection section in the SSL-VPN application.'),
+    enable('display-status', 'Enable to display the web portal status widget.', true),
+    enable('rewrite-ip-uri-ui', 'Rewrite contents for URI contains IP and /ui/ (default = disable).'),
+    { ...text('heading', 'Web portal heading message.'), quoted: true, defaultValue: ['SSL-VPN Portal'] },
+    { ...text('redir-url', 'Client login redirect URL.'), quoted: true, defaultValue: [''] },
+    choice('theme', 'Web portal color scheme.', [{ keyword: 'jade', description: 'jade' }, { keyword: 'neutrino', description: 'neutrino' }, { keyword: 'mariner', description: 'mariner' }, { keyword: 'graphite', description: 'graphite' }, { keyword: 'melongene', description: 'melongene' }, { keyword: 'jet-stream', description: 'jet-stream' }, { keyword: 'security-fabric', description: 'security-fabric' }, { keyword: 'dark-matter', description: 'dark-matter' }, { keyword: 'onyx', description: 'onyx' }, { keyword: 'eclipse', description: 'eclipse' }], 'security-fabric'),
+    enable('smb-ntlmv1-auth', 'Enable support of NTLMv1 for Samba authentication.'),
+    choice('smb-min-version', 'SMB minimum client protocol version.', [{ keyword: 'smbv1', description: 'smbv1' }, { keyword: 'smbv2', description: 'smbv2' }, { keyword: 'smbv3', description: 'smbv3' }], 'smbv2'),
+    choice('smb-max-version', 'SMB maximum client protocol version.', [{ keyword: 'smbv1', description: 'smbv1' }, { keyword: 'smbv2', description: 'smbv2' }, { keyword: 'smbv3', description: 'smbv3' }], 'smbv3'),
+    enable('use-sdwan', 'Use SD-WAN rules to get output interface.'),
+    enable('clipboard', 'Enable to support RDP/VPC clipboard functionality.', true),
+    count('default-window-width', 'Screen width (range from 0 - 65535, default = 1024).', 0, 65535, 1024),
+    count('default-window-height', 'Screen height (range from 0 - 65535, default = 768).', 0, 65535, 768),
+    choice('host-check', 'Type of host checking performed on endpoints.', [{ keyword: 'none', description: 'none' }, { keyword: 'av', description: 'av' }, { keyword: 'fw', description: 'fw' }, { keyword: 'av-fw', description: 'av-fw' }, { keyword: 'custom', description: 'custom' }], 'none'),
+    enable('mac-addr-check', 'Enable/disable MAC address host checking.'),
+    enable('os-check', 'Enable to let the FortiGate decide action based on client OS.'),
+    choice('forticlient-download-method', 'FortiClient download method.', [{ keyword: 'direct', description: 'direct' }, { keyword: 'ssl-vpn', description: 'ssl-vpn' }], 'direct'),
+    enable('customize-forticlient-download-url', 'Enable support of customized download URL for FortiClient.'),
+    enable('hide-sso-credential', 'Enable to prevent SSO credential being sent to client.', true),
   ],
 };
+
+const hasSourceInterface = (object: FortiObjectView): boolean => object.effective('source-interface').length > 0;
+
+function valueOutOfRange(name: string, minimum: number, maximum: number): (value: string) => FortiRejection | null {
+  return (value) => (/^\d+$/.test(value) && Number(value) >= minimum && Number(value) <= maximum ? null
+    : { lines: ['Value out of range.', `node_check_object fail! for ${name} ${value}`], code: -713 });
+}
+
+function dtlsDisabledInLenc(value: string): FortiRejection | null {
+  return value === 'enable'
+    ? { lines: ['DTLS is disabled in LENC mode', 'node_check_object fail! for dtls-tunnel enable'], code: -651 }
+    : null;
+}
 
 export const VPN_SSL_SETTINGS: FortiTableSpec = {
   path: ['vpn', 'ssl', 'settings'],
@@ -581,14 +706,74 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
   help: 'Configure SSL-VPN.',
   attributes: [
     enable('status', 'Enable/disable the SSL-VPN portal.'),
-    count('port', 'Port the portal listens on.', 1, 65535, 10443),
+    enable('reqclientcert', 'Enable/disable to require client certificates for all SSL-VPN users.'),
+    { name: 'ciphersuite', help: 'Select one or more TLS 1.3 ciphersuites to enable.', quoted: false, multiValue: true,
+      parts: [{ name: 'ciphersuite', type: 'ENUM', description: 'TLS 1.3 ciphersuite.', values: ['TLS-AES-128-GCM-SHA256', 'TLS-AES-256-GCM-SHA384', 'TLS-CHACHA20-POLY1305-SHA256', 'TLS-AES-128-CCM-SHA256', 'TLS-AES-128-CCM-8-SHA256'].map(keyword => ({ keyword, description: keyword })) }],
+      defaultValue: ['TLS-AES-128-GCM-SHA256', 'TLS-AES-256-GCM-SHA384', 'TLS-CHACHA20-POLY1305-SHA256'] },
+    enable('ssl-insert-empty-fragment', 'Enable/disable insertion of empty fragment.', true),
+    enable('https-redirect', 'Enable/disable redirect of port 80 to SSL-VPN port.'),
+    enable('x-content-type-options', 'Add HTTP X-Content-Type-Options header.', true),
+    enable('ssl-client-renegotiation', 'Enable/disable to allow client renegotiation by the server if the tunnel goes down.'),
+    enable('force-two-factor-auth', 'Enable/disable only PKI users with two-factor authentication for SSL-VPNs.'),
     { ...reference('servercert', 'Certificate the portal presents.',
-      ['vpn certificate local']), showDefault: true },
-    refList('source-interface', 'Interfaces the portal listens on.',
-      ['system interface']),
-    count('login-timeout', 'Seconds a login may take.', 10, 180, 30),
+      ['vpn certificate local']), showDefault: true, certificateReference: true },
     count('idle-timeout', 'Seconds an idle connection is kept, 0 for no limit.',
       0, 259200, 300),
+    count('auth-timeout', 'SSL-VPN authentication timeout (1 - 259200 sec (3 days), 0 for no timeout).', 0, 259200, 28800),
+    { ...count('login-attempt-limit', 'SSL-VPN maximum login attempt times before block (0 - 10, default = 2, 0 = no limit).', 0, 10, 2), rejects: valueOutOfRange('login-attempt-limit', 0, 10) },
+    { ...count('login-block-time', 'Time for which a user is blocked from logging in after too many failed login attempts (0 - 86400 sec, default = 60).', 0, 86400, 60), rejects: valueOutOfRange('login-block-time', 0, 86400) },
+    count('login-timeout', 'Seconds a login may take.', 10, 180, 30),
+    { ...refList('tunnel-ip-pools', 'Names of the IPv4 IP Pool firewall objects that define the IP addresses reserved for remote clients.', ['firewall address']) },
+    { ...refList('tunnel-ipv6-pools', 'Names of the IPv6 IP Pool firewall objects that define the IP addresses reserved for remote clients.', ['firewall address6']) },
+    { ...text('dns-suffix', 'DNS suffix used for SSL-VPN clients.'), quoted: true, defaultValue: [''] },
+    address('dns-server1', 'DNS server 1.', '0.0.0.0'),
+    address('dns-server2', 'DNS server 2.', '0.0.0.0'),
+    address('wins-server1', 'WINS server 1.', '0.0.0.0'),
+    address('wins-server2', 'WINS server 2.', '0.0.0.0'),
+    { ...word('ipv6-dns-server1', 'IPv6 DNS server 1.', '::'), rejects: rejections.invalidIpv6Address },
+    { ...word('ipv6-dns-server2', 'IPv6 DNS server 2.', '::'), rejects: rejections.invalidIpv6Address },
+    { ...word('ipv6-wins-server1', 'IPv6 WINS server 1.', '::'), rejects: rejections.invalidIpv6Address },
+    { ...word('ipv6-wins-server2', 'IPv6 WINS server 2.', '::'), rejects: rejections.invalidIpv6Address },
+    enable('url-obscuration', 'Enable/disable to obscure the host name of the URL of the web browser display.'),
+    enable('http-compression', 'Enable/disable to allow HTTP compression over SSL-VPN tunnels.'),
+    enable('http-only-cookie', 'Enable/disable SSL-VPN support for HttpOnly cookies.', true),
+    count('port', 'Port the portal listens on.', 1, 65535, 10443),
+    enable('port-precedence', 'Enable/disable, Enable means that if SSL-VPN connections are allowed on an interface admin GUI connections are blocked on that interface.', true),
+    enable('auto-tunnel-static-route', 'Enable/disable to auto-create static routes for the SSL-VPN tunnel IP addresses.', true),
+    choice('header-x-forwarded-for', 'Forward the same, add, or remove HTTP header.', [
+      { keyword: 'pass', description: 'Forward the same HTTP header.' },
+      { keyword: 'add', description: 'Add the HTTP header.' },
+      { keyword: 'remove', description: 'Remove the HTTP header.' },
+    ], 'add'),
+    { ...refList('source-interface', 'Interfaces the portal listens on.',
+      ['system interface']), datasourceReference: true },
+    { ...refList('source-address', 'Source address of incoming traffic.', ['firewall address', 'firewall addrgrp']), availableWhen: hasSourceInterface },
+    { ...refList('source-address6', 'IPv6 source address of incoming traffic.', ['firewall address6', 'firewall addrgrp6']), availableWhen: hasSourceInterface },
+    { ...enable('source-address-negate', 'Enable/disable negated source address match.'), availableWhen: hasSourceInterface },
+    { ...reference('default-portal', 'Default SSL-VPN portal.', ['vpn ssl web portal']), availableWhen: hasSourceInterface },
+    enable('browser-language-detection', 'Enable/disable overriding the configured system language based on the preferred language of the browser.', true),
+    { ...enable('dtls-tunnel', 'Enable/disable DTLS to prevent eavesdropping, tampering, or message forgery.'), rejects: dtlsDisabledInLenc },
+    enable('check-referer', 'Enable/disable verification of referer field in HTTP request header.'),
+    count('http-request-header-timeout', 'SSL-VPN session is disconnected if an HTTP request header is not received within this time (1 - 60 sec, default = 20).', 1, 60, 20),
+    count('http-request-body-timeout', 'SSL-VPN session is disconnected if an HTTP request body is not received within this time (1 - 60 sec, default = 20).', 1, 60, 30),
+    enable('auth-session-check-source-ip', 'Enable/disable checking of source IP for authentication session.', true),
+    enable('tunnel-connect-without-reauth', 'Enable/disable tunnel connection without re-authorization if previous connection dropped.'),
+    enable('hsts-include-subdomains', 'Add HSTS includeSubDomains response header.'),
+    enable('transform-backward-slashes', 'Transform backward slashes to forward slashes in URLs.'),
+    enable('encode-2f-sequence', 'Encode \\2F sequence to forward slash in URLs.'),
+    enable('encrypt-and-store-password', 'Encrypt and store user passwords for SSL-VPN web sessions.'),
+    choice('client-sigalgs', 'Set signature algorithms related to client authentication. Affects TLS version <= 1.2 only.', [
+      { keyword: 'no-rsa-pss', description: 'Disable RSA-PSS signature algorithms for client authentication.' },
+      { keyword: 'all', description: 'Enable all supported signature algorithms for client authentication.' },
+    ], 'all'),
+    enable('dual-stack-mode', 'Tunnel mode: enable parallel IPv4 and IPv6 tunnel. Web mode: support IPv4 and IPv6 bookmarks in the portal.'),
+    choice('tunnel-addr-assigned-method', 'Method used for assigning address for tunnel.', [
+      { keyword: 'first-available', description: 'First available address is assigned.' },
+      { keyword: 'round-robin', description: 'Addresses are assigned in round-robin order.' },
+    ], 'first-available'),
+    count('saml-redirect-port', 'SAML local redirect port in the machine running FortiClient (0 - 65535). 0 is to disable redirection on FGT side.', 0, 65535, 8020),
+    enable('ztna-trusted-client', 'Enable/disable verification of device certificate for SSLVPN ZTNA session.'),
+    { ...text('server-hostname', 'Server hostname for HTTPS. When set, will be used for SSL VPN web proxy host header for any redirection.'), quoted: true, defaultValue: [''] },
   ],
   children: [{
     path: ['vpn', 'ssl', 'settings', 'authentication-rule'],
@@ -607,6 +792,9 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
     ],
   }],
   onCommit(object, context) {
+    if (hasSourceInterface(object) && (object.effective('default-portal')[0] ?? '') === '') {
+      return 'Please set default-portal.\nobject set operator error, -651 discard the setting\n@end -651';
+    }
     const rules = object.childEntries('authentication-rule').map(rule => ({
       id: rule.key,
       groups: [...rule.effective('groups')],
@@ -658,6 +846,9 @@ export const VPN_IPSEC_CONCENTRATOR: FortiTableSpec = {
 
 export const VPN_SPECS: readonly FortiTableSpec[] = Object.freeze([
   VPN_SSL_WEB_PORTAL,
+  VPN_SSL_WEB_REALM,
+  VPN_SSL_WEB_USER_BOOKMARK,
+  VPN_SSL_WEB_HOST_CHECK_SOFTWARE,
   VPN_SSL_SETTINGS,
   VPN_CERTIFICATE_CA,
   VPN_CERTIFICATE_OCSP_SERVER,

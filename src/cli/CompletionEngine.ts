@@ -2,7 +2,7 @@ import { argumentAccepts, argumentSuggestions, argumentCompletableValues, formTa
 import type { ArgumentSpec } from './ArgumentTypes';
 import type { CliSession } from './CliSession';
 import type { CommandTable, TreeNode } from './CommandTable';
-import { subtreeReachable, tokenize, uniqueChild } from './CommandParser';
+import { subtreeReachable, tokenize, tokenizeWithPositions, uniqueChild } from './CommandParser';
 import { pendingOptionArgument, remainingOptions, placeCedeAuSac } from './OptionBag';
 
 export type CompletionTrigger = 'TAB' | 'QUESTION_MARK';
@@ -37,10 +37,12 @@ export interface Cursor {
 export function locateCursor(
   table: CommandTable, input: string, session: CliSession,
 ): Cursor {
-  const endsWithSpace = /\s$/.test(input);
-  const tokens = tokenize(input);
+  const decoupe = tokenizeWithPositions(input);
+  const endsWithSpace = /\s$/.test(input) && !decoupe.unterminated;
+  const tokens = decoupe.tokens;
   const walked = endsWithSpace ? tokens : tokens.slice(0, -1);
-  const prefix = endsWithSpace ? '' : (tokens[tokens.length - 1] ?? '');
+  const lastToken = endsWithSpace ? '' : (tokens[tokens.length - 1] ?? '');
+  const prefix = decoupe.unterminated && lastToken.startsWith('"') ? lastToken.slice(1) : lastToken;
 
   let node = table.rootNode();
   const path: string[] = [];

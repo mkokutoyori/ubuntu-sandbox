@@ -14,7 +14,7 @@ interface FieldRow {
 function fieldValue(spec: FortiAttributeSpec, rawValues: readonly string[]): string {
   const values = spec.getDisplay === undefined ? rawValues : rawValues.map(spec.getDisplay);
   if (values.length === 0) return '';
-  if (values[0]?.startsWith('ENC ') === true) return '*';
+  if (spec.secret === true || values[0]?.startsWith('ENC ') === true) return '*';
   if (!spec.multiValue || (spec.referenceTo === undefined && !isQuoted(spec))) return values.join(' ');
   return values.map(v => `"${v}"`).join(' ');
 }
@@ -77,7 +77,10 @@ export function renderTableKeys(table: FortiTable): string[] {
     out.push(`== [ ${object.key} ]`);
     const keyAttribute = table.spec.attributes.find(attribute => attribute.readOnly === true);
     const label = keyAttribute?.name ?? (table.spec.keyType === 'integer' ? 'policyid' : 'name');
-    out.push(`${label}: ${object.key}`);
+    const columns = (table.spec.getListColumns ?? [])
+      .filter(column => object.isExplicit(column))
+      .map(column => `   ${column}: ${object.effective(column).join(' ')}`);
+    out.push(`${label}: ${object.key}${columns.join('')}`);
   }
   return out;
 }

@@ -1,0 +1,166 @@
+config system console
+set output standard
+end
+config system ddns
+show
+edit 0
+edit 70000
+edit 1
+show full
+set ddns-server bogus
+set ddns-server dyndns.org
+set ddns-server genericDDNS
+set ddns-domain
+set ddns-domain "example.dyndns.org"
+set ddns-server-addr bogus
+set ddns-username "u1"
+set ddns-password "p1"
+set update-interval 10
+set update-interval 99999999
+set ssl-certificate bogus
+set bound-ip 999.9.9.9
+set bound-ip 10.0.0.1
+set monitor-interface bogus
+set monitor-interface "port1"
+set use-public-ip enable
+set use-public-ip maybe
+set clear-text enable
+set clear-text maybe
+get
+next
+edit 1
+show
+next
+delete 1
+delete 99
+end
+config system sit-tunnel
+show
+edit "s1"
+show full
+set source 999.9.9.9
+set source 10.0.0.1
+set destination bogus
+set destination 10.0.0.2
+set ip6 bogus
+set ip6 2001:db8::/64
+set interface bogus
+set interface "port1"
+set auto-asic-offload enable
+set auto-asic-offload maybe
+get
+next
+delete s1
+delete nope
+end
+config system csf
+show full
+set status enable
+set status maybe
+set group-name
+set group-name "g1"
+set group-password
+set upstream-ip 999.9.9.9
+set upstream-ip 10.0.0.9
+set upstream-port 0
+set upstream-port 70000
+set upstream-port 8013
+set management-ip 10.0.0.1
+set configuration-sync bogus
+set configuration-sync local
+set fabric-device bogus
+get
+config fabric-device
+edit "d1"
+show full
+set device-ip 999.9.9.9
+set device-ip 10.0.0.2
+set https-port 0
+set https-port 70000
+set https-port 443
+set access-token "x"
+next
+delete d1
+delete nope
+end
+unset status
+unset group-name
+unset upstream-ip
+unset upstream-port
+unset management-ip
+unset configuration-sync
+end
+config system lldp network-policy
+show
+edit "np1"
+show full
+set oui bogus
+set tlv bogus
+config voice
+show full
+set status enable
+set status maybe
+set tag bogus
+set tag dot1q
+set vlan 5000
+set vlan 10
+set priority 9
+set priority 5
+set dscp 64
+set dscp 46
+end
+next
+delete np1
+delete nope
+end
+config system mac-address-table
+show
+edit "00:11:22:33:44:55"
+edit bogus
+show full
+set interface bogus
+set interface "port1"
+set reply-substitute bogus
+set reply-substitute 00:11:22:33:44:66
+next
+delete 00:11:22:33:44:55
+delete nope
+end
+config system auto-install
+show full
+set auto-install-config enable
+set auto-install-config maybe
+set auto-install-image enable
+set default-config-file bogus
+set default-config-file "fgt_system.conf"
+set default-image-file "image.out"
+get
+unset auto-install-config
+unset auto-install-image
+unset default-config-file
+unset default-image-file
+end
+config system ips
+show full
+set signature-hold-time 0
+set signature-hold-time 99999
+set signature-hold-time 24
+set override-signature-hold-by-id enable
+set override-signature-hold-by-id maybe
+get
+unset signature-hold-time
+unset override-signature-hold-by-id
+end
+config system ips-urlfilter-dns
+show
+edit 1
+show full
+set address 999.9.9.9
+set address 10.0.0.53
+set ipv6-capability enable
+set status enable
+set status maybe
+next
+delete 1
+delete 99
+end

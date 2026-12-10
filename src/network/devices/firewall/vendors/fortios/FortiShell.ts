@@ -1,4 +1,4 @@
-import { GET_SILENT_BRANCHES } from './diag/diagnoseBranches';
+import { GET_INCOMPLETE_BRANCHES, GET_SILENT_BRANCHES } from './diag/diagnoseBranches';
 import { procCpuinfoLines, procMeminfoLines } from './diag/systemLoad';
 import { renderBfdNeighbors, renderIpsecCryptoStats, renderKernelRoutes } from './diag/kernelViews';
 import { ipToUint32 } from '../../../../core/ip';
@@ -74,7 +74,7 @@ import {
   type InterfaceStatusFacts,
   renderBgpAdvertisedRoutes, renderBgpNeighbors, renderBgpSummary, renderDhcpLeases, renderDhcp6Leases,
   renderSslVpnLoginUsers, renderSslVpnSessions, sslVpnRowsOf, type SslVpnListRow,
-  renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus,
+  renderOspfNeighbors, renderRoutingTable, renderRoutingDetails, renderSystemStatus, READ_ONLY_GET_LISTS,
   type SystemClusterFacts,
 } from './diag/getViews';
 import {
@@ -104,7 +104,7 @@ import { FORTI_FIRMWARE, fortiVersionSuffix } from './FortiFirmware';
 import type { FortiGuardFamily } from '../../mgmt/FortiGuardDatabases';
 import { TftpClientSession } from '@/network/tftp/TftpSession';
 import { IPAddress } from '@/network/core/types';
-import { tokenize } from '@/cli/CommandParser';
+import { tokenize, tokenizeWithPositions } from '@/cli/CommandParser';
 import { renderDiskList, renderScanRequest } from './diag/diskViews';
 import { keepConfigBlocks } from './config/keepConfigBlocks';
 import { encryptConfig, decryptConfig, isEncryptedConfig } from './backup/ConfigEncryption';
@@ -322,6 +322,7 @@ export class FortiShell {
       candidatesFor: (targets) => this.candidatesFor(targets),
       view: (rest, full) => this.show(rest, full),
       inspect: (rest) => this.get(rest),
+      haClustered: () => this.fw.getHa().getConfiguration().mode !== 'standalone',
       diagnose: (rest) => this.diagnose(rest),
       fnsysctl: (rest) => runFnsysctl(rest, this.diagDeps()),
       runExecute: (rest) => this.executeVerb(rest),
@@ -493,14 +494,14 @@ export class FortiShell {
 
   private candidates(input: string, trigger: CompletionTrigger): readonly Suggestion[] {
     const prefix = input.trimStart();
-    const head = prefix.slice(0, prefix.lastIndexOf(' ') + 1);
+    const head = prefix.slice(0, lastTokenStart(prefix));
     const typed = prefix.slice(head.length);
     const bare = typed.startsWith('"') ? typed.slice(1) : typed;
 
     const out: Suggestion[] = [];
     const seen = new Set<string>();
     for (const suggestion of [
-      ...this.socle.suggestions(this.socleProbe(this.canonicalHead(head, [bare]), bare), trigger),
+      ...this.socle.suggestions(this.socleProbe(this.canonicalHead(head, [bare]), /\s/.test(bare) ? typed : bare), trigger),
       ...this.viewPathSuggestions(head, bare),
     ]) {
       if (seen.has(suggestion.value)) continue;
@@ -513,7 +514,7 @@ export class FortiShell {
   completions(input: string): readonly string[] {
     this.claimTree();
     const prefix = input.trimStart();
-    const head = prefix.slice(0, prefix.lastIndexOf(' ') + 1);
+    const head = prefix.slice(0, lastTokenStart(prefix));
     const typed = prefix.slice(head.length);
     const quote = typed.startsWith('"') ? '"' : '';
     const bare = typed.slice(quote.length);
@@ -525,7 +526,10 @@ export class FortiShell {
       .map(s => s.value)
       .filter(value => value.toLowerCase().startsWith(lowered)
         && value.toLowerCase() !== lowered)
-      .map(value => `${developpee}${quote}${value}${quote}`);
+      .map(value => {
+        const around = quote === '' && /\s/.test(value) ? '"' : quote;
+        return `${developpee}${around}${value}${around}`;
+      });
   }
 
   private canonicalHead(head: string, pending: readonly string[] | null = null): string {
@@ -728,6 +732,7 @@ export class FortiShell {
       if (!attribute) {
         return FortiMessages.unknownAttribute(tokens[1], object.spec.path.join(' '));
       }
+      if (attribute.readOnly) return FortiMessages.parseError(tokens[1]);
       if (attribute.unimplemented) {
         return FortiMessages.unimplemented(tokens[1], attribute.unimplemented);
       }
@@ -962,6 +967,7 @@ export class FortiShell {
     const view = this.getView(rest);
     if (view !== null) return view;
     if (GET_SILENT_BRANCHES.includes(rest.join(' '))) return '';
+    if (GET_INCOMPLETE_BRANCHES.includes(rest.join(' '))) return FortiMessages.incompleteObject();
 
     for (let take = Math.min(rest.length, 4); take >= 1; take--) {
       const path = rest.slice(0, take);
@@ -1001,6 +1007,12 @@ export class FortiShell {
     const path = rest.join(' ');
 
     if (path === 'system status') return this.systemStatus();
+    const readOnlyList = READ_ONLY_GET_LISTS[path];
+    if (readOnlyList !== undefined) return readOnlyList.join('\n');
+    if (path === 'webfilter status') {
+      return ['Locale       : english', ...['Web-filter', 'Antispam', 'Virus Outbreak Prevention'].flatMap(
+        (service) => ['', `Service      : ${service}`, 'Status       : Disable'])].join('\n');
+    }
     if (path === 'hardware cpu') return procCpuinfoLines(this.fw.getProfile().chassis.cpuCount).join('\n');
     if (path === 'hardware memory') return procMeminfoLines(this.fw.getSystemLoad()).join('\n');
     if (path === 'hardware status') {
@@ -2441,6 +2453,17 @@ function endsWithContinuation(line: string): boolean {
   return TRAILING_BACKSLASH.test(line) && !hasOpenQuote(line);
 }
 
+function lastTokenStart(prefix: string): number {
+  let quoted = false;
+  let start = 0;
+  for (let at = 0; at < prefix.length; at++) {
+    const character = prefix[at];
+    if (character === '"') quoted = !quoted;
+    else if (character === ' ' && !quoted) start = at + 1;
+  }
+  return start;
+}
+
 function stillOpen(buffer: string): boolean {
   return hasOpenQuote(buffer) || endsWithContinuation(buffer);
 }
@@ -2451,14 +2474,7 @@ function joinContinuation(buffer: string, next: string): string {
 }
 
 function hasOpenQuote(text: string): boolean {
-  let quoted = false;
-  let escaped = false;
-  for (const character of text) {
-    if (escaped) { escaped = false; continue; }
-    if (character === '\\') { escaped = true; continue; }
-    if (character === '"') quoted = !quoted;
-  }
-  return quoted;
+  return tokenizeWithPositions(text, FORTI_TOKENS).unterminated;
 }
 
 

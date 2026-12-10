@@ -33,6 +33,7 @@ export const VIDEOFILTER_KEYWORD: FortiTableSpec = {
 
 export const VIDEOFILTER_PROFILE: FortiTableSpec = {
   path: ["videofilter", "profile"],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -43,7 +44,7 @@ export const VIDEOFILTER_PROFILE: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     { ...text("comment", "Comment."), quoted: true },
-    { ...text("replacemsg-group", "Replacement message group."), quoted: true },
+    { ...reference("replacemsg-group", "Replacement message group.", ["system replacemsg-group"]), datasourceReference: true },
   ],
   onCommit(object) {
     return object.childEntries('filters').length === 0 ? 'ERROR: Must define at least one filter.\nobject set operator error, -56 discard the setting' : undefined;

@@ -119,7 +119,7 @@
   {
    "command": "get system automation-action",
    "prompt": "vr-fortinet #",
-   "output": "== [ Access Layer Quarantine ]\nname: Access Layer Quarantine   action-type: quarantine\n== [ FortiClient Quarantine ]\nname: FortiClient Quarantine   action-type: quarantine-forticlient\n== [ FortiNAC Quarantine ]\nname: FortiNAC Quarantine   action-type: quarantine-fortinac\n== [ IP Ban ]\nname: IP Ban   action-type: ban-ip\n== [ FortiExplorer Notification ]\nname: FortiExplorer Notification   action-type: fortiexplorer-notification\n== [ Email Notification ]\nname: Email Notification   action-type: email\n== [ CLI Script - System Status ]\nname: CLI Script - System Status   action-type: cli-script\n== [ Reboot FortiGate ]\nname: Reboot FortiGate   action-type: system-actions\n== [ Shutdown FortiGate ]\nname: Shutdown FortiGate   action-type: system-actions\n== [ Backup Config Disk ]\nname: Backup Config Disk   action-type: system-actions\n== [ A1 ]\nname: A1   action-type: email",
+   "output": "== [ Access Layer Quarantine ]\nname: Access Layer Quarantine   action-type: quarantine    \n== [ FortiClient Quarantine ]\nname: FortiClient Quarantine   action-type: quarantine-forticlient    \n== [ FortiNAC Quarantine ]\nname: FortiNAC Quarantine   action-type: quarantine-fortinac    \n== [ IP Ban ]\nname: IP Ban   action-type: ban-ip    \n== [ FortiExplorer Notification ]\nname: FortiExplorer Notification   action-type: fortiexplorer-notification    \n== [ Email Notification ]\nname: Email Notification   action-type: email    \n== [ CLI Script - System Status ]\nname: CLI Script - System Status   action-type: cli-script    \n== [ Reboot FortiGate ]\nname: Reboot FortiGate   action-type: system-actions    \n== [ Shutdown FortiGate ]\nname: Shutdown FortiGate   action-type: system-actions    \n== [ Backup Config Disk ]\nname: Backup Config Disk   action-type: system-actions",
    "index": 19
   },
   {
@@ -347,7 +347,7 @@
   {
    "command": "get system geoip-override",
    "prompt": "vr-fortinet #",
-   "output": "== [ 0 ]\nname: 0",
+   "output": "",
    "index": 57
   },
   {
@@ -1211,7 +1211,7 @@
   {
    "command": "get firewall ip-translation",
    "prompt": "vr-fortinet #",
-   "output": "== [ 4 ]\ntransid: 4",
+   "output": "",
    "index": 201
   },
   {

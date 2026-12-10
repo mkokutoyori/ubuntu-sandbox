@@ -52,6 +52,7 @@ export interface SecurityRule {
   natEnabled?: boolean;
   nat64Enabled?: boolean;
   natPool?: string;
+  natPool6?: readonly string[];
   fixedPort?: boolean;
   matchTranslatedDestination?: boolean;
 
@@ -127,6 +128,7 @@ export interface SecurityRuleInit {
   natEnabled?: boolean;
   nat64Enabled?: boolean;
   natPool?: string;
+  natPool6?: readonly string[];
   fixedPort?: boolean;
   matchTranslatedDestination?: boolean;
   logStart?: boolean;
@@ -205,6 +207,7 @@ export function makeRule(init: SecurityRuleInit): SecurityRule {
     natEnabled: init.natEnabled,
     nat64Enabled: init.nat64Enabled,
     natPool: init.natPool,
+    natPool6: init.natPool6,
     fixedPort: init.fixedPort,
     matchTranslatedDestination: init.matchTranslatedDestination,
     logStart: init.logStart ?? false,

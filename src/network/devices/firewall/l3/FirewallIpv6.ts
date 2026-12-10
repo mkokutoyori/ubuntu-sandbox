@@ -38,6 +38,8 @@ export interface FirewallIpv6Deps {
   dhcpv6Server(): DHCPv6Server;
   dhcpv6PoolFor(iface: string): string | undefined;
   nat64Forward?(ingress: string, packet: IPv6Packet): boolean;
+  nat66Ingress?(packet: IPv6Packet): IPv6Packet;
+  nat66Egress?(probe: PolicyProbe, packet: IPv6Packet): IPv6Packet;
   observeForwarded?(packet: IPv6Packet): void;
 }
 
@@ -108,6 +110,9 @@ export class FirewallIpv6 {
       ipv6FilterPermits: (iface, direction, packet, ingress) =>
         this.permits(iface, direction, packet, ingress),
       nat64Forward: (ingress, packet) => this.deps.nat64Forward?.(ingress, packet) ?? false,
+      translateIngress6: (_inPort, packet) => this.deps.nat66Ingress?.(packet) ?? packet,
+      translateEgress6: (egress, inPort, packet) =>
+        this.deps.nat66Egress?.(probeOf(egress, packet, inPort), packet) ?? packet,
     };
   }
 
@@ -128,24 +133,18 @@ export class FirewallIpv6 {
     egress: string, packet: IPv6Packet, ingress: string | undefined,
   ): boolean {
     this.deps.observeForwarded?.(packet);
-    const protocol = protocolOf(packet);
-    const ports = transportPortsOf(packet);
-    const source = packet.sourceIP.toString();
-    const destination = packet.destinationIP.toString();
+    const probe = probeOf(egress, packet, ingress);
+    const protocol = probe.protocol;
+    const ports = { sourcePort: probe.sourcePort, destPort: probe.destPort };
+    const source = probe.sourceIP;
+    const destination = probe.destIP;
 
     const key = makeFlowKey(source, ports.sourcePort ?? 0,
       destination, ports.destPort ?? 0, protocol);
     const sessions = this.deps.sessions(ingress ?? egress);
     if (sessions.lookup(key)) return true;
 
-    const permitted = this.deps.transitPermitted({
-      ingressZone: '', egressZone: '',
-      ingressInterface: ingress ?? '',
-      egressInterface: egress,
-      sourceIP: source, destIP: destination, protocol,
-      tos: packet.trafficClass,
-      ...ports,
-    });
+    const permitted = this.deps.transitPermitted(probe);
     if (!permitted) return false;
 
     sessions.install(key, {
@@ -177,6 +176,19 @@ export class FirewallIpv6 {
     }
     return false;
   }
+}
+
+function probeOf(egress: string, packet: IPv6Packet, ingress: string | undefined): PolicyProbe {
+  return {
+    ingressZone: '', egressZone: '',
+    ingressInterface: ingress ?? '',
+    egressInterface: egress,
+    sourceIP: packet.sourceIP.toString(),
+    destIP: packet.destinationIP.toString(),
+    protocol: protocolOf(packet),
+    tos: packet.trafficClass,
+    ...transportPortsOf(packet),
+  };
 }
 
 function protocolOf(packet: IPv6Packet): number {

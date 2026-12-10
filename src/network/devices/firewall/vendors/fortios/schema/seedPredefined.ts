@@ -14,6 +14,10 @@ import { pathKey, type FortiTableSpec } from './types';
 import { WEBFILTER_SEARCH_ENGINE } from './utm';
 import { USER_GROUP } from './user';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
+import { PREDEFINED_PROFILE_SEEDS } from './predefinedProfiles';
+import { PREDEFINED_OBJECT_SEEDS } from './predefinedObjects';
+import type { PredefinedSeed } from './absentSwitch';
+import type { FortiObject } from '../runtime/FortiObject';
 import { DEFAULT_SEARCH_ENGINES } from '../../../inspection/SearchEngines';
 import { FORTIOS_DEFAULT_SESSION_HELPERS } from '../sessionHelpers';
 
@@ -54,9 +58,30 @@ function addressSettings(object: AddressObject): Array<[string, string[]]> {
   return [['type', ['ipmask']], ['subnet', ['0.0.0.0', '0.0.0.0']]];
 }
 
+function applySeed(object: FortiObject, seed: PredefinedSeed | undefined): void {
+  for (const [name, values] of Object.entries(seed?.settings ?? {})) object.set(name, [...values]);
+  for (const [childName, entries] of Object.entries(seed?.children ?? {})) {
+    const table = object.child(childName);
+    const single = table === undefined ? object.childObject(childName) : undefined;
+    for (const [childKey, childSettings] of Object.entries(entries)) {
+      const target = table === undefined ? single : table.ensure(childKey);
+      for (const [name, values] of Object.entries(childSettings)) target?.set(name, [...values]);
+    }
+  }
+}
+
 export function seedPredefinedConfig(tree: FortiConfigTree): void {
   const specs = schemaIndex();
   const effective = (declared: FortiTableSpec): FortiTableSpec => specs.get(pathKey(declared.path)) ?? declared;
+  for (const [path, entries] of Object.entries(PREDEFINED_OBJECT_SEEDS)) {
+    const declared = specs.get(path);
+    if (declared === undefined || declared.kind !== 'table') continue;
+    for (const [entryName, seed] of Object.entries(entries)) {
+      const table = tree.table(declared);
+      applySeed(table.ensure(entryName), seed);
+      table.markSeeded(entryName);
+    }
+  }
   for (const service of PREDEFINED_SERVICES) {
     const object = tree.table(effective(FIREWALL_SERVICE_CUSTOM)).ensure(service.name);
     for (const [name, values] of serviceSettings(service)) object.set(name, values);
@@ -77,19 +102,18 @@ export function seedPredefinedConfig(tree: FortiConfigTree): void {
       for (const [name, values] of Object.entries(settings)) object.set(name, [...values]);
     }
   }
+  for (const [path, entries] of Object.entries(PREDEFINED_PROFILE_SEEDS)) {
+    const declared = specs.get(path);
+    if (declared === undefined || declared.kind !== 'table') continue;
+    for (const [entryName, seed] of Object.entries(entries)) {
+      const table = tree.table(declared);
+      applySeed(table.ensure(entryName), seed);
+      table.markSeeded(entryName);
+    }
+  }
   for (const id of USER_GROUP.predefined ?? []) tree.table(effective(USER_GROUP)).ensure(id);
   for (const spec of ABSENT_SWITCH_SPECS) {
-    for (const id of spec.predefined ?? []) {
-      const object = tree.table(effective(spec)).ensure(id);
-      const seed = SWITCH_PREDEFINED_SEEDS[pathKey(spec.path)]?.[id];
-      for (const [name, values] of Object.entries(seed?.settings ?? {})) object.set(name, [...values]);
-      for (const [childName, entries] of Object.entries(seed?.children ?? {})) {
-        for (const [childKey, childSettings] of Object.entries(entries)) {
-          const entry = object.child(childName)?.ensure(childKey);
-          for (const [name, values] of Object.entries(childSettings)) entry?.set(name, [...values]);
-        }
-      }
-    }
+    for (const id of spec.predefined ?? []) applySeed(tree.table(effective(spec)).ensure(id), SWITCH_PREDEFINED_SEEDS[pathKey(spec.path)]?.[id]);
   }
   for (const id of ENDPOINT_CONTROL_FCTEMS.predefined ?? []) tree.table(effective(ENDPOINT_CONTROL_FCTEMS)).ensure(id);
 

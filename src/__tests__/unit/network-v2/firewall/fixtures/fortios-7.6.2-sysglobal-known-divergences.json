@@ -85,6 +85,6 @@
   },
   "197": {
     "command": "get system snmp sysinfo",
-    "reason": "real: \"status              : disable\"; simulator: \"command parse error before 'system'\""
+    "reason": "real: \"status              : disable\"; simulator: \"engine-id-type      : text\""
   }
 }

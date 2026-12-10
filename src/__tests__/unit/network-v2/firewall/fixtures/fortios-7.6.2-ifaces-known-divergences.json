@@ -1,0 +1,90 @@
+{
+  "8": {
+    "command": "set member port1",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "9": {
+    "command": "set member port1 port2",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "10": {
+    "command": "set member nope",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "16": {
+    "command": "get",
+    "reason": "real: \"name                : vw1\"; simulator: \"name                : vw1\""
+  },
+  "17": {
+    "command": "next",
+    "reason": "real: \"Attribute 'member' MUST be set.\"; simulator: \"\""
+  },
+  "18": {
+    "command": "edit vw1",
+    "reason": "real: \"new entry 'vw1' added\"; simulator: \"\""
+  },
+  "19": {
+    "command": "show",
+    "reason": "real: \"config system virtual-wire-pair\"; simulator: \"config system virtual-wire-pair\""
+  },
+  "20": {
+    "command": "next",
+    "reason": "real: \"Attribute 'member' MUST be set.\"; simulator: \"\""
+  },
+  "21": {
+    "command": "delete vw1",
+    "reason": "real: \"delete table entry vw1 unset oper error ret=-3\"; simulator: \"\""
+  },
+  "50": {
+    "command": "show",
+    "reason": "real: \"config system interface\"; simulator: \"config system interface\""
+  },
+  "61": {
+    "command": "show",
+    "reason": "real: \"config system interface\"; simulator: \"config system interface\""
+  },
+  "80": {
+    "command": "set member port1",
+    "reason": "real: \"node_check_object fail! for interface-name port1\"; simulator: \"\""
+  },
+  "106": {
+    "command": "show",
+    "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
+  },
+  "155": {
+    "command": "show",
+    "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
+  },
+  "156": {
+    "command": "next",
+    "reason": "real: \"Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.\"; simulator: \"\""
+  },
+  "161": {
+    "command": "delete 50",
+    "reason": "real: \"delete table entry 50 unset oper error ret=-3\"; simulator: \"\""
+  },
+  "167": {
+    "command": "set interface port1 port1",
+    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
+  },
+  "174": {
+    "command": "show",
+    "reason": "real: \"config system zone\"; simulator: \"config system zone\""
+  },
+  "181": {
+    "command": "show full",
+    "reason": "real: \"config system sdn-connector\"; simulator: \"config system sdn-connector\""
+  },
+  "192": {
+    "command": "get",
+    "reason": "real: \"name                : s1\"; simulator: \"name                : s1\""
+  },
+  "196": {
+    "command": "next",
+    "reason": "real: \"Invalid or missing tenant ID in configuration.\"; simulator: \"Attribute 'access-key' MUST be set.\""
+  },
+  "215": {
+    "command": "show system dhcp server",
+    "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
+  }
+}

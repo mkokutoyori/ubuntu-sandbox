@@ -251,8 +251,10 @@ describe('la table v6 est celle de la reference', () => {
   it('un objet adresse v4 n est pas une source de donnees pour la forme v6', async () => {
     const { sh } = await laboratoire();
 
+    run(sh, 'config firewall address', 'edit "v4only"', 'set subnet 192.0.2.0/24', 'next', 'end');
+
     run(sh, 'config firewall local-in-policy6', 'edit 1');
-    const refuse = sh.execute('set srcaddr "all"');
+    const refuse = sh.execute('set srcaddr "v4only"');
     const accepte = sh.execute('set srcaddr "all6"');
     run(sh, 'next', 'end');
 

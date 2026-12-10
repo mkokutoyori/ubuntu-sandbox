@@ -1,4 +1,5 @@
-import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiTableSpec } from './types';
+import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
+import { nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -57,7 +58,13 @@ export const SYSTEM_AUTO_SCRIPT_GEN: FortiTableSpec = {
     count("output-size", "Number of megabytes to limit script output to (10 - 1024, default = 10).", 10, 1024, 10),
     count("timeout", "Maximum running time for this script in seconds (0 = no timeout).", 0, 300, 0),
   ],
+  onCommit(object) {
+    if ((object.effective("script")[0] ?? '') === '') return "Script can not be empty.\nobject check operator error, -56, discard the setting";
+    return undefined;
+  },
 };
+
+const fabricOn = (object: FortiObjectView): boolean => object.effective('status')[0] === 'enable';
 
 export const SYSTEM_CSF_GEN: FortiTableSpec = {
   path: ["system", "csf"],
@@ -68,7 +75,23 @@ export const SYSTEM_CSF_GEN: FortiTableSpec = {
   help: "system csf",
   attributes: [
     enable("status", "Enable/disable Security Fabric."),
+    { ...text("uid", "Unique ID of the current CSF node"), quoted: true, defaultValue: [""], availableWhen: fabricOn },
+    { ...text("upstream", "IP/FQDN of the FortiGate upstream from this FortiGate in the Security Fabric."), quoted: true, defaultValue: [""], availableWhen: fabricOn },
+    { ...address("source-ip", "Source IP address for communication with the upstream FortiGate.", "0.0.0.0"), rejects: nodeCheckedAddress("source-ip"), availableWhen: fabricOn },
+    { ...choice('upstream-interface-select-method', 'Specify how to select outgoing interface to reach server.', [{ keyword: 'auto', description: 'auto' }, { keyword: 'sdwan', description: 'sdwan' }, { keyword: 'specify', description: 'specify' }], 'auto'), availableWhen: fabricOn },
+    { ...count("upstream-port", "The port number to use to communicate with the FortiGate upstream from this FortiGate in the Security Fabric (1 - 65535, default = 8013).", 1, 65535, 8013), availableWhen: fabricOn },
+    { ...text("group-name", "Security Fabric group name. All FortiGates in a Security Fabric must have the same group name."), quoted: true, defaultValue: [""], availableWhen: fabricOn },
+    { ...enable("accept-auth-by-cert", "Accept connections with unknown certificates and ask admin for approval.", true), availableWhen: fabricOn },
+    { ...enable("log-unification", "Enable/disable broadcast of discovery messages for log unification.", true), availableWhen: fabricOn },
+    { ...choice('authorization-request-type', 'Authorization request type.', [{ keyword: 'serial', description: 'serial' }, { keyword: 'certificate', description: 'certificate' }], 'serial'), availableWhen: fabricOn },
+    { ...count("fabric-workers", "Number of worker processes for Security Fabric daemon (1 - 4, default = 2).", 1, 4, 2), availableWhen: fabricOn },
+    { ...enable("downstream-access", "Enable/disable downstream device access to this device's configuration and data."), availableWhen: fabricOn },
+    { ...enable("legacy-authentication", "Enable/disable legacy authentication."), availableWhen: fabricOn },
+    { ...choice('fabric-object-unification', 'Fabric CMDB Object Unification.', [{ keyword: 'default', description: 'default' }, { keyword: 'local', description: 'local' }], 'default'), availableWhen: fabricOn },
     enable("forticloud-account-enforcement", "Fabric FortiCloud account unification.", true),
+    { ...enable("file-mgmt", "Enable/disable Security Fabric daemon file management.", true), availableWhen: fabricOn },
+    { ...count("file-quota", "Maximum amount of memory that can be used by the daemon files (in bytes).", 0, 4294967295, 0), availableWhen: fabricOn },
+    { ...count("file-quota-warning", "Warn when the set percentage of quota has been used (1 - 99, default = 90).", 1, 99, 90), availableWhen: fabricOn },
   ],
   onCommit(object) {
     if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set.";
@@ -189,7 +212,8 @@ export const SYSTEM_IPS_GEN: FortiTableSpec = {
   renderOrder: 498.010,
   help: "system ips",
   attributes: [
-    { ...text("signature-hold-time", "Time to hold and monitor IPS signatures. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h)."), quoted: false, defaultValue: ["0h"] },
+    { ...text("signature-hold-time", "Time to hold and monitor IPS signatures. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h)."), quoted: false, defaultValue: ["0h"], rejects: invalidSignatureHoldTime },
+    { ...enable("override-signature-hold-by-id", "Enable/disable override of hold time for specific signatures by ID."), availableWhen: object => signatureHoldHours(object.effective("signature-hold-time")[0] ?? "0h") > 0 },
   ],
 };
 
@@ -429,6 +453,7 @@ export const SYSTEM_WCCP_GEN: FortiTableSpec = {
   path: ["system", "wccp"],
   kind: 'table',
   keyType: 'integer',
+  quotedKey: true,
   ordered: false,
   scope: 'both',
   accessGroup: 'sysgrp',
@@ -436,14 +461,15 @@ export const SYSTEM_WCCP_GEN: FortiTableSpec = {
   help: "system wccp",
   attributes: [
     { name: "service-id", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "service-id", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    { ...text("router-id", "IP address known to all cache engines. If all cache engines connect to the same FortiGate interface, use the default 0.0.0.0."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("group-address", "IP multicast address used by the cache routers. For the FortiGate to ignore multicast WCCP traffic, use the default 0.0.0.0."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("server-list", "IP addresses and netmasks for up to four cache servers."), quoted: true },
+    address("router-id", "IP address known to all cache engines. If all cache engines connect to the same FortiGate interface, use the default 0.0.0.0.", "0.0.0.0"),
+    { ...address("group-address", "IP multicast address used by the cache routers. For the FortiGate to ignore multicast WCCP traffic, use the default 0.0.0.0.", "0.0.0.0"), rejects: value => (value === "0.0.0.0" ? null : nonMulticastGroup(value)) },
+    { ...addressMask("server-list", "IP addresses and netmasks for up to four cache servers."), unsetWhenEmpty: true, rejects: invalidIpMaskPair },
     choice("server-type", "Cache server type.", [{ keyword: "forward", description: "Forward server." },{ keyword: "proxy", description: "Proxy server." }], "forward"),
     enable("authentication", "Enable/disable MD5 authentication."),
     choice("forward-method", "Method used to forward traffic to the cache servers.", [{ keyword: "GRE", description: "GRE encapsulation." },{ keyword: "L2", description: "L2 rewrite." },{ keyword: "any", description: "GRE or L2." }], "GRE"),
     choice("return-method", "Method used to decline a redirected packet and return it to the FortiGate unit.", [{ keyword: "GRE", description: "GRE encapsulation." },{ keyword: "L2", description: "L2 rewrite." },{ keyword: "any", description: "GRE or L2." }], "GRE"),
     choice("assignment-method", "Hash key assignment preference.", [{ keyword: "HASH", description: "HASH assignment method." },{ keyword: "MASK", description: "MASK assignment method." },{ keyword: "any", description: "HASH or MASK." }], "HASH"),
+    { ...text("password", "Password for this WCCP service group."), quoted: true, secret: true, availableWhen: object => object.effective("authentication")[0] === 'enable' },
   ],
 };
 
@@ -1182,6 +1208,7 @@ export const SYSTEM_VIRTUAL_WIRE_PAIR_GEN: FortiTableSpec = {
     { ...word("name", 'Key.'), readOnly: true },
     { ...text("member", "Interfaces belong to the virtual-wire-pair."), quoted: true, multiValue: true, defaultValue: [] },
     enable("wildcard-vlan", "Enable/disable wildcard VLAN."),
+    { ...word("vlan-filter", "Set VLAN filters."), quoted: false, rejects: invalidVlanFilter("vlan-filter"), availableWhen: object => object.effective("wildcard-vlan")[0] === 'enable' },
   ],
   onCommit(object) {
     if ((object.effective("member")[0] ?? '') === '') return "Attribute 'member' MUST be set.";
@@ -1402,10 +1429,10 @@ export const FIREWALL_VIPGRP6_GEN: FortiTableSpec = {
   help: "firewall vipgrp6",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("uuid", "Universally Unique Identifier (UUID; automatically assigned but can be manually reset)."), quoted: true, defaultValue: ["0c34730a-f360-51f1-ead7-d751f738871a"] },
+    { name: "uuid", help: "Universally Unique Identifier (UUID; automatically assigned but can be manually reset).", quoted: false, parts: [{ name: "uuid", type: 'WORD', description: "UUID." }], rejects: invalidUuid },
     count("color", "Integer value to determine the color of the icon in the GUI (range 1 to 32, default = 0, which sets the value to 1).", 0, 32, 0),
     { ...text("comments", "Comment."), quoted: true },
-    { ...text("member", "Member VIP objects of the group (Separate multiple objects with a space)."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...refList("member", "Member VIP objects of the group (Separate multiple objects with a space).", ["firewall vip6"]), datasourceReference: true },
   ],
   onCommit(object) {
     if ((object.effective("member")[0] ?? '') === '') return "Attribute 'member' MUST be set.";
@@ -1707,6 +1734,10 @@ export const SYSTEM_AUTOMATION_DESTINATION_GEN: FortiTableSpec = {
   ],
 };
 
+const ddnsGenericObject = (object: FortiObjectView): boolean => object.effective('ddns-server')[0] === 'genericDDNS';
+const ddnsGeneric = ddnsGenericObject;
+const ddnsNamed = (object: FortiObjectView): boolean => !ddnsGenericObject(object);
+
 export const SYSTEM_DDNS_GEN: FortiTableSpec = {
   path: ["system", "ddns"],
   kind: 'table',
@@ -1719,16 +1750,22 @@ export const SYSTEM_DDNS_GEN: FortiTableSpec = {
   attributes: [
     { name: "ddnsid", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "ddnsid", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
     multiChoice("ddns-server", "Select a DDNS service provider.", [["dyndns.org", "members.dyndns.org and dnsalias.com"],["dyns.net", "www.dyns.net"],["tzo.com", "rh.tzo.com"],["vavic.com", "Peanut Hull"],["dipdns.net", "dipdnsserver.dipdns.com"],["now.net.cn", "ip.todayisp.com"],["dhs.org", "members.dhs.org"],["easydns.com", "members.easydns.com"],["genericDDNS", "Generic DDNS based on RFC2136."],["FortiGuardDDNS", "FortiGuard DDNS service."],["noip.com", "dynupdate.no-ip.com"]], []),
+    { ...choice("addr-type", "Address type of interface address in DDNS update.", [{ keyword: "ipv4", description: "Use IPv4 address of the interface." }, { keyword: "ipv6", description: "Use IPv6 address of the interface." }], "ipv4"), availableWhen: ddnsGeneric },
+    { ...choice("server-type", "Address type of the DDNS server.", [{ keyword: "ipv4", description: "Use IPv4 addressing." }, { keyword: "ipv6", description: "Use IPv6 addressing." }], "ipv4"), availableWhen: ddnsGeneric },
+    { ...text("ddns-server-addr", "Generic DDNS server IP/FQDN list."), quoted: true, multiValue: true, defaultValue: [], availableWhen: ddnsGeneric },
     { ...text("ddns-domain", "Your fully qualified domain name. For example, yourname.ddns.com."), quoted: true },
-    { ...text("ddns-username", "DDNS user name."), quoted: true },
-    { ...text("ddns-password", "DDNS password."), quoted: true, defaultValue: ["ENC O5bC22LinZgtfEW4GT5t47ViakDTKmO+9sfEhnKqoG+4uxLWkOKd6epcDv9+ttgZR+4RjyprNj6kHQ2uT18YpJaUAaIej36gkXCg7phYobixGRBVDnMqXoxqMRgSGL0wNePFGvmC+BNjQv+C1waSrC8ZBeUwf66YiZU+KAkB/B6ZGo/6LJz3r4FTPWoLTTZ9qOdqQllmMjY3dkVA"] },
-    count("update-interval", "DDNS update interval (60 - 2592000 sec, 0 means default).", 60, 2592000, 0),
-    enable("clear-text", "Enable/disable use of clear text connections."),
-    { ...reference("ssl-certificate", "Name of local certificate for SSL connections.", ["vpn certificate local"]), datasourceReference: true },
-    { ...text("monitor-interface", "Monitored interface."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("ddns-username", "DDNS user name."), quoted: true, availableWhen: ddnsNamed },
+    { ...text("ddns-password", "DDNS password."), quoted: true, availableWhen: ddnsNamed, defaultValue: ["ENC O5bC22LinZgtfEW4GT5t47ViakDTKmO+9sfEhnKqoG+4uxLWkOKd6epcDv9+ttgZR+4RjyprNj6kHQ2uT18YpJaUAaIej36gkXCg7phYobixGRBVDnMqXoxqMRgSGL0wNePFGvmC+BNjQv+C1waSrC8ZBeUwf66YiZU+KAkB/B6ZGo/6LJz3r4FTPWoLTTZ9qOdqQllmMjY3dkVA"] },
+    { ...count("update-interval", "DDNS update interval (60 - 2592000 sec, 0 means default).", 0, 2592000, 0), rejects: value => (/^\d+$/.test(value) && (Number(value) === 0 || (Number(value) >= 60 && Number(value) <= 2592000)) ? null : { lines: [`The update-interval value ${value} must be in the range of 60-2592000 or =0.`], code: -61 }) },
+    { ...enable("clear-text", "Enable/disable use of clear text connections."), availableWhen: ddnsNamed },
+    { ...reference("ssl-certificate", "Name of local certificate for SSL connections.", ["vpn certificate local"]), datasourceReference: true, availableWhen: ddnsNamed, defaultValue: ["Fortinet_Factory"], showDefault: true },
+    { ...refList("monitor-interface", "Monitored interface.", ["system interface"]), datasourceReference: true },
+    { ...text("ddns-zone", "Zone of your domain name (for example, DDNS.com)."), quoted: true, defaultValue: [""], availableWhen: ddnsGeneric },
+    { ...count("ddns-ttl", "Time-to-live for DDNS packets.", 60, 86400, 300), availableWhen: ddnsGeneric },
+    { ...choice("ddns-auth", "Enable/disable TSIG authentication for your DDNS server.", [{ keyword: "disable", description: "Disable DDNS authentication." }, { keyword: "tsig", description: "Enable DDNS TSIG authentication." }], "disable"), availableWhen: ddnsGeneric },
   ],
   onCommit(object) {
-    if ((object.effective("ddns-server")[0] ?? '') === '') return "Attribute 'ddns-server' MUST be set."; if ((object.effective("monitor-interface")[0] ?? '') === '') return "Attribute 'monitor-interface' MUST be set.";
+    if ((object.effective("monitor-interface")[0] ?? '') === '') return "Attribute 'monitor-interface' MUST be set."; if (ddnsGenericObject(object) && (object.effective("ddns-zone")[0] ?? '') === '') return "Please specify ddns-zone.\nobject check operator error, -56, discard the setting";
     return undefined;
   },
 };
@@ -1824,9 +1861,9 @@ export const SYSTEM_IPIP_TUNNEL_GEN: FortiTableSpec = {
   help: "system ipip-tunnel",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...reference("interface", "Interface name that is associated with the incoming traffic from available options.", ["system interface"]), datasourceReference: true },
-    { ...text("remote-gw", "IPv4 address for the remote gateway."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { name: "local-gw", help: "IPv4 address for the local gateway.", quoted: false, parts: [{ name: "local-gw", type: 'IP_ADDR', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'] },
+    { ...reference("interface", "Interface name that is associated with the incoming traffic from available options.", ["system interface"]), datasourceReference: true, defaultValue: [''] },
+    { ...text("remote-gw", "IPv4 address for the remote gateway."), quoted: false, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("remote-gw") },
+    { name: "local-gw", help: "IPv4 address for the local gateway.", quoted: false, parts: [{ name: "local-gw", type: 'WORD', description: 'IPv4 address.' }], defaultValue: ['0.0.0.0'], rejects: invalidGatewayAddress("local-gw") },
     enable("use-sdwan", "Enable/disable use of SD-WAN to reach remote gateway."),
     enable("auto-asic-offload", "Enable/disable tunnel ASIC offloading.", true),
   ],
@@ -1899,7 +1936,7 @@ export const SYSTEM_SDN_CONNECTOR_GEN: FortiTableSpec = {
     { ...text("region", "AWS / ACS region name."), quoted: true },
     { ...text("vpc-id", "AWS VPC ID."), quoted: true },
     enable("alt-resource-ip", "Enable/disable AWS alternative resource IP."),
-    count("update-interval", "Dynamic object update interval (30 - 3600 sec, default = 60, 0 = disabled).", 30, 3600, 60),
+    { ...count("update-interval", "Dynamic object update interval (30 - 3600 sec, default = 60, 0 = disabled).", 0, 3600, 60), rejects: value => { const seconds = Number(value); return seconds > 0 && seconds < 30 ? { lines: ["The update interval should be 0 or from 30 to 3600 seconds", `node_check_object fail! for update-interval ${value}`], code: -651 } : null; } },
   ],
   onCommit(object) {
     if ((object.effective("status")[0] ?? '') === '') return "Attribute 'status' MUST be set."; if ((object.effective("type")[0] ?? '') === '') return "Attribute 'type' MUST be set."; if ((object.effective("access-key")[0] ?? '') === '') return "Attribute 'access-key' MUST be set."; if ((object.effective("secret-key")[0] ?? '') === '') return "Attribute 'secret-key' MUST be set."; if ((object.effective("region")[0] ?? '') === '') return "Attribute 'region' MUST be set.";
@@ -1918,9 +1955,9 @@ export const SYSTEM_SIT_TUNNEL_GEN: FortiTableSpec = {
   help: "system sit-tunnel",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("source", "Source IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("destination", "Destination IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("ip6", "IPv6 address of the tunnel."), quoted: true, defaultValue: ["::/0"] },
+    { ...text("source", "Source IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("source") },
+    { ...text("destination", "Destination IP address of the tunnel."), quoted: true, defaultValue: ["0.0.0.0"], rejects: invalidGatewayAddress("destination") },
+    { ...text("ip6", "IPv6 address of the tunnel."), quoted: true, defaultValue: ["::/0"], rejects: invalidIpv6Prefix },
     { ...reference("interface", "Interface name.", ["system interface"]), datasourceReference: true },
     enable("use-sdwan", "Enable/disable use of SD-WAN to reach remote gateway."),
     enable("auto-asic-offload", "Enable/disable tunnel ASIC offloading.", true),

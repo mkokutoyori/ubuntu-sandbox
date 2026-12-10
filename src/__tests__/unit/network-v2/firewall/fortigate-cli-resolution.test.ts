@@ -459,7 +459,7 @@ describe('la meme chose DANS LE TERMINAL, la ou l\'operateur tape', () => {
       'set subnet 192.168.10.0 255.255.255.0', 'next', 'end',
       'config firewall policy', 'edit 1']) await fgt.executeCommand(ligne);
 
-    expect(await tab(session, 'set srcaddr "N')).toBe('set srcaddr "NET-LAN" ');
+    expect(await tab(session, 'set srcaddr "NE')).toBe('set srcaddr "NET-LAN" ');
   });
 
   it('Tab descend dans le chemin d\'un `show`', async () => {

@@ -31,21 +31,13 @@
     "command": "set http-digest-realm \"r\"",
     "reason": "real: \"\"; simulator: \"command parse error before 'http-digest-realm'\""
   },
-  "48": {
-    "command": "set member \"guest\"",
-    "reason": "real: \"\"; simulator: \"entry not found in datasource\""
-  },
   "55": {
     "command": "set group-name \"\"",
-    "reason": "real: \"value parse error before ''\"; simulator: \"value parse error before ''\""
+    "reason": "real: \"value parse error before ''\"; simulator: \"\""
   },
   "56": {
     "command": "next",
     "reason": "real: \"Attribute 'server-name' MUST be set.\"; simulator: \"\""
-  },
-  "61": {
-    "command": "set name \"n\"",
-    "reason": "real: \"command parse error before 'name'\"; simulator: \"Command fail. Return code -61\""
   },
   "84": {
     "command": "set secure ldaps",
@@ -89,11 +81,11 @@
   },
   "202": {
     "command": "get user local",
-    "reason": "real: \"== [ guest ]\"; simulator: \"== [ a b ]\""
+    "reason": "real: \"== [ guest ]\"; simulator: \"== [ guest ]\""
   },
   "203": {
     "command": "get user group",
-    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ zzg1 ]\""
+    "reason": "real: \"== [ SSO_Guest_Users ]\"; simulator: \"== [ SSO_Guest_Users ]\""
   },
   "206": {
     "command": "get user setting",

@@ -1,0 +1,34 @@
+{
+  "8": {
+    "command": "show full",
+    "reason": "real: \"config system ddns\"; simulator: \"config system ddns\""
+  },
+  "31": {
+    "command": "show",
+    "reason": "real: \"config system ddns\"; simulator: \"config system ddns\""
+  },
+  "39": {
+    "command": "show full",
+    "reason": "real: \"config system sit-tunnel\"; simulator: \"config system sit-tunnel\""
+  },
+  "71": {
+    "command": "get",
+    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
+  },
+  "84": {
+    "command": "end",
+    "reason": "real: \"IPAM can automatically assign LAN interface IP addresses and DHCP servers to help avoid conflicts within the CSF tree.\"; simulator: \"\""
+  },
+  "99": {
+    "command": "show full",
+    "reason": "real: \"config voice\"; simulator: \"\""
+  },
+  "163": {
+    "command": "delete 1",
+    "reason": "real: \"invalid ip address\"; simulator: \"delete table entry 1 unset oper error ret=-3\""
+  },
+  "164": {
+    "command": "delete 99",
+    "reason": "real: \"invalid ip address\"; simulator: \"delete table entry 99 unset oper error ret=-3\""
+  }
+}

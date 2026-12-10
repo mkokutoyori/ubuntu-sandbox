@@ -83,6 +83,7 @@ export interface ArgumentSpec {
    * lecture, alors que la machine les accepte.
    */
   readonly alternatives?: readonly EnumValue[];
+  readonly namesMayContainSpaces?: boolean;
   /**
    * Les FORMES sont TOUT ce que la place accepte.
    *
@@ -325,7 +326,7 @@ export function argumentCompletableValues(spec: ArgumentSpec): readonly EnumValu
     ...[...(spec.alternatives ?? []), ...(spec.values ?? [])]
       .filter(value => value.keyword !== placeholder)
       .filter(value => !PLACEHOLDER_SHAPE.test(value.keyword))
-      .filter(value => /^[A-Za-z0-9][A-Za-z0-9:._+-]*$/.test(value.keyword)),
+      .filter(value => (spec.namesMayContainSpaces === true ? /^[A-Za-z0-9][A-Za-z0-9:._+ -]*$/ : /^[A-Za-z0-9][A-Za-z0-9:._+-]*$/).test(value.keyword)),
     ...declaredTabValues(spec),
   ];
 }
