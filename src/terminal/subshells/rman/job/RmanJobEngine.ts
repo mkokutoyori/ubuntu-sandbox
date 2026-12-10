@@ -1324,7 +1324,10 @@ export class RmanJobEngine implements IRmanJobEngine {
         blocksExamined, highScn,
       };
     });
-    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files, elapsedMs: 1_000 });
+    for (const file of [...files].sort((a, b) => a.fileNo - b.fileNo)) {
+      this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_input', pct: 40, message: `input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}` });
+    }
+    this._bus.emit({ type: 'VALIDATION_REPORT', jobId: job.id, files: [...files].sort((a, b) => a.fileNo - b.fileNo), elapsedMs: 1_000, ...(job.operation === 'BACKUP_DATABASE' ? { completion: 'backup set' as const } : {}) });
     let corrompus = 0;
     for (const f of files) {
       const defaut = defauts.get(f.fileNo);
@@ -1346,18 +1349,24 @@ export class RmanJobEngine implements IRmanJobEngine {
     if (snap.ok === false) return snap;
     const wanted = bsKey === undefined ? undefined : Number(bsKey);
     const sets = snap.value.sets.filter(s => wanted === undefined || s.bsKey === wanted);
-    if (sets.length === 0) {
-      return err(rmanFailure(RMAN_ERRORS.RMAN_06004_BACKUPSET, bsKey ?? '?'));
-    }
+    if (sets.length === 0) return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
     for (const set of sets) {
-      for (const piece of set.pieces) {
+      this._bus.emit({
+        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_set', pct: 30,
+        message: `channel ORA_DISK_1: starting validation of ${set.type === 'ARCHIVELOG' ? 'archived log' : 'datafile'} backup set`,
+      });
+      for (const [index, piece] of set.pieces.entries()) {
         const verdict = validateBackupPiece(this._ctx.vfs, piece.path);
         if (verdict.fault !== null) {
           return err({ code: 'ERROR_STACK', message: pieceFaultMessage(verdict) });
         }
         this._bus.emit({
           type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'validate_piece', pct: 80,
-          message: `channel ORA_DISK_1: backup piece ${piece.path}`,
+          message: [
+            `channel ORA_DISK_1: reading from backup piece ${piece.path}`,
+            `channel ORA_DISK_1: piece handle=${piece.path} tag=${piece.tag.label}`,
+            `channel ORA_DISK_1: restored backup piece ${index + 1}`,
+          ].join('\n'),
         });
       }
     }
