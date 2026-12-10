@@ -1,18 +1,13 @@
 /**
- * RMAN operations in the unified audit trail, measured against the Oracle 19c Database Reference page UNIFIED_AUDIT_TRAIL
- * (AUDIT_TYPE value RMAN_AUDIT; RMAN_SESSION_RECID and RMAN_SESSION_STAMP identify an RMAN job; "one row will be added for
- * each distinct operation within an RMAN session"; RMAN_OBJECT_TYPE one of DB FULL, RECVR AREA, DB INCR, DATAFILE FULL,
- * DATAFILE INCR, ARCHIVELOG, CONTROLFILE, SPFILE, first match in that order; RMAN_DEVICE_TYPE DISK, SBT_TAPE or *;
- * every RMAN_* column is populated only when AUDIT_TYPE = RMAN_AUDIT).
- * Unsourced and chosen here: ACTION_NAME carries the operation word, RETURN_CODE is the RMAN-nnnnn number of the failure
- * (0 on success), the record is written without any policy (the page does not say whether it is mandatory; auditing is
- * "enabled by default" and RMAN is listed as a source of the trail), and only BACKUP, RESTORE, RECOVER, CHANGE, DELETE
- * and CROSSCHECK are audited (the object type page names exactly these commands); CATALOG, DUPLICATE, VALIDATE, REPORT,
- * LIST and CONFIGURE are not.
- * Measured before the change: a BACKUP DATABASE ran and left only the two logon rows in UNIFIED_AUDIT_TRAIL.
- * Discriminated with git stash on src/database and src/terminal: 5 of the 7 cases fall. The two that pass either way are the
- * witness that a read-only RMAN command (LIST) leaves no RMAN_AUDIT row while the lab itself runs, and the zero count of
- * RMAN_* values on non-RMAN rows (vacuous without the change, guarded by the case that records a backup).
+ * RMAN operations in the unified audit trail, measured on RMAN 23.26.4 / Oracle Free 23ai (container ora, 140 real rows plus one row per command of a 90-command batch run through `rman target /`).
+ * Every RMAN_AUDIT row carries ACTION_NAME `RMAN ACTION`, UNIFIED_AUDIT_POLICIES `ORA$MANDATORY`, RETURN_CODE 0 even when the command later fails, and the SQL_TEXT of the status-row call
+ * `begin sys.dbms_backup_restore.createRmanStatusRow( level => :level, ... flags => :flags); end;`. RMAN_OPERATION is `Backup`, `Backup Validate`, `Restore`, `Restore Validate`, `Restore Preview`, `Recover`,
+ * `Change Available`, `Change Unavailable`, `Crosscheck`, `Delete`, `Delete Obsolete`, `List`, `Report`, `Report Obsolete`, `Report Schema`, lowercase `validate`, `BACKUP COPYROLLFORW` for RECOVER COPY, `Duplicate Db`, `resync`;
+ * RMAN_OBJECT_TYPE is `DB Full`, `DB Incr`, `DF Full`, `DF Incr`, `Archivelog`, `Controlfile`, `SP File`, `Rcv Area`, `Backupset` or `None` (LIST BACKUP and REPORT NEED BACKUP without an object read `DB Full`; LIST INCARNATION,
+ * REPORT SCHEMA|OBSOLETE, DELETE OBSOLETE, VALIDATE BACKUPSET and CHANGE BACKUPSET read `None`); RMAN_DEVICE_TYPE is `None` for LIST and REPORT and `Disk` otherwise. LIST, REPORT and VALIDATE ARE audited; SHOW, CONFIGURE, CATALOG and SQL are not;
+ * a syntax error and a CHANGE that matches nothing leave no row; BACKUP DATABASE PLUS ARCHIVELOG leaves two (DB Full, Archivelog); several commands of one session with the same operation and object leave one.
+ * This replaces the documentation-derived values of the first version of this probe (upper-case object types, the operation word as ACTION_NAME, the RMAN error number as RETURN_CODE, LIST not audited), which the real server contradicts.
+ * Discriminated with git stash on src/database and src/terminal: 6 of the 8 cases fall; the two that pass either way are the witnesses (the lab itself runs, the non-RMAN rows carry no RMAN_* value).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -41,53 +36,62 @@ function lab() {
 }
 
 describe('RMAN in UNIFIED_AUDIT_TRAIL', () => {
-  it('witness: a read only command leaves no RMAN_AUDIT row', async () => {
+  it('WITNESS: the lab runs RMAN and logs on', async () => {
     const l = lab();
     const out = await l.rman('LIST BACKUP;');
     expect(out).toContain('connected to target database');
-    expect(l.rows()).toContain('no rows selected');
   });
 
-  it('records a database backup with its object and device type', async () => {
+  it('LIST is audited with the measured operation, object type and device type', async () => {
+    const l = lab();
+    await l.rman('LIST BACKUP;');
+    expect(l.rows()).toMatch(/SYS\s+RMAN ACTION\s+List\s+DB Full\s+None\s+0/);
+  });
+
+  it('a database backup reads Backup, DB Full, Disk with return code 0', async () => {
     const l = lab();
     await l.rman('BACKUP DATABASE;');
-    expect(l.rows()).toMatch(/SYS\s+BACKUP\s+BACKUP\s+DB FULL\s+DISK\s+0/);
+    expect(l.rows()).toMatch(/SYS\s+RMAN ACTION\s+Backup\s+DB Full\s+Disk\s+0/);
   });
 
-  it('records one row per distinct operation of a session, not one per command', async () => {
+  it('the row carries the mandatory policy and the status-row call as SQL text', async () => {
     const l = lab();
-    await l.rman('BACKUP DATABASE;\nBACKUP DATABASE;\nBACKUP ARCHIVELOG ALL;');
+    await l.rman('BACKUP DATABASE;');
+    const policies = l.sql("SELECT COUNT(*) FROM unified_audit_trail WHERE audit_type = 'RMAN_AUDIT' AND unified_audit_policies = 'ORA$MANDATORY';");
+    const sqlText = l.sql("SELECT COUNT(*) FROM unified_audit_trail WHERE audit_type = 'RMAN_AUDIT' AND sql_text LIKE 'begin sys.dbms_backup_restore.createRmanStatusRow( level        => :level, parent_id    => :pid%';");
+    expect(policies).toMatch(/\n\s+1\s*$/);
+    expect(sqlText).toMatch(/\n\s+1\s*$/);
+  });
+
+  it('records one row per distinct operation and object of a session, and PLUS ARCHIVELOG adds the archived-log row', async () => {
+    const l = lab();
+    await l.rman('BACKUP DATABASE;\nBACKUP DATABASE;\nBACKUP DATABASE PLUS ARCHIVELOG;');
     const rows = l.rows();
-    expect(rows.match(/DB FULL/g)?.length).toBe(1);
-    expect(rows).toMatch(/ARCHIVELOG/);
+    expect(rows.match(/DB Full/g)?.length).toBe(1);
+    expect(rows).toMatch(/Backup\s+Archivelog\s+Disk/);
   });
 
-  it('picks the object type in the documented priority order', async () => {
+  it('picks the object type of each form', async () => {
     const l = lab();
-    await l.rman('BACKUP DATABASE PLUS ARCHIVELOG;\nBACKUP INCREMENTAL LEVEL 1 DATABASE;\nBACKUP CURRENT CONTROLFILE;\nBACKUP SPFILE;');
+    await l.rman('BACKUP INCREMENTAL LEVEL 1 DATABASE;\nBACKUP CURRENT CONTROLFILE;\nBACKUP SPFILE;\nBACKUP DATAFILE 4;\nREPORT SCHEMA;\nLIST INCARNATION OF DATABASE;');
     const rows = l.rows();
-    expect(rows).toMatch(/DB FULL/);
-    expect(rows).toMatch(/DB INCR/);
-    expect(rows).toMatch(/CONTROLFILE/);
-    expect(rows).toMatch(/SPFILE/);
+    expect(rows).toMatch(/Backup\s+DB Incr\s+Disk/);
+    expect(rows).toMatch(/Backup\s+Controlfile\s+Disk/);
+    expect(rows).toMatch(/Backup\s+SP File\s+Disk/);
+    expect(rows).toMatch(/Backup\s+DF Full\s+Disk/);
+    expect(rows).toMatch(/Report Schema\s+None\s+None/);
+    expect(rows).toMatch(/List\s+None\s+None/);
   });
 
-  it('groups the rows of one session under the same RMAN_SESSION_RECID and stamps another session apart', async () => {
+  it('a failed command keeps return code 0 and a refused syntax leaves no row', async () => {
     const l = lab();
-    await l.rman('BACKUP DATABASE;\nBACKUP SPFILE;');
-    await l.rman('BACKUP CURRENT CONTROLFILE;');
-    const out = l.sql("SELECT COUNT(DISTINCT rman_session_recid) FROM unified_audit_trail WHERE audit_type = 'RMAN_AUDIT';");
-    expect(out).toMatch(/\n\s+2\s*$/);
+    await l.rman('RESTORE DATAFILE 99;\nBACKUP DATABASE TAG;');
+    const rows = l.rows();
+    expect(rows).toMatch(/Restore\s+DF Full\s+Disk\s+0/);
+    expect(rows).not.toMatch(/Backup/);
   });
 
-  it('records a failed operation with the RMAN error number as return code', async () => {
-    const l = lab();
-    await l.rman('RESTORE DATAFILE 99;\nCHANGE BACKUPSET 9999 UNAVAILABLE;');
-    expect(l.rows()).toMatch(/RESTORE\s+RESTORE\s+DATAFILE FULL\s+DISK\s+20201/);
-    expect(l.rows()).toMatch(/CHANGE\s+CHANGE\s+\S*\s*DISK\s+20215/);
-  });
-
-  it('keeps the other columns of the trail empty for an RMAN row and fills RMAN_* only for it', async () => {
+  it('WITNESS: no RMAN_* value on a row that is not an RMAN row', async () => {
     const l = lab();
     await l.rman('BACKUP DATABASE;');
     const out = l.sql("SELECT COUNT(*) FROM unified_audit_trail WHERE audit_type <> 'RMAN_AUDIT' AND rman_operation IS NOT NULL;");
