@@ -313,6 +313,8 @@ const REPLAY_REFUSAL = /Command fail|Unknown action|parse error|^% ?Invalid|Inva
 
 const HA_HEARTBEAT_UNIT_MS = 100;
 
+const SINGLE_VDOM_LEGACY_BLOCKS: readonly string[] = ['config vdom', 'config system vdom-property'];
+
 export class Firewall extends Equipment {
   private readonly logDisk = new LogDisk();
   private readonly savedConfig = new SavedConfiguration();
@@ -2273,9 +2275,19 @@ export class Firewall extends Equipment {
 
   async replayConfig(text: string): Promise<ReplayRejection[]> {
     const rejected: ReplayRejection[] = [];
+    let skippedDepth = 0;
     for (const line of text.split('\n')) {
       const trimmed = line.trim();
       if (trimmed.length === 0) continue;
+      if (skippedDepth > 0) {
+        if (trimmed.startsWith('config ')) skippedDepth++;
+        else if (trimmed === 'end') skippedDepth--;
+        continue;
+      }
+      if (!this.multiVdom && SINGLE_VDOM_LEGACY_BLOCKS.includes(trimmed)) {
+        skippedDepth = 1;
+        continue;
+      }
       const reply = await this.executeCommand(trimmed);
       if (REPLAY_REFUSAL.test(reply)) rejected.push({ line: trimmed, reply: reply.split('\n')[0] });
     }

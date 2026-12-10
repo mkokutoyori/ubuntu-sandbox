@@ -405,6 +405,14 @@ export class OracleRuntimeStateActor {
         }
       })),
 
+      this.bus.subscribe('oracle.archive-log.unavailable', scoped<{
+        deviceId: string; path: string; unavailable: boolean;
+      }>((p) => {
+        for (const record of this.state.archivedLogs) {
+          if (record.name === p.path) record.unavailable = p.unavailable;
+        }
+      })),
+
       this.bus.subscribe('oracle.service.event', scoped<{
         deviceId: string; name: string; kind: 'started' | 'stopped';
       }>((p) => {
