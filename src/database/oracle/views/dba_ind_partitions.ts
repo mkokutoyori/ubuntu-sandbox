@@ -3,7 +3,7 @@ import { registerView } from './registry';
 import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
 
 const SPEC: readonly ColumnSpec[] = [
-  ['INDEX_OWNER', 'str'], ['INDEX_NAME', 'str'], ['COMPOSITE', 'str', 3], ['PARTITION_NAME', 'str'], ['SUBPARTITION_COUNT', 'num'], ['HIGH_VALUE', 'str', 4000],
+  ['INDEX_OWNER', 'str'], ['INDEX_NAME', 'str'], ['COMPOSITE', 'str', 3], ['PARTITION_NAME', 'str'], ['SUBPARTITION_COUNT', 'num'], ['HIGH_VALUE', 'long'],
   ['HIGH_VALUE_LENGTH', 'num'], ['PARTITION_POSITION', 'num'], ['STATUS', 'str', 8], ['TABLESPACE_NAME', 'str'], ['PCT_FREE', 'num'], ['INI_TRANS', 'num'], ['MAX_TRANS', 'num'],
   ['INITIAL_EXTENT', 'num'], ['NEXT_EXTENT', 'num'], ['MIN_EXTENT', 'num'], ['MAX_EXTENT', 'num'], ['MAX_SIZE', 'num'], ['PCT_INCREASE', 'num'], ['FREELISTS', 'num'],
   ['FREELIST_GROUPS', 'num'], ['LOGGING', 'str', 7], ['COMPRESSION', 'str', 13], ['BLEVEL', 'num'], ['LEAF_BLOCKS', 'num'], ['DISTINCT_KEYS', 'num'],

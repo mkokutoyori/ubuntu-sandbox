@@ -113,6 +113,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '02183': case '02298': return 1;
     case '02443': return afterKeyword(sql, /\bdrop\s+constraint\s+(\S+)/i) ?? 1;
+    case '02149': return afterKeyword(sql, /\bdrop\s+partition\s+(\S+)/i);
+    case '14074': return afterKeyword(sql, /\badd\s+partition\s+(\S+)/i);
+    case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02264': return afterKeyword(sql, /\badd\s+constraint\s+(\S+)/i);
     case '01418': return afterKeyword(sql, /^\s*drop\s+index\s+(\S+)/i) ?? 1;
     case '00959': {
