@@ -874,7 +874,7 @@ export interface FortiFilterTablePatch {
 export interface FortiApplicationListPatch {
   readonly name: string;
   readonly entries: ReadonlyArray<{
-    id: string; application: string; action: string;
+    id: string; application: string; action: string; log: boolean;
   }>;
   readonly otherApplicationAction?: string;
   readonly comment?: string;

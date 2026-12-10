@@ -1,5 +1,5 @@
 import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
-import { interfaceWithoutAddress, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { interfaceWithoutAddress, invalidHexByte, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 
 function multiChoice(
@@ -886,6 +886,16 @@ export const ANTIVIRUS_QUARANTINE_GEN: FortiTableSpec = {
   ],
 };
 
+function customSignatureList(name: string, help: string, values: readonly (readonly [string, string])[]): FortiAttributeSpec {
+  const accepted = new Set(['all', ...values.flatMap(([id, label]) => [id.toLowerCase(), label.toLowerCase()])]);
+  return {
+    name, help, quoted: false, multiValue: true, defaultValue: [], unsetWhenEmpty: true,
+    parts: [{ name, type: 'WORD', description: help }],
+    rejects: value => (accepted.has(value.toLowerCase()) ? null
+      : { lines: [`user define attr ${name} parse operator return error ${value}`, '', 'internal error in the end'], code: -160, bare: true }),
+  };
+}
+
 export const APPLICATION_CUSTOM_GEN: FortiTableSpec = {
   path: ["application", "custom"],
   kind: 'table',
@@ -899,15 +909,14 @@ export const APPLICATION_CUSTOM_GEN: FortiTableSpec = {
     { ...word("tag", 'Key.'), readOnly: true },
     { ...text("comment", "Comment."), quoted: true },
     { ...text("signature", "The text that makes up the actual custom application signature."), quoted: true },
-    choice("category", "Custom application category ID (use ? to view available options).", [{ keyword: "ID", description: "Select Category ID" },{ keyword: "2", description: "P2P" },{ keyword: "3", description: "VoIP" },{ keyword: "5", description: "Video/Audio" },{ keyword: "6", description: "Proxy" },{ keyword: "7", description: "Remote.Access" },{ keyword: "8", description: "Game" },{ keyword: "12", description: "General.Interest" },{ keyword: "15", description: "Network.Service" },{ keyword: "17", description: "Update" },{ keyword: "21", description: "Email" },{ keyword: "22", description: "Storage.Backup" },{ keyword: "23", description: "Social.Media" },{ keyword: "25", description: "Web.Client" },{ keyword: "26", description: "Industrial" },{ keyword: "28", description: "Collaboration" },{ keyword: "29", description: "Business" },{ keyword: "30", description: "Cloud.IT" },{ keyword: "31", description: "Mobile" }], "ID"),
-    multiChoice("protocol", "Custom application signature protocol.", [["ID", "Select ID"],["All", "All"],["0", "Other"],["1", "TCP"],["2", "UDP"],["3", "ICMP"],["5", "TFN"],["6", "P2P"],["7", "IM"],["8", "BO"],["9", "HTTP"],["12", "TELNET"],["13", "FTP"],["14", "DNS"],["15", "SMTP"],["16", "POP3"],["17", "IMAP"],["18", "SNMP"],["19", "RADIUS"],["20", "LDAP"],["21", "MSSQL"],["22", "RPC"],["11", "SIP"],["23", "H323"],["24", "NBSS"],["25", "DCERPC"],["10", "SSH"],["26", "SSL"],["27", "NNTP"],["28", "RTSP"],["29", "DHCP"],["30", "DNP3"],["31", "SCCP"],["32", "RTP"],["33", "RDT"],["34", "RTCP"],["37", "IEC104"],["38", "MODBUS"],["39", "CAPWAP"],["40", "RAWTCP"],["41", "MISC"],["42", "FTGD"],["43", "HTTPS"],["44", "SMTPS"],["45", "POP3S"],["46", "IMAPS"],["47", "FTPS"]], []),
-    multiChoice("technology", "Custom application signature technology.", [["ID", "Select ID"],["All", "All"],["0", "Network-Protocol"],["1", "Browser-Based"],["2", "Client-Server"],["4", "Peer-to-Peer"]], []),
-    multiChoice("behavior", "Custom application signature behavior.", [["ID", "Select ID"],["All", "All"],["2", "Botnet"],["3", "Evasive"],["5", "Excessive-Bandwidth"],["6", "Tunneling"]], []),
-    multiChoice("vendor", "Custom application signature vendor.", [["ID", "Select ID"],["All", "All"],["0", "Other"],["1", "Microsoft"],["2", "Google"],["3", "Facebook"],["4", "Yahoo"],["5", "Tencent"],["6", "AOL"],["7", "Apple"],["8", "RealNetworks"],["9", "Netease"],["10", "Sina"],["11", "Zoho"],["12", "Adobe"],["13", "Shanda"],["14", "Sohu"],["15", "Alibaba"],["16", "Cisco"],["17", "IBM"],["18", "Symantec"],["19", "MySpace"],["20", "Baidu"],["21", "EBay"],["22", "Sun"],["23", "Citrix"],["24", "LogMeIn"]], []),
+    count("category", "Custom application category ID (use ? to view available options).", 0, 4294967295, 0),
+    customSignatureList("protocol", "Custom application signature protocol.", [["ID", "Select ID"],["All", "All"],["0", "Other"],["1", "TCP"],["2", "UDP"],["3", "ICMP"],["5", "TFN"],["6", "P2P"],["7", "IM"],["8", "BO"],["9", "HTTP"],["12", "TELNET"],["13", "FTP"],["14", "DNS"],["15", "SMTP"],["16", "POP3"],["17", "IMAP"],["18", "SNMP"],["19", "RADIUS"],["20", "LDAP"],["21", "MSSQL"],["22", "RPC"],["11", "SIP"],["23", "H323"],["24", "NBSS"],["25", "DCERPC"],["10", "SSH"],["26", "SSL"],["27", "NNTP"],["28", "RTSP"],["29", "DHCP"],["30", "DNP3"],["31", "SCCP"],["32", "RTP"],["33", "RDT"],["34", "RTCP"],["37", "IEC104"],["38", "MODBUS"],["39", "CAPWAP"],["40", "RAWTCP"],["41", "MISC"],["42", "FTGD"],["43", "HTTPS"],["44", "SMTPS"],["45", "POP3S"],["46", "IMAPS"],["47", "FTPS"]]),
+    customSignatureList("technology", "Custom application signature technology.", [["ID", "Select ID"],["All", "All"],["0", "Network-Protocol"],["1", "Browser-Based"],["2", "Client-Server"],["4", "Peer-to-Peer"]]),
+    customSignatureList("behavior", "Custom application signature behavior.", [["ID", "Select ID"],["All", "All"],["2", "Botnet"],["3", "Evasive"],["5", "Excessive-Bandwidth"],["6", "Tunneling"]]),
+    customSignatureList("vendor", "Custom application signature vendor.", [["ID", "Select ID"],["All", "All"],["0", "Other"],["1", "Microsoft"],["2", "Google"],["3", "Facebook"],["4", "Yahoo"],["5", "Tencent"],["6", "AOL"],["7", "Apple"],["8", "RealNetworks"],["9", "Netease"],["10", "Sina"],["11", "Zoho"],["12", "Adobe"],["13", "Shanda"],["14", "Sohu"],["15", "Alibaba"],["16", "Cisco"],["17", "IBM"],["18", "Symantec"],["19", "MySpace"],["20", "Baidu"],["21", "EBay"],["22", "Sun"],["23", "Citrix"],["24", "LogMeIn"]]),
   ],
   onCommit(object) {
-    if ((object.effective("category")[0] ?? '') === '') return "Attribute 'category' MUST be set.";
-    return undefined;
+    return /^F-SBID\(.*\)$/s.test(object.effective("signature")[0] ?? '') ? undefined : 'object set operator error, -714 discard the setting';
   },
 };
 
@@ -1263,6 +1272,7 @@ export const ROUTER_EXTCOMMUNITY_LIST_GEN: FortiTableSpec = {
 
 export const ROUTER_POLICY6_GEN: FortiTableSpec = {
   path: ["router", "policy6"],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -1272,24 +1282,24 @@ export const ROUTER_POLICY6_GEN: FortiTableSpec = {
   help: "router policy6",
   attributes: [
     { name: "seq-num", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "seq-num", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    { ...refList("input-device", "Incoming interface name.", ["system interface"]), datasourceReference: true },
+    { ...refList("input-device", "Incoming interface name.", ["system interface"]), datasourceReference: true, omittedWhenEmpty: true },
     enable("input-device-negate", "Enable/disable negation of input device match."),
-    { ...text("src", "Source IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix },
-    { ...text("srcaddr", "Source address name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("src", "Source IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix, omittedWhenEmpty: true },
+    { ...text("srcaddr", "Source address name."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
     enable("src-negate", "Enable/disable negating source address match."),
-    { ...text("dst", "Destination IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix },
-    { ...text("dstaddr", "Destination address name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("dst", "Destination IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix, omittedWhenEmpty: true },
+    { ...text("dstaddr", "Destination address name."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
     enable("dst-negate", "Enable/disable negating destination address match."),
     choice("action", "Action of the policy route.", [{ keyword: "deny", description: "Do not search policy route table." },{ keyword: "permit", description: "Use this policy route for forwarding." }], "permit"),
     count("protocol", "Protocol number (0 - 255).", 0, 255, 0),
-    { ...text("gateway", "IPv6 address of the gateway."), quoted: true, defaultValue: ["::"], rejects: invalidIpv6Address },
+    { ...text("gateway", "IPv6 address of the gateway."), quoted: false, defaultValue: ["::"], rejects: invalidIpv6Address },
     { ...reference("output-device", "Outgoing interface name.", ["system interface"]), datasourceReference: true },
-    { ...text("tos", "Type of service bit pattern."), quoted: true, defaultValue: ["0x00"] },
-    { ...text("tos-mask", "Type of service evaluated bits."), quoted: true, defaultValue: ["0x00"] },
+    { ...text("tos", "Type of service bit pattern."), quoted: false, defaultValue: ["0x00"], rejects: invalidHexByte("tos") },
+    { ...text("tos-mask", "Type of service evaluated bits."), quoted: false, defaultValue: ["0x00"], rejects: invalidHexByte("tos-mask") },
     enable("status", "Enable/disable this policy route.", true),
     { ...text("comments", "Optional comments."), quoted: true },
-    { ...text("internet-service-id", "Destination Internet Service ID."), quoted: true, multiValue: true, defaultValue: [] },
-    { ...text("internet-service-custom", "Custom Destination Internet Service name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("internet-service-id", "Destination Internet Service ID."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
+    { ...text("internet-service-custom", "Custom Destination Internet Service name."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
   ],
 };
 
