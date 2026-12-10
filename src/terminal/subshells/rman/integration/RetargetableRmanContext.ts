@@ -55,6 +55,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   recordAudit(record: RmanAuditRecord): void { this._current.recordAudit(record); }
   recordArchivedLogDeleted(path: string): void { this._current.recordArchivedLogDeleted(path); }
   recordArchivedLogExpired(path: string): void { this._current.recordArchivedLogExpired?.(path); }
+  recordArchivedLogUnavailable(path: string, unavailable: boolean): void { this._current.recordArchivedLogUnavailable?.(path, unavailable); }
   recordBlockCorruption(fileNo: number, blocks: number, type: BlockCorruptionType): void {
     this._current.recordBlockCorruption(fileNo, blocks, type);
   }

@@ -107,6 +107,9 @@ export const ORACLE_ERRORS = {
   ORA_54017: 'ORA-54017: UPDATE operation disallowed on virtual columns',
   ORA_02183: 'ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }',
   ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
+  ORA_02095: 'ORA-02095: specified initialization parameter cannot be modified',
+  ORA_02097: 'ORA-02097: parameter cannot be modified because specified value is invalid',
+  ORA_02096: 'ORA-02096: specified initialization parameter is not modifiable with this option',
   ORA_00096: 'ORA-00096: invalid value %s for parameter %s, must be from among %s',
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
   ORA_02263: 'ORA-02263: need to specify the data type for this column',
@@ -146,7 +149,7 @@ export const ORACLE_ERRORS = {
   /** Cannot update to NULL */
   ORA_01407: 'ORA-01407: cannot update ("%s"."%s"."%s") to NULL',
   /** TOO_MANY_ROWS */
-  ORA_01422: 'ORA-01422: exact fetch returns more than requested number of rows',
+  ORA_01422: 'ORA-01422: exact fetch returned more than the requested number of rows (1)',
   /** Value larger than specified precision */
   ORA_01438: 'ORA-01438: value larger than specified precision allowed for this column',
   /** Divisor is equal to zero */
@@ -425,6 +428,7 @@ export const ORACLE_ERRORS = {
   SP2_0267: 'SP2-0267: %s option %s out of range (%s through %s)',
   SP2_0265: 'SP2-0265: %s must be set ON or OFF',
   SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
+  SP2_0044: 'SP2-0044: For a list of known commands enter HELP\nand to leave enter EXIT.',
   SP2_0042: 'SP2-0042: unknown command "%s" - rest of line ignored.',
   SP2_0584: 'SP2-0584: EXIT variable "%s" was non-numeric',
   SP2_0670: 'SP2-0670: Internal number conversion failed',

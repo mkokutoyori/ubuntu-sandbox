@@ -13,7 +13,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { formatFailureTime, formatOracleDate, rmanNowMs, rmanWall } from '../core/pureUtils';
-import { archivedLogLines, backupSetLines } from '../core/backupSetReport';
+import { archivedLogLines, backupSetLines, setStatusCode } from '../core/backupSetReport';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type ArchivedLogRange } from '../core/archivedLogRange';
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
@@ -38,7 +38,7 @@ function lvCode(s: BackupSet): string {
 
 export type ListVariant = 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'COPY' | 'INCARNATION' | 'TAG' | 'BACKUPSET';
 
-function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
+export function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+$/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
   const datafile = /^DATAFILE\s+(\d+)$/i.exec(specification);
   if (datafile !== null) return set.datafiles.some(entry => entry.fileNo === Number(datafile[1]));
@@ -149,7 +149,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       { header: 'Key',             width: 7,  value: set => String(set.bsKey) },
       { header: 'TY',              width: 2,  value: () => 'B' },
       { header: 'LV',              width: 2,  value: lvCode },
-      { header: 'S',               width: 1,  value: () => 'A' },
+      { header: 'S',               width: 1,  value: setStatusCode },
       { header: 'Device Type',     width: 11, value: () => 'DISK' },
       { header: 'Completion Time', width: 15, value: set => formatOracleDate(rmanWall(ctx, set.completionTime)) },
       { header: '#Pieces',         width: 7,  value: set => String(set.pieces.length) },
@@ -214,7 +214,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         { header: 'Key',   width: 7,  value: row => String(row.set.bsKey) },
         { header: 'TY',    width: 2,  ruleWidth: 1, value: () => 'B' },
         { header: 'LV',    width: 2,  value: row => lvCode(row.set) },
-        { header: 'S',     width: 1,  value: () => 'A' },
+        { header: 'S',     width: 1,  value: row => setStatusCode(row.set) },
         { header: 'Ckp SCN',  width: 10, value: row => String(row.entry.ckpScn.value) },
         { header: 'Ckp Time', width: 9,  value: row => shortDate(row.entry.ckpTime) },
         { header: '#Pieces',  width: 7,  value: row => String(row.set.pieces.length) },

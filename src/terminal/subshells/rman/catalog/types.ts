@@ -56,11 +56,10 @@ export interface BackupSet {
   readonly sizeBytes:      number;
   readonly datafiles:      readonly DatafileEntry[];
   readonly archivedLogs?:  readonly ArchivedLogEntry[];
-  /** Optional human-readable note rendered by LIST BACKUP (KEEP FOREVER, KEEP UNTIL …). */
-  readonly keepNote?:      string;
   readonly autobackup?:    boolean;
   readonly keepForever?:   boolean;
   readonly keepUntilMs?:   number;
+  readonly keepLogs?:      boolean;
 }
 
 export interface CatalogSnapshot {

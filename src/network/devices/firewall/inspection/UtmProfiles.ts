@@ -119,6 +119,7 @@ export interface ApplicationEntry {
   readonly id: string;
   readonly application: string;
   readonly action: UtmAction;
+  readonly log?: boolean;
 }
 
 export interface ApplicationList {

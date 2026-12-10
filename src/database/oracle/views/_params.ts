@@ -93,7 +93,7 @@ export function buildVParameter(instance: OracleInstance, sessionValues: Readonl
     Array.from(params.entries()).map(([name, value], idx) => {
       const type = paramType(value);
       const isDefault = instance.isParameterModified(name) ? 'FALSE' : 'TRUE';
-      const isModified = instance.isParameterModified(name) ? 'SYSTEM_MOD' : 'FALSE';
+      const isModified = instance.isParameterModified(name) ? 'SYSTEM_MOD' : sessionValues.has(name) ? 'MODIFIED' : 'FALSE';
       const desc = PARAMETER_DESCRIPTIONS[name] ?? '';
       const mod = parameterModifiability(name);
       return [
@@ -110,6 +110,10 @@ export function buildVParameter(instance: OracleInstance, sessionValues: Readonl
  * "session=FALSE, system=DEFERRED, instance=FALSE" for unknown
  * parameters — i.e. cannot be changed at all without a restart.
  */
+export function isSessionModifiable(name: string): boolean {
+  return parameterModifiability(name).ses === 'TRUE';
+}
+
 function parameterModifiability(name: string): { ses: 'TRUE' | 'FALSE'; sys: 'IMMEDIATE' | 'DEFERRED' | 'FALSE'; instance: 'TRUE' | 'FALSE'; basic: 'TRUE' | 'FALSE' } {
   const SES_TRUE = new Set([
     'nls_language', 'nls_territory', 'nls_date_format', 'nls_currency',

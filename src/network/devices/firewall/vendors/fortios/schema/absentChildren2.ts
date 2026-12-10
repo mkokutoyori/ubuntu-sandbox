@@ -127,10 +127,10 @@ const ROUTER_MULTICAST_PIM_SM_GLOBAL_CHILD: FortiTableSpec = {
     count("null-register-retries", "Maximum retries of null register (1 - 20, default = 1).", 1, 20, 1),
     count("rp-register-keepalive", "Timeout for RP receiving data on (S,G) tree (1 - 65535 sec, default = 185).", 1, 65535, 185),
     enable("spt-threshold", "Enable/disable switching to source specific trees.", true),
-    { ...text("spt-threshold-group", "Groups allowed to switch to source tree."), quoted: true },
     enable("ssm", "Enable/disable source specific multicast."),
     count("register-rate-limit", "Limit of packets/sec per source registered through this RP (0 - 65535, default = 0 which means unlimited).", 0, 65535, 0),
     enable("pim-use-sdwan", "Enable/disable use of SDWAN when checking RPF neighbor and sending of REG packet."),
+    { ...text("spt-threshold-group", "Groups allowed to switch to source tree."), quoted: true },
   ],
 };
 

@@ -13,7 +13,7 @@
  */
 
 import type { DeletionPreview } from '../commands/DeleteCommand';
-import { classifyRmanCommand, rmanOutcomeCode } from '../audit/RmanAuditClassifier';
+import { classifyRmanCommand, isRmanParseRefusal, matchedNothing } from '../audit/RmanAuditClassifier';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { RmanEventBus } from '../reactive/RmanEventBus';
@@ -419,15 +419,13 @@ export class RmanSession implements IRmanSession {
     this._failedJob = null;
     const dispatched = this._dispatcher.dispatch(command, this._cmdCtx());
     const result: Result<string[], RmanError> = dispatched.ok && this._failedJob ? err(this._failedJob) : dispatched;
-    const audited = classifyRmanCommand(command);
+    const audited = isRmanParseRefusal(result) || (/^CHANGE\b/i.test(command.trim()) && matchedNothing(result)) ? null : classifyRmanCommand(command);
     if (audited && this._ctx.recordAudit) {
-      const key = `${audited.operation}|${audited.objectType ?? ''}|${audited.deviceType}`;
-      if (!this._auditedOperations.has(key)) {
+      for (const entry of audited) {
+        const key = `${entry.operation}|${entry.objectType}|${entry.deviceType}`;
+        if (this._auditedOperations.has(key)) continue;
         this._auditedOperations.add(key);
-        this._ctx.recordAudit({
-          ...audited, sessionKey: this.sessionId, user: this._targetUser,
-          returncode: rmanOutcomeCode(result), commandText: command,
-        });
+        this._ctx.recordAudit({ ...entry, sessionKey: this.sessionId, user: this._targetUser, returncode: 0 });
       }
     }
     return dispatched;

@@ -18,6 +18,7 @@ import { formatFailureTime, formatOracleDate, rmanWall, rmanWallDay } from '../c
 import { controlFileBody, parseControlFileImage } from '@/database/oracle/storage/ControlFileImage';
 import { RMAN_ERRORS, rmanFailure, rmanInstanceDown, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import type { RmanError } from '../core/RmanError';
+import { setValidationLines } from '../core/pieceValidation';
 import type { IRmanCommand, RmanCommandContext } from './types';
 
 function searchedDbid(cmdCtx: RmanCommandContext): number {
@@ -89,6 +90,17 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
       rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(ctx))), message));
     const failure = (template: string, ...values: string[]): Result<string[], RmanError> => err({ ...rmanFailure(template, ...values), preamble: started });
     if (state === 'SHUTDOWN') return err(rmanInstanceDown(true));
+    if (/\bVALIDATE\b/i.test(clauses)) {
+      const snapshot = cmdCtx.catalog.listAll();
+      if (snapshot.ok === false) return snapshot;
+      const holders = snapshot.value.sets
+        .filter(set => (spfile ? set.type === 'SPFILE' || (set.type === 'CONTROLFILE' && set.autobackup === true) : set.type === 'CONTROLFILE') && (cmdCtx.setDbid?.value === undefined || set.dbId.value === cmdCtx.setDbid.value))
+        .sort((a, b) => b.completionTime - a.completionTime);
+      if (holders.length === 0) return failure(RMAN_ERRORS.RMAN_06172);
+      const block = setValidationLines(ctx.vfs, holders[0]);
+      if ('fault' in block) return err({ code: 'ERROR_STACK', message: block.fault, preamble: started });
+      return ok([...started, ...block.lines, ...finished]);
+    }
     if (spfile && to === undefined) return stack(rmanMessage(RMAN_ERRORS.RMAN_06564));
     if (!spfile && to === undefined && (state === 'OPEN' || state === 'MOUNT')) return stack(rmanMessage(RMAN_ERRORS.RMAN_06496));
     if (!fromAutobackup && fromPiece === undefined) return stack(rmanMessage(RMAN_ERRORS.RMAN_06563));

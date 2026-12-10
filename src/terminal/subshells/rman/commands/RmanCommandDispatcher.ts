@@ -24,6 +24,8 @@ import { ReleaseChannelCommand } from './ReleaseChannelCommand';
 import { CatalogCommand } from './CatalogCommand';
 import { DuplicateCommand } from './DuplicateCommand';
 import { ChangeCommand } from './ChangeCommand';
+import { ChangeArchivelogStatusCommand, ChangeCopyStatusCommand } from './ChangeCopyCommands';
+import { ListBackupFilteredCommand } from './ListBackupFilteredCommand';
 import { SetCommand } from './SetCommand';
 import { HostCommand } from './HostCommand';
 import { SwitchCommand } from './SwitchCommand';
@@ -38,7 +40,7 @@ import {
   SwitchDatafileCommand, ResetDatabaseCommand, SqlMacroCommand,
 } from './RecoveryCatalogCommands';
 import {
-  ShutdownCommand, StartupCommand, AlterDatabaseOpenCommand, AlterDatabaseMountCommand,
+  ShutdownCommand, StartupCommand, AlterDatabaseOpenCommand, AlterDatabaseMountCommand, AlterStatementCommand,
 } from './InstanceControlCommands';
 import { BlockRecoverCommand } from './BlockRecoverCommand';
 import { RestoreSystemCommand } from './RestoreSystemCommands';
@@ -46,8 +48,9 @@ import {
   CreateScriptCommand, ReplaceScriptCommand, DeleteScriptCommand,
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
-import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure } from '../core/RmanMessages';
-import { listSyntaxError } from '../core/storedScriptSyntax';
+import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage } from '../core/RmanMessages';
+import { JobBuilder } from '../job/JobBuilder';
+import { backupTailVerdict, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function normalizedBackupLine(line: string): string {
   return line.trim().replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
@@ -77,6 +80,14 @@ export class RmanCommandDispatcher {
 
   dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const trimmed = normalizedBackupLine(line);
+    const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
+    const backupTail = backupTailVerdict(trimmed, allocated);
+    if (backupTail?.kind === 'syntax') return err(backupTail.error);
+    if (backupTail !== null) {
+      const refusal = rmanMessage(backupTail.kind === 'pluggable' ? RMAN_ERRORS.RMAN_06813 : RMAN_ERRORS.RMAN_06033, backupTail.name);
+      const refused = cmdCtx.engine.run(JobBuilder.backupDatabase({ refusal }));
+      return refused.ok ? ok([]) : (refused as Result<string[], RmanError>);
+    }
     for (const { pattern, command } of this._entries) {
       // Test the upper-cased line so command keywords are case-insensitive,
       // but if there are capture groups, re-run against the original line
@@ -91,6 +102,10 @@ export class RmanCommandDispatcher {
         return ok(Array.isArray(value) ? (value as string[]) : []);
       }
     }
+    const clauseOrder = listBackupClauseOrderError(trimmed);
+    if (clauseOrder !== null) return err(clauseOrder);
+    const unknownWord = unknownWordSyntaxError(trimmed);
+    if (unknownWord !== null) return err(unknownWord);
     const listWord = /^LIST\s+(\S+)/i.exec(trimmed)?.[1];
     if (listWord !== undefined && !LIST_WORDS.has(listWord.toLowerCase())) {
       return err(listSyntaxError(listWord.toLowerCase(), trimmed.indexOf(listWord) + 1));
@@ -100,7 +115,7 @@ export class RmanCommandDispatcher {
 
   preview(line: string, cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
     const trimmed = line.trim();
-    if (!/^DELETE\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
+    if (!/^(?:DELETE|CHANGE)\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
     for (const { pattern, command } of this._entries) {
       if (!(command instanceof DeleteCommand)) continue;
       const matched = trimmed.toUpperCase().match(pattern);
@@ -125,6 +140,7 @@ export class RmanCommandDispatcher {
       { pattern: /^STARTUP(?:\s+(NOMOUNT|MOUNT|FORCE|OPEN))?$/i,                  command: new StartupCommand() },
       { pattern: /^ALTER DATABASE MOUNT$/i,                                           command: new AlterDatabaseMountCommand() },
       { pattern: /^ALTER DATABASE OPEN(?:\s+(RESETLOGS))?$/i,                     command: new AlterDatabaseOpenCommand() },
+      { pattern: /^(ALTER (?:DATABASE|SYSTEM)\b.*)$/i,                                command: new AlterStatementCommand() },
       { pattern: /^SWITCH DATAFILE (ALL|\d+)$/i,                                 command: new SwitchDatafileCommand() },
       { pattern: /^RESET DATABASE(?: TO INCARNATION (\d+))?$/i,                  command: new ResetDatabaseCommand() },
       { pattern: /^SQL ("[^"]+"|'[^']+')$/i,                                     command: new SqlMacroCommand() },
@@ -180,11 +196,11 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP RECOVERY AREA(.*)$/i,                    command: new BackupCommand('recoveryArea') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
-      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?)$/i, command: new RestoreSystemCommand('controlfile') },
-      { pattern: /^RESTORE SPFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?)$/i,       command: new RestoreSystemCommand('spfile') },
-      { pattern: /^RESTORE ARCHIVELOG ALL$/i,                        command: new RestoreArchivelogCommand('ALL') },
-      { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
-      { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)$/i,             command: new RestoreArchivelogCommand('SCN') },
+      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i, command: new RestoreSystemCommand('controlfile') },
+      { pattern: /^RESTORE SPFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i,       command: new RestoreSystemCommand('spfile') },
+      { pattern: /^RESTORE ARCHIVELOG ALL( VALIDATE)?$/i,                 command: new RestoreArchivelogCommand('ALL') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)( VALIDATE)?$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)( VALIDATE)?$/i,             command: new RestoreArchivelogCommand('SCN') },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
       { pattern: /^RESTORE (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RestoreCommand() },
@@ -192,6 +208,10 @@ export class RmanCommandDispatcher {
       { pattern: /^RECOVER (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RecoverCommand() },
       { pattern: /^RECOVER (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RecoverCommand() },
       { pattern: /^LIST BACKUP SUMMARY$/i,       command: new ListBackupCommand('SUMMARY') },
+      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) SUMMARY$/i,        command: new ListBackupFilteredCommand('SUMMARY') },
+      { pattern: /^LIST BACKUP (?:(OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) )?SUMMARY TAG '([^']+)'$/i, command: new ListBackupFilteredCommand('SUMMARY') },
+      { pattern: /^LIST BACKUP (OF (?:DATABASE|DATAFILE\s+\d+|TABLESPACE\s+\S+|ARCHIVELOG ALL|CONTROLFILE)) TAG '([^']+)'$/i,    command: new ListBackupFilteredCommand('DETAIL') },
+      { pattern: /^LIST BACKUP BY FILE TAG '([^']+)'$/i,                 command: new ListBackupFilteredCommand('BY_FILE') },
       { pattern: /^LIST BACKUP$/i,               command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP (COMPLETED\s+.+)$/i, command: new ListBackupCommand('DETAIL') },
       { pattern: /^LIST BACKUP BY FILE$/i,                                   command: new ListBackupCommand('BY_FILE') },
@@ -250,6 +270,8 @@ export class RmanCommandDispatcher {
       { pattern: /^CROSSCHECK ARCHIVELOG ALL$/i,      command: new CrosscheckCommand('ARCHIVELOG') },
       { pattern: /^CROSSCHECK COPY OF ARCHIVELOG ALL$/i, command: new CrosscheckCommand('ARCHIVELOG') },
       { pattern: /^CHANGE ARCHIVELOG ALL CROSSCHECK$/i, command: new CrosscheckCommand('ARCHIVELOG') },
+      { pattern: new RegExp(`^CHANGE ARCHIVELOG (${ARCHIVED_LOG_RANGE_PATTERN}) (UNAVAILABLE|AVAILABLE)$`, 'i'), command: new ChangeArchivelogStatusCommand() },
+      { pattern: /^CHANGE (?:COPY|DATAFILECOPY) (ALL|OF DATAFILE \d+|OF TABLESPACE \S+|OF CONTROLFILE|TAG '[^']+') (UNAVAILABLE|AVAILABLE)$/i, command: new ChangeCopyStatusCommand() },
       { pattern: /^CROSSCHECK COPY$/i,                command: new CrosscheckCommand('COPY') },
       { pattern: /^CROSSCHECK DATAFILECOPY ALL$/i,    command: new CrosscheckCommand('DATAFILECOPY') },
       { pattern: /^HELP$/i,                      command: new HelpCommand() },
@@ -269,10 +291,12 @@ export class RmanCommandDispatcher {
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE TO (\S+)(?:\s+(.*))?$/i, command: new DuplicateCommand() },
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY$/i,          command: new DuplicateCommand('STANDBY') },
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY\s+(.+)$/i,   command: new DuplicateCommand('STANDBY') },
-      // CHANGE (UN)AVAILABLE + tag-scoped delete
-      { pattern: /^CHANGE BACKUPSET (\d+) UNAVAILABLE$/i,           command: new ChangeCommand('UNAVAILABLE')  },
-      { pattern: /^CHANGE BACKUPSET (\d+) AVAILABLE$/i,             command: new ChangeCommand('AVAILABLE')    },
-      { pattern: /^CHANGE BACKUP TAG '([^']+)' DELETE$/i,           command: new ChangeCommand('DELETE_BY_TAG') },
+      // CHANGE BACKUP|BACKUPSET: status and keep attributes; DELETE and UNCATALOG go through the confirmation of DELETE
+      { pattern: /^CHANGE BACKUPSET (\d+(?:\s*,\s*\d+)*) DELETE$/i,   command: new DeleteCommand('BY_BSKEY') },
+      { pattern: /^CHANGE BACKUPSET (\d+(?:\s*,\s*\d+)*) UNCATALOG$/i, command: new DeleteCommand('BY_BSKEY', true) },
+      { pattern: /^CHANGE BACKUP TAG '([^']+)' DELETE$/i,                command: new DeleteCommand('BY_TAG') },
+      { pattern: /^CHANGE BACKUP TAG '([^']+)' UNCATALOG$/i,             command: new DeleteCommand('BY_TAG', true) },
+      { pattern: /^CHANGE (BACKUPSET \d+(?:\s*,\s*\d+)*|BACKUP(?:\s+(?:TAG '[^']+'|OF (?:DATABASE|TABLESPACE \S+|DATAFILE \d+)|COMPLETED (?:BEFORE|AFTER) '[^']+'))*)\s+(UNAVAILABLE|AVAILABLE|NOKEEP|KEEP FOREVER|KEEP UNTIL TIME '[^']+')$/i, command: new ChangeCommand() },
       // SET NEWNAME (RUN-block binding consumed by RESTORE / DUPLICATE)
       { pattern: /^SET NEWNAME FOR DATAFILE (\d+) TO ('[^']+')$/i,  command: new SetCommand('NEWNAME') },
       // SET UNTIL — PITR precursor inherited by later RESTORE/RECOVER in

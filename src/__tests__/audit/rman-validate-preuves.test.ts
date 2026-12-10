@@ -147,8 +147,8 @@ describe('VALIDATE lit la piece au lieu de la croire', () => {
   it('NON-REGRESSION — VALIDATE BACKUPSET sur une cle inconnue refuse', () => {
     const srv = lab.prod;
     const out = rman(srv, ['VALIDATE BACKUPSET 99;', 'EXIT;']);
-    expect(out).toMatch(/backupset 99 not found in catalog/);
-    expect(out).not.toContain('RMAN-06004: RMAN-06004');
+    expect(out).toMatch(/RMAN-20215: backup set not found\nRMAN-06159: error while looking up backup set/);
+    expect(out).not.toContain('RMAN-06004');
   });
 });
 

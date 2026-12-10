@@ -36,12 +36,12 @@ import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
 import { backupPieceListing } from './core/backupPieceListing';
-import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, rmanMessage } from './core/RmanMessages';
+import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, rmanErrorCode, rmanMessage } from './core/RmanMessages';
 import type { DeletionPreview } from './commands/DeleteCommand';
 
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -206,7 +206,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const result = this._session.processLine(line);
 
     if (result.ok === false) {
-      const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558';
+      const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558' || rmanErrorCode(result.error.message.split('\n')[0]) === 558;
       const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
       if (failureNotice) this._repositoryNoticePrinted = true;
       const preamble = result.error.preamble !== undefined ? this._channels.apply(trimmed.toUpperCase(), result.error.preamble) : [];
@@ -243,7 +243,9 @@ export class ReactiveRmanSubShell implements ISubShell {
     }
     this._pendingDeletion = null;
     this._outputBuffer.length = 0;
+    this._channelsAnnounced = false;
     const result = declined ? pending.declined?.() : pending.proceed();
+    this._channelsAnnounced = true;
     const lines = result === undefined ? [] : result.ok === false ? this._formatRmanError(result.error) : [...(Array.isArray(result.value) ? result.value : []), ...this._outputBuffer];
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._outputBuffer.length = 0;
@@ -276,7 +278,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'JOB_STARTED':
         this._autobackupRunning = e.operation === 'AUTOBACKUP_CONTROLFILE';
         this._blankAfterChannel = e.operation === 'RESTORE_DATABASE' || e.operation === 'RECOVER_DATABASE';
-        if (!SILENT_OPERATIONS.has(e.operation)) {
+        if (!SILENT_OPERATIONS.has(e.operation) && e.withoutBanner !== true) {
           if (this._outputBuffer.length > 0) this._push('');
           this._push(`Starting ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         }
@@ -286,7 +288,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         }
         break;
       case 'CHANNEL_ALLOCATED':
-        if (this._autobackupRunning) break;
+        if (this._autobackupRunning || !this._channelsAnnounced) break;
         if (this._automaticChannelsAnnounced.has(e.channelId)) {
           this._push(`using channel ${e.channelId}`);
         } else {
@@ -348,24 +350,30 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`media recovery complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'VALIDATION_REPORT':
+        if (e.completion !== 'none') this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         if (e.files.length > 0) {
           this._push('List of Datafiles');
           this._push('=================');
-          this._push('File Status Marked Corrupt Empty Blocks Blocks Examined High SCN');
-          this._push('---- ------ -------------- ------------ --------------- ----------');
           for (const f of e.files) {
+            this._push('File Status Marked Corrupt Empty Blocks Blocks Examined High SCN');
+            this._push('---- ------ -------------- ------------ --------------- ----------');
             this._push([
               padToWidth(String(f.fileNo), 4),
               padToWidth(f.status, 6),
               padToWidth(String(f.markedCorrupt), 14),
               padToWidth(String(f.emptyBlocks), 12),
               padToWidth(String(f.blocksExamined), 15),
-              String(f.highScn),
+              padToWidth(String(f.highScn), 10),
             ].join(' '));
-            this._push(`File Name: ${f.path}`);
+            this._push(`  File Name: ${f.path}`);
+            this._push('  Block Type Blocks Failing Blocks Processed');
+            this._push('  ---------- -------------- ----------------');
+            this._push(`  ${padToWidth('Data', 10)} ${padToWidth('0', 14)} ${padToWidth('0', 16)}`);
+            this._push(`  ${padToWidth('Index', 10)} ${padToWidth('0', 14)} ${padToWidth('0', 16)}`);
+            this._push(`  ${padToWidth('Other', 10)} ${padToWidth(String(f.markedCorrupt), 14)} ${padToWidth(String(Math.max(0, f.blocksExamined - f.emptyBlocks)), 16)}`);
+            this._push('');
           }
         }
-        this._push(`channel ORA_DISK_1: validation complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'BLOCK_RESTORED':
         this._push(`restoring blocks of datafile ${String(e.fileNo).padStart(5, '0')}`);
@@ -374,14 +382,14 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push('channel ORA_DISK_1: block restore complete, elapsed time: 00:00:03');
         break;
       case 'BACKUP_PIECE_DELETED':
-        this._push('deleted backup piece');
+        this._push(e.uncataloged === true ? 'uncataloged backup piece' : 'deleted backup piece');
         this._push(`backup piece handle=${e.path} RECID=${e.bpKey} STAMP=${e.stamp}`);
         break;
       case 'DELETE_LISTING':
         for (const line of backupPieceListing(e.pieces)) this._push(line);
         break;
       case 'DELETE_DONE':
-        if (e.deleted > 0) this._push(`Deleted ${e.deleted} ${e.kind === 'EXPIRED' ? 'EXPIRED ' : ''}objects`);
+        if (e.deleted > 0) this._push(e.kind === 'UNCATALOG' ? `Uncataloged ${e.deleted} objects` : `Deleted ${e.deleted} ${e.kind === 'EXPIRED' ? 'EXPIRED ' : ''}objects`);
         else if (e.emptyMessage) this._push(e.emptyMessage);
         break;
       case 'CROSSCHECK_PIECE':
@@ -401,12 +409,13 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (e.expired > 0) this._push(`${e.expired} piece(s) marked EXPIRED`);
         break;
       case 'JOB_COMPLETED':
+        if (e.withoutBanner === true) break;
         if (e.operation === 'RECOVER_DATABASE') this._push('');
         if (!SILENT_OPERATIONS.has(e.operation)) this._push(`Finished ${this._opLabel(e.operation)} at ${formatOracleDate(this._session.wallNow?.())}`);
         this._push('');
         break;
       case 'JOB_FAILED':
-        if (this._outputBuffer[this._outputBuffer.length - 1] !== '') this._push('');
+        if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !e.operation.startsWith('BACKUP_')) this._push('');
         for (const header of RMAN_ERROR_STACK_HEADER) this._push(header);
         if (e.scriptName !== undefined) this._push(rmanMessage(RMAN_ERRORS.RMAN_03015, e.scriptName));
         this._push(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
@@ -441,6 +450,7 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _repositoryNoticePrinted = false;
   private _lastPieceWasCopy = false;
   private _blankAfterChannel = false;
+  private _channelsAnnounced = true;
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private readonly _channels = new AutomaticChannelSession();
   private _push(line: string): void { this._outputBuffer.push(line); }

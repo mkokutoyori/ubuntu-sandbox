@@ -22,6 +22,11 @@ export interface PolicyRoute {
   endPort: number;
   startSourcePort: number;
   endSourcePort: number;
+  tos: number;
+  tosMask: number;
+  inputDeviceNegate: boolean;
+  sourceNegate: boolean;
+  destinationNegate: boolean;
   outputDevice?: string;
   gateway?: string;
   comment?: string;
@@ -41,6 +46,11 @@ export interface PolicyRouteDraft {
   endPort?: number;
   startSourcePort?: number;
   endSourcePort?: number;
+  tos?: number;
+  tosMask?: number;
+  inputDeviceNegate?: boolean;
+  sourceNegate?: boolean;
+  destinationNegate?: boolean;
   outputDevice?: string;
   gateway?: string;
   comment?: string;
@@ -53,6 +63,7 @@ export interface PolicyRouteProbe {
   readonly protocol: number;
   readonly sourcePort: number;
   readonly destinationPort: number;
+  readonly tos?: number;
 }
 
 export interface PolicyRouteDecision {
@@ -92,6 +103,11 @@ export class PolicyRouteTable {
       endPort: draft.endPort ?? ANY_PORT_TO,
       startSourcePort: draft.startSourcePort ?? 0,
       endSourcePort: draft.endSourcePort ?? ANY_PORT_TO,
+      tos: draft.tos ?? 0,
+      tosMask: draft.tosMask ?? 0,
+      inputDeviceNegate: draft.inputDeviceNegate ?? false,
+      sourceNegate: draft.sourceNegate ?? false,
+      destinationNegate: draft.destinationNegate ?? false,
       outputDevice: draft.outputDevice,
       gateway: draft.gateway,
       comment: draft.comment,
@@ -156,10 +172,13 @@ export class PolicyRouteTable {
 
   private matches(route: PolicyRoute, probe: PolicyRouteProbe): boolean {
     if (route.inputDevices.length > 0
-      && !route.inputDevices.includes(probe.ingressInterface)) return false;
-    if (!prefixesMatch(route.sourcePrefixes, probe.sourceIP)) return false;
-    if (!prefixesMatch(route.destinationPrefixes, probe.destinationIP)) return false;
+      && route.inputDevices.includes(probe.ingressInterface) === route.inputDeviceNegate) return false;
+    if (route.sourcePrefixes.length > 0
+      && prefixesMatch(route.sourcePrefixes, probe.sourceIP) === route.sourceNegate) return false;
+    if (route.destinationPrefixes.length > 0
+      && prefixesMatch(route.destinationPrefixes, probe.destinationIP) === route.destinationNegate) return false;
     if (route.protocol !== 0 && route.protocol !== probe.protocol) return false;
+    if (((probe.tos ?? 0) & route.tosMask) !== (route.tos & route.tosMask)) return false;
 
     if (route.protocol !== 6 && route.protocol !== 17) return true;
     if (probe.destinationPort < route.startPort

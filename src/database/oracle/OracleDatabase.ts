@@ -58,6 +58,7 @@ export interface AdminConnectAuth {
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
 import { missingRelation, oracleFailure } from './OracleFailure';
+import { isSessionModifiable } from './views/_params';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { ParserError } from '../engine/parser/ParserError';
 import { emptyResult } from '../engine/executor/ResultSet';
@@ -1455,6 +1456,13 @@ export class OracleDatabase implements SqlCommandHost {
         const allowed = ['first_rows_1000', 'first_rows_100', 'first_rows_10', 'first_rows_1', 'first_rows', 'all_rows', 'choose', 'rule'];
         const given = stmt.value.replace(/^'|'$/g, '');
         if (!allowed.includes(given.toLowerCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given, 'optimizer_mode', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      } else if (stmt.param === 'CURSOR_SHARING') {
+        const allowed = ['SIMILAR', 'EXACT', 'FORCE'];
+        const given = stmt.value.replace(/^'|'$/g, '');
+        if (!allowed.includes(given.toUpperCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given.toUpperCase(), 'cursor_sharing', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      }
+      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase()) && !isSessionModifiable(stmt.param.toLowerCase())) {
+        throw oracleFailure(ORACLE_ERRORS.ORA_02096);
       }
       if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && !this.instance.hasParameter(stmt.param.toLowerCase())) {
         throw new OracleError(2248, ORACLE_ERRORS.ORA_02248.replace(/^ORA-\d+: /, ''));
@@ -1494,14 +1502,17 @@ export class OracleDatabase implements SqlCommandHost {
 
       flush();
       if (!outcome.ok && outcome.error) {
-        const notProcedure = /^PLS-00221: '([^']+)'/.exec(outcome.error.message);
-        if (notProcedure !== null) {
+        const compileFailure = /^PLS-(00221|00201): (?:identifier )?'([^']+)'/.exec(outcome.error.message);
+        if (compileFailure !== null) {
           const line = outcome.error.line ?? 1;
-          const column = sql.split('\n')[line - 1]?.toUpperCase().indexOf(notProcedure[1]) ?? -1;
-          const where = [String(line), String(column < 0 ? 1 : column + 1)] as const;
-          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '00221', outcome.error.message.replace(/^PLS-00221: /, ''))}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+          const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
+          const named = text.indexOf(compileFailure[2]);
+          const statement = compileFailure[1] === '00201' ? Math.max(0, text.lastIndexOf('GOTO', named)) : named;
+          const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
+          const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
         }
-        const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
+        const failed = emptyResult(/^ORA-01422/.test(outcome.error.message) ? outcome.error.message : `${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
       }
