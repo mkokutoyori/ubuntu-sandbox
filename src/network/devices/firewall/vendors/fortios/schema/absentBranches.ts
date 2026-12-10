@@ -1,5 +1,6 @@
+import { isValidIPv4 } from '../../../../../core/ip';
 import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
-import { interfaceWithoutAddress, invalidHexByte, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { interfaceWithoutAddress, invalidEmailAddress, invalidHexByte, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 
 function multiChoice(
@@ -177,7 +178,7 @@ export const SYSTEM_FORTISANDBOX_GEN: FortiTableSpec = {
   help: "system fortisandbox",
   attributes: [
     enable("status", "Enable/disable FortiSandbox."),
-    { ...text("email", "Notifier email address."), quoted: true },
+    { ...text("email", "Notifier email address."), quoted: true, rejects: invalidEmailAddress },
   ],
 };
 
@@ -240,6 +241,7 @@ export const SYSTEM_IPSEC_AGGREGATE_GEN: FortiTableSpec = {
 
 export const SYSTEM_MOBILE_TUNNEL_GEN: FortiTableSpec = {
   path: ["system", "mobile-tunnel"],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -249,19 +251,19 @@ export const SYSTEM_MOBILE_TUNNEL_GEN: FortiTableSpec = {
   help: "system mobile-tunnel",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("status", "Enable/disable this mobile tunnel."), quoted: true, defaultValue: ["enable"] },
-    { ...text("roaming-interface", "Select the associated interface name from available options."), quoted: true },
-    { ...text("home-agent", "IPv4 address of the NEMO HA (Format: xxx.xxx.xxx.xxx)."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("home-address", "Home IP address (Format: xxx.xxx.xxx.xxx)."), quoted: true, defaultValue: ["0.0.0.0"] },
-    { ...text("renew-interval", "Time before lifetime expiration to send NMMO HA re-registration (5 - 60, default = 60)."), quoted: true, defaultValue: ["60"] },
-    { ...text("lifetime", "NMMO HA registration request lifetime (180 - 65535 sec, default = 65535)."), quoted: true, defaultValue: ["65535"] },
-    { ...text("reg-interval", "NMMO HA registration interval (5 - 300, default = 5)."), quoted: true, defaultValue: ["5"] },
-    { ...text("reg-retry", "Maximum number of NMMO HA registration retries (1 to 30, default = 3)."), quoted: true, defaultValue: ["3"] },
-    { ...text("n-mhae-spi", "NEMO authentication SPI (default: 256)."), quoted: true, defaultValue: ["256"] },
-    { ...text("n-mhae-key-type", "NEMO authentication key type (ASCII or base64)."), quoted: true, defaultValue: ["ascii"] },
-    { ...text("n-mhae-key", "NEMO authentication key."), quoted: true, defaultValue: ["ENC -1qcary2oDnGICMZ/BYTnnH3jC//I="] },
-    { ...text("hash-algorithm", "Hash Algorithm (Keyed MD5)."), quoted: true, defaultValue: ["hmac-md5"] },
-    { ...text("tunnel-mode", "NEMO tunnel mode (GRE tunnel)."), quoted: true, defaultValue: ["gre"] },
+    enable("status", "Enable/disable this mobile tunnel.", true),
+    { ...reference("roaming-interface", "Select the associated interface name from available options.", ["system interface"]), datasourceReference: true },
+    { ...address("home-agent", "IPv4 address of the NEMO HA (Format: xxx.xxx.xxx.xxx).", "0.0.0.0"), rejects: value => (isValidIPv4(value) ? null : { lines: ["invalid home agent address!", `node_check_object fail! for home-agent ${value}`], code: -61 }) },
+    address("home-address", "Home IP address (Format: xxx.xxx.xxx.xxx).", "0.0.0.0"),
+    count("renew-interval", "Time before lifetime expiration to send NMMO HA re-registration (5 - 60, default = 60).", 5, 60, 60),
+    count("lifetime", "NMMO HA registration request lifetime (180 - 65535 sec, default = 65535).", 180, 65535, 65535),
+    count("reg-interval", "NMMO HA registration interval (5 - 300, default = 5).", 5, 300, 5),
+    count("reg-retry", "Maximum number of NMMO HA registration retries (1 to 30, default = 3).", 1, 30, 3),
+    count("n-mhae-spi", "NEMO authentication SPI (default: 256).", 0, 4294967295, 256),
+    choice("n-mhae-key-type", "NEMO authentication key type (ASCII or base64).", [{ keyword: "ascii", description: "Type the key as a ASCII string." },{ keyword: "base64", description: "Type the key encoded in base64." }], "ascii"),
+    { ...text("n-mhae-key", "NEMO authentication key."), quoted: false, secret: true },
+    choice("hash-algorithm", "Hash Algorithm (Keyed MD5).", [{ keyword: "hmac-md5", description: "Keyed MD5." }], "hmac-md5"),
+    choice("tunnel-mode", "NEMO tunnel mode (GRE tunnel).", [{ keyword: "gre", description: "GRE tunnel." }], "gre"),
   ],
   onCommit(object) {
     if ((object.effective("roaming-interface")[0] ?? '') === '') return "Attribute 'roaming-interface' MUST be set."; if ((object.effective("home-agent")[0] ?? '') === '') return "Attribute 'home-agent' MUST be set."; if ((object.effective("renew-interval")[0] ?? '') === '') return "Attribute 'renew-interval' MUST be set."; if ((object.effective("lifetime")[0] ?? '') === '') return "Attribute 'lifetime' MUST be set."; if ((object.effective("reg-interval")[0] ?? '') === '') return "Attribute 'reg-interval' MUST be set."; if ((object.effective("reg-retry")[0] ?? '') === '') return "Attribute 'reg-retry' MUST be set."; if ((object.effective("n-mhae-spi")[0] ?? '') === '') return "Attribute 'n-mhae-spi' MUST be set."; if ((object.effective("n-mhae-key-type")[0] ?? '') === '') return "Attribute 'n-mhae-key-type' MUST be set."; if ((object.effective("hash-algorithm")[0] ?? '') === '') return "Attribute 'hash-algorithm' MUST be set."; if ((object.effective("tunnel-mode")[0] ?? '') === '') return "Attribute 'tunnel-mode' MUST be set.";

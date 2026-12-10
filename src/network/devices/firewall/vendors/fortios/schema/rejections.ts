@@ -172,6 +172,11 @@ export function invalidHexByte(name: string): (value: string) => FortiRejection 
   });
 }
 
+export function invalidEmailAddress(value: string): FortiRejection | null {
+  return value === '' || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value) ? null
+    : { lines: [`${value} is not a valid email address.`, `node_check_object fail! for email ${value}`], code: -61 };
+}
+
 export function invalidIpv4Subnet(value: string): FortiRejection | null {
   const [address, length, extra] = value.split('/');
   const valid = extra === undefined && isValidIPv4(address)

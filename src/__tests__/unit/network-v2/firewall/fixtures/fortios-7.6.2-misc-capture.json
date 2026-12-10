@@ -180,7 +180,7 @@
    "index": 29,
    "command": "show full",
    "prompt": "vr-fortinet (setting) #",
-   "output": "config log webtrends setting\n    set status enable\n    set server \"999.0.0.9\"\nend"
+   "output": "config log webtrends setting\n    set status disable\nend"
   },
   {
    "index": 30,
@@ -216,7 +216,7 @@
    "index": 35,
    "command": "show full",
    "prompt": "vr-fortinet (eventfilter) #",
-   "output": "config log eventfilter\n    set event enable\n    set system enable\n    set vpn disable\n    set user enable\n    set router enable\n    set wireless-activity enable\n    set wan-opt enable\n    set endpoint enable\n    set ha enable\n    set security-rating enable\n    set fortiextender enable\n    set connector enable\n    set sdwan enable\n    set cifs enable\n    set switch-controller enable\n    set webproxy enable\nend"
+   "output": "config log eventfilter\n    set event enable\n    set system enable\n    set vpn enable\n    set user enable\n    set router enable\n    set wireless-activity enable\n    set wan-opt enable\n    set endpoint enable\n    set ha enable\n    set security-rating enable\n    set fortiextender enable\n    set connector enable\n    set sdwan enable\n    set cifs enable\n    set switch-controller enable\n    set webproxy enable\nend"
   },
   {
    "index": 36,
@@ -378,7 +378,7 @@
    "index": 62,
    "command": "show full",
    "prompt": "vr-fortinet (gui-display) #",
-   "output": "config log gui-display\n    set resolve-hosts enable\n    set resolve-apps disable\n    set fortiview-unscanned-apps enable\nend"
+   "output": "config log gui-display\n    set resolve-hosts enable\n    set resolve-apps enable\n    set fortiview-unscanned-apps disable\nend"
   },
   {
    "index": 63,
@@ -1194,7 +1194,7 @@
    "index": 198,
    "command": "show full",
    "prompt": "vr-fortinet (fortisandbox) #",
-   "output": "config system fortisandbox\n    set status enable\n    set forticloud disable\n    set inline-scan disable\n    set server \"sandbox.example.com\"\n    set source-ip ''\n    set interface-select-method auto\n    set vrf-select 0\n    set enc-algorithm low\n    set ssl-min-proto-version default\n    set email \"a@b.c\"\n    set ca ''\n    set cn ''\nend"
+   "output": "config system fortisandbox\n    set status disable\n    set email ''\nend"
   },
   {
    "index": 199,
@@ -1290,7 +1290,7 @@
    "index": 214,
    "command": "show full",
    "prompt": "vr-fortinet (mt1) #",
-   "output": "config system mobile-tunnel\n    edit \"mt1\"\n        set status enable\n        set roaming-interface ''\n        set home-agent 0.0.0.0\n        set home-address 0.0.0.0\n        set renew-interval 60\n        set lifetime 65535\n        set reg-interval 5\n        set reg-retry 3\n        set n-mhae-spi 256\n        set n-mhae-key-type ascii\n        set n-mhae-key ENC -1aIwWhC7FujaN3126PzoD724YXbY=\n        set hash-algorithm hmac-md5\n        set tunnel-mode gre\n    next\nend"
+   "output": "config system mobile-tunnel\n    edit \"mt1\"\n        set status enable\n        set roaming-interface ''\n        set home-agent 0.0.0.0\n        set home-address 0.0.0.0\n        set renew-interval 60\n        set lifetime 65535\n        set reg-interval 5\n        set reg-retry 3\n        set n-mhae-spi 256\n        set n-mhae-key-type ascii\n        set n-mhae-key ENC -12uVMuT82q0Q8D9e4RZ8IAkO3EM0=\n        set hash-algorithm hmac-md5\n        set tunnel-mode gre\n    next\nend"
   },
   {
    "index": 215,
@@ -1590,7 +1590,7 @@
    "index": 264,
    "command": "edit 0.0.0.0",
    "prompt": "vr-fortinet (area) #",
-   "output": ""
+   "output": "new entry '0.0.0.0' added"
   },
   {
    "index": 265,
