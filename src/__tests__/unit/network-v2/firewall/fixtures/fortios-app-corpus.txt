@@ -1,0 +1,438 @@
+config system console
+set output standard
+end
+config application custom
+show
+edit "ac1"
+show full
+set comment "x"
+set signature bogus
+set category 999
+set category 2
+set protocol TCP
+set protocol bogus
+set technology all
+set technology bogus
+set behavior bogus
+set vendor all
+set popularity 6
+set popularity 9
+set tag t1
+get
+next
+delete ac1
+delete nope
+end
+config application list
+show
+edit "al1"
+show full
+set comment "c"
+set extended-log maybe
+set extended-log enable
+set other-application-action block
+set other-application-action bogus
+set app-replacemsg disable
+set enforce-default-app-port enable
+set force-inclusion-ssl-di-sigs enable
+set unknown-application-action block
+set unknown-application-log enable
+config entries
+edit 1
+show full
+set category 2
+set category 999
+set application 1
+set application bogus
+set protocol 6
+set risk 3
+set risk 9
+set vendor 1
+set technology 1
+set behavior 2
+set popularity 5
+set action block
+set action bogus
+set log enable
+set log-packet enable
+set rate-count 10
+set rate-duration 60
+set rate-mode periodic
+set rate-track src-ip
+set session-ttl 60
+set shaper "none"
+set per-ip-shaper "none"
+set quarantine attacker
+set quarantine-expiry 60
+set quarantine-log enable
+set parameters 1
+next
+edit 0
+edit 99999999
+end
+next
+delete al1
+delete nope
+end
+config application group
+show
+edit "ag1"
+show full
+set type category
+set category 2
+set type application
+set application 1
+set application bogus
+next
+end
+config ips sensor
+show
+edit "is1"
+show full
+set comment "c"
+set replacemsg-group bogus
+set block-malicious-url enable
+set block-malicious-url maybe
+set scan-botnet-connections block
+set scan-botnet-connections bogus
+set extended-log enable
+set entries
+config entries
+edit 1
+show full
+set rule 1
+set location server
+set location bogus
+set severity high
+set severity bogus
+set protocol HTTP
+set os Windows
+set status enable
+set status maybe
+set log enable
+set log-packet enable
+set log-attack-context enable
+set action block
+set action bogus
+set rate-count 10
+set rate-duration 60
+set rate-mode periodic
+set rate-track src-ip
+set exempt-ip
+set quarantine attacker
+set quarantine-expiry 60
+next
+edit 0
+end
+config filter
+edit "f1"
+set severity high
+set location server
+next
+end
+config override
+edit 1
+set action block
+next
+end
+next
+delete is1
+delete nope
+end
+config ips custom
+show
+edit "ic1"
+show full
+set signature bogus
+set rule-id 1000
+set severity high
+set severity bogus
+set location server
+set os Windows
+set application all
+set protocol TCP
+set status enable
+set log enable
+set log-packet enable
+set action block
+set comment "c"
+next
+delete ic1
+end
+config ips settings
+show full
+set packet-log-history 1
+set packet-log-history 9
+set packet-log-post-attack 0
+set packet-log-memory 256
+set ips-packet-quota 0
+set proxy-inline-ips enable
+set proxy-inline-ips maybe
+get
+unset packet-log-history
+end
+config ips decoder
+show
+edit "HTTP"
+show full
+config parameter
+edit "p1"
+next
+end
+next
+end
+config ips rule
+show
+end
+config ips rule-settings
+show
+end
+config system replacemsg-group
+show
+edit "rg1"
+show full
+set comment "c"
+set group-type bogus
+set group-type utm
+set fortiguard-wf bogus
+next
+delete rg1
+end
+config system replacemsg-image
+show
+edit "ri1"
+show full
+set image-type bogus
+set image-type png
+set image-base64 "abc"
+next
+delete ri1
+end
+config router policy
+show
+edit 1
+show full
+set input-device port1
+set input-device bogus
+set src 10.0.0.0/24
+set src 999.0.0.0/24
+set dst 10.1.0.0/24
+set protocol 6
+set protocol 999
+set start-port 80
+set end-port 70
+set end-port 90
+set gateway 10.0.0.254
+set gateway 999.1.1.1
+set output-device port1
+set action deny
+set action bogus
+set status enable
+set status maybe
+set tos 0x10
+set tos-mask 0xf0
+set comments "c"
+set seq-num 5
+set internet-service-id 1
+next
+edit 0
+edit 1
+delete 1
+delete 99
+end
+config router policy6
+show
+edit 1
+show full
+set input-device port1
+set src ::/0
+set dst bogus
+set gateway ::1
+set gateway bogus
+set action permit
+set action bogus
+next
+delete 1
+end
+config user fsso
+show
+edit "fs1"
+show full
+set server 10.0.0.1
+set server 999.0.0.1
+set port 8000
+set port 99999
+set password abc
+set server2 10.0.0.2
+set ldap-server bogus
+set source-ip 10.9.9.9
+set ssl enable
+set ssl maybe
+next
+delete fs1
+delete nope
+end
+config user tacacs+
+show
+edit "ta1"
+show full
+set server 10.0.0.1
+set server 999.0.0.1
+set key abc
+set port 49
+set port 99999
+set authen-type bogus
+set authen-type pap
+set authorization enable
+set authorization maybe
+set source-ip 10.9.9.9
+next
+delete ta1
+end
+config user pop3
+show
+edit "po1"
+show full
+set server "mail.example.com"
+set port 110
+set port 99999
+set security bogus
+set security starttls
+set ca-cert bogus
+next
+delete po1
+end
+config user krb-keytab
+show
+edit "kt1"
+show full
+set pac-data bogus
+set pac-data enable
+set principal "HTTP/x@EXAMPLE.COM"
+set ldap-server bogus
+set keytab "abc"
+next
+delete kt1
+end
+config user device
+show
+edit "ud1"
+show full
+set mac 00:11:22:33:44:55
+set mac bogus
+set type bogus
+set type windows-pc
+set comment "c"
+set category bogus
+next
+delete ud1
+end
+config user nac-policy
+show
+edit "np1"
+show full
+set category device
+set category bogus
+set status enable
+set status maybe
+set mac 00:11:22:33:44:55
+set mac bogus
+set os-type bogus
+set match-type dynamic
+set match-remove default
+next
+delete np1
+end
+config system fortiguard
+show full
+set port 8888
+set port bogus
+set protocol udp
+set protocol bogus
+set load-balance-servers 1
+set load-balance-servers 99
+set update-server-location usa
+set update-server-location bogus
+set webfilter-timeout 15
+set webfilter-timeout 99
+set webfilter-cache enable
+set webfilter-cache maybe
+get
+end
+config extender-controller extender
+show
+edit "ex1"
+show full
+set id "FEX0000000000"
+set admin enable
+set admin bogus
+set vdom 0
+next
+delete ex1
+end
+config system alias
+show
+edit "al1"
+show full
+set command "get system status"
+next
+delete al1
+end
+config system auto-script
+show
+edit "as1"
+show full
+set interval 10
+set repeat 0
+set start auto
+set start bogus
+set script "get system status"
+next
+delete as1
+end
+config system custom-language
+show
+end
+config system dns-database
+show
+edit "zone1"
+show full
+set domain "example.com"
+set domain "-bad"
+set type primary
+set type bogus
+set view shadow
+set authoritative disable
+set forwarder 10.0.0.53
+set forwarder 999.0.0.1
+set source-ip 10.0.0.1
+set rr-max 1
+set ttl 3600
+set ttl bogus
+config dns-entry
+edit 1
+show full
+set type A
+set type bogus
+set hostname "www"
+set ip 10.0.0.9
+set ip 999.0.0.9
+set ttl 60
+set status enable
+next
+edit 0
+end
+next
+delete zone1
+end
+config system dns-server
+show
+edit "port1"
+show full
+set mode recursive
+set mode bogus
+set dnsfilter-profile bogus
+set doh enable
+next
+delete port1
+end
