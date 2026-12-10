@@ -120,6 +120,54 @@ test.describe('RMAN : DELETE demande confirmation, DELETE COPY, DELETE EXPIRED A
     await typeCmd(page, 'exit');
   });
 
+  test('BACKUP AS COPY CURRENT CONTROLFILE, LIST COPY OF CONTROLFILE puis DELETE COPY OF CONTROLFILE', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, "backup as copy current controlfile tag 'C1';");
+    expect(await modalText(page)).toMatch(/copying current control file\noutput file name=\S+ tag=C1 RECID=\d+ STAMP=\d+/);
+    await typeCmd(page, 'list copy of controlfile;');
+    const listed = await modalText(page);
+    const listing = listed.slice(listed.lastIndexOf('list copy of controlfile;'));
+    expect(listing).toMatch(/List of Control File Copies\n=+\nKey +S Completion Time Ckp SCN +Ckp Time\s*\n[- ]+\n\d+ +A /);
+    expect(listing).toContain('Tag: C1');
+    await typeCmd(page, 'list backup summary;');
+    const summary = await modalText(page);
+    expect(summary.slice(summary.lastIndexOf('list backup summary;'))).not.toContain(' C1');
+    await typeCmd(page, 'delete copy of controlfile;');
+    expect(await modalText(page)).toContain(QUESTION);
+    await typeCmd(page, 'yes');
+    const done = await modalText(page);
+    expect(done).toMatch(/deleted control file copy\ncontrol file copy file name=\S+ RECID=\d+ STAMP=\d+\nDeleted 1 objects/);
+    await typeCmd(page, 'exit');
+  });
+
+  test('REPORT OBSOLETE liste les journaux archives devenus inutiles puis DELETE OBSOLETE les supprime', async ({ page }) => {
+    test.slow();
+    const server = await addDevice(page, 'linux-server', 340, 260);
+    await openTerminal(page, server);
+    await typeCmd(page, 'rman target /');
+    await typeCmd(page, 'shutdown immediate;');
+    await typeCmd(page, 'startup mount;');
+    await typeCmd(page, 'sql "alter database archivelog";');
+    await typeCmd(page, 'alter database open;');
+    await typeCmd(page, 'sql "alter system switch logfile";');
+    await typeCmd(page, "backup database tag 'DB1';");
+    await typeCmd(page, "backup archivelog all tag 'AL1';");
+    await typeCmd(page, "backup database tag 'DB2';");
+    await typeCmd(page, 'report obsolete redundancy 1;');
+    const reported = await modalText(page);
+    const report = reported.slice(reported.lastIndexOf('report obsolete redundancy 1;'));
+    expect(report).toContain('Report of obsolete backups and copies');
+    expect(report).toMatch(/Archive Log +\d+ +\d\d-[A-Z]{3}-\d\d +\S+\.arc/);
+    expect(report).toMatch(/Backup Set +\d+ +\d\d-[A-Z]{3}-\d\d/);
+    await typeCmd(page, 'delete noprompt obsolete redundancy 1;');
+    const deleted = await modalText(page);
+    expect(deleted.slice(deleted.lastIndexOf('delete noprompt obsolete redundancy 1;'))).toMatch(/deleted archived log\narchived log file name=\S+ RECID=\d+ STAMP=\d+/);
+    await typeCmd(page, 'exit');
+  });
+
   test('un DELETE dans un bloc RUN liste a l accolade fermante, lit la ligne suivante, puis le bloc continue', async ({ page }) => {
     test.slow();
     const server = await addDevice(page, 'linux-server', 340, 260);

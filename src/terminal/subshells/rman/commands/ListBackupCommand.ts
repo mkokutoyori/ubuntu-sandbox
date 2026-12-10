@@ -18,7 +18,7 @@ import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp, type Archived
 import { renderTable, type TableColumn, type TableStyle } from '@/network/devices/shells/cli/TextTable';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { unknownTargetFailure } from '../core/unknownTarget';
-import { datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
+import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 
 const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
@@ -32,6 +32,7 @@ function lvCode(s: BackupSet): string {
     case 'CONTROLFILE':    return 'F';
     case 'SPFILE':         return 'F';
     case 'DATAFILECOPY':   return 'F';
+    case 'CONTROLFILECOPY': return 'F';
   }
 }
 
@@ -105,7 +106,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       return ok(this._detail(keys.map(key => snap.value.sets.find(set => set.bsKey === key) as BackupSet), ctx));
     }
 
-    let { sets } = snap.value;
+    let sets = snap.value.sets.filter(set => set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY');
     if (this.variant === 'BY_FILE') return ok(this._byFile(sets, ctx));
     if (this.variant === 'OF' && /^ARCHIVELOG\b/i.test(args[0] ?? '')) {
       const range = parseArchivedLogRange(args[0]);
@@ -169,7 +170,8 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
 
   private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean, expired: ReadonlySet<number>): Result<string[], RmanError> {
     const wanted = specification?.toUpperCase();
-    if (wanted === 'CONTROLFILE') return ok([NO_CONTROLFILE_COPY, '']);
+    const controlCopies = selectControlfileCopies(sets, {});
+    if (wanted === 'CONTROLFILE') return ok(controlCopies.length === 0 ? [NO_CONTROLFILE_COPY, ''] : [...controlfileCopyLines(controlCopies, ctx, expired), '']);
     if (wanted?.startsWith('ARCHIVELOG') && ctx.getArchivedLogs) return ok(this._archivedLogCopies(parseArchivedLogRange(specification ?? ''), sets, ctx));
     if (wanted === 'ARCHIVELOG ALL') return ok([NO_ARCHIVED_LOG, '']);
     const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification ?? '')?.[1]?.toUpperCase();
@@ -181,9 +183,10 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const lines: string[] = [];
     const archivedCopies = specification === undefined && ctx.getArchivedLogs ? this._archivedLogCopies({}, sets, ctx) : [];
     const hasArchivedCopies = archivedCopies[0] === '';
-    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE_COPY] : []), NO_CONTROLFILE_COPY, ...(hasArchivedCopies ? [] : [NO_ARCHIVED_LOG]));
+    if (specification === undefined) lines.push(...(copies.length === 0 ? [NO_DATAFILE_COPY] : []), ...(controlCopies.length === 0 ? [NO_CONTROLFILE_COPY] : []), ...(hasArchivedCopies ? [] : [NO_ARCHIVED_LOG]));
     else if (copies.length === 0) return ok([NO_DATAFILE_COPY, '']);
     lines.push(...datafileCopyLines(copies, ctx, expired));
+    if (specification === undefined && controlCopies.length > 0) lines.push('', ...controlfileCopyLines(controlCopies, ctx, expired));
     lines.push(...(hasArchivedCopies ? archivedCopies : ['']));
     return ok(lines);
   }
@@ -191,7 +194,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
   private _byFile(sets: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext): string[] {
     const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
     const datafileRows = sets
-      .filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.type !== 'SPFILE' && set.type !== 'DATAFILECOPY')
+      .filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.type !== 'SPFILE' && set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY')
       .flatMap(set => set.datafiles.map(entry => ({ set, entry })))
       .sort((a, b) => a.entry.fileNo - b.entry.fileNo || a.set.bsKey - b.set.bsKey);
     const newestFirst = (a: BackupSet, b: BackupSet): number => b.bsKey - a.bsKey;

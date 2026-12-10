@@ -143,8 +143,9 @@ export class BackupCommand implements IRmanCommand<void> {
         break;
       }
       case 'controlfile':
-        // Explicit BACKUP CURRENT CONTROLFILE — never re-triggers autobackup
-        return engine.run(JobBuilder.backupControlfile(opts));
+        if (!opts.asCopy) return engine.run(JobBuilder.backupControlfile(opts));
+        result = engine.run(JobBuilder.backupControlfile(opts));
+        break;
       case 'datafile': {
         // args[0] = "4" ou "1,2,3" (séparateur virgule)
         const list = (args[0] ?? '1').split(',')

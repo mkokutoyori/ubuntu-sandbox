@@ -41,7 +41,7 @@ import type { DeletionPreview } from './commands/DeleteCommand';
 
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL)\b/i;
+const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|REPORT|SWITCH|SQL|DELETE)\b/i;
 
 export class ReactiveRmanSubShell implements ISubShell {
   readonly kind = 'rman';
@@ -190,7 +190,9 @@ export class ReactiveRmanSubShell implements ISubShell {
     const preview = this._session.deletionPreview?.(trimmed);
     if (preview?.ok === true && preview.value !== null) {
       this._pendingDeletion = preview.value;
-      const shown = this._channels.apply(trimmed.toUpperCase(), [...preview.value.listing, ...this._outputBuffer]);
+      const announces = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog;
+      if (announces) this._repositoryNoticePrinted = true;
+      const shown = this._channels.apply(trimmed.toUpperCase(), [...(announces ? [REPOSITORY_NOTICE] : []), ...preview.value.listing, ...this._outputBuffer]);
       this._outputBuffer.length = 0;
       this._spool.record(shown);
       return { output: shown, exit: false, prompt: this.getPrompt() };
@@ -379,9 +381,9 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (e.kind === 'archived log') {
           this._push(e.status === 'AVAILABLE' ? 'validation succeeded for archived log' : 'validation failed for archived log');
           this._push(`archived log file name=${e.path ?? ''} ${e.recid === undefined ? `thread=${e.thread ?? 1} sequence=${e.sequence ?? 0}` : `RECID=${e.recid} STAMP=${e.stamp ?? 0}`}`);
-        } else if (e.kind === 'datafile copy') {
-          this._push(e.status === 'AVAILABLE' ? 'validation succeeded for datafile copy' : 'validation failed for datafile copy');
-          this._push(`datafile copy file name=${e.path ?? ''} RECID=${e.recid ?? 0} STAMP=${e.stamp ?? 0}`);
+        } else if (e.kind === 'datafile copy' || e.kind === 'control file copy') {
+          this._push(e.status === 'AVAILABLE' ? `validation succeeded for ${e.kind}` : `validation failed for ${e.kind}`);
+          this._push(`${e.kind} file name=${e.path ?? ''} RECID=${e.recid ?? 0} STAMP=${e.stamp ?? 0}`);
         } else {
           this._push(`crosschecked backup piece: found to be '${e.status}'`);
           if (e.path !== undefined) this._push(`backup piece handle=${e.path} RECID=${e.recid ?? 0} STAMP=${e.stamp ?? 0}`);

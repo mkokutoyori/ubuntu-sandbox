@@ -31,6 +31,29 @@ export function datafileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRma
   return ['List of Datafile Copies', '=======================', '', header, rule, ...rows];
 }
 
+export function controlfileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
+  const copies = [...unordered].sort((a, b) => b.pieces[0].checkpointScn.value - a.pieces[0].checkpointScn.value || b.bsKey - a.bsKey);
+  const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
+  const columns: ReadonlyArray<TableColumn<BackupSet>> = [
+    { header: 'Key',             width: 7,  value: set => String(set.bsKey) },
+    { header: 'S',               width: 1,  value: set => (expired.has(set.bsKey) ? 'X' : STATUS_CODES[set.pieces[0]?.status ?? 'AVAILABLE']) },
+    { header: 'Completion Time', width: 15, value: set => shortDate(set.completionTime) },
+    { header: 'Ckp SCN',         width: 10, value: set => String(set.pieces[0].checkpointScn.value) },
+    { header: 'Ckp Time',        width: 15, value: set => shortDate(set.completionTime) },
+  ];
+  const rows = copies.flatMap(set => [
+    ...renderTable([set], columns, { gap: 1, rule: false, header: false, padTrailing: true }),
+    `        Name: ${set.pieces[0].path}`,
+    `        Tag: ${set.tag.label}`,
+  ]);
+  const [header, rule] = renderTable([], columns, { gap: 1, rule: true, padTrailing: true });
+  return ['List of Control File Copies', '===========================', '', header, rule, ...rows];
+}
+
+export function selectControlfileCopies(sets: ReadonlyArray<BackupSet>, filter: { readonly tag?: string }): BackupSet[] {
+  return sets.filter(set => set.type === 'CONTROLFILECOPY' && (filter.tag === undefined || set.tag.label.toUpperCase() === filter.tag));
+}
+
 export interface DatafileCopyFilter {
   readonly fileNo?: string;
   readonly tablespace?: string;
