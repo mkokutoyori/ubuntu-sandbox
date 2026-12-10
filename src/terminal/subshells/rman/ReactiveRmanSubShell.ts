@@ -36,7 +36,7 @@ import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
 import { backupPieceListing } from './core/backupPieceListing';
-import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, rmanMessage } from './core/RmanMessages';
+import { RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, rmanErrorCode, rmanMessage } from './core/RmanMessages';
 import type { DeletionPreview } from './commands/DeleteCommand';
 
 const REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
@@ -206,7 +206,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const result = this._session.processLine(line);
 
     if (result.ok === false) {
-      const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558';
+      const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558' || rmanErrorCode(result.error.message.split('\n')[0]) === 558;
       const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
       if (failureNotice) this._repositoryNoticePrinted = true;
       const preamble = result.error.preamble !== undefined ? this._channels.apply(trimmed.toUpperCase(), result.error.preamble) : [];

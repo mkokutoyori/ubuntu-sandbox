@@ -1078,10 +1078,14 @@ describe('PL/SQL block execution', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('Unknown commands', () => {
-  test('unknown command returns SP2-0734', () => {
-    const result = cmd('FOOBAR');
+  test('a long unknown command returns SP2-0734', () => {
+    const result = cmd('FOOBAR FOO BAR');
     expect(result.output.some(l => l.includes('SP2-0734'))).toBe(true);
     expect(result.output.some(l => l.includes('unknown command'))).toBe(true);
+  });
+  test('a short unknown command returns SP2-0042 (measured on Oracle Free 23.26.4)', () => {
+    const result = cmd('FOOBAR');
+    expect(result.output.some(l => l.includes('SP2-0042: unknown command "FOOBAR"'))).toBe(true);
   });
 });
 

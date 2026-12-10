@@ -48,7 +48,7 @@ import {
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
 import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure } from '../core/RmanMessages';
-import { listSyntaxError } from '../core/storedScriptSyntax';
+import { listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function normalizedBackupLine(line: string): string {
   return line.trim().replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
@@ -92,6 +92,10 @@ export class RmanCommandDispatcher {
         return ok(Array.isArray(value) ? (value as string[]) : []);
       }
     }
+    const clauseOrder = listBackupClauseOrderError(trimmed);
+    if (clauseOrder !== null) return err(clauseOrder);
+    const unknownWord = unknownWordSyntaxError(trimmed);
+    if (unknownWord !== null) return err(unknownWord);
     const listWord = /^LIST\s+(\S+)/i.exec(trimmed)?.[1];
     if (listWord !== undefined && !LIST_WORDS.has(listWord.toLowerCase())) {
       return err(listSyntaxError(listWord.toLowerCase(), trimmed.indexOf(listWord) + 1));
