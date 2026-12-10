@@ -151,29 +151,9 @@
     "command": "show full",
     "reason": "real: \"config authentication scheme\"; simulator: \"config authentication scheme\""
   },
-  "252": {
-    "command": "set domain-controller bogus",
-    "reason": "real: \"node_check_object fail! for domain-controller bogus\"; simulator: \"command parse error before 'domain-controller'\""
-  },
-  "253": {
-    "command": "set fsso-agent-for-ntlm bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'fsso-agent-for-ntlm'\""
-  },
-  "256": {
-    "command": "set fsso-guest enable",
-    "reason": "real: \"\"; simulator: \"command parse error before 'fsso-guest'\""
-  },
   "268": {
     "command": "show full",
     "reason": "real: \"config authentication rule\"; simulator: \"config authentication rule\""
-  },
-  "273": {
-    "command": "set srcintf bogus",
-    "reason": "real: \"node_check_object fail! for name bogus\"; simulator: \"node_check_object fail! for srcintf bogus\""
-  },
-  "279": {
-    "command": "set sso-auth-method bogus",
-    "reason": "real: \"node_check_object fail! for sso-auth-method bogus\"; simulator: \"entry not found in datasource\""
   },
   "289": {
     "command": "show full",

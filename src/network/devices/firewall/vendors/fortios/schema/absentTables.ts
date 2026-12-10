@@ -27,6 +27,9 @@ const AUTH_METHODS: readonly (readonly [string, string])[] = [
   ['saml', 'SAML authentication.'], ['entra-sso', 'Entra ID based Single Sign-On (SSO) authentication.'],
 ];
 
+const schemeUses = (...methods: readonly string[]) => (object: FortiObjectView): boolean =>
+  methods.some(method => object.effective('method').includes(method));
+
 export const AUTHENTICATION_SCHEME: FortiTableSpec = {
   path: ['authentication', 'scheme'],
   kind: 'table',
@@ -39,6 +42,16 @@ export const AUTHENTICATION_SCHEME: FortiTableSpec = {
   attributes: [
     named('name', 'Authentication scheme name.'),
     multiChoice('method', 'Authentication methods (default = basic).', AUTH_METHODS),
+    { ...enable('negotiate-ntlm', 'Enable/disable negotiate authentication for NTLM (default = disable).', true), availableWhen: schemeUses('negotiate') },
+    { ...reference('kerberos-keytab', 'Kerberos keytab setting.', ['user krb-keytab']), datasourceReference: true, availableWhen: schemeUses('negotiate') },
+    { ...text('domain-controller', 'Domain controller setting.'), quoted: true, defaultValue: [''], availableWhen: schemeUses('ntlm', 'negotiate'), rejects: value => ({ lines: [`node_check_object fail! for domain-controller ${value}`], code: -651 }) },
+    { ...reference('fsso-agent-for-ntlm', 'FSSO agent to use for NTLM authentication.', ['user fsso']), datasourceReference: true, availableWhen: schemeUses('ntlm', 'negotiate') },
+    { ...enable('require-tfa', 'Enable/disable two-factor authentication (default = disable).'), availableWhen: schemeUses('basic', 'form') },
+    { ...enable('fsso-guest', 'Enable/disable user fsso-guest authentication (default = disable).'), availableWhen: schemeUses('basic', 'digest', 'ntlm', 'negotiate') },
+    { ...enable('user-cert', 'Enable/disable authentication with user certificate (default = disable).'), availableWhen: schemeUses('cert') },
+    { ...reference('saml-server', 'SAML configuration.', ['user saml']), datasourceReference: true, availableWhen: schemeUses('saml') },
+    { ...count('saml-timeout', 'SAML authentication timeout in seconds.', 30, 1200, 120), availableWhen: schemeUses('saml') },
+    { ...reference('user-database', 'Authentication server to contain user information; "local" (default) or "123" (for LDAP).', ['user ldap', 'user radius', 'user tacacs+']), datasourceReference: true, availableWhen: schemeUses('basic', 'digest', 'form', 'saml', 'cert') },
   ],
   onCommit(object) {
     if (object.effective('method').length === 0) return "Must configure 'method'\nobject check operator error, -56, discard the setting";
@@ -65,14 +78,14 @@ export const AUTHENTICATION_RULE: FortiTableSpec = {
       { keyword: 'ssh', description: 'SSH traffic is matched and authentication is required.' },
       { keyword: 'ztna-portal', description: 'ZTNA portal traffic is matched and authentication is required.' },
     ], 'http'),
-    refList('srcintf', 'Incoming (ingress) interface.', ['system interface']),
+    { ...refList('srcintf', 'Incoming (ingress) interface.', ['system interface']), checkedName: 'name' },
     refList('srcaddr', 'Authentication is required for the selected IPv4 source address.', ADDRESS_TARGETS),
     refList('dstaddr', 'Select an IPv4 destination address from available options. Required for web proxy authentication.', ADDRESS_TARGETS),
     refList('srcaddr6', 'Authentication is required for the selected IPv6 source address.', ADDRESS6_TARGETS),
     refList('dstaddr6', 'Select an IPv6 destination address from available options. Required for web proxy authentication.', ADDRESS6_TARGETS),
     enable('ip-based', 'Enable/disable IP-based authentication. When enabled, previously authenticated users from the same IP address will be exempted.', true),
     { ...reference('active-auth-method', 'Select an active authentication method.', ['authentication scheme']), datasourceReference: true },
-    { ...reference('sso-auth-method', 'Select a single-sign on (SSO) authentication method.', ['authentication scheme']), datasourceReference: true },
+    { ...reference('sso-auth-method', 'Select a single-sign on (SSO) authentication method.', ['authentication scheme']), checkedName: 'sso-auth-method' },
     enable('web-portal', 'Enable/disable web portal for proxy transparent policy (default = enable).', true),
     comment(),
   ],
