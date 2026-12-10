@@ -88,6 +88,9 @@ import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
 import { parsePlsql } from './plsql/PlsqlParser';
 import type { PlsqlCompilationError } from './plsql/unitSource';
 import { PlsqlLexParseError } from './plsql/PlsqlLexer';
+import { storedErrorText } from './plsql/ExpectedSymbols';
+
+const TRIGGER_PLACEHOLDER_GROWTH = 3;
 import { SchedulerManager } from './scheduler/SchedulerManager';
 import { FlashbackArchive, FlashbackArchiveTablespace } from './flashback/FlashbackArchive';
 import { InMemorySegment } from './resultcache/InMemoryManager';
@@ -1205,8 +1208,19 @@ export class OracleDatabase implements SqlCommandHost {
       parsePlsql(rewritten);
       return [];
     } catch (e) {
+      const text = e instanceof Error ? e.message : String(e);
+      if (e instanceof PlsqlLexParseError && e.offset >= 0) {
+        let shift = 0;
+        for (const placeholder of body.matchAll(/:(?:NEW|OLD)\.(\w+)/gi)) {
+          if (placeholder.index! + shift + placeholder[0].length + TRIGGER_PLACEHOLDER_GROWTH > e.offset) break;
+          shift += TRIGGER_PLACEHOLDER_GROWTH;
+        }
+        const original = Math.max(0, e.offset - shift);
+        const before = body.slice(0, original);
+        return [{ line: before.split('\n').length, position: original - (before.lastIndexOf('\n') + 1) + 1, text: storedErrorText(text) }];
+      }
       const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;
-      return [{ line, position: 1, text: e instanceof Error ? e.message : String(e) }];
+      return [{ line, position: 1, text }];
     }
   }
 
@@ -1514,7 +1528,8 @@ export class OracleDatabase implements SqlCommandHost {
           const line = outcome.error.line ?? 1;
           const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
           const named = text.indexOf(compileFailure[2]);
-          const statement = compileFailure[1] === '00201' ? Math.max(0, text.lastIndexOf('GOTO', named)) : named;
+          const boundary = [...text.slice(0, Math.max(0, named)).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP|DECLARE)\b)\s*/g)].pop();
+          const statement = compileFailure[1] === '00201' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
           const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
           const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
           return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
