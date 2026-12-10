@@ -235,6 +235,11 @@ export interface OracleArchiveLogExpiredPayload extends OracleDeviceRef {
   path: string;
 }
 
+export interface OracleArchiveLogUnavailablePayload extends OracleDeviceRef {
+  path: string;
+  unavailable: boolean;
+}
+
 export interface OracleBlockCorruptionFoundPayload extends OracleDeviceRef {
   fileNo: number;
   blocks: number;
@@ -679,6 +684,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.backup.deleted';                    payload: OracleBackupDeletedPayload }
   | { topic: 'oracle.archive-log.deleted';               payload: OracleArchiveLogDeletedPayload }
   | { topic: 'oracle.archive-log.expired';               payload: OracleArchiveLogExpiredPayload }
+  | { topic: 'oracle.archive-log.unavailable';           payload: OracleArchiveLogUnavailablePayload }
   | { topic: 'oracle.block-corruption.found';            payload: OracleBlockCorruptionFoundPayload }
   | { topic: 'oracle.block-corruption.repaired';         payload: OracleBlockCorruptionRepairedPayload }
   | { topic: 'oracle.backup-corruption.found';           payload: OracleBackupCorruptionFoundPayload }
