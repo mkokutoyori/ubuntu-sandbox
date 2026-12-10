@@ -224,6 +224,7 @@ function buildJoinIndex(
 
 const CONNECT_BY_LOOP_DEPTH = 10000;
 const CONNECT_BY_MAX_ROWS = 2_000_000;
+const MERGE_STATEMENT_SAVEPOINT = '__MERGE_STATEMENT__';
 
 function containsPrior(node: unknown): boolean {
   if (node === null || typeof node !== 'object') return false;
@@ -3848,6 +3849,48 @@ export class OracleExecutor extends BaseExecutor {
     let insertedCount = 0;
     const touchedTargets = new Set<StorageRow>();
     const targetAlias = (stmt.target.alias || stmt.target.name).toUpperCase();
+    this.validateMergeAssignments(stmt, targetMeta, targetAlias, sourceCols);
+    this.txn.createSavepoint(MERGE_STATEMENT_SAVEPOINT);
+    try {
+      return this.applyMerge(stmt, { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets });
+    } catch (error) {
+      this.txn.rollbackToSavepoint(MERGE_STATEMENT_SAVEPOINT);
+      throw error;
+    }
+  }
+
+  private validateMergeAssignments(stmt: MergeStatement, targetMeta: TableMeta, targetAlias: string, sourceCols: StorageColMeta[]): void {
+    const assignments = stmt.whenMatched?.assignments ?? [];
+    const sourceNames = new Set(sourceCols.map(c => c.name.toUpperCase()));
+    const targetNames = new Set(targetMeta.columns.map(c => c.name.toUpperCase()));
+    const updated = new Set(assignments.map(a => a.column.toUpperCase()));
+    const referenced: Array<{ table?: string; name: string }> = [];
+    const collect = (node: unknown): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(collect); return; }
+      const candidate = node as { type?: string; table?: string; name?: string };
+      if (candidate.type === 'Identifier' && typeof candidate.name === 'string') referenced.push({ table: candidate.table, name: candidate.name });
+      Object.values(node).forEach(collect);
+    };
+    collect(stmt.on);
+    for (const ref of referenced) {
+      const name = ref.name.toUpperCase();
+      const ofTarget = ref.table !== undefined ? ref.table.toUpperCase() === targetAlias : targetNames.has(name) && !sourceNames.has(name);
+      if (ofTarget && updated.has(name)) {
+        throw oracleFailure(ORACLE_ERRORS.ORA_38104, ref.table !== undefined ? `"${ref.table.toUpperCase()}"."${name}"` : `"${name}"`);
+      }
+    }
+    for (const assign of assignments) {
+      if (!targetNames.has(assign.column.toUpperCase())) {
+        throw oracleFailure(ORACLE_ERRORS.ORA_00904, assign.qualifier !== undefined ? `${assign.qualifier.toUpperCase()}"."${assign.column.toUpperCase()}` : assign.column.toUpperCase());
+      }
+    }
+  }
+
+  private applyMerge(stmt: MergeStatement, plan: { targetSchema: string; targetName: string; targetMeta: TableMeta; targetAlias: string; sourceRows: StorageRow[]; sourceCols: StorageColMeta[]; touchedTargets: Set<StorageRow> }): ResultSet {
+    const { targetSchema, targetName, targetMeta, targetAlias, sourceRows, sourceCols, touchedTargets } = plan;
+    let updatedCount = 0;
+    let insertedCount = 0;
     const sourceAlias = (stmt.source.type === 'TableRef'
       ? (stmt.source.alias || stmt.source.name)
       : (stmt.source as { alias?: string }).alias || 'SOURCE').toUpperCase();
@@ -3873,7 +3916,10 @@ export class OracleExecutor extends BaseExecutor {
         if (this.evaluateCondition(stmt.on, combinedRow, combinedCols)) {
           matched = true;
           if (stmt.whenMatched && (!stmt.whenMatched.where || this.evaluateCondition(stmt.whenMatched.where, combinedRow, combinedCols))) {
-            if (touchedTargets.has(targetRows[tIdx]) || current[tIdx] === null) throw new OracleError(30926, oracleError(ORACLE_ERRORS.ORA_30926).replace(/^ORA-\d+: /, ''));
+            if (touchedTargets.has(targetRows[tIdx]) || current[tIdx] === null) {
+              const dataObjectId = (this.catalog as OracleCatalog).objectIdOf(targetSchema, targetName) ?? 0;
+              throw oracleFailure(ORACLE_ERRORS.ORA_30926, encodeRowid(dataObjectId, serialOf(`${targetSchema}.${targetName}`, targetRows[tIdx])));
+            }
             touchedTargets.add(targetRows[tIdx]);
             const newRow = [...current[tIdx]!];
             for (const assign of stmt.whenMatched.assignments) {
