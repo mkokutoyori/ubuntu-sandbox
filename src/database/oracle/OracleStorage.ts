@@ -351,10 +351,15 @@ export class OracleStorage extends BaseStorage {
   }
 
   /** Flip the AUTOEXTEND flag on a datafile. */
-  setDatafileAutoextend(path: string, on: boolean): string | null {
+  setDatafileAutoextend(path: string, on: boolean, next?: string, maxSize?: string): string | null {
     for (const ts of this.tablespaces.values()) {
       const df = ts.datafiles.find(d => d.path === path);
-      if (df) { df.autoextend = on; return ts.name; }
+      if (df) {
+        df.autoextend = on;
+        if (on && next !== undefined) df.nextSize = next;
+        if (on && maxSize !== undefined) df.maxSize = maxSize;
+        return ts.name;
+      }
     }
     return null;
   }

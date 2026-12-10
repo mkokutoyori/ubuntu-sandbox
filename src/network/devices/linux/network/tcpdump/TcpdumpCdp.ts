@@ -1,3 +1,4 @@
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 import { hexPrintLines, printableByte } from './TcpdumpHex';
 import { ipv6Text } from './TcpdumpTokens';
 
@@ -158,44 +159,77 @@ const TLVS: Readonly<Record<number, TlvInfo>> = {
 
 const INVALID = ' (invalid)';
 
-export function cdpText(payload: readonly number[], verbose: number, name: (address: string) => string): string {
-  const total = payload.length;
-  if (total < HEADER_BYTES) return ` (packet length ${total} < ${HEADER_BYTES})${INVALID}`;
-  let text = `CDPv${payload[0]}, ttl: ${payload[1]}s`;
-  if (verbose > 0) text += `, checksum: 0x${u16(payload, 2).toString(16).padStart(4, '0')} (unverified), length ${total}`;
+export function cdpText(payload: readonly number[], length: number, verbose: number, name: (address: string) => string): string {
+  const printed = { text: '' };
+  try {
+    cdpBody(payload, length, verbose, name, printed);
+  } catch (error) {
+    if (error instanceof Truncated) return `${printed.text} [|cdp]`;
+    throw error;
+  }
+  return printed.text;
+}
+
+function cdpBody(payload: readonly number[], total: number, verbose: number, name: (address: string) => string, printed: { text: string }): void {
+  const read = (index: number): number => {
+    if (index >= payload.length) throw new LongjmpTruncated();
+    return payload[index];
+  };
+  const read16 = (index: number): number => (read(index) << 8) | read(index + 1);
+  if (total < HEADER_BYTES) {
+    printed.text = ` (packet length ${total} < ${HEADER_BYTES})${INVALID}`;
+    return;
+  }
+  printed.text = `CDPv${read(0)}, ttl: ${read(1)}s`;
+  const checksum = read16(2);
+  if (verbose > 0) printed.text += `, checksum: 0x${checksum.toString(16).padStart(4, '0')} (unverified), length ${total}`;
   let at = HEADER_BYTES;
   let left = total - HEADER_BYTES;
   while (left !== 0) {
-    if (left < TLV_HEADER_BYTES) return `${text} (remaining packet length ${left} < ${TLV_HEADER_BYTES})${INVALID}`;
-    const type = u16(payload, at);
-    let length = u16(payload, at + 2);
+    if (left < TLV_HEADER_BYTES) {
+      printed.text += ` (remaining packet length ${left} < ${TLV_HEADER_BYTES})${INVALID}`;
+      return;
+    }
+    const type = read16(at);
+    let length = read16(at + 2);
     const info = type <= MAX_TLV ? TLVS[type] : undefined;
     const label = info?.name ?? 'unknown field type';
     if (length < TLV_HEADER_BYTES) {
-      text += verbose > 0
+      printed.text += verbose > 0
         ? `\n\t${label} (0x${hex8(type)}), TLV length: ${length} byte${plural(length)} (too short)`
         : `, ${label} TLV length ${length} too short`;
-      return text + INVALID;
+      printed.text += INVALID;
+      return;
     }
-    if (length > left) return `${text} (TLV length ${length} > ${left})${INVALID}`;
+    if (length > left) {
+      printed.text += ` (TLV length ${length} > ${left})${INVALID}`;
+      return;
+    }
     at += TLV_HEADER_BYTES;
     left -= TLV_HEADER_BYTES;
     length -= TLV_HEADER_BYTES;
+    if (verbose === 0 && type === DEVICE_ID) printed.text += ', Device-ID ';
+    else if (verbose > 0) printed.text += `\n\t${label} (0x${hex8(type)}), value length: ${length} byte${plural(length)}: `;
     const value = payload.slice(at, at + length);
-    if (verbose === 0 && type === DEVICE_ID) text += ', Device-ID ';
-    else if (verbose > 0) text += `\n\t${label} (0x${hex8(type)}), value length: ${length} byte${plural(length)}: `;
+    if (at + length > payload.length) {
+      if (verbose > 0 || type === DEVICE_ID) {
+        if (info?.printer === version) printed.text += version(value, name);
+        else if (info?.printer === quoted) printed.text += `'${characters(value)}`;
+      }
+      throw new LongjmpTruncated();
+    }
     let covered = false;
     if (info !== undefined) {
       if ((info.minLength > 0 && length < info.minLength) || (info.maxLength > 0 && length > info.maxLength)) {
-        text += ' (malformed TLV)';
+        printed.text += ' (malformed TLV)';
       } else if (verbose > 0 || type === DEVICE_ID) {
-        if (info.printer !== null) text += info.printer(value, name);
+        if (info.printer !== null) printed.text += info.printer(value, name);
         covered = true;
       }
     }
-    if (!covered) text += hexPrintLines(value, '\n\t  ');
+    if (!covered) printed.text += hexPrintLines(value, '\n\t  ');
     at += length;
     left -= length;
   }
-  return verbose < 1 ? `${text}, length ${total}` : text;
+  if (verbose < 1) printed.text += `, length ${total}`;
 }

@@ -31,6 +31,7 @@ export interface ArgumentSpec {
   readonly name: string;
   readonly type: ArgumentType;
   readonly optional?: boolean;
+  readonly acceptsEmpty?: boolean;
   /**
    * Ce que `?` ecrit en face du type.
    *
@@ -82,6 +83,7 @@ export interface ArgumentSpec {
    * lecture, alors que la machine les accepte.
    */
   readonly alternatives?: readonly EnumValue[];
+  readonly namesMayContainSpaces?: boolean;
   /**
    * Les FORMES sont TOUT ce que la place accepte.
    *
@@ -268,6 +270,7 @@ export function isQuoted(token: string): boolean {
 
 export function argumentAccepts(spec: ArgumentSpec, raw: string): boolean {
   const token = quotedContent(raw);
+  if (spec.acceptsEmpty === true && isQuoted(raw) && token.length === 0) return true;
   if (isQuoted(raw) && (spec.type === 'WORD' || spec.type === 'ENUM')
     && spec.values === undefined && spec.pattern === undefined) {
     return token.length > 0;
@@ -323,7 +326,7 @@ export function argumentCompletableValues(spec: ArgumentSpec): readonly EnumValu
     ...[...(spec.alternatives ?? []), ...(spec.values ?? [])]
       .filter(value => value.keyword !== placeholder)
       .filter(value => !PLACEHOLDER_SHAPE.test(value.keyword))
-      .filter(value => /^[A-Za-z0-9][A-Za-z0-9:._+-]*$/.test(value.keyword)),
+      .filter(value => (spec.namesMayContainSpaces === true ? /^[A-Za-z0-9][A-Za-z0-9:._+ -]*$/ : /^[A-Za-z0-9][A-Za-z0-9:._+-]*$/).test(value.keyword)),
     ...declaredTabValues(spec),
   ];
 }

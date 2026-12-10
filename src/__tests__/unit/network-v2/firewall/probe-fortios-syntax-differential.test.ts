@@ -207,6 +207,72 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-swctl-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-swctl-known-divergences.json'),
   },
+  {
+    name: 'diagnose and get branch vocabulary corpus',
+    corpus: readLines('fortios-diagverbs-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-diagverbs-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-diagverbs-known-divergences.json'),
+  },
+  {
+    name: 'execute branch vocabulary corpus',
+    corpus: readLines('fortios-execverbs-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-execverbs-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-execverbs-known-divergences.json'),
+  },
+  {
+    name: 'get on every table of system, router, firewall, log, user, vpn and the UTM branches',
+    corpus: readLines('fortios-getbranch-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-getbranch-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-getbranch-known-divergences.json'),
+  },
+  {
+    name: 'nat6 corpus',
+    corpus: readLines('fortios-nat6-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-nat6-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-nat6-known-divergences.json'),
+  },
+  {
+    name: 'interfaces, zones, dhcp and sdn corpus',
+    corpus: readLines('fortios-ifaces-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-ifaces-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-ifaces-known-divergences.json'),
+  },
+  {
+    name: 'sflow, tunnels, probes and misc system corpus',
+    corpus: readLines('fortios-mgmt-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-mgmt-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-mgmt-known-divergences.json'),
+  },
+  {
+    name: 'autoupdate, password policy, session ttl, ntp and session helper corpus',
+    corpus: readLines('fortios-sysmisc-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysmisc-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-sysmisc-known-divergences.json'),
+  },
+  {
+    name: 'SSL VPN settings and web portal corpus',
+    corpus: readLines('fortios-vpnssl-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-vpnssl-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-vpnssl-known-divergences.json'),
+  },
+  {
+    name: 'ddns, sit-tunnel, security fabric, lldp, auto-install and ips corpus',
+    corpus: readLines('fortios-sysmisc2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-sysmisc2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-sysmisc2-known-divergences.json'),
+  },
+  {
+    name: 'dlp, file-filter, emailfilter, icap, videofilter, voip, authentication and fctems corpus',
+    corpus: readLines('fortios-utm3-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-utm3-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-utm3-known-divergences.json'),
+  },
+  {
+    name: 'l2tp, pptp, ocvpn, certificate settings, ftp proxy, wanopt, waf and report corpus',
+    corpus: readLines('fortios-vpn2-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-vpn2-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-vpn2-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;

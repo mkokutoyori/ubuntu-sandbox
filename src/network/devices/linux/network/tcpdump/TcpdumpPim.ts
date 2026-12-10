@@ -1,7 +1,7 @@
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import { hexPrintLines } from './TcpdumpHex';
 import { unsignedRelativeTime } from './TcpdumpTime';
-import { Truncated } from './TcpdumpTruncated';
+import { signalLongjmp, Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 type Emit = (text: string) => void;
@@ -330,6 +330,7 @@ function body(bytes: readonly number[], start: number, length: number, type: num
 }
 
 function print(bytes: readonly number[], length: number, verbose: number, name: AddressName, emit: Emit, printPacket: PacketPrinter): void {
+  if (bytes.length === 0) signalLongjmp();
   const first = u8(bytes, 0);
   const version = first >> 4;
   const type = first & 0x0f;

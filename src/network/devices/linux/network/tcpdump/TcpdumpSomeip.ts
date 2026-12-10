@@ -1,3 +1,5 @@
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
+
 const SOMEIP_PORT = 30490;
 const INVALID = ' (invalid)';
 
@@ -17,10 +19,25 @@ export function isSomeipPort(port: number): boolean {
 
 export function someipText(bytes: readonly number[], length: number): string {
   if (length < 16) return `SOMEIP${INVALID}`;
-  if (bytes.length < 16) return 'SOMEIP [|someip]';
-  const u32 = (at: number): number => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
-  const messageId = u32(0);
-  const requestId = u32(8);
-  return `SOMEIP, service ${messageId >>> 16}, ${(messageId & 0x8000) >>> 15 ? 'event' : 'method'} ${messageId & 0x7fff}, len ${u32(4)}, client ${requestId >>> 16}, session ${requestId & 0xffff}, `
-    + `pver ${bytes[12]}, iver ${bytes[13]}, msgtype ${MESSAGE_TYPES[bytes[14]] ?? 'Unknown'}, retcode ${RETURN_CODES[bytes[15]] ?? 'Unknown'}\n`;
+  let text = 'SOMEIP';
+  try {
+    const at = (index: number): number => {
+      if (index >= bytes.length) throw new LongjmpTruncated();
+      return bytes[index];
+    };
+    const u32 = (index: number): number => ((at(index) << 24) | (at(index + 1) << 16) | (at(index + 2) << 8) | at(index + 3)) >>> 0;
+    const messageId = u32(0);
+    text += `, service ${messageId >>> 16}, ${(messageId & 0x8000) >>> 15 ? 'event' : 'method'} ${messageId & 0x7fff}`;
+    text += `, len ${u32(4)}`;
+    const requestId = u32(8);
+    text += `, client ${requestId >>> 16}, session ${requestId & 0xffff}`;
+    text += `, pver ${at(12)}`;
+    text += `, iver ${at(13)}`;
+    text += `, msgtype ${MESSAGE_TYPES[at(14)] ?? 'Unknown'}`;
+    text += `, retcode ${RETURN_CODES[at(15)] ?? 'Unknown'}\n`;
+  } catch (error) {
+    if (error instanceof Truncated) return `${text} [|someip]`;
+    throw error;
+  }
+  return text;
 }

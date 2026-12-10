@@ -497,7 +497,7 @@ describe('la configuration rendue reproduit ce qui a ete tape', () => {
 
     expect(vu).toContain('edit "AV"');
     expect(vu).toContain('set comment "labo"');
-    expect(vu).not.toContain('set feature-set');
+    expect((vu.split('edit "AV"')[1] ?? '').split('next')[0]).not.toContain('set feature-set');
   });
 
   it('`get` rend aussi les valeurs par defaut', async () => {

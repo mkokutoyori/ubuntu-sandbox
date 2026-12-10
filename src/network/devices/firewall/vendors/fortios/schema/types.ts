@@ -68,11 +68,13 @@ export interface FortiObjectView {
   childEntries(name: string): readonly FortiObjectView[];
   childSetting(name: string, attribute: string): readonly string[];
   childGroup(name: string): FortiObjectView | undefined;
+  parentObject(): FortiObjectView | undefined;
 }
 
 export interface FortiSchemaEnvironment {
   setting(path: string, attribute: string): readonly string[];
   isPhysicalPort?(name: string): boolean;
+  interfaceAddresses?(): readonly string[];
   referenceHolders?(target: readonly string[], key: string): readonly string[];
 }
 
@@ -84,6 +86,8 @@ export interface FortiRejection {
   readonly lines: readonly string[];
   readonly code: number;
   readonly compact?: boolean;
+  readonly bare?: boolean;
+  readonly inline?: boolean;
 }
 
 export interface FortiAttributeSpec {
@@ -94,7 +98,7 @@ export interface FortiAttributeSpec {
   readonly multiValue?: boolean;
   readonly maxLength?: number;
   readonly anyNetmask?: boolean;
-  readonly rejects?: (value: string, object?: FortiObjectView) => FortiRejection | null;
+  readonly rejects?: (value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment) => FortiRejection | null;
   readonly hiddenErrorAt?: 'attribute' | 'value';
   readonly checkedName?: string;
   readonly unknownAddressText?: boolean;
@@ -105,6 +109,11 @@ export interface FortiAttributeSpec {
   readonly availableWhen?: (object: FortiObjectView) => boolean;
   readonly unimplemented?: string;
   readonly showDefault?: boolean;
+  readonly showInGet?: boolean;
+  readonly getDisplay?: (value: string) => string;
+  readonly canonical?: (value: string) => string;
+  readonly unsetWhenEmpty?: boolean;
+  readonly acceptsEmptyValue?: boolean;
   readonly unimplementedValues?: Readonly<Record<string, string>>;
   readonly readOnly?: boolean;
   readonly hidden?: boolean;
@@ -185,6 +194,24 @@ export interface FortiSchedulePatch {
   readonly onetime: boolean;
 }
 
+export interface FortiVip6Patch {
+  readonly name: string;
+  readonly externalFrom: string;
+  readonly externalTo: string;
+  readonly mappedFrom: string;
+  readonly sources: readonly string[];
+  readonly portForward?: {
+    readonly protocol: 'tcp' | 'udp' | 'sctp';
+    readonly externalFrom: number;
+    readonly externalTo: number;
+    readonly mappedFrom: number;
+  };
+}
+
+export type FortiIpPool6Patch =
+  | { readonly name: string; readonly type: 'overload'; readonly startIP: string; readonly endIP: string }
+  | { readonly name: string; readonly type: 'nptv6'; readonly internalPrefix: string; readonly externalPrefix: string };
+
 export interface FortiIpPoolPatch {
   readonly name: string;
   readonly type: string;
@@ -248,6 +275,19 @@ export interface FortiCentralSnatPatch {
   readonly translatedPortTo?: number;
   readonly pool?: string;
   readonly comment?: string;
+}
+
+export interface FortiCentralSnat6Patch {
+  readonly id: string;
+  readonly position: number;
+  readonly enabled: boolean;
+  readonly translate: boolean;
+  readonly sourceInterfaces: readonly string[];
+  readonly destinationInterfaces: readonly string[];
+  readonly originalAddresses: readonly string[];
+  readonly destinationAddresses: readonly string[];
+  readonly protocol: number;
+  readonly pools: readonly string[];
 }
 
 export interface FortiPolicyRoutePatch {
@@ -419,6 +459,10 @@ export interface FortiCommitDevice {
   onPolicyChanged(policyId: string, policyMode: string): void;
   applyIpPool(pool: FortiIpPoolPatch): void;
   removeIpPool(name: string): void;
+  applyIpPool6(pool: FortiIpPool6Patch): void;
+  removeIpPool6(name: string): void;
+  applyVip6(vip: FortiVip6Patch): void;
+  removeVip6(name: string): void;
   applyStaticArp(id: string, entry: { readonly interface: string; readonly ip: string; readonly mac: string }): void;
   removeStaticArp(id: string): void;
   applyProxyArp(id: string, entry: { readonly interface: string; readonly ip: string; readonly endIp: string }): void;
@@ -430,6 +474,8 @@ export interface FortiCommitDevice {
   removeVip(name: string): void;
   applyCentralSnat(entry: FortiCentralSnatPatch): void;
   removeCentralSnat(id: string): void;
+  applyCentralSnat6(entry: FortiCentralSnat6Patch): void;
+  removeCentralSnat6(id: string): void;
   applyPolicyRoute(route: FortiPolicyRoutePatch): void;
   removePolicyRoute(id: string): void;
   applyMemoryLog(patch: FortiMemoryLogPatch): void;
@@ -584,6 +630,7 @@ export interface FortiCommitDevice {
   applyBgp(settings: BgpConfiguration): string | void;
   applyVrfLeaks(leaks: ReadonlyArray<{ origin: number; target: number; iface: string; routeMap?: string }>): void;
   applyDhcpScope(scope: DhcpScope): string | void;
+  interfaceIsDhcpClient(name: string): boolean;
   removeDhcpScope(id: string): void;
   applyIpv6RouterAdvertisement(iface: string, options: {
     send: boolean; managed: boolean; other: boolean;
@@ -919,6 +966,12 @@ export interface FortiCommitContext {
   readonly position: number;
 }
 
+export interface FortiDerivedEntry {
+  readonly path: readonly string[];
+  readonly key: string;
+  readonly values: Readonly<Record<string, readonly string[]>>;
+}
+
 export interface FortiTableSpec {
   readonly path: readonly string[];
   readonly kind: 'table' | 'object';
@@ -945,8 +998,14 @@ export interface FortiTableSpec {
   readonly requiresMultiVdom?: boolean;
   readonly noAutoUuid?: boolean;
   readonly getAfter?: string;
+  readonly getListColumns?: readonly string[];
+  readonly fullShowsEmpty?: boolean;
+  readonly factorySettings?: Readonly<Record<string, readonly string[]>>;
+  readonly omitDefaultsInShow?: boolean;
   readonly showWhenEmpty?: boolean;
   readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
+  readonly commitDefaultsFrom?: (object: FortiObjectView) => Readonly<Record<string, readonly string[]>>;
+  readonly derivedEntries?: (object: FortiObjectView) => readonly FortiDerivedEntry[];
   readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;
   readonly maxEntries?: (context: FortiCommitContext) => number;
   readonly maxUserEntries?: (context: FortiCommitContext) => number | undefined;
@@ -1023,8 +1082,9 @@ export function text(
     name,
     help,
     quoted: true,
-    parts: [{ name, type: 'LINE', description: help }],
+    parts: [{ name, type: 'LINE', description: help, acceptsEmpty: true }],
     defaultValue: [defaultValue],
+    allowsReservedCharacters: true,
   };
 }
 

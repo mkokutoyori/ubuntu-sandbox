@@ -2,7 +2,7 @@ import * as rejections from './rejections';
 import { namedPasswordPolicyRefusal } from './passwordPolicy';
 import {
   address, choice, count, enable, refList, reference, text, word,
-  type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
 } from './types';
 
 const NO_FSSO = 'Fortinet Single Sign-On reads the logon events of a Windows '
@@ -45,6 +45,8 @@ export const USER_LOCAL: FortiTableSpec = {
     reference('tacacs+-server', 'Name of the TACACS+ server.', ['user tacacs+']),
     reference('ldap-server', 'Name of the LDAP server.', ['user ldap']),
     enable('status', 'Enable/disable this user.', true),
+    count('authtimeout', 'Time in minutes before the authentication timeout for a user is reached.', 0, 1440, 0),
+    enable('auth-concurrent-override', 'Enable/disable overriding the policy-auth-concurrent under config system global.'),
     { ...text('email-to', 'Two-factor recipient address.'), rejects: rejections.invalidEmail('email-to') },
     choice('two-factor', 'Enable/disable two-factor authentication.', [
       { keyword: 'disable', description: 'Disable.' },
@@ -340,8 +342,8 @@ export const USER_LDAP: FortiTableSpec = {
       { keyword: 'regular', description: 'Bind with a service account, then search.' },
       { keyword: 'anonymous', description: 'Bind anonymously, then search.' },
     ], 'simple'),
-    { ...text('username', 'Username for a regular bind.'), quoted: true },
-    { ...text('password', 'Password for a regular bind.'), quoted: true, secret: true },
+    { ...text('username', 'Username for a regular bind.'), quoted: true, availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'regular' },
+    { ...text('password', 'Password for a regular bind.'), quoted: true, secret: true, availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'regular' },
     word('secondary-server', 'Secondary LDAP server CN domain name or IP.'),
     word('tertiary-server', 'Tertiary LDAP server CN domain name or IP.'),
     count('status-ttl', 'Time for which server reachability is cached so that when a server is unreachable, it will not be retried for at least this period of time (0 = cache disabled, default = 300).', 0, 600, 300),
@@ -381,6 +383,25 @@ export const USER_LDAP: FortiTableSpec = {
   },
 };
 
+const FSSO_ORDINALS = ['', '2', '3', '4', '5'] as const;
+const FSSO_AGENT_ATTRIBUTES: FortiAttributeSpec[] = [
+  choice('type', 'Server type.', [{ keyword: 'default', description: 'Default.' }, { keyword: 'fortinac', description: 'FortiNAC.' }], 'default'),
+  ...FSSO_ORDINALS.flatMap((suffix, index) => [
+    { ...text(`server${suffix}`, `Domain name or IP address of the collector agent number ${index + 1}.`), quoted: true },
+    count(`port${suffix}`, `Port of the collector agent number ${index + 1}.`, 1, 65535, 8000),
+    { ...text(`password${suffix}`, `Password of the collector agent number ${index + 1}.`), quoted: true, secret: true },
+  ]),
+  count('logon-timeout', 'Interval in minutes to keep logons after FSSO server down.', 1, 2880, 5),
+  { ...text('ldap-server', 'LDAP server to get group information.'), quoted: true },
+  count('group-poll-interval', 'Interval in minutes within to fetch groups from FSSO server, or unset to disable.', 1, 2880, 0),
+  { ...text('user-info-server', 'LDAP server to get user information.'), quoted: true },
+  enable('ssl', 'Enable/disable use of SSL.'),
+  address('source-ip', 'Source IP for communications to FSSO agent.', '0.0.0.0'),
+  { ...text('source-ip6', 'IPv6 source for communications to FSSO agent.', '::'), quoted: false },
+  choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [{ keyword: 'auto', description: 'Set outgoing interface automatically.' }, { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' }, { keyword: 'specify', description: 'Set outgoing interface manually.' }], 'auto'),
+  count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
+];
+
 export const USER_FSSO: FortiTableSpec = {
   path: ['user', 'fsso'],
   kind: 'table',
@@ -392,6 +413,7 @@ export const USER_FSSO: FortiTableSpec = {
   help: 'Configure Fortinet Single Sign On agents.',
   attributes: [
     { ...word('name', 'FSSO agent name.'), unimplemented: NO_FSSO },
+    ...FSSO_AGENT_ATTRIBUTES,
   ],
   onCommit() {},
 };

@@ -280,8 +280,12 @@ export class TftpClientSession {
         // synchronous, so io.send() can recursively re-enter this same
         // handler (the peer's next DATA block) before it returns.
         if (!isLast) expectedBlock++;
-        io.send({ opcode: 'ACK', block: ackedBlock });
-        if (isLast) finish({ ok: true, content: bytesToString(concatBytes(received)) });
+        if (isLast) {
+          io.send({ opcode: 'ACK', block: ackedBlock });
+          finish({ ok: true, content: bytesToString(concatBytes(received)) });
+          return;
+        }
+        queueMicrotask(() => io.send({ opcode: 'ACK', block: ackedBlock }));
       }, 'tftp-client');
 
       const reqOptions = options && Object.keys(options).length > 0 ? options : undefined;
@@ -323,13 +327,14 @@ export class TftpClientSession {
           if (pkt.opcode !== 'OACK' && pkt.opcode !== 'ACK') return;
           awaitingInitial = false;
           currentBlock = 1;
-          sendBlock(currentBlock);
+          queueMicrotask(() => sendBlock(1));
           return;
         }
         if (pkt.opcode !== 'ACK' || pkt.block !== currentBlock) return;
         if (currentBlock >= totalBlocks) { finish({ ok: true }); return; }
         currentBlock++;
-        sendBlock(currentBlock);
+        const next = currentBlock;
+        queueMicrotask(() => sendBlock(next));
       }, 'tftp-client');
 
       const reqOptions = options && Object.keys(options).length > 0 ? options : undefined;

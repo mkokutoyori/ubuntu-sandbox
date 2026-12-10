@@ -1,4 +1,4 @@
-import { signalLongjmp } from './TcpdumpTruncated';
+import { LongjmpTruncated, signalLongjmp, Truncated } from './TcpdumpTruncated';
 const MODE_NAMES: readonly string[] = [
   'unspecified', 'symmetric active', 'symmetric passive', 'Client', 'Server', 'Broadcast', 'Control Message', 'Reserved',
 ];
@@ -91,14 +91,54 @@ function controlLines(bytes: readonly number[]): string[] {
   return lines;
 }
 
-function trailerLines(bytes: readonly number[], length: number): string[] {
-  const remaining = length - NTP_HEADER;
-  if (remaining === 4) return [`\tKey id: ${u32(bytes, NTP_HEADER)}`];
-  if (remaining === 20 || remaining === 24) {
-    const digest = bytes.slice(NTP_HEADER + 4).map((b) => b.toString(16).padStart(2, '0')).join('');
-    return [`\tKey id: ${u32(bytes, NTP_HEADER)}`, `\tAuthentication: ${digest}`];
+function timeBody(bytes: readonly number[], length: number, out: { text: string }): void {
+  if (length < NTP_HEADER) {
+    out.text += ' (invalid)';
+    if (bytes.length < length) throw new Truncated();
+    return;
   }
-  return remaining > 0 ? [`\t(${remaining} more bytes after the header)`] : [];
+  const at = (index: number): number => {
+    if (index >= bytes.length) throw new LongjmpTruncated();
+    return bytes[index];
+  };
+  const need = (end: number): void => {
+    if (end > bytes.length) throw new Truncated();
+  };
+  const stratum = at(1);
+  out.text += `, Stratum ${stratum} (${stratumText(stratum)})`;
+  out.text += `, poll ${pollText(at(2))}`;
+  const precision = at(3);
+  out.text += `, precision ${precision > 127 ? precision - 256 : precision}`;
+  need(8);
+  out.text += `\n\tRoot Delay: ${shortFormat(u32(bytes, 4))}`;
+  need(12);
+  out.text += `, Root dispersion: ${shortFormat(u32(bytes, 8))}`;
+  need(16);
+  out.text += `, Reference-ID: ${referenceText(bytes, stratum)}`;
+  need(24);
+  out.text += `\n\t  Reference Timestamp:  ${timeText(timestampOf(bytes, 16))}`;
+  need(32);
+  const origin = timestampOf(bytes, 24);
+  out.text += `\n\t  Originator Timestamp: ${timeText(origin)}`;
+  need(40);
+  const receive = timestampOf(bytes, 32);
+  out.text += `\n\t  Receive Timestamp:    ${timeText(receive)}`;
+  need(48);
+  const transmit = timestampOf(bytes, 40);
+  out.text += `\n\t  Transmit Timestamp:   ${timeText(transmit)}`;
+  out.text += `\n\t    Originator - Receive Timestamp:  ${deltaText(origin, receive)}`;
+  out.text += `\n\t    Originator - Transmit Timestamp: ${deltaText(origin, transmit)}`;
+  const remaining = length - NTP_HEADER;
+  if (remaining === 4 || remaining === 20 || remaining === 24) {
+    at(NTP_HEADER + 3);
+    out.text += `\n\tKey id: ${u32(bytes, NTP_HEADER)}`;
+    if (remaining !== 4) {
+      need(NTP_HEADER + 4 + remaining - 4);
+      out.text += `\n\tAuthentication: ${bytes.slice(NTP_HEADER + 4, NTP_HEADER + remaining).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+    }
+  } else if (remaining > 0) {
+    out.text += `\n\t(${remaining} more bytes after the header)`;
+  }
 }
 
 export function ntpText(bytes: readonly number[], length: number, verbose: number, checksumToken: string): string {
@@ -116,23 +156,14 @@ export function ntpText(bytes: readonly number[], length: number, verbose: numbe
     if (length < CONTROL_HEADER) return `${prefix}${head}\n\t${leapText(first)} (invalid)`;
     return [`${prefix}${head}`, ...controlLines(bytes)].join('\n');
   }
-  if (length < NTP_HEADER) return `${prefix}${head}\n\t${leapText(first)} (invalid)`;
-  const stratum = bytes[1];
-  const origin = timestampOf(bytes, 24);
-  const receive = timestampOf(bytes, 32);
-  const transmit = timestampOf(bytes, 40);
-  return [
-    `${prefix}${head}`,
-    `\t${leapText(first)}, Stratum ${stratum} (${stratumText(stratum)}), poll ${pollText(bytes[2])}, precision ${bytes[3] > 127 ? bytes[3] - 256 : bytes[3]}`,
-    `\tRoot Delay: ${shortFormat(u32(bytes, 4))}, Root dispersion: ${shortFormat(u32(bytes, 8))}, Reference-ID: ${referenceText(bytes, stratum)}`,
-    `\t  Reference Timestamp:  ${timeText(timestampOf(bytes, 16))}`,
-    `\t  Originator Timestamp: ${timeText(origin)}`,
-    `\t  Receive Timestamp:    ${timeText(receive)}`,
-    `\t  Transmit Timestamp:   ${timeText(transmit)}`,
-    `\t    Originator - Receive Timestamp:  ${deltaText(origin, receive)}`,
-    `\t    Originator - Transmit Timestamp: ${deltaText(origin, transmit)}`,
-    ...trailerLines(bytes, length),
-  ].join('\n');
+  const out = { text: `${prefix}${head}\n\t${leapText(first)}` };
+  try {
+    timeBody(bytes, length, out);
+  } catch (error) {
+    if (error instanceof Truncated) return `${out.text} [|ntp]`;
+    throw error;
+  }
+  return out.text;
 }
 
 export function ntpTimestampText(bytes: readonly number[], at: number): string {

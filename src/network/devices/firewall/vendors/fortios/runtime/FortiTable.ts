@@ -13,11 +13,20 @@ export interface FortiTableSnapshot {
 export class FortiTable {
   private readonly objects = new Map<string, FortiObject>();
   private order: string[] = [];
+  private readonly seededKeys = new Set<string>();
 
   constructor(
     readonly spec: FortiTableSpec,
     private readonly env: FortiSchemaEnvironment = EMPTY_ENVIRONMENT,
   ) {}
+
+  markSeeded(key: string): void {
+    this.seededKeys.add(key);
+  }
+
+  isSeeded(key: string): boolean {
+    return this.seededKeys.has(key);
+  }
 
   has(key: string): boolean {
     return this.objects.has(key);

@@ -1,0 +1,14 @@
+{
+  "36": {
+    "command": "set https-redirect enable",
+    "reason": "real: \"Warning: SSL-VPN HTTPS redirect is using the same port number as administrative HTTP GUI access.\"; simulator: \"\""
+  },
+  "121": {
+    "command": "diagnose vpn ssl info",
+    "reason": "real: \"\"; simulator: \"command parse error before 'info'\""
+  },
+  "122": {
+    "command": "diagnose vpn ssl mux-stat",
+    "reason": "real: \"name=ssl.root id=0x0\"; simulator: \"command parse error before 'mux-stat'\""
+  }
+}

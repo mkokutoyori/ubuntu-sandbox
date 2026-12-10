@@ -1,7 +1,7 @@
 import * as rejections from './rejections';
 import {
   address, choice, count, enable, reference, refList, text, word,
-  type FortiTableSpec,
+  type FortiObjectView, type FortiTableSpec,
 } from './types';
 import type {
   SdwanLoadBalanceMode, SdwanProtocol, SdwanServiceMode, SdwanTieBreak,
@@ -41,6 +41,10 @@ const SDWAN_ZONE: FortiTableSpec = {
   ],
 };
 
+function balancesBy(mode: string): (object: FortiObjectView) => boolean {
+  return (object) => (object.setting('system sdwan', 'load-balance-mode')[0] ?? 'source-ip-based') === mode;
+}
+
 const SDWAN_MEMBER: FortiTableSpec = {
   path: ['system', 'sdwan', 'members'],
   kind: 'table',
@@ -55,7 +59,7 @@ const SDWAN_MEMBER: FortiTableSpec = {
     reference('interface', 'Interface name.', ['system interface']),
     address('gateway', 'Gateway IP reached through this member.', '0.0.0.0'),
     address('preferred-source', 'Preferred source of route for this member.', '0.0.0.0'),
-    { ...address('source', 'Source IP address used in the health-check packet to the server.', '0.0.0.0'), rejects: rejections.invalidAddressValue('source') },
+    { ...address('source', 'Source IP address used in the health-check packet to the server.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source') },
     word('gateway6', 'IPv6 gateway.', '::'),
     word('source6', 'Source IPv6 address used in the health-check packet to the server.', '::'),
     count('cost', 'Cost of this interface for services in SLA mode (0 - 4294967295, default = 0).', 0, 4294967295, 0),
@@ -63,13 +67,13 @@ const SDWAN_MEMBER: FortiTableSpec = {
     count('priority6', 'Priority of the interface for IPv6 (1 - 65535, default = 1024). Used for SD-WAN rules or priority rules.', 1, 65535, 1024),
     count('priority-in-sla', 'Preferred priority of routes to this member when this member is in-sla (0 - 65535, default = 0).', 0, 65535, 0),
     count('priority-out-sla', 'Preferred priority of routes to this member when this member is out-of-sla (0 - 65535, default = 0).', 0, 65535, 0),
-    count('weight', 'Weight for weight-based load balancing — higher takes more.',
-      0, 255, 0),
-    count('volume-ratio',
-      'Volume ratio for measured-volume-based load balancing.', 0, 255, 0),
-    count('spillover-threshold',
+    { ...count('weight', 'Weight for weight-based load balancing — higher takes more.',
+      0, 255, 0), availableWhen: balancesBy('weight-based') },
+    { ...count('volume-ratio',
+      'Volume ratio for measured-volume-based load balancing.', 0, 255, 0), availableWhen: balancesBy('measured-volume-based') },
+    { ...count('spillover-threshold',
       'Egress spillover threshold for this interface, in kbit/s.',
-      0, 16776000, 0),
+      0, 16776000, 0), availableWhen: balancesBy('usage-based') },
     reference('zone', 'Zone this member belongs to.', ['system sdwan zone']),
     enable('status', 'Enable/disable this member.', true),
     text('comment', 'Comments.'),
@@ -259,7 +263,14 @@ export const SYSTEM_SDWAN: FortiTableSpec = {
           { keyword: 'measured-volume-based', description: 'By volume ratio.' },
         ], 'source-ip-based'),
     },
+    enable('speedtest-bypass-routing', 'Enable/disable bypass routing when speedtest on a SD-WAN member.'),
+    count('duplication-max-num', 'Maximum number of interface members a packet is duplicated in the SD-WAN zone (2 - 4, default = 2).', 2, 4, 2),
+    count('duplication-max-discrepancy', 'Maximum discrepancy between two packets for deduplication in milliseconds (250 - 1000, default = 250).', 250, 1000, 250),
+    enable('neighbor-hold-down', 'Enable/disable hold switching from the secondary neighbor to the primary neighbor.'),
     count('neighbor-hold-down-time', 'Seconds a neighbour is held down.', 0, 10000000, 0),
+    count('app-perf-log-period', 'Time interval in seconds that application performance logs are generated (0 - 3600, default = 0).', 0, 3600, 0),
+    count('neighbor-hold-boot-time', 'Waiting period in seconds when switching from the primary neighbor to the secondary neighbor from the neighbor start. (0 - 10000000, default = 0).', 0, 10000000, 0),
+    enable('fail-detect', 'Enable/disable SD-WAN Internet connection status checking (failure detection).'),
   ],
   children: [SDWAN_ZONE, SDWAN_MEMBER, SDWAN_HEALTH_CHECK, SDWAN_SERVICE, SDWAN_DUPLICATION],
   onCommit(object, context) {

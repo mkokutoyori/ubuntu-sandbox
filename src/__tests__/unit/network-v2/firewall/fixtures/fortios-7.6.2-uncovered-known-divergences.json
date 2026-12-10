@@ -23,61 +23,9 @@
     "command": "end",
     "reason": "real: \"\"; simulator: \"\""
   },
-  "122": {
-    "command": "show",
-    "reason": "real: \"config ips custom\"; simulator: \"config ips custom\""
-  },
-  "134": {
-    "command": "get",
-    "reason": "real: \"fail-open           : disable\"; simulator: \"fail-open           : disable\""
-  },
   "135": {
     "command": "show full-configuration",
     "reason": "real: \"config ips global\"; simulator: \"config ips global\""
-  },
-  "174": {
-    "command": "edit \"zz1\"",
-    "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"new entry 'zz1' added\""
-  },
-  "175": {
-    "command": "set bogus 1",
-    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
-  },
-  "176": {
-    "command": "unset bogus",
-    "reason": "real: \"Unknown action 0\"; simulator: \"command parse error before 'bogus'\""
-  },
-  "177": {
-    "command": "show",
-    "reason": "real: \"config vpn ssl web portal\"; simulator: \"config vpn ssl web portal\""
-  },
-  "178": {
-    "command": "get",
-    "reason": "real: \"== [ full-access ]\"; simulator: \"name                : zz1\""
-  },
-  "179": {
-    "command": "next",
-    "reason": "real: \"Unknown action 0\"; simulator: \"\""
-  },
-  "180": {
-    "command": "show",
-    "reason": "real: \"config vpn ssl web portal\"; simulator: \"config vpn ssl web portal\""
-  },
-  "181": {
-    "command": "edit 0",
-    "reason": "real: \"Command fail. Return code -4 (reached the maximum number of entries)\"; simulator: \"new entry '0' added\""
-  },
-  "182": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"delete table entry zz1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
-  },
-  "183": {
-    "command": "delete \"zz1\"",
-    "reason": "real: \"delete table entry zz1 unset oper error ret=-3\"; simulator: \"Unknown action 0\""
-  },
-  "184": {
-    "command": "end",
-    "reason": "real: \"\"; simulator: \"\""
   },
   "188": {
     "command": "show",

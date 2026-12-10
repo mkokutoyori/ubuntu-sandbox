@@ -3,7 +3,7 @@ import { registerView } from './registry';
 import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
 
 const SPEC: readonly ColumnSpec[] = [
-  ['INDEX_OWNER', 'str', 128], ['INDEX_NAME', 'str', 128], ['PARTITION_NAME', 'str', 128], ['SUBPARTITION_NAME', 'str', 128], ['HIGH_VALUE', 'str', 4000], ['HIGH_VALUE_LENGTH', 'num'],
+  ['INDEX_OWNER', 'str', 128], ['INDEX_NAME', 'str', 128], ['PARTITION_NAME', 'str', 128], ['SUBPARTITION_NAME', 'str', 128], ['HIGH_VALUE', 'long'], ['HIGH_VALUE_LENGTH', 'num'],
   ['PARTITION_POSITION', 'num'], ['SUBPARTITION_POSITION', 'num'], ['STATUS', 'str', 8], ['TABLESPACE_NAME', 'str', 30], ['PCT_FREE', 'num'], ['INI_TRANS', 'num'], ['MAX_TRANS', 'num'],
   ['INITIAL_EXTENT', 'num'], ['NEXT_EXTENT', 'num'], ['MIN_EXTENT', 'num'], ['MAX_EXTENT', 'num'], ['MAX_SIZE', 'num'], ['PCT_INCREASE', 'num'], ['FREELISTS', 'num'], ['FREELIST_GROUPS', 'num'],
   ['LOGGING', 'str', 3], ['COMPRESSION', 'str', 13], ['BLEVEL', 'num'], ['LEAF_BLOCKS', 'num'], ['DISTINCT_KEYS', 'num'], ['AVG_LEAF_BLOCKS_PER_KEY', 'num'], ['AVG_DATA_BLOCKS_PER_KEY', 'num'],

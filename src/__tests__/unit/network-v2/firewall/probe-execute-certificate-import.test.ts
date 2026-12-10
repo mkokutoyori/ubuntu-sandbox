@@ -166,7 +166,7 @@ describe('execute vpn certificate local import', () => {
 
     await taper(fgt, [
       'config vpn ssl settings', 'set status enable',
-      'set servercert "DEMANDE"', 'set source-interface "port2"', 'end',
+      'set servercert "DEMANDE"', 'set source-interface "port2"', 'set default-portal "full-access"', 'end',
     ]);
     expect(fgt.getSslVpnPortal().isListening()).toBe(true);
 

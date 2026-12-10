@@ -135,6 +135,8 @@ export interface IPv6RouterContext {
    * forwarded it or dropped it, and the IPv6 forwarding path is over.
    */
   nat64Forward?(inPort: string, ipv6: IPv6Packet): boolean;
+  translateIngress6?(inPort: string, ipv6: IPv6Packet): IPv6Packet;
+  translateEgress6?(egress: string, inPort: string, ipv6: IPv6Packet): IPv6Packet;
 }
 
 /**
@@ -371,8 +373,9 @@ export class IPv6DataPlane {
 
   // ─── Frame Dispatch ───────────────────────────────────────────
 
-  processPacket(inPort: string, ipv6: IPv6Packet, srcMAC?: MACAddress): void {
-    if (!ipv6 || ipv6.type !== 'ipv6') return;
+  processPacket(inPort: string, received: IPv6Packet, srcMAC?: MACAddress): void {
+    if (!received || received.type !== 'ipv6') return;
+    let ipv6 = received;
 
     const port = this.ctx.getPorts().get(inPort);
     if (!port) return;
@@ -389,6 +392,7 @@ export class IPv6DataPlane {
       return;
     }
 
+    ipv6 = this.ctx.translateIngress6?.(inPort, ipv6) ?? ipv6;
     const destIP = ipv6.destinationIP;
     let isForUs = false;
 
@@ -1063,7 +1067,7 @@ export class IPv6DataPlane {
       return;
     }
 
-    const fwdPkt: IPv6Packet = {
+    const filtered: IPv6Packet = {
       ...ipv6,
       hopLimit: newHopLimit,
     };
@@ -1071,7 +1075,7 @@ export class IPv6DataPlane {
     // An outbound filter applies to TRANSIT traffic only: a packet this
     // router originates itself is not filtered on the way out, which is
     // why the check lives here and not in `sendEchoRequest`.
-    if (this.ctx.ipv6FilterPermits?.(route.iface, 'out', fwdPkt, inPort) === false) {
+    if (this.ctx.ipv6FilterPermits?.(route.iface, 'out', filtered, inPort) === false) {
       this.v6Counters.outFiltered++;
       Logger.info(this.ctx.id, 'router:ipv6-acl-deny-out',
         `${this.ctx.name}: IPv6 ACL denied outbound on ${route.iface}: `
@@ -1079,6 +1083,7 @@ export class IPv6DataPlane {
       return;
     }
 
+    const fwdPkt = translated ? filtered : this.ctx.translateEgress6?.(route.iface, inPort, filtered) ?? filtered;
     const nextHopIP = route.nextHop || ipv6.destinationIP;
 
     const cached = this.neighborCache.markUsed(nextHopIP.toString());

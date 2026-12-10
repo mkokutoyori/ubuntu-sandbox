@@ -1,5 +1,5 @@
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
-import { Truncated } from './TcpdumpTruncated';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -25,7 +25,7 @@ const TLV_NAMES: Readonly<Record<number, string>> = {
 class Invalid extends Error {}
 
 function u8(bytes: readonly number[], at: number): number {
-  if (at >= bytes.length) throw new Truncated();
+  if (at >= bytes.length) throw new LongjmpTruncated();
   return bytes[at];
 }
 

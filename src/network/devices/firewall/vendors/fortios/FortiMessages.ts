@@ -44,6 +44,10 @@ function fail(text: string, hint?: string): string {
 }
 
 export const FortiMessages = {
+  entryInUse(holders: number): string {
+    return fail(`The entry is used by other ${holders} entries\n${commandFailCode(-23)}`);
+  },
+
   commandFail(hint?: string): string {
     return fail(FORTI_COMMAND_FAIL, hint);
   },
@@ -55,6 +59,14 @@ export const FortiMessages = {
     );
   },
 
+  invalidDebugLevel(raw: string): string {
+    return `'${raw}' is not a valid debug level.  Please enter an <integer> value.`;
+  },
+
+  debugTimeout(): string {
+    return 'Debug messages will be on for 30 minutes.';
+  },
+
   parseError(word: string, hint?: string, code = -61): string {
     return fail(`command parse error before '${word}'\n${commandFailCode(code)}`, hint);
   },
@@ -63,7 +75,9 @@ export const FortiMessages = {
     return fail(`${detail}\n\nvalue parse error before '${value}'\n${commandFailCode(code)}`, hint);
   },
 
-  rejection(lines: readonly string[], token: string, code: number, compact = false): string {
+  rejection(lines: readonly string[], token: string, code: number, compact = false, bare = false, inline = false): string {
+    if (inline) return fail(`${lines.join('\n')}${commandFailCode(code)}`);
+    if (bare) return fail(`${lines.join('\n')}\n${commandFailCode(code)}`);
     if (compact) return fail(`${lines.join('\n')}\nvalue parse error before '${token}'\n${commandFailCode(code)}`);
     if (code === FORTI_INCOMPLETE_RETURN) {
       return fail(`${lines.join('\n')}\n\nincomplete command in the end\n${commandFailCode(code)}`);
@@ -93,6 +107,10 @@ export const FortiMessages = {
 
   invalidIp(token: string): string {
     return this.valueDetail('invalid ip address', token, -8);
+  },
+
+  nonContiguousNetmask(token: string): string {
+    return this.valueDetail('invalid netmask.', token, -9);
   },
 
   invalidNetmask(token: string): string {
@@ -137,6 +155,13 @@ export const FortiMessages = {
     return fail(
       FORTI_COMMAND_FAIL,
       `\`execute ${action}\` exists on a real FortiGate; ${reason}`,
+    );
+  },
+
+  unmodelledDiagnose(path: string, verb = 'diagnose'): string {
+    return fail(
+      FORTI_COMMAND_FAIL,
+      `\`${verb} ${path}\` exists on a real FortiGate; the simulator does not model it.`,
     );
   },
 
@@ -322,7 +347,7 @@ export const FortiMessages = {
 
   ambiguous(word: string, candidates: readonly string[]): string {
     return fail(
-      FORTI_COMMAND_FAIL,
+      `ambiguous command before '${word}'\n${commandFailCode(-7)}`,
       `"${word}" is ambiguous: ${candidates.join(', ')}.`,
     );
   },

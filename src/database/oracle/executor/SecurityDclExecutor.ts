@@ -31,7 +31,7 @@ import type { OracleCatalog } from '../OracleCatalog';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_SYSTEM_PRIVILEGES, isAdministrativePrivilege } from '../security/systemPrivileges';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
-import { oracleFailure } from '../OracleFailure';
+import { missingRelation, oracleFailure } from '../OracleFailure';
 import type { OracleInstance } from '../OracleInstance';
 import { ALL_OBJECT_PRIVILEGES, OBJECT_PRIVILEGE_NAMES, isAllObjectPrivileges, objectPrivilegeRefusal, type GrantableObjectKind } from '../security/objectPrivilegeKinds';
 import { UnifiedPolicyStore, type PolicyAlteration } from '../security/audit/unified/UnifiedPolicyStore';
@@ -192,7 +192,7 @@ export class SecurityDclExecutor {
 
   private assertGrantableObjectExists(schema: string, objName: string): void {
     if (!this.grantableObjectExists(schema, objName)) {
-      throw new OracleError(942, 'table or view does not exist');
+      throw missingRelation(schema, objName);
     }
   }
 
@@ -267,7 +267,7 @@ export class SecurityDclExecutor {
     if (stmt.objectType === 'DIRECTORY') {
       const dirName = stmt.objectName!.toUpperCase();
       if (!this.catalog.getDirectory(dirName)) {
-        throw new OracleError(4043, `object ${dirName} does not exist`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_04043, dirName);
       }
       this.privileges.requireGrantableObjectPrivileges('SYS', dirName, stmt.privileges);
       for (const grantee of grantees) {
@@ -385,7 +385,7 @@ export class SecurityDclExecutor {
           ? columns.every(c => columnGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj && r.columnName.toUpperCase() === c.toUpperCase()))
           : tableGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj)
             || columnGrants.some(r => r.grantee === g && r.privilege === p && r.objectSchema === sch && r.objectName === obj);
-        if (!held) throw new OracleError(1927, 'cannot REVOKE privileges you did not grant');
+        if (!held) throw oracleFailure(ORACLE_ERRORS.ORA_01927);
       }
     }
   }
@@ -473,7 +473,7 @@ export class SecurityDclExecutor {
           } else if (isAdministrativePrivilege(entry.name)) {
             const hadPriv = catalog.isPasswordFileMember(granteeU, privU);
             if (!hadPriv && !entry.fromAll) {
-              throw new OracleError(1927, `cannot REVOKE privileges you did not grant`);
+              throw oracleFailure(ORACLE_ERRORS.ORA_01927);
             }
             catalog.revokeAdminPrivilege(grantee, entry.name);
           } else {
@@ -731,6 +731,12 @@ export class SecurityDclExecutor {
     const schema = this.resolveSchema(stmt.schema);
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
     this.privileges.requireTableOperation(schema, stmt.tableName, 'COMMENT ANY TABLE', []);
+    const tableName = stmt.tableName.toUpperCase();
+    const meta = this.storage.getTableMeta(schema, tableName);
+    if (meta == null && !this.grantableObjectExists(schema, tableName)) throw missingRelation(schema, tableName);
+    if (stmt.target === 'COLUMN' && stmt.columnName && meta != null && !meta.columns.some(column => column.name.toUpperCase() === stmt.columnName!.toUpperCase())) {
+      throw this.failure(ORACLE_ERRORS.ORA_00904, stmt.columnName.toUpperCase());
+    }
     if (stmt.target === 'COLUMN' && stmt.columnName) {
       this.catalog.setColumnComment(schema, stmt.tableName, stmt.columnName, stmt.text);
     } else {

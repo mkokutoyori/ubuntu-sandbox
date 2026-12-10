@@ -1,0 +1,2022 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "command": "config system console",
+   "prompt": "",
+   "output": null,
+   "index": 0
+  },
+  {
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 1
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 2
+  },
+  {
+   "command": "get zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 3
+  },
+  {
+   "command": "diagnose zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 4
+  },
+  {
+   "command": "get s",
+   "prompt": "vr-fortinet #",
+   "output": "ambiguous command before 's'\nCommand fail. Return code -7",
+   "index": 5
+  },
+  {
+   "command": "get system accprofile",
+   "prompt": "vr-fortinet #",
+   "output": "== [ prof_admin ]\nname: prof_admin",
+   "index": 6
+  },
+  {
+   "command": "get system acme",
+   "prompt": "vr-fortinet #",
+   "output": "interface           :\nsource-ip           : 0.0.0.0\nsource-ip6          : ::\naccounts:",
+   "index": 7
+  },
+  {
+   "command": "get system admin",
+   "prompt": "vr-fortinet #",
+   "output": "== [ admin ]\nname: admin",
+   "index": 8
+  },
+  {
+   "command": "get system affinity-interrupt",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 9
+  },
+  {
+   "command": "get system affinity-packet-redistribution",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 10
+  },
+  {
+   "command": "get system alias",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 11
+  },
+  {
+   "command": "get system api-user",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 12
+  },
+  {
+   "command": "get system arp",
+   "prompt": "vr-fortinet #",
+   "output": "Address           Age(min)   Hardware Addr      Interface\n10.0.0.2          0          52:55:0a:00:00:02 port1\n10.0.0.3          0          52:55:0a:00:00:03 port1",
+   "index": 13
+  },
+  {
+   "command": "get system arp-table",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 14
+  },
+  {
+   "command": "get system auto-install",
+   "prompt": "vr-fortinet #",
+   "output": "auto-install-config : enable\nauto-install-image  : enable\ndefault-config-file : fgt_system.conf\ndefault-image-file  : image.out",
+   "index": 15
+  },
+  {
+   "command": "get system auto-scale",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\ncloud-mode          :\nhb-interval         : 10",
+   "index": 16
+  },
+  {
+   "command": "get system auto-script",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 17
+  },
+  {
+   "command": "get system auto-update",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 18
+  },
+  {
+   "command": "get system automation-action",
+   "prompt": "vr-fortinet #",
+   "output": "== [ Access Layer Quarantine ]\nname: Access Layer Quarantine   action-type: quarantine    \n== [ FortiClient Quarantine ]\nname: FortiClient Quarantine   action-type: quarantine-forticlient    \n== [ FortiNAC Quarantine ]\nname: FortiNAC Quarantine   action-type: quarantine-fortinac    \n== [ IP Ban ]\nname: IP Ban   action-type: ban-ip    \n== [ FortiExplorer Notification ]\nname: FortiExplorer Notification   action-type: fortiexplorer-notification    \n== [ Email Notification ]\nname: Email Notification   action-type: email    \n== [ CLI Script - System Status ]\nname: CLI Script - System Status   action-type: cli-script    \n== [ Reboot FortiGate ]\nname: Reboot FortiGate   action-type: system-actions    \n== [ Shutdown FortiGate ]\nname: Shutdown FortiGate   action-type: system-actions    \n== [ Backup Config Disk ]\nname: Backup Config Disk   action-type: system-actions",
+   "index": 19
+  },
+  {
+   "command": "get system automation-condition",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 20
+  },
+  {
+   "command": "get system automation-destination",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 21
+  },
+  {
+   "command": "get system automation-stitch",
+   "prompt": "vr-fortinet #",
+   "output": "== [ Network Down ]\nname: Network Down\n== [ HA Failover ]\nname: HA Failover\n== [ Reboot ]\nname: Reboot\n== [ FortiAnalyzer Connection Down ]\nname: FortiAnalyzer Connection Down\n== [ License Expired Notification ]\nname: License Expired Notification\n== [ Compromised Host Quarantine ]\nname: Compromised Host Quarantine\n== [ Incoming Webhook Quarantine ]\nname: Incoming Webhook Quarantine\n== [ Security Rating Notification ]\nname: Security Rating Notification\n== [ Firmware upgrade notification ]\nname: Firmware upgrade notification",
+   "index": 22
+  },
+  {
+   "command": "get system automation-trigger",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 23
+  },
+  {
+   "command": "get system autoupdate",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 24
+  },
+  {
+   "command": "get system central-management",
+   "prompt": "vr-fortinet #",
+   "output": "mode                : normal\ntype                : none\nschedule-config-restore: enable\nschedule-script-restore: enable\nallow-push-configuration: enable\nallow-push-firmware : enable\nallow-remote-firmware-upgrade: enable\nallow-monitor       : enable\nlocal-cert          :\nvdom                : root\nserver-list:\nfmg-update-port     : 8890\ninclude-default-servers: enable\nenc-algorithm       : low",
+   "index": 25
+  },
+  {
+   "command": "get system central-mgmt",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 26
+  },
+  {
+   "command": "get system checksum",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 27
+  },
+  {
+   "command": "get system cmdb",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 28
+  },
+  {
+   "command": "get system console",
+   "prompt": "vr-fortinet #",
+   "output": "output              : standard\nlogin               : enable",
+   "index": 29
+  },
+  {
+   "command": "get system csf",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\nfabric-connector:\nforticloud-account-enforcement: enable",
+   "index": 30
+  },
+  {
+   "command": "get system custom-language",
+   "prompt": "vr-fortinet #",
+   "output": "== [ en ]\nname: en\n== [ fr ]\nname: fr\n== [ sp ]\nname: sp\n== [ pg ]\nname: pg\n== [ x-sjis ]\nname: x-sjis\n== [ big5 ]\nname: big5\n== [ GB2312 ]\nname: GB2312\n== [ euc-kr ]\nname: euc-kr",
+   "index": 31
+  },
+  {
+   "command": "get system ddns",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 32
+  },
+  {
+   "command": "get system device-upgrade",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 33
+  },
+  {
+   "command": "get system dhcp",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 34
+  },
+  {
+   "command": "get system dhcp6",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 35
+  },
+  {
+   "command": "get system dns",
+   "prompt": "vr-fortinet #",
+   "output": "primary             : 96.45.45.45\nsecondary           : 96.45.46.46\nprotocol            : cleartext\nssl-certificate     : Fortinet_Factory\ndomain              :\nip6-primary         : ::\nip6-secondary       : ::\ntimeout             : 5\nretry               : 2\ndns-cache-limit     : 5000\ndns-cache-ttl       : 1800\ncache-notfound-responses: disable\nsource-ip           : 0.0.0.0\nsource-ip-interface :\nroot-servers        :\ninterface-select-method: auto\nvrf-select          : 0\nserver-select-method: least-rtt\nalt-primary         : 0.0.0.0\nalt-secondary       : 0.0.0.0\nlog                 : disable\nfqdn-cache-ttl      : 0\nfqdn-max-refresh    : 3600\nfqdn-min-refresh    : 60\nhostname-ttl        : 86400\nhostname-limit      : 5000",
+   "index": 36
+  },
+  {
+   "command": "get system dns-database",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 37
+  },
+  {
+   "command": "get system dns-server",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 38
+  },
+  {
+   "command": "get system dns64",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\ndns64-prefix        : 64:ff9b::/96\nalways-synthesize-aaaa-record: enable",
+   "index": 39
+  },
+  {
+   "command": "get system dscp-based-priority",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 40
+  },
+  {
+   "command": "get system email-server",
+   "prompt": "vr-fortinet #",
+   "output": "type                : custom\nserver              : fortinet-notifications.com\nport                : 465\nsource-ip           : 0.0.0.0\nsource-ip6          : ::\nauthenticate        : disable\nvalidate-server     : disable\nsecurity            : smtps\nssl-min-proto-version: default\ninterface-select-method: auto\nvrf-select          : 0",
+   "index": 41
+  },
+  {
+   "command": "get system evpn",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 42
+  },
+  {
+   "command": "get system external-resource",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 43
+  },
+  {
+   "command": "get system fabric-vpn",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable",
+   "index": 44
+  },
+  {
+   "command": "get system federated-upgrade",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disabled\nupgrade-id          : 0\nnext-path-index     : 0\nignore-signing-errors: disable\nknown-ha-members:\ninitial-version     : 0-0-0-0\nstarter-admin       :\nnode-list:",
+   "index": 45
+  },
+  {
+   "command": "get system fips-cc",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 46
+  },
+  {
+   "command": "get system fortianalyzer-connectivity",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 47
+  },
+  {
+   "command": "get system fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 48
+  },
+  {
+   "command": "get system fortiguard-log-service",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 49
+  },
+  {
+   "command": "get system fortiguard-service",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 50
+  },
+  {
+   "command": "get system fortindr",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable",
+   "index": 51
+  },
+  {
+   "command": "get system fortisandbox",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\nemail               :",
+   "index": 52
+  },
+  {
+   "command": "get system fsso-polling",
+   "prompt": "vr-fortinet #",
+   "output": "status              : enable\nlistening-port      : 8000\nauthentication      : disable",
+   "index": 53
+  },
+  {
+   "command": "get system ftm-push",
+   "prompt": "vr-fortinet #",
+   "output": "proxy               : enable\nserver-port         : 4433\nserver-cert         : Fortinet_GUI_Server\nserver              :\nstatus              : disable",
+   "index": 54
+  },
+  {
+   "command": "get system geneve",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 55
+  },
+  {
+   "command": "get system geoip-country",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 56
+  },
+  {
+   "command": "get system geoip-override",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 57
+  },
+  {
+   "command": "get system global",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 58
+  },
+  {
+   "command": "get system gre-tunnel",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 59
+  },
+  {
+   "command": "get system ha",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 60
+  },
+  {
+   "command": "get system ha-monitor",
+   "prompt": "vr-fortinet #",
+   "output": "monitor-vlan        : disable",
+   "index": 61
+  },
+  {
+   "command": "get system ha-nonsync-csum",
+   "prompt": "vr-fortinet #",
+   "output": "debugzone\nglobal: db e1 2f ab 4c b5 bf 9d 87 e6 63 48 57 4d e7 16\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 68 08 0c 45 d9 5d 98 05 02 f6 e6 f2 e7 33 56 dc\n\nchecksum\nglobal: db e1 2f ab 4c b5 bf 9d 87 e6 63 48 57 4d e7 16\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 68 08 0c 45 d9 5d 98 05 02 f6 e6 f2 e7 33 56 dc",
+   "index": 62
+  },
+  {
+   "command": "get system health-check-fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": "== [ Fortinet ]\nname: Fortinet",
+   "index": 63
+  },
+  {
+   "command": "get system ike",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 64
+  },
+  {
+   "command": "get system info",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 65
+  },
+  {
+   "command": "get system interface",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 66
+  },
+  {
+   "command": "get system ip-conflict",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 67
+  },
+  {
+   "command": "get system ipam",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\nserver-type         : fabric-root\nautomatic-conflict-resolution: disable\nrequire-subnet-size-match: enable\nmanage-lan-addresses: enable\nmanage-lan-extension-addresses: enable\nmanage-ssid-addresses: enable\npools:\n    == [ default-pool ]\n    name:     default-pool\n    == [ lan-pool ]\n    name:     lan-pool\nrules:\n    == [ role-lan ]\n    name:     role-lan",
+   "index": 68
+  },
+  {
+   "command": "get system ipip-tunnel",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 69
+  },
+  {
+   "command": "get system ips",
+   "prompt": "vr-fortinet #",
+   "output": "signature-hold-time : 0h",
+   "index": 70
+  },
+  {
+   "command": "get system ips-urlfilter-dns",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 71
+  },
+  {
+   "command": "get system ips-urlfilter-dns6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 72
+  },
+  {
+   "command": "get system ipsec-aggregate",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 73
+  },
+  {
+   "command": "get system ipv6-neighbor-cache",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 74
+  },
+  {
+   "command": "get system ipv6-tunnel",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 75
+  },
+  {
+   "command": "get system link-monitor",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 76
+  },
+  {
+   "command": "get system lldp",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 77
+  },
+  {
+   "command": "get system mgmt-csum",
+   "prompt": "vr-fortinet #",
+   "output": "debugzone\nglobal: c1 a2 d9 03 71 7e 54 2b 1e 46 78 09 d2 e6 d1 22\nroot: 2d 33 69 3b 20 b0 e4 28 77 27 53 61 21 3d c6 13\nall: 0d 81 ac c0 82 33 33 5f fc 0b a4 84 9d 4c 8e ad\n\nchecksum\nglobal: c1 a2 d9 03 71 7e 54 2b 1e 46 78 09 d2 e6 d1 22\nroot: 2d 33 69 3b 20 b0 e4 28 77 27 53 61 21 3d c6 13\nall: 0d 81 ac c0 82 33 33 5f fc 0b a4 84 9d 4c 8e ad",
+   "index": 78
+  },
+  {
+   "command": "get system mobile-tunnel",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 79
+  },
+  {
+   "command": "get system nd-proxy",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\nmember              :",
+   "index": 80
+  },
+  {
+   "command": "get system netflow",
+   "prompt": "vr-fortinet #",
+   "output": "active-flow-timeout : 1800\ninactive-flow-timeout: 15\ntemplate-tx-timeout : 1800\ntemplate-tx-counter : 20\nexclusion-filters:\ncollectors:",
+   "index": 81
+  },
+  {
+   "command": "get system network-visibility",
+   "prompt": "vr-fortinet #",
+   "output": "destination-visibility: enable\nsource-location     : enable\ndestination-hostname-visibility: enable\ndestination-location: enable",
+   "index": 82
+  },
+  {
+   "command": "get system ntp",
+   "prompt": "vr-fortinet #",
+   "output": "ntpsync             : enable\ntype                : fortiguard\nsyncinterval        : 60\nsource-ip           : 0.0.0.0\nsource-ip6          : ::\nserver-mode         : enable\nauthentication      : disable\ninterface           : \"fortilink\"",
+   "index": 83
+  },
+  {
+   "command": "get system object-tagging",
+   "prompt": "vr-fortinet #",
+   "output": "== [ default ]\ncategory: default",
+   "index": 84
+  },
+  {
+   "command": "get system password-policy",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\nlogin-lockout-upon-downgrade: disable",
+   "index": 85
+  },
+  {
+   "command": "get system password-policy-guest-admin",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable",
+   "index": 86
+  },
+  {
+   "command": "get system pcp-server",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable",
+   "index": 87
+  },
+  {
+   "command": "get system performance",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 88
+  },
+  {
+   "command": "get system pppoe-interface",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 89
+  },
+  {
+   "command": "get system probe-response",
+   "prompt": "vr-fortinet #",
+   "output": "mode                : none",
+   "index": 90
+  },
+  {
+   "command": "get system proxy-arp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 91
+  },
+  {
+   "command": "get system replacemsg",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 92
+  },
+  {
+   "command": "get system replacemsg-group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 93
+  },
+  {
+   "command": "get system replacemsg-image",
+   "prompt": "vr-fortinet #",
+   "output": "== [ logo_fnet ]\nname: logo_fnet\n== [ logo_fguard_wf ]\nname: logo_fguard_wf\n== [ logo_v3_fguard_app ]\nname: logo_v3_fguard_app",
+   "index": 94
+  },
+  {
+   "command": "get system resource-limits",
+   "prompt": "vr-fortinet #",
+   "output": "session             : 0\nipsec-phase1        : 200\nipsec-phase2        : 200\nipsec-phase1-interface: 0\nipsec-phase2-interface: 0\ndialup-tunnel       : 0\nfirewall-policy     : 1032\nfirewall-address    : 11024\nfirewall-addrgrp    : 5000\ncustom-service      : 0\nservice-group       : 0\nonetime-schedule    : 0\nrecurring-schedule  : 0\nuser                : 0\nuser-group          : 0\nsslvpn              : 0\nproxy               : 128000\nlog-disk-quota      : 22581",
+   "index": 95
+  },
+  {
+   "command": "get system saml",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable",
+   "index": 96
+  },
+  {
+   "command": "get system sdn-connector",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 97
+  },
+  {
+   "command": "get system sdn-proxy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 98
+  },
+  {
+   "command": "get system sdn-vpn",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 99
+  },
+  {
+   "command": "get system sdwan",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\nload-balance-mode   : source-ip-based\nspeedtest-bypass-routing: disable\nduplication-max-num : 2\nduplication-max-discrepancy: 250\nneighbor-hold-down  : disable\nneighbor-hold-down-time: 0\napp-perf-log-period : 0\nneighbor-hold-boot-time: 0\nfail-detect         : disable\nzone:\n    == [ virtual-wan-link ]\n    name:     virtual-wan-link\nmembers:\nhealth-check:\n    == [ Default_DNS ]\n    name:     Default_DNS\n    == [ Default_Office_365 ]\n    name:     Default_Office_365\n    == [ Default_Gmail ]\n    name:     Default_Gmail\n    == [ Default_Google Search ]\n    name:     Default_Google Search\n    == [ Default_FortiGuard ]\n    name:     Default_FortiGuard\nservice:\nneighbor:\nduplication:",
+   "index": 100
+  },
+  {
+   "command": "get system security-rating",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 101
+  },
+  {
+   "command": "get system session",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 102
+  },
+  {
+   "command": "get system session-helper",
+   "prompt": "vr-fortinet #",
+   "output": "== [ 1 ]\nid: 1\n== [ 2 ]\nid: 2\n== [ 3 ]\nid: 3\n== [ 4 ]\nid: 4\n== [ 5 ]\nid: 5\n== [ 6 ]\nid: 6\n== [ 7 ]\nid: 7\n== [ 8 ]\nid: 8\n== [ 9 ]\nid: 9\n== [ 10 ]\nid: 10\n== [ 11 ]\nid: 11\n== [ 12 ]\nid: 12\n== [ 13 ]\nid: 13\n== [ 14 ]\nid: 14\n== [ 15 ]\nid: 15\n== [ 16 ]\nid: 16\n== [ 17 ]\nid: 17\n== [ 18 ]\nid: 18\n== [ 19 ]\nid: 19\n== [ 20 ]\nid: 20",
+   "index": 103
+  },
+  {
+   "command": "get system session-helper-info",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 104
+  },
+  {
+   "command": "get system session-info",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 105
+  },
+  {
+   "command": "get system session-ttl",
+   "prompt": "vr-fortinet #",
+   "output": "default             : 3600\nport:",
+   "index": 106
+  },
+  {
+   "command": "get system session6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 107
+  },
+  {
+   "command": "get system settings",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 108
+  },
+  {
+   "command": "get system sflow",
+   "prompt": "vr-fortinet #",
+   "output": "collectors:",
+   "index": 109
+  },
+  {
+   "command": "get system sit-tunnel",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 110
+  },
+  {
+   "command": "get system sms-server",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 111
+  },
+  {
+   "command": "get system snmp",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 112
+  },
+  {
+   "command": "get system source-ip",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 113
+  },
+  {
+   "command": "get system speed-test-schedule",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 114
+  },
+  {
+   "command": "get system speed-test-server",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 115
+  },
+  {
+   "command": "get system speed-test-setting",
+   "prompt": "vr-fortinet #",
+   "output": "latency-threshold   : 60\nmultiple-tcp-stream : 4",
+   "index": 116
+  },
+  {
+   "command": "get system ssh-config",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 117
+  },
+  {
+   "command": "get system sso-admin",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 118
+  },
+  {
+   "command": "get system sso-forticloud-admin",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 119
+  },
+  {
+   "command": "get system sso-fortigate-cloud-admin",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 120
+  },
+  {
+   "command": "get system standalone-cluster",
+   "prompt": "vr-fortinet #",
+   "output": "standalone-group-id : 0\ngroup-member-id     : 0\nlayer2-connection   : unavailable\nsession-sync-dev    :\nencryption          : disable\nasymmetric-traffic-control: cps-preferred\ncluster-peer:\nmonitor-interface   :\npingsvr-monitor-interface:\nmonitor-prefix:",
+   "index": 121
+  },
+  {
+   "command": "get system startup-error-log",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 122
+  },
+  {
+   "command": "get system status",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 123
+  },
+  {
+   "command": "get system storage",
+   "prompt": "vr-fortinet #",
+   "output": "== [ Virtual-Disk ]\nname: Virtual-Disk",
+   "index": 124
+  },
+  {
+   "command": "get system switch-interface",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 125
+  },
+  {
+   "command": "get system timezone",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 126
+  },
+  {
+   "command": "get system tos-based-priority",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 127
+  },
+  {
+   "command": "get system vdom-exception",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 128
+  },
+  {
+   "command": "get system vdom-link",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 129
+  },
+  {
+   "command": "get system virtual-wire-pair",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 130
+  },
+  {
+   "command": "get system vne-interface",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 131
+  },
+  {
+   "command": "get system vxlan",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 132
+  },
+  {
+   "command": "get system wccp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 133
+  },
+  {
+   "command": "get system zone",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 134
+  },
+  {
+   "command": "get router access-list",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 135
+  },
+  {
+   "command": "get router access-list6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 136
+  },
+  {
+   "command": "get router aspath-list",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 137
+  },
+  {
+   "command": "get router auth-path",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 138
+  },
+  {
+   "command": "get router bfd",
+   "prompt": "vr-fortinet #",
+   "output": "neighbor:\nmultihop-template:",
+   "index": 139
+  },
+  {
+   "command": "get router bfd6",
+   "prompt": "vr-fortinet #",
+   "output": "neighbor:\nmultihop-template:",
+   "index": 140
+  },
+  {
+   "command": "get router bgp",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 141
+  },
+  {
+   "command": "get router community-list",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 142
+  },
+  {
+   "command": "get router extcommunity-list",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 143
+  },
+  {
+   "command": "get router info",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 144
+  },
+  {
+   "command": "get router info6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 145
+  },
+  {
+   "command": "get router isis",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 146
+  },
+  {
+   "command": "get router key-chain",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 147
+  },
+  {
+   "command": "get router multicast",
+   "prompt": "vr-fortinet #",
+   "output": "route-threshold     : 2147483647\nroute-limit         : 2147483647\nmulticast-routing   : disable\npim-sm-global:\n    message-interval    : 60\n    join-prune-holdtime : 210\n    accept-register-list:\n    accept-source-list  :\n    bsr-candidate       : disable\n    bsr-allow-quick-refresh: disable\n    cisco-crp-prefix    : disable\n    cisco-register-checksum: disable\n    cisco-ignore-rp-set-priority: disable\n    register-rp-reachability: enable\n    register-source     : disable\n    register-supression : 60\n    null-register-retries: 1\n    rp-register-keepalive: 185\n    spt-threshold       : enable\n    ssm                 : disable\n    register-rate-limit : 0\n    pim-use-sdwan       : disable\n    spt-threshold-group :\npim-sm-global-vrf:\ninterface:",
+   "index": 148
+  },
+  {
+   "command": "get router multicast-flow",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 149
+  },
+  {
+   "command": "get router multicast6",
+   "prompt": "vr-fortinet #",
+   "output": "multicast-routing   : disable\ninterface:\npim-sm-global:\n    pim-use-sdwan       : disable",
+   "index": 150
+  },
+  {
+   "command": "get router ospf",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 151
+  },
+  {
+   "command": "get router ospf6",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 152
+  },
+  {
+   "command": "get router policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 153
+  },
+  {
+   "command": "get router policy6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 154
+  },
+  {
+   "command": "get router prefix-list",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 155
+  },
+  {
+   "command": "get router prefix-list6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 156
+  },
+  {
+   "command": "get router rip",
+   "prompt": "vr-fortinet #",
+   "output": "default-information-originate: disable\ndefault-metric      : 1\nmax-out-metric      : 0\ndistance:\ndistribute-list:\nneighbor:\nnetwork:\noffset-list:\npassive-interface   :\nredistribute:\n    == [ connected ]\n    name:     connected       status: disable            metric: 0           routemap:\n    == [ static ]\n    name:     static       status: disable            metric: 0           routemap:\n    == [ ospf ]\n    name:     ospf       status: disable            metric: 0           routemap:\n    == [ bgp ]\n    name:     bgp       status: disable            metric: 0           routemap:\n    == [ isis ]\n    name:     isis       status: disable            metric: 0           routemap:\nupdate-timer        : 30\ntimeout-timer       : 180\ngarbage-timer       : 120\nversion             : 2\ninterface:",
+   "index": 157
+  },
+  {
+   "command": "get router ripng",
+   "prompt": "vr-fortinet #",
+   "output": "default-information-originate: disable\ndefault-metric      : 1\nmax-out-metric      : 0\ndistance:\ndistribute-list:\nneighbor:\nnetwork:\naggregate-address:\noffset-list:\npassive-interface   :\nredistribute:\n    == [ connected ]\n    name:     connected       status: disable            metric: 0           routemap:\n    == [ static ]\n    name:     static       status: disable            metric: 0           routemap:\n    == [ ospf ]\n    name:     ospf       status: disable            metric: 0           routemap:\n    == [ bgp ]\n    name:     bgp       status: disable            metric: 0           routemap:\n    == [ isis ]\n    name:     isis       status: disable            metric: 0           routemap:\nupdate-timer        : 30\ntimeout-timer       : 180\ngarbage-timer       : 120\ninterface:",
+   "index": 158
+  },
+  {
+   "command": "get router route-map",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 159
+  },
+  {
+   "command": "get router setting",
+   "prompt": "vr-fortinet #",
+   "output": "show-filter         :\nhostname            :\nkernel-route-distance: 255",
+   "index": 160
+  },
+  {
+   "command": "get router static",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 161
+  },
+  {
+   "command": "get router static6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 162
+  },
+  {
+   "command": "get firewall DoS-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 163
+  },
+  {
+   "command": "get firewall DoS-policy6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 164
+  },
+  {
+   "command": "get firewall access-proxy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 165
+  },
+  {
+   "command": "get firewall access-proxy-ssh-client-cert",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 166
+  },
+  {
+   "command": "get firewall access-proxy-virtual-host",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 167
+  },
+  {
+   "command": "get firewall access-proxy6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 168
+  },
+  {
+   "command": "get firewall address",
+   "prompt": "vr-fortinet #",
+   "output": "== [ EMS_ALL_UNKNOWN_CLIENTS ]\nname: EMS_ALL_UNKNOWN_CLIENTS\n== [ EMS_ALL_UNMANAGEABLE_CLIENTS ]\nname: EMS_ALL_UNMANAGEABLE_CLIENTS\n== [ none ]\nname: none\n== [ login.microsoftonline.com ]\nname: login.microsoftonline.com\n== [ login.microsoft.com ]\nname: login.microsoft.com\n== [ login.windows.net ]\nname: login.windows.net\n== [ gmail.com ]\nname: gmail.com\n== [ wildcard.google.com ]\nname: wildcard.google.com\n== [ wildcard.dropbox.com ]\nname: wildcard.dropbox.com\n== [ all ]\nname: all\n== [ FIREWALL_AUTH_PORTAL_ADDRESS ]\nname: FIREWALL_AUTH_PORTAL_ADDRESS\n== [ FABRIC_DEVICE ]\nname: FABRIC_DEVICE\n== [ SSLVPN_TUNNEL_ADDR1 ]\nname: SSLVPN_TUNNEL_ADDR1",
+   "index": 169
+  },
+  {
+   "command": "get firewall address6",
+   "prompt": "vr-fortinet #",
+   "output": "== [ SSLVPN_TUNNEL_IPv6_ADDR1 ]\nname: SSLVPN_TUNNEL_IPv6_ADDR1\n== [ all ]\nname: all\n== [ none ]\nname: none",
+   "index": 170
+  },
+  {
+   "command": "get firewall address6-template",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 171
+  },
+  {
+   "command": "get firewall addrgrp",
+   "prompt": "vr-fortinet #",
+   "output": "== [ G Suite ]\nname: G Suite\n== [ Microsoft Office 365 ]\nname: Microsoft Office 365",
+   "index": 172
+  },
+  {
+   "command": "get firewall addrgrp6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 173
+  },
+  {
+   "command": "get firewall auth-portal",
+   "prompt": "vr-fortinet #",
+   "output": "groups              :\nportal-addr         :\nportal-addr6        :\nidentity-based-route:\nproxy-auth          : disable",
+   "index": 174
+  },
+  {
+   "command": "get firewall central-snat-map",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 175
+  },
+  {
+   "command": "get firewall city",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 176
+  },
+  {
+   "command": "get firewall country",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 177
+  },
+  {
+   "command": "get firewall decrypted-traffic-mirror",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 178
+  },
+  {
+   "command": "get firewall dnstranslation",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 179
+  },
+  {
+   "command": "get firewall global",
+   "prompt": "vr-fortinet #",
+   "output": "banned-ip-persistency: disabled",
+   "index": 180
+  },
+  {
+   "command": "get firewall identity-based-route",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 181
+  },
+  {
+   "command": "get firewall interface-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 182
+  },
+  {
+   "command": "get firewall interface-policy6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 183
+  },
+  {
+   "command": "get firewall internet-service",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 184
+  },
+  {
+   "command": "get firewall internet-service-addition",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 185
+  },
+  {
+   "command": "get firewall internet-service-append",
+   "prompt": "vr-fortinet #",
+   "output": "addr-mode           : ipv4\nmatch-port          : 0\nappend-port         : 0",
+   "index": 186
+  },
+  {
+   "command": "get firewall internet-service-botnet",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 187
+  },
+  {
+   "command": "get firewall internet-service-custom",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 188
+  },
+  {
+   "command": "get firewall internet-service-custom-group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 189
+  },
+  {
+   "command": "get firewall internet-service-definition",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 190
+  },
+  {
+   "command": "get firewall internet-service-extension",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 191
+  },
+  {
+   "command": "get firewall internet-service-group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 192
+  },
+  {
+   "command": "get firewall internet-service-ipbl-reason",
+   "prompt": "vr-fortinet #",
+   "output": "== [ 1 ]\nid: 1   name: Botnet_traffic\n== [ 2 ]\nid: 2   name: Malicious_traffic\n== [ 3 ]\nid: 3   name: Credential_harvesting\n== [ 4 ]\nid: 4   name: Spam_traffic",
+   "index": 193
+  },
+  {
+   "command": "get firewall internet-service-ipbl-vendor",
+   "prompt": "vr-fortinet #",
+   "output": "== [ 1 ]\nid: 1   name: Fortinet\n== [ 2 ]\nid: 2   name: Spamhaus\n== [ 3 ]\nid: 3   name: Blocklist_de\n== [ 4 ]\nid: 4   name: Manitu\n== [ 5 ]\nid: 5   name: Antispam_imp_ch",
+   "index": 194
+  },
+  {
+   "command": "get firewall internet-service-list",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 195
+  },
+  {
+   "command": "get firewall internet-service-name",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 196
+  },
+  {
+   "command": "get firewall internet-service-owner",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 197
+  },
+  {
+   "command": "get firewall internet-service-reputation",
+   "prompt": "vr-fortinet #",
+   "output": "== [ 1 ]\nid: 1\n== [ 2 ]\nid: 2\n== [ 3 ]\nid: 3\n== [ 4 ]\nid: 4\n== [ 5 ]\nid: 5",
+   "index": 198
+  },
+  {
+   "command": "get firewall internet-service-sld",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 199
+  },
+  {
+   "command": "get firewall internet-service-subapp",
+   "prompt": "vr-fortinet #",
+   "output": "== [ 104 ]\nid: 104",
+   "index": 200
+  },
+  {
+   "command": "get firewall ip-translation",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 201
+  },
+  {
+   "command": "get firewall ipmacbinding",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 202
+  },
+  {
+   "command": "get firewall ippool",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 203
+  },
+  {
+   "command": "get firewall ippool6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 204
+  },
+  {
+   "command": "get firewall iprope",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 205
+  },
+  {
+   "command": "get firewall ipv6-eh-filter",
+   "prompt": "vr-fortinet #",
+   "output": "hop-opt             : disable\ndest-opt            : disable\nhdopt-type          :\nrouting             : enable\nrouting-type        : 0\nfragment            : disable\nauth                : disable\nno-next             : disable",
+   "index": 206
+  },
+  {
+   "command": "get firewall ldb-monitor",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 207
+  },
+  {
+   "command": "get firewall local-in-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 208
+  },
+  {
+   "command": "get firewall local-in-policy6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 209
+  },
+  {
+   "command": "get firewall multicast-address",
+   "prompt": "vr-fortinet #",
+   "output": "== [ all ]\nname: all\n== [ all_hosts ]\nname: all_hosts\n== [ all_routers ]\nname: all_routers\n== [ Bonjour ]\nname: Bonjour\n== [ EIGRP ]\nname: EIGRP\n== [ OSPF ]\nname: OSPF\n== [ m1 ]\nname: m1",
+   "index": 210
+  },
+  {
+   "command": "get firewall multicast-address6",
+   "prompt": "vr-fortinet #",
+   "output": "== [ all ]\nname: all",
+   "index": 211
+  },
+  {
+   "command": "get firewall multicast-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 212
+  },
+  {
+   "command": "get firewall multicast-policy6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 213
+  },
+  {
+   "command": "get firewall network-service-dynamic",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 214
+  },
+  {
+   "command": "get firewall on-demand-sniffer",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 215
+  },
+  {
+   "command": "get firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 216
+  },
+  {
+   "command": "get firewall profile-group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 217
+  },
+  {
+   "command": "get firewall profile-protocol-options",
+   "prompt": "vr-fortinet #",
+   "output": "== [ default ]\nname: default",
+   "index": 218
+  },
+  {
+   "command": "get firewall proute",
+   "prompt": "vr-fortinet #",
+   "output": "list route policy info(vf=root):",
+   "index": 219
+  },
+  {
+   "command": "get firewall proute6",
+   "prompt": "vr-fortinet #",
+   "output": "list route policy6 info(vf=root):",
+   "index": 220
+  },
+  {
+   "command": "get firewall proxy-address",
+   "prompt": "vr-fortinet #",
+   "output": "== [ IPv4-address ]\nname: IPv4-address\n== [ IPv6-address ]\nname: IPv6-address",
+   "index": 221
+  },
+  {
+   "command": "get firewall proxy-addrgrp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 222
+  },
+  {
+   "command": "get firewall proxy-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 223
+  },
+  {
+   "command": "get firewall region",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 224
+  },
+  {
+   "command": "get firewall schedule",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 225
+  },
+  {
+   "command": "get firewall service",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 226
+  },
+  {
+   "command": "get firewall shaper",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 227
+  },
+  {
+   "command": "get firewall shaping-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 228
+  },
+  {
+   "command": "get firewall shaping-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 229
+  },
+  {
+   "command": "get firewall sniffer",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 230
+  },
+  {
+   "command": "get firewall ssh",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 231
+  },
+  {
+   "command": "get firewall ssl",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 232
+  },
+  {
+   "command": "get firewall ssl-server",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 233
+  },
+  {
+   "command": "get firewall ssl-ssh-profile",
+   "prompt": "vr-fortinet #",
+   "output": "== [ deep-inspection ]\nname: deep-inspection   use-ssl-server: disable\n== [ custom-deep-inspection ]\nname: custom-deep-inspection   use-ssl-server: disable\n== [ no-inspection ]\nname: no-inspection\n== [ certificate-inspection ]\nname: certificate-inspection",
+   "index": 234
+  },
+  {
+   "command": "get firewall traffic-class",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 235
+  },
+  {
+   "command": "get firewall ttl-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 236
+  },
+  {
+   "command": "get firewall vendor-mac",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 237
+  },
+  {
+   "command": "get firewall vendor-mac-summary",
+   "prompt": "vr-fortinet #",
+   "output": "Version: 0000100210\nTimestamp: 202403260900\nTotal number of MAC Ranges: 12904",
+   "index": 238
+  },
+  {
+   "command": "get firewall vip",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 239
+  },
+  {
+   "command": "get firewall vip6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 240
+  },
+  {
+   "command": "get firewall vipgrp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 241
+  },
+  {
+   "command": "get firewall vipgrp6",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 242
+  },
+  {
+   "command": "get firewall wildcard-fqdn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 243
+  },
+  {
+   "command": "get log custom-field",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 244
+  },
+  {
+   "command": "get log disk",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 245
+  },
+  {
+   "command": "get log eventfilter",
+   "prompt": "vr-fortinet #",
+   "output": "event               : enable\nsystem              : enable\nvpn                 : enable\nuser                : enable\nrouter              : enable\nwireless-activity   : enable\nwan-opt             : enable\nendpoint            : enable\nha                  : enable\nsecurity-rating     : enable\nfortiextender       : enable\nconnector           : enable\nsdwan               : enable\ncifs                : enable\nswitch-controller   : enable\nwebproxy            : enable",
+   "index": 246
+  },
+  {
+   "command": "get log fortianalyzer",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 247
+  },
+  {
+   "command": "get log fortianalyzer-cloud",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 248
+  },
+  {
+   "command": "get log fortianalyzer2",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 249
+  },
+  {
+   "command": "get log fortianalyzer3",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 250
+  },
+  {
+   "command": "get log fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 251
+  },
+  {
+   "command": "get log gui-display",
+   "prompt": "vr-fortinet #",
+   "output": "resolve-hosts       : enable\nresolve-apps        : enable\nfortiview-unscanned-apps: disable",
+   "index": 252
+  },
+  {
+   "command": "get log memory",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 253
+  },
+  {
+   "command": "get log null-device",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 254
+  },
+  {
+   "command": "get log setting",
+   "prompt": "vr-fortinet #",
+   "output": "resolve-ip          : disable\nresolve-port        : enable\nlog-user-in-upper   : disable\nfwpolicy-implicit-log: disable\nfwpolicy6-implicit-log: disable\nextended-log        : disable\nlocal-in-allow      : disable\nlocal-in-deny-unicast: disable\nlocal-in-deny-broadcast: disable\nlocal-in-policy-log : disable\nlocal-out           : enable\nlocal-out-ioc-detection: enable\ndaemon-log          : disable\nneighbor-event      : disable\nbrief-traffic-format: disable\nuser-anonymize      : disable\nexpolicy-implicit-log: disable\nlog-policy-comment  : disable\nrest-api-set        : disable\nrest-api-get        : disable\nlong-live-session-stat: enable\nextended-utm-log    : disable\ncustom-log-fields   :",
+   "index": 255
+  },
+  {
+   "command": "get log syslogd",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 256
+  },
+  {
+   "command": "get log syslogd2",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 257
+  },
+  {
+   "command": "get log syslogd3",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 258
+  },
+  {
+   "command": "get log syslogd4",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 259
+  },
+  {
+   "command": "get log tacacs+accounting",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 260
+  },
+  {
+   "command": "get log tacacs+accounting2",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 261
+  },
+  {
+   "command": "get log tacacs+accounting3",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 262
+  },
+  {
+   "command": "get log threat-weight",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 263
+  },
+  {
+   "command": "get log webtrends",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 264
+  },
+  {
+   "command": "get user adgrp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 265
+  },
+  {
+   "command": "get user certificate",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 266
+  },
+  {
+   "command": "get user domain-controller",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 267
+  },
+  {
+   "command": "get user exchange",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 268
+  },
+  {
+   "command": "get user external-identity-provider",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 269
+  },
+  {
+   "command": "get user fortitoken",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 270
+  },
+  {
+   "command": "get user fsso",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 271
+  },
+  {
+   "command": "get user fsso-polling",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 272
+  },
+  {
+   "command": "get user group",
+   "prompt": "vr-fortinet #",
+   "output": "== [ SSO_Guest_Users ]\nname: SSO_Guest_Users   id: 16777215\n== [ Guest-group ]\nname: Guest-group   id: 1",
+   "index": 273
+  },
+  {
+   "command": "get user krb-keytab",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 274
+  },
+  {
+   "command": "get user ldap",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 275
+  },
+  {
+   "command": "get user local",
+   "prompt": "vr-fortinet #",
+   "output": "== [ guest ]\nname: guest   id: 16777217",
+   "index": 276
+  },
+  {
+   "command": "get user nac-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 277
+  },
+  {
+   "command": "get user password-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 278
+  },
+  {
+   "command": "get user peer",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 279
+  },
+  {
+   "command": "get user peergrp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 280
+  },
+  {
+   "command": "get user pop3",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 281
+  },
+  {
+   "command": "get user quarantine",
+   "prompt": "vr-fortinet #",
+   "output": "quarantine          : enable\ntraffic-policy      :\nfirewall-groups     :\ntargets:",
+   "index": 282
+  },
+  {
+   "command": "get user radius",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 283
+  },
+  {
+   "command": "get user saml",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 284
+  },
+  {
+   "command": "get user scim",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 285
+  },
+  {
+   "command": "get user security-exempt-list",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 286
+  },
+  {
+   "command": "get user setting",
+   "prompt": "vr-fortinet #",
+   "output": "auth-type           : http https ftp telnet\nauth-cert           : Fortinet_Factory\nauth-ca-cert        :\nauth-secure-http    : disable\nauth-http-basic     : disable\nauth-ssl-allow-renegotiation: disable\nauth-src-mac        : enable\nauth-on-demand      : implicitly\nauth-timeout        : 5\nauth-timeout-type   : idle-timeout\nauth-portal-timeout : 3\nradius-ses-timeout-act: hard-timeout\nauth-blackout-time  : 0\nauth-invalid-max    : 5\nauth-lockout-threshold: 3\nauth-lockout-duration: 0\nper-policy-disclaimer: disable\nauth-ports:\nauth-ssl-min-proto-version: default\nauth-ssl-max-proto-version:\nauth-ssl-sigalgs    : all\ndefault-user-password-policy:",
+   "index": 287
+  },
+  {
+   "command": "get user tacacs+",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 288
+  },
+  {
+   "command": "get vpn certificate",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 289
+  },
+  {
+   "command": "get vpn ike",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 290
+  },
+  {
+   "command": "get vpn ipsec",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 291
+  },
+  {
+   "command": "get vpn kmip-server",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 292
+  },
+  {
+   "command": "get vpn l2tp",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable\nlcp-max-echo-fails  : 3\nhello-interval      : 60",
+   "index": 293
+  },
+  {
+   "command": "get vpn pptp",
+   "prompt": "vr-fortinet #",
+   "output": "status              : disable",
+   "index": 294
+  },
+  {
+   "command": "get vpn qkd",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 295
+  },
+  {
+   "command": "get vpn ssl",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 296
+  },
+  {
+   "command": "get vpn status",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 297
+  },
+  {
+   "command": "get webfilter categories",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 298
+  },
+  {
+   "command": "get webfilter content",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 299
+  },
+  {
+   "command": "get webfilter content-header",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 300
+  },
+  {
+   "command": "get webfilter fortiguard",
+   "prompt": "vr-fortinet #",
+   "output": "cache-mode          : ttl\ncache-prefix-match  : enable\ncache-mem-permille  : 1\novrd-auth-port-http : 8008\novrd-auth-port-https: 8010\novrd-auth-port-https-flow: 8015\novrd-auth-port-warning: 8020\novrd-auth-https     : enable\nwarn-auth-https     : enable\nclose-ports         : disable\nrequest-packet-size-limit: 0\nembed-image         : enable",
+   "index": 301
+  },
+  {
+   "command": "get webfilter ftgd-local-cat",
+   "prompt": "vr-fortinet #",
+   "output": "== [ custom1 ]\ndesc: custom1\n== [ custom2 ]\ndesc: custom2",
+   "index": 302
+  },
+  {
+   "command": "get webfilter ftgd-local-rating",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 303
+  },
+  {
+   "command": "get webfilter ftgd-local-risk",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 304
+  },
+  {
+   "command": "get webfilter ftgd-risk-level",
+   "prompt": "vr-fortinet #",
+   "output": "== [ high ]\nname: high\n== [ suspicious ]\nname: suspicious\n== [ moderate ]\nname: moderate\n== [ low ]\nname: low\n== [ trustworthy ]\nname: trustworthy\n== [ unrated ]\nname: unrated",
+   "index": 305
+  },
+  {
+   "command": "get webfilter ftgd-statistics",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 306
+  },
+  {
+   "command": "get webfilter ips-urlfilter-cache-setting",
+   "prompt": "vr-fortinet #",
+   "output": "dns-retry-interval  : 0\nextended-ttl        : 0",
+   "index": 307
+  },
+  {
+   "command": "get webfilter ips-urlfilter-setting",
+   "prompt": "vr-fortinet #",
+   "output": "device              :\ndistance            : 1\ngateway             : 0.0.0.0\ngeo-filter          :",
+   "index": 308
+  },
+  {
+   "command": "get webfilter ips-urlfilter-setting6",
+   "prompt": "vr-fortinet #",
+   "output": "device              :\ndistance            : 1\ngateway6            : ::\ngeo-filter          :",
+   "index": 309
+  },
+  {
+   "command": "get webfilter override",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 310
+  },
+  {
+   "command": "get webfilter override-usr",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 311
+  },
+  {
+   "command": "get webfilter profile",
+   "prompt": "vr-fortinet #",
+   "output": "== [ default ]\nname: default\n== [ monitor-all ]\nname: monitor-all\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default",
+   "index": 312
+  },
+  {
+   "command": "get webfilter search-engine",
+   "prompt": "vr-fortinet #",
+   "output": "== [ google ]\nname: google\n== [ yahoo ]\nname: yahoo\n== [ bing ]\nname: bing\n== [ yandex ]\nname: yandex\n== [ youtube ]\nname: youtube\n== [ baidu ]\nname: baidu\n== [ baidu2 ]\nname: baidu2\n== [ baidu3 ]\nname: baidu3\n== [ vimeo ]\nname: vimeo\n== [ yt-scan-1 ]\nname: yt-scan-1\n== [ yt-scan-2 ]\nname: yt-scan-2\n== [ yt-scan-3 ]\nname: yt-scan-3\n== [ yt-scan-4 ]\nname: yt-scan-4\n== [ yt-channel ]\nname: yt-channel\n== [ yt-pattern ]\nname: yt-pattern\n== [ twitter ]\nname: twitter\n== [ google-translate-1 ]\nname: google-translate-1\n== [ google-translate-2 ]\nname: google-translate-2",
+   "index": 313
+  },
+  {
+   "command": "get webfilter status",
+   "prompt": "vr-fortinet #",
+   "output": "Locale       : english\n\nService      : Web-filter\nStatus       : Disable\n\nService      : Antispam\nStatus       : Disable\n\nService      : Virus Outbreak Prevention\nStatus       : Disable",
+   "index": 314
+  },
+  {
+   "command": "get webfilter urlfilter",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 315
+  },
+  {
+   "command": "get antivirus exempt-list",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 316
+  },
+  {
+   "command": "get antivirus profile",
+   "prompt": "vr-fortinet #",
+   "output": "== [ default ]\nname: default\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default",
+   "index": 317
+  },
+  {
+   "command": "get antivirus quarantine",
+   "prompt": "vr-fortinet #",
+   "output": "agelimit            : forever\nmaxfilesize         : unlimited\nquarantine-quota    : 0\ndrop-infected       :\nstore-infected      : imap smtp pop3 http ftp nntp imaps smtps pop3s https ftps mapi cifs ssh\ndrop-machine-learning:\nstore-machine-learning: imap smtp pop3 http ftp nntp imaps smtps pop3s https ftps mapi cifs ssh\nlowspace            : overwrite old file\ndestination         : disk",
+   "index": 318
+  },
+  {
+   "command": "get antivirus settings",
+   "prompt": "vr-fortinet #",
+   "output": "machine-learning-detection: enable\nuse-extreme-db      : disable\ngrayware            : enable\noverride-timeout    : 0\ncache-infected-result: enable",
+   "index": 319
+  },
+  {
+   "command": "get ips custom",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 320
+  },
+  {
+   "command": "get ips decoder",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 321
+  },
+  {
+   "command": "get ips global",
+   "prompt": "vr-fortinet #",
+   "output": "fail-open           : disable\ndatabase            : extended\ntraffic-submit      : disable\nanomaly-mode        : continuous\nsession-limit-mode  : heuristic\nsocket-size         : 128 (MB)\nengine-count        : 0\nsync-session-ttl    : enable\ndeep-app-insp-timeout: 86400\ndeep-app-insp-db-limit: 100000\nexclude-signatures  : ot\npacket-log-queue-depth: 128\nngfw-max-scan-range : 4096\nav-mem-limit        : 0\ntls-active-probe:\n    interface-select-method: auto",
+   "index": 322
+  },
+  {
+   "command": "get ips rule",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 323
+  },
+  {
+   "command": "get ips rule-settings",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 324
+  },
+  {
+   "command": "get ips sensor",
+   "prompt": "vr-fortinet #",
+   "output": "== [ default ]\nname: default\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default\n== [ all_default ]\nname: all_default\n== [ all_default_pass ]\nname: all_default_pass\n== [ protect_http_server ]\nname: protect_http_server\n== [ protect_email_server ]\nname: protect_email_server\n== [ protect_client ]\nname: protect_client\n== [ high_security ]\nname: high_security",
+   "index": 325
+  },
+  {
+   "command": "get ips session",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 326
+  },
+  {
+   "command": "get ips settings",
+   "prompt": "vr-fortinet #",
+   "output": "packet-log-history  : 1\npacket-log-post-attack: 0\nips-packet-quota    : 0\nproxy-inline-ips    : enable\nha-session-pickup   : connectivity",
+   "index": 327
+  },
+  {
+   "command": "get ips view-map",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 328
+  },
+  {
+   "command": "get application custom",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 329
+  },
+  {
+   "command": "get application group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 330
+  },
+  {
+   "command": "get application list",
+   "prompt": "vr-fortinet #",
+   "output": "== [ default ]\nname: default\n== [ sniffer-profile ]\nname: sniffer-profile\n== [ wifi-default ]\nname: wifi-default\n== [ block-high-risk ]\nname: block-high-risk",
+   "index": 331
+  },
+  {
+   "command": "get application name",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 332
+  },
+  {
+   "command": "get application rule-settings",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 333
+  },
+  {
+   "command": "get dnsfilter domain-filter",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 334
+  },
+  {
+   "command": "get dnsfilter profile",
+   "prompt": "vr-fortinet #",
+   "output": "== [ default ]\nname: default",
+   "index": 335
+  }
+ ]
+}

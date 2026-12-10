@@ -4,7 +4,7 @@ import { columnsOf, rowsOf, type ColumnSpec } from './_columns';
 import { locatePartition } from '../partitioning/PartitionRouter';
 
 const SPEC: readonly ColumnSpec[] = [
-  ['TABLE_OWNER', 'str'], ['TABLE_NAME', 'str'], ['COMPOSITE', 'str', 3], ['PARTITION_NAME', 'str'], ['SUBPARTITION_COUNT', 'num'], ['HIGH_VALUE', 'str', 4000],
+  ['TABLE_OWNER', 'str'], ['TABLE_NAME', 'str'], ['COMPOSITE', 'str', 3], ['PARTITION_NAME', 'str'], ['SUBPARTITION_COUNT', 'num'], ['HIGH_VALUE', 'long'],
   ['HIGH_VALUE_LENGTH', 'num'], ['PARTITION_POSITION', 'num'], ['TABLESPACE_NAME', 'str'], ['PCT_FREE', 'num'], ['PCT_USED', 'num'], ['INI_TRANS', 'num'], ['MAX_TRANS', 'num'],
   ['INITIAL_EXTENT', 'num'], ['NEXT_EXTENT', 'num'], ['MIN_EXTENT', 'num'], ['MAX_EXTENT', 'num'], ['MAX_SIZE', 'num'], ['PCT_INCREASE', 'num'], ['FREELISTS', 'num'],
   ['FREELIST_GROUPS', 'num'], ['LOGGING', 'str', 7], ['COMPRESSION', 'str', 8], ['COMPRESS_FOR', 'str', 30], ['NUM_ROWS', 'num'], ['BLOCKS', 'num'], ['EMPTY_BLOCKS', 'num'],

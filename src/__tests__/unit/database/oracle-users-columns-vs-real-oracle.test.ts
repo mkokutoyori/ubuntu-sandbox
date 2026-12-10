@@ -32,7 +32,7 @@ describe('users', () => {
     expect(out).toContain('EXPIRED SAMEDAY');
   });
   it('CONNECT with a quoted password, then the privileges of the user under USERNAME', async () => {
-    const out = await sql('CREATE USER c##u1 IDENTIFIED BY "Xyz#98765";', 'GRANT CREATE SESSION TO c##u1;', 'CONNECT c##u1/"Xyz#98765"', 'SHOW USER', 'SELECT * FROM user_sys_privs;');
+    const out = await sql('CREATE USER c##u1 IDENTIFIED BY "Xyz#98765";', 'GRANT CREATE SESSION TO c##u1;', 'CONNECT c##u1/"Xyz#98765"', 'SHOW USER', 'SET LINESIZE 400', 'SELECT * FROM user_sys_privs;');
     expect(out).toContain('USER is "C##U1"');
     expect(lines(out).some(line => line.startsWith('USERNAME') && line.includes('PRIVILEGE'))).toBe(true);
     expect(out).not.toContain('ORA-01017');

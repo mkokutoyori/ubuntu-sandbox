@@ -115,7 +115,7 @@ async function laboratoire(extra: readonly string[] = []) {
     'config vpn ssl settings',
     'set status enable',
     'set servercert "PORTAIL"',
-    'set source-interface "port1"',
+    'set source-interface "port1"', 'set default-portal "full-access"',
     ...extra,
     'config authentication-rule',
     'edit 1', 'set groups "vpn-users"', 'set portal "full-access"', 'next', 'end',

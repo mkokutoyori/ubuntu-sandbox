@@ -22,13 +22,15 @@ export class FortiObject implements FortiObjectView {
     readonly spec: FortiTableSpec,
     public key: string,
     private readonly env: FortiSchemaEnvironment = EMPTY_ENVIRONMENT,
+    private readonly parent?: FortiObject,
   ) {
     this.attributes = attributeMap(spec);
     if (this.attributes.has('uuid') && spec.noAutoUuid !== true) this.values.set('uuid', [uuidFromSeed(`fortios:${spec.path.join(' ')}:${key}`)]);
+    for (const [name, factoryValue] of Object.entries(spec.factorySettings ?? {})) this.values.set(name, [...factoryValue]);
     this.keyAttribute = keyAttributeName(spec);
     for (const [name, childSpec] of childMap(spec)) {
       if (childSpec.kind === 'object') {
-        this.childSingletons.set(name, new FortiObject(childSpec, name, env));
+        this.childSingletons.set(name, new FortiObject(childSpec, name, env, this));
         continue;
       }
       const childTable = new FortiTable(childSpec, env);
@@ -43,6 +45,10 @@ export class FortiObject implements FortiObjectView {
 
   hasPhysicalKey(): boolean {
     return this.env.isPhysicalPort?.(this.key) ?? false;
+  }
+
+  parentObject(): FortiObject | undefined {
+    return this.parent;
   }
 
   childEntries(name: string): readonly FortiObject[] {

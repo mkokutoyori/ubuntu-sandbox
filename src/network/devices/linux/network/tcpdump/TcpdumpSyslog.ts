@@ -23,15 +23,16 @@ export function syslogText(bytes: readonly number[], length: number, verbose: nu
     if (index >= bytes.length) throw new LongjmpTruncated();
     return bytes[index];
   };
+  const printed = { text: '' };
   try {
-    return syslogBody(bytes, length, verbose, at);
+    return syslogBody(bytes, length, verbose, at, printed);
   } catch (error) {
-    if (error instanceof Truncated) return TRUNCATED;
+    if (error instanceof Truncated) return printed.text + TRUNCATED;
     throw error;
   }
 }
 
-function syslogBody(bytes: readonly number[], length: number, verbose: number, at: (index: number) => number): string {
+function syslogBody(bytes: readonly number[], length: number, verbose: number, at: (index: number) => number, printed: { text: string }): string {
   if (at(0) !== 0x3c) return INVALID;
   let offset = 1;
   let priority = 0;
@@ -46,8 +47,11 @@ function syslogBody(bytes: readonly number[], length: number, verbose: number, a
   const facilityName = FACILITIES[facility] ?? `unknown (${facility})`;
   const severityName = SEVERITIES[severity];
   if (verbose < 1) return `SYSLOG ${facilityName}.${severityName}, length: ${length}`;
-  let text = `SYSLOG, length: ${length}\n\tFacility ${facilityName} (${facility}), Severity ${severityName} (${severity})\n\tMsg: `;
-  if (length > offset) text += bytes.slice(offset, length).map(printableByte).join('');
-  if (verbose > 1) text += hexPrintLines(bytes.slice(0, length), '\n\t');
-  return text;
+  printed.text = `SYSLOG, length: ${length}\n\tFacility ${facilityName} (${facility}), Severity ${severityName} (${severity})\n\tMsg: `;
+  if (length > offset) {
+    printed.text += bytes.slice(offset, length).map(printableByte).join('');
+    if (bytes.length < length) throw new LongjmpTruncated();
+  }
+  if (verbose > 1) printed.text += hexPrintLines(bytes.slice(0, length), '\n\t');
+  return printed.text;
 }

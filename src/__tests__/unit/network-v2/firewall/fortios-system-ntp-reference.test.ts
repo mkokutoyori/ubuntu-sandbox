@@ -120,7 +120,7 @@ describe('server-mode and interface', () => {
   });
 
   it('witness (holds before too): without server-mode the FortiGate answers nobody', async () => {
-    const { client } = await lab([...server('set interface "port2"')]);
+    const { client } = await lab([...server('set server-mode disable', 'set interface "port2"')]);
     await run(client, ['configure terminal', 'ntp server 10.0.0.3', 'end']);
     converge(clock, 400_000);
     expect(await client.executeCommand('show ntp status')).toContain('Clock is unsynchronized');

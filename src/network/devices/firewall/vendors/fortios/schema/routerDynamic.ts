@@ -168,6 +168,7 @@ export const ROUTER_PREFIX_LIST: FortiTableSpec = {
 
 const RIP_NETWORK: FortiTableSpec = {
   path: ['router', 'rip', 'network'],
+  getAfter: 'neighbor',
   kind: 'table',
   keyType: 'integer',
   ordered: true,
@@ -218,17 +219,17 @@ export const ROUTER_RIP: FortiTableSpec = {
   renderOrder: 232,
   help: 'Configure RIP.',
   attributes: [
+    enable('default-information-originate', 'Advertise a default route.'),
+    count('default-metric', 'Default metric.', 1, 16, 1),
+    count('max-out-metric', "Maximum metric allowed to output(0 means 'not set').", 0, 16, 0),
+    text('passive-interface', 'Interfaces that listen without advertising.'),
+    count('update-timer', 'Update timer in seconds.', 1, 2147483647, 30),
+    count('timeout-timer', 'Timeout timer in seconds.', 1, 2147483647, 180),
+    count('garbage-timer', 'Garbage timer in seconds.', 1, 2147483647, 120),
     choice('version', 'RIP version this router speaks.', [
       { keyword: '1', description: 'RIPv1 — classful, broadcast.' },
       { keyword: '2', description: 'RIPv2 — classless, multicast 224.0.0.9.' },
     ], '2'),
-    enable('default-information-originate', 'Advertise a default route.'),
-    text('passive-interface', 'Interfaces that listen without advertising.'),
-    count('default-metric', 'Default metric.', 1, 16, 1),
-    count('max-out-metric', "Maximum metric allowed to output(0 means 'not set').", 0, 16, 0),
-    count('update-timer', 'Update timer in seconds.', 1, 2147483647, 30),
-    count('timeout-timer', 'Timeout timer in seconds.', 1, 2147483647, 180),
-    count('garbage-timer', 'Garbage timer in seconds.', 1, 2147483647, 120),
   ],
   children: [RIP_NETWORK, RIP_INTERFACE],
   onCommit(object, context) {

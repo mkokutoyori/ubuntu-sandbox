@@ -116,6 +116,7 @@ function unknownData(bytes: readonly number[], at: number, length: number): stri
 }
 
 function print(bytes: readonly number[], length: number, verbose: number, name: AddressName, sink: { text: string }): string {
+  if (bytes.length < HEADER_BYTES) throw new Truncated();
   const version = u8(bytes, 0);
   if (version !== SUPPORTED_VERSION) return `EIGRP version ${version} packet not supported`;
   const opcode = u8(bytes, 1);

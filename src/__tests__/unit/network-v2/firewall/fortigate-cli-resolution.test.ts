@@ -64,6 +64,7 @@
  * précisément le défaut n°2.
  */
 
+import { EXECUTE_BRANCHES } from '@/network/devices/firewall/vendors/fortios/diag/diagnoseBranches';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { FortiShell } from '@/network/devices/firewall/vendors/fortios/FortiShell';
@@ -163,9 +164,14 @@ describe('`execute` connait ses sous-commandes', () => {
     expect(sh.execute('exe trac 10.9.9.9')).toMatch(/ambiguous/i);
   });
 
-  it('`exe tracero` resout vers `execute traceroute`', () => {
+  it('`exe tracero` est AMBIGU sur un vrai FortiOS 7.6.2, `traceroute-options` existant (capture du boitier)', () => {
     const { sh } = shell();
-    const sortie = sh.execute('exe tracero 10.9.9.9');
+    expect(sh.execute('exe tracero 10.9.9.9')).toMatch(/ambiguous command before 'tracero'/);
+  });
+
+  it('`exe traceroute` s\'execute', () => {
+    const { sh } = shell();
+    const sortie = sh.execute('exe traceroute 10.9.9.9');
     expect(sortie).not.toMatch(/not implemented in this simulator/);
     expect(sortie).not.toMatch(/ambiguous/i);
     expect(sortie).toMatch(/traceroute|Unable|unreachable|\*/i);
@@ -421,7 +427,7 @@ describe('un vocabulaire declare ne ment pas', () => {
     const { sh } = shell();
     const proposees = sh.completions('execute ')
       .map(ligne => ligne.slice('execute '.length));
-    const declarees = FORTI_EXECUTE_COMMANDS.map(command => command.name);
+    const declarees = [...FORTI_EXECUTE_COMMANDS.map(command => command.name), ...EXECUTE_BRANCHES.map(([name]) => name)];
 
     for (const nom of declarees) expect(proposees).toContain(nom);
     for (const nom of proposees) expect(declarees).toContain(nom);
@@ -453,7 +459,7 @@ describe('la meme chose DANS LE TERMINAL, la ou l\'operateur tape', () => {
       'set subnet 192.168.10.0 255.255.255.0', 'next', 'end',
       'config firewall policy', 'edit 1']) await fgt.executeCommand(ligne);
 
-    expect(await tab(session, 'set srcaddr "N')).toBe('set srcaddr "NET-LAN" ');
+    expect(await tab(session, 'set srcaddr "NE')).toBe('set srcaddr "NET-LAN" ');
   });
 
   it('Tab descend dans le chemin d\'un `show`', async () => {

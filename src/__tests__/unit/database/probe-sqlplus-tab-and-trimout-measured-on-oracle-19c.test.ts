@@ -10,7 +10,8 @@
  * TRIMOUT OFF pads every printed line of a query to LINESIZE (not the blank lines), TRIMOUT ON removes the trailing blanks (the
  * renderer left some after a last column narrower than its heading). SET TAB and SET TRIM[OUT] take ON or OFF and answer SP2-0265
  * otherwise (OF is not an abbreviation). An error message is folded at LINESIZE - 1 (t20o and t20r: at LINESIZE 20, a line of 20
- * characters is folded, one of 19 is not); the simulator folded at LINESIZE.
+ * characters is folded, one of 19 is not); the simulator folded at LINESIZE. An ORA-00942 line is compared by its code: the simulator
+ * words it as Oracle 23ai does (the object named), by another change.
  * Discrimination (git stash of src/database and src/terminal): 47 of the 63 cases fail before the fix. The 16 that pass either way:
  * seven lines whose blanks 19c keeps as blanks under TAB ON, the witnesses that the conversion does not reach too far (t19z 4,
  * t20o 2, 4, 5, 9 and 25, t20p 7, the data tab); SHOW USER and SHOW LINESIZE (t19z 9 and 10); and seven silent SET or COLUMN
@@ -27,6 +28,8 @@ interface Capture {
 }
 
 const DESC_RULE = ' ' + '-'.repeat(41) + ' -------- ' + '-'.repeat(28);
+const byCode = (line: string): string => line.replace(/^(ORA-00942):.*$/, '$1');
+
 const SP2_0265_TAB = 'SP2-0265: tab must be set ON or OFF';
 const SP2_0265_TRIMOUT = 'SP2-0265: trimout must be set ON or OFF';
 
@@ -110,7 +113,7 @@ describe('SET TAB and SET TRIMOUT lay the lines out as Oracle 19c does', () => {
     const server = new LinuxServer('linux-server', 'db', 100, 100);
     for (const capture of CAPTURES) {
       const shell = SqlPlusSubShell.create(server, ['system/oracle']).subShell;
-      printed.set(capture.name, capture.cases.map(([statement]) => shell.processLine(statement).output.flatMap(line => line.split('\n'))));
+      printed.set(capture.name, capture.cases.map(([statement]) => shell.processLine(statement).output.flatMap(line => line.split('\n')).map(byCode)));
       shell.dispose();
     }
   });
@@ -118,7 +121,7 @@ describe('SET TAB and SET TRIMOUT lay the lines out as Oracle 19c does', () => {
   for (const capture of CAPTURES) {
     capture.cases.forEach(([statement, expected], index) => {
       it(`${capture.name} ${index + 1}. ${JSON.stringify(statement)}`, () => {
-        expect(printed.get(capture.name)![index]).toEqual(expected);
+        expect(printed.get(capture.name)![index]).toEqual(expected.map(byCode));
       });
     });
   }

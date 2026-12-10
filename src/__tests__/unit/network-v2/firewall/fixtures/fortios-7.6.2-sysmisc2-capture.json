@@ -1,0 +1,996 @@
+{
+ "image": "FortiOS 7.6.2 build3462 (FGVMK6)",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "config system ddns",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "show",
+   "prompt": "vr-fortinet (ddns) #",
+   "output": "config system ddns\nend"
+  },
+  {
+   "index": 5,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (ddns) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 6,
+   "command": "edit 70000",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 7,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 8,
+   "command": "show full",
+   "prompt": "vr-fortinet (0) #",
+   "output": "config system ddns\n    edit 1\n        unset ddns-server\n        set ddns-domain ''\n        set ddns-username ''\n        set ddns-password ENC gK9NpYBiUlDM3qyp/4TWjdFZ2GLeftzeZBeIs/WrHo7FgkFcYBP63Dy29oAZHZu0lEKJnJPp+mBZFxT1v2/qTzu0z0JvPG4F+17uUtXrFVuotiSDi01nIsVzSGy3EQOKw4I1OSu5l+Gu1EbGnjmulY7rPgiujrqcCpQ7ENoOpriEZJ3OnKEK7h4jpBf8o6LwFOvksFlmMjY3dkVA\n        set update-interval 0\n        set clear-text disable\n        set ssl-certificate \"Fortinet_Factory\"\n    next\nend"
+  },
+  {
+   "index": 9,
+   "command": "set ddns-server bogus",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 10,
+   "command": "set ddns-server dyndns.org",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 11,
+   "command": "set ddns-server genericDDNS",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 12,
+   "command": "set ddns-domain",
+   "prompt": "vr-fortinet (0) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 13,
+   "command": "set ddns-domain \"example.dyndns.org\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 14,
+   "command": "set ddns-server-addr bogus",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 15,
+   "command": "set ddns-username \"u1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'ddns-username'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 16,
+   "command": "set ddns-password \"p1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'ddns-password'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 17,
+   "command": "set update-interval 10",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The update-interval value 10 must be in the range of 60-2592000 or =0.\n\nvalue parse error before '10'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 18,
+   "command": "set update-interval 99999999",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The update-interval value 99999999 must be in the range of 60-2592000 or =0.\n\nvalue parse error before '99999999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 19,
+   "command": "set ssl-certificate bogus",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'ssl-certificate'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 20,
+   "command": "set bound-ip 999.9.9.9",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'bound-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 21,
+   "command": "set bound-ip 10.0.0.1",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'bound-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 22,
+   "command": "set monitor-interface bogus",
+   "prompt": "vr-fortinet (0) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 23,
+   "command": "set monitor-interface \"port1\"",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 24,
+   "command": "set use-public-ip enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'use-public-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 25,
+   "command": "set use-public-ip maybe",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'use-public-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 26,
+   "command": "set clear-text enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'clear-text'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 27,
+   "command": "set clear-text maybe",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'clear-text'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 28,
+   "command": "get",
+   "prompt": "vr-fortinet (0) #",
+   "output": "ddnsid              : 1\nddns-server         : genericDDNS\naddr-type           : ipv4\nserver-type         : ipv4\nddns-server-addr    : \"bogus\"\nddns-domain         : example.dyndns.org\nupdate-interval     : 0\nmonitor-interface   : \"port1\"\nddns-zone           :\nddns-ttl            : 300\nddns-auth           : disable"
+  },
+  {
+   "index": 29,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Please specify ddns-zone.\nobject check operator error, -56, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 30,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (ddns) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 31,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config system ddns\n    edit 1\n    next\nend"
+  },
+  {
+   "index": 32,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Attribute 'monitor-interface' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 33,
+   "command": "delete 1",
+   "prompt": "vr-fortinet (ddns) #",
+   "output": "delete table entry 1 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 34,
+   "command": "delete 99",
+   "prompt": "vr-fortinet (ddns) #",
+   "output": "delete table entry 99 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 35,
+   "command": "end",
+   "prompt": "vr-fortinet (ddns) #",
+   "output": ""
+  },
+  {
+   "index": 36,
+   "command": "config system sit-tunnel",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 37,
+   "command": "show",
+   "prompt": "vr-fortinet (sit-tunnel) #",
+   "output": "config system sit-tunnel\nend"
+  },
+  {
+   "index": 38,
+   "command": "edit \"s1\"",
+   "prompt": "vr-fortinet (sit-tunnel) #",
+   "output": "new entry 's1' added"
+  },
+  {
+   "index": 39,
+   "command": "show full",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "config system sit-tunnel\n    edit \"s1\"\n        set source 0.0.0.0\n        set destination 0.0.0.0\n        set ip6 ::/0\n        set interface ''\n        set use-sdwan disable\n        set auto-asic-offload enable\n    next\nend"
+  },
+  {
+   "index": 40,
+   "command": "set source 999.9.9.9",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "invalid gateway address!\nnode_check_object fail! for source 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 41,
+   "command": "set source 10.0.0.1",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 42,
+   "command": "set destination bogus",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "invalid gateway address!\nnode_check_object fail! for destination bogus\n\nvalue parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 43,
+   "command": "set destination 10.0.0.2",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 44,
+   "command": "set ip6 bogus",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "invalid ipv6 prefix\n\nvalue parse error before 'bogus'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 45,
+   "command": "set ip6 2001:db8::/64",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 46,
+   "command": "set interface bogus",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 47,
+   "command": "set interface \"port1\"",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 48,
+   "command": "set auto-asic-offload enable",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 49,
+   "command": "set auto-asic-offload maybe",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 50,
+   "command": "get",
+   "prompt": "vr-fortinet (s1) #",
+   "output": "name                : s1\nsource              : 10.0.0.1\ndestination         : 10.0.0.2\nip6                 : 2001:db8::/64\ninterface           : port1\nuse-sdwan           : disable\nauto-asic-offload   : enable"
+  },
+  {
+   "index": 51,
+   "command": "next",
+   "prompt": "vr-fortinet (s1) #",
+   "output": ""
+  },
+  {
+   "index": 52,
+   "command": "delete s1",
+   "prompt": "vr-fortinet (sit-tunnel) #",
+   "output": ""
+  },
+  {
+   "index": 53,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (sit-tunnel) #",
+   "output": "delete table entry nope unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 54,
+   "command": "end",
+   "prompt": "vr-fortinet (sit-tunnel) #",
+   "output": ""
+  },
+  {
+   "index": 55,
+   "command": "config system csf",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 56,
+   "command": "show full",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "config system csf\n    set status disable\n    set forticloud-account-enforcement enable\nend"
+  },
+  {
+   "index": 57,
+   "command": "set status enable",
+   "prompt": "vr-fortinet (csf) #",
+   "output": ""
+  },
+  {
+   "index": 58,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 59,
+   "command": "set group-name",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 60,
+   "command": "set group-name \"g1\"",
+   "prompt": "vr-fortinet (csf) #",
+   "output": ""
+  },
+  {
+   "index": 61,
+   "command": "set group-password",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'group-password'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 62,
+   "command": "set upstream-ip 999.9.9.9",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'upstream-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 63,
+   "command": "set upstream-ip 10.0.0.9",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'upstream-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 64,
+   "command": "set upstream-port 0",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "The upstream-port value 0 must be in the range of 1-65535.\n\nvalue parse error before '0'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 65,
+   "command": "set upstream-port 70000",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "The upstream-port value 70000 must be in the range of 1-65535.\n\nvalue parse error before '70000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 66,
+   "command": "set upstream-port 8013",
+   "prompt": "vr-fortinet (csf) #",
+   "output": ""
+  },
+  {
+   "index": 67,
+   "command": "set management-ip 10.0.0.1",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'management-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 68,
+   "command": "set configuration-sync bogus",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'configuration-sync'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 69,
+   "command": "set configuration-sync local",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'configuration-sync'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 70,
+   "command": "set fabric-device bogus",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'fabric-device'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 71,
+   "command": "get",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "status              : enable\nuid                 :\nupstream            :\nsource-ip           : 0.0.0.0\nupstream-interface-select-method: auto\nupstream-port       : 8013\ngroup-name          : g1\naccept-auth-by-cert : enable\nlog-unification     : enable\nauthorization-request-type: serial\nfabric-workers      : 2\ndownstream-access   : disable\nlegacy-authentication: disable\nfabric-object-unification: default\ntrusted-list:\nforticloud-account-enforcement: enable\nfile-mgmt           : enable\nfile-quota          : 0\nfile-quota-warning  : 90"
+  },
+  {
+   "index": 72,
+   "command": "config fabric-device",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'fabric-device'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 73,
+   "command": "edit \"d1\"",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 74,
+   "command": "show full",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "config system csf\n    set status enable\n    set uid ''\n    set upstream ''\n    set source-ip 0.0.0.0\n    set upstream-interface-select-method auto\n    set upstream-port 8013\n    set group-name \"g1\"\n    set accept-auth-by-cert enable\n    set log-unification enable\n    set authorization-request-type serial\n    set fabric-workers 2\n    set downstream-access disable\n    set legacy-authentication disable\n    set fabric-object-unification default\n    set forticloud-account-enforcement enable\n    set file-mgmt enable\n    set file-quota 0\n    set file-quota-warning 90\nend"
+  },
+  {
+   "index": 75,
+   "command": "set device-ip 999.9.9.9",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'device-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 76,
+   "command": "set device-ip 10.0.0.2",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'device-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 77,
+   "command": "set https-port 0",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'https-port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 78,
+   "command": "set https-port 70000",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'https-port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 79,
+   "command": "set https-port 443",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'https-port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 80,
+   "command": "set access-token \"x\"",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "command parse error before 'access-token'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 81,
+   "command": "next",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 82,
+   "command": "delete d1",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 83,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 84,
+   "command": "end",
+   "prompt": "vr-fortinet (csf) #",
+   "output": "IPAM can automatically assign LAN interface IP addresses and DHCP servers to help avoid conflicts within the CSF tree.\nWould you like to enable IPAM LAN address management? (y/n)\n\nSynchronized logging mechanism requires at least one FortiAnalyzer or FortiAnalyzer Cloud or FortiGate Cloud for root Security Fabric FortiGate.\nPlease setup at least one FortiAnalyzer or FortiAnalyzer Cloud or FortiGate Cloud before enabling Security Fabric.\nobject set operator error, -39 discard the setting\nCommand fail. Return code -39"
+  },
+  {
+   "index": 86,
+   "command": "unset group-name",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 87,
+   "command": "unset upstream-ip",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 88,
+   "command": "unset upstream-port",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 89,
+   "command": "unset management-ip",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 90,
+   "command": "unset configuration-sync",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 91,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 92,
+   "command": "config system lldp network-policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 93,
+   "command": "show",
+   "prompt": "vr-fortinet (network-policy) #",
+   "output": "config system lldp network-policy\nend"
+  },
+  {
+   "index": 94,
+   "command": "edit \"np1\"",
+   "prompt": "vr-fortinet (network-policy) #",
+   "output": "new entry 'np1' added"
+  },
+  {
+   "index": 95,
+   "command": "show full",
+   "prompt": "vr-fortinet (np1) #",
+   "output": null
+  },
+  {
+   "index": 96,
+   "command": "set oui bogus",
+   "prompt": "vr-fortinet (np1) #",
+   "output": "command parse error before 'oui'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 97,
+   "command": "set tlv bogus",
+   "prompt": "vr-fortinet (np1) #",
+   "output": "command parse error before 'tlv'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 98,
+   "command": "config voice",
+   "prompt": "vr-fortinet (np1) #",
+   "output": ""
+  },
+  {
+   "index": 99,
+   "command": "show full",
+   "prompt": "vr-fortinet (voice) #",
+   "output": "config voice\n    set status disable\n    set tag none\n    set dscp 46\nend"
+  },
+  {
+   "index": 100,
+   "command": "set status enable",
+   "prompt": "vr-fortinet (voice) #",
+   "output": ""
+  },
+  {
+   "index": 101,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (voice) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 102,
+   "command": "set tag bogus",
+   "prompt": "vr-fortinet (voice) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 103,
+   "command": "set tag dot1q",
+   "prompt": "vr-fortinet (voice) #",
+   "output": ""
+  },
+  {
+   "index": 104,
+   "command": "set vlan 5000",
+   "prompt": "vr-fortinet (voice) #",
+   "output": "The vlan value 5000 must be in the range of 1-4094.\n\nvalue parse error before '5000'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 105,
+   "command": "set vlan 10",
+   "prompt": "vr-fortinet (voice) #",
+   "output": ""
+  },
+  {
+   "index": 106,
+   "command": "set priority 9",
+   "prompt": "vr-fortinet (voice) #",
+   "output": "The priority value 9 must be in the range of 0-7.\n\nvalue parse error before '9'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 107,
+   "command": "set priority 5",
+   "prompt": "vr-fortinet (voice) #",
+   "output": ""
+  },
+  {
+   "index": 108,
+   "command": "set dscp 64",
+   "prompt": "vr-fortinet (voice) #",
+   "output": "The dscp value 64 must be in the range of 0-63.\n\nvalue parse error before '64'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 109,
+   "command": "set dscp 46",
+   "prompt": "vr-fortinet (voice) #",
+   "output": ""
+  },
+  {
+   "index": 110,
+   "command": "end",
+   "prompt": "vr-fortinet (voice) #",
+   "output": ""
+  },
+  {
+   "index": 111,
+   "command": "next",
+   "prompt": "vr-fortinet (np1) #",
+   "output": ""
+  },
+  {
+   "index": 112,
+   "command": "delete np1",
+   "prompt": "vr-fortinet (network-policy) #",
+   "output": ""
+  },
+  {
+   "index": 113,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (network-policy) #",
+   "output": "delete table entry nope unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 114,
+   "command": "end",
+   "prompt": "vr-fortinet (network-policy) #",
+   "output": ""
+  },
+  {
+   "index": 115,
+   "command": "config system mac-address-table",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'mac-address-table'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 116,
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 117,
+   "command": "edit \"00:11:22:33:44:55\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 118,
+   "command": "edit bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 119,
+   "command": "show full",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 120,
+   "command": "set interface bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 121,
+   "command": "set interface \"port1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 122,
+   "command": "set reply-substitute bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 123,
+   "command": "set reply-substitute 00:11:22:33:44:66",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 124,
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 125,
+   "command": "delete 00:11:22:33:44:55",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 126,
+   "command": "delete nope",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 127,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 128,
+   "command": "config system auto-install",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 129,
+   "command": "show full",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": "config system auto-install\n    set auto-install-config enable\n    set auto-install-image enable\n    set default-config-file \"fgt_system.conf\"\n    set default-image-file \"image.out\"\nend"
+  },
+  {
+   "index": 130,
+   "command": "set auto-install-config enable",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 131,
+   "command": "set auto-install-config maybe",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 132,
+   "command": "set auto-install-image enable",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 133,
+   "command": "set default-config-file bogus",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 134,
+   "command": "set default-config-file \"fgt_system.conf\"",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 135,
+   "command": "set default-image-file \"image.out\"",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 136,
+   "command": "get",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": "auto-install-config : enable\nauto-install-image  : enable\ndefault-config-file : fgt_system.conf\ndefault-image-file  : image.out"
+  },
+  {
+   "index": 137,
+   "command": "unset auto-install-config",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 138,
+   "command": "unset auto-install-image",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 139,
+   "command": "unset default-config-file",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 140,
+   "command": "unset default-image-file",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 141,
+   "command": "end",
+   "prompt": "vr-fortinet (auto-install) #",
+   "output": ""
+  },
+  {
+   "index": 142,
+   "command": "config system ips",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 143,
+   "command": "show full",
+   "prompt": "vr-fortinet (ips) #",
+   "output": "config system ips\n    set signature-hold-time 0h\nend"
+  },
+  {
+   "index": 144,
+   "command": "set signature-hold-time 0",
+   "prompt": "vr-fortinet (ips) #",
+   "output": "The value is invalid. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h).Command fail. Return code -651"
+  },
+  {
+   "index": 145,
+   "command": "set signature-hold-time 99999",
+   "prompt": "vr-fortinet (ips) #",
+   "output": "The value is invalid. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h).Command fail. Return code -651"
+  },
+  {
+   "index": 146,
+   "command": "set signature-hold-time 24",
+   "prompt": "vr-fortinet (ips) #",
+   "output": "The value is invalid. Format <#d##h> (day range: 0 - 7, hour range: 0 - 23, max hold time: 7d0h, default hold time: 0d0h).Command fail. Return code -651"
+  },
+  {
+   "index": 147,
+   "command": "set override-signature-hold-by-id enable",
+   "prompt": "vr-fortinet (ips) #",
+   "output": "command parse error before 'override-signature-hold-by-id'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 148,
+   "command": "set override-signature-hold-by-id maybe",
+   "prompt": "vr-fortinet (ips) #",
+   "output": "command parse error before 'override-signature-hold-by-id'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 149,
+   "command": "get",
+   "prompt": "vr-fortinet (ips) #",
+   "output": "signature-hold-time : 0h"
+  },
+  {
+   "index": 150,
+   "command": "unset signature-hold-time",
+   "prompt": "vr-fortinet (ips) #",
+   "output": ""
+  },
+  {
+   "index": 151,
+   "command": "unset override-signature-hold-by-id",
+   "prompt": "vr-fortinet (ips) #",
+   "output": "command parse error before 'override-signature-hold-by-id'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 152,
+   "command": "end",
+   "prompt": "vr-fortinet (ips) #",
+   "output": ""
+  },
+  {
+   "index": 153,
+   "command": "config system ips-urlfilter-dns",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 154,
+   "command": "show",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "config system ips-urlfilter-dns\nend"
+  },
+  {
+   "index": 155,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "invalid ip address\n\nvalue parse error before '1'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 156,
+   "command": "show full",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "config system ips-urlfilter-dns\nend"
+  },
+  {
+   "index": 157,
+   "command": "set address 999.9.9.9",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 158,
+   "command": "set address 10.0.0.53",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 159,
+   "command": "set ipv6-capability enable",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 160,
+   "command": "set status enable",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 161,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 162,
+   "command": "next",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 163,
+   "command": "delete 1",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "invalid ip address\n\nvalue parse error before '1'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 164,
+   "command": "delete 99",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": "invalid ip address\n\nvalue parse error before '99'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 165,
+   "command": "end",
+   "prompt": "vr-fortinet (ips-urlfilter-dns) #",
+   "output": ""
+  }
+ ]
+}
