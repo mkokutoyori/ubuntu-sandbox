@@ -832,6 +832,8 @@ export function buildCommitDevice(
           endPort: route.endPort,
           startSourcePort: route.startSourcePort,
           endSourcePort: route.endSourcePort,
+          tos: route.tos,
+          tosMask: route.tosMask,
           outputDevice: route.outputDevice,
           gateway: route.gateway,
           comment: route.comment,

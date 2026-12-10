@@ -215,14 +215,6 @@
     "command": "show full",
     "reason": "real: \"config router policy\"; simulator: \"config router policy\""
   },
-  "231": {
-    "command": "set tos 0x10",
-    "reason": "real: \"\"; simulator: \"command parse error before 'tos'\""
-  },
-  "232": {
-    "command": "set tos-mask 0xf0",
-    "reason": "real: \"\"; simulator: \"command parse error before 'tos-mask'\""
-  },
   "235": {
     "command": "set internet-service-id 1",
     "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'internet-service-id'\""

@@ -5781,6 +5781,8 @@ export class OracleExecutor extends BaseExecutor {
         throw new OracleError(904, `"${c.name.toUpperCase()}": invalid identifier`);
       }
     }
+    const plainColumns = stmt.columns.filter(c => !c.expression).map(c => c.name.toUpperCase());
+    if (new Set(plainColumns).size !== plainColumns.length) this.refuse(ORACLE_ERRORS.ORA_00957);
     const expressions = stmt.columns.map(c => c.expression ? c.expression.toUpperCase() : null);
     const hasExpressions = expressions.some(e => e !== null);
     const created: IndexMeta = {

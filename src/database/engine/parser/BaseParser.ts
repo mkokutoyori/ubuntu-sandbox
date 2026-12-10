@@ -942,6 +942,7 @@ export abstract class BaseParser {
     else if (this.matchWord('NOCACHE')) into.cache = false;
     else if (this.matchWord('NOPARALLEL')) into.parallel = 1;
     else if (this.matchWord('PARALLEL')) into.parallel = this.check(TokenType.NUMBER_LITERAL) ? number() : 0;
+    else if (this.matchWord('STORAGE') && this.check(TokenType.LPAREN)) this.skipParenthesised();
     else return false;
     return true;
   }

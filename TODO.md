@@ -5429,6 +5429,7 @@ Second absent-branches corpus (`fortios-absent2-corpus.txt`, 73 paths of diamete
 
 - [oracle-mview-log-options] `DBA_MVIEW_LOGS` now has the 20 columns of the real view (b116/b117, December 2026), and records the filter columns and INCLUDING NEW VALUES of `CREATE MATERIALIZED VIEW LOG`; the purge columns (PURGE_ASYNCHRONOUS, PURGE_START, LAST_PURGE_*) are constant and nothing purges a log. `DBMS_JOB` has no job table in the simulator, `DBA_JOBS`/`USER_JOBS` have their 18 columns and no rows.
 
+- [oracle-index-constraint] Measured on Oracle Free 23.26.4 (an index battery, December 2026), still different: `ALTER TABLE ADD CONSTRAINT ... PRIMARY KEY (b)` over columns that already carry another index (a bitmap index here) is ORA-01408 `such column list already indexed`, the simulator adds the constraint; `ALTER INDEX ... SHRINK SPACE` on an index in the SYSTEM tablespace is ORA-10635 (the simulator accepts it).
 - `user tacacs+` `authorization`: the 7.6.2 box accepts it (corpus app 285), the simulator now stores and renders it, and no login path asks a TACACS+ server for command authorization, so it has no effect. Closing it needs the TACACS+ authorization exchange after authentication on the remote-auth path.
 
 - [fortios differential corpora] Register of what the known-divergence lists still hold (237 entries over 12 corpora; the lists themselves, in `fixtures/fortios-7.6.2-*-known-divergences.json`, name each case with its real and simulated first line). Causes, measured:
