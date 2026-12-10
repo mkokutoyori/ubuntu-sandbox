@@ -54,7 +54,7 @@ import { JobBuilder } from '../job/JobBuilder';
 import { backupTailVerdict, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function normalizedBackupLine(line: string): string {
-  return line.trim().replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+  return line.trim().replace(/^(BACKUP)\s+DEVICE\s+TYPE\s+DISK\s+/i, '$1 ').replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
     (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`);
 }
 
@@ -194,14 +194,12 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP DATAFILE ([\d, ]+?)(\s+TAG\b.*|\s+FORMAT\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|)$/i,
                                                                    command: new BackupCommand('datafile')   },
       { pattern: /^BACKUP SPFILE(.*)$/i,                           command: new BackupCommand('spfile')     },
-      { pattern: /^BACKUP RECOVERY AREA(.*)$/i,                    command: new BackupCommand('recoveryArea') },
+      { pattern: /^BACKUP (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)(.*)$/i,   command: new BackupCommand('recoveryArea') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
       { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i, command: new RestoreSystemCommand('controlfile') },
       { pattern: /^RESTORE SPFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i,       command: new RestoreSystemCommand('spfile') },
-      { pattern: /^RESTORE ARCHIVELOG ALL( VALIDATE)?$/i,                 command: new RestoreArchivelogCommand('ALL') },
-      { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)( VALIDATE)?$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
-      { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)( VALIDATE)?$/i,             command: new RestoreArchivelogCommand('SCN') },
+      { pattern: /^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \d+(?: UNTIL SEQUENCE \d+)?|UNTIL SEQUENCE \d+|SEQUENCE \d+|FROM SCN \d+)(?: THREAD \d+)?)( VALIDATE)?$/i, command: new RestoreArchivelogCommand() },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
       { pattern: /^RESTORE (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RestoreCommand() },
@@ -274,6 +272,8 @@ export class RmanCommandDispatcher {
       { pattern: /^SHOW COMPRESSION ALGORITHM$/i,     command: new ShowCommand('COMPRESSION_ALGORITHM') },
       { pattern: /^SHOW SNAPSHOT CONTROLFILE NAME$/i,      command: new ShowCommand('SNAPSHOT_CONTROLFILE') },
       { pattern: /^SHOW EXCLUDE$/i,                   command: new ShowCommand('EXCLUDE') },
+      { pattern: /^SHOW AUXNAME$/i,                   command: new ShowCommand('AUXNAME') },
+      { pattern: /^SHOW DB_UNIQUE_NAME$/i,            command: new ShowCommand('DB_UNIQUE_NAME') },
       { pattern: /^SHOW ARCHIVELOG DELETION POLICY$/i, command: new ShowCommand('ARCHIVELOG_DELETION_POLICY') },
       { pattern: /^SHOW CHANNEL(?:\s+FOR DEVICE TYPE (DISK|SBT))?$/i, command: new ShowCommand('CHANNEL') },
       { pattern: /^CHANGE ARCHIVELOG ALL CROSSCHECK$/i, command: new CrosscheckCommand('ARCHIVELOG') },
@@ -313,6 +313,7 @@ export class RmanCommandDispatcher {
       { pattern: /^SWITCH TABLESPACE (\S+) TO COPY$/i,                       command: new SwitchCommand('TABLESPACE') },
       { pattern: /^SWITCH DATAFILE (\d+) TO COPY$/i,                         command: new SwitchCommand('DATAFILE') },
       { pattern: /^SET DBID\s+(\d+)$/i,                                   command: new SetCommand('DBID') },
+      { pattern: /^SET COMMAND ID TO '([^']*)'$/i,                       command: new SetCommand('COMMAND_ID') },
       { pattern: /^SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) TO '([^']+)'$/i, command: new SetCommand('AUTOBACKUP_FORMAT') },
       { pattern: /^SET MAXCORRUPT FOR DATAFILE (\d+) TO (\d+)$/i,    command: new SetCommand('MAXCORRUPT') },
       { pattern: /^SET UNTIL TIME '([^']+)'$/i,                     command: new SetCommand('UNTIL_TIME') },

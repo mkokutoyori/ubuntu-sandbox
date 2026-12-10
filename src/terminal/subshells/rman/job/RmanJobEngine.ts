@@ -984,12 +984,15 @@ export class RmanJobEngine implements IRmanJobEngine {
     const params = job.params ?? {};
     const inst = this._ctx.getInstanceState?.();
     if (inst === 'SHUTDOWN') return err(rmanInstanceDown(true));
-    const fromSequence = params.fromSequence === undefined ? 0 : Number(params.fromSequence);
-    const fromScn = params.fromScn === undefined ? 0 : Number(params.fromScn);
-    const wanted = selectArchivedLogs(this._archivedLogs(), { fromSequence, fromScn });
+    const number = (key: string): number | undefined => (params[key] === undefined ? undefined : Number(params[key]));
+    const wanted = selectArchivedLogs(this._archivedLogs(), {
+      fromSequence: number('fromSequence'), untilSequence: number('untilSequence'), sequence: number('sequence'), thread: number('thread'), fromScn: number('fromScn'),
+    });
+    if (wanted.length === 0) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'restore', formatFailureTime(rmanWall(this._ctx))), RMAN_ERRORS.RMAN_20242));
     const absent = wanted.filter(log => !this._ctx.vfs.fileExists(log.path));
     const unavailable: ArchivedLogRecord[] = [];
     const validating = params.validate === 'true';
+    const say = (stepName: string, message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName, pct: 60, message }); };
     const missingStack = (logs: ReadonlyArray<ArchivedLogRecord>): RmanError => rmanStack(
       RMAN_ERRORS.RMAN_06026_ABORT,
       ...[...logs].sort((a, b) => b.sequence - a.sequence).map(l => rmanMessage(RMAN_ERRORS.RMAN_06025, l.thread, l.sequence, l.firstScn)));
@@ -1002,20 +1005,22 @@ export class RmanJobEngine implements IRmanJobEngine {
         if (holder === undefined) unavailable.push(log); else holders.add(holder);
       }
       if (unavailable.length > 0) return err(missingStack(unavailable));
-      wanted.filter(log => this._ctx.vfs.fileExists(log.path)).forEach(log => this._bus.emit({
-        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'scan_archivelog', pct: 60, message: `channel ORA_DISK_1: scanning archived log ${log.path}`,
-      }));
+      wanted.filter(log => this._ctx.vfs.fileExists(log.path)).forEach(log => say('scan_archivelog', `channel ORA_DISK_1: scanning archived log ${log.path}`));
       return holders.size === 0 ? ok(undefined) : this._validateSets(job, [...holders]);
     }
+    for (const log of wanted.filter(entry => this._ctx.vfs.fileExists(entry.path))) {
+      say('archivelog_on_disk', `archived log for thread ${log.thread} with sequence ${log.sequence} is already on disk as file ${log.path}`);
+    }
+    let restored = 0;
     for (const log of absent) {
       const piece = this._restoreArchivedLogFromBackup(log.path);
       if (piece === null) { unavailable.push(log); continue; }
-      this._bus.emit({
-        type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'restore_archivelog', pct: 60,
-        message: `channel ORA_DISK_1: restoring archived log\narchived log thread=${log.thread} sequence=${log.sequence}\nchannel ORA_DISK_1: reading from backup piece ${piece}`,
-      });
+      if (restored === 0) say('start_restore', 'channel ORA_DISK_1: starting archived log restore to default destination');
+      restored++;
+      say('restore_archivelog', `channel ORA_DISK_1: restoring archived log\narchived log thread=${log.thread} sequence=${log.sequence}\nchannel ORA_DISK_1: reading from backup piece ${piece}`);
     }
     if (unavailable.length > 0) return err(missingStack(unavailable));
+    if (restored === 0) say('restore_not_done', 'restore not done; all files read only, offline, excluded, or already restored');
     return ok(undefined);
   }
 
