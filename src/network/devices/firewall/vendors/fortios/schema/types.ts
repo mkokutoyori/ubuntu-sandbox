@@ -68,6 +68,7 @@ export interface FortiObjectView {
   childEntries(name: string): readonly FortiObjectView[];
   childSetting(name: string, attribute: string): readonly string[];
   childGroup(name: string): FortiObjectView | undefined;
+  parentObject(): FortiObjectView | undefined;
 }
 
 export interface FortiSchemaEnvironment {

@@ -543,6 +543,28 @@ export const WANOPT_PROFILE: FortiTableSpec = {
   }],
 };
 
+const spamFilteringOn = (object: FortiObjectView): boolean => object.parentObject()?.effective('spam-filtering')[0] === 'enable';
+
+function spamTagging(action: string): FortiAttributeSpec[] {
+  return [
+    {
+      ...choice('action', 'Action for spam email.', [
+        { keyword: 'pass', description: 'Allow spam email to pass through.' },
+        { keyword: 'tag', description: 'Tag spam email with configured text in subject or header.' },
+        { keyword: 'discard', description: 'Discard (block) spam email.' },
+      ], action), availableWhen: spamFilteringOn,
+    },
+    {
+      ...multiChoice('tag-type', 'Tag subject or header for spam email.', [
+        ['subject', 'Prepend text to spam email subject.'],
+        ['header', 'Append a user defined mime header to spam email.'],
+        ['spaminfo', 'Append spam info to spam email header.'],
+      ], ['subject', 'spaminfo']), availableWhen: spamFilteringOn,
+    },
+    { ...text('tag-msg', 'Subject text or header added to spam email.'), quoted: true, defaultValue: ['Spam'], availableWhen: spamFilteringOn },
+  ];
+}
+
 export const EMAILFILTER_PROFILE: FortiTableSpec = {
   path: ["emailfilter", "profile"],
   fullShowsEmpty: true,
@@ -578,6 +600,7 @@ export const EMAILFILTER_PROFILE: FortiTableSpec = {
     help: "imap",
     attributes: [
       enable("log-all", "Enable/disable logging of all email traffic."),
+      ...spamTagging('tag'),
     ],
   }, {
     path: ["pop3"],
@@ -590,6 +613,7 @@ export const EMAILFILTER_PROFILE: FortiTableSpec = {
     help: "pop3",
     attributes: [
       enable("log-all", "Enable/disable logging of all email traffic."),
+      ...spamTagging('tag'),
     ],
   }, {
     path: ["smtp"],
@@ -602,6 +626,9 @@ export const EMAILFILTER_PROFILE: FortiTableSpec = {
     help: "smtp",
     attributes: [
       enable("log-all", "Enable/disable logging of all email traffic."),
+      ...spamTagging('discard'),
+      { ...enable('hdrip', 'Enable/disable SMTP email header IP checks for spamfsip, spamrbl and spambal filters.'), availableWhen: spamFilteringOn },
+      { ...enable('local-override', 'Enable/disable local filter to override SMTP remote check result.'), availableWhen: spamFilteringOn },
     ],
   }, {
     path: ["msn-hotmail"],

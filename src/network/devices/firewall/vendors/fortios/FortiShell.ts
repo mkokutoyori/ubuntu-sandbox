@@ -41,11 +41,11 @@ import {
   FORTI_GET_VIEWS, getViewHelp, resolvePathWords, viewContinuations, firstUnknownWord,
 } from './view/pathResolution';
 import { FortiValidator } from './runtime/FortiValidator';
-import { renderPath, renderWholeConfig } from './render/showRenderer';
+import { renderNestedConfig, renderPath, renderWholeConfig } from './render/showRenderer';
 import { seedPredefinedConfig } from './schema/seedPredefined';
 import { renderRevisionList } from './render/revisionRenderer';
 import { renderIpv6RoutingTable } from './diag/ipv6Renderers';
-import { renderGet } from './render/getRenderer';
+import { renderGet, renderObjectFields } from './render/getRenderer';
 import { buildCommitDevice } from './runtime/commitDevice';
 import { vipAddress } from '../../model/AddressObject';
 import { Firewall } from '../../Firewall';
@@ -918,6 +918,7 @@ export class FortiShell {
       const object = this.nav.currentObject();
       if (object) {
         const only = object.spec.kind === 'table' ? object.key : undefined;
+        if (object.spec.kind === 'object' && this.tree.spec(object.spec.path) === undefined) return renderNestedConfig(object, options).join('\n');
         return (renderPath(this.tree, object.spec.path, options, only) ?? []).join('\n');
       }
       const table = this.nav.currentTable();
@@ -939,6 +940,7 @@ export class FortiShell {
   private get(typed: readonly string[]): string {
     if (typed.length === 0) {
       const object = this.nav.currentObject();
+      if (object && object.spec.kind === 'object' && this.tree.spec(object.spec.path) === undefined) return renderObjectFields(object).join('\n');
       if (object) return renderGet(this.tree, object.spec.path, object.key)?.join('\n') ?? '';
       const table = this.nav.currentTable();
       if (table) return renderGet(this.tree, table.spec.path)?.join('\n') ?? '';
