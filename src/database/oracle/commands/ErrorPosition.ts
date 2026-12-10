@@ -167,6 +167,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*call\s+/i.exec(sql);
       return match === null ? null : match[0].length;
     }
+    case '01402': return afterKeyword(sql, /^\s*(?:insert\s+into|update)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '08004': return /^\s*insert\b/i.test(sql) ? afterKeyword(sql, /\b(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)(?=\.nextval\b)/i) : null;
     case '02183': case '02298': return 1;
     case '02443': return afterKeyword(sql, /\bdrop\s+constraint\s+(\S+)/i) ?? 1;
     case '38104': {
