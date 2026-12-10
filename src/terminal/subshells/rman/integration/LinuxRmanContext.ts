@@ -447,7 +447,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     this._oracle?.catalog.recordRmanAudit(
       record.sessionKey, record.user,
       { operation: record.operation, objectType: record.objectType, deviceType: record.deviceType },
-      record.returncode, record.commandText,
+      record.returncode,
     );
   }
 
