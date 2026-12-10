@@ -196,11 +196,11 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP RECOVERY AREA(.*)$/i,                    command: new BackupCommand('recoveryArea') },
       // RESTORE CONTROLFILE / SPFILE — précédent les autres RESTORE pour ne pas
       // matcher la pattern DATABASE accidentellement
-      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?)$/i, command: new RestoreSystemCommand('controlfile') },
-      { pattern: /^RESTORE SPFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?)$/i,       command: new RestoreSystemCommand('spfile') },
-      { pattern: /^RESTORE ARCHIVELOG ALL$/i,                        command: new RestoreArchivelogCommand('ALL') },
-      { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
-      { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)$/i,             command: new RestoreArchivelogCommand('SCN') },
+      { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i, command: new RestoreSystemCommand('controlfile') },
+      { pattern: /^RESTORE SPFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: VALIDATE)?)$/i,       command: new RestoreSystemCommand('spfile') },
+      { pattern: /^RESTORE ARCHIVELOG ALL( VALIDATE)?$/i,                 command: new RestoreArchivelogCommand('ALL') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SEQUENCE (\d+)( VALIDATE)?$/i,        command: new RestoreArchivelogCommand('SEQUENCE') },
+      { pattern: /^RESTORE ARCHIVELOG FROM SCN (\d+)( VALIDATE)?$/i,             command: new RestoreArchivelogCommand('SCN') },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) (\S+)(?:\s+(.*))?$/i, command: new RestoreCommand() },
       { pattern: /^RESTORE (DATAFILE) (\d+)(?:\s+(.*))?$/i,   command: new RestoreCommand() },
