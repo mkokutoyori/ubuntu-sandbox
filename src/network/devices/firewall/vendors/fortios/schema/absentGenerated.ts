@@ -602,6 +602,7 @@ export const WANOPT_AUTH_GROUP: FortiTableSpec = {
   accessGroup: 'wanoptgrp',
   renderOrder: 470.20,
   help: "wanopt auth-group",
+  fullShowsEmpty: true,
   attributes: [
     { ...word('name', 'Name.'), readOnly: true },
     choice("auth-method", "Select certificate or pre-shared key authentication for this authentication group.", [{ keyword: "cert", description: "Certificate authentication." },{ keyword: "psk", description: "Pre-shared secret key authentication." }], "cert"),

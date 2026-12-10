@@ -23,10 +23,6 @@
     "command": "get",
     "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
   },
-  "169": {
-    "command": "show full",
-    "reason": "real: \"config wanopt auth-group\"; simulator: \"config wanopt auth-group\""
-  },
   "173": {
     "command": "set peer bogus",
     "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'peer'\""
