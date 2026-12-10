@@ -2312,8 +2312,10 @@ export abstract class BaseParser {
       // Value can be a number, keyword (UNLIMITED, DEFAULT, NULL), or identifier (function name)
       // Special case: fractional days like 1/24 or 1/1440
       let value: string;
+      const negative = this.check(TokenType.ARITHMETIC_OP) && this.current().value === '-' && this.peekNext()?.type === TokenType.NUMBER_LITERAL;
+      if (negative) this.advance();
       if (this.check(TokenType.NUMBER_LITERAL)) {
-        value = this.advance().value;
+        value = `${negative ? '-' : ''}${this.advance().value}`;
         // Check for optional division suffix: 1/24, 1/1440, etc.
         if (this.check(TokenType.SLASH)) {
           this.advance(); // consume /

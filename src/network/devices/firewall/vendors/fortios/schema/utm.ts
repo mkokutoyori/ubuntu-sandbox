@@ -624,12 +624,12 @@ export const APPLICATION_LIST: FortiTableSpec = {
   attributes: [
     { ...word('name', 'List name.'), readOnly: true },
     text('comment', 'Comment.'),
+    { ...word('replacemsg-group', 'Replacement message group.'), acceptsEmptyValue: true },
+    enable('extended-log', 'Enable/disable extended logging.'),
     choice('other-application-action', 'Action for an application with no entry.', [
       { keyword: 'pass', description: 'Let it through.' },
       { keyword: 'block', description: 'Block it.' },
     ], 'pass'),
-    { ...word('replacemsg-group', 'Replacement message group.'), acceptsEmptyValue: true },
-    enable('extended-log', 'Enable/disable extended logging.'),
     enable('app-replacemsg', 'Enable/disable replacement messages for blocked applications.', ENABLED),
     enable('other-application-log', 'Enable/disable logging for other applications.'),
     enable('enforce-default-app-port', 'Enable/disable default application port enforcement for allowed applications.'),
@@ -639,7 +639,7 @@ export const APPLICATION_LIST: FortiTableSpec = {
       { keyword: 'block', description: 'Drop or block unknown applications.' },
     ], 'pass'),
     enable('unknown-application-log', 'Enable/disable logging for unknown applications.'),
-    multiChoice('p2p-block-list', 'P2P applications to be blocked.', ['skype', 'edonkey', 'bittorrent']),
+    { ...multiChoice('p2p-block-list', 'P2P applications to be blocked.', ['skype', 'edonkey', 'bittorrent']), unsetWhenEmpty: true },
     enable('deep-app-inspection', 'Enable/disable deep application inspection.', ENABLED),
     multiChoice('options', 'Basic application protocol signatures allowed by default.',
       ['allow-dns', 'allow-icmp', 'allow-http', 'allow-ssl'], ['allow-dns']),
