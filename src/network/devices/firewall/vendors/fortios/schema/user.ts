@@ -305,6 +305,7 @@ export const USER_TACACS: FortiTableSpec = {
       { keyword: 'pap', description: 'PAP.' },
       { keyword: 'chap', description: 'CHAP.' },
     ], 'auto'),
+    { ...address('source-ip', 'Source IP for communications to TACACS+ server.', ''), rejects: rejections.sourceAddressOnInterface() },
   ],
   onCommit(object, context) {
     context.device.applyRemoteAuthServer({

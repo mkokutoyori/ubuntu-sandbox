@@ -957,6 +957,7 @@ export const SYSTEM_DNS: FortiTableSpec = {
 
 export const SYSTEM_DNS_SERVER: FortiTableSpec = {
   path: ['system', 'dns-server'],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -975,7 +976,10 @@ export const SYSTEM_DNS_SERVER: FortiTableSpec = {
       { keyword: 'non-recursive', description: 'Answer from the local zones only.' },
       { keyword: 'forward-only', description: 'Forward what the local zones do not hold.' },
     ], 'recursive'),
-    enable('dnsfilter-profile', 'Enable/disable the DNS filter profile.', false),
+    { ...reference('dnsfilter-profile', 'DNS filter profile.', ['dnsfilter profile']), datasourceReference: true },
+    enable('doh', 'Enable/disable DNS over HTTPS/443 (default = disable).'),
+    enable('doh3', 'Enable/disable DNS over HTTP3/QUIC (default = disable).'),
+    enable('doq', 'Enable/disable DNS over QUIC/853 (default = disable).'),
   ],
   onCommit(object, context) {
     context.device.applyDnsServerInterface({
@@ -1012,7 +1016,7 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
     count('ttl', 'Default time-to-live value for the entries of this DNS zone (0 - 2147483647 sec, default = 86400).', 0, 2147483647, 86400),
     enable('authoritative', 'Enable/disable authoritative answers.', true),
     { ...address('ip-primary', 'IP address of the primary DNS server.'), availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'secondary' },
-    { name: 'forwarder', help: 'DNS zone forwarder IP address list.', quoted: false, multiValue: true, parts: [{ name: 'forwarder', type: 'IP_ADDR', description: 'IPv4 address.' }] },
+    { name: 'forwarder', help: 'DNS zone forwarder IP address list.', quoted: false, multiValue: true, parts: [{ name: 'forwarder', type: 'IP_ADDR', description: 'IPv4 address.' }], rejects: rejections.unassignableAddress('forwarder') },
     { name: 'forwarder6', help: 'Forwarder IPv6 address.', quoted: false, parts: [{ name: 'forwarder6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
     address('source-ip', 'Source IP for forwarding to DNS server.', '0.0.0.0'),
     { name: 'source-ip6', help: 'IPv6 source IP address for forwarding to DNS server.', quoted: false, parts: [{ name: 'source-ip6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
@@ -1614,7 +1618,7 @@ export const SYSTEM_NTP: FortiTableSpec = {
       { keyword: 'custom', description: 'Use any other available NTP server.' },
     ], 'fortiguard'),
     count('syncinterval', 'NTP synchronization interval (1 - 1440 min).', 1, 1440, 60),
-    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: (value, object, environment) => rejections.nodeCheckedAddress('source-ip')(value) ?? rejections.addressOwnedByInterface(address => ({ lines: [`${address} does not match any interface ip in vdom root.`, `node_check_object fail! for source-ip ${address}`], code: -8 }))(value, object, environment) },
+    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: rejections.sourceAddressOnInterface() },
     { ...text('source-ip6', 'Source IPv6 address for communication to the NTP server.', '::'), quoted: false },
     enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.'),
     { ...enable('authentication', 'Enable/disable authentication.'), availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },
