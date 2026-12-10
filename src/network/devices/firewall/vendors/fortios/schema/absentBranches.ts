@@ -1676,7 +1676,7 @@ export const IPS_SETTINGS_GEN: FortiTableSpec = {
   attributes: [
     count("packet-log-history", "Number of packets to capture before and including the one in which the IPS signature is detected (1 - 255).", 1, 255, 1),
     count("packet-log-post-attack", "Number of packets to log after the IPS signature is detected (0 - 255).", 0, 255, 0),
-    { ...text("ips-packet-quota", "Maximum amount of disk space in MB for logged packets when logging to disk. Range depends on disk size."), quoted: true, defaultValue: ["0"] },
+    count("ips-packet-quota", "Maximum amount of disk space in MB for logged packets when logging to disk. Range depends on disk size.", 0, 4294967295, 0),
     enable("proxy-inline-ips", "Enable/disable proxy-mode policy inline IPS support.", true),
     choice("ha-session-pickup", "IPS HA failover session pickup preference.", [{ keyword: "connectivity", description: "Prefer session continuity." },{ keyword: "security", description: "Prefer session complete security." }], "connectivity"),
   ],
