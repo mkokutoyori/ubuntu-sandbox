@@ -23,10 +23,6 @@
     "command": "get system sdwan",
     "reason": "real: \"status              : disable\"; simulator: \"status              : disable\""
   },
-  "157": {
-    "command": "get router rip",
-    "reason": "real: \"default-information-originate: disable\"; simulator: \"default-information-originate: disable\""
-  },
   "158": {
     "command": "get router ripng",
     "reason": "real: \"default-information-originate: disable\"; simulator: \"default-information-originate: disable\""

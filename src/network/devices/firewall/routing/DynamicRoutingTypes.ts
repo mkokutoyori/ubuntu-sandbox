@@ -26,6 +26,7 @@ export interface RipConfiguration {
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformationOriginate: boolean;
   readonly interfaces: readonly RipInterfaceSettings[];
+  readonly redistribute: readonly { readonly source: string; readonly metric: number; readonly routeMap?: string }[];
 }
 
 export interface OspfInterfaceSettings {
@@ -133,6 +134,7 @@ export const RIP_DEFAULTS: RipConfiguration = Object.freeze({
   networks: Object.freeze([]),
   passiveInterfaces: Object.freeze([]),
   defaultInformationOriginate: false,
+  redistribute: Object.freeze([]),
 });
 
 export const OSPF_DEFAULTS: OspfConfiguration = Object.freeze({

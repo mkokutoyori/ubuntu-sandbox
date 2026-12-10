@@ -1005,6 +1005,7 @@ export interface FortiTableSpec {
   readonly noAutoUuid?: boolean;
   readonly getAfter?: string;
   readonly getListColumns?: readonly string[];
+  readonly getRowLine?: (entry: FortiObjectView) => string;
   readonly fullShowsEmpty?: boolean;
   readonly factorySettings?: Readonly<Record<string, readonly string[]>>;
   readonly omitDefaultsInShow?: boolean;
