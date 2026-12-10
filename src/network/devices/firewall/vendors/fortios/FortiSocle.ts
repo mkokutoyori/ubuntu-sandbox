@@ -116,6 +116,7 @@ export interface SocleDeps {
   readonly diagnose: (rest: readonly string[]) => string;
   readonly fnsysctl: (rest: readonly string[]) => string;
   readonly runExecute: (rest: readonly string[]) => string;
+  readonly haClustered?: () => boolean;
   readonly leaveCli: () => string;
   readonly enterGlobal: () => string;
   readonly globalScope?: () => boolean;
@@ -472,9 +473,10 @@ export class FortiSocle {
         const argument: ArgumentSpec[] = leaf.argument === undefined ? [] : [{
           name: 'rest', type: 'REST', optional: true, description: leaf.argument,
         }];
-        out.push(this.withArgument(id, ['execute', command.name, ...leaf.words, ...argument],
+        const spec = this.withArgument(id, ['execute', command.name, ...leaf.words, ...argument],
           leaf.description,
-          (_s, args) => this.deps.runExecute([command.name, ...leaf.words, ...words(args.rest)])));
+          (_s, args) => this.deps.runExecute([command.name, ...leaf.words, ...words(args.rest)]));
+        out.push(command.name === 'ha' ? { ...spec, reachableWhen: () => this.deps.haClustered?.() ?? true } : spec);
       }
     }
     return out;
@@ -496,7 +498,7 @@ export class FortiSocle {
       command.help,
       (_s, args) => {
         const tail = (args.rest ?? '').split(/\s+/).filter(Boolean);
-        const missing = missingKeywords(command, tail);
+        const missing = command.name === 'ha' && this.deps.haClustered?.() === false ? null : missingKeywords(command, tail);
         if (missing !== null) {
           return FortiMessages.incomplete(missing.map(keyword => `\`${keyword}\``).join(' or '));
         }
@@ -771,16 +773,25 @@ export class FortiSocle {
         ['diagnose', 'sys', 'ha', 'reset-uptime'],
         'Reset this member cluster uptime, so the peer wins the next election.',
         () => this.deps.diagnose(['sys', 'ha', 'reset-uptime'])),
-      this.withArgument('execute ha synchronize',
-        ['execute', 'ha', 'synchronize', keywords('rest', '`start` or `stop`.', synchronizeWords())],
-        'Start or stop a configuration synchronisation.',
-        run2(['ha', 'synchronize'])),
-      this.plain('execute ha failover set', ['execute', 'ha', 'failover', 'set'],
-        'Give the primary role up.', () => this.deps.runExecute(['ha', 'failover', 'set'])),
-      this.withArgument('execute ha manage',
-        ['execute', 'ha', 'manage', rest('rest', 'Cluster member index.')],
-        'Open the CLI of another cluster member.',
-        run2(['ha', 'manage'])),
+      {
+        ...this.withArgument('execute ha synchronize',
+          ['execute', 'ha', 'synchronize', keywords('rest', '`start` or `stop`.', synchronizeWords())],
+          'Start or stop a configuration synchronisation.',
+          run2(['ha', 'synchronize'])),
+        reachableWhen: () => this.deps.haClustered?.() ?? true,
+      },
+      {
+        ...this.plain('execute ha failover set', ['execute', 'ha', 'failover', 'set'],
+          'Give the primary role up.', () => this.deps.runExecute(['ha', 'failover', 'set'])),
+        reachableWhen: () => this.deps.haClustered?.() ?? true,
+      },
+      {
+        ...this.withArgument('execute ha manage',
+          ['execute', 'ha', 'manage', rest('rest', 'Cluster member index.')],
+          'Open the CLI of another cluster member.',
+          run2(['ha', 'manage'])),
+        reachableWhen: () => this.deps.haClustered?.() ?? true,
+      },
       this.plain('diagnose debug reset', ['diagnose', 'debug', 'reset'],
         'Reset the debug settings.', () => this.deps.diagnose(['debug', 'reset'])),
       this.plain('diagnose debug enable', ['diagnose', 'debug', 'enable'],

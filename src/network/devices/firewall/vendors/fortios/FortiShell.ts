@@ -322,6 +322,7 @@ export class FortiShell {
       candidatesFor: (targets) => this.candidatesFor(targets),
       view: (rest, full) => this.show(rest, full),
       inspect: (rest) => this.get(rest),
+      haClustered: () => this.fw.getHa().getConfiguration().mode !== 'standalone',
       diagnose: (rest) => this.diagnose(rest),
       fnsysctl: (rest) => runFnsysctl(rest, this.diagDeps()),
       runExecute: (rest) => this.executeVerb(rest),

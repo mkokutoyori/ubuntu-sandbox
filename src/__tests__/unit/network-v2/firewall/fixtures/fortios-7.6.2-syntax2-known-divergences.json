@@ -13,19 +13,15 @@
   },
   "33": {
     "command": "execute date",
-    "reason": "real: \"current date is: 2026-12-05\"; simulator: \"current date is: 2026-12-09\""
+    "reason": "real: \"current date is: 2026-12-05\"; simulator: \"current date is: 2026-12-10\""
   },
   "34": {
     "command": "execute time",
-    "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 19:52:08\""
+    "reason": "real: \"current time is: 19:55:58\"; simulator: \"current time is: 04:56:12\""
   },
   "48": {
     "command": "execute disk list",
     "reason": "real: \"Disk Virtual-Disk    ref:  16  30.0GiB    type: IDE [Virtio Disk] dev: /dev/vdb\"; simulator: \"Disk Internal(boot) ref: 29.8GB type: SSD [Virtual disk] dev: /dev/sda\""
-  },
-  "72": {
-    "command": "execute ha failover",
-    "reason": "real: \"command parse error before 'failover'\"; simulator: \"no object in the end\""
   },
   "86": {
     "command": "diagnose sys ha status",
