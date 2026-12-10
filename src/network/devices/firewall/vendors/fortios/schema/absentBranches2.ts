@@ -1,6 +1,6 @@
 import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
-import { invalidUuid } from './rejections';
-import { choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiRejection, type FortiTableSpec } from './types';
+import { invalidUuid, nodeCheckedAddress } from './rejections';
+import { address, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiRejection, type FortiTableSpec } from './types';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -561,4 +561,60 @@ export const DLP_FILEPATTERN_GEN2: FortiTableSpec = {
   },
 };
 
-export const ABSENT_BRANCH2_SPECS: readonly FortiTableSpec[] = [DLP_DICTIONARY_GEN2, DLP_FILEPATTERN_GEN2, FIREWALL_TRAFFIC_CLASS_GEN2, SYSTEM_SPEED_TEST_SCHEDULE_GEN2, FIREWALL_INTERNET_SERVICE_ADDITION_GEN2, FIREWALL_INTERNET_SERVICE_EXTENSION_GEN2, SYSTEM_IPS_URLFILTER_DNS_GEN2, SYSTEM_IPS_URLFILTER_DNS6_GEN2, LOG_FORTIANALYZER_SETTING_GEN2, SYSTEM_AUTOUPDATE_SCHEDULE_GEN2, FIREWALL_SSH_HOST_KEY_GEN2, FIREWALL_SSH_SETTING_GEN2, LOG_FORTIANALYZER3_SETTING_GEN2, LOG_NULL_DEVICE_SETTING_GEN2, LOG_TACACS_ACCOUNTING2_FILTER_GEN2, LOG_TACACS_ACCOUNTING3_SETTING_GEN2, SYSTEM_AUTOUPDATE_TUNNELING_GEN2, FIREWALL_SSH_LOCAL_CA_GEN2, LOG_FORTIANALYZER_CLOUD_SETTING_GEN2, LOG_FORTIGUARD_SETTING_GEN2, LOG_TACACS_ACCOUNTING_FILTER_GEN2, LOG_TACACS_ACCOUNTING2_SETTING_GEN2, LOG_WEBTRENDS_FILTER_GEN2, SYSTEM_LLDP_NETWORK_POLICY_GEN2, FIREWALL_SSH_LOCAL_KEY_GEN2, LOG_FORTIANALYZER2_SETTING_GEN2, LOG_NULL_DEVICE_FILTER_GEN2, LOG_TACACS_ACCOUNTING_SETTING_GEN2, LOG_TACACS_ACCOUNTING3_FILTER_GEN2, LOG_WEBTRENDS_SETTING_GEN2];
+function urlRejection(name: string): (value: string) => FortiRejection | null {
+  return (value) => (/^https?:\/\//.test(value) ? null
+    : { lines: ['Invalid URL. Should start with http:// or https://', `node_check_object fail! for ${name} ${value}`], code: -651 });
+}
+
+const CERTIFICATE_RANGE = [{ keyword: 'global', description: 'Global range.' }, { keyword: 'vdom', description: 'VDOM IP address range.' }];
+const CERTIFICATE_SOURCE = [
+  { keyword: 'factory', description: 'Factory installed certificate.' },
+  { keyword: 'user', description: 'User generated certificate.' },
+  { keyword: 'bundle', description: 'Bundle file certificate.' },
+];
+
+export const VPN_CERTIFICATE_CRL_GEN2: FortiTableSpec = {
+  path: ['vpn', 'certificate', 'crl'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'vpngrp',
+  renderOrder: 499.9331,
+  help: 'vpn certificate crl',
+  attributes: [
+    { ...word('name', 'Name.'), readOnly: true },
+    { ...text('crl', 'Certificate Revocation List as a PEM file.'), quoted: true, unsetWhenEmpty: true },
+    choice('range', 'Either global or VDOM IP address range for the certificate.', CERTIFICATE_RANGE, 'global'),
+    choice('source', 'Certificate source type.', CERTIFICATE_SOURCE, 'user'),
+    { ...reference('update-vdom', 'VDOM for CRL update.', ['system vdom']), datasourceReference: true, defaultValue: ['root'], showDefault: true },
+    { ...text('ldap-server', 'LDAP server name for CRL auto-update.'), quoted: true, defaultValue: [''], rejects: value => ({ lines: ['LDAP server does not exist.', `node_check_object fail! for ldap-server ${value}`], code: -651 }) },
+    { ...text('http-url', 'HTTP server URL for CRL auto-update.'), quoted: true, defaultValue: [''], rejects: urlRejection('http-url') },
+    { ...text('scep-url', 'SCEP server URL for CRL auto-update.'), quoted: true, defaultValue: [''], rejects: urlRejection('scep-url') },
+    { ...reference('scep-cert', 'Local certificate for SCEP communication for CRL auto-update.', ['vpn certificate local']), certificateReference: true, defaultValue: ['Fortinet_CA_SSL'], showDefault: true },
+    count('update-interval', 'Time in seconds before the FortiGate checks for an updated CRL. Set to 0 to update only when it expires.', 0, 4294967295, 0),
+    { ...address('source-ip', 'Source IP address for communications to a HTTP or SCEP CA server.', '0.0.0.0'), rejects: nodeCheckedAddress('source-ip') },
+  ],
+};
+
+export const VPN_CERTIFICATE_REMOTE_GEN2: FortiTableSpec = {
+  path: ['vpn', 'certificate', 'remote'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'vpngrp',
+  renderOrder: 499.9332,
+  help: 'vpn certificate remote',
+  attributes: [
+    { ...word('name', 'Name.'), readOnly: true },
+    { ...text('remote', 'Remote certificate.'), quoted: true, unsetWhenEmpty: true },
+    choice('range', 'Either the global or VDOM IP address range for the remote certificate.', CERTIFICATE_RANGE, 'global'),
+    choice('source', 'Remote certificate source type.', CERTIFICATE_SOURCE, 'user'),
+  ],
+  onCommit(object) {
+    return (object.effective('remote')[0] ?? '') === '' ? 'Certificate cannot be empty.\nobject check operator error, -56, discard the setting' : undefined;
+  },
+};
+
+export const ABSENT_BRANCH2_SPECS: readonly FortiTableSpec[] = [VPN_CERTIFICATE_CRL_GEN2, VPN_CERTIFICATE_REMOTE_GEN2, DLP_DICTIONARY_GEN2, DLP_FILEPATTERN_GEN2, FIREWALL_TRAFFIC_CLASS_GEN2, SYSTEM_SPEED_TEST_SCHEDULE_GEN2, FIREWALL_INTERNET_SERVICE_ADDITION_GEN2, FIREWALL_INTERNET_SERVICE_EXTENSION_GEN2, SYSTEM_IPS_URLFILTER_DNS_GEN2, SYSTEM_IPS_URLFILTER_DNS6_GEN2, LOG_FORTIANALYZER_SETTING_GEN2, SYSTEM_AUTOUPDATE_SCHEDULE_GEN2, FIREWALL_SSH_HOST_KEY_GEN2, FIREWALL_SSH_SETTING_GEN2, LOG_FORTIANALYZER3_SETTING_GEN2, LOG_NULL_DEVICE_SETTING_GEN2, LOG_TACACS_ACCOUNTING2_FILTER_GEN2, LOG_TACACS_ACCOUNTING3_SETTING_GEN2, SYSTEM_AUTOUPDATE_TUNNELING_GEN2, FIREWALL_SSH_LOCAL_CA_GEN2, LOG_FORTIANALYZER_CLOUD_SETTING_GEN2, LOG_FORTIGUARD_SETTING_GEN2, LOG_TACACS_ACCOUNTING_FILTER_GEN2, LOG_TACACS_ACCOUNTING2_SETTING_GEN2, LOG_WEBTRENDS_FILTER_GEN2, SYSTEM_LLDP_NETWORK_POLICY_GEN2, FIREWALL_SSH_LOCAL_KEY_GEN2, LOG_FORTIANALYZER2_SETTING_GEN2, LOG_NULL_DEVICE_FILTER_GEN2, LOG_TACACS_ACCOUNTING_SETTING_GEN2, LOG_TACACS_ACCOUNTING3_FILTER_GEN2, LOG_WEBTRENDS_SETTING_GEN2];
