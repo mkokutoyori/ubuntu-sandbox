@@ -12,10 +12,10 @@ export const col = {
   long: (name: string): ColumnMeta => ({ name, dataType: { name: 'LONG', baseType: 'CLOB', nullable: true } }),
 };
 
-export type ColumnSpec = readonly [name: string, kind: 'str' | 'num' | 'date', width?: number];
+export type ColumnSpec = readonly [name: string, kind: 'str' | 'num' | 'date' | 'long', width?: number];
 
 export function columnsOf(spec: readonly ColumnSpec[]): ColumnMeta[] {
-  return spec.map(([name, kind, width]) => (kind === 'str' ? col.str(name, width ?? 128) : kind === 'num' ? col.num(name) : col.date(name)));
+  return spec.map(([name, kind, width]) => (kind === 'str' ? col.str(name, width ?? 128) : kind === 'num' ? col.num(name) : kind === 'long' ? col.long(name) : col.date(name)));
 }
 
 export function rowsOf(spec: readonly ColumnSpec[], objects: readonly Record<string, string | number | null>[]): (string | number | null)[][] {
