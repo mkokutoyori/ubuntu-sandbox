@@ -731,6 +731,12 @@ export class SecurityDclExecutor {
     const schema = this.resolveSchema(stmt.schema);
     // Commenting on a foreign schema requires COMMENT ANY TABLE.
     this.privileges.requireTableOperation(schema, stmt.tableName, 'COMMENT ANY TABLE', []);
+    const tableName = stmt.tableName.toUpperCase();
+    const meta = this.storage.getTableMeta(schema, tableName);
+    if (meta == null && !this.grantableObjectExists(schema, tableName)) throw this.failure(ORACLE_ERRORS.ORA_00942);
+    if (stmt.target === 'COLUMN' && stmt.columnName && meta != null && !meta.columns.some(column => column.name.toUpperCase() === stmt.columnName!.toUpperCase())) {
+      throw this.failure(ORACLE_ERRORS.ORA_00904, stmt.columnName.toUpperCase());
+    }
     if (stmt.target === 'COLUMN' && stmt.columnName) {
       this.catalog.setColumnComment(schema, stmt.tableName, stmt.columnName, stmt.text);
     } else {

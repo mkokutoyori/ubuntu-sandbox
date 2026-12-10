@@ -1314,6 +1314,7 @@ export class OracleExecutor extends BaseExecutor {
       case 'TruncateTableStatement': return this.executeTruncate(statement);
       case 'AlterTableStatement': return this.executeAlterTable(statement);
       case 'RenameStatement': {
+        if (!this.storage.getTableMeta(this.resolveSchema(statement.schema), statement.name.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_04043, statement.name.toUpperCase());
         this.executeAlterTable({
           type: 'AlterTableStatement', position: statement.position, schema: statement.schema, name: statement.name,
           actions: [{ action: 'RENAME_TABLE', newName: statement.newName }],

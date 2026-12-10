@@ -408,7 +408,7 @@ describe('the object actions of Table 3 reach the trail', () => {
     expect(run('RENAME ro TO rn;')).toContain('Table renamed.');
     expect(run('SELECT id FROM rn;')).toMatch(/\b7\b/);
     expect(run('SELECT id FROM ro;')).toContain('ORA-00942');
-    expect(run('RENAME nosuch TO x;')).toContain('ORA-00942');
+    expect(run('RENAME nosuch TO x;')).toContain('ORA-04043: Object NOSUCH does not exist.');
     expect(trail(run, "action_name = 'RENAME'")).toMatch(/RENAME\s+RO/);
   });
 });

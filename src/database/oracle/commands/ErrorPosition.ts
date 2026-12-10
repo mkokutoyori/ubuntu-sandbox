@@ -89,6 +89,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '00942': {
       if (/^\s*drop\s+view\b/i.test(sql)) return 0;
+      const commented = afterKeyword(sql, /^\s*comment\s+on\s+table\s+(\S+)/i);
+      if (commented !== null) return commented;
       const dropped = afterKeyword(sql, /^\s*drop\s+table\s+(\S+)/i);
       return dropped ?? missingRelation(sql, exists);
     }
@@ -119,6 +121,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       return name === undefined || on === null ? null : firstWord(sql, name, on.index);
     }
     case '30926': return afterKeyword(sql, /^\s*merge\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '02011': return afterKeyword(sql, /^\s*create\s+(?:shared\s+)?(?:public\s+)?database\s+link\s+(\S+)/i);
+    case '02024': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?database\s+link\s+(\S+)/i);
+    case '12154': { const link = sql.indexOf('@'); return link < 0 ? null : link + 1; }
     case '02149': return afterKeyword(sql, /\bdrop\s+partition\s+(\S+)/i);
     case '14074': return afterKeyword(sql, /\badd\s+partition\s+(\S+)/i);
     case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
