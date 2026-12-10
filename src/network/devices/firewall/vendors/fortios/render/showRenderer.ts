@@ -70,6 +70,8 @@ function attributeLines(
 function childLines(object: FortiObject, options: ShowOptions, indent: string): { lines: string[]; after?: number }[] {
   const out: { lines: string[]; after?: number }[] = [];
   for (const name of object.childNames()) {
+    const availableWhen = object.childSpec(name)?.availableWhen;
+    if (availableWhen !== undefined && !availableWhen(object)) continue;
     const lines: string[] = [];
     const table = object.child(name);
     if (table) {
