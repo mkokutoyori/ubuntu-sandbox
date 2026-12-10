@@ -308,6 +308,9 @@ export interface FortiPolicyRoutePatch {
   readonly endSourcePort: number;
   readonly tos: number;
   readonly tosMask: number;
+  readonly inputDeviceNegate: boolean;
+  readonly sourceNegate: boolean;
+  readonly destinationNegate: boolean;
   readonly comment?: string;
 }
 
