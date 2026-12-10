@@ -76,7 +76,7 @@ describe('RMAN conduit vraiment son instance', () => {
   it('ALTER DATABASE OPEN ouvre vraiment', () => {
     rman('SHUTDOWN IMMEDIATE;');
     rman('STARTUP MOUNT;');
-    expect(rman('ALTER DATABASE OPEN;')).toContain('database opened');
+    expect(rman('ALTER DATABASE OPEN;')).not.toContain('database opened');
     expect(instanceState()).toBe('OPEN');
   });
 
@@ -105,7 +105,7 @@ describe('le cycle complet se joue sans quitter RMAN', () => {
     expect(out).toContain('Oracle instance shut down');
     expect(out).toContain('database mounted');
     expect(out).toContain('Finished restore');
-    expect(out).toContain('database opened');
+    expect(out).toContain('Statement processed');
     expect(instanceState()).toBe('OPEN');
 
     const after = lab.sql(lab.prod, 'SELECT COUNT(*) FROM clients;');

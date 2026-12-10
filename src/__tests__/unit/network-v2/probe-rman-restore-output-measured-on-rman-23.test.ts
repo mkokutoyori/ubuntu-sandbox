@@ -4,6 +4,7 @@
  * `reading from backup piece <p>`, `piece handle=<p> tag=<t>`, `restored backup piece 1` and ONE `restore complete, elapsed time` for the set; a datafile restored earlier and not recovered since is
  * announced `skipping datafile N; already restored to file <path>` and, when nothing is left, `restore not done; all files read only, offline, excluded, or already restored`; on an OPEN database
  * the restore starts, then stops on `ORA-19870: error while restoring backup piece <path>`, `ORA-19573`, `ORA-19890: data file already in use` and `ORA-45909`.
+ * A blank line follows the channel lines of RESTORE and RECOVER (and only those).
  * Discriminated with git stash on src/terminal: 6 of the 7 cases fall; the witness that a restore is real again after RECOVER passes either way (the old engine never skipped a file).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -49,7 +50,7 @@ describe('RESTORE output', () => {
   it('RESTORE DATAFILE prints one backup set block and one restore complete', () => {
     const s = mounted();
     const text = s.text('RESTORE DATAFILE 4;');
-    expect(text).toMatch(new RegExp(`using channel ORA_DISK_1\\n${SET_HEAD.replace(/[()]/g, '\\$&')}channel ORA_DISK_1: restoring datafile 00004 to \\S+\\nchannel ORA_DISK_1: reading from backup piece (\\S+)\\nchannel ORA_DISK_1: piece handle=\\1 tag=B1\\nchannel ORA_DISK_1: restored backup piece 1\\nchannel ORA_DISK_1: restore complete, elapsed time: \\d\\d:\\d\\d:\\d\\d\\nFinished restore at `));
+    expect(text).toMatch(new RegExp(`using channel ORA_DISK_1\\n\\n${SET_HEAD.replace(/[()]/g, '\\$&')}channel ORA_DISK_1: restoring datafile 00004 to \\S+\\nchannel ORA_DISK_1: reading from backup piece (\\S+)\\nchannel ORA_DISK_1: piece handle=\\1 tag=B1\\nchannel ORA_DISK_1: restored backup piece 1\\nchannel ORA_DISK_1: restore complete, elapsed time: \\d\\d:\\d\\d:\\d\\d\\nFinished restore at `));
     expect(text).not.toContain('starting datafile 4 restore');
   });
 
@@ -65,7 +66,7 @@ describe('RESTORE output', () => {
     const s = mounted();
     s.text('RESTORE DATAFILE 4;');
     const again = s.text('RESTORE TABLESPACE USERS;');
-    expect(again).toMatch(/using channel ORA_DISK_1\nskipping datafile 4; already restored to file \S+\nrestore not done; all files read only, offline, excluded, or already restored\nFinished restore at /);
+    expect(again).toMatch(/using channel ORA_DISK_1\n\nskipping datafile 4; already restored to file \S+\nrestore not done; all files read only, offline, excluded, or already restored\nFinished restore at /);
   });
 
   it('RESTORE DATABASE after RESTORE DATAFILE skips that file first, then restores the others', () => {
@@ -92,7 +93,7 @@ describe('RESTORE output', () => {
     s.text('SHUTDOWN IMMEDIATE;');
     s.text('STARTUP MOUNT;');
     s.text('RESTORE DATABASE;');
-    s.text('RECOVER DATABASE;');
+    expect(s.text('RECOVER DATABASE;')).toMatch(/Starting recover at \S+\nusing channel ORA_DISK_1\n\nstarting media recovery\n/);
     const text = s.text('RESTORE DATAFILE 4;');
     expect(text).not.toContain('skipping datafile 4');
     expect(text).toContain('restoring datafile 00004');
