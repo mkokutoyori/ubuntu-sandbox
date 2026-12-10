@@ -538,7 +538,7 @@ export class SQLPlusSession {
 
   private pendingAccept: { name: string; fallback: string | null; numeric: boolean } | null = null;
   private unfinishedLine = '';
-  private pendingSubstitution: { sql: string; names: { name: string; persist: boolean }[]; answered: number } | null = null;
+  private pendingSubstitution: { sql: string; names: { name: string; persist: boolean }[]; answered: number; command?: boolean } | null = null;
 
   private missingSubstitutions(sql: string): { name: string; persist: boolean }[] {
     const c = this.settings.define;
@@ -588,7 +588,7 @@ export class SQLPlusSession {
       return { output: [`Enter value for ${pending.names[pending.answered].name.toLowerCase()}: `], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
     this.pendingSubstitution = null;
-    const result = this.executeSql(pending.sql);
+    const result = pending.command === true ? this.processLineInner(pending.sql) : this.executeSql(pending.sql);
     for (const name of pending.names) if (!name.persist) this.defines.delete(name.name);
     return result;
   }
@@ -1154,7 +1154,15 @@ export class SQLPlusSession {
       {
         name: 'PROMPT',
         matches: (u) => u === 'PROMPT' || u.startsWith('PROMPT '),
-        run: (trimmed) => this.ok(this.tabbed([trimmed.substring('PROMPT'.length).trimStart()])),
+        run: (trimmed) => {
+          const text = trimmed.substring('PROMPT'.length).trimStart();
+          const missing = this.missingSubstitutions(text);
+          if (missing.length > 0) {
+            this.pendingSubstitution = { sql: trimmed, names: missing, answered: 0, command: true };
+            return { output: [`Enter value for ${missing[0].name.toLowerCase()}: `], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
+          }
+          return this.ok(this.tabbed([this.substituteDefines(text).sql]));
+        },
       },
       {
         name: 'HOST',
