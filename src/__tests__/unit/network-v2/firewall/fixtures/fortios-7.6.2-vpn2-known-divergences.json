@@ -7,22 +7,6 @@
     "command": "set certname-rsa2048 bogus",
     "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'certname-rsa2048'\""
   },
-  "94": {
-    "command": "set source-ip 10.0.0.9",
-    "reason": "real: \"10.0.0.9 does not match any interface ip in vdom root.\"; simulator: \"\""
-  },
-  "133": {
-    "command": "set incoming-ip 10.0.0.1",
-    "reason": "real: \"No manual addressing interface has this IP address\"; simulator: \"\""
-  },
-  "134": {
-    "command": "set outgoing-ip 10.0.0.2",
-    "reason": "real: \"No manual addressing interface has this IP address\"; simulator: \"\""
-  },
-  "143": {
-    "command": "get",
-    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
-  },
   "173": {
     "command": "set peer bogus",
     "reason": "real: \"command parse error before 'bogus'\"; simulator: \"command parse error before 'peer'\""

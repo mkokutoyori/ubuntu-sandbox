@@ -1,5 +1,5 @@
 import { parseAuthorizedKeysLine } from '../../../../../protocols/ssh/SshPureUtils';
-import type { FortiObjectView, FortiRejection } from './types';
+import type { FortiObjectView, FortiRejection, FortiSchemaEnvironment } from './types';
 import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
 
 const HOSTNAME_LABEL = /^[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?$/;
@@ -246,6 +246,15 @@ export function invalidMemoryLogSize(value: string): FortiRejection | null {
 export function invalidSessionTtl(value: string): FortiRejection | null {
   if (/^\d+$/.test(value)) return null;
   return integerRejection(value, 'The value must be between 300 and 2764800', 'session-ttl', -2);
+}
+
+export function addressOwnedByInterface(
+  describe: (value: string) => Pick<FortiRejection, 'lines' | 'code'> & Partial<FortiRejection>,
+): (value: string, object?: unknown, environment?: FortiSchemaEnvironment) => FortiRejection | null {
+  return (value, _object, environment) => {
+    if (!isValidIPv4(value) || value === '0.0.0.0' || environment?.interfaceAddresses === undefined) return null;
+    return environment.interfaceAddresses().includes(value) ? null : describe(value);
+  };
 }
 
 export function nodeCheckedAddress(name: string): (value: string) => FortiRejection | null {

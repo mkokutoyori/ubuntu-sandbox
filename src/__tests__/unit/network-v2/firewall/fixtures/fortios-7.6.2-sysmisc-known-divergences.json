@@ -23,10 +23,6 @@
     "command": "get",
     "reason": "real: \"default             : 3600\"; simulator: \"default             : 3600\""
   },
-  "99": {
-    "command": "set source-ip 10.0.0.1",
-    "reason": "real: \"10.0.0.1 does not match any interface ip in vdom root.\"; simulator: \"\""
-  },
   "122": {
     "command": "end",
     "reason": "real: \"Attribute 'server' MUST be set.\"; simulator: \"\""

@@ -1589,7 +1589,7 @@ export const SYSTEM_NTP: FortiTableSpec = {
       { keyword: 'custom', description: 'Use any other available NTP server.' },
     ], 'fortiguard'),
     count('syncinterval', 'NTP synchronization interval (1 - 1440 min).', 1, 1440, 60),
-    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
+    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: (value, object, environment) => rejections.nodeCheckedAddress('source-ip')(value) ?? rejections.addressOwnedByInterface(address => ({ lines: [`${address} does not match any interface ip in vdom root.`, `node_check_object fail! for source-ip ${address}`], code: -8 }))(value, object, environment) },
     { ...text('source-ip6', 'Source IPv6 address for communication to the NTP server.', '::'), quoted: false },
     enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.'),
     { ...enable('authentication', 'Enable/disable authentication.'), availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },

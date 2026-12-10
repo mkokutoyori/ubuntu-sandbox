@@ -1,4 +1,5 @@
 import { address, choice, count, enable, reference, text, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
+import { addressOwnedByInterface } from './rejections';
 
 const bare = (name: string, help: string, byDefault: string): FortiAttributeSpec => ({
   name, help, quoted: false,
@@ -98,8 +99,8 @@ export const FTP_PROXY_EXPLICIT: FortiTableSpec = {
     enable('status', 'Enable/disable the explicit FTP proxy.'),
     { name: 'incoming-port', help: 'Accept incoming FTP requests on one or more ports.', quoted: false, multiValue: true, parts: [{ name: 'incoming-port', type: 'WORD', description: 'Port or port range.' }], defaultValue: ['21'], availableWhen: proxyOn,
       rejects: value => (/^\d+(-\d+)?$/.test(value) && value.split('-').every(part => Number(part) <= 65535) ? null : { lines: [`node_check_object fail! for incoming-port ${value}`], code: -651 }) },
-    { ...address('incoming-ip', 'Accept incoming FTP requests from this IP address. An interface must have this IP address.', '0.0.0.0'), availableWhen: proxyOn },
-    { ...address('outgoing-ip', 'Outgoing FTP requests will leave from this IP address. An interface must have this IP address.'), availableWhen: proxyOn },
+    { ...address('incoming-ip', 'Accept incoming FTP requests from this IP address. An interface must have this IP address.', '0.0.0.0'), availableWhen: proxyOn, rejects: addressOwnedByInterface(() => ({ lines: ['No manual addressing interface has this IP address'], code: -651, bare: true })) },
+    { ...address('outgoing-ip', 'Outgoing FTP requests will leave from this IP address. An interface must have this IP address.'), availableWhen: proxyOn, rejects: addressOwnedByInterface(() => ({ lines: ['No manual addressing interface has this IP address'], code: -651, bare: true })) },
     { ...choice('sec-default-action', 'Accept or deny explicit FTP proxy sessions when no FTP proxy firewall policy exists.', [{ keyword: 'accept', description: 'accept' }, { keyword: 'deny', description: 'deny' }], 'deny'), availableWhen: proxyOn },
     { ...choice('server-data-mode', 'Determine mode of data session on FTP server side.', [{ keyword: 'client', description: 'client' }, { keyword: 'passive', description: 'passive' }], 'client'), availableWhen: proxyOn },
     enable('ssl', 'Enable/disable the explicit FTPS proxy.'),
