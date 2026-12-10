@@ -29,6 +29,7 @@ import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import { isStaticParameter } from '../staticParameters';
 import { paramType } from '../views/_params';
 
@@ -101,7 +102,8 @@ export class InstanceAdminExecutor {
     if (stmt.action === 'SET' && stmt.parameter && stmt.value) {
       const scope = stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined;
       if (isStaticParameter(stmt.parameter) && scope !== 'SPFILE') {
-        throw new OracleError(2095, 'specified initialization parameter cannot be modified');
+        if (stmt.parameter.toLowerCase() === 'processes') throw new OracleError(2097, `${ORACLE_ERRORS.ORA_02097.replace(/^ORA-\d+: /, '')}\n${ORACLE_ERRORS.ORA_02095}`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_02095);
       }
       if (stmt.parameter.replace(/"/g, '').toLowerCase() === BROKER_COMMAND_PARAMETER) {
         return emptyResult(this.instance.requestBrokerCommand(decodeBrokerCommand(stmt.value)));

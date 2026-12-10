@@ -107,6 +107,8 @@ export const ORACLE_ERRORS = {
   ORA_54017: 'ORA-54017: UPDATE operation disallowed on virtual columns',
   ORA_02183: 'ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }',
   ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
+  ORA_02095: 'ORA-02095: specified initialization parameter cannot be modified',
+  ORA_02097: 'ORA-02097: parameter cannot be modified because specified value is invalid',
   ORA_02096: 'ORA-02096: specified initialization parameter is not modifiable with this option',
   ORA_00096: 'ORA-00096: invalid value %s for parameter %s, must be from among %s',
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
