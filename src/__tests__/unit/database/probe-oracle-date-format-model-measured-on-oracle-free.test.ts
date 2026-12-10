@@ -345,6 +345,8 @@ describe('SQL*Plus: the session date format keeps its case and is checked', () =
       '                                  *',
       'ERROR at line 1:',
       'ORA-01821: date format not recognized',
+      '',
+      '',
     ]);
   });
 

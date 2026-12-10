@@ -351,7 +351,7 @@ describe('UID, REVERSE and a view whose rows would fail', () => {
     expect(errorOf('CREATE OR REPLACE VIEW vcast AS SELECT CAST(v4 AS NUMBER) c FROM w')).toBe('no error');
   });
   it('the query runs when the view is read', () => {
-    expect(errorOf('SELECT c FROM vcast')).toBe('ORA-01722: invalid number');
+    expect(errorOf('SELECT c FROM vcast')).toMatch(/^ORA-01722: unable to convert string value containing 'a' to a number:/);
   });
 });
 
