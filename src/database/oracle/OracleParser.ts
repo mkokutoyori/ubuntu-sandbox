@@ -430,15 +430,17 @@ export class OracleParser extends BaseParser {
         do {
           // Parse qualified column: t.col = s.col or col = value
           let colName: string;
+          let qualifier: string | undefined;
           const id1 = this.expectIdentifier();
           if (this.match(TokenType.DOT)) {
+            qualifier = id1;
             colName = this.expectIdentifier();
           } else {
             colName = id1;
           }
           this.expect(TokenType.COMPARISON_OP, '=');
           const value = this.parseExpression();
-          assignments.push({ type: 'Assignment', position: pos, column: colName, value });
+          assignments.push({ type: 'Assignment', position: pos, column: colName, qualifier, value });
         } while (this.match(TokenType.COMMA));
 
         let matchedWhere: Expression | undefined;

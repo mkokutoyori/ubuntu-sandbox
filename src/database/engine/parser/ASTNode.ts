@@ -342,6 +342,7 @@ export interface ColumnDefinition extends ASTNode {
 export interface Assignment extends ASTNode {
   type: 'Assignment';
   column: string;
+  qualifier?: string;
   value: Expression;
 }
 

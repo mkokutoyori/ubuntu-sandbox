@@ -81,7 +81,7 @@ describe('MERGE and SAMPLE', () => {
     expect(out).toContain('5 n 9');
   });
   it('a target row matched twice is ORA-30926', async () => {
-    expect(await sql(...ROWS, "MERGE INTO t USING (SELECT 1 id FROM dual UNION ALL SELECT 1 FROM dual) s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.nm = 'z';")).toContain('ORA-30926: unable to get a stable set of rows in the source tables');
+    expect(await sql(...ROWS, "MERGE INTO t USING (SELECT 1 id FROM dual UNION ALL SELECT 1 FROM dual) s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.nm = 'z';")).toContain('ORA-30926: The operation attempted to update the same row');
   });
   it('SAMPLE with a seed is repeatable and its percent is bounded', async () => {
     const out = await sql(...ROWS, 'SELECT COUNT(*) FROM t SAMPLE (50) SEED (1);', 'SELECT COUNT(*) FROM t SAMPLE (50) SEED (1);');

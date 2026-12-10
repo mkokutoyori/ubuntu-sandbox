@@ -32,7 +32,7 @@ function firstSelectItem(sql: string): number | null {
 }
 
 function missingRelation(sql: string, exists: RelationExists): number | null {
-  const pattern = /\b(?:from|join|into|update|table|truncate\s+table|on)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/gi;
+  const pattern = /\b(?:from|join|into|update|using|table|truncate\s+table|on)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/gi;
   const spans = stringSpans(sql);
   for (let match = pattern.exec(sql); match !== null; match = pattern.exec(sql)) {
     if (insideString(spans, match.index)) continue;
@@ -84,7 +84,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
   const code = /^ORA-(\d{5})/.exec(message)?.[1];
   switch (code) {
     case '00904': {
-      const name = /^ORA-00904: "([^"]+)"/.exec(message)?.[1];
+      const name = /^ORA-00904: ("[^"]+"(?:\."[^"]+")?)/.exec(message)?.[1]?.replace(/"/g, '');
       return name === undefined ? null : firstWord(sql, name);
     }
     case '00942': {
@@ -113,6 +113,12 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '02183': case '02298': return 1;
     case '02443': return afterKeyword(sql, /\bdrop\s+constraint\s+(\S+)/i) ?? 1;
+    case '38104': {
+      const name = /: ("[^"]+"(?:\."[^"]+")?)$/.exec(message)?.[1]?.replace(/"/g, '');
+      const on = /\bon\s*\(/i.exec(sql);
+      return name === undefined || on === null ? null : firstWord(sql, name, on.index);
+    }
+    case '30926': return afterKeyword(sql, /^\s*merge\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '02149': return afterKeyword(sql, /\bdrop\s+partition\s+(\S+)/i);
     case '14074': return afterKeyword(sql, /\badd\s+partition\s+(\S+)/i);
     case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);

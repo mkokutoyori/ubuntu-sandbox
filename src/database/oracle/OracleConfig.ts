@@ -293,7 +293,8 @@ export const ORACLE_ERRORS = {
   ORA_02303: 'ORA-02303: cannot drop or replace a type with type or table dependents',
   ORA_02289: 'ORA-02289: sequence does not exist',
   ORA_30562: 'ORA-30562: SAMPLE percent must be in the range [0.000001,100)',
-  ORA_30926: 'ORA-30926: unable to get a stable set of rows in the source tables',
+  ORA_30926: "ORA-30926: The operation attempted to update the same row (rowid: '%s') twice.",
+  ORA_38104: 'ORA-38104: Columns referenced in the ON Clause cannot be updated: %s',
   /** Column already exists in table */
   ORA_01430: 'ORA-01430: column being added already exists in table',
   /** Cannot drop column — table has only one column */
