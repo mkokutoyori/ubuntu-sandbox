@@ -170,7 +170,11 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const bare = /\b(?:varchar2|nvarchar2|raw)(?=\s*[,)])/i.exec(sql);
       return bare === null || !/^\s*create\s+table\b/i.test(sql) ? null : bare.index + bare[0].length;
     }
-    case '01722': return /unable to convert string value/.test(message) ? afterKeyword(sql, /\bdefault\s+('(?:[^']|'')*')/i) : null;
+    case '01722': {
+      const text = /invalid string value: ([\s\S]*)$/.exec(message)?.[1];
+      const at = text === undefined ? -1 : sql.indexOf(`'${text.replace(/'/g, "''")}'`);
+      return at < 0 ? null : at;
+    }
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
     case '00957': return duplicateColumnOffset(sql);
     case '02149': return afterKeyword(sql, /\bdrop\s+partition\s+(\S+)/i);

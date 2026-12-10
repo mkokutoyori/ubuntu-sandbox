@@ -3268,6 +3268,28 @@ export const PREDEFINED_PROFILE_SEEDS: Readonly<Record<string, Readonly<Record<s
    "children": {}
   }
  },
+ "emailfilter profile": {
+  "sniffer-profile": { "settings": { "comment": ["Malware and phishing URL monitoring."] }, "children": {} },
+  "default": { "settings": { "comment": ["Malware and phishing URL filtering."] }, "children": {} }
+ },
+ "icap profile": {
+  "default": {
+   "settings": {},
+   "children": {
+    "icap-headers": {
+     "1": { "name": ["X-Authenticated-User"], "content": ["$auth_user_uri"], "base64-encoding": ["enable"] },
+     "2": { "name": ["X-Authenticated-Groups"], "content": ["$auth_group_uri"], "base64-encoding": ["enable"] }
+    }
+   }
+  }
+ },
+ "file-filter profile": {
+  "default": { "settings": { "comment": ["File type inspection."] }, "children": {} },
+  "sniffer-profile": { "settings": { "comment": ["File type inspection."] }, "children": {} }
+ },
+ "casb profile": {
+  "default": { "settings": {}, "children": {} }
+ },
  "vpn ssl web portal": {
   "full-access": {
    "settings": {
