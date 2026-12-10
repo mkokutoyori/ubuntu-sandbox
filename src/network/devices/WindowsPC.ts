@@ -5454,6 +5454,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return ZonedDate.in(this.clockPort.wall(), this.identity.timezone);
   }
 
+  hostWallClock(): { nowMs(): number; zoneName(): string } {
+    return { nowMs: () => this.simulatedDate().getTime(), zoneName: () => this.identity.timezone };
+  }
+
   simulatedNow(): number {
     return this.clockPort.monotonic() - this.bootMonotonicMs;
   }

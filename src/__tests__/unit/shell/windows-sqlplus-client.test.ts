@@ -73,7 +73,7 @@ describe('sqlplus on a Windows PC', () => {
     const before = server.getPorts()[0].getCounters().framesIn;
     await send('sqlplus system/oracle@10.20.0.20:1521/ORCL');
     expect(term.getPrompt()).toMatch(/^SQL>/);
-    expect(screen()).toContain('Connected.');
+    expect(screen()).toContain('Connected to:');
     expect(server.getPorts()[0].getCounters().framesIn).toBeGreaterThan(before);
     await send('SELECT 777 FROM dual;');
     expect(screen()).toContain('777');

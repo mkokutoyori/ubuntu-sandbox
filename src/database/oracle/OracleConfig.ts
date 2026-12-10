@@ -127,6 +127,7 @@ export const ORACLE_ERRORS = {
   // ── Authentication & Session Errors ──
   /** Not logged on */
   ORA_01012: 'ORA-01012: not logged on',
+  ORA_01005: 'ORA-01005: null password given; logon denied',
   /** Invalid username/password */
   ORA_01017: 'ORA-01017: invalid username/password; logon denied',
   /** Insufficient privileges */

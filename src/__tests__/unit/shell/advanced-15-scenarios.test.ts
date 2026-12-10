@@ -459,7 +459,7 @@ describe('Deep shell nesting — 4 to 5 levels', () => {
     // lines actually arrive — on the server side of the wire
     // (docs/PRD-SSH-Unification.md §4bis B2). The client just sees the
     // prompt it reports back.
-    await typeSub(t, 'sqlplus / as sysdba');
+    await typeSub(t, 'sqlplus /nolog');
     expect(t.getPrompt()).toMatch(/^SQL>/);
     await typeSub(t, 'exit');
     expect(t.getPrompt()).toMatch(/alice@linuxA/);
@@ -1674,7 +1674,7 @@ describe('Root-cause shell/session integrity', () => {
     expect(t.getPrompt()).toMatch(/@linuxA/);
 
     // L6 sqlplus
-    await typeSub(t, 'sqlplus / as sysdba');
+    await typeSub(t, 'sqlplus /nolog');
     expect(t.getPrompt()).toMatch(/^SQL>/);
 
     // L7 back to linux from sqlplus-host
@@ -1786,7 +1786,7 @@ describe('Root-cause shell/session integrity', () => {
     await typeSshSub(t, 'ssh -o StrictHostKeyChecking=accept-new alice@10.0.0.1', 'alice');
     snap();
 
-    await typeSub(t, 'sqlplus / as sysdba');
+    await typeSub(t, 'sqlplus /nolog');
     snap();
 
     // unwind
