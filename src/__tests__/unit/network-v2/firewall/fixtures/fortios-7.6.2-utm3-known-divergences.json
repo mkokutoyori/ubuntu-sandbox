@@ -35,10 +35,6 @@
     "command": "edit 1",
     "reason": "real: \"\"; simulator: \"new entry '1' added\""
   },
-  "78": {
-    "command": "show",
-    "reason": "real: \"config file-filter profile\"; simulator: \"config file-filter profile\""
-  },
   "80": {
     "command": "show full",
     "reason": "real: \"config file-filter profile\"; simulator: \"config file-filter profile\""
