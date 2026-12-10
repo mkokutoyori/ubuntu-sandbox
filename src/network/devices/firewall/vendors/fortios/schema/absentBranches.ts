@@ -1,5 +1,6 @@
 import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
-import { interfaceWithoutAddress, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { interfaceWithoutAddress, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -1928,8 +1929,12 @@ export const SYSTEM_REPLACEMSG_IMAGE_GEN: FortiTableSpec = {
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
     choice("image-type", "Image type.", [{ keyword: "gif", description: "GIF image." },{ keyword: "jpg", description: "JPEG image." },{ keyword: "tiff", description: "TIFF image." },{ keyword: "png", description: "PNG image." }], "png"),
-    { ...text("image-base64", "Image data."), quoted: true },
+    { ...text("image-base64", "Image data."), quoted: true, rejects: invalidBase64Data },
   ],
+  onCommit(object) {
+    if ((object.effective("image-base64")[0] ?? '') === '' && !(object.key in (PREDEFINED_ENTRY_SETTINGS['system replacemsg-image'] ?? {}))) return "Error: No image data!\nobject set operator error, -56 discard the setting";
+    return undefined;
+  },
 };
 
 export const SYSTEM_SDN_CONNECTOR_GEN: FortiTableSpec = {

@@ -146,6 +146,20 @@ export function invalidClock(name: string, announced: boolean): (value: string) 
   };
 }
 
+export function unassignableAddress(name: string): (value: string) => FortiRejection | null {
+  return value => (isValidIPv4(value) ? null
+    : { lines: ['The IP address is not assignable.', `node_check_object fail! for ${name} ${value}`], code: -8 });
+}
+
+export function invalidBase64Data(value: string): FortiRejection | null {
+  if (value === '') return null;
+  if (value.length % 4 !== 0) {
+    return { lines: ['Error: Invalid Base64 data (data length not a multiple of 4).', `node_check_object fail! for image-base64 ${value}`], code: -50 };
+  }
+  return /^[A-Za-z0-9+/]*={0,2}$/.test(value) ? null
+    : { lines: ['Error: Invalid Base64 data.', `node_check_object fail! for image-base64 ${value}`], code: -50 };
+}
+
 export function invalidIpv4Subnet(value: string): FortiRejection | null {
   const [address, length, extra] = value.split('/');
   const valid = extra === undefined && isValidIPv4(address)
@@ -290,6 +304,15 @@ export function interfaceWithoutAddress(
   const mode = environment.setting(path, 'mode')[0] ?? 'static';
   const addressed = (address !== '' && address !== '0.0.0.0') || mode === 'dhcp' || mode === 'pppoe';
   return addressed ? { lines: ['entry not found in datasource'], code: -3 } : null;
+}
+
+export function sourceAddressOnInterface(
+  name = 'source-ip',
+): (value: string, object?: unknown, environment?: FortiSchemaEnvironment) => FortiRejection | null {
+  const owned = addressOwnedByInterface(address => ({
+    lines: [`${address} does not match any interface ip in vdom root.`, `node_check_object fail! for ${name} ${address}`], code: -8,
+  }));
+  return (value, object, environment) => nodeCheckedAddress(name)(value) ?? owned(value, object, environment);
 }
 
 export function nodeCheckedAddress(name: string): (value: string) => FortiRejection | null {
