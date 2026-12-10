@@ -215,6 +215,7 @@ const RIP_REDISTRIBUTE_SOURCES = ['connected', 'static', 'ospf', 'bgp', 'isis'];
 
 const RIP_REDISTRIBUTE: FortiTableSpec = {
   path: ['router', 'rip', 'redistribute'],
+  keyOnConfigLine: true,
   getAfter: 'passive-interface',
   predefined: RIP_REDISTRIBUTE_SOURCES,
   getRowLine: entry => `name:     ${entry.key}       status: ${entry.effective('status')[0]}            metric: ${entry.effective('metric')[0]}           routemap: ${entry.effective('routemap')[0] ?? ''}`.trimEnd(),
@@ -520,6 +521,7 @@ const OSPF6_INTERFACE: FortiTableSpec = {
 
 const OSPF6_REDISTRIBUTE: FortiTableSpec = {
   path: ['router', 'ospf6', 'redistribute'],
+  keyOnConfigLine: true,
   predefined: ['connected', 'static', 'rip', 'bgp', 'isis'],
   getRowLine: entry => `name:     ${entry.key}       status: ${entry.effective('status')[0]}            metric: ${entry.effective('metric')[0]}           routemap: ${entry.effective('routemap')[0] ?? ''}`.trimEnd(),
   kind: 'table',
@@ -549,7 +551,7 @@ export const ROUTER_OSPF6: FortiTableSpec = {
   kind: 'object',
   scope: 'vdom',
   accessGroup: 'netgrp',
-  renderOrder: 233,
+  renderOrder: 234.2,
   help: 'Configure IPv6 OSPF.',
   attributes: [
     choice('abr-type', 'Area border router type.', [
@@ -585,6 +587,169 @@ export const ROUTER_OSPF6: FortiTableSpec = {
     ], 'none'),
   ],
   children: [OSPF6_AREA, OSPF6_INTERFACE, OSPF6_REDISTRIBUTE],
+  onCommit() {},
+};
+
+const ISIS_REDISTRIBUTE_PROTOCOLS = ['connected', 'rip', 'ospf', 'bgp', 'static'];
+
+function isisRedistribute(name: 'redistribute' | 'redistribute6'): FortiTableSpec {
+  return {
+    path: ['router', 'isis', name],
+    keyOnConfigLine: true,
+    predefined: ISIS_REDISTRIBUTE_PROTOCOLS,
+    getRowLine: entry => `protocol:     ${entry.key}`,
+    kind: 'table',
+    keyType: 'name',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'netgrp',
+    renderOrder: 4,
+    help: name === 'redistribute' ? 'IS-IS redistribute protocols.' : 'IS-IS IPv6 redistribution for routing protocols.',
+    attributes: [
+      { ...word('protocol', 'Protocol name.'), readOnly: true },
+      choice('status', 'Status.', [
+        { keyword: 'enable', description: 'Enable setting.' },
+        { keyword: 'disable', description: 'Disable setting.' },
+      ], 'disable'),
+      count('metric', 'Metric.', 0, 4261412864, 0),
+      choice('metric-type', 'Metric type.', [
+        { keyword: 'external', description: 'External metric.' },
+        { keyword: 'internal', description: 'Internal metric.' },
+      ], 'internal'),
+      choice('level', 'Level.', [
+        { keyword: 'level-1-2', description: 'Level 1 and 2.' },
+        { keyword: 'level-1', description: 'Level 1 only.' },
+        { keyword: 'level-2', description: 'Level 2 only.' },
+      ], 'level-2'),
+      { ...reference('routemap', 'Route map name.', ['router route-map']), datasourceReference: true },
+    ],
+  };
+}
+
+const ISIS_NET: FortiTableSpec = {
+  path: ['router', 'isis', 'isis-net'],
+  kind: 'table',
+  keyType: 'integer',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 1,
+  help: 'IS-IS net configuration.',
+  attributes: [
+    { name: 'id', help: 'isis-net ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
+    text('net', 'IS-IS net xx.xxxx. ... .xxxx.xx.'),
+  ],
+};
+
+const ISIS_INTERFACE: FortiTableSpec = {
+  path: ['router', 'isis', 'isis-interface'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 2,
+  help: 'IS-IS interface configuration.',
+  attributes: [
+    { ...word('name', 'IS-IS interface name.'), readOnly: true },
+    enable('status', 'Enable/disable interface for IS-IS.', true),
+    choice('circuit-type', 'IS-IS interface circuit type.', [
+      { keyword: 'level-1-2', description: 'Level 1 and 2.' },
+      { keyword: 'level-1', description: 'Level 1 only.' },
+      { keyword: 'level-2', description: 'Level 2 only.' },
+    ], 'level-1-2'),
+    count('metric', 'Interface metric.', 1, 16777214, 10),
+  ],
+};
+
+function isisSummary(name: 'summary-address' | 'summary-address6'): FortiTableSpec {
+  return {
+    path: ['router', 'isis', name],
+    kind: 'table',
+    keyType: 'integer',
+    ordered: false,
+    scope: 'vdom',
+    accessGroup: 'netgrp',
+    renderOrder: 3,
+    help: 'IS-IS summary address configuration.',
+    attributes: [
+      { name: 'id', help: 'Summary address entry ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
+      name === 'summary-address' ? addressMask('prefix', 'Prefix.', ['0.0.0.0', '0.0.0.0']) : text('prefix6', 'IPv6 prefix.'),
+      choice('level', 'Level.', [
+        { keyword: 'level-1-2', description: 'Level 1 and 2.' },
+        { keyword: 'level-1', description: 'Level 1 only.' },
+        { keyword: 'level-2', description: 'Level 2 only.' },
+      ], 'level-2'),
+    ],
+  };
+}
+
+const ISIS_LEVELS = [
+  { keyword: 'level-1-2', description: 'Level 1 and 2.' },
+  { keyword: 'level-1', description: 'Level 1 only.' },
+  { keyword: 'level-2', description: 'Level 2 only.' },
+];
+
+const ISIS_AUTH_MODES = [
+  { keyword: 'password', description: 'Password.' },
+  { keyword: 'md5', description: 'MD5.' },
+];
+
+export const ROUTER_ISIS: FortiTableSpec = {
+  path: ['router', 'isis'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 234.4,
+  help: 'Configure IS-IS.',
+  attributes: [
+    choice('is-type', 'IS-IS level used.', ISIS_LEVELS, 'level-1-2'),
+    enable('adv-passive-only', 'Enable/disable IS-IS advertisement of passive interfaces only.'),
+    enable('adv-passive-only6', 'Enable/disable IPv6 IS-IS advertisement of passive interfaces only.'),
+    choice('auth-mode-l1', 'Level 1 authentication mode.', ISIS_AUTH_MODES, 'password'),
+    choice('auth-mode-l2', 'Level 2 authentication mode.', ISIS_AUTH_MODES, 'password'),
+    { ...text('auth-password-l2', 'Authentication password for level 2 PDUs.'), secret: true, quoted: false },
+    { ...reference('auth-keychain-l1', 'Authentication key-chain for level 1 PDUs.', ['router key-chain']), datasourceReference: true },
+    enable('auth-sendonly-l1', 'Enable/disable level 1 authentication send-only.'),
+    enable('auth-sendonly-l2', 'Enable/disable level 2 authentication send-only.'),
+    enable('ignore-lsp-errors', 'Enable/disable ignoring of LSP errors with bad checksums.'),
+    count('lsp-gen-interval-l1', 'Minimum interval for level 1 LSP regenerating.', 1, 120, 30),
+    count('lsp-gen-interval-l2', 'Minimum interval for level 2 LSP regenerating.', 1, 120, 30),
+    count('lsp-refresh-interval', 'LSP refresh time in seconds.', 1, 65535, 900),
+    count('max-lsp-lifetime', 'Maximum LSP lifetime in seconds.', 350, 65535, 1200),
+    {
+      name: 'spf-interval-exp-l1', help: 'Level 1 SPF calculation delay.', quoted: false, multiValue: true,
+      parts: [{ name: 'spf-interval-exp-l1', type: 'WORD', description: 'Minimum and maximum delay in milliseconds.' }], defaultValue: ['500', '50000'],
+    },
+    {
+      name: 'spf-interval-exp-l2', help: 'Level 2 SPF calculation delay.', quoted: false, multiValue: true,
+      parts: [{ name: 'spf-interval-exp-l2', type: 'WORD', description: 'Minimum and maximum delay in milliseconds.' }], defaultValue: ['500', '50000'],
+    },
+    enable('dynamic-hostname', 'Enable/disable dynamic hostname.'),
+    enable('adjacency-check', 'Enable/disable adjacency check.'),
+    enable('adjacency-check6', 'Enable/disable IPv6 adjacency check.'),
+    enable('overload-bit', 'Enable/disable signal other routers not to use us in SPF.'),
+    {
+      name: 'overload-bit-suppress', help: 'Suppress overload-bit for the specified types.', quoted: false, multiValue: true,
+      parts: [{ name: 'overload-bit-suppress', type: 'ENUM', description: 'Suppress.', values: [
+        { keyword: 'external', description: 'External.' }, { keyword: 'interlevel', description: 'Inter-level.' },
+      ] }], defaultValue: [],
+    },
+    count('overload-bit-on-startup', 'Overload-bit only temporarily after reboot.', 5, 86400, 0),
+    enable('default-originate', 'Enable/disable distribution of default route information.'),
+    enable('default-originate6', 'Enable/disable distribution of default IPv6 route information.'),
+    choice('metric-style', 'Use old-style (ISO 10589) or new-style packet formats.', [
+      { keyword: 'narrow', description: 'Use old style of TLVs with narrow metric.' },
+      { keyword: 'narrower', description: 'Narrow metric.' },
+      { keyword: 'wide', description: 'Use new style of TLVs to carry wider metric.' },
+    ], 'narrow'),
+    enable('redistribute-l1', 'Enable/disable redistribution of level 1 routes into level 2.'),
+    { ...reference('redistribute-l1-list', 'Access-list for redistribute l1 to l2.', ['router access-list']), datasourceReference: true },
+    enable('redistribute-l2', 'Enable/disable redistribution of level 2 routes into level 1.'),
+    enable('redistribute6-l1', 'Enable/disable redistribution of level 1 IPv6 routes into level 2.'),
+    enable('redistribute6-l2', 'Enable/disable redistribution of level 2 IPv6 routes into level 1.'),
+  ],
+  children: [ISIS_NET, ISIS_INTERFACE, isisSummary('summary-address'), isisSummary('summary-address6'), isisRedistribute('redistribute'), isisRedistribute('redistribute6')],
   onCommit() {},
 };
 
@@ -1062,5 +1227,5 @@ export const ROUTER_BFD: FortiTableSpec = {
 
 export const ROUTER_DYNAMIC_SPECS: readonly FortiTableSpec[] =
   Object.freeze([
-    ROUTER_ACCESS_LIST, ROUTER_PREFIX_LIST, ROUTER_ASPATH_LIST, ROUTER_COMMUNITY_LIST, ROUTER_KEY_CHAIN, ROUTER_ROUTE_MAP, ROUTER_RIP, ROUTER_OSPF, ROUTER_OSPF6, ROUTER_BGP, ROUTER_BFD, ROUTER_MULTICAST,
+    ROUTER_ACCESS_LIST, ROUTER_PREFIX_LIST, ROUTER_ASPATH_LIST, ROUTER_COMMUNITY_LIST, ROUTER_KEY_CHAIN, ROUTER_ROUTE_MAP, ROUTER_RIP, ROUTER_OSPF, ROUTER_OSPF6, ROUTER_ISIS, ROUTER_BGP, ROUTER_BFD, ROUTER_MULTICAST,
   ]);
