@@ -211,21 +211,9 @@
     "command": "config ips rule-settings",
     "reason": "real: \"incomplete command in the end\"; simulator: \"command parse error before 'rule-settings'\""
   },
-  "213": {
-    "command": "show full",
-    "reason": "real: \"config router policy\"; simulator: \"config router policy\""
-  },
   "235": {
     "command": "set internet-service-id 1",
     "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'internet-service-id'\""
-  },
-  "241": {
-    "command": "end",
-    "reason": "real: \"Both gateway and output-device are null.\"; simulator: \"\""
-  },
-  "245": {
-    "command": "show full",
-    "reason": "real: \"config router policy6\"; simulator: \"config router policy6\""
   },
   "257": {
     "command": "show",

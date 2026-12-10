@@ -1,5 +1,5 @@
 import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
-import { interfaceWithoutAddress, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { interfaceWithoutAddress, invalidHexByte, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
 import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 
 function multiChoice(
@@ -1263,6 +1263,7 @@ export const ROUTER_EXTCOMMUNITY_LIST_GEN: FortiTableSpec = {
 
 export const ROUTER_POLICY6_GEN: FortiTableSpec = {
   path: ["router", "policy6"],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -1272,24 +1273,24 @@ export const ROUTER_POLICY6_GEN: FortiTableSpec = {
   help: "router policy6",
   attributes: [
     { name: "seq-num", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "seq-num", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    { ...refList("input-device", "Incoming interface name.", ["system interface"]), datasourceReference: true },
+    { ...refList("input-device", "Incoming interface name.", ["system interface"]), datasourceReference: true, omittedWhenEmpty: true },
     enable("input-device-negate", "Enable/disable negation of input device match."),
-    { ...text("src", "Source IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix },
-    { ...text("srcaddr", "Source address name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("src", "Source IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix, omittedWhenEmpty: true },
+    { ...text("srcaddr", "Source address name."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
     enable("src-negate", "Enable/disable negating source address match."),
-    { ...text("dst", "Destination IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix },
-    { ...text("dstaddr", "Destination address name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("dst", "Destination IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix, omittedWhenEmpty: true },
+    { ...text("dstaddr", "Destination address name."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
     enable("dst-negate", "Enable/disable negating destination address match."),
     choice("action", "Action of the policy route.", [{ keyword: "deny", description: "Do not search policy route table." },{ keyword: "permit", description: "Use this policy route for forwarding." }], "permit"),
     count("protocol", "Protocol number (0 - 255).", 0, 255, 0),
-    { ...text("gateway", "IPv6 address of the gateway."), quoted: true, defaultValue: ["::"], rejects: invalidIpv6Address },
+    { ...text("gateway", "IPv6 address of the gateway."), quoted: false, defaultValue: ["::"], rejects: invalidIpv6Address },
     { ...reference("output-device", "Outgoing interface name.", ["system interface"]), datasourceReference: true },
-    { ...text("tos", "Type of service bit pattern."), quoted: true, defaultValue: ["0x00"] },
-    { ...text("tos-mask", "Type of service evaluated bits."), quoted: true, defaultValue: ["0x00"] },
+    { ...text("tos", "Type of service bit pattern."), quoted: false, defaultValue: ["0x00"], rejects: invalidHexByte("tos") },
+    { ...text("tos-mask", "Type of service evaluated bits."), quoted: false, defaultValue: ["0x00"], rejects: invalidHexByte("tos-mask") },
     enable("status", "Enable/disable this policy route.", true),
     { ...text("comments", "Optional comments."), quoted: true },
-    { ...text("internet-service-id", "Destination Internet Service ID."), quoted: true, multiValue: true, defaultValue: [] },
-    { ...text("internet-service-custom", "Custom Destination Internet Service name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("internet-service-id", "Destination Internet Service ID."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
+    { ...text("internet-service-custom", "Custom Destination Internet Service name."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
   ],
 };
 

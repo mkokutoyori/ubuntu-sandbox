@@ -1494,14 +1494,17 @@ export class OracleDatabase implements SqlCommandHost {
 
       flush();
       if (!outcome.ok && outcome.error) {
-        const notProcedure = /^PLS-00221: '([^']+)'/.exec(outcome.error.message);
-        if (notProcedure !== null) {
+        const compileFailure = /^PLS-(00221|00201): (?:identifier )?'([^']+)'/.exec(outcome.error.message);
+        if (compileFailure !== null) {
           const line = outcome.error.line ?? 1;
-          const column = sql.split('\n')[line - 1]?.toUpperCase().indexOf(notProcedure[1]) ?? -1;
-          const where = [String(line), String(column < 0 ? 1 : column + 1)] as const;
-          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '00221', outcome.error.message.replace(/^PLS-00221: /, ''))}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+          const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
+          const named = text.indexOf(compileFailure[2]);
+          const statement = compileFailure[1] === '00201' ? Math.max(0, text.lastIndexOf('GOTO', named)) : named;
+          const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
+          const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
         }
-        const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
+        const failed = emptyResult(/^ORA-01422/.test(outcome.error.message) ? outcome.error.message : `${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
       }
