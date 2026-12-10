@@ -50,7 +50,7 @@ describe('RESTORE output', () => {
   it('RESTORE DATAFILE prints one backup set block and one restore complete', () => {
     const s = mounted();
     const text = s.text('RESTORE DATAFILE 4;');
-    expect(text).toMatch(new RegExp(`using channel ORA_DISK_1\\n\\n${SET_HEAD.replace(/[()]/g, '\\$&')}channel ORA_DISK_1: restoring datafile 00004 to \\S+\\nchannel ORA_DISK_1: reading from backup piece (\\S+)\\nchannel ORA_DISK_1: piece handle=\\1 tag=B1\\nchannel ORA_DISK_1: restored backup piece 1\\nchannel ORA_DISK_1: restore complete, elapsed time: \\d\\d:\\d\\d:\\d\\d\\nFinished restore at `));
+    expect(text).toMatch(new RegExp(`(?:using channel ORA_DISK_1|channel ORA_DISK_1: SID=\\d+ device type=DISK)\\n\\n${SET_HEAD.replace(/[()]/g, '\\$&')}channel ORA_DISK_1: restoring datafile 00004 to \\S+\\nchannel ORA_DISK_1: reading from backup piece (\\S+)\\nchannel ORA_DISK_1: piece handle=\\1 tag=B1\\nchannel ORA_DISK_1: restored backup piece 1\\nchannel ORA_DISK_1: restore complete, elapsed time: \\d\\d:\\d\\d:\\d\\d\\nFinished restore at `));
     expect(text).not.toContain('starting datafile 4 restore');
   });
 

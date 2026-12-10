@@ -12,6 +12,7 @@ export interface ControlFileImage {
   readonly dbId: number;
   readonly datafiles: readonly ControlFileDatafile[];
   readonly backupSets: readonly unknown[];
+  readonly spfile?: string;
 }
 
 export type ControlFileStructure = Omit<ControlFileImage, 'backupSets'>;
@@ -57,6 +58,7 @@ export function parseControlFileImage(text: string | null): ControlFileImage | n
       dbId: candidate.dbId,
       datafiles: Array.isArray(candidate.datafiles) ? candidate.datafiles : [],
       backupSets: Array.isArray(candidate.backupSets) ? candidate.backupSets : [],
+      ...(typeof candidate.spfile === 'string' ? { spfile: candidate.spfile } : {}),
     };
   } catch {
     return null;

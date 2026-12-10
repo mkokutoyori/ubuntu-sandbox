@@ -476,7 +476,7 @@ export class RmanJobEngine implements IRmanJobEngine {
         if (overflow) return err(overflow);
       }
       const body = isControlfile
-        ? renderControlFileImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, this._controlFileImage())
+        ? renderControlFileImage(`[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, this._controlFileImage(isAutobackup || isSpfile))
         : renderBackupPieceImage(
           `[ORACLE RMAN BACKUP PIECE - ${size} bytes]`, i === 1 ? image : null);
       const writeResult = this._ctx.vfs.writeFile(path, new TextEncoder().encode(body), size);
@@ -711,9 +711,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     return this._ctx.vfs.writeFile(path, new TextEncoder().encode(body));
   }
 
-  private _controlFileImage(): ControlFileImage {
+  private _controlFileImage(withSpfile = false): ControlFileImage {
     const snap = this._catalog.listAll();
+    const spfile = withSpfile ? this._ctx.readSpfile?.() ?? null : null;
     return {
+      ...(spfile === null ? {} : { spfile }),
       dbName: this._ctx.dbName,
       dbId: this._ctx.dbId.value,
       datafiles: this._ctx.getDatafiles().map(df => ({
