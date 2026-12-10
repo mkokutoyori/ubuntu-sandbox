@@ -215,10 +215,6 @@
     "command": "set internet-service-id 1",
     "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'internet-service-id'\""
   },
-  "245": {
-    "command": "show full",
-    "reason": "real: \"config router policy6\"; simulator: \"config router policy6\""
-  },
   "257": {
     "command": "show",
     "reason": "real: \"config user fsso\"; simulator: \"config user fsso\""
