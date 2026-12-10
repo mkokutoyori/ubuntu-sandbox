@@ -910,6 +910,7 @@ function policyRouteStage(services: FirewallServices): PipelineStage {
         protocol: packet.protocol,
         sourcePort: ports.sourcePort ?? 0,
         destinationPort: ports.destPort ?? 0,
+        tos: packet.tos,
       });
       if (!decision) return proceed(context, 'policy-route', 'no-match');
 

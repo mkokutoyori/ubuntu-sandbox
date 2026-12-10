@@ -175,6 +175,8 @@ export const ROUTER_POLICY: FortiTableSpec = {
     count('end-port', 'End destination port number (0 - 65535).', 0, 65535, 65535),
     count('start-source-port', 'Start source port number (0 - 65535).', 0, 65535, 0),
     count('end-source-port', 'End source port number (0 - 65535).', 0, 65535, 65535),
+    { ...text('tos', 'Type of service bit pattern.'), quoted: false, defaultValue: ['0x00'], rejects: rejections.invalidHexByte('tos') },
+    { ...text('tos-mask', 'Type of service evaluated bits.'), quoted: false, defaultValue: ['0x00'], rejects: rejections.invalidHexByte('tos-mask') },
     enable('status', 'Enable/disable this policy route.', true),
     text('comments', 'Optional comments.'),
   ],
@@ -197,6 +199,8 @@ export const ROUTER_POLICY: FortiTableSpec = {
       endPort: integer(object.effective('end-port')[0], 65535),
       startSourcePort: integer(object.effective('start-source-port')[0], 0),
       endSourcePort: integer(object.effective('end-source-port')[0], 65535),
+      tos: rejections.hexByteValue(object.effective('tos')[0] ?? '0x00') ?? 0,
+      tosMask: rejections.hexByteValue(object.effective('tos-mask')[0] ?? '0x00') ?? 0,
       comment: object.effective('comments')[0] || undefined,
     });
   },

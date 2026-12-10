@@ -22,6 +22,8 @@ export interface PolicyRoute {
   endPort: number;
   startSourcePort: number;
   endSourcePort: number;
+  tos: number;
+  tosMask: number;
   outputDevice?: string;
   gateway?: string;
   comment?: string;
@@ -41,6 +43,8 @@ export interface PolicyRouteDraft {
   endPort?: number;
   startSourcePort?: number;
   endSourcePort?: number;
+  tos?: number;
+  tosMask?: number;
   outputDevice?: string;
   gateway?: string;
   comment?: string;
@@ -53,6 +57,7 @@ export interface PolicyRouteProbe {
   readonly protocol: number;
   readonly sourcePort: number;
   readonly destinationPort: number;
+  readonly tos?: number;
 }
 
 export interface PolicyRouteDecision {
@@ -92,6 +97,8 @@ export class PolicyRouteTable {
       endPort: draft.endPort ?? ANY_PORT_TO,
       startSourcePort: draft.startSourcePort ?? 0,
       endSourcePort: draft.endSourcePort ?? ANY_PORT_TO,
+      tos: draft.tos ?? 0,
+      tosMask: draft.tosMask ?? 0,
       outputDevice: draft.outputDevice,
       gateway: draft.gateway,
       comment: draft.comment,
@@ -160,6 +167,7 @@ export class PolicyRouteTable {
     if (!prefixesMatch(route.sourcePrefixes, probe.sourceIP)) return false;
     if (!prefixesMatch(route.destinationPrefixes, probe.destinationIP)) return false;
     if (route.protocol !== 0 && route.protocol !== probe.protocol) return false;
+    if (((probe.tos ?? 0) & route.tosMask) !== (route.tos & route.tosMask)) return false;
 
     if (route.protocol !== 6 && route.protocol !== 17) return true;
     if (probe.destinationPort < route.startPort
