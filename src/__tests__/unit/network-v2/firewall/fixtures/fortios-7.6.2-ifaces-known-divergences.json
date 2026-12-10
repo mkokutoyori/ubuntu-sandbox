@@ -1,40 +1,4 @@
 {
-  "8": {
-    "command": "set member port1",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
-  },
-  "9": {
-    "command": "set member port1 port2",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
-  },
-  "10": {
-    "command": "set member nope",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"\""
-  },
-  "16": {
-    "command": "get",
-    "reason": "real: \"name                : vw1\"; simulator: \"name                : vw1\""
-  },
-  "17": {
-    "command": "next",
-    "reason": "real: \"Attribute 'member' MUST be set.\"; simulator: \"\""
-  },
-  "18": {
-    "command": "edit vw1",
-    "reason": "real: \"new entry 'vw1' added\"; simulator: \"\""
-  },
-  "19": {
-    "command": "show",
-    "reason": "real: \"config system virtual-wire-pair\"; simulator: \"config system virtual-wire-pair\""
-  },
-  "20": {
-    "command": "next",
-    "reason": "real: \"Attribute 'member' MUST be set.\"; simulator: \"\""
-  },
-  "21": {
-    "command": "delete vw1",
-    "reason": "real: \"delete table entry vw1 unset oper error ret=-3\"; simulator: \"\""
-  },
   "50": {
     "command": "show",
     "reason": "real: \"config system interface\"; simulator: \"config system interface\""
@@ -48,10 +12,6 @@
     "reason": "real: \"node_check_object fail! for interface-name port1\"; simulator: \"\""
   },
   "106": {
-    "command": "show",
-    "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
-  },
-  "155": {
     "command": "show",
     "reason": "real: \"config system dhcp server\"; simulator: \"config system dhcp server\""
   },

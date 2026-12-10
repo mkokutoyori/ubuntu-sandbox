@@ -1,46 +1,42 @@
 {
- "30": {
-  "command": "show",
-  "reason": "real: \"config system global\"; simulator: \"config system global\""
- },
- "61": {
-  "command": "get",
-  "reason": "real: \"name                : a b\"; simulator: \"name                : a b\""
- },
- "68": {
-  "command": "get",
-  "reason": "real: \"name                : DIFF_A\"; simulator: \"name                : DIFF_A\""
- },
- "76": {
-  "command": "show full-configuration firewall address DIFF_A",
-  "reason": "real: \"config firewall address\"; simulator: \"config firewall address\""
- },
- "103": {
-  "command": "show firewall service custom DIFF_SVC",
-  "reason": "real: \"config firewall service custom\"; simulator: \"config firewall service custom\""
- },
- "157": {
-  "command": "set mtu 68",
-  "reason": "real: \"MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode\"; simulator: \"\""
- },
- "158": {
-  "command": "set mtu 67",
-  "reason": "real: \"MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode\"; simulator: \"The mtu value 67 must be in the range of 68-65535.\""
- },
- "257": {
-  "command": "diagnose ip route",
-  "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"command parse error before 'route'\""
- },
- "259": {
-  "command": "diagnose ip route list extra",
-  "reason": "real: \"\"; simulator: \"command parse error before 'route'\""
- },
- "277": {
-  "command": "get hardware status",
-  "reason": "real: \"Model name: FortiGate-VM64-KVM\"; simulator: \"Model name: FortiGate-VM64\""
- },
- "281": {
-  "command": "sh sys glo",
-  "reason": "real: \"config system global\"; simulator: \"config system global\""
- }
+  "30": {
+    "command": "show",
+    "reason": "real: \"config system global\"; simulator: \"config system global\""
+  },
+  "61": {
+    "command": "get",
+    "reason": "real: \"name                : a b\"; simulator: \"name                : a b\""
+  },
+  "76": {
+    "command": "show full-configuration firewall address DIFF_A",
+    "reason": "real: \"config firewall address\"; simulator: \"config firewall address\""
+  },
+  "103": {
+    "command": "show firewall service custom DIFF_SVC",
+    "reason": "real: \"config firewall service custom\"; simulator: \"config firewall service custom\""
+  },
+  "157": {
+    "command": "set mtu 68",
+    "reason": "real: \"MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode.\"; simulator: \"\""
+  },
+  "158": {
+    "command": "set mtu 67",
+    "reason": "real: \"MTU size not valid. Should be in the range of 576 - 65535 in DHCP mode.\"; simulator: \"The mtu value 67 must be in the range of 68-65535.\""
+  },
+  "257": {
+    "command": "diagnose ip route",
+    "reason": "real: \"command_cli_diag:6215 no attribute input.\"; simulator: \"command parse error before 'route'\""
+  },
+  "259": {
+    "command": "diagnose ip route list extra",
+    "reason": "real: \"\"; simulator: \"command parse error before 'route'\""
+  },
+  "277": {
+    "command": "get hardware status",
+    "reason": "real: \"Model name: FortiGate-VM64-KVM\"; simulator: \"Model name: FortiGate-VM64\""
+  },
+  "281": {
+    "command": "sh sys glo",
+    "reason": "real: \"config system global\"; simulator: \"config system global\""
+  }
 }

@@ -60,8 +60,8 @@ export type RmanEvent =
   | { type: 'DISCONNECTED' }
   | { type: 'HOST_SHELL_REQUESTED' }
   // Job lifecycle
-  | { type: 'JOB_STARTED';    jobId: string; operation: RmanOperation; startedAt: number }
-  | { type: 'JOB_COMPLETED';  jobId: string; operation: RmanOperation; elapsedMs: number }
+  | { type: 'JOB_STARTED';    jobId: string; operation: RmanOperation; startedAt: number; withoutBanner?: boolean }
+  | { type: 'JOB_COMPLETED';  jobId: string; operation: RmanOperation; elapsedMs: number; withoutBanner?: boolean }
   | { type: 'JOB_FAILED';     jobId: string; operation: RmanOperation; error: RmanError; elapsedMs: number; scriptName?: string }
   | { type: 'JOB_CANCELLED';  jobId: string; operation: RmanOperation }
   // Progress
@@ -76,15 +76,15 @@ export type RmanEvent =
   | { type: 'BACKUP_SET_COMPLETE';  jobId: string; bsKey: number; tag: RmanTag; sizeBytes: number; elapsedMs: number }
   | { type: 'BACKUP_VALIDATED';     jobId: string; what: string }
   | { type: 'BLOCK_RESTORED';       jobId: string; fileNo: number; blocks: number; from: string }
-  | { type: 'CROSSCHECK_PIECE';     jobId: string; kind: 'backup piece' | 'archived log' | 'datafile copy'; status: 'AVAILABLE' | 'EXPIRED'; path?: string; recid?: number; stamp?: number; thread?: number; sequence?: number }
-  | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number }
+  | { type: 'CROSSCHECK_PIECE';     jobId: string; kind: 'backup piece' | 'archived log' | 'datafile copy' | 'control file copy'; status: 'AVAILABLE' | 'EXPIRED'; path?: string; recid?: number; stamp?: number; thread?: number; sequence?: number }
+  | { type: 'VALIDATION_REPORT';    jobId: string; files: ReadonlyArray<ValidatedFile>; elapsedMs: number; completion?: 'validation' | 'backup set' | 'none' }
   | { type: 'ARCHIVELOG_DELETED';   jobId: string; path: string }
-  | { type: 'BACKUP_PIECE_DELETED'; jobId: string; path: string; bpKey: number; stamp: number }
+  | { type: 'BACKUP_PIECE_DELETED'; jobId: string; path: string; bpKey: number; stamp: number; uncataloged?: boolean }
   | { type: 'DELETE_LISTING';       pieces: ReadonlyArray<{ bpKey: number; bsKey: number; pieceNo: number; status: string; path: string }> }
-  | { type: 'DELETE_DONE';          deleted: number; emptyMessage?: string; kind?: 'EXPIRED' }
+  | { type: 'DELETE_DONE';          deleted: number; emptyMessage?: string; kind?: 'EXPIRED' | 'UNCATALOG' }
   // Restore / Recover
   | { type: 'RESTORE_DATAFILE_STARTED';   jobId: string; channelId: string; fileNo: number; to: string }
-  | { type: 'RESTORE_DATAFILE_COMPLETED'; jobId: string; fileNo: number; elapsedMs: number }
+  | { type: 'RESTORE_DATAFILE_COMPLETED'; jobId: string; fileNo: number; elapsedMs: number; inSet?: boolean }
   | { type: 'RECOVER_STARTED';            jobId: string; fromScn: Scn }
   | { type: 'ARCHIVELOG_APPLIED';         jobId: string; thread: number; sequence: number; path: string; restoredFrom?: string; firstScn: number; nextScn: number }
   | { type: 'RECOVER_COMPLETED';          jobId: string; toScn: Scn; elapsedMs: number }

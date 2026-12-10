@@ -9,7 +9,7 @@ import type { RmanTag }   from '../values/RmanTag';
 import type { Scn }       from '../values/Scn';
 import type { DbId }      from '../values/DbId';
 
-export type BackupType  = 'FULL' | 'INCREMENTAL_0' | 'INCREMENTAL_1' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE' | 'DATAFILECOPY';
+export type BackupType  = 'FULL' | 'INCREMENTAL_0' | 'INCREMENTAL_1' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE' | 'DATAFILECOPY' | 'CONTROLFILECOPY';
 export type DeviceType  = 'DISK' | 'SBT';
 export type PieceStatus = 'AVAILABLE' | 'EXPIRED' | 'DELETED' | 'UNAVAILABLE';
 
@@ -56,11 +56,10 @@ export interface BackupSet {
   readonly sizeBytes:      number;
   readonly datafiles:      readonly DatafileEntry[];
   readonly archivedLogs?:  readonly ArchivedLogEntry[];
-  /** Optional human-readable note rendered by LIST BACKUP (KEEP FOREVER, KEEP UNTIL …). */
-  readonly keepNote?:      string;
   readonly autobackup?:    boolean;
   readonly keepForever?:   boolean;
   readonly keepUntilMs?:   number;
+  readonly keepLogs?:      boolean;
 }
 
 export interface CatalogSnapshot {

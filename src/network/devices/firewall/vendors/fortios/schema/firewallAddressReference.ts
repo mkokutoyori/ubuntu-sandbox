@@ -6,11 +6,11 @@ const list = (name: string, help: string): FortiAttributeSpec => ({
 
 export const ADDRESS_REFERENCE_ATTRIBUTES: readonly FortiAttributeSpec[] = Object.freeze([
   { ...word('agent-id', 'Telemetry agent id.'), unimplemented: 'it belongs to dynamic address objects fed by an external connector, which this simulator does not run.' },
-  { ...enable('allow-routing', 'Enable/disable use of this address in routing configurations.', false), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
+  { ...enable('allow-routing', 'Enable/disable use of this address in routing configurations.', false), showInGet: true, unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   count('cache-ttl', 'Defines the minimal TTL of individual IP addresses in FQDN cache measured in seconds.', 0, 86400, 0),
   { ...choice('clearpass-spt', 'SPT (System Posture Token) value.', [{ keyword: 'unknown', description: 'UNKNOWN.' }, { keyword: 'healthy', description: 'HEALTHY.' }, { keyword: 'quarantine', description: 'QUARANTINE.' }, { keyword: 'checkup', description: 'CHECKUP.' }, { keyword: 'transient', description: 'TRANSIENT.' }, { keyword: 'infected', description: 'INFECTED.' }], 'unknown'), unimplemented: 'it belongs to dynamic address objects fed by an external connector, which this simulator does not run.' },
   { ...word('epg-name', 'Endpoint group name.'), unimplemented: 'it belongs to dynamic address objects fed by an external connector, which this simulator does not run.' },
-  { ...enable('fabric-object', 'Security Fabric global object setting.', false), unimplemented: 'it belongs to dynamic address objects fed by an external connector, which this simulator does not run.' },
+  { ...enable('fabric-object', 'Security Fabric global object setting.', false), showInGet: true, unimplemented: 'it belongs to dynamic address objects fed by an external connector, which this simulator does not run.' },
   { ...text('filter', 'Match criteria filter.'), unimplemented: 'this simulator does not evaluate it, so accepting it would store a setting with no effect.' },
   { ...word('fsso-group', 'FSSO group(s). FSSO group name.'), unimplemented: 'it belongs to dynamic address objects fed by an external connector, which this simulator does not run.' },
   { ...word('hw-model', 'Dynamic address matching hardware model.'), unimplemented: 'it belongs to dynamic address objects fed by an external connector, which this simulator does not run.' },

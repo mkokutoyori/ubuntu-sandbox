@@ -894,7 +894,7 @@ export const SYSTEM_ZONE: FortiTableSpec = {
       { keyword: 'allow', description: 'Allow intra-zone traffic.' },
       { keyword: 'deny', description: 'Deny intra-zone traffic.' },
     ], 'deny'),
-    refList('interface', 'Add interfaces to this zone.', ['system interface']),
+    { ...refList('interface', 'Add interfaces to this zone.', ['system interface']), datasourceReference: true, rejects: rejections.interfaceNotAddressedByProtocol },
   ],
   onCommit(object, context) {
     for (const iface of object.effective('interface')) {
@@ -957,6 +957,7 @@ export const SYSTEM_DNS: FortiTableSpec = {
 
 export const SYSTEM_DNS_SERVER: FortiTableSpec = {
   path: ['system', 'dns-server'],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -975,7 +976,10 @@ export const SYSTEM_DNS_SERVER: FortiTableSpec = {
       { keyword: 'non-recursive', description: 'Answer from the local zones only.' },
       { keyword: 'forward-only', description: 'Forward what the local zones do not hold.' },
     ], 'recursive'),
-    enable('dnsfilter-profile', 'Enable/disable the DNS filter profile.', false),
+    { ...reference('dnsfilter-profile', 'DNS filter profile.', ['dnsfilter profile']), datasourceReference: true },
+    enable('doh', 'Enable/disable DNS over HTTPS/443 (default = disable).'),
+    enable('doh3', 'Enable/disable DNS over HTTP3/QUIC (default = disable).'),
+    enable('doq', 'Enable/disable DNS over QUIC/853 (default = disable).'),
   ],
   onCommit(object, context) {
     context.device.applyDnsServerInterface({
@@ -1012,7 +1016,7 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
     count('ttl', 'Default time-to-live value for the entries of this DNS zone (0 - 2147483647 sec, default = 86400).', 0, 2147483647, 86400),
     enable('authoritative', 'Enable/disable authoritative answers.', true),
     { ...address('ip-primary', 'IP address of the primary DNS server.'), availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'secondary' },
-    { name: 'forwarder', help: 'DNS zone forwarder IP address list.', quoted: false, multiValue: true, parts: [{ name: 'forwarder', type: 'IP_ADDR', description: 'IPv4 address.' }] },
+    { name: 'forwarder', help: 'DNS zone forwarder IP address list.', quoted: false, multiValue: true, parts: [{ name: 'forwarder', type: 'IP_ADDR', description: 'IPv4 address.' }], rejects: rejections.unassignableAddress('forwarder') },
     { name: 'forwarder6', help: 'Forwarder IPv6 address.', quoted: false, parts: [{ name: 'forwarder6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
     address('source-ip', 'Source IP for forwarding to DNS server.', '0.0.0.0'),
     { name: 'source-ip6', help: 'IPv6 source IP address for forwarding to DNS server.', quoted: false, parts: [{ name: 'source-ip6', type: 'WORD', description: 'IPv6 address.' }], defaultValue: ['::'] },
@@ -1079,7 +1083,7 @@ export const SYSTEM_DNS_DATABASE: FortiTableSpec = {
   },
 };
 
-export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
+const SYSTEM_DHCP_SERVER_UNORDERED: FortiTableSpec = {
   path: ['system', 'dhcp', 'server'],
   kind: 'table',
   keyType: 'integer',
@@ -1248,6 +1252,7 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
       accessGroup: 'sysgrp',
       renderOrder: 72,
       help: 'Options for the DHCP server to assign IP settings to specific MAC addresses.',
+      omitDefaultsInShow: true,
       attributes: [
         { ...word('id', 'Reservation identifier.'), readOnly: true },
         choice('action', 'Options for the DHCP server to configure the client with the reserved MAC address.', [
@@ -1402,6 +1407,30 @@ export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
   onDelete(key, context) {
     context.device.removeDhcpScope(key);
   },
+};
+
+const DHCP_SERVER_ATTRIBUTE_ORDER = [
+  'id', 'status', 'lease-time', 'mac-acl-default-action', 'forticlient-on-net-status', 'dns-service',
+  'dns-server1', 'dns-server2', 'dns-server3', 'dns-server4', 'wifi-ac-service', 'wifi-ac1', 'wifi-ac2', 'wifi-ac3',
+  'ntp-service', 'ntp-server1', 'ntp-server2', 'ntp-server3', 'domain', 'wins-server1', 'wins-server2',
+  'default-gateway', 'next-server', 'netmask', 'interface',
+];
+
+const DHCP_SERVER_CHILD_ORDER = ['ip-range', 'options', 'reserved-address'];
+
+function followingOrder<T>(items: readonly T[], names: readonly string[], nameOf: (item: T) => string): T[] {
+  const rank = (item: T, index: number): number => {
+    const position = names.indexOf(nameOf(item));
+    return position >= 0 ? position : names.length + index;
+  };
+  return items.map((item, index) => ({ item, key: rank(item, index) })).sort((a, b) => a.key - b.key).map(entry => entry.item);
+}
+
+export const SYSTEM_DHCP_SERVER: FortiTableSpec = {
+  ...SYSTEM_DHCP_SERVER_UNORDERED,
+  attributes: followingOrder(SYSTEM_DHCP_SERVER_UNORDERED.attributes, DHCP_SERVER_ATTRIBUTE_ORDER, attribute => attribute.name),
+  children: followingOrder(SYSTEM_DHCP_SERVER_UNORDERED.children ?? [], DHCP_SERVER_CHILD_ORDER, child => child.path[child.path.length - 1])
+    .map(child => (child.path[0] === 'ip-range' ? { ...child, getAfter: 'interface' } : child)),
 };
 
 const DHCP6_OPTIONS: FortiTableSpec = {
@@ -1589,7 +1618,7 @@ export const SYSTEM_NTP: FortiTableSpec = {
       { keyword: 'custom', description: 'Use any other available NTP server.' },
     ], 'fortiguard'),
     count('syncinterval', 'NTP synchronization interval (1 - 1440 min).', 1, 1440, 60),
-    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: (value, object, environment) => rejections.nodeCheckedAddress('source-ip')(value) ?? rejections.addressOwnedByInterface(address => ({ lines: [`${address} does not match any interface ip in vdom root.`, `node_check_object fail! for source-ip ${address}`], code: -8 }))(value, object, environment) },
+    { ...address('source-ip', 'Source IP address for communication to the NTP server.', '0.0.0.0'), rejects: rejections.sourceAddressOnInterface() },
     { ...text('source-ip6', 'Source IPv6 address for communication to the NTP server.', '::'), quoted: false },
     enable('server-mode', 'Enable/disable FortiGate NTP Server Mode. Your FortiGate becomes an NTP server for other devices on your network. The FortiGate relays NTP requests to its configured NTP server.'),
     { ...enable('authentication', 'Enable/disable authentication.'), availableWhen: (object) => object.effective('server-mode')[0] === 'enable' },
@@ -2071,8 +2100,8 @@ export const SYSTEM_NETFLOW: FortiTableSpec = {
   attributes: [
     count('active-flow-timeout', 'Timeout to report information about ongoing flows, in seconds.', 60, 3600, 1800),
     count('inactive-flow-timeout', 'Timeout for periodic report of finished flows, in seconds.', 10, 600, 15),
-    count('template-tx-counter', 'Counter of flowset records before resending a template flowset record.', 10, 6000, 20),
     count('template-tx-timeout', 'Timeout for periodic template flowset transmission, in seconds.', 60, 86400, 1800),
+    count('template-tx-counter', 'Counter of flowset records before resending a template flowset record.', 10, 6000, 20),
   ],
   children: [NETFLOW_COLLECTOR],
   onCommit(object, context) {

@@ -91,6 +91,20 @@ function nthMatch(sql: string, pattern: RegExp, nth: number): number | null {
   return null;
 }
 
+function duplicateIndexColumnOffset(sql: string): number | null {
+  const open = sql.indexOf('(', sql.search(/\bon\b/i));
+  if (open < 0) return null;
+  const seen = new Set<string>();
+  const pattern = /("?[A-Za-z][\w$#]*"?)\s*(?:asc|desc)?\s*[,)]/gi;
+  pattern.lastIndex = open + 1;
+  for (let match = pattern.exec(sql); match !== null; match = pattern.exec(sql)) {
+    const key = match[1].replace(/"/g, '').toUpperCase();
+    if (seen.has(key)) return match.index;
+    seen.add(key);
+  }
+  return null;
+}
+
 function duplicateColumnOffset(sql: string): number | null {
   const open = sql.indexOf('(');
   if (open < 0 || !/^\s*create\s+table\b/i.test(sql)) return null;
@@ -121,7 +135,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
   switch (code) {
     case '00904': {
       const name = /^ORA-00904: ("[^"]+"(?:\."[^"]+")?)/.exec(message)?.[1]?.replace(/"/g, '');
-      return name === undefined ? null : firstWord(sql, name);
+      if (name === undefined) return null;
+      const at = firstWord(sql, name);
+      return at !== null && new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.\\*`, 'i').test(sql.slice(at)) ? at + name.length + 1 : at;
     }
     case '00942': {
       if (/^\s*(?:drop\s+view|alter\s+table)\b/i.test(sql)) return 0;
@@ -147,7 +163,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
-    case '06553': case '06576': {
+    case '06553': case '06576': case '06577': {
       const match = /^\s*call\s+/i.exec(sql);
       return match === null ? null : match[0].length;
     }
@@ -170,9 +186,26 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const bare = /\b(?:varchar2|nvarchar2|raw)(?=\s*[,)])/i.exec(sql);
       return bare === null || !/^\s*create\s+table\b/i.test(sql) ? null : bare.index + bare[0].length;
     }
-    case '01722': return /unable to convert string value/.test(message) ? afterKeyword(sql, /\bdefault\s+('(?:[^']|'')*')/i) : null;
+    case '01722': {
+      const text = /invalid string value: ([\s\S]*)$/.exec(message)?.[1];
+      const at = text === undefined ? -1 : sql.indexOf(`'${text.replace(/'/g, "''")}'`);
+      return at < 0 ? null : at;
+    }
     case '01727': case '01723': { const size = /\b(?:number|varchar2|nvarchar2|char|nchar)\s*\(\s*\d+/i.exec(sql); return size === null ? null : size.index + size[0].length; }
-    case '00957': return duplicateColumnOffset(sql);
+    case '00957': return /^\s*create\s+(?:unique\s+|bitmap\s+)?index\b/i.test(sql) ? duplicateIndexColumnOffset(sql) : duplicateColumnOffset(sql);
+    case '01408': return afterKeyword(sql, /\bon\s+\S+?\(\s*("?[A-Za-z][\w$#]*"?)/i);
+    case '01452': return afterKeyword(sql, /\bon\s+((?:"?[A-Za-z][\w$#]*"?\.)?"?[A-Za-z][\w$#]*"?)(?=\s*\()/i);
+    case '02000': return /^\s*select\b/i.test(sql) ? sql.trimEnd().length : null;
+    case '00978': return nthMatch(sql, /\b[A-Za-z_]\w*\s*\(/g, 2);
+    case '01785': return afterKeyword(sql, /\border\s+by\s+(?:[^,;]*,\s*)*?(\d+)\s*(?:asc|desc|nulls|,|;|$)/i);
+    case '01791': return afterKeyword(sql, /\border\s+by\s+(\S+)/i);
+    case '01427': return afterKeyword(sql, /\(\s*(select\b)/i);
+    case '02376': return afterKeyword(sql, /\blimit\s+(\S+)/i);
+    case '02377': {
+      const resource = /invalid profile limit (\w+)/.exec(message)?.[1];
+      return resource === undefined ? null : afterKeyword(sql, new RegExp(`\\b${resource}\\s+(-)`, 'i'));
+    }
+    case '02096': return afterKeyword(sql, /^\s*alter\s+session\s+set\s+([^\s=]+)(?=\s*=)/i);
     case '02149': return afterKeyword(sql, /\bdrop\s+partition\s+(\S+)/i);
     case '14074': return afterKeyword(sql, /\badd\s+partition\s+(\S+)/i);
     case '14400': return afterKeyword(sql, /^\s*insert\s+into\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
@@ -192,7 +225,8 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     }
     case '02283': return afterKeyword(sql, /^\s*alter\s+sequence\s+\S+\s+(start)\b/i);
     case '01430': return afterKeyword(sql, /\badd\s*\(?\s*("?[A-Za-z][\w$#]*"?)/i);
-    case '00955': return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?(?:public\s+)?(?:table|synonym|sequence|view|index)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
+    case '00955': if (/^\s*alter\s+index\b/i.test(sql)) return afterKeyword(sql, /\brename\s+to\s+(\S+)/i);
+      return afterKeyword(sql, /^\s*create\s+(?:or\s+replace\s+)?(?:public\s+)?(?:table|synonym|sequence|view|index)\s+(?:"?[A-Za-z][\w$#]*"?\.)?("?[A-Za-z][\w$#]*"?)/i);
     case '01434': case '01432': return afterKeyword(sql, /^\s*drop\s+(?:public\s+)?synonym\s+(\S+)/i);
     case '02210': return sql.trimEnd().length;
     case '00937': case '00979': return firstSelectItem(sql);
@@ -216,7 +250,11 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   const previousWord = /([A-Za-z_]+|[(,])$/.exec(before)?.[1]?.toUpperCase() ?? '';
   if (/^Expected keyword 'BY'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00924;
   if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
-  if (/^Expected RPAREN/.test(parserMessage)) return ORACLE_ERRORS.ORA_00907;
+  if (/^Expected RPAREN/.test(parserMessage)) return /^\s*insert\s+into\s+\S+\s*\(\s*[\w$#",\s]*$/i.test(before) ? ORACLE_ERRORS.ORA_00917 : ORACLE_ERRORS.ORA_00907;
+  if (/^Expected keyword 'VALUES'/.test(parserMessage) && /^\s*insert\b/i.test(statement)) return ORACLE_ERRORS.ORA_00926;
+  if (/^Expected keyword 'SET'/.test(parserMessage) && /^\s*update\b/i.test(statement)) return ORACLE_ERRORS.ORA_00971;
+  if (/^Unsupported CREATE target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
+  if (/^Expected identifier or keyword/.test(parserMessage) && /^\s*grant\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00990;
   const missingKeyword = /^Expected keyword '(AND|UPDATE)'/.exec(parserMessage)?.[1];
   if (missingKeyword !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingKeyword);
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;

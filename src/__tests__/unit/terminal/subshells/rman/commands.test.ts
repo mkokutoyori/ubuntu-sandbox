@@ -63,12 +63,12 @@ function buildCtx(): {
 }
 
 describe('RmanCommandDispatcher — matching', () => {
-  it('unknown command returns err RMAN_01009', () => {
+  it('an unknown first word is refused as the RMAN-01009 identifier error', () => {
     const { cmdCtx } = buildCtx();
     const d = new RmanCommandDispatcher();
     const r = d.dispatch('WIBBLE WOBBLE', cmdCtx);
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_01009');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "allocate, alter,');
   });
 
   it('dispatches BACKUP DATABASE to BackupCommand (async, no synchronous output)', () => {

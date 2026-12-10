@@ -1,5 +1,5 @@
 import { isValidIPv4, isValidIPv6 } from '../../../../../core/ip';
-import { addressOwnedByInterface, invalidUuid, nodeCheckedAddress } from './rejections';
+import { invalidUuid, sourceAddressOnInterface } from './rejections';
 import { address, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiRejection, type FortiTableSpec } from './types';
 
 function multiChoice(
@@ -498,7 +498,7 @@ const DLP_DICTIONARY_ENTRY: FortiTableSpec = {
     { ...word('id', 'ID.'), readOnly: true },
     { ...text('type', 'Pattern type to match.'), quoted: false, defaultValue: [''], rejects: () => ({ lines: ['entry not found in datasource'], code: -3 }) },
     { ...text('pattern', 'Pattern to match.'), quoted: true, defaultValue: [''], rejects: (_value, object) => ((object?.effective('type')[0] ?? '') === '' ? { lines: ['node_check_object fail! for pattern is empty.'], code: -56 } : null) },
-    enable('repeat', 'Enable/disable repeat match.'),
+    { ...enable('repeat', 'Enable/disable repeat match.'), availableWhen: object => object.parentObject()?.effective('match-around')[0] !== 'enable' },
     enable('status', 'Enable/disable this pattern.', true),
     { ...text('comment', 'Optional comments.'), quoted: true, defaultValue: [''] },
   ],
@@ -593,7 +593,7 @@ export const VPN_CERTIFICATE_CRL_GEN2: FortiTableSpec = {
     { ...text('scep-url', 'SCEP server URL for CRL auto-update.'), quoted: true, defaultValue: [''], rejects: urlRejection('scep-url') },
     { ...reference('scep-cert', 'Local certificate for SCEP communication for CRL auto-update.', ['vpn certificate local']), certificateReference: true, defaultValue: ['Fortinet_CA_SSL'], showDefault: true },
     count('update-interval', 'Time in seconds before the FortiGate checks for an updated CRL. Set to 0 to update only when it expires.', 0, 4294967295, 0),
-    { ...address('source-ip', 'Source IP address for communications to a HTTP or SCEP CA server.', '0.0.0.0'), rejects: (value, object, environment) => nodeCheckedAddress('source-ip')(value) ?? addressOwnedByInterface(address => ({ lines: [`${address} does not match any interface ip in vdom root.`, `node_check_object fail! for source-ip ${address}`], code: -8 }))(value, object, environment) },
+    { ...address('source-ip', 'Source IP address for communications to a HTTP or SCEP CA server.', '0.0.0.0'), rejects: sourceAddressOnInterface() },
   ],
 };
 

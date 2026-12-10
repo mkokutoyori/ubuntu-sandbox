@@ -1,5 +1,5 @@
 import { OracleError } from '../engine/types/DatabaseError';
-import { oracleError, oracleErrorCode } from './OracleConfig';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 
 export function oracleFailure(template: string, ...values: readonly string[]): OracleError {
   const message = oracleError(template, ...values);
@@ -8,4 +8,20 @@ export function oracleFailure(template: string, ...values: readonly string[]): O
 
 export function missingRelation(schema: string, name: string): OracleError {
   return new OracleError(942, `table or view "${schema.toUpperCase()}"."${name.toUpperCase()}" does not exist`);
+}
+
+export function invalidNumber(text: string): OracleError {
+  let i = 0;
+  while (text[i] === ' ') i++;
+  if (text[i] === '+' || text[i] === '-') i++;
+  while (/[\d.]/.test(text[i] ?? '')) i++;
+  if (text[i] === 'e' || text[i] === 'E') {
+    i++;
+    if (text[i] === '+' || text[i] === '-') i++;
+    while (/\d/.test(text[i] ?? '')) i++;
+  }
+  while (text[i] === ' ') i++;
+  const offending = i < text.length ? text[i] : text[Math.max(0, text.length - 1)];
+  const message = oracleError(ORACLE_ERRORS.ORA_03302, text);
+  return new OracleError(1722, `unable to convert string value containing '${offending}' to a number:\n${message}`);
 }

@@ -62,10 +62,11 @@ describe('duration of RESTORE and RECOVER', () => {
     expect(moved).toBeLessThanOrEqual(elapsed(out) + 3);
   });
 
-  it('the printed restore time is not the old literal 00:00:25 for every file', () => {
+  it('the printed restore time is not the old literal 00:00:25, and is printed once per backup set', () => {
     const { out } = restoreOutput();
     const times = [...out.matchAll(/restore complete, elapsed time: (\d\d:\d\d:\d\d)/g)].map((match) => match[1]);
-    expect(times.length).toBeGreaterThan(1);
-    expect(new Set(times).size).toBeGreaterThan(1);
+    expect(times.length).toBe(out.split('starting datafile backup set restore').length - 1);
+    expect(times.length).toBeGreaterThan(0);
+    expect(times).not.toContain('00:00:25');
   });
 });

@@ -1,7 +1,8 @@
 import { parsePlsql } from './PlsqlParser';
 import { PlsqlInterpreter } from './PlsqlInterpreter';
 import { PlsqlException } from './PlsqlException';
-import type { PlsqlHost, Scalar } from './PlsqlValue';
+import { PlsqlLexParseError } from './PlsqlLexer';
+import { GotoSignal, type PlsqlHost, type Scalar } from './PlsqlValue';
 
 export { PlsqlLexParseError } from './PlsqlLexer';
 export { parsePlsql } from './PlsqlParser';
@@ -15,6 +16,8 @@ export interface PlsqlRunOutcome {
   parseError: boolean;
   /** Compiler diagnostic when parseError is true (PLS-00103 style). */
   parseErrorMessage?: string;
+  parseErrorLine?: number;
+  parseErrorColumn?: number;
   error: PlsqlException | null;
 }
 
@@ -56,7 +59,8 @@ export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?:
     block = parsePlsql(source);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return { ok: false, parseError: true, parseErrorMessage: msg, error: null };
+    const position = e instanceof PlsqlLexParseError && e.column > 0 ? { parseErrorLine: e.line, parseErrorColumn: e.column } : {};
+    return { ok: false, parseError: true, parseErrorMessage: msg, ...position, error: null };
   }
   const interp = new PlsqlInterpreter(host);
   try {
@@ -64,6 +68,7 @@ export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?:
     return { ok: true, parseError: false, error: null };
   } catch (e) {
     if (e instanceof PlsqlException) return { ok: false, parseError: false, error: e };
+    if (e instanceof GotoSignal) return { ok: false, parseError: false, error: new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${e.label.toUpperCase()}' must be declared`, false) };
     const msg = e instanceof Error ? e.message : String(e);
     return { ok: false, parseError: false, error: new PlsqlException('USER_DEFINED', 6512, msg, false) };
   }

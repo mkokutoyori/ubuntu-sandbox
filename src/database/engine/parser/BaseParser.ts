@@ -690,6 +690,8 @@ export abstract class BaseParser {
       } while (this.match(TokenType.COMMA));
     } else if (this.checkKeyword('SELECT') || this.checkKeyword('WITH')) {
       query = this.parseSelect();
+    } else {
+      throw this.error("Expected keyword 'VALUES'");
     }
 
     const returning = this.parseReturningClause();
@@ -940,6 +942,7 @@ export abstract class BaseParser {
     else if (this.matchWord('NOCACHE')) into.cache = false;
     else if (this.matchWord('NOPARALLEL')) into.parallel = 1;
     else if (this.matchWord('PARALLEL')) into.parallel = this.check(TokenType.NUMBER_LITERAL) ? number() : 0;
+    else if (this.matchWord('STORAGE') && this.check(TokenType.LPAREN)) this.skipParenthesised();
     else return false;
     return true;
   }
@@ -2310,8 +2313,10 @@ export abstract class BaseParser {
       // Value can be a number, keyword (UNLIMITED, DEFAULT, NULL), or identifier (function name)
       // Special case: fractional days like 1/24 or 1/1440
       let value: string;
+      const negative = this.check(TokenType.ARITHMETIC_OP) && this.current().value === '-' && this.peekNext()?.type === TokenType.NUMBER_LITERAL;
+      if (negative) this.advance();
       if (this.check(TokenType.NUMBER_LITERAL)) {
-        value = this.advance().value;
+        value = `${negative ? '-' : ''}${this.advance().value}`;
         // Check for optional division suffix: 1/24, 1/1440, etc.
         if (this.check(TokenType.SLASH)) {
           this.advance(); // consume /
@@ -2738,6 +2743,11 @@ export abstract class BaseParser {
     const pos = this.current().position;
     this.expectKeyword('COMMIT');
     this.matchKeyword('WORK');
+    if (this.matchKeyword('FORCE')) {
+      const force = this.expectStringLiteralText();
+      if (this.match(TokenType.COMMA)) this.advance();
+      return { type: 'CommitStatement', position: pos, force };
+    }
     if (this.matchKeyword('COMMENT')) this.expectStringLiteralText();
     if (this.checkIdentifierOrKeyword('WRITE')) {
       this.advance();
@@ -2752,6 +2762,7 @@ export abstract class BaseParser {
     this.expectKeyword('ROLLBACK');
     this.matchKeyword('WORK');
     let savepoint: string | undefined;
+    if (this.matchKeyword('FORCE')) return { type: 'RollbackStatement', position: pos, force: this.expectStringLiteralText() };
     if (this.matchKeyword('TO')) {
       this.matchKeyword('SAVEPOINT');
       savepoint = this.expectIdentifier();

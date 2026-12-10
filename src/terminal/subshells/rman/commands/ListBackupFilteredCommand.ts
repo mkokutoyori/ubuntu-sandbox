@@ -1,0 +1,33 @@
+import type { Result } from '../core/Result';
+import type { RmanError } from '../core/RmanError';
+import type { IRmanCommand, RmanCommandContext } from './types';
+import type { CatalogSnapshot } from '../catalog/types';
+import { backsUp, ListBackupCommand, type ListVariant } from './ListBackupCommand';
+
+export class ListBackupFilteredCommand implements IRmanCommand<string[]> {
+  readonly name = 'LIST BACKUP';
+  constructor(private readonly view: Extract<ListVariant, 'SUMMARY' | 'DETAIL' | 'BY_FILE'>) {}
+
+  execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
+    const scope = args.find(arg => /^OF\s/i.test(arg))?.replace(/^OF\s+/i, '').toUpperCase();
+    const tag = args.find(arg => !/^OF\s/i.test(arg))?.toUpperCase();
+    const { ctx } = cmdCtx;
+    const tablespace = /^TABLESPACE\s+(\S+)$/.exec(scope ?? '')?.[1];
+    const tablespaceFiles = new Set(ctx.getDatafiles().filter(file => file.tablespace.toUpperCase() === tablespace).map(file => file.fileNo));
+    const base = cmdCtx.catalog;
+    const filtered = Object.create(base, {
+      listAll: {
+        value: (): Result<CatalogSnapshot, RmanError> => {
+          const all = base.listAll();
+          if (all.ok === false) return all;
+          const sets = all.value.sets.filter(set => set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY'
+            && (tag === undefined || set.tag.label.toUpperCase() === tag)
+            && (scope === undefined || backsUp(set, scope, tablespaceFiles)));
+          const keys = new Set(sets.map(set => set.bsKey));
+          return { ok: true, value: { ...all.value, sets, pieces: all.value.pieces.filter(piece => keys.has(piece.bsKey)) } };
+        },
+      },
+    }) as RmanCommandContext['catalog'];
+    return new ListBackupCommand(this.view).execute([], { ...cmdCtx, catalog: filtered });
+  }
+}

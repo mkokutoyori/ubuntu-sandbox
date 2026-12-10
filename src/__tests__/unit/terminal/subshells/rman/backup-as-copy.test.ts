@@ -51,12 +51,11 @@ describe('BACKUP AS COPY', () => {
     expect(pieces.length).toBe(2);
     expect(new Set(pieces).size).toBe(2);
 
-    const list = s.processLine('LIST BACKUP');
-    if (list.ok) {
-      const txt = list.value.join('\n');
-      // LIST BACKUP rendu : la colonne Type doit dire "DFCopy" pour chaque
-      expect(txt.split('DFCopy').length - 1).toBe(2);
-    }
+    const copies = s.processLine('LIST COPY');
+    expect(copies.ok).toBe(true);
+    if (copies.ok) expect(copies.value.join('\n').split('Name: ').length - 1).toBe(2);
+    const backups = s.processLine('LIST BACKUP');
+    if (backups.ok) expect(backups.value.join('\n')).not.toContain('DFCopy');
   });
 
   it('AS COPY TABLESPACE USERS ne copie que les datafiles de USERS', () => {

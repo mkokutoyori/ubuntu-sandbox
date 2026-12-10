@@ -58,6 +58,7 @@ export interface AdminConnectAuth {
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
 import { missingRelation, oracleFailure } from './OracleFailure';
+import { isSessionModifiable } from './views/_params';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from './OracleConfig';
 import { ParserError } from '../engine/parser/ParserError';
 import { emptyResult } from '../engine/executor/ResultSet';
@@ -1455,6 +1456,13 @@ export class OracleDatabase implements SqlCommandHost {
         const allowed = ['first_rows_1000', 'first_rows_100', 'first_rows_10', 'first_rows_1', 'first_rows', 'all_rows', 'choose', 'rule'];
         const given = stmt.value.replace(/^'|'$/g, '');
         if (!allowed.includes(given.toLowerCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given, 'optimizer_mode', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      } else if (stmt.param === 'CURSOR_SHARING') {
+        const allowed = ['SIMILAR', 'EXACT', 'FORCE'];
+        const given = stmt.value.replace(/^'|'$/g, '');
+        if (!allowed.includes(given.toUpperCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given.toUpperCase(), 'cursor_sharing', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      }
+      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase()) && !isSessionModifiable(stmt.param.toLowerCase())) {
+        throw oracleFailure(ORACLE_ERRORS.ORA_02096);
       }
       if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && !this.instance.hasParameter(stmt.param.toLowerCase())) {
         throw new OracleError(2248, ORACLE_ERRORS.ORA_02248.replace(/^ORA-\d+: /, ''));
@@ -1488,20 +1496,23 @@ export class OracleDatabase implements SqlCommandHost {
         // the PLS- diagnostic. There is deliberately no fallback interpreter:
         // the legacy regex-based engine was removed (it silently produced
         // different semantics from the AST interpreter on the same source).
-        const detail = outcome.parseErrorMessage ?? 'PLS-00103: Encountered the symbol "end-of-file"';
-        return emptyResult(`ORA-06550: line 1, column 1:\n${detail}`);
+        const detail = /^PLS-(\d+): ([\s\S]*)$/.exec(outcome.parseErrorMessage ?? oracleError(ORACLE_ERRORS.PLS_00103, 'end-of-file'));
+        return emptyResult(oracleError(ORACLE_ERRORS.ORA_06550, outcome.parseErrorLine ?? 1, outcome.parseErrorColumn ?? 1, detail?.[1] ?? '00103', detail?.[2] ?? ''));
       }
 
       flush();
       if (!outcome.ok && outcome.error) {
-        const notProcedure = /^PLS-00221: '([^']+)'/.exec(outcome.error.message);
-        if (notProcedure !== null) {
+        const compileFailure = /^PLS-(00221|00201): (?:identifier )?'([^']+)'/.exec(outcome.error.message);
+        if (compileFailure !== null) {
           const line = outcome.error.line ?? 1;
-          const column = sql.split('\n')[line - 1]?.toUpperCase().indexOf(notProcedure[1]) ?? -1;
-          const where = [String(line), String(column < 0 ? 1 : column + 1)] as const;
-          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '00221', outcome.error.message.replace(/^PLS-00221: /, ''))}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...where, '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
+          const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
+          const named = text.indexOf(compileFailure[2]);
+          const statement = compileFailure[1] === '00201' ? Math.max(0, text.lastIndexOf('GOTO', named)) : named;
+          const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
+          const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: Statement ignored`);
         }
-        const failed = emptyResult(`${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
+        const failed = emptyResult(/^ORA-01422/.test(outcome.error.message) ? outcome.error.message : `${outcome.error.message}\nORA-06512: at line ${outcome.error.line ?? 1}`);
         if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
         return failed;
       }
@@ -2177,6 +2188,22 @@ export class OracleDatabase implements SqlCommandHost {
     return params;
   }
 
+  private literalOutActual(unit: StoredPLSQLUnit, args: string, binds: ReadonlyMap<string, unknown> | null): string | null {
+    const actuals: string[] = [];
+    let depth = 0;
+    let quoted = false;
+    let current = '';
+    for (const ch of args) {
+      if (ch === "'") quoted = !quoted;
+      if (!quoted && ch === '(') depth++;
+      if (!quoted && ch === ')') depth--;
+      if (!quoted && depth === 0 && ch === ',') { actuals.push(current.trim()); current = ''; } else current += ch;
+    }
+    if (current.trim() !== '') actuals.push(current.trim());
+    const offending = unit.parameters.findIndex((parameter, index) => parameter.mode !== 'IN' && index < actuals.length && !actuals[index].startsWith(':') && !(binds?.has(actuals[index]) || binds?.has(actuals[index].toUpperCase())));
+    return offending < 0 ? null : actuals[offending];
+  }
+
   private executeCall(executor: OracleExecutor, sql: string): ResultSet {
     const match = /^CALL\s+([\w$#]+(?:\.[\w$#]+){0,2})\s*(?:\(([\s\S]*)\))?\s*(?:INTO\s+:?([\w$#]+))?\s*$/i.exec(sql);
     const notRoutine = (): never => { throw new OracleError(6576, 'not a valid function or procedure name'); };
@@ -2191,6 +2218,14 @@ export class OracleDatabase implements SqlCommandHost {
     if (unit && (unit.type !== 'FUNCTION' && unit.type !== 'PROCEDURE')) return notRoutine();
     if (isFunction !== (into !== undefined) && unit) return notRoutine();
     const args = (match[2] ?? '').trim();
+    const literal = unit ? this.literalOutActual(unit, args, executor.sqlplusBinds) : null;
+    if (literal !== null) {
+      if (/^NULL$/i.test(literal)) {
+        const wrong = oracleError(ORACLE_ERRORS.ORA_06553, name.split('.').pop());
+        throw new OracleError(6553, `${wrong.slice('ORA-06553: '.length)}\n${wrong}`);
+      }
+      throw new OracleError(6577, 'output parameter not a bind variable');
+    }
     const block = into ? `BEGIN ${into} := ${name}(${args}); END;` : `BEGIN ${name}(${args}); END;`;
     const outcome = this.executePLSQL(executor, block);
     const text = outcome.message ?? '';

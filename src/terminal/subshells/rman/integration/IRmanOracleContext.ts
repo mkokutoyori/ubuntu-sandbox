@@ -36,6 +36,7 @@ export interface ArchivedLogRecord {
   readonly recid?: number;
   readonly nextTime?: number;
   readonly expired?: boolean;
+  readonly unavailable?: boolean;
 }
 
 export interface ShippedDatafile {
@@ -128,6 +129,7 @@ export interface IRmanOracleContext {
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
   markIncompleteRecovery?(): void;
+  readSpfile?(): string | null;
   getIncarnations?(): ReadonlyArray<{ key: number; resetScn: number; resetTime: Date; status: 'CURRENT' | 'PARENT' }>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
@@ -135,6 +137,7 @@ export interface IRmanOracleContext {
   recordAudit?(record: RmanAuditRecord): void;
   recordArchivedLogDeleted?(path: string): void;
   recordArchivedLogExpired?(path: string): void;
+  recordArchivedLogUnavailable?(path: string, unavailable: boolean): void;
   recordBlockCorruption?(fileNo: number, blocks: number, type: BlockCorruptionType): void;
   getBlockCorruptions?(): ReadonlyArray<{ fileNo: number; blocks: number }>;
   clearBlockCorruption?(fileNo: number): void;

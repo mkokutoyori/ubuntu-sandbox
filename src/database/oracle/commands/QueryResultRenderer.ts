@@ -100,6 +100,8 @@ export class QueryResultRenderer {
     private readonly columnFormats: ReadonlyMap<string, ColumnFormat>,
   ) {}
 
+  private readonly absentCells = new WeakSet<string[]>();
+
   render(result: ResultSet): string[] {
     const plan = this.planColumns(result);
     if (plan.length === 0) return [];
@@ -281,6 +283,7 @@ export class QueryResultRenderer {
         }
         if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         for (const row of result.rows) {
+          if (row[i] === null || row[i] === undefined) continue;
           const len = isLong ? 0 : this.renderValue(row[i], columnFormat, numeric, isDate, timestamp, isLong, fmt?.nullText, interval).length;
           if (len > width) width = len;
         }
@@ -349,7 +352,7 @@ export class QueryResultRenderer {
       for (const group of this.columnGroups(plan)) {
         const parts = group.map(col => {
           const text = rowCells[plan.indexOf(col)][lineIdx] ?? '';
-          return col.numeric ? padToWidth(text, col.width, 'right') : padToWidth(text, col.width);
+          return col.numeric && !this.absentCells.has(rowCells[plan.indexOf(col)]) ? padToWidth(text, col.width, 'right') : padToWidth(text, col.width);
         });
         lines.push(parts.join(this.settings.colsep));
       }
@@ -358,12 +361,18 @@ export class QueryResultRenderer {
   }
 
   private renderCell(value: unknown, col: RenderColumn): string[] {
+    const lines = this.renderCellLines(value, col);
+    if (value === null || value === undefined) this.absentCells.add(lines);
+    return lines;
+  }
+
+  private renderCellLines(value: unknown, col: RenderColumn): string[] {
     const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText, col.interval);
     if (col.isLong === true && text.includes('\n')) {
       return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
     }
     if (text.length <= col.width) return [text];
-    if (col.numeric) return ['#'.repeat(col.width)];
+    if (col.numeric && value !== null && value !== undefined) return ['#'.repeat(col.width)];
     if (col.wrap === 'TRUNCATED' || (col.wrap === undefined && !this.settings.wrap)) return [text.slice(0, col.width)];
     if (col.wrap === 'WORD_WRAPPED') return wordWrap(text, col.width);
     const chunks: string[] = [];

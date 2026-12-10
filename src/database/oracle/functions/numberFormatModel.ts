@@ -114,7 +114,7 @@ function analyse(rawModel: string): NumberModel {
 }
 
 function isHexadecimalModel(upperModel: string): boolean {
-  return /^(FM)?X+$/.test(upperModel);
+  return /^(FM)?0*X+$/.test(upperModel);
 }
 
 function textMinimumModel(upperModel: string): 'plain' | 'scientific' | undefined {
@@ -142,10 +142,14 @@ export function formatNumberModel(value: number, rawModel: string, locale: Numbe
   if (textMinimum === 'plain') return textWithin(value, TEXT_MINIMUM_LENGTH);
   if (textMinimum === 'scientific') return Number.isFinite(value) ? scientificText(value) : String(value);
   if (isHexadecimalModel(upperModel)) {
-    const digits = upperModel.replace(/^FM/, '').length;
-    const text = Math.round(Math.abs(value)).toString(16).toUpperCase();
+    const body = upperModel.replace(/^FM/, '');
+    const digits = body.length;
+    const zeroPadded = body.startsWith('0');
+    const hex = Math.round(Math.abs(value)).toString(16);
+    const text = rawModel.replace(/^fm/i, '').replace(/^0+/, '').startsWith('x') ? hex : hex.toUpperCase();
     if (text.length > digits) return '#'.repeat(digits + 1);
-    return upperModel.startsWith('FM') ? text : text.padStart(digits, '0').padStart(digits + 1, ' ');
+    if (upperModel.startsWith('FM')) return text;
+    return (zeroPadded ? text.padStart(digits, '0') : text.padStart(digits, ' ')).padStart(digits + 1, ' ');
   }
   if (/^(FM)?RN$/.test(upperModel)) {
     if (value < 1 || value >= 4000) return '#'.repeat(ROMAN_NUMERAL_LENGTH);
@@ -216,12 +220,12 @@ export function formatNumberModel(value: number, rawModel: string, locale: Numbe
   const trimmed = body.trimStart();
   const lead = body.length - trimmed.length;
   switch (model.signMode) {
-    case 'leading': body = `${' '.repeat(Math.max(0, lead - 1))}${isNegative ? '-' : '+'}${trimmed}`; break;
+    case 'leading': body = `${' '.repeat(lead)}${isNegative ? '-' : '+'}${trimmed}`; break;
     case 'trailing': body = `${trimmed.padStart(body.length, ' ')}${isNegative ? '-' : '+'}`; break;
     case 'minus': body = `${body}${isNegative ? '-' : ' '}`; break;
-    case 'angle': body = isNegative ? `<${trimmed}>`.padStart(body.length + 1, ' ') : ` ${body} `; break;
+    case 'angle': body = isNegative ? `<${trimmed}>`.padStart(body.length + 2, ' ') : ` ${body} `; break;
     default:
-      body = isNegative ? `${' '.repeat(Math.max(0, lead - 1))}-${trimmed}` : ` ${body}`;
+      body = isNegative ? `${' '.repeat(lead)}-${trimmed}` : ` ${body}`;
       if (!isNegative && lead === 0) body = ` ${body.trimStart()}`;
   }
   if (model.fill) return body.trim();

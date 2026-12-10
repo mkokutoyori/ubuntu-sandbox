@@ -30,6 +30,25 @@ function parseRanges(raw: readonly string[]): PortRange[] {
   return out;
 }
 
+const ROUTING_FIRST = ['allow-routing', 'fabric-object'];
+
+const FIREWALL_ADDRESS_TAGGING: FortiTableSpec = {
+  path: ['tagging'],
+  getAfter: 'color',
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'fwgrp',
+  renderOrder: 90.1,
+  help: 'Config object tagging.',
+  attributes: [
+    { ...word('name', 'Tagging entry name.'), readOnly: true },
+    { ...reference('category', 'Tag category.', ['system object-tagging']), datasourceReference: true },
+    { ...refList('tags', 'Tags.', ['firewall address']), datasourceReference: true },
+  ],
+};
+
 export const FIREWALL_ADDRESS: FortiTableSpec = {
   path: ['firewall', 'address'],
   kind: 'table',
@@ -58,6 +77,7 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
       ['system interface', 'system zone']), acceptsEmptyValue: true },
     { ...reference('interface', 'Name of interface whose IP address is to be used.', ['system interface']), availableWhen: isKind('interface-subnet') },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
+    ...ADDRESS_REFERENCE_ATTRIBUTES.filter(attribute => ROUTING_FIRST.includes(attribute.name)),
     {
       ...addressMask('subnet', 'IP address and subnet mask of address.',
         ['0.0.0.0', '0.0.0.0']),
@@ -85,8 +105,9 @@ export const FIREWALL_ADDRESS: FortiTableSpec = {
       ...addressMask('wildcard', 'IP address and wildcard netmask.'),
       availableWhen: isKind('wildcard'),
     },
-    ...ADDRESS_REFERENCE_ATTRIBUTES,
+    ...ADDRESS_REFERENCE_ATTRIBUTES.filter(attribute => !ROUTING_FIRST.includes(attribute.name)),
   ],
+  children: [FIREWALL_ADDRESS_TAGGING],
   onCommit(object, context) {
     const kind = object.effective('type')[0];
     if (kind !== 'ipmask' && kind !== 'iprange' && kind !== 'fqdn'

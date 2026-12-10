@@ -43,7 +43,7 @@ export const PREDEFINED_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
   { name: 'COLLECTION_IS_NULL',       errorCode: 6531, defaultMessage: 'ORA-06531: Reference to uninitialized collection' },
   { name: 'CURSOR_ALREADY_OPEN',      errorCode: 6511, defaultMessage: 'ORA-06511: PL/SQL: cursor already open' },
   { name: 'DUP_VAL_ON_INDEX',         errorCode: 1,    defaultMessage: 'ORA-00001: unique constraint violated' },
-  { name: 'INVALID_CURSOR',           errorCode: 1001, defaultMessage: 'ORA-01001: invalid cursor' },
+  { name: 'INVALID_CURSOR',           errorCode: 1001, defaultMessage: 'ORA-01001: cursor number is invalid or does not exist' },
   { name: 'INVALID_NUMBER',           errorCode: 1722, defaultMessage: 'ORA-01722: invalid number' },
   { name: 'LOGIN_DENIED',             errorCode: 1017, defaultMessage: 'ORA-01017: invalid username/password' },
   { name: 'NO_DATA_FOUND',            errorCode: 1403, defaultMessage: 'ORA-01403: no data found' },
@@ -56,7 +56,7 @@ export const PREDEFINED_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
   { name: 'SUBSCRIPT_OUTSIDE_LIMIT',  errorCode: 6532, defaultMessage: 'ORA-06532: Subscript outside of limit' },
   { name: 'SYS_INVALID_ROWID',        errorCode: 1410, defaultMessage: 'ORA-01410: invalid ROWID' },
   { name: 'TIMEOUT_ON_RESOURCE',      errorCode: 51,   defaultMessage: 'ORA-00051: timeout occurred while waiting for a resource' },
-  { name: 'TOO_MANY_ROWS',            errorCode: 1422, defaultMessage: 'ORA-01422: exact fetch returns more than requested number of rows' },
+  { name: 'TOO_MANY_ROWS',            errorCode: 1422, defaultMessage: 'ORA-01422: exact fetch returned more than the requested number of rows (1)' },
   { name: 'VALUE_ERROR',              errorCode: 6502, defaultMessage: 'ORA-06502: PL/SQL: numeric or value error' },
   { name: 'ZERO_DIVIDE',              errorCode: 1476, defaultMessage: 'ORA-01476: divisor is equal to zero' },
 ];

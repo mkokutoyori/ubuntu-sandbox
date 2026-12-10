@@ -6,8 +6,12 @@
 
 import { rmanNowMs } from '../core/pureUtils';
 import { obsoleteTableLines } from '../core/obsoleteTable';
+import { findObsolescence } from '../policy/archivedLogRetention';
 
-import { ok, type Result } from '../core/Result';
+import { ok, err, type Result } from '../core/Result';
+import { RMAN_ERRORS, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { reportNeedBackupSyntaxError } from '../core/storedScriptSyntax';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
@@ -32,14 +36,14 @@ export class ReportCommand implements IRmanCommand<string[]> {
 
   execute(args: string[], { ctx, catalog, policy }: RmanCommandContext): Result<string[], RmanError> {
     const suffix = (args[0] ?? '').trim();
-    const activePolicy = suffix ? parsePolicySuffix(suffix, policy) : policy;
     if (this.mode === 'OBSOLETE') {
+      const activePolicy = suffix ? parsePolicySuffix(suffix, policy) : policy;
       const snap = catalog.listAll();
       if (snap.ok === false) return snap;
-      const obsolete = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
+      const { sets: obsolete, logs: obsoleteLogs } = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
       const lines = [
         ...(suffix === '' ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
-        ...(obsolete.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx)]),
+        ...(obsolete.length + obsoleteLogs.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx, obsoleteLogs)]),
         '',
       ];
       return ok(lines);
@@ -79,51 +83,74 @@ export class ReportCommand implements IRmanCommand<string[]> {
         '');
       return ok(lines);
     }
-    // NEED_BACKUP — la politique DECIDE : sous REDUNDANCY n, un fichier
-    // est en defaut tant qu'il porte MOINS de n sauvegardes ; sous une
-    // fenetre de recuperation, tant qu'aucune sauvegarde ne precede son
-    // bord, puisqu'il faut une sauvegarde d'AVANT pour y revenir.
     const snap = catalog.listAll();
     if (snap.ok === false) return snap;
-    const comptes = new Map<number, number>();
-    const plusAncienne = new Map<number, number>();
-    for (const s of snap.value.sets) {
-      if (s.type === 'ARCHIVELOG') continue;
-      for (const df of s.datafiles) {
-        comptes.set(df.fileNo, (comptes.get(df.fileNo) ?? 0) + 1);
-        const connu = plusAncienne.get(df.fileNo);
-        if (connu === undefined || s.completionTime < connu) {
-          plusAncienne.set(df.fileNo, s.completionTime);
-        }
-      }
+    const now = rmanNowMs(ctx);
+    const DAY = 86_400_000;
+    const covering = (fileNo: number) => snap.value.sets.filter(set => set.type !== 'ARCHIVELOG' && set.datafiles.some(entry => entry.fileNo === fileNo));
+    const clause = suffix;
+    const redundancy = /^REDUNDANCY\s+(\d+)$/i.exec(clause);
+    const window = /^RECOVERY\s+WINDOW\s+OF\s+(\d+)\s+DAYS?$/i.exec(clause);
+    const days = /^DAYS\s+(\d+)$/i.exec(clause);
+    const incremental = /^INCREMENTAL\s+(\d+)$/i.exec(clause);
+    const tablespaces = /^TABLESPACE\s+([\w$#]+(?:\s*,\s*[\w$#]+)*)$/i.exec(clause)?.[1]?.split(',').map(name => name.trim().toUpperCase());
+    const fileNos = /^DATAFILE\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(clause)?.[1]?.split(',').map(no => Number(no.trim()));
+    const unscoped = clause === '' || /^DATABASE$/i.test(clause);
+    const scoped = tablespaces !== undefined || fileNos !== undefined;
+    if (!unscoped && !scoped && redundancy === null && window === null && days === null && incremental === null) {
+      return err(reportNeedBackupSyntaxError(`REPORT NEED BACKUP ${clause}`, 'REPORT NEED BACKUP '.length));
     }
-    const fenetre = activePolicy.kind === 'recovery_window';
-    const seuil = activePolicy.value ?? 1;
-    const bord = rmanNowMs(ctx) - seuil * 86_400_000;
+    const given = window ?? days;
+    if (given !== null && Number(given[1]) < 1) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx))), rmanMessage(RMAN_ERRORS.RMAN_06275, given[1])));
+    }
+    const files = ctx.getDatafiles().filter(df => (tablespaces === undefined || tablespaces.includes(df.tablespace.toUpperCase())) && (fileNos === undefined || fileNos.includes(df.fileNo)));
+    const dashes = '---- ----- -----------------------------------------------------';
+    const row = (fileNo: number, value: number, path: string, width = 5): string => `${padToWidth(String(fileNo), 4)} ${padToWidth(String(value), width)} ${path}`;
+    if (incremental !== null) {
+      const limit = Number(incremental[1]);
+      const lines = ['Report of files that need more than ' + limit + ' incrementals during recovery', 'File Incrementals Name', '---- ------------ ----------------------------------------------'];
+      for (const df of files) {
+        const sets = covering(df.fileNo).sort((a, b) => b.completionTime - a.completionTime);
+        const base = sets.findIndex(set => set.type !== 'INCREMENTAL_1');
+        const needed = base < 0 ? sets.length : base;
+        if (needed > limit) lines.push(row(df.fileNo, needed, df.path, 12));
+      }
+      lines.push('');
+      return ok(lines);
+    }
+    if (days !== null) {
+      const limit = Number(days[1]);
+      const lines = [`Report of files whose recovery needs more than ${limit} days of archived logs`, 'File Days  Name', dashes];
+      for (const df of files) {
+        const newest = Math.max(0, ...covering(df.fileNo).map(set => set.completionTime));
+        const needed = newest === 0 ? limit + 1 : Math.floor((now - newest) / DAY);
+        if (needed > limit) lines.push(row(df.fileNo, needed, df.path));
+      }
+      lines.push('');
+      return ok(lines);
+    }
+    const policyGiven = redundancy !== null || window !== null;
+    const chosen: IRetentionPolicy = policyGiven ? parsePolicySuffix(clause, policy) : policy;
+    const byWindow = chosen.kind === 'recovery_window';
+    const threshold = chosen.value ?? 1;
+    const edge = now - threshold * DAY;
     const lines = [
-      'RMAN retention policy will be applied to the command',
-      `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`,
-      fenetre
-        ? `Report of files that must be backed up to satisfy ${seuil} days recovery window`
-        : `Report of files with less than ${seuil} redundant backups`,
-      fenetre
-        ? 'File Days  Name'
-        : 'File #bkps Name',
-      '---- ----- -----------------------------------------------------',
+      ...(policyGiven ? [] : ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${chosen.describe().toLowerCase()}`]),
+      byWindow ? `Report of files that must be backed up to satisfy ${threshold} days recovery window` : `Report of files with less than ${threshold} redundant backups`,
+      byWindow ? 'File Days  Name' : 'File #bkps Name',
+      dashes,
     ];
-    for (const df of ctx.getDatafiles()) {
-      const nombre = comptes.get(df.fileNo) ?? 0;
-      if (fenetre) {
-        const ancienne = plusAncienne.get(df.fileNo);
-        if (ancienne !== undefined && ancienne <= bord) continue;
-        const jours = ancienne === undefined
-          ? seuil
-          : Math.floor((rmanNowMs(ctx) - ancienne) / 86_400_000);
-        lines.push(`${padToWidth(String(df.fileNo), 4)} ${padToWidth(String(jours), 5)} ${df.path}`);
+    for (const df of files) {
+      const backups = covering(df.fileNo);
+      if (byWindow) {
+        const oldest = backups.length === 0 ? undefined : Math.min(...backups.map(set => set.completionTime));
+        if (oldest !== undefined && oldest <= edge) continue;
+        lines.push(row(df.fileNo, oldest === undefined ? threshold : Math.floor((now - oldest) / DAY), df.path));
         continue;
       }
-      if (nombre >= seuil) continue;
-      lines.push(`${padToWidth(String(df.fileNo), 4)} ${padToWidth(String(nombre), 5)} ${df.path}`);
+      if (backups.length >= threshold) continue;
+      lines.push(row(df.fileNo, backups.length, df.path));
     }
     lines.push('');
     return ok(lines);

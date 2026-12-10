@@ -1,4 +1,4 @@
-import { address, choice, count, enable, reference, text, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
+import { address, choice, count, enable, refList, reference, text, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
 import { addressOwnedByInterface } from './rejections';
 
 const bare = (name: string, help: string, byDefault: string): FortiAttributeSpec => ({
@@ -61,6 +61,7 @@ export const AUTHENTICATION_SETTING: FortiTableSpec = {
   accessGroup: 'authgrp',
   renderOrder: 262,
   help: 'Configure authentication setting.',
+  fullShowsEmpty: true,
   attributes: [
     { ...reference('active-auth-scheme', 'Active authentication method (scheme name).', ['authentication scheme']), datasourceReference: true },
     { ...reference('sso-auth-scheme', 'Single-Sign-On authentication method (scheme name).', ['authentication scheme']), datasourceReference: true },
@@ -76,12 +77,13 @@ export const AUTHENTICATION_SETTING: FortiTableSpec = {
     { ...reference('captive-portal', 'Captive portal host name.', ['firewall address']), datasourceReference: true, availableWhen: object => object.effective('captive-portal-type')[0] !== 'ip' },
     { ...reference('captive-portal6', 'IPv6 captive portal host name.', ['firewall address6']), datasourceReference: true, availableWhen: object => object.effective('captive-portal-type')[0] !== 'ip' },
     { ...address('captive-portal-ip', 'Captive portal IP address.', '0.0.0.0'), availableWhen: object => object.effective('captive-portal-type')[0] === 'ip' },
+    { ...text('captive-portal-ip6', 'Captive portal IPv6 address.', '::'), quoted: false, availableWhen: object => object.effective('captive-portal-type')[0] === 'ip' },
     enable('cert-auth', 'Enable/disable redirecting certificate authentication to HTTPS portal.'),
     count('captive-portal-port', 'Captive portal port number (1 - 65535, default = 7830).', 1, 65535, 7830),
     enable('auth-https', 'Enable/disable redirecting HTTP user authentication to HTTPS.', true),
     count('captive-portal-ssl-port', 'Captive portal SSL port number (1 - 65535, default = 7831).', 1, 65535, 7831),
-    { ...reference('user-cert-ca', 'CA certificate used for client certificate verification.', ['vpn certificate ca']), datasourceReference: true },
-    text('dev-range', 'Address range for the IP based device query.'),
+    { ...refList('user-cert-ca', 'CA certificate used for client certificate verification.', ['vpn certificate ca']), datasourceReference: true, omittedWhenEmpty: true },
+    { ...refList('dev-range', 'Address range for the IP based device query.', ['firewall address', 'firewall addrgrp']), datasourceReference: true, omittedWhenEmpty: true },
   ],
 };
 

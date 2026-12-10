@@ -1,5 +1,6 @@
 import { address, addressMask, choice, count, enable, refList, reference, text, word, type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec } from './types';
-import { nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { interfaceWithoutAddress, invalidHexByte, invalidBase64Data, invalidAddr6Prefix, invalidIpv6Address, unsupportedMacAddress, nodeCheckedAddress, invalidGatewayAddress, invalidIpMaskPair, invalidIpv6Prefix, invalidSignatureHoldTime, signatureHoldHours, invalidUuid, invalidVlanFilter, nonMulticastGroup } from './rejections';
+import { PREDEFINED_ENTRY_SETTINGS } from './predefinedValues';
 
 function multiChoice(
   name: string, help: string, values: readonly (readonly [string, string])[], defaults: readonly string[] = [],
@@ -473,6 +474,16 @@ export const SYSTEM_WCCP_GEN: FortiTableSpec = {
   ],
 };
 
+export const ROUTER_BFD6_GEN: FortiTableSpec = {
+  path: ["router", "bfd6"],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 49.9,
+  help: "router bfd6",
+  attributes: [],
+};
+
 export const ROUTER_MULTICAST6_GEN: FortiTableSpec = {
   path: ["router", "multicast6"],
   kind: 'object',
@@ -875,6 +886,16 @@ export const ANTIVIRUS_QUARANTINE_GEN: FortiTableSpec = {
   ],
 };
 
+function customSignatureList(name: string, help: string, values: readonly (readonly [string, string])[]): FortiAttributeSpec {
+  const accepted = new Set(['all', ...values.flatMap(([id, label]) => [id.toLowerCase(), label.toLowerCase()])]);
+  return {
+    name, help, quoted: false, multiValue: true, defaultValue: [], unsetWhenEmpty: true,
+    parts: [{ name, type: 'WORD', description: help }],
+    rejects: value => (accepted.has(value.toLowerCase()) ? null
+      : { lines: [`user define attr ${name} parse operator return error ${value}`, '', 'internal error in the end'], code: -160, bare: true }),
+  };
+}
+
 export const APPLICATION_CUSTOM_GEN: FortiTableSpec = {
   path: ["application", "custom"],
   kind: 'table',
@@ -888,15 +909,14 @@ export const APPLICATION_CUSTOM_GEN: FortiTableSpec = {
     { ...word("tag", 'Key.'), readOnly: true },
     { ...text("comment", "Comment."), quoted: true },
     { ...text("signature", "The text that makes up the actual custom application signature."), quoted: true },
-    choice("category", "Custom application category ID (use ? to view available options).", [{ keyword: "ID", description: "Select Category ID" },{ keyword: "2", description: "P2P" },{ keyword: "3", description: "VoIP" },{ keyword: "5", description: "Video/Audio" },{ keyword: "6", description: "Proxy" },{ keyword: "7", description: "Remote.Access" },{ keyword: "8", description: "Game" },{ keyword: "12", description: "General.Interest" },{ keyword: "15", description: "Network.Service" },{ keyword: "17", description: "Update" },{ keyword: "21", description: "Email" },{ keyword: "22", description: "Storage.Backup" },{ keyword: "23", description: "Social.Media" },{ keyword: "25", description: "Web.Client" },{ keyword: "26", description: "Industrial" },{ keyword: "28", description: "Collaboration" },{ keyword: "29", description: "Business" },{ keyword: "30", description: "Cloud.IT" },{ keyword: "31", description: "Mobile" }], "ID"),
-    multiChoice("protocol", "Custom application signature protocol.", [["ID", "Select ID"],["All", "All"],["0", "Other"],["1", "TCP"],["2", "UDP"],["3", "ICMP"],["5", "TFN"],["6", "P2P"],["7", "IM"],["8", "BO"],["9", "HTTP"],["12", "TELNET"],["13", "FTP"],["14", "DNS"],["15", "SMTP"],["16", "POP3"],["17", "IMAP"],["18", "SNMP"],["19", "RADIUS"],["20", "LDAP"],["21", "MSSQL"],["22", "RPC"],["11", "SIP"],["23", "H323"],["24", "NBSS"],["25", "DCERPC"],["10", "SSH"],["26", "SSL"],["27", "NNTP"],["28", "RTSP"],["29", "DHCP"],["30", "DNP3"],["31", "SCCP"],["32", "RTP"],["33", "RDT"],["34", "RTCP"],["37", "IEC104"],["38", "MODBUS"],["39", "CAPWAP"],["40", "RAWTCP"],["41", "MISC"],["42", "FTGD"],["43", "HTTPS"],["44", "SMTPS"],["45", "POP3S"],["46", "IMAPS"],["47", "FTPS"]], []),
-    multiChoice("technology", "Custom application signature technology.", [["ID", "Select ID"],["All", "All"],["0", "Network-Protocol"],["1", "Browser-Based"],["2", "Client-Server"],["4", "Peer-to-Peer"]], []),
-    multiChoice("behavior", "Custom application signature behavior.", [["ID", "Select ID"],["All", "All"],["2", "Botnet"],["3", "Evasive"],["5", "Excessive-Bandwidth"],["6", "Tunneling"]], []),
-    multiChoice("vendor", "Custom application signature vendor.", [["ID", "Select ID"],["All", "All"],["0", "Other"],["1", "Microsoft"],["2", "Google"],["3", "Facebook"],["4", "Yahoo"],["5", "Tencent"],["6", "AOL"],["7", "Apple"],["8", "RealNetworks"],["9", "Netease"],["10", "Sina"],["11", "Zoho"],["12", "Adobe"],["13", "Shanda"],["14", "Sohu"],["15", "Alibaba"],["16", "Cisco"],["17", "IBM"],["18", "Symantec"],["19", "MySpace"],["20", "Baidu"],["21", "EBay"],["22", "Sun"],["23", "Citrix"],["24", "LogMeIn"]], []),
+    count("category", "Custom application category ID (use ? to view available options).", 0, 4294967295, 0),
+    customSignatureList("protocol", "Custom application signature protocol.", [["ID", "Select ID"],["All", "All"],["0", "Other"],["1", "TCP"],["2", "UDP"],["3", "ICMP"],["5", "TFN"],["6", "P2P"],["7", "IM"],["8", "BO"],["9", "HTTP"],["12", "TELNET"],["13", "FTP"],["14", "DNS"],["15", "SMTP"],["16", "POP3"],["17", "IMAP"],["18", "SNMP"],["19", "RADIUS"],["20", "LDAP"],["21", "MSSQL"],["22", "RPC"],["11", "SIP"],["23", "H323"],["24", "NBSS"],["25", "DCERPC"],["10", "SSH"],["26", "SSL"],["27", "NNTP"],["28", "RTSP"],["29", "DHCP"],["30", "DNP3"],["31", "SCCP"],["32", "RTP"],["33", "RDT"],["34", "RTCP"],["37", "IEC104"],["38", "MODBUS"],["39", "CAPWAP"],["40", "RAWTCP"],["41", "MISC"],["42", "FTGD"],["43", "HTTPS"],["44", "SMTPS"],["45", "POP3S"],["46", "IMAPS"],["47", "FTPS"]]),
+    customSignatureList("technology", "Custom application signature technology.", [["ID", "Select ID"],["All", "All"],["0", "Network-Protocol"],["1", "Browser-Based"],["2", "Client-Server"],["4", "Peer-to-Peer"]]),
+    customSignatureList("behavior", "Custom application signature behavior.", [["ID", "Select ID"],["All", "All"],["2", "Botnet"],["3", "Evasive"],["5", "Excessive-Bandwidth"],["6", "Tunneling"]]),
+    customSignatureList("vendor", "Custom application signature vendor.", [["ID", "Select ID"],["All", "All"],["0", "Other"],["1", "Microsoft"],["2", "Google"],["3", "Facebook"],["4", "Yahoo"],["5", "Tencent"],["6", "AOL"],["7", "Apple"],["8", "RealNetworks"],["9", "Netease"],["10", "Sina"],["11", "Zoho"],["12", "Adobe"],["13", "Shanda"],["14", "Sohu"],["15", "Alibaba"],["16", "Cisco"],["17", "IBM"],["18", "Symantec"],["19", "MySpace"],["20", "Baidu"],["21", "EBay"],["22", "Sun"],["23", "Citrix"],["24", "LogMeIn"]]),
   ],
   onCommit(object) {
-    if ((object.effective("category")[0] ?? '') === '') return "Attribute 'category' MUST be set.";
-    return undefined;
+    return /^F-SBID\(.*\)$/s.test(object.effective("signature")[0] ?? '') ? undefined : 'object set operator error, -714 discard the setting';
   },
 };
 
@@ -1206,7 +1226,7 @@ export const SYSTEM_VIRTUAL_WIRE_PAIR_GEN: FortiTableSpec = {
   help: "system virtual-wire-pair",
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
-    { ...text("member", "Interfaces belong to the virtual-wire-pair."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...refList("member", "Interfaces belong to the virtual-wire-pair.", ["system interface"]), datasourceReference: true, rejects: interfaceWithoutAddress },
     enable("wildcard-vlan", "Enable/disable wildcard VLAN."),
     { ...word("vlan-filter", "Set VLAN filters."), quoted: false, rejects: invalidVlanFilter("vlan-filter"), availableWhen: object => object.effective("wildcard-vlan")[0] === 'enable' },
   ],
@@ -1252,6 +1272,7 @@ export const ROUTER_EXTCOMMUNITY_LIST_GEN: FortiTableSpec = {
 
 export const ROUTER_POLICY6_GEN: FortiTableSpec = {
   path: ["router", "policy6"],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'integer',
   ordered: false,
@@ -1261,24 +1282,24 @@ export const ROUTER_POLICY6_GEN: FortiTableSpec = {
   help: "router policy6",
   attributes: [
     { name: "seq-num", help: 'Key.', quoted: false, readOnly: true, parts: [{ name: "seq-num", type: 'INT', description: 'Key.', range: [0, 4294967295] }] },
-    { ...text("input-device", "Incoming interface name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...refList("input-device", "Incoming interface name.", ["system interface"]), datasourceReference: true, omittedWhenEmpty: true },
     enable("input-device-negate", "Enable/disable negation of input device match."),
-    { ...text("src", "Source IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [] },
-    { ...text("srcaddr", "Source address name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("src", "Source IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix, omittedWhenEmpty: true },
+    { ...text("srcaddr", "Source address name."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
     enable("src-negate", "Enable/disable negating source address match."),
-    { ...text("dst", "Destination IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [] },
-    { ...text("dstaddr", "Destination address name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("dst", "Destination IPv6 prefix."), quoted: true, multiValue: true, defaultValue: [], rejects: invalidAddr6Prefix, omittedWhenEmpty: true },
+    { ...text("dstaddr", "Destination address name."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
     enable("dst-negate", "Enable/disable negating destination address match."),
     choice("action", "Action of the policy route.", [{ keyword: "deny", description: "Do not search policy route table." },{ keyword: "permit", description: "Use this policy route for forwarding." }], "permit"),
     count("protocol", "Protocol number (0 - 255).", 0, 255, 0),
-    { ...text("gateway", "IPv6 address of the gateway."), quoted: true, defaultValue: ["::"] },
+    { ...text("gateway", "IPv6 address of the gateway."), quoted: false, defaultValue: ["::"], rejects: invalidIpv6Address },
     { ...reference("output-device", "Outgoing interface name.", ["system interface"]), datasourceReference: true },
-    { ...text("tos", "Type of service bit pattern."), quoted: true, defaultValue: ["0x00"] },
-    { ...text("tos-mask", "Type of service evaluated bits."), quoted: true, defaultValue: ["0x00"] },
+    { ...text("tos", "Type of service bit pattern."), quoted: false, defaultValue: ["0x00"], rejects: invalidHexByte("tos") },
+    { ...text("tos-mask", "Type of service evaluated bits."), quoted: false, defaultValue: ["0x00"], rejects: invalidHexByte("tos-mask") },
     enable("status", "Enable/disable this policy route.", true),
     { ...text("comments", "Optional comments."), quoted: true },
-    { ...text("internet-service-id", "Destination Internet Service ID."), quoted: true, multiValue: true, defaultValue: [] },
-    { ...text("internet-service-custom", "Custom Destination Internet Service name."), quoted: true, multiValue: true, defaultValue: [] },
+    { ...text("internet-service-id", "Destination Internet Service ID."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
+    { ...text("internet-service-custom", "Custom Destination Internet Service name."), quoted: true, multiValue: true, defaultValue: [], omittedWhenEmpty: true },
   ],
 };
 
@@ -1501,7 +1522,7 @@ export const USER_NAC_POLICY_GEN: FortiTableSpec = {
     choice("category", "Category of NAC policy.", [{ keyword: "device", description: "Device category." },{ keyword: "firewall-user", description: "Firewall user category." },{ keyword: "ems-tag", description: "EMS Tag category." },{ keyword: "fortivoice-tag", description: "FortiVoice Tag category." },{ keyword: "vulnerability", description: "Vulnerability category." }], "device"),
     enable("status", "Enable/disable NAC policy.", true),
     choice("match-type", "Match and retain the devices based on the type.", [{ keyword: "dynamic", description: "Matched devices will be removed on dynamic events like link-down,device-inactivity,switch-offline." },{ keyword: "override", description: "Matched devices will be retained until the match-period." }], "dynamic"),
-    { ...text("mac", "NAC policy matching MAC address."), quoted: true },
+    { ...text("mac", "NAC policy matching MAC address."), quoted: true, rejects: unsupportedMacAddress },
     { ...text("hw-vendor", "NAC policy matching hardware vendor."), quoted: true },
     { ...text("type", "NAC policy matching type."), quoted: true },
     { ...text("family", "NAC policy matching family."), quoted: true },
@@ -1665,7 +1686,7 @@ export const IPS_SETTINGS_GEN: FortiTableSpec = {
   attributes: [
     count("packet-log-history", "Number of packets to capture before and including the one in which the IPS signature is detected (1 - 255).", 1, 255, 1),
     count("packet-log-post-attack", "Number of packets to log after the IPS signature is detected (0 - 255).", 0, 255, 0),
-    { ...text("ips-packet-quota", "Maximum amount of disk space in MB for logged packets when logging to disk. Range depends on disk size."), quoted: true, defaultValue: ["0"] },
+    count("ips-packet-quota", "Maximum amount of disk space in MB for logged packets when logging to disk. Range depends on disk size.", 0, 4294967295, 0),
     enable("proxy-inline-ips", "Enable/disable proxy-mode policy inline IPS support.", true),
     choice("ha-session-pickup", "IPS HA failover session pickup preference.", [{ keyword: "connectivity", description: "Prefer session continuity." },{ keyword: "security", description: "Prefer session complete security." }], "connectivity"),
   ],
@@ -1918,8 +1939,12 @@ export const SYSTEM_REPLACEMSG_IMAGE_GEN: FortiTableSpec = {
   attributes: [
     { ...word("name", 'Key.'), readOnly: true },
     choice("image-type", "Image type.", [{ keyword: "gif", description: "GIF image." },{ keyword: "jpg", description: "JPEG image." },{ keyword: "tiff", description: "TIFF image." },{ keyword: "png", description: "PNG image." }], "png"),
-    { ...text("image-base64", "Image data."), quoted: true },
+    { ...text("image-base64", "Image data."), quoted: true, rejects: invalidBase64Data },
   ],
+  onCommit(object) {
+    if ((object.effective("image-base64")[0] ?? '') === '' && !(object.key in (PREDEFINED_ENTRY_SETTINGS['system replacemsg-image'] ?? {}))) return "Error: No image data!\nobject set operator error, -56 discard the setting";
+    return undefined;
+  },
 };
 
 export const SYSTEM_SDN_CONNECTOR_GEN: FortiTableSpec = {
@@ -2489,4 +2514,4 @@ export const ANTIVIRUS_EXEMPT_LIST_GEN: FortiTableSpec = {
   },
 };
 
-export const ABSENT_BRANCH_SPECS: readonly FortiTableSpec[] = [SYSTEM_ACME_GEN, SYSTEM_ALIAS_GEN, SYSTEM_AUTO_SCRIPT_GEN, SYSTEM_CSF_GEN, SYSTEM_DEVICE_UPGRADE_GEN, SYSTEM_EVPN_GEN, SYSTEM_FEDERATED_UPGRADE_GEN, SYSTEM_FORTISANDBOX_GEN, SYSTEM_GENEVE_GEN, SYSTEM_IPS_GEN, SYSTEM_IPSEC_AGGREGATE_GEN, SYSTEM_MOBILE_TUNNEL_GEN, SYSTEM_OBJECT_TAGGING_GEN, SYSTEM_PPPOE_INTERFACE_GEN, SYSTEM_RESOURCE_LIMITS_GEN, SYSTEM_SDN_PROXY_GEN, SYSTEM_SMS_SERVER_GEN, SYSTEM_SSO_ADMIN_GEN, SYSTEM_STANDALONE_CLUSTER_GEN, SYSTEM_VDOM_EXCEPTION_GEN, SYSTEM_WCCP_GEN, ROUTER_MULTICAST6_GEN, ROUTER_RIPNG_GEN, FIREWALL_ACCESS_PROXY6_GEN, FIREWALL_DNSTRANSLATION_GEN, FIREWALL_INTERFACE_POLICY6_GEN, FIREWALL_INTERNET_SERVICE_CUSTOM_GROUP_GEN, FIREWALL_MULTICAST_ADDRESS6_GEN, FIREWALL_ON_DEMAND_SNIFFER_GEN, FIREWALL_SSL_SERVER_GEN, LOG_GUI_DISPLAY_GEN, USER_EXCHANGE_GEN, USER_KRB_KEYTAB_GEN, USER_QUARANTINE_GEN, VPN_KMIP_SERVER_GEN, VPN_QKD_GEN, WEBFILTER_FORTIGUARD_GEN, WEBFILTER_FTGD_LOCAL_RISK_GEN, WEBFILTER_IPS_URLFILTER_SETTING_GEN, ANTIVIRUS_QUARANTINE_GEN, APPLICATION_CUSTOM_GEN, SYSTEM_AFFINITY_INTERRUPT_GEN, SYSTEM_AUTO_INSTALL_GEN, SYSTEM_AUTOMATION_CONDITION_GEN, SYSTEM_CUSTOM_LANGUAGE_GEN, SYSTEM_DNS64_GEN, SYSTEM_EXTERNAL_RESOURCE_GEN, SYSTEM_FSSO_POLLING_GEN, SYSTEM_IPAM_GEN, SYSTEM_IPV6_TUNNEL_GEN, SYSTEM_ND_PROXY_GEN, SYSTEM_PASSWORD_POLICY_GUEST_ADMIN_GEN, SYSTEM_PROBE_RESPONSE_GEN, SYSTEM_SAML_GEN, SYSTEM_SDN_VPN_GEN, SYSTEM_SSO_FORTICLOUD_ADMIN_GEN, SYSTEM_STORAGE_GEN, SYSTEM_VIRTUAL_WIRE_PAIR_GEN, ROUTER_ACCESS_LIST6_GEN, ROUTER_EXTCOMMUNITY_LIST_GEN, ROUTER_POLICY6_GEN, ROUTER_SETTING_GEN, FIREWALL_ADDRESS6_TEMPLATE_GEN, FIREWALL_GLOBAL_GEN, FIREWALL_MULTICAST_POLICY6_GEN, FIREWALL_PROFILE_GROUP_GEN, FIREWALL_PROXY_ADDRGRP_GEN, FIREWALL_VIPGRP6_GEN, USER_CERTIFICATE_GEN, USER_EXTERNAL_IDENTITY_PROVIDER_GEN, USER_NAC_POLICY_GEN, USER_SCIM_GEN, VPN_L2TP_GEN, WEBFILTER_CONTENT_GEN, WEBFILTER_FTGD_LOCAL_CAT_GEN, WEBFILTER_FTGD_RISK_LEVEL_GEN, WEBFILTER_IPS_URLFILTER_SETTING6_GEN, ANTIVIRUS_SETTINGS_GEN, IPS_SETTINGS_GEN, APPLICATION_GROUP_GEN, SYSTEM_AFFINITY_PACKET_REDISTRIBUTION_GEN, SYSTEM_AUTO_SCALE_GEN, SYSTEM_AUTOMATION_DESTINATION_GEN, SYSTEM_DDNS_GEN, SYSTEM_DSCP_BASED_PRIORITY_GEN, SYSTEM_FABRIC_VPN_GEN, SYSTEM_FORTINDR_GEN, SYSTEM_FTM_PUSH_GEN, SYSTEM_HEALTH_CHECK_FORTIGUARD_GEN, SYSTEM_IPIP_TUNNEL_GEN, SYSTEM_NETWORK_VISIBILITY_GEN, SYSTEM_PCP_SERVER_GEN, SYSTEM_REPLACEMSG_IMAGE_GEN, SYSTEM_SDN_CONNECTOR_GEN, SYSTEM_SIT_TUNNEL_GEN, SYSTEM_SSO_FORTIGATE_CLOUD_ADMIN_GEN, SYSTEM_TOS_BASED_PRIORITY_GEN, SYSTEM_VNE_INTERFACE_GEN, ROUTER_AUTH_PATH_GEN, ROUTER_MULTICAST_FLOW_GEN, ROUTER_PREFIX_LIST6_GEN, FIREWALL_ACCESS_PROXY_SSH_CLIENT_CERT_GEN, FIREWALL_DECRYPTED_TRAFFIC_MIRROR_GEN, FIREWALL_IDENTITY_BASED_ROUTE_GEN, FIREWALL_INTERNET_SERVICE_APPEND_GEN, FIREWALL_INTERNET_SERVICE_GROUP_GEN, FIREWALL_IPV6_EH_FILTER_GEN, FIREWALL_NETWORK_SERVICE_DYNAMIC_GEN, FIREWALL_SHAPING_PROFILE_GEN, FIREWALL_TTL_POLICY_GEN, LOG_CUSTOM_FIELD_GEN, USER_DOMAIN_CONTROLLER_GEN, USER_FSSO_POLLING_GEN, USER_POP3_GEN, USER_SECURITY_EXEMPT_LIST_GEN, VPN_PPTP_GEN, WEBFILTER_CONTENT_HEADER_GEN, WEBFILTER_FTGD_LOCAL_RATING_GEN, WEBFILTER_IPS_URLFILTER_CACHE_SETTING_GEN, WEBFILTER_OVERRIDE_GEN, ANTIVIRUS_EXEMPT_LIST_GEN];
+export const ABSENT_BRANCH_SPECS: readonly FortiTableSpec[] = [SYSTEM_ACME_GEN, SYSTEM_ALIAS_GEN, SYSTEM_AUTO_SCRIPT_GEN, SYSTEM_CSF_GEN, SYSTEM_DEVICE_UPGRADE_GEN, SYSTEM_EVPN_GEN, SYSTEM_FEDERATED_UPGRADE_GEN, SYSTEM_FORTISANDBOX_GEN, SYSTEM_GENEVE_GEN, SYSTEM_IPS_GEN, SYSTEM_IPSEC_AGGREGATE_GEN, SYSTEM_MOBILE_TUNNEL_GEN, SYSTEM_OBJECT_TAGGING_GEN, SYSTEM_PPPOE_INTERFACE_GEN, SYSTEM_RESOURCE_LIMITS_GEN, SYSTEM_SDN_PROXY_GEN, SYSTEM_SMS_SERVER_GEN, SYSTEM_SSO_ADMIN_GEN, SYSTEM_STANDALONE_CLUSTER_GEN, SYSTEM_VDOM_EXCEPTION_GEN, SYSTEM_WCCP_GEN, ROUTER_BFD6_GEN, ROUTER_MULTICAST6_GEN, ROUTER_RIPNG_GEN, FIREWALL_ACCESS_PROXY6_GEN, FIREWALL_DNSTRANSLATION_GEN, FIREWALL_INTERFACE_POLICY6_GEN, FIREWALL_INTERNET_SERVICE_CUSTOM_GROUP_GEN, FIREWALL_MULTICAST_ADDRESS6_GEN, FIREWALL_ON_DEMAND_SNIFFER_GEN, FIREWALL_SSL_SERVER_GEN, LOG_GUI_DISPLAY_GEN, USER_EXCHANGE_GEN, USER_KRB_KEYTAB_GEN, USER_QUARANTINE_GEN, VPN_KMIP_SERVER_GEN, VPN_QKD_GEN, WEBFILTER_FORTIGUARD_GEN, WEBFILTER_FTGD_LOCAL_RISK_GEN, WEBFILTER_IPS_URLFILTER_SETTING_GEN, ANTIVIRUS_QUARANTINE_GEN, APPLICATION_CUSTOM_GEN, SYSTEM_AFFINITY_INTERRUPT_GEN, SYSTEM_AUTO_INSTALL_GEN, SYSTEM_AUTOMATION_CONDITION_GEN, SYSTEM_CUSTOM_LANGUAGE_GEN, SYSTEM_DNS64_GEN, SYSTEM_EXTERNAL_RESOURCE_GEN, SYSTEM_FSSO_POLLING_GEN, SYSTEM_IPAM_GEN, SYSTEM_IPV6_TUNNEL_GEN, SYSTEM_ND_PROXY_GEN, SYSTEM_PASSWORD_POLICY_GUEST_ADMIN_GEN, SYSTEM_PROBE_RESPONSE_GEN, SYSTEM_SAML_GEN, SYSTEM_SDN_VPN_GEN, SYSTEM_SSO_FORTICLOUD_ADMIN_GEN, SYSTEM_STORAGE_GEN, SYSTEM_VIRTUAL_WIRE_PAIR_GEN, ROUTER_ACCESS_LIST6_GEN, ROUTER_EXTCOMMUNITY_LIST_GEN, ROUTER_POLICY6_GEN, ROUTER_SETTING_GEN, FIREWALL_ADDRESS6_TEMPLATE_GEN, FIREWALL_GLOBAL_GEN, FIREWALL_MULTICAST_POLICY6_GEN, FIREWALL_PROFILE_GROUP_GEN, FIREWALL_PROXY_ADDRGRP_GEN, FIREWALL_VIPGRP6_GEN, USER_CERTIFICATE_GEN, USER_EXTERNAL_IDENTITY_PROVIDER_GEN, USER_NAC_POLICY_GEN, USER_SCIM_GEN, VPN_L2TP_GEN, WEBFILTER_CONTENT_GEN, WEBFILTER_FTGD_LOCAL_CAT_GEN, WEBFILTER_FTGD_RISK_LEVEL_GEN, WEBFILTER_IPS_URLFILTER_SETTING6_GEN, ANTIVIRUS_SETTINGS_GEN, IPS_SETTINGS_GEN, APPLICATION_GROUP_GEN, SYSTEM_AFFINITY_PACKET_REDISTRIBUTION_GEN, SYSTEM_AUTO_SCALE_GEN, SYSTEM_AUTOMATION_DESTINATION_GEN, SYSTEM_DDNS_GEN, SYSTEM_DSCP_BASED_PRIORITY_GEN, SYSTEM_FABRIC_VPN_GEN, SYSTEM_FORTINDR_GEN, SYSTEM_FTM_PUSH_GEN, SYSTEM_HEALTH_CHECK_FORTIGUARD_GEN, SYSTEM_IPIP_TUNNEL_GEN, SYSTEM_NETWORK_VISIBILITY_GEN, SYSTEM_PCP_SERVER_GEN, SYSTEM_REPLACEMSG_IMAGE_GEN, SYSTEM_SDN_CONNECTOR_GEN, SYSTEM_SIT_TUNNEL_GEN, SYSTEM_SSO_FORTIGATE_CLOUD_ADMIN_GEN, SYSTEM_TOS_BASED_PRIORITY_GEN, SYSTEM_VNE_INTERFACE_GEN, ROUTER_AUTH_PATH_GEN, ROUTER_MULTICAST_FLOW_GEN, ROUTER_PREFIX_LIST6_GEN, FIREWALL_ACCESS_PROXY_SSH_CLIENT_CERT_GEN, FIREWALL_DECRYPTED_TRAFFIC_MIRROR_GEN, FIREWALL_IDENTITY_BASED_ROUTE_GEN, FIREWALL_INTERNET_SERVICE_APPEND_GEN, FIREWALL_INTERNET_SERVICE_GROUP_GEN, FIREWALL_IPV6_EH_FILTER_GEN, FIREWALL_NETWORK_SERVICE_DYNAMIC_GEN, FIREWALL_SHAPING_PROFILE_GEN, FIREWALL_TTL_POLICY_GEN, LOG_CUSTOM_FIELD_GEN, USER_DOMAIN_CONTROLLER_GEN, USER_FSSO_POLLING_GEN, USER_POP3_GEN, USER_SECURITY_EXEMPT_LIST_GEN, VPN_PPTP_GEN, WEBFILTER_CONTENT_HEADER_GEN, WEBFILTER_FTGD_LOCAL_RATING_GEN, WEBFILTER_IPS_URLFILTER_CACHE_SETTING_GEN, WEBFILTER_OVERRIDE_GEN, ANTIVIRUS_EXEMPT_LIST_GEN];

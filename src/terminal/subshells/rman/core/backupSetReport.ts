@@ -14,6 +14,7 @@ function typeOf(set: BackupSet): string {
     case 'CONTROLFILE':    return 'Full';
     case 'SPFILE':         return 'Full';
     case 'DATAFILECOPY':   return 'DFCopy';
+    case 'CONTROLFILECOPY': return 'CFCopy';
   }
 }
 
@@ -81,6 +82,7 @@ interface ArchivedLogRow {
   readonly firstTime?: number;
   readonly recid?: number;
   readonly expired?: boolean;
+  readonly unavailable?: boolean;
 }
 
 const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
@@ -93,6 +95,12 @@ const ARCHIVED_LOG_COLUMNS: ReadonlyArray<TableColumn<ArchivedLogRow>> = [
   { header: 'Name',                value: row => row.path },
 ];
 
+const PIECE_STATUS_CODES = { AVAILABLE: 'A', UNAVAILABLE: 'U', EXPIRED: 'X', DELETED: 'D' } as const;
+
+export function setStatusCode(set: BackupSet): string {
+  return PIECE_STATUS_CODES[set.pieces[0]?.status ?? 'AVAILABLE'];
+}
+
 export type WallOf = (atMs: number) => Date;
 
 export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneName?(): string; dbName?: string }): string[] {
@@ -101,11 +109,13 @@ export function backupSetLines(sets: ReadonlyArray<BackupSet>, ctx?: { hostZoneN
   sets.forEach(set => {
     const columns = set.type === 'ARCHIVELOG' ? setColumns(wall).filter(column => column.header !== 'Type' && column.header !== 'LV') : setColumns(wall);
     lines.push('', ...renderTable([set], columns, RMAN_TABLE));
-    if (set.keepNote) lines.push(`  Keep: ${set.keepNote}`);
     for (const piece of set.pieces) {
       lines.push(`        BP Key: ${piece.key.bpKey}   Status: ${piece.status}  Compressed: ${
         piece.compressed ? 'YES' : 'NO'}${piece.encrypted ? '  Encrypted: YES' : ''}  Tag: ${piece.tag.label}`);
       lines.push(`        Piece Name: ${piece.path}`);
+    }
+    if (set.keepUntilMs !== undefined && set.keepUntilMs > 0) {
+      lines.push(`        Keep: ${(set.keepLogs === false ? 'NOLOGS' : 'BACKUP_LOGS').padEnd(19)}Until: ${formatOracleDate(wall(set.keepUntilMs)).padEnd(15)}`);
     }
     if (set.type === 'CONTROLFILE') {
       lines.push(`  Control File Included: Ckp SCN: ${set.pieces[0]?.checkpointScn.value ?? 0}      Ckp time: `
@@ -136,7 +146,7 @@ const ARCHIVED_LOG_COPY_COLUMNS: ReadonlyArray<TableColumn<{ row: ArchivedLogRow
   { header: 'Key',      width: 7,  value: ({ row }) => String(row.recid ?? row.sequence) },
   { header: 'Thrd',     width: 4,  value: ({ row }) => String(row.thread) },
   { header: 'Seq',      width: 7,  value: ({ row }) => String(row.sequence) },
-  { header: 'S',        width: 1,  value: ({ row }) => (row.expired ? 'X' : 'A') },
+  { header: 'S',        width: 1,  value: ({ row }) => (row.expired ? 'X' : row.unavailable ? 'U' : 'A') },
   { header: 'Low Time', width: 9,  value: ({ row, wall }) => formatOracleDate(wall(row.firstTime ?? 0)) },
 ];
 

@@ -16,6 +16,11 @@
  * Discriminated with git stash on src/terminal, in two steps: 12 of the first 13 cases fell before the first change (DELETE COPY was an unknown command, DELETE EXPIRED ARCHIVELOG deleted without asking,
  * the ARCHIVELOG listings had an extra leading and trailing blank line, a DELETE in a block was answered as NOPROMPT; the one that passed either way is the witness that NOPROMPT on the expired form
  * deletes at once with no listing) and the 5 cases of the last block before the second (EXPIRED COPY, COPY OF ARCHIVELOG, OF DATAFILE ... TAG, the order of the copies, the X status of a crosschecked copy).
+ *
+ * Control file copies (measured on 23.26.4, container ora in ARCHIVELOG mode): BACKUP AS COPY CURRENT CONTROLFILE prints `copying current control file`, LIST COPY [OF CONTROLFILE] and DELETE [EXPIRED] COPY [OF CONTROLFILE]
+ * print `List of Control File Copies` after the datafile copies, DELETE prints `deleted control file copy`, CROSSCHECK COPY announces every missing kind (datafile, control file, archived log) before validating, and LIST BACKUP
+ * does not list any copy. In ARCHIVELOG mode DELETE COPY TAG 't' also announces the missing archived log (the earlier witness without it was taken in another state and is corrected here).
+ * Discriminated with git stash on src/terminal: 8 of the 24 cases fall (the two corrected TAG cases, and the six control file cases); the 16 others pass either way (witnesses and non-regression).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -101,7 +106,7 @@ describe('DELETE COPY', () => {
     const s = shell();
     copy(s, 'CP1');
     const first = s.run("DELETE COPY TAG 'cp1';");
-    expect(first.output.join('\n')).toMatch(new RegExp(`device type=DISK\\nspecification does not match any control file copy in the repository\\n${tableOf.source}$`));
+    expect(first.output.join('\n')).toMatch(new RegExp(`device type=DISK\\nspecification does not match any control file copy in the repository\\nspecification does not match any archived log in the repository\\n${tableOf.source}$`));
     expect(first.prompt).toBe(QUESTION);
     const answered = s.run('YES');
     expect(answered.output.join('\n')).toMatch(/^deleted datafile copy\ndatafile copy file name=\S+ RECID=\d+ STAMP=\d+\nDeleted 1 objects\n\n$/);
@@ -137,7 +142,7 @@ describe('DELETE COPY', () => {
   it('WITNESS: nothing matching prints the messages of its form and does not ask', () => {
     const s = shell();
     const tag = s.run("DELETE COPY TAG 'NOPE';");
-    expect(tag.output.join('\n')).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository\n$/);
+    expect(tag.output.join('\n')).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository\nspecification does not match any archived log in the repository\n$/);
     expect(tag.prompt).toBe('RMAN> ');
     const scoped = s.run('DELETE COPY OF TABLESPACE USERS;');
     expect(scoped.output.join('\n')).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\n$/);
@@ -239,5 +244,65 @@ describe('DELETE EXPIRED COPY, COPY OF ARCHIVELOG, OF DATAFILE ... TAG and the o
     const listing = s.text('LIST COPY OF TABLESPACE USERS;');
     expect(listing.indexOf('Tag: CP2')).toBeGreaterThan(-1);
     expect(listing.indexOf('Tag: CP2')).toBeLessThan(listing.indexOf('Tag: CP1'));
+  });
+});
+
+describe('control file copies: BACKUP AS COPY CURRENT CONTROLFILE, LIST, DELETE, CROSSCHECK', () => {
+  const controlCopy = (s: ReturnType<typeof shell>, tag: string): void => { s.run(`BACKUP AS COPY CURRENT CONTROLFILE TAG '${tag}';`); };
+  const table = /List of Control File Copies\n={27}\n\nKey {5}S Completion Time Ckp SCN {4}Ckp Time {7}\n-{7} - -{15} -{10} -{15}\n\d+ {6,}A \S+ +\d+ +\S+ +\n {8}Name: \S+\n {8}Tag: C1\n/;
+
+  it('BACKUP AS COPY CURRENT CONTROLFILE copies the file, LIST COPY OF CONTROLFILE shows it', () => {
+    const s = shell();
+    const made = s.text("BACKUP AS COPY CURRENT CONTROLFILE TAG 'C1';");
+    expect(made).toMatch(/channel ORA_DISK_1: starting datafile copy\ncopying current control file\noutput file name=\S+ tag=C1 RECID=\d+ STAMP=\d+\nchannel ORA_DISK_1: datafile copy complete, elapsed time: \d\d:\d\d:\d\d\n/);
+    expect(s.text('LIST COPY OF CONTROLFILE;')).toMatch(table);
+    expect(s.text('LIST BACKUP SUMMARY;')).not.toContain('C1');
+  });
+
+  it('LIST COPY prints the datafile copies, then the control file copies', () => {
+    const s = shell();
+    s.run("BACKUP AS COPY TABLESPACE USERS TAG 'D1';");
+    controlCopy(s, 'C1');
+    const listing = s.text('LIST COPY;');
+    expect(listing.indexOf('List of Datafile Copies')).toBeGreaterThan(-1);
+    expect(listing.indexOf('List of Datafile Copies')).toBeLessThan(listing.indexOf('List of Control File Copies'));
+    expect(listing).not.toContain('specification does not match any control file copy');
+  });
+
+  it('DELETE COPY OF CONTROLFILE lists, asks, and YES deletes with the control file wording', () => {
+    const s = shell();
+    controlCopy(s, 'C1');
+    const first = s.run('DELETE COPY OF CONTROLFILE;');
+    expect(first.output.join('\n')).toMatch(table);
+    expect(first.prompt).toBe(QUESTION);
+    expect(s.run('YES').output.join('\n')).toMatch(/^deleted control file copy\ncontrol file copy file name=\S+ RECID=\d+ STAMP=\d+\nDeleted 1 objects\n\n$/);
+    expect(s.text('LIST COPY OF CONTROLFILE;')).toContain('specification does not match any control file copy in the repository');
+  });
+
+  it('DELETE COPY TAG on a control file copy announces the missing datafile copy and archived log', () => {
+    const s = shell();
+    controlCopy(s, 'C1');
+    const out = s.run("DELETE COPY TAG 'C1';").output.join('\n');
+    expect(out).toMatch(/device type=DISK\nspecification does not match any datafile copy in the repository\nspecification does not match any archived log in the repository\nList of Control File Copies\n/);
+    expect(s.run('NO').prompt).toBe('RMAN> ');
+  });
+
+  it('CROSSCHECK COPY then DELETE EXPIRED COPY OF CONTROLFILE counts EXPIRED objects', () => {
+    const s = shell();
+    controlCopy(s, 'C1');
+    const path = /Name: (\S+)/.exec(s.text('LIST COPY OF CONTROLFILE;'))?.[1] ?? '';
+    expect(s.text('CROSSCHECK COPY;')).toMatch(/validation succeeded for control file copy\ncontrol file copy file name=\S+ RECID=\d+ STAMP=\d+\n(validation succeeded for archived log\narchived log file name=\S+ RECID=\d+ STAMP=\d+\n)*Crosschecked \d+ objects/);
+    lab.sh(lab.prod, `rm -f ${path}`);
+    expect(s.text('CROSSCHECK COPY;')).toContain('validation failed for control file copy');
+    expect(s.text('LIST COPY OF CONTROLFILE;')).toMatch(/\n\d+ +X /);
+    const asked = s.run('DELETE EXPIRED COPY OF CONTROLFILE;');
+    expect(asked.prompt).toBe(QUESTION);
+    expect(s.run('YES').output.join('\n')).toContain('Deleted 1 EXPIRED objects');
+  });
+
+  it('WITNESS: with no copy CROSSCHECK COPY announces the missing datafile and control file copies, then validates the archived logs', () => {
+    const s = shell();
+    const out = s.text('CROSSCHECK COPY;');
+    expect(out).toMatch(/specification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository\nvalidation succeeded for archived log\n/);
   });
 });

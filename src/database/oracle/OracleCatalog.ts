@@ -133,6 +133,8 @@ export interface MviewLogMeta {
   withRowid: boolean;
   withPrimaryKey: boolean;
   withSequence: boolean;
+  filterColumns?: readonly string[];
+  includeNewValues?: boolean;
   pendingChanges: number;
   created: Date;
 }
@@ -909,10 +911,13 @@ export class OracleCatalog extends BaseCatalog {
     USER_USERS: 'USERNAME', USER_ROLE_PRIVS: 'GRANTEE', USER_SYS_PRIVS: 'GRANTEE', USER_TS_QUOTAS: 'USERNAME',
   };
 
+  private static readonly RMAN_ACTION_NAME = 'RMAN ACTION';
+  private static readonly RMAN_STATUS_ROW_SQL = 'begin sys.dbms_backup_restore.createRmanStatusRow( level        => :level, parent_id    => :pid, parent_stamp => :pts, status       => :status, command_id   => :command_id, operation    => :operation, row_id       => :row_id, row_stamp    => :row_stamp, flags        => :flags); end;';
+
   recordRmanAudit(
     sessionKey: string, user: string,
     rman: { operation: string; objectType: string | null; deviceType: string },
-    returncode: number, commandText: string,
+    returncode: number,
   ): void {
     let session = this.rmanSessions.get(sessionKey);
     if (!session) {
@@ -920,9 +925,9 @@ export class OracleCatalog extends BaseCatalog {
       this.rmanSessions.set(sessionKey, session);
     }
     this.recordUnifiedAudit({
-      sessionId: 0, username: user.toUpperCase(), actionName: rman.operation, returncode, osUsername: 'oracle', userhost: 'localhost',
-      terminal: 'pts/0', timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: commandText,
-      statementType: rman.operation, auditType: 'RMAN_AUDIT', policies: '',
+      sessionId: 0, username: user.toUpperCase(), actionName: OracleCatalog.RMAN_ACTION_NAME, returncode, osUsername: 'oracle', userhost: 'localhost',
+      terminal: 'pts/0', timestamp: hostNowDate(), objName: null, objOwner: null, privUsed: null, sqlText: OracleCatalog.RMAN_STATUS_ROW_SQL,
+      statementType: OracleCatalog.RMAN_ACTION_NAME, auditType: 'RMAN_AUDIT', policies: 'ORA$MANDATORY',
       rmanSessionRecid: session.recid, rmanSessionStamp: session.stamp, rmanOperation: rman.operation,
       rmanObjectType: rman.objectType, rmanDeviceType: rman.deviceType,
     });

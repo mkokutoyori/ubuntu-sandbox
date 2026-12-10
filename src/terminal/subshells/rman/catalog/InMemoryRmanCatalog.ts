@@ -65,6 +65,13 @@ export class InMemoryRmanCatalog implements IRmanCatalogRepository {
     return ok(undefined);
   }
 
+  setSetKeep(bsKey: number, keepUntilMs: number | undefined): Result<void, RmanError> {
+    const set = this._sets.get(bsKey);
+    if (!set) return err({ code: 'BACKUP_KEY_NOT_FOUND', message: `BS ${bsKey} not found`, key: String(bsKey) });
+    this._sets.set(bsKey, Object.freeze({ ...set, keepUntilMs, keepForever: false }));
+    return ok(undefined);
+  }
+
   deleteBackupSet(bsKey: number): Result<void, RmanError> {
     const set = this._sets.get(bsKey);
     if (!set) return err({ code: 'BACKUP_KEY_NOT_FOUND', message: `BS ${bsKey} not found`, key: String(bsKey) });

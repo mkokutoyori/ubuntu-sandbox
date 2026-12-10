@@ -211,6 +211,31 @@ const RIP_INTERFACE: FortiTableSpec = {
   ],
 };
 
+const RIP_REDISTRIBUTE_SOURCES = ['connected', 'static', 'ospf', 'bgp', 'isis'];
+
+const RIP_REDISTRIBUTE: FortiTableSpec = {
+  path: ['router', 'rip', 'redistribute'],
+  getAfter: 'passive-interface',
+  predefined: RIP_REDISTRIBUTE_SOURCES,
+  getRowLine: entry => `name:     ${entry.key}       status: ${entry.effective('status')[0]}            metric: ${entry.effective('metric')[0]}           routemap: ${entry.effective('routemap')[0] ?? ''}`.trimEnd(),
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'vdom',
+  accessGroup: 'netgrp',
+  renderOrder: 3,
+  help: 'Redistribute configuration.',
+  attributes: [
+    { ...word('name', 'Redistribute name.'), readOnly: true },
+    choice('status', 'Status.', [
+      { keyword: 'enable', description: 'Enable setting.' },
+      { keyword: 'disable', description: 'Disable setting.' },
+    ], 'disable'),
+    count('metric', 'Redistribute metric setting.', 0, 16, 0),
+    { ...reference('routemap', 'Route map name.', ['router route-map']), datasourceReference: true },
+  ],
+};
+
 export const ROUTER_RIP: FortiTableSpec = {
   path: ['router', 'rip'],
   kind: 'object',
@@ -231,9 +256,16 @@ export const ROUTER_RIP: FortiTableSpec = {
       { keyword: '2', description: 'RIPv2 — classless, multicast 224.0.0.9.' },
     ], '2'),
   ],
-  children: [RIP_NETWORK, RIP_INTERFACE],
+  children: [RIP_NETWORK, RIP_INTERFACE, RIP_REDISTRIBUTE],
   onCommit(object, context) {
     return context.device.applyRip({
+      redistribute: object.childEntries('redistribute')
+        .filter(entry => entry.effective('status')[0] === 'enable')
+        .map(entry => ({
+          source: entry.key,
+          metric: Number.parseInt(entry.effective('metric')[0] ?? '0', 10),
+          routeMap: entry.effective('routemap')[0] || undefined,
+        })),
       enabled: object.childEntries('network').length > 0,
       version: object.effective('version')[0] === '1' ? 1 : 2,
       networks: object.childEntries('network').map(entry => ({

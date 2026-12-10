@@ -1,7 +1,7 @@
 import * as rejections from './rejections';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
-  type FortiTableSpec,
+  type FortiObjectView, type FortiTableSpec,
 } from './types';
 import { FortiMessages } from '../FortiMessages';
 import { parseIpv6Prefix } from './system';
@@ -139,8 +139,11 @@ const PREFIX_PART = {
   description: 'IPv4 prefix.',
 };
 
+const carriesPorts = (object: FortiObjectView): boolean => ['6', '17', '132'].includes(object.effective('protocol')[0] ?? '0');
+
 export const ROUTER_POLICY: FortiTableSpec = {
   path: ['router', 'policy'],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'integer',
   ordered: true,
@@ -153,34 +156,42 @@ export const ROUTER_POLICY: FortiTableSpec = {
       name: 'seq-num', help: 'Sequence number.', readOnly: true, quoted: false,
       parts: [{ name: 'seq-num', type: 'INT', description: 'Sequence number.' }],
     },
-    refList('input-device', 'Incoming interface name.', ['system interface']),
+    { ...refList('input-device', 'Incoming interface name.', ['system interface']), datasourceReference: true, omittedWhenEmpty: true },
+    enable('input-device-negate', 'Enable/disable negation of input device match.'),
     {
-      name: 'src', help: 'Source IP and mask.', quoted: true, multiValue: true,
-      parts: [{ ...PREFIX_PART, name: 'src' }],
+      name: 'src', help: 'Source IP and mask.', quoted: true, multiValue: true, omittedWhenEmpty: true,
+      parts: [{ ...PREFIX_PART, name: 'src' }], rejects: rejections.invalidIpv4Subnet,
       defaultValue: [],
     },
+    enable('src-negate', 'Enable/disable negating source address match.'),
     {
-      name: 'dst', help: 'Destination IP and mask.', quoted: true, multiValue: true,
-      parts: [{ ...PREFIX_PART, name: 'dst' }],
+      name: 'dst', help: 'Destination IP and mask.', quoted: true, multiValue: true, omittedWhenEmpty: true,
+      parts: [{ ...PREFIX_PART, name: 'dst' }], rejects: rejections.invalidIpv4Subnet,
       defaultValue: [],
     },
-    reference('output-device', 'Outgoing interface name.', ['system interface']),
-    address('gateway', 'IP address of the gateway.', '0.0.0.0'),
+    enable('dst-negate', 'Enable/disable negating destination address match.'),
     choice('action', 'Action of the policy route.', [
       { keyword: 'deny', description: 'Deny policy routing, use the routing table.' },
       { keyword: 'permit', description: 'Permit policy routing.' },
     ], 'permit'),
     count('protocol', 'Protocol number (0 - 255).', 0, 255, 0),
-    count('start-port', 'Start destination port number (0 - 65535).', 0, 65535, 0),
-    count('end-port', 'End destination port number (0 - 65535).', 0, 65535, 65535),
-    count('start-source-port', 'Start source port number (0 - 65535).', 0, 65535, 0),
-    count('end-source-port', 'End source port number (0 - 65535).', 0, 65535, 65535),
+    { ...count('start-port', 'Start destination port number (0 - 65535).', 0, 65535, 0), availableWhen: carriesPorts },
+    { ...count('end-port', 'End destination port number (0 - 65535).', 0, 65535, 65535), availableWhen: carriesPorts },
+    { ...count('start-source-port', 'Start source port number (0 - 65535).', 0, 65535, 0), availableWhen: carriesPorts },
+    { ...count('end-source-port', 'End source port number (0 - 65535).', 0, 65535, 65535), availableWhen: carriesPorts },
+    address('gateway', 'IP address of the gateway.', '0.0.0.0'),
+    reference('output-device', 'Outgoing interface name.', ['system interface']),
+    { ...text('tos', 'Type of service bit pattern.'), quoted: false, defaultValue: ['0x00'], rejects: rejections.invalidHexByte('tos') },
+    { ...text('tos-mask', 'Type of service evaluated bits.'), quoted: false, defaultValue: ['0x00'], rejects: rejections.invalidHexByte('tos-mask') },
     enable('status', 'Enable/disable this policy route.', true),
     text('comments', 'Optional comments.'),
   ],
   onCommit(object, context) {
     const gateway = object.effective('gateway')[0];
     const device = object.effective('output-device')[0];
+    if (object.effective('action')[0] !== 'deny' && !device && (!gateway || gateway === '0.0.0.0')) {
+      return 'Both gateway and output-device are null.\nPlease assign at least one of them.\nobject set operator error, -103 discard the setting\n@end -103';
+    }
 
     context.device.applyPolicyRoute({
       id: object.key,
@@ -190,6 +201,9 @@ export const ROUTER_POLICY: FortiTableSpec = {
       inputDevices: [...object.effective('input-device')],
       sources: [...object.effective('src')],
       destinations: [...object.effective('dst')],
+      inputDeviceNegate: object.effective('input-device-negate')[0] === 'enable',
+      sourceNegate: object.effective('src-negate')[0] === 'enable',
+      destinationNegate: object.effective('dst-negate')[0] === 'enable',
       outputDevice: device || undefined,
       gateway: gateway && gateway !== '0.0.0.0' ? gateway : undefined,
       protocol: integer(object.effective('protocol')[0], 0),
@@ -197,6 +211,8 @@ export const ROUTER_POLICY: FortiTableSpec = {
       endPort: integer(object.effective('end-port')[0], 65535),
       startSourcePort: integer(object.effective('start-source-port')[0], 0),
       endSourcePort: integer(object.effective('end-source-port')[0], 65535),
+      tos: rejections.hexByteValue(object.effective('tos')[0] ?? '0x00') ?? 0,
+      tosMask: rejections.hexByteValue(object.effective('tos-mask')[0] ?? '0x00') ?? 0,
       comment: object.effective('comments')[0] || undefined,
     });
   },

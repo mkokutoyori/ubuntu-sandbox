@@ -1,5 +1,6 @@
-const FRESH_CHANNEL_COMMAND = /^(?:CROSSCHECK\s+(?:ARCHIVELOG|COPY)\b|CHANGE\s+ARCHIVELOG\b.*\bCROSSCHECK\b|DELETE\s+(?:NOPROMPT\s+)?(?:EXPIRED\s+)?(?:ARCHIVELOG|COPY)\b)/;
-const REUSED_CHANNEL_COMMAND = /^(?:CROSSCHECK|DELETE|CHANGE)\b/;
+const FRESH_CHANNEL_COMMAND = /^(?:CROSSCHECK\s+(?:ARCHIVELOG|COPY)\b|CHANGE\s+ARCHIVELOG\b.*\bCROSSCHECK\b|CHANGE\s+(?:ARCHIVELOG|COPY|DATAFILECOPY)\b.*(?<!UN)AVAILABLE\b|DELETE\s+(?:NOPROMPT\s+)?(?:EXPIRED\s+)?(?:ARCHIVELOG|COPY)\b)/;
+const REUSED_CHANNEL_COMMAND = /^(?:CROSSCHECK|DELETE|CHANGE|RESTORE\s+(?:CONTROLFILE|SPFILE))\b/;
+const MOUNT_COMMAND = /^ALTER\s+DATABASE\s+MOUNT\b/;
 const ALLOCATED = 'allocated channel: ORA_DISK_1';
 const REUSED = 'using channel ORA_DISK_1';
 const RELEASED = 'released channel: ORA_DISK_1';
@@ -9,7 +10,14 @@ export class AutomaticChannelSession {
   private open = false;
   private detail = 'channel ORA_DISK_1: SID=100 device type=DISK';
 
+  reset(): void { this.open = false; }
+
   apply(command: string, lines: readonly string[]): string[] {
+    if (MOUNT_COMMAND.test(command)) {
+      const released = this.open;
+      this.open = false;
+      return [...(released ? [RELEASED] : []), ...lines];
+    }
     const fresh = FRESH_CHANNEL_COMMAND.test(command);
     const reused = !fresh && REUSED_CHANNEL_COMMAND.test(command);
     if (!fresh && !reused) {

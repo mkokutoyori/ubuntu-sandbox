@@ -58,7 +58,7 @@ export function anomalyLog(
 export function utmLog(
   context: PacketContext, verdict: UtmVerdict, now: number,
 ): FirewallLogDraft | undefined {
-  if (verdict.kind === 'clean') return undefined;
+  if (verdict.kind === 'clean' || verdict.logged === false) return undefined;
 
   const shape = UTM_SHAPE[verdict.kind];
   const packet = context.originalPacket as IPv4Packet;

@@ -159,6 +159,12 @@ export class FirewallRouting {
     }
     for (const iface of config.passiveInterfaces) engine.setPassiveInterface(iface);
     engine.setDefaultInformationOriginate(config.defaultInformationOriginate);
+    const sources = ['connected', 'static', 'ospf', 'bgp'] as const;
+    for (const source of sources) engine.removeRedistribution(source);
+    for (const entry of config.redistribute) {
+      const source = sources.find(candidate => candidate === entry.source);
+      if (source !== undefined) engine.setRedistribution(source, entry.metric === 0 ? undefined : entry.metric, entry.routeMap);
+    }
     return undefined;
   }
 
@@ -549,6 +555,9 @@ export class FirewallRouting {
       },
       updateRoute: (_network: IPAddress, _mask: SubnetMask, route: RipRibRoute) => { this.holdRipRoute(route); },
       getRipVersion: () => this.ripConfig.version,
+      evaluateRoutePolicy: (name: string, network: IPAddress, mask: SubnetMask) =>
+        this.routePolicies.get(name) === undefined ? null
+          : (this.routeMapPermits(name, network.toString(), mask.toString()) ? 'permit' as const : 'deny' as const),
     };
   }
 

@@ -52,6 +52,7 @@ export interface UtmVerdict {
   readonly fileType?: string;
   readonly application?: string;
   readonly rewrittenRequest?: string;
+  readonly logged?: boolean;
 }
 
 export const CLEAN: UtmVerdict = Object.freeze({
@@ -386,7 +387,8 @@ export function scanApplicationControl(
 
   for (const entry of list.entries) {
     if (entry.application.toUpperCase() !== application) continue;
-    if (entry.action === 'allow') return CLEAN;
+    const logged = entry.log !== false;
+    if (entry.action === 'allow' && !logged) return CLEAN;
 
     return Object.freeze({
       kind: 'application-blocked' as const,
@@ -394,6 +396,7 @@ export function scanApplicationControl(
       detail: application,
       profile: list.name,
       application,
+      logged,
     });
   }
 

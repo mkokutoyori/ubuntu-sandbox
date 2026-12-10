@@ -35,7 +35,7 @@ export class ValidateCommand implements IRmanCommand<void> {
   ) {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<void, RmanError> {
-    const { engine, catalog } = cmdCtx;
+    const { engine } = cmdCtx;
     switch (this.scope) {
       case 'DATABASE':
         return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor }));
@@ -61,13 +61,6 @@ export class ValidateCommand implements IRmanCommand<void> {
         const n = Number(args[0]);
         if (!Number.isFinite(n)) {
           return err(rmanFailure(RMAN_ERRORS.RMAN_01009_VALIDATE_BACKUPSET));
-        }
-        // Confirm the set exists in the catalog before launching a job.
-        const snap = catalog.listAll();
-        if (snap.ok === false) return snap;
-        const found = snap.value.sets.find(s => s.bsKey === n);
-        if (!found) {
-          return err(rmanFailure(RMAN_ERRORS.RMAN_06004_BACKUPSET, n));
         }
         return engine.run(JobBuilder.validate({
           scope: 'BACKUPSET', bsKey: n,

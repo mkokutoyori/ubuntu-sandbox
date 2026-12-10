@@ -52,6 +52,8 @@ export const ORACLE_ERRORS = {
   /** Missing right parenthesis */
   ORA_00906: 'ORA-00906: missing left parenthesis',
   ORA_02258: 'ORA-02258: duplicate or conflicting NULL and/or NOT NULL specifications',
+  ORA_08178: 'ORA-08178: illegal SERIALIZABLE clause specified for user INTERNAL',
+  ORA_02058: 'ORA-02058: no prepared transaction found with ID %s',
   ORA_02260: 'ORA-02260: table can have only one primary key',
   ORA_03302: 'ORA-03302: (ORA-01722 details) invalid string value: %s',
   ORA_32796: 'ORA-32796: cannot update a generated always identity column',
@@ -79,7 +81,10 @@ export const ORACLE_ERRORS = {
   ORA_00942: 'ORA-00942: table or view does not exist',
   /** Invalid number of arguments */
   ORA_00903: 'ORA-00903: invalid table name',
+  ORA_00917: 'ORA-00917: missing comma',
   ORA_00921: 'ORA-00921: unexpected end of SQL command',
+  ORA_00926: 'ORA-00926: Missing VALUES or SET keyword',
+  ORA_00971: 'ORA-00971: missing SET keyword',
   ORA_00924: 'ORA-00924: missing BY keyword',
   ORA_00925: 'ORA-00925: missing INTO keyword',
   ORA_00931: 'ORA-00931: missing identifier',
@@ -102,6 +107,9 @@ export const ORACLE_ERRORS = {
   ORA_54017: 'ORA-54017: UPDATE operation disallowed on virtual columns',
   ORA_02183: 'ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }',
   ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
+  ORA_02095: 'ORA-02095: specified initialization parameter cannot be modified',
+  ORA_02097: 'ORA-02097: parameter cannot be modified because specified value is invalid',
+  ORA_02096: 'ORA-02096: specified initialization parameter is not modifiable with this option',
   ORA_00096: 'ORA-00096: invalid value %s for parameter %s, must be from among %s',
   ORA_02210: 'ORA-02210: no options specified for ALTER TABLE',
   ORA_02263: 'ORA-02263: need to specify the data type for this column',
@@ -112,7 +120,9 @@ export const ORACLE_ERRORS = {
   /** Not a single-group group function */
   ORA_00937: 'ORA-00937: not a single-group group function',
   /** Not a GROUP BY expression */
-  ORA_00979: 'ORA-00979: not a GROUP BY expression',
+  ORA_00978: 'ORA-00978: nested group function without GROUP BY',
+  ORA_00934: 'ORA-00934: group function is not allowed here',
+  ORA_00979: 'ORA-00979: %s: must appear in the GROUP BY clause or be used in an aggregate function',
 
   // ── Authentication & Session Errors ──
   /** Not logged on */
@@ -139,7 +149,7 @@ export const ORACLE_ERRORS = {
   /** Cannot update to NULL */
   ORA_01407: 'ORA-01407: cannot update ("%s"."%s"."%s") to NULL',
   /** TOO_MANY_ROWS */
-  ORA_01422: 'ORA-01422: exact fetch returns more than requested number of rows',
+  ORA_01422: 'ORA-01422: exact fetch returned more than the requested number of rows (1)',
   /** Value larger than specified precision */
   ORA_01438: 'ORA-01438: value larger than specified precision allowed for this column',
   /** Divisor is equal to zero */
@@ -314,6 +324,8 @@ export const ORACLE_ERRORS = {
   /** PL/SQL backtrace */
   ORA_06512: 'ORA-06512: at "%s", line %s',
   /** PL/SQL: compilation error */
+  ORA_06553: 'ORA-06553: PLS-306: wrong number or types of arguments in call to \'%s\'',
+  ORA_06577: 'ORA-06577: output parameter not a bind variable',
   ORA_06550: 'ORA-06550: line %s, column %s:\nPLS-%s: %s',
 
   // ── TNS / Connection Errors ──
@@ -416,6 +428,17 @@ export const ORACLE_ERRORS = {
   SP2_0158: 'SP2-0158: unknown %s option "%s"',
   SP2_0547: 'SP2-0547: %s option %s out of range (%s through %s)',
   SP2_0267: 'SP2-0267: %s option %s out of range (%s through %s)',
+  SP2_0265: 'SP2-0265: %s must be set ON or OFF',
+  SP2_0734: 'SP2-0734: unknown command beginning "%s..." - rest of line ignored.',
+  SP2_0044: 'SP2-0044: For a list of known commands enter HELP\nand to leave enter EXIT.',
+  SP2_0042: 'SP2-0042: unknown command "%s" - rest of line ignored.',
+  SP2_0584: 'SP2-0584: EXIT variable "%s" was non-numeric',
+  SP2_0670: 'SP2-0670: Internal number conversion failed',
+  PLS_00103: 'PLS-00103: Encountered the symbol "%s"',
+  SP2_0552: 'SP2-0552: Bind variable "%s" not declared.',
+  SP2_0553: 'SP2-0553: Illegal variable name "%s".',
+  SP2_0568: 'SP2-0568: No bind variables declared.',
+  SP2_0676: 'SP2-0676: Bind variable length cannot exceed %s',
   SP2_0640: 'SP2-0640: Not connected',
   SP2_0641: 'SP2-0641: "%s" requires connection to server',
   SP2_0650: 'SP2-0650: New passwords do not match',
@@ -424,6 +447,8 @@ export const ORACLE_ERRORS = {
   ORA_19504: 'ORA-19504: failed to create file "%s"',
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
   ORA_19870: 'ORA-19870: error %s',
+  ORA_19890: 'ORA-19890: data file already in use',
+  ORA_45909: 'ORA-45909: Restore, recover or block media recovery may be in progress.',
   ORA_19501: 'ORA-19501: read error on file "%s"',
   ORA_19505: 'ORA-19505: failed to identify file "%s"',
   ORA_19566: 'ORA-19566: exceeded limit of %s corrupt blocks for file %s',

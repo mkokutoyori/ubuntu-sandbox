@@ -27,6 +27,7 @@ import { resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
+import { typed } from '../../support/sqlplusTyping';
 
 // ── Matcher harness ───────────────────────────────────────────────
 
@@ -76,7 +77,7 @@ function makeUserShell(name: string, user: string, password: string) {
 }
 
 function run(sh: ReturnType<typeof makeSysShell>, sql: string): string {
-  return sh.processLine(sql).output.join('\n');
+  return typed(sh, sql);
 }
 
 function drive(sh: ReturnType<typeof makeSysShell>, cases: Case[]): void {
@@ -1369,7 +1370,7 @@ describe('24. SYSDATE / TIMESTAMP arithmetic across views', () => {
     { sql: "SELECT NEXT_DAY(SYSDATE, 'MONDAY') FROM dual;",                                              want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
     { sql: 'SELECT EXTRACT(YEAR FROM SYSDATE) FROM dual;',                                              want: /^\s*20\d{2}\s*$/m },
     // DATE − DATE returns a NUMBER.
-    { sql: "SELECT (SYSDATE - created) AS age_days FROM dba_users WHERE username = 'ALICE';",          want: /^\s*-?\d*\.?\d+\s*$/m },
+    { sql: "SELECT (SYSDATE - created) AS age_days FROM dba_users WHERE username = 'ALICE';",          want: /^\s*-?\d*\.?\d+(?:E[+-]\d+)?\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE timestamp > SYSTIMESTAMP - INTERVAL '1' HOUR;",  want: /^\s*\d+\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE timestamp >= SYSDATE - INTERVAL '7' DAY;",       want: /^\s*\d+\s*$/m },
     { sql: 'SELECT SESSIONTIMEZONE FROM dual;',                                                          want: /[+\-]\d{2}:\d{2}|\b[A-Z]{3,}\b/ },

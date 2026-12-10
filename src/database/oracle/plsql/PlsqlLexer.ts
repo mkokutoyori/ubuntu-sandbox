@@ -13,11 +13,13 @@ const SINGLE_OPS = new Set(['+', '-', '*', '/', '=', '<', '>', '(', ')', ',', ';
 
 export class PlsqlLexParseError extends Error {
   readonly line: number;
+  readonly column: number;
 
-  constructor(message: string, line = 0) {
+  constructor(message: string, line = 0, column = 0) {
     super(message);
     this.name = 'PlsqlLexParseError';
     this.line = line;
+    this.column = column;
   }
 }
 

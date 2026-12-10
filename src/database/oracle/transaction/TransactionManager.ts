@@ -274,7 +274,6 @@ export class TransactionManager implements UndoSink {
    * savepoint, so its position in the rollback order is the new one.
    */
   createSavepoint(name: string): void {
-    this.begin();
     const key = name.toUpperCase();
     this.savepoints.delete(key);
     this.savepoints.set(key, this.undoLog.length);

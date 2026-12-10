@@ -113,6 +113,7 @@ export interface FortiAttributeSpec {
   readonly getDisplay?: (value: string) => string;
   readonly canonical?: (value: string) => string;
   readonly unsetWhenEmpty?: boolean;
+  readonly omittedWhenEmpty?: boolean;
   readonly acceptsEmptyValue?: boolean;
   readonly unimplementedValues?: Readonly<Record<string, string>>;
   readonly readOnly?: boolean;
@@ -305,6 +306,11 @@ export interface FortiPolicyRoutePatch {
   readonly endPort: number;
   readonly startSourcePort: number;
   readonly endSourcePort: number;
+  readonly tos: number;
+  readonly tosMask: number;
+  readonly inputDeviceNegate: boolean;
+  readonly sourceNegate: boolean;
+  readonly destinationNegate: boolean;
   readonly comment?: string;
 }
 
@@ -868,7 +874,7 @@ export interface FortiFilterTablePatch {
 export interface FortiApplicationListPatch {
   readonly name: string;
   readonly entries: ReadonlyArray<{
-    id: string; application: string; action: string;
+    id: string; application: string; action: string; log: boolean;
   }>;
   readonly otherApplicationAction?: string;
   readonly comment?: string;
@@ -999,6 +1005,7 @@ export interface FortiTableSpec {
   readonly noAutoUuid?: boolean;
   readonly getAfter?: string;
   readonly getListColumns?: readonly string[];
+  readonly getRowLine?: (entry: FortiObjectView) => string;
   readonly fullShowsEmpty?: boolean;
   readonly factorySettings?: Readonly<Record<string, readonly string[]>>;
   readonly omitDefaultsInShow?: boolean;

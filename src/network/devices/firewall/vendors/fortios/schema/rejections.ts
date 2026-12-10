@@ -146,6 +146,49 @@ export function invalidClock(name: string, announced: boolean): (value: string) 
   };
 }
 
+export function unassignableAddress(name: string): (value: string) => FortiRejection | null {
+  return value => (isValidIPv4(value) ? null
+    : { lines: ['The IP address is not assignable.', `node_check_object fail! for ${name} ${value}`], code: -8 });
+}
+
+export function invalidBase64Data(value: string): FortiRejection | null {
+  if (value === '') return null;
+  if (value.length % 4 !== 0) {
+    return { lines: ['Error: Invalid Base64 data (data length not a multiple of 4).', `node_check_object fail! for image-base64 ${value}`], code: -50 };
+  }
+  return /^[A-Za-z0-9+/]*={0,2}$/.test(value) ? null
+    : { lines: ['Error: Invalid Base64 data.', `node_check_object fail! for image-base64 ${value}`], code: -50 };
+}
+
+export function hexByteValue(value: string): number | null {
+  if (/^0x[0-9a-f]{1,2}$/i.test(value)) return Number.parseInt(value.slice(2), 16);
+  return /^\d{1,3}$/.test(value) && Number(value) <= 255 ? Number(value) : null;
+}
+
+export function invalidHexByte(name: string): (value: string) => FortiRejection | null {
+  return value => (hexByteValue(value) !== null ? null : {
+    lines: [`value '${value}' is out of range, please enter a value between 0x00 and 0xFF`, `node_check_object fail! for ${name} ${value}`],
+    code: -651,
+  });
+}
+
+export function invalidIpv4Subnet(value: string): FortiRejection | null {
+  const [address, length, extra] = value.split('/');
+  const valid = extra === undefined && isValidIPv4(address)
+    && (length === undefined || (/^\d+$/.test(length) && Number(length) <= 32) || isValidIPv4(length));
+  return valid ? null : { lines: [`node_check_object fail! for subnet ${value}`], code: -45 };
+}
+
+export function invalidAddr6Prefix(value: string): FortiRejection | null {
+  return invalidIpv6Prefix(value) === null ? null
+    : { lines: ['invalid IPv6 address', `node_check_object fail! for addr6 ${value}`], code: -8 };
+}
+
+export function unsupportedMacAddress(value: string): FortiRejection | null {
+  return invalidMacAddress(value) === null ? null
+    : { lines: ['Invalid or Not supported MAC address format.'], code: -651, bare: true };
+}
+
 export function invalidIpv6Prefix(value: string): FortiRejection | null {
   const [address, length, extra] = value.split('/');
   const bits = length === undefined ? 0 : Number(length);
@@ -255,6 +298,33 @@ export function addressOwnedByInterface(
     if (!isValidIPv4(value) || value === '0.0.0.0' || environment?.interfaceAddresses === undefined) return null;
     return environment.interfaceAddresses().includes(value) ? null : describe(value);
   };
+}
+
+export function interfaceNotAddressedByProtocol(
+  value: string, _object?: unknown, environment?: FortiSchemaEnvironment,
+): FortiRejection | null {
+  const mode = environment?.setting(`system interface/${value}`, 'mode')[0] ?? 'static';
+  return mode === 'dhcp' || mode === 'pppoe' ? { lines: ['entry not found in datasource'], code: -3 } : null;
+}
+
+export function interfaceWithoutAddress(
+  value: string, _object?: unknown, environment?: FortiSchemaEnvironment,
+): FortiRejection | null {
+  if (environment === undefined) return null;
+  const path = `system interface/${value}`;
+  const address = environment.setting(path, 'ip')[0] ?? '';
+  const mode = environment.setting(path, 'mode')[0] ?? 'static';
+  const addressed = (address !== '' && address !== '0.0.0.0') || mode === 'dhcp' || mode === 'pppoe';
+  return addressed ? { lines: ['entry not found in datasource'], code: -3 } : null;
+}
+
+export function sourceAddressOnInterface(
+  name = 'source-ip',
+): (value: string, object?: unknown, environment?: FortiSchemaEnvironment) => FortiRejection | null {
+  const owned = addressOwnedByInterface(address => ({
+    lines: [`${address} does not match any interface ip in vdom root.`, `node_check_object fail! for ${name} ${address}`], code: -8,
+  }));
+  return (value, object, environment) => nodeCheckedAddress(name)(value) ?? owned(value, object, environment);
 }
 
 export function nodeCheckedAddress(name: string): (value: string) => FortiRejection | null {

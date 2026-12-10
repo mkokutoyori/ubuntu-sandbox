@@ -15,10 +15,6 @@
     "command": "get",
     "reason": "real: \"name                : v6s\"; simulator: \"name                : v6s\""
   },
-  "145": {
-    "command": "show",
-    "reason": "real: \"config realservers\"; simulator: \"\""
-  },
   "149": {
     "command": "end",
     "reason": "real: \"Attribute 'ssl-certificate' MUST be set.\"; simulator: \"Unknown action 0\""

@@ -38,7 +38,7 @@ async function lab() {
 describe('witness', () => {
   it('WITNESS the same call with a statement on stdin reaches the listener and gets ORA-12514', async () => {
     const { client } = await lab();
-    expect(await client.executeCommand('echo "select 1 from dual;" | sqlplus -S system/oracle@10.0.9.2:1521/NO_SUCH_SERVICE')).toMatch(/ORA-12514: TNS:listener does not currently know of service requested in connect descriptor/);
+    expect(await client.executeCommand('echo "select 1 from dual;" | sqlplus -S system/oracle@10.0.9.2:1521/NO_SUCH_SERVICE')).toMatch(/ORA-12514: TNS:listener does not currently know of service requested in connect\ndescriptor/);
   });
 });
 

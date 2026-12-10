@@ -222,6 +222,11 @@ export class LinuxRmanContext implements IRmanOracleContext {
     this._oracle?.instance.markIncompleteRecovery();
   }
 
+  readSpfile(): string | null {
+    const read = this.vfs.readFile(`${ORACLE_CONFIG.HOME}/dbs/spfile${this.dbName}.ora`);
+    return read.ok ? new TextDecoder().decode(read.value) : null;
+  }
+
   getIncarnations() {
     return this._oracle?.instance.getIncarnations() ?? [];
   }
@@ -442,7 +447,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     this._oracle?.catalog.recordRmanAudit(
       record.sessionKey, record.user,
       { operation: record.operation, objectType: record.objectType, deviceType: record.deviceType },
-      record.returncode, record.commandText,
+      record.returncode,
     );
   }
 
@@ -470,6 +475,15 @@ export class LinuxRmanContext implements IRmanOracleContext {
     oracle.instance.getBus().publish({
       topic: 'oracle.archive-log.expired',
       payload: { deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, path },
+    });
+  }
+
+  recordArchivedLogUnavailable(path: string, unavailable: boolean): void {
+    const oracle = this._oracle;
+    if (!oracle) return;
+    oracle.instance.getBus().publish({
+      topic: 'oracle.archive-log.unavailable',
+      payload: { deviceId: (this._device as { id?: string }).id ?? '', sid: oracle.instance.config.sid, path, unavailable },
     });
   }
 
@@ -582,7 +596,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     if (enregistres.length > 0) {
       return enregistres.map(l => ({
         thread: l.thread, sequence: l.sequence, path: l.name,
-        firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired,
+        firstScn: l.firstScn, nextScn: l.nextScn, firstTime: l.firstTime, nextTime: l.nextTime, recid: l.recid, expired: l.expired, unavailable: l.unavailable,
       }));
     }
     const onDisk = this.vfs.listFilesRecursively?.(ORACLE_CONFIG.ARCHIVELOG_DIR)

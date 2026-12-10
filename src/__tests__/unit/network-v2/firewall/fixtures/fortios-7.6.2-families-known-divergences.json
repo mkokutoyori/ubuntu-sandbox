@@ -115,10 +115,6 @@
     "command": "show user local",
     "reason": "real: \"config user local\"; simulator: \"config user local\""
   },
-  "262": {
-    "command": "show user group",
-    "reason": "real: \"config user group\"; simulator: \"config user group\""
-  },
   "263": {
     "command": "show user radius",
     "reason": "real: \"config user radius\"; simulator: \"config user radius\""

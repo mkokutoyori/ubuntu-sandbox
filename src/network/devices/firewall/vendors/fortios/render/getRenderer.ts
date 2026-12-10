@@ -39,7 +39,7 @@ export function renderObjectFields(object: FortiObject): string[] {
     const header = `${child.path[child.path.length - 1]}:`;
     if (child.kind === 'table') {
       const label = child.attributes.find(attribute => attribute.readOnly === true)?.name ?? 'name';
-      return [header, ...object.childEntries(child.path[child.path.length - 1]).flatMap(entry => [`    == [ ${entry.key} ]`, `    ${label}:     ${entry.key}`])];
+      return [header, ...object.childEntries(child.path[child.path.length - 1]).flatMap(entry => [`    == [ ${entry.key} ]`, child.getRowLine ? `    ${child.getRowLine(entry)}` : `    ${label}:     ${entry.key}`])];
     }
     const nested = child.kind === 'object' ? object.childObject(child.path[child.path.length - 1]) : undefined;
     if (nested === undefined) return [header];

@@ -127,10 +127,10 @@ const ROUTER_MULTICAST_PIM_SM_GLOBAL_CHILD: FortiTableSpec = {
     count("null-register-retries", "Maximum retries of null register (1 - 20, default = 1).", 1, 20, 1),
     count("rp-register-keepalive", "Timeout for RP receiving data on (S,G) tree (1 - 65535 sec, default = 185).", 1, 65535, 185),
     enable("spt-threshold", "Enable/disable switching to source specific trees.", true),
-    { ...text("spt-threshold-group", "Groups allowed to switch to source tree."), quoted: true },
     enable("ssm", "Enable/disable source specific multicast."),
     count("register-rate-limit", "Limit of packets/sec per source registered through this RP (0 - 65535, default = 0 which means unlimited).", 0, 65535, 0),
     enable("pim-use-sdwan", "Enable/disable use of SDWAN when checking RPF neighbor and sending of REG packet."),
+    { ...text("spt-threshold-group", "Groups allowed to switch to source tree."), quoted: true },
   ],
 };
 
@@ -249,6 +249,21 @@ const SYSTEM_CENTRAL_MANAGEMENT_SERVER_LIST_CHILD: FortiTableSpec = {
     if ((object.effective("server-type")[0] ?? '') === '') return "Attribute 'server-type' MUST be set."; if ((object.effective("server-address")[0] ?? '') === '') return "Attribute 'server-address' MUST be set.";
     return undefined;
   },
+};
+
+const SYSTEM_FEDERATED_UPGRADE_KNOWN_HA_MEMBERS_CHILD: FortiTableSpec = {
+  path: ["known-ha-members"],
+  getAfter: 'ignore-signing-errors',
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'sysgrp',
+  renderOrder: 500.0115,
+  help: "known-ha-members",
+  attributes: [
+    { ...word("serial", "Serial number of HA member"), readOnly: true },
+  ],
 };
 
 const SYSTEM_FEDERATED_UPGRADE_NODE_LIST_CHILD: FortiTableSpec = {
@@ -663,7 +678,7 @@ export const ATTACHED_CHILDREN_GENERATED: Readonly<Record<string, readonly Forti
   "user quarantine": [USER_QUARANTINE_TARGETS_CHILD],
   "ips global": [IPS_GLOBAL_TLS_ACTIVE_PROBE_CHILD],
   "system central-management": [SYSTEM_CENTRAL_MANAGEMENT_SERVER_LIST_CHILD],
-  "system federated-upgrade": [SYSTEM_FEDERATED_UPGRADE_NODE_LIST_CHILD],
+  "system federated-upgrade": [SYSTEM_FEDERATED_UPGRADE_KNOWN_HA_MEMBERS_CHILD, SYSTEM_FEDERATED_UPGRADE_NODE_LIST_CHILD],
   "system netflow": [SYSTEM_NETFLOW_EXCLUSION_FILTERS_CHILD],
   "system standalone-cluster": [SYSTEM_STANDALONE_CLUSTER_CLUSTER_PEER_CHILD, SYSTEM_STANDALONE_CLUSTER_MONITOR_PREFIX_CHILD],
   "router bfd6": [ROUTER_BFD6_NEIGHBOR_CHILD, ROUTER_BFD6_MULTIHOP_TEMPLATE_CHILD],

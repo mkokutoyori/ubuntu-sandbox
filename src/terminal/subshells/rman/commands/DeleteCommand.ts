@@ -11,6 +11,7 @@
  */
 
 import { obsoleteTableLines } from '../core/obsoleteTable';
+import { findObsolescence } from '../policy/archivedLogRetention';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -21,7 +22,7 @@ import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { oracleStamp, rmanNowMs } from '../core/pureUtils';
 import { dropBackupSet } from '../core/dropBackupSet';
-import { datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
+import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 import { parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
 import { RMAN_ERRORS, rmanFailure, rmanMessage } from '../core/RmanMessages';
@@ -40,7 +41,7 @@ export interface DeletionPreview {
 
 export class DeleteCommand implements IRmanCommand<string[] | void> {
   readonly name = 'DELETE';
-  constructor(private readonly mode: DeleteMode) {}
+  constructor(private readonly mode: DeleteMode, private readonly uncatalog = false) {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[] | void, RmanError> {
     const { catalog, ctx, policy, engine } = cmdCtx;
@@ -61,9 +62,10 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         })();
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
-        const obsoleteSets = activePolicy.findObsolete(snap.value.sets, rmanNowMs(ctx));
+        const { sets: obsoleteSets, logs: obsoleteLogs } = findObsolescence(activePolicy, snap.value.sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
         return engine.run(JobBuilder.deleteObsolete(obsoleteSets.map(s => s.bsKey), NO_OBSOLETE_BACKUP, {
-          retention: true, policyDescription: activePolicy.describe().toLowerCase(), listing: obsoleteTableLines(obsoleteSets, ctx),
+          retention: true, policyDescription: activePolicy.describe().toLowerCase(), listing: obsoleteTableLines(obsoleteSets, ctx, obsoleteLogs),
+          logRecids: obsoleteLogs.map(log => log.recid ?? 0),
         }));
       }
 
@@ -73,7 +75,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         const snap = catalog.listAll();
         if (snap.ok === false) return snap;
         const matching = snap.value.sets.filter(s => s.tag.label.toUpperCase() === tag).map(s => s.bsKey);
-        return engine.run(JobBuilder.deleteObsolete(matching, NO_MATCHING_BACKUP));
+        return engine.run(JobBuilder.deleteObsolete(matching, NO_MATCHING_BACKUP, { uncatalog: this.uncatalog }));
       }
 
       case 'BY_BSKEY': {
@@ -81,7 +83,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         if (keys.length === 0 || keys.some(key => !Number.isInteger(key))) {
           return err(rmanFailure(RMAN_ERRORS.RMAN_01009_DELETE_BACKUPSET));
         }
-        return engine.run(JobBuilder.deleteObsolete(keys, NO_MATCHING_BACKUP, { requireKeys: true }));
+        return engine.run(JobBuilder.deleteObsolete(keys, NO_MATCHING_BACKUP, { requireKeys: true, uncatalog: this.uncatalog }));
       }
 
       case 'ALL': {
@@ -118,10 +120,11 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const sets = snap.value.sets;
     const existing = (keys: readonly number[]): number[] => keys.filter(key => sets.some(set => set.bsKey === key));
     const forSets = (keys: number[], emptyMessage: string, mode: { expired?: boolean } = {}): Result<DeletionPreview | null, RmanError> => {
+      const withUncatalog = { ...mode, uncatalog: this.uncatalog };
       if (existing(keys).length === 0 || (this.mode === 'BY_BSKEY' && existing(keys).length !== keys.length)) return ok(null);
-      const shown = engine.run(JobBuilder.deleteObsolete(keys, emptyMessage, { ...mode, preview: true }));
+      const shown = engine.run(JobBuilder.deleteObsolete(keys, emptyMessage, { ...withUncatalog, preview: true }));
       if (shown.ok === false) return shown;
-      return ok({ listing: [], proceed: () => engine.run(JobBuilder.deleteObsolete(keys, emptyMessage, { ...mode, silentListing: true })) });
+      return ok({ listing: [], proceed: () => engine.run(JobBuilder.deleteObsolete(keys, emptyMessage, { ...withUncatalog, silentListing: true })) });
     };
     switch (this.mode) {
       case 'EXPIRED': {
@@ -134,14 +137,15 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
         const redundancy = suffix.match(/^REDUNDANCY\s+(\d+)$/i);
         const window = suffix.match(/^RECOVERY\s+WINDOW\s+OF\s+(\d+)\s+DAYS?$/i);
         const active: IRetentionPolicy = redundancy ? new RedundancyPolicy(parseInt(redundancy[1], 10)) : window ? new RecoveryWindowPolicy(parseInt(window[1], 10)) : policy;
-        const obsolete = active.findObsolete(sets, rmanNowMs(ctx));
-        if (obsolete.length === 0) return ok(null);
+        const { sets: obsolete, logs: obsoleteLogs } = findObsolescence(active, sets, ctx.getArchivedLogs?.() ?? [], rmanNowMs(ctx));
+        if (obsolete.length + obsoleteLogs.length === 0) return ok(null);
         const keys = obsolete.map(set => set.bsKey);
+        const logRecids = obsoleteLogs.map(log => log.recid ?? 0);
         const shown = engine.run(JobBuilder.deleteObsolete(keys, NO_OBSOLETE_BACKUP, {
-          retention: true, policyDescription: active.describe().toLowerCase(), listing: obsoleteTableLines(obsolete, ctx), preview: true,
+          retention: true, policyDescription: active.describe().toLowerCase(), listing: obsoleteTableLines(obsolete, ctx, obsoleteLogs), preview: true, logRecids,
         }));
         if (shown.ok === false) return shown;
-        return ok({ listing: [], proceed: () => engine.run(JobBuilder.deleteObsolete(keys, NO_OBSOLETE_BACKUP, { silentListing: true })) });
+        return ok({ listing: [], proceed: () => engine.run(JobBuilder.deleteObsolete(keys, NO_OBSOLETE_BACKUP, { silentListing: true, logRecids })) });
       }
       case 'BY_TAG': {
         const tag = (args[0] ?? '').toUpperCase();
@@ -194,20 +198,25 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const tag = /\bTAG '([^']+)'$/i.exec(specification)?.[1]?.toUpperCase();
     const fileNo = /\bOF DATAFILE (\d+)\b/i.exec(specification)?.[1];
     const tablespace = /\bOF TABLESPACE (\S+)/i.exec(specification)?.[1]?.toUpperCase();
-    const everything = fileNo === undefined && tablespace === undefined;
+    const controlfileOnly = /\bOF CONTROLFILE\b/i.test(specification);
+    const everything = fileNo === undefined && tablespace === undefined && !controlfileOnly;
+    const wantsControlfile = everything || controlfileOnly;
     const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
-    const copies = selectDatafileCopies(snap.value.sets, ctx, { fileNo, tablespace, tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey));
+    const datafileCopies = controlfileOnly ? [] : selectDatafileCopies(snap.value.sets, ctx, { fileNo, tablespace, tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey));
+    const controlfileCopies = wantsControlfile ? selectControlfileCopies(snap.value.sets, { tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey)) : [];
+    const copies = [...datafileCopies, ...controlfileCopies];
     const archived = everything && tag === undefined ? this.archivelogPlan([], cmdCtx, expiredOnly) : null;
     const logs = archived?.selected ?? [];
     const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
     const missing = [
-      ...(copies.length === 0 ? [NO_DATAFILE_COPY] : []),
-      ...(everything ? [NO_CONTROLFILE_COPY] : []),
-      ...(everything && tag === undefined && logs.length === 0 ? [NO_ARCHIVED_LOG] : []),
+      ...(!controlfileOnly && datafileCopies.length === 0 ? [NO_DATAFILE_COPY] : []),
+      ...(wantsControlfile && controlfileCopies.length === 0 ? [NO_CONTROLFILE_COPY] : []),
+      ...(everything && logs.length === 0 ? [NO_ARCHIVED_LOG] : []),
     ];
     const listing = [
       ...channel, ...missing,
-      ...(copies.length > 0 ? [...datafileCopyLines(copies, ctx, expiredKeys), ''] : []),
+      ...(datafileCopies.length > 0 ? [...datafileCopyLines(datafileCopies, ctx, expiredKeys), ''] : []),
+      ...(controlfileCopies.length > 0 ? [...controlfileCopyLines(controlfileCopies, ctx, expiredKeys), ''] : []),
       ...(logs.length > 0 ? archived?.listing ?? [] : []),
     ];
     return { copies, logs, channel, missing, listing, expiredOnly };
@@ -222,7 +231,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const deletedCopies = copies.flatMap(set => {
       dropBackupSet(ctx, catalog, set);
       const piece = set.pieces[0];
-      return ['deleted datafile copy', `datafile copy file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`];
+      return [set.type === 'CONTROLFILECOPY' ? 'deleted control file copy' : 'deleted datafile copy', `${set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy'} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(piece.completionTime)}`];
     });
     const deletedLogs = this.archivedLogDeletions(logs, cmdCtx, expiredOnly);
     const deleted = [...deletedCopies, ...deletedLogs];

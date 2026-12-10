@@ -14,6 +14,7 @@ import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
+import { typed } from '../../support/sqlplusTyping';
 
 let virtualTime: VirtualTimeScheduler;
 
@@ -26,7 +27,7 @@ beforeEach(() => {
 afterEach(() => { __setDefaultScheduler(null); });
 
 const boot = (name: string) => SqlPlusSubShell.create(new LinuxServer('linux-server', name, 100, 100), ['/', 'as', 'sysdba']).subShell;
-const run = (shell: SqlPlusSubShell, sql: string) => shell.processLine(sql).output.join('\n');
+const run = (shell: SqlPlusSubShell, sql: string) => typed(shell, sql);
 
 describe('the database role of a scheduler job', () => {
   it('WITNESS: a PRIMARY job runs on a primary database', () => {
