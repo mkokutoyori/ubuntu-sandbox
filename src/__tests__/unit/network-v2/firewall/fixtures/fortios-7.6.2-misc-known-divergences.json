@@ -115,10 +115,6 @@
     "command": "show",
     "reason": "real: \"config router bgp\"; simulator: \"config router bgp\""
   },
-  "288": {
-    "command": "show",
-    "reason": "real: \"config router rip\"; simulator: \"config router rip\""
-  },
   "319": {
     "command": "show full",
     "reason": "real: \"config system vxlan\"; simulator: \"config system vxlan\""

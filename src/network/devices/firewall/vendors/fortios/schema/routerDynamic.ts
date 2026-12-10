@@ -215,6 +215,7 @@ const RIP_REDISTRIBUTE_SOURCES = ['connected', 'static', 'ospf', 'bgp', 'isis'];
 
 const RIP_REDISTRIBUTE: FortiTableSpec = {
   path: ['router', 'rip', 'redistribute'],
+  keyOnConfigLine: true,
   getAfter: 'passive-interface',
   predefined: RIP_REDISTRIBUTE_SOURCES,
   getRowLine: entry => `name:     ${entry.key}       status: ${entry.effective('status')[0]}            metric: ${entry.effective('metric')[0]}           routemap: ${entry.effective('routemap')[0] ?? ''}`.trimEnd(),
@@ -520,6 +521,7 @@ const OSPF6_INTERFACE: FortiTableSpec = {
 
 const OSPF6_REDISTRIBUTE: FortiTableSpec = {
   path: ['router', 'ospf6', 'redistribute'],
+  keyOnConfigLine: true,
   predefined: ['connected', 'static', 'rip', 'bgp', 'isis'],
   getRowLine: entry => `name:     ${entry.key}       status: ${entry.effective('status')[0]}            metric: ${entry.effective('metric')[0]}           routemap: ${entry.effective('routemap')[0] ?? ''}`.trimEnd(),
   kind: 'table',
@@ -593,6 +595,7 @@ const ISIS_REDISTRIBUTE_PROTOCOLS = ['connected', 'rip', 'ospf', 'bgp', 'static'
 function isisRedistribute(name: 'redistribute' | 'redistribute6'): FortiTableSpec {
   return {
     path: ['router', 'isis', name],
+    keyOnConfigLine: true,
     predefined: ISIS_REDISTRIBUTE_PROTOCOLS,
     getRowLine: entry => `protocol:     ${entry.key}`,
     kind: 'table',

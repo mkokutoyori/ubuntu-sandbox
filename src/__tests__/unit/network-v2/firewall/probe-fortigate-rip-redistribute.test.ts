@@ -31,18 +31,18 @@ describe('router rip redistribute', () => {
     expect(out[1]).toContain('== [ isis ]');
   });
   it('an enabled entry reaches the engine', async () => {
-    const { fw } = await lab(...RIP, 'config redistribute', 'edit "static"', 'set status enable', 'set metric 3', 'next', 'end', 'end');
+    const { fw } = await lab(...RIP, 'config redistribute "static"', 'set status enable', 'set metric 3', 'end', 'end');
     expect(fw.getRouting().getRip()?.getConfig().redistribute.get('static')?.metric).toBe(3);
   });
   it('a metric of 0 leaves the engine default', async () => {
-    const { fw } = await lab(...RIP, 'config redistribute', 'edit "connected"', 'set status enable', 'next', 'end', 'end');
+    const { fw } = await lab(...RIP, 'config redistribute "connected"', 'set status enable', 'end', 'end');
     const held = fw.getRouting().getRip()?.getConfig().redistribute.get('connected');
     expect(held).toBeDefined();
     expect(held?.metric).toBeUndefined();
   });
   it('a disabled entry is withdrawn from the engine', async () => {
-    const { fw } = await lab(...RIP, 'config redistribute', 'edit "static"', 'set status enable', 'next', 'end', 'end',
-      'config router rip', 'config redistribute', 'edit "static"', 'set status disable', 'next', 'end', 'end');
+    const { fw } = await lab(...RIP, 'config redistribute "static"', 'set status enable', 'end', 'end',
+      'config router rip', 'config redistribute "static"', 'set status disable', 'end', 'end');
     expect(fw.getRouting().getRip()?.getConfig().redistribute.has('static')).toBe(false);
   });
 });

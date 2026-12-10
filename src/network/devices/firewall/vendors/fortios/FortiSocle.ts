@@ -990,6 +990,13 @@ export class FortiSocle {
     for (const name of object.childNames()) {
       const child = object.childSpec(name);
       if (!child) continue;
+      if (child.keyOnConfigLine === true) {
+        out.push(this.withArgument(`config ${name}`, ['config', name, {
+          name: 'key', type: 'WORD', description: 'Entry name.',
+          alternatives: (child.predefined ?? []).map(key => ({ keyword: key, description: child.help })),
+        }], child.help, (_session, args) => this.deps.nav.descend([name, unquote(args.key ?? '')])));
+        continue;
+      }
       out.push(this.plain(`config ${name}`, ['config', name], child.help,
         () => this.deps.nav.descend([name])));
     }
