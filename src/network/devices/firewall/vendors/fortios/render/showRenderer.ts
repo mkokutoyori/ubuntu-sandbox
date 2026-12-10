@@ -55,7 +55,7 @@ function attributeLines(
       continue;
     }
     if (values.length === 0) {
-      if (options.full && object.spec.fullShowsEmpty === true) out.push({ order, line: spec.multiValue === true ? `${indent}unset ${spec.name}` : `${indent}set ${spec.name} ''` });
+      if (options.full && object.spec.fullShowsEmpty === true && spec.omittedWhenEmpty !== true) out.push({ order, line: spec.multiValue === true ? `${indent}unset ${spec.name}` : `${indent}set ${spec.name} ''` });
       continue;
     }
     if (object.spec.omitDefaultsInShow === true && !options.full && spec.showDefault !== true

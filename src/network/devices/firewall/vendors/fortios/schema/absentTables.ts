@@ -32,6 +32,7 @@ const schemeUses = (...methods: readonly string[]) => (object: FortiObjectView):
 
 export const AUTHENTICATION_SCHEME: FortiTableSpec = {
   path: ['authentication', 'scheme'],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -61,6 +62,7 @@ export const AUTHENTICATION_SCHEME: FortiTableSpec = {
 
 export const AUTHENTICATION_RULE: FortiTableSpec = {
   path: ['authentication', 'rule'],
+  fullShowsEmpty: true,
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -78,11 +80,11 @@ export const AUTHENTICATION_RULE: FortiTableSpec = {
       { keyword: 'ssh', description: 'SSH traffic is matched and authentication is required.' },
       { keyword: 'ztna-portal', description: 'ZTNA portal traffic is matched and authentication is required.' },
     ], 'http'),
-    { ...refList('srcintf', 'Incoming (ingress) interface.', ['system interface']), checkedName: 'name' },
-    refList('srcaddr', 'Authentication is required for the selected IPv4 source address.', ADDRESS_TARGETS),
-    refList('dstaddr', 'Select an IPv4 destination address from available options. Required for web proxy authentication.', ADDRESS_TARGETS),
-    refList('srcaddr6', 'Authentication is required for the selected IPv6 source address.', ADDRESS6_TARGETS),
-    refList('dstaddr6', 'Select an IPv6 destination address from available options. Required for web proxy authentication.', ADDRESS6_TARGETS),
+    { ...refList('srcintf', 'Incoming (ingress) interface.', ['system interface']), checkedName: 'name', omittedWhenEmpty: true },
+    { ...refList('srcaddr', 'Authentication is required for the selected IPv4 source address.', ADDRESS_TARGETS), omittedWhenEmpty: true },
+    { ...refList('dstaddr', 'Select an IPv4 destination address from available options. Required for web proxy authentication.', ADDRESS_TARGETS), omittedWhenEmpty: true },
+    { ...refList('srcaddr6', 'Authentication is required for the selected IPv6 source address.', ADDRESS6_TARGETS), omittedWhenEmpty: true },
+    { ...refList('dstaddr6', 'Select an IPv6 destination address from available options. Required for web proxy authentication.', ADDRESS6_TARGETS), omittedWhenEmpty: true },
     enable('ip-based', 'Enable/disable IP-based authentication. When enabled, previously authenticated users from the same IP address will be exempted.', true),
     { ...reference('active-auth-method', 'Select an active authentication method.', ['authentication scheme']), datasourceReference: true },
     { ...reference('sso-auth-method', 'Select a single-sign on (SSO) authentication method.', ['authentication scheme']), checkedName: 'sso-auth-method' },
